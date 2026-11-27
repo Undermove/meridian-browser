@@ -256,7 +256,7 @@ function stBuild() {
           <div class="st-chips" id="st-chips"></div>
           <form class="st-input" id="st-form">
             <textarea id="st-input" rows="1" placeholder="${esc(w.placeholder)}" aria-label="${esc(w.placeholder)}"></textarea>
-            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="grow"></div>
+            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
           <div class="st-own" id="st-own" hidden></div>
@@ -344,13 +344,28 @@ function stBuild() {
     if (e.target.closest('[data-home]')) stBackHome();
   });
   $('#st-form', el).addEventListener('submit', (e) => { e.preventDefault(); stSubmit(); });
+  const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  $('#st-form', el).addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('#st-form').classList.add('drop'); });
+  $('#st-form', el).addEventListener('dragleave', () => $('#st-form').classList.remove('drop'));
+  $('#st-form', el).addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); $('#st-form').classList.remove('drop'); stAttach([...e.dataTransfer.files], true); });
+  $('#st-input', el).addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (!f.length) return; e.preventDefault(); stAttach(f, false); });
   $('#st-pick-btn', el).addEventListener('click', () => stPoint(!ST.pointing));
+  $('#st-mode', el).addEventListener('click', (e) => {
+    const t = stCurrent();
+    if (!t) return;
+    if (e.target.closest('[data-mode-open]')) { ST.modeMenu = !ST.modeMenu; stRender(); return; }
+    const pick = e.target.closest('[data-mode]');
+    if (pick) stSetMode(t, pick.dataset.mode);
+  });
+  document.addEventListener('pointerdown', (e) => { if (ST.modeMenu && !e.target.closest('#st-mode')) { ST.modeMenu = false; stRender(); } });
   $('#st-input', el).addEventListener('input', () => { stGrow(); stRenderSend(stCurrent()); });
   $('#st-input', el).addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); stSubmit(); }
   });
   $('#st-chips', el).addEventListener('click', (e) => {
     if (e.target.closest('[data-unpick]')) { ST.picked = []; stRender(); return; }
+    const un = e.target.closest('[data-unattach]');
+    if (un) { ST.attach.splice(Number(un.dataset.unattach), 1); stRender(); return; }
     stOnStarterClick(e);
   });
   $('#st-chips', el).addEventListener('keydown', (e) => {
@@ -422,6 +437,7 @@ function stRender() {
   stRenderResult(t);
   stRenderResultBar(t);
   stRenderSend(t);
+  stRenderMode(t);
   stReport();
   stUnscroll();
 }
@@ -575,10 +591,10 @@ function stRenderFeed(t) {
     const html = ST.demo ? stDemoFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p>${stShelfMiniHtml()}</div>`;
     if (feed.dataset.html !== html) {
       // (Lines already there stay: only new ones come in with their animation.)
-      const old = feed.dataset.demo === (ST.demo?.run || '') ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
+      const old = feed.dataset.demoRun === (ST.demo?.run || '') ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
       feed.innerHTML = html;
       feed.dataset.html = html;
-      feed.dataset.demo = ST.demo?.run || '';
+      feed.dataset.demoRun = ST.demo?.run || '';
       if (old) for (const c of feed.children) if (!old.has(c.dataset.key)) c.classList.add('st-in');
       feed.scrollTop = feed.scrollHeight;
     }
@@ -596,11 +612,24 @@ function stRenderFeed(t) {
   const shown = k.shownTurns || ST_TURNS;
   const from = Math.max(0, m.turns.length - shown);
   if (from > 0 || k.start) parts.push(`<button class="st-earlier" data-key="earlier" data-earlier>${esc(w.earlier)}</button>`);
+  const cut = (ti) => (k.cuts || []).some((c) => ti >= c.from && ti < c.until);
+  const idle = status !== 'work' && status !== 'needs' && !t.exited;
   m.turns.forEach((turn, ti) => {
     if (ti < from) return;
+    // Turns taken back by «Изменить»: gone, one line says so where they were.
+    const c = (k.cuts || []).find((x) => x.from === ti);
+    if (c) parts.push(`<div class="st-note st-cut" data-key="cut${ti}">${stUndoIcon()}<span>${esc(w.cc.edited(c.steps))}</span></div>`);
+    if (cut(ti)) return;
     // (A message Studio wrote for the person — a demo's setup, «point and say» — shows as they said it.)
     const said = turn.prompt && k.said?.get(stKey(turn.prompt));
-    if (turn.prompt && said !== '') parts.push(`<div class="st-msg-user" data-key="u${ti}">${esc(said || turn.prompt)}</div>`);
+    if (turn.prompt && said !== '') {
+      const edit = idle && !said ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
+      parts.push(`<div class="st-msg-user${edit ? ' editable' : ''}" data-key="u${ti}">${esc(said || turn.prompt)}${edit}</div>`);
+      if (k.editing === ti) {
+        parts.push(`<div class="st-ask st-edit-ask" data-key="e${ti}"><div class="st-ask-q">${stUndoIcon()}<span>${esc(w.cc.editQ)}</span></div><div class="st-ask-d">${esc(w.cc.editWhat)}</div>
+          <div class="st-ask-btns">${k.rewinding ? `<span class="st-shimmer">${esc(w.cc.editBusy)}</span>` : `<button type="button" class="st-btn pri" data-edit-go="${ti}">${esc(w.cc.editGo)}</button><button type="button" class="st-btn ghost" data-edit-cancel>${esc(w.cc.editCancel)}</button>`}</div></div>`);
+      }
+    }
     if (turn.items.length) {
       parts.push(`<div class="st-who" data-key="w${ti}"><span class="st-av">${icon('sparkles', 12)}</span>${esc(w.claude)}<span class="st-when">· ${esc(stAgo(turn.items[0].at || turn.at))}</span></div>`);
     }
@@ -1081,8 +1110,9 @@ function stRenderChips(t) {
     pb.setAttribute('aria-pressed', ST.pointing ? 'true' : 'false');
   }
   const starter = ST.starter && stStarterDef(ST.starter);
+  const pics = (ST.attach || []).map((a, i) => `<span class="st-picked st-attached">${icon('file', 12)}${esc(a.name)}<button type="button" class="st-unpick" data-unattach="${i}" title="${esc(w.cc.unattach)}" aria-label="${esc(w.cc.unattach)}">${icon('x', 11)}</button></span>`).join('');
   const html = starter ? stStarterFormHtml(starter)
-    : (show ? `${w.starters[role].map((c) => `<button type="button" class="st-chip" data-starter="${esc(c.id)}">${esc(c.label)}</button>`).join('')}` : '') + point + picked;
+    : (show && !pics ? `${w.starters[role].map((c) => `<button type="button" class="st-chip" data-starter="${esc(c.id)}">${esc(c.label)}</button>`).join('')}` : '') + point + picked + pics;
   if (box.dataset.html !== html) {
     // (A value typed into the form survives a redraw.)
     const typed = box.querySelector('.st-starter-in')?.value;
@@ -1262,7 +1292,7 @@ async function stOnResultBarClick(e) {
 }
 
 function stOnResultClick(e) {
-  const d = e.target.closest('[data-demo]');
+  const d = e.target.closest('button[data-demo]');
   if (d) { stDemo(d.dataset.demo); return; }
   const r = e.target.closest('[data-r]');
   if (!r) return;
@@ -1277,8 +1307,19 @@ function stOnResultClick(e) {
 
 async function stOnFeedClick(e) {
   if (stOnDemoAct(e)) return;
-  const demo = e.target.closest('[data-demo]');
+  const demo = e.target.closest('button[data-demo]');
   if (demo) { stDemo(demo.dataset.demo); return; }
+  const ed = e.target.closest('[data-edit], [data-edit-go], [data-edit-cancel]');
+  if (ed) {
+    const t = stCurrent();
+    if (!t) return;
+    const k = stTask(t);
+    if (ed.dataset.edit !== undefined) k.editing = Number(ed.dataset.edit);
+    else if (ed.dataset.editCancel !== undefined) k.editing = null;
+    else stRewind(t, k, Number(ed.dataset.editGo));
+    stRender();
+    return;
+  }
   if (e.target.closest('[data-earlier]')) { const t = stCurrent(); if (t) stEarlier(t); return; }
   if (e.target.closest('[data-allfiles]')) { const t = stCurrent(); if (t) { stTask(t).allFiles = true; stRender(); } return; }
   const step = e.target.closest('.st-step[data-step]');
@@ -1365,7 +1406,14 @@ async function stOnFeedClick(e) {
 let stQueueSeq = 0;
 async function stSubmit() {
   const input = $('#st-input');
-  const text = input.value.trim();
+  let text = input.value.trim();
+  // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
+  if (text && ST.attach?.length) {
+    const typed = text;
+    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => a.path).join(' '))}`;
+    ST.attachShown = { full: text, shown: `${typed}\n(${ST.attach.map((a) => STW().cc.attached(a.name)).join(', ')})` };
+    ST.attach = [];
+  }
   let t = stCurrent();
   if (!text && t && $('#st-send').classList.contains('stop')) { wb.ptyWrite(t.id, '\x1b'); return; }
   if (!text || ST.sending) return;
@@ -1420,6 +1468,7 @@ async function stSubmit() {
         stRender();
         return;
       }
+      if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
       stType(t, text);
       stTask(t).seen = true;
       stRender();
@@ -1427,6 +1476,7 @@ async function stSubmit() {
     }
     input.value = '';
     const k = stTask(t);
+    if (ST.attachShown) { stSaid(k, ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
     if (ST.pendingSite) {
       k.site = ST.pendingSite;
       ST.pendingSite = '';
@@ -2578,4 +2628,116 @@ function stOnDemoAct(e) {
     });
   }
   return true;
+}
+
+// ---------------------------------------------------------------- Claude Code's own controls
+// Studio drives the person's own Claude Code in its terminal, as they would: its keys and its menus
+// (2.1.332: Esc Esc opens «Rewind» — the person's messages, ↑/↓, Enter; then «Restore code and
+// conversation» / «Restore conversation» first, Enter; Ctrl+L clears its input; ⇧Tab cycles
+// «accept edits on» → «plan mode on» → back). What it did is read back from its screen and transcript.
+
+const stPointer = (screen) => (screen.split('\n').filter((l) => /^\s*[❯›>▶]\s*\S/.test(l)).pop() || '');
+const stFlat = (x) => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+async function stScreenWait(t, re, ms = 3000) {
+  for (let i = 0; i < ms / 100; i++) { if (re.test(stScreen(t, 40))) return true; await stSleep(100); }
+  return false;
+}
+
+// «Изменить»: back to the person's message `ti` — the conversation and the code as they were before it —
+// and its text back in Studio's box. The turns after it leave the chat (one line says what was undone).
+async function stRewind(t, k, ti) {
+  const w = STW();
+  const m = k.model;
+  const text = m.turns[ti]?.prompt || '';
+  if (!text || k.rewinding) return;
+  k.rewinding = true;
+  stRender();
+  const key = (s) => wb.ptyWrite(t.id, s);
+  const leave = async () => { key('\x1b'); await stSleep(150); key('\x1b'); };
+  let ok = false;
+  try {
+    key('\x1b');
+    await stSleep(160);
+    key('\x1b');
+    if (!(await stScreenWait(t, /Rewind/))) throw new Error('no rewind list');
+    // The list shows each message by its first line: up until the pointer is on this one.
+    const want = stFlat(text.split('\n')[0]).slice(0, 24);
+    let found = false;
+    for (let i = 0; i < 80 && !found; i++) {
+      found = stFlat(stPointer(stScreen(t, 40))).includes(want);
+      if (!found) { key('\x1b[A'); await stSleep(110); }
+    }
+    if (!found) { await leave(); throw new Error('message not in the list'); }
+    key('\r');
+    if (!(await stScreenWait(t, /Restore (code and )?conversation/))) { await leave(); throw new Error('no restore menu'); }
+    // Conversation and code (when Claude Code offers code, it is first); else the conversation alone.
+    for (let i = 0; i < 4 && !/Restore (code and conversation|conversation)/.test(stPointer(stScreen(t, 40))); i++) { key('\x1b[A'); await stSleep(110); }
+    key('\r');
+    await stSleep(900);
+    // Claude Code puts the message back into its own box: Studio's box has it instead.
+    key('\x0c');
+    ok = true;
+  } catch (err) {
+    console.warn('Studio rewind:', err);
+  } finally {
+    k.rewinding = false;
+    k.editing = null;
+  }
+  if (!ok) { toast(w.cc.editFailed); stRender(); return; }
+  const steps = m.turns.slice(ti).reduce((n, turn) => n + turn.items.filter((it) => it.type === 'steps').reduce((a, it) => a + it.steps.filter((x) => x.tool !== 'TodoWrite').length, 0), 0);
+  k.cuts = [...(k.cuts || []), { from: ti, until: m.turns.length, steps }];
+  const input = $('#st-input');
+  input.value = text;
+  stGrow();
+  stRender();
+  input.focus({ preventScroll: true });
+}
+
+// How Claude works in the task: asks first (Claude Code's default), edits on its own (accept edits),
+// or a plan first (plan mode). Read from its footer; set with ⇧Tab until the footer says so.
+function stModeOf(t) {
+  const tail = stScreen(t, 8);
+  return /plan mode on/i.test(tail) ? 'plan' : /accept edits on/i.test(tail) ? 'edits' : /auto mode on/i.test(tail) ? 'auto' : 'ask';
+}
+async function stSetMode(t, want) {
+  for (let i = 0; i < 6 && stModeOf(t) !== want && !t.exited; i++) {
+    wb.ptyWrite(t.id, '\x1b[Z');
+    await stSleep(260);
+  }
+  ST.modeMenu = false;
+  stRender();
+}
+function stRenderMode(t) {
+  const w = STW();
+  const box = $('#st-mode');
+  if (!box) return;
+  const on = !!t && !t.exited && !!stTask(t).model.turns.length;
+  box.hidden = !on;
+  if (!on) { box.innerHTML = ''; box.dataset.html = ''; return; }
+  const mode = stModeOf(t);
+  const menu = ST.modeMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${['ask', 'edits', 'plan'].map((x) => `<button role="menuitemradio" aria-checked="${x === mode}" data-mode="${x}">${x === mode ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.modes[x])}</b><small>${esc(w.cc.modeHints[x])}</small></span></button>`).join('')}</div>` : '';
+  const html = `<button type="button" class="st-mode-btn${mode !== 'ask' ? ' on' : ''}" data-mode-open title="${esc(w.cc.modeTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.modeMenu}">${esc(w.cc.modes[mode] || w.cc.modes.ask)}${icon('chevronDown', 11)}</button>${menu}`;
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
+
+// Pictures into the box: dropped ones by their path on disk, pasted ones saved first (as the terminal does).
+async function stAttach(list, dropped) {
+  const pics = list.filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type));
+  if (!pics.length) { toast(STW().cc.attachNo); return; }
+  let paths = dropped ? await wb.droppedPaths(pics.map((f) => ({ name: f.name, size: f.size }))).catch(() => []) : [];
+  if (paths.length !== pics.length) {
+    paths = [];
+    for (const f of pics) {
+      if (!f.size || f.size > 20 * 1024 * 1024) continue;
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
+      const saved = await wb.saveDrop(name, btoa(bin)).catch(() => null);
+      if (saved) paths.push(saved);
+    }
+  }
+  ST.attach = [...(ST.attach || []), ...paths.map((p) => ({ path: p, name: basename(p) }))].slice(0, 6);
+  stRender();
+  $('#st-input')?.focus({ preventScroll: true });
 }

@@ -819,3 +819,21 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 .st-demo-row .st-demo-pv { flex: none; width: 220px; height: 104px; border-radius: 19px; zoom: 0.3; }
 .st-demo-row .st-demo-tx { padding: 0; }
 @container studio (max-width: 900px) { .st-shelf-mini { display: block; } }
+
+/* Claude Code's own controls: «Изменить» on the person's message (on hover), the mode in the composer */
+.st-msg-user.editable { position: relative; }
+#studio .st-edit { position: absolute; right: 100%; top: 50%; margin-right: 6px; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border-radius: 12px; font-size: 11.5px; color: var(--text-muted); background: var(--surface); box-shadow: var(--e1); opacity: 0; transition: opacity 160ms var(--ease-out); white-space: nowrap; cursor: pointer; }
+.st-msg-user.editable:hover .st-edit, #studio .st-edit:focus-visible { opacity: 1; }
+#studio .st-edit:hover { color: var(--text); }
+.st-edit-ask { align-self: stretch; }
+.st-edit-ask .st-ask-q .ic { color: var(--st-acc); }
+.st-cut { color: var(--text-muted); }
+.st-mode { position: relative; display: inline-flex; }
+.st-mode[hidden] { display: none; }
+#studio .st-mode-btn { height: 26px; padding: 0 8px 0 10px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+#studio .st-mode-btn:hover { background: var(--surface-2); color: var(--text); }
+#studio .st-mode-btn.on { background: var(--st-acc-t); color: var(--text); }
+.st-mode-menu { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
+.st-mode-sp { display: inline-block; width: 13px; flex: none; }
+#st-form.drop { box-shadow: 0 0 0 2px var(--st-acc), var(--e1); }

@@ -43,6 +43,18 @@
         back: 'Вернуть сайт', open: 'Открыть Студию', badSite: 'Нужен адрес сайта, например zerno.coffee',
         consent: 'Ремикс работает через ИИ: картинка страницы и ваши слова уходят ему.',
       },
+      // Claude Code's own controls, as buttons (its keys and menus driven in its terminal).
+      cc: {
+        edit: 'Изменить', editTitle: 'Вернуться к этому сообщению и изменить его',
+        editQ: 'Вернуться к этому сообщению?', editWhat: 'Всё, что Claude сделал после него, отменится: шаги, ответы и изменения файлов.',
+        editGo: 'Вернуться и изменить', editCancel: 'Отмена', editBusy: 'Возвращаю…',
+        edited: (n) => `Вернулись к сообщению: отменено ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'шаг' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'шага' : 'шагов'} и изменения файлов. Поправьте текст и отправьте.`,
+        editFailed: 'Не получилось вернуться — Claude Code не открыл свой список сообщений. Попробуйте, когда он закончит.',
+        modes: { ask: 'Спрашивает', edits: 'Правит сам', plan: 'Сначала план', auto: 'Авто' },
+        modeHints: { ask: 'спрашивает перед каждым изменением', edits: 'меняет файлы задачи без вопросов, остальное спрашивает', plan: 'сначала план, ничего не меняет, пока вы не согласитесь' },
+        modeTitle: 'Как Claude работает в этой задаче',
+        attach: (names) => `Картинки к задаче: ${names}`, attached: (n) => `картинка: ${n}`, attachNo: 'Это не картинка: можно положить PNG, JPG, GIF или WebP.', unattach: 'Убрать',
+      },
       // «Попробуйте»: one-click demos on the empty table. `ai` ones spend the person's AI (said honestly).
       demos: {
         kicker: 'Попробуйте', title: 'Один клик, и вы увидите, что умеет Студия',
@@ -200,6 +212,17 @@
         next: 'Next', doneTitle: 'Studio is <em>yours</em>', doneLead: 'Ask Remix for changes in its panel. In Studio, any task: start from a suggestion or in your own words.',
         back: 'Put the site back', open: 'Open Studio', badSite: 'It needs a site address, like zerno.coffee',
         consent: 'Remix works through an AI: a picture of the page and your words go to it.',
+      },
+      cc: {
+        edit: 'Edit', editTitle: 'Go back to this message and change it',
+        editQ: 'Go back to this message?', editWhat: 'Everything Claude did after it is undone: steps, answers and file changes.',
+        editGo: 'Go back and edit', editCancel: 'Cancel', editBusy: 'Going back…',
+        edited: (n) => `Back at that message: ${n} step${n === 1 ? '' : 's'} and the file changes undone. Change the text and send it.`,
+        editFailed: 'Couldn’t go back — Claude Code didn’t open its message list. Try again when it’s done.',
+        modes: { ask: 'Asks first', edits: 'Edits on its own', plan: 'Plan first', auto: 'Auto' },
+        modeHints: { ask: 'asks before every change', edits: 'changes the task’s files without asking, asks for the rest', plan: 'a plan first, changes nothing until you agree' },
+        modeTitle: 'How Claude works in this task',
+        attach: (names) => `Pictures for the task: ${names}`, attached: (n) => `picture: ${n}`, attachNo: 'Not a picture: PNG, JPG, GIF or WebP work.', unattach: 'Remove',
       },
       demos: {
         kicker: 'Try it', title: 'One click, and you’ll see what Studio can do',

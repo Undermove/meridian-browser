@@ -184,7 +184,7 @@ test('Studio on: a task in plain words, a permission card answered with a button
     assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
     assert.equal(await wb.eval(`document.querySelector('#studio .st-switch button.on').dataset.view`), 'studio');
     // Nothing about terminals, tokens or MCP in sight.
-    assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /terminal|token|MCP|CLI/i);
+    assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /terminal|token|MCP|\bCLI\b/i);
 
     // The person writes the task in their own words and sends it (starters have their own test).
     const prompt = 'Make a palette for our brand';
@@ -879,9 +879,11 @@ test('Tour → Remix: «studio-remix» opens Remix on the site Studio opened, th
     await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
     page = await b.page(site, 15000);
     await page.waitFor(`document.readyState === 'complete'`);
+    // (What reached Remix: its panel's show() is watched — with run, the panel moves on from the box at once.)
+    await b.eval(`(() => { const p = app.$.remixPanel; const show = p.show.bind(p); window.__rx = null; p.show = (...a) => { window.__rx = JSON.parse(JSON.stringify(a[2] || null)); return show(...a); }; return true; })()`);
     await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-remix', wish: 'Сделай сайт спокойнее' }); return true; })()`);
     await b.waitFor(`app.$.remixPanel.open === true`, 10000);
-    assert.equal(await b.eval(`app.$.remixPanel.shadowRoot.querySelector('#wish')?.value`), 'Сделай сайт спокойнее');
+    assert.deepEqual(await b.eval('window.__rx'), { wish: 'Сделай сайт спокойнее', run: true });
     assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), site, 'the site in front');
   } finally {
     page?.close();
@@ -1058,6 +1060,180 @@ test('«Попробуйте»: every demo by a real click — the toolkit ones 
     wb?.close();
     await b.close();
     server.close();
+    cleanup(s.project, s.bin, s.profile);
+  }
+});
+
+// Claude Code's own controls, driven by Studio as keys in its terminal. The stand-in draws what
+// 2.1.332 draws (labels from its binary): Esc Esc → «Rewind» with the person's messages and
+// «(current)», ↑/↓ and Enter; then «Restore code and conversation» first, «Never mind» last; the
+// message back in its input; Ctrl+L clears the input; ⇧Tab cycles «accept edits on» → «plan mode on».
+const FAKE_CC_KEYS = `#!/usr/bin/python3
+import json, os, subprocess, sys, time, tty
+args = sys.argv
+cwd = os.getcwd()
+settings = json.load(open(args[args.index('--settings') + 1]))
+tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
+tpath = os.path.join(tdir, 's1.jsonl')
+def ev(event, **f):
+    return json.dumps(dict(hook_event_name=event, session_id='s1', transcript_path=tpath, cwd=cwd, **f))
+def hook(event, **f):
+    for e in settings['hooks'].get(event, []):
+        for h in e['hooks']:
+            if 'secret-guard --permission' in h['command']: continue
+            subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
+def line(kind, content):
+    with open(tpath, 'a') as f:
+        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': 's1', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
+def log(x):
+    open(os.path.join(cwd, '.keys'), 'a').write(x + '\\n')
+open(tpath, 'w').close()
+tty.setcbreak(0)
+modes = ['', 'accept edits on', 'plan mode on']
+mode = [0]
+said = []
+inp = ['']
+def footer():
+    print('\\n> ' + inp[0] + '\\n  ' + (('⏵⏵ ' + modes[mode[0]]) if mode[0] else '? for shortcuts'), flush=True)
+def screen(lines):
+    print('\\x1b[2J\\x1b[H' + '\\n'.join(lines), flush=True)
+hook('SessionStart', model='claude-opus-5-5', source='startup')
+footer()
+def turn(p):
+    said.append(p)
+    hook('UserPromptSubmit', prompt=p)
+    line('user', p)
+    n = len(said)
+    f = os.path.join(cwd, 'f%d.txt' % n)
+    open(f, 'w').write(p)
+    line('assistant', [{'type': 'tool_use', 'id': 'w%d' % n, 'name': 'Write', 'input': {'file_path': f, 'content': p}}])
+    line('user', [{'type': 'tool_result', 'tool_use_id': 'w%d' % n, 'content': 'ok'}])
+    line('assistant', [{'type': 'text', 'text': 'Сделал %d.' % n}])
+    hook('Stop')
+    footer()
+state = 'input'
+sel = 0
+opt = 0
+OPTS = ['Restore code and conversation', 'Restore conversation', 'Restore code', 'Never mind']
+def draw_list():
+    rows = ['Rewind', 'Restore the code and/or conversation to the point before\\u2026']
+    items = said + ['(current)']
+    for i, m in enumerate(items):
+        rows.append((' ❯ ' if i == sel else '   ') + m.split('\\n')[0][:60])
+    screen(rows)
+def draw_opts():
+    screen(['Rewind', '   ' + said[sel].split('\\n')[0][:60], ''] + [(' ❯ ' if i == opt else '   ') + o for i, o in enumerate(OPTS)])
+buf = ''
+paste = None
+while True:
+    got = os.read(0, 4096).decode('utf8', 'replace')
+    buf += got
+    while buf:
+        if paste is not None:
+            if '\\x1b[201~' in buf:
+                a, buf = buf.split('\\x1b[201~', 1)
+                inp[0] = paste + a; paste = None
+            else:
+                paste += buf; buf = ''
+            continue
+        if buf.startswith('\\x1b[200~'):
+            paste = ''; buf = buf[6:]; continue
+        if buf.startswith('\\x1b[Z'):
+            buf = buf[3:]; log('shift-tab')
+            mode[0] = (mode[0] + 1) % 3; footer(); continue
+        if buf.startswith('\\x1b[A'):
+            buf = buf[3:]
+            if state == 'list': sel = max(0, sel - 1); draw_list()
+            elif state == 'opts': opt = max(0, opt - 1); draw_opts()
+            continue
+        if buf.startswith('\\x1b[B'):
+            buf = buf[3:]
+            if state == 'list': sel = min(len(said), sel + 1); draw_list()
+            elif state == 'opts': opt = min(3, opt + 1); draw_opts()
+            continue
+        if buf.startswith('\\x1b'):
+            buf = buf[1:]
+            if state == 'input' and inp[0] == '':
+                state = 'esc1'
+            elif state == 'esc1':
+                state = 'list'; sel = len(said); log('rewind'); draw_list()
+            elif state in ('list', 'opts'):
+                state = 'input'; screen([]); footer()
+            continue
+        ch = buf[0]; buf = buf[1:]
+        if state == 'esc1': state = 'input'
+        if ch in '\\r\\n':
+            if state == 'list':
+                if sel < len(said): state = 'opts'; opt = 0; draw_opts()
+            elif state == 'opts':
+                log('restore %d %s' % (sel, OPTS[opt]))
+                if OPTS[opt] != 'Never mind':
+                    for n in range(sel + 1, len(said) + 1):
+                        try: os.remove(os.path.join(cwd, 'f%d.txt' % n))
+                        except OSError: pass
+                    inp[0] = said[sel]; del said[sel:]
+                state = 'input'; screen([]); footer()
+            elif state == 'input' and inp[0]:
+                p = inp[0]; inp[0] = ''; turn(p)
+            continue
+        if ch == '\\x0c':
+            log('clear ' + inp[0].split('\\n')[0][:40]); inp[0] = ''; footer(); continue
+        if state == 'input': inp[0] += ch
+`;
+
+test('Claude Code’s controls in Studio: «Изменить» rewinds to that message (conversation and code) and gives its text back; the mode menu sets plan / accept edits by ⇧Tab', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  const s = await setup(FAKE_CC_KEYS);
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=ru-RU'] });
+  let wb;
+  try {
+    wb = await openWorkbench(b, s.project);
+    await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
+    await startTask(wb, 'Первая просьба');
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Сделал 1.')`, 20000);
+    await wb.eval(`(() => { document.querySelector('#st-input').value = 'Вторая просьба'; return true; })()`);
+    await click(wb, '#st-send');
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Сделал 2.')`, 20000);
+    assert.ok(fs.existsSync(path.join(s.project, 'f2.txt')));
+    // The mode: one button in the composer; «Сначала план» is two ⇧Tab away, «Спрашивает» one more.
+    await wb.waitFor(`!document.querySelector('#st-mode').hidden`, 10000);
+    assert.match(await wb.eval(`document.querySelector('#st-mode').innerText`), /Спрашивает/);
+    await click(wb, '#st-mode [data-mode-open]');
+    await click(wb, '#st-mode [data-mode="plan"]');
+    await wb.waitFor(`document.querySelector('#st-mode .st-mode-btn').innerText.includes('Сначала план')`, 5000);
+    await click(wb, '#st-mode [data-mode-open]');
+    await click(wb, '#st-mode [data-mode="edits"]');
+    await wb.waitFor(`document.querySelector('#st-mode .st-mode-btn').innerText.includes('Правит сам')`, 5000);
+    await click(wb, '#st-mode [data-mode-open]');
+    await click(wb, '#st-mode [data-mode="ask"]');
+    await wb.waitFor(`document.querySelector('#st-mode .st-mode-btn').innerText.includes('Спрашивает')`, 5000);
+    // «Изменить» on the second message: asks first, then goes back; its file is gone, its text in the box.
+    await click(wb, '#st-feed [data-edit="1"]');
+    await wb.waitFor(`!!document.querySelector('[data-edit-go]')`, 5000);
+    assert.match(await wb.eval(`document.querySelector('.st-edit-ask').innerText`), /изменения файлов/);
+    await click(wb, '[data-edit-go]');
+    await wb.waitFor(`document.querySelector('#st-input').value === 'Вторая просьба'`, 15000);
+    const keys = fs.readFileSync(path.join(s.project, '.keys'), 'utf8');
+    assert.match(keys, /rewind\nrestore 1 Restore code and conversation\nclear Вторая просьба/);
+    assert.ok(!fs.existsSync(path.join(s.project, 'f2.txt')), 'the code is back');
+    const feed = await wb.eval(`document.querySelector('#st-feed').innerText`);
+    assert.doesNotMatch(feed, /Сделал 2\./);
+    assert.match(feed, /Вернулись к сообщению/);
+    // Sent again (changed), with a picture pasted into the box: a new turn after the cut; Claude Code
+    // gets the picture's path, the chat shows its name.
+    await wb.eval(`(() => { const bin = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg=='); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer(); dt.items.add(new File([u], 'ref.png', { type: 'image/png' }));
+      document.querySelector('#st-input').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return true; })()`);
+    await wb.waitFor(`!!document.querySelector('#st-chips .st-attached')`, 10000);
+    await wb.eval(`(() => { document.querySelector('#st-input').value = 'Вторая, но иначе'; return true; })()`);
+    await click(wb, '#st-send');
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Вторая, но иначе')`, 20000);
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('картинка: ref.png')`, 10000);
+    const sent = fs.readFileSync(path.join(s.project, 'f2.txt'), 'utf8');
+    const pic = sent.match(/Картинки к задаче: (\S+)/)?.[1];
+    assert.ok(pic && fs.existsSync(pic), 'the picture is on disk where Claude Code reads it');
+  } finally {
+    wb?.close();
+    await b.close();
     cleanup(s.project, s.bin, s.profile);
   }
 });
