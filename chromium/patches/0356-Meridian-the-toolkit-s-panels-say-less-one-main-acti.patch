@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 18:53:12 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20the=20toolkit's=20panels=20say=20le?=
+ =?UTF-8?q?ss=20=E2=80=94=20one=20main=20action=20each,=20the=20rest=20und?=
+ =?UTF-8?q?er=20=C2=AB=C2=B7=C2=B7=C2=B7=C2=BB,=20no=20second=20title?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Owner's rule for all of Meridian's UI: not visually loaded. The capture card
+keeps «Как баг → …» and «Картинка» (targets, PNG, agent under «···»); stress
+text keeps «Вернуть текст»; contrast keeps «Исправить все» (how others see
+it under «···»); the site's system keeps «Сохранить как бренд»; the Brand
+panel keeps DESIGN.md (CSS/Tailwind/Tokens under «···»). The dock's active
+pill already names the mode, so its panel has no title of its own.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/toolkit/toolkit_core.js  | 30 +++++++++++--------
+ 1 file changed, 18 insertions(+), 12 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 1a9697af2b..f75c85ce6f 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -379,6 +379,14 @@ pre.code { margin: 0 16px; max-height: 330px; overflow: auto; background: var(--
+ .tape { position: absolute; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--m-danger) 18%, transparent) 0 6px, transparent 6px 12px); }
+ .edge { position: absolute; background: var(--m-danger); }
+ .sring { position: absolute; border-radius: var(--r-xs); box-shadow: 0 0 0 1px var(--m-danger); }
++.more { position: relative; display: inline-flex; }
++.more > summary { list-style: none; width: 28px; height: 28px; border-radius: var(--r-md); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: inherit; opacity: .7; font: 600 15px/1 -apple-system, system-ui, sans-serif; letter-spacing: 1px; }
++.more > summary::-webkit-details-marker { display: none; } .more > summary:hover, .more[open] > summary { opacity: 1; background: rgba(127,127,127,.14); }
++.more > .mm { position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 200px; padding: 5px; border-radius: var(--r-lg); background: var(--m-surface); color: var(--m-text); box-shadow: var(--e4); display: flex; flex-direction: column; gap: 2px; z-index: 5; }
++.card .more > .mm, .panel .more > .mm { bottom: auto; top: calc(100% + 6px); }
++.more > .mm button { height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--m-text); font: 500 12.5px/1 -apple-system, system-ui, sans-serif; text-align: left; cursor: pointer; white-space: nowrap; }
++.more > .mm button:hover { background: var(--m-space); color: #fff; } .more > .mm button.on { color: var(--m-space-ink); font-weight: 600; }
++.more > .mm .lbl { padding: 6px 10px 2px; font-size: 11px; color: var(--m-text-2); }
+ .why { position: absolute; max-width: 260px; padding: 8px 10px; border-radius: var(--r-md); background: var(--m-surface); box-shadow: var(--e3); font-size: 12px; pointer-events: none; }
+ @media (prefers-reduced-motion: reduce) { .root * { animation-duration: 120ms !important; animation-name: tick !important; transition: opacity 120ms !important; } .ants rect.a { animation: none !important; } }
+ `;
+@@ -714,7 +722,7 @@ function create(adapter = {}) {
+       ${b.spacing.length ? `<div class="sec"><div class="sl">Отступы</div><div class="bars">${b.spacing.map(v => `<span>${v}</span><i style="width:${Math.min(v * 2, 220)}px"></i>`).join('')}</div></div>` : ''}
+       ${b.radii.length ? `<div class="sec"><div class="sl">Радиусы</div><div class="qr">${b.radii.map(v => `<div><div class="corner" style="border-top-left-radius:${Math.min(v, 40)}px"></div>${v >= 999 ? 'капсула' : v}</div>`).join('')}</div></div>` : ''}
+       </div>
+-      <div style="padding:10px 16px 12px;display:flex;gap:6px;flex-wrap:wrap;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)"><button class="btn pri" data-exp="md">DESIGN.md</button><span class="seg"><button data-exp="css">CSS</button><button data-exp="tw">Tailwind</button><button data-exp="json">Tokens</button></span></div>`;
++      <div style="padding:10px 16px 12px;display:flex;gap:6px;flex-wrap:wrap;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)"><button class="btn pri" data-exp="md">DESIGN.md</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><button data-exp="css">CSS</button><button data-exp="tw">Tailwind</button><button data-exp="json">Tokens JSON</button></div></details></div>`;
+     if (fanOut && !reduced()) drawer.querySelectorAll('.chipc').forEach((c, i) => c.animate([{ transform: 'rotate(0deg)' }, { transform: c.style.transform }], { duration: 450, delay: i * 30, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' }));
+   }
+   function openDrawer(toggle, fanOut) {
+@@ -829,7 +837,7 @@ function create(adapter = {}) {
+         <div style="padding:0 16px 8px"><span class="seg">${[['cards', 'Карточки'], ['md', 'DESIGN.md'], ['css', 'CSS'], ['tw', 'Tailwind'], ['json', 'Tokens']].map(([k, n]) => `<button class="${k === t ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</span></div>
+         <div style="flex:1;overflow:auto">${t === 'cards' ? cardsHtml() : `<pre class="code">${esc(exportBrand(t, forExport))}</pre>`}</div>
+         <div style="padding:12px 16px 14px;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1);display:flex;gap:8px;align-items:center">
+-          <button class="btn pri" data-save>Сохранить как бренд</button><span class="seg"><button data-copyexp="${t === 'cards' ? 'md' : t}">Копировать ${t === 'cards' ? 'DESIGN.md' : ''}</button>${A.sendToAgent ? '<button data-agent>В агента</button>' : ''}</span></div>`;
++          <button class="btn pri" data-save>Сохранить как бренд</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><button data-copyexp="${t === 'cards' ? 'md' : t}">Копировать ${t === 'cards' ? 'DESIGN.md' : ''}</button>${A.sendToAgent ? '<button data-agent>В агента</button>' : ''}</div></details></div>`;
+     };
+     renderSheet();
+     sheet.addEventListener('click', async e => {
+@@ -925,7 +933,7 @@ function create(adapter = {}) {
+   }
+   function startCapture() {
+     exitModes(); S.mode = 'capture'; mount(); setDockOn('capture');
+-    dockPanel(`<span class="ttl">Снимок</span><span class="m">наведите на блок и кликните — или обведите область</span><span class="kbd">Esc</span>`);
++    dockPanel(`<span class="m">наведите на блок и кликните — или обведите область</span><span class="kbd">Esc</span>`);
+     S.cap = { L: layer('cap'), start: null, el: null };
+   }
+   function capMove(x, y) {
+@@ -954,8 +962,7 @@ function create(adapter = {}) {
+       <div class="thumb">${preview}</div>
+       <div class="meta"><div>${esc(b0.url)}</div><div>${esc(b0.viewport)} · ${esc(b0.browser)}</div>${b0.selector ? `<div>${esc(b0.selector)}</div>` : ''}</div>
+       <textarea placeholder="Что не так? Попадёт в заголовок"></textarea>
+-      <div class="acts"><button class="btn pri" data-a="bug">Как баг → <span data-tn>${BUG_TARGETS[t]}</span></button><span class="seg">${Object.entries(BUG_TARGETS).filter(([k]) => k !== 'md').map(([k, n]) => `<button data-bug="${k}" class="${k === t ? 'on' : ''}">${n}</button>`).join('')}</span>
+-      <button class="btn" data-a="img">Скопировать картинку</button><button class="btn ghost" data-a="save">PNG</button>${A.sendToAgent ? '<button class="btn ghost" data-a="agent">В агента</button>' : ''}${connected.map(k => `<button class="btn ghost" data-send="${k}">Отправить в ${BUG_TARGETS[k] || k}</button>`).join('')}</div>`;
++      <div class="acts"><button class="btn pri" data-a="bug">Как баг → <span data-tn>${BUG_TARGETS[t]}</span></button><button class="btn ghost" data-a="img">Картинка</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><div class="lbl">Баг для</div>${Object.entries(BUG_TARGETS).filter(([k]) => k !== 'md').map(([k, n]) => `<button data-bug="${k}" class="${k === t ? 'on' : ''}">${n}</button>`).join('')}<div class="lbl">Ещё</div><button data-a="save">Сохранить PNG</button>${A.sendToAgent ? '<button data-a="agent">В агента</button>' : ''}${connected.map(k => `<button data-send="${k}">Отправить в ${BUG_TARGETS[k] || k}</button>`).join('')}</div></details></div>`;
+     if (!url && el) { const c = el.cloneNode(true); c.style.margin = '0'; c.style.width = getComputedStyle(el).width; const h2 = card.querySelector('.clone'); const bg = effectiveBg(el).color; h2.style.background = bg ? toHex(bg) : '#fff'; h2.appendChild(c); }
+     if (!reduced()) { const r = card.getBoundingClientRect();
+       card.animate([{ transform: `translate(${rect.left - r.left}px, ${rect.top - r.top}px) scale(${Math.min(rect.width / r.width, 3)}, ${Math.min(rect.height / r.height, 3)})`, transformOrigin: '0 0', opacity: .4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.6,0,.2,1)' }); }
+@@ -1118,10 +1125,10 @@ function create(adapter = {}) {
+     });
+     const kinds = [['long', '+40%'], ['words', 'Длинные слова'], ['rtl', 'RTL'], ['empty', 'Пусто'], ['numbers', 'Цены ×1000']];
+     const n = st.issues.length;
+-    const p = dockPanel(`<span class="ttl">Стресс-текст</span><span class="seg">${kinds.map(([k, t]) => `<button class="${k === st.kind ? 'on' : ''}" data-sk="${k}">${t}</button>`).join('')}</span>
++    const p = dockPanel(`<span class="seg">${kinds.map(([k, t]) => `<button class="${k === st.kind ? 'on' : ''}" data-sk="${k}">${t}</button>`).join('')}</span>
+       <span class="cnum ${n ? '' : 'ok'}">${n ? `${n} ${plural(n, 'место сломалось', 'места сломались', 'мест сломалось')}` : 'ничего не сломалось'}</span>
+       ${n ? `<button class="ib" data-sp title="Предыдущее">${ic('chevL', 15)}</button><span class="num m">${(st.cur ?? 0) + 1}/${n}</span><button class="ib" data-sn title="Следующее">${ic('chevR', 15)}</button>` : ''}
+-      <button class="btn ghost" data-sbug>Как баг</button><button class="btn pri" data-srev>Вернуть текст</button>`);
++      <button class="btn pri" data-srev>Вернуть текст</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><button data-sbug>Снимок поломки как баг</button></div></details>`);
+     p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+       if (b.dataset.sk) stress(b.dataset.sk);
+       if (b.dataset.srev !== undefined) restoreText(true);
+@@ -1157,10 +1164,9 @@ function create(adapter = {}) {
+         const n = H(r.ratio.toFixed(1), 'num-c'); L.appendChild(n); place(n, Math.min(last.right + 6, innerWidth - 40), last.top + last.height / 2 - 8); n.addEventListener('click', () => fixPanel(r)); }
+       else { const g = H('', 'okline'); Object.assign(g.style, { left: lines[0].left + 'px', top: lines[0].bottom + 2 + 'px', width: Math.min(lines[0].width, 24) + 'px' }); L.appendChild(g); } }
+     const vis = [['none', 'Обычное'], ['protanopia', 'Протанопия'], ['deuteranopia', 'Дейтеранопия'], ['tritanopia', 'Тританопия'], ['blur', 'Размытость']];
+-    const p = dockPanel(`<span class="ttl">Контраст</span><span class="seg"><button data-lv="AA" class="${S.level === 'AA' ? 'on' : ''}">AA</button><button data-lv="AAA" class="${S.level === 'AAA' ? 'on' : ''}">AAA</button></span>
++    const p = dockPanel(`<span class="seg"><button data-lv="AA" class="${S.level === 'AA' ? 'on' : ''}">AA</button><button data-lv="AAA" class="${S.level === 'AAA' ? 'on' : ''}">AAA</button></span>
+       <span class="cnum ${bad.length ? '' : 'ok'}">${bad.length ? `${bad.length} ${plural(bad.length, 'текст', 'текста', 'текстов')} трудно читать` : 'всё читается'}</span>
+-      <span class="seg">${vis.map(([k, t]) => `<button data-vis="${k}" class="${(S.vision || 'none') === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+-      ${bad.length ? `<button class="btn pri" data-fixall>Исправить все${S.brand.colors.length ? ' из бренда' : ''}</button>` : ''}${undoStack.length ? `<button class="ib" data-undo title="Отменить (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}`);
++      ${bad.length ? `<button class="btn pri" data-fixall>Исправить все${S.brand.colors.length ? ' из бренда' : ''}</button>` : ''}${undoStack.length ? `<button class="ib" data-undo title="Отменить (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}<details class="more"><summary title="Ещё">···</summary><div class="mm"><div class="lbl">Как видит</div>${vis.map(([k, t]) => `<button data-vis="${k}" class="${(S.vision || 'none') === k ? 'on' : ''}">${t}</button>`).join('')}</div></details>`);
+     p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+       if (b.dataset.lv) { S.level = b.dataset.lv; renderContrast(); }
+       if (b.dataset.vis) { vision(b.dataset.vis); renderContrast(); }
+@@ -1213,7 +1219,7 @@ function create(adapter = {}) {
+   function brandCheck() {
+     exitModes(); S.mode = 'brandcheck'; mount(); showDock(); setDockOn('brandcheck');
+     const L = layer('bc'); L.innerHTML = '';
+-    if (!S.brand.colors.length) { const p = dockPanel(`<span class="ttl">Проверка бренда</span><span class="m">Бренд пуст — заберите систему сайта или добавьте цвета линзой</span><button class="btn pri" data-g>Забрать систему</button>`); p.querySelector('[data-g]').onclick = grabSystem; return; }
++    if (!S.brand.colors.length) { const p = dockPanel(`<span class="m">Бренд пуст — заберите систему сайта или добавьте цвета линзой</span><button class="btn pri" data-g>Забрать систему</button>`); p.querySelector('[data-g]').onclick = grabSystem; return; }
+     const groups = new Map(), fonts = new Map(), brandFams = S.brand.fonts.map(f => f.family.toLowerCase());
+     for (const el of SCOPE().querySelectorAll('*')) {
+       if (el.closest('meridian-toolkit')) continue;
+@@ -1235,7 +1241,7 @@ function create(adapter = {}) {
+         if (!it.fixed) it.els.slice(0, 20).forEach(el => { const ring = H('', 'ring'); box(ring, el.getBoundingClientRect(), 2); L.appendChild(ring); });
+         const d = dropAt(r0, it.fixed ? '✓' : n + 1, it.fixed ? 'ok' : ''); d.style.animationDelay = Math.min(n, 12) * 30 + 'ms'; L.appendChild(d);
+         d.addEventListener('click', () => issuePanel(it, n, d)); });
+-      const p = dockPanel(`<span class="ttl">Проверка бренда</span><span class="m">по «${esc(S.brand.name)}»</span>
++      const p = dockPanel(`<span class="m">по «${esc(S.brand.name)}»</span>
+         <span class="cnum ${left.length ? 'w' : 'ok'}">${left.length ? `${left.length} ${plural(left.length, 'отличие', 'отличия', 'отличий')}` : 'всё из бренда'}</span>${S.bc.fixed ? `<span class="m">${S.bc.fixed} исправлено</span>` : ''}
+         ${left.length ? `<button class="ib" data-p>${ic('chevL', 15)}</button><span class="num m">${S.bc.cur + 1}/${issues.length}</span><button class="ib" data-n>${ic('chevR', 15)}</button>` : ''}
+         ${left.some(i => i.kind === 'color') ? '<button class="btn pri" data-all>Заменить все</button>' : ''}${undoStack.length ? `<button class="ib" data-undo title="Отменить (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}`);
