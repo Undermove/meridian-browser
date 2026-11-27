@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch } from './harness.mjs';
+import { launch, APP } from './harness.mjs';
 
 const MAC = process.platform === 'darwin';
 const IDS = { lens: 39730, shot: 39731, png: 39732, images: 39733 };  // IDC_MERIDIAN_TOOLKIT_*
@@ -117,6 +117,70 @@ test('toolkit on: dock, lens click copies the colour, menu items, stress text re
     page.close();
   } finally {
     if (saved) execFileSync('pbcopy', { input: saved });
+    await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The path a person takes, not the test's shortcuts: no --enable-meridian-toolkit (the pref is on in
+// the profile, as Settings would set it, or the app is Meridian Beta where it is on by itself), keys
+// as real NSEvents through the browser window (b.shortcut), the mouse through the window too (the
+// page isn't the keyboard's focus: the address bar is). The owner's beta3 did nothing on exactly
+// this path while the tests above (keys typed into the page over DevTools) were green.
+test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens button, the menu acts where clicked', { skip: !MAC && 'real NSEvents are Mac-only' }, async () => {
+  const { server, url } = await serve();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-toolkit-real-'));
+  const profile = path.join(dir, 'profile');
+  fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
+  if (!/Meridian Beta\.app/.test(APP)) {
+    fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { toolkit: { enabled: true } } }));
+  }
+  const pick = path.join(dir, 'pick');
+  const saved = execFileSync('pbpaste');
+  const b = await launch([url], { profile, args: [`--meridian-test-context-menu-command=@${pick}`] });
+  try {
+    const page = await b.page(url);
+    await page.waitFor(`document.readyState === 'complete'`);
+    await sleep(600);
+    const host = () => page.eval(`!!document.querySelector('meridian-toolkit')`);
+    // Where the page sits in the window: the content region of the browser's own page.
+    const region = await b.eval(`(() => { const r = app.$.contentRegion.getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
+    const btn = await rect(page, '#btn');
+    const win = { x: region.x + btn.x, y: region.y + btn.y };
+    const mouse = (type, x, y, extra = {}) => b.cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', clickCount: 0, ...extra });
+    // The keyboard in the address bar (⌘L), not in the page.
+    await b.shortcut(37, 'l');
+    await sleep(300);
+    // ⇧⌘X as an NSEvent: the dock opens in the page; again: it closes.
+    await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+    await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
+    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
+    // ⌥ held (the page never gets the key): moving over the page shows the lens; letting go hides it.
+    for (let i = 0; i < 8; i++) { await mouse('mouseMoved', win.x + i * 3, win.y, { modifiers: 1 }); await sleep(60); }
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 3000);
+    await mouse('mouseMoved', win.x + 30, win.y);
+    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 3000);
+    // The lens button by the address (shown because the toolkit is on).
+    assert.equal(await b.eval(`!app.shadowRoot.getElementById('designerToolsButton').hidden`), true, 'the lens button shows');
+    await b.click(`app.shadowRoot.getElementById('designerToolsButton')`);
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+    await b.click(`app.shadowRoot.getElementById('designerToolsButton')`);
+    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
+    // A real right click on the button through the window; «Линза: этот элемент» picks the BUTTON
+    // (not whatever sits at the window's point), so ⌘C copies its colour.
+    fs.writeFileSync(pick, String(IDS.lens));
+    for (const [type, button] of [['mouseMoved', 'none'], ['mousePressed', 'right'], ['mouseReleased', 'right']]) {
+      await b.cdp.send('Input.dispatchMouseEvent', { type, x: win.x, y: win.y, button, clickCount: 1 });
+    }
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+    await page.cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await key(page, 'c', 'KeyC', 4, 67);
+    let got = '';
+    for (let i = 0; i < 40 && got !== '#5B3FA8'; i++) { await sleep(100); got = execFileSync('pbpaste').toString(); }
+    assert.equal(got, '#5B3FA8', 'the lens took the right-clicked button');
+    page.close();
+  } finally {
+    execFileSync('pbcopy', { input: saved });
     await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true });
   }
 });
