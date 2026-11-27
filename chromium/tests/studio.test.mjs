@@ -1199,7 +1199,10 @@ test('Claude Code’s controls in Studio: «Изменить» rewinds to that m
     assert.match(await wb.eval(`document.querySelector('#st-mode').innerText`), /Спрашивает/);
     await click(wb, '#st-mode [data-mode-open]');
     await click(wb, '#st-mode [data-mode="plan"]');
-    await wb.waitFor(`document.querySelector('#st-mode .st-mode-btn').innerText.includes('Сначала план')`, 5000);
+    await wb.waitFor(`document.querySelector('#st-mode .st-mode-btn').innerText.includes('Сначала план')`, 5000).catch(async (e) => {
+      console.log('# cc: ' + JSON.stringify({ keys: fs.existsSync(path.join(s.project, '.keys')) ? fs.readFileSync(path.join(s.project, '.keys'), 'utf8') : '', screen: await wb.eval(`stScreen(stCurrent(), 40)`), btn: await wb.eval(`document.querySelector('#st-mode').innerHTML.slice(0, 300)`) }));
+      throw e;
+    });
     await click(wb, '#st-mode [data-mode-open]');
     await click(wb, '#st-mode [data-mode="edits"]');
     await wb.waitFor(`document.querySelector('#st-mode .st-mode-btn').innerText.includes('Правит сам')`, 5000);
@@ -1229,7 +1232,7 @@ test('Claude Code’s controls in Studio: «Изменить» rewinds to that m
     await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Вторая, но иначе')`, 20000);
     await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('картинка: ref.png')`, 10000);
     const sent = fs.readFileSync(path.join(s.project, 'f2.txt'), 'utf8');
-    const pic = sent.match(/Картинки к задаче: (\S+)/)?.[1];
+    const pic = sent.match(/^- (.+\.png)$/m)?.[1];
     assert.ok(pic && fs.existsSync(pic), 'the picture is on disk where Claude Code reads it');
   } finally {
     wb?.close();

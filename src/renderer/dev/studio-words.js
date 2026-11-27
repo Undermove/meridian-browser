@@ -53,7 +53,7 @@
         modes: { ask: 'Спрашивает', edits: 'Правит сам', plan: 'Сначала план', auto: 'Авто' },
         modeHints: { ask: 'спрашивает перед каждым изменением', edits: 'меняет файлы задачи без вопросов, остальное спрашивает', plan: 'сначала план, ничего не меняет, пока вы не согласитесь' },
         modeTitle: 'Как Claude работает в этой задаче',
-        attach: (names) => `Картинки к задаче: ${names}`, attached: (n) => `картинка: ${n}`, attachNo: 'Это не картинка: можно положить PNG, JPG, GIF или WebP.', unattach: 'Убрать',
+        attach: (paths) => `Картинки к задаче (прочитай их):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `картинка: ${n}`, attachNo: 'Это не картинка: можно положить PNG, JPG, GIF или WebP.', unattach: 'Убрать',
       },
       // «Попробуйте»: one-click demos on the empty table. `ai` ones spend the person's AI (said honestly).
       demos: {
@@ -222,7 +222,7 @@
         modes: { ask: 'Asks first', edits: 'Edits on its own', plan: 'Plan first', auto: 'Auto' },
         modeHints: { ask: 'asks before every change', edits: 'changes the task’s files without asking, asks for the rest', plan: 'a plan first, changes nothing until you agree' },
         modeTitle: 'How Claude works in this task',
-        attach: (names) => `Pictures for the task: ${names}`, attached: (n) => `picture: ${n}`, attachNo: 'Not a picture: PNG, JPG, GIF or WebP work.', unattach: 'Remove',
+        attach: (paths) => `Pictures for the task (read them):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `picture: ${n}`, attachNo: 'Not a picture: PNG, JPG, GIF or WebP work.', unattach: 'Remove',
       },
       demos: {
         kicker: 'Try it', title: 'One click, and you’ll see what Studio can do',

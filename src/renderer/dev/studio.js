@@ -1410,7 +1410,7 @@ async function stSubmit() {
   // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
   if (text && ST.attach?.length) {
     const typed = text;
-    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => a.path).join(' '))}`;
+    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => a.path))}`;
     ST.attachShown = { full: text, shown: `${typed}\n(${ST.attach.map((a) => STW().cc.attached(a.name)).join(', ')})` };
     ST.attach = [];
   }
@@ -2696,8 +2696,9 @@ async function stRewind(t, k, ti) {
 // How Claude works in the task: asks first (Claude Code's default), edits on its own (accept edits),
 // or a plan first (plan mode). Read from its footer; set with ⇧Tab until the footer says so.
 function stModeOf(t) {
-  const tail = stScreen(t, 8);
-  return /plan mode on/i.test(tail) ? 'plan' : /accept edits on/i.test(tail) ? 'edits' : /auto mode on/i.test(tail) ? 'auto' : 'ask';
+  // The last footer on its screen (blank rows below it don't count).
+  const foot = stScreen(t, 40).split('\n').filter((l) => /plan mode on|accept edits on|auto mode on|\? for shortcuts|bypass permissions on/i.test(l)).pop() || '';
+  return /plan mode on/i.test(foot) ? 'plan' : /accept edits on/i.test(foot) ? 'edits' : /auto mode on/i.test(foot) ? 'auto' : 'ask';
 }
 async function stSetMode(t, want) {
   for (let i = 0; i < 6 && stModeOf(t) !== want && !t.exited; i++) {

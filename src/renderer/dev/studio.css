@@ -834,6 +834,6 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 #studio .st-mode-btn { height: 26px; padding: 0 8px 0 10px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 #studio .st-mode-btn:hover { background: var(--surface-2); color: var(--text); }
 #studio .st-mode-btn.on { background: var(--st-acc-t); color: var(--text); }
-.st-mode-menu { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
+#studio .st-mode .st-mode-menu { position: absolute; top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
 .st-mode-sp { display: inline-block; width: 13px; flex: none; }
 #st-form.drop { box-shadow: 0 0 0 2px var(--st-acc), var(--e1); }
