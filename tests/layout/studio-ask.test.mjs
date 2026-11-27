@@ -160,7 +160,7 @@ test('new task: no folder question, the own-files link, the task menu on screen'
       ST.menuFor = 't1';
       stRender();
       const menu = document.querySelector('.st-tmenu').getBoundingClientRect();
-      return { own: own.hidden ? '' : own.innerText.trim(), chips: document.querySelectorAll('#st-feed .st-idea').length, folderTalk: /Выберите папку|Pick a folder/.test(text),
+      return { own: own.hidden ? '' : own.innerText.trim(), chips: document.querySelectorAll('#st-chips .st-chip[data-starter]').length, folderTalk: /Выберите папку|Pick a folder/.test(text),
         menu: document.querySelector('.st-tmenu').innerText.trim(), inView: menu.left >= 0 && menu.right <= innerWidth && menu.bottom <= innerHeight && menu.height > 20,
         sub: document.querySelector('#st-sub').textContent };
     })()`);
@@ -291,7 +291,7 @@ test('first-run tour: site → mood → Remix with the wish → done; back resto
     assert.match(s.text, /Студия ваша/);
     // (The starters are on the welcome behind it, not repeated in the card.)
     assert.equal(await page.evaluate(`document.querySelectorAll('#st-tour .st-idea').length`), 0);
-    assert.equal(await page.evaluate(`document.querySelectorAll('#st-feed .st-idea').length`), 3);
+    assert.equal(await page.evaluate(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
     if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, 'tour-4-done.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
     // Put the site back: the Boosts as they were (none).
     await page.evaluate(`document.querySelector('[data-tour="back"]').click(), true`);
@@ -304,5 +304,64 @@ test('first-run tour: site → mood → Remix with the wish → done; back resto
     assert.equal(await page.evaluate(`!!document.querySelector('#st-tour')`), false);
     assert.equal(await page.evaluate(`localStorage.getItem('wb.studioTourDone')`), '1');
     assert.equal(await page.evaluate('stTourWanted()'), false);
+  } finally { await page.close(); }
+});
+
+test('«Попробуйте»: the shelf fits the empty table at any width; a toolkit demo tells its story and ends', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open();
+  try {
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-ask.html')).href });
+    for (let i = 0; i < 50 && (await page.evaluate('typeof stBuild === "function" && document.readyState')) !== 'complete'; i++) await sleep(100);
+    const fit = async (w, h) => {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await sleep(150);
+      return page.evaluate(`(() => { const r = document.querySelector('#st-result').getBoundingClientRect(); const tiles = [...document.querySelectorAll('#st-result .st-demo')];
+        return { n: tiles.length, inside: tiles.every((t) => { const b = t.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right + 1 && b.width > 150; }),
+          wide: document.querySelector('#st-result').scrollWidth <= document.querySelector('#st-result').clientWidth + 1, feed: !!document.querySelector('#st-feed .st-hello'),
+          chips: document.querySelectorAll('#st-chips .st-chip[data-starter]').length }; })()`);
+    };
+    await page.evaluate(`(() => { ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; ST.current = ''; ST.chosen = true; ST.info = { home: S.project.path }; S.project.root = S.project.path;
+      stBuild(); ST.el.hidden = false; stRender(); return true; })()`);
+    for (const [w, h] of [[1440, 900], [1180, 800], [1900, 1100]]) {
+      const m = await fit(w, h);
+      assert.equal(m.n, 6, `${w}: six demos`);
+      assert.equal(m.inside, true, `${w}: every tile inside the table`);
+      assert.equal(m.wide, true, `${w}: no sideways scroll`);
+      assert.equal(m.feed, true);
+      assert.equal(m.chips, 3);
+      if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, `shelf-${w}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+    }
+    // A demo: the example opens beside (studio-site, a file:// page), the tool runs on it, the chat tells what happened.
+    await page.evaluate(`(() => { window.__demo = []; window.__host = [];
+      wb.studioDemo = async (op, name) => { window.__demo.push([op, name]); return op === 'example' ? '/App/Resources/workbench/examples/zerno.html' : true; };
+      wb.studioPoint = async (op) => (op === 'site' ? { open: window.__host.length > 0, url: 'file:///App/Resources/workbench/examples/zerno.html' } : true);
+      wb.toHost = (m) => { window.__host.push(m); };
+      document.querySelector('#st-result .st-demo[data-demo="system"]').click(); return true; })()`);
+    for (let i = 0; i < 60 && !(await page.evaluate(`!!document.querySelector('#st-feed [data-demo-act="all"]')`)); i++) await sleep(100);
+    const d = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, host: window.__host, demo: window.__demo, shelf: !!document.querySelector('#st-result .st-shelf'), chips: document.querySelectorAll('#st-chips .st-chip[data-starter]').length })`);
+    assert.match(d.text, /Забрать систему сайта/);
+    assert.match(d.text, /⇧⌘X, потом G/);
+    assert.deepEqual(d.host, [{ type: 'studio-site', url: 'file:///App/Resources/workbench/examples/zerno.html' }]);
+    assert.deepEqual(d.demo.at(-1), ['tool', 'system']);
+    assert.equal(d.shelf, false, 'the shelf steps aside while a demo runs');
+    assert.equal(d.chips, 0);
+    if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, 'demo-system.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+    // Remix says what it spends and waits for «Смешать».
+    await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), document.querySelector('#st-result .st-demo[data-demo="remix"]').click(), true`);
+    await sleep(100);
+    const r = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, go: !!document.querySelector('[data-demo-act="remix-go"]'), remix: window.__host.filter((m) => m.type === 'studio-remix').length })`);
+    assert.match(r.text, /2 запроса, около минуты/);
+    assert.equal(r.go, true);
+    assert.equal(r.remix, 0, 'nothing spent before «Смешать»');
+    // «Все примеры»: the shelf is back.
+    await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), true`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('#st-result .st-demo').length`), 6);
+    // Beside a site (narrow Studio, no table): the same demos as a list under the welcome.
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
+    const mini = await page.evaluate(`(() => { const rows = [...document.querySelectorAll('#st-feed .st-demo-row')]; const f = document.querySelector('#st-feed').getBoundingClientRect();
+      return { n: rows.filter((r) => r.getBoundingClientRect().width > 0).length, inside: rows.every((r) => { const b = r.getBoundingClientRect(); return b.left >= f.left && b.right <= f.right + 1; }), table: getComputedStyle(document.querySelector('#st-result')).display }; })()`);
+    assert.deepEqual(mini, { n: 6, inside: true, table: 'none' });
+    if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, 'shelf-narrow.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
   } finally { await page.close(); }
 });

@@ -181,7 +181,7 @@ test('Studio on: a task in plain words, a permission card answered with a button
     delete info.home;
     delete info.beta;  // (a Beta build says so)
     assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer' });
-    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-idea').length`), 3);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
     assert.equal(await wb.eval(`document.querySelector('#studio .st-switch button.on').dataset.view`), 'studio');
     // Nothing about terminals, tokens or MCP in sight.
     assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /terminal|token|MCP|CLI/i);
@@ -575,7 +575,7 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
     assert.ok(fs.statSync(home).isDirectory());
     assert.equal(await wb.eval(`!!document.querySelector('#st-pick') && document.querySelector('#st-pick').hidden`), true);
     assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /Pick a folder|Choose a folder/);
-    assert.ok(await wb.eval(`document.querySelectorAll('#st-feed .st-idea').length`) > 0);
+    assert.ok(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`) > 0);
     // The other way is one small link under the composer.
     assert.equal(await wb.eval(`document.querySelector('#st-own [data-own]')?.textContent`), 'Work with my files…');
 
@@ -817,9 +817,9 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
   const pages = [];
   try {
     wb = await openWorkbench(b, s.project);
-    await wb.waitFor(`document.querySelectorAll('#st-feed .st-idea[data-starter]').length === 3`);
+    await wb.waitFor(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length === 3`);
     // Restyle: «Which site?» with the open tab as a choice; picking it runs the task.
-    await click(wb, '#st-feed .st-idea[data-starter=\"restyle\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"restyle\"]');
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     assert.match(await wb.eval(`document.querySelector('.st-starter-q').innerText`), /Which site\?/);
     assert.equal(await wb.eval(`document.querySelector('.st-starter [data-sv]').dataset.sv`), site);
@@ -834,7 +834,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     // The board: «What is the board about?» — a few words, then the page it makes opens beside Studio.
     await newTask(wb);
     fs.rmSync(path.join(s.project, '.prompt'));
-    await click(wb, '#st-feed .st-idea[data-starter=\"board\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"board\"]');
     await wb.waitFor(`!!document.querySelector('.st-starter-in')`);
     await wb.eval(`(() => { document.querySelector('.st-starter-in').value = 'Nordic coffee shops'; return true; })()`);
     await click(wb, '.st-starter [data-sgo]');
@@ -847,7 +847,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     // Inconsistencies: the page, then pins on it.
     await newTask(wb);
     fs.rmSync(path.join(s.project, '.prompt'));
-    await click(wb, '#st-feed .st-idea[data-starter=\"audit\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]');
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     await click(wb, '.st-starter [data-sv]');
     await wb.waitFor(`(stTask(stCurrent())?.pins || []).length === 2`, 20000);
@@ -885,6 +885,176 @@ test('Tour → Remix: «studio-remix» opens Remix on the site Studio opened, th
     assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), site, 'the site in front');
   } finally {
     page?.close();
+    wb?.close();
+    await b.close();
+    server.close();
+    cleanup(s.project, s.bin, s.profile);
+  }
+});
+
+// «Попробуйте»: the demos on the empty table, each clicked as a person would. Toolkit ones open the
+// bundled example beside Studio and run their tool there; «Ткни и скажи» is a task on a copy of the
+// example (a click on the page, words in the box, the stand-in edits the copy, the same tab reloads);
+// Remix opens on the shop with the wish only after «Смешать» (a local page stands in for Dodo; no AI).
+const FAKE_DEMO_POINT = `#!/usr/bin/python3
+import json, os, subprocess, sys, time
+args = sys.argv
+cwd = os.getcwd()
+settings = json.load(open(args[args.index('--settings') + 1]))
+tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
+tpath = os.path.join(tdir, 's1.jsonl')
+def ev(event, **f):
+    return json.dumps(dict(hook_event_name=event, session_id='s1', transcript_path=tpath, cwd=cwd, **f))
+def hook(event, **f):
+    for e in settings['hooks'].get(event, []):
+        for h in e['hooks']:
+            if 'secret-guard --permission' in h['command']: continue
+            subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
+def line(kind, content):
+    with open(tpath, 'a') as f:
+        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': 's1', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
+def read_prompt():
+    # A pasted message (bracketed paste, may hold newlines), then Enter.
+    buf = ''
+    while not ('\\x1b[201~' in buf and buf.split('\\x1b[201~')[-1].replace('\\r', '\\n').find('\\n') >= 0):
+        buf += os.read(0, 4096).decode('utf8', 'replace')
+    return buf.replace('\\x1b[200~', '').replace('\\x1b[201~', '').strip()
+open(tpath, 'w').close()
+hook('SessionStart', model='claude-opus-5-5', source='startup')
+print('READY', flush=True)
+p1 = read_prompt()
+open(os.path.join(cwd, '.prompt1'), 'w').write(p1)
+hook('UserPromptSubmit', prompt=p1)
+line('user', p1)
+line('assistant', [{'type': 'text', 'text': 'Готов: ткните в элемент.'}])
+hook('Stop')
+p2 = read_prompt()
+open(os.path.join(cwd, '.prompt2'), 'w').write(p2)
+hook('UserPromptSubmit', prompt=p2)
+line('user', p2)
+page = os.path.join(cwd, 'zerno.html')
+html = open(page).read().replace('<button class="cta">', '<button class="cta" style="background:#3f7d4e">')
+open(page, 'w').write(html)
+inp = {'file_path': page, 'old_string': '<button class="cta">', 'new_string': '<button class="cta" style="background:#3f7d4e">'}
+line('assistant', [{'type': 'tool_use', 'id': 'e1', 'name': 'Edit', 'input': inp}])
+hook('PreToolUse', tool_name='Edit', tool_input=inp, tool_use_id='e1')
+line('user', [{'type': 'tool_result', 'tool_use_id': 'e1', 'content': 'ok'}])
+hook('PostToolUse', tool_name='Edit', tool_input=inp, tool_use_id='e1', tool_response={})
+line('assistant', [{'type': 'text', 'text': 'Перекрасил кнопку в зелёный.'}])
+hook('Stop')
+while True:
+    time.sleep(1)
+`;
+
+test('«Попробуйте»: every demo by a real click — the toolkit ones on the example, point and say as a task, Remix after «Смешать»', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Додо</title><h1>Пиццы</h1><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const shop = `http://127.0.0.1:${server.address().port}/batumi`;
+  const s = await setup(FAKE_DEMO_POINT);
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU'] });
+  let wb;
+  const pages = [];
+  const shots = process.env.MERIDIAN_DEMO_SHOTS;
+  const say = (m) => console.log(`# demo: ${m}`);
+  try {
+    // Studio in its own folder (a temp one here): the demos' task copies go there.
+    say('open');
+    wb = await openWorkbench(b);
+    say('workbench');
+    // (Russian words, as the owner sees them.)
+    await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
+    const shot = async (cdp, name) => { if (!shots) return; const r = await Promise.race([cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64')); };
+    await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 6`, 15000);
+    await shot(wb.cdp, 'demo-0-shelf.png');
+    const example = /\/examples\/zerno\.html$/;
+    // The demo's button where it is: the table's tile, or the list under the welcome beside a site.
+    const demo = async (id) => {
+      const sel = await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="${id}"]'); if (t && t.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="${id}"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="${id}"]'); return r && r.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="${id}"]' : null; })()`, 10000);
+      await click(wb, sel);
+    };
+    for (const [id, keys] of [['system', /потом G/], ['lens', /потом C/], ['shot', /потом S/], ['phone', /потом P/]]) {
+      say(id);
+      await demo(id);
+      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
+      const text = await wb.eval(`document.querySelector('#st-feed').innerText`);
+      assert.match(text, keys, `${id}: its gesture is told`);
+      assert.doesNotMatch(text, /не запустился/, `${id}: ran`);
+      const site = await wb.eval(`window.workbench.studioPoint('site')`);
+      assert.match(site.url, example, `${id}: the example beside Studio`);
+      const page = await b.page(site.url);
+      pages.push(page);
+      await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+      await shot(page.cdp, `demo-${id}-page.png`);
+      await click(wb, '#st-feed [data-demo-act="all"]');
+    }
+    // One example tab for all of them (reloaded, never a new tab each time).
+    const tabs = await b.tabs();
+    // (The phone demo opens a second one: the phone beside, the same page.)
+    assert.ok(tabs.filter((t) => example.test(t.url)).length <= 2, 'the example once (and its phone)');
+
+    say('remix');
+    // Remix: nothing before «Смешать»; then the shop opens beside Studio and Remix opens on it with the wish.
+    await wb.eval(`(() => { StudioWords.T.ru.demos.remix.url = ${JSON.stringify(shop)}; StudioWords.T.en.demos.remix.url = ${JSON.stringify(shop)}; return true; })()`);
+    await demo('remix');
+    await wb.waitFor(`!!document.querySelector('[data-demo-act="remix-go"]')`, 5000);
+    assert.match(await wb.eval(`document.querySelector('#st-feed').innerText`), /2 запроса, около минуты/);
+    assert.equal(await b.eval(`!!app.$.remixPanel?.open`), false, 'nothing spent before «Смешать»');
+    // (What Studio asked Remix for: its panel's show() is watched.)
+    await b.eval(`(() => { const p = app.$.remixPanel; const show = p.show.bind(p); window.__rx = null; p.show = (...a) => { window.__rx = JSON.parse(JSON.stringify(a[2] || null)); return show(...a); }; return true; })()`);
+    await click(wb, '[data-demo-act="remix-go"]');
+    await b.waitFor(`app.$.remixPanel?.open === true`, 20000);
+    const asked = await b.eval('window.__rx');
+    assert.match(asked?.wish || '', /YouTube/);
+    assert.equal(asked?.run, true, 'it mixes at once');
+    assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), shop, 'the shop in front');
+    await shot(b.cdp, 'demo-remix.png');
+    await wb.eval(`(() => { stDemoEnd(); return true; })()`);
+
+    say('point');
+    // «Ткни и скажи»: a task on a copy of the example in its own folder; pointing is on by itself.
+    await demo('point');
+    await wb.waitFor(`!!stCurrent() && /zerno\\.html$/.test(stTask(stCurrent()).example || '')`, 20000).catch(async (e) => {
+      say(JSON.stringify(await wb.eval(`({ cur: ST.current, terms: stTerms().map((t) => [t.id, t.custom, t.taskDir]), ex: stCurrent() && stTask(stCurrent()).example, root: S.project?.root, toast: document.querySelector('.toast, #toast')?.innerText || '' })`)));
+      throw e;
+    });
+    const copy = await wb.eval(`stTask(stCurrent()).example`);
+    assert.ok(fs.existsSync(copy) && copy.startsWith(path.join(s.profile, 'Meridian Studio')), 'the copy is in the task’s folder in Studio’s home');
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Готов: ткните в элемент.')`, 20000).catch(async (e) => {
+      say(JSON.stringify({ files: fs.readdirSync(path.dirname(copy)), feed: await wb.eval(`document.querySelector('#st-feed').innerText.slice(0, 400)`), screen: await wb.eval(`stScreen(stCurrent(), 12)`), mission: await wb.eval(`JSON.stringify(ST.mission[ST.current] || null).slice(0, 300)`) }));
+      throw e;
+    });
+    await wb.waitFor(`ST.pointing === true`, 10000);
+    assert.match(await wb.eval(`document.querySelector('.st-task.active .st-task-name')?.textContent || ''`), /Ткни и скажи/);
+    const page = await b.page(`file://${encodeURI(copy)}`);
+    pages.push(page);
+    const r = await page.waitFor(`(() => { const r = document.querySelector('.cta').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await page.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+    }
+    await wb.waitFor(`(ST.picked || []).length === 1`, 10000);
+    await wb.eval(`(() => { document.querySelector('#st-input').value = 'сделай зелёной, как лист на логотипе'; return true; })()`);
+    await click(wb, '#st-send');
+    const dir = path.dirname(copy);
+    for (let i = 0; i < 150 && !fs.existsSync(path.join(dir, '.prompt2')); i++) await sleep(100);
+    const said = fs.readFileSync(path.join(dir, '.prompt2'), 'utf8');
+    assert.match(said, /zerno\.html[\s\S]*сделай зелёной/);
+    assert.doesNotMatch(said, /Boost/, 'a file edit, not a Boost');
+    // The chat shows what the person did, not the words Studio wrote for Claude.
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Перекрасил кнопку в зелёный.')`, 20000);
+    const feed = await wb.eval(`document.querySelector('#st-feed').innerText`);
+    assert.doesNotMatch(feed, /Ответь одной короткой фразой|Поменяй только это/);
+    assert.match(feed, /«Заказать»: сделай зелёной, как лист на логотипе/);
+    // The same tab reloads with the change.
+    await page.waitFor(`getComputedStyle(document.querySelector('.cta')).backgroundColor === 'rgb(63, 125, 78)'`, 20000).catch(async () => {
+      const again = await b.page(`file://${encodeURI(copy)}`);
+      pages.push(again);
+      await again.waitFor(`getComputedStyle(document.querySelector('.cta')).backgroundColor === 'rgb(63, 125, 78)'`, 10000);
+    });
+    assert.equal((await b.tabs()).filter((t) => t.url === `file://${encodeURI(copy)}`).length, 1, 'the copy in one tab');
+    await shot(b.cdp, 'demo-point.png');
+  } finally {
+    for (const p of pages) p?.close?.();
     wb?.close();
     await b.close();
     server.close();

@@ -138,7 +138,6 @@ function stShow(view) {
   if (studio) {
     document.title = (stCurrent() && stTitle(stCurrent())) || STW().studio;
     stRender();
-    if (stTourWanted()) stTourStart();
     setTimeout(() => $('#st-input')?.focus({ preventScroll: true }), 0);
   } else {
     document.title = S.project?.name || 'Workbench';
@@ -283,9 +282,9 @@ function stBuild() {
     stRender();
   });
   $('#st-brand', el).addEventListener('click', stOnBrandClick);
-  $('#st-new', el).addEventListener('click', () => { ST.current = ''; ST.chosen = true; ST.preview = null; stRender(); $('#st-input').focus({ preventScroll: true }); });
+  $('#st-new', el).addEventListener('click', () => { ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stRender(); $('#st-input').focus({ preventScroll: true }); });
   // (The same, from the header, when the window is too narrow for the task list: Studio beside a site.)
-  $('#st-new-h', el).addEventListener('click', () => { ST.current = ''; ST.chosen = true; ST.preview = null; stRender(); $('#st-input').focus({ preventScroll: true }); });
+  $('#st-new-h', el).addEventListener('click', () => { ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stRender(); $('#st-input').focus({ preventScroll: true }); });
   // The task menu acts on pointer-up (and on a key's click): the list redraws while a task works, and
   // a click whose button was redrawn between press and release never arrives.
   const stTaskMenu = (e) => {
@@ -310,6 +309,7 @@ function stBuild() {
     const row = e.target.closest('[data-term]');
     if (!row) return;
     ST.current = row.dataset.term;
+    stDemoStop();
     ST.chosen = true;
     ST.preview = null;
     const k = ST.tasks.get(ST.current);
@@ -569,11 +569,19 @@ function stRenderFeed(t) {
   const w = STW();
   const feed = $('#st-feed');
   if (!t) {
-    // A new task: a welcome, and the starters as the first things to try (each a whole task).
-    const role = ST.persona in w.starters ? ST.persona : 'designer';
-    const ideas = w.starters[role].map((x) => `<button type="button" class="st-idea" data-starter="${esc(x.id)}"><span><b>${esc(x.label)}</b>${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</span>${icon('arrowRight', 14)}</button>`).join('');
-    const html = `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p><div class="st-ideas">${ideas}</div></div>`;
-    if (feed.dataset.html !== html) { feed.innerHTML = html; feed.dataset.html = html; }
+    // A new task: a welcome (the starters are chips under the box; the demos are on the table), or
+    // the demo that runs now.
+    // (Beside a site the table is hidden: the demos are under the welcome then, as a short list.)
+    const html = ST.demo ? stDemoFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p>${stShelfMiniHtml()}</div>`;
+    if (feed.dataset.html !== html) {
+      // (Lines already there stay: only new ones come in with their animation.)
+      const old = feed.dataset.demo === (ST.demo?.run || '') ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
+      feed.innerHTML = html;
+      feed.dataset.html = html;
+      feed.dataset.demo = ST.demo?.run || '';
+      if (old) for (const c of feed.children) if (!old.has(c.dataset.key)) c.classList.add('st-in');
+      feed.scrollTop = feed.scrollHeight;
+    }
     return;
   }
   const k = stTask(t);
@@ -582,6 +590,7 @@ function stRenderFeed(t) {
   const status = stStatus(t);
   const progress = StudioTranscript.planProgress(m.plan);
   const parts = [];
+  if (k.demoNote) parts.push(`<div class="st-note st-demo-note" data-key="demo">${stCursorIcon()}<span>${esc(k.demoNote)}</span></div>`);
   if (!t.studio && m.turns.length) parts.push(`<div class="st-note" data-key="note">${icon('info', 12)}<span>${esc(w.startedInWorkbench)}</span></div>`);
   // The last turns only (a long session renders fast); earlier ones on scroll-up or a click.
   const shown = k.shownTurns || ST_TURNS;
@@ -589,7 +598,9 @@ function stRenderFeed(t) {
   if (from > 0 || k.start) parts.push(`<button class="st-earlier" data-key="earlier" data-earlier>${esc(w.earlier)}</button>`);
   m.turns.forEach((turn, ti) => {
     if (ti < from) return;
-    if (turn.prompt) parts.push(`<div class="st-msg-user" data-key="u${ti}">${esc(turn.prompt)}</div>`);
+    // (A message Studio wrote for the person — a demo's setup, «point and say» — shows as they said it.)
+    const said = turn.prompt && k.said?.get(stKey(turn.prompt));
+    if (turn.prompt && said !== '') parts.push(`<div class="st-msg-user" data-key="u${ti}">${esc(said || turn.prompt)}</div>`);
     if (turn.items.length) {
       parts.push(`<div class="st-who" data-key="w${ti}"><span class="st-av">${icon('sparkles', 12)}</span>${esc(w.claude)}<span class="st-when">· ${esc(stAgo(turn.items[0].at || turn.at))}</span></div>`);
     }
@@ -616,7 +627,7 @@ function stRenderFeed(t) {
   if (k.handNotes?.length) {
     parts.push(`<div class="st-hand" data-key="hand">${icon('pencil', 14)}<span><b>${esc(w.handTitle)}</b> ${esc(k.handNotes.map((n) => `${n.who} — ${n.what.join(', ')}`).join('; '))}. ${esc(w.handNext)}</span></div>`);
   }
-  for (const q of k.queue) parts.push(`<div class="st-msg-user queued" data-key="q${esc(q.id)}">${esc(q.text)}<span class="st-queued">${esc(w.queued)}</span></div>`);
+  for (const q of k.queue) parts.push(`<div class="st-msg-user queued" data-key="q${esc(q.id)}">${esc(k.said?.get(stKey(q.text)) || q.text)}<span class="st-queued">${esc(w.queued)}</span></div>`);
   if (k.trust) {
     parts.push(`<div class="st-ask" data-key="trust" data-title="${esc(w.trustTitle)}">
       <div class="st-ask-q">${stDot('needs')}<span>${esc(w.trustTitle)}</span></div>
@@ -1056,7 +1067,7 @@ function stRenderChips(t) {
   const box = $('#st-chips');
   // Suggestions start a task; once it runs they'd only get in the way.
   // (A new task's welcome already lists them: not twice.)
-  const show = !!t && !stTask(t).model.turns.length;
+  const show = t ? !stTask(t).model.turns.length : !ST.demo;
   const role = ST.persona in w.chips ? ST.persona : 'designer';
   // A web page in the result (the task's site, or what it made, opened alongside).
   const site = !!t && !!(stTask(t).site || stTask(t).resultOpened);
@@ -1136,8 +1147,8 @@ function stRenderResult(t) {
       act: '',
       body: shot ? (shots.length > 1 ? stWipeHtml(shots[0], shot) : `<div class="st-r-img">${stImg(stShotKey(shot))}</div>`) : `<div class="st-r-site"><div class="st-r-site-ic">${icon('globe', 22)}</div><div class="st-r-host">${esc(StudioWords.host(k.site))}</div></div>` };
   }
-  // Nothing yet: nothing drawn (no placeholder; the result appears here by itself).
-  const html = a ? `<div class="st-ab"><div class="st-ab-label"><b>${esc(a.name)}</b>${a.sub ? `<span>${esc(a.sub)}</span>` : ''}<div class="grow"></div>${a.act}</div>
+  // Nothing yet: on a new task, the «Попробуйте» shelf; else nothing (the result appears by itself).
+  const html = !t && !ST.demo ? stShelfHtml() : a ? `<div class="st-ab"><div class="st-ab-label"><b>${esc(a.name)}</b>${a.sub ? `<span>${esc(a.sub)}</span>` : ''}<div class="grow"></div>${a.act}</div>
     <div class="st-artboard"><div class="st-chrome" aria-hidden="true"><i></i><i></i><i></i><span class="st-addr">${a.lock ? icon('lock', 10) : ''}${esc(a.addr)}</span></div>${a.body}</div>${a.after || ''}</div>` : '';
   if (pane.dataset.html !== html) { pane.innerHTML = html; pane.dataset.html = html; pane.classList.remove('st-fade'); void pane.offsetWidth; pane.classList.add('st-fade'); }
   stFillImages(pane);
@@ -1251,6 +1262,8 @@ async function stOnResultBarClick(e) {
 }
 
 function stOnResultClick(e) {
+  const d = e.target.closest('[data-demo]');
+  if (d) { stDemo(d.dataset.demo); return; }
   const r = e.target.closest('[data-r]');
   if (!r) return;
   const t = stCurrent();
@@ -1263,6 +1276,9 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
+  if (stOnDemoAct(e)) return;
+  const demo = e.target.closest('[data-demo]');
+  if (demo) { stDemo(demo.dataset.demo); return; }
   if (e.target.closest('[data-earlier]')) { const t = stCurrent(); if (t) stEarlier(t); return; }
   if (e.target.closest('[data-allfiles]')) { const t = stCurrent(); if (t) { stTask(t).allFiles = true; stRender(); } return; }
   const step = e.target.closest('.st-step[data-step]');
@@ -1361,7 +1377,8 @@ async function stSubmit() {
       const again = t && t.exited && !stTask(t).model.turns.length ? t : null;
       // Its own folder in Studio's home ("" in the person's folder: it works there).
       let taskDir = again?.taskDir || '';
-      if (!again) { try { taskDir = (await wb.studioTaskFolder(text)) || ''; } catch {} }
+      // (Named as the task is: a starter's or a demo's name, else the message.)
+      if (!again) { try { taskDir = (await wb.studioTaskFolder(ST.nextName || text)) || ''; } catch {} }
       if (again && typeof killTerm === 'function') await killTerm(again, { quiet: true });
       t = await launch('claude', { studio: true, taskDir });
       if (!t) { toast(STW().notStarted); return; }
@@ -1381,6 +1398,8 @@ async function stSubmit() {
         stBoostSnapshot(k, StudioWords.host(k.site));
         stOpenSite(k);
       }
+      if (ST.pendingExample) stDemoExampleIn(t, taskDir, ST.pendingExample);
+      ST.pendingExample = null;
       input.value = '';
       await stWhenReady(t);
       if (taskDir && stTrustAsked(t)) {
@@ -1421,7 +1440,9 @@ async function stSubmit() {
       return;
     }
     // Typed while something is picked on the page: about that; hand changes go first.
-    const about = ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
+    if (ST.pointing && ST.picked?.length) stSaidAbout(k, ST.picked, text);
+  const about = ST.pointing && ST.picked?.length && k.example ? STW().demos.point.say(basename(k.example), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text)
+    : ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
     stSend(t, about);
     stRender();
   } finally { ST.sending = false; }
@@ -2012,7 +2033,14 @@ function stHandPrompt(k) {
   return STW().handPrompt(StudioWords.host(k.site), lines.join('\n'));
 }
 
+const stKey = (x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+function stSaid(k, full, shown) { k.said = k.said || new Map(); k.said.set(stKey(full), shown); }
+// What the person pointed at and said, as the chat shows it (the next message Studio sends is that).
+function stSaidAbout(k, items, text) { k.saidNext = `${items[0]?.name || ''}${items.length > 1 ? ` ${STW().andMore(items.length - 1)}` : ''}: ${text}`; }
+
 function stSayAbout(t, k, items, text) {
+  stSaidAbout(k, items, text);
+  if (k.example) { stSend(t, STW().demos.point.say(basename(k.example), items.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text)); return; }
   const host = StudioWords.host(k.site);
   const list = items.map((x) => `${x.name} — \`${x.sel}\``).join('\n');
   stSend(t, STW().sayPrompt(host, list, text));
@@ -2022,6 +2050,7 @@ function stSayAbout(t, k, items, text) {
 function stSend(t, text) {
   const k = stTask(t);
   const full = [stHandPrompt(k), text].filter(Boolean).join('\n\n');
+  if (k.saidNext) { stSaid(k, full, k.saidNext); k.saidNext = ''; }
   k.handNotes = [];
   if (stStatus(t) === 'work' || stStatus(t) === 'needs') { k.queue.push({ id: `q${++stQueueSeq}`, text: full }); return; }
   stType(t, full);
@@ -2063,7 +2092,7 @@ function stAutoResult(t, k) {
   if (page) {
     const sig = `${page.key}|${page.times}`;
     if (k.pageSig === sig) return;
-    const first = !k.pageSig || !k.pageSig.startsWith(`${page.key}|`);
+    const first = (!k.pageSig || !k.pageSig.startsWith(`${page.key}|`)) && !(k.example && stNorm(page.abs) === stNorm(k.example));
     k.pageSig = sig;
     if (!visible) return;
     if (first) { ST.preview = { kind: 'file', key: page.key }; stOpenResult(k, page.abs, true); }
@@ -2312,4 +2341,241 @@ async function stTourRun(wish) {
     tr.timer = setTimeout(poll, 1500);
   };
   tr.timer = setTimeout(poll, 1500);
+}
+
+// ---------------------------------------------------------------- «Попробуйте»: one-click demos
+// On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
+// toolkit ones (no AI) run on the bundled example site «Зерно» (examples/zerno.html, offline), opened
+// beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder; Remix mixes the
+// live Dodo site with YouTube through Meridian's AI (it says first what that spends). A demo's story
+// is told in the chat column; «Ещё раз» and «Все примеры» end it.
+
+const ST_DEMO_ART = {
+  remix: '<i class="a"></i><i class="b"></i><i class="ph"><u></u><u></u><u></u></i>',
+  point: '<i class="site"></i><i class="btn"></i><i class="ring"></i><svg class="cur" width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1l11 6-5 1.4L5 14z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  system: `<i class="site"></i><i class="scan"></i>${['#2b2118', '#6b4a2f', '#b08b67', '#f6efe4', '#3f7d4e'].map((c, i) => `<i class="sw" style="--i:${i};background:${c}"></i>`).join('')}<b class="aa">Aa</b>`,
+  lens: '<i class="site"></i><i class="loupe"></i><b class="bad">1.8</b>',
+  shot: '<i class="site"></i><i class="ants"></i><i class="card"></i>',
+  phone: '<i class="site"></i><i class="mini"></i>',
+};
+
+function stShelfHtml() {
+  const d = STW().demos;
+  const tiles = d.list.map((x) => `<button type="button" class="st-demo" data-demo="${esc(x.id)}">
+    <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span>
+    <span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('');
+  return `<div class="st-shelf"><div class="st-shelf-k">${esc(d.kicker)}</div><h3>${esc(d.title)}</h3><p>${esc(d.lead)}</p><div class="st-demos">${tiles}</div></div>`;
+}
+
+function stShelfMiniHtml() {
+  const d = STW().demos;
+  return `<div class="st-shelf-mini"><div class="st-shelf-k">${esc(d.kicker)}</div>${d.list.map((x) => `<button type="button" class="st-demo-row" data-demo="${esc(x.id)}">
+    <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span><span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('')}</div>`;
+}
+
+function stDemoFeedHtml() {
+  const w = STW();
+  const dm = ST.demo;
+  const def = w.demos.list.find((x) => x.id === dm.id);
+  const who = (tools) => `<div class="st-who"><span class="st-av${tools ? ' st-av-tools' : ''}">${icon(tools ? 'wand' : 'sparkles', 12)}</span>${esc(tools ? w.demos.tools : w.claude)}</div>`;
+  const parts = [`<div class="st-msg-user" data-key="u">${esc(def?.label || '')}</div>`];
+  let said = '';
+  dm.lines.forEach((l, i) => {
+    // (One name over a run of lines from the same speaker.)
+    if (l.kind === 'say') { parts.push(`<div data-key="l${i}">${l.who && l.who !== said ? who(l.who === 'tools') : ''}<div class="st-say"><p>${esc(l.text)}</p></div></div>`); said = l.who || said; }
+    if (l.kind === 'keys') parts.push(`<div class="st-demo-keys" data-key="l${i}">${esc(l.text)}</div>`);
+    if (l.kind === 'cost') parts.push(`<div class="st-demo-cost" data-key="l${i}">${esc(l.text)}</div>`);
+    if (l.kind === 'steps') {
+      const n = l.steps.length;
+      const fill = n > 1 ? Math.round((Math.max(0, l.at - 0.5) / (n - 1)) * 100) : 0;
+      parts.push(`<div class="st-steps st-thread" style="--fill:${Math.min(100, Math.max(0, fill))}%" data-key="l${i}">${l.steps.map((s, si) => {
+        const state = si < l.at ? 'ok' : si === l.at && !l.failed ? 'running' : si === l.at ? 'error' : 'waiting';
+        const knot = state === 'ok' ? icon('check', 12) : state === 'error' ? icon('x', 12) : icon(si ? 'sparkles' : 'globe', 12);
+        return `<div class="st-step ${state}" data-state="${state}"><span class="st-si">${knot}</span><span class="st-st${state === 'running' ? ' st-shimmer' : ''}">${esc(s)}</span></div>`;
+      }).join('')}</div>`);
+    }
+    if (l.kind === 'acts') parts.push(`<div class="st-ask-btns st-demo-acts" data-key="l${i}">${l.acts.map(([id, label, pri]) => `<button type="button" class="st-btn${pri ? ' pri' : ''}" data-demo-act="${esc(id)}">${esc(label)}</button>`).join('')}</div>`);
+  });
+  return parts.join('');
+}
+
+// A demo's chat column changes as it goes; each change redraws it (only new lines animate).
+function stDemoSay(run, line) {
+  if (!ST.demo || ST.demo.run !== run) return null;
+  ST.demo.lines.push(line);
+  stRender();
+  return line;
+}
+const stDemoAlive = (run) => !!ST.demo && ST.demo.run === run;
+const stSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function stDemoStop() { if (ST.demo?.timer) clearTimeout(ST.demo.timer); ST.demo = null; }
+
+function stDemoEnd() {
+  if (ST.demo?.timer) clearTimeout(ST.demo.timer);
+  ST.demo = null;
+  stRender();
+}
+
+function stDemoFinish(run, d) {
+  stDemoSay(run, { kind: 'say', who: 'tools', text: d.after });
+  stDemoSay(run, { kind: 'keys', text: d.keys });
+  stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
+}
+
+async function stDemo(id) {
+  const w = STW();
+  if (!w.demos.list.some((x) => x.id === id)) return;
+  if (ST.demo?.timer) clearTimeout(ST.demo.timer);
+  ST.current = '';
+  ST.chosen = true;
+  ST.preview = null;
+  ST.starter = null;
+  ST.demo = { id, run: `d${Date.now()}`, lines: [] };
+  stRender();
+  const run = ST.demo.run;
+  try {
+    if (id === 'remix') return stDemoRemix(run);
+    if (id === 'point') return await stDemoPoint(run);
+    return await stDemoTool(run, id);
+  } catch (err) {
+    stDemoSay(run, { kind: 'say', who: 'tools', text: w.demos.failed });
+    stDemoSay(run, { kind: 'acts', acts: [['again', w.demos.again], ['all', w.demos.all]] });
+    console.warn('Studio demo:', err);
+  }
+}
+
+// The example site beside Studio: the tab Studio already has on it (reloaded, a clean page), else a new one.
+async function stDemoExample(run) {
+  const path = await wb.studioDemo('example', 'zerno');
+  if (!path) throw new Error('no example');
+  const url = `file://${encodeURI(path.replace(/\\/g, '/')).replace(/^\/*/, '/')}`;
+  const site = await wb.studioPoint('site').catch(() => null);
+  if (site?.open && /\/examples\/zerno\.html$/.test(site.url || '')) wb.studioPoint('reload').catch(() => {});
+  else wb.toHost({ type: 'studio-site', url });
+  for (let i = 0; i < 50 && stDemoAlive(run); i++) {
+    await stSleep(150);
+    const s = await wb.studioPoint('site').catch(() => null);
+    if (s?.open && /\/examples\/zerno\.html$/.test(s.url || '')) return true;
+  }
+  throw new Error('example did not open');
+}
+
+// A toolkit tool on the example: it waits for the toolkit to be in the page (it comes with the page).
+async function stDemoTool(run, id) {
+  const d = STW().demos[id];
+  stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
+  await stDemoExample(run);
+  const tool = { system: 'system', lens: 'contrast', shot: 'shot', phone: 'phone' }[id];
+  let ok = false;
+  for (let i = 0; i < 30 && !ok && stDemoAlive(run); i++) {
+    await stSleep(i ? 200 : 450);
+    ok = await wb.studioDemo('tool', tool).catch(() => false);
+  }
+  if (!stDemoAlive(run)) return;
+  if (!ok) throw new Error('toolkit did not answer');
+  stDemoFinish(run, d);
+}
+
+// «Ткни и скажи»: a real task on a copy of the example in its own folder; pointing is on by itself.
+async function stDemoPoint(run) {
+  const d = STW().demos.point;
+  // The example's copy lives in a task folder in Studio's own home, never in the person's files.
+  if (!stAtHome()) await stBackHome();
+  if (!stDemoAlive(run)) return;
+  ST.demo = null;
+  ST.nextName = d.name;
+  ST.pendingExample = { name: 'zerno', note: d.says };
+  $('#st-input').value = d.prompt('zerno.html');
+  stSubmit();
+}
+
+async function stDemoExampleIn(t, taskDir, ex) {
+  const k = stTask(t);
+  k.demoNote = ex.note;
+  // (Its setup message is for Claude: the chat shows the note instead.)
+  stSaid(k, STW().demos.point.prompt('zerno.html'), '');
+  const root = String(S.project?.root || '').replace(/[\\/]+$/, '');
+  const dir = taskDir ? `${root}/${taskDir}` : root;
+  let abs = '';
+  try { abs = await wb.studioDemo('copy', ex.name, dir); } catch {}
+  if (!abs) { toast(STW().demos.failed); return; }
+  k.example = abs;
+  stOpenResult(k, abs, true);
+  for (let i = 0; i < 40; i++) {
+    await stSleep(150);
+    const s = await wb.studioPoint('site').catch(() => null);
+    if (s?.open && s.url && decodeURI(s.url).endsWith(abs.replace(/\\/g, '/'))) break;
+  }
+  if (ST.current === t.id) stPoint(true);
+}
+
+// Remix: Dodo (Batumi's live menu) beside Studio, mixed with YouTube by Remix itself (its panel opens
+// on the site); done when its «Remix…» Boost is on the site. Nothing runs before «Смешать».
+function stDemoRemix(run) {
+  const d = STW().demos.remix;
+  stDemoSay(run, { kind: 'say', who: 'claude', text: d.says });
+  stDemoSay(run, { kind: 'cost', text: d.cost });
+  stDemoSay(run, { kind: 'acts', acts: [['remix-go', d.go, true], ['all', STW().demos.all]] });
+}
+
+async function stDemoRemixGo(run) {
+  const d = STW().demos.remix;
+  ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
+  const steps = stDemoSay(run, { kind: 'steps', steps: [d.opening, d.mixing], at: 0 });
+  const host = StudioWords.host(d.url);
+  const site = await wb.studioPoint('site').catch(() => null);
+  if (!(site?.open && StudioWords.host(site.url) === host)) wb.toHost({ type: 'studio-site', url: d.url });
+  let open = false;
+  for (let i = 0; i < 80 && !open && stDemoAlive(run); i++) {
+    await stSleep(250);
+    const s = await wb.studioPoint('site').catch(() => null);
+    open = !!s?.open && StudioWords.host(s.url) === host;
+  }
+  if (!stDemoAlive(run)) return;
+  if (!open) throw new Error('Dodo did not open');
+  // (Remix reads the page as it is: a moment for the menu to arrive.)
+  await stSleep(2500);
+  let before = [];
+  try { before = (await wb.studioBoost('get', host)) || []; } catch {}
+  const had = new Set(before.map((b) => b.id));
+  if (!stDemoAlive(run)) return;
+  steps.at = 1;
+  stRender();
+  wb.toHost({ type: 'studio-remix', wish: d.wish });
+  const started = Date.now();
+  let slow = false;
+  const poll = async () => {
+    if (!stDemoAlive(run)) return;
+    let list = [];
+    try { list = (await wb.studioBoost('get', host)) || []; } catch {}
+    if (list.some((b) => /^Remix/i.test(b.name || '') && !had.has(b.id))) {
+      steps.at = 2;
+      stDemoSay(run, { kind: 'say', who: 'claude', text: d.done });
+      stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
+      return;
+    }
+    if (!slow && Date.now() - started > 90000) { slow = true; stDemoSay(run, { kind: 'say', text: d.slow }); }
+    ST.demo.timer = setTimeout(poll, 1500);
+  };
+  ST.demo.timer = setTimeout(poll, 1500);
+}
+
+function stOnDemoAct(e) {
+  const b = e.target.closest('[data-demo-act]');
+  if (!b || !ST.demo) return false;
+  const a = b.dataset.demoAct;
+  if (a === 'all') stDemoEnd();
+  else if (a === 'again') stDemo(ST.demo.id);
+  else if (a === 'remix-go') {
+    const run = ST.demo.run;
+    stDemoRemixGo(run).catch((err) => {
+      const st = ST.demo?.lines.find((l) => l.kind === 'steps');
+      if (st) st.failed = true;
+      stDemoSay(run, { kind: 'say', text: STW().demos.failed });
+      stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
+      console.warn('Studio demo:', err);
+    });
+  }
+  return true;
 }

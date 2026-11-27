@@ -25,7 +25,7 @@
       ownFiles: 'Работать с моими файлами…', ownChange: 'Другая папка…', backHome: 'Вернуться в Meridian Studio',
       ownTitle: 'Работать с вашими файлами', ownHint: 'Выберите папку с файлами. Claude будет работать с копиями файлов из этой папки, оригиналы не тронет.', ownPick: 'Выбрать папку',
       inFolder: (n) => `Папка «${n}»`, reveal: 'Показать в Finder', more: 'Ещё',
-      emptyTitle: 'Что сделаем?', helloTitle: 'С чего <em>начнём?</em>', emptyHint: 'Напишите задачу своими словами или начните с одной из этих. Claude спросит, прежде чем что-то менять.',
+      emptyTitle: 'Что сделаем?', helloTitle: 'С чего <em>начнём?</em>', emptyHint: 'Опишите своими словами. Claude покажет каждый шаг и спросит, прежде чем что-то менять.',
       roles: { designer: 'Дизайнер:', manager: 'Менеджер:', developer: 'Разработчику:', everyday: 'Можно так:' },
       // The first-run tour (Remix on the person's own site).
       tour: {
@@ -42,6 +42,39 @@
         next: 'Дальше', doneTitle: 'Студия <em>ваша</em>', doneLead: 'Поправить словами — в панели Ремикса. А в Студии любая задача: начните с подсказки или своими словами.',
         back: 'Вернуть сайт', open: 'Открыть Студию', badSite: 'Нужен адрес сайта, например zerno.coffee',
         consent: 'Ремикс работает через ИИ: картинка страницы и ваши слова уходят ему.',
+      },
+      // «Попробуйте»: one-click demos on the empty table. `ai` ones spend the person's AI (said honestly).
+      demos: {
+        kicker: 'Попробуйте', title: 'Один клик, и вы увидите, что умеет Студия',
+        lead: 'Примеры идут на встроенном сайте-образце. Ваши сайты и файлы не трогаем.',
+        tools: 'Инструменты', again: 'Ещё раз', all: 'Все примеры', noAi: 'без AI', ai: 'Claude',
+        failed: 'Пример не запустился. Попробуйте ещё раз.', siteSlow: 'Сайт ещё открывается…',
+        list: [
+          { id: 'remix', label: 'Ремикс: Додо × YouTube', meta: 'около минуты', ai: true },
+          { id: 'point', label: 'Ткни и скажи', meta: '20 секунд', ai: true },
+          { id: 'system', label: 'Забрать систему сайта', meta: 'сразу' },
+          { id: 'lens', label: 'Лупа и контраст', meta: 'сразу' },
+          { id: 'shot', label: 'Снимок как баг', meta: 'сразу' },
+          { id: 'phone', label: 'Телефон рядом', meta: 'сразу' },
+        ],
+        remix: {
+          says: 'Смешаю Додо с YouTube: лента, большие превью, чипы, нижние вкладки. Меню, цены и фото — настоящие, с сайта.',
+          cost: 'Тратит ваш AI в Meridian: 2 запроса, около минуты. Сайт меняется только у вас.',
+          go: 'Смешать', opening: 'Открываю Додо рядом', mixing: 'Ремикс смешивает — смотрите справа', slow: 'Ремикс ещё работает — его панель справа показывает, на каком он шаге',
+          done: 'Готово: Додо в стиле YouTube. Скажите в панели Ремикса, что поменять, — или отмените там же одним кликом.',
+          url: 'https://dodopizza.ge/batumi',
+          wish: 'Скрести этот сайт с YouTube: сделай его похожим на приложение YouTube — тёмная тема, лента больших карточек-превью (фото пиццы как превью видео, цена как длительность в углу), строка чипов-категорий сверху, нижняя панель вкладок. Меню, цены, фото и кнопки остаются настоящими и рабочими.',
+        },
+        point: {
+          name: 'Ткни и скажи · пример',
+          says: 'Ткните в любой элемент сайта справа — например, в кнопку «Заказать» — и скажите словами, что поменять: «сделай зелёной, как лист на логотипе».',
+          say: (file, list, text) => `На странице ${file} я показал на:\n${list}\n\n${text}\n\nПоменяй только это — правкой файла ${file} в папке задачи. Остальное не трогай.`,
+          prompt: (file) => `В папке этой задачи лежит страница-пример ${file} (сайт кофейни «Зерно»), она открыта рядом со Студией. Сейчас ничего не меняй и ничего не открывай. Ответь одной короткой фразой, что готов: я ткну в элемент на странице и скажу, что поменять, — тогда правь только ${file}.`,
+        },
+        system: { says: 'Пробегаю сайт и собираю его систему: цвета, шрифты, радиусы. Без AI, за пару секунд.', after: 'Система — на странице справа. Копируйте как CSS, Tailwind или токены, добавляйте цвета в бренд.', keys: 'На любом сайте: ⇧⌘X, потом G.' },
+        lens: { says: 'Контраст всей страницы: красное не проходит AA. Наведите на элемент — увидите цифры.', after: 'Лупа: зажмите ⌥ над любым элементом — настоящие пиксели, цвет, шрифт и отступы.', keys: 'На любом сайте: ⇧⌘X, потом C — контраст; ⌥ — лупа.' },
+        shot: { says: 'Снимок карточки с адресом, размером и браузером — сразу готов для Slack, Jira или Linear.', after: 'Напишите, что не так, и нажмите «Как баг». Наведите на другой блок — рамка прилипнет к нему.', keys: 'На любом сайте: ⇧⌘X, потом S. Или правый клик → «Снимок элемента».' },
+        phone: { says: 'Та же страница — в рамке телефона, рядом. Правите — видно оба размера.', after: 'Переключайте iPhone, Pixel и iPad, тёмную тему и медленную сеть в панели телефона.', keys: 'На любом сайте: ⇧⌘X, потом P.' },
       },
       // Starters: each one complete, with what it needs asked inline and a result you see.
       // need: 'site' (an open tab or an address) | 'text' (a few words) | '' (runs at once).
@@ -151,7 +184,7 @@
       ownFiles: 'Work with my files…', ownChange: 'Another folder…', backHome: 'Back to Meridian Studio',
       ownTitle: 'Work with your files', ownHint: 'Pick a folder with your files. Claude works on copies of the files in it and leaves the originals as they are.', ownPick: 'Choose a folder',
       inFolder: (n) => `Folder “${n}”`, reveal: 'Show in Finder', more: 'More',
-      emptyTitle: 'What shall we make?', helloTitle: 'Where shall we <em>start?</em>', emptyHint: 'Say the task in your own words, or start with one of these. Claude asks before it changes anything.',
+      emptyTitle: 'What shall we make?', helloTitle: 'Where shall we <em>start?</em>', emptyHint: 'Say it in your own words. Claude shows every step and asks before it changes anything.',
       roles: { designer: 'Designer:', manager: 'Manager:', developer: 'Developer:', everyday: 'Try:' },
       tour: {
         name: 'Getting started', kicker: 'Studio · the first 30 seconds', title: 'Let’s go <em>on your own site</em>',
@@ -167,6 +200,38 @@
         next: 'Next', doneTitle: 'Studio is <em>yours</em>', doneLead: 'Ask Remix for changes in its panel. In Studio, any task: start from a suggestion or in your own words.',
         back: 'Put the site back', open: 'Open Studio', badSite: 'It needs a site address, like zerno.coffee',
         consent: 'Remix works through an AI: a picture of the page and your words go to it.',
+      },
+      demos: {
+        kicker: 'Try it', title: 'One click, and you’ll see what Studio can do',
+        lead: 'The examples run on a built-in sample site. Your sites and files stay as they are.',
+        tools: 'Tools', again: 'Again', all: 'All examples', noAi: 'no AI', ai: 'Claude',
+        failed: 'The example didn’t start. Try again.', siteSlow: 'The site is still opening…',
+        list: [
+          { id: 'remix', label: 'Remix: Dodo × YouTube', meta: 'about a minute', ai: true },
+          { id: 'point', label: 'Point and say', meta: '20 seconds', ai: true },
+          { id: 'system', label: 'Take the site’s system', meta: 'instant' },
+          { id: 'lens', label: 'Loupe and contrast', meta: 'instant' },
+          { id: 'shot', label: 'Snapshot as a bug', meta: 'instant' },
+          { id: 'phone', label: 'Phone beside', meta: 'instant' },
+        ],
+        remix: {
+          says: 'I’ll mix Dodo with YouTube: a feed, big previews, chips, bottom tabs. The menu, prices and photos stay real, from the site.',
+          cost: 'Uses your AI in Meridian: 2 requests, about a minute. The site changes only for you.',
+          go: 'Mix', opening: 'Opening Dodo beside Studio', mixing: 'Remix is mixing — watch on the right', slow: 'Remix is still working — its panel on the right shows the step',
+          done: 'Done: Dodo as YouTube. Tell Remix’s panel what to change — or undo it there in one click.',
+          url: 'https://dodopizza.ge/batumi',
+          wish: 'Mix this site with YouTube: make it look like the YouTube app — dark theme, a feed of big preview cards (the pizza photo as the video thumbnail, the price where the duration goes), a row of category chips on top, a bottom tab bar. The menu, prices, photos and buttons stay real and working.',
+        },
+        point: {
+          name: 'Point and say · example',
+          says: 'Point at anything on the site on the right — the «Order» button, say — and tell it what to change: «make it green like the leaf in the logo».',
+          say: (file, list, text) => `On the page ${file} I pointed at:\n${list}\n\n${text}\n\nChange only that, by editing ${file} in the task's folder. Leave the rest.`,
+          prompt: (file) => `This task's folder has an example page ${file} (a coffee shop site), open beside Studio. Don't change or open anything now. Answer in one short sentence that you're ready: I'll point at something on the page and say what to change — then edit only ${file}.`,
+        },
+        system: { says: 'Sweeping the site for its system: colours, fonts, radii. No AI, a couple of seconds.', after: 'The system is on the page on the right. Copy it as CSS, Tailwind or tokens, add colours to the brand.', keys: 'On any site: ⇧⌘X, then G.' },
+        lens: { says: 'The whole page’s contrast: red fails AA. Hover an element to see the numbers.', after: 'The loupe: hold ⌥ over anything — real pixels, colour, font and spacing.', keys: 'On any site: ⇧⌘X, then C for contrast; ⌥ for the loupe.' },
+        shot: { says: 'A snapshot of the card with its address, size and browser — ready for Slack, Jira or Linear.', after: 'Say what’s wrong and press «As a bug». Hover another block — the frame snaps to it.', keys: 'On any site: ⇧⌘X, then S. Or right-click → «Snapshot of element».' },
+        phone: { says: 'The same page in a phone frame, beside it. Change it and see both sizes.', after: 'Switch iPhone, Pixel and iPad, dark mode and slow network in the phone’s panel.', keys: 'On any site: ⇧⌘X, then P.' },
       },
       starters: {
         designer: [

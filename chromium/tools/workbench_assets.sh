@@ -30,6 +30,9 @@ cp "$repo/src/renderer/icons.js" "$dest.tmp/icons.js"
 # Studio's display font (Geologica, SIL OFL 1.1: fonts/OFL.txt).
 mkdir -p "$dest.tmp/fonts"
 cp "$repo/src/renderer/dev/fonts/"geologica-*.woff2 "$repo/src/renderer/dev/fonts/OFL.txt" "$dest.tmp/fonts/"
+# Studio's «Попробуйте» examples (a bundled site the demos run on, offline).
+mkdir -p "$dest.tmp/examples"
+cp "$repo/src/renderer/dev/examples/"*.html "$dest.tmp/examples/"
 cp "$here/workbench/bridge.js" "$dest.tmp/bridge.js"
 # Docker sandboxes: the image recipe, and the Mission Control hook node runs inside it.
 mkdir -p "$dest.tmp/sandbox" "$dest.tmp/hooks"

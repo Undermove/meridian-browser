@@ -244,6 +244,10 @@
     studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^answers:\{/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
     studioBoost: (op, host, ...rest) => invoke('studioBoost', str(op), str(host), ...JSON.parse(JSON.stringify(rest.slice(0, 2)))),
 
+    // The «Попробуйте» shelf: 'example' (name) → the bundled example page's path; 'copy' (name, taskDir)
+    // → its copy in a task folder; 'tool' (tool) → a designer-toolkit tool on Studio's site tab.
+    studioDemo: (op, name, dir) => invoke('studioDemo', str(op), str(name).slice(0, 40), ...(dir === undefined ? [] : [str(dir).slice(0, 2000)])),
+
     toHost: (msg) => send('toHost', JSON.parse(JSON.stringify(msg || {}))),
     onHostCommand: listen('wb:command'),
   };
