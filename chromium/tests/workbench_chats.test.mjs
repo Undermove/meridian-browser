@@ -195,7 +195,7 @@ test('Chats list on: sessions with their status from hooks, done-unseen clears w
     // Turned on in Customize › Advanced, with a real click.
     await wb.eval(`openPanel('customize')`);
     await wb.waitFor(`!!document.querySelector('.chats-list input')`);
-    await wb.eval(`(() => { document.querySelector('details.advanced').open = true; return true; })()`);
+    await wb.eval(`(() => { const more = document.querySelector('details.custom-more'); if (more) more.open = true; document.querySelector('details.advanced').open = true; document.querySelector('.chats-list input').scrollIntoView({ block: 'center' }); return true; })()`);
     await click(wb, `document.querySelector('.chats-list input')`);
     await wb.waitFor(`document.body.dataset.chats === 'on' && !!document.querySelector('#view-chats.on')`);
     assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#left-views .left-view')].map((b) => b.id)`), ['view-chats', 'view-files', 'view-scm']);
@@ -304,7 +304,7 @@ test('Chats list on: sessions with their status from hooks, done-unseen clears w
     await b.waitFor(`${badgeText} === 'permission:1'`);
     await wb.eval(`openPanel('customize')`);
     await wb.waitFor(`!!document.querySelector('.chats-list input')`);
-    await wb.eval(`(() => { document.querySelector('details.advanced').open = true; return true; })()`);
+    await wb.eval(`(() => { const more = document.querySelector('details.custom-more'); if (more) more.open = true; document.querySelector('details.advanced').open = true; document.querySelector('.chats-list input').scrollIntoView({ block: 'center' }); return true; })()`);
     await click(wb, `document.querySelector('.chats-list input')`);
     await wb.waitFor(`!document.body.dataset.chats && !document.querySelector('#view-chats')`);
     assert.equal(await wb.eval(visibleTabs), 3);

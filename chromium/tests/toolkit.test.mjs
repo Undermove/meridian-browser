@@ -49,7 +49,7 @@ test('toolkit off: no host element, no menu items', async () => {
   const { server, url } = await serve();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-toolkit-off-'));
   const pick = path.join(dir, 'pick');
-  const b = await launch([url], { args: [`--meridian-test-context-menu-command=@${pick}`] });
+  const b = await launch([url], { args: ['--meridian-test-keys', `--meridian-test-context-menu-command=@${pick}`] });
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
@@ -136,7 +136,7 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
   }
   const pick = path.join(dir, 'pick');
   const saved = execFileSync('pbpaste');
-  const b = await launch([url], { profile, args: [`--meridian-test-context-menu-command=@${pick}`] });
+  const b = await launch([url], { profile, args: ['--meridian-test-keys', `--meridian-test-context-menu-command=@${pick}`] });
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
@@ -151,7 +151,12 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
     await b.shortcut(37, 'l');
     await sleep(300);
     // ⇧⌘X as an NSEvent: the dock opens in the page; again: it closes.
-    await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
+    // (The toolkit's core comes into a page that just loaded a moment later: until then the key
+    // has nothing to toggle, so the first ⇧⌘X is tried again for a few seconds.)
+    for (let i = 0; i < 10 && !(await host()); i++) {
+      await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
+      for (let j = 0; j < 8 && !(await host()); j++) await sleep(100);
+    }
     await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
     await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
     await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);

@@ -99,6 +99,9 @@ test('Ремикс: mix with another tab and a wish, a chat step and its undo, �
     const page = await b.page(s.shop);
     await page.waitFor(`document.readyState === 'complete' && ${visiblePictures} === 6`);
 
+    // The shop's tab is the one in front (the other site opened first and has the window).
+    const shopRow = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.url.startsWith(${JSON.stringify(s.shop)}))`;
+    if (!(await b.eval(`${shopRow}.tab.isActive`))) await b.click(`${shopRow}.shadowRoot.querySelector('.row')`);
     // The shop's controls: «Ремикс» (marked as new) opens the panel.
     await b.waitFor(`app.shadowRoot.querySelector('#urlPill .host')?.textContent === '127.0.0.1'`);
     await b.click('app.$.locationIconButton');
