@@ -161,6 +161,10 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
     await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
     await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
     // ⌥ held (the page never gets the key): moving over the page shows the lens; letting go hides it.
+    // First Esc closes the address bar's edit popup ⌘L opened: while it is open the page gets no
+    // mouse at all (as for a person — the popup is over the page until it closes).
+    await b.shortcut(53, '\u001b', 0);
+    await sleep(300);
     for (let i = 0; i < 8; i++) { await mouse('mouseMoved', win.x + i * 3, win.y, { modifiers: 1 }); await sleep(60); }
     await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 3000);
     await mouse('mouseMoved', win.x + 30, win.y);
