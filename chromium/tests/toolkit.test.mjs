@@ -43,6 +43,29 @@ const key = async (page, key, code, modifiers = 0, keyCode = 0) => {
   await page.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, modifiers, windowsVirtualKeyCode: keyCode });
   await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers, windowsVirtualKeyCode: keyCode });
 };
+// The editor's picture (in the toolkit's closed shadow root: found through DevTools' DOM).
+async function inToolkit(page, selector) {
+  await page.cdp.send('DOM.enable');
+  const { root } = await page.cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+  const find = (n) => n.nodeName === 'MERIDIAN-TOOLKIT' ? n : (n.children || []).map(find).find(Boolean) || null;
+  const shadow = find(root)?.shadowRoots?.[0];
+  if (!shadow) return null;
+  const { nodeId } = await page.cdp.send('DOM.querySelector', { nodeId: shadow.nodeId, selector });
+  if (!nodeId) return null;
+  const { object } = await page.cdp.send('DOM.resolveNode', { nodeId });
+  return object?.objectId || null;
+}
+const callOn = async (page, objectId, fn) => (await page.cdp.send('Runtime.callFunctionOn', { objectId, returnByValue: true, functionDeclaration: fn })).result.value;
+// A real click (window mouse events) at the middle of an element of the toolkit.
+async function clickIn(page, selector) {
+  const id = await inToolkit(page, selector);
+  if (!id) return false;
+  const p = await callOn(page, id, 'function () { const r = this.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }');
+  for (const [type, button] of [['mouseMoved', 'none'], ['mousePressed', 'left'], ['mouseReleased', 'left']]) {
+    await page.cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, clickCount: 1 });
+  }
+  return true;
+}
 const rect = (page, sel) => page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
 test('toolkit off: no host element, no menu items', async () => {
@@ -192,4 +215,68 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
     execFileSync('pbcopy', { input: saved });
     await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar never); the phone opens beside', async () => {
+  const { server, url } = await serve();
+  const b = await launch([url], { args: ['--enable-meridian-toolkit'] });
+  try {
+    const page = await b.page(url);
+    await page.waitFor(`document.readyState === 'complete'`);
+    // A sticky header (magenta), a bar fixed at the bottom (cyan), a page of ~15 screens. Their
+    // styles are in a sheet, so anything inline afterwards is the toolkit's.
+    await page.eval(`(() => {
+      document.head.insertAdjacentHTML('beforeend', '<style>#hdr{position:sticky;top:0;height:120px;background:#ff00ff;z-index:2}#bar{position:fixed;left:0;right:0;bottom:0;height:60px;background:#00ffff}#tall{height:11000px;background:linear-gradient(#f6eee3,#5b3fa8)}</style>');
+      document.body.insertAdjacentHTML('afterbegin', '<header id="hdr"></header>');
+      document.body.insertAdjacentHTML('beforeend', '<div id="tall"></div><div id="bar"></div>');
+      return true; })()`);
+    await sleep(500);
+    const want = await page.eval(`({ w: document.documentElement.clientWidth, h: document.scrollingElement.scrollHeight })`);
+    await page.eval('scrollTo(0, 120), true');
+    await key(page, '2', 'Digit2', MAC ? 4 | 8 : 2 | 8, 50);
+    let canvas = null;
+    for (let i = 0; i < 120 && !canvas; i++) { await sleep(250); canvas = await inToolkit(page, '.editor canvas'); }
+    assert.ok(canvas, 'the editor shows the whole page');
+    assert.equal(await page.eval('Math.round(scrollY)'), 120, 'the scroll position is restored');
+    assert.equal(await page.eval(`[...document.querySelectorAll('*')].filter(e => e.tagName !== 'MERIDIAN-TOOLKIT' && ['position', 'visibility', 'opacity', 'scroll-behavior', 'scrollbar-width'].some(k => e.style.getPropertyValue(k))).length`), 0, 'fixed/sticky changes are undone');
+    // Down the picture: the header once, the bottom bar never, the page's own proportions (a
+    // picture of repeated screens has the right size but the header again every screen).
+    const got = await callOn(page, canvas, `function () {
+      const d = this.getContext('2d').getImageData(Math.round(this.width * 0.3), 0, 1, this.height).data;
+      const runs = (on) => { let n = 0, was = false; for (let i = 0; i < d.length; i += 4) { const is = on(d[i], d[i + 1], d[i + 2]); if (is && !was) n++; was = is; } return n; };
+      return { w: this.width, h: this.height, header: runs((r, g, b) => r > 200 && g < 70 && b > 200), bar: runs((r, g, b) => r < 70 && g > 200 && b > 200) };
+    }`);
+    assert.equal(got.header, 1, `the sticky header shows once: ${JSON.stringify(got)}`);
+    assert.equal(got.bar, 0, `the bottom bar doesn't show: ${JSON.stringify(got)}`);
+    assert.ok(Math.abs(got.h / got.w - want.h / want.w) / (want.h / want.w) < 0.03, `the picture has the page's proportions: ${JSON.stringify({ got, want })}`);
+    await key(page, 'Escape', 'Escape', 0, 27);
+    // The phone: the dock's phone button (a real click), then a second tab with the same URL,
+    // emulated as an iPhone (UA, touch, viewport). Its panel is one row: devices, QR, «···», close.
+    if (!(await inToolkit(page, '.dock'))) await key(page, 'X', 'KeyX', MAC ? 4 | 8 : 2 | 8, 88);
+    for (let i = 0; i < 20 && !(await inToolkit(page, '[data-t="phone"]')); i++) await sleep(150);
+    assert.ok(await clickIn(page, '[data-t="phone"]'), 'the dock has the phone');
+    const evalIn = (wsUrl, expr) => new Promise((resolve) => {
+      const ws = new WebSocket(wsUrl);
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } }));
+      ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === 1) { ws.close(); resolve(d.result?.result?.value); } };
+      ws.onerror = () => resolve(undefined);
+    });
+    let phone = null;
+    for (let i = 0; i < 60 && !phone; i++) {
+      await sleep(250);
+      const list = (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && t.url.startsWith(url));
+      for (const t of list) {
+        const info = await evalIn(t.webSocketDebuggerUrl, `JSON.stringify({ ua: navigator.userAgent, touch: navigator.maxTouchPoints, w: innerWidth })`);
+        if (info && /iPhone/.test(JSON.parse(info).ua)) { phone = JSON.parse(info); break; }
+      }
+    }
+    assert.ok(phone, 'a phone tab with an iPhone user agent');
+    assert.equal(phone.touch, 5, 'touch is emulated');
+    assert.equal(phone.w, 393, 'the iPhone 16 Pro viewport');
+    const panel = await inToolkit(page, '.dock .dpi');
+    assert.ok(panel, 'the phone panel is up');
+    assert.deepEqual(await callOn(page, panel, `function () { return [...this.children].map((e) => e.dataset.ph || e.className || e.tagName); }`),
+      ['seg', 'qr', 'more', 'close'], 'one quiet row: devices, QR, «···», close');
+    page.close();
+  } finally { await b.close(); server.close(); }
 });
