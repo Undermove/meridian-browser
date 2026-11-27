@@ -1,52 +1,35 @@
-// Ремикс (behind the Remix flag): the site mixed with another open tab and a wish, with real clicks
-// in the panel; the AI is a stand-in Anthropic API that answers with remixes the way the real one
-// does (one JSON object: css, js, summary). Checked on the page itself: the remix's CSS and its
-// script's restructuring, a chat step and its undo, «Мои ремиксы» on/off, and the picture guard (a
-// round that collapses the site's pictures is rolled back and asked again).
+// Ремикс (behind the Remix flag), the owner's acceptance test «замиксовать сайт Додо Пиццы с Ютубом»
+// on local stand-ins (fixtures/remix/sites.mjs: a Dodo menu page shaped like dodopizza.ru, a YouTube
+// channel «Videos» page, YouTube's empty home), with real clicks in the panel. The AI is a stand-in
+// Anthropic API that answers the way the new brief asks (tools/remix/engine/answers/*.json: the
+// layout kit over the site's real items + CSS), or with what the real Claude answered on 27.11.
+// Checked on the page itself: an empty source is caught before any AI turn; Dodo rebuilt like
+// YouTube (top bar with search, left rail, chips, 4 columns of 16:9 cards) with every price and
+// picture, and the site's own dialog and cart behind the cards; a chat step and its undo;
+// «Мои ремиксы» on/off; a round that hides the prices is rolled back and re-asked; «Мобильная» with
+// the YouTube tab = a YouTube-like Dodo app in a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { launch, SB } from './harness.mjs';
+import { serveSites, PRICE_COUNT } from './fixtures/remix/sites.mjs';
 
 const KEY = 'sk-ant-test-000000000000000000000000';
 const H = 'app.$.tabstrip.handler_';
 const SC = 'app.$.siteControl.shadowRoot';
 const RP = 'app.$.remixPanel.shadowRoot';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const answer = (name) => JSON.parse(fs.readFileSync(path.join(here, '../tools/remix/engine/answers', name + '.json'), 'utf8')).answer;
 
-const PIC = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="tomato"/></svg>';
-const SHOP = `<!doctype html><title>Shop</title><body style="margin:0;font-family:Arial">
-<header id=top style="height:48px;background:#eee">Shop</header>
-<main style="display:grid;grid-template-columns:repeat(3,160px);gap:12px;padding:12px">
-${[1, 2, 3, 4, 5, 6].map((i) => `<div class=card><div class=pic><img src="/pic.svg?${i}" width=120 height=120 alt=""></div><b>Pizza ${i}</b><button>Add</button></div>`).join('\n')}
-</main>`;
-const SOURCE = '<!doctype html><title>Tube</title><body style="margin:0;background:#0f0f0f;color:#fff"><header>Tube</header><p>Shelves of cards</p>';
-
-function sites() {
-  const serve = (html) => http.createServer((req, res) => {
-    if (req.url.startsWith('/pic.svg')) { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(PIC); }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html);
-  });
-  const shop = serve(SHOP), source = serve(SOURCE);
-  return Promise.all([
-    new Promise((r) => shop.listen(0, '127.0.0.1', r)),
-    new Promise((r) => source.listen(0, '127.0.0.1', r)),
-  ]).then(() => ({
-    shop: `http://127.0.0.1:${shop.address().port}/`,
-    // Another site: another host name.
-    source: `http://localhost:${source.address().port}/`,
-    close: () => { shop.close(); source.close(); },
-  }));
-}
-
-const MIX = { name: 'Shop × Tube', summary: 'Карточки скруглены, над шапкой метка.',
-  css: '.card{border-radius:20px !important;box-shadow:0 4px 12px rgba(0,0,0,.2) !important}',
-  js: "remix.each('header', (el) => el.prepend(remix.h('span', {class: 'rmx-badge'}, 'Remix')));" };
-const GLASS = { ...MIX, summary: 'Шапка стеклянная.', css: MIX.css + 'header{backdrop-filter:blur(8px) !important}' };
-const COLLAPSE = { name: 'Flat', summary: 'Плоско.', css: '.pic{height:0 !important}.pic img{height:100% !important}.card{border-radius:4px !important}', js: '' };
-const FIXED = { name: 'Flat', summary: 'Плоско, картинки на месте.', css: '.pic{aspect-ratio:1 !important}.card{border-radius:4px !important}', js: '' };
+const GOOD = answer('good-site');
+const MOBILE = answer('good-mobile');
+const DARK_HEADER = JSON.stringify({ ...JSON.parse(GOOD), summary: 'Шапка тёмная.',
+  css: JSON.parse(GOOD).css + '\n#remix-root .rmx-header{background:#0f0f0f !important}' });
+const NO_PRICES = JSON.stringify({ name: 'Без цен', summary: 'Убрал цены.', css: '.hmKidb{display:none !important}', js: '' });
 
 // The stand-in Anthropic API: a remix for each Remix turn, by what the turn says.
 function standInApi() {
@@ -64,16 +47,15 @@ function standInApi() {
       const parts = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }];
       const text = parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n');
       turns.push({ system: String(json.system || ''), text, images: parts.filter((p) => p.type === 'image').length });
-      const answer = /rolled back/.test(text) ? FIXED
-        : /^Round \d/.test(text) ? { done: true, summary: 'Похоже.' }
-        : /collapse/.test(text) ? COLLAPSE
-        : /A change to the current remix/.test(text) ? GLASS
-        : MIX;
+      const reply = /MOBILE APP/.test(text) ? MOBILE
+        : /A change to the current remix/.test(text) ? DARK_HEADER
+        : /без цен/.test(text) && !/rolled back/.test(text) ? NO_PRICES
+        : GOOD;
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       send('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', content: [] } });
       send('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
-      send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: JSON.stringify(answer) } });
+      send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: reply } });
       send('content_block_stop', { index: 0 });
       send('message_delta', { delta: { stop_reason: 'end_turn' } });
       send('message_stop', {});
@@ -83,87 +65,115 @@ function standInApi() {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r({ server, turns, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
-const visiblePictures = `[...document.images].filter((i) => { const r = i.getBoundingClientRect(); return r.width >= 40 && r.height >= 40; }).length`;
+const cols = `(() => { const r = [...document.querySelectorAll('#remix-root .rmx-thumb')].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0);
+  return r.length ? new Set(r.filter((x) => Math.abs(x.top - r[0].top) < 4).map((x) => Math.round(x.left))).size : 0; })()`;
+const prices = `document.querySelectorAll('#remix-root .rmx-badge').length`;
 
-test('Ремикс: mix with another tab and a wish, a chat step and its undo, «Мои ремиксы», and a round that loses the pictures is rolled back', async () => {
-  const s = await sites();
+test('Ремикс «Додо × YouTube»: empty source caught, YouTube-like Dodo over its real menu, chat step and undo, «Мои ремиксы», price guard, «Мобильная»', async () => {
+  const s = await serveSites();
   const api = await standInApi();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.mkdirSync(path.join(profile, 'Default'));
   fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: {} }));
-  const b = await launch([s.source, s.shop], { profile, args: [`--meridian-ai-base-url=${api.base}`] });
+  const b = await launch([s.youtubeHome, s.youtube, s.dodo], { profile, args: [`--meridian-ai-base-url=${api.base}`] });
   try {
-    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 2`);
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 3`);
     assert.deepEqual(await b.eval(`${H}.setAiKey(${JSON.stringify(KEY)})`), { ok: true, error: '' });
     await b.eval(`localStorage.setItem('meridian.remix', '1')`);
-    const page = await b.page(s.shop);
-    await page.waitFor(`document.readyState === 'complete' && ${visiblePictures} === 6`);
+    const page = await b.page(s.dodo);
+    await page.waitFor(`document.readyState === 'complete' && document.querySelectorAll('article').length === 28`);
 
-    // The shop's tab is the one in front (the other site opened first and has the window).
-    const shopRow = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.url.startsWith(${JSON.stringify(s.shop)}))`;
-    if (!(await b.eval(`${shopRow}.tab.isActive`))) await b.click(`${shopRow}.shadowRoot.querySelector('.row')`);
-    // The shop's controls: «Ремикс» (marked as new) opens the panel.
+    // Dodo's tab in front; its controls: «Ремикс» opens the panel.
+    const dodoRow = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.url.startsWith(${JSON.stringify(s.dodo)}))`;
+    if (!(await b.eval(`${dodoRow}.tab.isActive`))) await b.click(`${dodoRow}.shadowRoot.querySelector('.row')`);
     await b.waitFor(`app.shadowRoot.querySelector('#urlPill .host')?.textContent === '127.0.0.1'`);
     await b.click('app.$.locationIconButton');
     await b.waitFor(`app.$.siteControl.open && !!${SC}.getElementById('remixHint')`);
-    assert.match(await b.eval(`${SC}.getElementById('remixHint').textContent`), /Ремикс/);
     await b.click(`${SC}.getElementById('remixHint')`);
     await b.waitFor(`app.$.remixPanel.open && !!${RP}.getElementById('mix')`);
-
-    // Quiet: one primary action; the other tab as a chip; no «Мобильная» for a site without an app.
     assert.equal(await b.eval(`${RP}.querySelectorAll('.primary').length`), 1);
-    assert.equal(await b.eval(`!!${RP}.querySelector('.target')`), false);
+    assert.equal(await b.eval(`${RP}.querySelectorAll('.target button').length`), 2, '«Сайт | Мобильная» on any site');
     assert.equal(await b.eval(`${RP}.getElementById('mix').disabled`), true, 'nothing to mix with yet');
-    await b.click(`${RP}.querySelector('.chip[data-url^="http://localhost"]')`);
-    await b.click(`${RP}.getElementById('wish')`);
-    await b.type('как Tube');
-    await b.waitFor(`!${RP}.getElementById('mix').disabled`);
+
+    // 1. The empty YouTube home: said before any AI turn, with where to go instead.
+    const chip = (u) => `${RP}.querySelector('.chip[data-url="${u}"]')`;
+    await b.click(chip(s.youtubeHome));
     await b.click(`${RP}.getElementById('mix')`);
+    await b.waitFor(`!!${RP}.getElementById('warning')`, 20000);
+    assert.match(await b.eval(`${RP}.getElementById('warning').textContent`), /почти пусто[\s\S]*youtube\.com\/@YouTube\/videos/);
+    assert.equal(api.turns.length, 0, 'no AI turn for an empty source');
 
-    // Two rounds (the second says done); the remix on the page: CSS live, the script after a reload.
-    await page.waitFor(`getComputedStyle(document.querySelector('.card')).borderTopLeftRadius === '20px' && !!document.querySelector('header .rmx-badge')`, 30000);
-    await b.waitFor(`!app.$.remixPanel.busy_ && !!app.$.remixPanel.remix_`, 30000);
-    const first = api.turns.find((t) => /Remix this site/.test(t.text));
-    assert.ok(first, 'a Remix turn reached the AI');
-    assert.match(first.system, /Meridian Remix/);
+    // 2. The channel page instead: one AI turn, and Dodo is YouTube now.
+    await b.click(chip(s.youtubeHome));
+    assert.equal(await b.eval(`!!${RP}.getElementById('warning')`), false, 'the warning goes with the chip');
+    await b.click(chip(s.youtube));
+    await b.click(`${RP}.getElementById('wish')`);
+    await b.type('как Ютуб');
+    const t0 = Date.now();
+    await b.click(`${RP}.getElementById('mix')`);
+    await page.waitFor(`!!document.querySelector('#remix-root .rmx-header input[type=search]') && ${cols} === 4`, 45000);
+    await b.waitFor(`!app.$.remixPanel.busy_ && !!app.$.remixPanel.remix_`, 45000);
+    console.log(`# mix with the stand-in: ${Date.now() - t0} ms`);
+    assert.equal(api.turns.length, 1, 'one AI turn: the check found nothing to fix');
+    const first = api.turns[0];
+    assert.match(first.system, /Meridian Remix[\s\S]*remix\.layout\(spec\)/);
     assert.ok(first.images >= 2, `the page and the source tab as pictures (${first.images})`);
+    assert.match(first.text, /BLUEPRINT: top bar 56px #ffffff with a search box/);
+    assert.match(first.text, /TARGET CONTENT \(remix\.data\(\)\): 32 items/);
     assert.match(first.text, /TARGET PAGE \(measured\)/);
-    assert.match(first.text, /SOURCE TAB 1 \(measured style\)/);
-    assert.equal(await page.eval(visiblePictures), 6, 'the pictures stay');
-    assert.match(await b.eval(`${RP}.querySelector('.msg.ai')?.textContent || ''`), /Карточки скруглены/);
+    assert.equal(await page.eval(`!!document.querySelector('#remix-root .rmx-rail')`), true);
+    assert.equal(await page.eval(`document.querySelectorAll('#remix-root .rmx-chip').length`), 7);
+    assert.equal(await page.eval(prices), PRICE_COUNT, 'every price');
+    assert.match(await b.eval(`${RP}.querySelector('.msg.ai')?.textContent || ''`), /как канал YouTube/);
+    // The site's own dialog and cart behind a card.
+    await page.eval(`document.querySelector('#remix-root .rmx-group[data-title="Пиццы"] .rmx-thumb').dispatchEvent(new MouseEvent('click', {bubbles: true}))`);
+    await page.waitFor(`!!document.querySelector('.modal .add')`, 10000);
+    await page.eval(`document.querySelector('.modal .add').click()`);
+    await page.waitFor(`/Корзина\\D*1/.test(document.querySelector('#remix-root .rmx-cart').textContent)`, 10000);
 
-    // A chat step, then its undo.
+    // 3. A chat step, then its undo.
     await b.click(`${RP}.getElementById('say')`);
-    await b.type('сделай шапку стеклянной');
+    await b.type('сделай шапку тёмной');
     await b.click(`${RP}.getElementById('send')`);
-    await page.waitFor(`getComputedStyle(document.querySelector('header')).backdropFilter.includes('blur')`, 30000);
+    await page.waitFor(`getComputedStyle(document.querySelector('#remix-root .rmx-header')).backgroundColor === 'rgb(15, 15, 15)'`, 30000);
     await b.waitFor(`!app.$.remixPanel.busy_ && !!${RP}.getElementById('undoStep')`, 30000);
     await b.click(`${RP}.getElementById('undoStep')`);
-    await page.waitFor(`getComputedStyle(document.querySelector('header')).backdropFilter === 'none'`, 15000);
-    assert.equal(await page.eval(`getComputedStyle(document.querySelector('.card')).borderTopLeftRadius`), '20px', 'the mix stays');
+    await page.waitFor(`getComputedStyle(document.querySelector('#remix-root .rmx-header')).backgroundColor === 'rgb(255, 255, 255)'`, 15000);
 
-    // «Мои ремиксы» behind «…»: off shows the site as it was, on brings the remix back.
+    // 4. «Мои ремиксы»: off shows the site as it was, on brings the remix back.
     await b.click(`${RP}.getElementById('more')`);
     await b.click(`${RP}.querySelector('.menu [data-view="list"]')`);
     await b.waitFor(`${RP}.querySelectorAll('.item').length === 1`);
     await b.click(`${RP}.querySelector('.item .switch')`);
-    await page.waitFor(`getComputedStyle(document.querySelector('.card')).borderTopLeftRadius === '0px' && !document.querySelector('.rmx-badge')`, 15000);
+    await page.waitFor(`!document.querySelector('#remix-root') && document.querySelectorAll('article').length === 28`, 15000);
     await b.click(`${RP}.querySelector('.item .switch')`);
-    await page.waitFor(`getComputedStyle(document.querySelector('.card')).borderTopLeftRadius === '20px'`, 15000);
+    await page.waitFor(`${cols} === 4`, 15000);
+    await b.click(`${RP}.querySelector('.item .switch')`);
+    await page.waitFor(`!document.querySelector('#remix-root')`, 15000);
 
-    // The picture guard: a new remix whose first round collapses the pictures' boxes is rolled back,
-    // the AI hears which pictures went, and its fixed answer keeps all six.
+    // 5. The price guard: a round that hides the prices is rolled back, the AI hears it, its fix stays.
     await b.click(`${RP}.getElementById('more')`);
     await b.click(`${RP}.querySelector('.menu [data-view="new"]')`);
+    await b.click(chip(s.youtube));
     await b.click(`${RP}.getElementById('wish')`);
-    await b.type('collapse it flat');
+    await b.type('без цен');
     await b.click(`${RP}.getElementById('mix')`);
-    await b.waitFor(`!app.$.remixPanel.busy_ && app.$.remixPanel.remix_?.name === 'Remix: Flat'`, 45000);
-    const retry = api.turns.find((t) => /rolled back/.test(t.text));
-    assert.ok(retry, 'the AI was told the round was rolled back');
-    assert.match(retry.text, /of the site's 6 pictures/);
-    await page.waitFor(`getComputedStyle(document.querySelector('.card')).borderTopLeftRadius === '4px'`, 15000);
-    assert.equal(await page.eval(visiblePictures), 6, 'all pictures visible after the guard');
+    await b.waitFor(`!app.$.remixPanel.busy_ && app.$.remixPanel.remix_?.name === 'Remix: Без цен'`, 60000);
+    const heard = api.turns.find((t) => /prices visible, so it was rolled back/.test(t.text));
+    assert.ok(heard, 'the AI was told the round was rolled back');
+    await page.waitFor(`${prices} === ${PRICE_COUNT}`, 15000);
+
+    // 6. «Мобильная» with the YouTube tab: a YouTube-like Dodo app in a phone (any site, not the canned app).
+    await b.click(`${RP}.getElementById('more')`);
+    await b.click(`${RP}.querySelector('.menu [data-view="new"]')`);
+    await b.click(chip(s.youtube));
+    await b.click(`${RP}.querySelector('.target [data-target="mobile"]')`);
+    await b.click(`${RP}.getElementById('mix')`);
+    await page.waitFor(`!!document.querySelector('#remix-root .rmx-phone .rmx-tabbar') && document.querySelector('#remix-root .rmx-phone').getBoundingClientRect().width === 390`, 45000);
+    await b.waitFor(`!app.$.remixPanel.busy_`, 45000);
+    assert.ok(api.turns.some((t) => /MAKE: a MOBILE APP/.test(t.text) && /BLUEPRINT/.test(t.text)), 'the mobile turn had the YouTube blueprint');
+    assert.equal(await page.eval(cols), 1, 'one card per row');
+    assert.equal(await page.eval(prices), PRICE_COUNT);
   } finally {
     await b.close();
     api.server.close();

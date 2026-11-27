@@ -1,21 +1,18 @@
-// Remix engine harness: a real site + sources in headless Chrome, the real Claude Code CLI as the AI
-// (same flags as Meridian's provider: no tools, no MCP), the remix applied the way a Boost applies it
-// (CSS in the page, script in an isolated world on every load). Non-GET requests to the target are blocked.
-// usage: node harness.mjs <targetUrl> <outDir> --tab <url> [--tab <url>] [--image <file>] [--wish "..."] [--rounds 2] [--step "..."]
-import { createRequire } from 'module';
-import { spawn } from 'child_process';
-import fs from 'fs';
-import path from 'path';
-import * as E from './engine.mjs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('/Users/dmitryafonchenko/repos/meridian-browser/node_modules/playwright');
+// Remix harness with the REAL Claude Code (costs money: ask the owner first). The engine's rounds
+// (runRemix, as the Remix panel runs them) on a real site and real source tabs in headless Chrome;
+// the AI is the `claude` CLI with Meridian's provider flags (no tools, no MCP). Non-GET requests to
+// the target are blocked. Pictures, prompts and answers go to <outDir>.
+// usage: node harness.mjs <targetUrl> <outDir> --tab <url> [--tab <url>] [--wish "..."] [--mobile]
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { E, browser, sourceBlueprint, openTarget } from './pageio.mjs';
 
 const args = process.argv.slice(2);
 const target = args[0], out = args[1];
 const opt = (k) => args.flatMap((a, i) => (a === k ? [args[i + 1]] : []));
 const wish = opt('--wish')[0] || '';
-const rounds = +(opt('--rounds')[0] || 2);
-const steps = opt('--step');
+const mobile = args.includes('--mobile');
 fs.mkdirSync(out, { recursive: true });
 const log = (...a) => { const s = a.join(' '); console.log(s); fs.appendFileSync(path.join(out, 'log.txt'), s + '\n'); };
 const MEASURE = fs.readFileSync(new URL('./measure.js', import.meta.url), 'utf8');
@@ -41,8 +38,8 @@ function claude(system, prompt, images) {
   });
 }
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: UA, locale: 'ru-RU' });
+const b = await browser();
+const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, userAgent: UA, locale: 'ru-RU' });
 const targetHost = new URL(target).hostname.replace(/^www\./, '');
 await ctx.route('**/*', (route) => {
   const r = route.request();
@@ -52,69 +49,48 @@ await ctx.route('**/*', (route) => {
   }
   return route.continue();
 });
-const shot = async (page, file) => { const b = await page.screenshot({ type: 'jpeg', quality: 72 }); if (file) fs.writeFileSync(path.join(out, file), b); return b.toString('base64'); };
-
-// Sources.
-const sources = [], images = [];
-for (const u of opt('--tab')) {
-  const p = await ctx.newPage();
-  await p.goto(u, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await p.waitForTimeout(5000);
-  const context = await p.evaluate(MEASURE).catch(() => null);
-  if (context) delete context.outline;
-  sources.push({ kind: 'tab', title: await p.title(), url: u, context });
-  images.push(await shot(p, `source-${sources.length}.jpg`));
-  await p.close();
+const t0 = Date.now();
+const sources = [], blueprints = [], images = [];
+for (const [i, u] of opt('--tab').entries()) {
+  const { bp, jpeg } = await sourceBlueprint(ctx, u, path.join(out, `source-${i + 1}.jpg`));
+  const sane = E.sourceSanity(bp, u);
+  log(`source ${u}: ${JSON.stringify(bp.rich)} ${sane.ok ? 'ok' : 'POOR — ' + sane.text}`);
+  if (!sane.ok && !args.includes('--anyway')) { await b.close(); process.exit(2); }
+  sources.push({ kind: 'tab', title: bp.title || u, url: u });
+  blueprints.push(bp);
+  images.push(jpeg);
 }
-for (const f of opt('--image')) { sources.push({ kind: 'image', title: path.basename(f) }); images.push(fs.readFileSync(f).toString('base64')); }
-
-// Target, with the remix applied as a Boost applies it.
-const page = await ctx.newPage();
-let remix = { css: '', js: '' };
-const cdp = await ctx.newCDPSession(page);
-await cdp.send('Page.enable');
-let scriptId = null;
-async function install() {
-  if (scriptId) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
-  const css = JSON.stringify(remix.css), js = E.wrapJs(remix.js);
-  const src = `document.addEventListener('DOMContentLoaded', () => {
-    const s = document.createElement('style'); s.id = 'meridian-boost-remix'; s.textContent = ${css}; document.documentElement.appendChild(s);
-    try { ${js} } catch (e) { console.error('Remix script', e); } });`;
-  ({ identifier: scriptId } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: src, worldName: 'meridian-boost' }));
-}
-page.on('console', (m) => { if (/Remix/.test(m.text())) log('page console:', m.text().slice(0, 200)); });
-await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 60000 });
-await page.waitForTimeout(6000);
-await shot(page, 'before.jpg');
-const context = await page.evaluate(MEASURE);
-const title = await page.title();
-
-async function run(roundsLeft, stepWish, tag) {
-  let problems = [];
-  for (let round = 1; round <= roundsLeft; round++) {
-    const now = await shot(page);
-    const prompt = E.roundPrompt({ round, wish: stepWish, url: target, title, context, css: remix.css, js: remix.js, sources: round === 1 && !tag.startsWith('step') ? sources : sources.map((s) => ({ ...s, context: null })), problems, step: tag.startsWith('step') });
-    fs.writeFileSync(path.join(out, `${tag}-r${round}-prompt.txt`), prompt);
-    const t0 = Date.now();
-    const res = await claude(E.SYSTEM, prompt, [now, ...images]);
-    log(`${tag} round ${round}: ${((Date.now() - t0) / 1000).toFixed(0)}s, cost $${(res.total_cost_usd || 0).toFixed(3)}, ${res.is_error ? 'ERROR' : 'ok'}`);
-    fs.writeFileSync(path.join(out, `${tag}-r${round}-answer.txt`), res.result || '');
-    const a = E.parseAnswer(res.result);
-    if (!a) { log('  no JSON in the answer'); break; }
-    log(`  name="${a.name}" summary="${a.summary}" css=${a.css.length} js=${a.js.length} done=${a.done}`);
-    if (a.done) break;
-    const c = E.checkCss(a.css), j = E.checkJs(a.js);
-    problems = [...c.problems, ...j.problems];
-    if (problems.length) log('  rejected:', problems.join('; '));
-    remix = { css: c.css || remix.css, js: j.js };
-    await install();
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(5000);
-    await shot(page, `${tag}-r${round}.jpg`);
-  }
-}
-await run(rounds, wish, 'mix');
-for (const [i, s] of steps.entries()) await run(1, s, `step${i + 1}`);
-fs.writeFileSync(path.join(out, 'remix.css'), remix.css);
-fs.writeFileSync(path.join(out, 'remix.js'), remix.js);
-await browser.close();
+const t = await openTarget(ctx, target, { settleMs: 5000 });
+await t.shot(path.join(out, 'before.jpg'));
+const before = await t.probe();
+let turn = 0, cost = 0;
+const res = await E.runRemix({
+  ask: async (prompt, measure) => {
+    turn++;
+    let text = prompt;
+    if (measure) {
+      const m = await t.page.evaluate(MEASURE).catch(() => null);
+      if (m) { const o = String(m.outline || '').slice(0, 8000); delete m.outline; text += '\n\nTARGET PAGE (measured):\n' + JSON.stringify(m) + '\nOUTLINE:\n' + o; }
+    }
+    fs.writeFileSync(path.join(out, `turn${turn}-prompt.txt`), text);
+    const now = await t.shot(path.join(out, `turn${turn}-before.jpg`));
+    const s0 = Date.now();
+    const r = await claude(E.SYSTEM, text, [now, ...images]);
+    cost += r.total_cost_usd || 0;
+    log(`turn ${turn}: ${((Date.now() - s0) / 1000).toFixed(0)}s, $${(r.total_cost_usd || 0).toFixed(3)}`);
+    fs.writeFileSync(path.join(out, `turn${turn}-answer.txt`), r.result || '');
+    return r.result || '';
+  },
+  apply: (r) => t.apply(r),
+  probe: () => t.probe(),
+  progress: (l) => log('·', l),
+  stopped: () => false,
+}, { wish, url: target, title: await t.page.title(), sources, blueprints, target: mobile ? 'mobile' : 'site', step: false, current: null, before });
+await t.shot(path.join(out, 'after.jpg'));
+const after = await t.probe();
+log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s, ${res.asked} turn(s), $${cost.toFixed(2)}, blueprint=${res.blueprint}, error=${res.error || '-'}`);
+log('summary:', res.summary);
+log('left:', JSON.stringify(res.left));
+log('after:', JSON.stringify({ visible: after.visible, prices: after.prices, buttons: after.buttons, contrast: after.contrast?.bad, gaps: after.gaps, structure: after.structure }));
+fs.writeFileSync(path.join(out, 'remix.json'), JSON.stringify(res.remix, null, 1));
+await b.close();
