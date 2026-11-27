@@ -1,0 +1,1064 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 18:54:25 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20=D0=A0=D0=B5=D0=BC=D0=B8=D0=BA?=
+ =?UTF-8?q?=D1=81=20keeps=20the=20site's=20pictures,=20and=20its=20panel?=
+ =?UTF-8?q?=20is=20quiet?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The site's pictures are its real data, and a remix had collapsed the
+product pictures' boxes to 0 px (Dodo × YouTube: 28 visible → 1). Now
+RemixAsk counts the visible pictures on the page before each turn and
+sends the count first ("remix-images"); an empty turn only counts. The
+panel keeps the count from before the remix; a round that loses more
+than a fifth of them is rolled back, the AI is asked again with which
+pictures went and why (box 156×0), and the last round is counted once
+more. The AI's brief says so too: keep every picture visible, give its
+box a size or aspect-ratio.
+
+The panel, as everything in Meridian, is quiet: one primary action
+(«Смешать»), the sources as small chips (open tabs, «+ Картинка», drop
+or ⌘V anywhere on the card), one line for the wish, «Сайт | Мобильная»
+only where there is a mobile app; «Новый ремикс» and «Мои ремиксы» behind
+«…»; in the chat «Как было» and «Отменить шаг» as quiet links.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler.h     |  11 +
+ .../browser/meridian/sidebar_handler_remix.cc |  86 ++++++-
+ .../webui_browser/meridian/remix_engine.ts    |  26 +++
+ .../webui_browser/meridian/remix_panel.css    | 199 ++++++++--------
+ .../meridian/remix_panel.html.ts              | 139 +++++-------
+ .../webui_browser/meridian/remix_panel.ts     | 214 ++++++++++++++----
+ 6 files changed, 455 insertions(+), 220 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 6bd7398969..f35ef7b561 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -447,6 +447,17 @@ class SidebarHandler : public mojom::SidebarHandler,
+   static bool IsAsleep(tabs::TabInterface* tab);
+ 
+  private:
++  // RemixAsk, once the page's pictures are counted (sidebar_handler_remix.cc).
++  void RemixAskCounted(std::string session_id,
++                       std::string system,
++                       std::string text,
++                       std::string provider,
++                       std::vector<std::string> source_urls,
++                       std::vector<std::string> images,
++                       bool measure,
++                       base::WeakPtr<content::WebContents> page,
++                       base::Value counted);
++
+   // What the last ApplySetup replaced.
+   struct SetupUndo {
+     SetupUndo();
+diff --git a/chrome/browser/meridian/sidebar_handler_remix.cc b/chrome/browser/meridian/sidebar_handler_remix.cc
+index 8caeb91c46..4bd9e93ad0 100644
+--- a/chrome/browser/meridian/sidebar_handler_remix.cc
++++ b/chrome/browser/meridian/sidebar_handler_remix.cc
+@@ -226,6 +226,45 @@ constexpr char kMeasure[] = R"JS((() => {
+   return out;
+ })())JS";
+ 
++// The site's pictures a person can see, counted before every round: a
++// remix must not lose them (remix_engine.ts imagesDropped).
++constexpr char kImages[] = R"JS((() => {
++  // The site's pictures a person can see: <img> and CSS background images, at least 40×40,
++  // in the first three screens, not hidden, transparent or covered by a remix.
++  const vh = innerHeight * 3, out = { visible: 0, hidden: 0, why: {}, samples: [] };
++  const name = (el) => el.localName + [...el.classList].slice(0, 2).map((c) => '.' + c).join('');
++  let cur = null;
++  const why = (k) => {
++    out.hidden++; out.why[k] = (out.why[k] || 0) + 1;
++    if (out.samples.length < 6 && cur) {
++      const r = cur.getBoundingClientRect();
++      out.samples.push({ sel: (cur.parentElement ? name(cur.parentElement) + ' > ' : '') + name(cur), why: k, w: Math.round(r.width), h: Math.round(r.height) });
++    }
++  };
++  for (const img of document.images) {
++    if (img.closest('#remix-host')) continue;
++    if (!img.getAttribute('src') && !img.currentSrc && !img.srcset) continue;
++    cur = img;
++    let r = img.getBoundingClientRect();
++    const cs = getComputedStyle(img);
++    if (r.top > vh || r.bottom < 0) continue;
++    if (cs.display === 'none' || r.width < 40 || r.height < 40) { if (img.naturalWidth >= 80) why('display/size'); continue; }
++    let el = img, op = 1, gone = '';
++    while (el && el !== document.documentElement) {
++      const s = getComputedStyle(el);
++      op *= +s.opacity;
++      if (s.visibility === 'hidden') gone = 'visibility';
++      if (s.display === 'none') gone = 'display';
++      el = el.parentElement;
++    }
++    if (gone) { why(gone); continue; }
++    if (op < 0.2) { why('opacity'); continue; }
++    if (img.complete && img.naturalWidth === 0) { why('not loaded'); continue; }
++    out.visible++;
++  }
++  return out;
++})())JS";
++
+ // What one page gives: its measurements (JSON) and a JPEG (base64).
+ struct Look {
+   size_t index = 0;
+@@ -353,6 +392,39 @@ void SidebarHandler::RemixAsk(const std::string& session_id,
+                               const std::vector<std::string>& images,
+                               bool measure) {
+   AiService* ai = AiServiceFactory::GetForProfile(browser_->GetProfile());
++  content::WebContents* target = model()->GetActiveWebContents();
++  content::RenderFrameHost* frame =
++      target ? target->GetPrimaryMainFrame() : nullptr;
++  if (!ai || !frame || !frame->IsRenderFrameLive() ||
++      !target->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
++    if (page_.is_connected()) {
++      page_->OnAiEvent(session_id, "error",
++                       ai ? "Only websites can be remixed."
++                          : "AI isn’t available in a private window.");
++    }
++    return;
++  }
++  // First the pictures on the page (the panel compares them round to round);
++  // an empty `text` only counts them.
++  frame->ExecuteJavaScriptInIsolatedWorld(
++      base::UTF8ToUTF16(std::string(kImages)),
++      base::BindOnce(&SidebarHandler::RemixAskCounted,
++                     weak_factory_.GetWeakPtr(), session_id, system, text,
++                     provider, source_urls, images, measure,
++                     target->GetWeakPtr()),
++      ISOLATED_WORLD_ID_CHROME_INTERNAL);
++}
++
++void SidebarHandler::RemixAskCounted(std::string session_id,
++                                     std::string system,
++                                     std::string text,
++                                     std::string provider,
++                                     std::vector<std::string> source_urls,
++                                     std::vector<std::string> images,
++                                     bool measure,
++                                     base::WeakPtr<content::WebContents> page,
++                                     base::Value counted) {
++  AiService* ai = AiServiceFactory::GetForProfile(browser_->GetProfile());
+   auto events = base::BindRepeating(
+       [](base::WeakPtr<SidebarHandler> self, std::string session_id,
+          const std::string& type, const std::string& text) {
+@@ -361,11 +433,15 @@ void SidebarHandler::RemixAsk(const std::string& session_id,
+         }
+       },
+       weak_factory_.GetWeakPtr(), session_id);
+-  content::WebContents* target = model()->GetActiveWebContents();
+-  if (!ai || !target ||
+-      !target->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
+-    events.Run("error", ai ? "Only websites can be remixed."
+-                           : "AI isn’t available in a private window.");
++  events.Run("remix-images",
++             base::WriteJson(counted).value_or(std::string("{}")));
++  content::WebContents* target = page.get();
++  if (!ai || !target) {
++    events.Run("error", "The tab was closed.");
++    return;
++  }
++  if (text.empty()) {
++    events.Run("done", std::string());
+     return;
+   }
+   // The pages: the active one, then each source tab that is open.
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+index 46dcc7bba9..85816a2d68 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+@@ -68,6 +68,10 @@ network (fetch, XMLHttpRequest, sendBeacon, WebSocket, EventSource), clicks or s
+ submit(), requestSubmit, dispatchEvent), navigation (location, window.open, history), cookies or storage,
+ eval/Function/setTimeout with strings, <script>, on* attributes, javascript: URLs. Never remove, cover or
+ disable the site's buttons, links and inputs; never change prices, product names or the person's data.
++The site's pictures (products, photos, avatars) are its real data: keep every one visible at a sensible
++size with its real src. Never hide, shrink to nothing, replace, blur or cover them; when you change a
++grid or a card, give each picture's box an explicit size or aspect-ratio so it can't collapse. The browser
++counts the visible pictures before and after each round and rolls back a round that loses them.
+ Prefer CSS; keep js short.
+ 
+ Images: the first is the target as it is now; the next ones are the sources, in the order listed.
+@@ -195,3 +199,25 @@ export function checkCss(css: string): {css: string, problems: string[]} {
+ // What the Boost stores: the runtime, then the AI's script (or nothing).
+ export function wrapJs(js: string): string { return js ? RUNTIME + MARK + js : ''; }
+ export function unwrapJs(stored: string): string { const i = (stored || '').indexOf(MARK); return i < 0 ? (stored || '') : stored.slice(i + MARK.length); }
++
++// The site's visible pictures, counted by the browser (RemixAsk's
++// "remix-images" event): a remix must not lose them.
++export interface ImageCensus {
++  visible: number;
++  hidden: number;
++  samples: Array<{sel: string, why: string, w: number, h: number}>;
++}
++
++// A round lost more than a fifth of the pictures there were before the remix.
++export function imagesDropped(before: number, after: number): boolean {
++  return before >= 3 && after < before * 0.8;
++}
++
++// What the AI hears when a round was rolled back for it.
++export function imagesProblem(before: number, after: ImageCensus): string {
++  const which = after.samples.slice(0, 4)
++      .map(s => `${s.sel} (${s.why}, ${s.w}x${s.h})`).join(', ');
++  return `your last remix left only ${after.visible} of the site's ${before} ` +
++      `pictures visible, so it was rolled back` + (which ? `; lost: ${which}` : '') +
++      `. Keep every picture visible: give its box a size or aspect-ratio`;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
+index 17a57373a1..933cac3863 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
+@@ -103,35 +103,9 @@ button {
+   background: var(--r-soft);
+ }
+ 
+-.tabs {
+-  display: flex;
+-  gap: 4px;
+-  padding: 4px 12px 8px;
+-  border-bottom: 0.5px solid var(--r-line);
+-}
+ 
+-.tabs button {
+-  border: 0;
+-  background: transparent;
+-  padding: 5px 10px;
+-  border-radius: 999px;
+-  color: var(--r-quiet);
+-  max-width: 130px;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
+-}
+ 
+-.tabs button.on {
+-  background: var(--r-soft);
+-  color: inherit;
+-  font-weight: 600;
+-}
+ 
+-.tabs i {
+-  font-style: normal;
+-  opacity: 0.6;
+-}
+ 
+ .body {
+   padding: 12px 16px 16px;
+@@ -141,10 +115,6 @@ button {
+   gap: 8px;
+ }
+ 
+-.label {
+-  font-weight: 600;
+-  margin-top: 4px;
+-}
+ 
+ .chips {
+   display: flex;
+@@ -190,46 +160,16 @@ button {
+   max-width: 220px;
+ }
+ 
+-.hint,
+-.fine {
++.hint {
+   color: var(--r-quiet);
+   font-size: 12px;
+   line-height: 1.4;
+ }
+ 
+-.drop {
+-  border: 1px dashed var(--r-line);
+-  border-radius: 8px;
+-  padding: 12px;
+-  color: var(--r-quiet);
+-  text-align: center;
+-  cursor: pointer;
+-  transition: border-color 150ms, background 150ms;
+-}
+ 
+-.drop.over,
+-.drop:hover {
+-  border-color: var(--r-accent);
+-  background: color-mix(in srgb, var(--r-accent) 6%, transparent);
+-}
+ 
+-.pics {
+-  display: flex;
+-  gap: 8px;
+-  justify-content: center;
+-}
+ 
+-.pic {
+-  position: relative;
+-}
+ 
+-.pic img {
+-  width: 84px;
+-  height: 60px;
+-  object-fit: cover;
+-  border-radius: 6px;
+-  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+-}
+ 
+ .pic-x {
+   position: absolute;
+@@ -283,10 +223,6 @@ textarea:focus {
+   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+ }
+ 
+-.target button:disabled {
+-  opacity: 0.45;
+-  cursor: default;
+-}
+ 
+ .primary {
+   border: 0;
+@@ -312,20 +248,7 @@ textarea:focus {
+   transform: none;
+ }
+ 
+-.ghost {
+-  display: inline-flex;
+-  align-items: center;
+-  gap: 4px;
+-  border: 0;
+-  background: var(--r-soft);
+-  border-radius: 6px;
+-  padding: 5px 9px;
+-}
+ 
+-.ghost:disabled {
+-  opacity: 0.45;
+-  cursor: default;
+-}
+ 
+ .error {
+   color: #c4352b;
+@@ -388,10 +311,6 @@ textarea:focus {
+   50% { opacity: 1; transform: translateY(-2px); }
+ }
+ 
+-.row-actions {
+-  display: flex;
+-  gap: 6px;
+-}
+ 
+ .say {
+   display: flex;
+@@ -403,20 +322,12 @@ textarea:focus {
+   flex: 1;
+ }
+ 
+-#send {
+-  width: 34px;
+-  height: 34px;
+-  padding: 0;
+-  display: grid;
+-  place-items: center;
+-}
+ 
+ .item {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+-  padding: 6px 0;
+-  border-bottom: 0.5px solid var(--r-line);
++  padding: 4px 0;
+ }
+ 
+ .item-open {
+@@ -430,10 +341,6 @@ textarea:focus {
+   min-width: 0;
+ }
+ 
+-.item-open span {
+-  color: var(--r-quiet);
+-  font-size: 12px;
+-}
+ 
+ .switch {
+   width: 30px;
+@@ -472,3 +379,105 @@ textarea:focus {
+     animation: none;
+   }
+ }
++
++.head {
++  position: relative;
++}
++
++.ic.on {
++  background: var(--r-soft);
++}
++
++.ic.quiet {
++  opacity: 0.6;
++}
++
++.menu {
++  position: absolute;
++  top: 40px;
++  right: 40px;
++  z-index: 2;
++  min-width: 160px;
++  padding: 4px;
++  border-radius: 8px;
++  background: var(--r-panel);
++  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.16);
++  display: flex;
++  flex-direction: column;
++}
++
++.menu button {
++  border: 0;
++  background: transparent;
++  text-align: left;
++  padding: 6px 10px;
++  border-radius: 6px;
++}
++
++.menu button:hover {
++  background: var(--r-soft);
++}
++
++.chip.add {
++  color: var(--r-quiet);
++  padding: 5px 10px;
++}
++
++.chip.pic {
++  position: relative;
++  padding: 2px;
++}
++
++.chip.pic img {
++  width: 36px;
++  height: 24px;
++  border-radius: 999px;
++  object-fit: cover;
++}
++
++.pic-x {
++  position: absolute;
++  top: -4px;
++  right: -4px;
++  width: 15px;
++  height: 15px;
++  border: 0;
++  border-radius: 50%;
++  background: #333;
++  color: #fff;
++  display: grid;
++  place-items: center;
++  padding: 0;
++}
++
++#card.dropping {
++  box-shadow: 0 0 0 2px var(--r-accent), 0 12px 40px rgba(0, 0, 0, 0.18);
++}
++
++.quiet-actions {
++  display: flex;
++  gap: 12px;
++}
++
++.link {
++  border: 0;
++  background: transparent;
++  padding: 0;
++  color: var(--r-quiet);
++  font-size: 12px;
++}
++
++.link:hover {
++  color: inherit;
++}
++
++.round {
++  width: 32px;
++  height: 32px;
++  padding: 0;
++  border: 0;
++  border-radius: 50%;
++  display: grid;
++  place-items: center;
++  background: var(--r-soft);
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+index dae87af4b4..383eb076b1 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+@@ -7,134 +7,111 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ import {icon} from './icons.js';
+ import type {MeridianRemixPanelElement} from './remix_panel.js';
+ 
++// Quiet by design: one primary action, sources as small chips, the rest
++// behind «…».
+ export function getHtml(this: MeridianRemixPanelElement) {
+   return html`<!--_html_template_start_-->
+-<div id="card" role="dialog" aria-label="Ремикс">
++<div id="card" role="dialog" aria-label="Ремикс"
++    @dragover="${this.onDragOver_}" @dragleave="${this.onDragLeave_}"
++    @drop="${this.onDrop_}" @paste="${this.onPaste_}"
++    class="${this.dropping_ ? 'dropping' : ''}">
+   <div class="head">
+     <div class="title">
+-      <b>Ремикс</b>
+-      <span class="host">${this.host_}</span>
++      <b>${this.view_ === 'remix' && this.remix_ ? this.remixName_(this.remix_) :
++            this.view_ === 'list' ? 'Мои ремиксы' : 'Ремикс'}</b>
+     </div>
++    <button id="more" class="ic ${this.menuOpen_ ? 'on' : ''}" title="Ещё"
++        aria-haspopup="menu" @click="${this.onMoreClick_}">${icon('more', 14)}</button>
+     <button id="close" class="ic" title="Закрыть" @click="${this.onCloseClick_}">
+       ${icon('x', 14)}</button>
+-  </div>
+-
+-  <div class="tabs" role="tablist">
+-    <button class="${this.view_ === 'new' ? 'on' : ''}" data-view="new"
+-        role="tab" @click="${this.onViewClick_}">Новый</button>
+-    ${this.remix_ ? html`
+-      <button class="${this.view_ === 'remix' ? 'on' : ''}" data-view="remix"
+-          role="tab" @click="${this.onViewClick_}">
+-        ${this.remixName_(this.remix_)}</button>` : ''}
+-    <button class="${this.view_ === 'list' ? 'on' : ''}" data-view="list"
+-        role="tab" @click="${this.onViewClick_}">
+-      Мои ремиксы${this.remixes_.length ? html` <i>${this.remixes_.length}</i>` : ''}
+-    </button>
++    ${this.menuOpen_ ? html`
++      <div class="menu" role="menu">
++        <button role="menuitem" data-view="new" @click="${this.onViewClick_}">
++          Новый ремикс</button>
++        <button role="menuitem" data-view="list" @click="${this.onViewClick_}">
++          Мои ремиксы${this.remixes_.length ? html` · ${this.remixes_.length}` : ''}</button>
++      </div>` : ''}
+   </div>
+ 
+   ${this.view_ === 'new' ? html`
+-    <div class="body" @paste="${this.onPaste_}">
+-      <div class="label">С чем смешать?</div>
++    <div class="body">
+       <div class="chips">
+         ${this.chips_.map(c => html`
+-          <button class="chip ${c.on ? 'on' : ''} ${c.figma ? 'figma' : ''}"
+-              data-url="${c.url}" title="${c.url}" @click="${this.onChipClick_}">
++          <button class="chip ${c.on ? 'on' : ''}" data-url="${c.url}"
++              title="${c.url}" @click="${this.onChipClick_}">
+             ${c.favicon ? html`<img src="${c.favicon}" alt="">` : ''}
+-            <span>${c.figma ? 'Figma · ' : ''}${c.title}</span>
++            <span>${c.title}</span>
+           </button>`)}
+-        ${!this.chips_.length ? html`
+-          <div class="hint">Откройте сайт или макет Figma в соседней вкладке —
+-            он появится здесь.</div>` : ''}
+-      </div>
+-
+-      <div id="drop" class="drop ${this.dropping_ ? 'over' : ''}"
+-          @dragover="${this.onDragOver_}" @dragleave="${this.onDragLeave_}"
+-          @drop="${this.onDrop_}" @click="${this.onPickClick_}">
+-        ${this.pictures_.length ? html`
+-          <div class="pics">
+-            ${this.pictures_.map((p, i) => html`
+-              <div class="pic">
+-                <img src="${this.pictureSrc_(p)}" alt="${p.name}">
+-                <button class="pic-x" data-index="${i}" title="Убрать"
+-                    @click="${this.onPictureRemoveClick_}">${icon('x', 10)}</button>
+-              </div>`)}
+-          </div>` : html`
+-          <span>Перетащите картинку или макет, вставьте ⌘V, или нажмите</span>`}
++        ${this.pictures_.map((p, i) => html`
++          <span class="chip on pic">
++            <img src="${this.pictureSrc_(p)}" alt="${p.name}">
++            <button class="pic-x" data-index="${i}" title="Убрать"
++                @click="${this.onPictureRemoveClick_}">${icon('x', 9)}</button>
++          </span>`)}
++        <button id="addPicture" class="chip add" title="Картинка или макет: выберите, перетащите или вставьте ⌘V"
++            @click="${this.onPickClick_}">${icon('plus', 11)}<span>Картинка</span></button>
+       </div>
+       <input id="file" type="file" accept="image/*" multiple hidden
+           @change="${this.onFileChange_}">
+-
+-      <div class="label">Что сделать?</div>
+-      <textarea id="wish" rows="3" @input="${this.onWishInput_}"
+-          placeholder="Например: «скрести с Ютубом — шапка, сетка карточек, тёмная тема» или «сделай как на макете»"></textarea>
+-
+-      <div class="target" role="radiogroup" aria-label="Куда">
+-        <button class="${this.target_ === 'site' ? 'on' : ''}" data-target="site"
+-            @click="${this.onTargetClick_}">Сайт</button>
+-        <button class="${this.target_ === 'mobile' ? 'on' : ''}"
+-            data-target="mobile" ?disabled="${!this.mobileAvailable_()}"
+-            title="${this.mobileAvailable_() ? 'Этот сайт как приложение в рамке телефона' :
+-                                               'Мобильная версия — пока только для сайтов с готовым рецептом (Додо)'}"
+-            @click="${this.onTargetClick_}">Мобильная</button>
+-      </div>
+-
++      <textarea id="wish" rows="2" @input="${this.onWishInput_}"
++          placeholder="С чем смешать и как? «как Ютуб», «как на макете»"></textarea>
++      ${this.mobileAvailable_() ? html`
++        <div class="target" role="radiogroup" aria-label="Куда">
++          <button class="${this.target_ === 'site' ? 'on' : ''}"
++              data-target="site" @click="${this.onTargetClick_}">Сайт</button>
++          <button class="${this.target_ === 'mobile' ? 'on' : ''}"
++              data-target="mobile" @click="${this.onTargetClick_}">Мобильная</button>
++        </div>` : ''}
+       ${this.error_ ? html`<div class="error">${this.error_}</div>` : ''}
+       <button id="mix" class="primary" ?disabled="${!this.canMix_()}"
+           @click="${this.onMixClick_}">Смешать</button>
+-      <div class="fine">Скриншоты этой страницы и выбранных вкладок уйдут ИИ из
+-        Настроек › ИИ. Ремикс только у вас в браузере.</div>
+     </div>` : ''}
+ 
+   ${this.view_ === 'remix' ? html`
+     <div class="body chat">
+       <div class="steps">
+         ${this.steps_.map(s => html`
+-          <div class="msg me">${s.wish || 'Смешать с источниками'}</div>
++          <div class="msg me">${s.wish || 'Смешать'}</div>
+           ${s.summary ? html`<div class="msg ai">${s.summary}</div>` : ''}`)}
+         ${this.busy_ ? html`
+           <div class="msg ai busy"><span class="dots"><i></i><i></i><i></i></span>
+             ${this.progress_}</div>` : ''}
+         ${this.error_ ? html`<div class="error">${this.error_}</div>` : ''}
+       </div>
+-      ${this.remix_ ? html`
+-        <div class="row-actions">
+-          <button id="beforeAfter" class="ghost" data-id="${this.remix_.id}"
++      ${this.remix_ && !this.busy_ ? html`
++        <div class="quiet-actions">
++          <button id="beforeAfter" class="link" data-id="${this.remix_.id}"
+               @click="${this.onToggleClick_}">
+-            ${this.remix_.enabled ? 'Показать как было' : 'Показать ремикс'}</button>
+-          <button id="undoStep" class="ghost"
+-              ?disabled="${!this.steps_.length || this.busy_}"
+-              @click="${this.onUndoStepClick_}">
+-            ${icon('history', 13)}Отменить шаг</button>
++            ${this.remix_.enabled ? 'Как было' : 'Ремикс'}</button>
++          ${this.steps_.length ? html`
++            <button id="undoStep" class="link" @click="${this.onUndoStepClick_}">
++              Отменить шаг</button>` : ''}
+         </div>` : ''}
+       <div class="say">
+-        <textarea id="say" rows="2" ?disabled="${this.busy_ || !this.remix_}"
+-            placeholder="Что поменять? «сделай шапку прозрачной», «добавь анимацию карточкам»"
+-            @keydown="${this.onSayKeydown_}"></textarea>
++        <textarea id="say" rows="1" ?disabled="${this.busy_ || !this.remix_}"
++            placeholder="Что поменять?" @keydown="${this.onSayKeydown_}"></textarea>
+         ${this.busy_ ? html`
+-          <button id="stop" class="primary" @click="${this.onStopClick_}">
+-            Хватит</button>` : html`
+-          <button id="send" class="primary" ?disabled="${!this.remix_}"
+-              @click="${this.onSendClick_}">${icon('arrowUp', 14)}</button>`}
++          <button id="stop" class="round" title="Хватит" @click="${this.onStopClick_}">
++            ${icon('stop', 12)}</button>` : html`
++          <button id="send" class="round primary" title="Отправить"
++              ?disabled="${!this.remix_}" @click="${this.onSendClick_}">
++            ${icon('arrowUp', 14)}</button>`}
+       </div>
+     </div>` : ''}
+ 
+   ${this.view_ === 'list' ? html`
+     <div class="body list">
+       ${this.remixes_.map(b => html`
+-        <div class="item ${b.enabled ? 'on' : ''}">
++        <div class="item">
+           <button class="item-open" data-id="${b.id}"
+-              @click="${this.onOpenRemixClick_}">
+-            <b>${this.remixName_(b)}</b>
+-            <span>${b.enabled ? 'Включён' : 'Выключен'}${this.isRemixName_(b) ? ' · приложение' : ''}</span>
+-          </button>
++              @click="${this.onOpenRemixClick_}">${this.remixName_(b)}</button>
+           <button class="switch ${b.enabled ? 'on' : ''}" data-id="${b.id}"
+               title="${b.enabled ? 'Выключить' : 'Включить'}"
+               @click="${this.onToggleClick_}"><i></i></button>
+-          <button class="ic" data-id="${b.id}" title="Удалить"
+-              @click="${this.onDeleteRemixClick_}">${icon('trash', 13)}</button>
++          <button class="ic quiet" data-id="${b.id}" title="Удалить"
++              @click="${this.onDeleteRemixClick_}">${icon('trash', 12)}</button>
+         </div>`)}
+-      ${!this.remixes_.length ? html`
+-        <div class="hint">Здесь будут ремиксы этого сайта.</div>` : ''}
++      ${!this.remixes_.length ? html`<div class="hint">Пока нет.</div>` : ''}
+     </div>` : ''}
+ </div>
+ <!--_html_template_end_-->`;
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index e40e7a41bc..973f8b37d3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -17,8 +17,8 @@ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
+ 
+ import type {CommandBarTab} from './command_bar.js';
+ import {REMIX_NAME, remixFor} from './remix.js';
+-import {checkCss, checkJs, parseAnswer, roundPrompt, SYSTEM, unwrapJs, wrapJs} from './remix_engine.js';
+-import type {RemixSource} from './remix_engine.js';
++import {checkCss, checkJs, imagesDropped, imagesProblem, parseAnswer, roundPrompt, SYSTEM, unwrapJs, wrapJs} from './remix_engine.js';
++import type {ImageCensus, RemixSource} from './remix_engine.js';
+ import {getCss} from './remix_panel.css.js';
+ import {getHtml} from './remix_panel.html.js';
+ 
+@@ -32,6 +32,7 @@ const TURN_LIMIT_MS = 240000;
+ const RELOAD_SETTLE_MS = 4500;
+ const CSS_SETTLE_MS = 1200;
+ const STEPS_KEY = 'meridian.remix.steps.';
++const IMAGES_KEY = 'meridian.remix.images.';
+ 
+ export interface RemixChip {
+   url: string;
+@@ -83,6 +84,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       progress_: {state: true, type: String},
+       error_: {state: true, type: String},
+       dropping_: {state: true, type: Boolean},
++      menuOpen_: {state: true, type: Boolean},
+     };
+   }
+ 
+@@ -101,6 +103,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   protected accessor progress_: string = '';
+   protected accessor error_: string = '';
+   protected accessor dropping_: boolean = false;
++  protected accessor menuOpen_: boolean = false;
+ 
+   private handler_: SidebarHandlerInterface =
+       browserProxyFactory.getInstance().handler;
+@@ -110,6 +113,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   // The sources of the remix being made (kept for its chat).
+   private sources_: RemixSource[] = [];
+   private sourceUrls_: string[] = [];
++  // A new remix's picture count, saved once it has an id.
++  private pendingBaseline_: number = -1;
+ 
+   override willUpdate(changed: PropertyValues<this>) {
+     super.willUpdate(changed);
+@@ -158,6 +163,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     this.target_ = 'site';
+     this.remixes_ = state.boosts.filter(b => b.name.startsWith(REMIX_PREFIX));
+     this.view_ = 'new';
++    this.menuOpen_ = false;
+     this.open = true;
+   }
+ 
+@@ -322,6 +328,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     this.sourceUrls_ = tabs.map(c => c.url);
+     this.remix_ = null;
+     this.steps_ = [];
++    this.pendingBaseline_ = -1;
+     await this.run_(wish, MIX_ROUNDS, false);
+   }
+ 
+@@ -418,7 +425,12 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     await this.reloadList_();
+   }
+ 
++  protected onMoreClick_() {
++    this.menuOpen_ = !this.menuOpen_;
++  }
++
+   protected onViewClick_(e: Event) {
++    this.menuOpen_ = false;
+     const v = (e.currentTarget as HTMLElement).dataset['view'];
+     this.view_ = v === 'list' ? 'list' : v === 'remix' && this.remix_ ? 'remix' : 'new';
+     this.error_ = '';
+@@ -438,6 +450,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   // ------------------------------------------------------------ The rounds
+ 
+   // A mix (rounds of make, look, fix) or a chat step on the open remix.
++  // Before each round the browser counts the site's visible pictures; a
++  // round that lost them is rolled back and the AI hears which went.
+   private async run_(wish: string, rounds: number, step: boolean) {
+     this.busy_ = true;
+     this.stopped_ = false;
+@@ -446,39 +460,84 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     let problems: string[] = [];
+     let recorded = false;
+     let applied = 0;
+-    const ru = true;
++    // The remix before the last applied round (for a roll back).
++    let lastGood: {name: string, css: string, js: string}|null = null;
++    let baseline = this.baseline_();
++    const check = (census: ImageCensus|null): boolean => {
++      if (!census) {
++        return true;
++      }
++      if (baseline < 0) {
++        baseline = census.visible;
++        this.saveBaseline_(baseline);
++        return true;
++      }
++      if (lastGood && imagesDropped(baseline, census.visible)) {
++        problems = [imagesProblem(baseline, census), ...problems];
++        return false;
++      }
++      return true;
++    };
+     try {
+       for (let round = 1; round <= rounds && !this.stopped_; round++) {
+         const label = round === 1 ?
+             (step ? 'Меняю…' : 'Смешиваю… ' + round + '/' + rounds) :
+-            'Сверяю с источниками… ' + round + '/' + rounds;
++            'Сверяю… ' + round + '/' + rounds;
+         this.progress_ = label;
+         this.fire('boost-magic', {
+           state: 'running',
+           label,
+-          detail: round === 1 && !step ? 'смотрю страницу и источники' :
+-                                          '«' + wish.slice(0, 40) + '»',
++          detail: '«' + (wish || 'смешать с источниками').slice(0, 40) + '»',
+           applied,
+         });
+-        const css = this.remix_?.css || '';
+-        const js = unwrapJs(this.remix_?.js || '');
+-        const text = roundPrompt({
+-          round,
+-          wish,
+-          url: this.url,
+-          title: this.title_,
+-          css,
+-          js,
+-          sources: this.sources_,
+-          problems,
+-          step,
+-        });
+-        const answer = parseAnswer(await this.ask_(
+-            text, round === 1, this.pictures_.map(p => p.jpeg)));
++        const turn = await this.ask_(
++            roundPrompt({
++              round,
++              wish,
++              url: this.url,
++              title: this.title_,
++              css: this.remix_?.css || '',
++              js: unwrapJs(this.remix_?.js || ''),
++              sources: this.sources_,
++              problems,
++              step,
++            }),
++            round === 1, this.pictures_.map(p => p.jpeg),
++            // The pictures' count comes before the AI's answer: a lost
++            // round is rolled back while the AI still thinks, and its
++            // answer is dropped (it was made on the lost page).
++            census => {
++              if (check(census)) {
++                return Promise.resolve();
++              }
++              const to = lastGood!;
++              applied = Math.max(0, applied - 1);
++              lastGood = null;
++              return this.rollback_(to);
++            });
++        if (problems.length && problems[0]!.startsWith('your last remix left')) {
++          // Ask again, on the rolled-back page, with the reason.
++          {
++            const retry = await this.ask_(
++                roundPrompt({
++                  round,
++                  wish,
++                  url: this.url,
++                  title: this.title_,
++                  css: this.remix_?.css || '',
++                  js: unwrapJs(this.remix_?.js || ''),
++                  sources: this.sources_,
++                  problems,
++                  step,
++                }),
++                false, this.pictures_.map(p => p.jpeg), () => Promise.resolve());
++            turn.answer = retry.answer;
++          }
++        }
++        const answer = parseAnswer(turn.answer);
+         if (!answer) {
+           if (!applied) {
+-            this.error_ = ru ? 'ИИ ответил не ремиксом. Попробуйте ещё раз.' :
+-                               'The AI didn’t answer with a remix.';
++            this.error_ = 'ИИ ответил не ремиксом. Попробуйте ещё раз.';
+           }
+           break;
+         }
+@@ -489,23 +548,34 @@ export class MeridianRemixPanelElement extends CrLitElement {
+         const j = checkJs(answer.js);
+         problems = [...c.problems, ...j.problems];
+         if (!c.css && !j.js) {
+-          if (!applied) {
+-            this.error_ = 'ИИ прислал то, что браузер не пропустил: ' +
+-                problems.join('; ');
+-          }
+           continue;
+         }
+         if (!recorded) {
+           this.recordStep_(wish, answer.summary);
+           recorded = true;
+-        } else {
+-          this.steps_[this.steps_.length - 1]!.summary =
+-              answer.summary || this.steps_[this.steps_.length - 1]!.summary;
++        } else if (answer.summary) {
++          this.steps_[this.steps_.length - 1]!.summary = answer.summary;
+           this.saveSteps_();
+         }
+-        await this.apply_(answer.name, c.css || css, j.js);
++        lastGood = {
++          name: this.remix_?.name || '',
++          css: this.remix_?.css || '',
++          js: this.remix_?.js || '',
++        };
++        await this.apply_(answer.name, c.css || this.remix_?.css || '', j.js);
+         applied++;
+       }
++      // The last round's pictures: counted once more, rolled back if lost.
++      if (lastGood && !this.stopped_) {
++        await this.ask_('', false, [], census => {
++          if (check(census)) {
++            return Promise.resolve();
++          }
++          applied = Math.max(0, applied - 1);
++          this.error_ = 'Последний шаг откатил: он прятал картинки сайта.';
++          return this.rollback_(lastGood!);
++        });
++      }
+     } catch (e) {
+       if (!applied) {
+         this.error_ = this.stopped_ ? 'Остановлено.' : String(e);
+@@ -514,6 +584,11 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       this.busy_ = false;
+       this.progress_ = '';
+       this.session_ = '';
++      if (!applied && recorded && this.steps_.length) {
++        // Nothing of this step stayed.
++        this.steps_ = this.steps_.slice(0, -1);
++        this.saveSteps_();
++      }
+       this.fire('boost-magic', applied ? {
+         state: 'done',
+         undo: () => this.onUndoStepClick_(),
+@@ -522,6 +597,49 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     }
+   }
+ 
++  // Back to the remix as it was before the last round (its script reloads).
++  private async rollback_(to: {name: string, css: string, js: string}) {
++    if (!this.remix_) {
++      return;
++    }
++    const jsChanged = to.js !== this.remix_.js;
++    if (!to.css && !to.js) {
++      await this.handler_.setBoost({...this.remix_, ...to, enabled: false});
++    } else {
++      await this.handler_.setBoost({...this.remix_, ...to});
++    }
++    this.remix_ = {...this.remix_, ...to};
++    if (jsChanged) {
++      this.fire('command-bar-reload');
++      await new Promise(r => setTimeout(r, RELOAD_SETTLE_MS));
++    }
++  }
++
++  // The pictures the site showed before its first remix (-1: not yet known).
++  private baseline_(): number {
++    if (!this.remix_?.id) {
++      return -1;
++    }
++    try {
++      const v = localStorage.getItem(IMAGES_KEY + this.remix_.id);
++      return v === null ? -1 : Number(v);
++    } catch {
++      return -1;
++    }
++  }
++
++  private saveBaseline_(n: number) {
++    this.pendingBaseline_ = n;
++    if (!this.remix_?.id) {
++      return;
++    }
++    try {
++      localStorage.setItem(IMAGES_KEY + this.remix_.id, String(n));
++    } catch {
++      // No storage: counted again next time.
++    }
++  }
++
+   // The remix's Boost gets the new CSS and script; the page reloads when the
+   // script changed (it runs from the next load), then settles.
+   private async apply_(name: string, css: string, js: string) {
+@@ -539,8 +657,11 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     const {id} = await this.handler_.setBoost(boost);
+     this.remix_ = {...boost, id};
+     if (!base.id) {
+-      // The first step belongs to the new remix's id.
++      // The first step and the picture count belong to the new remix's id.
+       this.saveSteps_();
++      if (this.pendingBaseline_ >= 0) {
++        this.saveBaseline_(this.pendingBaseline_);
++      }
+     }
+     if (jsChanged) {
+       this.fire('command-bar-reload');
+@@ -572,14 +693,18 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     };
+   }
+ 
+-  // One turn of the AI: RemixAsk with the screenshots; the answer's text.
+-  private ask_(text: string, measure: boolean, images: string[]):
+-      Promise<string> {
++  // One turn of the AI: RemixAsk with the screenshots. `counted` gets the
++  // page's pictures first; the answer's text comes after. An empty `text`
++  // only counts.
++  private ask_(text: string, measure: boolean, images: string[],
++               counted: (census: ImageCensus|null) => Promise<void>):
++      Promise<{answer: string}> {
+     const session = 'remix-' + crypto.randomUUID();
+     this.session_ = session;
+     const router = browserProxyFactory.getInstance().callbackRouter;
+     return new Promise((resolve, reject) => {
+       let answer = '';
++      let gate: Promise<void> = Promise.resolve();
+       const timer = setTimeout(() => {
+         this.handler_.aiStop(session);
+         finish(() => reject(new Error('ИИ думал слишком долго.')));
+@@ -589,24 +714,35 @@ export class MeridianRemixPanelElement extends CrLitElement {
+             if (sessionId !== session) {
+               return;
+             }
+-            if (type === 'text') {
++            if (type === 'remix-images') {
++              let census: ImageCensus|null = null;
++              try {
++                census = JSON.parse(chunk);
++              } catch {
++                census = null;
++              }
++              gate = counted(census);
++            } else if (type === 'text') {
+               answer += chunk;
+             } else if (type === 'error') {
+               finish(() => reject(new Error(chunk)));
+             } else if (type === 'done') {
+               finish(() => chunk === 'stopped' ?
+                          reject(new Error('Остановлено.')) :
+-                         resolve(answer));
++                         gate.then(() => resolve({answer})));
+             }
+           });
+       const finish = (then: () => void) => {
+         clearTimeout(timer);
+         router.removeListener(id);
+-        this.handler_.aiReset(session);
++        if (text) {
++          this.handler_.aiReset(session);
++        }
+         then();
+       };
+       this.handler_.remixAsk(
+-          session, SYSTEM, text, '', this.sourceUrls_, images, measure);
++          session, text ? SYSTEM : '', text, '', this.sourceUrls_, images,
++          measure);
+     });
+   }
+ 
+-- 
+2.36.1
+

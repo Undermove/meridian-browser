@@ -62,6 +62,10 @@ network (fetch, XMLHttpRequest, sendBeacon, WebSocket, EventSource), clicks or s
 submit(), requestSubmit, dispatchEvent), navigation (location, window.open, history), cookies or storage,
 eval/Function/setTimeout with strings, <script>, on* attributes, javascript: URLs. Never remove, cover or
 disable the site's buttons, links and inputs; never change prices, product names or the person's data.
+The site's pictures (products, photos, avatars) are its real data: keep every one visible at a sensible
+size with its real src. Never hide, shrink to nothing, replace, blur or cover them; when you change a
+grid or a card, give each picture's box an explicit size or aspect-ratio so it can't collapse. The browser
+counts the visible pictures before and after each round and rolls back a round that loses them.
 Prefer CSS; keep js short.
 
 Images: the first is the target as it is now; the next ones are the sources, in the order listed.
@@ -166,3 +170,10 @@ export function checkCss(css) {
 // What the Boost stores: the runtime, then the AI's script (or nothing).
 export function wrapJs(js) { return js ? RUNTIME + MARK + js : ''; }
 export function unwrapJs(stored) { const i = (stored || '').indexOf(MARK); return i < 0 ? (stored || '') : stored.slice(i + MARK.length); }
+
+export function imagesDropped(before, after) { return before >= 3 && after < before * 0.8; }
+export function imagesProblem(before, after) {
+  const which = after.samples.slice(0, 4).map((s) => `${s.sel} (${s.why}, ${s.w}x${s.h})`).join(', ');
+  return `your last remix left only ${after.visible} of the site's ${before} pictures visible, so it was rolled back` +
+    (which ? `; lost: ${which}` : '') + '. Keep every picture visible: give its box a size or aspect-ratio';
+}
