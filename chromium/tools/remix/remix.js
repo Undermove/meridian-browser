@@ -27,7 +27,8 @@
   };
 
   // ---------- 2. Data ----------
-  const rub = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₽';
+  // Prices: the site's currency (set by detect()), the person's number format.
+  let money = (n) => String(n);
   const img = (images, tag = 'main', px = 584) => {
     const im = (images || []).find((i) => i.tags.includes(tag)) || (images || [])[0];
     if (!im) return '';
@@ -36,16 +37,60 @@
     const s = sizes.find((v) => v.width >= px) || sizes[sizes.length - 1];
     return m.baseUrl + m.size.template.replace('{width}', s.width).replace('{height}', s.height) + m.id + '.webp';
   };
-  // The site's API gateway routes by headers (x-backend etc.); without them it answers 404.
-  // These are plain routing headers the site sends itself, no tokens. Cookies go automatically.
+  // ---- The site: which country, city, language and currency, read from the page itself ----
+  // Every Dodo country site (dodopizza.ru, .ge, .kz, .ee, …) runs the same front end and API:
+  //   GET /api/v5/menu/delivery/countries/<countryId>/localities/<localityId>?cultures=<culture>
+  // The page asks for it itself (mobile, and desktop after first paint), so its URL is taken from
+  // the page's own requests; until it shows up, from the page's HTML (localityId, currency code).
+  // The gateway routes by headers (x-backend etc.); without them it answers 404. They are plain
+  // routing headers the site sends itself, no tokens. Cookies go automatically.
   const GUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-  const cookieLocality = (document.cookie.match(/(?:^|;\s*)locality=([^;]+)/) || [])[1];
-  const LOCALITY = (cookieLocality && (decodeURIComponent(cookieLocality).match(GUID) || [])[0]) || '0000002b-0000-0000-0000-000000000000';
-  const API_HEADERS = { accept: 'application/json', client: 'Site', countrycode: 'RU', languagecode: 'ru-RU', localityid: LOCALITY, 'x-backend': 'mapi-gateway', 'x-requested-with': 'XMLHttpRequest' };
-  function menuUrl() {
-    const e = performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.includes('/api/v5/menu/'));
-    if (e) return e;
-    return '/api/v5/menu/delivery/countries/643/localities/' + LOCALITY + '?cultures=ru-RU&subcategoriesInMenu=false';
+  const MENU_RE = /\/api\/v5\/menu\/delivery\/countries\/(\d+)\/localities\/([0-9a-f-]{36})(?:\?([^#]*))?/i;
+  // ISO 3166 numeric and currency by the site's top-level domain: only a fallback.
+  const TLD = { ru: [643, 'RUB'], kz: [398, 'KZT'], by: [112, 'BYN'], uz: [860, 'UZS'], kg: [417, 'KGS'], tj: [762, 'TJS'],
+    ge: [268, 'GEL'], am: [51, 'AMD'], az: [31, 'AZN'], ee: [233, 'EUR'], lt: [440, 'EUR'], ro: [642, 'RON'], pl: [616, 'PLN'],
+    si: [705, 'EUR'], cy: [196, 'EUR'], ng: [566, 'NGN'], vn: [704, 'VND'], ae: [784, 'AED'], rs: [688, 'RSD'], md: [498, 'MDL'],
+    de: [276, 'EUR'], es: [724, 'EUR'], me: [499, 'EUR'], tr: [792, 'TRY'] };
+  const tld = location.hostname.split('.').pop();
+  const cookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const SITE = { countryId: 0, localityId: '', culture: '', currency: '', menuUrl: '', city: '', from: '' };
+  function seenMenuUrl() {
+    return performance.getEntriesByType('resource').map((r) => r.name).find((n) => MENU_RE.test(n)) || '';
+  }
+  async function detect() {
+    // 1. The page's own menu request (wait for it a little: Boosts run at DOMContentLoaded).
+    let u = seenMenuUrl();
+    for (let i = 0; !u && i < 16; i++) { await sleep(500); u = seenMenuUrl(); }
+    const html = document.documentElement.innerHTML;
+    if (u) {
+      const m = u.match(MENU_RE);
+      SITE.countryId = +m[1]; SITE.localityId = m[2]; SITE.culture = new URLSearchParams(m[3] || '').get('cultures') || ''; SITE.menuUrl = u; SITE.from = 'menu request';
+    } else {
+      // 2. The page's HTML (its hydrated state carries the locality and the currency).
+      const loc = (html.match(/[Ll]ocalityId\\?"\s*:\s*\\?"([0-9a-f-]{36})/) || [])[1] || (cookie('locality').match(GUID) || [])[0] || '';
+      const country = (html.match(/countries\/(\d+)\//) || [])[1] || (TLD[tld] || [])[0] || 0;
+      if (!loc || !country) throw new Error('not a Dodo menu page');
+      SITE.countryId = +country; SITE.localityId = loc; SITE.from = 'page html';
+    }
+    SITE.culture = SITE.culture || cookie('LanguageCode') || document.documentElement.lang || 'en';
+    SITE.currency = (html.match(/currency\\?"\s*:\s*\{\s*\\?"code\\?"\s*:\s*\\?"([A-Z]{3})/) || [])[1] || (TLD[tld] || [])[1] || '';
+    if (!SITE.menuUrl) SITE.menuUrl = '/api/v5/menu/delivery/countries/' + SITE.countryId + '/localities/' + SITE.localityId + '?cultures=' + encodeURIComponent(SITE.culture) + '&subcategoriesInMenu=false';
+    // The city: the first part of the path (/moscow, /batumi), or the locality cookie when it is a name.
+    const slug = (location.pathname.split('/')[1] || (GUID.test(cookie('locality')) ? '' : cookie('locality')) || '').toLowerCase();
+    SITE.city = slug && /^[a-z-]+$/.test(slug) ? (CITY_RU[slug] && UI_RU ? CITY_RU[slug] : slug.replace(/(^|-)([a-z])/g, (x, d, c) => (d ? ' ' : '') + c.toUpperCase())) : '';
+    const fmt = (frac) => { try { return new Intl.NumberFormat(UI_LOCALE, SITE.currency ? { style: 'currency', currency: SITE.currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: frac, maximumFractionDigits: frac } : { maximumFractionDigits: frac }); } catch { return new Intl.NumberFormat(UI_LOCALE, { maximumFractionDigits: frac }); } };
+    const whole = fmt(0), cents = fmt(2);
+    // The currency sign as the site writes it (₾ on dodopizza.ge, ₽ on .ru), in the person's number format.
+    let sign = '';
+    try { sign = new Intl.NumberFormat(SITE.culture, { style: 'currency', currency: SITE.currency, currencyDisplay: 'narrowSymbol' }).formatToParts(1).find((x) => x.type === 'currency').value; } catch {}
+    money = (n) => (Number.isInteger(n) ? whole : cents).formatToParts(n).map((x) => (x.type === 'currency' && sign ? sign : x.value)).join('');
+    R.site = { ...SITE };
+    return SITE;
+  }
+  function apiHeaders() {
+    const cc = (tld.length === 2 ? tld : 'ru').toUpperCase();
+    return { accept: 'application/json', client: 'Site', countrycode: cc, languagecode: SITE.culture, localityid: SITE.localityId, 'x-backend': 'mapi-gateway', 'x-requested-with': 'XMLHttpRequest' };
   }
   function normalize(d) {
     const byRef = {};
@@ -67,11 +112,31 @@
               .sort((a, b) => a.price - b.price);
             const price = vars.length ? vars[0].price : it.price || 0;
             const tag = (it.additionalData || []).find((a) => a.key === 'MarketingTag');
-            return { id: it.id, name: it.name, desc: it.description || '', type: it.type, vars, price, from: vars.length > 1, img: img(it.images), imgBig: img(it.images, 'main', 760), hero, isNew: tag && tag.value === 'new', pizza: vars[0] && vars[0].traits && vars[0].traits.pizza };
+            return { id: it.id, name: it.name, desc: it.description || '', type: it.type, vars, price, from: vars.length > 1, img: img(it.images), imgBig: img(it.images, 'main', 760), hero, isNew: tag && tag.value === 'new', pizza: vars[0] && vars[0].traits && vars[0].traits.pizza, traits: vars[0] && vars[0].traits };
           }),
       }))
       .filter((s) => s.items.length);
   }
+
+  // ---------- UI words: the person's language (Russian or English); the menu stays in the site's ----------
+  const UI_RU = (navigator.languages || [navigator.language]).some((l) => /^ru\b/i.test(l)) || /^ru/i.test(document.documentElement.lang);
+  const UI_LOCALE = UI_RU ? 'ru-RU' : (navigator.language || 'en-US');
+  const CITY_RU = { moscow: 'Москва', 'saint-petersburg': 'Санкт-Петербург', spb: 'Санкт-Петербург', batumi: 'Батуми', tbilisi: 'Тбилиси', almaty: 'Алматы', astana: 'Астана', minsk: 'Минск', tashkent: 'Ташкент', tallinn: 'Таллин', vilnius: 'Вильнюс' };
+  const W = UI_RU ? {
+    loading: 'Собираем меню…', delivery: 'Доставка', pickup: 'Самовывоз', morning: 'Доброе утро', lunch: 'Время обеда', evening: 'Вечер пиццы', ask: 'Что закажем?',
+    isNew: 'Новинка', from: 'от ', cart: 'Корзина', menu: 'Меню', promo: 'Акции', me: 'Профиль', noScreen: 'В прототипе этого экрана пока нет',
+    add: 'В корзину · ', kcal: 'ккал', prot: 'белки', fat: 'жиры', carb: 'углеводы', empty: 'Пока пусто', pcs: 'шт.', total: 'Итого', addSome: 'Добавьте что-нибудь из меню',
+    checkout: 'Оформить заказ', off: 'Прототип: оформление и оплата отключены', notSent: 'Это прототип: заказ не отправляется',
+    side: 'Remix: Додо как приложение', sideText: 'Живое меню, цены и фото с этого сайта, корзина только у вас в браузере. Заказать отсюда нельзя.', chip: 'Прототип · Meridian Remix',
+    items: (n) => n + ' ' + ({ one: 'товар', few: 'товара', many: 'товаров', other: 'товара' }[new Intl.PluralRules('ru-RU').select(n)]),
+  } : {
+    loading: 'Getting the menu…', delivery: 'Delivery', pickup: 'Pickup', morning: 'Good morning', lunch: 'Lunch time', evening: 'Pizza night', ask: 'What shall we order?',
+    isNew: 'New', from: 'from ', cart: 'Cart', menu: 'Menu', promo: 'Deals', me: 'Profile', noScreen: 'This screen isn’t in the prototype yet',
+    add: 'Add to cart · ', kcal: 'kcal', prot: 'protein', fat: 'fat', carb: 'carbs', empty: 'Nothing here yet', pcs: 'pcs', total: 'Total', addSome: 'Add something from the menu',
+    checkout: 'Checkout', off: 'Prototype: checkout and payment are off', notSent: 'A prototype: no order is sent',
+    side: 'Remix: Dodo as an app', sideText: 'The live menu, prices and photos from this site; the cart stays in your browser. Nothing can be ordered from here.', chip: 'Prototype · Meridian Remix',
+    items: (n) => n + (n === 1 ? ' item' : ' items'),
+  };
 
   // ---------- 3. UI ----------
   const CSS = `
@@ -217,10 +282,10 @@
     if (!hide.isConnected) document.documentElement.appendChild(hide);
     if (!host.isConnected) document.documentElement.appendChild(host);
   };
-  mount();
-  new MutationObserver(mount).observe(document.documentElement, { childList: true });
+  // Shown only once the menu is here: a page that isn't a Dodo menu (or a failed load) stays as it is.
+  const show = () => { mount(); new MutationObserver(mount).observe(document.documentElement, { childList: true }); };
   const root = host.attachShadow({ mode: 'open' });
-  root.innerHTML = `<style>${CSS}</style><div class="stage"><div class="app"><div class="feed"><div class="skel">Собираем меню…</div></div></div><div class="side"><b>Remix: Додо как приложение</b>Живое меню, цены и фото с этого сайта, корзина только у вас в браузере. Заказать отсюда нельзя.<br><span class="chip">Прототип · Meridian Remix</span></div></div>`;
+  root.innerHTML = `<style>${CSS}</style><div class="stage"><div class="app"><div class="feed"><div class="skel">${W.loading}</div></div></div><div class="side"><b>${W.side}</b>${W.sideText}<br><span class="chip">${W.chip}</span></div></div>`;
   const app = root.querySelector('.app'), feed = root.querySelector('.feed');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const cart = new Map(); // key -> {p, v, qty}
@@ -235,23 +300,26 @@
   function render(sections) {
     R.sections = sections;
     sections.forEach((s) => s.items.forEach((p) => (byId[p.id] = p)));
-    const heroes = sections.flatMap((s) => s.items.filter((p) => p.isNew)).slice(0, 6);
-    const rowCats = new Set(['Пиццы', 'Комбо', 'Римские пиццы', 'Закуски', 'Обеды', 'Завтраки']);
+    let heroes = sections.flatMap((s) => s.items.filter((p) => p.isNew)).slice(0, 6);
+    if (!heroes.length) heroes = sections.flatMap((s) => s.items.filter((p) => p.hero)).slice(0, 6);
+    // Meals as rows with a description; drinks, desserts, sauces, merch as a grid of tiles.
+    const meal = (p) => p.type === 'ComboTemplate' || (p.traits && (p.traits.pizza || (p.traits.food && !p.traits.dessert && !p.traits.sauce && !p.traits.drink)));
+    const asRows = (s) => s.items.filter(meal).length * 2 > s.items.length;
     const hour = new Date().getHours();
     feed.innerHTML = `
-      <header class="top"><div class="loc"><small>Доставка · 30–40 мин</small><b>Москва <i></i></b></div>
-        <div class="mode"><span class="on">Доставка</span><span>Самовывоз</span></div></header>
-      <h1 class="hello">${hour < 12 ? 'Доброе утро' : hour < 18 ? 'Время обеда' : 'Вечер пиццы'}.<br><em>Что закажем?</em></h1>
-      <div class="hero">${heroes.map((p) => `<div class="hcard" data-id="${p.id}"><span class="badge">Новинка</span><h3>${esc(p.name)}</h3><p>${p.from ? 'от ' : ''}${rub(p.price)}</p><img loading="lazy" src="${p.img}"></div>`).join('')}</div>
+      <header class="top"><div class="loc"><small>${W.delivery}</small><b>${esc(SITE.city || location.hostname.replace(/^www\./, ''))} <i></i></b></div>
+        <div class="mode"><span class="on">${W.delivery}</span><span>${W.pickup}</span></div></header>
+      <h1 class="hello">${hour < 12 ? W.morning : hour < 18 ? W.lunch : W.evening}.<br><em>${W.ask}</em></h1>
+      ${heroes.length ? '' : '<!-- no hero -->'}<div class="hero"${heroes.length ? '' : ' hidden'}>${heroes.map((p) => `<div class="hcard" data-id="${p.id}"><span class="badge">${p.isNew ? W.isNew : W.menu}</span><h3>${esc(p.name)}</h3><p>${p.from ? W.from : ''}${money(p.price)}</p><img loading="lazy" src="${p.img}"></div>`).join('')}</div>
       <nav class="tabs">${sections.map((s, i) => `<button class="tab${i ? '' : ' on'}" data-s="${s.code}">${esc(s.title)}</button>`).join('')}</nav>
       ${sections.map((s) => `<section class="cat" id="s-${s.code}"><h2>${esc(s.title)}</h2>${
-        rowCats.has(s.title)
-          ? s.items.map((p) => `<div class="row" data-id="${p.id}"><div class="pic">${p.isNew ? '<span class="new">NEW</span>' : ''}<img loading="lazy" src="${p.img}"></div><div class="tx"><h4>${esc(p.name)}</h4><p>${esc(p.desc)}</p><button class="buy">${p.from ? 'от ' : ''}${rub(p.price)} <b>+</b></button></div></div>`).join('')
-          : `<div class="grid">${s.items.map((p) => `<div class="tile" data-id="${p.id}"><div class="pic"><img loading="lazy" src="${p.img}"></div><h4>${esc(p.name)}</h4><div class="buy">${p.from ? 'от ' : ''}${rub(p.price)}<i>+</i></div></div>`).join('')}</div>`
+        asRows(s)
+          ? s.items.map((p) => `<div class="row" data-id="${p.id}"><div class="pic">${p.isNew ? '<span class="new">NEW</span>' : ''}<img loading="lazy" src="${p.img}"></div><div class="tx"><h4>${esc(p.name)}</h4><p>${esc(p.desc)}</p><button class="buy">${p.from ? W.from : ''}${money(p.price)} <b>+</b></button></div></div>`).join('')
+          : `<div class="grid">${s.items.map((p) => `<div class="tile" data-id="${p.id}"><div class="pic"><img loading="lazy" src="${p.img}"></div><h4>${esc(p.name)}</h4><div class="buy">${p.from ? W.from : ''}${money(p.price)}<i>+</i></div></div>`).join('')}</div>`
       }</section>`).join('')}`;
     app.insertAdjacentHTML('beforeend', `
-      <div class="pill"><span class="n">0</span><span>Корзина</span><span class="ps">0 ₽</span></div>
-      <div class="bar"><button class="on" data-t="menu">${ICON.menu}Меню</button><button data-t="promo">${ICON.promo}Акции</button><button data-t="cart">${ICON.cart}<span class="cnt">0</span>Корзина</button><button data-t="me">${ICON.me}Профиль</button></div>
+      <div class="pill"><span class="n">0</span><span>${W.cart}</span><span class="ps">${money(0)}</span></div>
+      <div class="bar"><button class="on" data-t="menu">${ICON.menu}${W.menu}</button><button data-t="promo">${ICON.promo}${W.promo}</button><button data-t="cart">${ICON.cart}<span class="cnt">0</span>${W.cart}</button><button data-t="me">${ICON.me}${W.me}</button></div>
       <div class="scrim"></div><div class="sheet" id="ps"></div><div class="sheet" id="cs"></div>`);
 
     // tabs: click to scroll, scrollspy
@@ -278,7 +346,7 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.t === 'cart') openCart();
       else if (b.dataset.t === 'menu') feed.scrollTo({ top: 0, behavior: 'smooth' });
-      else toast('В прототипе этого экрана пока нет');
+      else toast(W.noScreen);
     });
     root.querySelector('.pill').addEventListener('click', openCart);
     root.querySelector('.scrim').addEventListener('click', closeSheets);
@@ -302,10 +370,10 @@
     const upd = () => {
       const x = v();
       sh.querySelector('.meta').textContent = x ? [x.size && x.size.replace(/\s+/g, ' '), x.foodValue && x.foodValue.weight ? x.foodValue.weight + ' г' : ''].filter(Boolean).join(' · ') : '';
-      sh.querySelector('.add').textContent = 'В корзину · ' + rub(x ? x.price : p.price);
+      sh.querySelector('.add').textContent = W.add + money(x ? x.price : p.price);
       sh.querySelector('.pimg img').style.transform = `scale(${scale(vi)})`;
       const f = x && x.foodValue;
-      sh.querySelector('.nut').innerHTML = f ? [['ккал', f.calories], ['белки', f.proteins], ['жиры', f.fats], ['углеводы', f.carbohydrates]].map(([k, n]) => `<div><b>${Math.round(n)}</b>${k}</div>`).join('') : '';
+      sh.querySelector('.nut').innerHTML = f ? [[W.kcal, f.calories], [W.prot, f.proteins], [W.fat, f.fats], [W.carb, f.carbohydrates]].map(([k, n]) => `<div><b>${Math.round(n)}</b>${k}</div>`).join('') : '';
       const seg = sh.querySelector('.seg');
       if (seg) {
         const bs = seg.querySelectorAll('button'); bs.forEach((b, i) => b.classList.toggle('on', i === vi));
@@ -342,20 +410,20 @@
     const { n, sum } = totals();
     const cnt = root.querySelector('.bar .cnt'); cnt.textContent = n; cnt.classList.toggle('has', n > 0);
     const pill = root.querySelector('.pill'); pill.classList.toggle('show', n > 0);
-    pill.querySelector('.n').textContent = n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'товар' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'товара' : 'товаров');
-    pill.querySelector('.ps').textContent = rub(sum);
+    pill.querySelector('.n').textContent = W.items(n);
+    pill.querySelector('.ps').textContent = money(sum);
     if (bounce) { [cnt, root.querySelector('.bar [data-t=cart] svg')].forEach((el) => { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }); }
     if (root.getElementById('cs').classList.contains('on')) drawCart();
   }
   function drawCart() {
     const cs = root.getElementById('cs'); const { n, sum } = totals();
-    cs.innerHTML = `<div class="grab"></div><button class="x">✕</button><div class="cbody"><h3>${n ? 'Корзина' : 'Пока пусто'}</h3>
-      ${[...cart.entries()].map(([k, e]) => `<div class="ci"><img src="${e.p.img}"><div class="t"><b>${esc(e.p.name)}</b><small>${e.v ? esc([...new Set([e.v.sizeName, e.v.size].filter(Boolean).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean))].join(', ')) : ''}</small><span class="pr">${rub((e.v ? e.v.price : e.p.price) * e.qty)}</span></div>
+    cs.innerHTML = `<div class="grab"></div><button class="x">✕</button><div class="cbody"><h3>${n ? W.cart : W.empty}</h3>
+      ${[...cart.entries()].map(([k, e]) => `<div class="ci"><img src="${e.p.img}"><div class="t"><b>${esc(e.p.name)}</b><small>${e.v ? esc([...new Set([e.v.sizeName, e.v.size].filter(Boolean).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean))].join(', ')) : ''}</small><span class="pr">${money((e.v ? e.v.price : e.p.price) * e.qty)}</span></div>
         <div class="step"><button data-k="${k}" data-d="-1">−</button><span>${e.qty}</span><button data-k="${k}" data-d="1">+</button></div></div>`).join('')}
-      ${n ? `<div class="sum"><span>${n} шт.</span><span>${rub(sum)}</span></div><div class="sum"><span>Доставка</span><span>0 ₽</span></div><div class="sum tot"><span>Итого</span><span>${rub(sum)}</span></div>` : '<p class="note">Добавьте что-нибудь из меню</p>'}
-      </div><div class="cta"><button class="off">Оформить заказ</button><p class="note">Прототип: оформление и оплата отключены</p></div>`;
+      ${n ? `<div class="sum"><span>${n} ${W.pcs}</span><span>${money(sum)}</span></div><div class="sum"><span>${W.delivery}</span><span>${money(0)}</span></div><div class="sum tot"><span>${W.total}</span><span>${money(sum)}</span></div>` : `<p class="note">${W.addSome}</p>`}
+      </div><div class="cta"><button class="off">${W.checkout}</button><p class="note">${W.off}</p></div>`;
     cs.querySelector('.x').onclick = closeSheets;
-    cs.querySelector('.cta button').onclick = () => toast('Это прототип: заказ не отправляется');
+    cs.querySelector('.cta button').onclick = () => toast(W.notSent);
     cs.querySelectorAll('.step button').forEach((b) => (b.onclick = () => {
       const e = cart.get(b.dataset.k); e.qty += +b.dataset.d; if (e.qty <= 0) cart.delete(b.dataset.k); syncCart(false); drawCart();
     }));
@@ -363,12 +431,12 @@
   function openCart() { drawCart(); openSheet('cs'); }
 
   R.openProduct = openProduct; R.openCart = openCart; R.cart = cart;
-  // Meridian runs Boost scripts at DOMContentLoaded, before the site's bot check has set its
-  // cookies: a 401/403/429 then is "too early", so wait for the site's own menu call and retry.
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A 401/403/429 right after DOMContentLoaded is "too early" (the site's bot check sets its
+  // cookies first): wait and retry. Only GETs, only the site's own menu endpoint.
   async function load() {
+    await detect();
     for (let i = 0; i < 8; i++) {
-      const r = await ofetch(menuUrl(), { credentials: 'same-origin', headers: API_HEADERS });
+      const r = await ofetch(SITE.menuUrl, { credentials: 'same-origin', headers: apiHeaders() });
       R.status = r.status; R.tries = i + 1;
       if (r.ok) return r.json();
       if (![401, 403, 429].includes(r.status)) break;
@@ -377,6 +445,6 @@
     throw new Error('HTTP ' + R.status);
   }
   load()
-    .then((d) => { R.source = 'api/v5/menu (same-origin GET + routing headers)'; render(normalize(d)); })
-    .catch((e) => { R.error = String(e); feed.innerHTML = '<div class="skel">Не получилось загрузить меню: ' + esc(e) + '</div>'; });
+    .then((d) => { R.source = 'api/v5/menu (' + SITE.from + ')'; const secs = normalize(d); if (!secs.length) throw new Error('empty menu'); render(secs); show(); })
+    .catch((e) => { R.error = String(e); console.info('Meridian Remix: this page stays as it is (' + e + ')'); });
 })();
