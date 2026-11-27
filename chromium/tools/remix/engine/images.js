@@ -25,6 +25,10 @@
       op *= +s.opacity;
       if (s.visibility === 'hidden') gone = 'visibility';
       if (s.display === 'none') gone = 'display';
+      if (el !== img && s.overflow !== 'visible') {
+        const pr = el.getBoundingClientRect();
+        if (pr.width < 10 || pr.height < 10) gone = 'clipped';
+      }
       el = el.parentElement;
     }
     if (gone) { why(gone); continue; }
