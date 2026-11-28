@@ -1,0 +1,2252 @@
+From ef93f2e5f3b1f6937db221ad3e10a0082d999a44 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 14:58:21 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian=20beta5.3:=20Studio=20beside=20a=20sit?=
+ =?UTF-8?q?e=20keeps=20its=20chat's=20share=20(remembered=20when=20dragged?=
+ =?UTF-8?q?);=20the=20phone=20takes=20the=20page's=20place=20in=20Studio's?=
+ =?UTF-8?q?=20split=20and=20gives=20it=20back;=20no=20touch=20cursor;=20Mi?=
+ =?UTF-8?q?ssion=20Control's=20memory=20in=20words=20with=20=C2=AB=D0=A1?=
+ =?UTF-8?q?=D0=B6=D0=B0=D1=82=D1=8C=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- SplitBesideWorkbench: Studio's share ≈ 420 px (≤ 42%), the site the rest; a dragged share is kept
+  (prefs kStudioSplitRatio, saved by SetSplitRatio).
+- Toolkit phone: when the page is already in a split, kSwap puts the phone there (kReplace closed
+  the page's tab and freed the helper: the 14:48 crash); ClosePhone() closes it and splits the page
+  with Studio again; OnPolled stops if an op freed the helper; re-fit after the split has its size.
+- Emulation.setEmitTouchEventsForMouse off: the page sees a touch screen, the mouse stays a mouse
+  (its circle cursor stayed over the whole window).
+- studioDemo 'reset' closes a demo's phone. Mission Control: memory shown from 60% in words, amber
+  from 80% with «Сжать» (/compact typed into the session's terminal).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   3 +
+ chrome/browser/meridian/sidebar_handler.cc    |  15 +++
+ .../meridian/toolkit/toolkit_tab_helper.cc    | 126 ++++++++++++++++--
+ .../meridian/toolkit/toolkit_tab_helper.h     |  15 ++-
+ chrome/browser/meridian/workbench/studio.cc   |  12 ++
+ .../meridian/workbench/workbench_handler.cc   |  54 +++++++-
+ .../webui_browser/meridian/mission.css        |  23 ++--
+ .../webui_browser/meridian/mission.html.ts    |  10 +-
+ .../webui_browser/meridian/mission.ts         |  22 ++-
+ 10 files changed, 254 insertions(+), 27 deletions(-)
+
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index af2c7bb7f1..531a9c6b77 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -65,6 +65,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(kSleepNeverMigrated, false);
+   registry->RegisterBooleanPref(kCleanLinks, true);
+   registry->RegisterBooleanPref(kStudioEnabled, false);
++  registry->RegisterDoublePref(kStudioSplitRatio, 0.0);
+   registry->RegisterStringPref(kStudioPersona, std::string());
+   registry->RegisterBooleanPref(kStudioFigma, false);
+   registry->RegisterBooleanPref(kStudioPersonaOffered, false);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 1696c0ca01..e43f2b3fa6 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -130,6 +130,9 @@ inline constexpr char kCleanLinks[] = "meridian.clean_links";
+ // Studio (the Workbench as a chat, for designers and managers): off until
+ // turned on.
+ inline constexpr char kStudioEnabled[] = "meridian.studio.enabled";
++// The share of the window Studio keeps when a site opens beside it (the
++// split's start ratio, as the person last dragged it); 0 = not set yet.
++inline constexpr char kStudioSplitRatio[] = "meridian.studio.split_ratio";
+ // Who the person said they are in Studio's "Кто вы?" (developer, designer,
+ // manager, everyday); "" until they pick.
+ inline constexpr char kStudioPersona[] = "meridian.studio.persona";
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 362e9a02c0..6394dae9af 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -5072,6 +5072,21 @@ void SidebarHandler::SetSplitRatio(const std::string& split_id, double ratio) {
+         model()->GetTabAtIndex(i)->GetSplit();
+     if (id && id->ToString() == split_id) {
+       model()->UpdateSplitRatio(*id, std::clamp(ratio, 0.15, 0.85));
++      // Studio beside a site: the share Studio keeps next time (prefs.h).
++      if (split_tabs::SplitTabData* data = model()->GetSplitData(*id)) {
++        const std::vector<tabs::TabInterface*> tabs = data->ListTabs();
++        for (size_t t = 0; t < tabs.size() && tabs.size() == 2; ++t) {
++          const GURL& url = tabs[t]->GetContents()->GetLastCommittedURL();
++          if (url.SchemeIs(content::kChromeUIScheme) &&
++              url.host() == "workbench" &&
++              url.query().find("view=studio") != std::string::npos) {
++            const double r = std::clamp(ratio, 0.15, 0.85);
++            MainProfileFor(browser_->GetProfile())
++                ->GetPrefs()
++                ->SetDouble(prefs::kStudioSplitRatio, t == 0 ? r : 1 - r);
++          }
++        }
++      }
+       return;
+     }
+   }
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index 081fac05b2..e8bcfba8fc 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -12,6 +12,8 @@
+ #include "base/base64.h"
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/time/time.h"
+ #include "base/json/json_writer.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+@@ -29,6 +31,9 @@
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/tabs/split_tab_metrics.h"
++#include "components/split_tabs/split_tab_visual_data.h"
++#include "components/tabs/public/split_tab_data.h"
+ #include "chrome/common/chrome_isolated_world_ids.h"
+ #include "components/browser_apis/tab_strip/types/node_id.h"
+ #include "components/tabs/public/tab_interface.h"
+@@ -193,8 +198,14 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+     return;
+   }
+   const base::DictValue& dict = result.GetDict();
++  // An op can close tabs (the phone): nothing of this helper is touched once
++  // it is gone.
++  base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
+   if (const base::ListValue* ops = dict.FindList("ops")) {
+     for (const base::Value& op : *ops) {
++      if (!self) {
++        return;
++      }
+       if (!op.is_dict()) {
+         continue;
+       }
+@@ -218,6 +229,9 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+       }
+     }
+   }
++  if (!self) {
++    return;
++  }
+   Schedule(dict.FindBool("busy").value_or(false));
+ }
+ 
+@@ -332,19 +346,68 @@ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+   Schedule(true);
+ }
+ 
++void ToolkitTabHelper::ClosePhone() {
++  if (phone_) {
++    tabs::TabInterface* tab =
++        tabs::TabInterface::MaybeGetFromContents(phone_.get());
++    tabs::TabInterface* me =
++        tabs::TabInterface::MaybeGetFromContents(web_contents());
++    BrowserWindowInterface* window =
++        me ? me->GetBrowserWindowInterface() : nullptr;
++    const bool again = tab && me && phone_in_place_ && phone_partner_;
++    const std::optional<tabs::TabHandle> partner = phone_partner_;
++    const double share = phone_partner_share_;
++    base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
++    if (tab) {
++      tab->Close();
++    }
++    // The page back beside the tab the phone stood next to (Studio), with
++    // the share it had — once the phone's tab is really gone (closing is
++    // asynchronous; its split goes with it).
++    if (self && again && window) {
++      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++          FROM_HERE,
++          base::BindOnce(&ToolkitTabHelper::Resplit, self, *partner, share),
++          base::Milliseconds(250));
++    }
++    if (!self) {
++      return;
++    }
++  }
++  phone_partner_.reset();
++  phone_ = nullptr;
++  phone_in_place_ = false;
++}
++
++void ToolkitTabHelper::Resplit(tabs::TabHandle partner, double share) {
++  tabs::TabInterface* me = tabs::TabInterface::MaybeGetFromContents(web_contents());
++  tabs::TabInterface* other = partner.Get();
++  BrowserWindowInterface* window = me ? me->GetBrowserWindowInterface() : nullptr;
++  if (!window || !other || me->GetSplit() || other->GetSplit() ||
++      other->GetBrowserWindowInterface() != window) {
++    return;
++  }
++  TabStripModel* model = window->GetTabStripModel();
++  const int a = model->GetIndexOfTab(other);
++  const int b = model->GetIndexOfTab(me);
++  if (a == TabStripModel::kNoTab || b == TabStripModel::kNoTab) {
++    return;
++  }
++  model->AddToNewSplit(
++      {a, b},
++      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide,
++                                     share),
++      split_tabs::SplitTabCreatedSource::kTabContextMenu);
++  model->ActivateTab(me);
++}
++
+ void ToolkitTabHelper::Phone(int id, const base::DictValue& args) {
+   const std::string* op = args.FindString("op");
+   if (!op) {
+     return Answer(id, base::Value(false));
+   }
+   if (*op == "close") {
+-    if (phone_) {
+-      if (tabs::TabInterface* tab =
+-              tabs::TabInterface::MaybeGetFromContents(phone_.get())) {
+-        tab->Close();
+-      }
+-    }
+-    phone_ = nullptr;
++    ClosePhone();
+     return Answer(id, base::Value(true));
+   }
+   base::DictValue spec = args.Clone();
+@@ -373,14 +436,55 @@ void ToolkitTabHelper::Phone(int id, const base::DictValue& args) {
+       TabData::Set(contents, data->space_id(), std::string());
+     }
+     window->GetTabStripModel()->ActivateTab(me);
+-    handler->SplitWith(tabs_api::NodeId::FromTabHandle(tab->GetHandle()));
++    if (me->GetSplit()) {
++      // Already beside something (Studio): the phone takes the page's place
++      // there, so it is in sight; closing it puts the page back.
++      // kSwap, never kReplace: kReplace closes the page's tab, and with it
++      // this helper (a use-after-free in beta5.3's first try).
++      base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
++      TabStripModel* model = window->GetTabStripModel();
++      if (split_tabs::SplitTabData* data = model->GetSplitData(*me->GetSplit())) {
++        const std::vector<tabs::TabInterface*> both = data->ListTabs();
++        for (size_t i = 0; i < both.size(); ++i) {
++          if (both[i] != me) {
++            phone_partner_ = both[i]->GetHandle();
++            const double r = data->visual_data()->split_ratio();
++            phone_partner_share_ = i == 0 ? r : 1 - r;
++          }
++        }
++      }
++      window->GetTabStripModel()->UpdateTabInSplit(
++          me->GetHandle(), tab->GetHandle(),
++          TabStripModel::SplitUpdateType::kSwap);
++      if (!self) {
++        return;
++      }
++      phone_in_place_ = true;
++    } else {
++      handler->SplitWith(tabs_api::NodeId::FromTabHandle(tab->GetHandle()));
++    }
+     phone_ = contents->GetWeakPtr();
+   }
+   ToolkitTabHelper* phone = ToolkitTabHelper::FromWebContents(phone_.get());
+   if (!phone) {
+     return Answer(id, base::Value(false));
+   }
++  base::DictValue again = spec.Clone();
+   phone->ApplyPhone(std::move(spec));
++  // Fitted again once the split has its size (the tab opened full-size).
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](base::WeakPtr<content::WebContents> contents,
++             base::DictValue spec) {
++            if (ToolkitTabHelper* p =
++                    contents ? ToolkitTabHelper::FromWebContents(contents.get())
++                             : nullptr) {
++              p->ApplyPhone(std::move(spec));
++            }
++          },
++          phone_, std::move(again)),
++      base::Milliseconds(400));
+   Answer(id, base::Value(true));
+ }
+ 
+@@ -423,8 +527,12 @@ void ToolkitTabHelper::ApplyPhone(base::DictValue spec) {
+                       .Set("angle", land ? 90 : 0)));
+   s.Send("Emulation.setTouchEmulationEnabled",
+          base::DictValue().Set("enabled", true).Set("maxTouchPoints", 5));
++  // The page sees a touch screen (touch events, maxTouchPoints), but the mouse
++  // stays a mouse: DevTools' touch-for-mouse draws its circle cursor, and on
++  // the Mac that cursor stayed over the whole window (Studio, the sidebar)
++  // after leaving the phone. Turned off explicitly (it outlives a reload).
+   s.Send("Emulation.setEmitTouchEventsForMouse",
+-         base::DictValue().Set("enabled", true).Set("configuration", "mobile"));
++         base::DictValue().Set("enabled", false));
+   s.Send("Emulation.setUserAgentOverride",
+          base::DictValue().Set("userAgent", d.ua).Set("platform", d.platform));
+   s.Send("Emulation.setEmulatedMedia",
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index 6ac4269042..40ef7c0db3 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -12,6 +12,7 @@
+ #include "base/memory/weak_ptr.h"
+ #include "base/timer/timer.h"
+ #include "base/values.h"
++#include "components/tabs/public/tab_interface.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "content/public/browser/web_contents_user_data.h"
+@@ -42,6 +43,12 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void ContextAction(const std::string& kind, int x, int y);
+ 
+   bool On() const;
++  // This tab as the phone (device metrics, touch, UA, media, network).
++  void ApplyPhone(base::DictValue spec);
++  // Closes the phone this page opened (the page back in its split).
++  void ClosePhone();
++  // The page split again beside `partner` (Studio) after its phone closed.
++  void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
+ 
+  private:
+@@ -66,7 +73,6 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void Phone(int id, const base::DictValue& args);
+   // In the phone tab: device metrics, touch, UA, dark/reduced motion, slow
+   // network; the frame is drawn by the page script.
+-  void ApplyPhone(base::DictValue spec);
+   std::string PhoneFrameScript() const;
+   // A QR of this page's address for the phone (public pages only).
+   void Qr(int id);
+@@ -78,6 +84,13 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   std::optional<base::DictValue> phone_spec_;
+   // In the tab that opened a phone.
+   base::WeakPtr<content::WebContents> phone_;
++  // The phone took this page's place in a split it was already in (Studio
++  // beside the page): closing the phone puts the page back.
++  bool phone_in_place_ = false;
++  // The tab the page shared that split with (Studio), and its share, to
++  // split them again when the phone goes.
++  std::optional<tabs::TabHandle> phone_partner_;
++  double phone_partner_share_ = 0.5;
+   base::OneShotTimer timer_;
+   base::WeakPtrFactory<ToolkitTabHelper> weak_factory_{this};
+ 
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 4e9e6b0da9..15faadc8e7 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/setup_profile.h"
++#include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/meridian/workbench/studio_point.h"
+@@ -528,6 +529,17 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+               std::move(reply)));
+       return;
+     }
++    if (op == "tool" && name == "reset") {
++      // Before another demo: the phone the last one opened goes (the example
++      // back in Studio's split, never a second example tab).
++      content::WebContents* site = on ? studio_point()->site() : nullptr;
++      if (toolkit::ToolkitTabHelper* tk =
++              site ? toolkit::ToolkitTabHelper::FromWebContents(site)
++                   : nullptr) {
++        tk->ClosePhone();
++      }
++      return std::move(reply).Run(base::Value(true));
++    }
+     if (op == "tool") {
+       // `name` is the tool: system, contrast, lens, camera, phone, or shot (a
+       // snapshot of the element marked data-demo-shot, as a bug card).
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index f4a1e034f6..aec051405c 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ 
++#include <algorithm>
++
+ #include <array>
+ #include <utility>
+ 
+@@ -73,6 +75,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/split_tabs/split_tab_visual_data.h"
+ #include "components/prefs/pref_service.h"
++#include "components/tabs/public/split_tab_data.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/web_contents.h"
+@@ -372,7 +375,8 @@ void WorkbenchHandler::FocusTerminal(content::WebContents* contents,
+                      base::Value(base::DictValue()
+                                      .Set("type", "focus-term")
+                                      .Set("id", term_id)
+-                                     .Set("panel", panel == "insights"
++                                     .Set("panel", panel == "insights" ||
++                                                               panel == "compact"
+                                                        ? panel
+                                                        : std::string())));
+   }
+@@ -3949,13 +3953,16 @@ namespace {
+ // open on its own. Indices are looked up at the moment of each call; a tab
+ // that is gone (or another window's) means no split. TabStripModel itself
+ // moves the result next to the Workbench and gives it its pinned state and
+-// group.
++// group. Studio (`studio_prefs`) keeps a narrow share — its chat — and the
++// site gets the rest; the share the person dragged to is remembered.
+ void SplitBesideWorkbench(TabStripModel* model,
+                           content::WebContents* workbench,
+-                          content::WebContents* result) {
++                          content::WebContents* result,
++                          PrefService* studio_prefs = nullptr) {
+   if (!model || !workbench || !result || workbench == result) {
+     return;
+   }
++  const int width = workbench->GetContainerBounds().width();
+   for (content::WebContents* contents : {workbench, result}) {
+     const int index = model->GetIndexOfWebContents(contents);
+     if (index == TabStripModel::kNoTab) {
+@@ -3963,6 +3970,18 @@ void SplitBesideWorkbench(TabStripModel* model,
+     }
+     if (std::optional<split_tabs::SplitTabId> split =
+             model->GetTabAtIndex(index)->GetSplit()) {
++      // Studio's own split, as the person left it: its share is kept.
++      if (studio_prefs && contents == workbench) {
++        if (split_tabs::SplitTabData* data = model->GetSplitData(*split)) {
++          const std::vector<tabs::TabInterface*> tabs = data->ListTabs();
++          const double ratio = data->visual_data()->split_ratio();
++          if (tabs.size() == 2 && ratio > 0.05 && ratio < 0.95) {
++            const bool first = tabs[0]->GetContents() == workbench;
++            studio_prefs->SetDouble(prefs::kStudioSplitRatio,
++                                    first ? ratio : 1 - ratio);
++          }
++        }
++      }
+       model->RemoveSplit(*split);
+     }
+   }
+@@ -3972,10 +3991,33 @@ void SplitBesideWorkbench(TabStripModel* model,
+       model->GetTabAtIndex(a)->IsSplit() || model->GetTabAtIndex(b)->IsSplit()) {
+     return;
+   }
++  double share = 0.5;
++  if (studio_prefs) {
++    // Its chat (~420 px): the site always gets the larger part, Studio
++    // never under a fifth of the window; a share the person dragged wins.
++    share = studio_prefs->GetDouble(prefs::kStudioSplitRatio);
++    if (share <= 0.05 || share >= 0.95) {
++      share = std::clamp(width > 0 ? 420.0 / width : 0.35, 0.2, 0.42);
++    }
++    share = std::clamp(share, 0.15, 0.85);
++  }
++  // (The Workbench is the pivot: it comes first, so the ratio is its share.)
+   model->AddToNewSplit(
+       {a, b},
+-      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
++      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide,
++                                     share),
+       split_tabs::SplitTabCreatedSource::kTabContextMenu);
++  if (studio_prefs) {
++    const int wi = model->GetIndexOfWebContents(workbench);
++    tabs::TabInterface* wt =
++        wi == TabStripModel::kNoTab ? nullptr : model->GetTabAtIndex(wi);
++    if (wt && wt->GetSplit()) {
++      split_tabs::SplitTabData* data = model->GetSplitData(*wt->GetSplit());
++      const bool first =
++          data && !data->ListTabs().empty() && data->ListTabs()[0] == wt;
++      model->UpdateSplitRatio(*wt->GetSplit(), first ? share : 1 - share);
++    }
++  }
+ }
+ 
+ }  // namespace
+@@ -4100,7 +4142,9 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+       params.navigated_or_inserted_contents) {
+     SplitBesideWorkbench(browser->GetTabStripModel(),
+                          web_ui()->GetWebContents(),
+-                         params.navigated_or_inserted_contents);
++                         params.navigated_or_inserted_contents,
++                         studio_site ? MainProfileFor(profile_)->GetPrefs()
++                                     : nullptr);
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
+index 8a2e283a6b..e41f6aec8a 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.css
++++ b/chrome/browser/resources/webui_browser/meridian/mission.css
+@@ -624,16 +624,17 @@ button:disabled {
+ 
+ /* Context used, as on the Workbench's terminal tabs. */
+ .ctx {
+-  --c: var(--done);
+   flex: none;
+-  padding: 0 6px;
+-  border-radius: 6px;
+-  font-size: 10.5px;
++  font-size: 11px;
+   font-variant-numeric: tabular-nums;
+-  color: var(--c);
+-  background: linear-gradient(90deg,
+-      color-mix(in srgb, var(--c) 22%, transparent) var(--p),
+-      color-mix(in srgb, var(--c) 8%, transparent) var(--p));
++  color: var(--text-2, var(--muted, inherit));
++}
++
++.ctx-compact {
++  flex: none;
++  height: 20px;
++  padding: 0 8px;
++  font-size: 11px;
+ }
+ 
+ .ctx.warn,
+@@ -670,3 +671,9 @@ button:disabled {
+   margin: 10px 12px;
+   font-size: 12px;
+ }
++
++/* Memory in words from 60%; amber from 80% (with «Сжать»). */
++.ctx.warn,
++.ctx.bad {
++  color: var(--waiting);
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+index 185db3ca49..a00964f101 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+@@ -62,10 +62,14 @@ export function getHtml(this: MeridianMissionElement) {
+                   <span class="sub">${r.sublabel}</span>
+                   <span class="where">${r.where}</span>
+                   <span class="proj">${r.project}</span>
+-                  ${r.context ? html`
++                  ${r.context?.show ? html`
+                     <span class="ctx ${r.context.level}"
+-                        style="--p:${Math.min(100, r.context.pct)}%"
+-                        title="${r.context.title}">${r.context.pct}%</span>` :
++                        title="${r.context.title}">${r.context.words}</span>
++                    ${r.context.compact ? html`
++                      <button class="btn sm ctx-compact" data-id="${r.id}"
++                          title="${r.context.compactTitle}"
++                          @click="${this.onCompactClick_}">
++                        ${r.context.compactLabel}</button>` : ''}` :
+                     ''}
+                 </div>
+                 <div class="line2">
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index 19f5171d35..bb151eb733 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -123,6 +123,11 @@ export interface MissionSpaceChip {
+ 
+ export interface MissionContext {
+   pct: number;
++  show: boolean;
++  words: string;
++  compact: boolean;
++  compactLabel: string;
++  compactTitle: string;
+   level: string;
+   text: string;
+   title: string;
+@@ -258,9 +263,18 @@ function context(n: MissionNode): MissionContext|null {
+   const tokens = u.context_tokens && u.context_size ?
+       `${k(u.context_tokens)} of ${k(u.context_size)} tokens` :
+       '';
++  // The row says it in words, and only once it matters (≥ 60%); amber from 80%
++  // with «Сжать» (Claude Code's /compact). The detail keeps the full line.
++  const ru = /^ru\b/i.test(navigator.language || '');
+   return {
+     pct,
+-    level: pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : 'ok',
++    show: pct >= 60,
++    words: `${ru ? 'память' : 'memory'} ${pct}%`,
++    compact: pct >= 80,
++    compactLabel: ru ? 'Сжать' : 'Compact',
++    compactTitle: ru ? 'Claude Code сожмёт разговор (/compact): освободит память, суть останется' :
++                       'Claude Code compacts the conversation (/compact): frees memory, keeps the gist',
++    level: pct >= 90 ? 'bad' : pct >= 80 ? 'warn' : 'ok',
+     text: `${pct}%${tokens ? ` · ${tokens}` : ''}${
+         u.compactions ? ` · compacted ${u.compactions}×` : ''}`,
+     title: `Context: ${pct}% used${tokens ? ` (${tokens})` : ''}`,
+@@ -656,6 +670,12 @@ export class MeridianMissionElement extends CrLitElement {
+     this.reveal_((e.currentTarget as HTMLElement).dataset['id'] || '');
+   }
+ 
++  // «Сжать»: the session's terminal in front, Claude Code gets /compact there.
++  protected onCompactClick_(e: Event) {
++    e.stopPropagation();
++    this.reveal_((e.currentTarget as HTMLElement).dataset['id'] || '', 'compact');
++  }
++
+   protected onRevealClick_() {
+     this.reveal_(this.selected_);
+   }
+-- 
+2.36.1
+
+From 850c80d4e1c75115923cae7a27ddb402e10f77c5 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:13:30 +0400
+Subject: [PATCH] Meridian beta5.3: studioDemo 'reset' says whether it closed a
+ phone (Studio waits for the page to come back)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/toolkit/toolkit_tab_helper.cc |  6 ++++--
+ chrome/browser/meridian/toolkit/toolkit_tab_helper.h  |  3 ++-
+ chrome/browser/meridian/workbench/studio.cc           | 11 +++++------
+ 3 files changed, 11 insertions(+), 9 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index e8bcfba8fc..16de1c6e5c 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -346,7 +346,8 @@ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+   Schedule(true);
+ }
+ 
+-void ToolkitTabHelper::ClosePhone() {
++bool ToolkitTabHelper::ClosePhone() {
++  const bool had = !!phone_;
+   if (phone_) {
+     tabs::TabInterface* tab =
+         tabs::TabInterface::MaybeGetFromContents(phone_.get());
+@@ -371,12 +372,13 @@ void ToolkitTabHelper::ClosePhone() {
+           base::Milliseconds(250));
+     }
+     if (!self) {
+-      return;
++      return had;
+     }
+   }
+   phone_partner_.reset();
+   phone_ = nullptr;
+   phone_in_place_ = false;
++  return had;
+ }
+ 
+ void ToolkitTabHelper::Resplit(tabs::TabHandle partner, double share) {
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index 40ef7c0db3..bb48723dba 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -46,7 +46,8 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // This tab as the phone (device metrics, touch, UA, media, network).
+   void ApplyPhone(base::DictValue spec);
+   // Closes the phone this page opened (the page back in its split).
+-  void ClosePhone();
++  // True when there was one.
++  bool ClosePhone();
+   // The page split again beside `partner` (Studio) after its phone closed.
+   void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 15faadc8e7..0e186b4586 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -532,13 +532,12 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     if (op == "tool" && name == "reset") {
+       // Before another demo: the phone the last one opened goes (the example
+       // back in Studio's split, never a second example tab).
++      // Answers whether a phone was closed (the page comes back a moment
++      // later, once its tab is gone).
+       content::WebContents* site = on ? studio_point()->site() : nullptr;
+-      if (toolkit::ToolkitTabHelper* tk =
+-              site ? toolkit::ToolkitTabHelper::FromWebContents(site)
+-                   : nullptr) {
+-        tk->ClosePhone();
+-      }
+-      return std::move(reply).Run(base::Value(true));
++      toolkit::ToolkitTabHelper* tk =
++          site ? toolkit::ToolkitTabHelper::FromWebContents(site) : nullptr;
++      return std::move(reply).Run(base::Value(tk && tk->ClosePhone()));
+     }
+     if (op == "tool") {
+       // `name` is the tool: system, contrast, lens, camera, phone, or shot (a
+-- 
+2.36.1
+
+From 8d93c5d85afa0d763189183f967b328df4e1cef4 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:17:21 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20Studio=20f?=
+ =?UTF-8?q?ollows=20the=20browser's=20language;=20sites=20from=20Studio=20?=
+ =?UTF-8?q?never=20open=20as=20a=20Peek;=20the=20example's=20copy=20brings?=
+ =?UTF-8?q?=20its=20fonts;=20the=20beta=20says=20plainly=20why=20it=20leav?=
+ =?UTF-8?q?es=20agents=20alone;=20no=20=C2=ABMCP=20servers=C2=BB=20in=20on?=
+ =?UTF-8?q?boarding;=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2=D1=8B=3F=C2=BB=20?=
+ =?UTF-8?q?cards=20full=20at=201280=20and=20bigger=20at=202560?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/beta.h                |  2 +-
+ chrome/browser/meridian/sidebar_handler.cc    |  6 ++---
+ chrome/browser/meridian/workbench/studio.cc   | 26 +++++++++++++++++--
+ .../meridian/workbench/workbench_handler.cc   | 10 ++++---
+ .../webui_browser/meridian/hero_picker.css    |  3 +++
+ .../webui_browser/meridian/hero_picker.ts     |  6 +++--
+ .../webui_browser/meridian/onboarding.ts      |  9 ++++---
+ 7 files changed, 48 insertions(+), 14 deletions(-)
+
+diff --git a/chrome/browser/meridian/beta.h b/chrome/browser/meridian/beta.h
+index 8f05a0329d..2d11a05ff2 100644
+--- a/chrome/browser/meridian/beta.h
++++ b/chrome/browser/meridian/beta.h
+@@ -20,7 +20,7 @@ bool IsBeta();
+ 
+ // What Connect says in the beta instead of writing an agent's config.
+ inline constexpr char kBetaLeavesConfigs[] =
+-    "в бете подключение не меняет конфиги основного Meridian";
++    "the beta leaves your main Meridian's setup as it is";
+ 
+ // Tests only.
+ void SetBetaForTesting(bool beta);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 6394dae9af..91fd15268d 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -3104,9 +3104,9 @@ void SidebarHandler::CheckAiConnections(CheckAiConnectionsCallback callback) {
+                     } else if (found.second == "not-connected") {
+                       out.push_back(Check(
+                           "claude-code", kName, "failed",
+-                          "Claude Code can answer, but Meridian isn’t in its "
+-                          "MCP servers.",
+-                          "connect", "Connect"));
++                          "Claude Code works, but can’t use this browser "
++                          "yet.",
++                          "connect", "Let Claude use Meridian"));
+                     } else {
+                       out.push_back(Check(
+                           "claude-code", kName, "ok",
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 0e186b4586..cd34b0a099 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -16,6 +16,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/boosts/boost_service.h"
+ #include "chrome/browser/meridian/boosts/boost_service_factory.h"
+@@ -88,6 +89,11 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     }
+     info.Set("figma", MainProfileFor(profile_)->GetPrefs()->GetBoolean(
+                           prefs::kStudioFigma));
++    // One language with the browser's own UI (never Russian inside English).
++    info.Set("lang", base::StartsWith(g_browser_process->GetApplicationLocale(),
++                                      "ru")
++                         ? "ru"
++                         : "en");
+     // Studio's own folder: tasks there get folders of their own.
+     info.Set("home", StudioHomeDir().AsUTF8Unsafe());
+     // Picked in "Кто вы?", else a guess (the tour's): the picker starts on it.
+@@ -518,8 +524,24 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+                   return std::string();
+                 }
+                 const base::FilePath dest = abs.AppendASCII(name + ".html");
+-                return base::CopyFile(src, dest) ? dest.AsUTF8Unsafe()
+-                                                 : std::string();
++                // Its fonts beside it (the bundled page reads ../fonts/).
++                std::string html;
++                if (!base::ReadFileToString(src, &html)) {
++                  return std::string();
++                }
++                base::ReplaceSubstringsAfterOffset(&html, 0, "url(../fonts/",
++                                                   "url(fonts/");
++                const base::FilePath fonts = abs.AppendASCII("fonts");
++                const base::FilePath from =
++                    src.DirName().DirName().AppendASCII("fonts");
++                if (base::CreateDirectory(fonts)) {
++                  for (const char* f :
++                       {"geologica-cyr.woff2", "geologica-lat.woff2"}) {
++                    base::CopyFile(from.AppendASCII(f), fonts.AppendASCII(f));
++                  }
++                }
++                return base::WriteFile(dest, html) ? dest.AsUTF8Unsafe()
++                                                   : std::string();
+               },
+               src, dir, name),
+           base::BindOnce(
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index aec051405c..6d76209100 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4129,11 +4129,15 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+   if (!browser) {
+     return;
+   }
+-  NavigateParams params(browser, target, ui::PAGE_TRANSITION_LINK);
+-  params.disposition = WindowOpenDisposition::kNewForegroundTab;
+-  Navigate(&params);
+   // Studio's result: the same, and Studio remembers the tab (point and say).
+   const bool studio_site = *type == "studio-site" && StudioEnabled(profile_);
++  // Not a link from the (pinned) Studio tab: that would open as a Peek card
++  // over Studio instead of beside it.
++  NavigateParams params(browser, target,
++                        studio_site ? ui::PAGE_TRANSITION_AUTO_BOOKMARK
++                                    : ui::PAGE_TRANSITION_LINK);
++  params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  Navigate(&params);
+   if (studio_site && params.navigated_or_inserted_contents) {
+     studio_point()->SetSite(params.navigated_or_inserted_contents);
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+index 9b34e8cb3a..664b36fc94 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+@@ -230,6 +230,9 @@ h2 { font: 800 clamp(28px, 5.4vh, 48px)/1 'Alegreya SC', Georgia, serif;
+ 
+ .cls { text-align: center;
+  line-height: 1.25;
++ white-space: nowrap;
++ overflow: hidden;
++ text-overflow: ellipsis;
+  font-size: max(12px, calc(12px / var(--s)));
+  color: rgba(233,229,255,.75);
+  z-index: 3; }
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 42e7751cd6..64f3ed7423 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -117,8 +117,10 @@ export const HERO_TEXT = RU ?
+ const FIT_W = 1162;
+ const FIT_H = 592;
+ const MIN_SCALE = 0.4;
+-const MAX_SCALE = 1.25;
+-const COMPACT_BELOW = 0.9;
++// (Big screens: the set grows with them; small ones keep every card full —
++// compact, perks only on hover, just for really small windows.)
++const MAX_SCALE = 1.7;
++const COMPACT_BELOW = 0.7;
+ 
+ export function heroCta(persona: string): string {
+   return HEROES.find(h => h.id === persona)?.cta || HEROES[1]!.cta;
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index ac948153ed..fdbd3ff9f3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -749,10 +749,13 @@ export class MeridianOnboardingElement extends CrLitElement {
+       }
+     }
+     this.restartApps_ = restart;
+-    if (failed.length) {
++    // The beta never touches the main Meridian's agent setup: that is no
++    // failure to report, just how the beta is.
++    const real = failed.filter((_, i) => !/beta leaves/.test(why[i] || ''));
++    if (real.length) {
+       // Each with why: never a silent failure.
+-      this.note_ = `${failed.join(' and ')} wasn’t connected (${
+-          why.join('; ')}). The list below has a button to try again.`;
++      this.note_ = `${real.join(' and ')} can’t use Meridian yet (${
++          why.filter(w => !/beta leaves/.test(w)).join('; ')}). The list below has a button to try again.`;
+     }
+     this.aiYes_ = true;
+     this.steps_ = this.tourSteps_();
+-- 
+2.36.1
+
+From 6ffb8a90f2b10f100cf9db0ef0f1f61373d11a15 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:19:51 +0400
+Subject: [PATCH] Meridian beta5.3: the designer toolkit and Remix speak the
+ browser's language (Russian for ru*, English otherwise)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Toolkit: the browser passes lang in __meridianToolkitConfig (from the
+application locale); the core takes it from the adapter, or the page's
+navigator.language. Every word a person sees (dock, panels, cards, toasts,
+site system, contrast/brand, bug card and bug text, colour names, stress
+words) has its English beside the unchanged Russian. Remix panel, the Remix
+row in Boost and the «Попробуйте Ремикс» hint follow the WebUI language
+(improve_words.ts tr()); the engine's fixed words are mapped in the panel,
+the engine itself is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/toolkit/toolkit_core.js  | 309 +++++++++---------
+ .../meridian/toolkit/toolkit_meridian.js      |  18 +-
+ .../meridian/toolkit/toolkit_tab_helper.cc    |   5 +
+ .../meridian/boost_editor.html.ts             |  12 +-
+ .../webui_browser/meridian/improve_words.ts   |   6 +
+ .../meridian/remix_panel.html.ts              |  58 ++--
+ .../webui_browser/meridian/remix_panel.ts     |  63 +++-
+ .../meridian/site_control.html.ts             |   6 +-
+ .../webui_browser/meridian/site_control.ts    |   7 +-
+ 9 files changed, 277 insertions(+), 207 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 486e3ae2e4..56e08b47ff 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -13,11 +13,17 @@
+ //     extraTools?: [{id, label, icon, key, run()}]   e.g. Meridian's "Телефон"
+ //     ownContextMenu?: bool   true = right-click on the page shows the toolkit menu (prototype/extension)
+ //     platform?: 'mac'|'win'|'linux'
++//     lang?: 'ru'|'en'   UI language; default: the page's navigator.language (ru* → Russian, else English)
+ //   }
+ (() => {
+ 'use strict';
+ if (window.__meridianToolkitCore) return;
+ 
++// ------------------------------------------------------------------ language
++// One locale everywhere: Russian when the UI language is ru*, English otherwise. create() sets it.
++let LANG = /^ru/i.test(navigator.language || '') ? 'ru' : 'en';
++const T = (ru, en) => LANG === 'ru' ? ru : en;
++
+ // ------------------------------------------------------------------ colour maths
+ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+ function parseColor(s) {
+@@ -65,15 +71,15 @@ function fromOklch(L, C, h) {
+ function colorName(c) {
+   const { L, C, h } = oklch(c);
+   if (C < 0.03) {
+-    if (L > 0.97) return 'Белый'; if (L < 0.2) return 'Чёрный';
+-    if (L > 0.86 && h > 40 && h < 110 && C > 0.008) return 'Сливочный';
+-    return L > 0.75 ? 'Светло-серый' : L > 0.5 ? 'Серый' : 'Тёмно-серый';
++    if (L > 0.97) return T('Белый', 'White'); if (L < 0.2) return T('Чёрный', 'Black');
++    if (L > 0.86 && h > 40 && h < 110 && C > 0.008) return T('Сливочный', 'Cream');
++    return L > 0.75 ? T('Светло-серый', 'Light grey') : L > 0.5 ? T('Серый', 'Grey') : T('Тёмно-серый', 'Dark grey');
+   }
+-  if (C < 0.07 && L > 0.8 && h > 40 && h < 100) return 'Бежевый';
+-  if (C < 0.09 && L < 0.55 && h > 30 && h < 90) return 'Коричневый';
+-  const names = [[20, 'Розовый'], [40, 'Красный'], [70, 'Оранжевый'], [100, 'Охра'], [115, 'Жёлтый'], [140, 'Лаймовый'], [165, 'Зелёный'], [200, 'Бирюзовый'], [235, 'Голубой'], [275, 'Синий'], [305, 'Фиолетовый'], [335, 'Пурпурный'], [361, 'Розовый']];
++  if (C < 0.07 && L > 0.8 && h > 40 && h < 100) return T('Бежевый', 'Beige');
++  if (C < 0.09 && L < 0.55 && h > 30 && h < 90) return T('Коричневый', 'Brown');
++  const names = [[20, T('Розовый', 'Pink')], [40, T('Красный', 'Red')], [70, T('Оранжевый', 'Orange')], [100, T('Охра', 'Ochre')], [115, T('Жёлтый', 'Yellow')], [140, T('Лаймовый', 'Lime')], [165, T('Зелёный', 'Green')], [200, T('Бирюзовый', 'Teal')], [235, T('Голубой', 'Sky blue')], [275, T('Синий', 'Blue')], [305, T('Фиолетовый', 'Violet')], [335, T('Пурпурный', 'Purple')], [361, T('Розовый', 'Pink')]];
+   let n = names.find(([lim]) => h < lim)[1];
+-  if (L > 0.82) n = 'Светло-' + n.toLowerCase(); else if (L < 0.4) n = 'Тёмно-' + n.toLowerCase();
++  if (L > 0.82) n = T('Светло-', 'Light ') + n.toLowerCase(); else if (L < 0.4) n = T('Тёмно-', 'Dark ') + n.toLowerCase();
+   return n;
+ }
+ // Tailwind v3 palette (subset of hues used most often), shade 50..950.
+@@ -145,12 +151,12 @@ const fontAvail = (() => { const cache = new Map(); let ctx;
+ function renderedFont(cs) {
+   const fams = cs.fontFamily.split(',').map(f => f.trim().replace(/^["']|["']$/g, ''));
+   for (const f of fams) {
+-    if (/^(-apple-system|BlinkMacSystemFont|system-ui)$/i.test(f)) return { family: /Mac/.test(navigator.platform) ? 'SF Pro' : /Win/.test(navigator.platform) ? 'Segoe UI' : 'системный', source: 'системный' };
+-    if (/^(serif|sans-serif|monospace|cursive|fantasy|ui-\w+)$/i.test(f)) return { family: f, source: 'по умолчанию' };
++    if (/^(-apple-system|BlinkMacSystemFont|system-ui)$/i.test(f)) return { family: /Mac/.test(navigator.platform) ? 'SF Pro' : /Win/.test(navigator.platform) ? 'Segoe UI' : T('системный', 'system'), source: T('системный', 'system') };
++    if (/^(serif|sans-serif|monospace|cursive|fantasy|ui-\w+)$/i.test(f)) return { family: f, source: T('по умолчанию', 'default') };
+     if (fontAvail(f)) {
+-      let source = 'установлен';
+-      try { for (const ff of document.fonts) if (ff.family.replace(/["']/g, '') === f) { source = 'веб-шрифт'; break; } } catch {}
+-      if (source === 'веб-шрифт') {
++      let source = T('установлен', 'installed');
++      try { for (const ff of document.fonts) if (ff.family.replace(/["']/g, '') === f) { source = T('веб-шрифт', 'web font'); break; } } catch {}
++      if (source === T('веб-шрифт', 'web font')) {
+         const links = [...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.href).join(' ');
+         if (/fonts\.googleapis/.test(links)) source = 'Google Fonts'; else if (/typekit|use\.adobe/.test(links)) source = 'Adobe Fonts';
+       }
+@@ -421,6 +427,7 @@ const KEY = { mac: { mod: '⌘', alt: '⌥' }, other: { mod: 'Ctrl', alt: 'Alt'
+ // ------------------------------------------------------------------ create
+ function create(adapter = {}) {
+   const A = adapter;
++  LANG = /^ru/i.test(A.lang || navigator.language || '') ? 'ru' : 'en';
+   const K = KEY[(A.platform || (/Mac/.test(navigator.platform) ? 'mac' : 'other')) === 'mac' ? 'mac' : 'other'];
+   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+   const SCOPE = () => (A.root && A.root()) || document.body;
+@@ -462,7 +469,7 @@ function create(adapter = {}) {
+ 
+   // ---------- state
+   const S = { active: false, mode: null, peek: false, hover: null, sel: null, full: false, mouse: { x: innerWidth / 2, y: innerHeight / 2 },
+-    fmt: 'HEX', brand: { name: 'Бренд', colors: [], fonts: [], spacing: [], radii: [] }, lastBugTarget: 'slack', topChip: -1 };
++    fmt: 'HEX', brand: { name: T('Бренд', 'Brand'), colors: [], fonts: [], spacing: [], radii: [] }, lastBugTarget: 'slack', topChip: -1 };
+   const FMTS = ['HEX', 'RGB', 'OKLCH', 'var', 'TW', 'Figma'];
+   Promise.resolve(store.get('prefs')).then(p => { if (p) { S.fmt = p.fmt || S.fmt; S.lastBugTarget = p.bug || S.lastBugTarget; } }).catch(() => {});
+   Promise.resolve(store.get('brand')).then(b => { if (b && b.colors) S.brand = b; }).catch(() => {});
+@@ -537,19 +544,19 @@ function create(adapter = {}) {
+   }
+   const kindName = el => {
+     const t = el.tagName.toLowerCase(), role = el.getAttribute('role'), cs = getComputedStyle(el), txt = el.textContent.trim();
+-    if (t === 'button' || role === 'button' || (t === 'a' && /btn|button/.test(el.className))) return 'Кнопка';
+-    if (txt && txt.length < 40 && el.children.length <= 2 && parseFloat(cs.borderTopLeftRadius) > 0 && /inline-flex|inline-block|flex/.test(cs.display) && ((parseColor(cs.backgroundColor)?.a || 0) > 0 || parseFloat(cs.borderTopWidth) > 0 || /inset/.test(cs.boxShadow))) return 'Кнопка';
+-    if (t === 'a') return 'Ссылка'; if (/^h[1-6]$/.test(t)) return 'Заголовок ' + t[1]; if (t === 'p') return 'Абзац';
+-    if (t === 'img') return 'Картинка'; if (t === 'svg') return 'Вектор'; if (t === 'input' || t === 'textarea') return 'Поле'; if (t === 'nav') return 'Навигация';
+-    if (el.children.length === 0 && txt) return 'Текст';
+-    if (/card|prod|item|tile/.test(el.className)) return 'Карточка';
+-    return 'Блок';
++    if (t === 'button' || role === 'button' || (t === 'a' && /btn|button/.test(el.className))) return T('Кнопка', 'Button');
++    if (txt && txt.length < 40 && el.children.length <= 2 && parseFloat(cs.borderTopLeftRadius) > 0 && /inline-flex|inline-block|flex/.test(cs.display) && ((parseColor(cs.backgroundColor)?.a || 0) > 0 || parseFloat(cs.borderTopWidth) > 0 || /inset/.test(cs.boxShadow))) return T('Кнопка', 'Button');
++    if (t === 'a') return T('Ссылка', 'Link'); if (/^h[1-6]$/.test(t)) return T('Заголовок ', 'Heading ') + t[1]; if (t === 'p') return T('Абзац', 'Paragraph');
++    if (t === 'img') return T('Картинка', 'Image'); if (t === 'svg') return T('Вектор', 'Vector'); if (t === 'input' || t === 'textarea') return T('Поле', 'Field'); if (t === 'nav') return T('Навигация', 'Navigation');
++    if (el.children.length === 0 && txt) return T('Текст', 'Text');
++    if (/card|prod|item|tile/.test(el.className)) return T('Карточка', 'Card');
++    return T('Блок', 'Block');
+   };
+   function primaryColor(info) {
+-    if (info.hasText && !info.own) return { c: over(info.fg, info.bg), prop: 'text', label: 'Текст' };
+-    if (info.own) return { c: { ...info.own, a: 1 }, prop: 'bg', label: 'Фон' };
+-    if (info.border) return { c: info.border, prop: 'border', label: 'Обводка' };
+-    return { c: info.bg, prop: 'bg', label: 'Фон' };
++    if (info.hasText && !info.own) return { c: over(info.fg, info.bg), prop: 'text', label: T('Текст', 'Text') };
++    if (info.own) return { c: { ...info.own, a: 1 }, prop: 'bg', label: T('Фон', 'Background') };
++    if (info.border) return { c: info.border, prop: 'border', label: T('Обводка', 'Border') };
++    return { c: info.bg, prop: 'bg', label: T('Фон', 'Background') };
+   }
+ 
+   // ---------- pixels for the loupe (adapter snapshot of the viewport; refreshed after scroll/changes)
+@@ -627,8 +634,8 @@ function create(adapter = {}) {
+     const px0 = snap ? pixelAt(x, y) : null;
+     if (!opts.colour) colour = (info.bgImage || /^(IMG|CANVAS|VIDEO|svg)$/i.test(info.el.tagName)) && px0 ? px0 : primaryColor(info).c;
+     const b = S.brand.colors.length ? brandFor(colour) : null;
+-    loupeEl.querySelector('.t1').textContent = `${toHex({ ...colour, a: 1 })} · ${b && b.d < 0.02 ? b.t.name + ' · бренд' : colorName(colour)}`;
+-    loupeEl.querySelector('.t2').textContent = opts.bottom || (px0 ? `пиксель ${toHex(px0)} · 12×` : `X ${Math.round(x)} · Y ${Math.round(y)}`);
++    loupeEl.querySelector('.t1').textContent = `${toHex({ ...colour, a: 1 })} · ${b && b.d < 0.02 ? b.t.name + ' · ' + T('бренд', 'brand') : colorName(colour)}`;
++    loupeEl.querySelector('.t2').textContent = opts.bottom || (px0 ? `${T('пиксель', 'pixel')} ${toHex(px0)} · 12×` : `X ${Math.round(x)} · Y ${Math.round(y)}`);
+     loupeEl.style.display = '';
+     let lx = x + 24, ly = y + 24; if (lx + 184 > innerWidth - 8) lx = x - 24 - 184; if (ly + 184 + 44 > innerHeight - 8) ly = y - 24 - 184 - 44;
+     place(loupeEl, lx, ly);
+@@ -637,7 +644,7 @@ function create(adapter = {}) {
+   function drawReadout(info, at, colour, b) {
+     if (!capEl) capEl = add('', 'cap int');
+     const p = primaryColor(info); const c = colour || p.c;
+-    const tok = !S.brand.colors.length ? '' : b && b.d < 0.02 ? `<span class="tk">= ${esc(b.t.name)}</span>` : b && b.d < 0.06 ? `<span class="tk off">≈ ${esc(b.t.name)}</span>` : '<span class="tk off">не из бренда</span>';
++    const tok = !S.brand.colors.length ? '' : b && b.d < 0.02 ? `<span class="tk">= ${esc(b.t.name)}</span>` : b && b.d < 0.06 ? `<span class="tk off">≈ ${esc(b.t.name)}</span>` : '<span class="tk off">' + T('не из бренда', 'off-brand') + '</span>';
+     capEl.innerHTML = `<i class="dot" style="background:${toHex(c)}"></i><code>${esc(fmtColor(c, p.prop))}</code>${tok}<span class="kbd">${K.mod}C</span>`;
+     capEl.style.display = '';
+     if (at) place(capEl, at.x, at.y); return capEl;
+@@ -646,27 +653,27 @@ function create(adapter = {}) {
+     if (!hudEl) { hudEl = add('', 'cap int'); hudEl.dataset.strip = '1'; }
+     if (hudEl.classList.contains('hud')) { hudEl.className = 'cap int'; }
+     const cs = info.cs, parts = [];
+-    if (info.hasText) { parts.push(['Шрифт', `${esc(info.font.family)} ${+cs.fontWeight || 400}`]); parts.push(['Кегль', `${px(cs.fontSize)}/${cs.lineHeight === 'normal' ? 'auto' : px(cs.lineHeight)}`]); }
+-    if (info.pad.some(Boolean)) parts.push(['Отступы', info.padS]); if (info.rad) parts.push(['Радиус', info.rad]);
+-    if (info.ratio) parts.push(['Контраст', info.ratio.toFixed(1)]);
+-    hudEl.innerHTML = `<span class="seg2">${parts.slice(0, 4).map(([k, v]) => `<span>${k}<b class="num">${v}</b></span>`).join('')}</span><span class="kbd" title="полная карточка">Space</span>`;
++    if (info.hasText) { parts.push([T('Шрифт', 'Font'), `${esc(info.font.family)} ${+cs.fontWeight || 400}`]); parts.push([T('Кегль', 'Size'), `${px(cs.fontSize)}/${cs.lineHeight === 'normal' ? 'auto' : px(cs.lineHeight)}`]); }
++    if (info.pad.some(Boolean)) parts.push([T('Отступы', 'Spacing'), info.padS]); if (info.rad) parts.push([T('Радиус', 'Radius'), info.rad]);
++    if (info.ratio) parts.push([T('Контраст', 'Contrast'), info.ratio.toFixed(1)]);
++    hudEl.innerHTML = `<span class="seg2">${parts.slice(0, 4).map(([k, v]) => `<span>${k}<b class="num">${v}</b></span>`).join('')}</span><span class="kbd" title="${T('полная карточка', 'full card')}">Space</span>`;
+     hudEl.style.display = ''; placeFree(hudEl, info.r, { gap: 14 });
+   }
+   function rowsFor(info) {
+     const rows = [];
+-    const tokB = c => { if (!S.brand.colors.length) return ''; const b = brandFor(c); return b && b.d < 0.02 ? `<span class="badge" style="--c:#30a46c">= ${esc(b.t.name)}</span>` : `<span class="badge" style="--c:#e0a400">${b && b.d < 0.06 ? '≈ ' + esc(b.t.name) : 'не из бренда'}</span>`; };
++    const tokB = c => { if (!S.brand.colors.length) return ''; const b = brandFor(c); return b && b.d < 0.02 ? `<span class="badge" style="--c:#30a46c">= ${esc(b.t.name)}</span>` : `<span class="badge" style="--c:#e0a400">${b && b.d < 0.06 ? '≈ ' + esc(b.t.name) : T('не из бренда', 'off-brand')}</span>`; };
+     const colorRow = (k, c, prop) => ({ k, v: `<i class="sw" style="background:${toHex(c)}"></i><span class="num">${esc(fmtColor(c, prop))}</span>${tokB(c)}`, copy: () => fmtColor(c, prop), brand: { type: 'color', hex: toHex({ ...c, a: 1 }) } });
+-    if (info.own) rows.push(colorRow('Фон', info.own, 'bg')); else if (info.bgImage) rows.push({ k: 'Фон', v: '<span class="m">картинка или градиент</span>' });
+-    if (info.hasText) rows.push(colorRow('Текст', over(info.fg, info.bg), 'text'));
+-    if (info.border) rows.push(colorRow('Обводка', info.border, 'border'));
++    if (info.own) rows.push(colorRow(T('Фон', 'Background'), info.own, 'bg')); else if (info.bgImage) rows.push({ k: T('Фон', 'Background'), v: '<span class="m">' + T('картинка или градиент', 'image or gradient') + '</span>' });
++    if (info.hasText) rows.push(colorRow(T('Текст', 'Text'), over(info.fg, info.bg), 'text'));
++    if (info.border) rows.push(colorRow(T('Обводка', 'Border'), info.border, 'border'));
+     if (info.hasText) { const cs = info.cs, w = +cs.fontWeight || 400;
+-      rows.push({ k: 'Шрифт', v: `${esc(info.font.family)} · ${w} <span class="m">${esc(info.font.source)}</span>`, copy: () => fmtType(cs), brand: { type: 'font', family: info.font.family, weight: w, size: px(cs.fontSize) } });
+-      rows.push({ k: 'Кегль', v: `<span class="num">${px(cs.fontSize)} / ${cs.lineHeight === 'normal' ? 'auto' : px(cs.lineHeight)}</span> <span class="m">трекинг ${cs.letterSpacing === 'normal' ? 0 : px(cs.letterSpacing)}</span>`, copy: () => fmtType(cs) }); }
+-    if (info.pad.some(v => v) || info.gap) rows.push({ k: 'Отступы', v: `<span class="num">${info.padS}</span>${info.gap ? ` <span class="m">гэп ${info.gap}</span>` : ''}`, copy: () => fmtLen(info.pad.map(v => v + 'px').join(' '), 'p'), brand: { type: 'spacing', values: [...new Set(info.pad.filter(Boolean).concat(info.gap || []))] } });
+-    if (info.rad) rows.push({ k: 'Радиус', v: `<span class="num">${info.rad}</span>${info.rad * 2 >= info.r.height - 1 ? ' <span class="m">капсула</span>' : ''}`, copy: () => fmtLen(info.rad + 'px', 'r'), brand: { type: 'radius', value: info.rad } });
+-    if (info.shadow) rows.push({ k: 'Тень', v: `<span class="m">${esc(info.shadow.slice(0, 34))}${info.shadow.length > 34 ? '…' : ''}</span>`, copy: () => 'box-shadow: ' + info.shadow + ';' });
++      rows.push({ k: T('Шрифт', 'Font'), v: `${esc(info.font.family)} · ${w} <span class="m">${esc(info.font.source)}</span>`, copy: () => fmtType(cs), brand: { type: 'font', family: info.font.family, weight: w, size: px(cs.fontSize) } });
++      rows.push({ k: T('Кегль', 'Size'), v: `<span class="num">${px(cs.fontSize)} / ${cs.lineHeight === 'normal' ? 'auto' : px(cs.lineHeight)}</span> <span class="m">${T('трекинг', 'tracking')} ${cs.letterSpacing === 'normal' ? 0 : px(cs.letterSpacing)}</span>`, copy: () => fmtType(cs) }); }
++    if (info.pad.some(v => v) || info.gap) rows.push({ k: T('Отступы', 'Spacing'), v: `<span class="num">${info.padS}</span>${info.gap ? ` <span class="m">${T('гэп', 'gap')} ${info.gap}</span>` : ''}`, copy: () => fmtLen(info.pad.map(v => v + 'px').join(' '), 'p'), brand: { type: 'spacing', values: [...new Set(info.pad.filter(Boolean).concat(info.gap || []))] } });
++    if (info.rad) rows.push({ k: T('Радиус', 'Radius'), v: `<span class="num">${info.rad}</span>${info.rad * 2 >= info.r.height - 1 ? ' <span class="m">' + T('капсула', 'pill') + '</span>' : ''}`, copy: () => fmtLen(info.rad + 'px', 'r'), brand: { type: 'radius', value: info.rad } });
++    if (info.shadow) rows.push({ k: T('Тень', 'Shadow'), v: `<span class="m">${esc(info.shadow.slice(0, 34))}${info.shadow.length > 34 ? '…' : ''}</span>`, copy: () => 'box-shadow: ' + info.shadow + ';' });
+     if (info.ratio) { const ok = info.ratio >= (info.large ? 3 : 4.5), aaa = info.ratio >= (info.large ? 4.5 : 7);
+-      rows.push({ k: 'Контраст', v: `<span class="num">${info.ratio.toFixed(1)} : 1</span><span class="badge" style="--c:${ok ? '#30a46c' : '#e5484d'}">${aaa ? 'AAA' : ok ? 'AA' : 'не AA'}</span>` }); }
++      rows.push({ k: T('Контраст', 'Contrast'), v: `<span class="num">${info.ratio.toFixed(1)} : 1</span><span class="badge" style="--c:${ok ? '#30a46c' : '#e5484d'}">${aaa ? 'AAA' : ok ? 'AA' : T('не AA', 'not AA')}</span>` }); }
+     return rows;
+   }
+   function drawFull(info) {
+@@ -675,7 +682,7 @@ function create(adapter = {}) {
+     const rows = rowsFor(info); info.rows = rows;
+     const crumbs = []; for (let e = info.el, i = 0; e && e !== document.body && i < 4; e = e.parentElement, i++) crumbs.unshift(e.tagName.toLowerCase() + (e.classList[0] ? '.' + e.classList[0] : ''));
+     hudEl.innerHTML = `<div class="hh"><span class="tag">${info.el.tagName.toLowerCase()}</span><span class="nm">${kindName(info.el)}</span><span class="dim">${Math.round(info.r.width)} × ${Math.round(info.r.height)}</span></div>
+-      <div class="crumbs">${esc(crumbs.join(' › '))}</div><div class="rows">${rows.map((r, i) => `<div class="r" data-i="${i}"><span class="k">${r.k}</span><span class="v">${r.v}</span>${r.brand ? `<button class="plus" data-add="${i}" title="В бренд">+</button>` : '<span></span>'}</div>`).join('')}</div>
++      <div class="crumbs">${esc(crumbs.join(' › '))}</div><div class="rows">${rows.map((r, i) => `<div class="r" data-i="${i}"><span class="k">${r.k}</span><span class="v">${r.v}</span>${r.brand ? `<button class="plus" data-add="${i}" title="${T('В бренд', 'Add to brand')}">+</button>` : '<span></span>'}</div>`).join('')}</div>
+       <div class="ft"><span class="fmt">${FMTS.map(f => `<button data-f="${f}" class="${f === S.fmt ? 'on' : ''}">${f}</button>`).join('')}</span><span class="kbd" style="margin-left:auto">F</span></div>`;
+     placeFree(hudEl, info.r, { gap: 14 });
+   }
+@@ -710,7 +717,7 @@ function create(adapter = {}) {
+     const cap = drawReadout(info, null, p.c, b); placeFree(cap, hudEl ? hudEl.getBoundingClientRect() : info.r, { gap: 8 });
+     if (doCopy) {
+       const text = fmtColor(p.c, p.prop), ok = await copy({ text });
+-      if (ok) keyDone(cap); else toast('Не удалось скопировать', false);
++      if (ok) keyDone(cap); else toast(T('Не удалось скопировать', "Couldn't copy"), false);
+     }
+   }
+ 
+@@ -723,17 +730,17 @@ function create(adapter = {}) {
+     const step = n > 1 ? Math.min(13, 52 / (n - 1)) : 0, a0 = -step * (n - 1) / 2;
+     const chips = b.colors.map((c, i) => { const ang = a0 + i * step; return `<div class="chipc ${i === top ? 'top' : ''}" data-ci="${i}" style="transform:rotate(${ang}deg) translateY(${i === top ? -8 : 0}px);z-index:${i === top ? 40 : i}" data-ang="${ang}"><i style="background:${c.hex}"></i><span>${esc(c.hex.slice(1))}</span><small>${esc(c.name)}</small></div>`; }).join('');
+     const sel = b.colors[top];
+-    drawer.innerHTML = `<div class="ph"><b>Бренд</b><span class="m">· ${esc(b.name)}</span><button class="x" data-close>×</button></div>
++    drawer.innerHTML = `<div class="ph"><b>${T('Бренд', 'Brand')}</b><span class="m">· ${esc(b.name)}</span><button class="x" data-close>×</button></div>
+       <div style="overflow:auto;flex:1">
+       ${n ? `<div class="fan">${chips}<span class="rivet"></span></div>
+-      <div class="ccard"><i class="big" style="background:${sel.hex}"></i><div style="min-width:0"><b>${esc(sel.name)}</b>${sel.isNew ? '<span class="newb">новый</span>' : ''}<small>${sel.hex}${sel.source ? ' · с ' + esc(sel.source) : ''}${sel.role ? ' · ' + esc(sel.role) : ''}</small></div><button class="btn ghost" data-rm="${top}" style="margin-left:auto">Убрать</button></div>
++      <div class="ccard"><i class="big" style="background:${sel.hex}"></i><div style="min-width:0"><b>${esc(sel.name)}</b>${sel.isNew ? '<span class="newb">' + T('новый', 'new') + '</span>' : ''}<small>${sel.hex}${sel.source ? ' · ' + T('с ', 'from ') + esc(sel.source) : ''}${sel.role ? ' · ' + esc(sel.role) : ''}</small></div><button class="btn ghost" data-rm="${top}" style="margin-left:auto">${T('Убрать', 'Remove')}</button></div>
+       <div style="padding:4px 16px 8px" class="light"><span class="fmt" style="display:flex">${FMTS.map(f => `<button data-bf="${f}" class="${f === S.fmt ? 'on' : ''}" style="flex:1">${f === 'TW' ? 'Tailwind' : f}</button>`).join('')}</span></div>`
+-      : '<div class="sec" style="color:var(--m-text-2)">Пока пусто. «+» в линзе или «Система» положат сюда цвета, шрифты и отступы.</div>'}
+-      ${b.fonts.length ? `<div class="sec"><div class="sl">Шрифты</div>${b.fonts.map(f => `<div class="fontrow"><span class="sp" style="font-family:'${esc(f.family)}';font-weight:${f.weight};font-size:${(f.size || 16) >= 20 ? 26 : 17}px">Аа ${(f.size || 16) >= 20 ? 'Свежий' : 'Небольшими'}</span><small><b>${esc(f.family)}</b>${f.weight}${f.role ? ' · ' + esc(f.role) : ''}</small></div>`).join('')}</div>` : ''}
+-      ${b.spacing.length ? `<div class="sec"><div class="sl">Отступы</div><div class="bars">${b.spacing.map(v => `<span>${v}</span><i style="width:${Math.min(v * 2, 220)}px"></i>`).join('')}</div></div>` : ''}
+-      ${b.radii.length ? `<div class="sec"><div class="sl">Радиусы</div><div class="qr">${b.radii.map(v => `<div><div class="corner" style="border-top-left-radius:${Math.min(v, 40)}px"></div>${v >= 999 ? 'капсула' : v}</div>`).join('')}</div></div>` : ''}
++      : '<div class="sec" style="color:var(--m-text-2)">' + T('Пока пусто. «+» в линзе или «Система» положат сюда цвета, шрифты и отступы.', 'Empty for now. “+” in the Lens or “System” will put colors, fonts and spacing here.') + '</div>'}
++      ${b.fonts.length ? `<div class="sec"><div class="sl">${T('Шрифты', 'Fonts')}</div>${b.fonts.map(f => `<div class="fontrow"><span class="sp" style="font-family:'${esc(f.family)}';font-weight:${f.weight};font-size:${(f.size || 16) >= 20 ? 26 : 17}px">${T('Аа', 'Aa')} ${(f.size || 16) >= 20 ? T('Свежий', 'Fresh') : T('Небольшими', 'Small text')}</span><small><b>${esc(f.family)}</b>${f.weight}${f.role ? ' · ' + esc(f.role) : ''}</small></div>`).join('')}</div>` : ''}
++      ${b.spacing.length ? `<div class="sec"><div class="sl">${T('Отступы', 'Spacing')}</div><div class="bars">${b.spacing.map(v => `<span>${v}</span><i style="width:${Math.min(v * 2, 220)}px"></i>`).join('')}</div></div>` : ''}
++      ${b.radii.length ? `<div class="sec"><div class="sl">${T('Радиусы', 'Radii')}</div><div class="qr">${b.radii.map(v => `<div><div class="corner" style="border-top-left-radius:${Math.min(v, 40)}px"></div>${v >= 999 ? T('капсула', 'pill') : v}</div>`).join('')}</div></div>` : ''}
+       </div>
+-      <div style="padding:10px 16px 12px;display:flex;gap:6px;flex-wrap:wrap;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)"><button class="btn pri" data-exp="md">DESIGN.md</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><button data-exp="css">CSS</button><button data-exp="tw">Tailwind</button><button data-exp="json">Tokens JSON</button></div></details></div>`;
++      <div style="padding:10px 16px 12px;display:flex;gap:6px;flex-wrap:wrap;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)"><button class="btn pri" data-exp="md">DESIGN.md</button><details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><button data-exp="css">CSS</button><button data-exp="tw">Tailwind</button><button data-exp="json">Tokens JSON</button></div></details></div>`;
+     if (fanOut && !reduced()) drawer.querySelectorAll('.chipc').forEach((c, i) => c.animate([{ transform: 'rotate(0deg)' }, { transform: c.style.transform }], { duration: 450, delay: i * 30, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' }));
+   }
+   function openDrawer(toggle, fanOut) {
+@@ -757,10 +764,10 @@ function create(adapter = {}) {
+     const b = S.brand;
+     if (tok.type === 'color') {
+       const c = parseColor(tok.hex), dup = b.colors.findIndex(t => dE(parseColor(t.hex), c) < 0.02);
+-      if (dup >= 0) { S.topChip = dup; renderDrawer(); toast(`Уже в бренде: ${esc(b.colors[dup].name)}`); return; }
++      if (dup >= 0) { S.topChip = dup; renderDrawer(); toast(`${T('Уже в бренде', 'Already in the brand')}: ${esc(b.colors[dup].name)}`); return; }
+       let name = colorName(c); if (b.colors.some(t => t.name === name)) name += ' ' + (b.colors.filter(t => t.name.startsWith(name)).length + 1);
+       b.colors.forEach(x => delete x.isNew); b.colors.push({ name, hex: tok.hex, source: location.hostname.replace(/^www\./, ''), isNew: true }); S.topChip = b.colors.length - 1;
+-    } else if (tok.type === 'font') { if (b.fonts.some(f => f.family === tok.family && f.weight === tok.weight)) { toast('Этот шрифт уже в бренде'); return; } b.fonts.push({ family: tok.family, weight: tok.weight, size: tok.size, role: tok.size >= 20 ? 'заголовки' : 'текст' }); }
++    } else if (tok.type === 'font') { if (b.fonts.some(f => f.family === tok.family && f.weight === tok.weight)) { toast(T('Этот шрифт уже в бренде', 'This font is already in the brand')); return; } b.fonts.push({ family: tok.family, weight: tok.weight, size: tok.size, role: tok.size >= 20 ? T('заголовки', 'headings') : T('текст', 'body') }); }
+     else if (tok.type === 'spacing') b.spacing = [...new Set(b.spacing.concat(tok.values))].sort((x, y) => x - y);
+     else if (tok.type === 'radius') b.radii = [...new Set(b.radii.concat(tok.value))].sort((x, y) => x - y);
+     saveBrand();
+@@ -800,7 +807,7 @@ function create(adapter = {}) {
+       const rd = Math.round(parseFloat(cs.borderTopLeftRadius)); if (rd > 0) { const k = rd >= r.height / 2 - 1 && r.height < 80 ? 'pill' : rd; radii.set(k, (radii.get(k) || 0) + 1); }
+       if (cs.boxShadow !== 'none') shadows.set(cs.boxShadow, (shadows.get(cs.boxShadow) || 0) + 1);
+       if (e.children.length >= 2 && area > 600) { const sig = e.tagName + '.' + [...e.classList].sort().join('.') + '/' + [...e.children].map(k => k.tagName).join(','); const o = sigs.get(sig) || { n: 0, el: e, area }; o.n++; sigs.set(sig, o); }
+-      if (kindName(e) === 'Кнопка') { const sig = 'BTN' + e.tagName + '.' + [...e.classList].sort().join('.'); const o = sigs.get(sig) || { n: 0, el: e, area, btn: true }; o.n++; sigs.set(sig, o); }
++      if (kindName(e) === T('Кнопка', 'Button')) { const sig = 'BTN' + e.tagName + '.' + [...e.classList].sort().join('.'); const o = sigs.get(sig) || { n: 0, el: e, area, btn: true }; o.n++; sigs.set(sig, o); }
+     }
+     const sorted = [...colors.values()].sort((a, b) => b.w - a.w), clusters = [];
+     for (const c of sorted) { const k = clusters.find(x => dE(x.c, c.c) < 0.03); if (k) { k.w += c.w; for (const r in c.roles) k.roles[r] = (k.roles[r] || 0) + c.roles[r]; } else clusters.push({ ...c, roles: { ...c.roles } }); }
+@@ -808,7 +815,7 @@ function create(adapter = {}) {
+     const byRole = role => top.slice().sort((a, b) => (b.roles[role] || 0) - (a.roles[role] || 0))[0];
+     const bg = byRole('bg'), text = byRole('text');
+     const accent = top.filter(c => c !== bg && c !== text).sort((a, b) => ((b.roles.accent || 0) * (oklch(b.c).C + .02)) - ((a.roles.accent || 0) * (oklch(a.c).C + .02)))[0];
+-    const roleOf = c => c === bg ? 'фон' : c === text ? 'текст' : c === accent ? 'акцент' : c.roles.text > c.w / 2 ? 'подписи' : c.roles.border > c.w / 2 ? 'линии' : 'поверхность';
++    const roleOf = c => c === bg ? T('фон', 'background') : c === text ? T('текст', 'text') : c === accent ? T('акцент', 'accent') : c.roles.text > c.w / 2 ? T('подписи', 'captions') : c.roles.border > c.w / 2 ? T('линии', 'lines') : T('поверхность', 'surface');
+     const used = new Set();
+     const pal = top.map(c => { let name = colorName(c.c), k = 2; while (used.has(name)) name = colorName(c.c) + ' ' + k++; used.add(name); return { name, hex: toHex(c.c), role: roleOf(c), share: Math.round(c.w / total * 100), el: c.el }; });
+     const sz = [...sizes.entries()].map(([k, n]) => { const [s, w] = k.split('|'); return { size: +s, weight: +w, n }; });
+@@ -821,9 +828,9 @@ function create(adapter = {}) {
+     const sp = [...spacing.entries()].sort((a, b) => a[0] - b[0]).filter(([, n]) => n >= 2);
+     const allN = sp.reduce((s, [, n]) => s + n, 0) || 1, on4 = sp.filter(([v]) => v % 4 === 0).reduce((s, [, n]) => s + n, 0), on8 = sp.filter(([v]) => v % 8 === 0).reduce((s, [, n]) => s + n, 0);
+     const rad = [...radii.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([v]) => v);
+-    const comps = [...sigs.values()].filter(s => s.n >= 2 || s.btn).sort((a, b) => b.n * Math.sqrt(b.area) - a.n * Math.sqrt(a.area)).slice(0, 4).map(s => ({ name: s.btn ? 'Кнопка' : kindName(s.el), count: s.n, sel: cssPath(s.el), el: s.el }));
++    const comps = [...sigs.values()].filter(s => s.n >= 2 || s.btn).sort((a, b) => b.n * Math.sqrt(b.area) - a.n * Math.sqrt(a.area)).slice(0, 4).map(s => ({ name: s.btn ? T('Кнопка', 'Button') : kindName(s.el), count: s.n, sel: cssPath(s.el), el: s.el }));
+     return { name: document.title.split(/[—|·-]/)[0].trim() || location.hostname, host: location.hostname.replace(/^www\./, ''), n: els.length,
+-      colors: pal, fonts: famList.map((f, i) => ({ family: f, weight: i ? 400 : 600, role: i ? 'текст' : 'заголовки' })), scale: uniq, ratio: best.r, base: on8 / allN > 0.8 ? 8 : 4,
++      colors: pal, fonts: famList.map((f, i) => ({ family: f, weight: i ? 400 : 600, role: i ? T('текст', 'body') : T('заголовки', 'headings') })), scale: uniq, ratio: best.r, base: on8 / allN > 0.8 ? 8 : 4,
+       spacingFreq: sp, spacing: sp.map(([v]) => v), on4: Math.round(on4 / allN * 100), radii: rad.map(v => v === 'pill' ? 999 : v), radiiLabels: rad, shadows: [...shadows.keys()].slice(0, 3), components: comps };
+   }
+   function grabSystem() {
+@@ -834,34 +841,34 @@ function create(adapter = {}) {
+     sheet.dataset.tab = 'cards';
+     const sp = sys.spacingFreq, maxN = Math.max(...sp.map(([, n]) => n), 1), off = sp.filter(([v]) => v % 4).map(([v]) => v);
+     const cardsHtml = () => `
+-      <div class="sec"><div class="sl">Палитра <span class="c">· ${sys.colors.length} · роли по площади и тексту</span></div><div class="pal">${sys.colors.map((c, i) => `<div class="s" data-si="${i}"><i style="background:${c.hex}"></i><div><span>${esc(c.name)}</span><small>${c.hex}</small><small>${c.role}</small></div></div>`).join('')}</div></div>
+-      <div class="sec"><div class="sl">Шрифты <span class="c">· ${sys.fonts.map(f => esc(f.family)).join(' + ')} · шкала ≈ ${sys.ratio}</span></div>${sys.scale.map(s => `<div class="scale"><span class="n">${s.size}</span><span class="s" style="font-size:${Math.min(s.size, 22)}px;font-weight:${s.weight}">Аа Бб Вв 123</span><span class="w ${s.off ? 'off' : ''}">${s.weight}${s.off ? ' · вне шкалы' : ''}</span></div>`).join('')}</div>
+-      <div class="sec"><div class="sl">Отступы <span class="c">· шаг ${sys.base} px у ${sys.on4}% значений · <span style="color:var(--m-text-3)">■</span> в сетке <span style="color:var(--m-warn)">■</span> вне сетки${off.length ? ': ' + off.slice(0, 6).join(', ') : ''}</span></div>
++      <div class="sec"><div class="sl">${T('Палитра', 'Palette')} <span class="c">· ${sys.colors.length} · ${T('роли по площади и тексту', 'roles by area and text')}</span></div><div class="pal">${sys.colors.map((c, i) => `<div class="s" data-si="${i}"><i style="background:${c.hex}"></i><div><span>${esc(c.name)}</span><small>${c.hex}</small><small>${c.role}</small></div></div>`).join('')}</div></div>
++      <div class="sec"><div class="sl">${T('Шрифты', 'Fonts')} <span class="c">· ${sys.fonts.map(f => esc(f.family)).join(' + ')} · ${T('шкала', 'scale')} ≈ ${sys.ratio}</span></div>${sys.scale.map(s => `<div class="scale"><span class="n">${s.size}</span><span class="s" style="font-size:${Math.min(s.size, 22)}px;font-weight:${s.weight}">${T('Аа Бб Вв 123', 'Aa Bb Cc 123')}</span><span class="w ${s.off ? 'off' : ''}">${s.weight}${s.off ? ' · ' + T('вне шкалы', 'off scale') : ''}</span></div>`).join('')}</div>
++      <div class="sec"><div class="sl">${T('Отступы', 'Spacing')} <span class="c">· ${T(`шаг ${sys.base} px у ${sys.on4}% значений`, `${sys.base} px step in ${sys.on4}% of values`)} · <span style="color:var(--m-text-3)">■</span> ${T('в сетке', 'on grid')} <span style="color:var(--m-warn)">■</span> ${T('вне сетки', 'off grid')}${off.length ? ': ' + off.slice(0, 6).join(', ') : ''}</span></div>
+         <div style="display:flex;gap:10px;align-items:flex-end;height:50px">${sp.slice(0, 14).map(([v, n]) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--m-text-2)"><i style="width:10px;height:${Math.max(3, n / maxN * 34)}px;border-radius:2px;background:${v % 4 ? 'var(--m-warn)' : 'var(--m-text-3)'}"></i><span class="num">${v}</span></div>`).join('')}</div></div>
+-      <div class="sec" style="display:flex;gap:26px"><div><div class="sl">Радиусы</div><div class="qr">${sys.radiiLabels.map(v => `<div><div class="corner" style="border-top-left-radius:${v === 'pill' ? 40 : Math.min(v, 40)}px"></div>${v === 'pill' ? 'капсула' : v}</div>`).join('')}</div></div>
+-        <div><div class="sl">Тени <span class="c">· ${sys.shadows.length}</span></div><div style="display:flex;gap:10px;padding:8px;border-radius:var(--r-md);background:var(--m-surface-2)">${sys.shadows.map(s => `<i style="width:44px;height:30px;border-radius:var(--r-sm);background:#fff;box-shadow:${s}"></i>`).join('')}</div></div></div>
+-      <div class="sec"><div class="sl">Компоненты <span class="c">· повторы с одинаковой структурой</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${sys.components.map(c => { const cs = getComputedStyle(c.el); return `<div class="cmp"><span style="background:${cs.backgroundColor};color:${cs.color};border-radius:${Math.min(parseFloat(cs.borderTopLeftRadius) || 0, 12)}px;padding:4px 8px;font-size:10.5px;font-weight:600;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-shadow:${cs.boxShadow === 'none' ? 'var(--m-hair)' : cs.boxShadow}">${esc((c.el.textContent || '').trim().slice(0, 14) || c.name)}</span><span>${esc(c.name)} ×${c.count}</span></div>`; }).join('')}</div></div>`;
++      <div class="sec" style="display:flex;gap:26px"><div><div class="sl">${T('Радиусы', 'Radii')}</div><div class="qr">${sys.radiiLabels.map(v => `<div><div class="corner" style="border-top-left-radius:${v === 'pill' ? 40 : Math.min(v, 40)}px"></div>${v === 'pill' ? T('капсула', 'pill') : v}</div>`).join('')}</div></div>
++        <div><div class="sl">${T('Тени', 'Shadows')} <span class="c">· ${sys.shadows.length}</span></div><div style="display:flex;gap:10px;padding:8px;border-radius:var(--r-md);background:var(--m-surface-2)">${sys.shadows.map(s => `<i style="width:44px;height:30px;border-radius:var(--r-sm);background:#fff;box-shadow:${s}"></i>`).join('')}</div></div></div>
++      <div class="sec"><div class="sl">${T('Компоненты', 'Components')} <span class="c">· ${T('повторы с одинаковой структурой', 'repeats with the same structure')}</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${sys.components.map(c => { const cs = getComputedStyle(c.el); return `<div class="cmp"><span style="background:${cs.backgroundColor};color:${cs.color};border-radius:${Math.min(parseFloat(cs.borderTopLeftRadius) || 0, 12)}px;padding:4px 8px;font-size:10.5px;font-weight:600;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-shadow:${cs.boxShadow === 'none' ? 'var(--m-hair)' : cs.boxShadow}">${esc((c.el.textContent || '').trim().slice(0, 14) || c.name)}</span><span>${esc(c.name)} ×${c.count}</span></div>`; }).join('')}</div></div>`;
+     const forExport = { name: sys.name, colors: sys.colors, fonts: sys.fonts, spacing: sys.spacing.filter(v => v % 4 === 0).slice(0, 10), radii: sys.radii.filter(v => v < 999), scale: sys.scale, base: sys.base, components: sys.components };
+     const renderSheet = () => {
+       const t = sheet.dataset.tab;
+-      sheet.innerHTML = `<div class="ph"><b>Система сайта</b><span class="m">${esc(sys.host)} · ${sys.n} элементов · ${ms} мс</span><button class="x" data-close>×</button></div>
+-        <div style="padding:0 16px 8px"><span class="seg">${[['cards', 'Карточки'], ['md', 'DESIGN.md'], ['css', 'CSS'], ['tw', 'Tailwind'], ['json', 'Tokens']].map(([k, n]) => `<button class="${k === t ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</span></div>
++      sheet.innerHTML = `<div class="ph"><b>${T('Система сайта', 'Site system')}</b><span class="m">${esc(sys.host)} · ${T(`${sys.n} элементов · ${ms} мс`, `${sys.n} elements · ${ms} ms`)}</span><button class="x" data-close>×</button></div>
++        <div style="padding:0 16px 8px"><span class="seg">${[['cards', T('Карточки', 'Cards')], ['md', 'DESIGN.md'], ['css', 'CSS'], ['tw', 'Tailwind'], ['json', 'Tokens']].map(([k, n]) => `<button class="${k === t ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</span></div>
+         <div style="flex:1;overflow:auto">${t === 'cards' ? cardsHtml() : `<pre class="code">${esc(exportBrand(t, forExport))}</pre>`}</div>
+         <div style="padding:12px 16px 14px;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1);display:flex;gap:8px;align-items:center">
+-          <button class="btn pri" data-save>Сохранить как бренд</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><button data-copyexp="${t === 'cards' ? 'md' : t}">Копировать ${t === 'cards' ? 'DESIGN.md' : ''}</button>${A.sendToAgent ? '<button data-agent>В агента</button>' : ''}</div></details></div>`;
++          <button class="btn pri" data-save>${T('Сохранить как бренд', 'Save as brand')}</button><details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><button data-copyexp="${t === 'cards' ? 'md' : t}">${T('Копировать', 'Copy')} ${t === 'cards' ? 'DESIGN.md' : ''}</button>${A.sendToAgent ? '<button data-agent>' + T('В агента', 'Send to agent') + '</button>' : ''}</div></details></div>`;
+     };
+     renderSheet();
+     sheet.addEventListener('click', async e => {
+       const b = e.target.closest('button,[data-si]'); if (!b) return;
+       if (b.dataset.close !== undefined) return exitModes();
+       if (b.dataset.tab) { sheet.dataset.tab = b.dataset.tab; renderSheet(); return; }
+-      if (b.dataset.si !== undefined) { const t = fmtColor(parseColor(sys.colors[+b.dataset.si].hex)); toast((await copy({ text: t })) ? `Скопировано <code>${esc(t)}</code>` : 'Не удалось скопировать'); return; }
+-      if (b.dataset.copyexp) { toast((await copy({ text: exportBrand(b.dataset.copyexp, forExport) })) ? 'Скопировано' : 'Не удалось скопировать'); return; }
+-      if (b.dataset.agent !== undefined) { A.sendToAgent({ kind: 'design-system', designMd: exportBrand('md', forExport), url: location.href }); toast('Отправлено агенту'); return; }
++      if (b.dataset.si !== undefined) { const t = fmtColor(parseColor(sys.colors[+b.dataset.si].hex)); toast((await copy({ text: t })) ? `${T('Скопировано', 'Copied')} <code>${esc(t)}</code>` : T('Не удалось скопировать', "Couldn't copy")); return; }
++      if (b.dataset.copyexp) { toast((await copy({ text: exportBrand(b.dataset.copyexp, forExport) })) ? T('Скопировано', 'Copied') : T('Не удалось скопировать', "Couldn't copy")); return; }
++      if (b.dataset.agent !== undefined) { A.sendToAgent({ kind: 'design-system', designMd: exportBrand('md', forExport), url: location.href }); toast(T('Отправлено агенту', 'Sent to the agent')); return; }
+       if (b.dataset.save !== undefined) {
+         S.brand = { name: sys.name, colors: sys.colors.map(c => ({ name: c.name, hex: c.hex, role: c.role, source: sys.host })), fonts: sys.fonts.map((f, i) => ({ ...f, size: i ? sys.scale.at(-1)?.size : sys.scale[0]?.size })), spacing: forExport.spacing, radii: forExport.radii };
+         S.topChip = 0; saveBrand(); try { A.onBrandChanged?.(S.brand); } catch {}
+-        exitModes(); openDrawer(false, true); toast(`Бренд «${esc(sys.name)}» сохранён`);
++        exitModes(); openDrawer(false, true); toast(T(`Бренд «${esc(sys.name)}» сохранён`, `Brand “${esc(sys.name)}” saved`));
+       }
+     });
+     if (!reduced()) { const sw = H('', 'sweep'); L.appendChild(sw); sw.animate([{ transform: 'translateY(-41px)' }, { transform: `translateY(${innerHeight}px)` }], { duration: 700, easing: 'cubic-bezier(.6,0,.2,1)' }).onfinish = () => sw.remove(); }
+@@ -884,10 +891,10 @@ function create(adapter = {}) {
+   const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+   const frames = (n = 2) => new Promise(r => { let k = 0; const t = () => (++k >= n ? r() : requestAnimationFrame(t)); requestAnimationFrame(t); setTimeout(r, 160); });
+   async function fullPage() {
+-    if (S.busyPage || !A.capture) { if (!A.capture) toast('Снимок всей страницы — в Meridian', false); return; }
++    if (S.busyPage || !A.capture) { if (!A.capture) toast(T('Снимок всей страницы — в Meridian', 'Full-page capture needs Meridian'), false); return; }
+     S.busyPage = true;
+     exitModes(); mount(); showDock(); setDockOn('capture');
+-    dockPanel(`<span class="m">Вся страница: снимаю…</span>`);
++    dockPanel(`<span class="m">${T('Вся страница: снимаю…', 'Full page: capturing…')}</span>`);
+     const de = document.scrollingElement || document.documentElement;
+     const x0 = scrollX, y0 = scrollY;
+     const html = document.documentElement, hadStyle = html.hasAttribute('style');
+@@ -934,30 +941,30 @@ function create(adapter = {}) {
+     for (const [key, v, pr] of htmlWas) v ? html.style.setProperty(key, v, pr) : html.style.removeProperty(key);
+     if (!hadStyle && !html.getAttribute('style')) html.removeAttribute('style');
+     dockPanel(''); setDockOn(null); S.busyPage = false;
+-    if (!blob) { toast('Снимок всей страницы — в Meridian', false); return; }
++    if (!blob) { toast(T('Снимок всей страницы — в Meridian', 'Full-page capture needs Meridian'), false); return; }
+     if (!reduced()) { const f = H('', 'shutter'); box(f, { left: 0, top: 0, width: innerWidth, height: innerHeight }); root.appendChild(f); f.animate([{ opacity: 0 }, { opacity: .5 }, { opacity: 0 }], { duration: 180 }).onfinish = () => f.remove(); }
+-    showEditor(blob, { title: 'Вся страница', w: shotW, h: shotH, from: { left: 0, top: 0, width: innerWidth, height: innerHeight } });
++    showEditor(blob, { title: T('Вся страница', 'Full page'), w: shotW, h: shotH, from: { left: 0, top: 0, width: innerWidth, height: innerHeight } });
+   }
+ 
+   // ---------- markup editor: arrow, box, note (drop pin), blur, crop; exports at full resolution
+   async function showEditor(blob, meta = {}) {
+     root.querySelector('.editor')?.remove(); root.querySelector('.card')?.remove(); showDock();
+-    let bmp; try { bmp = await createImageBitmap(blob); } catch { toast('Не удалось открыть снимок', false); return; }
++    let bmp; try { bmp = await createImageBitmap(blob); } catch { toast(T('Не удалось открыть снимок', "Couldn't open the capture"), false); return; }
+     const ed = H('', 'panel editor in int'); root.appendChild(ed);
+     const maxW = Math.min(innerWidth - 400, 900), maxH = innerHeight - 140;
+     const k = Math.min(maxW / bmp.width, maxH / bmp.height, 1);
+     const dw = Math.round(bmp.width * k), dh = Math.round(bmp.height * k);
+-    const tools = [['arrow', 'Стрелка'], ['box', 'Рамка'], ['note', 'Заметка'], ['blur', 'Размыть'], ['crop', 'Обрезать']];
++    const tools = [['arrow', T('Стрелка', 'Arrow')], ['box', T('Рамка', 'Box')], ['note', T('Заметка', 'Note')], ['blur', T('Размыть', 'Blur')], ['crop', T('Обрезать', 'Crop')]];
+     const inks = ['#1d1d22', 'var(--m-space)', '#f24822'];
+     ed.innerHTML = `<div class="ecol"><div class="etools"><span class="seg">${tools.map(([t, n], i) => `<button data-tool="${t}" class="${i ? '' : 'on'}">${n}</button>`).join('')}</span>
+-        <span class="inks">${inks.map((c, i) => `<button data-ink="${i}" class="${i ? '' : 'on'}" style="--c:${c}"></button>`).join('')}</span><button class="ib light" data-undo title="Отменить (${K.mod}Z)">${ic('undo', 15)}</button></div>
++        <span class="inks">${inks.map((c, i) => `<button data-ink="${i}" class="${i ? '' : 'on'}" style="--c:${c}"></button>`).join('')}</span><button class="ib light" data-undo title="${T('Отменить', 'Undo')} (${K.mod}Z)">${ic('undo', 15)}</button></div>
+         <div class="ecan" style="width:${dw}px;height:${dh}px"><canvas width="${dw * devicePixelRatio}" height="${dh * devicePixelRatio}" style="width:${dw}px;height:${dh}px"></canvas></div></div>
+-      <div class="eside"><div class="ph" style="padding:0 0 4px"><b>${esc(meta.title || 'Снимок')}</b><button class="x" data-close>×</button></div>
++      <div class="eside"><div class="ph" style="padding:0 0 4px"><b>${esc(meta.title || T('Снимок', 'Capture'))}</b><button class="x" data-close>×</button></div>
+         <div class="m num" style="color:var(--m-text-2);font-size:12px;margin-bottom:10px">${bmp.width} × ${bmp.height} px · PNG</div>
+-        <button class="btn pri" data-e="copy" style="justify-content:center">Скопировать</button>
+-        <div style="display:flex;gap:6px;align-items:center"><button class="btn" data-e="bug" style="flex:1;justify-content:center">Как баг → <span data-tn>${BUG_TARGETS[S.lastBugTarget]}</span></button><details class="more"><summary title="Куда">···</summary><div class="mm"><div class="lbl">Баг для</div>${Object.entries(BUG_TARGETS).filter(([x]) => x !== 'md').map(([x, n]) => `<button data-bug="${x}" class="${x === S.lastBugTarget ? 'on' : ''}">${n}</button>`).join('')}</div></details></div>
+-        <button class="btn ghost" data-e="png" style="justify-content:center">Сохранить PNG</button>${A.sendToAgent ? '<button class="btn ghost" data-e="agent" style="justify-content:center">В агента</button>' : ''}
+-        <div style="font-size:11.5px;color:var(--m-text-2);margin-top:auto;line-height:1.45">Тащите картинку прямо в Figma, Slack или Finder.<br>${K.mod}Z — отменить пометку.</div></div>`;
++        <button class="btn pri" data-e="copy" style="justify-content:center">${T('Скопировать', 'Copy')}</button>
++        <div style="display:flex;gap:6px;align-items:center"><button class="btn" data-e="bug" style="flex:1;justify-content:center">${T('Как баг', 'As a bug')} → <span data-tn>${BUG_TARGETS[S.lastBugTarget]}</span></button><details class="more"><summary title="${T('Куда', 'Where')}">···</summary><div class="mm"><div class="lbl">${T('Баг для', 'Bug for')}</div>${Object.entries(BUG_TARGETS).filter(([x]) => x !== 'md').map(([x, n]) => `<button data-bug="${x}" class="${x === S.lastBugTarget ? 'on' : ''}">${n}</button>`).join('')}</div></details></div>
++        <button class="btn ghost" data-e="png" style="justify-content:center">${T('Сохранить PNG', 'Save PNG')}</button>${A.sendToAgent ? '<button class="btn ghost" data-e="agent" style="justify-content:center">' + T('В агента', 'Send to agent') + '</button>' : ''}
++        <div style="font-size:11.5px;color:var(--m-text-2);margin-top:auto;line-height:1.45">${T('Тащите картинку прямо в Figma, Slack или Finder.', 'Drag the image straight into Figma, Slack or Finder.')}<br>${K.mod}Z — ${T('отменить пометку.', 'undo a mark.')}</div></div>`;
+     Object.assign(ed.style, { left: '50%', top: '50%', transform: 'translate(-50%,-50%)' });
+     if (meta.from && !reduced()) { const r = ed.getBoundingClientRect(); ed.animate([{ opacity: .3, transform: `translate(-50%,-50%) scale(${Math.min(meta.from.width / r.width, 1.4)})` }, { opacity: 1, transform: 'translate(-50%,-50%)' }], { duration: 380, easing: 'cubic-bezier(.6,0,.2,1)' }); }
+     const cv = ed.querySelector('canvas'), g = cv.getContext('2d'); g.scale(devicePixelRatio, devicePixelRatio);
+@@ -993,7 +1000,7 @@ function create(adapter = {}) {
+     cv.addEventListener('pointerup', () => { if (!draft) return; const d = draft; draft = null;
+       if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 4 / k) { if (d.t === 'crop') { hist.push(['c', crop]); crop = { x: Math.min(d.x1, d.x2), y: Math.min(d.y1, d.y2), w: Math.abs(d.x2 - d.x1), h: Math.abs(d.y2 - d.y1) }; } else { marks.push(d); hist.push(['m']); } } render(); });
+     function noteInput(m, e) {
+-      const inp = document.createElement('input'); inp.className = 'enote'; inp.placeholder = 'Что тут?'; ed.appendChild(inp);
++      const inp = document.createElement('input'); inp.className = 'enote'; inp.placeholder = T('Что тут?', "What's here?"); ed.appendChild(inp);
+       const er = ed.getBoundingClientRect(); Object.assign(inp.style, { left: e.clientX - er.left + 18 + 'px', top: e.clientY - er.top - 36 + 'px' });
+       inp.focus(); const done = () => { m.text = inp.value.trim(); inp.remove(); render(); };
+       inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') done(); if (ev.key === 'Escape') { inp.value = ''; done(); } }); inp.addEventListener('blur', done);
+@@ -1016,15 +1023,15 @@ function create(adapter = {}) {
+       if (b.dataset.ink) { ink = +b.dataset.ink; ed.querySelectorAll('[data-ink]').forEach(x => x.classList.toggle('on', x === b)); return; }
+       if (b.dataset.undo !== undefined) { undoEd(); return; }
+       const out = await exportBlob();
+-      if (b.dataset.e === 'copy') { const ok = out ? await copy({ png: out }) : false; toast(ok ? 'Картинка в буфере — в Figma и Slack без пересжатия' : 'Не удалось скопировать', ok); }
+-      if (b.dataset.e === 'png') { download(out, `${location.hostname || 'page'}-${meta.title === 'Вся страница' ? 'vsya-stranica' : 'snimok'}.png`); toast('Сохранено'); }
+-      if (b.dataset.e === 'agent') { A.sendToAgent({ kind: 'screenshot', url: location.href, png: out }); toast('Отправлено агенту'); }
++      if (b.dataset.e === 'copy') { const ok = out ? await copy({ png: out }) : false; toast(ok ? T('Картинка в буфере — в Figma и Slack без пересжатия', 'Image copied — pastes into Figma and Slack uncompressed') : T('Не удалось скопировать', "Couldn't copy"), ok); }
++      if (b.dataset.e === 'png') { download(out, `${location.hostname || 'page'}-${meta.title === T('Вся страница', 'Full page') ? T('vsya-stranica', 'full-page') : T('snimok', 'capture')}.png`); toast(T('Сохранено', 'Saved')); }
++      if (b.dataset.e === 'agent') { A.sendToAgent({ kind: 'screenshot', url: location.href, png: out }); toast(T('Отправлено агенту', 'Sent to the agent')); }
+       if (b.dataset.e === 'bug' || b.dataset.bug) {
+         const t = b.dataset.bug || S.lastBugTarget; S.lastBugTarget = t; savePrefs(); ed.querySelector('[data-tn]').textContent = BUG_TARGETS[t]; ed.querySelectorAll('[data-bug]').forEach(x => x.classList.toggle('on', x.dataset.bug === t));
+         const bi = bugInfo({ left: 0, top: 0, width: meta.w || bmp.width, height: meta.h || bmp.height }, null, marks.filter(m => m.t === 'note' && m.text).map(m => `${m.n}. ${m.text}`).join('; '));
+         const textOnly = t === 'jira' || t === 'kaiten', dataUrl = await blobToDataUrl(out);
+         const ok = await copy({ text: bugText(bi, t), html: bugHtml(bi, textOnly ? null : dataUrl), png: textOnly ? undefined : out });
+-        toast(ok ? `Баг для ${BUG_TARGETS[t]} в буфере${textOnly ? ' · картинку — «Скопировать»' : ''}` : 'Не удалось скопировать', ok);
++        toast(ok ? T(`Баг для ${BUG_TARGETS[t]} в буфере${textOnly ? ' · картинку — «Скопировать»' : ''}`, `Bug for ${BUG_TARGETS[t]} copied${textOnly ? ' · image: “Copy”' : ''}`) : T('Не удалось скопировать', "Couldn't copy"), ok);
+       }
+     });
+     ed.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); undoEd(); } });
+@@ -1042,11 +1049,11 @@ function create(adapter = {}) {
+ 
+   // ---------- dock with panels that grow out of it
+   let dock = null;
+-  const TOOLS = () => [['lens', 'Линза', 'L', 'цвет, шрифт, отступы'], ['system', 'Система', 'G', 'палитра и шрифты сайта'], ['camera', 'Снимок', 'S', 'блок или область → как баг'], ['text', 'Стресс-текст', 'T', 'длинные тексты ломают вёрстку?'], ['contrast', 'Контраст', 'C', 'что трудно читать'], ['brandchk', 'Бренд', 'B', 'что не из бренда']]
++  const TOOLS = () => [['lens', T('Линза', 'Lens'), 'L', T('цвет, шрифт, отступы', 'color, font, spacing')], ['system', T('Система', 'System'), 'G', T('палитра и шрифты сайта', "the site's palette and fonts")], ['camera', T('Снимок', 'Capture'), 'S', T('блок или область → как баг', 'block or area → as a bug')], ['text', T('Стресс-текст', 'Stress text'), 'T', T('длинные тексты ломают вёрстку?', 'do long texts break the layout?')], ['contrast', T('Контраст', 'Contrast'), 'C', T('что трудно читать', "what's hard to read")], ['brandchk', T('Бренд', 'Brand'), 'B', T('что не из бренда', "what's off-brand")]]
+     .concat((A.extraTools || []).map(t => [t.id, t.label, t.key, t.hint || '']));
+   function showDock() {
+     if (dock) return; mount();
+-    dock = H(`<div class="dp"></div><div class="tools">${TOOLS().map(([k, n, key, hint]) => `<button class="t" data-t="${k}">${ic(ICON[k] ? k : 'lens')}<span class="lab">${n}</span><span class="tipx">${n} <span style="opacity:.6">— ${hint}</span> <span class="kbd">${key}</span></span></button>`).join('')}<span class="sep"></span><button class="t" data-t="brand">${ic('palette')}<span class="lab">Бренд</span><span class="tipx">Бренд — палитра, шрифты, экспорт</span></button></div>`, 'dock');
++    dock = H(`<div class="dp"></div><div class="tools">${TOOLS().map(([k, n, key, hint]) => `<button class="t" data-t="${k}">${ic(ICON[k] ? k : 'lens')}<span class="lab">${n}</span><span class="tipx">${n} <span style="opacity:.6">— ${hint}</span> <span class="kbd">${key}</span></span></button>`).join('')}<span class="sep"></span><button class="t" data-t="brand">${ic('palette')}<span class="lab">${T('Бренд', 'Brand')}</span><span class="tipx">${T('Бренд — палитра, шрифты, экспорт', 'Brand — palette, fonts, export')}</span></button></div>`, 'dock');
+     root.appendChild(dock);
+     let shown = false; dock.addEventListener('mouseover', () => { if (shown) dock.style.setProperty('--tipdelay', '0ms'); shown = true; }); dock.addEventListener('mouseleave', () => { shown = false; dock.style.removeProperty('--tipdelay'); });
+     dock.querySelector('.tools').addEventListener('click', e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) runTool(t); });
+@@ -1091,9 +1098,9 @@ function create(adapter = {}) {
+     const browser = ua ? `${ua.brand} ${ua.version}` : (navigator.userAgent.match(/(Chrome|Firefox|Safari)\/[\d.]+/) || [''])[0];
+     const os = /Mac/.test(navigator.platform) ? 'macOS' : /Win/.test(navigator.platform) ? 'Windows' : navigator.platform;
+     const info = el ? inspect(el) : null;
+-    return { note: note || '', url: location.href, title: document.title, viewport: `${innerWidth}×${innerHeight}`, dpr: devicePixelRatio, browser: `${A.browserName || browser} · ${os}`, when: new Date().toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }),
++    return { note: note || '', url: location.href, title: document.title, viewport: `${innerWidth}×${innerHeight}`, dpr: devicePixelRatio, browser: `${A.browserName || browser} · ${os}`, when: new Date().toLocaleString(T('ru-RU', 'en-US'), { dateStyle: 'short', timeStyle: 'short' }),
+       selector: el ? cssPath(el) : '', rect: `${Math.round(rect.width)}×${Math.round(rect.height)} @ ${Math.round(rect.left + scrollX)},${Math.round(rect.top + scrollY)}`,
+-      styles: info ? [info.own ? 'фон ' + toHex(info.own) : '', info.hasText ? 'текст ' + toHex(over(info.fg, info.bg)) : '', info.hasText ? `${info.font.family} ${info.cs.fontWeight} ${px(info.cs.fontSize)}/${info.cs.lineHeight === 'normal' ? 'auto' : px(info.cs.lineHeight)}` : '', info.pad.some(Boolean) ? 'отступы ' + info.padS : ''].filter(Boolean).join(', ') : '' };
++      styles: info ? [info.own ? T('фон ', 'background ') + toHex(info.own) : '', info.hasText ? T('текст ', 'text ') + toHex(over(info.fg, info.bg)) : '', info.hasText ? `${info.font.family} ${info.cs.fontWeight} ${px(info.cs.fontSize)}/${info.cs.lineHeight === 'normal' ? 'auto' : px(info.cs.lineHeight)}` : '', info.pad.some(Boolean) ? T('отступы ', 'padding ') + info.padS : ''].filter(Boolean).join(', ') : '' };
+   }
+   // Plain text for each tracker, as it reads when pasted there (rich editors take bugHtml instead).
+   // Slack: mrkdwn a person can send (*bold*, `code`, bare links: <url|text> works only through the API).
+@@ -1101,17 +1108,17 @@ function create(adapter = {}) {
+   // Time (Mattermost) and Markdown: a table.
+   function bugText(b, target) {
+     let u; try { u = new URL(b.url); } catch { u = { hostname: b.url, pathname: '' }; }
+-    const title = (b.note || `Проблема на ${u.hostname}${u.pathname}`).replace(/\s+/g, ' ').trim();
++    const title = (b.note || T(`Проблема на ${u.hostname}${u.pathname}`, `Problem on ${u.hostname}${u.pathname}`)).replace(/\s+/g, ' ').trim();
+     const page = b.title && b.title !== b.url ? b.title.replace(/\s+/g, ' ').trim() : '';
+-    const lines = [['Страница', b.url], ['Окно', `${b.viewport} @${b.dpr}x`], ['Браузер', b.browser], ['Когда', b.when], b.selector && ['Элемент', b.selector], ['Область', b.rect], b.styles && ['Стили', b.styles]].filter(Boolean);
++    const lines = [[T('Страница', 'Page'), b.url], [T('Окно', 'Window'), `${b.viewport} @${b.dpr}x`], [T('Браузер', 'Browser'), b.browser], [T('Когда', 'When'), b.when], b.selector && [T('Элемент', 'Element'), b.selector], [T('Область', 'Area'), b.rect], b.styles && [T('Стили', 'Styles'), b.styles]].filter(Boolean);
+     const mdLink = (t, v) => `[${t.replace(/[[\]]/g, '\\$&')}](${v.replace(/[()\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})`;
+-    if (target === 'slack') return `*${title.replace(/\*/g, '')}*\n${lines.map(([k, v]) => `• ${k}: ${k === 'Элемент' ? '`' + v.replace(/`/g, "'") + '`' : k === 'Страница' ? (page ? `${page} — ${v}` : v) : v}`).join('\n')}`;
+-    if (target === 'jira') return `h3. ${title}\n${lines.map(([k, v]) => `* *${k}:* ${k === 'Элемент' ? '{{' + v.replace(/[{}]/g, '') + '}}' : k === 'Страница' ? `[${(page || v).replace(/[[\]|]/g, ' ')}|${v}]` : v.replace(/[*_{}[\]|]/g, '\\$&')}`).join('\n')}`;
+-    if (target === 'kaiten' || target === 'linear') return `**${title}**\n\n${lines.map(([k, v]) => `- **${k}:** ${k === 'Элемент' ? '`' + v + '`' : k === 'Страница' ? mdLink(page || v, v) : v}`).join('\n')}`;
++    if (target === 'slack') return `*${title.replace(/\*/g, '')}*\n${lines.map(([k, v]) => `• ${k}: ${k === T('Элемент', 'Element') ? '`' + v.replace(/`/g, "'") + '`' : k === T('Страница', 'Page') ? (page ? `${page} — ${v}` : v) : v}`).join('\n')}`;
++    if (target === 'jira') return `h3. ${title}\n${lines.map(([k, v]) => `* *${k}:* ${k === T('Элемент', 'Element') ? '{{' + v.replace(/[{}]/g, '') + '}}' : k === T('Страница', 'Page') ? `[${(page || v).replace(/[[\]|]/g, ' ')}|${v}]` : v.replace(/[*_{}[\]|]/g, '\\$&')}`).join('\n')}`;
++    if (target === 'kaiten' || target === 'linear') return `**${title}**\n\n${lines.map(([k, v]) => `- **${k}:** ${k === T('Элемент', 'Element') ? '`' + v + '`' : k === T('Страница', 'Page') ? mdLink(page || v, v) : v}`).join('\n')}`;
+     const cell = v => v.replace(/\|/g, '\\|');
+-    return `**${title}**\n\n| | |\n|---|---|\n${lines.map(([k, v]) => `| ${k} | ${k === 'Элемент' ? '`' + cell(v) + '`' : k === 'Страница' ? mdLink(cell(page || v), v) : cell(v)} |`).join('\n')}`;
++    return `**${title}**\n\n| | |\n|---|---|\n${lines.map(([k, v]) => `| ${k} | ${k === T('Элемент', 'Element') ? '`' + cell(v) + '`' : k === T('Страница', 'Page') ? mdLink(cell(page || v), v) : cell(v)} |`).join('\n')}`;
+   }
+-  const bugHtml = (b, dataUrl) => `<p><b>${esc(b.note || 'Проблема на странице')}</b></p><ul>${[['Страница', `<a href="${esc(b.url)}">${esc(b.title || b.url)}</a>`], ['Окно', `${b.viewport} @${b.dpr}x`], ['Браузер', esc(b.browser)], ['Когда', esc(b.when)], b.selector && ['Элемент', `<code>${esc(b.selector)}</code>`], ['Область', esc(b.rect)], b.styles && ['Стили', esc(b.styles)]].filter(Boolean).map(([k, v]) => `<li>${k}: ${v}</li>`).join('')}</ul>${dataUrl ? `<img src="${dataUrl}">` : ''}`;
++  const bugHtml = (b, dataUrl) => `<p><b>${esc(b.note || T('Проблема на странице', 'Problem on the page'))}</b></p><ul>${[[T('Страница', 'Page'), `<a href="${esc(b.url)}">${esc(b.title || b.url)}</a>`], [T('Окно', 'Window'), `${b.viewport} @${b.dpr}x`], [T('Браузер', 'Browser'), esc(b.browser)], [T('Когда', 'When'), esc(b.when)], b.selector && [T('Элемент', 'Element'), `<code>${esc(b.selector)}</code>`], [T('Область', 'Area'), esc(b.rect)], b.styles && [T('Стили', 'Styles'), esc(b.styles)]].filter(Boolean).map(([k, v]) => `<li>${k}: ${v}</li>`).join('')}</ul>${dataUrl ? `<img src="${dataUrl}">` : ''}`;
+   const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.onerror = () => r(null); f.readAsDataURL(b); });
+   function ants(r, label) {
+     const n = H(`<svg class="ants" width="${r.width + 4}" height="${r.height + 4}" style="position:absolute;left:-2px;top:-2px;overflow:visible"><rect class="w" x="1.5" y="1.5" width="${Math.max(0, r.width + 1)}" height="${Math.max(0, r.height + 1)}" rx="2"/><rect class="a" x="1.5" y="1.5" width="${Math.max(0, r.width + 1)}" height="${Math.max(0, r.height + 1)}" rx="2"/></svg>${label ? `<span class="lbl">${esc(label)}</span>` : ''}`, 'ants');
+@@ -1119,7 +1126,7 @@ function create(adapter = {}) {
+   }
+   function startCapture() {
+     exitModes(); S.mode = 'capture'; mount(); setDockOn('capture');
+-    const p = dockPanel(`<span class="m">наведите на блок и кликните — или обведите область</span><button class="btn ghost" data-fp title="Вся страница (${K.mod}⇧2)">Вся страница</button><span class="kbd">Esc</span>`);
++    const p = dockPanel(`<span class="m">${T('наведите на блок и кликните — или обведите область', 'hover a block and click — or drag around an area')}</span><button class="btn ghost" data-fp title="${T('Вся страница', 'Full page')} (${K.mod}⇧2)">${T('Вся страница', 'Full page')}</button><span class="kbd">Esc</span>`);
+     p.querySelector('[data-fp]').addEventListener('click', fullPage);
+     S.cap = { L: layer('cap'), start: null, el: null };
+   }
+@@ -1143,13 +1150,13 @@ function create(adapter = {}) {
+     let preview;
+     if (url) preview = `<img src="${url}" draggable="true">`;
+     else if (el) { const r = el.getBoundingClientRect(), k = Math.min(1, 312 / r.width, 190 / r.height); preview = `<div style="width:${r.width * k}px;height:${r.height * k}px;overflow:hidden;position:relative"><div class="clone" style="width:${r.width}px;height:${r.height}px;transform:scale(${k});transform-origin:0 0;position:absolute"></div></div>`; }
+-    else preview = `<div style="padding:40px 10px;color:var(--m-text-2);font-size:12px;text-align:center">${Math.round(rect.width)} × ${Math.round(rect.height)}<br>картинка — в Meridian</div>`;
++    else preview = `<div style="padding:40px 10px;color:var(--m-text-2);font-size:12px;text-align:center">${Math.round(rect.width)} × ${Math.round(rect.height)}<br>${T('картинка — в Meridian', 'image needs Meridian')}</div>`;
+     const t = S.lastBugTarget, b0 = bugInfo(rect, el, ''), connected = (A.connectedTargets?.() || []);
+-    card.innerHTML = `<div class="ph"><b>${el ? esc(kindName(el)) : 'Область'}</b><span class="m num">${Math.round(rect.width)} × ${Math.round(rect.height)} · @${devicePixelRatio}x</span><button class="x" data-close>×</button></div>
++    card.innerHTML = `<div class="ph"><b>${el ? esc(kindName(el)) : T('Область', 'Area')}</b><span class="m num">${Math.round(rect.width)} × ${Math.round(rect.height)} · @${devicePixelRatio}x</span><button class="x" data-close>×</button></div>
+       <div class="thumb">${preview}</div>
+       <div class="meta"><div>${esc(b0.url)}</div><div>${esc(b0.viewport)} · ${esc(b0.browser)}</div>${b0.selector ? `<div>${esc(b0.selector)}</div>` : ''}</div>
+-      <textarea placeholder="Что не так? Попадёт в заголовок"></textarea>
+-      <div class="acts"><button class="btn pri" data-a="bug">Как баг → <span data-tn>${BUG_TARGETS[t]}</span></button>${blob ? '<button class="btn ghost" data-a="edit">Разметить</button>' : ''}<button class="btn ghost" data-a="img">Картинка</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><div class="lbl">Баг для</div>${Object.entries(BUG_TARGETS).filter(([k]) => k !== 'md').map(([k, n]) => `<button data-bug="${k}" class="${k === t ? 'on' : ''}">${n}</button>`).join('')}<div class="lbl">Ещё</div><button data-a="save">Сохранить PNG</button>${A.sendToAgent ? '<button data-a="agent">В агента</button>' : ''}${connected.map(k => `<button data-send="${k}">Отправить в ${BUG_TARGETS[k] || k}</button>`).join('')}</div></details></div>`;
++      <textarea placeholder="${T('Что не так? Попадёт в заголовок', "What's wrong? It becomes the title")}"></textarea>
++      <div class="acts"><button class="btn pri" data-a="bug">${T('Как баг', 'As a bug')} → <span data-tn>${BUG_TARGETS[t]}</span></button>${blob ? '<button class="btn ghost" data-a="edit">' + T('Разметить', 'Mark up') + '</button>' : ''}<button class="btn ghost" data-a="img">${T('Картинка', 'Image')}</button><details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><div class="lbl">${T('Баг для', 'Bug for')}</div>${Object.entries(BUG_TARGETS).filter(([k]) => k !== 'md').map(([k, n]) => `<button data-bug="${k}" class="${k === t ? 'on' : ''}">${n}</button>`).join('')}<div class="lbl">${T('Ещё', 'More')}</div><button data-a="save">${T('Сохранить PNG', 'Save PNG')}</button>${A.sendToAgent ? '<button data-a="agent">' + T('В агента', 'Send to agent') + '</button>' : ''}${connected.map(k => `<button data-send="${k}">${T('Отправить в', 'Send to')} ${BUG_TARGETS[k] || k}</button>`).join('')}</div></details></div>`;
+     if (!url && el) { const c = el.cloneNode(true); c.style.margin = '0'; c.style.width = getComputedStyle(el).width; const h2 = card.querySelector('.clone'); const bg = effectiveBg(el).color; h2.style.background = bg ? toHex(bg) : '#fff'; h2.appendChild(c); }
+     if (!reduced()) { const r = card.getBoundingClientRect();
+       card.animate([{ transform: `translate(${rect.left - r.left}px, ${rect.top - r.top}px) scale(${Math.min(rect.width / r.width, 3)}, ${Math.min(rect.height / r.height, 3)})`, transformOrigin: '0 0', opacity: .4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.6,0,.2,1)' }); }
+@@ -1161,7 +1168,7 @@ function create(adapter = {}) {
+       const b = bugInfo(rect, el, note()), text = bugText(b, target), dataUrl = blob ? await blobToDataUrl(blob) : null;
+       const textOnly = target === 'jira' || target === 'kaiten';
+       const ok = await copy({ text, html: bugHtml(b, textOnly ? null : dataUrl), png: textOnly ? undefined : blob || undefined });
+-      toast(ok ? `Баг для ${BUG_TARGETS[target]} в буфере${blob && textOnly ? ' · картинку — второй кнопкой' : ''}` : 'Не удалось скопировать', ok);
++      toast(ok ? T(`Баг для ${BUG_TARGETS[target]} в буфере${blob && textOnly ? ' · картинку — второй кнопкой' : ''}`, `Bug for ${BUG_TARGETS[target]} copied${blob && textOnly ? ' · image: second button' : ''}`) : T('Не удалось скопировать', "Couldn't copy"), ok);
+     };
+     card.addEventListener('click', async e => {
+       const b = e.target.closest('button'); if (!b) return;
+@@ -1169,11 +1176,11 @@ function create(adapter = {}) {
+       if (b.dataset.close !== undefined) { card.remove(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); unmountIfIdle(); return; }
+       if (b.dataset.a === 'bug') doBug(S.lastBugTarget);
+       if (b.dataset.bug) doBug(b.dataset.bug);
+-      if (b.dataset.a === 'edit') { card.remove(); showEditor(blob, { title: el ? kindName(el) : 'Область', w: rect.width, h: rect.height }); return; }
+-      if (b.dataset.a === 'img') { const ok = blob ? await copy({ png: blob }) : false; toast(ok ? 'Картинка в буфере — в Figma и Slack без пересжатия' : blob ? 'Не удалось скопировать' : 'Картинка — в Meridian', ok); }
+-      if (b.dataset.send) { const bi = bugInfo(rect, el, note()); const ok = await A.sendTo?.(b.dataset.send, { ...bi, text: bugText(bi, b.dataset.send), png: blob }); toast(ok ? 'Отправлено' : 'Не отправилось', !!ok); }
+-      if (b.dataset.a === 'save') { if (blob) { download(blob, `${location.hostname || 'page'}-${el ? kindName(el).toLowerCase() : 'oblast'}.png`); toast('Сохранено'); } else toast('Файл картинкой — в Meridian', false); }
+-      if (b.dataset.a === 'agent') { A.sendToAgent({ kind: 'bug', ...bugInfo(rect, el, note()), png: blob }); toast('Отправлено агенту'); }
++      if (b.dataset.a === 'edit') { card.remove(); showEditor(blob, { title: el ? kindName(el) : T('Область', 'Area'), w: rect.width, h: rect.height }); return; }
++      if (b.dataset.a === 'img') { const ok = blob ? await copy({ png: blob }) : false; toast(ok ? T('Картинка в буфере — в Figma и Slack без пересжатия', 'Image copied — pastes into Figma and Slack uncompressed') : blob ? T('Не удалось скопировать', "Couldn't copy") : T('Картинка — в Meridian', 'Image needs Meridian'), ok); }
++      if (b.dataset.send) { const bi = bugInfo(rect, el, note()); const ok = await A.sendTo?.(b.dataset.send, { ...bi, text: bugText(bi, b.dataset.send), png: blob }); toast(ok ? T('Отправлено', 'Sent') : T('Не отправилось', "Didn't send"), !!ok); }
++      if (b.dataset.a === 'save') { if (blob) { download(blob, `${location.hostname || 'page'}-${el ? kindName(el).toLowerCase() : T('oblast', 'area')}.png`); toast(T('Сохранено', 'Saved')); } else toast(T('Файл картинкой — в Meridian', 'Image file needs Meridian'), false); }
++      if (b.dataset.a === 'agent') { A.sendToAgent({ kind: 'bug', ...bugInfo(rect, el, note()), png: blob }); toast(T('Отправлено агенту', 'Sent to the agent')); }
+     });
+   }
+   function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+@@ -1186,12 +1193,12 @@ function create(adapter = {}) {
+     const abs = u => { try { return new URL(u, location.href).href; } catch { return u; } };
+     for (const el of document.elementsFromPoint(x, y)) {
+       if (el === host) continue;
+-      if (el.tagName === 'IMG') { const ss = el.getAttribute('srcset') || el.dataset.srcset; const big = ss ? abs(bestOfSrcset(ss)) : null; addU(big || el.currentSrc || el.src || abs(el.dataset.src || ''), big ? 'srcset, самый крупный' : el.dataset.src && !el.src ? 'ленивая' : 'картинка', el); }
+-      if (el.tagName === 'VIDEO' && el.poster) addU(el.poster, 'постер видео', el);
++      if (el.tagName === 'IMG') { const ss = el.getAttribute('srcset') || el.dataset.srcset; const big = ss ? abs(bestOfSrcset(ss)) : null; addU(big || el.currentSrc || el.src || abs(el.dataset.src || ''), big ? T('srcset, самый крупный', 'srcset, largest') : el.dataset.src && !el.src ? T('ленивая', 'lazy') : T('картинка', 'image'), el); }
++      if (el.tagName === 'VIDEO' && el.poster) addU(el.poster, T('постер видео', 'video poster'), el);
+       if (el.tagName === 'CANVAS') { try { addU(el.toDataURL('image/png'), 'canvas', el); } catch {} }
+       const svg = el.closest && el.closest('svg'); if (svg && !seen.has(svg)) { seen.add(svg); const s = new XMLSerializer().serializeToString(svg); found.push({ url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s.includes('xmlns') ? s : s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')), kind: 'SVG', el: svg }); }
+       for (const pseudo of [null, '::before', '::after']) { const bi = getComputedStyle(el, pseudo).backgroundImage;
+-        if (bi && bi !== 'none') { const urls = [...bi.matchAll(/url\(["']?(.*?)["']?\)/g)].map(m => m[1]); urls.forEach(u => addU(abs(u), pseudo ? 'фон ' + pseudo : 'фон CSS', el)); if (!urls.length && /gradient/.test(bi) && !seen.has(bi)) { seen.add(bi); found.push({ url: null, gradient: bi, kind: 'CSS-градиент', el }); } } }
++        if (bi && bi !== 'none') { const urls = [...bi.matchAll(/url\(["']?(.*?)["']?\)/g)].map(m => m[1]); urls.forEach(u => addU(abs(u), pseudo ? T('фон ', 'background ') + pseudo : T('фон CSS', 'CSS background'), el)); if (!urls.length && /gradient/.test(bi) && !seen.has(bi)) { seen.add(bi); found.push({ url: null, gradient: bi, kind: T('CSS-градиент', 'CSS gradient'), el }); } } }
+       if (el.tagName === 'PICTURE') el.querySelectorAll('source').forEach(s => addU(abs(bestOfSrcset(s.srcset)), 'source', el));
+     }
+     return found.slice(0, 8);
+@@ -1207,27 +1214,27 @@ function create(adapter = {}) {
+     try { const img = await loadImg(src); const c = document.createElement('canvas'), k = item.kind === 'SVG' ? 2 : 1; c.width = (img.naturalWidth || 300) * k; c.height = (img.naturalHeight || 150) * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/png')); }
+     catch { return null; } finally { if (objUrl) URL.revokeObjectURL(objUrl); }
+   }
+-  const extOf = it => !it.url ? 'градиент' : (it.url.match(/^data:image\/([\w+]+)/) || it.url.match(/\.(\w{3,4})(?:[?#]|$)/) || [, it.kind === 'SVG' ? 'svg' : 'img'])[1].replace('svg+xml', 'svg');
++  const extOf = it => !it.url ? T('градиент', 'gradient') : (it.url.match(/^data:image\/([\w+]+)/) || it.url.match(/\.(\w{3,4})(?:[?#]|$)/) || [, it.kind === 'SVG' ? 'svg' : 'img'])[1].replace('svg+xml', 'svg');
+   const fileName = (item, ext = 'png') => { if (!item.url || item.url.startsWith('data:')) return `${location.hostname || 'page'}-${item.kind === 'SVG' ? 'vector' : 'image'}.${ext}`; const b = item.url.split(/[?#]/)[0].split('/').pop() || 'image'; return b.replace(/\.(webp|avif|jpe?g|gif|png|svg|bmp)$/i, '') + '.' + ext; };
+   async function showImages(x, y) {
+     mount(); closeMenus();
+     const items = imagesAt(x, y), p = H('', 'panel menu imgs in int'); p.dataset.menu = '1'; root.appendChild(p);
+-    p.innerHTML = !items.length ? '<div style="padding:10px;color:var(--m-text-2)">Под курсором нет картинок</div>' : `<div style="padding:6px 6px 4px;font-weight:600;font-size:12px;color:var(--m-text-2)">Картинки под курсором · ${items.length}</div>` + items.map((it, i) => `<div class="im"><span class="th" style="background-image:${it.gradient ? it.gradient : `url('${it.url.replace(/'/g, '%27')}')`}"></span><span class="meta"><b>${esc(it.url ? fileName(it, extOf(it)) : 'градиент')}</b><span data-dim="${i}">${esc(it.kind)}</span></span><button class="btn" data-png="${i}" style="height:24px">PNG</button><button class="btn ghost" data-cp="${i}" style="height:24px" title="Копировать как PNG">⧉</button></div>`).join('') + (items.length > 1 ? `<div style="padding:6px"><button class="btn pri" data-all>Сохранить все как PNG</button></div>` : '');
++    p.innerHTML = !items.length ? '<div style="padding:10px;color:var(--m-text-2)">' + T('Под курсором нет картинок', 'No images under the cursor') + '</div>' : `<div style="padding:6px 6px 4px;font-weight:600;font-size:12px;color:var(--m-text-2)">${T('Картинки под курсором', 'Images under the cursor')} · ${items.length}</div>` + items.map((it, i) => `<div class="im"><span class="th" style="background-image:${it.gradient ? it.gradient : `url('${it.url.replace(/'/g, '%27')}')`}"></span><span class="meta"><b>${esc(it.url ? fileName(it, extOf(it)) : T('градиент', 'gradient'))}</b><span data-dim="${i}">${esc(it.kind)}</span></span><button class="btn" data-png="${i}" style="height:24px">PNG</button><button class="btn ghost" data-cp="${i}" style="height:24px" title="${T('Копировать как PNG', 'Copy as PNG')}">⧉</button></div>`).join('') + (items.length > 1 ? `<div style="padding:6px"><button class="btn pri" data-all>${T('Сохранить все как PNG', 'Save all as PNG')}</button></div>` : '');
+     p.style.width = '300px'; place(p, clamp(x + 6, 8, innerWidth - 308), clamp(y + 6, 8, innerHeight - p.offsetHeight - 8));
+     items.forEach((it, i) => { if (!it.url) return; const im = new Image(); im.onload = () => { const d = p.querySelector(`[data-dim="${i}"]`); if (d) d.textContent = `${im.naturalWidth}×${im.naturalHeight} · ${it.kind}`; }; im.src = it.url; });
+     p.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return;
+       const one = async it => { const png = await toPng(it); if (png) download(png, fileName(it)); return !!png; };
+-      if (b.dataset.png) { const ok = await one(items[+b.dataset.png]); toast(ok ? 'Сохранено как PNG' : 'Сайт не отдаёт эту картинку', ok); }
+-      if (b.dataset.cp) { const png = await toPng(items[+b.dataset.cp]); const ok = png ? await copy({ png }) : false; toast(ok ? 'PNG в буфере — без сжатия' : 'Не удалось скопировать', ok); }
+-      if (b.dataset.all !== undefined) { let n = 0; for (const it of items) if (await one(it)) n++; toast(`Сохранено: ${n} из ${items.length}`, n > 0); } });
++      if (b.dataset.png) { const ok = await one(items[+b.dataset.png]); toast(ok ? T('Сохранено как PNG', 'Saved as PNG') : T('Сайт не отдаёт эту картинку', "The site won't give this image"), ok); }
++      if (b.dataset.cp) { const png = await toPng(items[+b.dataset.cp]); const ok = png ? await copy({ png }) : false; toast(ok ? T('PNG в буфере — без сжатия', 'PNG copied — uncompressed') : T('Не удалось скопировать', "Couldn't copy"), ok); }
++      if (b.dataset.all !== undefined) { let n = 0; for (const it of items) if (await one(it)) n++; toast(T(`Сохранено: ${n} из ${items.length}`, `Saved ${n} of ${items.length}`), n > 0); } });
+   }
+-  async function savePngAt(x, y) { mount(); const it = imagesAt(x, y)[0]; if (!it) { toast('Под курсором нет картинки', false); return; } const png = await toPng(it); if (png) { download(png, fileName(it)); toast('Сохранено как PNG'); } else toast('Сайт не отдаёт эту картинку', false); }
++  async function savePngAt(x, y) { mount(); const it = imagesAt(x, y)[0]; if (!it) { toast(T('Под курсором нет картинки', 'No image under the cursor'), false); return; } const png = await toPng(it); if (png) { download(png, fileName(it)); toast(T('Сохранено как PNG', 'Saved as PNG')); } else toast(T('Сайт не отдаёт эту картинку', "The site won't give this image"), false); }
+   function closeMenus() { root.querySelectorAll('[data-menu]').forEach(n => n.remove()); clear('lead'); }
+   function contextMenu(x, y) {
+     mount(); closeMenus();
+     const el = pick(x, y), nImg = imagesAt(x, y).length;
+     const m = H('', 'panel menu in int'); m.dataset.menu = '1'; root.appendChild(m);
+-    const items = [['lens', 'Линза: этот элемент'], ['shot', 'Снимок элемента → как баг'], nImg && ['png', 'Сохранить картинку как PNG'], nImg && ['imgs', `Картинки под курсором · ${nImg}`], ['color', 'Цвет → в бренд'], ['-'], ['stress', 'Стресс-текст']].filter(Boolean);
++    const items = [['lens', T('Линза: этот элемент', 'Lens: this element')], ['shot', T('Снимок элемента → как баг', 'Capture element → as a bug')], nImg && ['png', T('Сохранить картинку как PNG', 'Save image as PNG')], nImg && ['imgs', T(`Картинки под курсором · ${nImg}`, `Images under the cursor · ${nImg}`)], ['color', T('Цвет → в бренд', 'Color → to brand')], ['-'], ['stress', T('Стресс-текст', 'Stress text')]].filter(Boolean);
+     m.innerHTML = items.map(([k, n]) => k === '-' ? '<div class="sepl"></div>' : `<div class="it" data-k="${k}">${n}</div>`).join('');
+     place(m, clamp(x, 8, innerWidth - 278), clamp(y, 8, innerHeight - m.offsetHeight - 8));
+     m.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k || !el) return; m.remove(); contextAction(k, x, y, el); });
+@@ -1247,7 +1254,7 @@ function create(adapter = {}) {
+   }
+ 
+   // ---------- stress text: red tape where text doesn't fit
+-  const LONG_WORDS = ['дополнительно', 'обязательно', 'предварительно', 'индивидуально', 'круглосуточно', 'ежедневно', 'бесплатно'];
++  const LONG_WORDS = T(['дополнительно', 'обязательно', 'предварительно', 'индивидуально', 'круглосуточно', 'ежедневно', 'бесплатно'], ['additionally', 'mandatory', 'preliminary', 'individually', 'around-the-clock', 'everyday', 'complimentary']);
+   function textNodes() {
+     const out = [], w = document.createTreeWalker(SCOPE(), NodeFilter.SHOW_TEXT, { acceptNode: n => { const p = n.parentElement; if (!p || !n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|CODE|PRE)$/.test(p.tagName) || p.closest('meridian-toolkit')) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; } });
+     while (w.nextNode()) out.push(w.currentNode); return out;
+@@ -1261,9 +1268,9 @@ function create(adapter = {}) {
+     let i = 0;
+     for (const n of nodes) { const t = n.nodeValue; orig.set(n, t);
+       if (kind === 'long') { const target = Math.ceil(t.trim().length * 1.4); let s = t.trimEnd(); while (s.trim().length < target) s += ' ' + LONG_WORDS[i++ % LONG_WORDS.length]; n.nodeValue = s + t.match(/\s*$/)[0]; }
+-      if (kind === 'words') n.nodeValue = t.replace(/[A-Za-zА-Яа-яЁё]{5,}/, w => w + 'обжаривающе' + w.toLowerCase());
++      if (kind === 'words') n.nodeValue = t.replace(/[A-Za-zА-Яа-яЁё]{5,}/, w => w + T('обжаривающе', 'internationalization') + w.toLowerCase());
+       if (kind === 'empty') n.nodeValue = '';
+-      if (kind === 'numbers') n.nodeValue = t.replace(/\d[\d\s]*/g, d => (parseInt(d.replace(/\s/g, ''), 10) * 1000).toLocaleString('ru-RU') + (/\s$/.test(d) ? ' ' : ''));
++      if (kind === 'numbers') n.nodeValue = t.replace(/\d[\d\s]*/g, d => (parseInt(d.replace(/\s/g, ''), 10) * 1000).toLocaleString(T('ru-RU', 'en-US')) + (/\s$/.test(d) ? ' ' : ''));
+       if (kind === 'rtl') n.nodeValue = t.replace(/[A-Za-zА-Яа-яЁё]+/g, w => 'مرحبابكمفيالمتجر'.slice(0, Math.max(2, Math.ceil(w.length * 1.1))).padEnd(w.length, 'ا')); }
+     if (kind === 'rtl') { S.rtlPrev = document.documentElement.getAttribute('dir'); document.documentElement.setAttribute('dir', 'rtl'); }
+     S.stress = { orig, kind, before };
+@@ -1275,22 +1282,22 @@ function create(adapter = {}) {
+     for (const el of blocks) {
+       if (!el.isConnected) continue;
+       const cs = getComputedStyle(el), r = el.getBoundingClientRect(); if (!r.width) continue;
+-      if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) { addI(el, 'текст обрезан многоточием', { box: el, over: { right: el.scrollWidth - el.clientWidth } }); continue; }
+-      if ((cs.overflowX === 'hidden' || cs.overflow === 'hidden') && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2)) { addI(el, 'текст обрезан', { box: el, over: { right: Math.max(0, el.scrollWidth - el.clientWidth), bottom: Math.max(0, el.scrollHeight - el.clientHeight) } }); continue; }
++      if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) { addI(el, T('текст обрезан многоточием', 'text cut off with an ellipsis'), { box: el, over: { right: el.scrollWidth - el.clientWidth } }); continue; }
++      if ((cs.overflowX === 'hidden' || cs.overflow === 'hidden') && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2)) { addI(el, T('текст обрезан', 'text cut off'), { box: el, over: { right: Math.max(0, el.scrollWidth - el.clientWidth), bottom: Math.max(0, el.scrollHeight - el.clientHeight) } }); continue; }
+       for (let p = el.parentElement, d = 0; p && p !== document.body && d < 4; p = p.parentElement, d++) {
+         const pr = p.getBoundingClientRect(), pcs = getComputedStyle(p); if (pcs.display === 'contents' || !pr.width) continue;
+         const out = Math.round(r.right - pr.right);
+-        if (out > 2 && pr.width < innerWidth - 4) { addI(el, `вылезло за ${p.tagName.toLowerCase()}${p.classList[0] ? '.' + p.classList[0] : ''} на ${out} px`, { box: p, content: el }); break; }
++        if (out > 2 && pr.width < innerWidth - 4) { addI(el, T(`вылезло за ${p.tagName.toLowerCase()}${p.classList[0] ? '.' + p.classList[0] : ''} на ${out} px`, `sticks out of ${p.tagName.toLowerCase()}${p.classList[0] ? '.' + p.classList[0] : ''} by ${out} px`), { box: p, content: el }); break; }
+         if (/block|flex|grid/.test(pcs.display) && pcs.position !== 'static') break;
+       }
+       if (seen.has(cssPath(el))) continue;
+       const inter = /^(A|BUTTON|LABEL)$/.test(el.tagName) || /inline-flex|inline-block/.test(cs.display) || el.closest('nav,button,[role=button]');
+-      if (inter && before.get(el) === 1 && lineCount(el) > 1 && kind !== 'empty') addI(el, 'перенос на 2 строки там, где была одна', { box: el });
+-      if (kind === 'empty' && r.height < 2 && /^(H\d|P|A|BUTTON|SPAN)$/.test(el.tagName)) addI(el.parentElement, 'пустой блок схлопнулся', { box: el.parentElement });
++      if (inter && before.get(el) === 1 && lineCount(el) > 1 && kind !== 'empty') addI(el, T('перенос на 2 строки там, где была одна', 'wraps to 2 lines where it was 1'), { box: el });
++      if (kind === 'empty' && r.height < 2 && /^(H\d|P|A|BUTTON|SPAN)$/.test(el.tagName)) addI(el.parentElement, T('пустой блок схлопнулся', 'empty block collapsed'), { box: el.parentElement });
+     }
+     const inters = [...SCOPE().querySelectorAll('a,button,[role=button]')].filter(e => !e.closest('meridian-toolkit')).slice(0, 300).map(e => ({ e, r: e.getBoundingClientRect() })).filter(o => o.r.width);
+     for (let i = 0; i < inters.length; i++) for (let j = i + 1; j < inters.length; j++) { const a = inters[i].r, b = inters[j].r;
+-      if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2 && !inters[i].e.contains(inters[j].e) && !inters[j].e.contains(inters[i].e)) addI(inters[j].e, 'наезжает на соседнюю кнопку', { box: inters[j].e }); }
++      if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2 && !inters[i].e.contains(inters[j].e) && !inters[j].e.contains(inters[i].e)) addI(inters[j].e, T('наезжает на соседнюю кнопку', 'overlaps the next button'), { box: inters[j].e }); }
+     S.stress.issues = issues.slice(0, 20); renderStress();
+   }
+   function dropAt(r, n, cls = '', side) { // a drop pin on the element's free margin, pointing at it
+@@ -1312,12 +1319,12 @@ function create(adapter = {}) {
+       d.addEventListener('mouseleave', () => d._w?.remove());
+       d.addEventListener('click', () => finishCapture(it.box.getBoundingClientRect(), it.box));
+     });
+-    const kinds = [['long', '+40%'], ['words', 'Длинные слова'], ['rtl', 'RTL'], ['empty', 'Пусто'], ['numbers', 'Цены ×1000']];
++    const kinds = [['long', '+40%'], ['words', T('Длинные слова', 'Long words')], ['rtl', 'RTL'], ['empty', T('Пусто', 'Empty')], ['numbers', T('Цены ×1000', 'Prices ×1000')]];
+     const n = st.issues.length;
+     const p = dockPanel(`<span class="seg">${kinds.map(([k, t]) => `<button class="${k === st.kind ? 'on' : ''}" data-sk="${k}">${t}</button>`).join('')}</span>
+-      <span class="cnum ${n ? '' : 'ok'}">${n ? `${n} ${plural(n, 'место сломалось', 'места сломались', 'мест сломалось')}` : 'ничего не сломалось'}</span>
+-      ${n ? `<button class="ib" data-sp title="Предыдущее">${ic('chevL', 15)}</button><span class="num m">${(st.cur ?? 0) + 1}/${n}</span><button class="ib" data-sn title="Следующее">${ic('chevR', 15)}</button>` : ''}
+-      <button class="btn pri" data-srev>Вернуть текст</button><details class="more"><summary title="Ещё">···</summary><div class="mm"><button data-sbug>Снимок поломки как баг</button></div></details>`);
++      <span class="cnum ${n ? '' : 'ok'}">${n ? T(`${n} ${plural(n, 'место сломалось', 'места сломались', 'мест сломалось')}`, `${n} ${n === 1 ? 'spot broke' : 'spots broke'}`) : T('ничего не сломалось', 'nothing broke')}</span>
++      ${n ? `<button class="ib" data-sp title="${T('Предыдущее', 'Previous')}">${ic('chevL', 15)}</button><span class="num m">${(st.cur ?? 0) + 1}/${n}</span><button class="ib" data-sn title="${T('Следующее', 'Next')}">${ic('chevR', 15)}</button>` : ''}
++      <button class="btn pri" data-srev>${T('Вернуть текст', 'Restore text')}</button><details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><button data-sbug>${T('Снимок поломки как баг', 'Capture the break as a bug')}</button></div></details>`);
+     p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+       if (b.dataset.sk) stress(b.dataset.sk);
+       if (b.dataset.srev !== undefined) restoreText(true);
+@@ -1352,10 +1359,10 @@ function create(adapter = {}) {
+       if (!r.ok) { for (const b of lines) { const w = H(`<svg width="${b.width}" height="5" style="overflow:visible"><path d="${wave(b.width)}" fill="none" stroke="#e5484d" stroke-width="1.5"/></svg>`, 'wavy'); place(w, b.left, b.bottom + 1); L.appendChild(w); }
+         const n = H(r.ratio.toFixed(1), 'num-c'); L.appendChild(n); place(n, Math.min(last.right + 6, innerWidth - 40), last.top + last.height / 2 - 8); n.addEventListener('click', () => fixPanel(r)); }
+       else { const g = H('', 'okline'); Object.assign(g.style, { left: lines[0].left + 'px', top: lines[0].bottom + 2 + 'px', width: Math.min(lines[0].width, 24) + 'px' }); L.appendChild(g); } }
+-    const vis = [['none', 'Обычное'], ['protanopia', 'Протанопия'], ['deuteranopia', 'Дейтеранопия'], ['tritanopia', 'Тританопия'], ['blur', 'Размытость']];
++    const vis = [['none', T('Обычное', 'Normal')], ['protanopia', T('Протанопия', 'Protanopia')], ['deuteranopia', T('Дейтеранопия', 'Deuteranopia')], ['tritanopia', T('Тританопия', 'Tritanopia')], ['blur', T('Размытость', 'Blurry')]];
+     const p = dockPanel(`<span class="seg"><button data-lv="AA" class="${S.level === 'AA' ? 'on' : ''}">AA</button><button data-lv="AAA" class="${S.level === 'AAA' ? 'on' : ''}">AAA</button></span>
+-      <span class="cnum ${bad.length ? '' : 'ok'}">${bad.length ? `${bad.length} ${plural(bad.length, 'текст', 'текста', 'текстов')} трудно читать` : 'всё читается'}</span>
+-      ${bad.length ? `<button class="btn pri" data-fixall>Исправить все${S.brand.colors.length ? ' из бренда' : ''}</button>` : ''}${undoStack.length ? `<button class="ib" data-undo title="Отменить (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}<details class="more"><summary title="Ещё">···</summary><div class="mm"><div class="lbl">Как видит</div>${vis.map(([k, t]) => `<button data-vis="${k}" class="${(S.vision || 'none') === k ? 'on' : ''}">${t}</button>`).join('')}</div></details>`);
++      <span class="cnum ${bad.length ? '' : 'ok'}">${bad.length ? T(`${bad.length} ${plural(bad.length, 'текст', 'текста', 'текстов')} трудно читать`, `${bad.length} ${bad.length === 1 ? 'text is' : 'texts are'} hard to read`) : T('всё читается', 'all readable')}</span>
++      ${bad.length ? `<button class="btn pri" data-fixall>${T('Исправить все', 'Fix all')}${S.brand.colors.length ? T(' из бренда', ' from brand') : ''}</button>` : ''}${undoStack.length ? `<button class="ib" data-undo title="${T('Отменить', 'Undo')} (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}<details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><div class="lbl">${T('Как видит', 'Vision')}</div>${vis.map(([k, t]) => `<button data-vis="${k}" class="${(S.vision || 'none') === k ? 'on' : ''}">${t}</button>`).join('')}</div></details>`);
+     p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+       if (b.dataset.lv) { S.level = b.dataset.lv; renderContrast(); }
+       if (b.dataset.vis) { vision(b.dataset.vis); renderContrast(); }
+@@ -1376,7 +1383,7 @@ function create(adapter = {}) {
+     const opts = [];
+     for (const t of S.brand.colors) { const c = parseColor(t.hex), ratio = contrast(c, r.bg); opts.push({ name: t.name, hex: t.hex, ratio, ok: ratio >= r.need, brand: true, d: dE(c, r.fg) }); }
+     const o = oklch(r.fg), dark = lum(r.bg) > 0.18;
+-    for (let L = o.L; L >= 0 && L <= 1; L += dark ? -0.01 : 0.01) { const c = fromOklch(L, o.C, o.h), ratio = contrast(c, r.bg); if (ratio >= r.need) { opts.push({ name: 'Тот же оттенок', hex: toHex(c), ratio, ok: true, brand: false, d: dE(c, r.fg) }); break; } }
++    for (let L = o.L; L >= 0 && L <= 1; L += dark ? -0.01 : 0.01) { const c = fromOklch(L, o.C, o.h), ratio = contrast(c, r.bg); if (ratio >= r.need) { opts.push({ name: T('Тот же оттенок', 'Same hue'), hex: toHex(c), ratio, ok: true, brand: false, d: dE(c, r.fg) }); break; } }
+     return opts.filter(x => x.ok).sort((a, b) => (b.brand - a.brand) || a.d - b.d);
+   }
+   function fixPanel(r) {
+@@ -1384,9 +1391,9 @@ function create(adapter = {}) {
+     const opts = fixOptions(r).slice(0, 4), bd = (ok, t) => `<span class="badge" style="--c:${ok ? '#30a46c' : '#e5484d'}">${t}</span>`;
+     p.innerHTML = `<div class="ph" style="padding-bottom:4px"><b style="font-size:13px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">«${esc(r.el.textContent.trim().slice(0, 40))}»</b><span class="m num">${px(r.size)} px</span><button class="x" data-close>×</button></div>
+       <div class="sec" style="display:flex;flex-direction:column;gap:2px">
+-      <div class="opt"><i style="background:${toHex(r.fg)}"></i>Сейчас<span class="n">${r.ratio.toFixed(2)}</span>${bd(false, S.level + ' ✗')}</div>
+-      ${opts.map((o, i) => `<div class="opt ${i ? '' : 'best'}" data-o="${i}"><i style="background:${o.hex}"></i>${o.brand ? `<b>${esc(o.name)}</b>` : `${esc(o.name)}`}<span class="n">${o.ratio.toFixed(2)}</span>${bd(true, (o.ratio >= (r.large ? 4.5 : 7) ? 'AAA' : 'AA') + ' ✓')}</div>`).join('') || '<div style="color:var(--m-text-2);font-size:12px">Нет подходящего цвета.</div>'}
+-      <div style="font-size:11.5px;color:var(--m-text-2);margin:6px 2px 0">Наведите — страница покажет сразу. Клик — применить, ${K.mod}Z — отменить.</div></div>`;
++      <div class="opt"><i style="background:${toHex(r.fg)}"></i>${T('Сейчас', 'Now')}<span class="n">${r.ratio.toFixed(2)}</span>${bd(false, S.level + ' ✗')}</div>
++      ${opts.map((o, i) => `<div class="opt ${i ? '' : 'best'}" data-o="${i}"><i style="background:${o.hex}"></i>${o.brand ? `<b>${esc(o.name)}</b>` : `${esc(o.name)}`}<span class="n">${o.ratio.toFixed(2)}</span>${bd(true, (o.ratio >= (r.large ? 4.5 : 7) ? 'AAA' : 'AA') + ' ✓')}</div>`).join('') || '<div style="color:var(--m-text-2);font-size:12px">' + T('Нет подходящего цвета.', 'No suitable color.') + '</div>'}
++      <div style="font-size:11.5px;color:var(--m-text-2);margin:6px 2px 0">${T(`Наведите — страница покажет сразу. Клик — применить, ${K.mod}Z — отменить.`, `Hover to preview it on the page. Click to apply, ${K.mod}Z to undo.`)}</div></div>`;
+     placeFree(p, r.el.getBoundingClientRect(), { gap: 12 });
+     const prev = r.el.style.getPropertyValue('color'), prevP = r.el.style.getPropertyPriority('color'); let committed = false;
+     const restore = () => { if (committed) return; if (prev) r.el.style.setProperty('color', prev, prevP); else r.el.style.removeProperty('color'); };
+@@ -1398,7 +1405,7 @@ function create(adapter = {}) {
+     const el = pick(x, y), t = el && (ownText(el) || (el.children.length === 0 && el.textContent.trim())) ? el : null;
+     if (!t) { loupeEl?.remove(); loupeEl = null; capEl?.remove(); capEl = null; return; }
+     const r = checkText(t), info = inspect(t);
+-    const lo = drawLoupe(x, y, info, { colour: r.fg, bottom: `${r.ratio.toFixed(2)} : 1 · ${r.ok ? 'читается' : 'нужно ' + r.need}` });
++    const lo = drawLoupe(x, y, info, { colour: r.fg, bottom: `${r.ratio.toFixed(2)} : 1 · ${r.ok ? T('читается', 'readable') : T('нужно ', 'needs ') + r.need}` });
+     if (!capEl) capEl = add('', 'cap int');
+     capEl.innerHTML = `<i class="dot" style="background:${toHex(r.fg)};box-shadow:0 0 0 3px ${toHex(r.bg)}, inset 0 0 0 1px rgba(255,255,255,.25)"></i><code>${r.ratio.toFixed(2)} : 1</code><span class="badge" style="--c:${r.ok ? '#30a46c' : '#e5484d'};background:color-mix(in srgb, ${r.ok ? '#30a46c' : '#e5484d'} 26%, transparent);color:${r.ok ? '#8fe2b6' : '#ff9ea1'}">${S.level} ${r.ok ? '✓' : '✗'}</span>`;
+     place(capEl, clamp(lo.lx + 92 - capEl.offsetWidth / 2, 8, innerWidth - capEl.offsetWidth - 8), lo.ly + 192);
+@@ -1408,7 +1415,7 @@ function create(adapter = {}) {
+   function brandCheck() {
+     exitModes(); S.mode = 'brandcheck'; mount(); showDock(); setDockOn('brandcheck');
+     const L = layer('bc'); L.innerHTML = '';
+-    if (!S.brand.colors.length) { const p = dockPanel(`<span class="m">Бренд пуст — заберите систему сайта или добавьте цвета линзой</span><button class="btn pri" data-g>Забрать систему</button>`); p.querySelector('[data-g]').onclick = grabSystem; return; }
++    if (!S.brand.colors.length) { const p = dockPanel(`<span class="m">${T('Бренд пуст — заберите систему сайта или добавьте цвета линзой', "The brand is empty — take the site's system or add colors with the Lens")}</span><button class="btn pri" data-g>${T('Забрать систему', 'Take the system')}</button>`); p.querySelector('[data-g]').onclick = grabSystem; return; }
+     const groups = new Map(), fonts = new Map(), brandFams = S.brand.fonts.map(f => f.family.toLowerCase());
+     for (const el of SCOPE().querySelectorAll('*')) {
+       if (el.closest('meridian-toolkit')) continue;
+@@ -1430,10 +1437,10 @@ function create(adapter = {}) {
+         if (!it.fixed) it.els.slice(0, 20).forEach(el => { const ring = H('', 'ring'); box(ring, el.getBoundingClientRect(), 2); L.appendChild(ring); });
+         const d = dropAt(r0, it.fixed ? '✓' : n + 1, it.fixed ? 'ok' : ''); d.style.animationDelay = Math.min(n, 12) * 30 + 'ms'; L.appendChild(d);
+         d.addEventListener('click', () => issuePanel(it, n, d)); });
+-      const p = dockPanel(`<span class="m">по «${esc(S.brand.name)}»</span>
+-        <span class="cnum ${left.length ? 'w' : 'ok'}">${left.length ? `${left.length} ${plural(left.length, 'отличие', 'отличия', 'отличий')}` : 'всё из бренда'}</span>${S.bc.fixed ? `<span class="m">${S.bc.fixed} исправлено</span>` : ''}
++      const p = dockPanel(`<span class="m">${T(`по «${esc(S.brand.name)}»`, `against “${esc(S.brand.name)}”`)}</span>
++        <span class="cnum ${left.length ? 'w' : 'ok'}">${left.length ? T(`${left.length} ${plural(left.length, 'отличие', 'отличия', 'отличий')}`, `${left.length} ${left.length === 1 ? 'difference' : 'differences'}`) : T('всё из бренда', 'all on-brand')}</span>${S.bc.fixed ? `<span class="m">${S.bc.fixed} ${T('исправлено', 'fixed')}</span>` : ''}
+         ${left.length ? `<button class="ib" data-p>${ic('chevL', 15)}</button><span class="num m">${S.bc.cur + 1}/${issues.length}</span><button class="ib" data-n>${ic('chevR', 15)}</button>` : ''}
+-        ${left.some(i => i.kind === 'color') ? '<button class="btn pri" data-all>Заменить все</button>' : ''}${undoStack.length ? `<button class="ib" data-undo title="Отменить (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}`);
++        ${left.some(i => i.kind === 'color') ? '<button class="btn pri" data-all>' + T('Заменить все', 'Replace all') + '</button>' : ''}${undoStack.length ? `<button class="ib" data-undo title="${T('Отменить', 'Undo')} (${K.mod}Z)">${ic('undo', 15)}</button>` : ''}`);
+       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+         if (b.dataset.all !== undefined) { left.filter(i => i.kind === 'color').forEach((it, k) => setTimeout(() => fixIssue(it, true), reduced() ? 0 : k * 40)); setTimeout(render, reduced() ? 10 : left.length * 40 + 260); }
+         if (b.dataset.n !== undefined || b.dataset.p !== undefined) { S.bc.cur = (S.bc.cur + (b.dataset.n !== undefined ? 1 : -1) + issues.length) % issues.length; const it = issues[S.bc.cur]; it.els[0].scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); setTimeout(() => { render(); const d = L.querySelectorAll('.drop')[S.bc.cur]; if (d) issuePanel(it, S.bc.cur, d); }, 420); }
+@@ -1445,12 +1452,12 @@ function create(adapter = {}) {
+     const issuePanel = (it, n, d) => {
+       closeMenus(); const p = H('', 'panel in int'); p.dataset.menu = '1'; p.style.width = '300px'; root.appendChild(p);
+       const head = `<div class="ph" style="padding:14px 14px 6px"><span class="drop l" style="position:static;display:inline-block;animation:none;flex:none"><span class="b"></span><span class="n">${n + 1}</span></span><b style="font-size:13.5px">`;
+-      if (it.kind === 'font') p.innerHTML = `${head}Шрифт ${esc(it.family)}</b><button class="x" data-close>×</button></div><div class="sec" style="font-size:12.5px;color:var(--m-text-2);padding:0 14px 14px">В бренде: ${S.brand.fonts.map(f => esc(f.family)).join(', ')}. ${it.els.length} ${plural(it.els.length, 'место', 'места', 'мест')}.<div style="display:flex;gap:6px;margin-top:10px"><button class="btn pri" data-ff>Заменить на ${esc(S.brand.fonts.at(-1).family)}</button><button class="btn ghost" data-skip>Пропустить</button></div></div>`;
+-      else p.innerHTML = `${head}${esc(kindName(it.els[0]))} · ${{ 'background-color': 'фон', color: 'текст', 'border-color': 'обводка' }[it.prop]}</b><button class="x" data-close>×</button></div>
++      if (it.kind === 'font') p.innerHTML = `${head}${T('Шрифт', 'Font')} ${esc(it.family)}</b><button class="x" data-close>×</button></div><div class="sec" style="font-size:12.5px;color:var(--m-text-2);padding:0 14px 14px">${T('В бренде', 'In the brand')}: ${S.brand.fonts.map(f => esc(f.family)).join(', ')}. ${T(`${it.els.length} ${plural(it.els.length, 'место', 'места', 'мест')}`, `${it.els.length} ${it.els.length === 1 ? 'place' : 'places'}`)}.<div style="display:flex;gap:6px;margin-top:10px"><button class="btn pri" data-ff>${T('Заменить на', 'Replace with')} ${esc(S.brand.fonts.at(-1).family)}</button><button class="btn ghost" data-skip>${T('Пропустить', 'Skip')}</button></div></div>`;
++      else p.innerHTML = `${head}${esc(kindName(it.els[0]))} · ${{ 'background-color': T('фон', 'background'), color: T('текст', 'text'), 'border-color': T('обводка', 'border') }[it.prop]}</b><button class="x" data-close>×</button></div>
+         <div class="sec" style="padding:4px 14px 14px"><div style="display:flex;align-items:center;gap:10px"><div style="text-align:center;font-size:11px;color:var(--m-text-2)"><i style="display:block;width:52px;height:34px;border-radius:var(--r-sm);background:${it.hex};margin-bottom:4px;box-shadow:var(--m-hair)"></i>${it.hex}</div><span style="color:var(--m-text-3)">→</span>
+         <div style="text-align:center;font-size:11px;color:var(--m-text-2)"><i style="display:block;width:52px;height:34px;border-radius:var(--r-sm);background:${it.best.t.hex};margin-bottom:4px;box-shadow:0 0 0 2px #fff,0 0 0 3px var(--m-space)"></i>${esc(it.best.t.name)}</div>
+-        <div style="font-size:12px;line-height:1.4;color:var(--m-text-2)">ΔE ${(it.best.d * 100).toFixed(1).replace('.', ',')} — ${it.best.d < 0.04 ? 'на глаз почти то же, но не цвет бренда' : 'заметно другой цвет'}. <b style="color:var(--m-text)">${it.els.length} ${plural(it.els.length, 'место', 'места', 'мест')}</b></div></div>
+-        <div style="display:flex;gap:6px;margin-top:12px"><button class="btn pri" data-fix>Заменить</button><button class="btn" data-keep>Это цвет бренда</button><button class="btn ghost" data-skip>Пропустить</button></div></div>`;
++        <div style="font-size:12px;line-height:1.4;color:var(--m-text-2)">ΔE ${(it.best.d * 100).toFixed(1).replace('.', T(',', '.'))} — ${it.best.d < 0.04 ? T('на глаз почти то же, но не цвет бренда', 'nearly the same to the eye, but not a brand color') : T('заметно другой цвет', 'a visibly different color')}. <b style="color:var(--m-text)">${T(`${it.els.length} ${plural(it.els.length, 'место', 'места', 'мест')}`, `${it.els.length} ${it.els.length === 1 ? 'place' : 'places'}`)}</b></div></div>
++        <div style="display:flex;gap:6px;margin-top:12px"><button class="btn pri" data-fix>${T('Заменить', 'Replace')}</button><button class="btn" data-keep>${T('Это цвет бренда', "It's a brand color")}</button><button class="btn ghost" data-skip>${T('Пропустить', 'Skip')}</button></div></div>`;
+       const dr = d.getBoundingClientRect(); placeFree(p, dr, { gap: 18 });
+       const pr = p.getBoundingClientRect(), lead = layer('lead'); lead.innerHTML = '';
+       const ln = H('', Math.abs(pr.top - dr.bottom) > Math.abs(pr.left - dr.right) ? 'lead' : 'leadh'); const cx = dr.left + dr.width / 2, cy = dr.top + dr.height / 2;
+@@ -1562,19 +1569,19 @@ function create(adapter = {}) {
+     }
+     if (b && hudEl && hudEl.dataset.strip && hudEl.contains(b) && S.sel) { S.full = true; drawFull(S.sel); return; }
+     if (drawer && drawer.contains(e.target)) {
+-      const chip = e.target.closest('[data-ci]'); if (chip) { S.topChip = +chip.dataset.ci; renderDrawer(); const c = S.brand.colors[S.topChip]; const t = fmtColor(parseColor(c.hex)); const ok = await copy({ text: t }); toast(ok ? `Скопировано <code>${esc(t)}</code>` : 'Не удалось скопировать', ok); return; }
++      const chip = e.target.closest('[data-ci]'); if (chip) { S.topChip = +chip.dataset.ci; renderDrawer(); const c = S.brand.colors[S.topChip]; const t = fmtColor(parseColor(c.hex)); const ok = await copy({ text: t }); toast(ok ? `${T('Скопировано', 'Copied')} <code>${esc(t)}</code>` : T('Не удалось скопировать', "Couldn't copy"), ok); return; }
+       if (!b) return;
+       if (b.dataset.close !== undefined) { drawer.remove(); drawer = null; return; }
+       if (b.dataset.bf) { S.fmt = b.dataset.bf; savePrefs(); renderDrawer(); return; }
+       if (b.dataset.rm !== undefined) { S.brand.colors.splice(+b.dataset.rm, 1); S.topChip = -1; saveBrand(); renderDrawer(); return; }
+-      if (b.dataset.exp) { const ok = await copy({ text: exportBrand(b.dataset.exp) }); toast(ok ? `${esc(b.textContent)} — скопировано` : 'Не удалось скопировать', ok); }
++      if (b.dataset.exp) { const ok = await copy({ text: exportBrand(b.dataset.exp) }); toast(ok ? `${esc(b.textContent)} — ${T('скопировано', 'copied')}` : T('Не удалось скопировать', "Couldn't copy"), ok); }
+       return;
+     }
+     const row = e.target.closest('.hud .r'); if (row && !b && S.sel) {
+       const r = S.sel.rows?.[+row.dataset.i]; if (!r?.copy) return; const text = r.copy(), ok = await copy({ text });
+-      row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); toast(ok ? `Скопировано <code>${esc(text.split('\n')[0])}${text.includes('\n') ? '…' : ''}</code>` : 'Не удалось скопировать', ok);
++      row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); toast(ok ? `${T('Скопировано', 'Copied')} <code>${esc(text.split('\n')[0])}${text.includes('\n') ? '…' : ''}</code>` : T('Не удалось скопировать', "Couldn't copy"), ok);
+     }
+-    if (capEl && capEl.contains(e.target) && S.sel) { const p = primaryColor(S.sel), ok = await copy({ text: fmtColor(p.c, p.prop) }); if (ok) keyDone(capEl); else toast('Не удалось скопировать', false); }
++    if (capEl && capEl.contains(e.target) && S.sel) { const p = primaryColor(S.sel), ok = await copy({ text: fmtColor(p.c, p.prop) }); if (ok) keyDone(capEl); else toast(T('Не удалось скопировать', "Couldn't copy"), false); }
+   });
+ 
+   return {
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index 9050d7e6f4..10a6289719 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -6,11 +6,14 @@
+ // toolkit_core.js, which stays portable). What only the browser can do goes
+ // through a queue the browser polls (ToolkitTabHelper): the clipboard without
+ // a gesture and for images, real pixels of the tab, the toolkit's store.
+-// Config comes in window.__meridianToolkitConfig: {store, platform, accent}.
++// Config comes in window.__meridianToolkitConfig: {store, platform, accent, lang}.
+ (() => {
+   'use strict';
+   if (window.__meridianToolkit || !window.__meridianToolkitCore) return;
+   const cfg = window.__meridianToolkitConfig || {};
++  // The browser's UI language: Russian for ru*, English otherwise (one locale everywhere).
++  const lang = /^ru/i.test(cfg.lang || navigator.language || '') ? 'ru' : 'en';
++  const T = (ru, en) => lang === 'ru' ? ru : en;
+   const out = [];
+   const waits = new Map();
+   let seq = 0;
+@@ -36,6 +39,7 @@
+   let active = false;
+   const adapter = {
+     platform: cfg.platform,
++    lang,
+     trustedOnly: true,  // the page can't drive the toolkit with synthetic events
+     accent: cfg.accent,
+     browserName: cfg.browserName || 'Meridian',
+@@ -60,8 +64,8 @@
+     },
+     // «Телефон рядом»: the browser opens this page again in a split, emulated.
+     extraTools: [{
+-      id: 'phone', label: 'Телефон', key: 'P', hint: 'эта страница в рамке телефона, рядом',
+-      run(ui) { phoneUi = ui; phone.open = true; call('phone', {op: 'open', ...phone}).then(ok => { if (!ok) ui.toast('Телефон не открылся', false); }); renderPhone(); },
++      id: 'phone', label: T('Телефон', 'Phone'), key: 'P', hint: T('эта страница в рамке телефона, рядом', 'this page in a phone frame, side by side'),
++      run(ui) { phoneUi = ui; phone.open = true; call('phone', {op: 'open', ...phone}).then(ok => { if (!ok) ui.toast(T('Телефон не открылся', "The phone didn't open"), false); }); renderPhone(); },
+     }],
+     store: {
+       async get(key) { return store[key]; },
+@@ -78,10 +82,10 @@
+       let rects = '';
+       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (r.bits[y * n + x] === '1') rects += `<rect x="${x + q}" y="${y + q}" width="1.02" height="1.02"/>`;
+       qrHtml = `<div style="flex-basis:100%;display:flex;gap:14px;align-items:center;padding:6px 0 4px"><svg viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" width="132" height="132" shape-rendering="crispEdges" style="background:#fff;border-radius:8px;flex:none"><g fill="#1d1d22">${rects}</g></svg>
+-        <span style="font-size:12px;line-height:1.45;color:var(--m-hud-2);max-width:260px">Наведите камеру телефона. Откроется эта же страница — как её видит любой посетитель, без ваших правок Boost.</span></div>`;
++        <span style="font-size:12px;line-height:1.45;color:var(--m-hud-2);max-width:260px">${T('Наведите камеру телефона. Откроется эта же страница — как её видит любой посетитель, без ваших правок Boost.', 'Point your phone camera here. The same page opens as any visitor sees it, without your Boost edits.')}</span></div>`;
+     } else if (r && r.local) {
+-      qrHtml = `<div style="flex-basis:100%;font-size:12px;color:var(--m-hud-2);padding:4px 0">Для localhost и файлов QR будет в следующей версии: телефону нужен защищённый адрес в вашей сети.</div>`;
+-    } else qrHtml = `<div style="flex-basis:100%;font-size:12px;color:var(--m-hud-2)">QR не получился.</div>`;
++      qrHtml = `<div style="flex-basis:100%;font-size:12px;color:var(--m-hud-2);padding:4px 0">${T('Для localhost и файлов QR будет в следующей версии: телефону нужен защищённый адрес в вашей сети.', 'QR for localhost and files comes in the next version: the phone needs a secure address on your network.')}</div>`;
++    } else qrHtml = `<div style="flex-basis:100%;font-size:12px;color:var(--m-hud-2)">${T('QR не получился.', "Couldn't make the QR.")}</div>`;
+     renderPhone();
+   }
+   // One row: the device, the QR, the rest under «···» (as the toolkit's other panels).
+@@ -91,7 +95,7 @@
+     const seg = (k, on, label) => `<button data-ph="${k}" class="${on ? 'on' : ''}">${label}</button>`;
+     const opt = (k, label) => `<button data-ph="${k}" class="${phone[k] ? 'on' : ''}">${phone[k] ? '✓ ' : ''}${label}</button>`;
+     const p = phoneUi.panel(`<span class="seg">${seg('d:iphone', phone.device === 'iphone', 'iPhone 16 Pro')}${seg('d:pixel', phone.device === 'pixel', 'Pixel 9')}${seg('d:ipad', phone.device === 'ipad', 'iPad mini')}</span>
+-      <button class="btn" data-ph="qr">QR на мой телефон</button><details class="more"${moreOpen ? ' open' : ''}><summary title="Ещё">···</summary><div class="mm"><div class="lbl">Как у посетителя</div>${opt('dark', 'Тёмная тема')}${opt('motion', 'Без анимаций')}${opt('slow', 'Медленная сеть (3G)')}${opt('landscape', 'Повернуть')}</div></details><button class="btn ghost" data-ph="close">Закрыть</button>${qrHtml}`);
++      <button class="btn" data-ph="qr">${T('QR на мой телефон', 'QR to my phone')}</button><details class="more"${moreOpen ? ' open' : ''}><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><div class="lbl">${T('Как у посетителя', 'As a visitor sees it')}</div>${opt('dark', T('Тёмная тема', 'Dark theme'))}${opt('motion', T('Без анимаций', 'No animations'))}${opt('slow', T('Медленная сеть (3G)', 'Slow network (3G)'))}${opt('landscape', T('Повернуть', 'Rotate'))}</div></details><button class="btn ghost" data-ph="close">${T('Закрыть', 'Close')}</button>${qrHtml}`);
+     if (!p) return;
+     const more = p.querySelector('details.more');
+     if (more) more.addEventListener('toggle', () => { moreOpen = more.open; });
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index 16de1c6e5c..fcdbcc475a 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -18,6 +18,7 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+@@ -152,6 +153,10 @@ void ToolkitTabHelper::Inject() {
+ #else
+   config.Set("platform", "other");
+ #endif
++  // One locale everywhere: the toolkit speaks the browser's UI language.
++  config.Set("lang", g_browser_process->GetApplicationLocale().starts_with("ru")
++                         ? "ru"
++                         : "en");
+   Run(std::string(kToolkitCoreJs) + "\nwindow.__meridianToolkitConfig = " +
+       base::WriteJson(config).value_or("{}") + ";\n" + kToolkitMeridianJs +
+       "\n" + PhoneFrameScript());
+diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
+index ec1a002b37..28a7172239 100644
+--- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
+@@ -6,7 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import type {MeridianBoostEditorElement} from './boost_editor.js';
+ import {icon} from './icons.js';
+-import {zapName, zapSelector} from './improve_words.js';
++import {tr, zapName, zapSelector} from './improve_words.js';
+ 
+ // Arc's Boost popover, measured on the owner's screenshots and recordings
+ // (Arc 1.x, 2x Retina): a 183 px card, a 40 px head with ✕, the name ▾ and
+@@ -72,16 +72,18 @@ ${this.boost_ ? html`
+         <div class="remix">
+           ${this.remixId_ ? html`
+             <button id="remixUndo" class="line on" @click="${this.onRemixUndoClick_}">
+-              <span class="grow">Отменить Ремикс</span>${icon('history', 15)}
++              <span class="grow">${tr('Отменить Ремикс', 'Undo Remix')}</span>${icon('history', 15)}
+             </button>` : html`
+             <button id="remix" class="line remix-card" @click="${this.onRemixClick_}">
+               <span class="remix-head">
+-                <span class="remix-title">Ремикс</span>
++                <span class="remix-title">${tr('Ремикс', 'Remix')}</span>
+                 <span class="count">beta</span>
+               </span>
+-              <span class="remix-sub">Этот сайт как приложение</span>
++              <span class="remix-sub">${tr('Этот сайт как приложение',
++                  'This site as an app')}</span>
+             </button>`}
+-          <div class="remix-note">Только чтение: ничего не отправится.</div>
++          <div class="remix-note">${tr('Только чтение: ничего не отправится.',
++              'Read-only: nothing gets sent.')}</div>
+         </div>` : ''}
+ 
+       <div id="pad" class="pad ${this.dragging_ ? 'drag' : ''} ${this.boost_.tint < 0 ? 'grey' : ''}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/improve_words.ts b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
+index 9dbae4e390..a8eeab4a0b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/improve_words.ts
++++ b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
+@@ -13,6 +13,12 @@ export function improveInRussian(): boolean {
+       .startsWith('ru');
+ }
+ 
++// One locale everywhere: Russian words in a Russian browser, English words
++// otherwise (never one inside the other).
++export function tr(ru: string, en: string): string {
++  return improveInRussian() ? ru : en;
++}
++
+ // A Zap the AI picked carries its name as a comment ("ytd-rich-shelf-renderer
+ // [is-shorts] /* the Shorts shelf */", boost_improver.cc): the name for the
+ // list, the selector for the page.
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+index 582c8f5c9d..612e716095 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+@@ -5,37 +5,39 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
++import {tr} from './improve_words.js';
+ import type {MeridianRemixPanelElement} from './remix_panel.js';
+ 
+ // Quiet by design: one primary action, sources as small chips, the rest
+ // behind «…».
+ export function getHtml(this: MeridianRemixPanelElement) {
+   return html`<!--_html_template_start_-->
+-<div id="card" role="dialog" aria-label="Ремикс"
++<div id="card" role="dialog" aria-label="${tr('Ремикс', 'Remix')}"
+     @dragover="${this.onDragover_}" @dragleave="${this.onDragleave_}"
+     @drop="${this.onDrop_}" @paste="${this.onPaste_}"
+     class="${this.dropping_ ? 'dropping' : ''}">
+   <div class="head">
+     <div class="title">
+       <b>${this.view_ === 'remix' && this.remix_ ? this.remixName_(this.remix_) :
+-            this.view_ === 'list' ? 'Мои ремиксы' : 'Ремикс'}</b>
++            this.view_ === 'list' ? tr('Мои ремиксы', 'My remixes') :
++                                    tr('Ремикс', 'Remix')}</b>
+     </div>
+-    <button id="more" class="ic ${this.menuOpen_ ? 'on' : ''}" title="Ещё"
++    <button id="more" class="ic ${this.menuOpen_ ? 'on' : ''}" title="${tr('Ещё', 'More')}"
+         aria-haspopup="menu" @click="${this.onMoreClick_}">${icon('more', 14)}</button>
+-    <button id="close" class="ic" title="Закрыть" @click="${this.onCloseClick_}">
++    <button id="close" class="ic" title="${tr('Закрыть', 'Close')}" @click="${this.onCloseClick_}">
+       ${icon('x', 14)}</button>
+     ${this.menuOpen_ ? html`
+       <div class="menu" role="menu">
+         <button role="menuitem" data-view="new" @click="${this.onViewClick_}">
+-          Новый ремикс</button>
++          ${tr('Новый ремикс', 'New remix')}</button>
+         <button role="menuitem" data-view="list" @click="${this.onViewClick_}">
+-          Мои ремиксы${this.remixes_.length ? html` · ${this.remixes_.length}` : ''}</button>
++          ${tr('Мои ремиксы', 'My remixes')}${this.remixes_.length ? html` · ${this.remixes_.length}` : ''}</button>
+       </div>` : ''}
+   </div>
+ 
+   ${this.view_ === 'new' ? html`
+     <div class="body">
+-      <div class="chips-label">Популярные</div>
++      <div class="chips-label">${tr('Популярные', 'Popular')}</div>
+       <div class="chips popular">
+         ${this.popular_.map(p => html`
+           <button class="chip ${this.isPopularOn_(p.id) ? 'on' : ''}" data-id="${p.id}"
+@@ -44,7 +46,7 @@ export function getHtml(this: MeridianRemixPanelElement) {
+             <span>${p.name}</span>
+           </button>`)}
+       </div>
+-      <div class="chips-label">Ваши вкладки</div>
++      <div class="chips-label">${tr('Ваши вкладки', 'Your tabs')}</div>
+       <div class="chips">
+         ${this.chips_.map(c => html`
+           <button class="chip ${c.on ? 'on' : ''}" data-url="${c.url}"
+@@ -55,40 +57,40 @@ export function getHtml(this: MeridianRemixPanelElement) {
+         ${this.pictures_.map((p, i) => html`
+           <span class="chip on pic">
+             <img src="${this.pictureSrc_(p)}" alt="${p.name}">
+-            <button class="pic-x" data-index="${i}" title="Убрать"
++            <button class="pic-x" data-index="${i}" title="${tr('Убрать', 'Remove')}"
+                 @click="${this.onPictureRemoveClick_}">${icon('x', 9)}</button>
+           </span>`)}
+-        <button id="addPicture" class="chip add" title="Картинка или макет: выберите, перетащите или вставьте ⌘V"
+-            @click="${this.onPickClick_}">${icon('plus', 11)}<span>Картинка</span></button>
++        <button id="addPicture" class="chip add" title="${tr('Картинка или макет: выберите, перетащите или вставьте ⌘V', 'Image or mockup: pick, drop or paste with ⌘V')}"
++            @click="${this.onPickClick_}">${icon('plus', 11)}<span>${tr('Картинка', 'Image')}</span></button>
+       </div>
+       <input id="file" type="file" accept="image/*" multiple hidden
+           @change="${this.onFileChange_}">
+       <textarea id="wish" rows="2" @input="${this.onWishInput_}"
+-          placeholder="С чем смешать и как? «как Ютуб», «как на макете»"></textarea>
+-      <div class="target" role="radiogroup" aria-label="Куда">
++          placeholder="${tr('С чем смешать и как? «как Ютуб», «как на макете»', 'Mix with what, and how? “like YouTube”, “like the mockup”')}"></textarea>
++      <div class="target" role="radiogroup" aria-label="${tr('Куда', 'Where')}">
+         <button class="${this.target_ === 'site' ? 'on' : ''}"
+-            data-target="site" @click="${this.onTargetClick_}">Сайт</button>
++            data-target="site" @click="${this.onTargetClick_}">${tr('Сайт', 'Site')}</button>
+         <button class="${this.target_ === 'mobile' ? 'on' : ''}"
+-            data-target="mobile" @click="${this.onTargetClick_}">Мобильная</button>
++            data-target="mobile" @click="${this.onTargetClick_}">${tr('Мобильная', 'Mobile')}</button>
+       </div>
+       ${this.warning_ ? html`
+         <div id="warning" class="warning" role="alert">
+           <span>${this.warning_}</span>
+           <button id="mixAnyway" class="link" @click="${this.onMixAnywayClick_}">
+-            Всё равно смешать</button>
++            ${tr('Всё равно смешать', 'Mix anyway')}</button>
+         </div>` : ''}
+       ${this.busy_ && this.progress_ ? html`
+         <div class="hint">${this.progress_}</div>` : ''}
+       ${this.error_ ? html`<div class="error">${this.error_}</div>` : ''}
+       <button id="mix" class="primary" ?disabled="${!this.canMix_()}"
+-          @click="${this.onMixClick_}">Смешать</button>
++          @click="${this.onMixClick_}">${tr('Смешать', 'Mix')}</button>
+     </div>` : ''}
+ 
+   ${this.view_ === 'remix' ? html`
+     <div class="body chat">
+       <div class="steps">
+         ${this.steps_.map(s => html`
+-          <div class="msg me">${s.wish || 'Смешать'}</div>
++          <div class="msg me">${s.wish || tr('Смешать', 'Mix')}</div>
+           ${s.summary ? html`<div class="msg ai">${s.summary}</div>` : ''}`)}
+         ${this.busy_ ? html`
+           <div class="msg ai busy"><span class="dots"><i></i><i></i><i></i></span>
+@@ -96,24 +98,25 @@ export function getHtml(this: MeridianRemixPanelElement) {
+         ${this.error_ ? html`<div class="error">${this.error_}</div>` : ''}
+         ${this.rejected_ && !this.busy_ ? html`
+           <button id="showAnyway" class="link" @click="${this.onShowAnywayClick_}">
+-            Показать всё равно</button>` : ''}
++            ${tr('Показать всё равно', 'Show anyway')}</button>` : ''}
+       </div>
+       ${this.remix_ && !this.busy_ ? html`
+         <div class="quiet-actions">
+           <button id="beforeAfter" class="link" data-id="${this.remix_.id}"
+               @click="${this.onToggleClick_}">
+-            ${this.remix_.enabled ? 'Как было' : 'Ремикс'}</button>
++            ${this.remix_.enabled ? tr('Как было', 'Before') :
++                                   tr('Ремикс', 'Remix')}</button>
+           ${this.steps_.length ? html`
+             <button id="undoStep" class="link" @click="${this.onUndoStepClick_}">
+-              Отменить шаг</button>` : ''}
++              ${tr('Отменить шаг', 'Undo step')}</button>` : ''}
+         </div>` : ''}
+       <div class="say">
+         <textarea id="say" rows="1" ?disabled="${this.busy_ || !this.remix_}"
+-            placeholder="Что поменять?" @keydown="${this.onSayKeydown_}"></textarea>
++            placeholder="${tr('Что поменять?', 'What to change?')}" @keydown="${this.onSayKeydown_}"></textarea>
+         ${this.busy_ ? html`
+-          <button id="stop" class="round" title="Хватит" @click="${this.onStopClick_}">
++          <button id="stop" class="round" title="${tr('Хватит', 'Stop')}" @click="${this.onStopClick_}">
+             ${icon('stop', 12)}</button>` : html`
+-          <button id="send" class="round primary" title="Отправить"
++          <button id="send" class="round primary" title="${tr('Отправить', 'Send')}"
+               ?disabled="${!this.remix_}" @click="${this.onSendClick_}">
+             ${icon('arrowUp', 14)}</button>`}
+       </div>
+@@ -126,12 +129,13 @@ export function getHtml(this: MeridianRemixPanelElement) {
+           <button class="item-open" data-id="${b.id}"
+               @click="${this.onOpenRemixClick_}">${this.remixName_(b)}</button>
+           <button class="switch ${b.enabled ? 'on' : ''}" data-id="${b.id}"
+-              title="${b.enabled ? 'Выключить' : 'Включить'}"
++              title="${b.enabled ? tr('Выключить', 'Turn off') :
++                                tr('Включить', 'Turn on')}"
+               @click="${this.onToggleClick_}"><i></i></button>
+-          <button class="ic quiet" data-id="${b.id}" title="Удалить"
++          <button class="ic quiet" data-id="${b.id}" title="${tr('Удалить', 'Delete')}"
+               @click="${this.onDeleteRemixClick_}">${icon('trash', 12)}</button>
+         </div>`)}
+-      ${!this.remixes_.length ? html`<div class="hint">Пока нет.</div>` : ''}
++      ${!this.remixes_.length ? html`<div class="hint">${tr('Пока нет.', 'None yet.')}</div>` : ''}
+     </div>` : ''}
+ </div>
+ <!--_html_template_end_-->`;
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 6ec58f5e76..8ab8a94e0f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -16,6 +16,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
+ 
+ import type {CommandBarTab} from './command_bar.js';
++import {improveInRussian, tr} from './improve_words.js';
+ import {REMIX_NAME, remixFor} from './remix.js';
+ import {POPULAR, PROBE, runRemix, SOURCE_PROBE, sourceSanity, SYSTEM, unwrapJs, wrapJs} from './remix_engine.js';
+ import type {Blueprint, Census, Remix, RemixIo, RemixSource} from './remix_engine.js';
+@@ -37,6 +38,33 @@ const CSS_SETTLE_MS = 1200;
+ const STEPS_KEY = 'meridian.remix.steps.';
+ // A remix's source blueprint and target (its chat steps rebuild like it).
+ const SOURCE_KEY = 'meridian.remix.source.';
++// The engine's fixed words (remix_engine.ts stays as it is) in an English
++// browser; what it says with numbers in it comes through as written.
++const ENGINE_EN: Record<string, string> = {
++  'Меняю…': 'Changing…',
++  'Смешиваю…': 'Mixing…',
++  'Сверяю с источником…': 'Checking against the source…',
++  'Собираю по чертежу источника…': 'Building from the source\'s blueprint…',
++  'Остановлено.': 'Stopped.',
++  'Ремикс не получился.': 'The remix didn\'t work out.',
++  'ИИ ответил не ремиксом. Попробуйте ещё раз.':
++      'The AI didn\'t answer with a remix. Try again.',
++  ['На этой вкладке YouTube почти пусто: без входа главная показывает только ' +
++   '«Try searching to get started». Откройте канал или видео, например ' +
++   'youtube.com/@YouTube/videos, и выберите эту вкладку.']:
++      'This YouTube tab is almost empty: signed out, the home page only shows ' +
++      '“Try searching to get started”. Open a channel or a video, e.g. ' +
++      'youtube.com/@YouTube/videos, and pick that tab.',
++  ['На вкладке-источнике почти ничего нет — ИИ не с чего брать структуру. ' +
++   'Откройте на этом сайте страницу с содержимым (каталог, канал, статью) ' +
++   'и выберите её.']:
++      'The source tab has almost nothing on it, so the AI has no structure to ' +
++      'take. Open a page with content on that site (a catalog, a channel, ' +
++      'an article) and pick it.',
++};
++function engineWords(text: string): string {
++  return improveInRussian() ? text : (ENGINE_EN[text] ?? text);
++}
+ 
+ export interface RemixChip {
+   url: string;
+@@ -242,7 +270,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+ 
+   protected remixName_(b: Boost|null): string {
+     const name = (b?.name || '').replace(/^Remix:\s*/, '');
+-    return name || 'Ремикс';
++    return name || tr('Ремикс', 'Remix');
+   }
+ 
+   private wish_(sel: string): string {
+@@ -341,7 +369,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
+           {name: f.name, jpeg: url.slice(url.indexOf(',') + 1)},
+         ];
+       } catch {
+-        this.error_ = 'Эту картинку не получилось открыть.';
++        this.error_ = tr('Эту картинку не получилось открыть.',
++                         'Couldn\'t open this image.');
+       }
+     }
+   }
+@@ -375,7 +404,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     this.busy_ = true;
+     this.error_ = '';
+     this.warning_ = '';
+-    this.progress_ = 'Смотрю источники…';
++    this.progress_ = tr('Смотрю источники…', 'Looking at the sources…');
+     let look: {census: Census|null, sources: Array<{url: string, bp: Blueprint}>} =
+         {census: null, sources: []};
+     try {
+@@ -399,7 +428,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+             sourceSanity(this.blueprints_[i] || null, s.url) :
+             {ok: true, text: ''};
+         if (!sane.ok) {
+-          this.warning_ = sane.text;
++          this.warning_ = engineWords(sane.text);
+           return;
+         }
+       }
+@@ -434,7 +463,10 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     }
+     this.rejected_ = null;
+     this.error_ = '';
+-    this.recordStep_('Показать всё равно', 'Вариант, который не прошёл проверку.');
++    this.recordStep_(
++        tr('Показать всё равно', 'Show anyway'),
++        tr('Вариант, который не прошёл проверку.',
++           'A version that didn\'t pass the check.'));
+     await this.apply_(r);
+     await this.reloadList_();
+   }
+@@ -596,7 +628,9 @@ export class MeridianRemixPanelElement extends CrLitElement {
+         {name: this.remix_.name, css: this.remix_.css,
+          js: unwrapJs(this.remix_.js)} :
+         null;
+-    const detail = '«' + (wish || 'смешать с источниками').slice(0, 40) + '»';
++    const detail = tr('«', '“') +
++        (wish || tr('смешать с источниками', 'mix with the sources')).slice(0, 40) +
++        tr('»', '”');
+     let recorded = false;
+     let made = false;
+     const io: RemixIo = {
+@@ -615,7 +649,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
+         await this.apply_(remix);
+       },
+       probe: async () => (await this.call_({probe: true})).census,
+-      progress: (label) => {
++      progress: (said) => {
++        const label = engineWords(said);
+         this.progress_ = label;
+         this.fire('boost-magic', {state: 'running', label, detail, applied: 0});
+       },
+@@ -636,7 +671,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+         rounds: step ? STEP_ROUNDS : MIX_ROUNDS,
+       });
+       made = !!res.remix && res.remix !== start;
+-      this.error_ = res.error;
++      this.error_ = engineWords(res.error);
+       this.rejected_ = res.rejected;
+       if (made && !step && this.remix_?.id) {
+         try {
+@@ -655,7 +690,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
+         this.saveSteps_();
+       }
+     } catch (e) {
+-      this.error_ = this.stopped_ ? 'Остановлено.' : String(e);
++      this.error_ = this.stopped_ ? tr('Остановлено.', 'Stopped.') :
++                                    engineWords(String(e));
+     } finally {
+       this.busy_ = false;
+       this.progress_ = '';
+@@ -690,7 +726,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     const boost: Boost = {
+       ...base,
+       name: base.id && base.name ? base.name :
+-                                   'Remix: ' + (remix?.name || 'новый').slice(0, 30),
++                                   'Remix: ' + (remix?.name || tr('новый', 'new')).slice(0, 30),
+       enabled: !!remix,
+       css: remix?.css || '',
+       js: stored,
+@@ -751,8 +787,9 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       const sources: Array<{url: string, bp: Blueprint}> = [];
+       const timer = setTimeout(() => {
+         this.handler_.aiStop(session);
+-        finish(() => reject(new Error(text ? 'ИИ думал слишком долго.' :
+-                                             'Страница не ответила.')));
++        finish(() => reject(new Error(
++            text ? tr('ИИ думал слишком долго.', 'The AI took too long.') :
++                   tr('Страница не ответила.', 'The page didn\'t answer.'))));
+       }, o.limit || PROBE_LIMIT_MS);
+       const id = router.onAiEvent.addListener(
+           (sessionId: string, type: string, chunk: string) => {
+@@ -780,7 +817,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+               finish(() => reject(new Error(chunk)));
+             } else if (type === 'done') {
+               finish(() => chunk === 'stopped' ?
+-                         reject(new Error('Остановлено.')) :
++                         reject(new Error(tr('Остановлено.', 'Stopped.'))) :
+                          resolve({answer, census, sources}));
+             }
+           });
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
+index fc1819e071..fbeee6a01b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
+@@ -5,6 +5,7 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
++import {tr} from './improve_words.js';
+ import type {MeridianSiteControlElement} from './site_control.js';
+ 
+ export function getHtml(this: MeridianSiteControlElement) {
+@@ -67,12 +68,13 @@ export function getHtml(this: MeridianSiteControlElement) {
+             </svg>
+           </span>
+           <span class="row-text">
+-            <span class="row-label">${this.remixHint_ ? 'Попробуйте Ремикс' : 'Ремикс'}</span>
++            <span class="row-label">${this.remixHint_ ? tr('Попробуйте Ремикс', 'Try Remix') :
++                                                tr('Ремикс', 'Remix')}</span>
+             <span class="row-sub">${this.remixSub_()}</span>
+           </span>
+         </button>
+         ${this.remixHint_ ? html`
+-          <button id="remixHintClose" class="remix-hint-x" title="Не выделять"
++          <button id="remixHintClose" class="remix-hint-x" title="${tr('Не выделять', 'Don\'t highlight')}"
+               @click="${this.onRemixHintCloseClick_}">${icon('x', 12)}</button>` : ''}
+       </div>` : ''}
+     <div class="sec-row">
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+index 1d7370cec3..fb05d7d716 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+@@ -15,6 +15,7 @@ import type {Boost, SidebarHandlerInterface, SiteInfo, SpaceExtension} from '../
+ 
+ import {angleOf, hueAt} from './boost_editor.js';
+ import type {IconName} from './icons.js';
++import {tr} from './improve_words.js';
+ import {getCss} from './site_control.css.js';
+ import {getHtml} from './site_control.html.js';
+ import {remixEnabled, remixFor, remixHintSeen, remixHintShown} from './remix.js';
+@@ -342,8 +343,10 @@ export class MeridianSiteControlElement extends CrLitElement {
+ 
+   protected remixSub_(): string {
+     return remixFor(this.boostHost_) ?
+-        'Как приложение или смешать с чем угодно' :
+-        'Смешать сайт с другим сайтом, макетом, идеей';
++        tr('Как приложение или смешать с чем угодно',
++           'As an app, or mix with anything') :
++        tr('Смешать сайт с другим сайтом, макетом, идеей',
++           'Mix the site with another site, a mockup, an idea');
+   }
+ 
+   protected onRemixHintCloseClick_(e: Event) {
+-- 
+2.36.1
+
+From 8bacf73695c1d94f1d72487bd8dd6c9ba8d6b511 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:23:26 +0400
+Subject: [PATCH] Meridian beta5.3: a snapshot's preview is a canvas (pages
+ whose CSP refuses blob: images showed it broken); the bug card never covers
+ the block it shows
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/toolkit/toolkit_core.js | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 56e08b47ff..5ffb1cf7f3 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -361,7 +361,7 @@ button { font: inherit; color: inherit; }
+ .shutter { position: absolute; background: #fff; pointer-events: none; }
+ .card { position: absolute; right: 16px; bottom: 96px; width: 340px; overflow: hidden; }
+ .card .thumb { margin: 0 14px; border-radius: var(--r-md); overflow: hidden; background: repeating-conic-gradient(#f2f2f5 0 25%, #fff 0 50%) 0 0 / 14px 14px; box-shadow: var(--m-hair); display: flex; align-items: center; justify-content: center; max-height: 200px; position: relative; cursor: grab; }
+-.card .thumb img { max-width: 100%; max-height: 200px; display: block; }
++.card .thumb img, .card .thumb canvas { max-width: 100%; max-height: 200px; display: block; object-fit: contain; }
+ .card .meta { padding: 8px 14px 0; font-size: 11.5px; color: var(--m-text-2); line-height: 1.45; }
+ .card .meta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ .card .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 14px; align-items: center; }
+@@ -1148,7 +1148,8 @@ function create(adapter = {}) {
+     const card = H('', 'panel card in int'); root.appendChild(card);
+     const url = blob ? URL.createObjectURL(blob) : null;
+     let preview;
+-    if (url) preview = `<img src="${url}" draggable="true">`;
++    // A canvas, not <img src=blob:>: a page's CSP (img-src) can refuse blob: images (MDN, GitHub).
++    if (url) preview = `<canvas class="shotc" draggable="true" style="display:block;max-width:100%;height:auto"></canvas>`;
+     else if (el) { const r = el.getBoundingClientRect(), k = Math.min(1, 312 / r.width, 190 / r.height); preview = `<div style="width:${r.width * k}px;height:${r.height * k}px;overflow:hidden;position:relative"><div class="clone" style="width:${r.width}px;height:${r.height}px;transform:scale(${k});transform-origin:0 0;position:absolute"></div></div>`; }
+     else preview = `<div style="padding:40px 10px;color:var(--m-text-2);font-size:12px;text-align:center">${Math.round(rect.width)} × ${Math.round(rect.height)}<br>${T('картинка — в Meridian', 'image needs Meridian')}</div>`;
+     const t = S.lastBugTarget, b0 = bugInfo(rect, el, ''), connected = (A.connectedTargets?.() || []);
+@@ -1160,7 +1161,12 @@ function create(adapter = {}) {
+     if (!url && el) { const c = el.cloneNode(true); c.style.margin = '0'; c.style.width = getComputedStyle(el).width; const h2 = card.querySelector('.clone'); const bg = effectiveBg(el).color; h2.style.background = bg ? toHex(bg) : '#fff'; h2.appendChild(c); }
+     if (!reduced()) { const r = card.getBoundingClientRect();
+       card.animate([{ transform: `translate(${rect.left - r.left}px, ${rect.top - r.top}px) scale(${Math.min(rect.width / r.width, 3)}, ${Math.min(rect.height / r.height, 3)})`, transformOrigin: '0 0', opacity: .4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.6,0,.2,1)' }); }
+-    const img = card.querySelector('.thumb img'); if (img && blob) img.addEventListener('dragstart', e => { try { e.dataTransfer.setData('DownloadURL', `image/png:${location.hostname}-snimok.png:${url}`); e.dataTransfer.setData('text/uri-list', url); } catch {} });
++    const img = card.querySelector('.thumb canvas.shotc');
++    if (img && blob) createImageBitmap(blob).then((bmp) => { img.width = bmp.width; img.height = bmp.height; img.getContext('2d').drawImage(bmp, 0, 0); img.style.width = Math.min(312, bmp.width / devicePixelRatio) + 'px'; }).catch(() => {});
++    // Never over the block it shows: to the other side, or above it.
++    { const c = card.getBoundingClientRect(); const hit = (a) => !(a.right < rect.left || a.left > rect.right || a.bottom < rect.top || a.top > rect.bottom);
++      if (hit(c)) { card.style.right = 'auto'; card.style.left = '16px'; const c2 = card.getBoundingClientRect(); if (hit(c2)) { card.style.bottom = 'auto'; card.style.top = Math.max(8, Math.min(innerHeight - c2.height - 8, rect.top < innerHeight / 2 ? rect.bottom + 12 : rect.top - c2.height - 12)) + 'px'; } } }
++    if (img && blob) img.addEventListener('dragstart', e => { try { e.dataTransfer.setData('DownloadURL', `image/png:${location.hostname}-snimok.png:${url}`); e.dataTransfer.setData('text/uri-list', url); } catch {} });
+     const note = () => card.querySelector('textarea').value.trim();
+     const doBug = async (target) => {
+       S.lastBugTarget = target; savePrefs(); card.querySelector('[data-tn]').textContent = BUG_TARGETS[target];
+-- 
+2.36.1
+
+From 71a9ee9be5875c3954acebe8e20d80c26cc7533d Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:25:12 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian=20beta5.3:=20=C2=AB=D0=9A=D1=82=D0=BE?=
+ =?UTF-8?q?=20=D0=B2=D1=8B=3F=C2=BB=20goes=20compact=20below=200.8=20(hero?=
+ =?UTF-8?q?=5Flayout:=20perks=20overlapped=20at=200.7)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/hero_picker.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 64f3ed7423..6f1a7da1d3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -120,7 +120,7 @@ const MIN_SCALE = 0.4;
+ // (Big screens: the set grows with them; small ones keep every card full —
+ // compact, perks only on hover, just for really small windows.)
+ const MAX_SCALE = 1.7;
+-const COMPACT_BELOW = 0.7;
++const COMPACT_BELOW = 0.8;
+ 
+ export function heroCta(persona: string): string {
+   return HEROES.find(h => h.id === persona)?.cta || HEROES[1]!.cta;
+-- 
+2.36.1
+
+From 445ca46e4c29aecc4e8e56df27a567fcb7079c08 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:46:06 +0400
+Subject: [PATCH] Meridian beta5.3: a demo's end closes the toolkit's panels on
+ the example too
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index cd34b0a099..d696b0c8aa 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -559,7 +559,15 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+       content::WebContents* site = on ? studio_point()->site() : nullptr;
+       toolkit::ToolkitTabHelper* tk =
+           site ? toolkit::ToolkitTabHelper::FromWebContents(site) : nullptr;
+-      return std::move(reply).Run(base::Value(tk && tk->ClosePhone()));
++      const bool had = tk && tk->ClosePhone();
++      // The toolkit's panels and dock go too: the next demo starts clean.
++      if (site) {
++        site->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
++            u"window.__meridianToolkit && window.__meridianToolkit.tk && "
++            u"window.__meridianToolkit.tk.deactivate()",
++            base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
++      }
++      return std::move(reply).Run(base::Value(had));
+     }
+     if (op == "tool") {
+       // `name` is the tool: system, contrast, lens, camera, phone, or shot (a
+-- 
+2.36.1
+
