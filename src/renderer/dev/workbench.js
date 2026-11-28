@@ -1864,6 +1864,8 @@ async function reattachTerminals() {
   try { list = await wb.ptyList(); } catch { return 0; }
   for (const info of list) {
     if (S.terms.some((t) => t.id === info.id)) continue;
+    // An install run from the welcome screen stays there (or, once it ended, is done): not a tab.
+    if (String(info.kind).startsWith('install:') && (S.installs.has(info.id) || info.exited)) continue;
     const t = mountTerm(info);
     if (info.scrollback) t.xterm.write(info.scrollback);
     if (info.exited) t.xterm.writeln(`\r\n\x1b[2m[process exited — press Enter to restart]\x1b[0m`);

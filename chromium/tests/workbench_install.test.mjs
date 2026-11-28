@@ -80,6 +80,8 @@ test('Workbench: Install on “Agents on this computer” runs the install in a 
     await wb.waitFor(`S.terms.some((t) => t.kind === 'install:codex')`, 10000);
     await wb.waitFor(`!!S.terms.find((t) => t.kind === 'install:codex')?.exited`, 20000);
     assert.equal(await wb.eval('!!S.info.agents.codex.installed'), false);
+    // Its tab shows Codex's mark; the welcome screen's Gemini install didn't become a tab.
+    assert.deepEqual(await wb.eval(`S.terms.map((t) => t.kind)`), ['install:codex']);
     assert.equal(await wb.eval(`document.querySelector('.ttab .mark')?.dataset.kind`), 'codex', 'the install tab shows Codex’s mark');
   } finally {
     try { wb?.close(); } catch {}
