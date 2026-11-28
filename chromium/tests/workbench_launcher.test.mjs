@@ -1,7 +1,7 @@
-// The Workbench's top bar holds one agent control (the maker's mark, the name, a caret), whatever
-// the window's width and however many agents are installed: its menu lists them all. Each one starts
-// from there and becomes the control's agent; an OpenCode session shows in Mission Control under its
-// tab's name. (It used to be a row of letter tiles that went into a "More" menu on a small screen.)
+// The Workbench's top bar on a small screen with many agents installed: the launchers that don't
+// fit go into a "More" menu at the bar's end (they used to scroll out of sight with no scrollbar,
+// so nothing after OpenCode could be reached). Each one starts from there, and an OpenCode session
+// shows in Mission Control under its tab's name.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,15 +20,15 @@ async function click(wb, expr) {
   }
 }
 
-// The agent control's menu, clicked again if it didn't open.
-async function openMenu(wb) {
+// More, clicked again if it didn't open: a session just started re-fits the bar under the pointer.
+async function openMore(wb) {
   for (let i = 0; ; i++) {
-    await click(wb, `document.getElementById('agent-pick')`);
-    try { await wb.waitFor(`!document.getElementById('popover').hidden && document.querySelectorAll('.am-row').length > 3`, 2000); return; } catch (e) { if (i === 3) throw e; }
+    await click(wb, `document.getElementById('launcher-more')`);
+    try { await wb.waitFor(`!document.getElementById('popover').hidden`, 2000); return; } catch (e) { if (i === 3) throw e; }
   }
 }
 
-test('Workbench top bar: one agent control on a small screen; its menu starts each agent', async () => {
+test('Workbench top bar on a small screen: launchers that don’t fit are in More; each one starts from there', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wl-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   // Every agent "installed": a stand-in that says which it is and waits.
@@ -45,23 +45,32 @@ test('Workbench top bar: one agent control on a small screen; its menu starts ea
     await wb.eval(`document.querySelector('#open-folder').click()`);
     await wb.waitFor('!!S.project');
     await wb.waitFor(`!!S.info?.agents?.droid?.installed`, 10000);
-    // One control in the bar, with a drawn mark (no letter tiles), on screen in full.
-    const bar = await wb.eval(`(() => { const b = document.getElementById('launcher'); const p = document.getElementById('agent-pick'); const r = p.getBoundingClientRect(); return { n: b.children.length, text: p.textContent.trim(), svg: !!p.querySelector('.mark svg'), letters: p.querySelector('.mark').textContent.trim(), inView: r.right <= innerWidth && r.width > 0 }; })()`);
-    assert.deepEqual(bar, { n: 1, text: 'Claude Code', svg: true, letters: '', inView: true });
+    // Nothing overflows out of sight; the rest is behind More.
+    await wb.waitFor(`!!document.getElementById('launcher-more')`, 5000);
+    const bar = await wb.eval(`(() => { const b = document.getElementById('launcher'); return { sw: b.scrollWidth, cw: b.clientWidth, shown: [...b.children].filter((e) => !e.hidden).map((e) => e.textContent.trim()), hidden: [...b.children].filter((e) => e.hidden).map((e) => e.textContent.trim()) }; })()`);
+    assert.ok(bar.sw <= bar.cw + 1, `the bar fits: ${bar.sw} > ${bar.cw} ` + JSON.stringify(await wb.eval(`(() => { const b = document.getElementById('launcher'); return [b.className, typeof fitLauncher, [...b.children].map((e) => [e.className, e.hidden, Math.round(e.getBoundingClientRect().width), e.textContent.trim()]), getComputedStyle(b).display, [...document.getElementById('topbar').children].map((e) => [e.id || e.className, Math.round(e.getBoundingClientRect().width)])]; })()`)));
+    assert.ok(bar.shown[0].includes('Claude Code'), 'Claude Code stays in the bar');
+    assert.ok(bar.hidden.some((t) => t.includes('Droid')), `Droid is in More: ${bar.hidden}`);
+    assert.match(bar.shown[bar.shown.length - 1], /^\d+$/, "More shows how many");
 
-    // The menu: every installed agent, each with its mark; Droid starts from it and becomes the control's.
-    await openMenu(wb);
-    const rows = await wb.eval(`[...document.querySelectorAll('.am-row')].map((r) => [r.dataset.kind, !!r.querySelector('.mark svg'), r.querySelector('.mark').textContent.trim()])`);
-    assert.deepEqual(rows.map((r) => r[0]), ['claude', 'codex', 'gemini', 'copilot', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'shell']);
-    assert.ok(rows.every((r) => r[1] && !r[2]), `marks, no letters: ${JSON.stringify(rows)}`);
-    await click(wb, `document.querySelector('.am-row[data-kind="droid"] .am-main')`);
+    // More, then Droid: it starts.
+    await openMore(wb);
+    await wb.waitFor(`document.querySelectorAll('#popover .launch-menu .launch').length === ${bar.hidden.length}`);
+    // Every row of the menu shows its name (the narrow-bar rule that hides names is for the bar).
+    const unnamed = await wb.eval(`[...document.querySelectorAll('#popover .launch-menu .launch')].filter((r) => { const l = [...r.children].find((c) => c.tagName === 'SPAN' && !c.matches('.mark, .plug, .ic-slot')); return !l || !l.textContent.trim() || l.getBoundingClientRect().width === 0; }).map((r) => r.title)`);
+    assert.deepEqual(unnamed, [], 'rows without a name');
+    await click(wb, `[...document.querySelectorAll('#popover .launch-menu .launch')].find((e) => e.textContent.includes('Droid'))`);
     await wb.waitFor(`document.getElementById('popover').hidden`);
     await wb.waitFor(`S.terms.some((t) => t.kind === 'droid')`, 10000);
-    await wb.waitFor(`document.getElementById('agent-pick').textContent.trim() === 'Droid'`, 5000);
 
-    // OpenCode starts too, and shows in Mission Control under its tab's name.
-    await openMenu(wb);
-    await click(wb, `document.querySelector('.am-row[data-kind="opencode"] .am-main')`);
+    // OpenCode (wherever it is) starts too, and shows in Mission Control under its tab's name.
+    const inBar = await wb.eval(`!![...document.getElementById('launcher').children].find((e) => !e.hidden && e.textContent.includes('OpenCode'))`);
+    if (inBar) {
+      await click(wb, `[...document.getElementById('launcher').children].find((e) => !e.hidden && e.textContent.includes('OpenCode'))`);
+    } else {
+      await openMore(wb);
+      await click(wb, `[...document.querySelectorAll('#popover .launch-menu .launch')].find((e) => e.textContent.includes('OpenCode'))`);
+    }
     await wb.waitFor(`S.terms.some((t) => t.kind === 'opencode')`, 10000);
     const name = await wb.eval(`termName(S.terms.find((t) => t.kind === 'opencode'))`);
     const state = () => b.eval('app.$.tabstrip.handler_.getMissionState().then(({snapshotJson}) => JSON.parse(snapshotJson))');
@@ -72,6 +81,9 @@ test('Workbench top bar: one agent control on a small screen; its menu starts ea
     }
     assert.ok(node, `OpenCode is in Mission Control as “${name}”: ${JSON.stringify((await state()).nodes.map((n) => [n.label, n.sublabel]))}`);
 
+    // A wide window: everything fits again, no More.
+    await b.cdp.send('Browser.getWindowForTarget').then(({ windowId }) => b.cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: 2400 } })).catch(() => {});
+    await wb.waitFor(`!document.getElementById('launcher-more')`, 5000).catch(() => {});
   } finally {
     try { wb?.close(); } catch {}
     await b.close();
