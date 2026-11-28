@@ -180,7 +180,8 @@ test('Studio on: a task in plain words, a permission card answered with a button
     assert.match(info.home, /Meridian Studio$/);
     delete info.home;
     delete info.beta;  // (a Beta build says so)
-    assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer' });
+    assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer', lang: info.lang });
+    assert.match(info.lang, /^(en|ru)$/, 'Studio speaks the browser UI\'s language');
     assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
     assert.equal(await wb.eval(`document.querySelector('#st-switch-dock .st-switch button.on').dataset.view`), 'studio');
     // Nothing about terminals, tokens or MCP in sight.

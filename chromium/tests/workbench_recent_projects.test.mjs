@@ -56,7 +56,7 @@ function fixtureHome() {
 }
 
 async function rows(wb) {
-  return wb.eval(`[...document.querySelectorAll('#recents .recent')].map((r) => ({ path: r.dataset.path, name: r.querySelector('.name').textContent, shown: r.querySelector('.path').textContent, branch: r.querySelector('.branch-name')?.textContent || '', meta: r.querySelector('.meta').textContent, resume: !!r.querySelector('.resume') }))`);
+  return wb.eval(`[...document.querySelectorAll('#recents .recent')].map((r) => ({ path: r.dataset.path, name: r.querySelector('.name').textContent, shown: r.querySelector('.path').textContent.replace(/\u200e/g, ''), branch: r.querySelector('.branch-name')?.textContent || '', meta: r.querySelector('.meta').textContent, resume: !!r.querySelector('.resume') }))`);
 }
 
 async function acceptConsent(wb) {
