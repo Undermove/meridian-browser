@@ -105,7 +105,7 @@ kbd { font: 11px var(--font); padding: 1px 5px; border-radius: 4px; background: 
 
 /* ------------------------------------------------------------ welcome */
 #welcome { display: flex; align-items: center; justify-content: center; overflow: auto; background: radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in srgb, var(--space) 10%, var(--surface)), var(--surface) 100%); }
-.welcome-card { width: min(480px, 88%); text-align: center; padding: 48px 0; }
+.welcome-card { width: min(520px, 88%); text-align: center; padding: 48px 0; }
 .welcome-card h1 { font-size: 24px; margin: 18px 0 10px; letter-spacing: -0.02em; font-weight: 700; }
 .welcome-card p { margin: 0 0 22px; }
 .welcome-card .logo { display: inline-flex; width: 52px; height: 52px; border-radius: 15px; align-items: center; justify-content: center; color: white; background: var(--space); box-shadow: 0 6px 20px color-mix(in srgb, var(--space) 40%, transparent); }
@@ -116,8 +116,18 @@ kbd { font: 11px var(--font); padding: 1px 5px; border-radius: 4px; background: 
 .recent .ic-slot { color: var(--space); }
 .recent .name { font-weight: 600; }
 .recent .path { color: var(--text-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; flex: 1; min-width: 0; }
-.recent .forget { opacity: 0; }
-.recent:hover .forget { opacity: 1; }
+.recent .name { white-space: nowrap; }
+.recent .branch { display: inline-flex; align-items: center; gap: 3px; color: var(--text-muted); font-size: 11px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.recent .branch .ic-slot { color: inherit; }
+.recent .branch-name { overflow: hidden; text-overflow: ellipsis; }
+.recent .meta { color: var(--text-faint); font-size: 11px; white-space: nowrap; flex: none; }
+.recent .meta:empty { display: none; }
+.recent .acts { display: none; align-items: center; gap: 4px; flex: none; }
+.recent:hover .acts, .recent:focus-visible .acts { display: inline-flex; }
+.recent:hover .meta:has(+ .acts:not(:empty)), .recent:focus-visible .meta:has(+ .acts:not(:empty)) { display: none; }
+/* The project menu is narrow: the path is in the row's tooltip there. */
+#pop-recents .recent .path { visibility: hidden; }
+.recent .resume { height: 22px; line-height: 20px; padding: 0 8px; font-size: 11.5px; border-radius: 6px; }
 #welcome-agents { margin-top: 34px; text-align: left; }
 .agent-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px; font-size: 13px; background: var(--surface); }
 .agent-row + .agent-row { border-top: 1px solid var(--border); }

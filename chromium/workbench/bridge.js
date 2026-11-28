@@ -128,6 +128,8 @@
     openProject: (p) => invoke('openProject', str(p)),
     closeProject: () => invoke('closeProject'),
     forgetRecent: (p) => invoke('forgetRecent', str(p)),
+    // «Recent projects»: folders used lately in Claude Code, Codex, VS Code, Cursor, Windsurf, JetBrains IDEs.
+    recentProjects: () => invoke('recentProjects'),
     setPreviewUrl: (url) => invoke('setPreviewUrl', str(url)),
 
     list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden }),

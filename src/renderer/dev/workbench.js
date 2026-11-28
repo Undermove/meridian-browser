@@ -65,6 +65,8 @@ const PERMISSION_MODES = {
 
 const S = {
   info: null,
+  elsewhere: [],
+  elsewhereAt: 0,
   project: null,          // { root, name, preview }
   showHidden: false,
   tree: new Map(),        // dir rel path -> { entries, open }
@@ -211,7 +213,35 @@ async function pickProject() {
 }
 
 async function openRecent(path) {
-  try { await setProject(await wb.openProject(path)); } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); }
+  try { await setProject(await wb.openProject(path)); return S.project?.root === path; } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); return false; }
+}
+
+// «Recent projects»: the folders the person used lately in Claude Code, Codex and their editors (read on this
+// computer by the handler; [] when switched off in Settings), merged with the Workbench's own list, newest first.
+async function loadElsewhere(force = false) {
+  if (!force && S.elsewhereAt && Date.now() - S.elsewhereAt < 30_000) return S.elsewhere;
+  S.elsewhereAt = Date.now();
+  try { S.elsewhere = (await wb.recentProjects?.()) || []; } catch { S.elsewhere = []; }
+  return S.elsewhere;
+}
+
+function mergedRecents(limit) {
+  const by = new Map();
+  for (const r of S.info?.recents || []) by.set(r.path, { ...r, used: r.openedAt || 0, sourceLabel: S.elsewhere?.length ? 'Workbench' : '', own: true });
+  for (const e of S.elsewhere || []) {
+    const cur = by.get(e.path);
+    if (!cur) { by.set(e.path, { ...e }); continue; }
+    cur.resume = e.resume; cur.branch = cur.branch || e.branch; cur.shown = e.shown;
+    if (e.used > cur.used) { cur.used = e.used; cur.sourceLabel = e.sourceLabel; }
+  }
+  return [...by.values()].sort((a, b) => (b.used || 0) - (a.used || 0)).slice(0, limit);
+}
+
+// Open a recent project and pick up an agent session there: Claude Code's sessions, or Codex's own `codex resume` list.
+async function resumeRecent(r) {
+  if (!(await openRecent(r.path))) return;
+  if (r.resume === 'codex') return launch('codex', { resume: true });
+  return resumeClaude();
 }
 
 async function setProject(p, { reattach = false } = {}) {
@@ -245,15 +275,15 @@ async function setProject(p, { reattach = false } = {}) {
 }
 
 async function projectMenu() {
-  const info = await refreshInfo();
-  const recents = (info?.recents || []).filter((r) => r.path !== S.project?.root).slice(0, 8);
+  await Promise.all([refreshInfo(), loadElsewhere()]);
+  const recents = mergedRecents(9).filter((r) => r.path !== S.project?.root).slice(0, 8);
   const close = popover($('#project-btn'), `
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}
     <div id="pop-recents"></div>
     <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? 'Show in Finder' : 'Show in folder'}</button><button class="btn small accent" data-a="open">Open folder…</button></div>`, (pop, closeIt) => {
     const list = $('#pop-recents', pop);
-    for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false));
+    for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false, () => { closeIt(); resumeRecent(r); }));
     pop.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'open') { closeIt(); pickProject(); }
@@ -263,35 +293,53 @@ async function projectMenu() {
   return close;
 }
 
-function recentRow(r, onOpen, forgettable = true) {
+function recentRow(r, onOpen, forgettable = true, onResume = null) {
   const b = document.createElement('button');
   b.className = 'recent';
-  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span><span class="path"></span>${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}`;
+  b.dataset.path = r.path;
+  const canResume = r.resume === 'claude' || r.resume === 'codex';
+  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span>${r.branch ? '<span class="branch"><span class="ic-slot" data-icon="branch" data-size="11"></span><span class="branch-name"></span></span>' : ''}<span class="path"></span><span class="meta"></span><span class="acts">${canResume ? '<span class="btn small resume" role="button">Resume</span>' : ''}${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}</span>`;
   $('.name', b).textContent = r.name;
-  $('.path', b).textContent = r.path;
+  // (Marks keep "~/…" reading left to right in the right-to-left box that cuts long paths at their start.)
+  $('.path', b).textContent = `\u200e${r.shown || r.path}\u200e`;
+  b.title = r.path;
+  if (r.branch) $('.branch-name', b).textContent = r.branch;
+  $('.meta', b).textContent = [r.sourceLabel, r.used ? sessionWhen(r.used) : ''].filter(Boolean).join(' · ');
+  const resume = $('.resume', b);
+  if (resume) resume.title = r.resume === 'codex' ? 'Open it and pick up a Codex session' : 'Open it and pick up a Claude Code session';
   iconize(b);
   b.addEventListener('click', async (e) => {
     if (e.target.closest('.forget')) {
       e.stopPropagation();
       await wb.forgetRecent(r.path);
-      await refreshInfo(); renderWelcome();
+      await Promise.all([refreshInfo(), loadElsewhere(true)]); renderWelcome();
       return;
+    }
+    if (e.target.closest('.resume')) {
+      e.stopPropagation();
+      return onResume ? onResume() : resumeRecent(r);
     }
     onOpen();
   });
   return b;
 }
 
+function renderRecents() {
+  const recents = $('#recents');
+  recents.innerHTML = '';
+  const list = mergedRecents(8);
+  if (list.length) {
+    recents.innerHTML = '<h2>Recent</h2>';
+    for (const r of list) recents.appendChild(recentRow(r, () => openRecent(r.path)));
+  }
+}
+
 function renderWelcome() {
   const info = S.info || {};
   $('#welcome').hidden = !!S.project;
   $('#main').hidden = !S.project;
-  const recents = $('#recents');
-  recents.innerHTML = '';
-  if (info.recents?.length) {
-    recents.innerHTML = '<h2>Recent</h2>';
-    for (const r of info.recents.slice(0, 6)) recents.appendChild(recentRow(r, () => openRecent(r.path)));
-  }
+  renderRecents();
+  if (!S.project) loadElsewhere().then(() => { if (!S.project) renderRecents(); });
   const agents = $('#welcome-agents');
   agents.innerHTML = '<h2>Agents on this computer</h2><div class="agent-list"></div>';
   const list = agents.querySelector('.agent-list');
