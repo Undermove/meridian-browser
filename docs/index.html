@@ -755,7 +755,8 @@ footer a{text-underline-offset:3px}
 .lk-c::after{content:none!important}
 .lk-c.sp::before{content:none!important}
 .lk-c>.fw{display:none!important}
-.lk-hide{opacity:0!important}
+/* --lkh: how much of a part outside the 3D scenes still shows while its copy comes in over it */
+.lk-hide{opacity:var(--lkh,0)!important}
 lk-pt{position:absolute!important;display:block!important;width:0!important;height:0!important;padding:0!important;margin:0!important;border:0!important;min-width:0!important;min-height:0!important}
 @media (min-width:901px){
   .qa code{white-space:nowrap}
@@ -1979,11 +1980,17 @@ html.kin{scroll-behavior:smooth}
     let dv = [0, 0];
     if (hasWall) { const z = +(aft.transform.match(/matrix3d\((?:[^,]+,){14}\s*([^,]+)/) || [0, 0])[1]; const m = document.createElement('lk-pt'); m.style.cssText = `left:0;top:0;transform:translateZ(${z}px)`; el.append(m); const r0 = pts[0].getBoundingClientRect(), r1 = m.getBoundingClientRect(); dv = [r1.left - r0.left, r1.top - r0.top]; m.remove(); }
     if (!isFinite(dv[0]) || !isFinite(dv[1])) dv = [0, 0];
+    // A puck (the import button): its side is a stack of discs standing under its face. Laid flat in the
+    // copy they would all lie on the face and paint it their colour, so they are left out, and the copy's
+    // side is drawn as deep as the lowest disc shows, in its colour, for the whole flight.
+    const low = o.stack ? [...el.querySelectorAll(`:scope > ${o.stack}`)].pop() : null;
+    if (low) { const r0 = el.getBoundingClientRect(), r1 = low.getBoundingClientRect(); dv = [r1.left - r0.left, r1.top - r0.top]; wallBg = getComputedStyle(low).backgroundColor; clone.querySelectorAll(`:scope > ${o.stack}`).forEach((e) => e.remove()); }
     const rad = o.sub ? [subR, 0] : /%/.test(cs.borderTopLeftRadius) ? [parseFloat(cs.borderTopLeftRadius) / 100, 1] : [parseFloat(clone.style.borderRadius || cs.borderTopLeftRadius) || 0, 0];
     const walls = [];
     if (wallBg && !o.flat) for (let i = 0; i < 6; i++) { const e = document.createElement('div'); e.style.cssText = `display:none;width:${cw}px;height:${ch}px;border-radius:${o.sub ? subRad : clone.style.borderRadius || cs.borderRadius};background:${wallBg}`; layer.append(e); walls.push(e); }
     layer.append(holder);
-    const p = { el, pts, anchor, rel, holder, clone, walls, cw, ch, sub, stat, att: [], dv, isSub: !!o.sub, calm: !!o.calm, minor: !!o.minor, rank: o.plate || o.under ? 0 : o.minor ? 2 : 1, face, wallBg, rad };
+    // (size0: how large the part is drawn at rest, which its side's depth is in proportion to)
+    const p = { el, pts, anchor, rel, holder, clone, walls, cw, ch, sub, stat, att: [], dv, deep: !!low, size0: Math.hypot(rel[1][0] - rel[0][0], rel[1][1] - rel[0][1]) + Math.hypot(rel[2][0] - rel[0][0], rel[2][1] - rel[0][1]), isSub: !!o.sub, calm: !!o.calm, minor: !!o.minor, rank: o.plate || o.under ? 0 : o.minor ? 2 : 1, face, wallBg, rad };
     (o.att || []).forEach((a) => { const x = mk(a, { flat: true }); if (x) { x.wall = a.classList.contains('wl'); if (a.classList.contains('sp')) heroRest(x); p.att.push(x); } });
     return p;
   };
@@ -1999,7 +2006,8 @@ html.kin{scroll-behavior:smooth}
   // q: where the copy goes on screen. rise: how far up its riders (the box's walls) stand, 0 to 1.
   let settle = 1, depth = 1;
   const show = (p, q, op, rise = 1, bare = false) => {
-    const size = Math.hypot(q[2], q[3]) + Math.hypot(q[4], q[5]), step = Math.min(2.4, size / 90) * depth, n6 = p.walls.length || 1, keep = 1 - depth;
+    // (a puck keeps its own side, to scale, and takes no slab's depth on top of it)
+    const size = Math.hypot(q[2], q[3]) + Math.hypot(q[4], q[5]), step = p.deep ? 0 : Math.min(2.4, size / 90) * depth, n6 = p.walls.length || 1, keep = p.deep ? size / p.size0 : 1 - depth;
     p.walls.forEach((e, j) => { if (bare) e.style.display = 'none'; else put(e, q, p.cw, p.ch, (j + 1) * step + (j + 1) / n6 * p.dv[1] * keep, op, (j + 1) / n6 * p.dv[0] * keep); });
     put(p.holder, q, p.cw, p.ch, 0, op);
     if (!p.att.length) return;
@@ -2034,7 +2042,7 @@ html.kin{scroll-behavior:smooth}
       // After the import the finished window is drawn by flat 2D copies of its parts (the page hides the
       // 3D ones), so those are what is seen and what must fly.
       const fin = $('#imp').classList.contains('fin'), F = $('#imp .flat2d') ? '#imp .flat2d ' : '#imp ', side = fin ? F + '.sb.arc' : '#imp .sb.src';
-      return { fin, arc: P($('#imp .sb.src')), mer: P($(F + '.sb.arc')), btn: fin ? null : P($('#imp .btn')), key: fin ? null : P($('#imp .btn .key5'), { minor: 1 }),
+      return { fin, arc: P($('#imp .sb.src')), mer: P($(F + '.sb.arc')), btn: fin ? null : P($('#imp .btn'), { stack: 's' }), key: fin ? null : P($('#imp .btn .key5'), { minor: 1 }),
         win: fin ? P($(F + '.fwin'), { under: 1 }) : null, page: fin ? P($(F + '.fpage')) : null, chip: fin ? P($(F + '.done-chip'), { minor: 1 }) : null,
         rows: vis(side + ' .rw:not(.nt)').map((e) => P(e, { chip: 1, minor: 1 })), tiles: vis(side + ' .fv4 i').map((e) => P(e, { chip: 1, minor: 1 })) };
     },
@@ -2139,15 +2147,24 @@ html.kin{scroll-behavior:smooth}
       const u = x.wc > 1 ? x.wi / (x.wc - 1) - .5 : 0, open = .75 + .25 * Math.sin(Math.PI * clamp(w));
       return [W / 2 + u * Math.min(W * .66, 980) * open, H / 2 - 150 + (1 - Math.cos(u * Math.PI)) * 70 + Math.sin(then * .002 + x.wi) * 4, 165, u * 46 * open];
     },
-    // The split's two pages are a pair of wings: they beat as the page scrolls, closing in on each other
-    // until they meet as the two halves of one page. The small parts fly above them in a V, like a flock,
-    // each bobbing a beat behind the one in front. The floor plate glides underneath.
+    // The split's two pages are a pair of wings. They open wide and beat, and at their widest each turns
+    // into one half of the next scene's single page: a page torn in two. Then the halves are drawn
+    // together, faster and faster, and clap shut into one page with no seam. The clap sends a shock through
+    // everything else: the small parts, circling the wings in a ring, are thrown outward and drawn back in,
+    // and the page and the floor under it dip and recover. (5th value: how far shut, for the seam's corners.)
     wings: (n, c, w, W, H, x) => {
-      const id = x.a.el.id, beat = Math.sin(w * 10 + then * .0032) * (1 - .75 * w);
-      if (id === 'pl' || id === 'pr') { const sd = id === 'pl' ? -1 : 1; return [W / 2 + sd * lerp(190, 112, w), H / 2 + 30 - Math.abs(beat) * 34, 240, sd * (10 * (1 - w) + beat * 24)]; }
-      if (x.fi == null) return [W / 2, H / 2 + 150, 330, beat * 4];
-      const row = Math.floor(x.fi / 2) + 1, sd = x.fi % 2 ? 1 : -1, lagged = Math.sin(w * 10 + then * .0032 - row * .7) * (1 - .75 * w);
-      return [W / 2 + sd * row * 82, H / 2 - 290 + row * 46 + lagged * 26, 128, sd * 14 + lagged * 10];
+      const id = x.a.el.id, cx = W / 2, cy = H / 2 - 10;
+      const shut = Math.pow(clamp((w - .62) / .18), 3), u = clamp((w - .8) / .2), shock = Math.sin(Math.PI * u) * (1 - u), flap = Math.sin(w * 10 + then * .0032) * (1 - clamp(w / .6));
+      if (id === 'pl' || id === 'pr') {
+        // Shut, the right half starts exactly where the left one ends: half a page's width along the
+        // page's own edge, at the size both are drawn at (as in the frame's own sizing of a part).
+        const sd = id === 'pl' ? -1 : 1, T = 270, q = quad(x.b), size = Math.max(Math.hypot(q[2], q[3]), Math.hypot(q[4], q[5])), k = Math.min(1, T / size);
+        const open = lerp(lerp(1.3, 2.4, ease(clamp(w / .5))), 1, shut) * k / 2, turn = -shock * 4 * Math.PI / 180, cs = Math.cos(turn), sn = Math.sin(turn);
+        return [cx + sd * open * (q[2] * cs - q[3] * sn), cy - 34 * Math.sin(Math.PI * clamp(w / .62)) * (1 - shut) - Math.abs(flap) * 22 + shock * 24 + sd * open * (q[2] * sn + q[3] * cs), T, sd * (12 + flap * 22) * (1 - shut) - shock * 4, shut];
+      }
+      if (x.fi == null) return [cx, cy + 190 + shock * 30, 340, -shock * 3];
+      const a = Math.PI * 2 * x.fi / x.fc + w * 2.6 + then * .0005, far = lerp(1, .8, ease(clamp(w / .8))) + shock * .55;
+      return [cx + Math.cos(a) * Math.min(W * .34, 480) * far, cy + Math.sin(a) * H * .34 * far, 124, Math.cos(a) * 12];
     },
     // The vault opens: the box comes to the middle with its floor under it, its walls sink, and everything
     // it guarded rises out of it in an arc, like a fountain, each thing bobbing a beat behind the last.
@@ -2174,12 +2191,15 @@ html.kin{scroll-behavior:smooth}
   };
 
   let cur = null, ended = null, shown = 0;
+  // the share of a crossing, at each end, in which a scene and its copies change places
+  const EDGE = .06;
   const rested = {};
   const band = $('.mq.b');
   const stop = () => {
     if (!cur) return;
     cur.pairs.forEach((x) => { drop(x.a); drop(x.b); [...x.bd.walls, x.bd.fa, x.bd.fb].forEach((e) => e.remove()); });
     cur.hidden.forEach((e) => { e.classList.remove('lk-hide'); e.removeAttribute('data-lk'); });
+    cur.sides.forEach((sd) => { if (sd.wrap) sd.wrap.style.opacity = ''; });
     cur = null;
     const tdy = $('#tdy'); if (tdy) tdy.removeAttribute('data-hold');
     const pvw = $('#pvw'); if (pvw) pvw.removeAttribute('data-hold');
@@ -2210,7 +2230,9 @@ html.kin{scroll-behavior:smooth}
     { const sp = pairs.filter((x) => x.a.rank !== 0 && !x.a.el.classList.contains('tray')); pairs.forEach((x) => { x.wi = null; }); sp.forEach((x, k) => { x.wi = k; x.wc = sp.length; }); }
     // the planet's page: the small parts circle it like a ring while it is still a page
     pairs.forEach((x) => { x.hub = x.a.el.classList.contains('fpage'); });
-    { const fl = pairs.filter((x) => x.a.rank !== 0 && x.a.el.id !== 'pl' && x.a.el.id !== 'pr'); pairs.forEach((x) => { x.fi = null; }); fl.forEach((x, k) => { x.fi = k; }); }
+    { const fl = pairs.filter((x) => x.a.rank !== 0 && x.a.el.id !== 'pl' && x.a.el.id !== 'pr'); pairs.forEach((x) => { x.fi = null; }); fl.forEach((x, k) => { x.fi = k; x.fc = fl.length; }); }
+    // the two wings turn into their halves at the same moment: they keep one place in the line between them
+    { const tw = pairs.map((x, n) => (x.a.el.id === 'pl' || x.a.el.id === 'pr' ? n : -1)).filter((n) => n >= 0); pairs.forEach((x, n) => { x.twin = tw.includes(n); x.wn = x.twin ? tw[0] : n; }); }
     { const vs = pairs.filter((x) => x.a.rank !== 0 && !x.a.el.classList.contains('pp')); const lk = vs.findIndex((x) => x.a.el.id === 'pvl'); if (lk >= 0) { const [l] = vs.splice(lk, 1); vs.splice(Math.floor(vs.length / 2), 0, l); } vs.forEach((x, k) => { x.vi = k; x.vc = vs.length; }); }
     { const ps = pairs.filter((x) => { const e = x.b.el; return !e.classList.contains('real') && !e.classList.contains('cta') && e.tagName !== 'H2'; }); ps.forEach((x, k) => { x.pi = k; }); }
     // the window's frame and its emptied sidebar are plain cream slabs: they tuck away behind the page
@@ -2221,7 +2243,11 @@ html.kin{scroll-behavior:smooth}
     pairs.forEach((x) => [x.a, x.b].forEach((p) => p.att.forEach((a) => hidden.add(a.el))));
     [ANCH[i], ANCH[i + 1]].forEach((s) => { if (s && s.classList.contains('scene')) [...s.children].forEach((e) => { if (e.tagName !== 'LK-PT') hidden.add(e); }); });
     if (i === 1 || i === 2) all('#imp .flat2d > *').forEach((e) => hidden.add(e));
-    cur = { i, pairs, hidden: [...hidden], form: FORM[pl.form], name: pl.form, rise: pl.rise, hasHub: pairs.some((x) => x.hub) };
+    // The two scenes' real parts, for the dissolve. A 3D scene is faded by the flat box round it: opacity
+    // on a part inside it would flatten the part, and its side walls would drop onto its face.
+    const sides = [0, 1].map((n) => ({ wrap: ANCH[i + n].classList.contains('scene') ? ANCH[i + n].parentElement : null, inside: [], flat: [] }));
+    hidden.forEach((e) => { const sd = sides[SEC[i].contains(e) ? 0 : 1]; if (sd.wrap && sd.wrap.contains(e)) sd.inside.push(e); else sd.flat.push([e, +getComputedStyle(e).opacity]); });
+    cur = { i, pairs, hidden: [...hidden], sides, form: FORM[pl.form], name: pl.form, rise: pl.rise, hasHub: pairs.some((x) => x.hub) };
   };
   // a spring that overshoots once: the parts jump apart and settle
   // Starts from rest, so a part eases out of its place and does not leap; a little past the mark near the
@@ -2269,6 +2295,9 @@ html.kin{scroll-behavior:smooth}
       start(k); ended = null;
       shown = rested[k] != null ? rested[k] : real < .5 ? 0 : 1;
       cur.fresh = shown < .5 ? 'a' : 'b';
+      // Far from that end already (a link, a reload): the real scene is no longer standing where the copies
+      // start from, so there is nothing to dissolve out of. They start past the hand-over, where it stood.
+      if (Math.abs(real - shown) > .3) shown = shown < .5 ? EDGE * 2.5 : 1 - EDGE * 2.5;
     }
     if (cur) {
       // What is drawn does not follow the scroll directly but chases it. A scene rests for most of a screen
@@ -2290,12 +2319,30 @@ html.kin{scroll-behavior:smooth}
       // stretch in which parts change, so no part is caught half-way.
       else if ((cur.fresh === 'a' && shown > .33 && shown < .5) || (cur.fresh === 'b' && shown < .67 && shown > .5)) { const hub = cur.hub, was = cur.pairs.map((x) => [x.px, x.py]); start(k); cur.fresh = 'ab'; cur.hub = hub; if (was.length === cur.pairs.length) cur.pairs.forEach((x, n) => { [x.px, x.py] = was[n]; }); }
     }
-    const f = shown;
+    // The first and last EDGE of a crossing are the hand-over and nothing moves in them; the figures run
+    // on what lies between.
+    const f = clamp((shown - EDGE) / (1 - 2 * EDGE));
     // the "ready to move in?" band lies between the last two scenes and would cut across the figure
     if (band) band.style.opacity = cur && cur.i === 6 ? (1 - clamp((f - .05) / .1) * clamp((.95 - f) / .1)).toFixed(3) : '';
     if (cur) {
       const { pairs } = cur, count = pairs.length, W = innerWidth, H = innerHeight;
-      cur.hidden.forEach((e) => e.classList.add('lk-hide'));
+      // The hand-over is a dissolve, not a swap. A copy is a flat redrawing of a part that stands in 3D and
+      // never matches it to the pixel, so swapped in one frame every side wall and line of text is seen to
+      // change. The copies come in over the real scene, and only then does the real scene go out under
+      // them: never both half-there, or the sky would show through. (.004 and .996 are where a crossing
+      // starts and ends, so the copies are clear by the time they are taken away.)
+      const lo = Math.min(clamp((shown - .004) / (EDGE / 2 - .004)), clamp((.996 - shown) / (EDGE / 2 - .004))).toFixed(3);
+      if (cur.lo !== lo) { cur.lo = lo; layer.style.opacity = lo; }
+      // how much of each real scene still shows
+      const solid = [shown, 1 - shown].map((v) => 1 - clamp((v - EDGE / 2) / (EDGE / 2)));
+      cur.sides.forEach((sd, n) => {
+        const r = solid[n].toFixed(3);
+        if (sd.r === r) return;
+        sd.r = r;
+        if (sd.wrap) sd.wrap.style.opacity = r;
+        sd.inside.forEach((e) => e.classList.toggle('lk-hide', +r === 0));
+        sd.flat.forEach(([e, own]) => { e.classList.add('lk-hide'); e.style.setProperty('--lkh', (own * r).toFixed(3)); });
+      });
       // The break-up: before anything travels the scene comes apart where it stands, every part springing
       // away from the middle of the group. The next scene comes together the same way in reverse.
       const out = clamp((f - .01) / .3), into = clamp((.99 - f) / .3);
@@ -2303,11 +2350,14 @@ html.kin{scroll-behavior:smooth}
       const qa = pairs.map((x) => quad(x.a)), qb = pairs.map((x) => quad(x.b));
       const mean = (qs) => { const m = qs.map(mid2); return [m.reduce((s, v) => s + v[0], 0) / m.length, m.reduce((s, v) => s + v[1], 0) / m.length]; };
       const CA = mean(qa), CB = mean(qb), lag = Math.min(.04, .22 / count);
+      // The wings' two halves are one page from the moment they turn: they settle into the next scene as
+      // one piece. Each sprung, tipped and lifted by itself, the page arrives broken down its middle.
+      const tw = pairs.filter((x) => x.twin), twC = tw.length ? mean(tw.map((x) => qb[pairs.indexOf(x)])) : null;
       let lagNow = 0;
       pairs.forEach((x, n) => {
         const a = qa[n], b = qb[n], ca = mid2(a), cb = mid2(b);
         // they set off one after another, left to right
-        const w = ease(clamp((f - .3 - n * lag) / (.4 - (count - 1) * lag)));
+        const w = ease(clamp((f - .3 - x.wn * lag) / (.4 - (count - 1) * lag)));
         // The change of face is not tied to the scroll: passing half-way only starts it, and it plays
         // through in its own time, so a hand resting near the middle cannot flick a part back and forth.
         const goal = w < .5 ? 0 : 1;
@@ -2317,10 +2367,11 @@ html.kin{scroll-behavior:smooth}
         // The break-up is an exploded view: the scene comes apart in layers. Small things on top lift
         // off first and highest, the big surfaces follow, and the floor plate goes last and sinks a
         // little instead of rising. The next scene is put together in the opposite order, floor first.
-        const side = w < .5 ? x.a : x.b, ord = side.rank === 2 ? (x.small ? x.si / Math.max(1, x.sc) : 0) : (x.bi || 0) / Math.max(1, x.bc || 1);
+        const one = x.twin && w >= .5, bi = one ? tw[0].bi : x.bi || 0;
+        const side = w < .5 ? x.a : x.b, ord = side.rank === 2 ? (x.small ? x.si / Math.max(1, x.sc) : 0) : bi / Math.max(1, x.bc || 1);
         // small things first, one after another down the sidebar; then the surfaces; the floor last
         const late = (2 - side.rank) * .22 + ord * .34;
-        const home = w < .5 ? [ca, CA, spring(clamp(out * 1.5 - late))] : [cb, CB, spring(clamp(into * 1.5 - late))];
+        const home = w < .5 ? [ca, CA, spring(clamp(out * 1.5 - late))] : [one ? twC : cb, CB, spring(clamp(into * 1.5 - late))];
         // which lies over which follows the scene the part belongs to at the moment
         // Saturn's ring: as each small part peels off it goes straight into a tilted ring round the planet's
         // page and turns with the scroll (and a little by itself). The half of the ring nearer the reader
@@ -2341,13 +2392,14 @@ html.kin{scroll-behavior:smooth}
         if (x.z !== zw) { x.z = zw; [x.a, x.b].forEach((p) => { p.walls.forEach((e) => { e.style.zIndex = p.isSub ? zw * 2 : zw * 2 + 1; }); [p.holder, ...p.att.map((q) => q.holder)].forEach((e) => { e.style.zIndex = zw * 2 + 1; }); }); [...x.bd.walls, x.bd.fa, x.bd.fb].forEach((e) => { e.style.zIndex = zw * 2 + 1; }); }
         // small things leave what they lie on with a jump of their own
         const apart = home[2] * (1 - g), k5 = x.small ? x.si % 5 : 0;
-        if (side.isSub) { const jn = clamp(Math.max(home[2] * 3, g * 3)).toFixed(3); if (side.jn !== jn) { side.jn = jn; [side.holder, ...side.walls].forEach((e) => e.style.setProperty('--lkj', jn)); } }
+        let [tx, ty, T, lean, shut = 0] = cur.form(n, count, w, W, H, x);
+        // (and mid-flight too, once the figure has brought the pieces together)
+        if (side.isSub) { const jn = (clamp(Math.max(home[2] * 3, g * 3)) * (1 - shut)).toFixed(3); if (side.jn !== jn) { side.jn = jn; [side.holder, ...side.walls].forEach((e) => e.style.setProperty('--lkj', jn)); } }
         // an exploded drawing: the floor sinks, each surface stands a storey above the last, and the small
         // things fly highest, fanned out to both sides
-        const up = side.calm ? 18 : side.rank === 0 ? -22 : side.rank === 1 ? Math.min(150, 64 + 24 * (x.bi || 0)) : 150 + 18 * k5;
+        const up = side.calm ? 18 : side.rank === 0 ? -22 : side.rank === 1 ? Math.min(150, 64 + 24 * bi) : 150 + 18 * k5;
         const fan = side.rank === 2 && !side.calm ? ((x.si || 0) % 2 ? 1 : -1) * (46 + 20 * k5) : 0;
         const bx = ((home[0][0] - home[1][0]) * .34 + fan) * apart, by = ((home[0][1] - home[1][1]) * .34 - up) * apart;
-        let [tx, ty, T, lean] = cur.form(n, count, w, W, H, x);
         if (ring && ring.mid) {
           tx = lerp(tx, W / 2, ring.rw); ty = lerp(ty, H / 2 - 4, ring.rw);
           // a tucked slab is kept smaller than the page in both directions, so none of it shows round the page
@@ -2361,21 +2413,27 @@ html.kin{scroll-behavior:smooth}
         // The page scrolls on while the parts are in the air, which used to carry a scene off the top of the
         // screen before it had finished coming apart. A scene's parts now stay where the scene stood (or
         // will stand): the scrolling done since the hand-over is taken back out.
-        const holdA = movedA, holdB = -movedB;
+        // But while a real scene still shows (the hand-over), its copies lie right on it, wherever the page
+        // has carried it: the hero moves with the page from the first pixel, and a hard flick lets go of a
+        // pinned scene early. They ease over to where it stood just after.
+        // (2.5: where a crossing opened far from its end starts)
+        const held = (v) => ease(clamp((v - EDGE) / (EDGE * 1.5)));
+        const holdA = movedA * held(shown), holdB = -movedB * held(1 - shown);
         const mx0 = lerp(lerp(ca[0], cb[0], w) + bx, tx, g), my0 = lerp(lerp(ca[1] + holdA, cb[1] + holdB, w) + by, ty, g) - arc * 24;
         // A part glides to where it belongs; it is never put there in one step. Mid-crossing the parts
         // regroup within a short stretch of scrolling, and after a hard flick that stretch passes in a
         // frame or two.
-        if (x.px == null) { x.px = mx0; x.py = my0; } else { const kk = 1 - Math.exp(-dt / .13); x.px += (mx0 - x.px) * kk; x.py += (my0 - x.py) * kk; }
+        // (but not while its real part still shows under it: trailing after that, it is a ghost beside it)
+        if (x.px == null) { x.px = mx0; x.py = my0; } else { const kk = Math.max(1 - Math.exp(-dt / .13), solid[0], solid[1]); x.px += (mx0 - x.px) * kk; x.py += (my0 - x.py) * kk; }
         const mx = x.px, my = x.py;
         lagNow = Math.max(lagNow, Math.abs(mx0 - mx), Math.abs(my0 - my));
-        const tip = ((side.calm ? 0 : apart * (n % 2 ? 1 : -1) * [0, 7, 12 + 3 * k5][side.rank]) + lean * g) * Math.PI / 180, cs = Math.cos(tip), sn = Math.sin(tip);
+        const tip = ((side.calm || one ? 0 : apart * (n % 2 ? 1 : -1) * [0, 7, 12 + 3 * k5][side.rank]) + lean * g) * Math.PI / 180, cs = Math.cos(tip), sn = Math.sin(tip);
         const rise = cur.rise === 'in' ? ease(clamp((f - .8) / .17)) : cur.rise === 'out' ? 1 - ease(clamp((f - .03) / .17)) : 1;
         // A part keeps its own shape while it flies: it is only moved, turned a little and resized.
         // Big ones come down to card size mid-way, tiny ones come up to be seen.
         const shape = (q) => {
           const size = Math.max(Math.hypot(q[2], q[3]), Math.hypot(q[4], q[5])), fit = size > T ? T / size : Math.min(1.9, Math.max(1, Math.min(T * .5, 96) / size));
-          const k = lerp(1, fit, g) * (side.calm ? 1 : 1 + [-.05, .08, .34][side.rank] * apart);
+          const k = lerp(1, fit, g) * (side.calm || one ? 1 : 1 + [-.05, .08, .34][side.rank] * apart);
           return [(q[2] * cs - q[3] * sn) * k, (q[2] * sn + q[3] * cs) * k, (q[4] * cs - q[5] * sn) * k, (q[4] * sn + q[5] * cs) * k];
         };
         const at = (s) => [mx - (s[0] + s[2]) / 2, my - (s[1] + s[3]) / 2, s[0], s[1], s[2], s[3]];

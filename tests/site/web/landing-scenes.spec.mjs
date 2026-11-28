@@ -1,7 +1,7 @@
 // The connected scenes on the landing page (docs/index.html): scrolling from one feature to the next
 // hands every part of one scene to flying copies (.lkw), which turn into the parts of the next scene.
 import { test, expect, mutate } from './fixtures.mjs';
-import { landed, crossY, goTo, state, inFlight, ended, morphs, strips, swipeTo } from './scene-helpers.mjs';
+import { landed, crossY, goTo, jump, state, inFlight, ended, morphs, strips, swipeTo } from './scene-helpers.mjs';
 
 const URL = 'docs/index.html';
 const BIG = { viewport: { width: 1280, height: 800 } };
@@ -231,6 +231,8 @@ test.describe('connected scenes: interruptions', () => {
     }));
     expect(frames).toBeLessThanOrEqual(2);
     await ended(page);
+    // and both scenes are whole again: mid-way, the boxes round them were faded out
+    for (const id of ['#swp', '#imp']) expect(await page.evaluate((id) => getComputedStyle(document.querySelector(`${id} .scene`).parentElement).opacity, id), id).toBe('1');
   });
 
   test('turning reduced motion on mid-way hands the real scenes back', async ({ open }) => {
@@ -265,6 +267,69 @@ test.describe('connected scenes: interruptions', () => {
     expect((await state(page)).copies).toBe(0);
     await goTo(page, 4, .1);
     await inFlight(page);
+  });
+
+  // The hero is not pinned: it moves with the page from the first pixel, so by the time the copies take
+  // over it has already moved. Put back where it stood in one step, it is seen to ride up and jump back.
+  // The copies stay on it while it is handed over, and give that scrolling back as the window comes apart.
+  test('scrolling off the top and back, the hero window never jumps as its copies take over or hand back', async ({ open }) => {
+    const page = await load(open);
+    await goTo(page, 0, .5);
+    await inFlight(page);
+    await jump(page, 0);
+    await ended(page);
+    await page.mouse.move(640, 400);
+    // Where the window's plate is drawn each frame, the real one and its copy: the largest move of either
+    // in one frame, and how far apart the two are while the real one still shows through.
+    const watch = (rest) => page.evaluate((rest) => {
+      const pl = document.querySelector('#asm .pl'), wrap = pl.closest('.scene').parentElement;
+      const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+      const at = () => {
+        const copy = [...document.querySelectorAll('.lkw > div')].find((h) => h.style.display !== 'none' && h.querySelector('.lk-c.pl'));
+        const solid = pl.classList.contains('lk-hide') ? 0 : +getComputedStyle(wrap).opacity;
+        return { real: solid ? mid(pl) : null, copy: copy ? mid(copy.querySelector('.lk-c')) : null, solid };
+      };
+      if (rest == null) return at().real;
+      window.__w = { hop: 0, apart: 0 };
+      let last = at();
+      cancelAnimationFrame(window.__wt);
+      const tick = () => {
+        const now = at();
+        for (const k of ['real', 'copy']) if (now[k] != null && last[k] != null) window.__w.hop = Math.max(window.__w.hop, Math.abs(now[k] - last[k]));
+        // taking over, the copy starts on the real one
+        if (now.copy != null && last.copy == null) window.__w.hop = Math.max(window.__w.hop, Math.abs(now.copy - now.real));
+        if (now.copy != null && now.real != null) window.__w.apart = Math.max(window.__w.apart, Math.abs(now.copy - now.real) * now.solid);
+        last = now;
+        window.__wt = requestAnimationFrame(tick);
+      };
+      window.__wt = requestAnimationFrame(tick);
+    }, rest);
+    // at rest first: the window leans after the pointer for a moment
+    let last = null, rest = null;
+    await expect.poll(async () => { [last, rest] = [rest, await watch()]; return rest === last; }, { intervals: [300], timeout: 15000 }).toBe(true);
+    await watch(rest);
+    const wheel = async (by, to) => {
+      for (let y = await page.evaluate(() => scrollY); y !== to;) {
+        y += by;
+        await page.mouse.wheel(0, by);
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+      }
+    };
+    await wheel(3, 72);
+    await inFlight(page);
+    let seen = await page.evaluate(() => window.__w);
+    // a 3px step of the wheel moves it 3px at most; put back where it stood, it jumped 6px to 36px
+    expect(seen.hop).toBeLessThan(4.5);
+    // (gliding after the scene as they do in flight, the copies trailed it by 20px: a ghost of the window)
+    expect(seen.apart).toBeLessThan(2);
+    // and back up: handed back, the real window is right where its copy was
+    await watch(rest);
+    await wheel(-3, 0);
+    await ended(page);
+    seen = await page.evaluate(() => window.__w);
+    expect(seen.hop).toBeLessThan(4.5);
+    expect(seen.apart).toBeLessThan(2);
+    expect(Math.abs(await watch() - rest)).toBeLessThan(1.5);
   });
 });
 
@@ -308,7 +373,7 @@ test.describe('connected scenes: mutations', () => {
 
   test('if the real parts were not hidden, they would show under their copies', async ({ open }) => {
     const page = await open(null, BIG);
-    await mutate(page, URL, "cur.hidden.forEach((e) => e.classList.add('lk-hide'));", '');
+    await mutate(page, URL, "sd.inside.forEach((e) => e.classList.toggle('lk-hide', +r === 0));", '');
     await page.goto(URL);
     await landed(page);
     await goTo(page, 0, .5);

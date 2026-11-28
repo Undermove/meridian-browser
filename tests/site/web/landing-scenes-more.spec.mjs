@@ -100,6 +100,166 @@ test('from rest at its start, a jump to 70% of a crossing starts from the first 
   await expect.poll(() => page.evaluate(() => !!window.__shown.tray)).toBe(true);
 });
 
+// The import button is a puck: its side is a stack of discs standing under its face. A flat copy cannot
+// show them, so in flight the button was a thin disc that grew a side only when the real one took over.
+// (.68 and .32: well into the flight, where every other part is a slab a few pixels deep)
+for (const [name, k, r] of [['arriving from the spaces', 1, .68], ['leaving for Today', 2, .32]]) {
+  test(`the import button flies as a puck (${name}): its side is as deep as the real one's, in its colour`, async ({ open }) => {
+    const page = await load(open);
+    // the real button, at rest: how far its lowest disc shows below its face, as a share of its width
+    // (with no crossing in flight: a part hidden for its copy is flattened, discs and all)
+    await goTo(page, 1, 1);
+    await ended(page);
+    const real = await page.evaluate(() => {
+      const b = document.querySelector('#imp .btn'), s = [...b.querySelectorAll(':scope > s')].pop();
+      const rb = b.getBoundingClientRect(), rs = s.getBoundingClientRect();
+      return { depth: Math.hypot(rs.left - rb.left, rs.top - rb.top) / rb.width, colour: getComputedStyle(s).backgroundColor, face: getComputedStyle(b).backgroundColor };
+    });
+    expect(real.depth).toBeGreaterThan(.1);
+    await goTo(page, k, r);
+    await inFlight(page);
+    // its copy, once it is drawn as the button: the six layers under it are its side
+    const copy = () => page.evaluate(() => {
+      const h = [...document.querySelectorAll('.lkw > div')].find((e) => e.style.display !== 'none' && e.querySelector('button.lk-c.btn'));
+      if (!h) return null;
+      const walls = []; for (let e = h.previousElementSibling; e && !e.children.length && walls.length < 6; e = e.previousElementSibling) walls.push(e);
+      const rh = h.getBoundingClientRect(), far = walls.map((w) => { const rw = w.getBoundingClientRect(); return Math.hypot(rw.left - rh.left, rw.top - rh.top); });
+      return { depth: Math.max(...far) / rh.width, colour: walls[0].style.background, shown: walls.every((w) => w.style.display !== 'none'), discs: h.querySelectorAll('button.lk-c.btn > s').length };
+    });
+    await expect.poll(async () => (await copy())?.shown, { timeout: 15000 }).toBe(true);
+    const seen = await copy();
+    // (it was a slab a few pixels deep, a third of the real side at most)
+    expect(seen.depth).toBeGreaterThan(real.depth * .85);
+    expect(seen.depth).toBeLessThan(real.depth * 1.15);
+    expect(seen.colour).toBe(real.colour);
+    // the discs themselves are left out of the copy: lying flat on its face, they painted it their colour
+    expect(seen.discs).toBe(0);
+  });
+}
+
+// A copy is a flat redrawing of a part that stands in 3D, so the two never match to the pixel. Swapped
+// in one frame, every side wall and line of text is seen to change. The hand-over is a dissolve: the
+// copies come in over the real scene, and only then does the real scene go out under them.
+// Per frame: how solid `part` is drawn (with its scene), how solid the copies are, and the frame's time.
+const dissolve = (page, part) => page.evaluate((part) => {
+  window.__d = [];
+  // (a part of a 3D scene is faded by the box round its scene; a flat part, as in Download, by itself)
+  const el = document.querySelector(part), scene = el.closest('.scene'), layer = document.querySelector('.lkw');
+  cancelAnimationFrame(window.__dt);
+  const tick = (now) => {
+    window.__d.push([+getComputedStyle(el).opacity * (scene ? +getComputedStyle(scene.parentElement).opacity : 1), layer.children.length ? +getComputedStyle(layer).opacity : 0, now]);
+    window.__dt = requestAnimationFrame(tick);
+  };
+  window.__dt = requestAnimationFrame(tick);
+}, part);
+// Scrolled as a hand does it, a little at a time: a jump (a link, a reload) is not handed over at all.
+async function wheelTo(page, to) {
+  await page.mouse.move(640, 400);
+  for (let y = await page.evaluate(() => scrollY); y !== to;) {
+    const by = Math.max(-40, Math.min(40, to - y));
+    y += by;
+    await page.mouse.wheel(0, by);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+  }
+}
+function seamless(log) {
+  log.forEach(([real, copies, at], n) => {
+    // never both half-there: the sky would show through the scene
+    expect(Math.max(real, copies), `frame ${n}: real ${real}, copies ${copies}`).toBeGreaterThan(.999);
+    if (!n) return;
+    const [r0, c0, t0] = log[n - 1], most = .05 + 20 * (at - t0) / 1000;
+    expect(Math.abs(real - r0), `frame ${n}: the real part went from ${r0} to ${real} in ${at - t0}ms`).toBeLessThan(most);
+    expect(Math.abs(copies - c0), `frame ${n}: the copies went from ${c0} to ${copies} in ${at - t0}ms`).toBeLessThan(most);
+  });
+}
+for (const [name, k, part, from, to] of [['the split view, left for the AI window', 4, '#spl #pl', 0, .2], ['the AI window, left backwards for the split view', 4, '#aiw #aipg', 1, .8], ['Download, left backwards for the vault', 6, '#install .cta', 1, .8]]) {
+  test(`${name}, dissolves into its copies, and out of them on the way back`, async ({ open }) => {
+    const page = await load(open);
+    await goTo(page, k, from);
+    await ended(page);
+    await dissolve(page, part);
+    await wheelTo(page, await crossY(page, k, to));
+    await inFlight(page);
+    await expect.poll(() => page.evaluate(() => window.__d.at(-1).slice(0, 2))).toEqual([0, 1]);
+    let log = await page.evaluate(() => window.__d);
+    expect(log[0].slice(0, 2)).toEqual([1, 0]);
+    seamless(log);
+    // and back: the real scene comes in under the copies before they go
+    await dissolve(page, part);
+    await wheelTo(page, await crossY(page, k, from));
+    await ended(page);
+    await expect.poll(() => page.evaluate(() => window.__d.at(-1).slice(0, 2))).toEqual([1, 0]);
+    log = await page.evaluate(() => window.__d);
+    expect(log[0].slice(0, 2)).toEqual([0, 1]);
+    seamless(log);
+  });
+}
+
+// A hard flick carries the page past where a pinned scene lets go while the scene is still being handed
+// over. Its copies stay on it for as long as it shows; held where it was pinned, they are a second window.
+for (const [name, part, from, to] of [['left for the next', '#spl .scene > .base', 0, .14], ['left backwards', '#aiw .scene > .base', 1, .86]]) {
+  test(`a flick lets go of a pinned scene (${name}) mid hand-over: its copies stay on it while it shows`, async ({ open }) => {
+    const page = await load(open);
+    await goTo(page, 4, from);
+    await ended(page);
+    const y = await crossY(page, 4, to);
+    const seen = await page.evaluate(([part, y]) => new Promise((done) => {
+      const el = document.querySelector(part), wrap = el.closest('.scene').parentElement;
+      const mid = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+      const rest = mid(el), out = { rest, both: 0, moved: 0, apart: 0 };
+      scrollTo({ top: y, behavior: 'instant' });
+      const tick = () => {
+        const copy = [...document.querySelectorAll('.lkw > div')].find((h) => h.style.display !== 'none' && h.querySelector('.lk-c.base'));
+        const solid = el.classList.contains('lk-hide') ? 0 : +getComputedStyle(wrap).opacity;
+        if (copy && !solid) return done(out);
+        if (copy) {
+          out.both++;
+          out.moved = Math.max(out.moved, Math.abs(mid(el) - rest));
+          out.apart = Math.max(out.apart, Math.abs(mid(copy.querySelector('.lk-c')) - mid(el)) * solid);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }), [part, y]);
+    // the scene was let go while it still showed under its copies
+    expect(seen.both).toBeGreaterThan(2);
+    expect(seen.moved).toBeGreaterThan(30);
+    expect(seen.apart).toBeLessThan(2);
+    // Once it is gone, they ease over to where the scene was pinned.
+    await expect.poll(() => page.evaluate((rest) => {
+      const copy = [...document.querySelectorAll('.lkw > div')].find((h) => h.style.display !== 'none' && h.querySelector('.lk-c.base'));
+      const r = copy.querySelector('.lk-c').getBoundingClientRect();
+      return Math.abs(r.top + r.height / 2 - rest);
+    }, seen.rest), { timeout: 15000 }).toBeLessThan(15);
+  });
+}
+
+// The hero's copies keep the little scrolling done before they take over. After a jump far into the
+// crossing that is most of a screen, and the window would start its break-up from above its place.
+test('after a jump from the top into crossing 0, the hero window comes apart where it stood', async ({ open }) => {
+  const page = await load(open);
+  await page.mouse.move(640, 400);
+  const plateY = () => page.evaluate(() => { const r = document.querySelector('#asm .pl').getBoundingClientRect(); return r.top + r.height / 2; });
+  // at rest first: the window leans after the pointer for a moment
+  let last = null, rest = null;
+  await expect.poll(async () => { [last, rest] = [rest, await plateY()]; return rest === last; }, { intervals: [300], timeout: 15000 }).toBe(true);
+  const y = await crossY(page, 0, .5);
+  // where the plate's copy is drawn on the first frame it is shown
+  const first = await page.evaluate((y) => new Promise((done) => {
+    const tick = () => {
+      const copy = [...document.querySelectorAll('.lkw > div')].find((h) => h.style.display !== 'none' && h.querySelector('.lk-c.pl'));
+      if (!copy) return requestAnimationFrame(tick);
+      const r = copy.querySelector('.lk-c').getBoundingClientRect();
+      done(r.top + r.height / 2);
+    };
+    requestAnimationFrame(tick);
+    scrollTo({ top: y, behavior: 'instant' });
+  }), y);
+  // (carried along with the page it would be drawn `y` higher, over 150px)
+  expect(y).toBeGreaterThan(150);
+  expect(Math.abs(first - rest)).toBeLessThan(12);
+});
+
 // The next scene can change while it is still far off (it wakes as it comes into view). The copies are
 // taken again just before the first part changes face, so they fly as it looks by then.
 test('a scene that changes after its crossing starts is flown as it looks by mid-way', async ({ open }) => {
@@ -222,6 +382,67 @@ test('the two halves of the AI page square their inner corners as they join', as
     .filter((h) => h.style.overflow === 'hidden' && h.querySelector('.lk-c.pp')).map((h) => h.style.getPropertyValue('--lkj')));
   await goTo(page, 4, .985);
   await expect.poll(joins, { timeout: 15000 }).toEqual(['0.000', '0.000']);
+});
+
+// The split view becomes the AI window: its two pages open like wings, turn into the two halves of the one
+// page while they are wide apart, and clap shut. Shut, they are one page: the right half starts exactly
+// where the left one ends, at the same size and tilt, with no rounding left at the seam.
+// Per half (left first): its matrix on screen, its width before the matrix, and --lkj.
+const halves = (page) => page.evaluate(() => [...document.querySelectorAll('.lkw > div')]
+  .filter((h) => h.style.overflow === 'hidden' && h.style.display !== 'none' && h.querySelector('.lk-c.pp'))
+  .map((h) => { const m = new DOMMatrix(getComputedStyle(h).transform); return { m: [m.a, m.b, m.c, m.d, m.e, m.f], w: parseFloat(h.style.width), join: +h.style.getPropertyValue('--lkj') }; })
+  .sort((p, q) => p.m[4] - q.m[4]));
+test('split view into the AI window: the two halves clap shut into one seamless page', async ({ open }) => {
+  const page = await load(open);
+  await goTo(page, 4, .3);
+  await inFlight(page);
+  await goTo(page, 4, .66);
+  // how far the right half is from where the left one ends, and how unlike the two are in size and tilt
+  const seam = async () => {
+    const h = await halves(page);
+    if (h.length !== 2) return null;
+    const [l, r] = h;
+    return { gap: Math.hypot(r.m[4] - (l.m[4] + l.m[0] * l.w), r.m[5] - (l.m[5] + l.m[1] * l.w)), unlike: Math.max(...[0, 1, 2, 3].map((k) => Math.abs(l.m[k] - r.m[k]))), join: Math.max(l.join, r.join) };
+  };
+  await expect.poll(async () => { const s = await seam(); return s && s.gap < 1 && s.unlike < .004 && s.join < .01; }, { timeout: 15000 }).toBe(true);
+  // and it stays one page all the way into the AI window: sampled every frame while it settles there
+  const y = await crossY(page, 4, .95);
+  const worst = await page.evaluate((y) => new Promise((done) => {
+    scrollTo({ top: y, behavior: 'instant' });
+    let n = 0, worst = 0, last = '', same = 0;
+    const tick = () => {
+      const hs = [...document.querySelectorAll('.lkw > div')].filter((h) => h.style.overflow === 'hidden' && h.style.display !== 'none' && h.querySelector('.lk-c.pp'))
+        .map((h) => { const m = new DOMMatrix(getComputedStyle(h).transform); return [m.a, m.b, m.e, m.f, parseFloat(h.style.width)]; }).sort((p, q) => p[2] - q[2]);
+      if (hs.length === 2) worst = Math.max(worst, Math.hypot(hs[1][2] - (hs[0][2] + hs[0][0] * hs[0][4]), hs[1][3] - (hs[0][3] + hs[0][1] * hs[0][4])));
+      const now = JSON.stringify(hs.map((h) => h.map(Math.round)));
+      same = now === last ? same + 1 : 0; last = now;
+      if (same > 30 || ++n > 900) done(worst); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), y);
+  // (sprung, tipped and lifted each by itself, the halves stood up to 40px apart on the way)
+  expect(worst).toBeLessThan(1.5);
+});
+
+// One page torn in two: both halves appear at the same moment. One after the other, half a page hangs
+// beside a page of the split view.
+test('split view into the AI window: both pages turn into their halves in the same frame', async ({ open }) => {
+  const page = await load(open);
+  await goTo(page, 4, .3);
+  await inFlight(page);
+  const y = await crossY(page, 4, .66);
+  const first = await page.evaluate((y) => new Promise((done) => {
+    scrollTo({ top: y, behavior: 'instant' });
+    let n = 0;
+    const tick = () => {
+      n++;
+      const shown = [...document.querySelectorAll('.lkw > div')].filter((h) => h.style.overflow === 'hidden' && h.style.display !== 'none' && h.querySelector('.lk-c.pp')).length;
+      if (shown || n > 600) return done(shown);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), y);
+  expect(first).toBe(2);
 });
 
 // After a hard flick the parts glide to their new places; they are never put there in one step.
