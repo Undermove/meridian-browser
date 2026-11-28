@@ -502,6 +502,7 @@ export const PROBE = '(() => {\n' + LIB + DETECT + String.raw`
     }
     out.menu = { items: d.items.length, withImg, root: false, imgs: shownImgs.size, prices: shownPrices };
   }
+  out.wide = Math.max(0, document.documentElement.scrollWidth - W);
   out.w = W; out.height = document.documentElement.scrollHeight;
   return out;
 ` + '})()';
@@ -567,7 +568,8 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
   // (its dialogs, which are fixed, still show up), the new one is in the flow.
   let root = null, sig = '', builder = null, opts = {};
   const OFF = '#remix-root{all:initial;display:block;min-height:100vh}' +
-    'html.rmx-on body{margin:0 !important;padding:0 !important}' +
+    // The site's own page widths (dodopizza.ru: body min-width 1280px) don't hold the remix.
+    'html.rmx-on,html.rmx-on body{margin:0 !important;padding:0 !important;min-width:0 !important;width:auto !important;max-width:none !important}' +
     '[data-rmx-off]{position:absolute !important;left:-400vw !important;top:0 !important;width:100vw !important;height:100vh !important;overflow:hidden !important;transform:none !important;filter:none !important;contain:none !important}';
   const style = (id, css) => {
     let s = document.getElementById(id);
@@ -612,7 +614,15 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
       if (AD.test(rmx.text(el).slice(0, 400))) { el.setAttribute('data-rmx-ad', ''); el.style.setProperty('display', 'none', 'important'); }
     }
   };
-  const page = (build, o) => { builder = build; opts = o || {}; ticks.push(mount, quiet); later(); mount(); };
+  // Wider than the window (an answer's fixed widths or margins): back to the kit's flow.
+  const fit = () => {
+    const app = root && root.querySelector('.rmx-app');
+    if (!app || app.classList.contains('rmx-fit')) return;
+    const over = [...root.querySelectorAll('.rmx-main, .rmx-grid, .rmx-header')].some((e) => e.getBoundingClientRect().right > innerWidth + 2);
+    if (over || document.documentElement.scrollWidth > innerWidth + 2) app.classList.add('rmx-fit');
+  };
+  addEventListener('resize', () => { const app = root && root.querySelector('.rmx-app'); if (app) app.classList.remove('rmx-fit'); later(); });
+  const page = (build, o) => { builder = build; opts = o || {}; ticks.push(mount, quiet, fit); later(); mount(); };
 
   // ------------------------------------------------ remix.layout(spec)
   const ICON = {
@@ -659,6 +669,19 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
     R + '.rmx-rail.mini{padding:4px}' + R + '.rmx-rail.mini .rmx-rail-item{flex-direction:column;justify-content:center;gap:4px;height:68px;padding:0 2px;font-size:10px;text-align:center;white-space:normal;line-height:1.15;overflow:hidden}' +
     R + '.rmx-rail.mini hr{display:none}' +
     R + '.rmx-rail hr{border:0;border-top:1px solid var(--rmx-line);margin:12px 0}' +
+    // The grid always fits its window: as many columns as fit (an answer's fixed
+    // repeat(2, 420px) can't make it 2 wide columns running off the screen).
+    R + '.rmx-app .rmx-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--rmx-card-min)),1fr)) !important;width:auto !important;max-width:100% !important}' +
+    R + '.rmx-app .rmx-card{min-width:0 !important;max-width:100% !important}' +
+    R + '.rmx-app .rmx-main{min-width:0 !important}' +
+    // Something still wider than the window: the kit's own flow back.
+    R + '.rmx-app.rmx-fit .rmx-rail{position:sticky !important;left:auto !important}' +
+    R + '.rmx-app.rmx-fit .rmx-main{margin-left:0 !important;max-width:100% !important}' +
+    R + '.rmx-app.rmx-fit .rmx-header{max-width:100% !important}' +
+    // A narrow window: the rail becomes the mini rail (icon over label).
+    '@media (max-width: 1100px){' + R + '.rmx-app:not(.rmx-mobile) .rmx-rail{width:72px !important;padding:4px !important}' +
+    R + '.rmx-app:not(.rmx-mobile) .rmx-rail .rmx-rail-item{flex-direction:column;justify-content:center;gap:4px;height:68px;padding:0 2px;font-size:10px;text-align:center;white-space:normal;line-height:1.15}' +
+    R + '.rmx-rail hr{display:none}}' +
     R + '.rmx-main{flex:1;min-width:0;padding:0 24px 48px}' +
     R + '.rmx-chips{position:sticky;top:var(--rmx-header-h);z-index:10;display:flex;gap:12px;padding:12px 0;overflow-x:auto;background:var(--rmx-bg);scrollbar-width:none}' +
     R + '.rmx-chip{flex:none;height:var(--rmx-chip-h);padding:0 12px;border-radius:var(--rmx-chip-r);background:var(--rmx-chip);color:var(--rmx-chip-fg);font-weight:500;white-space:nowrap}' +
@@ -1113,6 +1136,8 @@ export interface Census {
   };
   w?: number;
   height?: number;
+  // How much wider than the window the page is.
+  wide?: number;
 }
 // Kept for the older callers.
 export type ImageCensus = Census;
@@ -1230,6 +1255,9 @@ export function verify(
     if (mobile && !s.tabbar && want?.tabbar !== undefined) {
       v.structure.push('a mobile app has a bottom tab bar — the remix has none');
     }
+  }
+  if ((after.wide || 0) > 8 && (after.wide || 0) > (before?.wide || 0) + 8) {
+    v.soft.push(`the page is ${after.wide}px wider than the window: no fixed widths or margins on .rmx-main/.rmx-grid, let the grid take as many columns as fit`);
   }
   if (after.contrast && after.contrast.bad > 0) {
     v.soft.push(`${after.contrast.bad} texts are hard to read: ` +

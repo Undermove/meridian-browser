@@ -68,6 +68,12 @@ function standInApi(pick = null) {
 const cols = `(() => { const r = [...document.querySelectorAll('#remix-root .rmx-thumb')].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0);
   return r.length ? new Set(r.filter((x) => Math.abs(x.top - r[0].top) < 4).map((x) => Math.round(x.left))).size : 0; })()`;
 const prices = `document.querySelectorAll('#remix-root .rmx-badge').length`;
+// Columns that fit the page as it is (Meridian's sidebar takes part of the window): as many 220-px
+// cards as fit, at least 3; no page wider than the window.
+const fits = `(() => { const g = document.querySelector('#remix-root .rmx-grid'); if (!g) return false;
+  const cs = getComputedStyle(g), gap = parseFloat(cs.columnGap) || 0, w = g.getBoundingClientRect().width;
+  const want = Math.max(1, Math.floor((w + gap) / (220 + gap)));
+  return ${cols} === want && want >= 3 && document.documentElement.scrollWidth <= innerWidth + 2; })()`;
 
 test('Ремикс «Додо × YouTube»: empty source caught, YouTube-like Dodo over its real menu, chat step and undo, «Мои ремиксы», price guard, «Мобильная»', async () => {
   const s = await serveSites();
@@ -111,7 +117,7 @@ test('Ремикс «Додо × YouTube»: empty source caught, YouTube-like Do
     await b.type('как Ютуб');
     const t0 = Date.now();
     await b.click(`${RP}.getElementById('mix')`);
-    await page.waitFor(`!!document.querySelector('#remix-root .rmx-header input[type=search]') && ${cols} === 4`, 45000);
+    await page.waitFor(`!!document.querySelector('#remix-root .rmx-header input[type=search]') && ${fits}`, 45000);
     await b.waitFor(`!app.$.remixPanel.busy_ && !!app.$.remixPanel.remix_`, 45000);
     console.log(`# mix with the stand-in: ${Date.now() - t0} ms`);
     assert.equal(api.turns.length, 1, 'one AI turn: the check found nothing to fix');
@@ -147,7 +153,7 @@ test('Ремикс «Додо × YouTube»: empty source caught, YouTube-like Do
     await b.click(`${RP}.querySelector('.item .switch')`);
     await page.waitFor(`!document.querySelector('#remix-root') && document.querySelectorAll('article').length === 28`, 15000);
     await b.click(`${RP}.querySelector('.item .switch')`);
-    await page.waitFor(`${cols} === 4`, 15000);
+    await page.waitFor(fits, 15000);
     await b.click(`${RP}.querySelector('.item .switch')`);
     await page.waitFor(`!document.querySelector('#remix-root')`, 15000);
 
@@ -236,8 +242,7 @@ test('beta5 regressions on live dodopizza.ru (snapshot): the real Claude answers
     await b.waitFor(`!app.$.remixPanel.busy_ && (!!app.$.remixPanel.remix_ || !!app.$.remixPanel.error_)`, 90000);
     assert.equal(await b.eval(`app.$.remixPanel.error_`), '');
     await page.waitFor(`document.querySelectorAll('#remix-root .rmx-card').length > 200`, 15000);
-    const cols = await page.eval(`(() => { const r = [...document.querySelectorAll('#remix-root .rmx-thumb')].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0); return new Set(r.filter((x) => Math.abs(x.top - r[0].top) < 4).map((x) => Math.round(x.left))).size; })()`);
-    assert.ok(cols >= 3, `columns ${cols}`);
+    assert.equal(await page.eval(fits), true, 'columns fit the page, at least 3, no overflow');
     assert.equal(await page.eval(`[...document.querySelectorAll('#remix-root .rmx-title')].some((e) => /Доставка пиццы/.test(e.textContent))`), false);
     // The owner's message as a chat step on it (stand-in answers with CSS only): still the rebuilt page.
     await b.click(`${RP}.getElementById('say')`);

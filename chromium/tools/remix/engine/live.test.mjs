@@ -128,3 +128,33 @@ test('cut pictures are rolled back and the person is told why', async () => {
   assert.ok(r.out.rejected, '«Показать всё равно» has the variant');
   await t.page.close();
 });
+
+// beta5.1 on the build: a 996-px page (1280 window minus Meridian's sidebar) got 2 columns and a grid
+// 1160 px wide — the answer's `repeat(2,minmax(0,420px))` and its fixed rail/margins. The grid must fit
+// any window and take as many columns as fit.
+const gridFit = (page) => page.evaluate(() => {
+  const g = document.querySelector('#remix-root .rmx-grid');
+  const cards = [...g.querySelectorAll('.rmx-card')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+  const cols = new Set(cards.filter((r) => Math.abs(r.top - cards[0].top) < 4).map((r) => Math.round(r.left))).size;
+  const cs = getComputedStyle(g), gap = parseFloat(cs.columnGap) || 0, min = parseFloat(getComputedStyle(g.closest('.rmx-app')).getPropertyValue('--rmx-card-min')) || 220;
+  const w = g.getBoundingClientRect().width;
+  return { cols, expected: Math.max(1, Math.floor((w + gap) / (min + gap))), wide: document.documentElement.scrollWidth - innerWidth,
+    gridRight: Math.round(g.getBoundingClientRect().right), vw: innerWidth };
+});
+
+for (const width of [900, 996, 1280, 1600]) {
+  test(`the grid fits a ${width}px window with the real beta5 answer: no overflow, as many columns as fit (≥3)`, async () => {
+    const c = await b.newContext({ viewport: { width, height: 800 }, locale: 'ru-RU', deviceScaleFactor: 1 });
+    const t = await openTarget(c, sites.dodoLive);
+    const a = E.parseAnswer(answer('b5-site-2'));
+    await t.apply({ name: a.name, css: a.css, js: a.js });
+    await t.page.waitForTimeout(400);
+    const f = await gridFit(t.page);
+    await t.shot(path.join(SHOTS, `fit-${width}.jpg`));
+    assert.ok(f.wide <= 2, `page wider than the window: ${JSON.stringify(f)}`);
+    assert.ok(f.gridRight <= f.vw, JSON.stringify(f));
+    assert.equal(f.cols, f.expected, JSON.stringify(f));
+    assert.ok(f.cols >= 3, JSON.stringify(f));
+    await c.close();
+  });
+}
