@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SNIPPET } from '../../../site/serve.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -55,6 +56,8 @@ test('serve: the landing page on $PORT', async (t) => {
   assert.match(res.headers.get('content-type'), /^text\/html/);
   assert.match(body, /<title>[^<]*Meridian[^<]*<\/title>/i);
   assert.match(out, new RegExp(`Serving the site at http://localhost:${port}/`));
+  // the page reloads itself after a rebuild (serve.test.mjs has the rest)
+  assert.ok(body.endsWith(SNIPPET));
   assert.ok(refusedAfter, 'the server stopped');
 });
 
