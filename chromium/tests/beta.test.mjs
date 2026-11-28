@@ -54,7 +54,7 @@ test('Beta: Connect, Disconnect and "open in Claude" write no agent config; the 
     for (const id of ['vscode', 'codex', 'copilot', 'claude-desktop', 'claude', 'opencode']) {
       const c = await b.eval(`${H}.connectAgentCli(${JSON.stringify(id)})`);
       assert.equal(c.ok, false, id);
-      assert.match(c.output, /в бете подключение не меняет конфиги основного Meridian/, id);
+      assert.match(c.output, /the beta leaves your main Meridian's setup as it is/, id);
       const d = await b.eval(`${H}.disconnectAgentCli(${JSON.stringify(id)}, '')`);
       assert.equal(d.ok, false, id);
     }
