@@ -189,6 +189,8 @@
     customSafeMode: (on) => invoke('customSafeMode', !!on),
     customTogglePlugin: (file, enabled) => invoke('customTogglePlugin', str(file), !!enabled),
     customRestore: (id) => invoke('customRestore', str(id)),
+    customRenamePlugin: (file, name) => invoke('customRenamePlugin', str(file), str(name)),
+    customDeletePlugin: (file) => invoke('customDeletePlugin', str(file)),
     customOpen: () => invoke('customOpen'),
     customApprovePlugins: () => invoke('customApprovePlugins'),
     customReveal: () => invoke('customReveal'),
