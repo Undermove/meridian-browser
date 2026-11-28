@@ -1,7 +1,8 @@
 /* Meridian Workbench — UI (runs in the internal workbench page; only `window.workbench` is available).
  *
  *   file tree (lazy) | editor tabs + Monaco | terminal tabs + xterm.js
- *   launcher: Claude Code · Codex · Gemini · Shell, and "Preview" (opens a URL in split view)
+ *   top bar: one agent control (its maker's mark + name, a menu of the agents with their state:
+ *   ready / sign in / install), and "Preview" (opens a URL in split view)
  *
  * Every name/path from disk is rendered with textContent or esc(). Paths sent to main are always
  * relative to the project root; main re-checks them.
@@ -17,26 +18,30 @@ const basename = (p) => String(p).split('/').pop() || String(p);
 const dirname = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); };
 const joinPath = (dir, name) => (dir ? `${dir}/${name}` : name);
 
+// The agents' names; their marks come from agent-logos.js (the maker's own where it may be shown,
+// a neutral tile otherwise: chromium/tools/agent-logos/LICENSES.md).
 const AGENT_UI = {
-  claude: { label: 'Claude Code', mark: 'Cl', color: '#d97757' },
-  codex: { label: 'Codex', mark: 'Cx', color: '#3c3c46' },
-  gemini: { label: 'Gemini', mark: 'Ge', color: '#4c8df6' },
-  copilot: { label: 'Copilot', mark: 'Co', color: '#8957e5' },
-  opencode: { label: 'OpenCode', mark: 'OC', color: '#4b5563' },
-  cursor: { label: 'Cursor', mark: 'Cu', color: '#1c1c1c' },
-  qwen: { label: 'Qwen Code', mark: 'Qw', color: '#615ced' },
-  amp: { label: 'Amp', mark: 'Am', color: '#f34e3f' },
-  goose: { label: 'Goose', mark: 'Go', color: '#222222' },
-  droid: { label: 'Droid', mark: 'Dr', color: '#ff6b00' },
-  shell: { label: 'Shell', mark: '$', color: '#7a808c' },
+  claude: { label: 'Claude Code' },
+  codex: { label: 'Codex' },
+  gemini: { label: 'Gemini' },
+  copilot: { label: 'Copilot' },
+  opencode: { label: 'OpenCode' },
+  cursor: { label: 'Cursor' },
+  qwen: { label: 'Qwen Code' },
+  amp: { label: 'Amp' },
+  goose: { label: 'Goose' },
+  droid: { label: 'Droid' },
+  shell: { label: 'Shell' },
   // Workbench Pro: sandboxed agents (Docker / OrbStack)
-  'sandbox-claude': { label: 'Claude Code (sandbox)', mark: 'Cl', color: '#d97757' },
-  'sandbox-codex': { label: 'Codex (sandbox)', mark: 'Cx', color: '#3c3c46' },
-  'sandbox-shell': { label: 'Shell (sandbox)', mark: '$', color: '#7a808c' },
+  'sandbox-claude': { label: 'Claude Code (sandbox)' },
+  'sandbox-codex': { label: 'Codex (sandbox)' },
+  'sandbox-shell': { label: 'Shell (sandbox)' },
 };
 
 // Claude Code, Codex and Gemini always show (with an install hint); the other agents once they're installed.
-const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(S.info?.agents || {}).filter((id) => S.info.agents[id]?.extra && S.info.agents[id].installed && AGENT_UI[id])];
+// In a fixed order (AGENT_UI's, as Meridian lists them), not the info's: its keys come back sorted
+// by name, so the list would reshuffle as agents are installed.
+const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(AGENT_UI).filter((id) => S.info?.agents?.[id]?.extra && S.info.agents[id].installed)];
 
 // Workbench Pro: events for workbench-pro.js and plugins ('project', 'file-open', 'file-save', 'info').
 const bus = new EventTarget();
@@ -71,6 +76,8 @@ const S = {
   tabs: [],               // editor tabs: { path, model, savedVersion, mtimeMs, viewState, state: 'ok'|'deleted'|'conflict', special }
   activeTab: null,
   terms: [],              // { id, kind, title, xterm, fit, el, exited, browserTools }
+  installs: new Map(),    // welcome screen: terminal id -> { kind, xterm, fit, el } of an install running there
+  signIns: null,          // { claude: true|false|null, … } as last asked, with signInsAt
   activeTerm: null,
   monaco: null,
   editor: null,
@@ -342,15 +349,18 @@ function renderWelcome() {
     const a = info.agents?.[id];
     const row = document.createElement('div');
     row.className = 'agent-row';
+    row.dataset.kind = id;
     row.innerHTML = `<span class="mark-wrap"></span><span class="label"></span><span class="state"></span>`;
     row.querySelector('.mark-wrap').appendChild(agentMark(id));
     row.querySelector('.label').textContent = AGENT_UI[id].label;
     const st = row.querySelector('.state');
-    // Only what was really found: until the handler has looked, it says so.
-    st.textContent = !info.agents ? 'Checking…' : a?.installed ? 'Installed'
-      : a?.install ? `Not installed — ${a.install}` : 'Not installed';
-    st.classList.toggle('ok', !!a?.installed);
-    if (!a?.installed) st.title = st.textContent;
+    // Only what was really found: until the handler has looked, it says so. Missing: one button that
+    // installs it (or, when its installer can't run here, opens its maker's install page).
+    const running = [...S.installs.values()].some((x) => x.agent === id && !x.exited);
+    if (!info.agents) st.textContent = 'Checking…';
+    else if (a?.installed) { st.textContent = 'Installed'; st.classList.add('ok'); }
+    else if (running) st.textContent = 'Installing…';
+    else row.appendChild(installButton(id, 'btn small install-btn'));
     list.appendChild(row);
   }
   const err = $('#terminal-error');
@@ -358,119 +368,268 @@ function renderWelcome() {
   err.textContent = info.terminals === false ? `Terminals are unavailable: ${info.terminalError || 'node-pty failed to load'}` : '';
 }
 
+// An agent's mark (agent-logos.js): its maker's where that may be shown, else a neutral tile.
+// "install:gemini" (an install terminal) shows Gemini's.
 function agentMark(kind, cls = 'mark') {
   const m = document.createElement('span');
-  m.className = cls;
-  m.style.setProperty('--mark', AGENT_UI[kind].color);
-  m.textContent = AGENT_UI[kind].mark;
+  m.className = cls + ' brand';
+  const id = String(kind).replace(/^install:/, '');
+  m.dataset.kind = id;
+  m.innerHTML = typeof agentLogoSvg === 'function' ? agentLogoSvg(id, 24) : '';
   return m;
 }
 
 // ---------------------------------------------------------------- launcher + browser-tools status
 
+// The top bar's one agent control: the agent it starts (the last one picked) with its mark and name.
+// A click opens the menu of agents: each with its state (ready, sign in, install), and whether the
+// agents may use this browser, in words.
+const PICK_KEY = 'meridian.workbench.agent';
+function pickedAgent() {
+  const kinds = [...agentKinds(), 'shell'];
+  const ok = (k) => k === 'shell' || !!S.info?.agents?.[k]?.installed;
+  let saved = null;
+  try { saved = localStorage.getItem(PICK_KEY); } catch {}
+  if (saved && kinds.includes(saved) && ok(saved)) return saved;
+  return kinds.find((k) => k !== 'shell' && ok(k)) || 'claude';
+}
+function rememberAgent(kind) { try { localStorage.setItem(PICK_KEY, kind); } catch {} }
+
 function renderLauncher() {
   const bar = $('#launcher');
-  // Not under a pressed mouse button: the click would be lost with the button.
-  if (!bar._watched) {
-    bar._watched = true;
-    bar.addEventListener('mousedown', () => { bar._pressed = true; });
-    window.addEventListener('mouseup', () => setTimeout(() => {
-      if (!bar._pressed) return;
-      bar._pressed = false;
-      if (bar._redraw) { bar._redraw = false; renderLauncher(); }
-    }, 0));
-  }
-  if (bar._pressed) { bar._redraw = true; return; }
-  bar.innerHTML = '';
-  const agents = S.info?.agents || {};
-  for (const kind of [...agentKinds(), 'shell']) {
-    const a = agents[kind];
-    const installed = kind === 'shell' || !!a?.installed;
-    const b = document.createElement('button');
-    b.className = 'launch' + (installed ? '' : ' missing');
-    b.appendChild(agentMark(kind));
-    const label = document.createElement('span');
-    label.textContent = AGENT_UI[kind].label;
-    b.appendChild(label);
-    if (installed && a?.mcp) {
-      const plug = document.createElement('span');
-      plug.className = 'plug ic-slot';
-      plug.dataset.icon = 'globe';
-      plug.dataset.size = '12';
-      b.appendChild(plug);
-    }
-    b.title = !installed ? `${AGENT_UI[kind].label} is not installed`
-      : kind === 'shell' ? 'Open a shell in the project'
-      : `Start ${AGENT_UI[kind].label} in the project${a?.mcp ? ' — with Meridian browser tools' : ''}`;
-    // `anchor`: where a hint shows (the More button when this one is in its menu).
-    b._run = (anchor) => (installed ? launch(kind) : installHint(anchor, kind));
-    b.addEventListener('click', () => b._run(b));
-    bar.appendChild(b);
-    if (kind === 'claude' && installed) bar.appendChild(resumeButton('launch resume'));
-  }
-  if (typeof proLauncherExtras === 'function') proLauncherExtras(bar); // Workbench Pro: sandbox + plugin launchers
-  iconize(bar);
-  fitLauncher();
-}
-
-// The launchers that don't fit the top bar go into a "More" menu at its end (the last ones first),
-// so every agent stays one click away on a small screen.
-function fitLauncher() {
-  const bar = $('#launcher');
   if (!bar) return;
-  bar.querySelector('#launcher-more')?.remove();
-  bar.classList.remove('compact');
-  const items = [...bar.children];
-  for (const el of items) el.hidden = false;
-  if (bar.scrollWidth <= bar.clientWidth + 1) return;
-  const more = document.createElement('button');
-  more.id = 'launcher-more';
-  more.className = 'launch more';
-  more.title = 'More agents';
-  more.setAttribute('aria-haspopup', 'menu');
-  bar.appendChild(more);
-  const hidden = [];
-  // Claude Code stays; everything after it can go.
-  for (let i = items.length - 1; i > 0 && bar.scrollWidth > bar.clientWidth + 1; i--) {
-    items[i].hidden = true;
-    hidden.unshift(items[i]);
-    more.innerHTML = `<span class="ic-slot" data-icon="more" data-size="14"></span><span class="more-n">${hidden.length}</span>`;
-    more.title = `More agents: ${hidden.map((e) => e.textContent.trim()).join(', ')}`;
-    iconize(more);
+  const kind = pickedAgent();
+  const installed = kind === 'shell' || !!S.info?.agents?.[kind]?.installed;
+  const b = document.createElement('button');
+  b.id = 'agent-pick';
+  b.className = 'launch agent-pick' + (installed ? '' : ' missing');
+  b.setAttribute('aria-haspopup', 'menu');
+  b.dataset.kind = kind;
+  const label = document.createElement('span');
+  label.className = 'pick-label';
+  label.textContent = AGENT_UI[kind].label;
+  const caret = document.createElement('span');
+  caret.className = 'ic-slot caret';
+  caret.dataset.icon = 'chevronDown';
+  caret.dataset.size = '12';
+  b.append(agentMark(kind), label, caret);
+  b.title = 'Start an agent in this project';
+  b.addEventListener('click', () => agentMenu(b));
+  bar.replaceChildren(b);
+  iconize(bar);
+  // An open menu shows the news (a sign-in found, an install done).
+  if (S.agentMenu && !$('#popover').hidden) S.agentMenu.redraw();
+}
+
+// Whether the installed agents are signed in, asked again after a minute (each asks its own CLI).
+async function refreshSignIns(force = false) {
+  if (typeof wb.agentSignIns !== 'function') return S.signIns;
+  if (!force && S.signIns && Date.now() - S.signInsAt < 60_000) return S.signIns;
+  try { S.signIns = await wb.agentSignIns(); S.signInsAt = Date.now(); } catch {}
+  return S.signIns;
+}
+
+function agentState(kind) {
+  if (kind === 'shell') return { ready: true, text: '' };
+  const a = S.info?.agents?.[kind];
+  if (!S.info?.agents) return { text: 'Checking…' };
+  if (!a?.installed) return [...S.installs.values(), ...S.terms].some((x) => x.kind === `install:${kind}` && !x.exited)
+    ? { text: 'Installing…' } : { install: true, text: a?.needs ? `Needs ${a.needs.replace(/ \(.*\)$/, '')}` : 'Not installed' };
+  const signed = S.signIns?.[kind];
+  if (signed === false) return { signIn: true, text: 'Not signed in' };
+  return { ready: true, text: signed === true ? 'Ready' : '' };
+}
+
+function agentMenu(anchor) {
+  if (S.agentMenu && !$('#popover').hidden) { S.agentMenu.close(); return; }
+  const close = popover(anchor, '<div class="agent-menu" role="menu" aria-label="Agents"><div class="am-list"></div><div class="am-plugins"></div><div class="am-access"></div></div>', (pop, done) => {
+    pop.classList.add('agent-pop');
+    const redraw = () => drawAgentMenu(pop, done);
+    S.agentMenu = { close: done, redraw };
+    redraw();
+    refreshSignIns().then(() => { if (!pop.hidden) redraw(); });
+  });
+  return close;
+}
+
+function drawAgentMenu(pop, close) {
+  const list = $('.am-list', pop);
+  const picked = pickedAgent();
+  list.replaceChildren();
+  for (const kind of [...agentKinds(), 'shell']) {
+    const a = S.info?.agents?.[kind];
+    const st = agentState(kind);
+    const row = document.createElement('div');
+    row.className = 'am-row' + (st.ready ? '' : ' off') + (kind === picked ? ' picked' : '');
+    row.dataset.kind = kind;
+    const main = document.createElement('button');
+    main.className = 'am-main';
+    main.setAttribute('role', 'menuitem');
+    const text = document.createElement('span');
+    text.className = 'am-text';
+    const name = document.createElement('span');
+    name.className = 'am-name';
+    name.textContent = AGENT_UI[kind].label;
+    const sub = document.createElement('span');
+    sub.className = 'am-sub' + (st.ready && st.text ? ' ok' : '');
+    // Which of them can use this browser (when that's on), in words: no icon to decode.
+    const browser = st.ready && a?.mcp && (S.info?.agentAccess || 'off') !== 'off';
+    sub.textContent = [st.text, browser ? 'uses this browser' : ''].filter(Boolean).join(' · ');
+    text.append(name, sub);
+    main.append(agentMark(kind), text);
+    if (st.ready) {
+      main.title = kind === 'shell' ? 'Open a shell in the project' : `Start ${AGENT_UI[kind].label} in the project`;
+      main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); launch(kind); });
+    } else {
+      main.disabled = !st.signIn;
+      if (st.signIn) main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
+    }
+    row.appendChild(main);
+    if (st.install) row.appendChild(installButton(kind, 'btn small am-act', () => close()));
+    if (st.signIn) {
+      const b = document.createElement('button');
+      b.className = 'btn small am-act';
+      b.textContent = 'Sign in';
+      b.title = `${AGENT_UI[kind].label} opens in a terminal here and asks you to sign in`;
+      b.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
+      row.appendChild(b);
+    }
+    if (kind === 'claude' && st.ready) {
+      const b = document.createElement('button');
+      b.className = 'icon-btn am-resume';
+      b.title = 'Resume a recent Claude Code session';
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = '<span class="ic-slot" data-icon="history" data-size="14"></span>';
+      b.addEventListener('click', () => { close(); resumeClaude(); });
+      row.appendChild(b);
+    }
+    list.appendChild(row);
   }
-  if (!hidden.length) { more.remove(); return; }
-  // Still too narrow: Claude Code's button shows only its mark.
-  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
-  more.addEventListener('click', () => {
-    popover(more, '<div class="launch-menu" role="menu"></div>', (pop, close) => {
-      const list = $('.launch-menu', pop);
-      for (const el of hidden) {
-        const row = el.cloneNode(true);
-        row.hidden = false;
-        row.removeAttribute('id');
-        row.classList.add('menu-row');
-        row.setAttribute('role', 'menuitem');
-        row.addEventListener('click', () => { close(); el._run ? el._run(more) : el.click(); });
-        list.appendChild(row);
-      }
-    });
+  // Workbench Pro: plugin launchers, in the same menu.
+  const plugins = $('.am-plugins', pop);
+  plugins.replaceChildren();
+  if (typeof proLauncherExtras === 'function') proLauncherExtras(plugins);
+  for (const b of plugins.querySelectorAll('button')) b.addEventListener('click', () => close());
+  plugins.hidden = !plugins.children.length;
+  drawAccess($('.am-access', pop));
+  iconize(pop);
+}
+
+// The agents' access to this browser as a switch in words (it was a globe next to the agent).
+function drawAccess(box) {
+  const access = S.info?.agentAccess || 'off';
+  const on = access !== 'off';
+  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">Agents can use this browser</span>
+    <span class="am-sub"></span></span><span class="switch"><input type="checkbox" id="agent-access"${on ? ' checked' : ''}><span></span></span></label>`;
+  $('.am-sub', box).textContent = on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : 'Off: agents started here can’t see or touch your tabs.';
+  const more = document.createElement('button');
+  more.className = 'link am-settings';
+  more.textContent = 'More in Settings › AI';
+  more.addEventListener('click', () => wb.toHost({ type: 'settings-ai' }));
+  box.appendChild(more);
+  $('#agent-access', box).addEventListener('change', async (e) => {
+    wb.toHost({ type: 'agent-access', on: e.target.checked });
+    // The pref is the truth: read it back.
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 80));
+      const info = await wb.info().catch(() => null);
+      if (info && (info.agentAccess !== 'off') === e.target.checked) { S.info = info; break; }
+    }
+    renderBrowserTools();
+    drawAccess(box);
+    if (S.agentMenu) S.agentMenu.redraw();
   });
 }
 
-function installHint(anchor, kind) {
+// Sign in: the agent itself in a terminal; it asks for the sign-in on its first screen.
+async function signInAgent(kind) {
+  const t = await launch(kind);
+  if (t) toast(`Sign in to ${AGENT_UI[kind].label} in its terminal`, 4000);
+  S.signIns = null;
+}
+
+// The Install button (the welcome screen's list, the agent menu): the agent's own install command in a
+// terminal you watch, then it looks again. No npm here: its maker's install page instead.
+function installButton(kind, className, before) {
   const a = S.info?.agents?.[kind] || {};
-  popover(anchor, `<h3>${esc(AGENT_UI[kind].label)} isn’t installed</h3>
-    <p>${a.needs ? `This command needs ${esc(a.needs)}, which isn’t on this computer: install that first. ` : ''}Install it in a terminal, then click the button again.</p>
-    <div class="cmd">${esc(a.install || '')}</div>
-    <div class="row"><button class="btn small" data-a="copy">Copy command</button><button class="btn small accent" data-a="shell" ${S.project ? '' : 'disabled'}>Open a shell</button></div>`, (pop, close) => {
-    pop.addEventListener('click', (e) => {
-      const act = e.target.closest('[data-a]')?.dataset.a;
-      if (act === 'copy') copyText(a.install || '');
-      if (act === 'shell') { close(); launch('shell').then((t) => t && wb.ptyWrite(t.id, a.install || '')); }
-    });
-  });
-  // Re-check: the user may have just installed it.
-  refreshInfo();
+  const b = document.createElement('button');
+  b.className = className;
+  b.dataset.install = kind;
+  b.textContent = a.needs ? 'Install…' : 'Install';
+  b.title = a.needs ? `${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`
+    : `Runs ${a.install || 'its installer'} in a terminal here`;
+  b.addEventListener('click', (e) => { e.stopPropagation(); before?.(); installAgent(kind); });
+  return b;
+}
+
+async function installAgent(kind) {
+  const a = S.info?.agents?.[kind] || {};
+  const label = AGENT_UI[kind]?.label || kind;
+  if (a.needs || !a.install) {
+    if (a.page) wb.toHost({ type: 'link', url: a.page });
+    toast(a.needs ? `${label} needs ${a.needs} first: its install page is open` : `${label}’s install page is open`, 5000);
+    return null;
+  }
+  if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
+  // A project open: a Workbench terminal tab. The welcome screen: a terminal under its list.
+  if (S.project) {
+    $('#term-area').classList.remove('collapsed');
+    let info;
+    try {
+      const dims = estimateDims($('#term-host'));
+      info = await wb.ptyCreate({ kind: `install:${kind}`, cols: dims.cols, rows: dims.rows });
+    } catch (err) { toast(String(err.message || err), 5000); return null; }
+    const t = mountTerm(info);
+    activateTerm(t);
+    renderLauncher();
+    return t;
+  }
+  const box = $('#welcome-install');
+  box.hidden = false;
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'install-head';
+  const title = document.createElement('span');
+  title.className = 'install-title';
+  title.textContent = `Installing ${label}…`;
+  const state = document.createElement('span');
+  state.className = 'install-state';
+  head.append(agentMark(kind), title, state);
+  const el = document.createElement('div');
+  el.className = 'install-term';
+  box.append(head, el);
+  const { xterm, fit } = newXterm();
+  xterm.open(el);
+  try { fit.fit(); } catch {}
+  let info;
+  try {
+    info = await wb.ptyCreate({ kind: `install:${kind}`, cols: xterm.cols || 80, rows: xterm.rows || 12 });
+  } catch (err) {
+    title.textContent = `${label} couldn’t be installed`;
+    state.textContent = String(err.message || err);
+    return null;
+  }
+  const run = { id: info.id, kind: `install:${kind}`, agent: kind, xterm, fit, el, titleEl: title, stateEl: state, exited: null };
+  xterm.onData((data) => { if (!run.exited) wb.ptyWrite(run.id, data); });
+  S.installs.set(info.id, run);
+  renderWelcome();
+  return run;
+}
+
+// An install terminal ended: look again, say how it went.
+async function installEnded(run, code) {
+  run.exited = { code };
+  const label = AGENT_UI[run.agent]?.label || run.agent;
+  const info = await refreshInfo();
+  const ok = !!info?.agents?.[run.agent]?.installed;
+  if (run.titleEl) {
+    run.titleEl.textContent = ok ? `${label} is installed` : `${label} isn’t installed yet`;
+    run.stateEl.textContent = ok ? '' : code ? `the installer stopped with code ${code}` : 'it isn’t on the PATH yet';
+    run.stateEl.className = 'install-state' + (ok ? ' ok' : ' bad');
+  }
+  toast(ok ? `${label} is installed` : `${label} isn’t installed: see the terminal`, 4000);
+  if (!S.project) renderWelcome();
+  else renderTermStart?.();
 }
 
 function renderBrowserTools() {
@@ -1282,6 +1441,7 @@ function estimateDims(host) {
 async function restartTerm(t) {
   const kind = t.kind;
   await killTerm(t, { quiet: true });
+  if (String(kind).startsWith('install:')) return installAgent(kind.slice(8));
   launch(kind);
 }
 
@@ -1452,7 +1612,7 @@ function renderTermTabs() {
     el.className = `ttab wb-term-tab${t === S.activeTerm ? ' active' : ''}${t.exited ? ' exited' : ''}`;
     el.setAttribute('role', 'tab');
     // A shell tab with Claude Code running in it looks like a Claude Code tab.
-    el.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] ? t.kind : 'shell'));
+    el.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] || String(t.kind).startsWith('install:') ? t.kind : 'shell'));
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = termName(t) + (t.exited ? ' (exited)' : '');
@@ -1622,14 +1782,17 @@ function renderTermStart() {
   b.addEventListener('click', () => launch(kind));
   box.appendChild(b);
   if (kind === 'claude') box.appendChild(resumeButton('btn big term-resume-btn'));
+  iconize(box);
 }
 
 // Claude Code's list of this project's recent sessions (also ones whose tab was closed), to pick one up.
 function resumeButton(className) {
   const b = document.createElement('button');
   b.className = className;
-  const mark = agentMark('claude');
-  mark.textContent = '↻';
+  const mark = document.createElement('span');
+  mark.className = 'ic-slot';
+  mark.dataset.icon = 'history';
+  mark.dataset.size = '15';
   const label = document.createElement('span');
   label.textContent = 'Resume Claude Code…';
   b.append(mark, label);
@@ -2031,11 +2194,22 @@ function initTerminals() {
   wb.onPtyData(({ id, data }) => {
     const t = S.terms.find((x) => x.id === id);
     if (t) t.xterm.write(data, () => termRcSoon(t));
+    else S.installs.get(id)?.xterm.write(data);
     devServerSeen(data);
   });
   wb.onPtyExit(({ id, code }) => {
+    const run = S.installs.get(id);
+    if (run) { installEnded(run, code); return; }
     const t = S.terms.find((x) => x.id === id);
     if (!t) return;
+    if (String(t.kind).startsWith('install:')) {
+      t.exited = { code };
+      t.agent = t.kind.slice(8);
+      t.xterm.writeln(`\r\n\x1b[2m[${code ? `the installer stopped with code ${code}` : 'done'} — press Enter to run it again]\x1b[0m`);
+      renderTermTabs();
+      installEnded(t, code);
+      return;
+    }
     t.exited = { code };
     t.xterm.writeln(`\r\n\x1b[2m[process exited${code ? ` with code ${code}` : ''} — press Enter to restart]\x1b[0m`);
     renderTermTabs();
@@ -2050,15 +2224,6 @@ function initTerminals() {
     fitActive();
   });
   new ResizeObserver(() => fitActive()).observe($('#term-host'));
-  // The launchers fit again whenever the bar or what shares it (the project's name, the buttons on
-  // the right) changes size.
-  {
-    let queued = false;
-    const refit = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitLauncher(); }); };
-    const ro = new ResizeObserver(refit);
-    for (const el of $('#topbar')?.children || []) if (el.id !== 'launcher') ro.observe(el);
-    if ($('#topbar')) ro.observe($('#topbar'));
-  }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const t of S.terms) t.xterm.options.theme = termTheme(); });
   initTermRemeasure();
 }

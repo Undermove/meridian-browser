@@ -17,13 +17,21 @@ async function click(wb, expr) {
   }
 }
 
+// The top bar's agent control: its menu, open.
+async function openMenu(wb) {
+  if (await wb.eval(`!document.getElementById('popover').hidden && !!document.querySelector('.am-row')`)) return;
+  await click(wb, `document.getElementById('agent-pick')`);
+  await wb.waitFor(`!document.getElementById('popover').hidden && !!document.querySelector('.am-row[data-kind="claude"]')`, 5000);
+}
+
 test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Always', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wc-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   standIn(bin, 'claude', `console.log("AGENT claude"); process.stdin.resume(); process.stdin.once("data", () => process.exit(0));`);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-ai-consent'] });
   let wb;
-  const claudeButton = `[...document.querySelectorAll('#launcher .launch')].find((e) => e.textContent.includes('Claude Code'))`;
+  // The agent menu's Claude Code row (the top bar's control opens the menu first: openMenu).
+  const claudeButton = `document.querySelector('.am-row[data-kind="claude"] .am-main')`;
   const modalText = `document.getElementById('modal-overlay')?.hidden === false ? document.getElementById('modal-overlay').textContent : ''`;
   const claudeTerms = `S.terms.filter((t) => t.kind === 'claude').length`;
   const openWorkbench = async () => {
@@ -33,7 +41,7 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
       await wb.eval(`document.querySelector('#open-folder').click()`);
       await wb.waitFor('!!S.project');
     }
-    await wb.waitFor(`!!S.info?.agents?.claude?.installed && !!(${claudeButton})`, 10000);
+    await wb.waitFor(`!!S.info?.agents?.claude?.installed && !!document.getElementById('agent-pick')`, 10000);
   };
   try {
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
@@ -41,7 +49,7 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
     await openWorkbench();
 
     // Claude Code: the question first, nothing started.
-    await click(wb, claudeButton);
+    await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${modalText}.includes('Anthropic (Claude)')`);
     assert.equal(await wb.eval(claudeTerms), 0);
     await click(wb, `document.querySelector('#modal-overlay [data-a="cancel"]')`);
@@ -50,11 +58,11 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
     assert.equal(await wb.eval(claudeTerms), 0, 'Cancel starts nothing');
 
     // Start: it starts; the next one doesn't ask; not remembered past a restart.
-    await click(wb, claudeButton);
+    await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${modalText}.includes('Anthropic (Claude)')`);
     await click(wb, `document.querySelector('#modal-overlay [data-a="ok"]')`);
     await wb.waitFor(`${claudeTerms} === 1`);
-    await click(wb, claudeButton);
+    await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${claudeTerms} === 2`);
     assert.equal(await wb.eval(modalText), '');
     assert.equal(await wb.eval(`window.workbench.aiConsent('codex')`), '', 'another agent is still asked about');
@@ -71,7 +79,7 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
     await wb.eval('location.reload(), true').catch(() => {});
     wb.close();
     await openWorkbench();
-    await click(wb, claudeButton);
+    await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${modalText}.includes('Anthropic (Claude)')`);
     await click(wb, `document.querySelector('#modal-overlay [data-a="always"]')`);
     await wb.waitFor(`${claudeTerms} >= 1`);
@@ -80,7 +88,7 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
     wb.close();
     await openWorkbench();
     const n = await wb.eval(claudeTerms);
-    await click(wb, claudeButton);
+    await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${claudeTerms} === ${n + 1}`);
     assert.equal(await wb.eval(modalText), '', 'Always: no question');
   } finally {

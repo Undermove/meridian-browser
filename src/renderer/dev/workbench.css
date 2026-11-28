@@ -571,10 +571,66 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 #diff-pane .diff-head { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
 #diff-host { flex: 1; min-height: 0; }
 
-/* Two letters, so no two agents share a mark. */
-.mark { letter-spacing: -0.3px; }
-.launch .mark { font-size: 8.5px; }
-.agent-row .mark { font-size: 9.5px; }
+/* The agents' marks (agent-logos.js): the maker's own drawing or a neutral tile, never letters on colour. */
+.mark.brand, .chat-row .mark.brand, .ttab .mark.brand, .sbx-row .mark.brand, .agent-row .mark.brand { background: none; color: var(--text); padding: 0; border-radius: 0; flex: none; }
+.mark.brand > svg { width: 100%; height: 100%; display: block; }
+.launch.missing .mark.brand { opacity: .55; }
+
+/* The top bar's agent control: one button, the menu does the rest. */
+#launcher { flex: none; overflow: visible; }
+.launch.agent-pick { gap: 7px; padding: 0 8px 0 7px; border-color: var(--border); background: var(--surface); }
+.launch.agent-pick:hover { background: var(--row-hover); }
+.launch.agent-pick .mark { width: 18px; height: 18px; }
+.launch.agent-pick .pick-label { font-weight: 600; white-space: nowrap; }
+.launch.agent-pick .caret { color: var(--text-muted); margin-left: -1px; }
+#launcher .launch.agent-pick > .pick-label { display: inline; }
+@media (max-width: 760px) { #launcher .launch.agent-pick > .pick-label { display: none; } }
+#popover.agent-pop { padding: 6px; }
+.agent-menu { display: flex; flex-direction: column; }
+.am-list { display: flex; flex-direction: column; gap: 1px; }
+.am-row { display: flex; align-items: center; gap: 6px; border-radius: 8px; padding-right: 6px; }
+.am-row:hover { background: var(--row-hover); }
+.am-row.picked { background: color-mix(in srgb, var(--space) 8%, transparent); }
+.am-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; text-align: left; color: var(--text); }
+.am-main:disabled { cursor: default; }
+.am-main .mark { width: 20px; height: 20px; }
+.am-row.off .am-main .mark { opacity: .55; }
+.am-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.am-name { font-weight: 550; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-row.off .am-name { color: var(--text-muted); }
+.am-sub { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-sub:empty { display: none; }
+.am-sub.ok { color: var(--ok); }
+.am-act { flex: none; }
+.am-resume { flex: none; color: var(--text-muted); }
+.am-plugins { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid var(--border); margin-top: 6px; padding-top: 6px; }
+.am-plugins[hidden] { display: none; }
+.am-plugins .launch { width: 100%; justify-content: flex-start; }
+.am-access { border-top: 1px solid var(--border); margin-top: 6px; padding: 8px 8px 4px; }
+.am-switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.am-switch .am-text { flex: 1; }
+.am-switch .am-sub { white-space: normal; }
+.am-settings { font-size: 11.5px; margin-top: 4px; padding: 0; }
+.switch { position: relative; width: 30px; height: 18px; flex: none; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.switch > span { position: absolute; inset: 0; border-radius: 9px; background: color-mix(in srgb, var(--text) 18%, transparent); transition: background .15s; pointer-events: none; }
+.switch > span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.switch input:checked + span { background: var(--space); }
+.switch input:checked + span::after { transform: translateX(12px); }
+.switch input:focus-visible + span { outline: 2px solid color-mix(in srgb, var(--space) 60%, transparent); outline-offset: 1px; }
+
+/* The welcome screen's list: Install where an agent is missing, and the install's own terminal. */
+.agent-row .mark-wrap { display: inline-flex; }
+.agent-row .install-btn { margin-left: auto; }
+#welcome-install { margin-top: 14px; text-align: left; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+#welcome-install[hidden] { display: none; }
+.install-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--border); }
+.install-head .mark { width: 18px; height: 18px; }
+.install-title { font-weight: 550; }
+.install-state { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.install-state.ok { color: var(--ok); }
+.install-state.bad { color: var(--danger); }
+.install-term { height: 180px; padding: 6px 8px; background: var(--term-bg, var(--surface-2)); }
 
 /* ------------------------------------------------------------ terminal images */
 #term-strip { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 45%; margin-right: 4px; overflow: hidden; }
