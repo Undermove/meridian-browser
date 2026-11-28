@@ -68,6 +68,7 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
 .chat-row:hover { background: var(--row-hover); }
 .chat-row.active { background: var(--row-active); }
 .chat-row .chat-status { display: flex; align-items: center; justify-content: center; height: 18px; }
+.chat-row .mark.brand { background: none; color: var(--text); }
 .chat-row .mark { width: 18px; height: 18px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 700; color: white; background: var(--mark, var(--text-faint)); letter-spacing: -0.3px; }
 .chat-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .chat-top, .chat-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }

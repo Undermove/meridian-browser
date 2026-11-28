@@ -158,6 +158,8 @@
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
     }),
     ptyList: () => invoke('ptyList'),
+    // Whether the installed agents that can tell are signed in: { claude: true|false|null, … }.
+    agentSignIns: () => invoke('agentSignIns'),
     // What the page knows about a terminal (its name, its agent's session), kept with it while the
     // Workbench tab is closed and the terminal goes on.
     ptyMeta: (id, meta) => invoke('ptyMeta', str(id), Object.fromEntries(Object.entries(meta && typeof meta === 'object' ? meta : {}).slice(0, 12)
