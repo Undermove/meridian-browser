@@ -160,6 +160,30 @@ test('server: what is not there, outside the root or not a path is refused', asy
   assert.equal((await fetch(at + '/%zz')).status, 400);
 });
 
+test('server: a path the file system refuses is answered, and the server keeps running', async (t) => {
+  const root = tmp(t);
+  put(root, 'index.html', 'home');
+  const { at } = await listening(t, root);
+  // a NUL in a path makes fs throw
+  assert.equal((await fetch(at + '/a%00b')).status, 404);
+  assert.equal(await (await fetch(at + '/')).text(), 'home' + SNIPPET);
+});
+
+test('server: the redirect to a folder\'s slash stays on this server', async (t) => {
+  const root = tmp(t);
+  put(root, 'windows/index.html', 'guide');
+  const { at } = await listening(t, root);
+  // "//windows/" as a Location is another host called "windows"
+  for (const p of ['/%2Fwindows', '/%2F%2Fwindows', '/%5Cwindows']) {
+    const res = await fetch(at + p, { redirect: 'manual' });
+    if (res.status === 404) continue;
+    assert.equal(res.status, 301, p);
+    assert.equal(res.headers.get('location'), '/windows/', p);
+  }
+  const res = await fetch(at + '/%2Fwindows', { redirect: 'manual' });
+  assert.equal(res.status, 301);
+});
+
 test('server: reload() reaches every open page, and a closed one is forgotten', async (t) => {
   const root = tmp(t);
   const { site, at } = await listening(t, root);

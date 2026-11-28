@@ -57,17 +57,23 @@ export function createServer(root) {
     let file = path.join(root, url);
     // an encoded slash gets past URL's own handling of ".."
     if (file !== root && !file.startsWith(root + path.sep)) return refuse(res, 404, 'Not found');
-    let stat = fs.statSync(file, { throwIfNoEntry: false });
-    if (stat && stat.isDirectory()) {
-      // relative links in a folder's index.html only resolve from the address with the slash
-      if (!url.endsWith('/')) { res.writeHead(301, { location: url + '/' }); return res.end(); }
-      file = path.join(file, 'index.html');
-      stat = fs.statSync(file, { throwIfNoEntry: false });
+    // fs throws on some paths (a NUL byte, a file that went away mid-read): an answer, not a crash
+    try {
+      let stat = fs.statSync(file, { throwIfNoEntry: false });
+      if (stat && stat.isDirectory()) {
+        // Relative links in a folder's index.html only resolve from the address with the slash. Built from
+        // the folder's place under the root: the decoded address can start with "//", another host.
+        if (!url.endsWith('/')) { res.writeHead(301, { location: `/${path.relative(root, file).split(path.sep).join('/')}/` }); return res.end(); }
+        file = path.join(file, 'index.html');
+        stat = fs.statSync(file, { throwIfNoEntry: false });
+      }
+      if (!stat || !stat.isFile()) return refuse(res, 404, 'Not found');
+      const ext = path.extname(file), body = fs.readFileSync(file);
+      res.writeHead(200, { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': 'no-store' });
+      res.end(ext === '.html' ? Buffer.concat([body, Buffer.from(SNIPPET)]) : body);
+    } catch {
+      refuse(res, 404, 'Not found');
     }
-    if (!stat || !stat.isFile()) return refuse(res, 404, 'Not found');
-    const ext = path.extname(file), body = fs.readFileSync(file);
-    res.writeHead(200, { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': 'no-store' });
-    res.end(ext === '.html' ? Buffer.concat([body, Buffer.from(SNIPPET)]) : body);
   });
   const reload = () => clients.forEach((c) => c.write('event: reload\ndata:\n\n'));
   const close = () => new Promise((done) => {
