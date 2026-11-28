@@ -72,9 +72,9 @@
         remix: {
           says: 'Смешаю Додо с YouTube: лента, большие превью, чипы, нижние вкладки. Меню, цены и фото — настоящие, с сайта.',
           cost: 'Тратит ваш AI в Meridian: 2 запроса, около минуты. Сайт меняется только у вас.',
-          go: 'Смешать', opening: 'Открываю Додо рядом', mixing: 'Ремикс смешивает — смотрите справа', slow: 'Ремикс ещё работает — его панель справа показывает, на каком он шаге',
+          go: 'Смешать', opening: 'Открываю Додо (Москва) рядом', mixing: 'Ремикс смешивает — смотрите справа', slow: 'Ремикс ещё работает — его панель справа показывает, на каком он шаге',
           done: 'Готово: Додо в стиле YouTube. Скажите в панели Ремикса, что поменять, — или отмените там же одним кликом.',
-          url: 'https://dodopizza.ge/batumi',
+          url: 'https://dodopizza.ru/moscow',
           wish: 'Скрести этот сайт с YouTube: сделай его похожим на приложение YouTube — тёмная тема, лента больших карточек-превью (фото пиццы как превью видео, цена как длительность в углу), строка чипов-категорий сверху, нижняя панель вкладок. Меню, цены, фото и кнопки остаются настоящими и рабочими.',
         },
         point: {
@@ -85,7 +85,7 @@
         },
         system: { says: 'Пробегаю сайт и собираю его систему: цвета, шрифты, радиусы. Без AI, за пару секунд.', after: 'Система — на странице справа. Копируйте как CSS, Tailwind или токены, добавляйте цвета в бренд.', keys: 'На любом сайте: ⇧⌘X, потом G.' },
         lens: { says: 'Контраст всей страницы: красное не проходит AA. Наведите на элемент — увидите цифры.', after: 'Лупа: зажмите ⌥ над любым элементом — настоящие пиксели, цвет, шрифт и отступы.', keys: 'На любом сайте: ⇧⌘X, потом C — контраст; ⌥ — лупа.' },
-        shot: { says: 'Снимок карточки с адресом, размером и браузером — сразу готов для Slack, Jira или Linear.', after: 'Напишите, что не так, и нажмите «Как баг». Наведите на другой блок — рамка прилипнет к нему.', keys: 'На любом сайте: ⇧⌘X, потом S. Или правый клик → «Снимок элемента».' },
+        shot: { says: 'Снимок карточки с адресом, размером и браузером — сразу готов для Slack, Jira или Linear.', after: 'Напишите, что не так, и отправьте как баг — синей кнопкой. Наведите на другой блок — рамка прилипнет к нему.', keys: 'На любом сайте: ⇧⌘X, потом S. Или правый клик → «Снимок элемента».' },
         phone: { says: 'Та же страница — в рамке телефона, рядом. Правите — видно оба размера.', after: 'Переключайте iPhone, Pixel и iPad, тёмную тему и медленную сеть в панели телефона.', keys: 'На любом сайте: ⇧⌘X, потом P.' },
       },
       // Starters: each one complete, with what it needs asked inline and a result you see.
@@ -242,7 +242,7 @@
           cost: 'Uses your AI in Meridian: 2 requests, about a minute. The site changes only for you.',
           go: 'Mix', opening: 'Opening Dodo beside Studio', mixing: 'Remix is mixing — watch on the right', slow: 'Remix is still working — its panel on the right shows the step',
           done: 'Done: Dodo as YouTube. Tell Remix’s panel what to change — or undo it there in one click.',
-          url: 'https://dodopizza.ge/batumi',
+          url: 'https://dodopizza.ru/moscow',
           wish: 'Mix this site with YouTube: make it look like the YouTube app — dark theme, a feed of big preview cards (the pizza photo as the video thumbnail, the price where the duration goes), a row of category chips on top, a bottom tab bar. The menu, prices, photos and buttons stay real and working.',
         },
         point: {
@@ -253,7 +253,7 @@
         },
         system: { says: 'Sweeping the site for its system: colours, fonts, radii. No AI, a couple of seconds.', after: 'The system is on the page on the right. Copy it as CSS, Tailwind or tokens, add colours to the brand.', keys: 'On any site: ⇧⌘X, then G.' },
         lens: { says: 'The whole page’s contrast: red fails AA. Hover an element to see the numbers.', after: 'The loupe: hold ⌥ over anything — real pixels, colour, font and spacing.', keys: 'On any site: ⇧⌘X, then C for contrast; ⌥ for the loupe.' },
-        shot: { says: 'A snapshot of the card with its address, size and browser — ready for Slack, Jira or Linear.', after: 'Say what’s wrong and press «As a bug». Hover another block — the frame snaps to it.', keys: 'On any site: ⇧⌘X, then S. Or right-click → «Snapshot of element».' },
+        shot: { says: 'A snapshot of the card with its address, size and browser — ready for Slack, Jira or Linear.', after: 'Say what’s wrong and send it as a bug with the blue button. Hover another block — the frame snaps to it.', keys: 'On any site: ⇧⌘X, then S. Or right-click → «Snapshot of element».' },
         phone: { says: 'The same page in a phone frame, beside it. Change it and see both sizes.', after: 'Switch iPhone, Pixel and iPad, dark mode and slow network in the phone’s panel.', keys: 'On any site: ⇧⌘X, then P.' },
       },
       starters: {

@@ -222,7 +222,9 @@ async function setProject(p, { reattach = false } = {}) {
   document.title = p.name;
   $('#project-name').textContent = p.name;
   $('#project-btn').title = p.root;
-  $('#preview-url').value = p.preview || 'http://localhost:3000';
+  $('#preview-url').value = p.preview || '';
+  S.devServer = '';
+  renderDevSite();
   $('#welcome').hidden = true;
   $('#main').hidden = false;
   wb.toHost({ type: 'project', root: p.root, name: p.name });
@@ -1981,6 +1983,7 @@ function initTerminals() {
   wb.onPtyData(({ id, data }) => {
     const t = S.terms.find((x) => x.id === id);
     if (t) t.xterm.write(data, () => termRcSoon(t));
+    devServerSeen(data);
   });
   wb.onPtyExit(({ id, code }) => {
     const t = S.terms.find((x) => x.id === id);
@@ -2049,7 +2052,40 @@ function load(k) { try { return localStorage.getItem('wb.' + k); } catch { retur
 
 // ---------------------------------------------------------------- preview + host messages
 
+// The dev server: a button «Открыть сайт · localhost:3000» once a terminal printed its address (never a
+// guessed one); its «…» opens the address field for another one.
+const DEV_RU = /^ru\b/i.test(navigator.language || '');
+const DEV_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})(?:\/[^\s'"<>)\]]*)?/i;
+function devServerSeen(data) {
+  if (!S.project || !/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]/.test(data)) return;
+  const m = data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').match(DEV_URL);
+  if (!m) return;
+  const url = m[0].replace('0.0.0.0', 'localhost').replace(/[.,;:]+$/, '');
+  if (url === S.devServer) return;
+  S.devServer = url;
+  renderDevSite();
+}
+function renderDevSite() {
+  const url = S.devServer || '';
+  const box = $('#dev-site');
+  if (!box) return;
+  let host = '';
+  try { host = new URL(url).host; } catch {}
+  box.hidden = !host;
+  $('#dev-sep').hidden = !host && $('#preview-form').hidden;
+  $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : 'Open site'} · ${host}` : '';
+  $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : `Your site from the terminal (${url}) — opens next to the Workbench`;
+  $('#dev-more').title = DEV_RU ? 'Другой адрес…' : 'Another address…';
+}
 function initPreview() {
+  $('#dev-open').addEventListener('click', () => { if (S.devServer) wb.toHost({ type: 'preview', url: S.devServer }); });
+  $('#dev-more').addEventListener('click', () => {
+    const f = $('#preview-form');
+    f.hidden = !f.hidden;
+    if (!f.hidden) { if (!$('#preview-url').value) $('#preview-url').value = S.devServer || ''; $('#preview-url').focus(); }
+    renderDevSite();
+  });
+  $('#preview-url').placeholder = 'http://localhost:3000';
   $('#preview-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     let url = $('#preview-url').value.trim();
@@ -2059,6 +2095,9 @@ function initPreview() {
     $('#preview-url').value = url;
     if (S.project) wb.setPreviewUrl(url).catch(() => {});
     wb.toHost({ type: 'preview', url });
+    S.devServer = url;
+    $('#preview-form').hidden = true;
+    renderDevSite();
   });
 }
 
@@ -2080,6 +2119,11 @@ function onHostCommand(msg) {
       activateTerm(t);
       // From Mission Control's "Context Insights".
       if (msg.panel === 'insights' && typeof openPanel === 'function') { CI.termId = t.id; openPanel('insights'); }
+      // Mission Control's «Сжать»: Claude Code's own /compact, typed into its terminal.
+      if (msg.panel === 'compact' && t.kind === 'claude' && !t.exited) {
+        wb.ptyWrite(t.id, '\x1b[200~/compact\x1b[201~');
+        setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
+      }
     }
   }
   if (msg.type === 'mission' && typeof missionChip === 'function') missionChip(msg);

@@ -766,3 +766,4 @@ body[data-look="soft"][data-term-tabs="left"] .ttab, body[data-look="soft"][data
 .resume-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resume-when { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .resume-none { font-size: 12px; color: var(--text-muted); padding: 4px 8px; }
+#dev-site { display: flex; align-items: center; gap: 2px; flex: none; } #dev-site[hidden], #preview-form[hidden] { display: none; }

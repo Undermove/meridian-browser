@@ -219,7 +219,10 @@ test('task list resizes by its splitter; segmented controls slide a pill instead
     assert.notEqual(moved.x, pill.x);
     // (No Cards | Task switch any more: one view.)
     assert.equal(await page.evaluate(`!!document.querySelector('.st-viewseg')`), false);
-    for (const sel of ['.st-head .st-switch']) assert.equal(await page.evaluate(`!!document.querySelector('${sel} .st-pill')`), true, sel);
+    // The Studio | Workbench switch: one element at the top bar's right edge, with its pill.
+    await page.evaluate('(stSwitchInTopbar(), true)');
+    assert.equal(await page.evaluate(`!!document.querySelector('#st-switch-dock .st-switch .st-pill') && !document.querySelector('.st-head .st-switch')`), true);
+    assert.equal(await page.evaluate(`(() => { const r = document.querySelector('#st-switch-dock .st-switch').getBoundingClientRect(); return Math.round(innerWidth - r.right); })()`), 12);
   } finally { await page.close(); }
 });
 

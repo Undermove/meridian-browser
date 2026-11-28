@@ -182,7 +182,7 @@ test('Studio on: a task in plain words, a permission card answered with a button
     delete info.beta;  // (a Beta build says so)
     assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer' });
     assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
-    assert.equal(await wb.eval(`document.querySelector('#studio .st-switch button.on').dataset.view`), 'studio');
+    assert.equal(await wb.eval(`document.querySelector('#st-switch-dock .st-switch button.on').dataset.view`), 'studio');
     // Nothing about terminals, tokens or MCP in sight.
     assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /terminal|token|MCP|\bCLI\b/i);
 
@@ -234,13 +234,13 @@ test('Studio on: a task in plain words, a permission card answered with a button
 
     // «Workbench»: the same session, in its terminal.
     const studioTask = await wb.eval('ST.current');
-    await click(wb, '#studio .st-switch button[data-view="workbench"]');
+    await click(wb, '#st-switch-dock .st-switch button[data-view="workbench"]');
     await wb.waitFor(`document.querySelector('#studio').hidden && S.activeTerm?.id === ${JSON.stringify(studioTask)}`);
     const text = await wb.eval(`Array.from({ length: S.activeTerm.xterm.buffer.active.length }, (_, i) => S.activeTerm.xterm.buffer.active.getLine(i)?.translateToString(true) || '').join('\\n')`);
     assert.match(text, /ANSWER/);
     assert.equal(await wb.eval(`S.terms.filter((t) => t.kind === 'claude').length`), 1);
     // And back: the chat is still there.
-    await click(wb, '#topbar .st-switch button[data-view="studio"]');
+    await click(wb, '#st-switch-dock .st-switch button[data-view="studio"]');
     await wb.waitFor(`!document.querySelector('#studio').hidden && document.querySelector('#st-feed').innerText.includes('Done: the palette is in Drafts.')`);
   } finally {
     wb?.close();
@@ -1234,6 +1234,173 @@ test('Claude Code’s controls in Studio: «Изменить» rewinds to that m
     const sent = fs.readFileSync(path.join(s.project, 'f2.txt'), 'utf8');
     const pic = sent.match(/^- (.+\.png)$/m)?.[1];
     assert.ok(pic && fs.existsSync(pic), 'the picture is on disk where Claude Code reads it');
+  } finally {
+    wb?.close();
+    await b.close();
+    cleanup(s.project, s.bin, s.profile);
+  }
+});
+
+// A page target by its own id (two tabs can share an address: the example and its phone).
+async function targetClient(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
+  let seq = 0;
+  const waiting = new Map();
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } });
+  const send = (method, params = {}) => new Promise((r) => { const id = ++seq; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  return { send, eval: evaluate, close: () => ws.close() };
+}
+
+// beta5.3 (owner's screenshots 28.11): beside a site Studio keeps only its chat's share and the site
+// gets the rest (the share the person drags is kept); the Studio | Workbench switch stands in one
+// place in both modes; «Телефон рядом» shows the phone where the page was (no orphan tab), the mouse
+// stays a mouse there (no touch cursor leaking onto the window), and the next demo puts the page back.
+for (const W of [1280, 1440, 1728, 2560]) {
+  test(`At ${W} px: the switch never moves, the site gets the larger share, the phone shows and goes`, { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+    const http = await import('node:http');
+    const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Other</title><h1>Other site</h1>'); });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const other = `http://127.0.0.1:${server.address().port}/`;
+    const s = await setup(FAKE_DEMO_POINT);
+    const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU', `--window-size=${W},900`] });
+    let wb;
+    const pages = [];
+    const shots = process.env.MERIDIAN_DEMO_SHOTS;
+    const shot = async (name) => { if (!shots) return; const r = await Promise.race([b.cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, `${W}-${name}.png`), Buffer.from(r.data, 'base64')); };
+    try {
+      wb = await openWorkbench(b);
+      await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
+      const box = () => wb.eval(`(() => { const r = document.querySelector('#st-switch-dock .st-switch').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)); })()`);
+      const inStudio = await box();
+      await click(wb, '#st-switch-dock [data-view="workbench"]');
+      await wb.waitFor(`document.querySelector('#studio').hidden`, 5000);
+      assert.deepEqual(await box(), inStudio, 'the switch stays put');
+      // Nothing in the Workbench's top bar under it.
+      const under = await wb.eval(`(() => { const d = document.querySelector('#st-switch-dock').getBoundingClientRect(); return [...document.querySelectorAll('#topbar > *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.hidden && r.right > d.left + 1; }).map((e) => e.id || e.className); })()`);
+      assert.deepEqual(under, []);
+      await shot('workbench-bar');
+      await click(wb, '#st-switch-dock [data-view="studio"]');
+      await wb.waitFor(`!document.querySelector('#studio').hidden`, 5000);
+      assert.deepEqual(await box(), inStudio);
+
+      // A demo: the example beside Studio; Studio keeps its chat, the site gets the most.
+      await wb.waitFor(`!!document.querySelector('#st-result .st-demo[data-demo="system"]')`, 10000);
+      await click(wb, '#st-result .st-demo[data-demo="system"]');
+      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
+      const site = await wb.eval(`window.workbench.studioPoint('site')`);
+      const example = await b.page(site.url);
+      pages.push(example);
+      await wb.waitFor(`window.innerWidth < 700`, 5000);
+      const studioW = await wb.eval('window.innerWidth');
+      const siteW = await example.eval('window.innerWidth');
+      if (!(siteW > studioW * 1.4)) console.log('# split: ' + JSON.stringify(await b.eval(`(() => { const cr = app.$.contentRegion; return { ratio: getComputedStyle(cr).getPropertyValue('--split-ratio'), tabs: [...app.$.tabstrip.tabs_.values()].filter((t) => t.split).map((t) => [t.url, JSON.stringify(t.split)]) }; })()`).catch((e) => e.message)));
+      assert.ok(siteW > studioW * 1.25, `site ${siteW} vs Studio ${studioW}`);
+      assert.ok(studioW >= 300, `Studio ${studioW} keeps its chat`);
+      assert.equal(await wb.eval(`getComputedStyle(document.querySelector('#st-result')).display`), 'none', 'no empty table beside a site');
+      await shot('demo-system');
+
+      // «Телефон рядом»: the phone where the page was, a touch screen to the page, a mouse to the mouse.
+      await click(wb, '#st-feed [data-demo-act="all"]');
+      await wb.waitFor(`!!document.querySelector('#st-feed .st-demo-row[data-demo="phone"]')`, 5000);
+      await click(wb, '#st-feed .st-demo-row[data-demo="phone"]');
+      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
+      const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /examples\/zerno\.html$/.test(t.url));
+      let phone = null;
+      for (let i = 0; i < 60 && !phone; i++) {
+        for (const t of await list()) {
+          const p = await targetClient(t.webSocketDebuggerUrl).catch(() => null);
+          if (!p) continue;
+          const st = await p.eval(`({ w: innerWidth, touch: navigator.maxTouchPoints, vis: document.visibilityState })`).catch(() => null);
+          if (st?.w === 393 && st.vis === 'visible') { phone = p; break; }
+          p.close();
+        }
+        if (!phone) await sleep(250);
+      }
+      assert.ok(phone, 'a 393 px phone in sight');
+      pages.push(phone);
+      assert.ok(await phone.eval('navigator.maxTouchPoints > 0'), 'the page sees a touch screen');
+      await phone.eval(`(() => { window.__pt = []; addEventListener('pointerdown', (e) => window.__pt.push(e.pointerType), true); return true; })()`);
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await phone.send('Input.dispatchMouseEvent', { type, x: 100, y: 200, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+      assert.deepEqual(await phone.eval('window.__pt'), ['mouse'], 'the mouse stays a mouse (no touch cursor)');
+      assert.equal(await example.eval('document.visibilityState'), 'hidden', 'the phone stands where the page was');
+      await shot('demo-phone');
+      // The next demo: the phone goes, the page is back; one example tab.
+      await click(wb, '#st-feed [data-demo-act="all"]');
+      await wb.waitFor(`!!document.querySelector('#st-feed .st-demo-row[data-demo="lens"]')`, 5000);
+      await click(wb, '#st-feed .st-demo-row[data-demo="lens"]');
+      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000).catch(async (e) => {
+        console.log('# lens: ' + JSON.stringify({ feed: await wb.eval(`document.querySelector('#st-feed').innerText.slice(0, 300)`), site: await wb.eval(`window.workbench.studioPoint('site')`), z: (await list()).length, tabs: await b.tabs() }));
+        throw e;
+      });
+      for (let i = 0; i < 40 && (await list()).length !== 1; i++) await sleep(250);
+      assert.equal((await list()).length, 1, 'one example tab');
+      await example.waitFor(`document.visibilityState === 'visible'`, 5000);
+
+      // The share the person drags is kept: drag the split's handle, then another site opens with it.
+      const h = await b.eval(`(() => { const cr = app.$.contentRegion; const el = cr.shadowRoot?.querySelector('#splitHandle') || cr.querySelector('#splitHandle'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      assert.ok(h, 'the split has a handle');
+      const to = h.x + Math.round(W * 0.12);
+      await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: h.x, y: h.y, button: 'none' });
+      await b.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: h.x, y: h.y, button: 'left', clickCount: 1 });
+      for (let i = 1; i <= 6; i++) await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: h.x + ((to - h.x) * i) / 6, y: h.y, button: 'left', buttons: 1 });
+      await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to, y: h.y, button: 'left', clickCount: 1 });
+      await sleep(400);
+      const dragged = await wb.eval('window.innerWidth');
+      assert.ok(dragged > studioW + 40, `dragged ${dragged} > ${studioW}`);
+      await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(other)} }); return true; })()`);
+      const o = await b.page(other);
+      pages.push(o);
+      await o.waitFor(`document.readyState === 'complete'`);
+      await sleep(400);
+      const again = await wb.eval('window.innerWidth');
+      assert.ok(Math.abs(again - dragged) < 24, `kept: ${again} ≈ ${dragged}`);
+    } finally {
+      for (const p of pages) p?.close?.();
+      wb?.close();
+      await b.close();
+      server.close();
+      cleanup(s.project, s.bin, s.profile);
+    }
+  });
+}
+
+// beta5.2's crash (28.11 14:48, ToolkitTabHelper::Phone): the phone opened and closed again and
+// again, then the page closed while its phone is up — the browser lives on.
+test('The phone, open and closed four times, then its page closed mid-poll: no crash', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  const s = await setup(FAKE_DEMO_POINT);
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU'] });
+  let wb;
+  try {
+    wb = await openWorkbench(b);
+    await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
+    await wb.waitFor(`!!document.querySelector('#st-result .st-demo[data-demo="system"]')`, 10000);
+    await click(wb, '#st-result .st-demo[data-demo="system"]');
+    await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
+    const zerno = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /examples\/zerno\.html$/.test(t.url));
+    for (let i = 0; i < 4; i++) {
+      // (As a demo does: the page back beside Studio first, then the phone.)
+      await wb.waitFor(`window.workbench.studioPoint('site').then((x) => x.open)`, 5000);
+      await sleep(400);
+      await wb.eval(`window.workbench.studioPoint('reload')`);
+      await sleep(900);
+      assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'phone')`), true);
+      for (let j = 0; j < 80 && (await zerno()).length < 2; j++) await sleep(150);
+      if ((await zerno()).length !== 2) console.log('# phone: ' + JSON.stringify({ tabs: await b.tabs(), z: (await zerno()).map((t) => t.url), split: await b.eval(`[...app.$.tabstrip.tabs_.values()].map((t) => [t.title, t.isActive, !!t.split])`).catch((e) => e.message) }));
+      assert.equal((await zerno()).length, 2, `phone ${i + 1} open`);
+      assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'reset')`), true);
+      for (let j = 0; j < 40 && (await zerno()).length > 1; j++) await sleep(150);
+      assert.equal((await zerno()).length, 1, `phone ${i + 1} closed`);
+    }
+    // Up once more, then the page itself goes while the toolkit polls it.
+    await wb.eval(`window.workbench.studioDemo('tool', 'phone')`);
+    for (let j = 0; j < 40 && (await zerno()).length < 2; j++) await sleep(150);
+    // (The page and its phone share the address: both go, one right after the other.)
+    for (const t of await zerno()) await fetch(`${b.base}/json/close/${t.id}`);
+    await sleep(1500);
+    assert.equal(await b.eval('1 + 1'), 2, 'the browser lives');
+    assert.equal(typeof (await wb.eval(`window.workbench.studioDemo('tool', 'reset')`)), 'boolean');
   } finally {
     wb?.close();
     await b.close();

@@ -84,6 +84,7 @@ async function studioBoot() {
   if (!info?.enabled) return;
   ST.on = true;
   ST.info = info;
+  if (info.lang === 'ru' || info.lang === 'en') ST.lang = info.lang;
   if (['designer', 'manager', 'developer', 'everyday'].includes(info.persona)) ST.persona = info.persona;
   // One view (the separate «Cards» board is gone).
   ST.board = false;
@@ -177,17 +178,17 @@ function stSwitchHtml() {
     <button role="tab" data-view="workbench">${icon('code', 13)}<span>${esc(w.workbench)}</span></button></div>`;
 }
 
-// The same switch in the Workbench's own top bar, to come back.
+// One switch for both: pinned to the top bar's right edge, the same box in Studio and in the Workbench,
+// so going between them never moves it (both bars keep its room free: body.st-has-switch).
 function stSwitchInTopbar() {
-  const bar = $('#topbar');
-  if (!bar || $('.st-switch', bar)) return;
-  const holder = document.createElement('div');
-  holder.innerHTML = stSwitchHtml();
-  const sw = holder.firstElementChild;
-  sw.classList.add('in-topbar');
-  bar.insertBefore(sw, bar.querySelector('.grow'));
-  sw.addEventListener('click', stOnSwitch);
-  stPills(bar);
+  if ($('#st-switch-dock')) return;
+  const dock = document.createElement('div');
+  dock.id = 'st-switch-dock';
+  dock.innerHTML = stSwitchHtml();
+  document.body.appendChild(dock);
+  document.body.classList.add('st-has-switch');
+  dock.addEventListener('click', stOnSwitch);
+  stPills(dock);
 }
 
 // A sliding pill under the picked button of a segmented control. It follows the `on` class (whoever
@@ -237,7 +238,6 @@ function stBuild() {
       <button class="st-new-h" id="st-new-h" title="${esc(w.newTask)}" aria-label="${esc(w.newTask)}">${icon('plus', 15)}</button>
       <div class="st-titles"><span class="st-ttl" id="st-title"></span><span class="st-sub" id="st-sub"></span></div>
       <div class="grow"></div>
-      ${stSwitchHtml()}
     </header>
     <div class="st-board" id="st-board" hidden></div>
     <div class="st-body">
@@ -269,7 +269,6 @@ function stBuild() {
     <div class="st-pick" id="st-pick" hidden></div>`;
   document.body.appendChild(el);
   ST.el = el;
-  $('.st-switch', el).addEventListener('click', stOnSwitch);
   $('#st-board', el).addEventListener('click', stOnBoardClick);
   stSplitInit(el);
   stTasksSplitInit(el);
@@ -596,7 +595,8 @@ function stRenderFeed(t) {
       feed.dataset.html = html;
       feed.dataset.demoRun = ST.demo?.run || '';
       if (old) for (const c of feed.children) if (!old.has(c.dataset.key)) c.classList.add('st-in');
-      feed.scrollTop = feed.scrollHeight;
+      // (A demo's story follows its last line; the welcome starts at its top.)
+      feed.scrollTop = ST.demo ? feed.scrollHeight : 0;
     }
     return;
   }
@@ -625,6 +625,7 @@ function stRenderFeed(t) {
     if (turn.prompt && said !== '') {
       const edit = idle && !said ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
       parts.push(`<div class="st-msg-user${edit ? ' editable' : ''}" data-key="u${ti}">${esc(said || turn.prompt)}${edit}</div>`);
+      if (k.rewindError?.at === ti) parts.push(`<div class="st-note st-edit-failed" data-key="ef${ti}" role="alert">${icon('info', 12)}<span>${esc(k.rewindError.text)}</span></div>`);
       if (k.editing === ti) {
         parts.push(`<div class="st-ask st-edit-ask" data-key="e${ti}"><div class="st-ask-q">${stUndoIcon()}<span>${esc(w.cc.editQ)}</span></div><div class="st-ask-d">${esc(w.cc.editWhat)}</div>
           <div class="st-ask-btns">${k.rewinding ? `<span class="st-shimmer">${esc(w.cc.editBusy)}</span>` : `<button type="button" class="st-btn pri" data-edit-go="${ti}">${esc(w.cc.editGo)}</button><button type="button" class="st-btn ghost" data-edit-cancel>${esc(w.cc.editCancel)}</button>`}</div></div>`);
@@ -1314,7 +1315,7 @@ async function stOnFeedClick(e) {
     const t = stCurrent();
     if (!t) return;
     const k = stTask(t);
-    if (ed.dataset.edit !== undefined) k.editing = Number(ed.dataset.edit);
+    if (ed.dataset.edit !== undefined) { k.editing = Number(ed.dataset.edit); k.rewindError = null; }
     else if (ed.dataset.editCancel !== undefined) k.editing = null;
     else stRewind(t, k, Number(ed.dataset.editGo));
     stRender();
@@ -1494,6 +1495,8 @@ async function stSubmit() {
   const about = ST.pointing && ST.picked?.length && k.example ? STW().demos.point.say(basename(k.example), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text)
     : ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
     stSend(t, about);
+    // (What was picked was for this message; the next one starts clean.)
+    if (ST.picked?.length) ST.picked = [];
     stRender();
   } finally { ST.sending = false; }
 }
@@ -2462,6 +2465,7 @@ const stSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function stDemoStop() { if (ST.demo?.timer) clearTimeout(ST.demo.timer); ST.demo = null; }
 
 function stDemoEnd() {
+  if (ST.demo?.id === 'phone') wb.studioDemo?.('tool', 'reset').catch(() => {});
   if (ST.demo?.timer) clearTimeout(ST.demo.timer);
   ST.demo = null;
   stRender();
@@ -2500,6 +2504,9 @@ async function stDemoExample(run) {
   const path = await wb.studioDemo('example', 'zerno');
   if (!path) throw new Error('no example');
   const url = `file://${encodeURI(path.replace(/\\/g, '/')).replace(/^\/*/, '/')}`;
+  // (A phone the last demo opened goes first: the example is back in its place beside Studio.)
+  // (When it closed one, the page needs a moment to be back in Studio's split.)
+  if (await wb.studioDemo('tool', 'reset').catch(() => false)) await stSleep(500);
   const site = await wb.studioPoint('site').catch(() => null);
   if (site?.open && /\/examples\/zerno\.html$/.test(site.url || '')) wb.studioPoint('reload').catch(() => {});
   else wb.toHost({ type: 'studio-site', url });
@@ -2591,7 +2598,8 @@ async function stDemoRemixGo(run) {
   const had = new Set(before.map((b) => b.id));
   if (!stDemoAlive(run)) return;
   steps.at = 1;
-  stRender();
+  // (Never a dead end: whatever Remix does — fails, is closed — the way back is right here.)
+  stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
   wb.toHost({ type: 'studio-remix', wish: d.wish });
   const started = Date.now();
   let slow = false;
@@ -2601,11 +2609,17 @@ async function stDemoRemixGo(run) {
     try { list = (await wb.studioBoost('get', host)) || []; } catch {}
     if (list.some((b) => /^Remix/i.test(b.name || '') && !had.has(b.id))) {
       steps.at = 2;
+      ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
       stDemoSay(run, { kind: 'say', who: 'claude', text: d.done });
       stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
       return;
     }
-    if (!slow && Date.now() - started > 90000) { slow = true; stDemoSay(run, { kind: 'say', text: d.slow }); }
+    if (!slow && Date.now() - started > 90000) {
+      slow = true;
+      ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
+      stDemoSay(run, { kind: 'say', text: d.slow });
+      stDemoSay(run, { kind: 'acts', acts: [['remix-go', STW().demos.again], ['all', STW().demos.all]] });
+    }
     ST.demo.timer = setTimeout(poll, 1500);
   };
   ST.demo.timer = setTimeout(poll, 1500);
@@ -2683,7 +2697,9 @@ async function stRewind(t, k, ti) {
     k.rewinding = false;
     k.editing = null;
   }
-  if (!ok) { toast(w.cc.editFailed); stRender(); return; }
+  // (Said where it happened, not only in a toast that goes away.)
+  if (!ok) { k.rewindError = { at: ti, text: w.cc.editFailed }; stRender(); return; }
+  k.rewindError = null;
   const steps = m.turns.slice(ti).reduce((n, turn) => n + turn.items.filter((it) => it.type === 'steps').reduce((a, it) => a + it.steps.filter((x) => x.tool !== 'TodoWrite').length, 0), 0);
   k.cuts = [...(k.cuts || []), { from: ti, until: m.turns.length, steps }];
   const input = $('#st-input');

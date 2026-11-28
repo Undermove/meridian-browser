@@ -42,6 +42,10 @@ async function hover(wb, expr) {
 
 test('the Customize panel: reversible looks; a plugin list to switch, rename and delete with Undo; a plugin written right there', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-cp-')));
+  // A git repository with one uncommitted file: the built-in Review button shows only then.
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('git', ['init', '-q'], { cwd: project });
+  fs.writeFileSync(path.join(project, 'index.html'), '<h1>hi</h1>\n');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
@@ -61,7 +65,15 @@ test('the Customize panel: reversible looks; a plugin list to switch, rename and
     assert.deepEqual(await wb.eval(`[...${panel}.querySelectorAll('.custom-looks .look')].map((l) => l.dataset.preset)`), ['familiar', 'calm', 'minimal']);
     await wb.waitFor(`PRO.plugins.get('review-my-changes.js')?.status === 'active'`, 15000);
     await wb.waitFor(`${rows}.map((r) => r.querySelector('.pname').textContent).join() === 'Review my changes'`);
-    assert.ok(await wb.eval(`[...document.querySelectorAll('#plugin-toolbar .plugin-btn')].some((b) => b.textContent.includes('Review'))`), 'its Review button is in the top bar');
+    // Its button in the top bar says what it does and how many changes there are.
+    const review = await wb.waitFor(`(() => { const b = [...document.querySelectorAll('#plugin-toolbar .plugin-btn')].find((x) => /Review changes|Проверить изменения/.test(x.textContent)); return b ? { text: b.textContent, title: b.title } : null; })()`, 15000);
+    assert.match(review.text, /\(1\)/);
+    assert.match(review.title, /uncommitted|незакоммиченные/);
+    // No dev server seen yet: no address field, no «Open site».
+    assert.deepEqual(await wb.eval(`[document.querySelector('#dev-site').hidden, document.querySelector('#preview-form').hidden]`), [true, true]);
+    // A terminal prints a dev server's address: one button opens it.
+    await wb.eval(`(() => { devServerSeen('\\x1b[32m  ➜  Local:   http://localhost:5173/\\x1b[0m\\r\\n'); return true; })()`);
+    assert.match(await wb.eval(`document.querySelector('#dev-site').hidden ? '' : document.querySelector('#dev-label').textContent`), /localhost:5173/);
     assert.equal(await wb.eval(`!!${panel}.querySelector('.plugin-write input')`), true);
     // No file names (they are under Advanced, closed), nothing of the old panel.
     const first = await wb.eval(`(() => { const c = ${panel}.cloneNode(true); c.querySelector('details.advanced')?.remove(); return c.textContent; })()`);

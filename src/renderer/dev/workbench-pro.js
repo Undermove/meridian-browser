@@ -373,12 +373,18 @@ function renderPluginUi() { renderPluginToolbar(); renderLauncher(); renderSideT
 
 function renderPluginToolbar() {
   const bar = $('#plugin-toolbar');
-  bar.replaceChildren(...[...PRO.reg.toolbar.values()].map((b) => {
+  const ru = /^ru\b/i.test(navigator.language || '');
+  // The built-in «Review my changes»: only when there is something to review, saying what it does.
+  const changed = typeof SCM !== 'undefined' && SCM.repo ? SCM.staged.length + SCM.changes.length : 0;
+  const isReview = (k, b) => b.plugin.id === 'review-my-changes' && k.endsWith(':review');
+  bar.replaceChildren(...[...PRO.reg.toolbar.entries()].filter(([k, b]) => !isReview(k, b) || changed > 0).map(([k, b]) => {
     const el = document.createElement('button');
     el.className = 'launch plugin-btn';
-    el.title = `${b.title}\n(plugin: ${b.plugin.name})`;
+    const review = isReview(k, b);
+    el.title = review ? (ru ? 'Claude посмотрит ваши незакоммиченные правки' : 'Claude looks over your uncommitted changes') : `${b.title}\n(plugin: ${b.plugin.name})`;
+    const label = review ? `${ru ? 'Проверить изменения' : 'Review changes'} (${changed})` : b.label;
     if (b.icon) { const i = document.createElement('span'); i.className = 'ic-slot'; i.dataset.icon = b.icon; el.appendChild(i); }
-    if (b.label) { const l = document.createElement('span'); l.textContent = b.label; el.appendChild(l); }
+    if (label) { const l = document.createElement('span'); l.textContent = label; el.appendChild(l); }
     el.addEventListener('click', () => b.onClick());
     return el;
   }));
