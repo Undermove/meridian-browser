@@ -844,7 +844,8 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 #st-switch-dock { position: fixed; top: 7px; right: 12px; z-index: 45; height: 30px; }
 #st-switch-dock .st-switch { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 112px; height: 30px; margin: 0; }
 #st-switch-dock .st-switch button { height: 26px; justify-content: center; padding: 0 10px; }
-body.st-has-switch #topbar { padding-right: calc(12px + 228px + 12px); }
+/* (A margin, not padding: the bar clips its overflow at its border, so nothing slides under the switch.) */
+body.st-has-switch #topbar { padding-right: 10px; margin-right: calc(12px + 228px + 2px); }
 body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 /* Beside a site (narrow): only the list and the chat take grid cells — the splitters and the table
  * are out, so the chat runs the whole height (they used to wrap into extra rows: the chat ended at ~70%). */

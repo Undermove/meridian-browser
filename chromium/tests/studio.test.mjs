@@ -1329,7 +1329,10 @@ for (const W of [1280, 1440, 1728, 2560]) {
       await shot('demo-phone');
       // The next demo: the phone goes, the page is back; one example tab.
       await click(wb, '#st-feed [data-demo-act="all"]');
-      await wb.waitFor(`!!document.querySelector('#st-feed .st-demo-row[data-demo="lens"]')`, 5000);
+      // (The phone goes and the page comes back beside Studio a moment later.)
+      await example.waitFor(`document.visibilityState === 'visible'`, 8000);
+      await wb.waitFor(`window.innerWidth < 700 && !!document.querySelector('#st-feed .st-demo-row[data-demo="lens"]')?.getBoundingClientRect().width`, 5000);
+      await sleep(300);
       await click(wb, '#st-feed .st-demo-row[data-demo="lens"]');
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000).catch(async (e) => {
         console.log('# lens: ' + JSON.stringify({ feed: await wb.eval(`document.querySelector('#st-feed').innerText.slice(0, 300)`), site: await wb.eval(`window.workbench.studioPoint('site')`), z: (await list()).length, tabs: await b.tabs() }));

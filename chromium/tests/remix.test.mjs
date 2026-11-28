@@ -106,7 +106,7 @@ test('Ремикс «Додо × YouTube»: empty source caught, YouTube-like Do
     await b.click(chip(s.youtubeHome));
     await b.click(`${RP}.getElementById('mix')`);
     await b.waitFor(`!!${RP}.getElementById('warning')`, 20000);
-    assert.match(await b.eval(`${RP}.getElementById('warning').textContent`), /почти пусто[\s\S]*youtube\.com\/@YouTube\/videos/);
+    assert.match(await b.eval(`${RP}.getElementById('warning').textContent`), /(почти пусто|almost empty)[\s\S]*youtube\.com\/@YouTube\/videos/);
     assert.equal(api.turns.length, 0, 'no AI turn for an empty source');
 
     // 2. The channel page instead: one AI turn, and Dodo is YouTube now.

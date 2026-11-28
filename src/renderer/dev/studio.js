@@ -2465,7 +2465,8 @@ const stSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function stDemoStop() { if (ST.demo?.timer) clearTimeout(ST.demo.timer); ST.demo = null; }
 
 function stDemoEnd() {
-  if (ST.demo?.id === 'phone') wb.studioDemo?.('tool', 'reset').catch(() => {});
+  // (Whatever the demo left on the example — the phone, the toolkit's panels — goes with it.)
+  if (ST.demo && ST.demo.id !== 'remix' && ST.demo.id !== 'point') wb.studioDemo?.('tool', 'reset').catch(() => {});
   if (ST.demo?.timer) clearTimeout(ST.demo.timer);
   ST.demo = null;
   stRender();
