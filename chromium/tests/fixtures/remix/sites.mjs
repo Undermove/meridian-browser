@@ -6,7 +6,9 @@
 //    thumbnails with title and meta under each), the shape of youtube.com/@YouTube/videos;
 //  - YouTube's home page without a login (almost empty: «Try searching to get started»).
 // Pictures are SVGs drawn here (pizzas, drinks, video stills).
+import fs from 'node:fs';
 import http from 'node:http';
+import zlib from 'node:zlib';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -271,6 +273,18 @@ ${masthead()}${guide()}
 <div class="ch-meta">Start watching videos to help us build a feed of videos you'll love.</div></div></div></body></html>`;
 }
 
+// dodopizza.ru/moscow as it was on 28.11.2026 (rendered DOM, scripts removed, stylesheets inlined,
+// pictures replaced by placeholders of their size): the page the real beta5 run failed on.
+let live = null;
+export function dodoLivePage() {
+  live ??= zlib.gunzipSync(fs.readFileSync(new URL('./dodo-live.html.gz', import.meta.url))).toString('utf8');
+  return live;
+}
+function snapPicture(i, w, h) {
+  const hue = (i * 47) % 360, r = Math.min(w, h) * 0.42;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="hsl(${hue},60%,92%)"/><circle cx="${w / 2}" cy="${h / 2}" r="${r}" fill="hsl(${hue},65%,55%)"/></svg>`;
+}
+
 // Serves the three pages on two host names (127.0.0.1: Dodo; localhost: YouTube), like two sites.
 export async function serveSites() {
   const handler = (req, res) => {
@@ -286,6 +300,9 @@ export async function serveSites() {
     if (m) return send('image/svg+xml', thumbSvg(+m[1], 'Story ' + m[1]).replace('width="640" height="360"', 'width="280" height="340"'));
     m = u.pathname.match(/^\/img\/v\/(\d+)\.svg$/);
     if (m) return send('image/svg+xml', thumbSvg(+m[1], VIDEOS[+m[1]] || 'Video'));
+    m = u.pathname.match(/^\/snap-img\/(\d+)-(\d+)x(\d+)\.svg$/);
+    if (m) return send('image/svg+xml', snapPicture(+m[1], +m[2], +m[3]));
+    if (u.pathname.startsWith('/live')) return send('text/html; charset=utf-8', dodoLivePage());
     if (u.pathname.startsWith('/yt-home')) return send('text/html; charset=utf-8', youtubeHomeEmpty());
     if (u.pathname.startsWith('/yt')) return send('text/html; charset=utf-8', youtubeChannelPage());
     return send('text/html; charset=utf-8', dodoPage());
@@ -297,6 +314,7 @@ export async function serveSites() {
     dodo: `http://127.0.0.1:${port}/moscow`,
     youtube: `http://localhost:${port}/yt/@YouTube/videos`,
     youtubeHome: `http://localhost:${port}/yt-home/`,
+    dodoLive: `http://127.0.0.1:${port}/live/moscow`,
     close: () => server.close(),
   };
 }

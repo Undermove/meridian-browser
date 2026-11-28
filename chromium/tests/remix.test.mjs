@@ -32,7 +32,7 @@ const DARK_HEADER = JSON.stringify({ ...JSON.parse(GOOD), summary: 'Шапка �
 const NO_PRICES = JSON.stringify({ name: 'Без цен', summary: 'Убрал цены.', css: '.hmKidb{display:none !important}', js: '' });
 
 // The stand-in Anthropic API: a remix for each Remix turn, by what the turn says.
-function standInApi() {
+function standInApi(pick = null) {
   const turns = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -47,7 +47,7 @@ function standInApi() {
       const parts = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }];
       const text = parts.filter((p) => p.type === 'text').map((p) => p.text).join('\n');
       turns.push({ system: String(json.system || ''), text, images: parts.filter((p) => p.type === 'image').length });
-      const reply = /MOBILE APP/.test(text) ? MOBILE
+      const reply = pick ? pick(text) : /MOBILE APP/.test(text) ? MOBILE
         : /A change to the current remix/.test(text) ? DARK_HEADER
         : /без цен/.test(text) && !/rolled back/.test(text) ? NO_PRICES
         : GOOD;
@@ -179,4 +179,73 @@ test('Ремикс «Додо × YouTube»: empty source caught, YouTube-like Do
     api.server.close();
     s.close();
   }
+});
+
+// Shared by the regressions below: Dodo's tab in front, its «Ремикс» panel open.
+async function openPanel(b, url) {
+  const row = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.url.startsWith(${JSON.stringify(url)}))`;
+  if (!(await b.eval(`${row}.tab.isActive`))) await b.click(`${row}.shadowRoot.querySelector('.row')`);
+  await b.waitFor(`app.shadowRoot.querySelector('#urlPill .host')?.textContent === '127.0.0.1'`);
+  await b.click('app.$.locationIconButton');
+  await b.waitFor(`app.$.siteControl.open && !!${SC}.getElementById('remixHint')`);
+  assert.equal(await b.eval(`!!${SC}.querySelector('#remixHint .remix-mark svg')`), true, 'the Remix mark');
+  await b.click(`${SC}.getElementById('remixHint')`);
+  await b.waitFor(`app.$.remixPanel.open && !!${RP}.getElementById('mix')`);
+}
+
+async function start(urls, pick) {
+  const s = await serveSites();
+  const api = await standInApi(pick);
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
+  fs.mkdirSync(path.join(profile, 'Default'));
+  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: {} }));
+  const b = await launch(urls(s), { profile, args: [`--meridian-ai-base-url=${api.base}`] });
+  await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === ${urls(s).length}`);
+  assert.deepEqual(await b.eval(`${H}.setAiKey(${JSON.stringify(KEY)})`), { ok: true, error: '' });
+  await b.eval(`localStorage.setItem('meridian.remix', '1')`);
+  return { s, api, b, done: async () => { await b.close(); api.server.close(); s.close(); } };
+}
+
+test('Ремикс with no other tab open: «Популярные» YouTube works from its bundled blueprint', async () => {
+  const { s, api, b, done } = await start((s) => [s.dodo]);
+  try {
+    const page = await b.page(s.dodo);
+    await page.waitFor(`document.querySelectorAll('article').length === 28`);
+    await openPanel(b, s.dodo);
+    assert.deepEqual(await b.eval(`[...${RP}.querySelectorAll('.chips.popular .chip')].map((c) => c.textContent.trim().replace(/^\\S+\\s*/, ''))`).then((x) => x.length >= 4), true);
+    await b.click(`${RP}.querySelector('.chips.popular .chip[data-id="youtube"]')`);
+    await b.click(`${RP}.getElementById('mix')`);
+    await page.waitFor(`!!document.querySelector('#remix-root .rmx-header input[type=search]')`, 45000);
+    await b.waitFor(`!app.$.remixPanel.busy_ && !!app.$.remixPanel.remix_`, 45000);
+    assert.match(api.turns[0].text, /SOURCE 1 \(no picture: its blueprint below\): the website "YouTube"[\s\S]*BLUEPRINT: top bar 56px/);
+  } finally { await done(); }
+});
+
+test('beta5 regressions on live dodopizza.ru (snapshot): the real Claude answers are kept; the owner\'s CSS-only answer still rebuilds; no «ИИ не дал ничего»', async () => {
+  const B5 = [answer('b5-site-1'), answer('b5-site-2')];
+  let n = 0;
+  const { s, api, b, done } = await start((s) => [s.youtube, s.dodoLive], () => (n++ < 2 ? B5[n - 1] : answer('owner-css-shorts')));
+  try {
+    const page = await b.page(s.dodoLive);
+    await page.waitFor(`document.querySelectorAll('article').length > 200`);
+    await openPanel(b, s.dodoLive);
+    await b.click(`${RP}.querySelector('.chip[data-url="${s.youtube}"]')`);
+    await b.click(`${RP}.getElementById('wish')`);
+    await b.type('как Ютуб');
+    await b.click(`${RP}.getElementById('mix')`);
+    await b.waitFor(`!app.$.remixPanel.busy_ && (!!app.$.remixPanel.remix_ || !!app.$.remixPanel.error_)`, 90000);
+    assert.equal(await b.eval(`app.$.remixPanel.error_`), '');
+    await page.waitFor(`document.querySelectorAll('#remix-root .rmx-card').length > 200`, 15000);
+    const cols = await page.eval(`(() => { const r = [...document.querySelectorAll('#remix-root .rmx-thumb')].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0); return new Set(r.filter((x) => Math.abs(x.top - r[0].top) < 4).map((x) => Math.round(x.left))).size; })()`);
+    assert.ok(cols >= 3, `columns ${cols}`);
+    assert.equal(await page.eval(`[...document.querySelectorAll('#remix-root .rmx-title')].some((e) => /Доставка пиццы/.test(e.textContent))`), false);
+    // The owner's message as a chat step on it (stand-in answers with CSS only): still the rebuilt page.
+    await b.click(`${RP}.getElementById('say')`);
+    await b.type('Смешай так чтобы был сайт в виде этого ютуба');
+    await b.click(`${RP}.getElementById('send')`);
+    await b.waitFor(`!app.$.remixPanel.busy_`, 60000);
+    assert.equal(await b.eval(`app.$.remixPanel.error_`), '');
+    await page.waitFor(`!!document.querySelector('#remix-root .rmx-rail')`, 15000);
+    assert.ok(api.turns.length <= 3);
+  } finally { await done(); }
 });

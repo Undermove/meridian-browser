@@ -36,7 +36,7 @@ before(async () => {
 after(async () => { await b?.close(); sites?.close(); });
 
 // The rounds with a stand-in AI: `answers` in order; every prompt is kept.
-async function mix(t, answers, { target = 'site', wish = 'как Ютуб', before: base } = {}) {
+async function mix(t, answers, { target = 'site', wish = 'как Ютуб', before: base, source = true } = {}) {
   const prompts = [];
   const progress = [];
   const t0 = Date.now();
@@ -49,7 +49,7 @@ async function mix(t, answers, { target = 'site', wish = 'как Ютуб', befo
     stopped: () => false,
   }, {
     wish, url: sites.dodo, title: 'Додо Пицца', target, step: false, current: null, before,
-    sources: [{ kind: 'tab', title: 'YouTube - YouTube', url: sites.youtube }], blueprints: [yt.bp],
+    sources: source ? [{ kind: 'tab', title: 'YouTube - YouTube', url: sites.youtube }] : [], blueprints: source ? [yt.bp] : [],
   });
   return { out, prompts, progress, before, ms: Date.now() - t0 };
 }
@@ -101,7 +101,7 @@ test('good answer: Dodo really looks like YouTube, over its real items, prices a
   // The page.
   const after = await t.probe();
   const v = E.verify(yt.bp, after, r.before, false);
-  assert.deepEqual(v, { hard: [], structure: [], soft: [] });
+  assert.deepEqual(v, { hard: [], structure: [], soft: [], hardRu: [] });
   assert.equal(await t.page.locator('#remix-root .rmx-header input[type=search]').count(), 1);
   assert.equal(await t.page.locator('#remix-root .rmx-rail .rmx-rail-item').count(), 7);
   assert.equal(await t.page.locator('#remix-root .rmx-chip').count(), 7);
@@ -127,23 +127,18 @@ test('good answer: Dodo really looks like YouTube, over its real items, prices a
   await t.page.close();
 });
 
-test('the real 27.11 answers (CSS only) are caught: no rail, no 16:9 grid → round 2 hears it → still CSS → rebuilt from the blueprint', async () => {
+test('the real 27.11 answers (CSS only): the first mix still rebuilds — the source\'s layout goes under the AI\'s CSS (1 turn)', async () => {
   const t = await openTarget(ctx, sites.dodo);
   const r = await mix(t, [answer('real-1-mix'), answer('real-2-check')]);
-  console.log(`# real: ${r.ms} ms without the AI, ${r.out.asked} turn(s), blueprint ${r.out.blueprint}`);
-  assert.equal(r.out.asked, 2, 'at most two AI turns');
-  assert.match(r.prompts[1], /^Round 2/);
-  const found = r.prompts[1].slice(r.prompts[1].indexOf('THE BROWSER FOUND:'));
-  console.log('# round 2 heard:', found.replace(/\n/g, ' | ').slice(0, 900));
-  assert.match(found, /left rail 264px/);
-  assert.equal(r.out.blueprint, true);
-  assert.match(r.out.summary, /по чертежу источника: шапка с поиском, левая колонка, чипы, сетка в 4 колонки/);
+  console.log(`# real: ${r.ms} ms without the AI, ${r.out.asked} turn(s)`);
+  assert.equal(r.out.error, '');
+  assert.equal(r.out.asked, 1);
   assert.match(r.out.remix.js, /^remix\.layout\(/);
   assert.ok(r.out.remix.css.includes('Roboto'), 'the AI\'s CSS stays');
   const after = await t.probe();
   assert.deepEqual(E.verify(yt.bp, after, r.before, false).structure, []);
   assert.equal(await cols(t.page), 4);
-  assert.equal(after.prices, PRICE_COUNT);
+  assert.equal(after.menu.prices, PRICE_COUNT);
   await t.shot(path.join(SHOTS, '4-real-answers-rebuilt.jpg'));
   await t.page.close();
 });
@@ -164,19 +159,18 @@ test('dark text on dark cards (the real retry\'s `article h3 {color:#0f0f0f}`) i
 test('a round that hides the prices is rolled back and the AI hears why', async () => {
   const t = await openTarget(ctx, sites.dodo);
   const hide = JSON.stringify({ name: 'Без цен', summary: '-', css: '.hmKidb{display:none !important}', js: '' });
-  const r = await mix(t, [hide, answer('good-site')]);
+  const r = await mix(t, [hide, JSON.stringify({ name: 'Скругления', summary: '-', css: 'article{border-radius:24px !important}', js: '' })], { source: false, wish: 'скругли' });
   assert.match(r.prompts[1], /only 0 of the site's 32 prices visible, so it was rolled back/);
   assert.equal((await t.probe()).prices, PRICE_COUNT);
-  assert.equal(r.out.remix.name, 'Додо × YouTube');
+  assert.equal(r.out.remix.name, 'Скругления');
   await t.page.close();
 });
 
 test('an empty band left by a remix is reported to the AI', async () => {
   const t = await openTarget(ctx, sites.dodo);
   const hole = JSON.stringify({ name: 'Дыра', summary: '-', css: '#pizzas{margin-top:900px !important}', js: '' });
-  const r = await mix(t, [hole, answer('good-site')]);
+  const r = await mix(t, [hole, '{"done": true}'], { source: false, wish: 'воздуха' });
   assert.match(r.prompts[1], /empty bands with nothing in them: \d+px at y=/);
-  assert.equal(r.out.remix.name, 'Додо × YouTube');
   await t.page.close();
 });
 
@@ -203,8 +197,7 @@ test('«Мобильная» with YouTube: a YouTube-like Dodo app in a phone (t
 test('«Мобильная» from the real CSS-only answer still becomes the app (blueprint, mobile)', async () => {
   const t = await openTarget(ctx, sites.dodo);
   const r = await mix(t, [answer('real-3-retry'), answer('real-3-retry')], { target: 'mobile' });
-  assert.equal(r.out.blueprint, true);
-  assert.match(r.out.summary, /лента карточек, нижняя панель/);
+  assert.match(r.out.remix.js, /^remix\.layout\(\{"mobile":true/);
   const s = (await t.probe()).structure;
   assert.ok(s.tabbar && s.grid?.cols === 1);
   await t.shot(path.join(SHOTS, '7-mobile-from-real.jpg'));
