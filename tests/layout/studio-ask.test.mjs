@@ -172,7 +172,7 @@ test('new task: no folder question, the own-files link, the task menu on screen'
     assert.equal(m.own, 'Работать с моими файлами…');
     assert.ok(m.chips > 0);
     assert.equal(m.folderTalk, false);
-    assert.equal(m.menu, 'Показать в Finder');
+    assert.equal(m.menu, 'Переименовать\nПоказать в папке\nУдалить'); // (no Mac here: «в папке», not Finder)
     assert.equal(m.inView, true);
     assert.equal(m.sub, '', 'no filler caption');
   } finally { await page.close(); }
@@ -286,7 +286,7 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
     for (let i = 0; i < 60 && !(await page.evaluate(`!!document.querySelector('#st-feed [data-demo-act="all"]')`)); i++) await sleep(100);
     const d = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, host: window.__host, demo: window.__demo, shelf: !!document.querySelector('#st-result .st-shelf'), chips: document.querySelectorAll('#st-chips .st-chip[data-starter]').length })`);
     assert.match(d.text, /Забрать систему сайта/);
-    assert.match(d.text, /⇧⌘X, потом G/);
+    assert.match(d.text, /(⇧⌘X|Ctrl\+Shift\+X), потом G/);
     assert.deepEqual(d.host, [{ type: 'studio-site', url: 'file:///App/Resources/workbench/examples/zerno.html' }]);
     assert.deepEqual(d.demo.at(-1), ['tool', 'system']);
     assert.equal(d.shelf, false, 'the shelf steps aside while a demo runs');

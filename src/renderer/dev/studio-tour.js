@@ -96,7 +96,7 @@ function stNotesHtml(notes) {
 }
 // The feed of a site without a task.
 function stSideFeedHtml() {
-  return stNotesHtml(ST.side?.notes) || `<div class="st-hello"><h2>${STW().helloTitle}</h2><p>${esc(STW().emptyHint)}</p></div>`;
+  return stNotesHtml(ST.side?.notes) || `<div class="st-hello"><h2>${STW().helloTitle}</h2><p>${esc(STW().emptyHint)}</p>${stShelfMiniHtml()}</div>`;
 }
 
 function stOnNoteAct(e) {
@@ -119,6 +119,14 @@ function stOnNoteAct(e) {
   else if (a === 'tour-end') stTourFinish();
   else if (a === 'tour-try') { stNoteDropActs(c?.k); $('#st-input').value = d; stSubmit(); }
   else if (a === 'remix') stDockAct('remix');
+  else if (a === 'settings-ai') wb.toHost({ type: 'settings-ai' });
+  else if (a === 'brand-replace' || a === 'brand-keep') {
+    const k = ST.brandPending || c?.k;
+    ST.brandPending = null;
+    stNoteDropActs(c?.k);
+    if (a === 'brand-replace') stBrandFromSite(k, k?.siteOpened, true).then((ok) => { if (ok) stTourOn('brand-saved'); });
+    else stRender();
+  }
   return true;
 }
 
@@ -140,7 +148,8 @@ function stDockHtml(k) {
     ${changed ? btn('ba', d.ba, icon('layers', 13), b.showing === 'before', d.baTitle) : ''}
     ${changed ? `<button type="button" class="st-dbtn ic" data-rb="undo" title="${esc(w.undoTitle)}" aria-label="${esc(w.undo)}">${stUndoIcon()}</button>` : ''}
     <span class="st-dock-vr" aria-hidden="true"></span>
-    <button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button></div>`;
+    <button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button>
+    <button type="button" class="st-dbtn ic" data-rb="close" title="${esc(d.close)}" aria-label="${esc(d.close)}">${icon('x', 13)}</button></div>`;
 }
 
 // The site beside Studio, open (it may have been closed): true when it is.
@@ -159,7 +168,7 @@ async function stDockAct(a, el) {
   const k = c.k;
   if (a === 'remix') {
     if (ST.rxRun) return;
-    ST.rxp = ST.rxp ? null : { src: '', tab: '', wish: '', tabs: [] };
+    ST.rxp = ST.rxp ? null : { src: '', tab: '', wish: '', tabs: [], target: 'site' };
     if (ST.pointing) stPoint(false);
     if (ST.rxp) {
       stTourOn('rx-open');
@@ -169,10 +178,11 @@ async function stDockAct(a, el) {
     return;
   }
   if (a === 'app') return stAppToggle(c);
+  if (a === 'close') return stSiteClose(c.k);
   if (a === 'point') { ST.rxp = null; await stPoint(!ST.pointing); if (ST.pointing) stTourOn('point-on'); return; }
   if (a === 'tools') { ST.toolsOpen = !ST.toolsOpen; ST.rxp = null; stRender(); if (ST.toolsOpen) stTourOn('tools-on'); return; }
   if (a === 'tool') return stToolRun(c, el?.dataset.tool || '');
-  if (a === 'savebrand') { await stBrandFromSite(k, k.siteOpened); if (ST.brand) stTourOn('brand-saved'); return; }
+  if (a === 'savebrand') { if (await stBrandFromSite(k, k.siteOpened)) stTourOn('brand-saved'); return; }
   if (a === 'ba') {
     const b = k.boost;
     if (!b) return;
@@ -214,10 +224,11 @@ function stRxPanelHtml(k) {
   const w = STW();
   const r = ST.rxp;
   const pop = StudioWords.SITES.filter((s) => s.popular);
-  const ok = !!(r.src || r.tab || r.wish.trim());
+  const ok = !!(r.src || r.tab || r.wish.trim() || r.target === 'mobile');
   const tabs = (r.tabs || []).slice(0, 4);
   return `<div class="st-rxp-h">${icon('wand', 15)}<b>${esc(w.rx.title(StudioWords.host(k.site)))}</b><span class="grow"></span><button type="button" class="st-rxp-x" data-rx="close" aria-label="${esc(w.rx.close)}">${icon('x', 13)}</button></div>
     <div class="st-rxp-q">${esc(w.rx.q)}</div>
+    <div class="st-seg st-rx-target" role="group">${['site', 'mobile'].map((x) => `<button type="button" class="${(r.target || 'site') === x ? 'on' : ''}" data-rx="target" data-t="${x}" aria-pressed="${(r.target || 'site') === x}">${icon(x === 'site' ? 'globe' : 'mobile', 13)}<span>${esc(w.rx.target[x])}</span></button>`).join('')}</div>
     <div class="st-rx-sec">${esc(w.rx.popular)}</div>
     <div class="st-rx-chips" id="st-rx-pop">${pop.map((s) => `<button type="button" class="st-chip st-rx-chip${r.src === s.id ? ' on' : ''}" data-rx="src" data-s="${esc(s.id)}"><span class="st-rxl" style="background:${esc(s.color)}">${esc(s.letter)}</span>${esc(s.name)}</button>`).join('')}</div>
     ${tabs.length ? `<div class="st-rx-sec">${esc(w.rx.tabs)}</div><div class="st-rx-chips">${tabs.map((x) => `<button type="button" class="st-chip st-rx-chip${r.tab === x.url ? ' on' : ''}" data-rx="tab" data-u="${esc(x.url)}" title="${esc(x.url)}">${icon('globe', 12)}${esc(StudioWords.host(x.url))}</button>`).join('')}</div>` : ''}
@@ -247,6 +258,7 @@ function stOnRxClick(e) {
   if (!b || !r) return;
   const a = b.dataset.rx;
   if (a === 'close') { ST.rxp = null; stTourOn('rx-close'); stRender(); return; }
+  if (a === 'target') { r.target = b.dataset.t === 'mobile' ? 'mobile' : 'site'; stRender(); return; }
   if (a === 'src') { r.src = r.src === b.dataset.s ? '' : b.dataset.s; r.tab = ''; }
   if (a === 'tab') { r.tab = r.tab === b.dataset.u ? '' : b.dataset.u; r.src = ''; }
   if (a === 'src' || a === 'tab') { stRender(); stTourOn(r.src || r.tab ? 'rx-picked' : 'rx-open'); return; }
@@ -258,31 +270,34 @@ function stOnRxClick(e) {
     const wish = r.wish.trim();
     ST.rxp = null;
     stNote(c.k, { k: 'u', text: wish || STW().rx.you(name) });
-    stRemixRun(c, { popular: pop ? [pop.id] : [], tabs: r.tab ? [r.tab] : [], wish, name });
+    const target = r.target === 'mobile' ? 'mobile' : 'site';
+    stRemixRun(c, { popular: pop ? [pop.id] : [], tabs: r.tab ? [r.tab] : [], wish: wish || (target === 'mobile' && !pop && !r.tab ? STW().rx.appWish : ''), name, target });
   }
 }
 function stOnRxInput(e) {
   if (e.target.id !== 'st-rx-wish' || !ST.rxp) return;
   ST.rxp.wish = e.target.value;
   const go = $('#st-rx-go');
-  if (go) go.disabled = !(ST.rxp.src || ST.rxp.tab || ST.rxp.wish.trim());
+  if (go) go.disabled = !(ST.rxp.src || ST.rxp.tab || ST.rxp.wish.trim() || ST.rxp.target === 'mobile');
   if (ST.rxp.wish.trim()) stTourOn('rx-picked');
 }
 
-// Mixes the site beside Studio: the browser's Remix opens by the site with these sources and runs;
-// the chat tells its steps; done when its «Remix…» Boost is on the site (saved in «Мои ремиксы»).
+// Mixes the site beside Studio: the browser's Remix opens by the site with these sources and runs.
+// The chat shows only what Remix itself says (its progress, its error): no step is ticked unless
+// Remix got past it; done when its «Remix…» Boost is on the site (saved in «Мои ремиксы»).
 async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', target = 'site' }) {
   const w = STW();
   const k = c.k;
   if (ST.rxRun) return false;
   if (ST.pointing) stPoint(false);
   ST.rxp = null;
-  ST.rxRun = true;
-  const steps = stNote(k, { k: 'steps', steps: target === 'mobile' ? w.rx.appSteps : w.rx.steps(name), at: 0 });
+  const steps = stNote(k, { k: 'steps', steps: [w.rx.opening], at: 0 });
+  const run = ST.rxRun = { steps, error: '', ended: false, wake: null };
   stTourOn('rx-started');
+  const nap = (ms) => new Promise((r) => { run.wake = r; setTimeout(r, ms); });
   let done = false;
   try {
-    if (!(await stEnsureSite(k))) throw new Error('no site');
+    if (!(await stEnsureSite(k))) throw new Error(w.pointNoSite);
     const host = StudioWords.host(k.site);
     await stBoostSnapshot(k, host);
     let before = [];
@@ -293,10 +308,8 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
     const started = Date.now();
     let slow = false;
     for (;;) {
-      await stSleep(stReduced() ? 600 : 1500);
-      const passed = Date.now() - started;
-      const at = Math.min(steps.steps.length - 1, Math.floor(passed / 8000));
-      if (at !== steps.at) { steps.at = at; stRender(); }
+      await nap(stReduced() ? 600 : 1500);
+      if (run.error) break;
       let list = [];
       try { list = (await wb.studioBoost('get', host)) || []; } catch {}
       const made = list.find((b) => /^Remix/i.test(b.name || '') && !had.has(`${b.id}|${b.name}`));
@@ -308,24 +321,43 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
         stNote(k, { k: 'c', html: target === 'mobile' ? esc(w.rx.appDone) : esc(w.rx.done(host, name)) });
         break;
       }
-      if (!slow && passed > 120000) { slow = true; stNote(k, { k: 'c', html: esc(w.rx.slow) }); }
-      if (passed > 360000) break;
+      // Remix ended without a remix (stopped, or nothing came of it): said as it is.
+      if (run.ended && Date.now() - run.ended > 15000) break;
+      if (!slow && Date.now() - started > 120000) { slow = true; stNote(k, { k: 'c', html: esc(w.rx.slow) }); }
+      if (Date.now() - started > 360000) break;
     }
-  } catch (err) { console.warn('Studio remix:', err); }
+  } catch (err) { run.error = run.error || String(err?.message || err); }
   finally {
-    ST.rxRun = false;
-    if (!done) { steps.failed = true; stNote(k, { k: 'c', html: esc(w.rx.failed) }); }
+    ST.rxRun = null;
+    if (!done) {
+      steps.failed = true;
+      const ai = /claude|codex|\bai\b|ии|подключ|connect|install|установ|sign in|войд/i.test(run.error);
+      stNote(k, { k: 'c', html: esc(run.error ? w.rx.failedWhy(run.error) : w.rx.failed), acts: ai ? [{ t: w.rx.connect, a: 'settings-ai', pri: true }] : null });
+    }
     stRender();
   }
   stTourOn(target === 'mobile' ? 'app-done' : 'remix-done', done);
   return done;
 }
 
+// What the browser's Remix says while it works for Studio: {state: running|error|end, text}.
+function stOnRemixState(msg) {
+  const run = ST.rxRun;
+  if (!run) return;
+  const text = String(msg.text || '').trim().slice(0, 300);
+  if (msg.state === 'running' && text) {
+    run.ended = 0;
+    const st = run.steps;
+    if (st.steps[st.steps.length - 1] !== text) { st.steps = [...st.steps, text]; st.at = st.steps.length - 1; stRender(); }
+  } else if (msg.state === 'error') { run.error = text || STW().rx.failed; run.wake?.(); }
+  else if (msg.state === 'end') { run.ended = Date.now(); run.wake?.(); }
+}
+
 // «Приложение»: the remix as a working mobile app; again — the remix back as it was.
 async function stAppToggle(c) {
   const k = c.k;
   const w = STW();
-  if (!k.remix) { stNote(k, { k: 'c', html: esc(w.rx.appNeedsRemix), acts: [{ t: w.dock.remix, a: 'remix', pri: true }] }); return; }
+  if (!k.remix) { await stRemixRun(c, { wish: w.rx.appWish, target: 'mobile' }); return; }
   if (k.remix.mobile && k.appBefore) {
     try { await wb.studioBoost('restore', StudioWords.host(k.site), k.appBefore); } catch (err) { toast(err.message); return; }
     k.remix = { ...k.remix, mobile: false };
@@ -389,12 +421,20 @@ async function stWords(text) {
     stRemixRun(c, { popular: it.src?.popular ? [it.src.id] : [], tabs: [], wish: it.wish, name: it.src?.name || '' });
     return true;
   }
+  if (it.kind === 'app' && it.base) {
+    $('#st-input').value = '';
+    if (!c) c = { t: null, k: stSideNew() };
+    say(c.k);
+    await open(it.base);
+    await stAppToggle(c);
+    return true;
+  }
   if (!c?.k?.site) return false;
   $('#st-input').value = '';
   say(c.k);
   if (it.kind === 'app') { stTourOn('app-words'); await stAppToggle(c); return true; }
   if (it.kind === 'contrast') { ST.toolsOpen = true; stTourOn('contrast-words'); await stToolRun(c, 'contrast'); return true; }
-  if (it.kind === 'brand') { ST.toolsOpen = true; stTourOn('brand-words'); await stToolRun(c, 'system'); await stBrandFromSite(c.k, c.k.siteOpened); if (ST.brand) stTourOn('brand-saved'); return true; }
+  if (it.kind === 'brand') { ST.toolsOpen = true; stTourOn('brand-words'); await stToolRun(c, 'system'); if (await stBrandFromSite(c.k, c.k.siteOpened)) stTourOn('brand-saved'); return true; }
   if (it.kind === 'phone') { await stToolRun(c, 'phone'); return true; }
   if (it.kind === 'ba') { if (c.k.boost?.changed && !c.k.boost.undone) await stDockAct('ba'); return true; }
   return false;
@@ -605,3 +645,98 @@ function stTourEnd() {
   ST.tour = null;
   stRender();
 }
+
+// ---------------------------------------------------------------- the site belongs to its task
+
+// «Убрать сайт»: the tab beside Studio closes; the task keeps no site.
+function stSiteClose(k) {
+  if (ST.pointing) stPoint(false);
+  ST.rxp = null;
+  ST.toolsOpen = false;
+  wb.studioPoint?.('close').catch(() => {});
+  if (k) { k.site = ''; k.siteOpened = false; k.resultOpened = ''; }
+  if (k === ST.side && !ST.tour) ST.side = null;
+  stRender();
+}
+// Another task (or a new one): pointing off, the panels closed, and beside Studio that task's own
+// site in its own state (its Boosts are the site's) — or nothing.
+function stTaskSwitched() {
+  if (ST.pointing) stPoint(false);
+  ST.rxp = null;
+  ST.toolsOpen = false;
+  ST.systemShown = false;
+  const t = stCurrent();
+  const k = t && stTask(t);
+  if (k?.site) stOpenSite(k);
+  else wb.studioPoint?.('close').catch(() => {});
+}
+
+// The task list as a sheet over the chat when Studio is too narrow to keep it (⌘[ / Ctrl+[).
+function stTasksOverlay(on) {
+  if (!ST.el) return;
+  const open = on === undefined ? !ST.el.classList.contains('st-tasks-open') : !!on;
+  ST.el.classList.toggle('st-tasks-open', open);
+  $('#st-list-h')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+// Rename in place; Delete hides the task at once, a toast can bring it back; then it's closed.
+function stRenameDone(v) {
+  const t = stTerms().find((x) => x.id === ST.renaming);
+  ST.renaming = '';
+  const name = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (t && v !== null && name) { t.custom = name; if (typeof syncTermMeta === 'function') syncTermMeta(t); }
+  stRender();
+}
+function stTaskDelete(id) {
+  const t = stTerms().find((x) => x.id === id);
+  if (!t) return;
+  ST.gone = ST.gone || new Set();
+  ST.gone.add(id);
+  if (ST.current === id) { ST.current = ''; ST.chosen = true; stTaskSwitched(); }
+  stRender();
+  const w = STW();
+  stUndoToast(w.deleted(stTitle(t)), w.undoDelete, () => { ST.gone.delete(id); stRender(); }, () => {
+    ST.gone.delete(id);
+    if (typeof killTerm === 'function') killTerm(t, { quiet: true });
+    stRender();
+  });
+}
+function stUndoToast(text, undo, onUndo, onCommit, ms = 6000) {
+  const box = document.getElementById('toasts') || document.body;
+  const el = document.createElement('div');
+  el.className = 'toast st-undo-toast';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = undo;
+  el.append(span, b);
+  box.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  let fired = false;
+  const end = (undone) => { if (fired) return; fired = true; el.classList.remove('show'); setTimeout(() => el.remove(), 250); (undone ? onUndo : onCommit)(); };
+  b.addEventListener('click', () => end(true));
+  setTimeout(() => end(false), ms);
+}
+
+// «Телефон рядом»: the site beside Studio if there is one, else Wikipedia (never the example).
+async function stDemoSite(run) {
+  const c = stCtx();
+  if (c?.k?.site && (await stEnsureSite(c.k))) return true;
+  const wiki = StudioWords.SITES.find((s) => s.id === 'wiki');
+  const url = StudioWords.siteUrl(wiki, ST.lang);
+  const side = ST.side || stSideNew();
+  side.site = url;
+  stOpenSite(side);
+  for (let i = 0; i < 60 && stDemoAlive(run); i++) {
+    await stSleep(150);
+    const s = await wb.studioPoint('site').catch(() => null);
+    if (s?.open && StudioWords.host(s.url) === StudioWords.host(url)) return true;
+  }
+  throw new Error('the site did not open');
+}
+
+// Esc turns «Ткни и скажи» off wherever the focus is.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && typeof ST !== 'undefined' && ST.pointing && !e.defaultPrevented) stPoint(false);
+});
