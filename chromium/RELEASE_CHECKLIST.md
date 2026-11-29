@@ -47,7 +47,10 @@ packaged app). Run it when no build or other test run is going on (`pgrep -f aut
    `~/.copilot/mcp-config.json`). Any `ISOLATION GUARD` failure stops the release until the leak is
    found. It also takes the owner's login environment (CLAUDE_*, CODEX_HOME, tokens, the PATH
    folders with his real AI CLIs) out of everything a test starts. Never set `MERIDIAN_GUARD_OFF`
-   for a release run.
+   for a release run. For the two `.claude.json` files only the MCP servers (top-level and each
+   project's non-empty own) and traces of test folders count: Claude Code adds a server-less project
+   entry for every folder the owner starts it in (his sessions, Studio tasks in an installed
+   Meridian), which is not a leak.
 6. **Crash reports of the test build** — `node chromium/tools/test_crashes.mjs --since <start>`:
    macOS's reports in `~/Library/Logs/DiagnosticReports` of a Meridian that ran from a build folder
    (`out/Release`, shown as `/Users/USER/…`) or a test profile. A suite can be green while a
