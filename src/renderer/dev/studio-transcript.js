@@ -114,6 +114,8 @@
         }
         continue;
       }
+      // The model that answered (claude-sonnet-…): what the model picker says.
+      if (ev.type === 'assistant' && msg && typeof msg.model === 'string' && /^claude-/.test(msg.model)) m.llm = msg.model;
       if (ev.type === 'assistant' && msg && Array.isArray(msg.content)) {
         const turn = lastTurn(m);
         for (const b of msg.content) {

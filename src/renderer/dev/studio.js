@@ -264,7 +264,7 @@ function stBuild() {
           <div class="st-chips" id="st-chips"></div>
           <form class="st-input" id="st-form">
             <textarea id="st-input" rows="1" placeholder="${esc(w.placeholder)}" aria-label="${esc(w.placeholder)}"></textarea>
-            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
+            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
           <div class="st-own" id="st-own" hidden></div>
@@ -401,6 +401,12 @@ function stBuild() {
     if (pick) stSetMode(t, pick.dataset.mode);
   });
   document.addEventListener('pointerdown', (e) => { if (ST.modeMenu && !e.target.closest('#st-mode')) { ST.modeMenu = false; stRender(); } });
+  $('#st-model', el).addEventListener('click', (e) => {
+    if (e.target.closest('[data-llm-open]')) { ST.llmMenu = !ST.llmMenu; stRender(); return; }
+    const pick = e.target.closest('[data-llm]');
+    if (pick) stSetLlm(stCurrent(), pick.dataset.llm);
+  });
+  document.addEventListener('pointerdown', (e) => { if (ST.llmMenu && !e.target.closest('#st-model')) { ST.llmMenu = false; stRender(); } });
   $('#st-input', el).addEventListener('input', () => { stGrow(); stRenderSend(stCurrent()); });
   $('#st-input', el).addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); stSubmit(); }
@@ -490,6 +496,7 @@ function stRender() {
   stRenderRx();
   stRenderSend(t);
   stRenderMode(t);
+  stRenderLlm(t);
   stReport();
   stUnscroll();
 }
@@ -1562,6 +1569,15 @@ async function stSubmit() {
         return;
       }
       if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
+      // The model picked before the task began (not Studio's default): set first.
+      if (ST.nextLlm && ST.nextLlm !== 'sonnet') {
+        stTask(t).llmPick = ST.nextLlm;
+        wb.ptyWrite(t.id, `/model ${ST.nextLlm}`);
+        await stSleep(150);
+        wb.ptyWrite(t.id, '\r');
+        await stSleep(900);
+      }
+      ST.nextLlm = '';
       stType(t, text);
       stTask(t).seen = true;
       stTask(t).firstText = text;
@@ -2763,8 +2779,42 @@ function stRenderMode(t) {
   box.hidden = !on;
   if (!on) { box.innerHTML = ''; box.dataset.html = ''; return; }
   const mode = stModeOf(t);
-  const menu = ST.modeMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${['ask', 'edits', 'plan'].map((x) => `<button role="menuitemradio" aria-checked="${x === mode}" data-mode="${x}">${x === mode ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.modes[x])}</b><small>${esc(w.cc.modeHints[x])}</small></span></button>`).join('')}</div>` : '';
+  // (Auto is in the list only when Claude Code is in it: the button never names what isn't there.)
+  if (mode === 'auto') ST.autoSeen = true;
+  const menu = ST.modeMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${['ask', 'edits', 'plan', ...(ST.autoSeen ? ['auto'] : [])].map((x) => `<button role="menuitemradio" aria-checked="${x === mode}" data-mode="${x}">${x === mode ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.modes[x])}</b><small>${esc(w.cc.modeHints[x])}</small></span></button>`).join('')}</div>` : '';
   const html = `<button type="button" class="st-mode-btn${mode !== 'ask' ? ' on' : ''}" data-mode-open title="${esc(w.cc.modeTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.modeMenu}">${esc(w.cc.modes[mode] || w.cc.modes.ask)}${icon('chevronDown', 11)}</button>${menu}`;
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
+
+// The model, as in Claude Desktop: Opus / Sonnet / Haiku with a tick at the current one. The current
+// one is the model that answered last; a new task shows the picked one (Sonnet: Studio's default).
+const ST_LLMS = ['opus', 'sonnet', 'haiku'];
+const stLlmOf = (id) => ST_LLMS.find((x) => String(id || '').includes(x)) || '';
+function stLlmNow(t) {
+  const k = t && stTask(t);
+  return (k && (k.llmPick || stLlmOf(k.model.llm))) || (!t ? ST.nextLlm || 'sonnet' : '') || 'sonnet';
+}
+async function stSetLlm(t, want) {
+  ST.llmMenu = false;
+  if (!ST_LLMS.includes(want)) return stRender();
+  if (!t || t.exited) { ST.nextLlm = want; return stRender(); }
+  const k = stTask(t);
+  if (stStatus(t) === 'work' || stStatus(t) === 'needs') { toast(STW().cc.modelLater); k.llmWant = want; return stRender(); }
+  k.llmPick = want;
+  wb.ptyWrite(t.id, `/model ${want}`);
+  setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
+  stRender();
+}
+function stRenderLlm(t) {
+  const w = STW();
+  const box = $('#st-model');
+  if (!box) return;
+  const k = t && stTask(t);
+  // A switch asked for while Claude worked: now that it's done.
+  if (k?.llmWant && stStatus(t) !== 'work' && stStatus(t) !== 'needs') { const x = k.llmWant; k.llmWant = ''; stSetLlm(t, x); }
+  const now = stLlmNow(t);
+  const menu = ST.llmMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${ST_LLMS.map((x) => `<button role="menuitemradio" aria-checked="${x === now}" data-llm="${x}">${x === now ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.models[x])}</b><small>${esc(w.cc.modelHints[x])}</small></span></button>`).join('')}</div>` : '';
+  const html = `<button type="button" class="st-mode-btn" data-llm-open title="${esc(w.cc.modelTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.llmMenu}">${esc(w.cc.models[now])}${icon('chevronDown', 11)}</button>${menu}`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 

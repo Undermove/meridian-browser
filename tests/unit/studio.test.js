@@ -350,3 +350,17 @@ test('live status and the result cards have their words in both languages', () =
   assert.equal(W.T.ru.live.secs(75), '1 мин 15 с');
   assert.equal(W.T.en.live.secs(9), '9 s');
 });
+
+test('item 14: the model picker (Opus/Sonnet/Haiku) and every mode the button can name are in its menu, in both languages; the transcript says which model answered', () => {
+  for (const lang of ['ru', 'en']) {
+    const cc = W.T[lang].cc;
+    assert.deepEqual(Object.keys(cc.models), ['opus', 'sonnet', 'haiku'], lang);
+    assert.deepEqual(Object.keys(cc.modelHints).sort(), ['haiku', 'opus', 'sonnet'], lang);
+    // The button can say any of cc.modes: each has its hint in the menu (no «Auto» that matches nothing).
+    assert.deepEqual(Object.keys(cc.modeHints).sort(), Object.keys(cc.modes).sort(), lang);
+    assert.ok(cc.modelTitle && cc.modelLater, lang);
+  }
+  const m = ST.newModel();
+  ST.feed(m, [user('u9', 'привет'), line({ type: 'assistant', uuid: 'a9', sessionId: 's1', timestamp: '2026-11-26T10:00:05Z', message: { role: 'assistant', model: 'claude-sonnet-4-5-20250929', content: [{ type: 'text', text: 'Привет' }] } })].join('\n') + '\n', { root: ROOT });
+  assert.match(m.llm, /sonnet/);
+});
