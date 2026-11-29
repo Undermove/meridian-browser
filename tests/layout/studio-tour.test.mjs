@@ -95,7 +95,7 @@ for (const lang of ['ru', 'en']) {
       assert.match(await page.evaluate(lastNote), lang === 'ru' ? /Ремикс/ : /Remix/);
       assert.ok(await page.evaluate(`!document.querySelector('#st-resultbar').hidden`), 'the dock is there');
       const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar .st-dock-row [data-rb]')].map((b) => b.dataset.rb)`);
-      assert.deepEqual(dock, ['remix', 'point', 'tools', 'site']);
+      assert.deepEqual(dock, ['remix', 'point', 'tools', 'site', 'close']);
       // 2 Remix: the panel, a popular source, «Смешать»
       await page.evaluate(click('#st-resultbar [data-rb="remix"]'));
       await until(page, `!document.querySelector('#st-rxp').hidden && ${coachOn('#st-rx-pop')}`);
@@ -142,7 +142,7 @@ for (const lang of ['ru', 'en']) {
       assert.ok(await page.evaluate(`HOST.calls.some((c) => c.write === 'brand.json')`));
       // 8 the end: where Remix and the tools are in ordinary tabs
       await until(page, `!!document.querySelector('#st-feed [data-note-act="tour-end"]')`);
-      assert.match(await page.evaluate(lastNote), /⇧⌘X/);
+      assert.match(await page.evaluate(lastNote), /⇧⌘X|Ctrl\+Shift\+X/);
       await page.evaluate(click('#st-feed [data-note-act="tour-end"]'));
       await until(page, `!ST.tour && document.querySelectorAll('#st-feed [data-note-act="tour-try"]').length === 3`);
       // Never «Зерно», coffee, Dodo or a person's name in what the tour said; nothing went to Claude.
@@ -183,5 +183,93 @@ test('words in the chat do what the buttons do; anything else is for Claude', { 
     assert.match(await page.evaluate(`HOST.site`), /github\.com/);
     assert.equal(await page.evaluate(`stWords('Поменяй цвет кнопки «Купить» на зелёный и сделай шапку плотнее')`), false);
     assert.equal(await page.evaluate(`S.terms.length`), 0);
+  } finally { await page.close(); }
+});
+
+test('Remix fails in the browser: Studio says why at once, «Connect Claude», and never a green tick after the error', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(SETUP('ru'));
+    await page.evaluate(`(() => { HOST.fail = 'Установите Claude Code или подключите ИИ'; return true; })()`);
+    assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
+    await until(page, `!!document.querySelector('#st-feed [data-note-act="settings-ai"]')`, 8000);
+    const steps = await page.evaluate(`[...document.querySelectorAll('#st-feed .st-step')].map((s) => s.dataset.state + ':' + s.innerText.trim())`);
+    assert.equal(steps.at(-1).split(':')[0], 'error', String(steps));
+    assert.ok(!steps.some((x) => x.startsWith('running')), String(steps));
+    // Every tick is a step Remix really got past (it said the next one), none after the error.
+    assert.deepEqual(steps.map((x) => x.split(':')[0]), ['ok', 'error'], String(steps));
+    assert.match(await page.evaluate(`document.querySelector('#st-feed').innerText`), /Установите Claude Code/);
+    assert.ok(!(await page.evaluate(`!!ST.side.remix`)), 'no remix');
+    await page.evaluate(click('#st-feed [data-note-act="settings-ai"]'));
+    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.type === 'settings-ai')`));
+  } finally { await page.close(); }
+});
+
+test('each task has its own site beside Studio; switching opens it, pointing goes off; a new task is empty; «Убрать сайт»', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(`(() => {
+      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Википедия' }, { id: 'b', kind: 'claude', studio: true, custom: 'YouTube' });
+      ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
+      stTask(S.terms[0]).site = 'https://ru.wikipedia.org/'; stTask(S.terms[1]).site = 'https://www.youtube.com/';
+      ST.current = 'a'; stRender(); return true; })()`);
+    const row = (id) => `#st-task-list [data-term="${id}"]`;
+    const sites = () => page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-site').map((c) => c.url)`);
+    await page.evaluate(`(async () => { await stPoint(true); return true; })()`);
+    assert.equal(await page.evaluate(`ST.pointing`), true);
+    await page.evaluate(click(row('b')));
+    assert.equal((await sites()).at(-1), 'https://www.youtube.com/');
+    assert.equal(await page.evaluate(`ST.pointing`), false, 'pointing off on a switch');
+    await page.evaluate(click(row('a')));
+    assert.equal((await sites()).at(-1), 'https://ru.wikipedia.org/');
+    await page.evaluate(click(row('b')));
+    assert.equal((await sites()).at(-1), 'https://www.youtube.com/');
+    // A new task: nothing beside it.
+    await page.evaluate(click('#st-new'));
+    assert.ok(await page.evaluate(`HOST.calls.at(-1)?.point === 'close' || HOST.calls.some((c) => c.point === 'close')`));
+    assert.equal(await page.evaluate(`document.querySelector('#st-resultbar').hidden`), true);
+    // «Убрать сайт» in the dock.
+    await page.evaluate(click(row('a')));
+    await page.evaluate(click('#st-resultbar [data-rb="close"]'));
+    assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), '');
+    // Delete with undo, rename in place.
+    await page.evaluate(`(() => { stTaskDelete('b'); return true; })()`);
+    assert.equal(await page.evaluate(`stTerms().length`), 1);
+    await page.evaluate(click('.st-undo-toast button'));
+    assert.equal(await page.evaluate(`stTerms().length`), 2);
+  } finally { await page.close(); }
+});
+
+test('the bubble shows only the person\'s words and a chip; hand changes, selectors and paste wrappers go only to Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    const shown = await page.evaluate(`(() => {
+      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'YouTube' });
+      ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true; ST.current = 'a';
+      const k = stTask(S.terms[0]); k.site = 'https://www.youtube.com/';
+      k.handNotes = [{ who: 'div:nth-of-type(5) > ytd-rich-item-renderer', what: ['цвет #000000'], sels: ['div:nth-of-type(5) > ytd-rich-item-renderer'] }];
+      let typed = '';
+      window.stType = (t, text) => { typed = text; };
+      stSend(S.terms[0], 'Сделай карточки крупнее');
+      const at = '2026-11-29T20:00:00Z';
+      const line = JSON.stringify({ type: 'user', uuid: 'u1', sessionId: 's1', timestamp: at, message: { role: 'user', content: '<pasted_content id="d0ef">' + typed + '</pasted_content id="d0ef">' } });
+      StudioTranscript.feed(k.model, line + '\\n', { root: '/x' });
+      stRender();
+      const b = document.querySelector('#st-feed .st-msg-user');
+      return { text: b.innerText, typed, chip: b.querySelector('.st-said-chip summary')?.innerText || '' };
+    })()`);
+    assert.match(shown.typed, /nth-of-type/, 'Claude gets the selectors');
+    assert.doesNotMatch(shown.text.split('\n')[0], /nth-of-type|pasted_content|#000000|I changed|поправил/);
+    assert.match(shown.text, /^Сделай карточки крупнее/);
+    assert.match(shown.chip, /Правки руками: 1 элемент на youtube\.com/);
   } finally { await page.close(); }
 });

@@ -901,3 +901,23 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-coach-tip.below { transform: translate(-50%, 0); }
 .st-coach-tip[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .st-coach { animation: none; } }
+
+/* ---- 1.5.3 fixes: the task list when folded away, rename, the bubble's chip, undo toast, Remix target */
+#studio .st-list-h { display: none; height: 28px; padding: 0 8px; gap: 4px; border-radius: 999px; align-items: center; justify-content: center; color: var(--text-muted); background: color-mix(in srgb, var(--text) 6%, transparent); flex: none; font-size: 12px; }
+#studio .st-list-h b { font-weight: 600; }
+@container studio (max-width: 620px) {
+  #studio .st-list-h { display: inline-flex; }
+  #studio.st-tasks-open .st-tasks { display: flex; flex-direction: column; position: absolute; z-index: 40; left: 8px; top: 52px; bottom: 8px; width: min(280px, calc(100% - 16px)); border-radius: 14px; background: var(--surface); box-shadow: var(--e3, 0 12px 40px rgba(0,0,0,.2)); padding: 8px; overflow: auto; }
+  #studio.st-tasks-open .st-list-h { color: var(--st-acc); background: var(--st-acc-t); }
+}
+#studio { position: relative; }
+.st-rename { flex: 1; min-width: 0; height: 24px; border: 1px solid var(--st-acc); border-radius: 6px; padding: 0 6px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
+.st-tmenu .danger { color: #c2413a; }
+.st-said-chip { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+.st-said-chip summary { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); list-style: none; }
+.st-said-chip summary::-webkit-details-marker { display: none; }
+.st-said-chip ul { margin: 6px 0 0; padding-left: 18px; }
+.st-undo-toast { display: flex; align-items: center; gap: 12px; }
+.st-undo-toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.st-rx-target { display: inline-flex; align-self: flex-start; }
+.st-rx-target button { display: inline-flex; align-items: center; gap: 6px; }

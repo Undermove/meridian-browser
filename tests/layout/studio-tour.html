@@ -22,6 +22,11 @@
     toHost: (m) => {
       HOST.calls.push(m);
       if (m.type === 'studio-site') HOST.site = m.url;
+      if (m.type === 'studio-remix' && HOST.fail) {
+        setTimeout(() => studioHostCommand({ type: 'studio-remix', state: 'running', text: 'Смотрю источники…' }), 100);
+        setTimeout(() => studioHostCommand({ type: 'studio-remix', state: 'error', text: HOST.fail }), 300);
+        return;
+      }
       if (m.type === 'studio-remix') {
         const h = hostOf(HOST.site); const o = JSON.parse(m.wish);
         setTimeout(() => { (HOST.boosts[h] = HOST.boosts[h] || []).push({ id: 'b' + (++HOST.seq), name: o.target === 'mobile' ? 'Remix: app' : 'Remix: ' + (o.popular[0] || 'wish') }); }, 400);

@@ -24,7 +24,7 @@
       homeFailed: 'Не получилось создать папку для задач', retry: 'Попробовать ещё раз',
       ownFiles: 'Работать с моими файлами…', ownChange: 'Другая папка…', backHome: 'Вернуться в Meridian Studio',
       ownTitle: 'Работать с вашими файлами', ownHint: 'Выберите папку с файлами. Claude будет работать с копиями файлов из этой папки, оригиналы не тронет.', ownPick: 'Выбрать папку',
-      inFolder: (n) => `Папка «${n}»`, reveal: 'Показать в Finder', more: 'Ещё',
+      inFolder: (n) => `Папка «${n}»`, reveal: 'Показать в {finder}', more: 'Ещё',
       emptyTitle: 'Что сделаем?', helloTitle: 'С чего <em>начнём?</em>', emptyHint: 'Опишите своими словами. Claude покажет каждый шаг и спросит, прежде чем что-то менять.',
       roles: { designer: 'Дизайнер:', manager: 'Менеджер:', developer: 'Разработчику:', everyday: 'Можно так:' },
       // The first-run tour (Remix on the person's own site).
@@ -47,21 +47,21 @@
         wipe: 'Сравним: нажмите <b>«Было / Стало»</b> — сайт покажется таким, каким был до Студии. Ещё раз — вернутся ремикс и правки. Любую правку отменяет кнопка со стрелкой.',
         kit: 'Дальше — <b>инструменты дизайнера</b>: контраст, система цветов и шрифтов, лупа, телефон. Работают на любом сайте и без ИИ. Нажмите <b>«Инструменты»</b>.',
         contrastW: 'проверь контраст',
-        contrastBad: (n) => `Нашёл ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'текст, который' : 'текстов, которые'} трудно прочитать: на сайте они отмечены красным, наведите на метку — увидите цифры. Подсказка: удерживайте ⌥ и наведите курсор — увидите цвет и шрифт любого элемента.`,
-        contrastOk: 'Контраст проверен: здесь все тексты читаются, красных меток нет. На сайтах с бледным текстом появятся метки. Подсказка: удерживайте ⌥ и наведите курсор — увидите цвет и шрифт любого элемента.',
-        contrastMaybe: 'Красные метки на сайте — тексты, которые трудно прочитать; наведите на метку — увидите цифры. Нет меток — значит, всё читается. Подсказка: удерживайте ⌥ и наведите курсор — увидите цвет и шрифт любого элемента.',
+        contrastBad: (n) => `Нашёл ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'текст, который' : 'текстов, которые'} трудно прочитать: на сайте они отмечены красным, наведите на метку — увидите цифры. Подсказка: удерживайте {OPT} и наведите курсор — увидите цвет и шрифт любого элемента.`,
+        contrastOk: 'Контраст проверен: здесь все тексты читаются, красных меток нет. На сайтах с бледным текстом появятся метки. Подсказка: удерживайте {OPT} и наведите курсор — увидите цвет и шрифт любого элемента.',
+        contrastMaybe: 'Красные метки на сайте — тексты, которые трудно прочитать; наведите на метку — увидите цифры. Нет меток — значит, всё читается. Подсказка: удерживайте {OPT} и наведите курсор — увидите цвет и шрифт любого элемента.',
         brand: 'Последнее — <b>забрать бренд</b>. Нажмите <b>«Система»</b>: соберу все цвета и шрифты сайта. Потом «Сохранить как бренд» — и Claude будет делать правки в этих цветах.',
         brandW: 'забери бренд с этого сайта',
         brandSaved: 'Бренд сохранён — он на вкладке <b>«Бренд»</b> над чатом. Дальше Claude правит и делает ремиксы в этих цветах и шрифтах.',
-        end: 'Это всё основное. Всё это есть и в обычных вкладках, без Студии: значок <b>Ремикса</b> и <b>лупа инструментов</b> — справа в адресной строке (⇧⌘X). Телефон — в инструментах.',
+        end: 'Это всё основное. Всё это есть и в обычных вкладках, без Студии: значок <b>Ремикса</b> и <b>лупа инструментов</b> — справа в адресной строке ({SX}). Телефон — в инструментах.',
         done: 'Готово. Что попробуем дальше?',
         tries: [['Сделай сайт теплее', 'Сделай сайт теплее'], ['Тёмная версия', 'Сделай тёмную версию сайта'], ['Проверь контраст', 'Проверь контраст']],
         noRemix: 'Ремикс сейчас не получился — ничего страшного, идём дальше.',
       },
       dock: {
         remix: 'Ремикс', remixTitle: 'Ремикс — смешать сайт с другим сайтом или идеей', app: 'Приложение', appTitle: 'Как приложение — ремикс превращается в рабочее мобильное приложение',
-        tools: 'Инструменты', toolsTitle: 'Инструменты дизайнера: контраст, система, лупа, телефон · ⇧⌘X', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
-        inTab: 'Открыть во вкладке', contrast: 'Контраст', system: 'Система', lens: 'Лупа', phone: 'Телефон', saveBrand: 'Сохранить как бренд',
+        tools: 'Инструменты', toolsTitle: 'Инструменты дизайнера: контраст, система, лупа, телефон · {SX}', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
+        inTab: 'Открыть во вкладке', close: 'Убрать сайт', contrast: 'Контраст', system: 'Система', lens: 'Лупа', phone: 'Телефон', saveBrand: 'Сохранить как бренд',
         toolFailed: 'Инструменты не ответили — обновите страницу сайта и попробуйте ещё раз',
       },
       rx: {
@@ -74,6 +74,8 @@
         appOff: 'Вернул ремикс как был.', appNeedsRemix: 'Приложение строится из ремикса — сначала нажмите «Ремикс».',
         slow: 'Ремикс ещё работает — его панель у сайта показывает, на каком он шаге.',
         failed: 'Ремикс не ответил. Откройте его значок в адресной строке у сайта — там видно, что случилось.',
+        connect: 'Подключить Claude', opening: 'Открываю Ремикс у сайта', failedWhy: (e) => `Ремикс не получился: ${e}`,
+        target: { site: 'Сайт', mobile: 'Мобильное приложение' }, appWish: 'Сделай из этого сайта мобильное приложение: экраны, нижние вкладки, нажимаемые карточки.',
         you: (name) => `Смешай с ${name}`, opened: (h) => `Открыл ${h} рядом.`,
         needSite: 'Сначала откройте сайт рядом: напишите, какой, например «открой Википедию».',
       },
@@ -117,10 +119,10 @@
           say: (file, list, text) => `На странице ${file} я показал на:\n${list}\n\n${text}\n\nПоменяй только это — правкой файла ${file} в папке задачи. Остальное не трогай.`,
           prompt: (file) => `В папке этой задачи лежит страница-пример ${file} (сайт кофейни «Зерно»), она открыта рядом со Студией. Сейчас ничего не меняй и ничего не открывай. Ответь одной короткой фразой, что готов: я ткну в элемент на странице и скажу, что поменять, — тогда правь только ${file}.`,
         },
-        system: { says: 'Пробегаю сайт и собираю его систему: цвета, шрифты, радиусы. Без AI, за пару секунд.', after: 'Система — на странице справа. Копируйте как CSS, Tailwind или токены, добавляйте цвета в бренд.', keys: 'На любом сайте: ⇧⌘X, потом G.' },
-        lens: { says: 'Контраст всей страницы: красное не проходит AA. Наведите на элемент — увидите цифры.', after: 'Лупа: зажмите ⌥ над любым элементом — настоящие пиксели, цвет, шрифт и отступы.', keys: 'На любом сайте: ⇧⌘X, потом C — контраст; ⌥ — лупа.' },
-        shot: { says: 'Снимок карточки с адресом, размером и браузером — сразу готов для Slack, Jira или Linear.', after: 'Напишите, что не так, и отправьте как баг — синей кнопкой. Наведите на другой блок — рамка прилипнет к нему.', keys: 'На любом сайте: ⇧⌘X, потом S. Или правый клик → «Снимок элемента».' },
-        phone: { says: 'Та же страница — в рамке телефона, рядом. Правите — видно оба размера.', after: 'Переключайте iPhone, Pixel и iPad, тёмную тему и медленную сеть в панели телефона.', keys: 'На любом сайте: ⇧⌘X, потом P.' },
+        system: { says: 'Пробегаю сайт и собираю его систему: цвета, шрифты, радиусы. Без AI, за пару секунд.', after: 'Система — на странице справа. Копируйте как CSS, Tailwind или токены, добавляйте цвета в бренд.', keys: 'На любом сайте: {SX}, потом G.' },
+        lens: { says: 'Контраст всей страницы: красное не проходит AA. Наведите на элемент — увидите цифры.', after: 'Лупа: зажмите {OPT} над любым элементом — настоящие пиксели, цвет, шрифт и отступы.', keys: 'На любом сайте: {SX}, потом C — контраст; {OPT} — лупа.' },
+        shot: { says: 'Снимок карточки с адресом, размером и браузером — сразу готов для Slack, Jira или Linear.', after: 'Напишите, что не так, и отправьте как баг — синей кнопкой. Наведите на другой блок — рамка прилипнет к нему.', keys: 'На любом сайте: {SX}, потом S. Или правый клик → «Снимок элемента».' },
+        phone: { says: 'Та же страница — в рамке телефона, рядом. Правите — видно оба размера.', after: 'Переключайте iPhone, Pixel и iPad, тёмную тему и медленную сеть в панели телефона.', keys: 'На любом сайте: {SX}, потом P.' },
       },
       // Starters: each one complete, with what it needs asked inline and a result you see.
       // need: 'site' (an open tab or an address) | 'text' (a few words) | '' (runs at once).
@@ -180,6 +182,12 @@
       details: 'Подробнее', consent: 'Задачи выполняет Claude от Anthropic: то, что вы пишете, и файлы, которые он смотрит, уходят в Anthropic.',
       consentOk: 'Понятно, начать',
       point: 'Ткни и скажи', pointTitle: 'Покажите на странице, что поменять: скажите словами или поправьте руками', pointNoSite: 'Сначала откройте сайт рядом',
+      tasksShow: 'Список задач', rename: 'Переименовать', deleteTask: 'Удалить', undoDelete: 'Отменить',
+      deleted: (n) => `Задача «${n}» удалена`,
+      handChip: (n, h) => `Правки руками: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'элемент' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'элемента' : 'элементов'}${h ? ` на ${h}` : ''}`,
+      aboutChip: (n, h) => `Показано на странице: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'элемент' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'элемента' : 'элементов'}${h ? ` · ${h}` : ''}`,
+      anElement: 'элемент',
+      brandClear: 'Очистить', brandCleared: (n) => `Бренд ${n} очищен`, brandReplaceQ: (a, b) => `Сейчас бренд — ${a}. Заменить его цветами и шрифтами ${b}?`, brandReplace: 'Заменить', brandKeep: 'Оставить как есть',
       pointChip: 'Показать на странице', pickTitle: 'Выбрать элемент на странице — сообщение будет про него', unpick: 'Убрать выбор',
       pinYes: (n, t) => `Да, сделай то, что ты предложил в пине ${n}: ${t}`, andMore: (n) => `и ещё ${n}`,
       handTitle: 'Вы поправили руками:', handNext: 'Claude узнает об этом со следующим сообщением.',
@@ -229,7 +237,7 @@
       homeFailed: 'Couldn’t make a folder for your tasks', retry: 'Try again',
       ownFiles: 'Work with my files…', ownChange: 'Another folder…', backHome: 'Back to Meridian Studio',
       ownTitle: 'Work with your files', ownHint: 'Pick a folder with your files. Claude works on copies of the files in it and leaves the originals as they are.', ownPick: 'Choose a folder',
-      inFolder: (n) => `Folder “${n}”`, reveal: 'Show in Finder', more: 'More',
+      inFolder: (n) => `Folder “${n}”`, reveal: 'Show in {finder}', more: 'More',
       emptyTitle: 'What shall we make?', helloTitle: 'Where shall we <em>start?</em>', emptyHint: 'Say it in your own words. Claude shows every step and asks before it changes anything.',
       roles: { designer: 'Designer:', manager: 'Manager:', developer: 'Developer:', everyday: 'Try:' },
       tour: {
@@ -251,21 +259,21 @@
         wipe: 'Let’s compare: press <b>Before / After</b> — the site shows as it was before Studio. Again — the remix and edits come back. The arrow button undoes any edit.',
         kit: 'Next — the <b>designer tools</b>: contrast, the colour and font system, the loupe, the phone. They work on any site, no AI. Press <b>Tools</b>.',
         contrastW: 'check the contrast',
-        contrastBad: (n) => `Found ${n} ${n === 1 ? 'text that is' : 'texts that are'} hard to read: they’re marked red on the site; hover a mark to see the numbers. Tip: hold ⌥ and hover to see any element’s colour and font.`,
-        contrastOk: 'Contrast checked: every text here is readable, no red marks. Sites with pale text get marks. Tip: hold ⌥ and hover to see any element’s colour and font.',
-        contrastMaybe: 'Red marks on the site are texts that are hard to read; hover a mark to see the numbers. No marks means everything reads well. Tip: hold ⌥ and hover to see any element’s colour and font.',
+        contrastBad: (n) => `Found ${n} ${n === 1 ? 'text that is' : 'texts that are'} hard to read: they’re marked red on the site; hover a mark to see the numbers. Tip: hold {OPT} and hover to see any element’s colour and font.`,
+        contrastOk: 'Contrast checked: every text here is readable, no red marks. Sites with pale text get marks. Tip: hold {OPT} and hover to see any element’s colour and font.',
+        contrastMaybe: 'Red marks on the site are texts that are hard to read; hover a mark to see the numbers. No marks means everything reads well. Tip: hold {OPT} and hover to see any element’s colour and font.',
         brand: 'Last one — <b>take the brand</b>. Press <b>System</b>: I’ll collect the site’s colours and fonts. Then Save as brand — and Claude makes edits in these colours.',
         brandW: 'take the brand from this site',
         brandSaved: 'Brand saved — it’s on the <b>Brand</b> tab above the chat. From now on Claude edits and remixes in these colours and fonts.',
-        end: 'That’s the essentials. All of it is in ordinary tabs too, without Studio: the <b>Remix</b> icon and the <b>tools loupe</b> are on the right of the address bar (⇧⌘X). The phone is in the tools.',
+        end: 'That’s the essentials. All of it is in ordinary tabs too, without Studio: the <b>Remix</b> icon and the <b>tools loupe</b> are on the right of the address bar ({SX}). The phone is in the tools.',
         done: 'Done. What shall we try next?',
         tries: [['Make the site warmer', 'Make the site warmer'], ['Dark version', 'Make a dark version of the site'], ['Check contrast', 'Check the contrast']],
         noRemix: 'Remix didn’t work out this time — no problem, let’s go on.',
       },
       dock: {
         remix: 'Remix', remixTitle: 'Remix — mix the site with another site or an idea', app: 'App', appTitle: 'As an app — the remix becomes a working mobile app',
-        tools: 'Tools', toolsTitle: 'Designer tools: contrast, system, loupe, phone · ⇧⌘X', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
-        inTab: 'Open in a tab', contrast: 'Contrast', system: 'System', lens: 'Loupe', phone: 'Phone', saveBrand: 'Save as brand',
+        tools: 'Tools', toolsTitle: 'Designer tools: contrast, system, loupe, phone · {SX}', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
+        inTab: 'Open in a tab', close: 'Remove the site', contrast: 'Contrast', system: 'System', lens: 'Loupe', phone: 'Phone', saveBrand: 'Save as brand',
         toolFailed: 'The tools didn’t answer — reload the site and try again',
       },
       rx: {
@@ -278,6 +286,8 @@
         appOff: 'Put the remix back as it was.', appNeedsRemix: 'The app is built from a remix — press Remix first.',
         slow: 'Remix is still working — its panel by the site shows the step.',
         failed: 'Remix didn’t answer. Open its icon in the address bar by the site — it shows what happened.',
+        connect: 'Connect Claude', opening: 'Opening Remix by the site', failedWhy: (e) => `Remix didn’t work: ${e}`,
+        target: { site: 'Site', mobile: 'Mobile app' }, appWish: 'Make a mobile app out of this site: screens, bottom tabs, tappable cards.',
         you: (name) => `Mix with ${name}`, opened: (h) => `Opened ${h} beside Studio.`,
         needSite: 'Open a site beside Studio first: say which, like “open Wikipedia”.',
       },
@@ -319,10 +329,10 @@
           say: (file, list, text) => `On the page ${file} I pointed at:\n${list}\n\n${text}\n\nChange only that, by editing ${file} in the task's folder. Leave the rest.`,
           prompt: (file) => `This task's folder has an example page ${file} (a coffee shop site), open beside Studio. Don't change or open anything now. Answer in one short sentence that you're ready: I'll point at something on the page and say what to change — then edit only ${file}.`,
         },
-        system: { says: 'Sweeping the site for its system: colours, fonts, radii. No AI, a couple of seconds.', after: 'The system is on the page on the right. Copy it as CSS, Tailwind or tokens, add colours to the brand.', keys: 'On any site: ⇧⌘X, then G.' },
-        lens: { says: 'The whole page’s contrast: red fails AA. Hover an element to see the numbers.', after: 'The loupe: hold ⌥ over anything — real pixels, colour, font and spacing.', keys: 'On any site: ⇧⌘X, then C for contrast; ⌥ for the loupe.' },
-        shot: { says: 'A snapshot of the card with its address, size and browser — ready for Slack, Jira or Linear.', after: 'Say what’s wrong and send it as a bug with the blue button. Hover another block — the frame snaps to it.', keys: 'On any site: ⇧⌘X, then S. Or right-click → «Snapshot of element».' },
-        phone: { says: 'The same page in a phone frame, beside it. Change it and see both sizes.', after: 'Switch iPhone, Pixel and iPad, dark mode and slow network in the phone’s panel.', keys: 'On any site: ⇧⌘X, then P.' },
+        system: { says: 'Sweeping the site for its system: colours, fonts, radii. No AI, a couple of seconds.', after: 'The system is on the page on the right. Copy it as CSS, Tailwind or tokens, add colours to the brand.', keys: 'On any site: {SX}, then G.' },
+        lens: { says: 'The whole page’s contrast: red fails AA. Hover an element to see the numbers.', after: 'The loupe: hold {OPT} over anything — real pixels, colour, font and spacing.', keys: 'On any site: {SX}, then C for contrast; {OPT} for the loupe.' },
+        shot: { says: 'A snapshot of the card with its address, size and browser — ready for Slack, Jira or Linear.', after: 'Say what’s wrong and send it as a bug with the blue button. Hover another block — the frame snaps to it.', keys: 'On any site: {SX}, then S. Or right-click → «Snapshot of element».' },
+        phone: { says: 'The same page in a phone frame, beside it. Change it and see both sizes.', after: 'Switch iPhone, Pixel and iPad, dark mode and slow network in the phone’s panel.', keys: 'On any site: {SX}, then P.' },
       },
       starters: {
         designer: [
@@ -380,6 +390,12 @@
       details: 'Details', consent: 'Tasks are done by Claude from Anthropic: what you write and the files it looks at go to Anthropic.',
       consentOk: 'Got it, start',
       point: 'Point and say', pointTitle: 'Show on the page what to change: say it, or change it by hand', pointNoSite: 'Open the site alongside first',
+      tasksShow: 'Task list', rename: 'Rename', deleteTask: 'Delete', undoDelete: 'Undo',
+      deleted: (n) => `Task “${n}” deleted`,
+      handChip: (n, h) => `Changed by hand: ${n} ${n === 1 ? 'element' : 'elements'}${h ? ` on ${h}` : ''}`,
+      aboutChip: (n, h) => `Pointed at: ${n} ${n === 1 ? 'element' : 'elements'}${h ? ` · ${h}` : ''}`,
+      anElement: 'an element',
+      brandClear: 'Clear', brandCleared: (n) => `Brand ${n} cleared`, brandReplaceQ: (a, b) => `The brand now is ${a}. Replace it with the colours and fonts of ${b}?`, brandReplace: 'Replace', brandKeep: 'Keep it',
       pointChip: 'Show on the page', pickTitle: 'Pick an element on the page — your message will be about it', unpick: 'Clear the pick',
       pinYes: (n, t) => `Yes, do what you suggested in pin ${n}: ${t}`, andMore: (n) => `and ${n} more`,
       handTitle: 'You changed by hand:', handNext: 'Claude hears about it with the next message.',
@@ -679,7 +695,7 @@
       const src = names.length >= 2 ? names[1] : names[0] || null;
       return { kind: 'remix', base, src, wish: src && src.popular ? '' : t };
     }
-    if (/(сделай|преврати|построй|собери|make|turn|build)[^.]{0,40}(приложени|\bapp\b)|мобильн[^.]{0,20}приложени|mobile app/.test(low)) return { kind: 'app' };
+    if (/(сделай|преврати|построй|собери|make|turn|build)[^.]{0,40}(приложени|\bapp\b)|мобильн[^.]{0,20}приложени|mobile app/.test(low)) return { kind: 'app', base: names[0] || null };
     if (/контраст|contrast/.test(low) && !/(сделай|подними|увеличь|make|raise|increase|fix|исправ)/.test(low)) return { kind: 'contrast' };
     if (/(забер|забир|возьм|сохран|собер|сним|take|grab|save|extract|get)[^.]{0,30}(бренд|brand)/.test(low)) return { kind: 'brand' };
     if (/(покажи|открой|show|open)[^.]{0,30}(на телефоне|в телефоне|телефон|phone)/.test(low)) return { kind: 'phone' };
@@ -688,7 +704,27 @@
     return null;
   }
 
-  const api = { T, taskName, permWords, stepWords, askWords, questionsOf, host, handWords, stepDetail, SITES, sitesIn, intent, siteName, siteUrl };
+
+  // Keys and the file manager as this computer calls them: tokens in the words above ({SX}, {OPT},
+  // {finder}) become ⇧⌘X / ⌥ / Finder on a Mac, Ctrl+Shift+X / Alt / «папке» elsewhere. Once, at start.
+  const keysFor = (isMac, lang) => (isMac ? { '{SX}': '⇧⌘X', '{OPT}': '⌥', '{finder}': 'Finder' }
+    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{finder}': lang === 'en' ? 'folder' : 'папке' });
+  function forPlatform(isMac) {
+    for (const lang of Object.keys(T)) {
+      const map = keysFor(!!isMac, lang);
+      const sub = (x) => (typeof x === 'string' ? x.replace(/\{SX\}|\{OPT\}|\{finder\}/g, (k) => map[k]) : x);
+      const deep = (v) => {
+        if (typeof v === 'string') return sub(v);
+        if (typeof v === 'function') { const f = v; return (...a) => deep(f(...a)); }
+        if (Array.isArray(v)) return v.map(deep);
+        if (v && typeof v === 'object') { for (const k of Object.keys(v)) v[k] = deep(v[k]); return v; }
+        return v;
+      };
+      deep(T[lang]);
+    }
+  }
+
+  const api = { T, forPlatform, taskName, permWords, stepWords, askWords, questionsOf, host, handWords, stepDetail, SITES, sitesIn, intent, siteName, siteUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioWords = api;
 })(typeof window !== 'undefined' ? window : globalThis);
