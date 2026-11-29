@@ -1,4 +1,4 @@
-From bfae69b861f7d2a483ca1199b77c0c07b12c6987 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 00:22:38 +0400
 Subject: [PATCH] Meridian: Arc moves in without spaces nobody asked for;
@@ -390,6 +390,3 @@ index 302bb70c6f..a2c2f79583 100644
      const space = this.spaceFromEvent_(e);
      if (space) {
        this.slideTo_(space);
--- 
-2.36.1
-
