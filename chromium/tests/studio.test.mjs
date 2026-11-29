@@ -133,7 +133,16 @@ async function openWorkbench(b, project) {
 // A real mouse click inside the Workbench page.
 async function click(wb, sel) {
   // (Scrolled into sight first, as a person would: a chip may sit past the edge of its row.)
-  const r = await wb.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = el.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+  const where = `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = el.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
+  // (Where it stays put: a row that renders a moment later, «Сайт для примеров» above the cards,
+  // moves the chips down, and a click at the old spot would land beside them.)
+  let r = await wb.waitFor(where);
+  for (let i = 0; i < 20; i++) {
+    await sleep(150);
+    const again = await wb.waitFor(where);
+    if (again.x === r.x && again.y === r.y) break;
+    r = again;
+  }
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await wb.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
   }
@@ -772,9 +781,10 @@ args = sys.argv
 cwd = os.getcwd()
 settings = json.load(open(args[args.index('--settings') + 1]))
 tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
-tpath = os.path.join(tdir, 's1.jsonl')
+sid = 's%d' % os.getpid()  # each task its own session, as Claude Code's (Studio keeps tasks by session id)
+tpath = os.path.join(tdir, sid + '.jsonl')
 def ev(event, **f):
-    return json.dumps(dict(hook_event_name=event, session_id='s1', transcript_path=tpath, cwd=cwd, **f))
+    return json.dumps(dict(hook_event_name=event, session_id=sid, transcript_path=tpath, cwd=cwd, **f))
 def hook(event, **f):
     for e in settings['hooks'].get(event, []):
         for h in e['hooks']:
@@ -782,7 +792,7 @@ def hook(event, **f):
             subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
 def line(kind, content):
     with open(tpath, 'a') as f:
-        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': 's1', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
+        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': sid, 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
 open(tpath, 'w').close()
 hook('SessionStart', model='claude-opus-5-5', source='startup')
 print('READY', flush=True)
