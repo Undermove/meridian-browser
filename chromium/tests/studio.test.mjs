@@ -1308,7 +1308,8 @@ for (const W of [1280, 1440, 1728, 2560]) {
       await wb.waitFor(`!!document.querySelector('#st-feed .st-demo-row[data-demo="phone"]')`, 5000);
       await click(wb, '#st-feed .st-demo-row[data-demo="phone"]');
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
-      const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /examples\/zerno\.html$/.test(t.url));
+      // The phone takes the page beside Studio (the example here, or another site the task has).
+      const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /^(https?|file):/.test(t.url));
       let phone = null;
       for (let i = 0; i < 60 && !phone; i++) {
         for (const t of await list()) {
@@ -1320,6 +1321,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
         }
         if (!phone) await sleep(250);
       }
+      if (!phone) { await shot('phone-missing'); console.log('# phone missing: ' + JSON.stringify(await wb.eval(`[...document.querySelectorAll('#st-feed .st-msg, #st-feed .st-say')].slice(-4).map((e) => e.textContent.trim().slice(0, 160))`).catch((e) => e.message))); }
       assert.ok(phone, 'a 393 px phone in sight');
       pages.push(phone);
       assert.ok(await phone.eval('navigator.maxTouchPoints > 0'), 'the page sees a touch screen');
