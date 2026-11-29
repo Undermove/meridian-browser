@@ -272,3 +272,19 @@ test('the bubble shows only the person\'s words and a chip; hand changes, select
     assert.match(shown.chip, /Правки руками: 1 элемент на youtube\.com/);
   } finally { await page.close(); }
 });
+
+test('«Телефон рядом» says it opened only when the phone is there; else it says it did not', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  for (const works of [false, true]) {
+    const page = await open('ru');
+    try {
+      await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+      await until(page, `typeof stDemo === 'function'`);
+      await page.evaluate(SETUP('ru'));
+      await page.evaluate(`(() => { HOST.site = 'https://ru.wikipedia.org/'; HOST.phoneWorks = ${works}; stDemo('phone'); return true; })()`);
+      await until(page, `!!document.querySelector('#st-feed [data-demo-act="all"]')`, 12000);
+      const text = await page.evaluate(`document.querySelector('#st-feed').innerText`);
+      if (works) { assert.doesNotMatch(text, /не открылся/); assert.match(text, /Переключайте iPhone/); }
+      else { assert.match(text, /Телефон не открылся/); assert.doesNotMatch(text, /Переключайте iPhone/); }
+    } finally { await page.close(); }
+  }
+});

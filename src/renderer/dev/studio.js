@@ -2504,6 +2504,10 @@ async function stDemoTool(run, id) {
   if (id === 'phone') await stDemoSite(run);
   else await stDemoExample(run);
   const tool = { system: 'system', lens: 'contrast', shot: 'shot', phone: 'phone' }[id];
+  // (The phone is a tab of its own with the same page: counted before, so «готово» only once it's there.)
+  const site = id === 'phone' ? await wb.studioPoint('site').catch(() => null) : null;
+  const phones = async () => ((await wb.studioTabs?.().catch(() => null)) || []).filter((x) => x.url === site?.url).length;
+  const had = id === 'phone' ? await phones() : 0;
   let ok = false;
   for (let i = 0; i < 30 && !ok && stDemoAlive(run); i++) {
     await stSleep(i ? 200 : 450);
@@ -2511,6 +2515,16 @@ async function stDemoTool(run, id) {
   }
   if (!stDemoAlive(run)) return;
   if (!ok) throw new Error('toolkit did not answer');
+  if (id === 'phone') {
+    let shown = false;
+    for (let i = 0; i < 30 && !shown && stDemoAlive(run); i++) { await stSleep(200); shown = (await phones()) > had; }
+    if (!stDemoAlive(run)) return;
+    if (!shown) {
+      stDemoSay(run, { kind: 'say', who: 'tools', text: STW().demos.phoneFailed });
+      stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
+      return;
+    }
+  }
   stDemoFinish(run, d);
 }
 
