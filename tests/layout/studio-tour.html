@@ -13,6 +13,7 @@
   const toasts = [];
   const toast = (t) => toasts.push(String(t));
   const basename = (p) => String(p).split('/').pop();
+  const dirname = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : String(p).slice(0, i); };
   const S = { terms: [], project: { name: 'Meridian Studio', root: '/Users/d/Studio', path: '/Users/d/Studio' } };
   const bus = new EventTarget();
   // The fake host: one site tab, its Boosts, Remix that answers with a «Remix…» Boost a moment later.
@@ -48,6 +49,8 @@
     studioBoost: async (op, host, arg, arg2) => { HOST.calls.push({ boost: op, host }); if (op === 'get') return JSON.parse(JSON.stringify(HOST.boosts[host] || [])); if (op === 'restore') HOST.boosts[host] = JSON.parse(JSON.stringify(arg || [])); if (op === 'enable') { const b = (HOST.boosts[host] || []).find((x) => x.id === arg); if (b) b.enabled = !!arg2; return JSON.parse(JSON.stringify(HOST.boosts[host] || [])); } return true; },
     studioDemo: async (op, name) => { HOST.calls.push({ demo: op, name }); if (op === 'tool' && name === 'phone' && HOST.phoneWorks) (HOST.phoneTabs = HOST.phoneTabs || []).push({ url: HOST.site }); return true; },
     read: async () => null, write: async (p, c) => { HOST.calls.push({ write: p }); return true; },
+    ptyWrite: (id, data) => { HOST.calls.push({ pty: id, data }); },
+    reveal: async (rel) => { HOST.calls.push({ reveal: rel }); return true; },
   };
 </script>
 <script src="../../src/renderer/dev/studio-words.js"></script>

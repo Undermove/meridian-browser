@@ -238,9 +238,11 @@ test('each task has its own site beside Studio; switching opens it, pointing goe
     assert.equal((await sites()).at(-1), 'https://ru.wikipedia.org/');
     await page.evaluate(click(row('b')));
     assert.equal((await sites()).at(-1), 'https://www.youtube.com/');
-    // A new task: no site of its own (the dock is gone; the tab beside closes only by «Убрать сайт»).
+    // A new task: no site of its own — the dock is gone and nothing stays beside Studio (item 16).
     await page.evaluate(click('#st-new'));
     assert.equal(await page.evaluate(`document.querySelector('#st-resultbar').hidden`), true);
+    assert.equal(await page.evaluate(`HOST.calls.at(-1)?.point`), 'close', 'the other task\'s page goes');
+    assert.match(await page.evaluate(`document.querySelector('.st-hello-beside')?.textContent || ''`), /Figma/);
     // «Убрать сайт» in the dock.
     await page.evaluate(click(row('a')));
     await page.evaluate(click('#st-resultbar [data-rb="close"]'));
@@ -372,5 +374,63 @@ test('the dock folds into «Инструменты ▸» (never gone without a w
     await page.evaluate(click('#st-resultbar [data-rb="close"]'));
     await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', altKey: true, metaKey: isMac, ctrlKey: !isMac, bubbles: true })); return true; })()`);
     assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), 'https://ru.wikipedia.org/');
+  } finally { await page.close(); }
+});
+
+// Items 16, 3, 17–18, P1: beside Studio is what the task works on; the app as a card with its frame;
+// files open in a viewer; a first message that got no answer says so.
+test('beside Studio follows the task (Figma → the app it runs), the app card switches phone/full width, files open, a silent start says so', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 820, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(`(() => {
+      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Макет в приложение' });
+      ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
+      ST.current = 'a'; stRender(); return true; })()`);
+    const L = (o) => JSON.stringify(o);
+    const feed = (lines) => page.evaluate(`(() => { const t = S.terms[0]; const k = stTask(t); StudioTranscript.feed(k.model, ${JSON.stringify(lines.map(L).join('\n') + '\n')}, { root: '/tmp/task' }); stOnModel(t, k); stRender(); return true; })()`);
+    const u = (uuid, content) => ({ type: 'user', uuid, sessionId: 's', timestamp: '2026-11-30T00:00:00Z', message: { role: 'user', content } });
+    const a = (uuid, content) => ({ type: 'assistant', uuid, sessionId: 's', timestamp: '2026-11-30T00:00:01Z', message: { role: 'assistant', model: 'claude-sonnet-4-5', content } });
+    const sites = () => page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-site').map((c) => c.url)`);
+    // Claude reads the Figma file: Figma beside Studio, and a card «Открыть в Figma».
+    await feed([u('p1', 'Сделай из макета в Figma рабочее приложение'), a('a1', [{ type: 'tool_use', id: 't1', name: 'mcp__figma__get_design_context', input: { fileKey: 'AbC123xyz' } }])]);
+    assert.equal((await sites()).at(-1), 'https://www.figma.com/design/AbC123xyz/');
+    assert.ok(await page.evaluate(`!!document.querySelector('#st-feed [data-place="figma"]')`), 'Открыть в Figma');
+    // It runs the app: beside Studio switches to it by itself, in a phone frame (a phone app by default).
+    await feed([u('r1', [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }]), a('a2', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm run dev' } }]), u('r2', [{ type: 'tool_result', tool_use_id: 't2', content: 'Local:   http://localhost:5173/' }])]);
+    assert.equal((await sites()).at(-1), 'http://localhost:5173/');
+    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.point === 'close').length`), 1, 'the Figma copy Studio opened goes');
+    await until(page, `HOST.calls.some((c) => c.demo === 'tool' && c.name === 'phone')`, 6000, 'the phone frame');
+    const card = await page.evaluate(`document.querySelector('#st-feed [data-key="place-app"]')?.innerText || ''`);
+    assert.match(card, /Приложение запущено/); assert.match(card, /localhost:5173/);
+    assert.equal(await page.evaluate(`document.querySelector('[data-place="phone"]').getAttribute('aria-pressed')`), 'true');
+    // «На всю ширину»: the phone toggles off.
+    const phones = await page.evaluate(`HOST.calls.filter((c) => c.demo === 'tool' && c.name === 'phone').length`);
+    await page.evaluate(click('#st-feed [data-place="full"]'));
+    await until(page, `HOST.calls.filter((c) => c.demo === 'tool' && c.name === 'phone').length === ${phones + 1}`);
+    assert.equal(await page.evaluate(`document.querySelector('[data-place="full"]').getAttribute('aria-pressed')`), 'true');
+    // A page Claude only read (WebFetch) doesn't take the place.
+    await feed([a('a3', [{ type: 'tool_use', id: 't3', name: 'WebFetch', input: { url: 'https://docs.example.com/' } }]), u('r3', [{ type: 'tool_result', tool_use_id: 't3', content: 'docs' }])]);
+    assert.equal((await sites()).at(-1), 'http://localhost:5173/');
+    // Its notes: a clear caption; a click opens them to read, with «Показать в Finder».
+    await page.evaluate(`(() => { const k = stTask(S.terms[0]); k.model.files.set('notes.md', { key: 'notes.md', rel: 'notes.md', abs: '/tmp/task/notes.md', created: true, at: Date.now(), image: false, page: false, times: 1 }); k.thumbs.set('notes.md', { sig: 'notes.md|1', lines: [50], text: '# Что сделано\\nЭкран заказа в одну кнопку.' }); stRender(); return true; })()`);
+    assert.match(await page.evaluate(`document.querySelector('.st-fc[data-file="notes.md"]')?.innerText || ''`), /Заметки Claude/);
+    await page.evaluate(click('.st-fc[data-file="notes.md"]'));
+    await until(page, `!!document.querySelector('.st-viewer')`);
+    assert.match(await page.evaluate(`document.querySelector('.st-viewer').innerText`), /Экран заказа в одну кнопку/);
+    await page.evaluate(click('.st-viewer [data-vw="reveal"]'));
+    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.reveal === 'notes.md')`));
+    await page.evaluate(click('.st-viewer [data-vw="close"]'));
+    assert.equal(await page.evaluate(`!!document.querySelector('.st-viewer')`), false);
+    // P1: a new task whose first message got no answer says so and can send it again.
+    await page.evaluate(`(() => { S.terms.push({ id: 'b', kind: 'claude', studio: true, custom: 'пинг' }); const k = stTask(S.terms[1]); k.stuck = true; k.firstText = 'пинг'; ST.current = 'b'; stRender(); return true; })()`);
+    assert.match(await page.evaluate(`document.querySelector('#st-feed [data-key="stuck"]')?.innerText || ''`), /не ответил/);
+    await page.evaluate(click('#st-feed [data-stuck="again"]'));
+    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.pty === 'b' && String(c.data).includes('пинг'))`), 'sent again');
+    // The model picker: Opus / Sonnet / Haiku, a tick at the current one.
+    await page.evaluate(click('#st-model [data-llm-open]'));
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#st-model [data-llm]')].map((b) => b.dataset.llm + ':' + b.getAttribute('aria-checked'))`), ['opus:false', 'sonnet:true', 'haiku:false']);
   } finally { await page.close(); }
 });
