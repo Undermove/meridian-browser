@@ -536,10 +536,10 @@ test('«Кто вы?» is part of the first-run tour (Studio on), the pick is ke
     await b.waitFor(`app.$.onboarding.shadowRoot.querySelector('#root')?.dataset.step === 'hello'`);
     await b.eval(`app.$.onboarding.shadowRoot.querySelector('#next').click(), true`);
     const picker = `app.$.onboarding.shadowRoot.querySelector('meridian-hero-picker')`;
-    await b.waitFor(`${picker}?.shadowRoot?.querySelectorAll('.pc').length === 4`);
-    assert.equal(await b.eval(`${picker}.shadowRoot.querySelectorAll('.pc.sel').length`), 1);
-    await b.click(`${picker}.shadowRoot.querySelector('.pc[data-id="manager"]')`);
-    await b.waitFor(`app.$.onboarding.shadowRoot.querySelector('#next').textContent.includes('manager')`);
+    await b.waitFor(`${picker}?.shadowRoot?.querySelectorAll('.bs').length === 4`);
+    assert.equal(await b.eval(`${picker}.shadowRoot.querySelectorAll('.bs.sel').length`), 1);
+    await b.click(`${picker}.shadowRoot.querySelector('.bs[data-id="manager"]')`);
+    await b.waitFor(`app.$.onboarding.shadowRoot.querySelector('#next').textContent.toLowerCase().includes('manager')`);
     await b.eval(`app.$.onboarding.shadowRoot.querySelector('#next').click(), true`);
     // Kept at once; Studio pinned and opened when the tour ends.
     await b.eval(`app.$.onboarding.shadowRoot.querySelector('#skip').click(), true`);

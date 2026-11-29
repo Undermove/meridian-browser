@@ -2297,7 +2297,7 @@ function stTick() {
 // On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
 // toolkit ones (no AI) run on the bundled example site «Зерно» (examples/zerno.html, offline), opened
 // beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder; Remix mixes the
-// live Dodo site with YouTube through Meridian's AI (it says first what that spends). A demo's story
+// live Wikipedia with YouTube through Meridian's AI (it says first what that spends). A demo's story
 // is told in the chat column; «Ещё раз» and «Все примеры» end it.
 
 const ST_DEMO_ART = {
@@ -2466,7 +2466,7 @@ async function stDemoExampleIn(t, taskDir, ex) {
   if (ST.current === t.id) stPoint(true);
 }
 
-// Remix: Dodo (Batumi's live menu) beside Studio, mixed with YouTube by Remix itself (its panel opens
+// Remix: Wikipedia beside Studio, mixed with YouTube by Remix itself (its panel opens
 // on the site); done when its «Remix…» Boost is on the site. Nothing runs before «Смешать».
 function stDemoRemix(run) {
   const d = STW().demos.remix;
@@ -2489,7 +2489,7 @@ async function stDemoRemixGo(run) {
     open = !!s?.open && StudioWords.host(s.url) === host;
   }
   if (!stDemoAlive(run)) return;
-  if (!open) throw new Error('Dodo did not open');
+  if (!open) throw new Error('the site did not open');
   // (Remix reads the page as it is: a moment for the menu to arrive.)
   await stSleep(2500);
   let before = [];
