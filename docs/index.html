@@ -825,6 +825,38 @@ html.kin{scroll-behavior:smooth}
    script where a tall tab would otherwise have its foot cut off while held. */
 .kin .dl .in{position:sticky;top:var(--dlt,max(110px,20vh))}
 .kin .dl::after{content:"";display:block;height:70vh}
+/* A link to a pinned space lands a little way into its hold, where the scene before it has finished handing
+   over (the script's L, 12vh, and a hair more). On the space's very top line that crossing is still at 90%,
+   and its parts are drawn flying in. The space looks the same at both places: it is pinned. */
+.kin .feat,.kin .dl{scroll-margin-top:calc(-12vh - 2px)}
+/* ---------- the deck: a link to a far space flies there over a stack of cards, one per space ---------- */
+/* Above the top bar: the card that covers the page stands for all of it. */
+.deck{position:fixed;inset:0;z-index:90;overflow:hidden;perspective:1700px;background:radial-gradient(80vmax 60vmax at 50% 45%,color-mix(in srgb,var(--to) 34%,#160C07),#160C07 78%)}
+.dk-cam,.dk-s{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+/* Behind the stack: the colour of the page the flight leaves, fading to the dark, then the colour of the page
+   it lands on coming up as that card comes in. A flat colour: nothing to draw. */
+.dk-b{position:absolute;inset:0;will-change:opacity}
+/* While the cards cover the page it is not drawn (at no opacity the browser draws nothing of it). The page
+   jumps a dozen screens under them, and drawing all of that at once made the browser drop a piece of a card
+   for a frame: a torn strip across the stack. It is drawn again once the last card lies flat and still. */
+html.dk-fly body>:not(.deck){opacity:0!important}
+/* A card is ONE layer, drawn once, and from then on only moved and faded. Whatever redraws a card while the
+   deck flies (a corner radius that changes, a shade over it, sides as layers of their own, a face first drawn
+   when it comes into view) leaves the browser drawing nine cards a frame at retina size: it falls behind, and
+   cards show late, as bare slabs, or not at all.
+   A card is also drawn at half size and scaled back up (--k; the script's FAR is the same number: it is the
+   scale the stack is seen at, so a card is sharp there). All nine, the two that fill the screen at each end
+   too: drawn larger, those two are drawn in more pieces, and now and then one piece came a frame late and
+   the card under showed through. Lying flat they are soft for the moment they take to clear. */
+.dk-s{--k:.5}
+/* The face reaches 12px past the screen on every side: lying flat its round corners are off the screen.
+   Its side is a hard shadow, down and to the left in its own plane: seen from where the stack is seen from,
+   that is straight down the screen, like a slab's edge. */
+.dk-f{position:absolute;left:-12px;top:-12px;width:calc((100% + 24px)*var(--k));height:calc((100% + 24px)*var(--k));transform-origin:0 0;transform:scale(calc(1/var(--k)));will-change:transform;overflow:hidden;border-radius:calc(40px*var(--k));box-shadow:calc(-17px*var(--k)) calc(26px*var(--k)) 0 color-mix(in srgb,var(--bg) 50%,#000)}
+/* What is on a card, laid out at full size: the space's sky at rest (.sky i and its two lights), so a card
+   fades in over the page unseen, and the space's headline. */
+.dk-in{position:absolute;left:0;top:0;width:calc(100%/var(--k));height:calc(100%/var(--k));transform-origin:0 0;transform:scale(var(--k));color:var(--ink);background:radial-gradient(circle 40vmax at calc(18vmax + 12px) calc(10vmax + 12px),var(--g1),transparent),radial-gradient(circle 35vmax at calc(100% - 17vmax - 12px) calc(100% - 7vmax - 12px),var(--g2),transparent),var(--bg)}
+.dk-in .fit{position:absolute}
 .kin .win{display:block;position:fixed;z-index:1;left:50%;top:50%;--ww:min(48vw,98vh,880px);width:var(--ww);margin:calc(var(--ww)*-.389) 0 0 calc(var(--ww)*-.5);will-change:transform,opacity;pointer-events:none}
 .kin .bob{animation:bob 7s ease-in-out infinite alternate}
 @keyframes bob{from{transform:translate3d(0,-9px,0)}to{transform:translate3d(0,9px,0)}}
@@ -1120,6 +1152,20 @@ html.kin{scroll-behavior:smooth}
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const root = document.documentElement;
+  const KIN = '(min-width:901px) and (min-height:560px) and (prefers-reduced-motion:no-preference)';
+  // ---- a reload, or Back to this page: where the page was left ([scrollY, the space it was in]).
+  // The page puts itself back there. Left to the browser, that is a smooth scroll from the top through every
+  // space between (html.kin scrolls smoothly), and to the wrong place: it aims before the spaces have their
+  // pinned heights.
+  const KEY = 'y:' + location.pathname;
+  let coming = null;
+  try {
+    history.scrollRestoration = 'manual';
+    const nav = performance.getEntriesByType('navigation')[0];
+    if (nav && (nav.type === 'reload' || nav.type === 'back_forward')) coming = JSON.parse(sessionStorage.getItem(KEY));
+  } catch {}
+  // It will come back under the deck of cards (arrive): nothing of the page is shown at the top first.
+  if (coming && coming[1] > 0 && matchMedia(KIN).matches) root.classList.add('dk-fly');
   const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
   const T = { mac: 'Download for Mac', win: 'Download for Windows', linux: "Linux isn't out yet", other: 'Download Meridian', free: 'Free · ', macSub: 'Apple silicon (M1 and newer)', winSub: 'Windows 10 and 11', linuxSub: 'Meridian is for macOS and Windows', otherOs: 'Other systems', copy: 'Copy', copied: 'Copied!', send: 'Send to my computer', sendSub: 'Meridian is for Mac and Windows', sendNote: 'Open this link on your Mac or Windows computer:', sendEmail: 'Email it to me', sendSubject: 'Meridian browser' };
@@ -1177,17 +1223,18 @@ html.kin{scroll-behavior:smooth}
     $('#sendbox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     gc('send-shown');
   }
+  const showInstall = () => { const el = $('#install'), hop = () => el.scrollIntoView(); if (!travel(el, hop)) hop(); };
   $$('[data-cta]').forEach((a) => {
     $('.ci', a).innerHTML = key === 'send' ? SEND : ARROW;
     $('.cl', a).textContent = T[key];
     $('.cs', a).textContent = key === 'other' ? '' : T.free + (T[key + 'Sub'] || '');
     a.href = key === 'win' ? DOWNLOAD + 'win.exe' : key === 'mac' ? DOWNLOAD + 'mac-arm64.dmg' : '#install';
     if (key === 'send') a.addEventListener('click', sendToComputer);
-    else a.addEventListener('click', () => { if (key === 'win' || key === 'mac') setTimeout(() => $('#install').scrollIntoView(), 400); });
+    else a.addEventListener('click', () => { if (key === 'win' || key === 'mac') setTimeout(showInstall, 400); });
   });
   // the bar's download does what the big one does
   $('#nav-go').href = $('[data-cta]').href;
-  $('#nav-go').addEventListener('click', (e) => { if (key === 'send') sendToComputer(e); else if (key === 'win' || key === 'mac') setTimeout(() => $('#install').scrollIntoView(), 400); });
+  $('#nav-go').addEventListener('click', (e) => { if (key === 'send') sendToComputer(e); else if (key === 'win' || key === 'mac') setTimeout(showInstall, 400); });
   $('#send-note').textContent = T.sendNote; $('#send-copy').textContent = T.copy; $('#send-email').textContent = T.sendEmail;
   $('#send-url').value = sendUrl();
   $('#send-email').href = 'mailto:?subject=' + encodeURIComponent(T.sendSubject) + '&body=' + encodeURIComponent(sendUrl());
@@ -1956,6 +2003,8 @@ html.kin{scroll-behavior:smooth}
   // lies, changing shape on the way, while the real ones wait out of sight. Parts are paired by hand per
   // crossing (PLANS), small things included: a sidebar's rows leave it to become tabs, two pages close
   // into one.
+  // set below: ends the crossing in flight at once (the deck calls it as it moves the page)
+  let endCrossing = null;
   if (!still) {
   const lerp = (a, b, w) => a + (b - a) * w, ease = (t) => t * t * (3 - 2 * t);
   const all = (sel) => [...document.querySelectorAll(sel)];
@@ -2294,6 +2343,7 @@ html.kin{scroll-behavior:smooth}
     const pvw = $('#pvw'); if (pvw) pvw.removeAttribute('data-hold');
     holdSpaces(false);
   };
+  endCrossing = stop;
   const start = (i) => {
     stop();
     // The Today scene ages and archives its tabs on a clock of its own. Left running while its parts are in
@@ -2359,6 +2409,7 @@ html.kin{scroll-behavior:smooth}
     // little after the next one has pinned. The hand-over between a scene and its flying copies therefore
     // happens while the scene is standing still. Handed over at the moment a scene starts to move, a fast
     // scroll carries the real scene some way before the copies are ready, and it is seen to jump back.
+    // (keep equal to the 12vh in .kin .feat's scroll-margin-top)
     const L = innerHeight * .12;
     const meas = (n) => {
       const a = STICK[n] ? SEC[n].getBoundingClientRect() : null, b = STICK[n + 1] ? SEC[n + 1].getBoundingClientRect() : null;
@@ -2594,7 +2645,7 @@ html.kin{scroll-behavior:smooth}
   }
 
   // ---- kinetic mode
-  const kinMQ = matchMedia('(min-width:901px) and (min-height:560px) and (prefers-reduced-motion:no-preference)');
+  const kinMQ = matchMedia(KIN);
   const spaces = $$('.space'), N = spaces.length;
   const ins = spaces.map((s) => $('.in', s));
   const sky = $$('.sky i'), win = $('#win');
@@ -2787,6 +2838,121 @@ html.kin{scroll-behavior:smooth}
     schedule();
   }, { passive: true });
   addEventListener('pointerdown', (e) => { if (kin && slabAt(e.clientX, e.clientY)) { burst = .8; schedule(); } });
+  // ---- the deck: a link to a space two or more away. Scrolled there, the page runs through every pinned
+  // scene between in about a second. The view pulls back instead: the page becomes the top card of a stack,
+  // one card per space; the cards above the destination are dealt off (or dealt back on, going up); the
+  // destination's card grows to fill the screen and clears. The page itself moves once, under the cards.
+  const heads = spaces.map((s) => $('.fit', s));
+  let trip = null;
+  const FAR = .5; // keep equal to .dk-s's --k
+  const mix = (a, b, w) => a + (b - a) * w;
+  // where a space's headline stands on the screen when the space is at rest there
+  const spot = (i) => {
+    const h = heads[i].getBoundingClientRect(), st = getComputedStyle(ins[i]), pinned = st.position === 'sticky';
+    return [h.left, pinned ? h.top - ins[i].getBoundingClientRect().top + parseFloat(st.top) : h.top - spaces[i].getBoundingClientRect().top, h.width];
+  };
+  const place = (i, [x, y, w]) => { trip.heads[i].style.cssText = `left:${(x + 12).toFixed(1)}px;top:${(y + 12).toFixed(1)}px;width:${w.toFixed(1)}px`; }; // 12: .dk-f's reach past the screen
+  const stands = (i) => { const h = heads[i].getBoundingClientRect(); return [h.left, h.top, h.width]; };
+  function deckFrame(t) {
+    const { el, src, dst } = trip;
+    // A frame that comes late holds the flight where it was; it does not skip it on. (The page's jump keeps
+    // the browser busy for a fifth of a second: counted by the clock, the stack was open before it was seen
+    // to open.)
+    trip.at += Math.min(50, t - trip.then); trip.then = t;
+    const p = clamp(trip.at / trip.ms);
+    // The first and last tenth: the card fades in over the page it stands for, flat and filling the screen,
+    // and out again over the page it has brought. Nothing else moves in them.
+    el.style.opacity = Math.min(seg(p, 0, .1), seg(p, 1, .9)).toFixed(3);
+    // (.86: the last card is flat by then, and the page has until .9 to be drawn under it)
+    root.classList.toggle('dk-fly', p >= .1 && p < .86);
+    // The page moves in the frame after the cards have closed over it. Early: the scene it lands in wakes as
+    // it comes into view, and has the rest of the flight to settle. And before anything moves (the stack
+    // opens at .13): the jump holds the browser up, and a hold is not seen on one card lying still.
+    if (trip.shut && !trip.there) {
+      trip.there = true;
+      root.style.scrollBehavior = 'auto'; trip.hop(); root.style.scrollBehavior = '';
+      // A crossing next to the one landed in is not ended by the jump: it would play out, and its parts
+      // would still be in the air over the new page when the cards clear.
+      if (endCrossing) endCrossing();
+      // (left part-way through a space, its headline is not where it stands at rest)
+      if (trip.again) place(dst, stands(dst));
+    }
+    trip.shut = p >= .1;
+    // (the colour changes while it is fully clear)
+    if (p >= .5 && !trip.lit) { trip.lit = true; trip.back.style.backgroundColor = trip.to; }
+    trip.back.style.opacity = Math.max(1 - seg(p, .13, .32), seg(p, .66, .86)).toFixed(3);
+    const back = ease(seg(p, .13, .42)) * (1 - ease(seg(p, .6, .86))), at = mix(src, dst, ease(seg(p, .24, .76)));
+    // the stack turns a little the way it is travelling
+    // (a card landing comes a hair past full size and settles: it is over before the card starts to clear)
+    const land = .02 * Math.sin(Math.PI * seg(p, .74, .86));
+    const turn = -34 + Math.sign(dst - src) * 13 * (2 * ease(seg(p, .13, .86)) - 1);
+    trip.cam.style.transform = `translate3d(0,${(-10 * back).toFixed(2)}%,0) scale(${(mix(1, FAR, back) + land).toFixed(4)}) rotateX(${(56 * back).toFixed(2)}deg) rotateZ(${(turn * back).toFixed(2)}deg)`;
+    const gap = (j) => ease(clamp(back * 1.6 - j * .075));
+    trip.cards.forEach((c, i) => {
+      // under the card in view: stacked below it. Above it: dealt off to the side and lifting. It stays solid
+      // most of the way (a card fading as it goes is a sheet of glass across the stack) and is gone at the end.
+      const rel = i - at, off = p < .13 ? 0 : ease(clamp(-rel)), under = Math.max(0, rel);
+      // The stack opens from the top: the gap under each card opens a moment after the gap above it. A card's
+      // depth is the sum of the gaps over it, so no card is ever level with the one above; `fall` is how far
+      // its own gap has opened.
+      const fall = gap(Math.ceil(under));
+      let depth = (under % 1) * fall;
+      for (let j = 1; j <= under; j++) depth += gap(j);
+      // A card under the one in view shows only once it has dropped clear of it (a tenth of the way, 15px):
+      // closed, the cards all lie in one plane, and the last of them would be drawn over the rest. It shows in
+      // one step, not faded in: it is behind the card over it then, and a half-clear card in a 3D stack is
+      // now and then drawn in the wrong order for a frame, as a torn strip across the card over it.
+      // Never quite gone, and until the stack opens every card lies in it, on the screen: the browser draws
+      // a card when it first shows, and one drawn only as it comes into view arrives late. 1% does not show.
+      const o = Math.max(.01, (1 - seg(off, .55, 1)) * (i === Math.round(at) ? 1 : rel > 0 ? +(fall > .1) : clamp(back * 6)));
+      // (on the card's one layer, not on the card: a 3D group that is part clear is drawn into a screen-sized
+      // buffer of its own first, and nine of those coming and going stall the browser mid-flight)
+      c.firstChild.style.opacity = o.toFixed(3);
+      c.style.transform = `translate3d(${(-off * 96).toFixed(2)}%,${(-off * 14).toFixed(2)}%,${(off * 240 - 150 * depth).toFixed(1)}px) rotateZ(${(-off * 16).toFixed(2)}deg)`;
+    });
+    if (p < 1) requestAnimationFrame(deckFrame); else { el.remove(); trip = null; }
+  }
+  // Takes the page to `to` (hop does the move itself). False: it is near, or the page is not in kinetic
+  // mode, and the caller goes there the plain way.
+  function travel(to, hop) {
+    const dst = spaces.indexOf(to.closest('.space')), src = active;
+    if (trip) return true;
+    if (!kin || dst < 0 || Math.abs(dst - src) < 2) return false;
+    fly(src, dst, hop);
+    return true;
+  }
+  // `again`: the page is coming back after a reload. There is no page to fade in over, so the flight starts
+  // where the first card already covers the screen.
+  function fly(src, dst, hop, again) {
+    const el = document.createElement('div');
+    el.className = 'deck';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.setProperty('--to', getComputedStyle(spaces[dst]).getPropertyValue('--bg'));
+    el.innerHTML = `<b class="dk-b"></b><div class="dk-cam">${spaces.map((_, i) => `<div class="dk-s s${i}"><div class="dk-f"><div class="dk-in"><div class="fit"></div></div></div></div>`).join('')}</div>`;
+    trip = { el, src, dst, hop, again, then: performance.now(), at: 0, ms: 1100 + 50 * Math.abs(dst - src), cards: $$('.dk-s', el), heads: $$('.fit', el), back: $('.dk-b', el), cam: $('.dk-cam', el), to: getComputedStyle(spaces[dst]).getPropertyValue('--bg') };
+    trip.back.style.backgroundColor = getComputedStyle(spaces[src]).getPropertyValue('--bg');
+    // (only its lines: the scroll connection hangs marks of its own in a headline while it flies)
+    trip.heads.forEach((h, i) => { h.append(...[...heads[i].children].filter((l) => l.tagName !== 'LK-PT').map((l) => l.cloneNode(true))); place(i, i === src ? stands(i) : spot(i)); });
+    document.body.append(el);
+    if (again) trip.at = trip.ms * .1;
+    deckFrame(trip.then);
+  }
+  addEventListener('pagehide', () => { try { sessionStorage.setItem(KEY, JSON.stringify([scrollY, Math.max(0, active)])); } catch {} });
+  // Puts the page back where it was left (`coming`): under the cards, dealt from the top down to its space,
+  // or at once where there is no deck (the first space, a narrow screen, reduced motion). True: under the cards.
+  function arrive() {
+    const [y, i] = coming, hop = () => scrollTo({ top: y, behavior: 'instant' });
+    const deck = kin && i > 0 && i < N;
+    if (deck) fly(0, i, hop, true); else { root.classList.remove('dk-fly'); hop(); }
+    return deck;
+  }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]'), to = a && document.getElementById(a.hash.slice(1));
+    // (a click with a key held opens the link somewhere else)
+    // (the address moves the page a moment later, and smoothly: the page is put there first, so that
+    // has nowhere left to go)
+    if (to && !e.defaultPrevented && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && travel(to, () => { location.href = a.hash; to.scrollIntoView(); })) e.preventDefault();
+  });
   // a focused link in a faded space would be invisible: bring it to the middle
   document.addEventListener('focusin', (e) => {
     if (kin && e.target.closest('.space') && e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'center' });
@@ -2803,6 +2969,8 @@ html.kin{scroll-behavior:smooth}
   const h1 = $('h1.fit');
   function setHeadline() {
     const lines = [...h1.children];
+    // (coming back under the cards: the headline is not in view to drop in, and the page must not wait for it)
+    if (coming && arrive()) { h1.classList.add('go'); return; }
     if (still) { h1.classList.add('go'); return; }
     lines.forEach((l) => {
       l.style.transition = 'none'; l.style.transform = 'translateY(-.45em)'; l.style.opacity = 0;

@@ -120,16 +120,21 @@ for (const [os, ua, href] of [['mac', UA.mac, DMG], ['win', UA.win, EXE]]) {
       await expect.poll(() => downloads).toEqual([href]);
       expect(page.url()).toMatch(/\/docs\/index\.html$/);
       await page.clock.runFor(399);
-      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect(await page.evaluate(() => [scrollY, document.querySelectorAll('.deck').length])).toEqual([0, 0]);
+      // Download is seven spaces away: the page flies there under the deck (landing-deck.spec.mjs)
       await page.clock.runFor(1);
-      await expect.poll(() => page.locator('#install').evaluate((el) => Math.round(el.getBoundingClientRect().top)))
-        .toBe(0);
+      expect(await page.evaluate(() => document.querySelectorAll('.deck').length)).toBe(1);
+      await page.clock.runFor(2000);
+      const rest = await page.evaluate(() => { const y = scrollY; document.querySelector('#install').scrollIntoView({ behavior: 'instant' }); return [y, scrollY]; });
+      expect(rest[0]).toBe(rest[1]);
+      expect(rest[0]).toBeGreaterThan(5000);
     });
   }
 }
 
 // Linux and unknown systems have nothing to download: their link goes to #install, and nothing scrolls
-// again 400 ms later. Mac is the control that shows the spy sees that scroll.
+// again 400 ms later. Mac is the control that shows the spy sees that scroll. (The link itself moves the
+// page under the deck, about 230 ms after the click; the download buttons' move comes 400 ms later still.)
 for (const [os, env, scrolls] of [['mac', { ua: UA.mac }, true], ['linux', { ua: UA.linux, platform: 'Linux x86_64' }, false], ['an unknown system', { ua: UA.bot }, false]]) {
   for (const which of ['[data-cta]', '#nav-go']) {
     test(`${os}: ${which} ${scrolls ? 'scrolls' : 'does not scroll'} to the install steps after 400 ms`, async ({ open }) => {
@@ -137,11 +142,12 @@ for (const [os, env, scrolls] of [['mac', { ua: UA.mac }, true], ['linux', { ua:
       await page.evaluate(() => {
         const was = Element.prototype.scrollIntoView;
         window.__scrolled = [];
-        Element.prototype.scrollIntoView = function (...a) { window.__scrolled.push(this.id); return was.apply(this, a); };
+        Element.prototype.scrollIntoView = function (...a) { window.__scrolled.push([this.id, Date.now()]); return was.apply(this, a); };
       });
+      const t0 = await page.evaluate(() => Date.now());
       await page.locator(which).first().click();
-      await page.clock.runFor(500);
-      expect((await page.evaluate(() => window.__scrolled)).includes('install')).toBe(scrolls);
+      await page.clock.runFor(900);
+      expect((await page.evaluate(() => window.__scrolled)).some(([id, t]) => id === 'install' && t - t0 >= 400)).toBe(scrolls);
     });
   }
 }

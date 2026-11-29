@@ -224,7 +224,9 @@ test.describe('kinetic mode on (1280x800)', () => {
 
   test('a tab picked with the mouse is not scrolled to', async ({ open }) => {
     const page = await load(open);
-    await page.evaluate(() => document.querySelector('#install').scrollIntoView({ behavior: 'instant' }));
+    // On Download's very top line: further in, the browser's scroll anchoring moves the page by itself when
+    // the taller Windows tab opens.
+    await page.evaluate(() => scrollTo({ top: document.querySelector('#install').getBoundingClientRect().top + scrollY, behavior: 'instant' }));
     const y = await page.evaluate(() => scrollY);
     await page.locator('#t-win').click();
     await expect(page.locator('#t-win')).toBeFocused();
