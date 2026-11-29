@@ -75,7 +75,7 @@ const lastNote = `(() => { const n = (stTourK()?.notes || []).filter((x) => x.k 
 const chrome = findChrome();
 
 for (const lang of ['ru', 'en']) {
-  test(`the tour (${lang}): site → Remix → App → Point and say → Before/After → Tools → Contrast → System → Save as brand → the Brand tab → end`, { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  test(`the tour (${lang}): site → Tools → Contrast → System → Save as brand → Point and say → (optional) Remix → App → end`, { skip: !chrome && 'no Chromium headless shell' }, async () => {
     const page = await open(lang);
     try {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 560, height: 820, deviceScaleFactor: 1, mobile: false });
@@ -89,14 +89,37 @@ for (const lang of ['ru', 'en']) {
       assert.equal(picks[0], lang === 'ru' ? 'Википедия' : 'Wikipedia');
       assert.ok(picks.includes('news.example.org'), 'an open tab is offered');
       assert.ok(await page.evaluate(`!!document.querySelector('#st-tour-url')`), 'an address field');
-      // 1 site
+      // 1 site → the tools first (no AI)
       await page.evaluate(click('#st-feed [data-note-act="tour-site"]'));
-      await until(page, `HOST.site.includes('wikipedia.org') && ${coachOn('#st-resultbar [data-rb="remix"]')}`);
-      assert.match(await page.evaluate(lastNote), lang === 'ru' ? /Ремикс/ : /Remix/);
+      await until(page, `HOST.site.includes('wikipedia.org') && ${coachOn('#st-resultbar [data-rb="tools"]')}`);
+      assert.match(await page.evaluate(lastNote), lang === 'ru' ? /инструмент/ : /designer tools/);
       assert.ok(await page.evaluate(`!document.querySelector('#st-resultbar').hidden`), 'the dock is there');
       const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar .st-dock-row [data-rb]')].map((b) => b.dataset.rb)`);
       assert.deepEqual(dock, ['remix', 'app', 'point', 'tools', 'site', 'close']);
-      // 2 Remix: the panel, a popular source, «Смешать»
+      // 2 tools → contrast
+      await page.evaluate(click('#st-resultbar [data-rb="tools"]'));
+      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
+      await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
+      await until(page, `HOST.calls.some((c) => c.demo === 'tool' && c.name === 'contrast')`);
+      // 3 system → save as brand
+      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="system"]'));
+      assert.match(await page.evaluate(`stTourK().notes.filter((n) => n.k === 'c').at(-2).html`), /2/);
+      await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="system"]'));
+      await until(page, coachOn('#st-resultbar [data-rb="savebrand"]'));
+      await page.evaluate(click('#st-resultbar [data-rb="savebrand"]'));
+      await until(page, `ST.brand?.colors?.length === 2`);
+      assert.ok(await page.evaluate(`HOST.calls.some((c) => c.write === 'brand.json')`));
+      // 4 point and say (pointing on, then skipped: saying something starts a real Claude task)
+      await until(page, coachOn('#st-resultbar [data-rb="point"]'), 12000);
+      await page.evaluate(click('#st-resultbar [data-rb="point"]'));
+      await until(page, `ST.pointing === true && HOST.calls.some((c) => c.point === 'start')`);
+      assert.match(await page.evaluate(`(stTourK().notes.filter((n) => n.k === 'c').pop().hint || '')`), lang === 'ru' ? /крупнее/ : /bigger/);
+      assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false, 'no Remix before it is asked for');
+      await page.evaluate(click('#st-feed [data-note-act="tour-skip"]'));
+      // 5 Remix last, and only if wanted: «Показать Ремикс» → the panel, a popular source, «Смешать»
+      await until(page, `ST.tour?.step === 'rx-offer' && !!document.querySelector('#st-feed [data-note-act="tour-remix"]')`);
+      await page.evaluate(click('#st-feed [data-note-act="tour-remix"]'));
+      await until(page, coachOn('#st-resultbar [data-rb="remix"]'));
       await page.evaluate(click('#st-resultbar [data-rb="remix"]'));
       await until(page, `!document.querySelector('#st-rxp').hidden && ${coachOn('#st-rx-pop')}`);
       const pop = await page.evaluate(`[...document.querySelectorAll('#st-rx-pop [data-s]')].map((b) => b.dataset.s)`);
@@ -110,36 +133,11 @@ for (const lang of ['ru', 'en']) {
       const rx = await page.evaluate(`JSON.parse(HOST.calls.find((c) => c.type === 'studio-remix').wish)`);
       assert.deepEqual(rx, { studio: 1, wish: '', popular: ['youtube'], tabs: [], target: 'site' });
       assert.ok(await page.evaluate(`!!document.querySelector('#st-feed .st-steps .st-step')`), 'the mixing steps in the chat');
-      // 3 the app
+      // 6 the app
       await until(page, coachOn('#st-resultbar [data-rb="app"]'), 12000);
       await page.evaluate(click('#st-resultbar [data-rb="app"]'));
       await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
       assert.equal(await page.evaluate(`JSON.parse(HOST.calls.filter((c) => c.type === 'studio-remix')[1].wish).target`), 'mobile');
-      // 4 point and say (pointing on, then skipped: saying something starts a real Claude task)
-      await until(page, coachOn('#st-resultbar [data-rb="point"]'), 12000);
-      await page.evaluate(click('#st-resultbar [data-rb="point"]'));
-      await until(page, `ST.pointing === true && HOST.calls.some((c) => c.point === 'start')`);
-      assert.match(await page.evaluate(`(stTourK().notes.filter((n) => n.k === 'c').pop().hint || '')`), lang === 'ru' ? /крупнее/ : /bigger/);
-      await page.evaluate(click('#st-feed [data-note-act="tour-skip"]'));
-      // 5 Before / After
-      await until(page, coachOn('#st-resultbar [data-rb="ba"]'));
-      await page.evaluate(click('#st-resultbar [data-rb="ba"]'));
-      await until(page, `HOST.calls.some((c) => c.boost === 'restore')`);
-      // 6 tools → contrast
-      await until(page, coachOn('#st-resultbar [data-rb="tools"]'));
-      await page.evaluate(click('#st-resultbar [data-rb="tools"]'));
-      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
-      await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
-      await until(page, `HOST.calls.some((c) => c.demo === 'tool' && c.name === 'contrast')`);
-      // 7 system → save as brand → the Brand tab
-      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="system"]'));
-      assert.match(await page.evaluate(`stTourK().notes.filter((n) => n.k === 'c').at(-2).html`), /2/);
-      await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="system"]'));
-      await until(page, coachOn('#st-resultbar [data-rb="savebrand"]'));
-      await page.evaluate(click('#st-resultbar [data-rb="savebrand"]'));
-      await until(page, coachOn('.st-ctabs [data-pane="brand"]'));
-      assert.equal(await page.evaluate(`ST.brand?.colors?.length`), 2);
-      assert.ok(await page.evaluate(`HOST.calls.some((c) => c.write === 'brand.json')`));
       // 8 the end: where Remix and the tools are in ordinary tabs
       await until(page, `!!document.querySelector('#st-feed [data-note-act="tour-end"]')`);
       assert.match(await page.evaluate(lastNote), /⇧⌘X|Ctrl\+Shift\+X/);

@@ -116,6 +116,7 @@ function stOnNoteAct(e) {
   else if (a === 'tour-later') { if (c?.k) c.k.notes = (c.k.notes || []).filter((n) => !n.offer); stTourDone(); toast(STW().tour.laterToast); stRender(); }
   else if (a === 'tour-site') stTourPickUrl(d);
   else if (a === 'tour-skip') stTourSkip();
+  else if (a === 'tour-remix') stTourRemix();
   else if (a === 'tour-end') stTourFinish();
   else if (a === 'tour-try') { stNoteDropActs(c?.k); $('#st-input').value = d; stSubmit(); }
   else if (a === 'remix') stDockAct('remix');
@@ -631,7 +632,24 @@ async function stTourPickUrl(v) {
   ST_COACH.hide();
   stOpenSite(k);
   stRender();
-  stTourSay(w.remix(esc(StudioWords.host(u.href))), { hint: w.remixW, acts: stSkip() });
+  // The tools first (no AI: they work at once); Remix comes last, and only if wanted.
+  stTourSay(`${w.here(esc(StudioWords.host(u.href)))} ${w.kit}`, { hint: w.contrastW, acts: stSkip() });
+  stTourStep('kit', '#st-resultbar [data-rb="tools"]', STW().dock.tools);
+  if (ST.toolsOpen) ST_COACH.show('#st-resultbar [data-rb="tool"][data-tool="contrast"]', STW().dock.contrast);
+}
+// The optional last part: Remix (then the app), or the end.
+function stTourRxOffer() {
+  const w = STW().tour;
+  if (!ST.tour) return;
+  ST.tour.step = 'rx-offer';
+  ST_COACH.hide();
+  stTourSay(w.rxOffer, { acts: [{ t: w.rxShow, a: 'tour-remix', pri: true }, { t: w.finish, a: 'tour-end', ghost: true }] });
+}
+function stTourRemix() {
+  const w = STW().tour;
+  const k = stTourK();
+  if (!ST.tour || !k) return;
+  stTourSay(w.remix(esc(StudioWords.host(k.site || ''))), { hint: w.remixW, acts: stSkip() });
   stTourStep('remix', '#st-resultbar [data-rb="remix"]', STW().dock.remix);
 }
 
@@ -647,7 +665,7 @@ function stTourOn(ev, arg) {
     if (ev === 'rx-picked') ST_COACH.show('#st-rx-go', STW().rx.go);
     if (ev === 'rx-started' || ev === 'rx-words') ST_COACH.hide();
     if (ev === 'remix-done') {
-      if (!arg) { stTourSay(esc(w.noRemix)); return stTourPoint(); }
+      if (!arg) { stTourSay(esc(w.noRemix)); return stTourEndSoon(); }
       stTourSay(w.afterRemix, { hint: w.appW, acts: stSkip() });
       stTourStep('app', '#st-resultbar [data-rb="app"]', d.app);
     }
@@ -655,7 +673,7 @@ function stTourOn(ev, arg) {
   }
   if (s === 'app') {
     if (ev === 'rx-started') ST_COACH.hide();
-    if (ev === 'app-done') { if (arg) stTourSay(esc(w.appOn)); stTourPoint(); }
+    if (ev === 'app-done') { if (arg) stTourSay(esc(w.appOn)); stTourEndSoon(); }
     return;
   }
   if (s === 'point') {
@@ -663,7 +681,7 @@ function stTourOn(ev, arg) {
     if (ev === 'said') stTourWipe(true);
     return;
   }
-  if (s === 'wipe' && ev === 'ba') return stTourKit();
+  if (s === 'wipe' && ev === 'ba') return stTourRxOffer();
   if (s === 'kit') {
     if (ev === 'tools-on') ST_COACH.show('#st-resultbar [data-rb="tool"][data-tool="contrast"]', d.contrast);
     if (ev === 'contrast') {
@@ -677,8 +695,7 @@ function stTourOn(ev, arg) {
     if (ev === 'system') ST_COACH.show('#st-resultbar [data-rb="savebrand"]', d.saveBrand);
     if (ev === 'brand-saved') {
       stTourSay(w.brandSaved);
-      ST_COACH.show('.st-ctabs [data-pane="brand"]', STW().brand);
-      stTourEndSoon();
+      stTourPoint();
     }
   }
 }
@@ -691,15 +708,9 @@ function stTourWipe(said) {
   const w = STW().tour;
   const k = stTourK();
   if (said) stTourSay(esc(w.pointSaid));
-  if (!k?.boost?.changed || k.boost.undone) return stTourKit();
+  if (!k?.boost?.changed || k.boost.undone) return stTourRxOffer();
   stTourSay(w.wipe, { hint: w.wipeW, acts: stSkip() });
   stTourStep('wipe', '#st-resultbar [data-rb="ba"]', STW().dock.ba);
-}
-function stTourKit() {
-  const w = STW().tour;
-  stTourSay(w.kit, { hint: w.contrastW, acts: stSkip() });
-  stTourStep('kit', '#st-resultbar [data-rb="tools"]', STW().dock.tools);
-  if (ST.toolsOpen) ST_COACH.show('#st-resultbar [data-rb="tool"][data-tool="contrast"]', STW().dock.contrast);
 }
 function stTourBrand() {
   const w = STW().tour;
@@ -714,12 +725,12 @@ function stTourEndSoon() {
 }
 function stTourSkip() {
   const s = ST.tour?.step;
-  if (s === 'remix') { ST.rxp = null; stTourPoint(); }
-  else if (s === 'app') stTourPoint();
+  if (s === 'kit') stTourBrand();
+  else if (s === 'brand') stTourPoint();
   else if (s === 'point') { if (ST.pointing) stPoint(false); stTourWipe(false); }
-  else if (s === 'wipe') stTourKit();
-  else if (s === 'kit') stTourBrand();
-  else if (s === 'brand') stTourEndSoon();
+  else if (s === 'wipe') stTourRxOffer();
+  else if (s === 'remix') { ST.rxp = null; stTourEndSoon(); }
+  else if (s === 'app') stTourEndSoon();
   stRender();
 }
 function stTourFinish() {
