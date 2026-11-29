@@ -1,4 +1,4 @@
-From 0a32c1c98c57ebf9530fba6f2a38938bda0334d7 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:06:33 +0400
 Subject: [PATCH] Meridian: the phone in a real frame, centred; tools' menus
@@ -873,6 +873,3 @@ index 6417ec6006..168e745307 100644
      if (!layout || (!layout.hideInspected && (!layout.width || !layout.height))) {
        target.style.removeProperty('left');
        target.style.removeProperty('top');
--- 
-2.36.1
-

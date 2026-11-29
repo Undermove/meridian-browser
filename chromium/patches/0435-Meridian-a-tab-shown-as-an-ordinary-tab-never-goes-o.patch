@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 23:20:52 +0400
+Subject: [PATCH] Meridian: a tab shown as an ordinary tab never goes over the
+ Workbench later
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Agents' tabs showed in Today and then, by themselves, went over the
+Workbench (or a pinned site) as a Peek. A tab may become a Peek only in the
+first 1.5 s after it is inserted (its URL is taken from the pending entry as
+well, so a link's tab decides at once); after that it has been on the screen
+as an ordinary tab and stays one. A tab an agent opens (open_tab) is an
+ordinary tab, like ⌘T's, never a Peek; only the person moves it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   |  4 +++
+ chrome/browser/meridian/sidebar_handler.cc    | 34 +++++++++++++++++--
+ chrome/browser/meridian/sidebar_handler.h     | 10 ++++--
+ chrome/browser/meridian/tab_data.cc           |  8 +++++
+ chrome/browser/meridian/tab_data.h            |  3 ++
+ 5 files changed, 54 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 05dfd7d0ec..ed893ad654 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -1845,6 +1845,10 @@ void AgentService::OpenTab(std::unique_ptr<Call> call) {
+             if (!contents) {
+               return call->Fail("couldn't open the tab");
+             }
++            // An ordinary tab in the sidebar, like one opened with ⌘T: never
++            // a Peek over the tab on screen (the Workbench, a pinned site),
++            // not now and not later; only the person moves it.
++            TabData::KeepOutOfPeek(contents);
+             tabs::TabInterface* tab =
+                 tabs::TabInterface::GetFromContents(contents);
+             if (space && service->FindSpace(*space)) {
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index e221f21cad..c141214f78 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -467,10 +467,21 @@ void SidebarHandler::AddPeekCandidate(tabs::TabInterface* tab) {
+     return;
+   }
+   peek_candidates_.insert_or_assign(
+-      tab->GetHandle(), opener->GetContents()->GetLastCommittedURL());
++      tab->GetHandle(),
++      PeekCandidate{opener->GetContents()->GetLastCommittedURL(),
++                    base::TimeTicks::Now()});
+   MaybePeek(tab);
+ }
+ 
++namespace {
++// How long after its insertion a tab may still turn out to be a Peek (its
++// URL wasn't known yet: a target=_blank link, window.open). Later it has been
++// on the screen as an ordinary tab, and a tab never moves by itself: on
++// 29.11 tabs opened over the Workbench showed in Today, then went over the
++// Workbench once their slow first page committed.
++constexpr base::TimeDelta kPeekDecision = base::Milliseconds(1500);
++}  // namespace
++
+ // Its URL often isn't known when it is inserted (a target=_blank link starts
+ // loading after), so this runs again on changes, until the first URL decides.
+ void SidebarHandler::MaybePeek(tabs::TabInterface* tab) {
+@@ -478,7 +489,21 @@ void SidebarHandler::MaybePeek(tabs::TabInterface* tab) {
+   if (candidate == peek_candidates_.end()) {
+     return;
+   }
++  const TabData* kept = TabData::Get(tab->GetContents());
++  if ((kept && kept->moved_out()) ||
++      base::TimeTicks::Now() - candidate->second.inserted > kPeekDecision) {
++    peek_candidates_.erase(candidate);
++    return;  // the person's (or an agent's) ordinary tab: stays one
++  }
+   GURL to = tab->GetContents()->GetVisibleURL();
++  // A link's page in a new tab starts as a pending entry the tab doesn't
++  // show yet: its URL decides as well (sooner).
++  if (to.is_empty() || to.IsAboutBlank()) {
++    if (content::NavigationEntry* pending =
++            tab->GetContents()->GetController().GetPendingEntry()) {
++      to = pending->GetURL();
++    }
++  }
+   if (to.is_empty() || to.IsAboutBlank()) {
+     return;  // not known yet
+   }
+@@ -486,7 +511,10 @@ void SidebarHandler::MaybePeek(tabs::TabInterface* tab) {
+   // the active tab the opener of what the sidebar or the command bar opens
+   // (⌘T, a typed address, a suggestion: never a Peek).
+   content::NavigationEntry* entry =
+-      tab->GetContents()->GetController().GetVisibleEntry();
++      tab->GetContents()->GetController().GetPendingEntry();
++  if (!entry || entry->GetURL() != to) {
++    entry = tab->GetContents()->GetController().GetVisibleEntry();
++  }
+   const TabData* own = TabData::Get(tab->GetContents());
+   bool from_page = entry &&
+                    ui::PageTransitionCoreTypeIs(entry->GetTransitionType(),
+@@ -494,7 +522,7 @@ void SidebarHandler::MaybePeek(tabs::TabInterface* tab) {
+                    !(own && !own->item_id().empty());
+   bool peek = from_page && to.SchemeIsHTTPOrHTTPS() &&
+               !net::registry_controlled_domains::SameDomainOrHost(
+-                  candidate->second, to,
++                  candidate->second.opener_url, to,
+                   net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+   peek_candidates_.erase(candidate);
+   if (peek) {
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 3e6b3d58e4..8ade4b9d24 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -591,8 +591,14 @@ class SidebarHandler : public mojom::SidebarHandler,
+   base::RepeatingTimer sleep_timer_;
+   // Tabs inserted with a pinned tab or favorite as opener, until their first
+   // URL is known: the opener's URL, to decide whether they are a Peek
+-  // (MaybePeek). Made only on insertion; gone when decided or removed.
+-  std::map<tabs::TabHandle, GURL> peek_candidates_;
++  // (MaybePeek), and when it was inserted (a tab shown as an ordinary tab
++  // for longer than kPeekDecision stays one). Made only on insertion; gone
++  // when decided or removed.
++  struct PeekCandidate {
++    GURL opener_url;
++    base::TimeTicks inserted;
++  };
++  std::map<tabs::TabHandle, PeekCandidate> peek_candidates_;
+   // Last active tab per space id.
+   std::map<std::string, tabs::TabHandle> last_active_;
+   bool notify_pending_ = false;
+diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
+index 16736aabc2..c7351251d3 100644
+--- a/chrome/browser/meridian/tab_data.cc
++++ b/chrome/browser/meridian/tab_data.cc
+@@ -80,6 +80,14 @@ void TabData::SetPeek(content::WebContents* contents, bool peek) {
+   data->peek_ = peek;
+ }
+ 
++// static
++void TabData::KeepOutOfPeek(content::WebContents* contents) {
++  CreateForWebContents(contents);
++  TabData* data = FromWebContents(contents);
++  data->peek_ = false;
++  data->moved_out_ = true;
++}
++
+ // static
+ std::map<std::string, std::string> TabData::PeekExtraDataOf(
+     content::WebContents* contents,
+diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
+index ff3585a6ea..144330e50e 100644
+--- a/chrome/browser/meridian/tab_data.h
++++ b/chrome/browser/meridian/tab_data.h
+@@ -61,6 +61,9 @@ class TabData : public content::WebContentsUserData<TabData> {
+   // It was a Peek and the person took it out: whoever drives it (an agent
+   // too), it doesn't go back over another tab.
+   bool moved_out() const { return moved_out_; }
++  // Never a Peek, now or later (a tab an agent opened: an ordinary tab, like
++  // ⌘T's; the person may still move it anywhere). Ends a Peek it is.
++  static void KeepOutOfPeek(content::WebContents* contents);
+   // A closed Peek remembers the pinned item it was over, so ⇧⌘T reopens it as
+   // a Peek (Arc). Only in the closed tab's data, not in the session.
+   static std::map<std::string, std::string> PeekExtraDataOf(
