@@ -14,7 +14,7 @@ import { launch, APP } from './harness.mjs';
 const MAC = process.platform === 'darwin';
 const IDS = { lens: 39730, shot: 39731, png: 39732, images: 39733 };  // IDC_MERIDIAN_TOOLKIT_*
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PAGE = `<!doctype html><meta charset="utf-8"><title>Зерно</title>
+const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Зерно</title>
 <style>body{margin:0;font:14px -apple-system,sans-serif;background:#f6eee3;color:#2d2433}
 .bt{display:inline-flex;align-items:center;height:40px;padding:0 18px;border-radius:20px;background:#5b3fa8;color:#fff;font-weight:600}
 nav{display:flex;gap:20px;padding:20px;width:420px}</style>

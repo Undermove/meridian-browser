@@ -1234,7 +1234,7 @@ async function targetClient(wsUrl) {
 for (const W of [1280, 1440, 1728, 2560]) {
   test(`At ${W} px: the switch never moves, the site gets the larger share, the phone shows and goes`, { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
     const http = await import('node:http');
-    const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Other</title><h1>Other site</h1>'); });
+    const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Other</title><h1>Other site</h1>'); });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const other = `http://127.0.0.1:${server.address().port}/`;
     const s = await setup(FAKE_DEMO_POINT);
@@ -1295,7 +1295,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
         }
         if (!phone) await sleep(250);
       }
-      if (!phone) { await shot('phone-missing'); console.log('# phone missing: ' + JSON.stringify(await wb.eval(`[...document.querySelectorAll('#st-feed .st-msg, #st-feed .st-say')].slice(-4).map((e) => e.textContent.trim().slice(0, 160))`).catch((e) => e.message))); }
+      if (!phone) { await shot('phone-missing'); console.log('# phone missing, pages: ' + JSON.stringify((await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url.slice(0, 60))) + ' site vis: ' + await example.eval('document.visibilityState + " " + innerWidth').catch((e) => e.message)); console.log('# phone missing: ' + JSON.stringify(await wb.eval(`[...document.querySelectorAll('#st-feed .st-msg, #st-feed .st-say')].slice(-4).map((e) => e.textContent.trim().slice(0, 160))`).catch((e) => e.message))); }
       assert.ok(phone, 'a 393 px phone in sight');
       pages.push(phone);
       assert.ok(await phone.eval('navigator.maxTouchPoints > 0'), 'the page sees a touch screen');
