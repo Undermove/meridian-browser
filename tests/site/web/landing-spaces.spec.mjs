@@ -1,5 +1,6 @@
 // The spaces demo (#swp): swipe the sidebar (two-finger wheel or one-finger touch) to change the space.
 import { test, expect, mutate } from './fixtures.mjs';
+import { crossY } from './scene-helpers.mjs';
 
 const URL = 'docs/index.html';
 // these move a fake clock through seconds of animation, and the machine may be busy with other runs
@@ -291,6 +292,60 @@ test('in view, the hint tugs the strip toward Side, then toward Work, and lets g
   await page.clock.runFor(1300);
   expect(await space(page)).toBe(1);
 });
+
+// What the page really shows of each space: a page drawn in full (no clip) that is not the current one.
+const strays = (page) => page.evaluate(() => [...document.querySelectorAll('#swp .pc')]
+  .map((p, i) => (i !== 1 && !p.style.clipPath ? +getComputedStyle(p).opacity : 0)));
+
+test('as the tug lets go, the space it showed is gone at once: it never shows whole', async ({ open }) => {
+  const page = await loadKinetic(open);
+  await untilPeek(page);
+  await page.clock.runFor(500);
+  expect((await state(page)).clip[2]).not.toBe('');
+  for (let i = 0; i < 90; i++) {
+    await page.clock.runFor(16);
+    expect(await strays(page), `${i * 16} ms after the hold`).toEqual([0, 0, 0]);
+  }
+});
+
+// The scroll connection flies copies of the scene's parts, made as the crossing begins, and the real scene
+// waits out of sight. Made while the hint tugs, the copies would show the tug for as long as they fly.
+// (3% into the next crossing: the hand-over, where the real scene still shows under its copies. Back, the
+// copies only take over again once the page is well clear of the end it rested on: 10% in.)
+for (const [k, r, name] of [[1, .03, 'on to the next scene'], [0, .9, 'back to the first scene']]) {
+  test(`scrolled ${name} while the hint tugs, the scene flies as it is at rest`, async ({ open }) => {
+    const page = await loadKinetic(open);
+    await untilPeek(page);
+    await page.clock.runFor(500);
+    expect((await state(page)).clip[2]).not.toBe('');
+    const y = await crossY(page, k, r);
+    await page.evaluate((y) => new Promise((done) => { addEventListener('scroll', done, { once: true }); scrollTo({ top: y, behavior: 'instant' }); }), y);
+    const copies = () => page.evaluate(() => {
+      const shown = [...document.querySelectorAll('.lkw > div')].filter((h) => h.style.display !== 'none');
+      return {
+        bars: shown.filter((h) => h.querySelector('.lk-c.sb')).length,
+        clipped: document.querySelectorAll('.lkw .pc[style*="clip-path"]').length,
+        pages: [...new Set([...document.querySelectorAll('.lkw .pgw')].map((c) => [...c.querySelectorAll('.pc')].map((p) => p.style.opacity).join('')))],
+      };
+    });
+    for (let i = 0; i < 60 && !(await copies()).bars; i++) await page.clock.runFor(16);
+    // Work and Life: Side waits hidden under the page
+    expect(await copies()).toEqual({ bars: 2, clipped: 0, pages: ['010'] });
+    // the real scene was put at rest for the picture, in one step
+    expect(await state(page)).toMatchObject({ shown: '010', clip: ['', '', ''], rot: 0, xs: xs(1), vis: 'vvh', plate: PLATE[1], snap: 'none' });
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector('#swp .pl')).backgroundColor)).toBe(PLATE[1]);
+    // and no hint starts under the copies
+    for (let i = 0; i < 70; i++) {
+      await page.clock.runFor(100);
+      expect((await state(page)).rot, `${i * 100} ms on`).toBe(0);
+    }
+    expect((await copies()).bars).toBeGreaterThan(0);
+    // back at rest, the hints go on
+    await page.evaluate(() => { const s = document.querySelector('#spaces'); scrollTo({ top: s.getBoundingClientRect().top + scrollY + s.offsetHeight / 4, behavior: 'instant' }); });
+    for (let i = 0; i < 100 && await page.evaluate(() => document.querySelector('.lkw').children.length); i++) await page.clock.runFor(50);
+    await untilPeek(page);
+  });
+}
 
 test('hints start about 4.8 s apart', async ({ open }) => {
   const page = await loadKinetic(open);

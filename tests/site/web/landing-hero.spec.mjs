@@ -186,3 +186,38 @@ test('with reduced motion nothing moves: no drop, no pointer tracking', async ({
   expect(await page.evaluate(() => [...document.querySelectorAll('#asm [data-p]')].map((el) => el.getAttribute('style')))).toEqual(markup);
   await expect(page.locator('h1.fit')).toHaveClass(/\bgo\b/);
 });
+
+// A page's face and what lies on it (its picture, then its name, title, footer and button) are drawn as
+// separate layers in one 3D scene, sorted by depth. All in one plane, the sort has nothing to go by: for a
+// frame now and then the face is drawn over the picture (a triangle of plain colour across the card), or the
+// picture over the words. So each lies a little above the one it is drawn on, at rest too.
+test('nothing on a page lies in the same plane as what it is drawn on', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 1280, height: 800 } });
+  await page.waitForFunction(() => document.querySelector('h1.fit').classList.contains('go'));
+  const depths = () => page.evaluate(() => [...document.querySelectorAll('#asm .pg')].map((pg) => {
+    const z = (e) => { const m = getComputedStyle(e).transform.match(/matrix3d\((.+)\)/); return m ? +m[1].split(',')[14] : 0; };
+    return { apart: +pg.style.getPropertyValue('--e'), art: z(pg.querySelector('.art')), over: [...pg.children].filter((e) => !e.classList.contains('art')).map(z) };
+  }));
+  // at rest
+  await expect.poll(async () => (await depths()).every((d) => d.apart === 0), { timeout: 10000 }).toBe(true);
+  const rest = await depths();
+  expect(rest).toHaveLength(2);
+  for (const d of rest) {
+    expect(d.art).toBeGreaterThanOrEqual(1);
+    expect(d.over).toHaveLength(4);
+    for (const z of d.over) expect(z - d.art).toBeGreaterThanOrEqual(1);
+  }
+  // and taken apart: the parts that lift keep the order
+  const b = await page.locator('#asm').boundingBox();
+  // (the drawing ignores the mouse until its pieces have dropped in: keep moving until it answers)
+  let n = 0;
+  await expect.poll(async () => {
+    await page.mouse.move(b.x + b.width / 2 + (n++ % 2) * 6, b.y + b.height / 2);
+    return (await depths()).every((d) => d.apart >= .5);
+  }, { timeout: 15000 }).toBe(true);
+  await page.waitForTimeout(400);
+  const apart = await depths();
+  for (const d of apart) for (const z of d.over) expect(z - d.art).toBeGreaterThanOrEqual(1);
+  // (the title has lifted: the test would pass on a page that never comes apart otherwise)
+  expect(Math.max(...apart[0].over)).toBeGreaterThan(10);
+});

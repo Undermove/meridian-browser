@@ -166,8 +166,14 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 .asm .pg::before,.asm .pg::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#2a1a22}
 .asm .pg::before{transform:translateZ(-6px);filter:brightness(1.5)}.pg::after{transform:translateZ(-12px)}
 .asm .pg p{margin:0 0 16px}
+/* A page's face, its picture and what lies on the picture are separate layers of one 3D scene, sorted by
+   depth. In one plane the sort has nothing to go by, and for a frame now and then the face is drawn over the
+   picture (a triangle of plain colour across the card) or the picture over the words. So each lies 1px above
+   what it is drawn on: the picture at 1px, the rest at 2px, at rest too. */
+.asm .pg .art{transform:translateZ(1px)}
+.asm .ptag,.asm .pft{transform:translateZ(2px)}
 /* a part of a page that lifts off it as the window comes apart: --h is how far, --e how far apart we are */
-.asm .up{transform:translateZ(calc(var(--e) * var(--h)));transition:transform .25s ease-out}
+.asm .up{transform:translateZ(calc(2px + var(--e) * var(--h)));transition:transform .25s ease-out}
 /* the two pages: cut-paper pictures, one svg each, with the name, title and a button lying on top */
 .asm .pg .art{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:inherit}
 .asm .ptag{position:absolute;left:28px;top:28px;padding:12px 16px;border-radius:99px;font:800 19px/1 "Anybody",sans-serif;font-stretch:120%}
@@ -544,7 +550,23 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 .aiw .pp a{color:inherit;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px;font:700 17px/1.3 "Instrument Sans",sans-serif}
 .aiw .base{position:absolute;border-radius:34px;background:linear-gradient(160deg,#FFF6C4,#FFE98A);transform-style:preserve-3d}
 .aiw .base::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#b99a2c;transform:translateZ(-12px)}
-.aiw .base{background:linear-gradient(160deg,#E9FFFB,#B4F3EA)}.aiw .base::after{background:#3f8f86}
+.aiw .base{border-radius:40px;background:linear-gradient(160deg,#E9FFFB,#B4F3EA)}.aiw .base::after{background:#2f8177;transform:translateZ(-18px)}
+/* The plate is a press bed: a pale foot, a dark cutting mat on it, and earlier editions of the page fanned
+   under the page. --z is how high each stands; a flying copy is flat, so there it is moved by what that
+   height shows as on screen (.126, -.7155: the scene's 36 and -10 degree turns) and its side is a hard shadow. */
+.aiw .bed,.aiw .edn{position:absolute;transform-style:preserve-3d;transform:translateZ(calc(var(--z)*1px)) rotate(var(--r,0deg))}
+.aiw .bed::after,.aiw .edn::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--w);transform:translateZ(calc(var(--d)*-1px))}
+.aiw .bed{left:10px;top:12px;width:826px;height:446px;border-radius:30px;--z:12;--d:11.5;--w:#020b14;background:linear-gradient(rgba(125,255,226,.24) 2px,transparent 2px) 4px 8px/40px 40px,linear-gradient(90deg,rgba(125,255,226,.24) 2px,transparent 2px) 4px 8px/40px 40px,#06192B}
+.aiw .bed i{position:absolute;transform:translateZ(.4px)}
+.aiw .bed .b-r{right:16px;bottom:16px;width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:3px solid #7DFFE2}
+.aiw .bed .b-r::before{content:"";position:absolute;left:50%;top:-8px;bottom:-8px;width:3px;margin-left:-1.5px;background:#7DFFE2}
+.aiw .bed .b-r::after{content:"";position:absolute;top:50%;left:-8px;right:-8px;height:3px;margin-top:-1.5px;background:#7DFFE2}
+.aiw .bed .b-c{right:11px;top:44px;display:flex;flex-direction:column;gap:6px}
+.aiw .bed .b-c b{width:16px;height:26px;border-radius:5px;background:var(--c)}
+.aiw .bed .b-t{left:9px;top:60px;width:10px;height:300px;background:repeating-linear-gradient(#7DFFE2 0 3px,transparent 3px 20px)}
+.aiw .edn{left:30px;top:34px;width:760px;height:360px;transform-origin:100% 0;border-radius:22px;background:var(--c);--d:3.5;--w:color-mix(in srgb,var(--c) 62%,#000)}
+.lk-c .bed::after,.lk-c .edn::after{content:none!important}
+.lk-c .bed,.lk-c .edn{translate:calc(var(--z)*.126px) calc(var(--z)*-.7155px);box-shadow:calc(var(--d)*-.126px) calc(var(--d)*.7155px) 0 var(--w)}
 .aiw .ln{display:block;height:12px;border-radius:6px;background:color-mix(in srgb,var(--k) 22%,transparent);margin-top:12px}
 .aiw .cb{position:absolute;display:flex;align-items:center;gap:14px;height:76px;padding:0 24px 0 20px;border-radius:24px;box-sizing:border-box;background:#06192B;color:#E9FFFB;font:600 26px/1 "Instrument Sans",sans-serif;white-space:nowrap;transform-style:preserve-3d;box-shadow:inset 0 0 0 2px #00CDB4}
 .aiw .cb::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#020b14;transform:translateZ(-14px)}
@@ -641,6 +663,8 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 /* The wall round the page is a stack of hollow frames, one on another: a hollow shape has no single side face. */
 .pvw .wl{position:absolute;left:-262px;top:-172px;width:524px;height:344px;box-sizing:border-box;border:18px solid #b9624d;border-radius:40px;pointer-events:none}
 .pvw .wl.top{border-color:#FFB59C}
+/* The points a flying copy is measured from are placed inside the border; the copy is drawn from the border's outer edge. (keep equal to the 18px border of .pvw .wl) */
+.pvw .wl>lk-pt{margin:-18px 0 0 -18px!important}
 .pvw .ad{left:-58px;top:-22px;width:116px;height:44px;border-radius:14px;font-size:17px;text-decoration:none;pointer-events:none}
 .pvw .lockd svg rect{fill:#3A0611;stroke:none}
 .pvw .lockd svg circle{fill:#FFB59C;stroke:none}
@@ -983,8 +1007,8 @@ html.kin{scroll-behavior:smooth}
       </div>
       <figure class="pane s5 aifig"><div class="aiw" id="aiw"><div class="aif">
 <div class="scene">
-    <div class="base" style="left:-400px;top:-200px;width:800px;height:400px"></div>
-    <div class="pp" id="aipg" style="left:-380px;top:-180px;width:760px;height:360px;padding:0;--a:#FFFCF6;transform:translateZ(14px)"></div>
+    <div class="base" style="left:-410px;top:-214px;width:846px;height:470px"><div class="bed"><i class="b-r"></i><i class="b-t"></i><i class="b-c"><b style="--c:#FFFCF6"></b><b style="--c:#C9F02E"></b><b style="--c:#FFB36B"></b><b style="--c:#FF8FBC"></b><b style="--c:#1447C8"></b><b style="--c:#00CDB4"></b></i></div><div class="edn" style="--c:#1447C8;--z:16;--r:-3.9deg"></div><div class="edn" style="--c:#FFB36B;--z:20;--r:-2.6deg"></div><div class="edn" style="--c:#C9F02E;--z:24;--r:-1.3deg"></div></div>
+    <div class="pp" id="aipg" style="left:-380px;top:-180px;width:760px;height:360px;padding:0;--a:#FFFCF6;transform:translateZ(38px)"></div>
     <div class="cb" style="left:-225px;top:-236px;width:450px;transform:translateZ(calc(110px + var(--up,0px)))"><span class="star"><span class="sw"><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-3.6px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-2.4px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-1.2px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(0px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(1.2px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(2.4px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(3.6px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg></span><span class="ob"><svg class="s2" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg></span><b style="--x:-17px;--y:-13px"></b><b style="--x:19px;--y:-9px;animation-delay:.22s"></b><b style="--x:-6px;--y:20px;animation-delay:.44s"></b></span><span id="aiq">Ask about this page</span><i></i></div>
     <div class="acts"><button type="button" class="ab" data-a="sum" style="--c:#C9F02E;--w:#6f8a12"><i><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4.6" width="16" height="3.8" rx="1.9"></rect><rect x="4" y="10.1" width="11" height="3.8" rx="1.9"></rect><rect x="4" y="15.6" width="6" height="3.8" rx="1.9"></rect></svg></i>Summarize</button><button type="button" class="ab" data-a="tr" style="--c:#FFB36B;--w:#a85a1c"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v4a2.5 2.5 0 0 1-2.5 2.5H8l-3 2.6V12a2.5 2.5 0 0 1-2-2.5z"></path><path d="M18.5 9.5A2.5 2.5 0 0 1 21 12v4.5a2.5 2.5 0 0 1-2 2.45v2.55L16 19h-4.5A2.5 2.5 0 0 1 9 16.5v-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></i>Translate</button><button type="button" class="ab" data-a="re" style="--c:#FF8FBC;--w:#a8456f"><i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="2.8"></circle><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8z"></path></svg></i>Restyle</button></div>
   </div>
@@ -1323,7 +1347,11 @@ html.kin{scroll-behavior:smooth}
   things.forEach(put);
   const WANT = { History: 'Ad', Logins: 'Phisher', Passwords: 'Snoop', Tabs: 'Tracker', Cards: 'Skimmer' };
   let n = 0, raf = 0, last = 0;
+  // Held with its parts flying (data-lk, set by the crossing): copies drawn from the scene as it stood then
+  // are on screen in its place, so nothing in it may move until they hand back.
+  const flying = () => root.hasAttribute('data-hold') && !!root.querySelector('[data-lk]');
   function step(now) {
+    if (flying()) { last = now; raf = requestAnimationFrame(step); return; }
     const dt = Math.min(.032, (now - last) / 1000 || .016); last = now;
     let moving = false;
     things.forEach((t) => {
@@ -1361,10 +1389,14 @@ html.kin{scroll-behavior:smooth}
   }
   const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); } };
   const box = [root.querySelector('.pp'), ...root.querySelectorAll('.wl')];
+  // a knock under way stops where it is too, and goes on after
+  new MutationObserver(() => { const held = flying(); [...box, lock].forEach((el) => el.getAnimations().forEach((a) => (held ? a.pause() : a.play()))); }).observe(root, { attributes: true, attributeFilter: ['data-hold'] });
   // The wall takes the hit at (px, py), from a tracker travelling along (ux, uy). The rim flashes, the lock
   // jumps, the whole box is knocked a little that way and springs back, and the jolt runs through what is
   // inside as a wave: the blocks nearest the blow are thrown first and hardest, the far ones a beat later.
   function hit(px, py, ux, uy) {
+    // A tracker sent before the scene's parts took to the air is taken away with them, and its blow with it.
+    if (flying()) return;
     count.textContent = ++n;
     top.animate([{ borderColor: '#C9F02E' }, { borderColor: '#FFB59C' }], { duration: 380 });
     lock.animate([{ transform: 'translateZ(120px) scale(1.16)' }, { transform: 'translateZ(120px) scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,1.6,.4,1)' });
@@ -1763,6 +1795,8 @@ html.kin{scroll-behavior:smooth}
   }
 
   // ---- spaces: swipe the browser's sidebar to change the space
+  // set below: (true) puts the scene at rest at once and keeps the hint off, (false) lets the hint go on
+  let holdSpaces = null;
   {
   const root = $('#swp'), bars = [...root.querySelectorAll('.sb')], pages = [...root.querySelectorAll('.pc')];
   const plate = root.querySelector('.pl'), card = root.querySelector('.pgw');
@@ -1771,7 +1805,7 @@ html.kin{scroll-behavior:smooth}
   const SNAP = still ? 'none' : 'transform .38s cubic-bezier(.25,1.45,.4,1)';
   let at = 1;        // the space in the slot
   let off = 0;       // how far the fingers have pulled the strip, in spaces
-  let raf = 0, live = false, rest = 0, peeking = false, peekDir = 0;
+  let raf = 0, live = false, rest = 0, peeking = false, peekDir = 0, held = false;
   // After the fingers lift, a trackpad keeps sending a fading tail of the same swipe for about a second.
   // One swipe must move one space, so after a commit that tail is ignored. `floor` is the quietest the
   // tail has been: a new swipe shows up as movement well above it, or as movement the other way.
@@ -1806,8 +1840,13 @@ html.kin{scroll-behavior:smooth}
       plate.style.transition = 'none';
       plate.style.background = `color-mix(in srgb, ${PLATE[to]} ${(w * 100).toFixed(1)}%, ${PLATE[at]})`;
     } else if (pages[0].style.transition) {
-      pages.forEach((p) => { p.style.transition = ''; p.style.clipPath = ''; p.style.zIndex = ''; }); plate.style.transition = '';
+      // Back to rest in one step, and only then are the fades given back (reading a computed style makes the
+      // step happen). Given back first, the space the tug showed fades out over a third of a second with
+      // nothing clipping it any more: the whole of its page, flashed over the current one.
       show();
+      pages.forEach((p) => { p.style.clipPath = ''; p.style.zIndex = ''; });
+      getComputedStyle(plate).opacity;
+      pages.forEach((p) => { p.style.transition = ''; }); plate.style.transition = '';
     }
     card.style.translate = `0 0 ${(live && peeking ? 34 * pull : 0).toFixed(1)}px`;
     card.style.rotate = `${(live && peeking ? -3 * off : 0).toFixed(2)}deg`;
@@ -1876,8 +1915,8 @@ html.kin{scroll-behavior:smooth}
     const t0 = performance.now();
     peeking = true; peekDir = dir;
     const step = (now) => {
-      // a real swipe has taken over: the strip is the fingers' now
-      if (used) { peeking = false; return; }
+      // a real swipe has taken over: the strip is the fingers' now (or the scene was put at rest: holdSpaces)
+      if (used || !peeking) { peeking = false; return; }
       const t = (now - t0) / 1000;
       let v;
       if (t < .14) v = -.06 * smooth(t / .14);                                   // leans back first
@@ -1890,9 +1929,17 @@ html.kin{scroll-behavior:smooth}
     };
     requestAnimationFrame(step);
   }
+  // The scroll connection flies copies of the scene's parts, made when a crossing begins, while the real
+  // scene waits out of sight. Made in the middle of a tug, the copies show the tug (three sidebars, a page
+  // split between two spaces) for as long as they fly. So a tug is called off before the copies are made:
+  // the strip is put back without its spring, or the copies would be made of it on its way.
+  holdSpaces = (on) => {
+    held = on;
+    if (on && peeking) { peeking = false; off = 0; live = true; draw(); live = false; }
+  };
   if (!still) setInterval(() => {
     // Not while the scene is still arriving: it has to have stood in view, drawn, for a moment first.
-    if (!seenS || document.hidden || getComputedStyle(plate).opacity === '0' || getComputedStyle(root.closest('.in') || root).opacity !== '1') { calm = 0; return; }
+    if (held || !seenS || document.hidden || getComputedStyle(plate).opacity === '0' || getComputedStyle(root.closest('.in') || root).opacity !== '1') { calm = 0; return; }
     if (++calm < 6 || used || live || peeking) return;
     calm = -6;
     // Any swipe stops the hints for good, so the strip is still on its middle space: both sides exist.
@@ -1955,9 +2002,12 @@ html.kin{scroll-behavior:smooth}
     const subR = o.sub ? Math.min(/%/.test(cs.borderTopLeftRadius) ? 1e4 : parseFloat(cs.borderTopLeftRadius) || 0, cw / 2, ch / 2) : 0;
     // Where two pieces of one part meet, the corners square up as they come together (--lkj runs 1 to 0),
     // so the joined pieces are the whole part with nothing nicked out of its middle. Outer corners stay.
-    const kx = o.sub ? Math.round(sub[0] / sub[2]) : 0, nx = o.sub ? Math.round(1 / sub[2]) : 1, rr = (edge) => (edge ? subR + 'px' : `calc(var(--lkj, 1) * ${subR}px)`);
+    const kx = o.sub ? Math.round(sub[0] / sub[2]) : 0, nx = o.sub ? Math.round(1 / sub[2]) : 1, endR = o.sub ? Math.min(/%/.test(cs.borderTopLeftRadius) ? 1e4 : parseFloat(cs.borderTopLeftRadius) || 0, cw, ch / 2) : 0, rr = (edge) => (edge ? endR + 'px' : `calc(var(--lkj, 1) * ${subR}px)`);
     const subRad = `${rr(kx === 0)} ${rr(kx === nx - 1)} ${rr(kx === nx - 1)} ${rr(kx === 0)}`;
-    holder.style.cssText = `display:none;width:${cw}px;height:${ch}px;${o.sub ? `overflow:hidden;border-radius:${subRad};` : ''}`;
+    // Each strip but the last runs a pixel under the next one. Cut edge to edge, the two smoothed edges
+    // leave a hairline across the joined part.
+    const cwx = cw + (kx < nx - 1 ? 1 : 0);
+    holder.style.cssText = `display:none;width:${cwx}px;height:${ch}px;${o.sub ? `overflow:hidden;border-radius:${subRad};` : ''}`;
     holder.append(inner);
     // face: what the part's own surface is painted with (a colour or a gradient), for the plain body
     // that carries the shape while one part is turning into another
@@ -1974,6 +2024,10 @@ html.kin{scroll-behavior:smooth}
     if (hasWall && solid(aft.backgroundColor) && wallBg) { const br = +(aft.filter.match(/brightness\(([\d.]+)\)/) || [0, 1])[1]; wallBg = br < 1 ? `color-mix(in srgb, ${aft.backgroundColor} ${Math.round(br * 100)}%, #000)` : aft.backgroundColor; }
     // how far, and which way, the real part's underside shows on screen: the copy's side starts as exactly
     // that and only then grows to a flying slab's depth
+    // A tab has two slabs under it, the nearer one lighter: its copy's side is banded the same way.
+    const bef = getComputedStyle(el, '::before'), zOf = (s) => +s.transform.match(/matrix3d\((?:[^,]+,){14}\s*([^,]+)/)[1];
+    let midBg = null, midAt = 0;
+    if (hasWall && wallBg && bef.content !== 'none' && bef.content !== 'normal' && /matrix3d/.test(bef.transform) && solid(bef.backgroundColor) && zOf(bef) / zOf(aft) > 0 && zOf(bef) / zOf(aft) < 1) { const br = +(bef.filter.match(/brightness\(([\d.]+)\)/) || [0, 1])[1]; midBg = br < 1 ? `color-mix(in srgb, ${bef.backgroundColor} ${Math.round(br * 100)}%, #000)` : bef.backgroundColor; midAt = zOf(bef) / zOf(aft); }
     let dv = [0, 0];
     if (hasWall) { const z = +(aft.transform.match(/matrix3d\((?:[^,]+,){14}\s*([^,]+)/) || [0, 0])[1]; const m = document.createElement('lk-pt'); m.style.cssText = `left:0;top:0;transform:translateZ(${z}px)`; el.append(m); const r0 = pts[0].getBoundingClientRect(), r1 = m.getBoundingClientRect(); dv = [r1.left - r0.left, r1.top - r0.top]; m.remove(); }
     if (!isFinite(dv[0]) || !isFinite(dv[1])) dv = [0, 0];
@@ -1981,13 +2035,42 @@ html.kin{scroll-behavior:smooth}
     // copy they would all lie on the face and paint it their colour, so they are left out, and the copy's
     // side is drawn as deep as the lowest disc shows, in its colour, for the whole flight.
     const low = o.stack ? [...el.querySelectorAll(`:scope > ${o.stack}`)].pop() : null;
+    // What stands above the puck's face (its key) would lie flat on it in the copy: lower on screen than the
+    // real one, and with no side. It is moved to where the real one shows, and its underside (its ::after)
+    // is drawn as a hard shadow. Read before the discs are taken out below: the children are matched by place.
+    if (low) {
+      const U = [(rel[1][0] - rel[0][0]) / w, (rel[1][1] - rel[0][1]) / w], V = [(rel[2][0] - rel[0][0]) / h, (rel[2][1] - rel[0][1]) / h], det = U[0] * V[1] - U[1] * V[0];
+      const flat = (a, b) => { const x = b.left - a.left, y = b.top - a.top; return [(x * V[1] - y * V[0]) / det, (y * U[0] - x * U[1]) / det]; };
+      const zOf = (t) => +(t.match(/matrix3d\((?:[^,]+,){14}\s*([^,]+)/) || [0, 0])[1];
+      [...el.children].forEach((c, n) => {
+        const k = clone.children[n], z = zOf(getComputedStyle(c).transform);
+        if (!k || k.tagName !== c.tagName || !(z > 0)) return;
+        const af = getComputedStyle(c, '::after'), za = zOf(af.transform);
+        const m = document.createElement('lk-pt'); m.style.cssText = `left:${c.offsetLeft}px;top:${c.offsetTop}px`; el.append(m);
+        const at = (v) => { m.style.transform = `translateZ(${v}px)`; return m.getBoundingClientRect(); }, r0 = at(0), r1 = at(z), r2 = at(z + za), up = flat(r0, r1), dn = flat(r1, r2);
+        m.remove();
+        k.style.setProperty('transform', `translate(${up[0].toFixed(2)}px,${up[1].toFixed(2)}px)`, 'important');
+        if (za) k.style.boxShadow = `${dn[0].toFixed(2)}px ${dn[1].toFixed(2)}px 0 ${af.backgroundColor}`;
+      });
+      // The words turn round the rim on a clock, and a copy's clock starts again from zero every time the copy
+      // is shown: the words would jump round at each hand-over. The copy is turned by the real one instead.
+      const ra = [...el.querySelectorAll('*:not(lk-pt)')], ca = [...clone.querySelectorAll('*')];
+      const spun = ra.length === ca.length ? ra.map((r, n) => [r, ca[n]]).filter(([r]) => getComputedStyle(r).animationName !== 'none') : [];
+      spun.forEach(([, c]) => c.style.setProperty('animation', 'none', 'important'));
+      let live = false;
+      const turn = () => { if (clone.isConnected) live = true; else if (live || !spun.length) return; spun.forEach(([r, c]) => { c.style.transform = getComputedStyle(r).transform; }); requestAnimationFrame(turn); };
+      turn();
+    }
     if (low) { const r0 = el.getBoundingClientRect(), r1 = low.getBoundingClientRect(); dv = [r1.left - r0.left, r1.top - r0.top]; wallBg = getComputedStyle(low).backgroundColor; clone.querySelectorAll(`:scope > ${o.stack}`).forEach((e) => e.remove()); }
     const rad = o.sub ? [subR, 0] : /%/.test(cs.borderTopLeftRadius) ? [parseFloat(cs.borderTopLeftRadius) / 100, 1] : [parseFloat(clone.style.borderRadius || cs.borderTopLeftRadius) || 0, 0];
     const walls = [];
-    if (wallBg && !o.flat) for (let i = 0; i < 6; i++) { const e = document.createElement('div'); e.style.cssText = `display:none;width:${cw}px;height:${ch}px;border-radius:${o.sub ? subRad : clone.style.borderRadius || cs.borderRadius};background:${wallBg}`; layer.append(e); walls.push(e); }
+    const wallAt = (j) => (midBg && !low && (j + 1) / 6 <= midAt + .01 ? midBg : wallBg);
+    if (wallBg && !o.flat) for (let i = 0; i < 6; i++) { const e = document.createElement('div'); e.style.cssText = `display:none;width:${cwx}px;height:${ch}px;border-radius:${o.sub ? subRad : clone.style.borderRadius || cs.borderRadius};background:${wallAt(i)}`; walls.push(e); }
+    // deepest first: the nearer, lighter layers must lie over it
+    [...walls].reverse().forEach((e) => layer.append(e));
     layer.append(holder);
     // (size0: how large the part is drawn at rest, which its side's depth is in proportion to)
-    const p = { el, pts, anchor, rel, holder, clone, walls, cw, ch, sub, stat, att: [], dv, deep: !!low, size0: Math.hypot(rel[1][0] - rel[0][0], rel[1][1] - rel[0][1]) + Math.hypot(rel[2][0] - rel[0][0], rel[2][1] - rel[0][1]), isSub: !!o.sub, calm: !!o.calm, minor: !!o.minor, rank: o.plate || o.under ? 0 : o.minor ? 2 : 1, face, wallBg, rad };
+    const p = { el, pts, anchor, rel, holder, clone, walls, cw, ch, sub, stat, att: [], dv, deep: !!low, size0: Math.hypot(rel[1][0] - rel[0][0], rel[1][1] - rel[0][1]) + Math.hypot(rel[2][0] - rel[0][0], rel[2][1] - rel[0][1]), isSub: !!o.sub, calm: !!o.calm, minor: !!o.minor, rank: o.plate || o.under ? 0 : o.minor ? 2 : 1, face, wallBg, wallAt, mid: [0, 1, 2, 3, 4, 5].filter((j) => wallAt(j) !== wallBg).length, rad };
     (o.att || []).forEach((a) => { const x = mk(a, { flat: true }); if (x) { x.wall = a.classList.contains('wl'); if (a.classList.contains('sp')) heroRest(x); p.att.push(x); } });
     return p;
   };
@@ -2043,7 +2126,9 @@ html.kin{scroll-behavior:smooth}
         win: fin ? P($(F + '.fwin'), { under: 1 }) : null, page: fin ? P($(F + '.fpage')) : null, chip: fin ? P($(F + '.done-chip'), { minor: 1 }) : null,
         rows: vis(side + ' .rw:not(.nt)').map((e) => P(e, { chip: 1, minor: 1 })), tiles: vis(side + ' .fv4 i').map((e) => P(e, { chip: 1, minor: 1 })) };
     },
-    tdy: () => { const t = vis('#tdy .tb'); return { tray: P($('#tdy .tray'), { under: 1 }), pin: P(t.find((e) => e.classList.contains('pin'))), tabs: t.filter((e) => !e.classList.contains('pin')).map((e) => P(e)), tag: P($('#tdy .tb.pin em'), { minor: 1 }) }; },
+    // A tab still gliding to its new place (0.7 s) is put there first. Copied on the way, the copy stays
+    // where it was caught while the real tab, out of sight, glides on: they differ when they change places.
+    tdy: () => { all('#tdy .tb').forEach((e) => e.getAnimations().forEach((a) => a.finish())); const t = vis('#tdy .tb'); return { tray: P($('#tdy .tray'), { under: 1 }), pin: P(t.find((e) => e.classList.contains('pin'))), tabs: t.filter((e) => !e.classList.contains('pin')).map((e) => P(e)), tag: P($('#tdy .tb.pin em'), { minor: 1 }) }; },
     spl: () => ({ base: P($('#spl .base'), { plate: 1 }), l: P($('#pl')), r: P($('#pr')), grip: P($('#grip'), { minor: 1 }), keys: P($('#keys')), links: vis('#pl .lnk').map((e) => P(e, { minor: 1 })), dl: P($('#pl .dot'), { minor: 1 }), dr: P($('#pr .dot'), { minor: 1 }), peek: P($('#pk')) }),
     aiw: () => {
       const face = vis('#aipg .face').pop(), inFace = (s) => (face ? [...face.querySelectorAll(s)].filter(seen) : []);
@@ -2112,7 +2197,10 @@ html.kin{scroll-behavior:smooth}
     },
     () => {
       const a = part.spl(), b = part.aiw(), pg = (k) => (seen(b.page) ? { el: b.page, o: { sub: [k / 2, 0, .5, 1] } } : null);
-      return { form: 'wings', pairs: plan([[a.base, b.base], [a.l, pg(0)], [a.r, pg(1)], [a.keys, b.bar], [a.grip, b.caret], [a.dl, b.star], [a.dr, b.dot], ...a.links.map((l, k) => [l, b.acts[k]])], [a.base, a.l, a.r, a.keys, a.peek, a.grip], [b.base, b.bar, b.acts]) };
+      // Split view off: the right page is hidden, and the next page's right half would have nothing to
+      // come from. The one page is torn in two and each piece is a wing.
+      const wing = (k) => (a.r ? [a.l, a.r][k] : half(a.l, k, 2));
+      return { form: 'wings', pairs: plan([[a.base, b.base], [wing(0), pg(0)], [wing(1), pg(1)], [a.keys, b.bar], [a.grip, b.caret], [a.dl, b.star], [a.dr, b.dot], ...a.links.map((l, k) => [l, b.acts[k]])], [a.base, a.l, a.r, a.keys, a.peek, a.grip], [b.base, b.bar, b.acts]) };
     },
     () => {
       const a = part.aiw(), b = part.pvw(), page = P(a.page), th = b.things, give = [...a.acts, a.dot, ...a.words].filter(Boolean);
@@ -2155,7 +2243,8 @@ html.kin{scroll-behavior:smooth}
       if (id === 'pl' || id === 'pr') {
         // Shut, the right half starts exactly where the left one ends: half a page's width along the
         // page's own edge, at the size both are drawn at (as in the frame's own sizing of a part).
-        const sd = id === 'pl' ? -1 : 1, T = 270, q = quad(x.b), size = Math.max(Math.hypot(q[2], q[3]), Math.hypot(q[4], q[5])), k = Math.min(1, T / size);
+        // (the side is the half it turns into: both wings can be cut from the left page)
+        const sd = x.b.sub[0] ? 1 : -1, T = 270, q = quad(x.b), size = Math.max(Math.hypot(q[2], q[3]), Math.hypot(q[4], q[5])), k = Math.min(1, T / size);
         const open = lerp(lerp(1.3, 2.4, ease(clamp(w / .5))), 1, shut) * k / 2, turn = -shock * 4 * Math.PI / 180, cs = Math.cos(turn), sn = Math.sin(turn);
         return [cx + sd * open * (q[2] * cs - q[3] * sn), cy - 34 * Math.sin(Math.PI * clamp(w / .62)) * (1 - shut) - Math.abs(flap) * 22 + shock * 24 + sd * open * (q[2] * sn + q[3] * cs), T, sd * (12 + flap * 22) * (1 - shut) - shock * 4, shut];
       }
@@ -2200,6 +2289,7 @@ html.kin{scroll-behavior:smooth}
     cur = null;
     const tdy = $('#tdy'); if (tdy) tdy.removeAttribute('data-hold');
     const pvw = $('#pvw'); if (pvw) pvw.removeAttribute('data-hold');
+    holdSpaces(false);
   };
   const start = (i) => {
     stop();
@@ -2209,6 +2299,8 @@ html.kin{scroll-behavior:smooth}
     // The same for the Private scene's trackers: they aim at the real box, which is out of sight and no
     // longer where its flying copy is, so they would be seen stopping in mid-air short of the box.
     const pvw = $('#pvw'); if (pvw) { pvw.toggleAttribute('data-hold', i === 5 || i === 6); if (i === 5 || i === 6) all('#pvw .ad').forEach((e) => e.remove()); }
+    // The spaces scene tugs its strip as a hint: put at rest before its parts are looked up (holdSpaces).
+    holdSpaces(i === 0 || i === 1);
     const pl = PLANS[i](), els = new Set();
     pl.pairs.forEach(([a, b]) => { els.add(a.el); els.add(b.el); });
     els.forEach((e) => e.setAttribute('data-lk', ''));
@@ -2216,7 +2308,7 @@ html.kin{scroll-behavior:smooth}
     pl.pairs.sort((m, n) => rank(m[0]) + rank(m[1]) - rank(n[0]) - rank(n[1]));
     // Under each pair lies a plain body: the one shape that changes from the first part's outline into
     // the second's. It is made first so that it lies under both copies.
-    const body = () => { const mkd = () => { const e = document.createElement('div'); e.style.cssText = 'display:none;width:100px;height:100px'; layer.append(e); return e; }; return { walls: [1, 2, 3, 4, 5, 6].map(mkd), fa: mkd(), fb: mkd() }; };
+    const body = () => { const mkd = () => { const e = document.createElement('div'); e.style.cssText = 'display:none;width:100px;height:100px'; layer.append(e); return e; }; const walls = [1, 2, 3, 4, 5, 6].map(mkd).reverse(); return { walls, fa: mkd(), fb: mkd() }; };
     const pairs = pl.pairs.map(([a, b]) => { const bd = body(); return { bd, a: mk(a.el, a.o), b: mk(b.el, b.o), t: null }; }).filter((x) => { if (x.a && x.b) { x.bd.fa.style.background = x.a.face || 'none'; x.bd.fb.style.background = x.b.face || 'none'; return true; } if (x.a) drop(x.a); if (x.b) drop(x.b); [...x.bd.walls, x.bd.fa, x.bd.fb].forEach((e) => e.remove()); return false; });
     // left to right, so paths cross as little as they can
     const cx = (p) => { const q = quad(p); return q[0] + (q[2] + q[4]) / 2; };
@@ -2384,9 +2476,10 @@ html.kin{scroll-behavior:smooth}
         // the wings are held from the moment the scene has come apart until the next one starts to gather
         if (cur.name === 'wings' || cur.name === 'vault' || cur.name === 'hand') g = Math.max(g0, ease(clamp(out * 1.5 - late)) * ease(clamp(into * 1.5 - .25)));
         const zw = ring && ring.rw > .5 ? (ring.mid ? (x.hub ? 2 : 0) : ring.front ? 3 : 1) : side.rank;
+        // (a cut piece's lighter side bands go over every deeper band of its level, the next piece's too)
         // (the sides of a cut piece go under every face of its level: drawn in turn with its own face, a
         // piece's side shows as a dark seam across the piece it joins)
-        if (x.z !== zw) { x.z = zw; [x.a, x.b].forEach((p) => { p.walls.forEach((e) => { e.style.zIndex = p.isSub ? zw * 2 : zw * 2 + 1; }); [p.holder, ...p.att.map((q) => q.holder)].forEach((e) => { e.style.zIndex = zw * 2 + 1; }); }); [...x.bd.walls, x.bd.fa, x.bd.fb].forEach((e) => { e.style.zIndex = zw * 2 + 1; }); }
+        if (x.z !== zw) { x.z = zw; [x.a, x.b].forEach((p) => { p.walls.forEach((e, j) => { e.style.zIndex = p.isSub ? zw * 4 + (j < p.mid ? 1 : 0) : zw * 4 + 2; }); [p.holder, ...p.att.map((q) => q.holder)].forEach((e) => { e.style.zIndex = zw * 4 + 2; }); }); [...x.bd.walls, x.bd.fa, x.bd.fb].forEach((e) => { e.style.zIndex = zw * 4 + 2; }); }
         // small things leave what they lie on with a jump of their own
         const apart = home[2] * (1 - g), k5 = x.small ? x.si % 5 : 0;
         let [tx, ty, T, lean, shut = 0] = cur.form(n, count, w, W, H, x);
@@ -2447,7 +2540,7 @@ html.kin{scroll-behavior:smooth}
           const rpx = (p, sh) => { const u = Math.hypot(sh[0], sh[1]), v = Math.hypot(sh[2], sh[3]); return p.rad[1] ? Math.min(u, v) * p.rad[0] : p.rad[0] * u / p.cw; };
           const r = lerp(rpx(x.a, sa), rpx(x.b, sb), te), br = `${(r / lu * 100).toFixed(2)}px / ${(r / lv * 100).toFixed(2)}px`;
           const step = Math.min(2.4, (lu + lv) / 90), wa = x.a.wallBg, wb = x.b.wallBg;
-          bd.walls.forEach((e, j) => { if (!wa && !wb) { e.style.display = 'none'; return; } e.style.borderRadius = br; e.style.background = wa && wb ? `color-mix(in srgb, ${wb} ${(te * 100).toFixed(1)}%, ${wa})` : wa || wb; put(e, S, 100, 100, (j + 1) * step, wa && wb ? 1 : wa ? 1 - te : te); });
+          bd.walls.forEach((e, j) => { if (!wa && !wb) { e.style.display = 'none'; return; } e.style.borderRadius = br; { const ja = wa && x.a.wallAt(j), jb = wb && x.b.wallAt(j); e.style.background = ja && jb ? `color-mix(in srgb, ${jb} ${(te * 100).toFixed(1)}%, ${ja})` : ja || jb; } put(e, S, 100, 100, (j + 1) * step, wa && wb ? 1 : wa ? 1 - te : te); });
           bd.fa.style.borderRadius = bd.fb.style.borderRadius = br;
           if (x.a.face) put(bd.fa, S, 100, 100, 0, x.b.face ? 1 : 1 - te); else bd.fa.style.display = 'none';
           if (x.b.face) put(bd.fb, S, 100, 100, 0, te); else bd.fb.style.display = 'none';
