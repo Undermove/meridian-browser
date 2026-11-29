@@ -1,0 +1,426 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 22:33:28 +0400
+Subject: [PATCH] Meridian: Remix on an article (Wikipedia) passes the check
+ and keeps live links
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The check no longer wants prices from an article's sections, counts only
+covered buttons on a rebuilt page (a wrapped link by its first line), and
+rolls back a remix whose cards open nothing. Article cards link to their
+section's article; descriptions keep their links. The panel says what's
+wrong in plain words in one language: «Показать как есть» / «Ещё раз»,
+the counts under «Подробнее».
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../webui_browser/meridian/remix_engine.ts    | 143 ++++++++++++++----
+ .../webui_browser/meridian/remix_panel.css    |  14 ++
+ .../meridian/remix_panel.html.ts              |  12 +-
+ .../webui_browser/meridian/remix_panel.ts     |  27 +++-
+ 4 files changed, 165 insertions(+), 31 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+index 92d85ee65c..d9392f2dcf 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+@@ -217,9 +217,35 @@ const LIB = String.raw`const rmx = (() => {
+       const block = hx.closest('.mw-heading') || hx;
+       const next = heads[k + 1] ? (heads[k + 1].closest('.mw-heading') || heads[k + 1]) : null;
+       const img = pics(block.nextElementSibling, next)[0] || lead;
+-      let desc = '';
++      let desc = '', para = null;
+       for (let n = block.nextElementSibling; n && n !== next && !desc; n = n.nextElementSibling) {
+-        if (n.matches?.('p')) desc = text(n).replace(/\[\d+\]/g, '');
++        const p = n.matches?.('p') ? n : n.querySelector?.('p') || n.querySelector?.('li');
++        if (p && text(p).length > 20) { desc = text(p).replace(/\[\d+\]/g, ''); para = p; }
++      }
++      // The section's live links: its main one (bold, as on a portal's front page: the featured
++      // article) for the card, and the description with its links still links.
++      const live = (a) => a && a.href && !a.closest('sup, .reference, .mw-editsection') && !/^javascript:/i.test(a.href) &&
++        !/\/(File|Special|Help|Файл|Служебная|Справка):/i.test(a.getAttribute('href') || '');
++      let link = null;
++      for (let n = block.nextElementSibling; n && n !== next && !link; n = n.nextElementSibling) {
++        link = [...(n.querySelectorAll?.('b a[href], a[href] b') || [])].map((x) => x.closest('a')).find(live) || null;
++      }
++      if (!link && para) link = [...para.querySelectorAll('a[href]')].find(live) || null;
++      if (!link) link = [...block.querySelectorAll('a[href]')].find(live) || null;
++      const parts = [];
++      if (para) {
++        let n = 0;
++        const walk = (node) => {
++          for (const c of node.childNodes) {
++            if (n >= 160) return;
++            if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, ' '); parts.push({ t: t.slice(0, 160 - n) }); n += t.length; }
++            else if (c.nodeType === 1 && !c.matches('sup, style, script, .mw-editsection')) {
++              if (c.matches('a[href]') && live(c)) { const t = norm(c.textContent); parts.push({ t, href: c.href }); n += t.length; }
++              else walk(c);
++            }
++          }
++        };
++        walk(para);
+       }
+       const title = text(hx).replace(/\[.*?\]/g, '').trim().slice(0, 90);
+       let key = title;
+@@ -227,7 +253,7 @@ const LIB = String.raw`const rmx = (() => {
+       seen.add(key);
+       const id = hx.id || hx.querySelector('[id]')?.id || '';
+       out.push({ key, title, price: '', desc: desc.slice(0, 160), img: img ? src(img) : '', alt: img ? img.alt || '' : '',
+-        href: id ? location.href.split('#')[0] + '#' + id : '', group: '', el: block, buyEl: hx });
++        href: link ? link.href : id ? location.href.split('#')[0] + '#' + id : '', parts, group: '', el: block, buyEl: link || hx });
+     }
+     return out;
+   };
+@@ -473,8 +499,10 @@ export const PROBE = '(() => {\n' + LIB + DETECT + String.raw`
+   // Buttons and links in the first screen that a pointer reaches.
+   let total = 0, hit = 0;
+   for (const el of document.querySelectorAll('a[href],button,input,select,[role=button]')) {
+-    const r = el.getBoundingClientRect();
++    // A link wrapped over two lines: its first line (its box's middle can be other text).
++    const r = el.getClientRects()[0] || el.getBoundingClientRect();
+     if (r.width < 8 || r.height < 8 || r.top < 0 || r.bottom > H || r.left < 0 || r.right > W) continue;
++    if (getComputedStyle(el).visibility === 'hidden') continue;
+     total++;
+     const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+     if (t && (t === el || el.contains(t) || t.contains(el))) hit++;
+@@ -534,7 +562,13 @@ export const PROBE = '(() => {\n' + LIB + DETECT + String.raw`
+   if (root) {
+     const logo = d.brand.logo;
+     const srcs = new Set([...root.querySelectorAll('img')].filter((i) => !kitPic(i) && rmx.src(i) && rmx.src(i) !== logo && i.getBoundingClientRect().width >= 40).map((i) => rmx.src(i)));
+-    out.menu = { items: d.items.length, withImg, root: true, imgs: srcs.size, prices: rmx.prices(root).filter(seen).length };
++    // The cards still open something: a link to another page (an article's
++    // sections: the articles they name), not «#» or a dead element.
++    const here = location.href.split('#')[0];
++    const opens = (a) => a.href && !/^javascript:/i.test(a.href) && a.href.split('#')[0] !== here;
++    const cards = [...root.querySelectorAll('[data-key]')].filter(seen);
++    out.menu = { items: d.items.length, priced: d.items.filter((i) => i.price).length, withImg, root: true, imgs: srcs.size, prices: rmx.prices(root).filter(seen).length,
++      links: cards.length, linksKept: cards.filter((c) => [...c.querySelectorAll('a[href]'), ...(c.matches('a[href]') ? [c] : [])].some(opens)).length };
+   } else {
+     const pl = new Set(rmx.prices(document.body));
+     let shownPrices = 0;
+@@ -544,7 +578,7 @@ export const PROBE = '(() => {\n' + LIB + DETECT + String.raw`
+       const im = [...it.el.querySelectorAll('img')].find((i) => rmx.src(i) === it.img);
+       if (im && seen(im)) shownImgs.add(it.img);
+     }
+-    out.menu = { items: d.items.length, withImg, root: false, imgs: shownImgs.size, prices: shownPrices };
++    out.menu = { items: d.items.length, priced: d.items.filter((i) => i.price).length, withImg, root: false, imgs: shownImgs.size, prices: shownPrices };
+   }
+   out.wide = Math.max(0, document.documentElement.scrollWidth - W);
+   out.w = W; out.height = document.documentElement.scrollHeight;
+@@ -743,6 +777,8 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
+     R + '.rmx-avatar img{width:100%;height:100%;object-fit:cover}' +
+     R + '.rmx-text{min-width:0;flex:1}' +
+     R + '.rmx-title{font-size:var(--rmx-title-size);font-weight:var(--rmx-title-weight);line-height:1.38;color:var(--rmx-fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
++    R + '.rmx-link{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:2px}' +
++    R + '.rmx-link:hover{color:var(--rmx-text,inherit);text-decoration-color:currentColor}' +
+     R + '.rmx-meta{font-size:var(--rmx-meta-size);line-height:1.43;color:var(--rmx-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
+     R + '.rmx-buy{align-self:flex-start;margin-top:8px;height:32px;padding:0 14px;border-radius:16px;background:var(--rmx-chip);color:var(--rmx-fg);font-weight:500}' +
+     R + '.rmx-buy:hover{background:var(--rmx-chip-on);color:var(--rmx-chip-on-fg)}' +
+@@ -852,7 +888,9 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
+             card.badge === 'price' && it.price ? h('span', { class: 'rmx-badge' }, it.price) : null);
+           proxy(thumb, it);
+           const title = proxy(h('a', { class: 'rmx-title', href: it.href || '#' }, it.title), it);
+-          const meta = card.meta === 'group' ? it.group : card.meta === 'price' ? it.price : it.desc || it.group;
++          // An article's description keeps its links (they open the articles, as on the page).
++          const meta = card.meta === 'group' ? it.group : card.meta === 'price' ? it.price :
++            it.parts && it.parts.some((x) => x.href) ? it.parts.map((x) => x.href ? h('a', { class: 'rmx-link', href: x.href }, x.t) : x.t) : it.desc || it.group;
+           const text = h('div', { class: 'rmx-text' }, title, meta ? h('div', { class: 'rmx-meta' }, meta) : null,
+             card.badge !== 'price' && it.price ? h('div', { class: 'rmx-meta rmx-price' }, it.price) : null,
+             card.buy ? proxy(h('button', { class: 'rmx-buy' }, typeof card.buy === 'string' && card.buy !== 'price' ? card.buy : it.price || 'Выбрать'), it) : null);
+@@ -1166,7 +1204,8 @@ export interface Census {
+   cut?: string[];
+   // The site's items as shown: how many, with a picture; pictures and prices
+   // a person sees (in #remix-root when the page is rebuilt).
+-  menu?: {items: number, withImg: number, root: boolean, imgs: number, prices: number};
++  menu?: {items: number, priced?: number, withImg: number, root: boolean, imgs: number, prices: number,
++          links?: number, linksKept?: number};
+   buttons?: {total: number, hittable: number};
+   contrast?: {bad: number, fixed: number, samples: Array<{text: string, color: string, on: string, ratio: number}>};
+   gaps?: Array<{top: number, h: number, sel?: string}>;
+@@ -1208,6 +1247,8 @@ export interface Verdict {
+   // the person's words.
+   hard: string[];
+   hardRu?: string[];
++  // The same, short, for the person in English.
++  hardEn?: string[];
+   // Kept, but the next round must fix them.
+   structure: string[];
+   soft: string[];
+@@ -1217,7 +1258,8 @@ export interface Verdict {
+ export function verify(
+     bp: Blueprint|null, after: Census|null, before: Census|null,
+     mobile: boolean): Verdict {
+-  const v: Verdict = {hard: [], structure: [], soft: [], hardRu: []};
++  const v: Verdict = {hard: [], structure: [], soft: [], hardRu: [], hardEn: []};
++  const say = (ru: string, en: string) => { v.hardRu!.push(ru); v.hardEn!.push(en); };
+   if (!after) {
+     return v;
+   }
+@@ -1228,37 +1270,55 @@ export function verify(
+     const wantImgs = m1.root ? m0.withImg : Math.min(m0.withImg, m0.imgs);
+     if (wantImgs >= 3 && m1.imgs < wantImgs * 0.9) {
+       v.hard.push(`your last remix showed the pictures of only ${m1.imgs} of the site's ${wantImgs} items, so it was rolled back. Every item keeps its real picture`);
+-      v.hardRu!.push(`пропадали картинки товаров (${m1.imgs} из ${wantImgs})`);
++      say(`пропадали картинки товаров (${m1.imgs} из ${wantImgs})`, `item pictures went missing (${m1.imgs} of ${wantImgs})`);
+     }
+-    const wantPrices = m1.root ? m0.items : m0.prices;
+-    if (wantPrices >= 3 && m1.prices < wantPrices * 0.9) {
++    // Prices only where the site has them (a shop), not on an article's sections.
++    const priced = m0.priced ?? m0.items;
++    const wantPrices = m1.root ? priced : m0.prices;
++    if (priced >= 3 && wantPrices >= 3 && m1.prices < wantPrices * 0.9) {
+       v.hard.push(`your last remix left only ${m1.prices} of the site's ${wantPrices} prices visible, so it was rolled back. Every item keeps its price`);
+-      v.hardRu!.push(`пропадали цены (${m1.prices} из ${wantPrices})`);
++      say(`пропадали цены (${m1.prices} из ${wantPrices})`, `prices went missing (${m1.prices} of ${wantPrices})`);
++    }
++    // An article or a portal: its cards keep the page's links (they open the articles).
++    const links = m1.links || 0, kept = m1.linksKept || 0;
++    if (m1.root && priced < 3 && links >= 3 && kept < links * 0.7) {
++      v.hard.push(`your last remix kept the links of only ${kept} of the page's ${links} sections, so it was rolled back. ` +
++                  'Every card links where the page did: a with href = item.href (remix.data()), never # or a dead element');
++      say(`ссылки не сохранились (${kept} из ${links})`, `links were lost (${kept} of ${links})`);
+     }
+   } else {
+     if (before && (mobile ? after.visible < Math.min(3, before.visible) :
+                               imagesDropped(before.visible, after.visible))) {
+       v.hard.push(imagesProblem(before.visible, after));
+-      v.hardRu!.push(`пропадали картинки сайта (${after.visible} из ${before.visible})`);
++      say(`пропадали картинки сайта (${after.visible} из ${before.visible})`, `the site's pictures went missing (${after.visible} of ${before.visible})`);
+     }
+     const p0 = before?.prices || 0, p1 = after.prices || 0;
+     if (p0 >= 3 && p1 < p0 * 0.9) {
+       v.hard.push(`your last remix left only ${p1} of the site's ${p0} prices ` +
+                   'visible, so it was rolled back. Every item keeps its price');
+-      v.hardRu!.push(`пропадали цены (${p1} из ${p0})`);
++      say(`пропадали цены (${p1} из ${p0})`, `prices went missing (${p1} of ${p0})`);
+     }
+   }
+   const c0 = before?.cropped || 0, c1 = after.cropped || 0;
+   if (c1 >= 2 && c1 > c0) {
+     v.hard.push(`your last remix cut ${c1} pictures (only a part shows: ${(after.cut || []).join(', ')}), so it was rolled back. ` +
+                 'Show every picture whole: object-fit: contain inside its box, no clipping box smaller than the picture');
+-    v.hardRu!.push(`картинки обрезались (${c1})`);
++    say(`картинки обрезались (${c1})`, `pictures were cut (${c1})`);
+   }
++  // Buttons: covered (something over them), or gone from the first screen of
++  // the site's own page. A page rebuilt by the remix has its own, fewer ones:
++  // only covered counts there.
+   const b0 = before?.buttons?.hittable || 0, b1 = after.buttons?.hittable || 0;
+-  if (b0 >= 4 && b1 < (mobile ? 3 : Math.max(3, b0 * 0.5))) {
+-    v.hard.push(`your last remix left only ${b1} of ${b0} buttons and links in ` +
++  const t1 = after.buttons?.total || 0;
++  // (Worse than the site itself: a page under its own banner isn't the remix's fault.)
++  const t0 = before?.buttons?.total || 0;
++  const covered = t1 >= 4 && b1 < t1 * 0.5 && (!t0 || b1 / t1 < (b0 / t0) * 0.8);
++  const gone = !after.menu?.root && b0 >= 4 && b1 < (mobile ? 3 : Math.max(3, b0 * 0.5));
++  if (covered || gone) {
++    const of = covered ? t1 : b0;
++    v.hard.push(`your last remix left only ${b1} of ${of} buttons and links in ` +
+                 'the first screen reachable (covered or hidden), so it was rolled back');
+-    v.hardRu!.push(`кнопки перекрыты (${b1} из ${b0})`);
++    say(`кнопки перекрыты (${b1} из ${of})`, `buttons were covered (${b1} of ${of})`);
+   }
+   const s = after.structure;
+   if (s) {
+@@ -1513,6 +1573,8 @@ export interface RunResult {
+   // When nothing was kept: the last remix the check rejected («Показать всё
+   // равно»).
+   rejected: Remix|null;
++  // What the check found in it, in detail («Подробнее»).
++  details?: string;
+ }
+ 
+ // The fix for holes the census found in empty boxes.
+@@ -1542,13 +1604,18 @@ export async function runRemix(io: RemixIo, input: RunInput): Promise<RunResult>
+   let proposed = 0;
+   let rejected: Remix|null = null;
+   const whyRu: string[] = [];
++  const whyEn: string[] = [];
+   const reject = (r: Remix, v: Verdict) => {
+     rejected = r;
+-    for (const w of v.hardRu || []) {
+-      const k = w.replace(/\s*\(.*\)$/, '');
+-      const i = whyRu.findIndex(x => x.startsWith(k));
+-      if (i >= 0) whyRu[i] = w; else whyRu.push(w);
+-    }
++    const add = (list: string[], words: string[]) => {
++      for (const w of words) {
++        const k = w.replace(/\s*\(.*\)$/, '');
++        const i = list.findIndex(x => x.startsWith(k));
++        if (i >= 0) list[i] = w; else list.push(w);
++      }
++    };
++    add(whyRu, v.hardRu || []);
++    add(whyEn, v.hardEn || []);
+   };
+   // The last remix that kept the pictures, prices and buttons, its verdict
+   // and census.
+@@ -1559,8 +1626,8 @@ export async function runRemix(io: RemixIo, input: RunInput): Promise<RunResult>
+   let problems: string[] = [];
+   let asked = 0;
+   const made = () => !!good && good !== input.current;
+-  const res = (error = '', blueprint = false): RunResult => ({
+-    remix: good, summary, asked, blueprint, error, rejected: made() ? null : rejected,
++  const res = (error = '', blueprint = false, details = ''): RunResult => ({
++    remix: good, summary, asked, blueprint, error, details, rejected: made() ? null : rejected,
+     left: goodV ? [...goodV.structure, ...goodV.soft] : [],
+   });
+   for (let round = 1; round <= rounds && !io.stopped(); round++) {
+@@ -1674,8 +1741,28 @@ export async function runRemix(io: RemixIo, input: RunInput): Promise<RunResult>
+   }
+   if (made()) return res('', blueprint);
+   if (proposed) {
+-    return res(`ИИ предложил ${proposed} ${proposed === 1 ? 'вариант' : proposed < 5 ? 'варианта' : 'вариантов'}, ` +
+-               `проверка отклонила: ${whyRu.join('; ') || 'страница ломалась'}.`);
++    // For the person: what's wrong in plain words, one language; the counts
++    // under «Подробнее».
++    const ru = typeof document === 'undefined' ||
++        /^ru/i.test(document.documentElement.lang || navigator.language || '');
++    const why = ru ? whyRu : whyEn;
++    const first = why[0] || '';
++    const plain = ru ?
++        (/^кнопки/.test(first) ? 'часть кнопок перекрыта' :
++         /^ссылки/.test(first) ? 'часть ссылок перестала открываться' :
++         /^пропадали цены/.test(first) ? 'у части товаров пропали цены' :
++         /^пропадали картинки/.test(first) ? 'пропала часть картинок' :
++         /^картинки/.test(first) ? 'картинки обрезаны' : 'страница работает не так, как исходная') :
++        (/^buttons/.test(first) ? 'some buttons are covered' :
++         /^links/.test(first) ? 'some links no longer open' :
++         /^prices/.test(first) ? 'some items lost their prices' :
++         /pictures went/.test(first) ? 'some pictures are missing' :
++         /^pictures/.test(first) ? 'pictures are cut off' : 'the page doesn\'t work like the original');
++    return res(ru ? `Ремикс получился, но ${plain}. Показать как есть или попробовать ещё раз?` :
++                    `The remix is ready, but ${plain}. Show it as is, or try again?`,
++               false,
++               (ru ? `Вариантов: ${proposed}. Проверка: ` : `Versions: ${proposed}. The check: `) +
++                   (why.join('; ') || (ru ? 'страница ломалась' : 'the page broke')) + '.');
+   }
+   return res(asked ? 'ИИ ответил не ремиксом. Попробуйте ещё раз.' : 'Ремикс не получился.');
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
+index 5bbdf26890..d59f7bb45f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
+@@ -482,6 +482,20 @@ textarea:focus {
+   gap: 12px;
+ }
+ 
++.rejected-actions {
++  display: flex;
++  gap: 8px;
++}
++
++.rejected-details {
++  color: var(--r-quiet);
++  font-size: 11px;
++}
++
++.rejected-details summary {
++  cursor: pointer;
++}
++
+ .link {
+   border: 0;
+   background: transparent;
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+index e5ffe28e78..b6937c854f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+@@ -98,8 +98,16 @@ export function getHtml(this: MeridianRemixPanelElement) {
+             ${this.progress_}</div>` : ''}
+         ${this.error_ ? html`<div class="error">${this.error_}</div>` : ''}
+         ${this.rejected_ && !this.busy_ ? html`
+-          <button id="showAnyway" class="link" @click="${this.onShowAnywayClick_}">
+-            ${tr('Показать всё равно', 'Show anyway')}</button>` : ''}
++          <div class="rejected-actions">
++            <button id="showAnyway" @click="${this.onShowAnywayClick_}">
++              ${tr('Показать как есть', 'Show as is')}</button>
++            <button id="retry" @click="${this.onRetryClick_}">
++              ${tr('Ещё раз', 'Try again')}</button>
++          </div>
++          ${this.details_ ? html`
++            <details class="rejected-details">
++              <summary>${tr('Подробнее', 'Details')}</summary>${this.details_}
++            </details>` : ''}` : ''}
+       </div>
+       ${this.remix_ && !this.busy_ ? html`
+         <div class="quiet-actions">
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 7dbeccf4b1..bb4e1f01b8 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -119,6 +119,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       menuOpen_: {state: true, type: Boolean},
+       warning_: {state: true, type: String},
+       rejected_: {state: true, type: Object},
++      details_: {state: true, type: String},
+       popularOn_: {state: true, type: Array},
+     };
+   }
+@@ -143,6 +144,10 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   protected accessor warning_: string = '';
+   // What the check rejected when nothing was kept («Показать всё равно»).
+   protected accessor rejected_: Remix|null = null;
++  // What the check found, in detail (under «Подробнее»).
++  protected accessor details_: string = '';
++  // The last run, for «Ещё раз».
++  private lastRun_: {wish: string, step: boolean, before: Census|null}|null = null;
+   // The popular sites chosen (POPULAR ids).
+   protected accessor popularOn_: string[] = [];
+   protected readonly popular_ = POPULAR;
+@@ -516,14 +521,31 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     }
+     this.rejected_ = null;
+     this.error_ = '';
++    this.details_ = '';
+     this.recordStep_(
+-        tr('Показать всё равно', 'Show anyway'),
++        tr('Показать как есть', 'Show as is'),
+         tr('Вариант, который не прошёл проверку.',
+            'A version that didn\'t pass the check.'));
+     await this.apply_(r);
+     await this.reloadList_();
+   }
+ 
++  // The check rejected every variant; the person asks for another try.
++  protected async onRetryClick_() {
++    const last = this.lastRun_;
++    if (!last || this.busy_) {
++      return;
++    }
++    this.rejected_ = null;
++    this.error_ = '';
++    this.details_ = '';
++    if (!last.step) {
++      this.remix_ = null;
++      this.steps_ = [];
++    }
++    await this.run_(last.wish, last.step, last.before);
++  }
++
+   // The source looked empty; the person mixes it anyway.
+   protected async onMixAnywayClick_() {
+     this.sanityOk_ = true;
+@@ -672,9 +694,11 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   // is rolled back, one that misses the source's structure is fixed in the
+   // next (at most two AI turns), unreadable text gets a readable colour.
+   private async run_(wish: string, step: boolean, before: Census|null) {
++    this.lastRun_ = {wish, step, before};
+     this.busy_ = true;
+     this.stopped_ = false;
+     this.error_ = '';
++    this.details_ = '';
+     this.rejected_ = null;
+     this.view_ = 'remix';
+     const start: Remix|null = this.remix_ && (this.remix_.css || this.remix_.js) ?
+@@ -726,6 +750,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       made = !!res.remix && res.remix !== start;
+       this.error_ = engineWords(res.error);
+       this.rejected_ = res.rejected;
++      this.details_ = res.rejected ? res.details || '' : '';
+       if (made && !step && this.remix_?.id) {
+         try {
+           localStorage.setItem(SOURCE_KEY + this.remix_.id, JSON.stringify({

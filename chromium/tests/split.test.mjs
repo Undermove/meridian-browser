@@ -1,7 +1,8 @@
 // Split view: two tabs side by side as two cards, a draggable divider, and back to one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, SB } from './harness.mjs';
+import http from 'node:http';
+import { launch, SB, itemEl } from './harness.mjs';
 
 const page = (t, bg) => `data:text/html,<title>${t}</title><body style="background:${bg}"><h1>${t}</h1>`;
 const today = (n) => `${SB}.querySelectorAll('meridian-tab-row').length === ${n}`;
@@ -104,4 +105,38 @@ test('holding a tab over another shows the empty half it will take, on the side 
     await b.waitFor(`${SB}.querySelectorAll('.split-row').length === 1`);
     assert.deepEqual(await b.eval(titles), ['Anchor', 'Moved'], 'dropped on the right half');
   } finally { await b.close(); }
+});
+
+// Studio (a pinned tab) and the site it opens beside it are a split like any other: one row, in
+// Pinned, both halves; the site isn't listed again under Today. Closing the site leaves the pinned
+// tab on its own (patch 0448).
+test('a pinned tab split with a Today tab is one row in Pinned; closing the Today tab leaves the pinned one', async () => {
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<title>${req.url.slice(1)}</title>`); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = (p) => `http://127.0.0.1:${server.address().port}/${p}`;
+  const b = await launch([url('Studio'), url('Site')]);
+  const pinnedRow = `${SB}.querySelector('#pinned .split-row')`;
+  const site = `${pinnedRow}?.querySelector('meridian-tab-row')`;
+  try {
+    await b.waitFor(today(2));
+    await b.menu(`[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === 'Studio')`, 'Pin Tab');
+    await b.waitFor(`!!${itemEl('Studio')} && ${today(1)}`);
+    await b.click(`${itemEl('Studio')}.shadowRoot.querySelector('.row')`);
+    await b.waitFor(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.title === 'Studio'`);
+    await b.menu(`[...${SB}.querySelectorAll('#today meridian-tab-row')].find((r) => r.tab.title === 'Site')`, 'Open in Split View');
+    await b.waitFor(`${CR}.hasAttribute('split') && !!${pinnedRow}`);
+    const row = await b.eval(`(() => { const r = ${pinnedRow}; const halves = [...r.children].map((e) => e.localName + ':' + (e.item?.title || e.tab?.title)); const [x, y] = [...r.children].map((e) => e.getBoundingClientRect());
+      return { halves, side: Math.abs(x.top - y.top) < 2 && y.left >= x.right - 1, half: [...r.children].every((e) => e.hasAttribute('half')), active: r.classList.contains('active') }; })()`);
+    assert.deepEqual(row.halves.slice().sort(), ['meridian-item:Studio', 'meridian-tab-row:Site']);
+    assert.ok(row.side, 'the halves side by side');
+    assert.ok(row.half && row.active);
+    assert.equal(await b.eval(`${SB}.querySelectorAll('#today meridian-tab-row').length`), 0, 'the site is not in Today twice');
+    assert.equal(await b.eval(`${SB}.querySelectorAll('.split-row').length`), 1, 'one split row');
+    // Closing the site: Studio stays, pinned, a row of its own.
+    await b.menu(`${site}.shadowRoot.querySelector('.row')`, 'Close Tab');
+    await b.waitFor(`!${pinnedRow} && !${CR}.hasAttribute('split')`);
+    assert.ok(await b.eval(`!!${itemEl('Studio')} && !${itemEl('Studio')}.hasAttribute('half')`));
+    assert.equal(await b.eval(`app.$.tabstrip.state_.spaces[0].pinned.length`), 1);
+    assert.ok(await b.eval(`[...app.$.tabstrip.tabs_.values()].some((t) => t.url === ${JSON.stringify(url('Studio'))})`), 'Studio stays open');
+  } finally { await b.close(); server.close(); }
 });

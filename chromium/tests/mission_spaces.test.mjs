@@ -103,7 +103,8 @@ test('Mission Control: every space’s agents, grouped by space, named by their 
     const groups = await b.eval(`[...${MC}.querySelectorAll('#tree .group .g-name')].map((e) => e.textContent)`);
     assert.deepEqual(groups, [home.name, 'Work']);
     const rows = await b.eval(`[...${MC}.querySelectorAll('#tree .row')].map((r) => [r.querySelector('.label').textContent, r.querySelector('.ctx')?.textContent.trim()])`);
-    assert.deepEqual(rows, [['Fix the login bug', '50%'], ['Write the release notes', '70%']]);
+    // Memory in words only once it matters (≥ 60%): 50% says nothing, 70% says «memory 70%».
+    assert.deepEqual(rows, [['Fix the login bug', null], ['Write the release notes', /^ru/.test(await b.eval('navigator.language')) ? 'память 70%' : 'memory 70%']]);
     // MERIDIAN_SHOTS=<folder>: a picture for the changelog.
     if (process.env.MERIDIAN_SHOTS) {
       await b.click(`${MC}.querySelectorAll('#tree .row')[0]`);

@@ -1,0 +1,111 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 19:21:15 +0400
+Subject: [PATCH] =?UTF-8?q?Beta4:=20stylelint=20=E2=80=94=20=D0=A0=D0=B5?=
+ =?UTF-8?q?=D0=BC=D0=B8=D0=BA=D1=81=20panel=20and=20site=20controls=20(one?=
+ =?UTF-8?q?=20declaration=20per=20line,=20no=20duplicate=20selectors)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../webui_browser/meridian/remix_panel.css    | 35 ++++++++-----------
+ .../webui_browser/meridian/site_control.css   |  5 ++-
+ 2 files changed, 18 insertions(+), 22 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
+index 933cac3863..698b3dddd3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
+@@ -52,10 +52,14 @@
+ }
+ 
+ @keyframes card-in {
+-  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
++  from {
++    opacity: 0;
++    transform: translateY(-6px) scale(0.98);
++  }
+ }
+ 
+ .head {
++  position: relative;
+   display: flex;
+   align-items: center;
+   gap: 8px;
+@@ -171,20 +175,6 @@ button {
+ 
+ 
+ 
+-.pic-x {
+-  position: absolute;
+-  top: -6px;
+-  right: -6px;
+-  width: 18px;
+-  height: 18px;
+-  border: 0;
+-  border-radius: 50%;
+-  background: #333;
+-  color: #fff;
+-  display: grid;
+-  place-items: center;
+-}
+-
+ textarea {
+   font: inherit;
+   color: inherit;
+@@ -275,7 +265,10 @@ textarea:focus {
+ }
+ 
+ @keyframes msg-in {
+-  from { opacity: 0; transform: translateY(4px); }
++  from {
++    opacity: 0;
++    transform: translateY(4px);
++  }
+ }
+ 
+ .msg.me {
+@@ -305,10 +298,14 @@ textarea:focus {
+ }
+ 
+ .dots i:nth-child(2) { animation-delay: 0.15s; }
++
+ .dots i:nth-child(3) { animation-delay: 0.3s; }
+ 
+ @keyframes dot {
+-  50% { opacity: 1; transform: translateY(-2px); }
++  50% {
++    opacity: 1;
++    transform: translateY(-2px);
++  }
+ }
+ 
+ 
+@@ -380,10 +377,6 @@ textarea:focus {
+   }
+ }
+ 
+-.head {
+-  position: relative;
+-}
+-
+ .ic.on {
+   background: var(--r-soft);
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
+index 2a8f6af8dc..ae49622533 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.css
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
+@@ -756,7 +756,10 @@ button.row:hover {
+ }
+ 
+ @keyframes remix-hint-in {
+-  from { opacity: 0; transform: translateY(-4px); }
++  from {
++    opacity: 0;
++    transform: translateY(-4px);
++  }
+ }
+ 
+ @media (prefers-reduced-motion: reduce) {

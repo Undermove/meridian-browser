@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 03:08:37 +0400
+Subject: [PATCH] Meridian: the pinned split row's template passes the WebUI
+ lint
+
+0448 built the Studio + site row with locals and an if in the template's
+arrow function, which lit-element-template-structure rejects (the build
+stops at lint_ts). Same markup, written as one html literal with
+ternaries.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../webui_browser/meridian/sidebar.html.ts    | 47 ++++++++++---------
+ 1 file changed, 24 insertions(+), 23 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index b95fa577f9..1f3c71c102 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -48,31 +48,32 @@ export function getHtml(this: MeridianSidebarElement) {
+         </meridian-item>`)}
+     </div>` : html`
+     <div id="pinned">
+-      ${repeat(this.space_.pinned, i => i.id, i => {
+-        // A pinned tab split with a Today tab: one row, both halves (Arc).
+-        const pair = this.pinnedSplitTab_(i);
+-        const item = html`
+-        <meridian-item .item="${i}" .depth="${0}" .container="${this.space_!.id}"
+-            ?half="${!!pair}"
+-            .host="${this}" .rev="${this.rev_}" .renaming="${this.renaming_}">
+-        </meridian-item>`;
+-        if (!pair) {
+-          return item;
+-        }
+-        const tab = html`
+-          <meridian-tab-row half .tab="${pair}" .host="${this}"
+-              .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
+-              ?call="${this.isCallTab(pair)}"
+-              ?selected="${this.selected_.includes(pair.id)}">
+-          </meridian-tab-row>`;
+-        const first = this.pinnedSplitFirst_(i);
+-        return html`
++      ${repeat(this.space_.pinned, i => i.id, i => html`${this.pinnedSplitTab_(i) ? html`
++        <!-- A pinned tab split with a Today tab: one row, both halves (Arc). -->
+         <div class="split-row pinned-split ${
+-            this.pinnedSplitActive_(i, pair) ? 'active' : ''}"
++            this.pinnedSplitActive_(i, this.pinnedSplitTab_(i)!) ? 'active' : ''}"
+             data-split="pinned:${i.id}">
+-          ${first ? item : tab}${first ? tab : item}
+-        </div>`;
+-      })}
++          ${this.pinnedSplitFirst_(i) ? html`
++        <meridian-item .item="${i}" .depth="${0}" .container="${this.space_!.id}" half
++            .host="${this}" .rev="${this.rev_}" .renaming="${this.renaming_}">
++        </meridian-item>
++        <meridian-tab-row half .tab="${this.pinnedSplitTab_(i)}" .host="${this}"
++            .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
++            ?call="${this.isCallTab(this.pinnedSplitTab_(i))}"
++            ?selected="${this.selected_.includes(this.pinnedSplitTab_(i)!.id)}">
++        </meridian-tab-row>` : html`
++        <meridian-tab-row half .tab="${this.pinnedSplitTab_(i)}" .host="${this}"
++            .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
++            ?call="${this.isCallTab(this.pinnedSplitTab_(i))}"
++            ?selected="${this.selected_.includes(this.pinnedSplitTab_(i)!.id)}">
++        </meridian-tab-row>
++        <meridian-item .item="${i}" .depth="${0}" .container="${this.space_!.id}" half
++            .host="${this}" .rev="${this.rev_}" .renaming="${this.renaming_}">
++        </meridian-item>`}
++        </div>` : html`
++        <meridian-item .item="${i}" .depth="${0}" .container="${this.space_!.id}"
++            .host="${this}" .rev="${this.rev_}" .renaming="${this.renaming_}">
++        </meridian-item>`}`)}
+     </div>`}
+     <div class="divider">
+       <span>Today</span>

@@ -282,9 +282,12 @@ for (const [name, skip] of machinesHere()) {
       try {
         await wb.waitFor(`!document.querySelector('#welcome')?.hidden || !!S.project`, 15000);
         if (!(await wb.eval('!!S.project'))) { await clickIn(wb, `document.querySelector('#open-folder')`); await wb.waitFor('!!S.project'); }
-        await wb.waitFor(`[...document.querySelectorAll('#launcher button.launch')].some((x) => x.textContent.includes('Claude Code'))`, 15000);
-        const claudeButton = `[...document.querySelectorAll('#launcher button.launch')].find((x) => x.textContent.trim() === 'Claude Code' || (x.textContent.includes('Claude Code') && !x.classList.contains('resume')))`;
-        const missing = await wb.eval(`${claudeButton}.classList.contains('missing')`);
+        // The top bar's agent control: its menu lists Claude Code, installed or not.
+        await wb.waitFor(`!!document.getElementById('agent-pick') && !!S.info?.agents`, 15000);
+        await clickIn(wb, `document.getElementById('agent-pick')`);
+        await wb.waitFor(`!!document.querySelector('.am-row[data-kind="claude"]')`, 5000);
+        const claudeButton = `document.querySelector('.am-row[data-kind="claude"] .am-main')`;
+        const missing = await wb.eval(`!!document.querySelector('.am-row[data-kind="claude"] [data-install]')`);
         note('workbenchClaudeMissing', missing);
         if (!truth().claudeCode) {
           assert.equal(missing, true, 'the Workbench offers a Claude Code that isn’t installed');
@@ -306,8 +309,12 @@ for (const [name, skip] of machinesHere()) {
       const wb = await b.page('chrome://workbench', 15000);
       try {
         const n = await wb.eval('S.terms.length');
-        await wb.waitFor(`!!document.querySelector('#launcher .launch.resume, .term-resume-btn')`, 15000);
-        await clickIn(wb, `document.querySelector('#launcher .launch.resume, .term-resume-btn')`);
+        // Resume: the big button of an empty terminal area, else the agent menu's Claude Code row.
+        if (!(await wb.eval(`!!document.querySelector('.term-resume-btn')`))) {
+          await clickIn(wb, `document.getElementById('agent-pick')`);
+        }
+        await wb.waitFor(`!!document.querySelector('.term-resume-btn, .am-resume')`, 15000);
+        await clickIn(wb, `document.querySelector('.term-resume-btn, .am-resume')`);
         await wb.waitFor(`S.terms.length > ${n} || /Earlier sessions|Resume/.test(document.querySelector('#modal')?.textContent || '')`, 15000);
         await sleep(1500);
         const listed = (await wb.eval(`S.terms.length > ${n} ? ${termText(n)} : ''`)) + '\n' + (await wb.eval(`document.querySelector('#modal')?.textContent || ''`));

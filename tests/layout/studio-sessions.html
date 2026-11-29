@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Studio's task list in a real engine, without Meridian: studio.js + studio-tour.js with the Workbench
+     stubbed (terminals, launch, Claude Code's session list, a fake site's Boosts). Driven by
+     studio-sessions.test.mjs. -->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../src/renderer/dev/workbench.css">
+<link rel="stylesheet" href="../../src/renderer/dev/studio.css">
+<script src="../../src/renderer/icons.js"></script>
+<script>
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const toasts = [];
+  const toast = (t) => toasts.push(String(t));
+  const S = { terms: [], project: { name: 'Meridian Studio', root: '/Users/d/Studio', path: '/Users/d/Studio' } };
+  // The fake Workbench: transcripts by session id, Claude Code's own session list, launch that
+  // resumes, and a site's Boosts as the browser keeps them (studio.cc's get/restore).
+  const HOST = { boosts: {}, calls: [], transcripts: {}, sessions: [], seq: 0, launched: [] };
+  const line = (o) => JSON.stringify(o);
+  function transcript(sid, prompt, answer) {
+    const at = '2026-11-27T10:00:00Z';
+    return [line({ type: 'user', uuid: sid + 'u', sessionId: sid, timestamp: at, message: { role: 'user', content: prompt } }),
+      line({ type: 'assistant', uuid: sid + 'a', sessionId: sid, timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: answer }] } })].join('\n') + '\n';
+  }
+  function addTerm(o) { const t = { kind: 'claude', title: 'claude', exited: false, root: S.project.root, ...o }; S.terms.push(t); return t; }
+  async function launch(kind, o = {}) {
+    HOST.launched.push({ kind, ...o });
+    const t = addTerm({ id: 'r' + (++HOST.seq), sessionId: o.resumeId || '', custom: o.name || '' });
+    if (o.studio) { t.studio = true; if (o.taskDir) t.taskDir = o.taskDir; }
+    return t;
+  }
+  const syncTermMeta = (t) => HOST.calls.push({ meta: t.id, name: t.custom });
+  const saveClaudeSessions = () => HOST.calls.push({ saved: true });
+  const killTerm = async (t) => { t.closed = true; };
+  const wb = new Proxy({
+    toHost: (m) => HOST.calls.push(m),
+    studioTranscript: async (id, offset) => {
+      const t = S.terms.find((x) => x.id === id);
+      const text = (t && HOST.transcripts[t.sessionId]) || '';
+      if (offset >= text.length) return { size: text.length, next: text.length, text: '', reset: false };
+      return { size: text.length, next: text.length, text: text.slice(offset), start: 0, reset: false };
+    },
+    claudeAccountSessions: async () => ({ current: 'a', accounts: [{ id: 'a', label: 'Me', current: true, sessions: HOST.sessions }] }),
+    studioBoost: async (op, host, arg) => {
+      HOST.calls.push({ boost: op, host });
+      const list = HOST.boosts[host] || [];
+      if (op === 'get') return JSON.parse(JSON.stringify(list));
+      if (op === 'restore') HOST.boosts[host] = JSON.parse(JSON.stringify(arg || [])).map((b) => ({ id: b.id || 'g' + (++HOST.seq), enabled: true, ...b }));
+      return JSON.parse(JSON.stringify(HOST.boosts[host] || []));
+    },
+    studioPoint: async (op) => (op === 'site' ? { open: true } : true),
+  }, { get: (t, k) => t[k] || (async () => null) });
+</script>
+<script src="../../src/renderer/dev/studio-words.js"></script>
+<script src="../../src/renderer/dev/studio-transcript.js"></script>
+<script src="../../src/renderer/dev/studio-haptics.js"></script>
+<script src="../../src/renderer/dev/studio.js"></script>
+<script src="../../src/renderer/dev/studio-tour.js"></script>
+</head><body></body></html>

@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 20:43:36 +0400
+Subject: [PATCH] Meridian: Remix comes with Studio on a release build
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Remix stayed a beta-only switch (localStorage, default off), so a designer
+who picked Studio in «Кто вы?» had no Remix row in the site controls. It is
+on whenever Studio is (the Settings' studioEnabled, read as the site
+controls open); everyone else sees no change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/remix.ts  | 8 +++++++-
+ .../resources/webui_browser/meridian/site_control.ts      | 6 ++++--
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
+index 615619c1ca..78cec4a7b0 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
+@@ -17,6 +17,12 @@ const FLAG_KEY = 'meridian.remix';
+ // The beta integrator flips this once the Remix test is green.
+ const DEFAULT_ON = false;
+ 
++// Studio on (picked in «Кто вы?» or switched on in Settings): Remix comes with it.
++let studioOn = false;
++export function setRemixWithStudio(on: boolean) {
++  studioOn = on;
++}
++
+ export function remixEnabled(): boolean {
+   try {
+     const value = localStorage.getItem(FLAG_KEY);
+@@ -27,7 +33,7 @@ export function remixEnabled(): boolean {
+     // No storage: the default.
+   }
+   // Meridian Beta: on unless turned off.
+-  return DEFAULT_ON ||
++  return DEFAULT_ON || studioOn ||
+       (loadTimeData.valueExists('meridianBeta') &&
+        loadTimeData.getBoolean('meridianBeta'));
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+index fb05d7d716..128f609704 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+@@ -18,7 +18,7 @@ import type {IconName} from './icons.js';
+ import {tr} from './improve_words.js';
+ import {getCss} from './site_control.css.js';
+ import {getHtml} from './site_control.html.js';
+-import {remixEnabled, remixFor, remixHintSeen, remixHintShown} from './remix.js';
++import {remixEnabled, remixFor, remixHintSeen, remixHintShown, setRemixWithStudio} from './remix.js';
+ 
+ // A permission row as the template draws it.
+ export interface SiteRow {
+@@ -325,7 +325,9 @@ export class MeridianSiteControlElement extends CrLitElement {
+   // ------------------------------------------------------------- Boost
+ 
+   private async loadBoost_() {
+-    const {state} = await this.handler_.getBoost();
++    const [{state}, {settings}] = await Promise.all(
++        [this.handler_.getBoost(), this.handler_.getSettings()]);
++    setRemixWithStudio(settings.studioEnabled);
+     this.boosts_ = state.boosts;
+     this.boostHost_ = state.host;
+     this.remixRow_ = remixEnabled() && !!state.host;

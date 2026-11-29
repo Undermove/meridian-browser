@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 00:18:51 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20moving=20in=20to=20a=20fresh=20side?=
+ =?UTF-8?q?bar=20brings=20every=20space=20again=20(Chrome's=20=C2=ABPerson?=
+ =?UTF-8?q?al=C2=BB=20was=20dropped)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The «moved in once» check compared with the lone empty first space too,
+which the move-in replaces: Chrome's Personal matched it and was left
+out, and then the empty one went, leaving only Work.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler.cc | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 291be36e07..7705c44ada 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -3662,7 +3662,11 @@ void SidebarHandler::OnArcRead(std::string kind,
+   // Moving in again (a second click, the tour run twice, File › Import from
+   // Arc after the tour) brings only what isn't here yet: a space already moved
+   // in (its name, in the same profile) isn't made again, nor are its tabs.
+-  for (size_t i = arc->spaces.size(); i-- > 0;) {
++  // A lone empty first space doesn't count: the move-in replaces it
++  // (SidebarService::Import), so its name mustn't keep the one moved in out.
++  const bool pristine = service_->spaces().size() == 1 &&
++                        service_->spaces()[0].pinned.empty();
++  for (size_t i = arc->spaces.size(); !pristine && i-- > 0;) {
+     const Space& in = arc->spaces[i];
+     if (std::ranges::any_of(service_->spaces(), [&](const Space& have) {
+           return have.name == in.name && have.profile == in.profile;

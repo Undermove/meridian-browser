@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:25:12 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian=20beta5.3:=20=C2=AB=D0=9A=D1=82=D0=BE?=
+ =?UTF-8?q?=20=D0=B2=D1=8B=3F=C2=BB=20goes=20compact=20below=200.8=20(hero?=
+ =?UTF-8?q?=5Flayout:=20perks=20overlapped=20at=200.7)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/hero_picker.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 64f3ed7423..6f1a7da1d3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -120,7 +120,7 @@ const MIN_SCALE = 0.4;
+ // (Big screens: the set grows with them; small ones keep every card full —
+ // compact, perks only on hover, just for really small windows.)
+ const MAX_SCALE = 1.7;
+-const COMPACT_BELOW = 0.7;
++const COMPACT_BELOW = 0.8;
+ 
+ export function heroCta(persona: string): string {
+   return HEROES.find(h => h.id === persona)?.cta || HEROES[1]!.cta;

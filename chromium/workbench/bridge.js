@@ -123,11 +123,16 @@
     // The system the page runs on, as Node names it: Ctrl or ⌘, Finder or a folder, how paths are quoted.
     platform: /^Win/.test(navigator.platform) ? 'win32' : /^Mac/.test(navigator.platform) ? 'darwin' : 'linux',
     info: () => invoke('info'),
+    // A light trackpad tap (macOS): 'generic', 'alignment' or 'levelChange'. The browser drops
+    // taps closer than 80 ms and unknown names.
+    haptic: (p) => send('haptic', str(p)),
 
     pickProject: () => invoke('pickProject'),
     openProject: (p) => invoke('openProject', str(p)),
     closeProject: () => invoke('closeProject'),
     forgetRecent: (p) => invoke('forgetRecent', str(p)),
+    // «Recent projects»: folders used lately in Claude Code, Codex, VS Code, Cursor, Windsurf, JetBrains IDEs.
+    recentProjects: () => invoke('recentProjects'),
     setPreviewUrl: (url) => invoke('setPreviewUrl', str(url)),
 
     list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden }),
@@ -154,8 +159,12 @@
       resumeModel: typeof opts?.resumeModel === 'string' ? opts.resumeModel.slice(0, 80) : undefined,
       resumeRemote: opts?.resumeRemote === true,
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
+      ...(opts?.studio === true ? { studio: true } : {}),
+      ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
     }),
     ptyList: () => invoke('ptyList'),
+    // Whether the installed agents that can tell are signed in: { claude: true|false|null, … }.
+    agentSignIns: () => invoke('agentSignIns'),
     // What the page knows about a terminal (its name, its agent's session), kept with it while the
     // Workbench tab is closed and the terminal goes on.
     ptyMeta: (id, meta) => invoke('ptyMeta', str(id), Object.fromEntries(Object.entries(meta && typeof meta === 'object' ? meta : {}).slice(0, 12)
@@ -187,6 +196,8 @@
     customSafeMode: (on) => invoke('customSafeMode', !!on),
     customTogglePlugin: (file, enabled) => invoke('customTogglePlugin', str(file), !!enabled),
     customRestore: (id) => invoke('customRestore', str(id)),
+    customRenamePlugin: (file, name) => invoke('customRenamePlugin', str(file), str(name)),
+    customDeletePlugin: (file) => invoke('customDeletePlugin', str(file)),
     customOpen: () => invoke('customOpen'),
     customApprovePlugins: () => invoke('customApprovePlugins'),
     customReveal: () => invoke('customReveal'),
@@ -221,6 +232,30 @@
     // The project's repository, the ones its agents worked in, and those inside it.
     gitRepos: () => invoke('gitRepos'),
     gitReadFile: (repo, path) => invoke('gitReadFile', str(repo), str(path)),
+
+    // Studio (refused unless Meridian has it on): whether it's on and who the person is, a session's
+    // transcript from an offset, an answer to its question, the result site's Boost.
+    studioInfo: () => invoke('studioInfo'),
+    // Studio's own folder in Documents, opened as the project; a new task's folder in it.
+    studioHome: () => invoke('studioHome'),
+    studioTaskFolder: (title) => invoke('studioTaskFolder', str(title).slice(0, 400)),
+    // The web pages open in this window (a starter's «Какой сайт?»).
+    studioTabs: () => invoke('studioTabs'),
+    studioSetPersona: (p) => invoke('studioSetPersona', str(p)),
+    studioFigma: (on) => invoke('studioFigma', on === true),
+    // Connected in Studio, and whether the Figma app's server answers now; open the Figma app.
+    studioFigmaState: () => invoke('studioFigmaState'),
+    studioFigmaOpen: () => invoke('studioFigmaOpen'),
+    // Point and say on Studio's site tab: 'start' (config), 'stop', 'pins' (list), 'settled', 'site'.
+    studioPoint: (op, arg) => invoke('studioPoint', str(op), ...(arg === undefined ? [] : [JSON.parse(JSON.stringify(arg))])),
+    // `mode` "tail" (a long session opens at its end) or "before" (the page before `offset`).
+    studioTranscript: (id, offset, mode) => invoke('studioTranscript', str(id), Math.max(0, Number(offset) || 0), mode === 'tail' || mode === 'before' ? mode : ''),
+    studioAnswer: (askId, choice) => invoke('studioAnswer', str(askId), ['allow', 'deny', 'session'].includes(choice) || /^answers:\{/.test(String(choice)) ? String(choice).slice(0, 7000) : 'deny'),
+    studioBoost: (op, host, ...rest) => invoke('studioBoost', str(op), str(host), ...JSON.parse(JSON.stringify(rest.slice(0, 2)))),
+
+    // The «Попробуйте» shelf: 'example' (name) → the bundled example page's path; 'copy' (name, taskDir)
+    // → its copy in a task folder; 'tool' (tool) → a designer-toolkit tool on Studio's site tab.
+    studioDemo: (op, name, dir) => invoke('studioDemo', str(op), str(name).slice(0, 40), ...(dir === undefined ? [] : [str(dir).slice(0, 2000)])),
 
     toHost: (msg) => send('toHost', JSON.parse(JSON.stringify(msg || {}))),
     onHostCommand: listen('wb:command'),

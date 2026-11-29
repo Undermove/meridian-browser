@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 21:20:24 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2?=
+ =?UTF-8?q?=D1=8B=3F=C2=BB=20and=20Remix=20name=20=E2=8C=98=20shortcuts=20?=
+ =?UTF-8?q?as=20Ctrl=20off=20the=20Mac?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/hero_fx.ts   | 3 ++-
+ .../browser/resources/webui_browser/meridian/hero_picker.ts  | 5 +++--
+ .../resources/webui_browser/meridian/remix_panel.html.ts     | 3 ++-
+ 3 files changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_fx.ts b/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
+index b1b7498075..b2e15f4975 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
+@@ -7,6 +7,7 @@
+ 
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
++import {keyText} from './keys.js';
+ 
+ // Flat objects (48 × 48) around each sticker, each drawn twice: the first
+ // copy is the white die-cut outline.
+@@ -44,7 +45,7 @@ export const HERO_DEMO: Record<string, TemplateResult> = {
+   reports: html`<div class="dm dm-rep"><span class="d-list"><i></i><i></i><i></i><i></i></span><span class="d-arrow">→</span><span class="d-card"><i></i><i></i></span></div>`,
+   control: html`<div class="dm dm-ctl"><span class="d-card"><i></i><i></i></span><span class="d-yes">Да</span></div>`,
+   tabs: html`<div class="dm dm-tabs"><span class="d-tab"></span><span class="d-tab"></span><span class="d-tab old"></span><span class="d-box"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.4.6l1.3 1.3h6.7a2 2 0 0 1 2 2v7.1a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></span></div>`,
+-  search: html`<div class="dm dm-search"><span class="d-q">⌘T  wiki…</span><span class="d-res"></span><span class="d-res s"></span></div>`,
++  search: html`<div class="dm dm-search"><span class="d-q">${keyText('⌘T')}  wiki…</span><span class="d-res"></span><span class="d-res s"></span></div>`,
+ };
+ 
+ // Remix's mark: two rings.
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 7c85d02f18..3b176e5e94 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -18,6 +18,7 @@ import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
+ import {icon} from './icons.js';
+ import type {IconName} from './icons.js';
+ import {HERO_DEMO, HERO_OBJ, REMIX_MARK} from './hero_fx.js';
++import {keyText} from './keys.js';
+ import {getCss} from './hero_picker.css.js';
+ import {getHtml} from './hero_picker.html.js';
+ 
+@@ -82,7 +83,7 @@ export const HERO_CHIPS: Record<string, [string, string, IconName|'']> = RU ?
+       reports: ['Отчёты', 'Сводка по задачам из вашего трекера — за минуту, а не за вечер.', 'file'],
+       control: ['Под контролем', 'ИИ ничего не отправляет и не публикует, пока вы не нажмёте «Да».', 'shield'],
+       tabs: ['Тихие вкладки', 'Старые вкладки сами уходят в архив — ничего не теряется.', 'folder'],
+-      search: ['Поиск по вкладкам', '⌘T находит любую открытую вкладку за секунду.', 'search'],
++      search: ['Поиск по вкладкам', keyText('⌘T находит любую открытую вкладку за секунду.'), 'search'],
+     } :
+     {
+       studio: ['Studio', 'Describe the task in words — AI shows its steps and the result appears beside it. Any change can be undone.', 'sparkles'],
+@@ -94,7 +95,7 @@ export const HERO_CHIPS: Record<string, [string, string, IconName|'']> = RU ?
+       reports: ['Reports', 'A summary of your tracker’s tasks in a minute, not an evening.', 'file'],
+       control: ['In your control', 'AI sends or publishes nothing until you press “Yes”.', 'shield'],
+       tabs: ['Quiet tabs', 'Old tabs move to the archive on their own — nothing gets lost.', 'folder'],
+-      search: ['Tab search', '⌘T finds any open tab in a second.', 'search'],
++      search: ['Tab search', keyText('⌘T finds any open tab in a second.'), 'search'],
+     };
+ 
+ export const HERO_TEXT = RU ?
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+index 612e716095..e5ffe28e78 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+@@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
+ import {tr} from './improve_words.js';
++import {keyText} from './keys.js';
+ import type {MeridianRemixPanelElement} from './remix_panel.js';
+ 
+ // Quiet by design: one primary action, sources as small chips, the rest
+@@ -60,7 +61,7 @@ export function getHtml(this: MeridianRemixPanelElement) {
+             <button class="pic-x" data-index="${i}" title="${tr('Убрать', 'Remove')}"
+                 @click="${this.onPictureRemoveClick_}">${icon('x', 9)}</button>
+           </span>`)}
+-        <button id="addPicture" class="chip add" title="${tr('Картинка или макет: выберите, перетащите или вставьте ⌘V', 'Image or mockup: pick, drop or paste with ⌘V')}"
++        <button id="addPicture" class="chip add" title="${keyText(tr('Картинка или макет: выберите, перетащите или вставьте ⌘V', 'Image or mockup: pick, drop or paste with ⌘V'))}"
+             @click="${this.onPickClick_}">${icon('plus', 11)}<span>${tr('Картинка', 'Image')}</span></button>
+       </div>
+       <input id="file" type="file" accept="image/*" multiple hidden

@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:44:02 +0400
+Subject: [PATCH] Meridian: a tab the person took out of a Peek never becomes
+ one again
+
+Once a Peek is opened as a tab (or moved to a space) it is the person's:
+inserted again (another window, a restore) it is no Peek candidate, and an
+agent driving it doesn't put it back over the Workbench or a pinned tab.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler.cc | 6 ++++++
+ chrome/browser/meridian/tab_data.cc        | 8 +++++++-
+ chrome/browser/meridian/tab_data.h         | 4 ++++
+ 3 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index cdb5d797c4..8d2da7dfbb 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -459,6 +459,12 @@ void SidebarHandler::AddPeekCandidate(tabs::TabInterface* tab) {
+   if (!opener_data || opener_data->item_id().empty()) {
+     return;
+   }
++  // The person moved it out of a Peek before (it comes back here when it is
++  // inserted again, e.g. into another window): it stays theirs.
++  if (const TabData* own = TabData::Get(tab->GetContents());
++      own && own->moved_out()) {
++    return;
++  }
+   peek_candidates_.insert_or_assign(
+       tab->GetHandle(), opener->GetContents()->GetLastCommittedURL());
+   MaybePeek(tab);
+diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
+index 3f4a83af00..16736aabc2 100644
+--- a/chrome/browser/meridian/tab_data.cc
++++ b/chrome/browser/meridian/tab_data.cc
+@@ -71,7 +71,13 @@ void TabData::SetTitle(content::WebContents* contents,
+ // static
+ void TabData::SetPeek(content::WebContents* contents, bool peek) {
+   CreateForWebContents(contents);
+-  FromWebContents(contents)->peek_ = peek;
++  TabData* data = FromWebContents(contents);
++  // Out of a Peek (Open as Tab, moved to a space): the person's tab from now
++  // on, never a Peek again by itself.
++  if (data->peek_ && !peek) {
++    data->moved_out_ = true;
++  }
++  data->peek_ = peek;
+ }
+ 
+ // static
+diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
+index f8bd6ba57c..ff3585a6ea 100644
+--- a/chrome/browser/meridian/tab_data.h
++++ b/chrome/browser/meridian/tab_data.h
+@@ -58,6 +58,9 @@ class TabData : public content::WebContentsUserData<TabData> {
+   // restart it is an ordinary Today tab.
+   static void SetPeek(content::WebContents* contents, bool peek);
+   bool peek() const { return peek_; }
++  // It was a Peek and the person took it out: whoever drives it (an agent
++  // too), it doesn't go back over another tab.
++  bool moved_out() const { return moved_out_; }
+   // A closed Peek remembers the pinned item it was over, so ⇧⌘T reopens it as
+   // a Peek (Arc). Only in the closed tab's data, not in the session.
+   static std::map<std::string, std::string> PeekExtraDataOf(
+@@ -76,6 +79,7 @@ class TabData : public content::WebContentsUserData<TabData> {
+   std::string item_id_;
+   std::string title_;
+   bool peek_ = false;
++  bool moved_out_ = false;
+   std::string restored_peek_;
+ 
+   WEB_CONTENTS_USER_DATA_KEY_DECL();

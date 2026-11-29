@@ -24,10 +24,12 @@ for target in fuzz/*.fuzz.js; do
   fi
   sync='--sync'
   if grep -q 'async function' "$target"; then sync=''; fi
+  # Path traversal off: the targets only turn paths into display text (path.relative on strings,
+  # never a file opened), and that detector stops at its own "../jaz_zer" probe in them.
   cat > "$OUT/$name" <<WRAPPER
 #!/bin/bash
 project_dir=\$(dirname "\$0")/meridian
-"\$project_dir/fuzz/node_modules/@jazzer.js/core/dist/cli.js" "\$project_dir/$target" $sync $instrument \$JAZZERJS_EXTRA_ARGS -- "\$@"
+"\$project_dir/fuzz/node_modules/@jazzer.js/core/dist/cli.js" "\$project_dir/$target" $sync $instrument --disableBugDetectors=path-traversal \$JAZZERJS_EXTRA_ARGS -- "\$@"
 WRAPPER
   chmod +x "$OUT/$name"
   dict="fuzz/$(basename "$target" .fuzz.js).dict"

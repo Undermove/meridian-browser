@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 02:02:11 +0400
+Subject: [PATCH] Meridian: closing the designer tools takes their first-time
+ hint with them
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The one-time hint (6 s) kept the toolkit in the page after ⇧⌘X closed it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/toolkit/toolkit_core.js | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 903d131949..ab81a69078 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -1107,8 +1107,10 @@ function create(adapter = {}) {
+     try { if (await store.get('hinted')) return; await store.set('hinted', 1); } catch { return; }
+     const sx = K.mod === '⌘' ? '⇧⌘X' : 'Ctrl+Shift+X';
+     toast(T(`Инструменты дизайнера: выберите инструмент внизу или нажмите его букву. Закрыть — Esc или ${sx}`, `Designer tools: pick a tool below or press its letter. Close with Esc or ${sx}`), true, 6000);
++    // (Closing the tools takes the hint with them: deactivate() removes it.)
++    root.querySelector('.toast')?.classList.add('hint');
+   }
+-  function deactivate() { exitModes(); root.querySelector('.editor')?.remove(); dock?.remove(); dock = null; drawer?.remove(); drawer = null; S.active = false; unmountIfIdle(); }
++  function deactivate() { exitModes(); root.querySelectorAll('.toast.hint').forEach(t => t.remove()); root.querySelector('.editor')?.remove(); dock?.remove(); dock = null; drawer?.remove(); drawer = null; S.active = false; unmountIfIdle(); }
+ 
+   // ---------- capture: marching ants → shutter → card
+   const BUG_TARGETS = { slack: 'Slack', jira: 'Jira', time: 'Time', kaiten: 'Kaiten', linear: 'Linear', md: 'Markdown' };

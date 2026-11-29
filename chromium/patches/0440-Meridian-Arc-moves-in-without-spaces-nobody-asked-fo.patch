@@ -1,0 +1,392 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 00:22:38 +0400
+Subject: [PATCH] Meridian: Arc moves in without spaces nobody asked for;
+ Studio's app runs beside the chat
+
+Onboarding's suggested spaces (from the apps or the AI) are off when the
+person already has spaces (moved in from Arc): offered, never made unasked.
+Sign-ins and data of an Arc profile no Arc space is in make no orphan
+"Meridian Profile Arc N" (ArcProfilesInUse). After a move from Arc the
+space bar says once what its icons are; each icon has its name (title and
+aria-label). Studio's rules: an app Claude makes runs (index.html or a dev
+server checked with curl) and its http://localhost link is given, so Studio
+opens it beside the chat; Figma work gives the file's link.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/arc_data.cc           |  6 ++++
+ chrome/browser/meridian/arc_import.cc         |  8 ++++++
+ chrome/browser/meridian/arc_import.h          |  7 +++++
+ .../browser/meridian/arc_import_unittest.cc   | 18 ++++++++++++
+ chrome/browser/meridian/arc_logins.cc         | 11 ++++++++
+ .../browser/meridian/workbench/studio_core.cc | 10 ++++++-
+ .../meridian/workbench/studio_unittest.cc     |  4 +++
+ .../webui_browser/meridian/onboarding.ts      | 27 ++++++++++++++++--
+ .../webui_browser/meridian/sidebar.css        | 27 ++++++++++++++++++
+ .../webui_browser/meridian/sidebar.html.ts    | 10 ++++++-
+ .../webui_browser/meridian/sidebar.ts         | 28 +++++++++++++++++++
+ 11 files changed, 152 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
+index 8f830565d1..b4360ae743 100644
+--- a/chrome/browser/meridian/arc_data.cc
++++ b/chrome/browser/meridian/arc_data.cc
+@@ -742,11 +742,14 @@ ArcDataRead ReadArcData(ImportSource source,
+     return out;
+   }
+   std::map<std::string, std::map<GURL, std::u16string>> sidebar_pages;
++  // Arc: only the profiles its spaces are in (ArcProfilesInUse).
++  std::optional<std::set<std::string>> in_use;
+   // Arc's own files: its sidebar (for the favicons of pinned pages), the
+   // archive, Air Traffic Control's rules, boosts.
+   if (!source.app_data.empty()) {
+     if (std::optional<ArcSidebar> sidebar = ReadArcSidebar()) {
+       out.arc_space_names = sidebar->arc_space_names;
++      in_use = ArcProfilesInUse(*sidebar);
+       sidebar_pages = SidebarPages(*sidebar);
+     }
+     ReadArchive(source.app_data.AppendASCII("StorableArchiveItems.json"), out);
+@@ -760,6 +763,9 @@ ArcDataRead ReadArcData(ImportSource source,
+ 
+   for (const auto& [name, dir] : ProfileDirsOf(source)) {
+     std::string id = ProfileIdFor(source, name);
++    if (in_use && !in_use->contains(id)) {
++      continue;
++    }
+     ProfileRead& p = out.profiles[id];
+     if (source.kind != "arc") {
+       p.since_pref = DataImportedAtPref(source.kind);
+diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
+index 74412f5a2e..48a15b0e64 100644
+--- a/chrome/browser/meridian/arc_import.cc
++++ b/chrome/browser/meridian/arc_import.cc
+@@ -199,6 +199,14 @@ std::string ProfileIdForArcDir(const std::string& dir) {
+   return ProfileIdFor(ArcSource(), dir);
+ }
+ 
++std::set<std::string> ArcProfilesInUse(const ArcSidebar& sidebar) {
++  std::set<std::string> used = {std::string()};
++  for (const Space& space : sidebar.spaces) {
++    used.insert(space.profile);
++  }
++  return used;
++}
++
+ ArcSidebar::ArcSidebar() = default;
+ ArcSidebar::ArcSidebar(ArcSidebar&&) = default;
+ ArcSidebar& ArcSidebar::operator=(ArcSidebar&&) = default;
+diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
+index f5e989fc03..0e75771580 100644
+--- a/chrome/browser/meridian/arc_import.h
++++ b/chrome/browser/meridian/arc_import.h
+@@ -7,6 +7,7 @@
+ 
+ #include <map>
+ #include <optional>
++#include <set>
+ #include <string>
+ #include <vector>
+ 
+@@ -50,6 +51,12 @@ struct ArcSidebar {
+ // whichever is imported first.
+ std::string ProfileIdForArcDir(const std::string& dir);
+ 
++// The Meridian profile ids of the Arc profiles some Arc space is in ("" for
++// the first). Another Arc profile folder (one Arc keeps with no space in it)
++// is left behind: its sign-ins and data make no "Meridian Profile Arc N"
++// nobody can reach.
++std::set<std::string> ArcProfilesInUse(const ArcSidebar& sidebar);
++
+ // Arc's data folder (~/Library/Application Support/Arc), or the one given
+ // with --meridian-arc-dir (tests).
+ base::FilePath ArcDataDir();
+diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
+index 6fed523a81..11da63005b 100644
+--- a/chrome/browser/meridian/arc_import_unittest.cc
++++ b/chrome/browser/meridian/arc_import_unittest.cc
+@@ -229,6 +229,24 @@ TEST(ArcImportTest, ReadsArcExtensionsOncePerProfileByNameWithoutThemes) {
+   EXPECT_EQ(got[2].profile, "Meridian Profile Arc 2");
+ }
+ 
++// Owner's beta: Arc keeps a "Profile 4" folder no space is in; importing its
++// sign-ins made an orphan "Meridian Profile Arc 4". Only spaces' profiles count.
++TEST(ArcImportTest, OnlyProfilesWithASpaceAreInUse) {
++  ArcSidebar sidebar;
++  Space personal;
++  personal.name = "Personal";
++  Space work;
++  work.name = "Work";
++  work.profile = ProfileIdForArcDir("Profile 3");
++  sidebar.spaces.push_back(std::move(personal));
++  sidebar.spaces.push_back(std::move(work));
++  const std::set<std::string> used = ArcProfilesInUse(sidebar);
++  EXPECT_TRUE(used.contains(""));
++  EXPECT_TRUE(used.contains("Meridian Profile Arc 3"));
++  EXPECT_FALSE(used.contains(ProfileIdForArcDir("Profile 4")));
++  EXPECT_EQ(used.size(), 2u);
++}
++
+ TEST(ArcImportTest, NoArcMeansNoExtensions) {
+   base::ScopedTempDir arc;
+   ASSERT_TRUE(arc.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
+index d303c26bf1..e6c51155e5 100644
+--- a/chrome/browser/meridian/arc_logins.cc
++++ b/chrome/browser/meridian/arc_logins.cc
+@@ -9,6 +9,7 @@
+ #include <algorithm>
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <set>
+ #include <tuple>
+ #include <vector>
+@@ -552,8 +553,18 @@ ReadResult ReadArc(ImportSource source, bool with_cookies) {
+   bool any = false;
+   [[maybe_unused]] bool cookies_unread = false;
+   int app_bound = 0;
++  // Arc: only the profiles its spaces are in (ArcProfilesInUse).
++  std::optional<std::set<std::string>> in_use;
++  if (!source.app_data.empty()) {
++    if (std::optional<ArcSidebar> sidebar = ReadArcSidebar()) {
++      in_use = ArcProfilesInUse(*sidebar);
++    }
++  }
+   for (const ArcProfile& p : profiles) {
+     std::string target = ProfileIdFor(source, p.dir);
++    if (in_use && !in_use->contains(target)) {
++      continue;
++    }
+     if (with_cookies && !p.cookies.empty()) {
+       bool read = ReadProfile(p.cookies, key, seen[target],
+                               out.cookies[target], out.result.failed,
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index 992dc53bb2..0fd0a7b099 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -69,7 +69,15 @@ std::string StudioRules() {
+          "a pin: write it as [[pin: <CSS selector> | <short remark>]] in your "
+          "answer.\n"
+          "10. When the person changed things by hand on the page, keep those "
+-         "changes: never undo or overwrite them.";
++         "changes: never undo or overwrite them.\n"
++         "11. When you make an app or a page, make it run, in the task's "
++         "folder: a single page is index.html; a project gets its dev server "
++         "started in the background (keep it running) and checked with curl. "
++         "Give its local link (http://localhost:PORT) in your answer: Studio "
++         "opens it next to the chat, in a phone frame for a phone app. Later "
++         "changes show there by themselves.\n"
++         "12. Figma: work in the person's own Figma with the Figma tools, and "
++         "give the file's link in your answer.";
+ }
+ 
+ base::DictValue StudioTerms(const base::DictValue& snapshot,
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index 7486efbf1c..f7f58977c2 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -127,6 +127,10 @@ TEST(StudioTest, RulesKeepOriginalsAndAvoidJargon) {
+   const std::string rules = StudioRules();
+   EXPECT_NE(rules.find("Never overwrite"), std::string::npos);
+   EXPECT_NE(rules.find("without asking first"), std::string::npos);
++  // The app it makes runs and its local link is given: Studio opens it beside
++  // the chat (studio.js follows http://localhost:PORT).
++  EXPECT_NE(rules.find("http://localhost:PORT"), std::string::npos);
++  EXPECT_NE(rules.find("index.html"), std::string::npos);
+ }
+ 
+ // A new task's folder: its words and the date, nothing a file system minds,
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 96341d3cd2..0c588abe17 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -355,7 +355,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+       const {proposal} = await this.handler_.proposeSetup(false, persona);
+       await this.loadExistingSpaces_();
+       this.proposal_ = proposal;
+-      this.pickedSpaces_ = proposal.spaces.map(() => true);
++      this.pickedSpaces_ = proposal.spaces.map(() => !this.hasOwnSpaces_());
+       this.pickedFavorites_ = proposal.favorites.map(() => true);
+       this.steps_ = ['preview', 'done'];
+     } else {
+@@ -522,9 +522,22 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.existingSpaces_ = state.spaces;
+   }
+ 
++  // Whether the person already has spaces of their own: more than the lone
++  // untouched first one (a move from Arc or another browser brought them).
++  private hasOwnSpaces_(): boolean {
++    const own = this.existingSpaces_;
++    return own.length > 1 || (own.length === 1 && own[0]!.pinned.length > 0);
++  }
++
+   // The line under the preview: what stays, and that a click leaves out.
+   protected previewNote_(): string {
+     const n = this.keptSpaces_.length;
++    if (n && this.hasOwnSpaces_() && this.chips_.length &&
++        this.chips_.every(c => c.off)) {
++      return `Your ${count(n, 'space')} ${n === 1 ? 'stays' : 'stay'} as ${
++                 n === 1 ? 'it is' : 'they are'}. ` +
++          'The suggested spaces are off: click one to add it.';
++    }
+     return n ? `Your ${count(n, 'space')} ${n === 1 ? 'stays' : 'stay'} as ${
+                    n === 1 ? 'it is' : 'they are'}. ` +
+             'Click anything new to leave it out.' :
+@@ -994,6 +1007,14 @@ export class MeridianOnboardingElement extends CrLitElement {
+     }
+     this.busy_ = 'Moving in…';
+     const {ok} = await this.handler_.importArc(this.source_);
++    // The space bar says once what its icons are (sidebar.ts).
++    if (ok && this.source_ === 'arc') {
++      try {
++        localStorage.setItem('meridian.spacesHint', 'arc');
++      } catch {
++      }
++      window.dispatchEvent(new Event('meridian-spaces-from-arc'));
++    }
+     if (ok && this.withLogins_ && this.arc_?.loginsAvailable) {
+       const {imported, passwords, cards, error} =
+           await this.handler_.importArcLogins(this.source_);
+@@ -1066,7 +1087,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.lines_ = [...this.lines_, proposal.title];
+     await this.loadExistingSpaces_();
+     this.proposal_ = proposal;
+-    this.pickedSpaces_ = proposal.spaces.map(() => true);
++    // Spaces the person already has (moved in from Arc or another browser):
++    // the suggested ones are only offered, off — never made unasked.
++    this.pickedSpaces_ = proposal.spaces.map(() => !this.hasOwnSpaces_());
+     this.pickedFavorites_ = proposal.favorites.map(() => true);
+     await new Promise(r => setTimeout(r, 1000));
+     if (this.open && this.step_ === 'tailor') {
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index 543ef46547..cd12f7d55b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -288,6 +288,33 @@ button {
+   padding-top: 8px;
+ }
+ 
++#bottom {
++  position: relative;
++}
++
++/* Once, after a move from Arc: what the icons of the space bar are. */
++#spacesHint {
++  position: absolute;
++  left: 6px;
++  right: 6px;
++  bottom: calc(100% + 6px);
++  display: flex;
++  align-items: flex-start;
++  gap: 6px;
++  padding: 8px 8px 8px 10px;
++  border-radius: 10px;
++  background: var(--meridian-surface, Canvas);
++  color: var(--meridian-text, CanvasText);
++  box-shadow: 0 6px 20px rgba(0, 0, 0, .18);
++  font-size: 12px;
++  line-height: 1.35;
++  z-index: 5;
++}
++
++#spacesHint span {
++  flex: 1;
++}
++
+ #spaceDots {
+   flex: 1;
+   display: flex;
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 56d2849a58..4862e74dea 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -177,10 +177,18 @@ ${this.nowPlaying_ ? html`
+       ${this.missionCounts_.waiting ? html`
+         <span class="mission-badge">${this.missionCounts_.waiting}</span>` : ''}
+     </button>` : ''}
++  ${this.spacesHint_ && (this.state_?.spaces.length || 0) > 1 ? html`
++    <div id="spacesHint" role="status">
++      <span>These are your spaces from Arc. Hover one for its name, click to
++        switch.</span>
++      <button class="icon-btn" title="Got it" aria-label="Got it"
++          @click="${this.onSpacesHintClose_}">${icon('x', 10)}</button>
++    </div>` : ''}
+   <div id="spaceDots">
+     ${repeat(this.state_?.spaces || [], s => s.id, s => html`
+       <button class="space-dot ${s.id === this.space_?.id ? 'active' : ''}"
+-          title="${s.name}" data-space="${s.id}" style="--dot:${s.color}"
++          title="${s.name}" aria-label="${s.name}" data-space="${s.id}"
++          style="--dot:${s.color}"
+           @click="${this.onSpaceDotClick_}"
+           @contextmenu="${this.onSpaceDotContextmenu_}">
+         ${s.icon ? html`<span class="emoji">${s.icon}</span>` :
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 302bb70c6f..a2c2f79583 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -45,6 +45,9 @@ import {setWorkbenchChats} from './workbench_badge.js';
+ 
+ export const FAVORITES = 'favorites';
+ 
++// The one-time «your spaces from Arc» word over the space bar.
++export const SPACES_HINT_KEY = 'meridian.spacesHint';
++
+ // The spaces whose pinned section is collapsed from the space's header
+ // (Arc), kept in the profile across restarts: a JSON list of space ids.
+ export const PINNED_COLLAPSED_KEY = 'meridian-pinned-collapsed';
+@@ -186,6 +189,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       pinnedCollapsed_: {state: true, type: Object},
+       ghostToday_: {state: true, type: Array},
+       plusOpen_: {state: true, type: Boolean},
++      spacesHint_: {state: true, type: Boolean},
+       plusIcon_: {state: true, type: String},
+       nowPlaying_: {state: true, type: Object},
+       playerFavicon_: {state: true, type: String},
+@@ -232,6 +236,15 @@ export class MeridianSidebarElement extends CrLitElement implements
+   protected accessor ghostToday_: Tab[] = [];
+   // The + menu is open: the + shows as ×.
+   protected accessor plusOpen_: boolean = false;
++  // Once, after spaces moved in from Arc (onboarding sets the key): a word
++  // over the space bar saying what its icons are.
++  protected accessor spacesHint_: boolean = (() => {
++    try {
++      return localStorage.getItem(SPACES_HINT_KEY) === 'arc';
++    } catch {
++      return false;
++    }
++  })();
+   protected accessor plusIcon_: IconName = 'plus';
+   // The mini player (Arc's): media playing or paused in another tab.
+   protected accessor nowPlaying_: NowPlaying|null = null;
+@@ -351,6 +364,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.handler_.getUpdateState().then(({state}) => this.update_ ??= state);
+     document.addEventListener('mousedown', this.onDocumentMouseDown_, true);
+     window.addEventListener('meridian-icons-changed', this.onIconsChanged_);
++    // Spaces just moved in from Arc (onboarding): the one-time word.
++    window.addEventListener('meridian-spaces-from-arc', () => {
++      this.spacesHint_ = true;
++    });
+     window.addEventListener('meridian-ai-accounts-changed',
+                             this.loadAiAccounts_);
+     this.loadAiAccounts_();
+@@ -1644,7 +1661,18 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return this.state_?.spaces.find(s => s.id === id) || null;
+   }
+ 
++  protected onSpacesHintClose_() {
++    this.spacesHint_ = false;
++    try {
++      localStorage.setItem(SPACES_HINT_KEY, 'done');
++    } catch {
++    }
++  }
++
+   protected onSpaceDotClick_(e: Event) {
++    if (this.spacesHint_) {
++      this.onSpacesHintClose_();
++    }
+     const space = this.spaceFromEvent_(e);
+     if (space) {
+       this.slideTo_(space);

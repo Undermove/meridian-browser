@@ -21,6 +21,12 @@ test('a guarded file that changes is named; its contents never are', () => {
     // Claude Code's own bookkeeping isn't a test's doing…
     fs.writeFileSync(list[1].file, JSON.stringify({ numStartups: 2, tipsHistory: { a: 1 }, mcpServers: { files: {} } }));
     assert.deepEqual(changedSince(before, list), []);
+    // …nor is a new folder of the person's own (his session, a Studio task) with no servers of its own…
+    fs.writeFileSync(list[1].file, JSON.stringify({ numStartups: 2, mcpServers: { files: {} }, projects: { '/Users/x/Documents/Meridian Studio/Task': { mcpServers: {} } } }));
+    assert.deepEqual(changedSince(before, list), []);
+    // …but a project's own server is.
+    fs.writeFileSync(list[1].file, JSON.stringify({ numStartups: 2, mcpServers: { files: {} }, projects: { '/Users/x/p': { mcpServers: { meridian: { command: '/x' } } } } }));
+    assert.deepEqual(changedSince(before, list).length, 1);
     // …a server added, a test folder written in, any change to the others, is.
     fs.writeFileSync(list[1].file, JSON.stringify({ numStartups: 2, mcpServers: { files: {}, meridian: { command: '/x' } } }));
     fs.appendFileSync(list[0].file, '[mcp_servers.meridian]\n');

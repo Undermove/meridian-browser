@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 22:52:51 +0400
+Subject: [PATCH] Meridian: Remix of a portal (Wikipedia's Main Page): the
+ cards are the real articles
+
+A front page's cards are the articles it features (its bold links on the
+same site): their own title, link, picture (none if they have none, never
+another card's) and sentence with its links, grouped by the page's
+sections. An article's sections no longer repeat the lead picture. An
+article's avatar is its own initial, not the site's logo on every card.
+The links check counts an AI builder's own .rmx-card cards too; the brief
+tells the AI how to draw article cards.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../webui_browser/meridian/remix_engine.ts    | 76 +++++++++++++++++--
+ 1 file changed, 70 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+index d9392f2dcf..13f6472fda 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+@@ -216,7 +216,8 @@ const LIB = String.raw`const rmx = (() => {
+       const hx = heads[k];
+       const block = hx.closest('.mw-heading') || hx;
+       const next = heads[k + 1] ? (heads[k + 1].closest('.mw-heading') || heads[k + 1]) : null;
+-      const img = pics(block.nextElementSibling, next)[0] || lead;
++      // Its own picture; the page's lead one only for the first card (never the same one on all).
++      const img = pics(block.nextElementSibling, next)[0] || (out.length ? null : lead);
+       let desc = '', para = null;
+       for (let n = block.nextElementSibling; n && n !== next && !desc; n = n.nextElementSibling) {
+         const p = n.matches?.('p') ? n : n.querySelector?.('p') || n.querySelector?.('li');
+@@ -253,7 +254,62 @@ const LIB = String.raw`const rmx = (() => {
+       seen.add(key);
+       const id = hx.id || hx.querySelector('[id]')?.id || '';
+       out.push({ key, title, price: '', desc: desc.slice(0, 160), img: img ? src(img) : '', alt: img ? img.alt || '' : '',
+-        href: link ? link.href : id ? location.href.split('#')[0] + '#' + id : '', parts, group: '', el: block, buyEl: link || hx });
++        href: link ? link.href : id ? location.href.split('#')[0] + '#' + id : '', parts, group: '', el: block, buyEl: link || hx, article: true });
++    }
++    return out;
++  };
++  // A portal's front page (Wikipedia's Main Page, a news front): the cards are the articles it
++  // features (its bold links), each with its own title, link, picture (or none) and the sentence
++  // around it (links kept); grouped by the page's sections («In the news», «On this day»…).
++  const portal = () => {
++    const root = document.querySelector('#mw-content-text, main, [role=main]') || document.body;
++    if (!root) return [];
++    const live = (a) => a && a.href && !/^javascript:/i.test(a.href) && a.href.split('#')[0] !== location.href.split('#')[0] && a.hostname === location.hostname &&
++      !a.closest('sup, .reference, .navbox, .infobox, .sidebar, .mw-editsection, table.wikitable') &&
++      !/\/(File|Special|Help|Portal|Wikipedia|Category|Talk|Файл|Служебная|Справка|Портал|Википедия|Категория|Обсуждение):/i.test(a.getAttribute('href') || '');
++    const bold = [...root.querySelectorAll('b a[href], strong a[href], a[href] b')].map((x) => x.closest('a')).filter(live);
++    const hrefs = new Set(bold.map((a) => a.href.split('#')[0]));
++    if (hrefs.size < 6) return [];
++    const isHead = (n) => n && (n.matches('h2, h3, .mw-heading') || !!n.querySelector?.(':scope > h2, :scope > h3'));
++    // The section a link is in: the heading before it (or before one of its boxes), and that box.
++    const sectionOf = (a) => {
++      for (let el = a; el && el !== root; el = el.parentElement) {
++        for (let p = el.previousElementSibling; p; p = p.previousElementSibling) {
++          if (isHead(p)) return { title: text(p).replace(/\[.*?\]/g, '').trim().slice(0, 40), box: el };
++        }
++      }
++      return { title: '', box: root };
++    };
++    const usedImg = new Set(), usedBox = new Set(), seen = new Set(), out = [];
++    for (const a of bold) {
++      const href = a.href.split('#')[0];
++      if (seen.has(href) || out.length >= 30) continue;
++      seen.add(href);
++      const block = a.closest('li, p, dd') || a.parentElement;
++      const sec = sectionOf(a);
++      // Its own picture: in its line; the section's picture goes to the section's first card only.
++      let img = [...(block?.querySelectorAll('img') || [])].find((i) => (i.naturalWidth || i.width) >= 60 && src(i) && !usedImg.has(src(i)));
++      if (!img && !usedBox.has(sec.box)) {
++        img = [...sec.box.querySelectorAll('img')].find((i) => (i.naturalWidth || i.width) >= 80 && src(i) && !usedImg.has(src(i)));
++      }
++      usedBox.add(sec.box);
++      if (img) usedImg.add(src(img));
++      const parts = [];
++      let n = 0;
++      const walk = (node) => {
++        for (const c of node.childNodes) {
++          if (n >= 180) return;
++          if (c.nodeType === 3) { const t = c.textContent.replace(/\s+/g, ' '); parts.push({ t: t.slice(0, 180 - n) }); n += t.length; }
++          else if (c.nodeType === 1 && !c.matches('sup, style, script, img, figure, .mw-editsection')) {
++            if (c.matches('a[href]') && live(c)) { const t = norm(c.textContent); parts.push({ t, href: c.href }); n += t.length; }
++            else walk(c);
++          }
++        }
++      };
++      if (block) walk(block);
++      const title = (a.getAttribute('title') || text(a)).trim().slice(0, 90);
++      out.push({ key: href, title, price: '', desc: block ? text(block).replace(/\[\d+\]/g, '').slice(0, 160) : '', parts,
++        img: img ? src(img) : '', alt: img ? img.alt || '' : '', href: a.href, group: sec.title, el: block || a, buyEl: a, article: true });
+     }
+     return out;
+   };
+@@ -269,7 +325,8 @@ const LIB = String.raw`const rmx = (() => {
+     let its = items();
+     let article = false;
+     if (its.length < 3) {
+-      const secs = sections();
++      const front = portal();
++      const secs = front.length >= 6 ? front : sections();
+       if (secs.length >= 3) { its = secs; article = true; }
+     }
+     const groups = [];
+@@ -566,7 +623,8 @@ export const PROBE = '(() => {\n' + LIB + DETECT + String.raw`
+     // sections: the articles they name), not «#» or a dead element.
+     const here = location.href.split('#')[0];
+     const opens = (a) => a.href && !/^javascript:/i.test(a.href) && a.href.split('#')[0] !== here;
+-    const cards = [...root.querySelectorAll('[data-key]')].filter(seen);
++    // (The kit's cards, or an AI builder's own .rmx-card ones.)
++    const cards = [...root.querySelectorAll('[data-key], .rmx-card')].filter((c) => seen(c) && !c.parentElement?.closest('[data-key], .rmx-card'));
+     out.menu = { items: d.items.length, priced: d.items.filter((i) => i.price).length, withImg, root: true, imgs: srcs.size, prices: rmx.prices(root).filter(seen).length,
+       links: cards.length, linksKept: cards.filter((c) => [...c.querySelectorAll('a[href]'), ...(c.matches('a[href]') ? [c] : [])].some(opens)).length };
+   } else {
+@@ -894,7 +952,11 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
+           const text = h('div', { class: 'rmx-text' }, title, meta ? h('div', { class: 'rmx-meta' }, meta) : null,
+             card.badge !== 'price' && it.price ? h('div', { class: 'rmx-meta rmx-price' }, it.price) : null,
+             card.buy ? proxy(h('button', { class: 'rmx-buy' }, typeof card.buy === 'string' && card.buy !== 'price' ? card.buy : it.price || 'Выбрать'), it) : null);
+-          const av = card.avatar ? h('div', { class: 'rmx-avatar' }, d.brand.logo ? h('img', { src: d.brand.logo, alt: '' }) : (d.brand.name || '•').slice(0, 1).toUpperCase()) : null;
++          // An article's card: its own initial in its own colour (not the site's logo on every card).
++          const hue = [...(it.title || '')].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) % 360, 7);
++          const av = !card.avatar ? null : it.article ?
++            h('div', { class: 'rmx-avatar', style: { background: 'hsl(' + hue + ' 45% 42%)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600' } }, (it.title || '•').slice(0, 1).toUpperCase()) :
++            h('div', { class: 'rmx-avatar' }, d.brand.logo ? h('img', { src: d.brand.logo, alt: '' }) : (d.brand.name || '•').slice(0, 1).toUpperCase());
+           const el = h('div', { class: 'rmx-card', 'data-key': it.key }, thumb, h('div', { class: 'rmx-info' }, av, text));
+           el.dataset.q = (it.title + ' ' + it.desc).toLowerCase();
+           grid.append(el);
+@@ -956,8 +1018,10 @@ js: the restructure script. It runs on every page load in an isolated world with
+     .rmx-login .rmx-rail .rmx-rail-item .rmx-main .rmx-chips .rmx-chip(.on) .rmx-group .rmx-group-title
+     .rmx-grid .rmx-card .rmx-thumb .rmx-badge .rmx-info .rmx-avatar .rmx-title .rmx-meta .rmx-buy .rmx-tabbar
+     .rmx-tab .rmx-phone (mobile). Prefix them with #remix-root.
+-  remix.data() -> {items:[{key,title,price,desc,img,href,group}], groups:[{title,items}], nav:[{text}],
++  remix.data() -> {items:[{key,title,price,desc,img,href,group,article}], groups:[{title,items}], nav:[{text}],
+     brand:{name,logo}, search, cart, login}: the site's real content, read live.
++    An item with article:true is an article (Wikipedia, news): its card is an <a href=item.href> (it opens
++    the article), its picture only item.img (none: no picture, never another item's), no site logo as its avatar.
+   remix.page(d => element)  your own builder instead of layout: the element replaces the site's page
+     (the site stays alive off-screen, so its own dialogs still open).
+   remix.buy(item) / remix.proxy(el, item)  a click on el does the site's real action for that item.

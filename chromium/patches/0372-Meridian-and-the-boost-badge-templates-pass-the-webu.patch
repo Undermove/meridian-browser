@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 13:10:26 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2?=
+ =?UTF-8?q?=D1=8B=3F=C2=BB=20and=20the=20boost=20badge=20templates=20pass?=
+ =?UTF-8?q?=20the=20webui=20eslint=20(logic=20in=20the=20class)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/hero_picker.html.ts              | 20 +++++++---------
+ .../webui_browser/meridian/hero_picker.ts     | 24 +++++++++++++------
+ .../meridian/site_control.html.ts             |  8 +++----
+ 3 files changed, 28 insertions(+), 24 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
+index f590d60a95..5ea5eae02f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
+@@ -14,23 +14,20 @@ export function getHtml(this: MeridianHeroPickerElement) {
+ <p class="lead">${this.text_.lead}</p>
+ <div class="cards" role="radiogroup" aria-label="${this.text_.title}"
+     @keydown="${this.onKeydown_}">
+-  ${this.heroes_.map((h, i) => {
+-    const art = `meridian/persona/hero-${h.k}.webp`;
+-    const sel = h.id === this.selected;
+-    return html`
+-    <div class="pc ${sel ? 'sel' : ''}" data-k="${h.k}" data-id="${h.id}"
++  ${this.heroes_.map((h, i) => html`
++    <div class="pc ${this.isSelected_(h) ? 'sel' : ''}" data-k="${h.k}" data-id="${h.id}"
+         data-cta="${h.cta}" tabindex="0" role="radio"
+-        aria-checked="${sel ? 'true' : 'false'}" aria-label="${h.name}"
++        aria-checked="${this.isSelected_(h) ? 'true' : 'false'}" aria-label="${h.name}"
+         style="--c:${h.c};--c2:${h.c2};--hc:${h.c};--i:${i}">
+       <div class="beam"></div><div class="floor"></div>
+       <img class="frame" src="meridian/persona/frame-${h.k}.svg" alt="">
+       <div class="art"><div class="tilt">
+-        <div class="stk" style="--img:url(${art})">
++        <div class="stk" style="--img:url(${this.artOf_(h)})">
+           <canvas class="back"></canvas>
+           <div class="bust">
+-            <img class="hero" src="${art}" alt="">
+-            ${h.k === 'dev' ? html`<img class="rgb r" src="${art}" alt="">
+-              <img class="rgb b" src="${art}" alt="">` : ''}
++            <img class="hero" src="${this.artOf_(h)}" alt="">
++            ${h.k === 'dev' ? html`<img class="rgb r" src="${this.artOf_(h)}" alt="">
++              <img class="rgb b" src="${this.artOf_(h)}" alt="">` : ''}
+             <span class="mask foil"><i></i></span>
+             ${h.k === 'dev' ? html`<span class="mask scan"><i></i></span>` : ''}
+             <span class="mask flash-m"><span class="flash"></span></span>
+@@ -58,8 +55,7 @@ export function getHtml(this: MeridianHeroPickerElement) {
+       ${h.id === this.guess ? html`
+         <div class="guess"><span class="seal">${icon('sparkles', 12)}</span>
+           ${this.text_.guess}</div>` : ''}
+-    </div>`;
+-  })}
++    </div>`)}
+ </div>
+ ${this.guess ? html`<p class="note">${this.text_.note}</p>` : ''}
+ <!--_html_template_end_-->`;
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 10000960dd..9ad4ef9de5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -139,10 +139,16 @@ export class MeridianHeroPickerElement extends CrLitElement {
+     return getCss();
+   }
+ 
++  override render() {
++    return getHtml.bind(this)();
++  }
++
+   static override get properties() {
+     return {
+       selected: {type: String},
+       guess: {type: String},
++      heroes_: {type: Array},
++      text_: {type: Object},
+     };
+   }
+ 
+@@ -151,14 +157,10 @@ export class MeridianHeroPickerElement extends CrLitElement {
+   accessor selected: string = 'designer';
+   accessor guess: string = '';
+ 
+-  protected heroes_: Hero[] = HEROES;
+-  protected text_ = HERO_TEXT;
++  protected accessor heroes_: Hero[] = HEROES;
++  protected accessor text_ = HERO_TEXT;
+   private wired_ = false;
+ 
+-  override render() {
+-    return getHtml.bind(this)();
+-  }
+-
+   override shouldUpdate(_changed: PropertyValues<this>) {
+     // Once drawn, a later property change doesn't redraw the cards.
+     return !this.wired_;
+@@ -167,7 +169,7 @@ export class MeridianHeroPickerElement extends CrLitElement {
+   override firstUpdated() {
+     addFont();
+     this.wired_ = true;
+-    const root = this.shadowRoot!;
++    const root = this.shadowRoot;
+     heroDust(root);
+     heroFx(root, (k: string) => {
+       const hero = this.heroes_.find(h => h.k === k);
+@@ -178,6 +180,14 @@ export class MeridianHeroPickerElement extends CrLitElement {
+     });
+   }
+ 
++  protected artOf_(h: Hero) {
++    return `meridian/persona/hero-${h.k}.webp`;
++  }
++
++  protected isSelected_(h: Hero) {
++    return h.id === this.selected;
++  }
++
+   // Arrows move between the heroes, Enter or Space picks (no motion for
+   // keys: the effects run on the pointer only).
+   protected onKeydown_(e: KeyboardEvent) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
+index 64ddc7e3ce..882e4e3a77 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
+@@ -8,8 +8,6 @@ import {icon} from './icons.js';
+ import type {MeridianSiteControlElement} from './site_control.js';
+ 
+ // A four-point star 1 px across, centred (scaled by the animation).
+-const STAR = 'M0-.5C.06-.12.12-.06.5 0 .12.06.06.12 0 .5-.06.12-.12.06-.5 0-.12-.06-.06-.12 0-.5Z';
+-
+ export function getHtml(this: MeridianSiteControlElement) {
+   return html`<!--_html_template_start_-->
+ <div id="shield" @mousedown="${this.onShieldMousedown_}"></div>
+@@ -77,9 +75,9 @@ export function getHtml(this: MeridianSiteControlElement) {
+                 <path fill-rule="evenodd"
+                     d="M-2.3 2.4H2.3L2 9.3A2 2 0 0 1-2 9.3ZM0 7.2A1 1 0 1 0 0 9.2A1 1 0 1 0 0 7.2Z"/>
+               </g>
+-              <g transform="translate(-6.1 -6.9)"><path class="star star-a" d="${STAR}"/></g>
+-              <g transform="translate(8 7.05)"><path class="star star-c" d="${STAR}"/></g>
+-              <g transform="translate(8 -7)"><path class="star star-b" d="${STAR}"/></g>
++              <g transform="translate(-6.1 -6.9)"><path class="star star-a" d="M0-.5C.06-.12.12-.06.5 0 .12.06.06.12 0 .5-.06.12-.12.06-.5 0-.12-.06-.06-.12 0-.5Z"/></g>
++              <g transform="translate(8 7.05)"><path class="star star-c" d="M0-.5C.06-.12.12-.06.5 0 .12.06.06.12 0 .5-.06.12-.12.06-.5 0-.12-.06-.06-.12 0-.5Z"/></g>
++              <g transform="translate(8 -7)"><path class="star star-b" d="M0-.5C.06-.12.12-.06.5 0 .12.06.06.12 0 .5-.06.12-.12.06-.5 0-.12-.06-.06-.12 0-.5Z"/></g>
+             </svg></span>
+           <span class="row-text">
+             <span class="row-label">${b.name}</span>
