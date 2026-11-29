@@ -54,6 +54,3 @@ index f7f58977c2..eb3b2b6b9f 100644
    EXPECT_EQ(MakeStudioTaskFolder(home, "Логотип, 27.11.2026"),
              "Логотип, 27.11.2026");
    EXPECT_EQ(MakeStudioTaskFolder(home, "Логотип, 27.11.2026"),
--- 
-2.52.0.windows.1
-
