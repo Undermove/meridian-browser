@@ -302,12 +302,14 @@ test('Point and say: Studio\'s site tab gets the overlay; a click there names th
     const picked = await wb.waitFor(`window.__pts.flatMap((m) => m.events).find((e) => e.type === 'select')`, 10000);
     assert.equal(picked.items[0].name, 'Button · «Choose beans»');
     assert.equal(await site.eval(`location.hash`), '');
-    // A hand change goes into the site's Boost (Studio's own), and shows on the page.
+    // A hand change goes into the site's Boost (the one get_boost/set_boost show Claude, as its hand
+    // block), and shows on the page.
     const sel = picked.items[0].sel;
-    await wb.eval(`window.workbench.studioBoost('hand', '127.0.0.1', ${JSON.stringify(`${sel} { border-radius: 3px !important; }`)})`);
+    await wb.eval(`stHandWrite('127.0.0.1', new Map([[${JSON.stringify(sel)}, { 'border-radius': '3px' }]])).then(() => true)`);
     await site.waitFor(`getComputedStyle(document.querySelector('.btn')).borderTopLeftRadius === '3px'`, 10000);
     const boosts = await wb.eval(`window.workbench.studioBoost('get', '127.0.0.1')`);
-    assert.deepEqual(boosts.map((x) => x.name).sort(), ['127.0.0.1', 'Studio · 127.0.0.1']);
+    assert.deepEqual(boosts.map((x) => x.name), ['127.0.0.1'], 'one Boost: no «Studio · host» beside it');
+    assert.ok(boosts[0].css.includes('/* Studio · hand edits */') && boosts[0].css.includes('border-radius: 3px !important'), boosts[0].css);
     // Esc ends it; Studio hears so.
     await wb.eval(`window.workbench.studioPoint('stop')`);
     assert.equal(await wb.eval(`window.workbench.studioPoint('site').then((s) => s.on)`), false);
