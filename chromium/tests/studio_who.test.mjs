@@ -48,6 +48,11 @@ for (const [persona, expected] of [['designer', true], ['manager', true], ['deve
     const b = await launch(['about:blank'], { args: d.args });
     try {
       await pickInTour(b, persona);
+      if (expected) {
+        // The tour's end opens Studio itself: on screen over the whole tab, not the Workbench under a «Studio» switch.
+        const st = await b.page('chrome://workbench', 20000);
+        await st.waitFor(`document.body.classList.contains('studio-view') && (() => { const r = document.querySelector('#studio').getBoundingClientRect(); return r.top === 0 && r.height >= innerHeight - 1 && document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#studio'); })()`, 15000);
+      }
       assert.equal(await studioOn(b), expected);
     } finally {
       await b.close();
