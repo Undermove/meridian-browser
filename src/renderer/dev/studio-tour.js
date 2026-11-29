@@ -344,6 +344,8 @@ async function stWords(text) {
   const w = STW();
   if (/^(проведите меня по студии|покажи(те)? студию|show me around( studio)?|studio tour)\.?$/i.test(text.trim())) { $('#st-input').value = ''; stTourStart(); return true; }
   const it = StudioWords.intent(text, ST.lang);
+  // (In the tour, words about the page go to Claude like «Ткни и скажи» does: the tour goes on.)
+  if (!it && ST.tour?.step === 'point') stTourOn('said');
   if (!it) return false;
   let c = stCtx();
   const say = (k) => stNote(k, { k: 'u', text });
@@ -394,6 +396,7 @@ async function stWords(text) {
   if (it.kind === 'contrast') { ST.toolsOpen = true; stTourOn('contrast-words'); await stToolRun(c, 'contrast'); return true; }
   if (it.kind === 'brand') { ST.toolsOpen = true; stTourOn('brand-words'); await stToolRun(c, 'system'); await stBrandFromSite(c.k, c.k.siteOpened); if (ST.brand) stTourOn('brand-saved'); return true; }
   if (it.kind === 'phone') { await stToolRun(c, 'phone'); return true; }
+  if (it.kind === 'ba') { if (c.k.boost?.changed && !c.k.boost.undone) await stDockAct('ba'); return true; }
   return false;
 }
 
@@ -560,7 +563,7 @@ function stTourWipe(said) {
   const k = stTourK();
   if (said) stTourSay(esc(w.pointSaid));
   if (!k?.boost?.changed || k.boost.undone) return stTourKit();
-  stTourSay(w.wipe, { acts: stSkip() });
+  stTourSay(w.wipe, { hint: w.wipeW, acts: stSkip() });
   stTourStep('wipe', '#st-resultbar [data-rb="ba"]', STW().dock.ba);
 }
 function stTourKit() {

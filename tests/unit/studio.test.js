@@ -301,3 +301,12 @@ test('the tour, the dock and Remix have every word in both languages, and the to
   assert.doesNotMatch(all, /Зерно|zerno|Додо|Dodo|кофе|coffee/i);
   assert.doesNotMatch(JSON.stringify(W.T.ru.demos.remix) + JSON.stringify(W.T.en.demos.remix), /Додо|Dodo|dodopizza/i);
 });
+
+test('every «Или словами в чат» hint of the tour does what its button does (point and say goes to Claude)', () => {
+  for (const lang of ['ru', 'en']) {
+    const t = W.T[lang].tour;
+    const kinds = ['remixW', 'appW', 'wipeW', 'contrastW', 'brandW'].map((k) => W.intent(t[k], lang)?.kind);
+    assert.deepEqual(kinds, ['remix', 'app', 'ba', 'contrast', 'brand'], lang);
+    assert.equal(W.intent(t.pointW, lang), null, lang);
+  }
+});

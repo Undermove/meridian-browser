@@ -43,6 +43,7 @@
         point: 'Теперь главное: <b>«Ткни и скажи»</b>. Нажмите эту кнопку, кликните на сайте по любому элементу — заголовку, карточке, кнопке — и скажите, что поменять, или выберите готовое: Крупнее, Круглее, Другой цвет, Убрать. Как заказчику, без промптов.',
         pointW: 'сделай заголовок крупнее', pointOn: 'Наведите мышь на сайт — элемент подсветится. Кликните по нему',
         pointSaid: 'Claude взялся за этот элемент. Прежде чем что-то поменять, он спросит разрешения — карточка появится здесь, в чате. Поменяется только этот элемент.',
+        wipeW: 'покажи, как было',
         wipe: 'Сравним: нажмите <b>«Было / Стало»</b> — сайт покажется таким, каким был до Студии. Ещё раз — вернутся ремикс и правки. Любую правку отменяет кнопка со стрелкой.',
         kit: 'Дальше — <b>инструменты дизайнера</b>: контраст, система цветов и шрифтов, лупа, телефон. Работают на любом сайте и без ИИ. Нажмите <b>«Инструменты»</b>.',
         contrastW: 'проверь контраст',
@@ -246,6 +247,7 @@
         point: 'Now the main thing: <b>Point and say</b>. Press it, click any element on the site — a heading, a card, a button — and say what to change, or pick one: Bigger, Rounder, Another colour, Remove. Like a client, no prompts.',
         pointW: 'make the heading bigger', pointOn: 'Move the mouse over the site — an element lights up. Click it',
         pointSaid: 'Claude took on this element. Before changing anything it asks your permission — the card shows up here in the chat. Only this element changes.',
+        wipeW: 'show it as it was',
         wipe: 'Let’s compare: press <b>Before / After</b> — the site shows as it was before Studio. Again — the remix and edits come back. The arrow button undoes any edit.',
         kit: 'Next — the <b>designer tools</b>: contrast, the colour and font system, the loupe, the phone. They work on any site, no AI. Press <b>Tools</b>.',
         contrastW: 'check the contrast',
@@ -681,6 +683,7 @@
     if (/контраст|contrast/.test(low) && !/(сделай|подними|увеличь|make|raise|increase|fix|исправ)/.test(low)) return { kind: 'contrast' };
     if (/(забер|забир|возьм|сохран|собер|сним|take|grab|save|extract|get)[^.]{0,30}(бренд|brand)/.test(low)) return { kind: 'brand' };
     if (/(покажи|открой|show|open)[^.]{0,30}(на телефоне|в телефоне|телефон|phone)/.test(low)) return { kind: 'phone' };
+    if (/было\s*\/?\s*стало|как было|before\s*\/?\s*after|as it was/.test(low)) return { kind: 'ba' };
     if (/^(открой|покажи|open|show)(\s|$)/.test(low) && names.length === 1) return { kind: 'open', site: names[0] };
     return null;
   }
