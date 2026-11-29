@@ -238,7 +238,7 @@ async function stRemixOwn(k) {
   for (const b of list.filter(stIsRemix)) {
     const want = b.id === mine ? !k.rxHidden : others.has(b.id) ? false : null;
     if (want !== null && !!b.enabled !== want) {
-      try { list = (await wb.studioBoost('enable', host, b.id, want)) || list; } catch {}
+      try { const now = await wb.studioBoost('enable', host, b.id, want); if (Array.isArray(now)) list = now; else b.enabled = want; } catch {}
     }
   }
   if (stCtx()?.k !== k || k.site !== site) return;

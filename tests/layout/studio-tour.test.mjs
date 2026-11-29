@@ -323,3 +323,50 @@ test('one Remix per action; it stays on; «Показать оригинал» /
     await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 2`, 10000);
   } finally { await page.close(); }
 });
+
+test('the dock folds into «Инструменты ▸» (never gone without a way back); a remix belongs to its task and is always in sight', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    // Task a made a remix of Wikipedia; task b works on the same site.
+    await page.evaluate(`(() => {
+      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Ремикс' }, { id: 'b', kind: 'claude', studio: true, custom: 'Другая' });
+      ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
+      HOST.boosts['ru.wikipedia.org'] = [{ id: 'rx1', name: 'Remix: youtube', enabled: true }];
+      stTask(S.terms[0]).site = 'https://ru.wikipedia.org/'; stTask(S.terms[0]).remix = { id: 'rx1', name: 'YouTube' };
+      stTask(S.terms[1]).site = 'https://ru.wikipedia.org/';
+      ST.current = 'a'; stTaskSwitched(); stRender(); return true; })()`);
+    const row = (id) => `#st-task-list [data-term="${id}"]`;
+    const enabled = `HOST.boosts['ru.wikipedia.org'][0].enabled`;
+    // (a) Task a: its remix on, said in the dock with the way to the original.
+    await until(page, `!!document.querySelector('#st-resultbar [data-rb="rxorig"]')`);
+    assert.match(await page.evaluate(`document.querySelector('#st-resultbar .st-dock-rx').innerText`), /Ремикс включён/);
+    // (b) Task b: the same site without task a's remix.
+    await page.evaluate(click(row('b')));
+    await until(page, `${enabled} === false`);
+    await until(page, `!document.querySelector('#st-resultbar .st-dock-rx')`);
+    // (c) The phone says what it shows.
+    assert.match(await page.evaluate(`stPhoneShows()`), /оригинал сайта/);
+    // Back to task a: its remix on again; «Показать оригинал» turns it off (kept), «Вернуть ремикс» back.
+    await page.evaluate(click(row('a')));
+    await until(page, `${enabled} === true && !!document.querySelector('#st-resultbar [data-rb="rxorig"]')`);
+    await page.evaluate(click('#st-resultbar [data-rb="rxorig"]'));
+    await until(page, `${enabled} === false && !!document.querySelector('#st-resultbar [data-rb="rxback"]')`);
+    assert.equal(await page.evaluate(`HOST.boosts['ru.wikipedia.org'].length`), 1, 'only switched off');
+    await page.evaluate(click('#st-resultbar [data-rb="rxback"]'));
+    await until(page, `${enabled} === true`);
+    // «Убрать сайт»: the dock folds into one button; it (and ⌥⌘K / Ctrl+Alt+K) brings the site back.
+    await page.evaluate(click('#st-resultbar [data-rb="close"]'));
+    assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), '');
+    assert.equal(await page.evaluate(`document.querySelector('#st-resultbar').hidden`), false, 'the dock is still there, folded');
+    assert.match(await page.evaluate(`document.querySelector('#st-resultbar [data-rb="reopen"]').innerText`), /Инструменты/);
+    await page.evaluate(click('#st-resultbar [data-rb="reopen"]'));
+    assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), 'https://ru.wikipedia.org/');
+    assert.ok(await page.evaluate(`!!document.querySelector('#st-resultbar [data-rb="remix"]')`), 'the whole dock is back');
+    await page.evaluate(click('#st-resultbar [data-rb="close"]'));
+    await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', altKey: true, metaKey: isMac, ctrlKey: !isMac, bubbles: true })); return true; })()`);
+    assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), 'https://ru.wikipedia.org/');
+  } finally { await page.close(); }
+});

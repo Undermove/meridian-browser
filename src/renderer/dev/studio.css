@@ -930,3 +930,5 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 /* The folded dock: one quiet button above the input. */
 #studio .st-chat > .st-resultbar.st-dock.folded { align-self: flex-start; padding: 2px; }
 .st-dock-unfold { color: var(--text); }
+/* (Its words stay even in a narrow chat: an icon alone wouldn't say how to get the site back.) */
+@container chat (max-width: 420px) { .st-dock-row .st-dbtn.st-dock-unfold { width: auto; padding: 0 10px; } .st-dock-row .st-dbtn.st-dock-unfold span { display: inline; } }

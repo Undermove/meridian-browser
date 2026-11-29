@@ -45,6 +45,12 @@ test('Arc import: preview, then spaces, pins, folders, favorites and Today', asy
     assert.equal(st.spaces.find((s) => s.name === 'Home').profileId, 'Meridian Profile Arc 2');
     assert.equal(st.spaces.find((s) => s.name === 'Work').profileId, '');
     assert.deepEqual((await b.favorites()).map((f) => f.title), ['Gmail']);
+    // Moving in again (a second click, the tour run twice) adds nothing: no second Work or Home,
+    // no second profile.
+    assert.equal((await b.eval(`${H}.importArc('arc')`)).ok, true);
+    const again = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.deepEqual(again.spaces.map((s) => s.name), ['Work', 'Home']);
+    assert.deepEqual(again.profiles.map((p) => p.id), ['', 'Meridian Profile Arc 2']);
     // Arc's open tabs, in Today, not loaded until opened.
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].map((r) => r.tab.title).includes('Arc today')`);
     await new Promise((r) => setTimeout(r, 1000));
