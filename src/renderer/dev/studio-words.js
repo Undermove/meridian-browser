@@ -70,6 +70,7 @@
         phoneRemix: 'На телефоне — ремикс, как на сайте рядом. Оригинал — «Показать оригинал» в доке.', phoneOriginal: 'На телефоне — оригинал сайта, как рядом.',
       },
       rx: {
+        busy: 'Claude сейчас работает в этой задаче — Ремикс не запускаю. Дождитесь ответа или начните новую задачу.',
         title: (h) => `Ремикс · ${h}`, q: 'С чем смешать?', popular: 'Популярные', tabs: 'Ваши вкладки', words: 'Или словами: «как журнал», «тёмная, крупные фото»',
         cost: 'Около минуты · ИИ из вашей подписки. Сам сайт не меняется — ремикс видите только вы.', go: 'Смешать', close: 'Закрыть', mixing: 'Смешиваю…',
         steps: (name) => [name ? `Снимаю паспорт стиля ${name}` : 'Разбираю идею', 'Читаю страницу: разделы, картинки, ссылки', 'Перестраиваю сетку и шапку', 'Проверяю контраст и пустые картинки'],
@@ -290,6 +291,7 @@
         phoneRemix: 'The phone shows the remix, as the site beside Studio does. The original: «Show the original» in the dock.', phoneOriginal: 'The phone shows the original site, as beside Studio.',
       },
       rx: {
+        busy: 'Claude is working in this task — Remix won’t start now. Wait for the answer or start a new task.',
         title: (h) => `Remix · ${h}`, q: 'Mix with what?', popular: 'Popular', tabs: 'Your tabs', words: 'Or in words: “like a magazine”, “dark, big photos”',
         cost: 'About a minute · AI from your subscription. The site itself doesn’t change — only you see the remix.', go: 'Mix', close: 'Close', mixing: 'Mixing…',
         steps: (name) => [name ? `Taking ${name}’s style passport` : 'Working out the idea', 'Reading the page: sections, pictures, links', 'Rebuilding the grid and the header', 'Checking contrast and empty pictures'],
@@ -700,23 +702,46 @@
     return out.sort((a, b) => a.at - b.at).map(({ at, ...x }) => x);
   }
   // What a short message in the Studio chat asks of Studio itself (not of Claude), or null:
-  // remix (base site, source, wish), app, contrast, brand, phone, open (a site beside Studio).
+  // remix (base site, source, wish), app, contrast, brand, phone, ba, open (a site beside Studio).
+  // Only explicit commands, at the very start of the message, with a named site (or «this page»):
+  // «сделай ремикс…», «смешай X и Y», «сделай X в стиле Y», «сделай мобильное приложение из X».
+  // Anything else — a brief that happens to say «приложение» or «в стиле» — is Claude's.
   function intent(text, lang = 'ru') {
     const t = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!t || t.length > 140) return null;
-    const low = t.toLowerCase();
-    const names = sitesIn(t, lang);
-    if (/ремикс|смеша|смешай|скрести|(^|\s)микс|в стиле|remix|\bmix\b|in the style of|styled? like/.test(low)) {
+    if (!t || t.length > 120) return null;
+    const low = t.toLowerCase().replace(/[.!…]+$/, '');
+    const names = sitesIn(t, lang).filter((x) => !/(^|\.)figma\.com$/i.test(host(x.url)));
+    const THIS = '(?:эт(?:у|от|ой|ого|о)(?: страниц[уыи]| сайт[ау]?)?|this(?: page| site)?|it)';
+    // Remix: the word itself first; or «смешай/mix» + a named site; or «сделай X в стиле <site>».
+    const rxWord = /^(?:(?:сделай|запусти|давай)\s+)?(?:ремикс|remix)(?=\s|$|[,:])|^(?:make|do|start)\s+a\s+remix\b/.test(low);
+    const mixWord = /^(?:смешай|скрести|mix)\s/.test(low) && names.length >= 1;
+    const styleM = low.match(/^(?:сделай|преврати|переделай|make|turn|restyle)\s+(.{1,40}?)\s+(?:в стиле|под|in the style of|like)\s+(.+)$/);
+    const styled = !!styleM && names.length >= 1 && !!sitesIn(styleM[2], lang).length
+      && (new RegExp(`^${THIS}$`).test(styleM[1]) || sitesIn(styleM[1], lang).length === 1);
+    if (rxWord || mixWord || styled) {
       const base = names.length >= 2 ? names[0] : null;
       const src = names.length >= 2 ? names[1] : names[0] || null;
       return { kind: 'remix', base, src, wish: src && src.popular ? '' : t };
     }
-    if (/(сделай|преврати|построй|собери|make|turn|build)[^.]{0,40}(приложени|\bapp\b)|мобильн[^.]{0,20}приложени|mobile app/.test(low)) return { kind: 'app', base: names[0] || null };
-    if (/контраст|contrast/.test(low) && !/(сделай|подними|увеличь|make|raise|increase|fix|исправ)/.test(low)) return { kind: 'contrast' };
-    if (/(забер|забир|возьм|сохран|собер|сним|take|grab|save|extract|get)[^.]{0,30}(бренд|brand)/.test(low)) return { kind: 'brand' };
-    if (/(покажи|открой|show|open)[^.]{0,30}(на телефоне|в телефоне|телефон|phone)/.test(low)) return { kind: 'phone' };
-    if (/было\s*\/?\s*стало|как было|before\s*\/?\s*after|as it was/.test(low)) return { kind: 'ba' };
-    if (/^(открой|покажи|open|show)(\s|$)/.test(low) && names.length === 1) return { kind: 'open', site: names[0] };
+    // A mobile app out of a named site (or the page beside Studio): «сделай мобильное приложение из X».
+    const APP = '(?:мобильное\\s+)?приложение|(?:a\\s+)?(?:mobile\\s+)?app';
+    const appOf = new RegExp(`^(?:сделай|преврати|собери|make|turn|build)\\s+(?:${APP})\\s+(?:из|out of|from)\\s+(.+)$`).exec(low)
+      || new RegExp(`^(?:сделай|собери)\\s+из\\s+(.+?)\\s+(?:${APP})$`).exec(low)
+      || new RegExp(`^(?:turn|make)\\s+(.+?)\\s+into\\s+(?:${APP})$`).exec(low);
+    if (appOf) {
+      const of = appOf[1].trim();
+      const named = sitesIn(of, lang).filter((x) => !/(^|\.)figma\.com$/i.test(host(x.url)));
+      if (named.length === 1 && of.split(' ').length <= 3) return { kind: 'app', base: named[0] };
+      if (new RegExp(`^${THIS}$`).test(of)) return { kind: 'app', base: null };
+      return null;
+    }
+    if (/^(?:проверь|check)\s+(?:the\s+)?(?:контраст|contrast)(?:\s+(?:здесь|тут|here|on this page|на этой странице))?$/.test(low)) return { kind: 'contrast' };
+    if (new RegExp(`^(?:забери|возьми|сохрани|сними|take|grab|save)\\s+(?:the\\s+)?(?:бренд|brand)(?:\\s+(?:с|from)\\s+${THIS})?$`).test(low)) return { kind: 'brand' };
+    if (new RegExp(`^(?:покажи|открой|show|open)(?:\\s+${THIS})?\\s+(?:на телефоне|в телефоне|on (?:a|the) phone)$`).test(low)) return { kind: 'phone' };
+    if (/^(?:покажи,?\s+как было|как было|было\s*\/?\s*стало|before\s*\/?\s*after|show it as it was|as it was)$/.test(low)) return { kind: 'ba' };
+    // «открой википедию», «open example.com»: the site and nothing more.
+    const op = low.match(/^(?:открой|покажи|open|show)\s+(.+)$/);
+    if (op && names.length === 1 && op[1].split(' ').length <= 2 && sitesIn(op[1], lang).length === 1) return { kind: 'open', site: names[0] };
     return null;
   }
 

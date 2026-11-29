@@ -275,8 +275,10 @@ test('words for Studio itself: Remix (base, source, wish), the app, contrast, th
   const here = it('сделай эту страницу в стиле YouTube');
   assert.equal(here.base, null);
   assert.equal(here.src.id, 'youtube');
-  assert.deepEqual(it('смешай как журнал'), { kind: 'remix', base: null, src: null, wish: 'смешай как журнал' });
-  assert.equal(it('сделай мобильное приложение').kind, 'app');
+  assert.deepEqual(it('сделай ремикс как журнал'), { kind: 'remix', base: null, src: null, wish: 'сделай ремикс как журнал' });
+  assert.equal(it('смешай как журнал'), null);
+  assert.equal(it('сделай мобильное приложение из википедии').base.id, 'wiki');
+  assert.equal(it('сделай мобильное приложение'), null);
   assert.equal(it('make a mobile app out of this', 'en').kind, 'app');
   assert.equal(it('проверь контраст').kind, 'contrast');
   assert.equal(it('check the contrast', 'en').kind, 'contrast');
@@ -286,6 +288,13 @@ test('words for Studio itself: Remix (base, source, wish), the app, contrast, th
   assert.equal(it('открой example.com').site.url, 'https://example.com');
   // Claude's: a change, a brief, a long message that happens to name a site.
   assert.equal(it('сделай кнопку синей'), null);
+  // The owner's briefs (beta 6): never a Remix, never the app — Claude's.
+  assert.equal(it('Открой фигму, накидай в ней простой дизайн приложения в стиле минимализма с заказом в одну кнопку'), null);
+  assert.equal(it('сделай из этого фигма-макета рабочий продукт'), null);
+  assert.equal(it('сделай мобильное приложение из макета в figma.com'), null);
+  assert.equal(it('сделай дизайн в стиле минимализма'), null);
+  assert.equal(it('нарисуй экран в стиле YouTube для приложения'), null);
+  assert.equal(it('открой википедию и найди статью про кофе'), null);
   assert.equal(it('сделай контраст выше у заголовков'), null);
   assert.equal(it('Сделай сайт в цветах бренда'), null);
   assert.equal(it(`Смешай идеи: ${'очень длинное описание задачи '.repeat(8)}`), null);

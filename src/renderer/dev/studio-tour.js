@@ -363,6 +363,8 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
   const w = STW();
   const k = c.k;
   if (ST.rxRun) return false;
+  // Never beside Claude's own work: a remix while Claude works in the task is a surprise, not help.
+  if (c.t && ['work', 'needs'].includes(stStatus(c.t))) { stNote(k, { k: 'c', html: esc(w.rx.busy) }); stRender(); return false; }
   if (ST.pointing) stPoint(false);
   ST.rxp = null;
   const steps = stNote(k, { k: 'steps', steps: [w.rx.opening], at: 0 });
