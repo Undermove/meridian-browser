@@ -192,6 +192,45 @@ const LIB = String.raw`const rmx = (() => {
         href: link ? link.href : '', group: heading(card), el: card, buyEl: buy };
     }).filter((i) => i.title || i.img);
   };
+  // A page without prices (an article: Wikipedia): its sections as the cards,
+  // each with its heading, its first picture (or the page's lead one) and its
+  // first sentences; a click goes to that section.
+  const sections = () => {
+    const root = document.querySelector('#mw-content-text, main article, article, main, [role=main]') || document.body;
+    if (!root) return [];
+    const pics = (from, to) => {
+      const out = [];
+      for (let n = from; n && n !== to; n = n.nextElementSibling) {
+        for (const i of n.matches?.('img') ? [n] : n.querySelectorAll?.('img') || []) {
+          if ((i.naturalWidth || i.width) >= 80 && src(i)) out.push(i);
+        }
+      }
+      return out;
+    };
+    const lead = [...root.querySelectorAll('img')].find((i) => (i.naturalWidth || i.width) >= 120 && src(i));
+    const heads = [...root.querySelectorAll('h2, h3')].filter((x) => !ours(x) && text(x).length > 1 &&
+        !/^(contents|содержание|references|примечания|литература|ссылки|see also|см\. также|external links|notes|further reading|sources|источники)$/i.test(text(x).replace(/\[.*?\]/g, '').trim()));
+    const seen = new Set();
+    const out = [];
+    for (let k = 0; k < heads.length && out.length < 24; k++) {
+      const hx = heads[k];
+      const block = hx.closest('.mw-heading') || hx;
+      const next = heads[k + 1] ? (heads[k + 1].closest('.mw-heading') || heads[k + 1]) : null;
+      const img = pics(block.nextElementSibling, next)[0] || lead;
+      let desc = '';
+      for (let n = block.nextElementSibling; n && n !== next && !desc; n = n.nextElementSibling) {
+        if (n.matches?.('p')) desc = text(n).replace(/\[\d+\]/g, '');
+      }
+      const title = text(hx).replace(/\[.*?\]/g, '').trim().slice(0, 90);
+      let key = title;
+      while (seen.has(key)) key += '+';
+      seen.add(key);
+      const id = hx.id || hx.querySelector('[id]')?.id || '';
+      out.push({ key, title, price: '', desc: desc.slice(0, 160), img: img ? src(img) : '', alt: img ? img.alt || '' : '',
+        href: id ? location.href.split('#')[0] + '#' + id : '', group: '', el: block, buyEl: hx });
+    }
+    return out;
+  };
   const find = (re, scope) => {
     for (const el of (scope || document).querySelectorAll('button,a[href],[role=button]')) {
       if (ours(el) || away(el) && !el.closest('header')) continue;
@@ -201,7 +240,12 @@ const LIB = String.raw`const rmx = (() => {
     return null;
   };
   const data = () => {
-    const its = items();
+    let its = items();
+    let article = false;
+    if (its.length < 3) {
+      const secs = sections();
+      if (secs.length >= 3) { its = secs; article = true; }
+    }
     const groups = [];
     for (const it of its) {
       const name = it.group || '';
@@ -224,7 +268,7 @@ const LIB = String.raw`const rmx = (() => {
         location.hostname.replace(/^www\./, '').split('.')[0];
     const search = document.querySelector('input[type=search], [role=search] input, input[name*=search i], input[name=q], input[placeholder*=поиск i], input[placeholder*=search i]');
     return { items: its, groups, nav, brand: { name: norm(name).slice(0, 40), logo: logoImg ? src(logoImg) : '', home: homeA },
-      search: !!search, cart: cart(), login: login() };
+      search: !!search, cart: article ? null : cart(), login: login() };
   };
   const cart = () => find(/корзин|cart|basket|bag|warenkorb|panier/i);
   const login = () => find(/войти|вход|sign in|log in|login|anmelden/i);
@@ -726,7 +770,10 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
     // The site's pictures are never cut: whole, on the thumbnail's fill.
     g.fit = 'contain';
     const card = Object.assign({ avatar: true, badge: 'price', meta: 'desc', buy: false, titleSize: 16, titleWeight: 500, metaSize: 14 }, s.card || {});
-    const header = s.header === false ? null : Object.assign({ h: 56, search: true, placeholder: 'Поиск', line: false }, s.header || {});
+    // The kit's own words in the page's language (an English site: English).
+    const ru = /^ru/i.test(document.documentElement.lang || navigator.language || '');
+    const L = (r, e) => ru ? r : e;
+    const header = s.header === false ? null : Object.assign({ h: 56, search: true, placeholder: L('Поиск', 'Search'), line: false }, s.header || {});
     const mobile = !!s.mobile;
     const rail = mobile || s.rail === false ? null : Object.assign({ w: 240 }, s.rail || {});
     const shelves = s.shelves !== false;
@@ -761,7 +808,7 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
           d.brand.logo ? h('img', { src: d.brand.logo, alt: '' }) : null, h('span', { class: 'rmx-brand' }, d.brand.name));
         logo.addEventListener('click', () => choose(''));
         const bar = h('div', { class: 'rmx-header', role: 'banner' });
-        if (!mobile) { const m = h('button', { class: 'rmx-menu', 'aria-label': 'Меню' }, icon('menu')); m.addEventListener('click', () => app.classList.toggle('rmx-mini')); bar.append(m); }
+        if (!mobile) { const m = h('button', { class: 'rmx-menu', 'aria-label': L('Меню', 'Menu') }, icon('menu')); m.addEventListener('click', () => app.classList.toggle('rmx-mini')); bar.append(m); }
         bar.append(logo);
         if (header.search && !mobile) {
           const input = h('input', { type: 'search', placeholder: header.placeholder, 'aria-label': header.placeholder });
@@ -769,20 +816,20 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
           bar.append(h('div', { class: 'rmx-search', role: 'search' }, input, h('button', { 'aria-label': 'Найти' }, icon('search'))));
         }
         const acts = h('div', { class: 'rmx-actions' });
-        if (mobile && header.search) acts.append(h('button', { class: 'rmx-act', 'aria-label': 'Поиск' }, icon('search')));
+        if (mobile && header.search) acts.append(h('button', { class: 'rmx-act', 'aria-label': L('Поиск', 'Search') }, icon('search')));
         if (d.cart) {
-          const label = h('span', { class: 'rmx-cart-text' }, rmx.text(d.cart) || 'Корзина');
-          acts.append(proxy(h('button', { class: mobile ? 'rmx-act' : 'rmx-cart', 'aria-label': 'Корзина' }, icon('cart'), mobile ? null : label), () => rmx.cart()));
-          ticks.push(() => { const now = rmx.cart(); if (now && label.isConnected) label.textContent = rmx.text(now) || 'Корзина'; });
+          const label = h('span', { class: 'rmx-cart-text' }, rmx.text(d.cart) || L('Корзина', 'Cart'));
+          acts.append(proxy(h('button', { class: mobile ? 'rmx-act' : 'rmx-cart', 'aria-label': L('Корзина', 'Cart') }, icon('cart'), mobile ? null : label), () => rmx.cart()));
+          ticks.push(() => { const now = rmx.cart(); if (now && label.isConnected) label.textContent = rmx.text(now) || L('Корзина', 'Cart'); });
         }
-        if (d.login && !mobile) acts.append(proxy(h('button', { class: 'rmx-login' }, icon('user'), rmx.text(d.login).slice(0, 16) || 'Войти'), () => rmx.login()));
+        if (d.login && !mobile) acts.append(proxy(h('button', { class: 'rmx-login' }, icon('user'), rmx.text(d.login).slice(0, 16) || L('Войти', 'Sign in')), () => rmx.login()));
         bar.append(acts);
         app.append(bar);
       }
       const body = h('div', { class: 'rmx-body' });
       if (rail) {
         const r = h('div', { class: 'rmx-rail' + (rail.w < 140 ? ' mini' : ''), role: 'navigation' });
-        const home = h('button', { class: 'rmx-rail-item on', 'data-group': '' }, icon('home'), 'Главная');
+        const home = h('button', { class: 'rmx-rail-item on', 'data-group': '' }, icon('home'), L('Главная', 'Home'));
         home.addEventListener('click', () => choose(''));
         r.append(home, h('hr'));
         for (const x of named) { const b = h('button', { class: 'rmx-rail-item', 'data-group': x.title, title: x.title }, icon(iconFor(x.title)), x.title); b.addEventListener('click', () => choose(x.title)); r.append(b); }
@@ -791,7 +838,7 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
       const main = h('div', { class: 'rmx-main', role: 'main' });
       if (named.length > 1) {
         const row = h('div', { class: 'rmx-chips' });
-        const all = h('button', { class: 'rmx-chip on', 'data-group': '' }, 'Все');
+        const all = h('button', { class: 'rmx-chip on', 'data-group': '' }, L('Все', 'All'));
         all.addEventListener('click', () => choose(''));
         row.append(all);
         for (const x of named) { const b = h('button', { class: 'rmx-chip', 'data-group': x.title }, x.title); b.addEventListener('click', () => choose(x.title)); row.append(b); }
@@ -819,15 +866,15 @@ export const RUNTIME = '(() => {\n' + LIB + String.raw`
         sections.push({ el: sec, cards, title: grp.title });
         main.append(sec);
       }
-      if (!d.items.length) main.append(h('div', { class: 'rmx-empty' }, 'Нет товаров на этой странице'));
+      if (!d.items.length) main.append(h('div', { class: 'rmx-empty' }, L('Нет товаров на этой странице', 'Nothing to show on this page')));
       body.append(main);
       app.append(body);
       if (mobile) {
         const bar = h('div', { class: 'rmx-tabbar', role: 'navigation' });
         const tab = (ic, label, target) => { const b = h('button', { class: 'rmx-tab' }, icon(ic), label); if (target) proxy(b, target); else b.addEventListener('click', () => choose('')); return b; };
-        bar.append(tab('home', 'Главная'), tab('grid', named[0] ? 'Меню' : 'Каталог'));
-        if (d.cart) bar.append(tab('cart', 'Корзина', () => rmx.cart()));
-        bar.append(tab('user', 'Профиль', d.login ? () => rmx.login() : null));
+        bar.append(tab('home', L('Главная', 'Home')), tab('grid', named[0] ? L('Меню', 'Menu') : L('Каталог', 'Catalog')));
+        if (d.cart) bar.append(tab('cart', L('Корзина', 'Cart'), () => rmx.cart()));
+        bar.append(tab('user', L('Профиль', 'Profile'), d.login ? () => rmx.login() : null));
         app.append(bar);
       }
       return app;
@@ -1592,13 +1639,21 @@ export async function runRemix(io: RemixIo, input: RunInput): Promise<RunResult>
       goodV = v;
       goodC = census;
       blueprint = true;
+      // In the browser's language, as the panel's words (never Russian
+      // inside English).
+      const ru = typeof document === 'undefined' ||
+          /^ru/i.test(document.documentElement.lang || navigator.language || '');
       summary = (summary ? summary + ' ' : '') +
-          'Структуру собрал по чертежу источника: ' +
-          [bp?.header ? 'шапка' + (bp.header.search && !mobile ? ' с поиском' : '') :
-                        (mobile ? 'шапка' : ''),
-           bp?.rail && !mobile ? 'левая колонка' : '', bp?.chips ? 'чипы' : '',
-           bp?.grid ? (mobile ? 'лента карточек' : `сетка в ${bp.grid.cols} колонки`) : '',
-           mobile ? 'нижняя панель' : '']
+          (ru ? 'Структуру собрал по чертежу источника: ' :
+                'Built from the source\'s blueprint: ') +
+          [bp?.header ? (ru ? 'шапка' : 'a header') +
+                   (bp.header.search && !mobile ? (ru ? ' с поиском' : ' with search') : '') :
+                        (mobile ? (ru ? 'шапка' : 'a header') : ''),
+           bp?.rail && !mobile ? (ru ? 'левая колонка' : 'a left rail') : '',
+           bp?.chips ? (ru ? 'чипы' : 'chips') : '',
+           bp?.grid ? (mobile ? (ru ? 'лента карточек' : 'a feed of cards') :
+                                (ru ? `сетка в ${bp.grid.cols} колонки` : `a ${bp.grid.cols}-column grid`)) : '',
+           mobile ? (ru ? 'нижняя панель' : 'a bottom bar') : '']
               .filter(Boolean).join(', ') + '.';
     }
   }
