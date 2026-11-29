@@ -120,6 +120,9 @@ function stOnNoteAct(e) {
   else if (a === 'tour-try') { stNoteDropActs(c?.k); $('#st-input').value = d; stSubmit(); }
   else if (a === 'remix') stDockAct('remix');
   else if (a === 'settings-ai') wb.toHost({ type: 'settings-ai' });
+  else if (a === 'rx-anyway' && ST.rxLast) { stNoteDropActs(c?.k); stRemixRun(ST.rxLast.c, { ...ST.rxLast.args, anyway: true }); }
+  else if (a === 'rx-original') stDockAct('ba');
+  else if (a === 'rx-remove') stDockAct('rxoff');
   else if (a === 'brand-replace' || a === 'brand-keep') {
     const k = ST.brandPending || c?.k;
     ST.brandPending = null;
@@ -142,10 +145,11 @@ function stDockHtml(k) {
   const tools = ST.toolsOpen ? `<div class="st-dock-tools" role="group">${['contrast', 'system', 'lens', 'phone'].map((x) => `<button type="button" class="st-dbtn sm" data-rb="tool" data-tool="${x}">${esc(d[x])}</button>`).join('')}${ST.systemShown ? `<button type="button" class="st-dbtn sm pri" data-rb="savebrand">${icon('palette', 12)}<span>${esc(d.saveBrand)}</span></button>` : ''}</div>` : '';
   return `${tools}<div class="st-dock-row">
     ${btn('remix', d.remix, icon('wand', 13), !!ST.rxp, d.remixTitle, busy ? ' disabled' : '')}
-    ${k.remix ? btn('app', d.app, icon('mobile', 13), !!k.remix.mobile, d.appTitle, busy ? ' disabled' : '') : ''}
+    ${btn('app', d.app, icon('mobile', 13), !!k.remix?.mobile, d.appTitle, busy ? ' disabled' : '')}
     ${btn('point', w.point, stCursorIcon(), !!ST.pointing, w.pointTitle)}
     ${btn('tools', d.tools, icon('search', 13), !!ST.toolsOpen, d.toolsTitle)}
     ${changed ? btn('ba', d.ba, icon('layers', 13), b.showing === 'before', d.baTitle) : ''}
+    ${k.remix ? btn('rxoff', w.rx.remove, icon('x', 12), false, w.rx.remove, busy ? ' disabled' : '') : ''}
     ${changed ? `<button type="button" class="st-dbtn ic" data-rb="undo" title="${esc(w.undoTitle)}" aria-label="${esc(w.undo)}">${stUndoIcon()}</button>` : ''}
     <span class="st-dock-vr" aria-hidden="true"></span>
     <button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button>
@@ -179,6 +183,7 @@ async function stDockAct(a, el) {
   }
   if (a === 'app') return stAppToggle(c);
   if (a === 'close') return stSiteClose(c.k);
+  if (a === 'rxoff') return stRemixRemove(k);
   if (a === 'point') { ST.rxp = null; await stPoint(!ST.pointing); if (ST.pointing) stTourOn('point-on'); return; }
   if (a === 'tools') { ST.toolsOpen = !ST.toolsOpen; ST.rxp = null; stRender(); if (ST.toolsOpen) stTourOn('tools-on'); return; }
   if (a === 'tool') return stToolRun(c, el?.dataset.tool || '');
@@ -285,26 +290,33 @@ function stOnRxInput(e) {
 // Mixes the site beside Studio: the browser's Remix opens by the site with these sources and runs.
 // The chat shows only what Remix itself says (its progress, its error): no step is ticked unless
 // Remix got past it; done when its «Remix…» Boost is on the site (saved in «Мои ремиксы»).
-async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', target = 'site' }) {
+async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', target = 'site', anyway = false }) {
   const w = STW();
   const k = c.k;
   if (ST.rxRun) return false;
   if (ST.pointing) stPoint(false);
   ST.rxp = null;
   const steps = stNote(k, { k: 'steps', steps: [w.rx.opening], at: 0 });
-  const run = ST.rxRun = { steps, error: '', ended: false, wake: null };
+  const run = ST.rxRun = { steps, error: '', ended: false, wake: null, rejected: false };
+  ST.rxLast = { c, args: { popular, tabs, wish, name, target } };
   stTourOn('rx-started');
   const nap = (ms) => new Promise((r) => { run.wake = r; setTimeout(r, ms); });
   let done = false;
   try {
     if (!(await stEnsureSite(k))) throw new Error(w.pointNoSite);
+    if (!/^https?:/i.test(k.site)) throw new Error(w.rx.needWebsite);
     const host = StudioWords.host(k.site);
+    // The first thing done names the work: «Ремикс: ru.wikipedia.org × YouTube».
+    const named = w.rx.taskName(host, name, target === 'mobile');
+    if (!c.t && (!k.name || k.autoNamed)) { k.name = named; k.autoNamed = false; }
+    if (c.t && !c.t.custom && !k.model?.turns.length) { c.t.custom = named; if (typeof syncTermMeta === 'function') syncTermMeta(c.t); }
+    stRender();
     await stBoostSnapshot(k, host);
     let before = [];
     try { before = (await wb.studioBoost('get', host)) || []; } catch {}
     if (target === 'mobile') k.appBefore = before;
     const had = new Set(before.map((b) => `${b.id}|${b.name}`));
-    wb.toHost({ type: 'studio-remix', wish: STRX_KEY({ wish, popular, tabs, target }) });
+    wb.toHost({ type: 'studio-remix', wish: anyway ? '{"studio":1,"action":"show-anyway"}' : STRX_KEY({ wish, popular, tabs, target }) });
     const started = Date.now();
     let slow = false;
     for (;;) {
@@ -318,7 +330,7 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
         steps.at = steps.steps.length;
         k.remix = { id: made.id, popular, tabs, wish, name, mobile: target === 'mobile' };
         if (k.boost) { k.boost.changed = true; k.boost.undone = false; k.boost.showing = 'after'; }
-        stNote(k, { k: 'c', html: target === 'mobile' ? esc(w.rx.appDone) : esc(w.rx.done(host, name)) });
+        stNote(k, { k: 'c', html: target === 'mobile' ? esc(w.rx.appDone) : esc(w.rx.done(host, name)), acts: [{ t: w.rx.original, a: 'rx-original' }, { t: w.rx.remove, a: 'rx-remove', ghost: true }] });
         break;
       }
       // Remix ended without a remix (stopped, or nothing came of it): said as it is.
@@ -332,7 +344,8 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
     if (!done) {
       steps.failed = true;
       const ai = /claude|codex|\bai\b|ии|подключ|connect|install|установ|sign in|войд/i.test(run.error);
-      stNote(k, { k: 'c', html: esc(run.error ? w.rx.failedWhy(run.error) : w.rx.failed), acts: ai ? [{ t: w.rx.connect, a: 'settings-ai', pri: true }] : null });
+      const acts = run.rejected ? [{ t: w.rx.anyway, a: 'rx-anyway', pri: true }] : ai ? [{ t: w.rx.connect, a: 'settings-ai', pri: true }] : null;
+      stNote(k, { k: 'c', html: esc(run.rejected ? w.rx.rejected(run.error) : run.error ? w.rx.failedWhy(run.error) : w.rx.failed), acts });
     }
     stRender();
   }
@@ -350,6 +363,7 @@ function stOnRemixState(msg) {
     const st = run.steps;
     if (st.steps[st.steps.length - 1] !== text) { st.steps = [...st.steps, text]; st.at = st.steps.length - 1; stRender(); }
   } else if (msg.state === 'error') { run.error = text || STW().rx.failed; run.wake?.(); }
+  else if (msg.state === 'rejected') { run.error = text || ' '; run.rejected = true; run.wake?.(); }
   else if (msg.state === 'end') { run.ended = Date.now(); run.wake?.(); }
 }
 
@@ -388,6 +402,7 @@ async function stWords(text) {
     k.site = site.url;
     k.boost = null;
     k.remix = null;
+    if (!c.t && (!k.name || k.autoNamed)) { k.name = StudioWords.host(site.url); k.autoNamed = true; }
     stOpenSite(k);
     stNote(k, { k: 'c', html: esc(w.rx.opened(site.name)) });
     return k;
@@ -513,6 +528,7 @@ async function stTourStart() {
   ST.preview = null;
   ST.pane = 'chat';
   const k = stSideNew();
+  k.name = w.name;
   ST.tour = { step: 'site', taskId: '' };
   stTourDone();
   stNote(k, { k: 'u', text: w.ask });
@@ -661,7 +677,9 @@ function stSiteClose(k) {
 // Another task (or a new one): pointing off, the panels closed, and beside Studio that task's own
 // site in its own state (its Boosts are the site's) — or nothing.
 function stTaskSwitched() {
+  // (Pointing off always — also when the page still shows its overlay from before.)
   if (ST.pointing) stPoint(false);
+  else wb.studioPoint?.('stop').catch(() => {});
   ST.rxp = null;
   ST.toolsOpen = false;
   ST.systemShown = false;
@@ -744,3 +762,18 @@ async function stDemoSite(run) {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && typeof ST !== 'undefined' && ST.pointing && !e.defaultPrevented) stPoint(false);
 });
+
+// «Убрать ремикс»: only the remix's Boost goes (hand edits stay); «Отменить» brings it back.
+async function stRemixRemove(k) {
+  if (!k?.remix || !k.site) return;
+  const host = StudioWords.host(k.site);
+  let list = [];
+  try { list = (await wb.studioBoost('get', host)) || []; } catch {}
+  const gone = k.remix;
+  try { await wb.studioBoost('restore', host, list.filter((b) => b.id !== gone.id)); } catch (err) { toast(err.message); return; }
+  k.remix = null;
+  if (k.boost) k.boost.showing = 'after';
+  stRender();
+  const w = STW();
+  stUndoToast(w.rx.removed, w.undoDelete, async () => { try { await wb.studioBoost('restore', host, list); } catch {} k.remix = gone; stRender(); }, () => {});
+}

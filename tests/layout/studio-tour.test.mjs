@@ -95,7 +95,7 @@ for (const lang of ['ru', 'en']) {
       assert.match(await page.evaluate(lastNote), lang === 'ru' ? /Ремикс/ : /Remix/);
       assert.ok(await page.evaluate(`!document.querySelector('#st-resultbar').hidden`), 'the dock is there');
       const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar .st-dock-row [data-rb]')].map((b) => b.dataset.rb)`);
-      assert.deepEqual(dock, ['remix', 'point', 'tools', 'site', 'close']);
+      assert.deepEqual(dock, ['remix', 'app', 'point', 'tools', 'site', 'close']);
       // 2 Remix: the panel, a popular source, «Смешать»
       await page.evaluate(click('#st-resultbar [data-rb="remix"]'));
       await until(page, `!document.querySelector('#st-rxp').hidden && ${coachOn('#st-rx-pop')}`);
@@ -170,6 +170,10 @@ test('words in the chat do what the buttons do; anything else is for Claude', { 
     assert.match(await page.evaluate(`HOST.site`), /ru\.wikipedia\.org/);
     assert.deepEqual(await page.evaluate(`JSON.parse(HOST.calls.find((c) => c.type === 'studio-remix').wish).popular`), ['youtube']);
     await until(page, `!!ST.side?.remix && !ST.rxRun`, 12000);
+    // The work is named by what was done, and listed (marked) though no task was started yet.
+    assert.equal(await page.evaluate(`document.querySelector('#st-title').textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
+    assert.equal(await page.evaluate(`document.querySelector('#st-task-list [data-side].active .st-task-name')?.textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
+    assert.equal(await page.evaluate(`document.querySelector('#st-list-n').textContent`), '1');
     assert.equal(await page.evaluate(`stWords('сделай мобильное приложение')`), true);
     await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
     await until(page, `!ST.rxRun`, 12000);
@@ -287,4 +291,35 @@ test('«Телефон рядом» says it opened only when the phone is there;
       else { assert.match(text, /Телефон не открылся/); assert.doesNotMatch(text, /Переключайте iPhone/); }
     } finally { await page.close(); }
   }
+});
+
+test('one Remix per action; it stays on; «Показать оригинал» / «Убрать ремикс» (with undo); a turned-down mix can be shown anyway', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(SETUP('ru'));
+    await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`);
+    await until(page, `!!document.querySelector('#st-feed [data-note-act="rx-remove"]')`, 10000);
+    await new Promise((r) => setTimeout(r, 2000));
+    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`), 1, 'one call');
+    assert.equal(await page.evaluate(`(HOST.boosts['ru.wikipedia.org'] || []).length`), 1, 'the remix stays on');
+    assert.ok(await page.evaluate(`!!document.querySelector('#st-resultbar [data-rb="rxoff"]')`), 'in the dock too');
+    await page.evaluate(click('#st-feed [data-note-act="rx-original"]'));
+    await until(page, `ST.side.boost.showing === 'before'`);
+    await page.evaluate(click('#st-feed [data-note-act="rx-original"]'));
+    await until(page, `ST.side.boost.showing === 'after'`);
+    await page.evaluate(click('#st-feed [data-note-act="rx-remove"]'));
+    await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 0 && !ST.side.remix`);
+    await page.evaluate(click('.st-undo-toast button'));
+    await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 1 && !!ST.side.remix`);
+    // Turned down by the check: said so, «Показать как есть» asks Remix to show it.
+    await page.evaluate(`(() => { HOST.reject = true; return true; })()`);
+    await page.evaluate(`stWords('сделай эту страницу в стиле Notion')`);
+    await until(page, `!!document.querySelector('#st-feed [data-note-act="rx-anyway"]')`, 10000);
+    assert.match(await page.evaluate(`document.querySelector('#st-feed').innerText`), /проверка его отклонила: пропадали цены/);
+    await page.evaluate(click('#st-feed [data-note-act="rx-anyway"]'));
+    await until(page, `HOST.calls.some((c) => c.type === 'studio-remix' && c.wish.includes('show-anyway'))`);
+    await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 2`, 10000);
+  } finally { await page.close(); }
 });

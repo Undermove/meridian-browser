@@ -338,12 +338,13 @@ function stBuild() {
     if (e.target.closest('[data-tmenu], [data-reveal], [data-handoff-task], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
     if (ST.menuFor) { ST.menuFor = ''; }
+    // The work on a site before any task (a remix, the tour): a row of its own.
+    if (e.target.closest('[data-side]')) { const was = ST.current; ST.current = ''; ST.chosen = true; stDemoStop(); stTasksOverlay(false); if (was && ST.side?.site) { if (ST.pointing) stPoint(false); stOpenSite(ST.side); } stRender(); return; }
     const row = e.target.closest('[data-term]');
     if (!row) return;
     if (ST.renaming) return;
     const was = ST.current;
     ST.current = row.dataset.term;
-    if (ST.side && !ST.tour) ST.side = null;
     stDemoStop();
     stTasksOverlay(false);
     if (was !== ST.current) stTaskSwitched();
@@ -468,13 +469,14 @@ function stRender() {
   if (ST.current && !terms.some((t) => t.id === ST.current)) ST.current = '';
   const t = stCurrent();
   if (!t && !ST.offered) { ST.offered = true; stTourOffer(); }
-  $('#st-title').textContent = t ? stTitle(t) : w.newTask;
+  $('#st-title').textContent = t ? stTitle(t) : ST.side?.name || w.newTask;
   // Only what says something: the person's own folder, when it's that.
   $('#st-sub').textContent = stAtHome() ? '' : S.project.name;
-  document.title = t ? stTitle(t) : w.studio;
+  document.title = t ? stTitle(t) : ST.side?.name || w.studio;
   stRenderTasks(terms);
   const ln = $('#st-list-n');
-  if (ln) ln.textContent = terms.length ? String(terms.length) : '';
+  const count = terms.length + (ST.side?.name ? 1 : 0);
+  if (ln) ln.textContent = count ? String(count) : '';
   stRenderPane();
   stRenderFeed(t);
   stRenderChips(t);
@@ -577,8 +579,9 @@ function stRenderTasks(terms) {
   const list = $('#st-task-list');
   const w = STW();
   // A task without a name of its own and nothing done yet isn't listed (it never shows as «Untitled»).
-  const named = terms.filter((t) => t.id === ST.current || t.custom || ST.tasks.get(t.id)?.model.turns.some((x) => x.prompt));
-  const html = named.map((t) => {
+  // (Every task of Studio's is listed; a brand-new one that never started is the only one left out.)
+  const named = terms.filter((t) => t.id === ST.current || t.custom || !ST.tasks.get(t.id)?.loaded || ST.tasks.get(t.id)?.model.turns.length || !t.exited);
+  let html = named.map((t) => {
     const s = stStatus(t);
     const k = stTask(t);
     const done = k.model.turns.length > 0;
@@ -589,6 +592,9 @@ function stRenderTasks(terms) {
     const thumb = pic ? `<span class="st-tthumb st-th img" aria-hidden="true">${stImg(pic.after)}</span>` : '';
     return `<div class="st-task ${s}${t.id === ST.current ? ' active' : ''}${menu ? ' menu-open' : ''}${thumb ? ' has-thumb' : ''}" role="listitem" data-term="${esc(t.id)}" tabindex="0" title="${esc(stTitle(t))}">${thumb}${stDot(s)}${ST.renaming === t.id ? `<input class="st-rename" value="${esc(stTitle(t))}" aria-label="${esc(w.rename)}" maxlength="80">` : `<span class="st-task-name">${esc(stTitle(t))}</span>`}<button class="st-tmore" data-tmenu="${esc(t.id)}" title="${esc(w.more)}" aria-label="${esc(w.more)}" aria-haspopup="menu" aria-expanded="${menu ? 'true' : 'false'}">${icon('more', 14)}</button>${menu}</div>`;
   }).join('');
+  // (A site worked on before any task — a remix, the tour — is listed too, first.)
+  const side = ST.side?.name ? `<div class="st-task${ST.current ? '' : ' active'}" role="listitem" data-side tabindex="0" title="${esc(ST.side.name)}">${stDot(ST.rxRun ? 'work' : '')}<span class="st-task-name">${esc(ST.side.name)}</span></div>` : '';
+  html = side + html;
   if (list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; stFillImages(list); }
   // The open menu floats above everything (the list clips sideways), under its «…», on screen.
   const menu = list.querySelector('.st-tmenu');
@@ -1318,7 +1324,7 @@ async function stOnResultBarClick(e) {
   const k = c.k;
   const b = k.boost;
   if (a === 'site') return stOpenSite(k);
-  if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba', 'close'].includes(a)) return stDockAct(a, el);
+  if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba', 'close', 'rxoff'].includes(a)) return stDockAct(a, el);
   if (!b) return;
   try {
     if (a === 'before' && b.showing !== 'before') {
@@ -1500,8 +1506,6 @@ async function stSubmit() {
         stBoostSnapshot(k, StudioWords.host(k.site));
         stOpenSite(k);
       }
-      if (ST.pendingExample) stDemoExampleIn(t, taskDir, ST.pendingExample);
-      ST.pendingExample = null;
       input.value = '';
       await stWhenReady(t);
       if (taskDir && stTrustAsked(t)) {
@@ -1545,8 +1549,7 @@ async function stSubmit() {
     }
     // Typed while something is picked on the page: about that; hand changes go first.
     if (ST.pointing && ST.picked?.length) stSaidAbout(k, ST.picked, text);
-  const about = ST.pointing && ST.picked?.length && k.example ? STW().demos.point.say(basename(k.example), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text)
-    : ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
+  const about = ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
     stSend(t, about);
     // (What was picked was for this message; the next one starts clean.)
     if (ST.picked?.length) ST.picked = [];
@@ -2204,7 +2207,6 @@ const stNiceName = (n) => { const s = String(n || '').trim(); return !s || /[>#[
 
 function stSayAbout(t, k, items, text) {
   stSaidAbout(k, items, text);
-  if (k.example) { stSend(t, STW().demos.point.say(basename(k.example), items.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text)); return; }
   const host = StudioWords.host(k.site);
   const list = items.map((x) => `${x.name} — \`${x.sel}\``).join('\n');
   stSend(t, STW().sayPrompt(host, list, text));
@@ -2258,7 +2260,7 @@ function stAutoResult(t, k) {
   if (page) {
     const sig = `${page.key}|${page.times}`;
     if (k.pageSig === sig) return;
-    const first = (!k.pageSig || !k.pageSig.startsWith(`${page.key}|`)) && !(k.example && stNorm(page.abs) === stNorm(k.example));
+    const first = (!k.pageSig || !k.pageSig.startsWith(`${page.key}|`));
     k.pageSig = sig;
     if (!visible) return;
     if (first) { ST.preview = { kind: 'file', key: page.key }; stOpenResult(k, page.abs, true); }
@@ -2375,7 +2377,7 @@ function stTick() {
 
 // ---------------------------------------------------------------- «Попробуйте»: one-click demos
 // On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
-// toolkit ones (no AI) run on the bundled example site «Зерно» (examples/zerno.html, offline), opened
+// toolkit ones (no AI) run on the site beside Studio (without one: Wikipedia), opened
 // beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder; Remix mixes the
 // live Wikipedia with YouTube through Meridian's AI (it says first what that spends). A demo's story
 // is told in the chat column; «Ещё раз» and «Все примеры» end it.
@@ -2387,6 +2389,7 @@ const ST_DEMO_ART = {
   lens: '<i class="site"></i><i class="loupe"></i><b class="bad">1.8</b>',
   shot: '<i class="site"></i><i class="ants"></i><i class="card"></i>',
   phone: '<i class="site"></i><i class="mini"></i>',
+  app: '<i class="a"></i><i class="ph"><u></u><u></u><u></u></i>',
 };
 
 function stShelfHtml() {
@@ -2469,6 +2472,8 @@ async function stDemo(id) {
   const run = ST.demo.run;
   try {
     if (id === 'remix') return stDemoRemix(run);
+    // A working mobile app from the site beside Studio (Wikipedia without one): Remix, target mobile.
+    if (id === 'app') { await stDemoSite(run); if (!stDemoAlive(run)) return; ST.demo = null; const c = stCtx(); if (c) stRemixRun(c, { wish: STW().rx.appWish, target: 'mobile' }); return; }
     if (id === 'point') return await stDemoPoint(run);
     return await stDemoTool(run, id);
   } catch (err) {
@@ -2478,32 +2483,13 @@ async function stDemo(id) {
   }
 }
 
-// The example site beside Studio: the tab Studio already has on it (reloaded, a clean page), else a new one.
-async function stDemoExample(run) {
-  const path = await wb.studioDemo('example', 'zerno');
-  if (!path) throw new Error('no example');
-  const url = `file://${encodeURI(path.replace(/\\/g, '/')).replace(/^\/*/, '/')}`;
-  // (A phone the last demo opened goes first: the example is back in its place beside Studio.)
-  // (When it closed one, the page needs a moment to be back in Studio's split.)
-  if (await wb.studioDemo('tool', 'reset').catch(() => false)) await stSleep(500);
-  const site = await wb.studioPoint('site').catch(() => null);
-  if (site?.open && /\/examples\/zerno\.html$/.test(site.url || '')) wb.studioPoint('reload').catch(() => {});
-  else wb.toHost({ type: 'studio-site', url });
-  for (let i = 0; i < 50 && stDemoAlive(run); i++) {
-    await stSleep(150);
-    const s = await wb.studioPoint('site').catch(() => null);
-    if (s?.open && /\/examples\/zerno\.html$/.test(s.url || '')) { if (!stCurrent()) { const side = stSideNew(s.url); side.siteOpened = true; } return true; }
-  }
-  throw new Error('example did not open');
-}
-
-// A toolkit tool on the example: it waits for the toolkit to be in the page (it comes with the page).
+// A toolkit tool on the site beside Studio (else Wikipedia): it waits for the toolkit to be in the page (it comes with the page).
 async function stDemoTool(run, id) {
   const d = STW().demos[id];
  stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
-  if (id === 'phone') await stDemoSite(run);
-  else await stDemoExample(run);
-  const tool = { system: 'system', lens: 'contrast', shot: 'shot', phone: 'phone' }[id];
+  await stDemoSite(run);
+  // (The snapshot: the toolkit's camera — the person frames any block on the page.)
+  const tool = { system: 'system', lens: 'contrast', shot: 'camera', phone: 'phone' }[id];
   // (The phone is a tab of its own with the same page: counted before, so «готово» only once it's there.)
   const site = id === 'phone' ? await wb.studioPoint('site').catch(() => null) : null;
   const phones = async () => ((await wb.studioTabs?.().catch(() => null)) || []).filter((x) => x.url === site?.url).length;
@@ -2531,34 +2517,12 @@ async function stDemoTool(run, id) {
 // «Ткни и скажи»: a real task on a copy of the example in its own folder; pointing is on by itself.
 async function stDemoPoint(run) {
   const d = STW().demos.point;
-  // The example's copy lives in a task folder in Studio's own home, never in the person's files.
-  if (!stAtHome()) await stBackHome();
+  await stDemoSite(run);
   if (!stDemoAlive(run)) return;
-  ST.demo = null;
-  ST.nextName = d.name;
-  ST.pendingExample = { name: 'zerno', note: d.says };
-  $('#st-input').value = d.prompt('zerno.html');
-  stSubmit();
-}
-
-async function stDemoExampleIn(t, taskDir, ex) {
-  const k = stTask(t);
-  k.demoNote = ex.note;
-  // (Its setup message is for Claude: the chat shows the note instead.)
-  stSaid(k, STW().demos.point.prompt('zerno.html'), '');
-  const root = String(S.project?.root || '').replace(/[\\/]+$/, '');
-  const dir = taskDir ? `${root}/${taskDir}` : root;
-  let abs = '';
-  try { abs = await wb.studioDemo('copy', ex.name, dir); } catch {}
-  if (!abs) { toast(STW().demos.failed); return; }
-  k.example = abs;
-  stOpenResult(k, abs, true);
-  for (let i = 0; i < 40; i++) {
-    await stSleep(150);
-    const s = await wb.studioPoint('site').catch(() => null);
-    if (s?.open && s.url && decodeURI(s.url).endsWith(abs.replace(/\\/g, '/'))) break;
-  }
-  if (ST.current === t.id) stPoint(true);
+  stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
+  // Pointing on, on the site beside: what the person says about an element starts a task.
+  await stPoint(true);
+  stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
 }
 
 // Remix: Wikipedia beside Studio, mixed with YouTube by Remix itself (its panel opens
@@ -2574,9 +2538,11 @@ async function stDemoRemixGo(run) {
   const d = STW().demos.remix;
   ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
   const steps = stDemoSay(run, { kind: 'steps', steps: [d.opening, d.mixing], at: 0 });
-  const host = StudioWords.host(d.url);
-  const site = await wb.studioPoint('site').catch(() => null);
-  if (!(site?.open && StudioWords.host(site.url) === host)) wb.toHost({ type: 'studio-site', url: d.url });
+  const beside = await wb.studioPoint('site').catch(() => null);
+  const url = beside?.open && /^https?:/.test(beside.url || '') ? beside.url : d.url;
+  const host = StudioWords.host(url);
+  const site = beside;
+  if (!(site?.open && StudioWords.host(site.url) === host)) wb.toHost({ type: 'studio-site', url });
   let open = false;
   for (let i = 0; i < 80 && !open && stDemoAlive(run); i++) {
     await stSleep(250);
