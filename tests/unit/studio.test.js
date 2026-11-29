@@ -259,3 +259,54 @@ test('every starter is a whole task: a label, what it needs (and how it asks), a
     for (const k of ['starterGo', 'starterOther', 'starterNoTabs', 'starterCancel']) assert.ok(t[k], `${lang}.${k}`);
   }
 });
+
+test('words for Studio itself: Remix (base, source, wish), the app, contrast, the brand, a site; the rest is for Claude', () => {
+  const it = (t, l = 'ru') => W.intent(t, l);
+  const wy = it('сделай Википедию в стиле YouTube');
+  assert.equal(wy.kind, 'remix');
+  assert.equal(wy.base.id, 'wiki');
+  assert.match(wy.base.url, /ru\.wikipedia\.org/);
+  assert.equal(wy.src.id, 'youtube');
+  assert.equal(wy.wish, '');
+  assert.match(it('make Wikipedia in the style of Notion', 'en').base.url, /en\.wikipedia\.org/);
+  const xy = it('смешай github.com и Spotify');
+  assert.equal(xy.base.id, 'github');
+  assert.equal(xy.src.id, 'spotify');
+  const here = it('сделай эту страницу в стиле YouTube');
+  assert.equal(here.base, null);
+  assert.equal(here.src.id, 'youtube');
+  assert.deepEqual(it('смешай как журнал'), { kind: 'remix', base: null, src: null, wish: 'смешай как журнал' });
+  assert.equal(it('сделай мобильное приложение').kind, 'app');
+  assert.equal(it('make a mobile app out of this', 'en').kind, 'app');
+  assert.equal(it('проверь контраст').kind, 'contrast');
+  assert.equal(it('check the contrast', 'en').kind, 'contrast');
+  assert.equal(it('забери бренд с этого сайта').kind, 'brand');
+  assert.equal(it('take the brand from this site', 'en').kind, 'brand');
+  assert.equal(it('открой википедию').site.id, 'wiki');
+  assert.equal(it('открой example.com').site.url, 'https://example.com');
+  // Claude's: a change, a brief, a long message that happens to name a site.
+  assert.equal(it('сделай кнопку синей'), null);
+  assert.equal(it('сделай контраст выше у заголовков'), null);
+  assert.equal(it('Сделай сайт в цветах бренда'), null);
+  assert.equal(it(`Смешай идеи: ${'очень длинное описание задачи '.repeat(8)}`), null);
+  // Popular sources are Remix's own five.
+  assert.deepEqual(W.SITES.filter((s) => s.popular).map((s) => s.id), ['youtube', 'apple', 'airbnb', 'spotify', 'notion']);
+});
+
+test('the tour, the dock and Remix have every word in both languages, and the tour never says «Зерно» or Dodo', () => {
+  for (const part of ['tour', 'dock', 'rx']) {
+    assert.deepEqual(Object.keys(W.T.en[part]).sort(), Object.keys(W.T.ru[part]).sort(), part);
+  }
+  const all = JSON.stringify([W.T.ru.tour, W.T.en.tour, W.T.ru.rx, W.T.en.rx]) + W.T.ru.tour.remix('x') + W.T.en.tour.remix('x');
+  assert.doesNotMatch(all, /Зерно|zerno|Додо|Dodo|кофе|coffee/i);
+  assert.doesNotMatch(JSON.stringify(W.T.ru.demos.remix) + JSON.stringify(W.T.en.demos.remix), /Додо|Dodo|dodopizza/i);
+});
+
+test('every «Или словами в чат» hint of the tour does what its button does (point and say goes to Claude)', () => {
+  for (const lang of ['ru', 'en']) {
+    const t = W.T[lang].tour;
+    const kinds = ['remixW', 'appW', 'wipeW', 'contrastW', 'brandW'].map((k) => W.intent(t[k], lang)?.kind);
+    assert.deepEqual(kinds, ['remix', 'app', 'ba', 'contrast', 'brand'], lang);
+    assert.equal(W.intent(t.pointW, lang), null, lang);
+  }
+});

@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Studio's dock, Remix panel, words and the tour «Проведите меня по Студии» in a real engine,
+     without Meridian: studio.js + studio-tour.js with the Workbench and the host stubbed (a fake site
+     whose Boosts the fake Remix fills). Driven by studio-tour.test.mjs. -->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../src/renderer/dev/workbench.css">
+<link rel="stylesheet" href="../../src/renderer/dev/studio.css">
+<script src="../../src/renderer/icons.js"></script>
+<script>
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const toasts = [];
+  const toast = (t) => toasts.push(String(t));
+  const basename = (p) => String(p).split('/').pop();
+  const S = { terms: [], project: { name: 'Meridian Studio', root: '/Users/d/Studio', path: '/Users/d/Studio' } };
+  const bus = new EventTarget();
+  // The fake host: one site tab, its Boosts, Remix that answers with a «Remix…» Boost a moment later.
+  const HOST = { site: '', boosts: {}, calls: [], seq: 0 };
+  const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const wb = {
+    toHost: (m) => {
+      HOST.calls.push(m);
+      if (m.type === 'studio-site') HOST.site = m.url;
+      if (m.type === 'studio-remix') {
+        const h = hostOf(HOST.site); const o = JSON.parse(m.wish);
+        setTimeout(() => { (HOST.boosts[h] = HOST.boosts[h] || []).push({ id: 'b' + (++HOST.seq), name: o.target === 'mobile' ? 'Remix: app' : 'Remix: ' + (o.popular[0] || 'wish') }); }, 400);
+      }
+    },
+    studioPoint: async (op, arg) => {
+      HOST.calls.push({ point: op, arg });
+      if (op === 'site') return { open: !!HOST.site, url: HOST.site };
+      if (op === 'start') return true;
+      if (op === 'brand' && arg?.op === 'read') return { colors: [{ value: '#202122' }, { value: '#3366CC' }], fonts: [{ family: 'Linux Libertine', use: 'headings' }] };
+      if (op === 'brand' && arg?.op === 'contrast') return { bad: 2 };
+      return true;
+    },
+    studioTabs: async () => [{ url: 'https://news.example.org/today', title: 'News', active: false }],
+    studioBoost: async (op, host, arg) => { HOST.calls.push({ boost: op, host }); if (op === 'get') return JSON.parse(JSON.stringify(HOST.boosts[host] || [])); if (op === 'restore') HOST.boosts[host] = JSON.parse(JSON.stringify(arg || [])); return true; },
+    studioDemo: async (op, name) => { HOST.calls.push({ demo: op, name }); return true; },
+    read: async () => null, write: async (p, c) => { HOST.calls.push({ write: p }); return true; },
+  };
+</script>
+<script src="../../src/renderer/dev/studio-words.js"></script>
+<script src="../../src/renderer/dev/studio-transcript.js"></script>
+<script src="../../src/renderer/dev/studio.js"></script>
+<script src="../../src/renderer/dev/studio-tour.js"></script>
+</head><body></body></html>

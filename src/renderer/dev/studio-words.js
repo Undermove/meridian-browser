@@ -29,19 +29,53 @@
       roles: { designer: 'Дизайнер:', manager: 'Менеджер:', developer: 'Разработчику:', everyday: 'Можно так:' },
       // The first-run tour (Remix on the person's own site).
       tour: {
-        name: 'Знакомство', kicker: 'Студия · первые 30 секунд', title: 'Давайте сразу <em>на вашем сайте</em>',
-        lead: 'Ремикс перекрасит его на ваших глазах: сравните «было / стало». Сам сайт не меняется — видите только вы.',
-        addr: 'Адрес сайта', go: 'Поехали', skip: 'Пропустить', orTab: 'или возьмите открытую вкладку',
-        moodQ: 'Какое настроение?', own: 'Своими словами…',
-        moods: [
-          { id: 'calm', label: 'Спокойнее', hint: 'мягкий фон, тихий шрифт', wish: 'Сделай сайт спокойнее: мягкий светлый фон, приглушённые цвета, более тихий и читаемый шрифт, больше воздуха. Контент и кнопки остаются рабочими.' },
-          { id: 'bold', label: 'Смелее', hint: 'глубокий цвет, крупные заголовки', wish: 'Сделай сайт смелее: один глубокий фирменный цвет, крупные выразительные заголовки, контрастные кнопки, современная сетка. Контент и кнопки остаются рабочими.' },
-          { id: 'night', label: 'Ночная', hint: 'тёмный фон, светлый текст', wish: 'Сделай ночную версию сайта: тёмный фон, светлый текст, мягкие акценты, ничего не слепит. Контент и кнопки остаются рабочими.' },
-        ],
-        remixing: 'Ремикс перекрашивает сайт — смотрите справа', slow: 'Ремикс ещё работает — можно подождать или идти дальше',
-        next: 'Дальше', doneTitle: 'Студия <em>ваша</em>', doneLead: 'Поправить словами — в панели Ремикса. А в Студии любая задача: начните с подсказки или своими словами.',
-        back: 'Вернуть сайт', open: 'Открыть Студию', badSite: 'Нужен адрес сайта, например zerno.coffee',
-        consent: 'Ремикс работает через ИИ: картинка страницы и ваши слова уходят ему.',
+        name: 'Знакомство со Студией', ask: 'Проведите меня по Студии', start: 'Проведите меня по Студии',
+        offer: 'Хотите, я покажу, что умеет Студия? Это около трёх минут — на живом сайте, все кнопки нажимаете вы.',
+        show: 'Показать', later: 'Потом', laterToast: 'Экскурсию можно начать позже: подсказка «Проведите меня по Студии» под полем ввода',
+        pick: 'Покажу Студию на живом сайте — около трёх минут. Все кнопки нажимаете вы, я подсвечиваю, какую. <b>На каком сайте пробуем?</b> Выберите ниже, вставьте адрес в поле или напишите в чат.',
+        wiki: 'Википедия', addr: 'Адрес сайта', go: 'Открыть', urlCoach: 'Или вставьте адрес сюда', badSite: 'Нужен адрес сайта, например wikipedia.org',
+        hint: 'Или словами в чат:', skip: 'Пропустить', next: 'Дальше', finish: 'Закончить',
+        remix: (h) => `Рядом — ${h}. Начнём с <b>Ремикса</b>: он смешивает сайт с другим сайтом или идеей — раскладка и стиль меняются, а содержимое остаётся. Нажмите <b>«Ремикс»</b> — кнопка подсвечена.`,
+        remixW: 'сделай эту страницу в стиле YouTube',
+        afterRemix: 'Сам сайт не изменился — ремикс видите только вы, он сохранён в «Мои ремиксы». А теперь превратим его в <b>мобильное приложение</b>: нажмите <b>«Приложение»</b>. Получится не картинка, а рабочий прототип — его можно листать и нажимать.',
+        appW: 'сделай из этого мобильное приложение',
+        appOn: 'Это приложение работает: полистайте, откройте карточку прямо на сайте. Вернуться к ремиксу — снова «Приложение».',
+        point: 'Теперь главное: <b>«Ткни и скажи»</b>. Нажмите эту кнопку, кликните на сайте по любому элементу — заголовку, карточке, кнопке — и скажите, что поменять, или выберите готовое: Крупнее, Круглее, Другой цвет, Убрать. Как заказчику, без промптов.',
+        pointW: 'сделай заголовок крупнее', pointOn: 'Наведите мышь на сайт — элемент подсветится. Кликните по нему',
+        pointSaid: 'Claude взялся за этот элемент. Прежде чем что-то поменять, он спросит разрешения — карточка появится здесь, в чате. Поменяется только этот элемент.',
+        wipeW: 'покажи, как было',
+        wipe: 'Сравним: нажмите <b>«Было / Стало»</b> — сайт покажется таким, каким был до Студии. Ещё раз — вернутся ремикс и правки. Любую правку отменяет кнопка со стрелкой.',
+        kit: 'Дальше — <b>инструменты дизайнера</b>: контраст, система цветов и шрифтов, лупа, телефон. Работают на любом сайте и без ИИ. Нажмите <b>«Инструменты»</b>.',
+        contrastW: 'проверь контраст',
+        contrastBad: (n) => `Нашёл ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'текст, который' : 'текстов, которые'} трудно прочитать: на сайте они отмечены красным, наведите на метку — увидите цифры. Подсказка: удерживайте ⌥ и наведите курсор — увидите цвет и шрифт любого элемента.`,
+        contrastOk: 'Контраст проверен: здесь все тексты читаются, красных меток нет. На сайтах с бледным текстом появятся метки. Подсказка: удерживайте ⌥ и наведите курсор — увидите цвет и шрифт любого элемента.',
+        contrastMaybe: 'Красные метки на сайте — тексты, которые трудно прочитать; наведите на метку — увидите цифры. Нет меток — значит, всё читается. Подсказка: удерживайте ⌥ и наведите курсор — увидите цвет и шрифт любого элемента.',
+        brand: 'Последнее — <b>забрать бренд</b>. Нажмите <b>«Система»</b>: соберу все цвета и шрифты сайта. Потом «Сохранить как бренд» — и Claude будет делать правки в этих цветах.',
+        brandW: 'забери бренд с этого сайта',
+        brandSaved: 'Бренд сохранён — он на вкладке <b>«Бренд»</b> над чатом. Дальше Claude правит и делает ремиксы в этих цветах и шрифтах.',
+        end: 'Это всё основное. Всё это есть и в обычных вкладках, без Студии: значок <b>Ремикса</b> и <b>лупа инструментов</b> — справа в адресной строке (⇧⌘X). Телефон — в инструментах.',
+        done: 'Готово. Что попробуем дальше?',
+        tries: [['Сделай сайт теплее', 'Сделай сайт теплее'], ['Тёмная версия', 'Сделай тёмную версию сайта'], ['Проверь контраст', 'Проверь контраст']],
+        noRemix: 'Ремикс сейчас не получился — ничего страшного, идём дальше.',
+      },
+      dock: {
+        remix: 'Ремикс', remixTitle: 'Ремикс — смешать сайт с другим сайтом или идеей', app: 'Приложение', appTitle: 'Как приложение — ремикс превращается в рабочее мобильное приложение',
+        tools: 'Инструменты', toolsTitle: 'Инструменты дизайнера: контраст, система, лупа, телефон · ⇧⌘X', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
+        inTab: 'Открыть во вкладке', contrast: 'Контраст', system: 'Система', lens: 'Лупа', phone: 'Телефон', saveBrand: 'Сохранить как бренд',
+        toolFailed: 'Инструменты не ответили — обновите страницу сайта и попробуйте ещё раз',
+      },
+      rx: {
+        title: (h) => `Ремикс · ${h}`, q: 'С чем смешать?', popular: 'Популярные', tabs: 'Ваши вкладки', words: 'Или словами: «как журнал», «тёмная, крупные фото»',
+        cost: 'Около минуты · ИИ из вашей подписки. Сам сайт не меняется — ремикс видите только вы.', go: 'Смешать', close: 'Закрыть', mixing: 'Смешиваю…',
+        steps: (name) => [name ? `Снимаю паспорт стиля ${name}` : 'Разбираю идею', 'Читаю страницу: разделы, картинки, ссылки', 'Перестраиваю сетку и шапку', 'Проверяю контраст и пустые картинки'],
+        appSteps: ['Беру ремикс за основу', 'Собираю экраны и нижние вкладки', 'Делаю карточки нажимаемыми'],
+        done: (h, name) => `Готово: ${h} в стиле ${name || 'вашего описания'}. Сохранено в «Мои ремиксы».`,
+        appDone: 'Готово: это работающее приложение — листайте и нажимайте прямо на сайте. Вернуться к ремиксу — снова «Приложение».',
+        appOff: 'Вернул ремикс как был.', appNeedsRemix: 'Приложение строится из ремикса — сначала нажмите «Ремикс».',
+        slow: 'Ремикс ещё работает — его панель у сайта показывает, на каком он шаге.',
+        failed: 'Ремикс не ответил. Откройте его значок в адресной строке у сайта — там видно, что случилось.',
+        you: (name) => `Смешай с ${name}`, opened: (h) => `Открыл ${h} рядом.`,
+        needSite: 'Сначала откройте сайт рядом: напишите, какой, например «открой Википедию».',
       },
       // Claude Code's own controls, as buttons (its keys and menus driven in its terminal).
       cc: {
@@ -62,7 +96,7 @@
         tools: 'Инструменты', again: 'Ещё раз', all: 'Все примеры', noAi: 'без AI', ai: 'Claude',
         failed: 'Пример не запустился. Попробуйте ещё раз.', siteSlow: 'Сайт ещё открывается…',
         list: [
-          { id: 'remix', label: 'Ремикс: Додо × YouTube', meta: 'около минуты', ai: true },
+          { id: 'remix', label: 'Ремикс: Википедия × YouTube', meta: 'около минуты', ai: true },
           { id: 'point', label: 'Ткни и скажи', meta: '20 секунд', ai: true },
           { id: 'system', label: 'Забрать систему сайта', meta: 'сразу' },
           { id: 'lens', label: 'Лупа и контраст', meta: 'сразу' },
@@ -70,12 +104,12 @@
           { id: 'phone', label: 'Телефон рядом', meta: 'сразу' },
         ],
         remix: {
-          says: 'Смешаю Додо с YouTube: лента, большие превью, чипы, нижние вкладки. Меню, цены и фото — настоящие, с сайта.',
+          says: 'Смешаю Википедию с YouTube: лента, большие превью, чипы. Статьи и картинки — настоящие, с сайта.',
           cost: 'Тратит ваш AI в Meridian: 2 запроса, около минуты. Сайт меняется только у вас.',
-          go: 'Смешать', opening: 'Открываю Додо (Москва) рядом', mixing: 'Ремикс смешивает — смотрите справа', slow: 'Ремикс ещё работает — его панель справа показывает, на каком он шаге',
-          done: 'Готово: Додо в стиле YouTube. Скажите в панели Ремикса, что поменять, — или отмените там же одним кликом.',
-          url: 'https://dodopizza.ru/moscow',
-          wish: 'Скрести этот сайт с YouTube: сделай его похожим на приложение YouTube — тёмная тема, лента больших карточек-превью (фото пиццы как превью видео, цена как длительность в углу), строка чипов-категорий сверху, нижняя панель вкладок. Меню, цены, фото и кнопки остаются настоящими и рабочими.',
+          go: 'Смешать', opening: 'Открываю Википедию рядом', mixing: 'Ремикс смешивает — смотрите справа', slow: 'Ремикс ещё работает — его панель справа показывает, на каком он шаге',
+          done: 'Готово: Википедия в стиле YouTube. Скажите в панели Ремикса, что поменять, — или отмените там же одним кликом.',
+          url: 'https://ru.wikipedia.org/wiki/Заглавная_страница',
+          wish: 'Сделай эту страницу в стиле YouTube.',
         },
         point: {
           name: 'Ткни и скажи · пример',
@@ -199,19 +233,53 @@
       emptyTitle: 'What shall we make?', helloTitle: 'Where shall we <em>start?</em>', emptyHint: 'Say it in your own words. Claude shows every step and asks before it changes anything.',
       roles: { designer: 'Designer:', manager: 'Manager:', developer: 'Developer:', everyday: 'Try:' },
       tour: {
-        name: 'Getting started', kicker: 'Studio · the first 30 seconds', title: 'Let’s go <em>on your own site</em>',
-        lead: 'Remix restyles it before your eyes: compare before and after. The site itself doesn’t change — only you see it.',
-        addr: 'Site address', go: 'Go', skip: 'Skip', orTab: 'or take an open tab',
-        moodQ: 'What mood?', own: 'In your own words…',
-        moods: [
-          { id: 'calm', label: 'Calmer', hint: 'soft background, quiet type', wish: 'Make the site calmer: a soft light background, muted colours, quieter and more readable type, more air. Content and buttons keep working.' },
-          { id: 'bold', label: 'Bolder', hint: 'deep colour, big headings', wish: 'Make the site bolder: one deep brand colour, big expressive headings, high-contrast buttons, a modern grid. Content and buttons keep working.' },
-          { id: 'night', label: 'Night', hint: 'dark background, light text', wish: 'Make a night version of the site: a dark background, light text, soft accents, nothing glaring. Content and buttons keep working.' },
-        ],
-        remixing: 'Remix is restyling the site — look on the right', slow: 'Remix is still working — wait or go on',
-        next: 'Next', doneTitle: 'Studio is <em>yours</em>', doneLead: 'Ask Remix for changes in its panel. In Studio, any task: start from a suggestion or in your own words.',
-        back: 'Put the site back', open: 'Open Studio', badSite: 'It needs a site address, like zerno.coffee',
-        consent: 'Remix works through an AI: a picture of the page and your words go to it.',
+        name: 'Studio tour', ask: 'Show me around Studio', start: 'Show me around Studio',
+        offer: 'Want me to show what Studio can do? About three minutes, on a live site, and you press every button.',
+        show: 'Show me', later: 'Later', laterToast: 'You can take the tour later: the «Show me around Studio» hint under the box',
+        pick: 'I’ll show Studio on a live site, about three minutes. You press every button; I highlight which one. <b>Which site shall we try?</b> Pick one below, paste an address into the field or type it in the chat.',
+        wiki: 'Wikipedia', addr: 'Site address', go: 'Open', urlCoach: 'Or paste an address here', badSite: 'Needs a site address, like wikipedia.org',
+        hint: 'Or in words in the chat:', skip: 'Skip', next: 'Next', finish: 'Finish',
+        remix: (h) => `${h} is open beside Studio. Let’s start with <b>Remix</b>: it mixes the site with another site or an idea — the layout and style change, the content stays. Press <b>Remix</b> — the highlighted button.`,
+        remixW: 'make this page in the style of YouTube',
+        afterRemix: 'The site itself didn’t change — only you see the remix, and it’s saved in My remixes. Now let’s turn it into a <b>mobile app</b>: press <b>App</b>. It’s not a picture but a working prototype you can scroll and tap.',
+        appW: 'make a mobile app out of this',
+        appOn: 'This app works: scroll it, open a card right on the site. Back to the remix — press App again.',
+        point: 'Now the main thing: <b>Point and say</b>. Press it, click any element on the site — a heading, a card, a button — and say what to change, or pick one: Bigger, Rounder, Another colour, Remove. Like a client, no prompts.',
+        pointW: 'make the heading bigger', pointOn: 'Move the mouse over the site — an element lights up. Click it',
+        pointSaid: 'Claude took on this element. Before changing anything it asks your permission — the card shows up here in the chat. Only this element changes.',
+        wipeW: 'show it as it was',
+        wipe: 'Let’s compare: press <b>Before / After</b> — the site shows as it was before Studio. Again — the remix and edits come back. The arrow button undoes any edit.',
+        kit: 'Next — the <b>designer tools</b>: contrast, the colour and font system, the loupe, the phone. They work on any site, no AI. Press <b>Tools</b>.',
+        contrastW: 'check the contrast',
+        contrastBad: (n) => `Found ${n} ${n === 1 ? 'text that is' : 'texts that are'} hard to read: they’re marked red on the site; hover a mark to see the numbers. Tip: hold ⌥ and hover to see any element’s colour and font.`,
+        contrastOk: 'Contrast checked: every text here is readable, no red marks. Sites with pale text get marks. Tip: hold ⌥ and hover to see any element’s colour and font.',
+        contrastMaybe: 'Red marks on the site are texts that are hard to read; hover a mark to see the numbers. No marks means everything reads well. Tip: hold ⌥ and hover to see any element’s colour and font.',
+        brand: 'Last one — <b>take the brand</b>. Press <b>System</b>: I’ll collect the site’s colours and fonts. Then Save as brand — and Claude makes edits in these colours.',
+        brandW: 'take the brand from this site',
+        brandSaved: 'Brand saved — it’s on the <b>Brand</b> tab above the chat. From now on Claude edits and remixes in these colours and fonts.',
+        end: 'That’s the essentials. All of it is in ordinary tabs too, without Studio: the <b>Remix</b> icon and the <b>tools loupe</b> are on the right of the address bar (⇧⌘X). The phone is in the tools.',
+        done: 'Done. What shall we try next?',
+        tries: [['Make the site warmer', 'Make the site warmer'], ['Dark version', 'Make a dark version of the site'], ['Check contrast', 'Check the contrast']],
+        noRemix: 'Remix didn’t work out this time — no problem, let’s go on.',
+      },
+      dock: {
+        remix: 'Remix', remixTitle: 'Remix — mix the site with another site or an idea', app: 'App', appTitle: 'As an app — the remix becomes a working mobile app',
+        tools: 'Tools', toolsTitle: 'Designer tools: contrast, system, loupe, phone · ⇧⌘X', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
+        inTab: 'Open in a tab', contrast: 'Contrast', system: 'System', lens: 'Loupe', phone: 'Phone', saveBrand: 'Save as brand',
+        toolFailed: 'The tools didn’t answer — reload the site and try again',
+      },
+      rx: {
+        title: (h) => `Remix · ${h}`, q: 'Mix with what?', popular: 'Popular', tabs: 'Your tabs', words: 'Or in words: “like a magazine”, “dark, big photos”',
+        cost: 'About a minute · AI from your subscription. The site itself doesn’t change — only you see the remix.', go: 'Mix', close: 'Close', mixing: 'Mixing…',
+        steps: (name) => [name ? `Taking ${name}’s style passport` : 'Working out the idea', 'Reading the page: sections, pictures, links', 'Rebuilding the grid and the header', 'Checking contrast and empty pictures'],
+        appSteps: ['Taking the remix as the base', 'Building screens and bottom tabs', 'Making the cards tappable'],
+        done: (h, name) => `Done: ${h} in the style of ${name || 'your description'}. Saved in My remixes.`,
+        appDone: 'Done: this is a working app — scroll and tap right on the site. Back to the remix — press App again.',
+        appOff: 'Put the remix back as it was.', appNeedsRemix: 'The app is built from a remix — press Remix first.',
+        slow: 'Remix is still working — its panel by the site shows the step.',
+        failed: 'Remix didn’t answer. Open its icon in the address bar by the site — it shows what happened.',
+        you: (name) => `Mix with ${name}`, opened: (h) => `Opened ${h} beside Studio.`,
+        needSite: 'Open a site beside Studio first: say which, like “open Wikipedia”.',
       },
       cc: {
         edit: 'Edit', editTitle: 'Go back to this message and change it',
@@ -230,7 +298,7 @@
         tools: 'Tools', again: 'Again', all: 'All examples', noAi: 'no AI', ai: 'Claude',
         failed: 'The example didn’t start. Try again.', siteSlow: 'The site is still opening…',
         list: [
-          { id: 'remix', label: 'Remix: Dodo × YouTube', meta: 'about a minute', ai: true },
+          { id: 'remix', label: 'Remix: Wikipedia × YouTube', meta: 'about a minute', ai: true },
           { id: 'point', label: 'Point and say', meta: '20 seconds', ai: true },
           { id: 'system', label: 'Take the site’s system', meta: 'instant' },
           { id: 'lens', label: 'Loupe and contrast', meta: 'instant' },
@@ -238,12 +306,12 @@
           { id: 'phone', label: 'Phone beside', meta: 'instant' },
         ],
         remix: {
-          says: 'I’ll mix Dodo with YouTube: a feed, big previews, chips, bottom tabs. The menu, prices and photos stay real, from the site.',
+          says: 'I’ll mix Wikipedia with YouTube: a feed, big previews, chips. The articles and pictures stay real, from the site.',
           cost: 'Uses your AI in Meridian: 2 requests, about a minute. The site changes only for you.',
-          go: 'Mix', opening: 'Opening Dodo beside Studio', mixing: 'Remix is mixing — watch on the right', slow: 'Remix is still working — its panel on the right shows the step',
-          done: 'Done: Dodo as YouTube. Tell Remix’s panel what to change — or undo it there in one click.',
-          url: 'https://dodopizza.ru/moscow',
-          wish: 'Mix this site with YouTube: make it look like the YouTube app — dark theme, a feed of big preview cards (the pizza photo as the video thumbnail, the price where the duration goes), a row of category chips on top, a bottom tab bar. The menu, prices, photos and buttons stay real and working.',
+          go: 'Mix', opening: 'Opening Wikipedia beside Studio', mixing: 'Remix is mixing — watch on the right', slow: 'Remix is still working — its panel on the right shows the step',
+          done: 'Done: Wikipedia as YouTube. Tell Remix’s panel what to change — or undo it there in one click.',
+          url: 'https://en.wikipedia.org/wiki/Main_Page',
+          wish: 'Make this page in the style of YouTube.',
         },
         point: {
           name: 'Point and say · example',
@@ -573,7 +641,54 @@
     return `${one.slice(0, 47).replace(/[\s,.:;—-]+\S*$/, '')}…`;
   }
 
-  const api = { T, taskName, permWords, stepWords, askWords, questionsOf, host, handWords, stepDetail };
+
+  // Sites Studio knows by name (the words in the chat; Remix's popular sources are `popular`).
+  const SITES = [
+    { id: 'wiki', re: /википед|wikipedia|(^|\s)вики(\s|$)/i, name: { ru: 'Википедия', en: 'Wikipedia' }, url: { ru: 'https://ru.wikipedia.org/wiki/Заглавная_страница', en: 'https://en.wikipedia.org/wiki/Main_Page' } },
+    { id: 'youtube', re: /youtube|ютуб/i, name: 'YouTube', url: 'https://www.youtube.com/', popular: true, color: '#ff0033', letter: '▶' },
+    { id: 'apple', re: /apple|эппл|эпл(\s|$)/i, name: 'Apple', url: 'https://www.apple.com/', popular: true, color: '#1d1d1f', letter: 'A' },
+    { id: 'airbnb', re: /airbnb|эйрбнб/i, name: 'Airbnb', url: 'https://www.airbnb.com/', popular: true, color: '#ff385c', letter: 'a' },
+    { id: 'spotify', re: /spotify|спотифа[йя]/i, name: 'Spotify', url: 'https://open.spotify.com/', popular: true, color: '#1db954', letter: 'S' },
+    { id: 'notion', re: /notion|ноушен/i, name: 'Notion', url: 'https://www.notion.so/', popular: true, color: '#37352f', letter: 'N' },
+    { id: 'github', re: /github|гитхаб/i, name: 'GitHub', url: 'https://github.com/' },
+    { id: 'mdn', re: /\bmdn\b/i, name: 'MDN', url: 'https://developer.mozilla.org/' },
+  ];
+  const siteName = (s, lang) => (typeof s.name === 'string' ? s.name : s.name[lang === 'en' ? 'en' : 'ru']);
+  const siteUrl = (s, lang) => (typeof s.url === 'string' ? s.url : s.url[lang === 'en' ? 'en' : 'ru']);
+  const DOMAIN = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s«»"]*)?)/gi;
+  // The sites named in a message, in the order they come: {id?, name, url, popular?}.
+  function sitesIn(text, lang) {
+    const out = [];
+    for (const s of SITES) { const m = String(text).match(s.re); if (m) out.push({ at: m.index, id: s.id, name: siteName(s, lang), url: siteUrl(s, lang), popular: !!s.popular }); }
+    for (const m of String(text).matchAll(DOMAIN)) {
+      if (out.some((x) => Math.abs(x.at - m.index) < 3)) continue;
+      const url = /^https?:/i.test(m[1]) ? m[1] : `https://${m[1]}`;
+      out.push({ at: m.index, id: '', name: host(url), url, popular: false });
+    }
+    return out.sort((a, b) => a.at - b.at).map(({ at, ...x }) => x);
+  }
+  // What a short message in the Studio chat asks of Studio itself (not of Claude), or null:
+  // remix (base site, source, wish), app, contrast, brand, phone, open (a site beside Studio).
+  function intent(text, lang = 'ru') {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 140) return null;
+    const low = t.toLowerCase();
+    const names = sitesIn(t, lang);
+    if (/ремикс|смеша|смешай|скрести|(^|\s)микс|в стиле|remix|\bmix\b|in the style of|styled? like/.test(low)) {
+      const base = names.length >= 2 ? names[0] : null;
+      const src = names.length >= 2 ? names[1] : names[0] || null;
+      return { kind: 'remix', base, src, wish: src && src.popular ? '' : t };
+    }
+    if (/(сделай|преврати|построй|собери|make|turn|build)[^.]{0,40}(приложени|\bapp\b)|мобильн[^.]{0,20}приложени|mobile app/.test(low)) return { kind: 'app' };
+    if (/контраст|contrast/.test(low) && !/(сделай|подними|увеличь|make|raise|increase|fix|исправ)/.test(low)) return { kind: 'contrast' };
+    if (/(забер|забир|возьм|сохран|собер|сним|take|grab|save|extract|get)[^.]{0,30}(бренд|brand)/.test(low)) return { kind: 'brand' };
+    if (/(покажи|открой|show|open)[^.]{0,30}(на телефоне|в телефоне|телефон|phone)/.test(low)) return { kind: 'phone' };
+    if (/было\s*\/?\s*стало|как было|before\s*\/?\s*after|as it was/.test(low)) return { kind: 'ba' };
+    if (/^(открой|покажи|open|show)(\s|$)/.test(low) && names.length === 1) return { kind: 'open', site: names[0] };
+    return null;
+  }
+
+  const api = { T, taskName, permWords, stepWords, askWords, questionsOf, host, handWords, stepDetail, SITES, sitesIn, intent, siteName, siteUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioWords = api;
 })(typeof window !== 'undefined' ? window : globalThis);

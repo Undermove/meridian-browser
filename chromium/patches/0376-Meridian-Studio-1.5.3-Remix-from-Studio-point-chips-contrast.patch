@@ -1,0 +1,135 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:34:55 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20Studio=201.5.3=20=E2=80=94=20Remix?=
+ =?UTF-8?q?=20mixes=20what=20Studio=20picked;=20=C2=AB=D0=A2=D0=BA=D0=BD?=
+ =?UTF-8?q?=D0=B8=20=D0=B8=20=D1=81=D0=BA=D0=B0=D0=B6=D0=B8=C2=BB=20chips;?=
+ =?UTF-8?q?=20the=20tour=20counts=20hard-to-read=20texts?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Studio's dock and chat ask the browser's own Remix for a mix: the wish comes as
+{studio: 1, wish, popular, tabs, target} and the panel picks those sources (and the
+app target) and mixes at once. Point and say offers Крупнее / Круглее / Другой цвет /
+Убрать. studioPoint('brand', {op: 'contrast'}) answers how many texts are below AA.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc   |  6 ++--
+ .../meridian/workbench/studio_point.js        | 31 +++++++++++++++++--
+ .../webui_browser/meridian/remix_panel.ts     | 26 ++++++++++++++++
+ 3 files changed, 58 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index d696b0c..3664281 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -352,12 +352,14 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+       return std::move(reply).Run(base::Value(true));
+     }
+     if (op == "brand") {
+-      // {op: "read" | "check" | "show", arg}: the brand on the site tab.
++      // {op: "read" | "check" | "show" | "contrast", arg}: the brand on the
++      // site tab (and how many texts are hard to read, for the tour).
+       const base::DictValue* d =
+           params.size() > 1 && params[1].is_dict() ? &params[1].GetDict()
+                                                    : nullptr;
+       const std::string* what = d ? d->FindString("op") : nullptr;
+-      if (!what || !(*what == "read" || *what == "check" || *what == "show")) {
++      if (!what || !(*what == "read" || *what == "check" || *what == "show" ||
++                     *what == "contrast")) {
+         return std::move(reply).Run(base::unexpected("Unknown brand action."));
+       }
+       const base::Value* arg = d->Find("arg");
+diff --git a/chrome/browser/meridian/workbench/studio_point.js b/chrome/browser/meridian/workbench/studio_point.js
+index d0a28f0..fe3836f 100644
+--- a/chrome/browser/meridian/workbench/studio_point.js
++++ b/chrome/browser/meridian/workbench/studio_point.js
+@@ -15,11 +15,11 @@
+   const S = { on: false, sel: [], events: [], pins: [], cfg: {}, hover: null, host: null, root: null, live: new Map(), open: -1 };
+   const T = {
+     ru: { button: 'Кнопка', link: 'Ссылка', heading: 'Заголовок', image: 'Картинка', text: 'Текст', field: 'Поле', menu: 'Меню', block: 'Блок', card: 'Карточка',
+-      more: (n) => `+ ещё ${n}`, say: 'Скажите, что поменять…', chips: ['Крупнее', 'Мельче', 'В цвет бренда', 'Убрать'], all: 'Все такие — одинаковыми',
++      more: (n) => `+ ещё ${n}`, say: 'Скажите, что поменять…', chips: ['Крупнее', 'Круглее', 'Другой цвет', 'Убрать'], all: 'Все такие — одинаковыми',
+       color: 'Цвет', size: 'Текст', radius: 'Скругление', space: 'Отступы', site: 'цвета сайта', note: 'Сразу на странице, через Boost — можно отменить. Claude узнает, что вы поменяли.',
+       hero: 'Ткни и скажи', esc: 'Esc — выйти', yes: 'Да', no: 'Нет' },
+     en: { button: 'Button', link: 'Link', heading: 'Heading', image: 'Picture', text: 'Text', field: 'Field', menu: 'Menu', block: 'Block', card: 'Card',
+-      more: (n) => `+ ${n} more`, say: 'Say what to change…', chips: ['Bigger', 'Smaller', 'In brand colour', 'Remove'], all: 'Make all like it the same',
++      more: (n) => `+ ${n} more`, say: 'Say what to change…', chips: ['Bigger', 'Rounder', 'Another colour', 'Remove'], all: 'Make all like it the same',
+       color: 'Colour', size: 'Text', radius: 'Corners', space: 'Spacing', site: 'site colours', note: 'Right on the page, through Boost — can be undone. Claude learns what you changed.',
+       hero: 'Point and say', esc: 'Esc — exit', yes: 'Yes', no: 'No' },
+   };
+@@ -476,8 +476,33 @@
+     return true;
+   }
+ 
++  // Texts that are hard to read (below WCAG AA: 4.5, or 3 for large text) on what is in sight:
++  // Studio's tour says how many the toolkit's contrast marks.
++  function contrastCount() {
++    const lum = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b] = m.slice(0, 3).map((v) => { v = +v / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return { l: 0.2126 * r + 0.7152 * g + 0.0722 * b, a: m[3] === undefined ? 1 : +m[3] }; };
++    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none') return null; const c = lum(s.backgroundColor); if (c && c.a > 0.5) return c.l; } return 1; };
++    let bad = 0, seen = 0;
++    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
++    const done = new Set();
++    while (walk.nextNode() && seen < 4000) {
++      const el = walk.currentNode.parentElement;
++      if (!el || done.has(el) || !walk.currentNode.textContent.trim()) continue;
++      done.add(el); seen++;
++      const r = el.getBoundingClientRect();
++      if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight * 3) continue;
++      const s = getComputedStyle(el);
++      if (s.visibility === 'hidden' || +s.opacity === 0) continue;
++      const fg = lum(s.color); const bg = bgOf(el);
++      if (!fg || bg === null) continue;
++      const ratio = (Math.max(fg.l, bg) + 0.05) / (Math.min(fg.l, bg) + 0.05);
++      const large = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.66 && +s.fontWeight >= 700);
++      if (ratio < (large ? 3 : 4.5)) bad++;
++    }
++    return { bad };
++  }
++
+   window.__meridianStudioPoint = {
+-    brand: (op, arg) => (op === 'read' ? brandRead() : op === 'check' ? brandCheck(arg) : op === 'show' ? brandShow(arg) : null),
++    brand: (op, arg) => (op === 'read' ? brandRead() : op === 'check' ? brandCheck(arg) : op === 'show' ? brandShow(arg) : op === 'contrast' ? contrastCount() : null),
+     start, stop,
+     // What happened since the last call (selected, said, changed by hand, a pin answered, Esc).
+     take: () => { const e = S.events; S.events = []; return { on: S.on, events: e }; },
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 8ab8a94..e45adfe 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -214,6 +214,32 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     this.view_ = 'new';
+     this.menuOpen_ = false;
+     this.open = true;
++    // Studio's dock and chat: what to mix with comes as
++    // {studio: 1, wish, popular: [ids], tabs: [urls], target} and mixes at once.
++    if (start?.wish && start.wish.startsWith('{"studio"')) {
++      let o: {wish?: string, popular?: string[], tabs?: string[],
++              target?: string}|null = null;
++      try {
++        o = JSON.parse(start.wish);
++      } catch {
++        o = null;
++      }
++      if (o) {
++        const pop = Array.isArray(o.popular) ? o.popular : [];
++        this.popularOn_ =
++            POPULAR.filter(p => pop.includes(p.id)).map(p => p.id);
++        const urls = Array.isArray(o.tabs) ? o.tabs.map(String) : [];
++        this.chips_ = this.chips_.map(c => ({...c, on: urls.includes(c.url)}));
++        this.target_ = o.target === 'mobile' ? 'mobile' : 'site';
++        start = {wish: o.wish || '', run: true};
++        if (!start.wish) {
++          this.requestUpdate();
++          await this.updateComplete;
++          await this.onMixClick_();
++          return;
++        }
++      }
++    }
+     if (start?.wish) {
+       await this.updateComplete;
+       const box = this.shadowRoot.querySelector<HTMLTextAreaElement>('#wish');
