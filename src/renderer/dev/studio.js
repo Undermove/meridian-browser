@@ -2336,6 +2336,9 @@ function stAutoResult(t, k) {
   if (!links.length) return;
   if (visible && k.linksSeen !== links.join(' ')) {
     k.linksSeen = links.join(' ');
+    // The app Claude says it runs (http://localhost:5173): beside Studio as the app, with its frame.
+    const local = links.find(stIsLocal);
+    if (local) { if (stPlaceKey(local) !== k.placeKey || !k.app) stFollow(t, k, local); return; }
     if (k.resultOpened !== links[0]) stOpenResult(k, links[0]);
   }
 }
@@ -2805,7 +2808,8 @@ const stIsLocal = (url) => { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.t
 const stIsFigma = (url) => /^https:\/\/(www\.)?figma\.com\//.test(url || '');
 const stFigmaName = (url) => { try { const seg = new URL(url).pathname.split('/')[3] || ''; return decodeURIComponent(seg).replace(/-/g, ' ').trim(); } catch { return ''; } };
 // A phone app? What the person asked for says so.
-const stWantsPhone = (k) => /мобильн|телефон|айфон|iphone|android|андроид|\bios\b|phone|mobile/i.test(k.model.turns.map((x) => x.prompt).join(' '));
+// (An app is a phone app unless the person asked for a site, a landing page or a desktop screen.)
+const stWantsPhone = (k) => !/сайт|лендинг|десктоп|дашборд|website|landing|desktop|dashboard|web ?page/i.test(k.model.turns.map((x) => x.prompt).join(' '));
 
 // The task moved to another place (Claude opened Figma, a site, started its app): beside Studio
 // switches to it by itself; the copy Studio opened for the last place goes.

@@ -295,6 +295,9 @@ test('words for Studio itself: Remix (base, source, wish), the app, contrast, th
   assert.equal(it('сделай дизайн в стиле минимализма'), null);
   assert.equal(it('нарисуй экран в стиле YouTube для приложения'), null);
   assert.equal(it('открой википедию и найди статью про кофе'), null);
+  // «Открой мою Figma»: Figma beside Studio.
+  assert.match(it('Открой мою Figma').site.url, /^https:\/\/www\.figma\.com\//);
+  assert.match(it('открой фигму').site.url, /figma\.com/);
   assert.equal(it('сделай контраст выше у заголовков'), null);
   assert.equal(it('Сделай сайт в цветах бренда'), null);
   assert.equal(it(`Смешай идеи: ${'очень длинное описание задачи '.repeat(8)}`), null);
@@ -335,6 +338,11 @@ test('beside Studio: the places the task works in — Claude\'s tabs, its Figma 
   assert.equal(ST.placeIn('mcp__figma__create_new_file', 'Created: https://www.figma.com/design/Zx9/Order-in-one-tap?node-id=0-1'), 'https://www.figma.com/design/Zx9/Order-in-one-tap?node-id=0-1');
   assert.equal(ST.placeIn('Bash', 'Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...'), 'http://localhost:8000/');
   assert.equal(ST.placeIn('Read', 'http://localhost:3000/'), '');
+  // A server Claude checked with curl is the app too.
+  const m2 = ST.newModel();
+  ST.feed(m2, [user('p2', 'запусти'), asst('c1', [{ type: 'tool_use', id: 'k1', name: 'Bash', input: { command: 'sleep 2 && curl -s http://localhost:4173/ | head -5' } }]),
+    user('k1r', [{ type: 'tool_result', tool_use_id: 'k1', content: '<!doctype html>' }])].join('\n') + '\n', { root: ROOT });
+  assert.deepEqual(ST.sitesOf(m2), ['http://localhost:4173/']);
 });
 
 test('live status and the result cards have their words in both languages', () => {

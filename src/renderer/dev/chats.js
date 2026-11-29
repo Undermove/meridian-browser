@@ -206,7 +206,8 @@ function chatsRow(t) {
   const m = SessionStatus.icon(kind);
   if (m) status.appendChild(m);
   row.appendChild(status);
-  row.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] ? t.kind : 'shell'));
+  const agentKind = t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] ? t.kind : 'shell';
+  row.appendChild(agentMark(agentKind));
   const main = document.createElement('div');
   main.className = 'chat-main';
   const top = document.createElement('div');
@@ -222,6 +223,13 @@ function chatsRow(t) {
   top.appendChild(when);
   const sub = document.createElement('div');
   sub.className = 'chat-sub';
+  // Which agent it is, small, before what it says (a shell says nothing: its «>_» is enough).
+  if (!/shell$/.test(agentKind)) {
+    const who = document.createElement('span');
+    who.className = 'chat-agent';
+    who.textContent = AGENT_UI[agentKind]?.label || '';
+    sub.appendChild(who);
+  }
   const words = document.createElement('span');
   words.className = 'chat-words';
   words.textContent = st.state ? SessionStatus.words(t.id) : chatsQuietWords(t);

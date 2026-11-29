@@ -67,6 +67,9 @@ const TILES = {
   cli: TILE + `<path ${GLYPH} d="m7.5 8.5 3.5 3.5-3.5 3.5M12.5 16h4"/>`,
   // A desktop app: a window.
   app: TILE + `<rect ${GLYPH} x="6" y="7" width="12" height="10" rx="1.6"/><path ${GLYPH} d="M6 10h12"/>`,
+  // An AI agent without its maker's mark (Claude Code, Codex…): a filled four-point spark, coloured
+  // by the page per agent (never the maker's logo; a terminal's prompt is only for real shells).
+  agent: TILE + '<path fill="currentColor" opacity=".9" d="M12 5.2c.5 3.3 1.5 5.3 3.3 6.1 0 0 .9.4 3.5.7-2.6.3-3.5.7-3.5.7-1.8.8-2.8 2.8-3.3 6.1-.5-3.3-1.5-5.3-3.3-6.1 0 0-.9-.4-3.5-.7 2.6-.3 3.5-.7 3.5-.7 1.8-.8 2.8-2.8 3.3-6.1z"/>',
   // A model on an API key or a model server: a spark.
   model: TILE + `<path ${GLYPH} d="M12 6.5v3M12 14.5v3M6.5 12h3M14.5 12h3M8.6 8.6l1.6 1.6M13.8 13.8l1.6 1.6M15.4 8.6l-1.6 1.6M10.2 13.8l-1.6 1.6"/>`,
 };
@@ -83,8 +86,8 @@ const ALIASES = {
   // Tiles: Anthropic (Claude, Claude Code, Claude Desktop) and OpenAI (Codex, ChatGPT) ask for
   // written permission; Goose (LF Projects), Ollama, Factory (Droid), Amp and Microsoft (VS Code,
   // Visual Studio) don't allow it or say nothing: LICENSES.md.
-  claude: 'tile:cli', 'claude-code': 'tile:cli', codex: 'tile:cli', amp: 'tile:cli', goose: 'tile:cli', droid: 'tile:cli', shell: 'tile:cli',
-  'sandbox-claude': 'tile:cli', 'sandbox-codex': 'tile:cli', 'sandbox-shell': 'tile:cli',
+  claude: 'tile:agent', 'claude-code': 'tile:agent', codex: 'tile:agent', amp: 'tile:agent', goose: 'tile:agent', droid: 'tile:agent', shell: 'tile:cli',
+  'sandbox-claude': 'tile:agent', 'sandbox-codex': 'tile:agent', 'sandbox-shell': 'tile:cli',
   'claude-desktop': 'tile:app', vscode: 'tile:app', visualstudio: 'tile:app', windsurf: 'tile:app',
   api: 'tile:model', anthropic: 'tile:model', openai: 'tile:model', openrouter: 'tile:model', xai: 'tile:model', mistral: 'tile:model',
   deepseek: 'tile:model', groq: 'tile:model', ollama: 'tile:model', custom: 'tile:model', cloud: 'tile:model',

@@ -759,6 +759,8 @@
     if (new RegExp(`^(?:забери|возьми|сохрани|сними|take|grab|save)\\s+(?:the\\s+)?(?:бренд|brand)(?:\\s+(?:с|from)\\s+${THIS})?$`).test(low)) return { kind: 'brand' };
     if (new RegExp(`^(?:покажи|открой|show|open)(?:\\s+${THIS})?\\s+(?:на телефоне|в телефоне|on (?:a|the) phone)$`).test(low)) return { kind: 'phone' };
     if (/^(?:покажи,?\s+как было|как было|было\s*\/?\s*стало|before\s*\/?\s*after|show it as it was|as it was)$/.test(low)) return { kind: 'ba' };
+    // «открой мою Figma»: Figma beside Studio (Claude then works in the person's own files there).
+    if (/^(?:открой|покажи|open|show)(?:\s+(?:мою|my))?\s+(?:фигму|фигма|figma)(?:\s+(?:файлы|files))?$/.test(low)) return { kind: 'open', site: { id: 'figma', name: 'Figma', url: 'https://www.figma.com/files/recent', popular: false } };
     // «открой википедию», «open example.com»: the site and nothing more.
     const op = low.match(/^(?:открой|покажи|open|show)\s+(.+)$/);
     if (op && names.length === 1 && op[1].split(' ').length <= 2 && sitesIn(op[1], lang).length === 1) return { kind: 'open', site: names[0] };

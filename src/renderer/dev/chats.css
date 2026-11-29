@@ -88,3 +88,4 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
 
 /* With the list on, the strip over the terminal shows only the session on screen. */
 body[data-chats="on"] #term-tab-list .ttab:not(.active) { display: none; }
+.chat-row .chat-agent { flex: none; font-size: 11px; color: var(--text-muted); }

@@ -90,6 +90,11 @@
             m.pending.delete(b.tool_use_id);
             const out = resultText(b);
             if (!b.is_error && !step.place) step.place = placeIn(step.tool, out);
+            // A server Claude checked is up (curl http://localhost:5173 answered): that's the app.
+            if (!b.is_error && !step.place && step.tool === 'Bash' && typeof step.input.command === 'string') {
+              const c = step.input.command.match(/\b(?:curl|wget|open)\b[^|;&]*?(https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{2,5})?\/?[^\s'"|;&]*)/);
+              if (c && !/Connection refused|Failed to connect|couldn't connect/i.test(out)) step.place = c[1];
+            }
             step.state = b.is_error ? (/doesn't want to proceed|was rejected|denied|not allowed/i.test(out) ? 'denied' : 'error') : 'ok';
             step.endedAt = at;
             if (!b.is_error) {

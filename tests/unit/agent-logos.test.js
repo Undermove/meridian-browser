@@ -90,6 +90,9 @@ test('every agent id draws an <svg>: makers’ marks where allowed, the neutral 
     assert.equal(agentHasLogo(id), false, `${id} is a neutral tile`);
   }
   for (const id of ['gemini', 'copilot', 'cursor', 'cursor-agent', 'opencode', 'qwen', 'lmstudio']) assert.equal(agentHasLogo(id), true, id);
+  // Item 19: an agent session never looks like a shell — agents get the neutral spark, «>_» is a shell's only.
+  for (const id of ['claude', 'claude-code', 'codex', 'sandbox-claude', 'amp', 'goose', 'droid']) assert.match(agentLogoSvg(id), /data-logo="tile:agent"/, id);
+  for (const id of ['shell', 'sandbox-shell']) assert.match(agentLogoSvg(id), /data-logo="tile:cli"/, id);
   // Each drawing gets its own gradient id.
   const a = agentLogoSvg('gemini'), b = agentLogoSvg('gemini');
   assert.notEqual(a.match(/id="([^"]+)"/)[1], b.match(/id="([^"]+)"/)[1]);
