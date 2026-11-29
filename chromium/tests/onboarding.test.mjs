@@ -454,6 +454,7 @@ test('first run with Arc and Claude: honest about what is sent, moved-in spaces 
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
     assert.match(await b.eval(whispers), /\(1 sign-in brought over\)/);
-    assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home', 'Reading']);
+    // After a move, what the AI suggests is offered, not added: only a click adds it (owner, 30.11).
+    assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home']);
   } finally { await b.close(); fs.rmSync(arcDir, { recursive: true, force: true }); f.clean(); }
 });
