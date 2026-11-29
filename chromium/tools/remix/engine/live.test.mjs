@@ -124,7 +124,8 @@ test('cut pictures are rolled back and the person is told why', async () => {
   const cut = JSON.stringify({ ...css, css: css.css.replace(/\[class\*=stories\][^\n]*/, '') });
   const r = await run(t, [cut, cut], { blueprints: [], wish: 'карточки как шортс' });
   assert.equal(r.out.remix, null);
-  assert.match(r.out.error, /^ИИ предложил 2 варианта, проверка отклонила: картинки обрезались/);
+  assert.match(r.out.error, /^Ремикс получился, но картинки обрезаны\. Показать как есть или попробовать ещё раз\?$/);
+  assert.match(r.out.details, /^Вариантов: 2\. Проверка: картинки обрезались/);
   assert.ok(r.out.rejected, '«Показать всё равно» has the variant');
   await t.page.close();
 });

@@ -101,7 +101,7 @@ test('good answer: Dodo really looks like YouTube, over its real items, prices a
   // The page.
   const after = await t.probe();
   const v = E.verify(yt.bp, after, r.before, false);
-  assert.deepEqual(v, { hard: [], structure: [], soft: [], hardRu: [] });
+  assert.deepEqual(v, { hard: [], structure: [], soft: [], hardRu: [], hardEn: [] });
   assert.equal(await t.page.locator('#remix-root .rmx-header input[type=search]').count(), 1);
   assert.equal(await t.page.locator('#remix-root .rmx-rail .rmx-rail-item').count(), 7);
   assert.equal(await t.page.locator('#remix-root .rmx-chip').count(), 7);
@@ -202,4 +202,21 @@ test('«Мобильная» from the real CSS-only answer still becomes the app
   assert.ok(s.tabbar && s.grid?.cols === 1);
   await t.shot(path.join(SHOTS, '7-mobile-from-real.jpg'));
   await t.page.close();
+});
+
+// Beta 4 (29.11), Wikipedia's Main Page × YouTube: an article's sections are no shop. No «prices
+// lost (0 of 9)» for sections without prices, no «buttons covered (17 of 47)» for a rebuilt page
+// that simply has fewer links of its own; the cards must still open the articles.
+test('the check on an article: no price guard, fewer own buttons fine, dead card links rolled back', () => {
+  const before = { menu: { items: 9, priced: 0, withImg: 6, root: false, imgs: 0, prices: 0 }, buttons: { total: 47, hittable: 47 }, visible: 6 };
+  const ok = { menu: { items: 0, priced: 0, withImg: 0, root: true, imgs: 6, prices: 0, links: 9, linksKept: 9 }, buttons: { total: 17, hittable: 17 }, visible: 6 };
+  assert.deepEqual(E.verify(null, ok, before, false).hardRu, []);
+  const dead = { ...ok, menu: { ...ok.menu, linksKept: 0 } };
+  assert.deepEqual(E.verify(null, dead, before, false).hardRu, ['ссылки не сохранились (0 из 9)']);
+  assert.deepEqual(E.verify(null, dead, before, false).hardEn, ['links were lost (0 of 9)']);
+  const covered = { ...ok, buttons: { total: 30, hittable: 6 } };
+  assert.deepEqual(E.verify(null, covered, before, false).hardRu, ['кнопки перекрыты (6 из 30)']);
+  // A shop still keeps its prices.
+  const shop = { ...before, menu: { ...before.menu, priced: 9 } };
+  assert.match(E.verify(null, ok, shop, false).hardRu.join(), /пропадали цены \(0 из 9\)/);
 });
