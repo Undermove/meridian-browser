@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 00:13:48 +0400
+Subject: [PATCH] Meridian: Remix is out of the 1.5.3 release (off unless
+ Meridian Beta or the flag)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Studio no longer brings Remix with it. Off, nothing leads into it: the
+site's controls show no «Ремикс» row (as before, behind the flag), the
+panel doesn't open from Studio or a command (Studio's ask ends at once),
+and the designer in «Кто вы?» has no Remix chip. The code stays for a
+later release.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../resources/webui_browser/meridian/hero_picker.ts    |  6 +++++-
+ .../browser/resources/webui_browser/meridian/remix.ts  |  9 +++++++--
+ .../resources/webui_browser/meridian/remix_panel.ts    | 10 +++++++++-
+ 3 files changed, 21 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index e718da3713..5ecdcecc4b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -19,6 +19,7 @@ import {icon} from './icons.js';
+ import type {IconName} from './icons.js';
+ import {HERO_DEMO, HERO_OBJ, REMIX_MARK} from './hero_fx.js';
+ import {keyText} from './keys.js';
++import {remixEnabled} from './remix.js';
+ import {getCss} from './hero_picker.css.js';
+ import {getHtml} from './hero_picker.html.js';
+ 
+@@ -299,8 +300,11 @@ export class MeridianHeroPickerElement extends CrLitElement {
+ 
+   protected shownHero_(): Hero {
+     const id = this.shown_ || this.selected;
+-    return this.heroes_.find(h => h.id === id) ||
++    const hero = this.heroes_.find(h => h.id === id) ||
+         this.heroes_.find(h => h.id === 'designer') as Hero;
++    // Remix out of the release: not among the designer's features.
++    return remixEnabled() ? hero :
++                            {...hero, chips: hero.chips.filter(k => k !== 'remix')};
+   }
+ 
+   protected tiltOf_(h: Hero): string {
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
+index 78cec4a7b0..012b2a4437 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
+@@ -17,11 +17,16 @@ const FLAG_KEY = 'meridian.remix';
+ // The beta integrator flips this once the Remix test is green.
+ const DEFAULT_ON = false;
+ 
+-// Studio on (picked in «Кто вы?» or switched on in Settings): Remix comes with it.
++// Studio on (picked in «Кто вы?» or switched on in Settings). Since 1.5.3
++// Remix no longer comes with Studio: it is out of the release (off unless
++// Meridian Beta or the flag), its code kept for a later one.
+ let studioOn = false;
+ export function setRemixWithStudio(on: boolean) {
+   studioOn = on;
+ }
++export function studioIsOn(): boolean {
++  return studioOn;
++}
+ 
+ export function remixEnabled(): boolean {
+   try {
+@@ -33,7 +38,7 @@ export function remixEnabled(): boolean {
+     // No storage: the default.
+   }
+   // Meridian Beta: on unless turned off.
+-  return DEFAULT_ON || studioOn ||
++  return DEFAULT_ON ||
+       (loadTimeData.valueExists('meridianBeta') &&
+        loadTimeData.getBoolean('meridianBeta'));
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 49ca3e0e58..db2e7130e9 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -17,7 +17,7 @@ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
+ 
+ import type {CommandBarTab} from './command_bar.js';
+ import {improveInRussian, tr} from './improve_words.js';
+-import {REMIX_NAME, remixFor} from './remix.js';
++import {REMIX_NAME, remixEnabled, remixFor} from './remix.js';
+ import {POPULAR, PROBE, runRemix, SOURCE_PROBE, sourceSanity, SYSTEM, unwrapJs, wrapJs} from './remix_engine.js';
+ import type {Blueprint, Census, Remix, RemixIo, RemixSource} from './remix_engine.js';
+ import {getCss} from './remix_panel.css.js';
+@@ -207,6 +207,14 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   async show(
+       tabs: CommandBarTab[], title: string,
+       start?: {wish: string, run: boolean}) {
++    // Remix off (releases since 1.5.3): no panel, from anywhere; Studio's
++    // ask ends at once instead of waiting.
++    if (!remixEnabled()) {
++      if (start) {
++        this.handler_.studioRemixState('end', '');
++      }
++      return;
++    }
+     // Studio's «Показать всё равно» for what the check turned down.
+     if (start?.wish === '{"studio":1,"action":"show-anyway"}') {
+       if (this.open && this.rejected_) {

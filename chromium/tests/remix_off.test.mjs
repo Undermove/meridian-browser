@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch } from './harness.mjs';
+import { launch, SB } from './harness.mjs';
 import { serveSites } from './fixtures/remix/sites.mjs';
 
 const SC = 'app.$.siteControl.shadowRoot';
@@ -16,7 +16,7 @@ test('release: no entry point into Remix, Studio on or off', async () => {
   const s = await serveSites();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.mkdirSync(path.join(profile, 'Default'));
-  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { onboarded: true } }));
+  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: {} }));
   const b = await launch([s.dodo], { profile });
   try {
     const page = await b.page(s.dodo);
@@ -26,13 +26,17 @@ test('release: no entry point into Remix, Studio on or off', async () => {
     for (const studio of [false, true]) {
       await b.eval(`app.$.tabstrip.handler_.getSettings().then(({settings}) => app.$.tabstrip.handler_.setSettings({...settings, studioEnabled: ${studio}}))`).catch(() => {});
       await sleep(400);
-      // The site's controls: Boosts and the rest, no «Ремикс».
+      // The site's controls on the site's tab: Boosts and the rest, no «Ремикс».
+      const row = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.url.startsWith(${JSON.stringify(s.dodo)}))`;
+      await b.waitFor(`!!${row}`, 15000);
+      if (!(await b.eval(`${row}.tab.isActive`))) await b.click(`${row}.shadowRoot.querySelector('.row')`);
+      await b.waitFor(`app.shadowRoot.querySelector('#urlPill .host')?.textContent === '127.0.0.1'`, 15000);
       await b.click('app.$.locationIconButton');
       await b.waitFor(`app.$.siteControl.open`);
       await sleep(300);
       assert.equal(await b.eval(`!!${SC}.getElementById('remixHint')`), false, `no Remix row (Studio ${studio ? 'on' : 'off'})`);
       assert.doesNotMatch(await b.eval(`${SC}.textContent`), /Ремикс|Remix/, 'no Remix words in the controls');
-      await b.eval(`app.$.siteControl.open = false`);
+      await b.eval(`app.closeSiteControl_()`);
       // Studio's ask and the command: no panel, nothing glows.
       await b.eval(`app.$.remixPanel.show([], '', { wish: 'как YouTube', run: true })`);
       await b.eval(`app.$.remixPanel.show([], '')`);
