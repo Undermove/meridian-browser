@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 13:11:12 +0400
+Subject: [PATCH 373/420] Meridian: webui_browser's resources get room for 200
+ ids (the persona art)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ tools/gritsettings/resource_ids.spec | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tools/gritsettings/resource_ids.spec b/tools/gritsettings/resource_ids.spec
+index 84fec5b31e..20a614aa85 100644
+--- a/tools/gritsettings/resource_ids.spec
++++ b/tools/gritsettings/resource_ids.spec
+@@ -908,7 +908,7 @@
+     "includes": [5230],
+   },
+   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/webui_browser/resources.grd": {
+-    "META": {"sizes": {"includes": [160]}},
++    "META": {"sizes": {"includes": [200]}},
+     "includes": [5250],
+   },
+   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/webui_browser/internal/resources.grd": {

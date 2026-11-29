@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 13:18:42 +0400
+Subject: [PATCH 374/420] Meridian: a Studio task folder never starts with a
+ space ("../a" gave " a")
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio_core.cc | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index e0e8a0023d..44083b1504 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -333,7 +333,8 @@ std::string StudioTaskFolderName(std::string_view title,
+     out.push_back(c);
+   }
+   // Not hidden, not ".." and not ending in dots.
+-  while (!out.empty() && (out.front() == '.' || out.front() == '-')) {
++  while (!out.empty() && (out.front() == '.' || out.front() == '-' ||
++                          out.front() == ' ')) {
+     out.erase(out.begin());
+   }
+   if (out.size() > 60) {

@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:23:26 +0400
+Subject: [PATCH 411/420] Meridian beta5.3: a snapshot's preview is a canvas
+ (pages whose CSP refuses blob: images showed it broken); the bug card never
+ covers the block it shows
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/toolkit/toolkit_core.js | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 56e08b47ff..5ffb1cf7f3 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -361,7 +361,7 @@ button { font: inherit; color: inherit; }
+ .shutter { position: absolute; background: #fff; pointer-events: none; }
+ .card { position: absolute; right: 16px; bottom: 96px; width: 340px; overflow: hidden; }
+ .card .thumb { margin: 0 14px; border-radius: var(--r-md); overflow: hidden; background: repeating-conic-gradient(#f2f2f5 0 25%, #fff 0 50%) 0 0 / 14px 14px; box-shadow: var(--m-hair); display: flex; align-items: center; justify-content: center; max-height: 200px; position: relative; cursor: grab; }
+-.card .thumb img { max-width: 100%; max-height: 200px; display: block; }
++.card .thumb img, .card .thumb canvas { max-width: 100%; max-height: 200px; display: block; object-fit: contain; }
+ .card .meta { padding: 8px 14px 0; font-size: 11.5px; color: var(--m-text-2); line-height: 1.45; }
+ .card .meta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ .card .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 14px; align-items: center; }
+@@ -1148,7 +1148,8 @@ function create(adapter = {}) {
+     const card = H('', 'panel card in int'); root.appendChild(card);
+     const url = blob ? URL.createObjectURL(blob) : null;
+     let preview;
+-    if (url) preview = `<img src="${url}" draggable="true">`;
++    // A canvas, not <img src=blob:>: a page's CSP (img-src) can refuse blob: images (MDN, GitHub).
++    if (url) preview = `<canvas class="shotc" draggable="true" style="display:block;max-width:100%;height:auto"></canvas>`;
+     else if (el) { const r = el.getBoundingClientRect(), k = Math.min(1, 312 / r.width, 190 / r.height); preview = `<div style="width:${r.width * k}px;height:${r.height * k}px;overflow:hidden;position:relative"><div class="clone" style="width:${r.width}px;height:${r.height}px;transform:scale(${k});transform-origin:0 0;position:absolute"></div></div>`; }
+     else preview = `<div style="padding:40px 10px;color:var(--m-text-2);font-size:12px;text-align:center">${Math.round(rect.width)} × ${Math.round(rect.height)}<br>${T('картинка — в Meridian', 'image needs Meridian')}</div>`;
+     const t = S.lastBugTarget, b0 = bugInfo(rect, el, ''), connected = (A.connectedTargets?.() || []);
+@@ -1160,7 +1161,12 @@ function create(adapter = {}) {
+     if (!url && el) { const c = el.cloneNode(true); c.style.margin = '0'; c.style.width = getComputedStyle(el).width; const h2 = card.querySelector('.clone'); const bg = effectiveBg(el).color; h2.style.background = bg ? toHex(bg) : '#fff'; h2.appendChild(c); }
+     if (!reduced()) { const r = card.getBoundingClientRect();
+       card.animate([{ transform: `translate(${rect.left - r.left}px, ${rect.top - r.top}px) scale(${Math.min(rect.width / r.width, 3)}, ${Math.min(rect.height / r.height, 3)})`, transformOrigin: '0 0', opacity: .4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.6,0,.2,1)' }); }
+-    const img = card.querySelector('.thumb img'); if (img && blob) img.addEventListener('dragstart', e => { try { e.dataTransfer.setData('DownloadURL', `image/png:${location.hostname}-snimok.png:${url}`); e.dataTransfer.setData('text/uri-list', url); } catch {} });
++    const img = card.querySelector('.thumb canvas.shotc');
++    if (img && blob) createImageBitmap(blob).then((bmp) => { img.width = bmp.width; img.height = bmp.height; img.getContext('2d').drawImage(bmp, 0, 0); img.style.width = Math.min(312, bmp.width / devicePixelRatio) + 'px'; }).catch(() => {});
++    // Never over the block it shows: to the other side, or above it.
++    { const c = card.getBoundingClientRect(); const hit = (a) => !(a.right < rect.left || a.left > rect.right || a.bottom < rect.top || a.top > rect.bottom);
++      if (hit(c)) { card.style.right = 'auto'; card.style.left = '16px'; const c2 = card.getBoundingClientRect(); if (hit(c2)) { card.style.bottom = 'auto'; card.style.top = Math.max(8, Math.min(innerHeight - c2.height - 8, rect.top < innerHeight / 2 ? rect.bottom + 12 : rect.top - c2.height - 12)) + 'px'; } } }
++    if (img && blob) img.addEventListener('dragstart', e => { try { e.dataTransfer.setData('DownloadURL', `image/png:${location.hostname}-snimok.png:${url}`); e.dataTransfer.setData('text/uri-list', url); } catch {} });
+     const note = () => card.querySelector('textarea').value.trim();
+     const doBug = async (target) => {
+       S.lastBugTarget = target; savePrefs(); card.querySelector('[data-tn]').textContent = BUG_TARGETS[target];

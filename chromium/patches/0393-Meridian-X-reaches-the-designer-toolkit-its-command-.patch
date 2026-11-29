@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 19:59:18 +0400
+Subject: [PATCH 393/420] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98X=20reach?=
+ =?UTF-8?q?es=20the=20designer=20toolkit=20=E2=80=94=20its=20command=20is?=
+ =?UTF-8?q?=20one=20of=20Meridian's=20own=20commands?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Cause (beta4: the lens button worked, ⇧⌘X did nothing): Meridian's commands
+have no ActionItem, so BrowserCommandController treats them as its own
+(IsMeridianCommand: supported, enabled in normal windows); the range stopped
+at IDC_MERIDIAN_ASK_PAGE (39728). IDC_MERIDIAN_TOOLKIT (39734) fell to the
+command updater, which with UseActionsForBrowserCommands calls a command
+without an ActionItem unsupported and disabled: the shortcut was found, the
+command refused. Now it is Meridian's own, enabled only with the toolkit on
+(so ⇧⌘X stays the page's otherwise).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/ui/browser_command_controller.cc | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 4820352b1c..399d4111df 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -658,7 +658,8 @@ namespace {
+ // left every Meridian menu item and shortcut dead. They are on in every
+ // normal window and go straight to the sidebar.
+ bool IsMeridianCommand(int id) {
+-  return id >= IDC_MERIDIAN_TOGGLE_SIDEBAR && id <= IDC_MERIDIAN_ASK_PAGE;
++  return (id >= IDC_MERIDIAN_TOGGLE_SIDEBAR && id <= IDC_MERIDIAN_ASK_PAGE) ||
++         id == IDC_MERIDIAN_TOOLKIT;
+ }
+ 
+ }  // namespace
+@@ -671,6 +672,11 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+ }
+ 
+ bool BrowserCommandController::IsCommandEnabled(int id) const {
++  // ⇧⌘X belongs to the page unless the designer toolkit is on.
++  if (id == IDC_MERIDIAN_TOOLKIT) {
++    return browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
++           meridian::toolkit::Enabled(browser_->GetProfile());
++  }
+   if (IsMeridianCommand(id)) {
+     return browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
+   }
+@@ -2115,10 +2121,6 @@ void BrowserCommandController::InitCommandState() {
+   for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
+     command_updater_->UpdateCommandEnabled(i, supports_tabs);
+   }
+-  // The designer toolkit: ⇧⌘X belongs to the page unless the toolkit is on.
+-  command_updater_->UpdateCommandEnabled(
+-      IDC_MERIDIAN_TOOLKIT,
+-      supports_tabs && meridian::toolkit::Enabled(browser_->GetProfile()));
+   command_updater_->UpdateCommandEnabled(IDC_MOVE_TAB_NEXT, supports_tabs);
+   command_updater_->UpdateCommandEnabled(IDC_MOVE_TAB_PREVIOUS, supports_tabs);
+   command_updater_->UpdateCommandEnabled(IDC_SELECT_TAB_0, supports_tabs);

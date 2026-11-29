@@ -1,0 +1,440 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 22:30:29 +0400
+Subject: [PATCH 399/420] =?UTF-8?q?Meridian:=20toolkit=20phase=202=20for?=
+ =?UTF-8?q?=20the=20demo=20=E2=80=94=20the=20whole=20page=20screen=20by=20?=
+ =?UTF-8?q?screen=20(a=20sticky=20header=20once),=20a=20quiet=20phone=20pa?=
+ =?UTF-8?q?nel,=20bug=20text=20each=20tracker=20reads?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Root cause of the header 5×: Page.captureScreenshot with a clip and
+captureBeyondViewport resizes the view to the clip, but a real window's view
+can't grow past the window, so each 8000 px slice came back as the visible
+screen repeated (reproduced on Meridian Beta with --meridian-test-background:
+5 headers in a 4000 px slice). Hiding things after the first slice couldn't
+help. Now the page scrolls screen by screen and the browser copies what is
+on screen (the same capture as a block's, CopyFromSurface); the page
+stitches. Fixed headers become part of the page, sticky ones relative,
+bottom bars and bubbles hidden; smooth scrolling and the scrollbar are off
+for the capture; everything, scroll included, is put back. The DevTools
+"page" op is removed (the CdpSession stays for the phone).
+
+- Phone panel: one row (device, QR, «···» with dark / no motion / 3G /
+  rotate, close); dock menus are no longer clipped by the panel.
+- Editor: bug targets under «···» next to «Как баг →».
+- "As a bug" text: Slack without API-only <url|text>, Jira as a wiki list
+  without a missing attachment, Kaiten and Linear as a Markdown list,
+  Time/Markdown a table with pipes escaped; Jira and Kaiten get HTML too
+  (without the picture).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/toolkit/toolkit_core.js  | 100 ++++++++++++------
+ .../meridian/toolkit/toolkit_meridian.js      |  43 ++------
+ .../meridian/toolkit/toolkit_tab_helper.cc    |  82 --------------
+ .../meridian/toolkit/toolkit_tab_helper.h     |   8 --
+ 4 files changed, 75 insertions(+), 158 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 2ab47c2861..486e3ae2e4 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -309,7 +309,8 @@ button { font: inherit; color: inherit; }
+ /* dock: one HUD; the active tool becomes a pill, mode panels grow out of it */
+ .dock { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: stretch; border-radius: var(--r-xl); background: var(--m-hud); color: var(--m-hud-text); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--e4); pointer-events: auto; animation: dockIn 160ms var(--ease-spring) both; max-width: calc(100vw - 24px); }
+ @keyframes dockIn { from { opacity: 0; transform: translate(-50%, 8px); } }
+-.dock .dp { overflow: hidden; }
++/* clipped only while it grows: a «···» menu opens above the panel */
++.dock .dp.grow { overflow: hidden; }
+ .dock .dpi { padding: 10px 12px 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; animation: tick 120ms 80ms both; max-width: 760px; }
+ .dock .dpi .ttl { font-weight: 600; } .dock .dpi .m { color: var(--m-hud-2); }
+ .dock .tools { display: flex; align-items: center; gap: 2px; padding: 5px; justify-content: center; }
+@@ -385,7 +386,7 @@ pre.code { margin: 0 16px; max-height: 330px; overflow: auto; background: var(--
+ .more > .mm { position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 200px; padding: 5px; border-radius: var(--r-lg); background: var(--m-surface); color: var(--m-text); box-shadow: var(--e4); display: flex; flex-direction: column; gap: 2px; z-index: 5; }
+ .card .more > .mm, .panel .more > .mm { bottom: auto; top: calc(100% + 6px); }
+ .more > .mm button { height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--m-text); font: 500 12.5px/1 -apple-system, system-ui, sans-serif; text-align: left; cursor: pointer; white-space: nowrap; }
+-.more > .mm button:hover { background: var(--m-space); color: #fff; } .more > .mm button.on { color: var(--m-space-ink); font-weight: 600; }
++.more > .mm button:hover { background: var(--m-space); color: #fff; } .more > .mm button.on { color: var(--m-space-ink); font-weight: 600; } .more > .mm button.on:hover { color: #fff; }
+ .more > .mm .lbl { padding: 6px 10px 2px; font-size: 11px; color: var(--m-text-2); }
+ .editor { position: absolute; display: flex; gap: 0; padding: 0; overflow: hidden; max-width: calc(100vw - 24px); }
+ .editor .ecol { padding: 12px; background: var(--m-surface-2); display: flex; flex-direction: column; gap: 10px; }
+@@ -874,47 +875,68 @@ function create(adapter = {}) {
+     return sys;
+   }
+ 
+-  // ---------- full page: one gesture (⌘⇧2 or «Вся страница»); stitched by the adapter
++  // ---------- full page: one gesture (⌘⇧2 or «Вся страница»)
++  // Screen by screen: the page scrolls, the browser copies what is on screen (the same capture as a
++  // block's), the screens are stitched here. Not the DevTools "beyond the viewport" capture: in a real
++  // window the view can't grow past the window, so each slice came back as the visible screen repeated
++  // (a sticky header 5× on the Mac). Whatever is fixed or sticky is made part of the page for the
++  // capture (a header stays at the top once, bars and bubbles at the bottom go) and put back after.
+   const sleepMs = ms => new Promise(r => setTimeout(r, ms));
++  const frames = (n = 2) => new Promise(r => { let k = 0; const t = () => (++k >= n ? r() : requestAnimationFrame(t)); requestAnimationFrame(t); setTimeout(r, 160); });
+   async function fullPage() {
++    if (S.busyPage || !A.capture) { if (!A.capture) toast('Снимок всей страницы — в Meridian', false); return; }
++    S.busyPage = true;
+     exitModes(); mount(); showDock(); setDockOn('capture');
+-    const p = dockPanel(`<span class="ttl">Вся страница</span><span class="m" data-pr>догружаю картинки…</span>`);
++    dockPanel(`<span class="m">Вся страница: снимаю…</span>`);
+     const de = document.scrollingElement || document.documentElement;
+-    const W = Math.max(de.scrollWidth, innerWidth), PH = Math.min(Math.max(de.scrollHeight, innerHeight), 30000);
+     const x0 = scrollX, y0 = scrollY;
++    const html = document.documentElement, hadStyle = html.hasAttribute('style');
++    // no smooth scrolling, no scrollbar in the picture
++    const htmlWas = ['scroll-behavior', 'scrollbar-width'].map(k => [k, html.style.getPropertyValue(k), html.style.getPropertyPriority(k)]);
++    html.style.setProperty('scroll-behavior', 'auto', 'important'); html.style.setProperty('scrollbar-width', 'none', 'important');
+     // lazy images: one quick pass down the page (≤ 25 screens)
+-    for (let y = 0, n = 0; y < PH && n < 25; y += innerHeight, n++) { scrollTo(x0, y); await sleepMs(70); }
++    for (let y = 0, n = 0, h = de.scrollHeight; y < h && n < 25; y += innerHeight, n++) { scrollTo(x0, y); await sleepMs(70); }
+     scrollTo(x0, 0); await sleepMs(120);
+-    // fixed/sticky once: a header stays at the top (in the first slice only), bars at the bottom of the
+-    // screen go. The browser captures the page in slices; whatever is fixed or sticky would show again in
+-    // each, so once the first slice is taken what it showed of them is hidden for the rest.
+     const changed = [];
+     for (const el of SCOPE().querySelectorAll('*')) {
+       if (el.closest('meridian-toolkit')) continue;
+       const pos = getComputedStyle(el).position; if (pos !== 'fixed' && pos !== 'sticky') continue;
+-      const r = el.getBoundingClientRect();
+-      const st = el.style;
+-      changed.push({ el, pos, top: r.top + scrollY, bottom: r.bottom + scrollY, hidden: pos === 'fixed' && r.top > innerHeight * 0.5,
+-        was: ['position', 'visibility', 'opacity'].map(k => [k, st.getPropertyValue(k), st.getPropertyPriority(k)]) });
++      const r = el.getBoundingClientRect(), st = el.style;
++      changed.push({ el, pos, hidden: pos === 'fixed' && (r.top > innerHeight * 0.5 || r.height > innerHeight * 0.6),
++        was: ['position', 'visibility'].map(k => [k, st.getPropertyValue(k), st.getPropertyPriority(k)]) });
+     }
+     for (const c of changed) {
+       if (c.hidden) c.el.style.setProperty('visibility', 'hidden', 'important');
+       else c.el.style.setProperty('position', c.pos === 'fixed' ? 'absolute' : 'relative', 'important');
+     }
+-    const afterFirst = async sliceBottom => {
+-      for (const c of changed) if (!c.hidden && (c.pos === 'fixed' || c.bottom <= sliceBottom)) c.el.style.setProperty('opacity', '0', 'important');
+-      await new Promise(r => { let n = 0; const tick = () => (++n >= 2 ? r() : requestAnimationFrame(tick)); requestAnimationFrame(tick); setTimeout(r, 100); });
+-    };
+-    p.querySelector('[data-pr]').textContent = 'снимаю…';
+     root.style.opacity = '0';
+-    let blob = null;
+-    try { blob = A.capturePage ? await A.capturePage({ width: W, height: PH, dpr: Math.min(devicePixelRatio, 2) }, afterFirst) : null; } catch {}
++    let blob = null, shotW = innerWidth, shotH = innerHeight;
++    try {
++      await frames();
++      const vw = html.clientWidth || innerWidth, vh = innerHeight, PH = Math.min(Math.max(de.scrollHeight, vh), 30000);
++      const dpr = devicePixelRatio || 1, k = Math.min(1, 32000 / (PH * dpr), 16000 / (vw * dpr));
++      const canvas = document.createElement('canvas'); canvas.width = Math.round(vw * dpr * k); canvas.height = Math.round(PH * dpr * k);
++      const g = canvas.getContext('2d'); let got = 0;
++      const steps = Math.ceil(PH / vh);
++      for (let i = 0, y = 0; i < steps; i++, y += vh) {
++        scrollTo(x0, Math.min(y, PH - vh)); await frames();
++        const top = scrollY, part = await A.capture({ x: 0, y: 0, width: vw, height: vh, dpr, element: null });
++        if (!part) continue;
++        const bm = await createImageBitmap(part); got++;
++        g.drawImage(bm, 0, Math.round(top * dpr * k), Math.round(bm.width * k), Math.round(bm.height * k));
++      }
++      if (got) blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
++      shotW = vw; shotH = PH;
++    } catch {}
+     root.style.opacity = '';
+-    for (const c of changed) for (const [k, v, pr] of c.was) v ? c.el.style.setProperty(k, v, pr) : c.el.style.removeProperty(k);
+-    scrollTo(x0, y0); dockPanel(''); setDockOn(null);
++    for (const c of changed) for (const [key, v, pr] of c.was) v ? c.el.style.setProperty(key, v, pr) : c.el.style.removeProperty(key);
++    scrollTo(x0, y0);
++    for (const [key, v, pr] of htmlWas) v ? html.style.setProperty(key, v, pr) : html.style.removeProperty(key);
++    if (!hadStyle && !html.getAttribute('style')) html.removeAttribute('style');
++    dockPanel(''); setDockOn(null); S.busyPage = false;
+     if (!blob) { toast('Снимок всей страницы — в Meridian', false); return; }
+     if (!reduced()) { const f = H('', 'shutter'); box(f, { left: 0, top: 0, width: innerWidth, height: innerHeight }); root.appendChild(f); f.animate([{ opacity: 0 }, { opacity: .5 }, { opacity: 0 }], { duration: 180 }).onfinish = () => f.remove(); }
+-    showEditor(blob, { title: 'Вся страница', w: W, h: PH, from: { left: 0, top: 0, width: innerWidth, height: innerHeight } });
++    showEditor(blob, { title: 'Вся страница', w: shotW, h: shotH, from: { left: 0, top: 0, width: innerWidth, height: innerHeight } });
+   }
+ 
+   // ---------- markup editor: arrow, box, note (drop pin), blur, crop; exports at full resolution
+@@ -933,8 +955,7 @@ function create(adapter = {}) {
+       <div class="eside"><div class="ph" style="padding:0 0 4px"><b>${esc(meta.title || 'Снимок')}</b><button class="x" data-close>×</button></div>
+         <div class="m num" style="color:var(--m-text-2);font-size:12px;margin-bottom:10px">${bmp.width} × ${bmp.height} px · PNG</div>
+         <button class="btn pri" data-e="copy" style="justify-content:center">Скопировать</button>
+-        <button class="btn" data-e="bug" style="justify-content:center">Как баг → <span data-tn>${BUG_TARGETS[S.lastBugTarget]}</span></button>
+-        <span class="seg" style="flex-wrap:wrap">${Object.entries(BUG_TARGETS).filter(([x]) => x !== 'md').map(([x, n]) => `<button data-bug="${x}" class="${x === S.lastBugTarget ? 'on' : ''}">${n}</button>`).join('')}</span>
++        <div style="display:flex;gap:6px;align-items:center"><button class="btn" data-e="bug" style="flex:1;justify-content:center">Как баг → <span data-tn>${BUG_TARGETS[S.lastBugTarget]}</span></button><details class="more"><summary title="Куда">···</summary><div class="mm"><div class="lbl">Баг для</div>${Object.entries(BUG_TARGETS).filter(([x]) => x !== 'md').map(([x, n]) => `<button data-bug="${x}" class="${x === S.lastBugTarget ? 'on' : ''}">${n}</button>`).join('')}</div></details></div>
+         <button class="btn ghost" data-e="png" style="justify-content:center">Сохранить PNG</button>${A.sendToAgent ? '<button class="btn ghost" data-e="agent" style="justify-content:center">В агента</button>' : ''}
+         <div style="font-size:11.5px;color:var(--m-text-2);margin-top:auto;line-height:1.45">Тащите картинку прямо в Figma, Slack или Finder.<br>${K.mod}Z — отменить пометку.</div></div>`;
+     Object.assign(ed.style, { left: '50%', top: '50%', transform: 'translate(-50%,-50%)' });
+@@ -991,6 +1012,7 @@ function create(adapter = {}) {
+       const b = e.target.closest('button'); if (!b) return;
+       if (b.dataset.close !== undefined) { ed.remove(); unmountIfIdle(); return; }
+       if (b.dataset.tool) { tool = b.dataset.tool; ed.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b)); ecan.draggable = false; cv.style.cursor = 'crosshair'; return; }
++      b.closest('details.more')?.removeAttribute('open');
+       if (b.dataset.ink) { ink = +b.dataset.ink; ed.querySelectorAll('[data-ink]').forEach(x => x.classList.toggle('on', x === b)); return; }
+       if (b.dataset.undo !== undefined) { undoEd(); return; }
+       const out = await exportBlob();
+@@ -1001,7 +1023,7 @@ function create(adapter = {}) {
+         const t = b.dataset.bug || S.lastBugTarget; S.lastBugTarget = t; savePrefs(); ed.querySelector('[data-tn]').textContent = BUG_TARGETS[t]; ed.querySelectorAll('[data-bug]').forEach(x => x.classList.toggle('on', x.dataset.bug === t));
+         const bi = bugInfo({ left: 0, top: 0, width: meta.w || bmp.width, height: meta.h || bmp.height }, null, marks.filter(m => m.t === 'note' && m.text).map(m => `${m.n}. ${m.text}`).join('; '));
+         const textOnly = t === 'jira' || t === 'kaiten', dataUrl = await blobToDataUrl(out);
+-        const ok = await copy({ text: bugText(bi, t), html: textOnly ? undefined : bugHtml(bi, dataUrl), png: textOnly ? undefined : out });
++        const ok = await copy({ text: bugText(bi, t), html: bugHtml(bi, textOnly ? null : dataUrl), png: textOnly ? undefined : out });
+         toast(ok ? `Баг для ${BUG_TARGETS[t]} в буфере${textOnly ? ' · картинку — «Скопировать»' : ''}` : 'Не удалось скопировать', ok);
+       }
+     });
+@@ -1035,7 +1057,7 @@ function create(adapter = {}) {
+     showDock(); const dp = dock.querySelector('.dp'); const before = dp.offsetHeight;
+     dp.innerHTML = html ? `<div class="dpi dark">${html}</div>` : ''; dock.classList.toggle('haspanel', !!html);
+     const after = dp.offsetHeight;
+-    if (!reduced() && before !== after) dp.animate([{ height: before + 'px' }, { height: after + 'px' }], { duration: 240, easing: 'cubic-bezier(.3,1.35,.5,1)' });
++    if (!reduced() && before !== after) { dp.classList.add('grow'); const an = dp.animate([{ height: before + 'px' }, { height: after + 'px' }], { duration: 240, easing: 'cubic-bezier(.3,1.35,.5,1)' }); an.onfinish = an.oncancel = () => dp.classList.remove('grow'); }
+     return dp.firstChild;
+   }
+   function runTool(t) {
+@@ -1073,16 +1095,23 @@ function create(adapter = {}) {
+       selector: el ? cssPath(el) : '', rect: `${Math.round(rect.width)}×${Math.round(rect.height)} @ ${Math.round(rect.left + scrollX)},${Math.round(rect.top + scrollY)}`,
+       styles: info ? [info.own ? 'фон ' + toHex(info.own) : '', info.hasText ? 'текст ' + toHex(over(info.fg, info.bg)) : '', info.hasText ? `${info.font.family} ${info.cs.fontWeight} ${px(info.cs.fontSize)}/${info.cs.lineHeight === 'normal' ? 'auto' : px(info.cs.lineHeight)}` : '', info.pad.some(Boolean) ? 'отступы ' + info.padS : ''].filter(Boolean).join(', ') : '' };
+   }
++  // Plain text for each tracker, as it reads when pasted there (rich editors take bugHtml instead).
++  // Slack: mrkdwn a person can send (*bold*, `code`, bare links: <url|text> works only through the API).
++  // Jira: wiki markup (Server/DC text fields; Cloud converts it on paste). Kaiten, Linear: Markdown list.
++  // Time (Mattermost) and Markdown: a table.
+   function bugText(b, target) {
+     let u; try { u = new URL(b.url); } catch { u = { hostname: b.url, pathname: '' }; }
+-    const title = b.note || `Проблема на ${u.hostname}${u.pathname}`;
++    const title = (b.note || `Проблема на ${u.hostname}${u.pathname}`).replace(/\s+/g, ' ').trim();
++    const page = b.title && b.title !== b.url ? b.title.replace(/\s+/g, ' ').trim() : '';
+     const lines = [['Страница', b.url], ['Окно', `${b.viewport} @${b.dpr}x`], ['Браузер', b.browser], ['Когда', b.when], b.selector && ['Элемент', b.selector], ['Область', b.rect], b.styles && ['Стили', b.styles]].filter(Boolean);
+-    if (target === 'slack') return `*${title}*\n${lines.map(([k, v]) => `• ${k}: ${k === 'Элемент' ? '`' + v + '`' : k === 'Страница' ? `<${v}|${b.title || v}>` : v}`).join('\n')}`;
+-    if (target === 'jira') return `h3. ${title}\n${lines.map(([k, v]) => `*${k}:* ${k === 'Элемент' ? '{{' + v + '}}' : k === 'Страница' ? `[${b.title || v}|${v}]` : v}`).join('\n')}\n\n!screenshot.png|thumbnail!`;
+-    if (target === 'kaiten') return `${title}\n\n${lines.map(([k, v]) => `**${k}:** ${k === 'Элемент' ? '`' + v + '`' : k === 'Страница' ? `[${b.title || v}](${v})` : v}`).join('  \n')}\n\nСнимок — во вложении.`;
+-    return `**${title}**\n\n| | |\n|---|---|\n${lines.map(([k, v]) => `| ${k} | ${k === 'Элемент' ? '`' + v + '`' : k === 'Страница' ? `[${b.title || v}](${v})` : v} |`).join('\n')}`;
+-  }
+-  const bugHtml = (b, dataUrl) => `<p><b>${esc(b.note || 'Проблема на странице')}</b></p><ul>${[['Страница', `<a href="${esc(b.url)}">${esc(b.title || b.url)}</a>`], ['Окно', `${b.viewport} @${b.dpr}x`], ['Браузер', esc(b.browser)], b.selector && ['Элемент', `<code>${esc(b.selector)}</code>`], b.styles && ['Стили', esc(b.styles)]].filter(Boolean).map(([k, v]) => `<li>${k}: ${v}</li>`).join('')}</ul>${dataUrl ? `<img src="${dataUrl}">` : ''}`;
++    const mdLink = (t, v) => `[${t.replace(/[[\]]/g, '\\$&')}](${v.replace(/[()\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})`;
++    if (target === 'slack') return `*${title.replace(/\*/g, '')}*\n${lines.map(([k, v]) => `• ${k}: ${k === 'Элемент' ? '`' + v.replace(/`/g, "'") + '`' : k === 'Страница' ? (page ? `${page} — ${v}` : v) : v}`).join('\n')}`;
++    if (target === 'jira') return `h3. ${title}\n${lines.map(([k, v]) => `* *${k}:* ${k === 'Элемент' ? '{{' + v.replace(/[{}]/g, '') + '}}' : k === 'Страница' ? `[${(page || v).replace(/[[\]|]/g, ' ')}|${v}]` : v.replace(/[*_{}[\]|]/g, '\\$&')}`).join('\n')}`;
++    if (target === 'kaiten' || target === 'linear') return `**${title}**\n\n${lines.map(([k, v]) => `- **${k}:** ${k === 'Элемент' ? '`' + v + '`' : k === 'Страница' ? mdLink(page || v, v) : v}`).join('\n')}`;
++    const cell = v => v.replace(/\|/g, '\\|');
++    return `**${title}**\n\n| | |\n|---|---|\n${lines.map(([k, v]) => `| ${k} | ${k === 'Элемент' ? '`' + cell(v) + '`' : k === 'Страница' ? mdLink(cell(page || v), v) : cell(v)} |`).join('\n')}`;
++  }
++  const bugHtml = (b, dataUrl) => `<p><b>${esc(b.note || 'Проблема на странице')}</b></p><ul>${[['Страница', `<a href="${esc(b.url)}">${esc(b.title || b.url)}</a>`], ['Окно', `${b.viewport} @${b.dpr}x`], ['Браузер', esc(b.browser)], ['Когда', esc(b.when)], b.selector && ['Элемент', `<code>${esc(b.selector)}</code>`], ['Область', esc(b.rect)], b.styles && ['Стили', esc(b.styles)]].filter(Boolean).map(([k, v]) => `<li>${k}: ${v}</li>`).join('')}</ul>${dataUrl ? `<img src="${dataUrl}">` : ''}`;
+   const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.onerror = () => r(null); f.readAsDataURL(b); });
+   function ants(r, label) {
+     const n = H(`<svg class="ants" width="${r.width + 4}" height="${r.height + 4}" style="position:absolute;left:-2px;top:-2px;overflow:visible"><rect class="w" x="1.5" y="1.5" width="${Math.max(0, r.width + 1)}" height="${Math.max(0, r.height + 1)}" rx="2"/><rect class="a" x="1.5" y="1.5" width="${Math.max(0, r.width + 1)}" height="${Math.max(0, r.height + 1)}" rx="2"/></svg>${label ? `<span class="lbl">${esc(label)}</span>` : ''}`, 'ants');
+@@ -1131,11 +1160,12 @@ function create(adapter = {}) {
+       card.querySelectorAll('[data-bug]').forEach(x => x.classList.toggle('on', x.dataset.bug === target));
+       const b = bugInfo(rect, el, note()), text = bugText(b, target), dataUrl = blob ? await blobToDataUrl(blob) : null;
+       const textOnly = target === 'jira' || target === 'kaiten';
+-      const ok = await copy({ text, html: textOnly ? undefined : bugHtml(b, dataUrl), png: textOnly ? undefined : blob || undefined });
++      const ok = await copy({ text, html: bugHtml(b, textOnly ? null : dataUrl), png: textOnly ? undefined : blob || undefined });
+       toast(ok ? `Баг для ${BUG_TARGETS[target]} в буфере${blob && textOnly ? ' · картинку — второй кнопкой' : ''}` : 'Не удалось скопировать', ok);
+     };
+     card.addEventListener('click', async e => {
+       const b = e.target.closest('button'); if (!b) return;
++      b.closest('details.more')?.removeAttribute('open');
+       if (b.dataset.close !== undefined) { card.remove(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); unmountIfIdle(); return; }
+       if (b.dataset.a === 'bug') doBug(S.lastBugTarget);
+       if (b.dataset.bug) doBug(b.dataset.bug);
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index 5ab0f4a48f..9050d7e6f4 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -58,38 +58,12 @@
+       ctx.drawImage(bmp, 0, 0);
+       return {canvas, ctx, scale: bmp.width / innerWidth};
+     },
+-    // The whole page: the browser captures tiles beyond the viewport, here
+-    // they become one PNG.
+-    // The first slice alone, then `afterFirst(itsBottom)` (the page hides what is fixed or sticky there,
+-    // or it would show in every slice), then the rest.
+-    async capturePage(r, afterFirst) {
+-      const args = {width: r.width, height: r.height, dpr: r.dpr};
+-      const first = await call('page', {...args, from: 0, count: 1});
+-      if (!first || !first.tiles || !first.tiles.length) return null;
+-      const res = {tiles: first.tiles.slice()};
+-      if (typeof first.next === 'number' && first.next < r.height) {
+-        if (afterFirst) await afterFirst(first.next);
+-        const rest = await call('page', {...args, from: first.next});
+-        if (!rest || !rest.tiles || !rest.tiles.length) return null;
+-        res.tiles.push(...rest.tiles);
+-      }
+-      const bmps = [];
+-      for (const t of res.tiles) bmps.push(await createImageBitmap(fromB64(t)));
+-      const w = bmps[0].width, h = bmps.reduce((s, b) => s + b.height, 0);
+-      const canvas = document.createElement('canvas');
+-      canvas.width = w;
+-      canvas.height = Math.min(h, 32000);
+-      const ctx = canvas.getContext('2d');
+-      let y = 0;
+-      for (const b of bmps) { ctx.drawImage(b, 0, y); y += b.height; }
+-      return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+-    },
+     // «Телефон рядом»: the browser opens this page again in a split, emulated.
+     extraTools: [{
+       id: 'phone', label: 'Телефон', key: 'P', hint: 'эта страница в рамке телефона, рядом',
+       run(ui) { phoneUi = ui; phone.open = true; call('phone', {op: 'open', ...phone}).then(ok => { if (!ok) ui.toast('Телефон не открылся', false); }); renderPhone(); },
+     }],
+-        store: {
++    store: {
+       async get(key) { return store[key]; },
+       async set(key, value) { store[key] = value; call('store', {key, value}); },
+     },
+@@ -110,19 +84,22 @@
+     } else qrHtml = `<div style="flex-basis:100%;font-size:12px;color:var(--m-hud-2)">QR не получился.</div>`;
+     renderPhone();
+   }
++  // One row: the device, the QR, the rest under «···» (as the toolkit's other panels).
++  let moreOpen = false;
+   function renderPhone() {
+     if (!phoneUi) return;
+     const seg = (k, on, label) => `<button data-ph="${k}" class="${on ? 'on' : ''}">${label}</button>`;
+-    const p = phoneUi.panel(`<span class="ttl">Телефон</span>
+-      <span class="seg">${seg('d:iphone', phone.device === 'iphone', 'iPhone 16 Pro')}${seg('d:pixel', phone.device === 'pixel', 'Pixel 9')}${seg('d:ipad', phone.device === 'ipad', 'iPad mini')}</span>
+-      <span class="seg">${seg('dark', phone.dark, 'Тёмная')}${seg('motion', phone.motion, 'Без анимаций')}${seg('slow', phone.slow, 'Сеть 3G')}${seg('landscape', phone.landscape, 'Повернуть')}</span>
+-      <button class="btn" data-ph="qr">QR на мой телефон</button><button class="btn ghost" data-ph="close">Закрыть телефон</button>${qrHtml}`);
++    const opt = (k, label) => `<button data-ph="${k}" class="${phone[k] ? 'on' : ''}">${phone[k] ? '✓ ' : ''}${label}</button>`;
++    const p = phoneUi.panel(`<span class="seg">${seg('d:iphone', phone.device === 'iphone', 'iPhone 16 Pro')}${seg('d:pixel', phone.device === 'pixel', 'Pixel 9')}${seg('d:ipad', phone.device === 'ipad', 'iPad mini')}</span>
++      <button class="btn" data-ph="qr">QR на мой телефон</button><details class="more"${moreOpen ? ' open' : ''}><summary title="Ещё">···</summary><div class="mm"><div class="lbl">Как у посетителя</div>${opt('dark', 'Тёмная тема')}${opt('motion', 'Без анимаций')}${opt('slow', 'Медленная сеть (3G)')}${opt('landscape', 'Повернуть')}</div></details><button class="btn ghost" data-ph="close">Закрыть</button>${qrHtml}`);
+     if (!p) return;
++    const more = p.querySelector('details.more');
++    if (more) more.addEventListener('toggle', () => { moreOpen = more.open; });
+     p.addEventListener('click', e => {
+       const b = e.target.closest('[data-ph]'); if (!b) return;
+       const k = b.dataset.ph;
+-      if (k === 'qr') { showQr(); return; }
+-      if (k === 'close') { call('phone', {op: 'close'}); phoneUi.exit(); phoneUi = null; return; }
++      if (k === 'qr') { moreOpen = false; showQr(); return; }
++      if (k === 'close') { moreOpen = false; qrHtml = ''; call('phone', {op: 'close'}); phoneUi.exit(); phoneUi = null; return; }
+       if (k.startsWith('d:')) phone.device = k.slice(2); else phone[k] = !phone[k];
+       call('phone', {op: 'set', ...phone});
+       renderPhone();
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index 242748a8ca..081fac05b2 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -5,7 +5,6 @@
+ #include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ 
+ #include <algorithm>
+-#include <limits>
+ 
+ #include <utility>
+ #include <vector>
+@@ -212,8 +211,6 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+         Capture(id, *args);
+       } else if (*name == "store") {
+         Store(*args);
+-      } else if (*name == "page") {
+-        Page(id, *args);
+       } else if (*name == "phone") {
+         Phone(id, *args);
+       } else if (*name == "qr") {
+@@ -335,85 +332,6 @@ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+   Schedule(true);
+ }
+ 
+-void ToolkitTabHelper::Page(int id, const base::DictValue& args) {
+-  const double w = args.FindDouble("width").value_or(0);
+-  const double h = std::min(args.FindDouble("height").value_or(0), 30000.0);
+-  // The screenshot already has the screen's scale (2× on a Retina Mac).
+-  const double scale = 1;
+-  if (w <= 0 || h <= 0 || page_cdp_) {
+-    return Answer(id, base::Value());
+-  }
+-  page_cdp_ = std::make_unique<CdpSession>(web_contents());
+-  if (!page_cdp_->attached()) {
+-    page_cdp_.reset();
+-    return Answer(id, base::Value());
+-  }
+-  content::RenderWidgetHostView* view =
+-      web_contents()->GetRenderWidgetHostView();
+-  const float dsf = view ? view->GetDeviceScaleFactor() : 1.f;
+-  const int tile = std::max(200, static_cast<int>(8000 / std::max(1.f, dsf)));
+-  // From where (CSS px) and how many tiles at most (none: all). The page
+-  // takes the first tile alone, then hides what is fixed or sticky there
+-  // (it would show in every tile) before it asks for the rest.
+-  const int from = static_cast<int>(
+-      std::clamp(args.FindDouble("from").value_or(0), 0.0, h));
+-  const int count = args.FindInt("count").value_or(0);
+-  CaptureTile(id, w, h, scale, tile, from,
+-              count > 0 ? count : std::numeric_limits<int>::max(),
+-              base::ListValue());
+-}
+-
+-void ToolkitTabHelper::CaptureTile(int id,
+-                                   double w,
+-                                   double h,
+-                                   double scale,
+-                                   int tile,
+-                                   int y,
+-                                   int count,
+-                                   base::ListValue tiles) {
+-  if (y >= h || count <= 0) {
+-    page_cdp_.reset();
+-    return Answer(id, base::Value(base::DictValue()
+-                                      .Set("tiles", std::move(tiles))
+-                                      .Set("tile", tile)
+-                                      .Set("scale", scale)
+-                                      .Set("next", std::min<double>(y, h))));
+-  }
+-  const double th = std::min<double>(tile, h - y);
+-  page_cdp_->Send(
+-      "Page.captureScreenshot",
+-      base::DictValue()
+-          .Set("format", "png")
+-          .Set("captureBeyondViewport", true)
+-          .Set("fromSurface", true)
+-          .Set("clip", base::DictValue()
+-                           .Set("x", 0)
+-                           .Set("y", y)
+-                           .Set("width", w)
+-                           .Set("height", th)
+-                           .Set("scale", scale)),
+-      base::BindOnce(
+-          [](base::WeakPtr<ToolkitTabHelper> self, int id, double w, double h,
+-             double scale, int tile, int y, int count, base::ListValue tiles,
+-             base::Value result) {
+-            if (!self) {
+-              return;
+-            }
+-            const std::string* data =
+-                result.is_dict() ? result.GetDict().FindString("data")
+-                                 : nullptr;
+-            if (!data) {
+-              self->page_cdp_.reset();
+-              return self->Answer(id, base::Value());
+-            }
+-            tiles.Append(*data);
+-            self->CaptureTile(id, w, h, scale, tile, y + tile, count - 1,
+-                              std::move(tiles));
+-          },
+-          weak_factory_.GetWeakPtr(), id, w, h, scale, tile, y, count,
+-          std::move(tiles)));
+-}
+-
+ void ToolkitTabHelper::Phone(int id, const base::DictValue& args) {
+   const std::string* op = args.FindString("op");
+   if (!op) {
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index e81ca4b447..6ac4269042 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -62,13 +62,6 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void Capture(int id, const base::DictValue& args);
+   void Store(const base::DictValue& args);
+   double Zoom() const;
+-  // The whole page (Page.captureScreenshot beyond the viewport, in tiles of
+-  // at most 8000 px that the page stitches).
+-  void Page(int id, const base::DictValue& args);
+-  // Tiles from `y` down, at most `count` of them; the answer says where the
+-  // next one would start ("next").
+-  void CaptureTile(int id, double w, double h, double scale, int tile, int y,
+-                   int count, base::ListValue tiles);
+   // «Телефон рядом»: this tab's page again in a split, emulated as a phone.
+   void Phone(int id, const base::DictValue& args);
+   // In the phone tab: device metrics, touch, UA, dark/reduced motion, slow
+@@ -79,7 +72,6 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void Qr(int id);
+ 
+   bool busy_ = false;
+-  std::unique_ptr<CdpSession> page_cdp_;
+   // In a phone tab: its DevTools session (emulation lasts while it does) and
+   // what it emulates.
+   std::unique_ptr<CdpSession> phone_cdp_;

@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 19:27:54 +0400
+Subject: [PATCH 395/420] Meridian: Studio's first-run tour starts Remix on the
+ person's site
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+`studio-remix` from the Workbench page: the site tab Studio opened comes
+to the front and Remix opens on it with the person's mood as its wish,
+the first round started (SidebarPage.ShowRemix → app → remix panel
+show(tabs, title, {wish, run})). Remix itself is unchanged
+(remix_engine.ts); only how it is opened.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  3 +++
+ chrome/browser/meridian/sidebar_handler.cc    | 14 ++++++++++++
+ chrome/browser/meridian/sidebar_handler.h     |  5 +++++
+ .../meridian/workbench/workbench_handler.cc   | 22 +++++++++++++++++++
+ .../resources/webui_browser/app.html.ts       |  1 +
+ chrome/browser/resources/webui_browser/app.ts |  9 ++++++++
+ .../webui_browser/meridian/remix_panel.ts     | 15 ++++++++++++-
+ .../webui_browser/meridian/sidebar.ts         |  3 +++
+ 8 files changed, 71 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 9530f162eb..73146abcb4 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -626,6 +626,9 @@ interface SidebarPage {
+   OnMissionState(string snapshot_json);
+   OnMissionToast(string node_id, string title, string body);
+   ShowMission(string node_id);
++  // Studio's first-run tour: Remix opens on the active tab with `wish`
++  // filled in; with `run`, the first round starts at once.
++  ShowRemix(string wish, bool run);
+   // A link preview (Shift over a link): "start", then "result" or "error";
+   // "leave" when the pointer leaves the link.
+   OnLinkPreview(string phase, string url, string title, string summary,
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index ffb1670006..362e9a02c0 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -892,6 +892,20 @@ void SidebarHandler::ShowMissionControl(Profile* profile,
+   }
+ }
+ 
++// static
++bool SidebarHandler::ShowRemix(BrowserWindowInterface* browser,
++                               const std::string& wish,
++                               bool run) {
++  auto it = Handlers().find(browser);
++  if (it == Handlers().end() || !it->second->page_.is_connected()) {
++    return false;
++  }
++  std::string text;
++  base::TruncateUTF8ToByteSize(wish, 2000, &text);
++  it->second->page_->ShowRemix(text, run);
++  return true;
++}
++
+ bool SidebarHandler::PinTabContents(content::WebContents* contents,
+                                     bool favorite,
+                                     const GURL& url,
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index e3a9c707e6..c243d6796f 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -85,6 +85,11 @@ class SidebarHandler : public mojom::SidebarHandler,
+                                     const std::string& space_id);
+   // Opens Mission Control in a window of `profile`, on `node_id`.
+   static void ShowMissionControl(Profile* profile, const std::string& node_id);
++  // Remix on `browser`'s active tab, `wish` filled in (Studio's tour). False
++  // if that window has no Meridian page.
++  static bool ShowRemix(BrowserWindowInterface* browser,
++                        const std::string& wish,
++                        bool run);
+   // Keeps the tab of `contents` one click away: a pinned item of its space
+   // (or a favorite) that opens `url`. A tab that already is a pinned item
+   // only moves to Favorites when asked. False without a sidebar for it.
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 27f312afaa..470a26de5d 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -3992,6 +3992,28 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+                                    project_->root().BaseName().AsUTF8Unsafe());
+     return;
+   }
++  if (type && *type == "studio-remix") {
++    // Studio's first-run tour: Remix on the site Studio opened beside it
++    // (that tab in front first), the person's mood as the wish.
++    content::WebContents* site =
++        StudioEnabled(profile_) ? studio_point()->site() : nullptr;
++    tabs::TabInterface* self_tab =
++        tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++    BrowserWindowInterface* window =
++        self_tab ? self_tab->GetBrowserWindowInterface() : nullptr;
++    if (!site || !window) {
++      return;
++    }
++    TabStripModel* model = window->GetTabStripModel();
++    const int index = model->GetIndexOfWebContents(site);
++    if (index == TabStripModel::kNoTab) {
++      return;
++    }
++    model->ActivateTabAt(index);
++    const std::string* wish = message.FindString("wish");
++    SidebarHandler::ShowRemix(window, wish ? *wish : std::string(), true);
++    return;
++  }
+   const std::string* url = message.FindString("url");
+   if (!type || !url) {
+     return;
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index bd1dca61a0..2b8792fbeb 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -151,6 +151,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-tidy="${this.onMeridianTidy_}"
+         @meridian-chat="${this.onMeridianChat_}"
+         @meridian-mission="${this.onMeridianMission_}"
++        @meridian-remix="${this.onMeridianRemix_}"
+         @meridian-update-confirm="${this.onMeridianUpdateConfirm_}"
+         @meridian-mission-state="${this.onMeridianMissionState_}"
+         @meridian-mission-toast="${this.onMeridianMissionToast_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index dcc9b32f2a..1cb0ffd823 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -985,6 +985,15 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.preview_ = null;
+   }
+ 
++  // Studio's first-run tour: Remix on the active tab, its wish filled in
++  // (and started).
++  protected onMeridianRemix_(e: CustomEvent<{wish: string, run: boolean}>) {
++    this.closeSiteControl_();
++    this.$.boostEditor.close();
++    this.$.remixPanel.show(
++        this.$.tabstrip.openTabsForCommandBar(), '', e.detail);
++  }
++
+   protected onMeridianMission_(e: CustomEvent<string>) {
+     this.closeSiteControl_();
+     if (e.detail) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 080c04b770..5e9947204e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -124,7 +124,10 @@ export class MeridianRemixPanelElement extends CrLitElement {
+   }
+ 
+   // Opens on the active tab's site. `tabs`: the other open tabs (chips).
+-  async show(tabs: CommandBarTab[], title: string) {
++  // `start`: a wish to fill in, and whether to mix at once (Studio's tour).
++  async show(
++      tabs: CommandBarTab[], title: string,
++      start?: {wish: string, run: boolean}) {
+     const {state} = await this.handler_.getBoost();
+     if (!state.host) {
+       return;
+@@ -165,6 +168,16 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     this.view_ = 'new';
+     this.menuOpen_ = false;
+     this.open = true;
++    if (start?.wish) {
++      await this.updateComplete;
++      const box = this.shadowRoot.querySelector<HTMLTextAreaElement>('#wish');
++      if (box) {
++        box.value = start.wish;
++      }
++      if (start.run) {
++        await this.onMixClick_();
++      }
++    }
+   }
+ 
+   close() {
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 6e9a8528f1..302bb70c6f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -322,6 +322,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+               this.fire('meridian-mission-toast', {nodeId, title, body})),
+       proxy.callbackRouter.showMission.addListener(
+           (nodeId: string) => this.fire('meridian-mission', nodeId)),
++      proxy.callbackRouter.showRemix.addListener(
++          (wish: string, run: boolean) =>
++              this.fire('meridian-remix', {wish, run})),
+     ];
+     this.previewListenerId_ = proxy.callbackRouter.onLinkPreview.addListener(
+         (phase: string, url: string, title: string, summary: string,

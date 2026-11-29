@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:46:06 +0400
+Subject: [PATCH 414/420] Meridian beta5.3: a demo's end closes the toolkit's
+ panels on the example too
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index cd34b0a099..d696b0c8aa 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -559,7 +559,15 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+       content::WebContents* site = on ? studio_point()->site() : nullptr;
+       toolkit::ToolkitTabHelper* tk =
+           site ? toolkit::ToolkitTabHelper::FromWebContents(site) : nullptr;
+-      return std::move(reply).Run(base::Value(tk && tk->ClosePhone()));
++      const bool had = tk && tk->ClosePhone();
++      // The toolkit's panels and dock go too: the next demo starts clean.
++      if (site) {
++        site->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
++            u"window.__meridianToolkit && window.__meridianToolkit.tk && "
++            u"window.__meridianToolkit.tk.deactivate()",
++            base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
++      }
++      return std::move(reply).Run(base::Value(had));
+     }
+     if (op == "tool") {
+       // `name` is the tool: system, contrast, lens, camera, phone, or shot (a

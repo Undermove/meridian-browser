@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 18:21:13 +0400
+Subject: [PATCH 386/420] =?UTF-8?q?Meridian:=20Studio's=20starters=20ask?=
+ =?UTF-8?q?=20=C2=ABWhich=20site=3F=C2=BB=20with=20the=20open=20tabs?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+studioTabs: the web pages open in the Workbench's window (address, title,
+whether active), newest first, at most 12.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc | 29 +++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 27bf423a60..78c08848f9 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -12,6 +12,7 @@
+ #include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+ #include "base/strings/string_util.h"
++#include "base/strings/utf_string_conversions.h"
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/meridian/beta.h"
+@@ -27,6 +28,8 @@
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/platform_util.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/web_contents.h"
+@@ -184,6 +187,32 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+             std::move(reply)));
+     return;
+   }
++  if (method == "studioTabs") {
++    // The sites open in this window (a starter asks «Какой сайт?» with
++    // them): address and title, web pages only, newest first; at most 12.
++    base::ListValue out;
++    tabs::TabInterface* self_tab =
++        tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++    BrowserWindowInterface* browser =
++        self_tab ? self_tab->GetBrowserWindowInterface() : nullptr;
++    TabStripModel* model = browser ? browser->GetTabStripModel() : nullptr;
++    for (int i = model ? model->count() - 1 : -1; i >= 0 && out.size() < 12;
++         --i) {
++      content::WebContents* contents = model->GetWebContentsAt(i);
++      if (!contents || contents == web_ui()->GetWebContents()) {
++        continue;
++      }
++      const GURL& url = contents->GetLastCommittedURL();
++      if (!url.SchemeIsHTTPOrHTTPS()) {
++        continue;
++      }
++      out.Append(base::DictValue()
++                     .Set("url", url.spec())
++                     .Set("title", base::UTF16ToUTF8(contents->GetTitle()))
++                     .Set("active", i == model->active_index()));
++    }
++    return std::move(reply).Run(base::Value(std::move(out)));
++  }
+   if (method == "studioFigmaOpen") {
+     // The Figma app, to switch its server on.
+     platform_util::OpenExternal(GURL("figma://"));

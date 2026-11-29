@@ -1,0 +1,446 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 13:08:54 +0400
+Subject: [PATCH 371/420] Meridian: hero_picker/boost_editor CSS pass the webui
+ stylelint (formatting only)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../webui_browser/meridian/boost_editor.css   |  12 +-
+ .../webui_browser/meridian/hero_picker.css    | 359 +++++++++++++++---
+ 2 files changed, 317 insertions(+), 54 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
+index f10484d9c8..52aee7ec8d 100644
+--- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
++++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
+@@ -363,15 +363,15 @@ svg {
+       #2426f2 325deg, #3027f3 330deg, #3b28f2 335deg, #4528f2 340deg,
+       #512bf3 345deg, #5c2cf2 350deg, #692cf3 355deg, #762ff2 360deg);
+   --rim-grey: conic-gradient(
+-      #555555 0deg, #595959 5deg, #5d5d5d 10deg, #626262 15deg, #676767 20deg,
++      #555 0deg, #595959 5deg, #5d5d5d 10deg, #626262 15deg, #676767 20deg,
+       #686868 25deg, #676767 30deg, #656565 35deg, #636363 40deg,
+       #626262 45deg, #636363 50deg, #636363 55deg, #646464 60deg,
+-      #656565 65deg, #666666 70deg, #666666 75deg, #676767 80deg,
++      #656565 65deg, #666 70deg, #666 75deg, #676767 80deg,
+       #686868 85deg, #6f6f6f 90deg, #757575 95deg, #7a7a7a 100deg,
+-      #7e7e7e 105deg, #828282 110deg, #888888 115deg, #8d8d8d 120deg,
++      #7e7e7e 105deg, #828282 110deg, #888 115deg, #8d8d8d 120deg,
+       #929292 125deg, #989898 130deg, #9f9f9f 135deg, #a9a9a9 140deg,
+-      #b4b4b4 145deg, #bfbfbf 150deg, #cccccc 155deg, #d8d8d8 160deg,
+-      #e3e3e3 165deg, #efefef 170deg, #eeeeee 175deg, #eaeaea 180deg,
++      #b4b4b4 145deg, #bfbfbf 150deg, #ccc 155deg, #d8d8d8 160deg,
++      #e3e3e3 165deg, #efefef 170deg, #eee 175deg, #eaeaea 180deg,
+       #e6e6e6 185deg, #e3e3e3 190deg, #e1e1e1 195deg, #e1e1e1 200deg,
+       #e0e0e0 205deg, #e0e0e0 210deg, #dfdfdf 215deg, #dedede 220deg,
+       #dedede 225deg, #dfdfdf 230deg, #dfdfdf 235deg, #e0e0e0 240deg,
+@@ -380,7 +380,7 @@ svg {
+       #a8a8a8 285deg, #959595 290deg, #808080 295deg, #6f6f6f 300deg,
+       #5b5b5b 305deg, #4a4a4a 310deg, #383838 315deg, #373737 320deg,
+       #393939 325deg, #3d3d3d 330deg, #414141 335deg, #454545 340deg,
+-      #494949 345deg, #4c4c4c 350deg, #515151 355deg, #555555 360deg);
++      #494949 345deg, #4c4c4c 350deg, #515151 355deg, #555 360deg);
+   --rim: var(--rim-colour);
+   position: relative;
+   aspect-ratio: 1;
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+index c5a16bac18..61e69ff934 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+@@ -7,83 +7,346 @@
+  * #css_wrapper_metadata_end */
+ 
+ /* «Кто вы?» (hero_picker.ts): the persona agent's v4 cards (build_v4.py), generated. */
+-:host { display: flex; flex-direction: column; align-items: center; position: relative; color: #fff; isolation: isolate; }
+-.dust { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+-.pc .frame { position: absolute; inset: 0; width: 262px; height: 500px; filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); }
+-h2 { font: 800 48px/1 'Alegreya SC', Georgia, serif; letter-spacing: .01em; margin: 24px 0 8px; z-index: 1;
+-  background: linear-gradient(180deg, #fff 30%, #ffe2a6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 18px rgba(255,210,140,.25)); }
+-.lead { font-size: 15px; color: rgba(236,232,255,.78); margin: 0 0 22px; z-index: 1; }
+-.cards { display: grid; grid-template-columns: repeat(4, 262px); gap: 38px; z-index: 1; margin-top: 46px; }
+-.pc { position: relative; width: 262px; height: 500px; cursor: pointer; outline: none;
++:host { display: flex;
++ flex-direction: column;
++ align-items: center;
++ position: relative;
++ color: #fff;
++ isolation: isolate; }
++
++.dust { position: fixed;
++ inset: 0;
++ z-index: 0;
++ pointer-events: none; }
++
++.pc .frame { position: absolute;
++ inset: 0;
++ width: 262px;
++ height: 500px;
++ filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); }
++
++h2 { font: 800 48px/1 'Alegreya SC', Georgia, serif;
++ letter-spacing: .01em;
++ margin: 0 0 8px;
++ z-index: 1;
++  background: linear-gradient(180deg, #fff 30%, #ffe2a6 100%);
++ -webkit-background-clip: text;
++ background-clip: text;
++ color: transparent;
++ filter: drop-shadow(0 2px 18px rgba(255,210,140,.25)); }
++
++.lead { font-size: 15px;
++ color: rgba(236,232,255,.78);
++ margin: 0 0 22px;
++ z-index: 1; }
++
++.cards { display: grid;
++ grid-template-columns: repeat(4, 262px);
++ gap: 38px;
++ z-index: 1;
++ margin-top: 46px; }
++
++.pc { position: relative;
++ width: 262px;
++ height: 500px;
++ cursor: pointer;
++ outline: none;
+   transition: transform .45s cubic-bezier(.2,.9,.25,1.15), opacity .35s ease; }
+ 
+ .pc .edge-glow { transition: opacity .3s ease; }
++
+ .pc.hov .edge-glow { opacity: .35; }
++
+ .pc.hov { transform: translateY(-6px); }
++
+ .pc.sel { transform: translateY(-16px) scale(1.04); }
+-.pc.dim { opacity: .64; transform: translateY(8px) scale(.95); }
++
++.pc.dim { opacity: .64;
++ transform: translateY(8px) scale(.95); }
++
+ .pc.dim.hov { opacity: .8; }
+ /* light beam over the chosen hero + floor glow */
+-.beam { position: absolute; left: -60px; right: -60px; top: -175px; height: 450px; pointer-events: none; opacity: 0; transition: opacity .5s ease;
++.beam { position: absolute;
++ left: -60px;
++ right: -60px;
++ top: -175px;
++ height: 450px;
++ pointer-events: none;
++ opacity: 0;
++ transition: opacity .5s ease;
+   background: linear-gradient(180deg, color-mix(in srgb, var(--c) 0%, transparent), color-mix(in srgb, var(--c) 34%, transparent) 70%, transparent);
+-  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); -webkit-mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent); mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent); }
++  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
++ -webkit-mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
++ mask: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent); }
++
+ .pc.sel .beam { opacity: 1; }
++
+ .pc.hov:not(.sel) .beam { opacity: .4; }
+-.floor { position: absolute; left: -30px; right: -30px; bottom: -40px; height: 70px; pointer-events: none; opacity: .35; transition: opacity .4s ease;
++
++.floor { position: absolute;
++ left: -30px;
++ right: -30px;
++ bottom: -40px;
++ height: 70px;
++ pointer-events: none;
++ opacity: .35;
++ transition: opacity .4s ease;
+   background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--c) 70%, transparent), transparent 70%); }
+-.pc.sel .floor, .pc.hov .floor { opacity: .9; }
++
++.pc.sel .floor,
++ .pc.hov .floor { opacity: .9; }
+ /* hero */
+-.art { position: absolute; left: 0; right: 0; top: -22px; height: 316px; z-index: 2; pointer-events: none; }
+-.tilt { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; transform-origin: 50% 85%; will-change: transform; }
+-.stk { position: relative; height: 300px; }
+-.bust { position: relative; height: 300px; -webkit-mask: linear-gradient(to bottom, #000 74%, rgba(0,0,0,.6) 86%, transparent 99%); mask: linear-gradient(to bottom, #000 74%, rgba(0,0,0,.6) 86%, transparent 99%); }
+-.bust img.hero { height: 300px; width: auto; display: block; filter: drop-shadow(0 6px 14px rgba(0,0,0,.35)); }
+-.bust img.rgb { position: absolute; inset: 0; height: 300px; opacity: 0; mix-blend-mode: screen; pointer-events: none; }
++.art { position: absolute;
++ left: 0;
++ right: 0;
++ top: -22px;
++ height: 316px;
++ z-index: 2;
++ pointer-events: none; }
++
++.tilt { position: absolute;
++ left: 0;
++ right: 0;
++ bottom: 0;
++ display: flex;
++ justify-content: center;
++ transform-origin: 50% 85%;
++ will-change: transform; }
++
++.stk { position: relative;
++ height: 300px; }
++
++.bust { position: relative;
++ height: 300px;
++ -webkit-mask: linear-gradient(to bottom, #000 74%, rgba(0,0,0,.6) 86%, transparent 99%);
++ mask: linear-gradient(to bottom, #000 74%, rgba(0,0,0,.6) 86%, transparent 99%); }
++
++.bust img.hero { height: 300px;
++ width: auto;
++ display: block;
++ filter: drop-shadow(0 6px 14px rgba(0,0,0,.35)); }
++
++.bust img.rgb { position: absolute;
++ inset: 0;
++ height: 300px;
++ opacity: 0;
++ mix-blend-mode: screen;
++ pointer-events: none; }
++
+ .bust img.rgb.r { filter: sepia(1) saturate(9) hue-rotate(-45deg) brightness(.9); }
++
+ .bust img.rgb.b { filter: sepia(1) saturate(9) hue-rotate(150deg) brightness(.9); }
+-.stk .mask { position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-mask: var(--img) center / 100% 100% no-repeat; mask: var(--img) center / 100% 100% no-repeat; }
+-.foil i { position: absolute; top: -30%; bottom: -30%; left: 0; width: 100%; opacity: 0; mix-blend-mode: overlay;
++
++.stk .mask { position: absolute;
++ inset: 0;
++ overflow: hidden;
++ pointer-events: none;
++ -webkit-mask: var(--img) center / 100% 100% no-repeat;
++ mask: var(--img) center / 100% 100% no-repeat; }
++
++.foil i { position: absolute;
++ top: -30%;
++ bottom: -30%;
++ left: 0;
++ width: 100%;
++ opacity: 0;
++ mix-blend-mode: overlay;
+   background: linear-gradient(90deg, transparent 34%, rgba(255,120,220,.8) 42%, rgba(255,255,255,.95) 48%, rgba(120,220,255,.8) 54%, rgba(160,255,170,.6) 59%, transparent 66%); }
+-.scan i { position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; opacity: 0; mix-blend-mode: overlay;
++
++.scan i { position: absolute;
++ left: 0;
++ right: 0;
++ top: -8px;
++ bottom: -8px;
++ opacity: 0;
++ mix-blend-mode: overlay;
+   background: repeating-linear-gradient(0deg, rgba(46,242,210,.75) 0 1px, transparent 1px 3px, rgba(255,79,216,.35) 3px 4px, transparent 4px 6px); }
+-.flash { position: absolute; inset: -10px; opacity: 0; background: radial-gradient(circle at 50% 50%, #fff, color-mix(in srgb, var(--hc) 60%, transparent) 45%, transparent 70%); mix-blend-mode: screen; }
+-.stk canvas { position: absolute; pointer-events: none; }
++
++.flash { position: absolute;
++ inset: -10px;
++ opacity: 0;
++ background: radial-gradient(circle at 50% 50%, #fff, color-mix(in srgb, var(--hc) 60%, transparent) 45%, transparent 70%);
++ mix-blend-mode: screen; }
++
++.stk canvas { position: absolute;
++ pointer-events: none; }
++
+ .stk canvas.back { z-index: -1; }
+ /* name plate, class line, perks */
+-.plate { position: absolute; left: -15px; top: 268px; width: 292px; height: 46px; z-index: 3; display: flex; align-items: center; justify-content: center; }
+-.plate .ribbon { position: absolute; inset: 0; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+-.plate h3 { position: relative; margin: 0; font: 800 23px/1 'Alegreya SC', Georgia, serif; letter-spacing: .02em; color: #fff; text-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent), 0 1px 0 rgba(0,0,0,.5); }
+-.cls { position: absolute; left: 0; right: 0; top: 324px; text-align: center; font-size: 12px; color: rgba(233,229,255,.75); z-index: 3; }
+-.cls b { color: color-mix(in srgb, var(--c) 70%, #fff); font-weight: 700; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; }
+-.perks { position: absolute; left: 20px; right: 12px; top: 356px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; z-index: 3; }
+-.perks li { display: flex; gap: 10px; align-items: center; font-size: 12.5px; line-height: 1.3; color: #ece9ff; }
+-.pi { flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: color-mix(in srgb, var(--c) 80%, #fff); position: relative; }
+-.pi::before { content: ''; position: absolute; inset: 2px; transform: rotate(45deg); border-radius: 4px; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent); }
++.plate { position: absolute;
++ left: -15px;
++ top: 268px;
++ width: 292px;
++ height: 46px;
++ z-index: 3;
++ display: flex;
++ align-items: center;
++ justify-content: center; }
++
++.plate .ribbon { position: absolute;
++ inset: 0;
++ filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
++
++.plate h3 { position: relative;
++ margin: 0;
++ font: 800 23px/1 'Alegreya SC', Georgia, serif;
++ letter-spacing: .02em;
++ color: #fff;
++ text-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent), 0 1px 0 rgba(0,0,0,.5); }
++
++.cls { position: absolute;
++ left: 0;
++ right: 0;
++ top: 324px;
++ text-align: center;
++ font-size: 12px;
++ color: rgba(233,229,255,.75);
++ z-index: 3; }
++
++.cls b { color: color-mix(in srgb, var(--c) 70%, #fff);
++ font-weight: 700;
++ font-size: 10.5px;
++ letter-spacing: .12em;
++ text-transform: uppercase; }
++
++.perks { position: absolute;
++ left: 20px;
++ right: 12px;
++ top: 356px;
++ margin: 0;
++ padding: 0;
++ list-style: none;
++ display: flex;
++ flex-direction: column;
++ gap: 11px;
++ z-index: 3; }
++
++.perks li { display: flex;
++ gap: 10px;
++ align-items: center;
++ font-size: 12.5px;
++ line-height: 1.3;
++ color: #ece9ff; }
++
++.pi { flex: none;
++ width: 24px;
++ height: 24px;
++ display: grid;
++ place-items: center;
++ color: color-mix(in srgb, var(--c) 80%, #fff);
++ position: relative; }
++
++.pi::before { content: '';
++ position: absolute;
++ inset: 2px;
++ transform: rotate(45deg);
++ border-radius: 4px;
++ border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
++ background: color-mix(in srgb, var(--c) 14%, transparent); }
++
+ .pi svg { position: relative; }
+-.opens { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; gap: 6px; justify-content: center; align-items: center; font-size: 11.5px; color: rgba(233,229,255,.7); z-index: 3; }
+-.opens b { color: #fff; font-weight: 600; }
++
++.opens { position: absolute;
++ left: 0;
++ right: 0;
++ bottom: 22px;
++ display: flex;
++ gap: 6px;
++ justify-content: center;
++ align-items: center;
++ font-size: 11.5px;
++ color: rgba(233,229,255,.7);
++ z-index: 3; }
++
++.opens b { color: #fff;
++ font-weight: 600; }
+ /* "looks like you" — a ribbon tab hanging from the frame, never over the art */
+-.guess { position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%); z-index: 4; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px;
+-  height: 26px; padding: 0 14px 0 6px; font-size: 11.5px; font-weight: 650; color: #2a1c08;
+-  background: linear-gradient(90deg, #f3d48b, #fff1c9 50%, #f0c873); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%); padding-left: 16px; padding-right: 20px; }
+-.guess .seal { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #2a1c08; color: #ffe2a0; }
+-.pc .check { position: absolute; right: -9px; top: 279px; z-index: 5; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1f1640; display: grid; place-items: center; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 70%, transparent), 0 4px 12px rgba(0,0,0,.4); }
++.guess { position: absolute;
++ left: 50%;
++ bottom: -30px;
++ transform: translateX(-50%);
++ z-index: 4;
++ white-space: nowrap;
++ display: inline-flex;
++ align-items: center;
++ gap: 7px;
++  height: 26px;
++ padding: 0 14px 0 6px;
++ font-size: 11.5px;
++ font-weight: 650;
++ color: #2a1c08;
++  background: linear-gradient(90deg, #f3d48b, #fff1c9 50%, #f0c873);
++ clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%);
++ padding-left: 16px;
++ padding-right: 20px; }
++
++.guess .seal { width: 18px;
++ height: 18px;
++ border-radius: 50%;
++ display: grid;
++ place-items: center;
++ background: #2a1c08;
++ color: #ffe2a0; }
++
++.pc .check { position: absolute;
++ right: -9px;
++ top: 279px;
++ z-index: 5;
++ width: 26px;
++ height: 26px;
++ border-radius: 50%;
++ background: #fff;
++ color: #1f1640;
++ display: grid;
++ place-items: center;
++ box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 70%, transparent), 0 4px 12px rgba(0,0,0,.4); }
+ /* footer */
+-.foot { margin-top: 56px; display: flex; gap: 14px; align-items: center; z-index: 1; }
+-.btn { height: 46px; padding: 0 30px; font-size: 15px; font-weight: 650; display: inline-flex; align-items: center; cursor: pointer; }
+-.btn.pri { background: linear-gradient(180deg, #fff, #ece6ff); color: #22184a; clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%); padding: 0 36px; }
++.foot { margin-top: 56px;
++ display: flex;
++ gap: 14px;
++ align-items: center;
++ z-index: 1; }
++
++.btn { height: 46px;
++ padding: 0 30px;
++ font-size: 15px;
++ font-weight: 650;
++ display: inline-flex;
++ align-items: center;
++ cursor: pointer; }
++
++.btn.pri { background: linear-gradient(180deg, #fff, #ece6ff);
++ color: #22184a;
++ clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
++ padding: 0 36px; }
++
+ .btn.ghost { color: rgba(236,232,255,.8); }
+-.note { margin-top: 14px; font-size: 12.5px; color: rgba(236,232,255,.6); z-index: 1; }
++
++.note { margin-top: 14px;
++ font-size: 12.5px;
++ color: rgba(236,232,255,.6);
++ z-index: 1; }
+ @media (prefers-reduced-motion: reduce) {
+-  .pc, .beam, .floor, .edge-glow { transition: none; }
++  .pc,
++ .beam,
++ .floor,
++ .edge-glow { transition: none; }
+   .tilt { transition: transform .2s ease; }
+   .pc:hover .tilt { transform: translateY(-8px); }
+-  .foil, .scan, .flash, .stk canvas, .bust img.rgb, .dust { display: none; }
++  .foil,
++ .scan,
++ .flash,
++ .stk canvas,
++ .bust img.rgb,
++ .dust { display: none; }
+ }
+ /* A narrower window: two by two. */
+ @media (max-width: 1240px) {
+-  .cards { grid-template-columns: repeat(2, 262px); row-gap: 72px; }
++  .cards { grid-template-columns: repeat(2, 262px);
++ row-gap: 72px; }
+ }
++
+ .pc:focus-visible { outline: none; }
++
+ .pc:focus-visible .floor { opacity: .9; }
+-h2 { margin-top: 0; }
++

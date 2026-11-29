@@ -1,0 +1,1353 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 14:52:06 +0400
+Subject: [PATCH 409/420] =?UTF-8?q?Meridian:=20Workbench=20=C2=ABRecent=20?=
+ =?UTF-8?q?projects=C2=BB=20from=20Claude=20Code,=20Codex,=20VS=20Code,=20?=
+ =?UTF-8?q?Cursor,=20Windsurf,=20JetBrains?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The start screen and the project menu offer the folders the person worked
+in lately with their other tools, merged with the Workbench's own list.
+recent_projects.{h,cc} read only where a folder is and when it was used:
+Claude Code's session cwd (every config folder: CLAUDE_CONFIG_DIR,
+~/.claude, the person's other accounts), Codex's session_meta cwd, VS Code
+family workspaceStorage/*/workspace.json, JetBrains recentProjects.xml.
+Gone, home, temp and hidden folders are left out; one row per folder.
+openProject opens a folder «Recent projects» offered; forgetRecent hides
+one until it is used again; `codex resume` for Codex's own picker.
+Settings › Workbench «Show recent projects» (pref, on by default).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   3 +
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   4 +
+ chrome/browser/meridian/sidebar.mojom         |   2 +
+ chrome/browser/meridian/sidebar_handler.cc    |   4 +
+ .../meridian/workbench/agent_insights.cc      |   4 +
+ .../meridian/workbench/agent_insights.h       |   5 +
+ .../meridian/workbench/recent_projects.cc     | 523 ++++++++++++++++++
+ .../meridian/workbench/recent_projects.h      |  93 ++++
+ .../workbench/recent_projects_unittest.cc     | 311 +++++++++++
+ .../meridian/workbench/workbench_handler.cc   | 126 ++++-
+ .../meridian/workbench/workbench_handler.h    |   4 +
+ .../webui_browser/meridian/settings.html.ts   |  14 +
+ .../webui_browser/meridian/settings.ts        |   4 +
+ 14 files changed, 1093 insertions(+), 5 deletions(-)
+ create mode 100644 chrome/browser/meridian/workbench/recent_projects.cc
+ create mode 100644 chrome/browser/meridian/workbench/recent_projects.h
+ create mode 100644 chrome/browser/meridian/workbench/recent_projects_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 36dc89ce6a..c51f85e8e0 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -235,6 +235,8 @@ source_set("workbench_core") {
+     "workbench/terminal.h",
+     "workbench/agent_insights.cc",
+     "workbench/agent_insights.h",
++    "workbench/recent_projects.cc",
++    "workbench/recent_projects.h",
+     "workbench/context_insights.cc",
+     "workbench/context_insights.h",
+     "workbench/studio.h",
+@@ -679,6 +681,7 @@ test("meridian_unittests") {
+     "workbench/hubs_unittest.cc",
+     "workbench/guard_hook_unittest.cc",
+     "workbench/project_fs_unittest.cc",
++    "workbench/recent_projects_unittest.cc",
+     "workbench/sandbox_unittest.cc",
+     "workbench/studio_unittest.cc",
+     "workbench/secret_files_unittest.cc",
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 531a9c6b77..ddbc33254d 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -57,6 +57,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+     }
+   }
+   registry->RegisterListPref(kWorkbenchSecretOptOuts);
++  registry->RegisterBooleanPref(kWorkbenchRecentProjects, true);
+   registry->RegisterDictionaryPref(kAiAccounts);
+   registry->RegisterDictionaryPref(kAiSpaceAccounts);
+   registry->RegisterDictionaryPref(kAiMainAccount);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index e43f2b3fa6..4205a1c40a 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -104,6 +104,10 @@ inline constexpr char kExplainedSystemAsks[] = "meridian.explained_system_asks";
+ // for this file in this project"): [{project: root, path: relative to it}].
+ inline constexpr char kWorkbenchSecretOptOuts[] =
+     "meridian.workbench_secret_optouts";
++// Workbench: offer the folders the person recently worked in with Claude
++// Code, Codex, VS Code, Cursor, Windsurf and JetBrains IDEs (recent_projects.h).
++inline constexpr char kWorkbenchRecentProjects[] =
++    "meridian.workbench_recent_projects";
+ 
+ // AI subscriptions side by side (ai/account_prefs.h): the accounts the person
+ // added, renamed or took off the list, per vendor: [{dir, label, hidden}].
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 04c650a212..cc0e8be999 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -397,6 +397,8 @@ struct Settings {
+   bool ai_link_preview;
+   // Mission Control: a notification when an agent waits.
+   bool mission_notify;
++  // Workbench: «Recent projects» from the person's other tools.
++  bool workbench_recent_projects;
+   // The member card at the top of Settings: the name on it (empty: the
+   // person's name from the system), and when this profile began.
+   string member_name;
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 91fd15268d..7f9d24e80e 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -3400,6 +3400,8 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+   settings->ai_tidy = prefs->GetBoolean(prefs::kAiTidy);
+   settings->ai_link_preview = prefs->GetBoolean(prefs::kAiLinkPreview);
+   settings->mission_notify = prefs->GetBoolean(prefs::kMissionNotify);
++  settings->workbench_recent_projects =
++      main_prefs->GetBoolean(prefs::kWorkbenchRecentProjects);
+   settings->member_name = prefs->GetString(prefs::kMemberName);
+   settings->member_default_name = SystemUserFullName();
+   settings->member_since = browser_->GetProfile()
+@@ -3523,6 +3525,8 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+   prefs->SetBoolean(prefs::kAiTidy, settings->ai_tidy);
+   prefs->SetBoolean(prefs::kAiLinkPreview, settings->ai_link_preview);
+   prefs->SetBoolean(prefs::kMissionNotify, settings->mission_notify);
++  agent_prefs->SetBoolean(prefs::kWorkbenchRecentProjects,
++                          settings->workbench_recent_projects);
+   {
+     std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
+         settings->member_name, base::TRIM_ALL));
+diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
+index 1cc41a28f2..546f2fb285 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.cc
++++ b/chrome/browser/meridian/workbench/agent_insights.cc
+@@ -565,4 +565,8 @@ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
+   return out;
+ }
+ 
++std::optional<base::DictValue> ReadSessionHeader(const base::FilePath& path) {
++  return FirstLine(path);
++}
++
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
+index 0245c41fbb..a437bbc9b0 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.h
++++ b/chrome/browser/meridian/workbench/agent_insights.h
+@@ -13,6 +13,7 @@
+ 
+ #include "base/files/file_path.h"
+ #include "base/time/time.h"
++#include "base/values.h"
+ #include "chrome/browser/meridian/workbench/context_insights.h"
+ 
+ namespace meridian::workbench {
+@@ -68,6 +69,10 @@ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
+                                                 const base::FilePath& root,
+                                                 size_t limit);
+ 
++// Blocking. A session file's first line (its header: Codex's session_meta,
++// …) as a dictionary, at most 4 MB; nullopt when it isn't one.
++std::optional<base::DictValue> ReadSessionHeader(const base::FilePath& path);
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_INSIGHTS_H_
+diff --git a/chrome/browser/meridian/workbench/recent_projects.cc b/chrome/browser/meridian/workbench/recent_projects.cc
+new file mode 100644
+index 0000000000..d5aa424739
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/recent_projects.cc
+@@ -0,0 +1,523 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/recent_projects.h"
++
++#include <algorithm>
++#include <optional>
++#include <string_view>
++#include <utility>
++
++#include "base/containers/span.h"
++#include "base/files/file.h"
++#include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/no_destructor.h"
++#include "base/strings/escape.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "build/build_config.h"
++#include "chrome/browser/meridian/workbench/agent_insights.h"
++#include "third_party/re2/src/re2/re2.h"
++
++namespace meridian::workbench {
++
++namespace {
++
++// How much of a Claude Code session's start is looked at for its "cwd" (the
++// first records carry it), and how many Codex sessions, newest first.
++constexpr size_t kClaudeHead = 64 * 1024;
++constexpr size_t kClaudeFilesTried = 3;
++constexpr size_t kCodexSessions = 300;
++constexpr int kMaxSmallFile = 1 << 20;
++
++struct Use {
++  base::FilePath path;
++  base::Time used;
++  std::string source;
++  std::string label;
++};
++
++base::Time ModifiedTime(const base::FilePath& path) {
++  base::File::Info info;
++  return base::GetFileInfo(path, &info) ? info.last_modified : base::Time();
++}
++
++// The value of the first "cwd" field in `head` (a session's first records),
++// unescaped; the rest of the text is never parsed or kept.
++std::optional<std::string> CwdIn(std::string_view head) {
++  constexpr std::string_view kKey = "\"cwd\":";
++  size_t at = head.find(kKey);
++  while (at != std::string_view::npos) {
++    size_t q = at + kKey.size();
++    while (q < head.size() && head[q] == ' ') {
++      ++q;
++    }
++    if (q < head.size() && head[q] == '"') {
++      size_t end = q + 1;
++      while (end < head.size() && head[end] != '"') {
++        end += head[end] == '\\' ? 2 : 1;
++      }
++      if (end < head.size()) {
++        std::optional<base::Value> v =
++            base::JSONReader::Read(head.substr(q, end - q + 1), 0);
++        if (v && v->is_string() && !v->GetString().empty()) {
++          return v->GetString();
++        }
++      }
++    }
++    at = head.find(kKey, at + kKey.size());
++  }
++  return std::nullopt;
++}
++
++std::optional<std::string> ClaudeCwd(const base::FilePath& file) {
++  base::File f(file, base::File::FLAG_OPEN | base::File::FLAG_READ);
++  if (!f.IsValid()) {
++    return std::nullopt;
++  }
++  std::string head(kClaudeHead, '\0');
++  std::optional<size_t> n = f.Read(0, base::as_writable_byte_span(head));
++  head.resize(n.value_or(0));
++  return CwdIn(head);
++}
++
++// ---- Claude Code: <config>/projects/<folder>/<session>.jsonl ----
++void Claude(const base::FilePath& config, std::vector<Use>& out) {
++  base::FileEnumerator dirs(config.AppendASCII("projects"), false,
++                            base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath dir = dirs.Next(); !dir.empty(); dir = dirs.Next()) {
++    std::vector<std::pair<base::Time, base::FilePath>> files;
++    base::FileEnumerator e(dir, false, base::FileEnumerator::FILES,
++                           FILE_PATH_LITERAL("*.jsonl"));
++    for (base::FilePath p = e.Next(); !p.empty(); p = e.Next()) {
++      files.emplace_back(e.GetInfo().GetLastModifiedTime(), p);
++    }
++    std::ranges::sort(files, std::greater<>());
++    for (size_t i = 0; i < files.size() && i < kClaudeFilesTried; ++i) {
++      if (std::optional<std::string> cwd = ClaudeCwd(files[i].second)) {
++        out.push_back({base::FilePath::FromUTF8Unsafe(*cwd), files[0].first,
++                       "claude", "Claude Code"});
++        break;
++      }
++    }
++  }
++}
++
++// Sub-folders of `dir` whose names are all digits, the largest first.
++std::vector<base::FilePath> NumberedDirs(const base::FilePath& dir) {
++  std::vector<base::FilePath> out;
++  base::FileEnumerator e(dir, false, base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath p = e.Next(); !p.empty(); p = e.Next()) {
++    std::string name = p.BaseName().AsUTF8Unsafe();
++    if (!name.empty() && std::ranges::all_of(name, base::IsAsciiDigit<char>)) {
++      out.push_back(p);
++    }
++  }
++  std::ranges::sort(out, std::greater<>());
++  return out;
++}
++
++// ---- Codex: <CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl ----
++void Codex(const base::FilePath& codex_home, std::vector<Use>& out) {
++  size_t seen = 0;
++  for (const base::FilePath& year :
++       NumberedDirs(codex_home.AppendASCII("sessions"))) {
++    for (const base::FilePath& month : NumberedDirs(year)) {
++      for (const base::FilePath& day : NumberedDirs(month)) {
++        std::vector<std::pair<base::Time, base::FilePath>> files;
++        base::FileEnumerator e(day, false, base::FileEnumerator::FILES,
++                               FILE_PATH_LITERAL("rollout-*.jsonl"));
++        for (base::FilePath p = e.Next(); !p.empty(); p = e.Next()) {
++          files.emplace_back(e.GetInfo().GetLastModifiedTime(), p);
++        }
++        std::ranges::sort(files, std::greater<>());
++        for (const auto& [modified, file] : files) {
++          if (++seen > kCodexSessions) {
++            return;
++          }
++          std::optional<base::DictValue> first = ReadSessionHeader(file);
++          const std::string* type = first ? first->FindString("type") : nullptr;
++          const base::DictValue* meta =
++              first ? first->FindDict("payload") : nullptr;
++          const std::string* cwd = meta ? meta->FindString("cwd") : nullptr;
++          if (type && *type == "session_meta" && cwd && !cwd->empty()) {
++            out.push_back({base::FilePath::FromUTF8Unsafe(*cwd), modified,
++                           "codex", "Codex"});
++          }
++        }
++      }
++    }
++  }
++}
++
++// A file:// URI's folder ("" for anything else: remote windows…).
++base::FilePath FromFileUri(const std::string& uri) {
++  constexpr std::string_view kScheme = "file://";
++  if (!base::StartsWith(uri, kScheme, base::CompareCase::INSENSITIVE_ASCII)) {
++    return base::FilePath();
++  }
++  std::string path = base::UnescapeURLComponent(
++      std::string_view(uri).substr(kScheme.size()),
++      base::UnescapeRule::SPACES | base::UnescapeRule::PATH_SEPARATORS |
++          base::UnescapeRule::URL_SPECIAL_CHARS_EXCEPT_PATH_SEPARATORS);
++  // file://host/… isn't this computer's.
++  if (!path.starts_with("/")) {
++    return base::FilePath();
++  }
++#if BUILDFLAG(IS_WIN)
++  // file:///c:/Users/… -> c:\Users\…
++  if (path.size() >= 3 && path[2] == ':') {
++    path.erase(0, 1);
++  }
++  std::ranges::replace(path, '/', '\\');
++#endif
++  return base::FilePath::FromUTF8Unsafe(path);
++}
++
++// ---- VS Code and its forks: User/workspaceStorage/<id>/workspace.json ----
++void VsCodeFamily(const base::FilePath& app_data, std::vector<Use>& out) {
++  struct App {
++    const char* dir;
++    const char* id;
++    const char* label;
++  };
++  static constexpr App kApps[] = {
++      {"Code", "vscode", "VS Code"},
++      {"Code - Insiders", "vscode", "VS Code"},
++      {"Cursor", "cursor", "Cursor"},
++      {"Windsurf", "windsurf", "Windsurf"},
++      {"VSCodium", "vscodium", "VSCodium"},
++  };
++  for (const App& app : kApps) {
++    base::FileEnumerator e(app_data.AppendASCII(app.dir)
++                               .AppendASCII("User")
++                               .AppendASCII("workspaceStorage"),
++                           false, base::FileEnumerator::DIRECTORIES);
++    for (base::FilePath dir = e.Next(); !dir.empty(); dir = e.Next()) {
++      std::string json;
++      if (!base::ReadFileToStringWithMaxSize(
++              dir.AppendASCII("workspace.json"), &json, kMaxSmallFile)) {
++        continue;
++      }
++      std::optional<base::Value> v = base::JSONReader::Read(json, 0);
++      const std::string* folder =
++          v && v->is_dict() ? v->GetDict().FindString("folder") : nullptr;
++      base::FilePath path = folder ? FromFileUri(*folder) : base::FilePath();
++      if (path.empty()) {
++        continue;
++      }
++      base::Time used = ModifiedTime(dir.AppendASCII("state.vscdb"));
++      if (used.is_null()) {
++        used = ModifiedTime(dir.AppendASCII("workspace.json"));
++      }
++      out.push_back({path, used, app.id, app.label});
++    }
++  }
++}
++
++std::string XmlUnescape(std::string s) {
++  base::ReplaceSubstringsAfterOffset(&s, 0, "&quot;", "\"");
++  base::ReplaceSubstringsAfterOffset(&s, 0, "&apos;", "'");
++  base::ReplaceSubstringsAfterOffset(&s, 0, "&lt;", "<");
++  base::ReplaceSubstringsAfterOffset(&s, 0, "&gt;", ">");
++  base::ReplaceSubstringsAfterOffset(&s, 0, "&amp;", "&");
++  return s;
++}
++
++// "Rider2025.3" -> "Rider", "IntelliJIdea2025.2" -> "IntelliJ IDEA".
++std::string JetBrainsProduct(const std::string& dir_name) {
++  std::string name = dir_name;
++  while (!name.empty() &&
++         (base::IsAsciiDigit(name.back()) || name.back() == '.')) {
++    name.pop_back();
++  }
++  static constexpr std::pair<const char*, const char*> kNames[] = {
++      {"IntelliJIdea", "IntelliJ IDEA"},
++      {"IdeaIC", "IntelliJ IDEA"},
++      {"PyCharmCE", "PyCharm"},
++      {"AndroidStudio", "Android Studio"},
++  };
++  for (const auto& [from, to] : kNames) {
++    if (name == from) {
++      return to;
++    }
++  }
++  return name.empty() ? "JetBrains" : name;
++}
++
++// ---- JetBrains: JetBrains/<Product><version>/options/recentProjects.xml ----
++void JetBrains(const base::FilePath& app_data,
++               const base::FilePath& home,
++               std::vector<Use>& out) {
++  static const base::NoDestructor<re2::RE2> kEntry(
++      R"re(<entry key="([^"]*)">((?s:.*?))</entry>)re");
++  static const base::NoDestructor<re2::RE2> kStamp(
++      R"re(name="(?:activationTimestamp|projectOpenTimestamp)" value="(\d+)")re");
++  base::FileEnumerator e(app_data.AppendASCII("JetBrains"), false,
++                         base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath dir = e.Next(); !dir.empty(); dir = e.Next()) {
++    std::string xml;
++    if (!base::ReadFileToStringWithMaxSize(
++            dir.AppendASCII("options").AppendASCII("recentProjects.xml"), &xml,
++            4 * kMaxSmallFile)) {
++      continue;
++    }
++    const std::string label = JetBrainsProduct(dir.BaseName().AsUTF8Unsafe());
++    std::string_view rest(xml);
++    std::string key, body;
++    while (re2::RE2::FindAndConsume(&rest, *kEntry, &key, &body)) {
++      std::string path = XmlUnescape(key);
++      base::ReplaceSubstringsAfterOffset(&path, 0, "$USER_HOME$",
++                                         home.AsUTF8Unsafe());
++      int64_t newest = 0;
++      std::string_view stamps(body);
++      std::string ms;
++      while (re2::RE2::FindAndConsume(&stamps, *kStamp, &ms)) {
++        int64_t v = 0;
++        if (base::StringToInt64(ms, &v)) {
++          newest = std::max(newest, v);
++        }
++      }
++      if (path.empty() || newest <= 0) {
++        continue;
++      }
++      out.push_back({base::FilePath::FromUTF8Unsafe(path),
++                     base::Time::FromMillisecondsSinceUnixEpoch(newest),
++                     "jetbrains", label});
++    }
++  }
++}
++
++bool IsUnder(const base::FilePath& parent, const base::FilePath& path) {
++  return !parent.empty() && (parent == path || parent.IsParent(path));
++}
++
++// Folders that aren't anyone's project: home itself, the root, temporary
++// folders, hidden ones and the system's app data (Studio's tasks, caches…).
++bool IsSkipped(const base::FilePath& path, const RecentProjectSources& s) {
++  base::FilePath home = base::MakeAbsoluteFilePath(s.home);
++  if (home.empty()) {
++    home = s.home;
++  }
++  if (path == home || path.DirName() == path) {
++    return true;
++  }
++  const bool in_home = IsUnder(home, path);
++  if (!in_home) {
++    base::FilePath tmp;
++    std::vector<base::FilePath> temps;
++    if (base::GetTempDir(&tmp)) {
++      temps.push_back(tmp);
++      temps.push_back(base::MakeAbsoluteFilePath(tmp));
++    }
++#if BUILDFLAG(IS_POSIX)
++    for (const char* t : {"/tmp", "/private/tmp", "/var/folders",
++                          "/private/var/folders", "/var/tmp"}) {
++      temps.push_back(base::FilePath(t));
++    }
++#endif
++    for (const base::FilePath& t : temps) {
++      if (IsUnder(t, path)) {
++        return true;
++      }
++    }
++  }
++  base::FilePath app_data = base::MakeAbsoluteFilePath(s.app_data);
++  if (IsUnder(app_data.empty() ? s.app_data : app_data, path) ||
++      IsUnder(home.Append(FILE_PATH_LITERAL("Library")), path) ||
++      IsUnder(home.Append(FILE_PATH_LITERAL("AppData")), path)) {
++    return true;
++  }
++  base::FilePath rel;
++  if (in_home) {
++    home.AppendRelativePath(path, &rel);
++  } else {
++    rel = path;
++  }
++  for (const base::FilePath::StringType& part : rel.GetComponents()) {
++    if (part.size() > 1 && part[0] == FILE_PATH_LITERAL('.')) {
++      return true;
++    }
++  }
++  return false;
++}
++
++}  // namespace
++
++RecentProjectSources RecentProjectSourcesFor(
++    const base::FilePath& home,
++    const std::map<std::string, std::string>& env,
++    const std::vector<base::FilePath>& claude_accounts,
++    const std::vector<base::FilePath>& codex_accounts) {
++  RecentProjectSources s;
++  s.home = home;
++#if BUILDFLAG(IS_MAC)
++  s.app_data = home.AppendASCII("Library").AppendASCII("Application Support");
++#elif BUILDFLAG(IS_WIN)
++  s.app_data = home.AppendASCII("AppData").AppendASCII("Roaming");
++#else
++  auto xdg = env.find("XDG_CONFIG_HOME");
++  s.app_data = xdg != env.end() && !xdg->second.empty()
++                   ? base::FilePath::FromUTF8Unsafe(xdg->second)
++                   : home.AppendASCII(".config");
++#endif
++#if BUILDFLAG(IS_WIN)
++  if (auto it = env.find("APPDATA"); it != env.end() && !it->second.empty()) {
++    s.app_data = base::FilePath::FromUTF8Unsafe(it->second);
++  }
++#endif
++  auto add = [](std::vector<base::FilePath>& to, const base::FilePath& dir) {
++    if (!dir.empty() && std::ranges::find(to, dir) == to.end()) {
++      to.push_back(dir);
++    }
++  };
++  auto var = [&](const char* name) {
++    auto it = env.find(name);
++    return it != env.end() && !it->second.empty()
++               ? base::FilePath::FromUTF8Unsafe(it->second)
++               : base::FilePath();
++  };
++  add(s.claude_dirs, var("CLAUDE_CONFIG_DIR"));
++  add(s.claude_dirs, home.AppendASCII(".claude"));
++  for (const base::FilePath& d : claude_accounts) {
++    add(s.claude_dirs, d);
++  }
++  add(s.codex_dirs, var("CODEX_HOME"));
++  add(s.codex_dirs, home.AppendASCII(".codex"));
++  for (const base::FilePath& d : codex_accounts) {
++    add(s.codex_dirs, d);
++  }
++  return s;
++}
++
++std::vector<RecentProject> FindRecentProjects(
++    const RecentProjectSources& sources,
++    size_t limit,
++    const std::map<std::string, base::Time>& hidden) {
++  std::vector<Use> uses;
++  for (const base::FilePath& d : sources.claude_dirs) {
++    Claude(d, uses);
++  }
++  for (const base::FilePath& d : sources.codex_dirs) {
++    Codex(d, uses);
++  }
++  VsCodeFamily(sources.app_data, uses);
++  JetBrains(sources.app_data, sources.home, uses);
++
++  // One per folder, however written (/tmp and /private/tmp, a symlink…).
++  std::map<base::FilePath, RecentProject> by_dir;
++  std::map<base::FilePath, base::Time> claude_at, codex_at;
++  std::map<base::FilePath, base::FilePath> real_of;
++  for (Use& u : uses) {
++    if (!u.path.IsAbsolute() || u.used.is_null()) {
++      continue;
++    }
++    auto cached = real_of.find(u.path);
++    if (cached == real_of.end()) {
++      cached = real_of.emplace(u.path, base::MakeAbsoluteFilePath(u.path)).first;
++    }
++    const base::FilePath& real = cached->second;
++    auto taken_off = [&](const base::FilePath& p) {
++      auto it = hidden.find(p.AsUTF8Unsafe());
++      return it != hidden.end() && u.used <= it->second;
++    };
++    if (real.empty() || !base::DirectoryExists(real) || taken_off(real) ||
++        taken_off(u.path) || IsSkipped(real, sources)) {
++      continue;
++    }
++    if (u.source == "claude") {
++      claude_at[real] = std::max(claude_at[real], u.used);
++    } else if (u.source == "codex") {
++      codex_at[real] = std::max(codex_at[real], u.used);
++    }
++    RecentProject& p = by_dir[real];
++    if (p.path.empty() || u.used > p.used) {
++      p.path = real;
++      p.used = u.used;
++      p.source = u.source;
++      p.source_label = u.label;
++    }
++  }
++  std::vector<RecentProject> out;
++  for (auto& [dir, p] : by_dir) {
++    base::Time c = claude_at.contains(dir) ? claude_at[dir] : base::Time();
++    base::Time x = codex_at.contains(dir) ? codex_at[dir] : base::Time();
++    p.resume = c.is_null() && x.is_null() ? "" : (c >= x ? "claude" : "codex");
++    out.push_back(std::move(p));
++  }
++  std::ranges::sort(out, [](const RecentProject& a, const RecentProject& b) {
++    return a.used != b.used ? a.used > b.used : a.path < b.path;
++  });
++  if (out.size() > limit) {
++    out.resize(limit);
++  }
++  for (RecentProject& p : out) {
++    p.branch = GitBranchOf(p.path);
++  }
++  return out;
++}
++
++std::string GitBranchOf(const base::FilePath& dir) {
++  base::FilePath git = dir.AppendASCII(".git");
++  std::string text;
++  if (!base::DirectoryExists(git)) {
++    // A worktree or submodule: "gitdir: <its folder>".
++    if (!base::ReadFileToStringWithMaxSize(git, &text, 4096)) {
++      return std::string();
++    }
++    std::string_view t = base::TrimWhitespaceASCII(text, base::TRIM_ALL);
++    if (!t.starts_with("gitdir:")) {
++      return std::string();
++    }
++    base::FilePath to = base::FilePath::FromUTF8Unsafe(
++        base::TrimWhitespaceASCII(t.substr(7), base::TRIM_ALL));
++    git = to.IsAbsolute() ? to : dir.Append(to);
++  }
++  if (!base::ReadFileToStringWithMaxSize(git.AppendASCII("HEAD"), &text,
++                                         4096)) {
++    return std::string();
++  }
++  std::string_view head = base::TrimWhitespaceASCII(text, base::TRIM_ALL);
++  constexpr std::string_view kRef = "ref: refs/heads/";
++  if (head.starts_with(kRef)) {
++    return std::string(head.substr(kRef.size()));
++  }
++  if (head.size() >= 7 && std::ranges::all_of(head, base::IsHexDigit<char>)) {
++    return std::string(head.substr(0, 7));
++  }
++  return std::string();
++}
++
++std::string ShownPath(const base::FilePath& home, const base::FilePath& path) {
++  base::FilePath real_home = base::MakeAbsoluteFilePath(home);
++  for (const base::FilePath& h : {real_home, home}) {
++    base::FilePath rel;
++    if (!h.empty() && h.AppendRelativePath(path, &rel)) {
++      return "~" + std::string(1, base::FilePath::kSeparators[0]) +
++             rel.AsUTF8Unsafe();
++    }
++  }
++  return path.AsUTF8Unsafe();
++}
++
++base::ListValue RecentProjectsToValue(const std::vector<RecentProject>& list,
++                                      const base::FilePath& home) {
++  base::ListValue out;
++  for (const RecentProject& p : list) {
++    out.Append(base::DictValue()
++                   .Set("path", p.path.AsUTF8Unsafe())
++                   .Set("shown", ShownPath(home, p.path))
++                   .Set("name", p.path.BaseName().AsUTF8Unsafe())
++                   .Set("used", p.used.InMillisecondsFSinceUnixEpoch())
++                   .Set("source", p.source)
++                   .Set("sourceLabel", p.source_label)
++                   .Set("resume", p.resume)
++                   .Set("branch", p.branch));
++  }
++  return out;
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/recent_projects.h b/chrome/browser/meridian/workbench/recent_projects.h
+new file mode 100644
+index 0000000000..1c5b522221
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/recent_projects.h
+@@ -0,0 +1,93 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_RECENT_PROJECTS_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_RECENT_PROJECTS_H_
++
++#include <map>
++#include <string>
++#include <vector>
++
++#include "base/files/file_path.h"
++#include "base/time/time.h"
++#include "base/values.h"
++
++namespace meridian::workbench {
++
++// «Recent projects»: the folders the person worked in lately with their other
++// tools, so the Workbench can offer them without a folder dialog. Everything
++// is read on this computer from the tools' own records, and only where a
++// folder is and when it was used: never a chat, a prompt or a file's text.
++//  - Claude Code: <config>/projects/<folder>/<session>.jsonl, for every
++//    config folder (CLAUDE_CONFIG_DIR, ~/.claude, the person's other
++//    accounts). The folder comes from a session's own "cwd" field (the
++//    folder's name there is lossy), the time from the newest session file.
++//  - Codex: <CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl, the cwd of the
++//    session_meta header.
++//  - VS Code, Cursor, Windsurf, VSCodium: <app data>/<App>/User/
++//    workspaceStorage/<id>/workspace.json ("folder": a file:// URI), the time
++//    from that folder's state.vscdb (written while the window is open).
++//  - JetBrains IDEs: <app data>/JetBrains/<Product><version>/options/
++//    recentProjects.xml (each project's activation/open timestamp).
++struct RecentProjectSources {
++  // The person's home: "~" in shown paths, and $USER_HOME$ in JetBrains'.
++  base::FilePath home;
++  // Where apps keep their data: ~/Library/Application Support (macOS),
++  // %APPDATA% (Windows), $XDG_CONFIG_HOME or ~/.config (Linux).
++  base::FilePath app_data;
++  std::vector<base::FilePath> claude_dirs;
++  std::vector<base::FilePath> codex_dirs;
++};
++
++// The sources for `home`: CLAUDE_CONFIG_DIR and CODEX_HOME as the person's
++// login environment (`env`) sets them, and always the CLIs' own folders in
++// home too, plus `claude_accounts` / `codex_accounts` (the config folders of
++// the person's other AI accounts). Never reads the process's environment, so
++// a test's sources are its own.
++RecentProjectSources RecentProjectSourcesFor(
++    const base::FilePath& home,
++    const std::map<std::string, std::string>& env,
++    const std::vector<base::FilePath>& claude_accounts = {},
++    const std::vector<base::FilePath>& codex_accounts = {});
++
++struct RecentProject {
++  base::FilePath path;
++  // When it was last used, by the newest of its sources.
++  base::Time used;
++  // That source: "claude", "codex", "vscode", "cursor", "windsurf",
++  // "vscodium", "jetbrains"; and its name ("Claude Code", "Rider"…).
++  std::string source;
++  std::string source_label;
++  // The coding agent whose session here is the newest ("claude", "codex"),
++  // for «Resume»; "" when none worked here.
++  std::string resume;
++  // The git branch checked out (a short commit when detached), else "".
++  std::string branch;
++};
++
++// Blocking. The newest `limit` projects of all sources, one per folder (the
++// same folder however written), only folders that still exist, never the
++// home folder itself, the disk's root, temporary or hidden folders, or one
++// in `hidden` (path -> when the person took it off the list; used again
++// since, it comes back). Newest first.
++std::vector<RecentProject> FindRecentProjects(
++    const RecentProjectSources& sources,
++    size_t limit,
++    const std::map<std::string, base::Time>& hidden = {});
++
++// The git branch of the repository `dir` is the top of ("" otherwise), from
++// its .git/HEAD (a worktree's .git file is followed).
++std::string GitBranchOf(const base::FilePath& dir);
++
++// `path` with the home folder shown as "~".
++std::string ShownPath(const base::FilePath& home, const base::FilePath& path);
++
++// For the page: [{path, shown, name, used (ms), source, sourceLabel, resume,
++// branch}].
++base::ListValue RecentProjectsToValue(const std::vector<RecentProject>& list,
++                                      const base::FilePath& home);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_RECENT_PROJECTS_H_
+diff --git a/chrome/browser/meridian/workbench/recent_projects_unittest.cc b/chrome/browser/meridian/workbench/recent_projects_unittest.cc
+new file mode 100644
+index 0000000000..be5beb984e
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/recent_projects_unittest.cc
+@@ -0,0 +1,311 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// «Recent projects» on a made-up home folder in a temp directory: every
++// source's records are written here, never read from the computer's real
++// ~/.claude*, ~/.codex or editors' folders.
++
++#include "chrome/browser/meridian/workbench/recent_projects.h"
++
++#include <string>
++#include <vector>
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "base/strings/stringprintf.h"
++#include "base/time/time.h"
++#include "build/build_config.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++class RecentProjectsTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(tmp_.CreateUniqueTempDir());
++    home_ = base::MakeAbsoluteFilePath(tmp_.GetPath()).AppendASCII("home");
++    ASSERT_TRUE(base::CreateDirectory(home_));
++    now_ = base::Time::Now();
++  }
++
++  base::Time Ago(base::TimeDelta d) { return now_ - d; }
++
++  base::FilePath Project(const std::string& rel) {
++    base::FilePath p = home_.AppendASCII(rel);
++    EXPECT_TRUE(base::CreateDirectory(p));
++    return p;
++  }
++
++  void Write(const base::FilePath& file,
++             const std::string& text,
++             base::Time when = base::Time()) {
++    ASSERT_TRUE(base::CreateDirectory(file.DirName()));
++    ASSERT_TRUE(base::WriteFile(file, text));
++    if (!when.is_null()) {
++      ASSERT_TRUE(base::TouchFile(file, when, when));
++    }
++  }
++
++  // A Claude Code session: a snapshot record without cwd first, then the
++  // person's message with it (as the CLI writes them).
++  void ClaudeSession(const base::FilePath& config,
++                     const std::string& dir_name,
++                     const base::FilePath& cwd,
++                     const std::string& id,
++                     base::Time when) {
++    std::string cwd_json = cwd.AsUTF8Unsafe();
++    base::ReplaceSubstringsAfterOffset(&cwd_json, 0, "\\", "\\\\");
++    Write(config.AppendASCII("projects").AppendASCII(dir_name).AppendASCII(
++              id + ".jsonl"),
++          "{\"type\":\"file-history-snapshot\",\"messageId\":\"m1\"}\n"
++          "{\"parentUuid\":null,\"type\":\"user\",\"cwd\":\"" +
++              cwd_json +
++              "\",\"sessionId\":\"" + id +
++              "\",\"message\":{\"role\":\"user\",\"content\":\"secret "
++              "plans\"}}\n",
++          when);
++  }
++
++  void CodexSession(const base::FilePath& codex_home,
++                    const std::string& ymd,
++                    const base::FilePath& cwd,
++                    base::Time when) {
++    std::string cwd_json = cwd.AsUTF8Unsafe();
++    base::ReplaceSubstringsAfterOffset(&cwd_json, 0, "\\", "\\\\");
++    Write(codex_home.AppendASCII("sessions").AppendASCII(ymd).AppendASCII(
++              "rollout-2026-11-20T10-00-00-" +
++              base::NumberToString(when.InMillisecondsSinceUnixEpoch()) +
++              ".jsonl"),
++          "{\"timestamp\":\"2026-11-20T10:00:00.000Z\",\"type\":\"session_"
++          "meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"" +
++              cwd_json + "\"}}\n{\"type\":\"response_item\"}\n",
++          when);
++  }
++
++  std::string FileUri(const base::FilePath& p) {
++    std::string s = p.AsUTF8Unsafe();
++#if BUILDFLAG(IS_WIN)
++    base::ReplaceChars(s, "\\", "/", &s);
++    s = "/" + s;
++#endif
++    base::ReplaceSubstringsAfterOffset(&s, 0, " ", "%20");
++    return "file://" + s;
++  }
++
++  void EditorWorkspace(const RecentProjectSources& s,
++                       const std::string& app,
++                       const std::string& id,
++                       const base::FilePath& folder,
++                       base::Time when) {
++    base::FilePath ws = s.app_data.AppendASCII(app)
++                            .AppendASCII("User")
++                            .AppendASCII("workspaceStorage")
++                            .AppendASCII(id);
++    Write(ws.AppendASCII("workspace.json"),
++          "{\"folder\":\"" + FileUri(folder) + "\"}");
++    Write(ws.AppendASCII("state.vscdb"), "sqlite", when);
++  }
++
++  static std::vector<std::string> Names(const std::vector<RecentProject>& l) {
++    std::vector<std::string> out;
++    for (const RecentProject& p : l) {
++      out.push_back(p.path.BaseName().AsUTF8Unsafe());
++    }
++    return out;
++  }
++
++  base::ScopedTempDir tmp_;
++  base::FilePath home_;
++  base::Time now_;
++};
++
++TEST_F(RecentProjectsTest, SourcesHonourClaudeConfigDirAndCodexHome) {
++  const base::FilePath personal = home_.AppendASCII(".claude-personal");
++  const base::FilePath work = home_.AppendASCII(".claude-work");
++  RecentProjectSources s = RecentProjectSourcesFor(
++      home_,
++      {{"CLAUDE_CONFIG_DIR", personal.AsUTF8Unsafe()},
++       {"CODEX_HOME", home_.AppendASCII("cx").AsUTF8Unsafe()}},
++      {work, personal});
++  EXPECT_EQ(s.claude_dirs, (std::vector<base::FilePath>{
++                               personal, home_.AppendASCII(".claude"), work}));
++  EXPECT_EQ(s.codex_dirs,
++            (std::vector<base::FilePath>{home_.AppendASCII("cx"),
++                                         home_.AppendASCII(".codex")}));
++  // Without the variables: the CLIs' own folders.
++  s = RecentProjectSourcesFor(home_, {});
++  EXPECT_EQ(s.claude_dirs,
++            std::vector<base::FilePath>{home_.AppendASCII(".claude")});
++  EXPECT_EQ(s.codex_dirs,
++            std::vector<base::FilePath>{home_.AppendASCII(".codex")});
++}
++
++TEST_F(RecentProjectsTest, ClaudeCodeFromBothConfigFolders) {
++  const base::FilePath personal = home_.AppendASCII(".claude-personal");
++  // A folder with a dash: its encoded name can't be decoded back.
++  const base::FilePath app = Project("repos/my-app");
++  const base::FilePath notes = Project("repos/notes");
++  RecentProjectSources s = RecentProjectSourcesFor(
++      home_, {{"CLAUDE_CONFIG_DIR", personal.AsUTF8Unsafe()}});
++  ClaudeSession(personal, "-x-repos-my-app", app, "a1", Ago(base::Hours(2)));
++  ClaudeSession(personal, "-x-repos-my-app", app, "a2", Ago(base::Hours(1)));
++  ClaudeSession(home_.AppendASCII(".claude"), "-x-repos-notes", notes, "n1",
++                Ago(base::Hours(5)));
++  std::vector<RecentProject> l = FindRecentProjects(s, 8);
++  ASSERT_EQ(Names(l), (std::vector<std::string>{"my-app", "notes"}));
++  EXPECT_EQ(l[0].path, app);
++  EXPECT_EQ(l[0].source, "claude");
++  EXPECT_EQ(l[0].source_label, "Claude Code");
++  EXPECT_EQ(l[0].resume, "claude");
++  // The newest session's time.
++  EXPECT_LT((l[0].used - Ago(base::Hours(1))).magnitude(), base::Seconds(2));
++}
++
++TEST_F(RecentProjectsTest, Codex) {
++  const base::FilePath shop = Project("work/shop");
++  const base::FilePath api = Project("work/api");
++  RecentProjectSources s = RecentProjectSourcesFor(home_, {});
++  const base::FilePath codex = home_.AppendASCII(".codex");
++  CodexSession(codex, "2026/11/20", shop, Ago(base::Days(3)));
++  CodexSession(codex, "2026/11/27", api, Ago(base::Minutes(30)));
++  // Not a session: no header.
++  Write(codex.AppendASCII("sessions/2026/11/27/rollout-bad.jsonl"), "{}\n");
++  std::vector<RecentProject> l = FindRecentProjects(s, 8);
++  ASSERT_EQ(Names(l), (std::vector<std::string>{"api", "shop"}));
++  EXPECT_EQ(l[0].source, "codex");
++  EXPECT_EQ(l[0].resume, "codex");
++}
++
++TEST_F(RecentProjectsTest, EditorsAndJetBrains) {
++  const base::FilePath spaced = Project("repos/with space");
++  const base::FilePath cur = Project("repos/cur");
++  const base::FilePath wind = Project("repos/wind");
++  const base::FilePath rider = Project("repos/Productify");
++  RecentProjectSources s = RecentProjectSourcesFor(home_, {});
++  EditorWorkspace(s, "Code", "h1", spaced, Ago(base::Hours(1)));
++  EditorWorkspace(s, "Cursor", "h2", cur, Ago(base::Hours(2)));
++  EditorWorkspace(s, "Windsurf", "h3", wind, Ago(base::Hours(3)));
++  // A remote window isn't this computer's.
++  Write(s.app_data.AppendASCII("Code/User/workspaceStorage/h4/workspace.json"),
++        "{\"folder\":\"vscode-remote://ssh-remote+box/srv/app\"}");
++  const int64_t ms = Ago(base::Hours(4)).InMillisecondsSinceUnixEpoch();
++  Write(s.app_data.AppendASCII("JetBrains/Rider2025.3/options/"
++                               "recentProjects.xml"),
++        base::StringPrintf(
++            "<application><component name=\"RiderRecentProjectsManager\">"
++            "<option name=\"additionalInfo\"><map>"
++            "<entry key=\"$USER_HOME$/repos/Productify\"><value>"
++            "<RecentProjectMetaInfo><option name=\"activationTimestamp\" "
++            "value=\"%lld\" /><option name=\"projectOpenTimestamp\" "
++            "value=\"1\" /></RecentProjectMetaInfo></value></entry>"
++            "<entry key=\"$USER_HOME$/repos/gone\"><value><option "
++            "name=\"activationTimestamp\" value=\"%lld\" /></value></entry>"
++            "</map></option></component></application>",
++            static_cast<long long>(ms), static_cast<long long>(ms)));
++  std::vector<RecentProject> l = FindRecentProjects(s, 8);
++  ASSERT_EQ(Names(l), (std::vector<std::string>{"with space", "cur", "wind",
++                                                "Productify"}));
++  EXPECT_EQ(l[0].source_label, "VS Code");
++  EXPECT_EQ(l[1].source_label, "Cursor");
++  EXPECT_EQ(l[2].source_label, "Windsurf");
++  EXPECT_EQ(l[3].source, "jetbrains");
++  EXPECT_EQ(l[3].source_label, "Rider");
++  EXPECT_EQ(l[3].path, rider);
++  EXPECT_EQ(l[3].resume, "");
++}
++
++TEST_F(RecentProjectsTest, DedupeOrderLimitAndDropped) {
++  const base::FilePath both = Project("repos/both");
++  RecentProjectSources s = RecentProjectSourcesFor(home_, {});
++  const base::FilePath claude = home_.AppendASCII(".claude");
++  // The same folder from Claude Code (older) and VS Code (newer, written
++  // with a trailing "/." that resolves to it).
++  ClaudeSession(claude, "-both", both, "b1", Ago(base::Hours(3)));
++  EditorWorkspace(s, "Code", "w1", both.AppendASCII("."), Ago(base::Hours(1)));
++  // Gone folders, the home itself, hidden and temporary ones never show.
++  ClaudeSession(claude, "-gone", home_.AppendASCII("repos/gone"), "g1",
++                Ago(base::Minutes(1)));
++  ClaudeSession(claude, "-home", home_, "h1", Ago(base::Minutes(1)));
++  ClaudeSession(claude, "-dot", Project(".config/thing"), "d1",
++                Ago(base::Minutes(1)));
++  ClaudeSession(claude, "-lib", Project("Library/Application Support/x"), "l1",
++                Ago(base::Minutes(1)));
++  for (int i = 0; i < 10; ++i) {
++    std::string name = base::StringPrintf("p%d", i);
++    ClaudeSession(claude, "-" + name, Project("many/" + name), name,
++                  Ago(base::Days(1 + i)));
++  }
++  std::vector<RecentProject> l = FindRecentProjects(s, 8);
++  ASSERT_EQ(Names(l), (std::vector<std::string>{"both", "p0", "p1", "p2", "p3",
++                                                "p4", "p5", "p6"}));
++  // VS Code's use is newer; Claude Code still worked here: «Resume».
++  EXPECT_EQ(l[0].source, "vscode");
++  EXPECT_EQ(l[0].resume, "claude");
++  EXPECT_EQ(l[0].path, both);
++
++  // Taken off the list by the person.
++  l = FindRecentProjects(s, 3, {{both.AsUTF8Unsafe(), now_}});
++  EXPECT_EQ(Names(l), (std::vector<std::string>{"p0", "p1", "p2"}));
++  // Used again after that: back on the list.
++  l = FindRecentProjects(s, 1, {{both.AsUTF8Unsafe(), Ago(base::Hours(2))}});
++  EXPECT_EQ(Names(l), (std::vector<std::string>{"both"}));
++
++  // A folder that goes away drops off.
++  ASSERT_TRUE(base::DeletePathRecursively(home_.AppendASCII("many/p0")));
++  l = FindRecentProjects(s, 2, {{both.AsUTF8Unsafe(), now_}});
++  EXPECT_EQ(Names(l), (std::vector<std::string>{"p1", "p2"}));
++}
++
++TEST_F(RecentProjectsTest, NewestAgentGetsResume) {
++  const base::FilePath p = Project("repos/mixed");
++  RecentProjectSources s = RecentProjectSourcesFor(home_, {});
++  ClaudeSession(home_.AppendASCII(".claude"), "-m", p, "c1",
++                Ago(base::Hours(5)));
++  CodexSession(home_.AppendASCII(".codex"), "2026/11/27", p,
++               Ago(base::Hours(1)));
++  std::vector<RecentProject> l = FindRecentProjects(s, 8);
++  ASSERT_EQ(l.size(), 1u);
++  EXPECT_EQ(l[0].resume, "codex");
++}
++
++TEST_F(RecentProjectsTest, GitBranchAndShownPath) {
++  const base::FilePath repo = Project("repos/r");
++  Write(repo.AppendASCII(".git/HEAD"), "ref: refs/heads/feature/inline\n");
++  EXPECT_EQ(GitBranchOf(repo), "feature/inline");
++  Write(repo.AppendASCII(".git/HEAD"),
++        "0123456789abcdef0123456789abcdef01234567\n");
++  EXPECT_EQ(GitBranchOf(repo), "0123456");
++  // A worktree: .git is a file naming its folder.
++  const base::FilePath wt = Project("repos/wt");
++  Write(home_.AppendASCII("repos/r/.git/worktrees/wt/HEAD"),
++        "ref: refs/heads/recent-projects\n");
++  Write(wt.AppendASCII(".git"),
++        "gitdir: " +
++            home_.AppendASCII("repos/r/.git/worktrees/wt").AsUTF8Unsafe() +
++            "\n");
++  EXPECT_EQ(GitBranchOf(wt), "recent-projects");
++  EXPECT_EQ(GitBranchOf(Project("plain")), "");
++
++  const std::string sep(1, base::FilePath::kSeparators[0]);
++  EXPECT_EQ(ShownPath(home_, repo), "~" + sep + "repos" + sep + "r");
++  EXPECT_EQ(ShownPath(home_, tmp_.GetPath()), tmp_.GetPath().AsUTF8Unsafe());
++
++  RecentProjectSources s = RecentProjectSourcesFor(home_, {});
++  ClaudeSession(home_.AppendASCII(".claude"), "-r", repo, "x",
++                Ago(base::Hours(1)));
++  base::ListValue v = RecentProjectsToValue(FindRecentProjects(s, 8), home_);
++  ASSERT_EQ(v.size(), 1u);
++  const base::DictValue& d = v[0].GetDict();
++  EXPECT_EQ(*d.FindString("name"), "r");
++  EXPECT_EQ(*d.FindString("branch"), "0123456");
++  EXPECT_EQ(*d.FindString("resume"), "claude");
++  EXPECT_TRUE(d.FindString("shown")->starts_with("~"));
++  EXPECT_TRUE(d.FindDouble("used").has_value());
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 307871f3f5..96c99deb81 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -51,6 +51,7 @@
+ #include "chrome/browser/meridian/workbench/git_command.h"
+ #include "chrome/browser/meridian/workbench/hubs.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
++#include "chrome/browser/meridian/workbench/recent_projects.h"
+ #include "chrome/browser/meridian/workbench/sandbox.h"
+ #include "chrome/browser/meridian/workbench/studio.h"
+ #include "chrome/browser/meridian/workbench/studio_point.h"
+@@ -109,6 +110,10 @@ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {
+ constexpr size_t kMaxTerminals = 12;
+ constexpr size_t kScrollbackBytes = 256 * 1024;
+ constexpr size_t kMaxRecents = 12;
++// «Recent projects» from the person's other tools, and how many folders taken
++// off that list are remembered.
++constexpr size_t kMaxRecentElsewhere = 8;
++constexpr size_t kMaxHiddenRecents = 200;
+ 
+ constexpr char kNoGuard[] =
+     "Claude Code wasn’t started: Meridian’s secret-file guard couldn’t start, "
+@@ -138,14 +143,21 @@ void SaveStore(const base::FilePath& file, const base::DictValue& store) {
+   }
+ }
+ 
+-// Recents whose folders still exist.
++// Recents whose folders still exist, each with its path as shown ("~/…")
++// and its git branch.
+ base::ListValue LiveRecents(const base::DictValue& store) {
+   base::ListValue out;
++  const base::FilePath home = ai::CliHome();
+   for (const base::Value& r : *store.FindList("recents")) {
+     const std::string* path = r.is_dict() ? r.GetDict().FindString("path")
+                                           : nullptr;
+-    if (path && base::DirectoryExists(base::FilePath::FromUTF8Unsafe(*path))) {
+-      out.Append(r.Clone());
++    const base::FilePath dir =
++        path ? base::FilePath::FromUTF8Unsafe(*path) : base::FilePath();
++    if (path && base::DirectoryExists(dir)) {
++      out.Append(r.GetDict()
++                     .Clone()
++                     .Set("shown", ShownPath(home, dir))
++                     .Set("branch", GitBranchOf(dir)));
+     }
+   }
+   return out;
+@@ -560,6 +572,11 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+               if (!self) {
+                 return;
+               }
++              // Or one «Recent projects» offered from the person's tools.
++              if (self->recent_elsewhere_.contains(path)) {
++                return self->OpenProject(base::FilePath::FromUTF8Unsafe(path),
++                                         std::move(reply));
++              }
+               for (const base::Value& r : *store.FindList("recents")) {
+                 const std::string* p = r.GetDict().FindString("path");
+                 if (p && *p == path) {
+@@ -583,6 +600,20 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+                 const std::string* p = r.GetDict().FindString("path");
+                 return p && *p == path;
+               });
++              // Off «Recent projects» too, until it's used again.
++              base::ListValue hidden;
++              hidden.Append(base::DictValue().Set("path", path).Set(
++                  "at", base::Time::Now().InMillisecondsFSinceUnixEpoch()));
++              if (const base::ListValue* old = store.FindList("hiddenRecents")) {
++                for (const base::Value& h : *old) {
++                  const std::string* p =
++                      h.is_dict() ? h.GetDict().FindString("path") : nullptr;
++                  if (p && *p != path && hidden.size() < kMaxHiddenRecents) {
++                    hidden.Append(h.Clone());
++                  }
++                }
++              }
++              store.Set("hiddenRecents", std::move(hidden));
+               SaveStore(file, store);
+               return base::Value(LiveRecents(store));
+             },
+@@ -590,6 +621,88 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+         std::move(reply));
+     return;
+   }
++  if (method == "recentProjects") {
++    // «Recent projects»: folders the person worked in lately with Claude
++    // Code (every Claude account), Codex, VS Code, Cursor, Windsurf and
++    // JetBrains IDEs, from their records on this computer (recent_projects.h).
++    // [] when switched off in Settings.
++    if (!MainProfileFor(profile_)->GetPrefs()->GetBoolean(
++            prefs::kWorkbenchRecentProjects)) {
++      recent_elsewhere_.clear();
++      return std::move(reply).Run(base::Value(base::ListValue()));
++    }
++    ai::ListAccountsAsync(
++        profile_,
++        base::BindOnce(
++            [](base::WeakPtr<WorkbenchHandler> self, Reply reply,
++               std::vector<ai::Account> list) {
++              if (!self) {
++                return;
++              }
++              std::vector<base::FilePath> claude, codex;
++              for (const ai::Account& a : list) {
++                if (!a.found) {
++                  continue;
++                }
++                if (a.vendor == "claude") {
++                  claude.push_back(a.dir);
++                } else if (a.vendor == "codex") {
++                  codex.push_back(a.dir);
++                }
++              }
++              self->files_->PostTaskAndReplyWithResult(
++                  FROM_HERE,
++                  base::BindOnce(
++                      [](std::vector<base::FilePath> claude,
++                         std::vector<base::FilePath> codex,
++                         base::FilePath store_file) {
++                        const base::FilePath home = ai::CliHome();
++                        base::DictValue store = LoadStore(store_file);
++                        std::map<std::string, base::Time> hidden;
++                        if (const base::ListValue* h =
++                                store.FindList("hiddenRecents")) {
++                          for (const base::Value& v : *h) {
++                            const base::DictValue* d = v.GetIfDict();
++                            const std::string* p =
++                                d ? d->FindString("path") : nullptr;
++                            std::optional<double> at =
++                                d ? d->FindDouble("at") : std::nullopt;
++                            if (p && at) {
++                              hidden[*p] =
++                                  base::Time::FromMillisecondsSinceUnixEpoch(
++                                      *at);
++                            }
++                          }
++                        }
++                        return RecentProjectsToValue(
++                            FindRecentProjects(
++                                RecentProjectSourcesFor(
++                                    home, ai::LoginEnvironment(), claude,
++                                    codex),
++                                kMaxRecentElsewhere, hidden),
++                            home);
++                      },
++                      std::move(claude), std::move(codex), self->StorePath()),
++                  base::BindOnce(
++                      [](base::WeakPtr<WorkbenchHandler> self, Reply reply,
++                         base::ListValue list) {
++                        if (!self) {
++                          return;
++                        }
++                        self->recent_elsewhere_.clear();
++                        for (const base::Value& r : list) {
++                          if (const std::string* p =
++                                  r.GetDict().FindString("path")) {
++                            self->recent_elsewhere_.insert(*p);
++                          }
++                        }
++                        std::move(reply).Run(base::Value(std::move(list)));
++                      },
++                      self, std::move(reply)));
++            },
++            weak_factory_.GetWeakPtr(), std::move(reply)));
++    return;
++  }
+   if (method == "closeProject") {
+     CloseProject();
+     return std::move(reply).Run(base::Value(true));
+@@ -2843,7 +2956,9 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   int cols = opts.FindInt("cols").value_or(80);
+   int rows = opts.FindInt("rows").value_or(24);
+   // Claude Code's own list of this folder's recent sessions, to pick one up.
+-  bool resume = kind == "claude" && opts.FindBool("resume").value_or(false);
++  // (Codex: its own `codex resume` picker.)
++  bool resume = (kind == "claude" || kind == "codex") &&
++                opts.FindBool("resume").value_or(false);
+   // Or one session by its id: the Workbench reopening its Claude tabs after
+   // the browser restarted.
+   // (Codex too: `codex resume <id>`.)
+@@ -3029,7 +3144,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+                 spec->argv.insert(spec->argv.begin() + 1, "--remote-control");
+               }
+             } else if (spec.has_value() && resume && !spec->argv.empty()) {
+-              spec->argv.insert(spec->argv.begin() + 1, "--resume");
++              spec->argv.insert(spec->argv.begin() + 1,
++                                kind == "codex" ? "resume" : "--resume");
+               spec->title += " (resumed)";
+             }
+             if (spec.has_value() && studio && !spec->argv.empty()) {
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index 7235750a42..790199e7ab 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -255,6 +255,10 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   // folder, name): a session picked from that list runs as its own account.
+   std::map<std::string, std::pair<base::FilePath, std::string>>
+       session_accounts_;
++  // The folders «Recent projects» last offered (recent_projects.h): found in
++  // the person's own tools' records, so openProject opens them as it opens
++  // folders picked in the dialog.
++  std::set<std::string> recent_elsewhere_;
+   // The space this page's terminals run in.
+   std::string SpaceForTerminals();
+   // The tab handle this page's chats list reported under (0: not listing).
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index a4aaa89512..9133af05ba 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -922,6 +922,20 @@ export function getHtml(this: MeridianSettingsElement) {
+           <div class="group" id="workbenchGroup">
+             <h2>Workbench</h2>
+             <div class="card">
++              <div class="row">
++                <div class="row-text">
++                  <div class="row-label">Show recent projects</div>
++                  <div class="row-desc">Folders you recently worked in with
++                    Claude Code, Codex, VS Code, Cursor, Windsurf and
++                    JetBrains IDEs. Read on this computer only: folder names
++                    and times, never your chats.</div>
++                </div>
++                <label class="switch"><input type="checkbox"
++                    id="workbenchRecentProjects"
++                    .checked="${this.settings_.workbenchRecentProjects}"
++                    @change="${this.onRecentProjectsChange_}"><span></span>
++                </label>
++              </div>
+               <div class="row">
+                 <div class="row-text">
+                   <div class="row-label">Files agents may read without asking</div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index dfb64b89ac..252fc3e764 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -1817,6 +1817,10 @@ export class MeridianSettingsElement extends CrLitElement {
+     }, 4000);
+   }
+ 
++  protected onRecentProjectsChange_(e: Event) {
++    this.save_({workbenchRecentProjects: (e.target as HTMLInputElement).checked});
++  }
++
+   protected onMissionNotifyChange_(e: Event) {
+     this.save_({missionNotify: (e.target as HTMLInputElement).checked});
+   }

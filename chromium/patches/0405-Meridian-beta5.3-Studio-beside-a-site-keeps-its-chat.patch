@@ -1,0 +1,588 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 14:58:21 +0400
+Subject: [PATCH 405/420] =?UTF-8?q?Meridian=20beta5.3:=20Studio=20beside?=
+ =?UTF-8?q?=20a=20site=20keeps=20its=20chat's=20share=20(remembered=20when?=
+ =?UTF-8?q?=20dragged);=20the=20phone=20takes=20the=20page's=20place=20in?=
+ =?UTF-8?q?=20Studio's=20split=20and=20gives=20it=20back;=20no=20touch=20c?=
+ =?UTF-8?q?ursor;=20Mission=20Control's=20memory=20in=20words=20with=20?=
+ =?UTF-8?q?=C2=AB=D0=A1=D0=B6=D0=B0=D1=82=D1=8C=C2=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- SplitBesideWorkbench: Studio's share ≈ 420 px (≤ 42%), the site the rest; a dragged share is kept
+  (prefs kStudioSplitRatio, saved by SetSplitRatio).
+- Toolkit phone: when the page is already in a split, kSwap puts the phone there (kReplace closed
+  the page's tab and freed the helper: the 14:48 crash); ClosePhone() closes it and splits the page
+  with Studio again; OnPolled stops if an op freed the helper; re-fit after the split has its size.
+- Emulation.setEmitTouchEventsForMouse off: the page sees a touch screen, the mouse stays a mouse
+  (its circle cursor stayed over the whole window).
+- studioDemo 'reset' closes a demo's phone. Mission Control: memory shown from 60% in words, amber
+  from 80% with «Сжать» (/compact typed into the session's terminal).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   3 +
+ chrome/browser/meridian/sidebar_handler.cc    |  15 +++
+ .../meridian/toolkit/toolkit_tab_helper.cc    | 126 ++++++++++++++++--
+ .../meridian/toolkit/toolkit_tab_helper.h     |  15 ++-
+ chrome/browser/meridian/workbench/studio.cc   |  12 ++
+ .../meridian/workbench/workbench_handler.cc   |  54 +++++++-
+ .../webui_browser/meridian/mission.css        |  23 ++--
+ .../webui_browser/meridian/mission.html.ts    |  10 +-
+ .../webui_browser/meridian/mission.ts         |  22 ++-
+ 10 files changed, 254 insertions(+), 27 deletions(-)
+
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index af2c7bb7f1..531a9c6b77 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -65,6 +65,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(kSleepNeverMigrated, false);
+   registry->RegisterBooleanPref(kCleanLinks, true);
+   registry->RegisterBooleanPref(kStudioEnabled, false);
++  registry->RegisterDoublePref(kStudioSplitRatio, 0.0);
+   registry->RegisterStringPref(kStudioPersona, std::string());
+   registry->RegisterBooleanPref(kStudioFigma, false);
+   registry->RegisterBooleanPref(kStudioPersonaOffered, false);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 1696c0ca01..e43f2b3fa6 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -130,6 +130,9 @@ inline constexpr char kCleanLinks[] = "meridian.clean_links";
+ // Studio (the Workbench as a chat, for designers and managers): off until
+ // turned on.
+ inline constexpr char kStudioEnabled[] = "meridian.studio.enabled";
++// The share of the window Studio keeps when a site opens beside it (the
++// split's start ratio, as the person last dragged it); 0 = not set yet.
++inline constexpr char kStudioSplitRatio[] = "meridian.studio.split_ratio";
+ // Who the person said they are in Studio's "Кто вы?" (developer, designer,
+ // manager, everyday); "" until they pick.
+ inline constexpr char kStudioPersona[] = "meridian.studio.persona";
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 362e9a02c0..6394dae9af 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -5072,6 +5072,21 @@ void SidebarHandler::SetSplitRatio(const std::string& split_id, double ratio) {
+         model()->GetTabAtIndex(i)->GetSplit();
+     if (id && id->ToString() == split_id) {
+       model()->UpdateSplitRatio(*id, std::clamp(ratio, 0.15, 0.85));
++      // Studio beside a site: the share Studio keeps next time (prefs.h).
++      if (split_tabs::SplitTabData* data = model()->GetSplitData(*id)) {
++        const std::vector<tabs::TabInterface*> tabs = data->ListTabs();
++        for (size_t t = 0; t < tabs.size() && tabs.size() == 2; ++t) {
++          const GURL& url = tabs[t]->GetContents()->GetLastCommittedURL();
++          if (url.SchemeIs(content::kChromeUIScheme) &&
++              url.host() == "workbench" &&
++              url.query().find("view=studio") != std::string::npos) {
++            const double r = std::clamp(ratio, 0.15, 0.85);
++            MainProfileFor(browser_->GetProfile())
++                ->GetPrefs()
++                ->SetDouble(prefs::kStudioSplitRatio, t == 0 ? r : 1 - r);
++          }
++        }
++      }
+       return;
+     }
+   }
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index 081fac05b2..e8bcfba8fc 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -12,6 +12,8 @@
+ #include "base/base64.h"
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/time/time.h"
+ #include "base/json/json_writer.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+@@ -29,6 +31,9 @@
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
++#include "chrome/browser/ui/tabs/split_tab_metrics.h"
++#include "components/split_tabs/split_tab_visual_data.h"
++#include "components/tabs/public/split_tab_data.h"
+ #include "chrome/common/chrome_isolated_world_ids.h"
+ #include "components/browser_apis/tab_strip/types/node_id.h"
+ #include "components/tabs/public/tab_interface.h"
+@@ -193,8 +198,14 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+     return;
+   }
+   const base::DictValue& dict = result.GetDict();
++  // An op can close tabs (the phone): nothing of this helper is touched once
++  // it is gone.
++  base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
+   if (const base::ListValue* ops = dict.FindList("ops")) {
+     for (const base::Value& op : *ops) {
++      if (!self) {
++        return;
++      }
+       if (!op.is_dict()) {
+         continue;
+       }
+@@ -218,6 +229,9 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+       }
+     }
+   }
++  if (!self) {
++    return;
++  }
+   Schedule(dict.FindBool("busy").value_or(false));
+ }
+ 
+@@ -332,19 +346,68 @@ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+   Schedule(true);
+ }
+ 
++void ToolkitTabHelper::ClosePhone() {
++  if (phone_) {
++    tabs::TabInterface* tab =
++        tabs::TabInterface::MaybeGetFromContents(phone_.get());
++    tabs::TabInterface* me =
++        tabs::TabInterface::MaybeGetFromContents(web_contents());
++    BrowserWindowInterface* window =
++        me ? me->GetBrowserWindowInterface() : nullptr;
++    const bool again = tab && me && phone_in_place_ && phone_partner_;
++    const std::optional<tabs::TabHandle> partner = phone_partner_;
++    const double share = phone_partner_share_;
++    base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
++    if (tab) {
++      tab->Close();
++    }
++    // The page back beside the tab the phone stood next to (Studio), with
++    // the share it had — once the phone's tab is really gone (closing is
++    // asynchronous; its split goes with it).
++    if (self && again && window) {
++      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++          FROM_HERE,
++          base::BindOnce(&ToolkitTabHelper::Resplit, self, *partner, share),
++          base::Milliseconds(250));
++    }
++    if (!self) {
++      return;
++    }
++  }
++  phone_partner_.reset();
++  phone_ = nullptr;
++  phone_in_place_ = false;
++}
++
++void ToolkitTabHelper::Resplit(tabs::TabHandle partner, double share) {
++  tabs::TabInterface* me = tabs::TabInterface::MaybeGetFromContents(web_contents());
++  tabs::TabInterface* other = partner.Get();
++  BrowserWindowInterface* window = me ? me->GetBrowserWindowInterface() : nullptr;
++  if (!window || !other || me->GetSplit() || other->GetSplit() ||
++      other->GetBrowserWindowInterface() != window) {
++    return;
++  }
++  TabStripModel* model = window->GetTabStripModel();
++  const int a = model->GetIndexOfTab(other);
++  const int b = model->GetIndexOfTab(me);
++  if (a == TabStripModel::kNoTab || b == TabStripModel::kNoTab) {
++    return;
++  }
++  model->AddToNewSplit(
++      {a, b},
++      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide,
++                                     share),
++      split_tabs::SplitTabCreatedSource::kTabContextMenu);
++  model->ActivateTab(me);
++}
++
+ void ToolkitTabHelper::Phone(int id, const base::DictValue& args) {
+   const std::string* op = args.FindString("op");
+   if (!op) {
+     return Answer(id, base::Value(false));
+   }
+   if (*op == "close") {
+-    if (phone_) {
+-      if (tabs::TabInterface* tab =
+-              tabs::TabInterface::MaybeGetFromContents(phone_.get())) {
+-        tab->Close();
+-      }
+-    }
+-    phone_ = nullptr;
++    ClosePhone();
+     return Answer(id, base::Value(true));
+   }
+   base::DictValue spec = args.Clone();
+@@ -373,14 +436,55 @@ void ToolkitTabHelper::Phone(int id, const base::DictValue& args) {
+       TabData::Set(contents, data->space_id(), std::string());
+     }
+     window->GetTabStripModel()->ActivateTab(me);
+-    handler->SplitWith(tabs_api::NodeId::FromTabHandle(tab->GetHandle()));
++    if (me->GetSplit()) {
++      // Already beside something (Studio): the phone takes the page's place
++      // there, so it is in sight; closing it puts the page back.
++      // kSwap, never kReplace: kReplace closes the page's tab, and with it
++      // this helper (a use-after-free in beta5.3's first try).
++      base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
++      TabStripModel* model = window->GetTabStripModel();
++      if (split_tabs::SplitTabData* data = model->GetSplitData(*me->GetSplit())) {
++        const std::vector<tabs::TabInterface*> both = data->ListTabs();
++        for (size_t i = 0; i < both.size(); ++i) {
++          if (both[i] != me) {
++            phone_partner_ = both[i]->GetHandle();
++            const double r = data->visual_data()->split_ratio();
++            phone_partner_share_ = i == 0 ? r : 1 - r;
++          }
++        }
++      }
++      window->GetTabStripModel()->UpdateTabInSplit(
++          me->GetHandle(), tab->GetHandle(),
++          TabStripModel::SplitUpdateType::kSwap);
++      if (!self) {
++        return;
++      }
++      phone_in_place_ = true;
++    } else {
++      handler->SplitWith(tabs_api::NodeId::FromTabHandle(tab->GetHandle()));
++    }
+     phone_ = contents->GetWeakPtr();
+   }
+   ToolkitTabHelper* phone = ToolkitTabHelper::FromWebContents(phone_.get());
+   if (!phone) {
+     return Answer(id, base::Value(false));
+   }
++  base::DictValue again = spec.Clone();
+   phone->ApplyPhone(std::move(spec));
++  // Fitted again once the split has its size (the tab opened full-size).
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](base::WeakPtr<content::WebContents> contents,
++             base::DictValue spec) {
++            if (ToolkitTabHelper* p =
++                    contents ? ToolkitTabHelper::FromWebContents(contents.get())
++                             : nullptr) {
++              p->ApplyPhone(std::move(spec));
++            }
++          },
++          phone_, std::move(again)),
++      base::Milliseconds(400));
+   Answer(id, base::Value(true));
+ }
+ 
+@@ -423,8 +527,12 @@ void ToolkitTabHelper::ApplyPhone(base::DictValue spec) {
+                       .Set("angle", land ? 90 : 0)));
+   s.Send("Emulation.setTouchEmulationEnabled",
+          base::DictValue().Set("enabled", true).Set("maxTouchPoints", 5));
++  // The page sees a touch screen (touch events, maxTouchPoints), but the mouse
++  // stays a mouse: DevTools' touch-for-mouse draws its circle cursor, and on
++  // the Mac that cursor stayed over the whole window (Studio, the sidebar)
++  // after leaving the phone. Turned off explicitly (it outlives a reload).
+   s.Send("Emulation.setEmitTouchEventsForMouse",
+-         base::DictValue().Set("enabled", true).Set("configuration", "mobile"));
++         base::DictValue().Set("enabled", false));
+   s.Send("Emulation.setUserAgentOverride",
+          base::DictValue().Set("userAgent", d.ua).Set("platform", d.platform));
+   s.Send("Emulation.setEmulatedMedia",
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index 6ac4269042..40ef7c0db3 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -12,6 +12,7 @@
+ #include "base/memory/weak_ptr.h"
+ #include "base/timer/timer.h"
+ #include "base/values.h"
++#include "components/tabs/public/tab_interface.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "content/public/browser/web_contents_user_data.h"
+@@ -42,6 +43,12 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void ContextAction(const std::string& kind, int x, int y);
+ 
+   bool On() const;
++  // This tab as the phone (device metrics, touch, UA, media, network).
++  void ApplyPhone(base::DictValue spec);
++  // Closes the phone this page opened (the page back in its split).
++  void ClosePhone();
++  // The page split again beside `partner` (Studio) after its phone closed.
++  void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
+ 
+  private:
+@@ -66,7 +73,6 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void Phone(int id, const base::DictValue& args);
+   // In the phone tab: device metrics, touch, UA, dark/reduced motion, slow
+   // network; the frame is drawn by the page script.
+-  void ApplyPhone(base::DictValue spec);
+   std::string PhoneFrameScript() const;
+   // A QR of this page's address for the phone (public pages only).
+   void Qr(int id);
+@@ -78,6 +84,13 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   std::optional<base::DictValue> phone_spec_;
+   // In the tab that opened a phone.
+   base::WeakPtr<content::WebContents> phone_;
++  // The phone took this page's place in a split it was already in (Studio
++  // beside the page): closing the phone puts the page back.
++  bool phone_in_place_ = false;
++  // The tab the page shared that split with (Studio), and its share, to
++  // split them again when the phone goes.
++  std::optional<tabs::TabHandle> phone_partner_;
++  double phone_partner_share_ = 0.5;
+   base::OneShotTimer timer_;
+   base::WeakPtrFactory<ToolkitTabHelper> weak_factory_{this};
+ 
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 4e9e6b0da9..15faadc8e7 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/setup_profile.h"
++#include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/meridian/workbench/studio_point.h"
+@@ -528,6 +529,17 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+               std::move(reply)));
+       return;
+     }
++    if (op == "tool" && name == "reset") {
++      // Before another demo: the phone the last one opened goes (the example
++      // back in Studio's split, never a second example tab).
++      content::WebContents* site = on ? studio_point()->site() : nullptr;
++      if (toolkit::ToolkitTabHelper* tk =
++              site ? toolkit::ToolkitTabHelper::FromWebContents(site)
++                   : nullptr) {
++        tk->ClosePhone();
++      }
++      return std::move(reply).Run(base::Value(true));
++    }
+     if (op == "tool") {
+       // `name` is the tool: system, contrast, lens, camera, phone, or shot (a
+       // snapshot of the element marked data-demo-shot, as a bug card).
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index f4a1e034f6..aec051405c 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ 
++#include <algorithm>
++
+ #include <array>
+ #include <utility>
+ 
+@@ -73,6 +75,7 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/split_tabs/split_tab_visual_data.h"
+ #include "components/prefs/pref_service.h"
++#include "components/tabs/public/split_tab_data.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/web_contents.h"
+@@ -372,7 +375,8 @@ void WorkbenchHandler::FocusTerminal(content::WebContents* contents,
+                      base::Value(base::DictValue()
+                                      .Set("type", "focus-term")
+                                      .Set("id", term_id)
+-                                     .Set("panel", panel == "insights"
++                                     .Set("panel", panel == "insights" ||
++                                                               panel == "compact"
+                                                        ? panel
+                                                        : std::string())));
+   }
+@@ -3949,13 +3953,16 @@ namespace {
+ // open on its own. Indices are looked up at the moment of each call; a tab
+ // that is gone (or another window's) means no split. TabStripModel itself
+ // moves the result next to the Workbench and gives it its pinned state and
+-// group.
++// group. Studio (`studio_prefs`) keeps a narrow share — its chat — and the
++// site gets the rest; the share the person dragged to is remembered.
+ void SplitBesideWorkbench(TabStripModel* model,
+                           content::WebContents* workbench,
+-                          content::WebContents* result) {
++                          content::WebContents* result,
++                          PrefService* studio_prefs = nullptr) {
+   if (!model || !workbench || !result || workbench == result) {
+     return;
+   }
++  const int width = workbench->GetContainerBounds().width();
+   for (content::WebContents* contents : {workbench, result}) {
+     const int index = model->GetIndexOfWebContents(contents);
+     if (index == TabStripModel::kNoTab) {
+@@ -3963,6 +3970,18 @@ void SplitBesideWorkbench(TabStripModel* model,
+     }
+     if (std::optional<split_tabs::SplitTabId> split =
+             model->GetTabAtIndex(index)->GetSplit()) {
++      // Studio's own split, as the person left it: its share is kept.
++      if (studio_prefs && contents == workbench) {
++        if (split_tabs::SplitTabData* data = model->GetSplitData(*split)) {
++          const std::vector<tabs::TabInterface*> tabs = data->ListTabs();
++          const double ratio = data->visual_data()->split_ratio();
++          if (tabs.size() == 2 && ratio > 0.05 && ratio < 0.95) {
++            const bool first = tabs[0]->GetContents() == workbench;
++            studio_prefs->SetDouble(prefs::kStudioSplitRatio,
++                                    first ? ratio : 1 - ratio);
++          }
++        }
++      }
+       model->RemoveSplit(*split);
+     }
+   }
+@@ -3972,10 +3991,33 @@ void SplitBesideWorkbench(TabStripModel* model,
+       model->GetTabAtIndex(a)->IsSplit() || model->GetTabAtIndex(b)->IsSplit()) {
+     return;
+   }
++  double share = 0.5;
++  if (studio_prefs) {
++    // Its chat (~420 px): the site always gets the larger part, Studio
++    // never under a fifth of the window; a share the person dragged wins.
++    share = studio_prefs->GetDouble(prefs::kStudioSplitRatio);
++    if (share <= 0.05 || share >= 0.95) {
++      share = std::clamp(width > 0 ? 420.0 / width : 0.35, 0.2, 0.42);
++    }
++    share = std::clamp(share, 0.15, 0.85);
++  }
++  // (The Workbench is the pivot: it comes first, so the ratio is its share.)
+   model->AddToNewSplit(
+       {a, b},
+-      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
++      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide,
++                                     share),
+       split_tabs::SplitTabCreatedSource::kTabContextMenu);
++  if (studio_prefs) {
++    const int wi = model->GetIndexOfWebContents(workbench);
++    tabs::TabInterface* wt =
++        wi == TabStripModel::kNoTab ? nullptr : model->GetTabAtIndex(wi);
++    if (wt && wt->GetSplit()) {
++      split_tabs::SplitTabData* data = model->GetSplitData(*wt->GetSplit());
++      const bool first =
++          data && !data->ListTabs().empty() && data->ListTabs()[0] == wt;
++      model->UpdateSplitRatio(*wt->GetSplit(), first ? share : 1 - share);
++    }
++  }
+ }
+ 
+ }  // namespace
+@@ -4100,7 +4142,9 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+       params.navigated_or_inserted_contents) {
+     SplitBesideWorkbench(browser->GetTabStripModel(),
+                          web_ui()->GetWebContents(),
+-                         params.navigated_or_inserted_contents);
++                         params.navigated_or_inserted_contents,
++                         studio_site ? MainProfileFor(profile_)->GetPrefs()
++                                     : nullptr);
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
+index 8a2e283a6b..e41f6aec8a 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.css
++++ b/chrome/browser/resources/webui_browser/meridian/mission.css
+@@ -624,16 +624,17 @@ button:disabled {
+ 
+ /* Context used, as on the Workbench's terminal tabs. */
+ .ctx {
+-  --c: var(--done);
+   flex: none;
+-  padding: 0 6px;
+-  border-radius: 6px;
+-  font-size: 10.5px;
++  font-size: 11px;
+   font-variant-numeric: tabular-nums;
+-  color: var(--c);
+-  background: linear-gradient(90deg,
+-      color-mix(in srgb, var(--c) 22%, transparent) var(--p),
+-      color-mix(in srgb, var(--c) 8%, transparent) var(--p));
++  color: var(--text-2, var(--muted, inherit));
++}
++
++.ctx-compact {
++  flex: none;
++  height: 20px;
++  padding: 0 8px;
++  font-size: 11px;
+ }
+ 
+ .ctx.warn,
+@@ -670,3 +671,9 @@ button:disabled {
+   margin: 10px 12px;
+   font-size: 12px;
+ }
++
++/* Memory in words from 60%; amber from 80% (with «Сжать»). */
++.ctx.warn,
++.ctx.bad {
++  color: var(--waiting);
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+index 185db3ca49..a00964f101 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+@@ -62,10 +62,14 @@ export function getHtml(this: MeridianMissionElement) {
+                   <span class="sub">${r.sublabel}</span>
+                   <span class="where">${r.where}</span>
+                   <span class="proj">${r.project}</span>
+-                  ${r.context ? html`
++                  ${r.context?.show ? html`
+                     <span class="ctx ${r.context.level}"
+-                        style="--p:${Math.min(100, r.context.pct)}%"
+-                        title="${r.context.title}">${r.context.pct}%</span>` :
++                        title="${r.context.title}">${r.context.words}</span>
++                    ${r.context.compact ? html`
++                      <button class="btn sm ctx-compact" data-id="${r.id}"
++                          title="${r.context.compactTitle}"
++                          @click="${this.onCompactClick_}">
++                        ${r.context.compactLabel}</button>` : ''}` :
+                     ''}
+                 </div>
+                 <div class="line2">
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index 19f5171d35..bb151eb733 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -123,6 +123,11 @@ export interface MissionSpaceChip {
+ 
+ export interface MissionContext {
+   pct: number;
++  show: boolean;
++  words: string;
++  compact: boolean;
++  compactLabel: string;
++  compactTitle: string;
+   level: string;
+   text: string;
+   title: string;
+@@ -258,9 +263,18 @@ function context(n: MissionNode): MissionContext|null {
+   const tokens = u.context_tokens && u.context_size ?
+       `${k(u.context_tokens)} of ${k(u.context_size)} tokens` :
+       '';
++  // The row says it in words, and only once it matters (≥ 60%); amber from 80%
++  // with «Сжать» (Claude Code's /compact). The detail keeps the full line.
++  const ru = /^ru\b/i.test(navigator.language || '');
+   return {
+     pct,
+-    level: pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : 'ok',
++    show: pct >= 60,
++    words: `${ru ? 'память' : 'memory'} ${pct}%`,
++    compact: pct >= 80,
++    compactLabel: ru ? 'Сжать' : 'Compact',
++    compactTitle: ru ? 'Claude Code сожмёт разговор (/compact): освободит память, суть останется' :
++                       'Claude Code compacts the conversation (/compact): frees memory, keeps the gist',
++    level: pct >= 90 ? 'bad' : pct >= 80 ? 'warn' : 'ok',
+     text: `${pct}%${tokens ? ` · ${tokens}` : ''}${
+         u.compactions ? ` · compacted ${u.compactions}×` : ''}`,
+     title: `Context: ${pct}% used${tokens ? ` (${tokens})` : ''}`,
+@@ -656,6 +670,12 @@ export class MeridianMissionElement extends CrLitElement {
+     this.reveal_((e.currentTarget as HTMLElement).dataset['id'] || '');
+   }
+ 
++  // «Сжать»: the session's terminal in front, Claude Code gets /compact there.
++  protected onCompactClick_(e: Event) {
++    e.stopPropagation();
++    this.reveal_((e.currentTarget as HTMLElement).dataset['id'] || '', 'compact');
++  }
++
+   protected onRevealClick_() {
+     this.reveal_(this.selected_);
+   }

@@ -1,7 +1,8 @@
 /* Meridian Workbench — UI (runs in the internal workbench page; only `window.workbench` is available).
  *
  *   file tree (lazy) | editor tabs + Monaco | terminal tabs + xterm.js
- *   launcher: Claude Code · Codex · Gemini · Shell, and "Preview" (opens a URL in split view)
+ *   top bar: one agent control (its maker's mark + name, a menu of the agents with their state:
+ *   ready / sign in / install), and "Preview" (opens a URL in split view)
  *
  * Every name/path from disk is rendered with textContent or esc(). Paths sent to main are always
  * relative to the project root; main re-checks them.
@@ -17,26 +18,30 @@ const basename = (p) => String(p).split('/').pop() || String(p);
 const dirname = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); };
 const joinPath = (dir, name) => (dir ? `${dir}/${name}` : name);
 
+// The agents' names; their marks come from agent-logos.js (the maker's own where it may be shown,
+// a neutral tile otherwise: chromium/tools/agent-logos/LICENSES.md).
 const AGENT_UI = {
-  claude: { label: 'Claude Code', mark: 'Cl', color: '#d97757' },
-  codex: { label: 'Codex', mark: 'Cx', color: '#3c3c46' },
-  gemini: { label: 'Gemini', mark: 'Ge', color: '#4c8df6' },
-  copilot: { label: 'Copilot', mark: 'Co', color: '#8957e5' },
-  opencode: { label: 'OpenCode', mark: 'OC', color: '#4b5563' },
-  cursor: { label: 'Cursor', mark: 'Cu', color: '#1c1c1c' },
-  qwen: { label: 'Qwen Code', mark: 'Qw', color: '#615ced' },
-  amp: { label: 'Amp', mark: 'Am', color: '#f34e3f' },
-  goose: { label: 'Goose', mark: 'Go', color: '#222222' },
-  droid: { label: 'Droid', mark: 'Dr', color: '#ff6b00' },
-  shell: { label: 'Shell', mark: '$', color: '#7a808c' },
+  claude: { label: 'Claude Code' },
+  codex: { label: 'Codex' },
+  gemini: { label: 'Gemini' },
+  copilot: { label: 'Copilot' },
+  opencode: { label: 'OpenCode' },
+  cursor: { label: 'Cursor' },
+  qwen: { label: 'Qwen Code' },
+  amp: { label: 'Amp' },
+  goose: { label: 'Goose' },
+  droid: { label: 'Droid' },
+  shell: { label: 'Shell' },
   // Workbench Pro: sandboxed agents (Docker / OrbStack)
-  'sandbox-claude': { label: 'Claude Code (sandbox)', mark: 'Cl', color: '#d97757' },
-  'sandbox-codex': { label: 'Codex (sandbox)', mark: 'Cx', color: '#3c3c46' },
-  'sandbox-shell': { label: 'Shell (sandbox)', mark: '$', color: '#7a808c' },
+  'sandbox-claude': { label: 'Claude Code (sandbox)' },
+  'sandbox-codex': { label: 'Codex (sandbox)' },
+  'sandbox-shell': { label: 'Shell (sandbox)' },
 };
 
 // Claude Code, Codex and Gemini always show (with an install hint); the other agents once they're installed.
-const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(S.info?.agents || {}).filter((id) => S.info.agents[id]?.extra && S.info.agents[id].installed && AGENT_UI[id])];
+// In a fixed order (AGENT_UI's, as Meridian lists them), not the info's: its keys come back sorted
+// by name, so the list would reshuffle as agents are installed.
+const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(AGENT_UI).filter((id) => S.info?.agents?.[id]?.extra && S.info.agents[id].installed)];
 
 // Workbench Pro: events for workbench-pro.js and plugins ('project', 'file-open', 'file-save', 'info').
 const bus = new EventTarget();
@@ -62,6 +67,8 @@ const PERMISSION_MODES = {
 
 const S = {
   info: null,
+  elsewhere: [],
+  elsewhereAt: 0,
   project: null,          // { root, name, preview }
   showHidden: false,
   tree: new Map(),        // dir rel path -> { entries, open }
@@ -69,6 +76,8 @@ const S = {
   tabs: [],               // editor tabs: { path, model, savedVersion, mtimeMs, viewState, state: 'ok'|'deleted'|'conflict', special }
   activeTab: null,
   terms: [],              // { id, kind, title, xterm, fit, el, exited, browserTools }
+  installs: new Map(),    // welcome screen: terminal id -> { kind, xterm, fit, el } of an install running there
+  signIns: null,          // { claude: true|false|null, … } as last asked, with signInsAt
   activeTerm: null,
   monaco: null,
   editor: null,
@@ -206,7 +215,35 @@ async function pickProject() {
 }
 
 async function openRecent(path) {
-  try { await setProject(await wb.openProject(path)); } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); }
+  try { await setProject(await wb.openProject(path)); return S.project?.root === path; } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); return false; }
+}
+
+// «Recent projects»: the folders the person used lately in Claude Code, Codex and their editors (read on this
+// computer by the handler; [] when switched off in Settings), merged with the Workbench's own list, newest first.
+async function loadElsewhere(force = false) {
+  if (!force && S.elsewhereAt && Date.now() - S.elsewhereAt < 30_000) return S.elsewhere;
+  S.elsewhereAt = Date.now();
+  try { S.elsewhere = (await wb.recentProjects?.()) || []; } catch { S.elsewhere = []; }
+  return S.elsewhere;
+}
+
+function mergedRecents(limit) {
+  const by = new Map();
+  for (const r of S.info?.recents || []) by.set(r.path, { ...r, used: r.openedAt || 0, sourceLabel: S.elsewhere?.length ? 'Workbench' : '', own: true });
+  for (const e of S.elsewhere || []) {
+    const cur = by.get(e.path);
+    if (!cur) { by.set(e.path, { ...e }); continue; }
+    cur.resume = e.resume; cur.branch = cur.branch || e.branch; cur.shown = e.shown;
+    if (e.used > cur.used) { cur.used = e.used; cur.sourceLabel = e.sourceLabel; }
+  }
+  return [...by.values()].sort((a, b) => (b.used || 0) - (a.used || 0)).slice(0, limit);
+}
+
+// Open a recent project and pick up an agent session there: Claude Code's sessions, or Codex's own `codex resume` list.
+async function resumeRecent(r) {
+  if (!(await openRecent(r.path))) return;
+  if (r.resume === 'codex') return launch('codex', { resume: true });
+  return resumeClaude();
 }
 
 async function setProject(p, { reattach = false } = {}) {
@@ -222,7 +259,9 @@ async function setProject(p, { reattach = false } = {}) {
   document.title = p.name;
   $('#project-name').textContent = p.name;
   $('#project-btn').title = p.root;
-  $('#preview-url').value = p.preview || 'http://localhost:3000';
+  $('#preview-url').value = p.preview || '';
+  S.devServer = '';
+  renderDevSite();
   $('#welcome').hidden = true;
   $('#main').hidden = false;
   wb.toHost({ type: 'project', root: p.root, name: p.name });
@@ -238,15 +277,15 @@ async function setProject(p, { reattach = false } = {}) {
 }
 
 async function projectMenu() {
-  const info = await refreshInfo();
-  const recents = (info?.recents || []).filter((r) => r.path !== S.project?.root).slice(0, 8);
+  await Promise.all([refreshInfo(), loadElsewhere()]);
+  const recents = mergedRecents(9).filter((r) => r.path !== S.project?.root).slice(0, 8);
   const close = popover($('#project-btn'), `
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}
     <div id="pop-recents"></div>
     <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? 'Show in Finder' : 'Show in folder'}</button><button class="btn small accent" data-a="open">Open folder…</button></div>`, (pop, closeIt) => {
     const list = $('#pop-recents', pop);
-    for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false));
+    for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false, () => { closeIt(); resumeRecent(r); }));
     pop.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'open') { closeIt(); pickProject(); }
@@ -256,35 +295,53 @@ async function projectMenu() {
   return close;
 }
 
-function recentRow(r, onOpen, forgettable = true) {
+function recentRow(r, onOpen, forgettable = true, onResume = null) {
   const b = document.createElement('button');
   b.className = 'recent';
-  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span><span class="path"></span>${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}`;
+  b.dataset.path = r.path;
+  const canResume = r.resume === 'claude' || r.resume === 'codex';
+  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span>${r.branch ? '<span class="branch"><span class="ic-slot" data-icon="branch" data-size="11"></span><span class="branch-name"></span></span>' : ''}<span class="path"></span><span class="meta"></span><span class="acts">${canResume ? '<span class="btn small resume" role="button">Resume</span>' : ''}${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}</span>`;
   $('.name', b).textContent = r.name;
-  $('.path', b).textContent = r.path;
+  // (Marks keep "~/…" reading left to right in the right-to-left box that cuts long paths at their start.)
+  $('.path', b).textContent = `\u200e${r.shown || r.path}\u200e`;
+  b.title = r.path;
+  if (r.branch) $('.branch-name', b).textContent = r.branch;
+  $('.meta', b).textContent = [r.sourceLabel, r.used ? sessionWhen(r.used) : ''].filter(Boolean).join(' · ');
+  const resume = $('.resume', b);
+  if (resume) resume.title = r.resume === 'codex' ? 'Open it and pick up a Codex session' : 'Open it and pick up a Claude Code session';
   iconize(b);
   b.addEventListener('click', async (e) => {
     if (e.target.closest('.forget')) {
       e.stopPropagation();
       await wb.forgetRecent(r.path);
-      await refreshInfo(); renderWelcome();
+      await Promise.all([refreshInfo(), loadElsewhere(true)]); renderWelcome();
       return;
+    }
+    if (e.target.closest('.resume')) {
+      e.stopPropagation();
+      return onResume ? onResume() : resumeRecent(r);
     }
     onOpen();
   });
   return b;
 }
 
+function renderRecents() {
+  const recents = $('#recents');
+  recents.innerHTML = '';
+  const list = mergedRecents(8);
+  if (list.length) {
+    recents.innerHTML = '<h2>Recent</h2>';
+    for (const r of list) recents.appendChild(recentRow(r, () => openRecent(r.path)));
+  }
+}
+
 function renderWelcome() {
   const info = S.info || {};
   $('#welcome').hidden = !!S.project;
   $('#main').hidden = !S.project;
-  const recents = $('#recents');
-  recents.innerHTML = '';
-  if (info.recents?.length) {
-    recents.innerHTML = '<h2>Recent</h2>';
-    for (const r of info.recents.slice(0, 6)) recents.appendChild(recentRow(r, () => openRecent(r.path)));
-  }
+  renderRecents();
+  if (!S.project) loadElsewhere().then(() => { if (!S.project) renderRecents(); });
   const agents = $('#welcome-agents');
   agents.innerHTML = '<h2>Agents on this computer</h2><div class="agent-list"></div>';
   const list = agents.querySelector('.agent-list');
@@ -292,15 +349,18 @@ function renderWelcome() {
     const a = info.agents?.[id];
     const row = document.createElement('div');
     row.className = 'agent-row';
+    row.dataset.kind = id;
     row.innerHTML = `<span class="mark-wrap"></span><span class="label"></span><span class="state"></span>`;
     row.querySelector('.mark-wrap').appendChild(agentMark(id));
     row.querySelector('.label').textContent = AGENT_UI[id].label;
     const st = row.querySelector('.state');
-    // Only what was really found: until the handler has looked, it says so.
-    st.textContent = !info.agents ? 'Checking…' : a?.installed ? 'Installed'
-      : a?.install ? `Not installed — ${a.install}` : 'Not installed';
-    st.classList.toggle('ok', !!a?.installed);
-    if (!a?.installed) st.title = st.textContent;
+    // Only what was really found: until the handler has looked, it says so. Missing: one button that
+    // installs it (or, when its installer can't run here, opens its maker's install page).
+    const running = [...S.installs.values()].some((x) => x.agent === id && !x.exited);
+    if (!info.agents) st.textContent = 'Checking…';
+    else if (a?.installed) { st.textContent = 'Installed'; st.classList.add('ok'); }
+    else if (running) st.textContent = 'Installing…';
+    else row.appendChild(installButton(id, 'btn small install-btn'));
     list.appendChild(row);
   }
   const err = $('#terminal-error');
@@ -308,119 +368,268 @@ function renderWelcome() {
   err.textContent = info.terminals === false ? `Terminals are unavailable: ${info.terminalError || 'node-pty failed to load'}` : '';
 }
 
+// An agent's mark (agent-logos.js): its maker's where that may be shown, else a neutral tile.
+// "install:gemini" (an install terminal) shows Gemini's.
 function agentMark(kind, cls = 'mark') {
   const m = document.createElement('span');
-  m.className = cls;
-  m.style.setProperty('--mark', AGENT_UI[kind].color);
-  m.textContent = AGENT_UI[kind].mark;
+  m.className = cls + ' brand';
+  const id = String(kind).replace(/^install:/, '');
+  m.dataset.kind = id;
+  m.innerHTML = typeof agentLogoSvg === 'function' ? agentLogoSvg(id, 24) : '';
   return m;
 }
 
 // ---------------------------------------------------------------- launcher + browser-tools status
 
+// The top bar's one agent control: the agent it starts (the last one picked) with its mark and name.
+// A click opens the menu of agents: each with its state (ready, sign in, install), and whether the
+// agents may use this browser, in words.
+const PICK_KEY = 'meridian.workbench.agent';
+function pickedAgent() {
+  const kinds = [...agentKinds(), 'shell'];
+  const ok = (k) => k === 'shell' || !!S.info?.agents?.[k]?.installed;
+  let saved = null;
+  try { saved = localStorage.getItem(PICK_KEY); } catch {}
+  if (saved && kinds.includes(saved) && ok(saved)) return saved;
+  return kinds.find((k) => k !== 'shell' && ok(k)) || 'claude';
+}
+function rememberAgent(kind) { try { localStorage.setItem(PICK_KEY, kind); } catch {} }
+
 function renderLauncher() {
   const bar = $('#launcher');
-  // Not under a pressed mouse button: the click would be lost with the button.
-  if (!bar._watched) {
-    bar._watched = true;
-    bar.addEventListener('mousedown', () => { bar._pressed = true; });
-    window.addEventListener('mouseup', () => setTimeout(() => {
-      if (!bar._pressed) return;
-      bar._pressed = false;
-      if (bar._redraw) { bar._redraw = false; renderLauncher(); }
-    }, 0));
-  }
-  if (bar._pressed) { bar._redraw = true; return; }
-  bar.innerHTML = '';
-  const agents = S.info?.agents || {};
-  for (const kind of [...agentKinds(), 'shell']) {
-    const a = agents[kind];
-    const installed = kind === 'shell' || !!a?.installed;
-    const b = document.createElement('button');
-    b.className = 'launch' + (installed ? '' : ' missing');
-    b.appendChild(agentMark(kind));
-    const label = document.createElement('span');
-    label.textContent = AGENT_UI[kind].label;
-    b.appendChild(label);
-    if (installed && a?.mcp) {
-      const plug = document.createElement('span');
-      plug.className = 'plug ic-slot';
-      plug.dataset.icon = 'globe';
-      plug.dataset.size = '12';
-      b.appendChild(plug);
-    }
-    b.title = !installed ? `${AGENT_UI[kind].label} is not installed`
-      : kind === 'shell' ? 'Open a shell in the project'
-      : `Start ${AGENT_UI[kind].label} in the project${a?.mcp ? ' — with Meridian browser tools' : ''}`;
-    // `anchor`: where a hint shows (the More button when this one is in its menu).
-    b._run = (anchor) => (installed ? launch(kind) : installHint(anchor, kind));
-    b.addEventListener('click', () => b._run(b));
-    bar.appendChild(b);
-    if (kind === 'claude' && installed) bar.appendChild(resumeButton('launch resume'));
-  }
-  if (typeof proLauncherExtras === 'function') proLauncherExtras(bar); // Workbench Pro: sandbox + plugin launchers
-  iconize(bar);
-  fitLauncher();
-}
-
-// The launchers that don't fit the top bar go into a "More" menu at its end (the last ones first),
-// so every agent stays one click away on a small screen.
-function fitLauncher() {
-  const bar = $('#launcher');
   if (!bar) return;
-  bar.querySelector('#launcher-more')?.remove();
-  bar.classList.remove('compact');
-  const items = [...bar.children];
-  for (const el of items) el.hidden = false;
-  if (bar.scrollWidth <= bar.clientWidth + 1) return;
-  const more = document.createElement('button');
-  more.id = 'launcher-more';
-  more.className = 'launch more';
-  more.title = 'More agents';
-  more.setAttribute('aria-haspopup', 'menu');
-  bar.appendChild(more);
-  const hidden = [];
-  // Claude Code stays; everything after it can go.
-  for (let i = items.length - 1; i > 0 && bar.scrollWidth > bar.clientWidth + 1; i--) {
-    items[i].hidden = true;
-    hidden.unshift(items[i]);
-    more.innerHTML = `<span class="ic-slot" data-icon="more" data-size="14"></span><span class="more-n">${hidden.length}</span>`;
-    more.title = `More agents: ${hidden.map((e) => e.textContent.trim()).join(', ')}`;
-    iconize(more);
+  const kind = pickedAgent();
+  const installed = kind === 'shell' || !!S.info?.agents?.[kind]?.installed;
+  const b = document.createElement('button');
+  b.id = 'agent-pick';
+  b.className = 'launch agent-pick' + (installed ? '' : ' missing');
+  b.setAttribute('aria-haspopup', 'menu');
+  b.dataset.kind = kind;
+  const label = document.createElement('span');
+  label.className = 'pick-label';
+  label.textContent = AGENT_UI[kind].label;
+  const caret = document.createElement('span');
+  caret.className = 'ic-slot caret';
+  caret.dataset.icon = 'chevronDown';
+  caret.dataset.size = '12';
+  b.append(agentMark(kind), label, caret);
+  b.title = 'Start an agent in this project';
+  b.addEventListener('click', () => agentMenu(b));
+  bar.replaceChildren(b);
+  iconize(bar);
+  // An open menu shows the news (a sign-in found, an install done).
+  if (S.agentMenu && !$('#popover').hidden) S.agentMenu.redraw();
+}
+
+// Whether the installed agents are signed in, asked again after a minute (each asks its own CLI).
+async function refreshSignIns(force = false) {
+  if (typeof wb.agentSignIns !== 'function') return S.signIns;
+  if (!force && S.signIns && Date.now() - S.signInsAt < 60_000) return S.signIns;
+  try { S.signIns = await wb.agentSignIns(); S.signInsAt = Date.now(); } catch {}
+  return S.signIns;
+}
+
+function agentState(kind) {
+  if (kind === 'shell') return { ready: true, text: '' };
+  const a = S.info?.agents?.[kind];
+  if (!S.info?.agents) return { text: 'Checking…' };
+  if (!a?.installed) return [...S.installs.values(), ...S.terms].some((x) => x.kind === `install:${kind}` && !x.exited)
+    ? { text: 'Installing…' } : { install: true, text: a?.needs ? `Needs ${a.needs.replace(/ \(.*\)$/, '')}` : 'Not installed' };
+  const signed = S.signIns?.[kind];
+  if (signed === false) return { signIn: true, text: 'Not signed in' };
+  return { ready: true, text: signed === true ? 'Ready' : '' };
+}
+
+function agentMenu(anchor) {
+  if (S.agentMenu && !$('#popover').hidden) { S.agentMenu.close(); return; }
+  const close = popover(anchor, '<div class="agent-menu" role="menu" aria-label="Agents"><div class="am-list"></div><div class="am-plugins"></div><div class="am-access"></div></div>', (pop, done) => {
+    pop.classList.add('agent-pop');
+    const redraw = () => drawAgentMenu(pop, done);
+    S.agentMenu = { close: done, redraw };
+    redraw();
+    refreshSignIns().then(() => { if (!pop.hidden) redraw(); });
+  });
+  return close;
+}
+
+function drawAgentMenu(pop, close) {
+  const list = $('.am-list', pop);
+  const picked = pickedAgent();
+  list.replaceChildren();
+  for (const kind of [...agentKinds(), 'shell']) {
+    const a = S.info?.agents?.[kind];
+    const st = agentState(kind);
+    const row = document.createElement('div');
+    row.className = 'am-row' + (st.ready ? '' : ' off') + (kind === picked ? ' picked' : '');
+    row.dataset.kind = kind;
+    const main = document.createElement('button');
+    main.className = 'am-main';
+    main.setAttribute('role', 'menuitem');
+    const text = document.createElement('span');
+    text.className = 'am-text';
+    const name = document.createElement('span');
+    name.className = 'am-name';
+    name.textContent = AGENT_UI[kind].label;
+    const sub = document.createElement('span');
+    sub.className = 'am-sub' + (st.ready && st.text ? ' ok' : '');
+    // Which of them can use this browser (when that's on), in words: no icon to decode.
+    const browser = st.ready && a?.mcp && (S.info?.agentAccess || 'off') !== 'off';
+    sub.textContent = [st.text, browser ? 'uses this browser' : ''].filter(Boolean).join(' · ');
+    text.append(name, sub);
+    main.append(agentMark(kind), text);
+    if (st.ready) {
+      main.title = kind === 'shell' ? 'Open a shell in the project' : `Start ${AGENT_UI[kind].label} in the project`;
+      main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); launch(kind); });
+    } else {
+      main.disabled = !st.signIn;
+      if (st.signIn) main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
+    }
+    row.appendChild(main);
+    if (st.install) row.appendChild(installButton(kind, 'btn small am-act', () => close()));
+    if (st.signIn) {
+      const b = document.createElement('button');
+      b.className = 'btn small am-act';
+      b.textContent = 'Sign in';
+      b.title = `${AGENT_UI[kind].label} opens in a terminal here and asks you to sign in`;
+      b.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
+      row.appendChild(b);
+    }
+    if (kind === 'claude' && st.ready) {
+      const b = document.createElement('button');
+      b.className = 'icon-btn am-resume';
+      b.title = 'Resume a recent Claude Code session';
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = '<span class="ic-slot" data-icon="history" data-size="14"></span>';
+      b.addEventListener('click', () => { close(); resumeClaude(); });
+      row.appendChild(b);
+    }
+    list.appendChild(row);
   }
-  if (!hidden.length) { more.remove(); return; }
-  // Still too narrow: Claude Code's button shows only its mark.
-  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
-  more.addEventListener('click', () => {
-    popover(more, '<div class="launch-menu" role="menu"></div>', (pop, close) => {
-      const list = $('.launch-menu', pop);
-      for (const el of hidden) {
-        const row = el.cloneNode(true);
-        row.hidden = false;
-        row.removeAttribute('id');
-        row.classList.add('menu-row');
-        row.setAttribute('role', 'menuitem');
-        row.addEventListener('click', () => { close(); el._run ? el._run(more) : el.click(); });
-        list.appendChild(row);
-      }
-    });
+  // Workbench Pro: plugin launchers, in the same menu.
+  const plugins = $('.am-plugins', pop);
+  plugins.replaceChildren();
+  if (typeof proLauncherExtras === 'function') proLauncherExtras(plugins);
+  for (const b of plugins.querySelectorAll('button')) b.addEventListener('click', () => close());
+  plugins.hidden = !plugins.children.length;
+  drawAccess($('.am-access', pop));
+  iconize(pop);
+}
+
+// The agents' access to this browser as a switch in words (it was a globe next to the agent).
+function drawAccess(box) {
+  const access = S.info?.agentAccess || 'off';
+  const on = access !== 'off';
+  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">Agents can use this browser</span>
+    <span class="am-sub"></span></span><span class="switch"><input type="checkbox" id="agent-access"${on ? ' checked' : ''}><span></span></span></label>`;
+  $('.am-sub', box).textContent = on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : 'Off: agents started here can’t see or touch your tabs.';
+  const more = document.createElement('button');
+  more.className = 'link am-settings';
+  more.textContent = 'More in Settings › AI';
+  more.addEventListener('click', () => wb.toHost({ type: 'settings-ai' }));
+  box.appendChild(more);
+  $('#agent-access', box).addEventListener('change', async (e) => {
+    wb.toHost({ type: 'agent-access', on: e.target.checked });
+    // The pref is the truth: read it back.
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 80));
+      const info = await wb.info().catch(() => null);
+      if (info && (info.agentAccess !== 'off') === e.target.checked) { S.info = info; break; }
+    }
+    renderBrowserTools();
+    drawAccess(box);
+    if (S.agentMenu) S.agentMenu.redraw();
   });
 }
 
-function installHint(anchor, kind) {
+// Sign in: the agent itself in a terminal; it asks for the sign-in on its first screen.
+async function signInAgent(kind) {
+  const t = await launch(kind);
+  if (t) toast(`Sign in to ${AGENT_UI[kind].label} in its terminal`, 4000);
+  S.signIns = null;
+}
+
+// The Install button (the welcome screen's list, the agent menu): the agent's own install command in a
+// terminal you watch, then it looks again. No npm here: its maker's install page instead.
+function installButton(kind, className, before) {
   const a = S.info?.agents?.[kind] || {};
-  popover(anchor, `<h3>${esc(AGENT_UI[kind].label)} isn’t installed</h3>
-    <p>${a.needs ? `This command needs ${esc(a.needs)}, which isn’t on this computer: install that first. ` : ''}Install it in a terminal, then click the button again.</p>
-    <div class="cmd">${esc(a.install || '')}</div>
-    <div class="row"><button class="btn small" data-a="copy">Copy command</button><button class="btn small accent" data-a="shell" ${S.project ? '' : 'disabled'}>Open a shell</button></div>`, (pop, close) => {
-    pop.addEventListener('click', (e) => {
-      const act = e.target.closest('[data-a]')?.dataset.a;
-      if (act === 'copy') copyText(a.install || '');
-      if (act === 'shell') { close(); launch('shell').then((t) => t && wb.ptyWrite(t.id, a.install || '')); }
-    });
-  });
-  // Re-check: the user may have just installed it.
-  refreshInfo();
+  const b = document.createElement('button');
+  b.className = className;
+  b.dataset.install = kind;
+  b.textContent = a.needs ? 'Install…' : 'Install';
+  b.title = a.needs ? `${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`
+    : `Runs ${a.install || 'its installer'} in a terminal here`;
+  b.addEventListener('click', (e) => { e.stopPropagation(); before?.(); installAgent(kind); });
+  return b;
+}
+
+async function installAgent(kind) {
+  const a = S.info?.agents?.[kind] || {};
+  const label = AGENT_UI[kind]?.label || kind;
+  if (a.needs || !a.install) {
+    if (a.page) wb.toHost({ type: 'link', url: a.page });
+    toast(a.needs ? `${label} needs ${a.needs} first: its install page is open` : `${label}’s install page is open`, 5000);
+    return null;
+  }
+  if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
+  // A project open: a Workbench terminal tab. The welcome screen: a terminal under its list.
+  if (S.project) {
+    $('#term-area').classList.remove('collapsed');
+    let info;
+    try {
+      const dims = estimateDims($('#term-host'));
+      info = await wb.ptyCreate({ kind: `install:${kind}`, cols: dims.cols, rows: dims.rows });
+    } catch (err) { toast(String(err.message || err), 5000); return null; }
+    const t = mountTerm(info);
+    activateTerm(t);
+    renderLauncher();
+    return t;
+  }
+  const box = $('#welcome-install');
+  box.hidden = false;
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'install-head';
+  const title = document.createElement('span');
+  title.className = 'install-title';
+  title.textContent = `Installing ${label}…`;
+  const state = document.createElement('span');
+  state.className = 'install-state';
+  head.append(agentMark(kind), title, state);
+  const el = document.createElement('div');
+  el.className = 'install-term';
+  box.append(head, el);
+  const { xterm, fit } = newXterm();
+  xterm.open(el);
+  try { fit.fit(); } catch {}
+  let info;
+  try {
+    info = await wb.ptyCreate({ kind: `install:${kind}`, cols: xterm.cols || 80, rows: xterm.rows || 12 });
+  } catch (err) {
+    title.textContent = `${label} couldn’t be installed`;
+    state.textContent = String(err.message || err);
+    return null;
+  }
+  const run = { id: info.id, kind: `install:${kind}`, agent: kind, xterm, fit, el, titleEl: title, stateEl: state, exited: null };
+  xterm.onData((data) => { if (!run.exited) wb.ptyWrite(run.id, data); });
+  S.installs.set(info.id, run);
+  renderWelcome();
+  return run;
+}
+
+// An install terminal ended: look again, say how it went.
+async function installEnded(run, code) {
+  run.exited = { code };
+  const label = AGENT_UI[run.agent]?.label || run.agent;
+  const info = await refreshInfo();
+  const ok = !!info?.agents?.[run.agent]?.installed;
+  if (run.titleEl) {
+    run.titleEl.textContent = ok ? `${label} is installed` : `${label} isn’t installed yet`;
+    run.stateEl.textContent = ok ? '' : code ? `the installer stopped with code ${code}` : 'it isn’t on the PATH yet';
+    run.stateEl.className = 'install-state' + (ok ? ' ok' : ' bad');
+  }
+  toast(ok ? `${label} is installed` : `${label} isn’t installed: see the terminal`, 4000);
+  if (!S.project) renderWelcome();
+  else renderTermStart?.();
 }
 
 function renderBrowserTools() {
@@ -1140,6 +1349,8 @@ function mountTerm(info) {
   if (typeof meta.mode === 'string') t.permissionMode = meta.mode;
   if (typeof meta.model === 'string') t.model = meta.model;
   if (meta.remote === true) t.remote = true;
+  if (meta.studio === true) t.studio = true;
+  if (meta.studio === true && typeof meta.taskDir === 'string') t.taskDir = meta.taskDir.slice(0, 255);
   // The title the program sets (OSC 0/2): Claude Code names it after the session, with a spinner or
   // ✳ in front; a shell, after the folder or the command running.
   xterm.onTitleChange((title) => {
@@ -1176,7 +1387,7 @@ function mountTerm(info) {
   return t;
 }
 
-async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel } = {}) {
+async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '' } = {}) {
   if (!S.project) { toast('Open a project first'); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
@@ -1193,13 +1404,15 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // Size the pty right from the start so TUIs (Claude Code, Codex) draw correctly.
     const host = $('#term-host');
     const dims = estimateDims(host);
-    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId });
+    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}) } : {}) });
   } catch (err) {
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);
     if (/not installed/i.test(err.message)) refreshInfo();
     return null;
   }
   const t = mountTerm(info);
+  // Started from Studio (studio.js): its chat, with Studio's rules.
+  if (studio) { t.studio = true; if (taskDir) t.taskDir = taskDir; syncTermMeta(t); }
   if (resumeId) {
     t.sessionId = resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
     // Picked up under another account than the space's, where its history is.
@@ -1228,6 +1441,7 @@ function estimateDims(host) {
 async function restartTerm(t) {
   const kind = t.kind;
   await killTerm(t, { quiet: true });
+  if (String(kind).startsWith('install:')) return installAgent(kind.slice(8));
   launch(kind);
 }
 
@@ -1313,6 +1527,7 @@ function saveTermName(t, name) {
   try { sessionStorage.setItem('termNames', JSON.stringify(all)); } catch {}
   syncTermMeta(t);
   if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
+  if (typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats preview)
 }
 
 // A name given by hand, else the session's name (Claude Code's status line), else the terminal's title.
@@ -1397,7 +1612,7 @@ function renderTermTabs() {
     el.className = `ttab wb-term-tab${t === S.activeTerm ? ' active' : ''}${t.exited ? ' exited' : ''}`;
     el.setAttribute('role', 'tab');
     // A shell tab with Claude Code running in it looks like a Claude Code tab.
-    el.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] ? t.kind : 'shell'));
+    el.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] || String(t.kind).startsWith('install:') ? t.kind : 'shell'));
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = termName(t) + (t.exited ? ' (exited)' : '');
@@ -1430,6 +1645,7 @@ function renderTermTabs() {
   $('#term-empty').hidden = S.terms.length > 0;
   renderTermStart();
   sendMissionNames();
+  if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); // the Chats list (a preview, off by default)
 }
 
 // ---------------------------------------------------------------- a terminal's settings
@@ -1566,14 +1782,17 @@ function renderTermStart() {
   b.addEventListener('click', () => launch(kind));
   box.appendChild(b);
   if (kind === 'claude') box.appendChild(resumeButton('btn big term-resume-btn'));
+  iconize(box);
 }
 
 // Claude Code's list of this project's recent sessions (also ones whose tab was closed), to pick one up.
 function resumeButton(className) {
   const b = document.createElement('button');
   b.className = className;
-  const mark = agentMark('claude');
-  mark.textContent = '↻';
+  const mark = document.createElement('span');
+  mark.className = 'ic-slot';
+  mark.dataset.icon = 'history';
+  mark.dataset.size = '15';
   const label = document.createElement('span');
   label.textContent = 'Resume Claude Code…';
   b.append(mark, label);
@@ -1645,6 +1864,8 @@ async function reattachTerminals() {
   try { list = await wb.ptyList(); } catch { return 0; }
   for (const info of list) {
     if (S.terms.some((t) => t.id === info.id)) continue;
+    // An install run from the welcome screen stays there (or, once it ended, is done): not a tab.
+    if (String(info.kind).startsWith('install:') && (S.installs.has(info.id) || info.exited)) continue;
     const t = mountTerm(info);
     if (info.scrollback) t.xterm.write(info.scrollback);
     if (info.exited) t.xterm.writeln(`\r\n\x1b[2m[process exited — press Enter to restart]\x1b[0m`);
@@ -1667,7 +1888,7 @@ function saveClaudeSessions() {
   if (!root || S.restoringSessions || typeof wb.saveClaudeSessions !== 'function') return;
   // (Claude Code started by hand in a shell tab too, while it runs there.)
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
-    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}) }));
+    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}) }));
   rememberSessions(root);
   const key = JSON.stringify(list);
   if (S.savedSessions === key) return;
@@ -1678,7 +1899,7 @@ function saveClaudeSessions() {
 // What this page knows about a terminal goes with it while the Workbench tab is closed.
 function syncTermMeta(t) {
   if (typeof wb.ptyMeta !== 'function' || t.closed) return;
-  const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote };
+  const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}) };
   const key = JSON.stringify(meta);
   if (t.metaKey === key) return;
   t.metaKey = key;
@@ -1914,6 +2135,7 @@ async function restoreClaudeSessions(root) {
         resumeId: String(s.id), resumeMode: typeof s.mode === 'string' ? s.mode : '', resumeModel: typeof s.model === 'string' ? s.model : '',
         resumeRemote: s.remote === true, name: typeof s.name === 'string' ? s.name.slice(0, 80) : '', restored: true,
         accountId: kind === 'claude' && typeof s.account === 'string' ? s.account : undefined,
+        ...(kind === 'claude' && s.studio === true ? { studio: true, taskDir: typeof s.taskDir === 'string' ? s.taskDir : '' } : {}),
       });
     }
   } finally { S.restoringSessions = false; }
@@ -1974,10 +2196,22 @@ function initTerminals() {
   wb.onPtyData(({ id, data }) => {
     const t = S.terms.find((x) => x.id === id);
     if (t) t.xterm.write(data, () => termRcSoon(t));
+    else S.installs.get(id)?.xterm.write(data);
+    devServerSeen(data);
   });
   wb.onPtyExit(({ id, code }) => {
+    const run = S.installs.get(id);
+    if (run) { installEnded(run, code); return; }
     const t = S.terms.find((x) => x.id === id);
     if (!t) return;
+    if (String(t.kind).startsWith('install:')) {
+      t.exited = { code };
+      t.agent = t.kind.slice(8);
+      t.xterm.writeln(`\r\n\x1b[2m[${code ? `the installer stopped with code ${code}` : 'done'} — press Enter to run it again]\x1b[0m`);
+      renderTermTabs();
+      installEnded(t, code);
+      return;
+    }
     t.exited = { code };
     t.xterm.writeln(`\r\n\x1b[2m[process exited${code ? ` with code ${code}` : ''} — press Enter to restart]\x1b[0m`);
     renderTermTabs();
@@ -1992,15 +2226,6 @@ function initTerminals() {
     fitActive();
   });
   new ResizeObserver(() => fitActive()).observe($('#term-host'));
-  // The launchers fit again whenever the bar or what shares it (the project's name, the buttons on
-  // the right) changes size.
-  {
-    let queued = false;
-    const refit = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitLauncher(); }); };
-    const ro = new ResizeObserver(refit);
-    for (const el of $('#topbar')?.children || []) if (el.id !== 'launcher') ro.observe(el);
-    if ($('#topbar')) ro.observe($('#topbar'));
-  }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const t of S.terms) t.xterm.options.theme = termTheme(); });
   initTermRemeasure();
 }
@@ -2042,7 +2267,40 @@ function load(k) { try { return localStorage.getItem('wb.' + k); } catch { retur
 
 // ---------------------------------------------------------------- preview + host messages
 
+// The dev server: a button «Открыть сайт · localhost:3000» once a terminal printed its address (never a
+// guessed one); its «…» opens the address field for another one.
+const DEV_RU = /^ru\b/i.test(navigator.language || '');
+const DEV_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})(?:\/[^\s'"<>)\]]*)?/i;
+function devServerSeen(data) {
+  if (!S.project || !/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]/.test(data)) return;
+  const m = data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').match(DEV_URL);
+  if (!m) return;
+  const url = m[0].replace('0.0.0.0', 'localhost').replace(/[.,;:]+$/, '');
+  if (url === S.devServer) return;
+  S.devServer = url;
+  renderDevSite();
+}
+function renderDevSite() {
+  const url = S.devServer || '';
+  const box = $('#dev-site');
+  if (!box) return;
+  let host = '';
+  try { host = new URL(url).host; } catch {}
+  box.hidden = !host;
+  $('#dev-sep').hidden = !host && $('#preview-form').hidden;
+  $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : 'Open site'} · ${host}` : '';
+  $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : `Your site from the terminal (${url}) — opens next to the Workbench`;
+  $('#dev-more').title = DEV_RU ? 'Другой адрес…' : 'Another address…';
+}
 function initPreview() {
+  $('#dev-open').addEventListener('click', () => { if (S.devServer) wb.toHost({ type: 'preview', url: S.devServer }); });
+  $('#dev-more').addEventListener('click', () => {
+    const f = $('#preview-form');
+    f.hidden = !f.hidden;
+    if (!f.hidden) { if (!$('#preview-url').value) $('#preview-url').value = S.devServer || ''; $('#preview-url').focus(); }
+    renderDevSite();
+  });
+  $('#preview-url').placeholder = 'http://localhost:3000';
   $('#preview-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     let url = $('#preview-url').value.trim();
@@ -2052,6 +2310,9 @@ function initPreview() {
     $('#preview-url').value = url;
     if (S.project) wb.setPreviewUrl(url).catch(() => {});
     wb.toHost({ type: 'preview', url });
+    S.devServer = url;
+    $('#preview-form').hidden = true;
+    renderDevSite();
   });
 }
 
@@ -2073,12 +2334,18 @@ function onHostCommand(msg) {
       activateTerm(t);
       // From Mission Control's "Context Insights".
       if (msg.panel === 'insights' && typeof openPanel === 'function') { CI.termId = t.id; openPanel('insights'); }
+      // Mission Control's «Сжать»: Claude Code's own /compact, typed into its terminal.
+      if (msg.panel === 'compact' && t.kind === 'claude' && !t.exited) {
+        wb.ptyWrite(t.id, '\x1b[200~/compact\x1b[201~');
+        setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
+      }
     }
   }
   if (msg.type === 'mission' && typeof missionChip === 'function') missionChip(msg);
   if (msg.type === 'mission' && typeof insightsUsage === 'function') insightsUsage(msg.usage);
   if (msg.type === 'mission') noteClaudeSessions(msg.usage);
   if (typeof proHostCommand === 'function') proHostCommand(msg); // Workbench Pro: new-hub, customize, safe-mode
+  if (typeof studioHostCommand === 'function') studioHostCommand(msg); // Studio (studio.js), when it's on
 }
 
 // ---------------------------------------------------------------- keyboard + focus zones
@@ -2126,6 +2393,8 @@ async function boot() {
   const info = await refreshInfo();
   if (info?.project) await setProject(info.project, { reattach: true }); // page reload: project and terminals are still alive
   else renderWelcome();
+  // Studio (studio.js): only when Meridian has it on.
+  if (typeof studioBoot === 'function') await studioBoot().catch((err) => console.error(err));
   wb.toHost({ type: 'ready' });
 }
 

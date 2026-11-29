@@ -115,8 +115,8 @@ test('Boost editor, as Arc’s: a colour on the pad, a font, size, case, dark, c
     assert.ok(state.boost.tintStrength >= 55 && state.boost.tintStrength <= 65, `strength ${state.boost.tintStrength}`);
     await b.waitFor(`(() => { const f = ${BE}.querySelector('#pad .field').getBoundingClientRect(); const at = (id) => { const r = ${BE}.getElementById(id).getBoundingClientRect(); return [(r.x + r.width / 2 - f.x) / f.width, (r.y + r.height / 2 - f.y) / f.height]; }; const [kx, ky] = at('knob'), [sx, sy] = at('shade'); return Math.abs(kx - 0.8) < 0.03 && Math.abs(ky - 0.5) < 0.03 && Math.abs(sx - 0.2) < 0.03 && Math.abs(sy - 0.5) < 0.03; })()`, 3000);
     // A font from the grid, the size up, upper case (Arc's order: AA, then aa), dark.
-    await clickEditor(b, `${BE}.querySelector('.font[data-font="Georgia"]')`);
-    await page.waitFor(`getComputedStyle(document.querySelector('p')).fontFamily.startsWith('Georgia')`, 5000);
+    await clickEditor(b, `${BE}.querySelector('.font[data-font="Baskerville"]')`);
+    await page.waitFor(`getComputedStyle(document.querySelector('p')).fontFamily.startsWith('Baskerville')`, 5000);
     await clickEditor(b, `${BE}.getElementById('size')`);
     await page.waitFor(`getComputedStyle(document.body).zoom === '1.1'`, 5000);
     await clickEditor(b, `${BE}.getElementById('case')`);
@@ -126,11 +126,15 @@ test('Boost editor, as Arc’s: a colour on the pad, a font, size, case, dark, c
     // Quick changes, one boost.
     assert.equal((await b.eval(`${H}.getBoosts()`)).boosts.length, 1);
 
-    // Code: CSS hides the promo at once; JavaScript runs from the next load.
+    // Code, as Arc's: a page of its own (the card widens to 480 px, Back returns); CSS hides the
+    // promo at once with the hammer; JavaScript runs from the next load.
     await clickEditor(b, `${BE}.getElementById('code')`);
+    await b.waitFor(`${BE}.getElementById('card').getBoundingClientRect().width === 480 && getComputedStyle(${BE}.querySelector('.codev')).visibility === 'visible'`, 3000);
     await b.eval(`(() => { ${BE}.getElementById('css').value = '#promo { display: none !important; }'; ${BE}.getElementById('js').value = "document.body.dataset.boosted = 'yes';"; })()`);
     await clickEditor(b, `${BE}.getElementById('codeSave')`);
     await page.waitFor(`getComputedStyle(document.getElementById('promo')).display === 'none'`, 5000);
+    await clickEditor(b, `${BE}.getElementById('back')`);
+    await b.waitFor(`${BE}.getElementById('card').getBoundingClientRect().width === 183`, 3000);
     assert.equal(await page.eval(`document.body.dataset.boosted || ''`), '');
 
     // Another page of the site, opened fresh: all of it, the JavaScript too, the style after the site's.
@@ -156,6 +160,7 @@ test('Boost editor, as Arc’s: a colour on the pad, a font, size, case, dark, c
     await b.click(`${SC}.getElementById('newBoost')`);
     await b.waitFor(`app.$.boostEditor.open && ${BE}.getElementById('name').value === 'Boost 2'`);
     assert.equal((await b.eval(`${H}.getBoost()`)).state.boosts.length, 2);
+    await clickEditor(b, `${BE}.getElementById('more')`);
     await clickEditor(b, `${BE}.getElementById('delete')`);
     await clickEditor(b, `${BE}.getElementById('delete')`);
     await b.waitFor(`!app.$.boostEditor.open`);
@@ -163,6 +168,7 @@ test('Boost editor, as Arc’s: a colour on the pad, a font, size, case, dark, c
     // The first one, from its chevron, deleted (two clicks): the site's own look again.
     await openEditor(b, '.boost-edit');
     assert.equal(await b.eval(`${BE}.getElementById('name').value`), 'My Boost');
+    await clickEditor(b, `${BE}.getElementById('more')`);
     await clickEditor(b, `${BE}.getElementById('delete')`);
     await clickEditor(b, `${BE}.getElementById('delete')`);
     await page.waitFor(`!document.getElementById('meridian-boost-style')`, 5000);
@@ -514,6 +520,56 @@ test('Improve, one button: the site less distracting (the Shorts and the bell’
   }
 });
 
+// A Dodo-Pizza-like menu: the app banner stuck to the bottom, a cookie popup, a promo slider over the
+// menu. One click: those three are named Zaps, the menu and the cart stay; the button in the narrow
+// panel shows its whole label, nothing clipped.
+const DODO = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Додо Пицца</title><style>
+body { margin: 0; font-family: Arial; }
+header { height: 64px; display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+.promo-slider { height: 220px; margin: 0 24px; background: #ff6900; color: #fff; }
+main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 24px; }
+.product { height: 200px; background: #f4f4f4; }
+.app-banner { position: fixed; left: 0; right: 0; bottom: 0; height: 80px; background: #222; color: #fff; }
+#cookie-popup { position: fixed; right: 16px; bottom: 96px; width: 320px; height: 120px; background: #fff; box-shadow: 0 2px 12px #0004; }
+</style></head><body>
+<header><span class="logo">Додо Пицца</span><button class="cart">Корзина</button></header>
+<div class="promo-slider">2 пиццы за 999 ₽</div>
+<main>${['Пепперони', 'Маргарита', 'Четыре сыра', 'Ветчина и грибы', 'Додо', 'Гавайская'].map((n) => `<div class="product"><h3>${n}</h3><button>Выбрать</button></div>`).join('')}</main>
+<div class="app-banner">Скачайте приложение Додо Пицца</div>
+<div id="cookie-popup">Мы используем cookies <button>Хорошо</button></div>
+</body></html>`;
+
+test('Improve on a Dodo-like menu, one click in the narrow panel: the app banner, the cookie popup and the promo slider become named Zaps; the menu stays; the button is whole', async () => {
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(DODO); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-accounts-')));
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), '');
+  fakeClaudeCode(bin, { name: 'Calm Dodo', css: '', summary: 'Hid the banners.',
+    hide: [{ selector: '.app-banner', label: 'the app banner' }, { selector: '#cookie-popup', label: 'the cookie popup' },
+      { selector: '.promo-slider', label: 'the promo slider' }] });
+  const b = await launch([url], { args: [`--meridian-agents-path=${bin}`, `--meridian-accounts-home=${home}`] });
+  try {
+    const page = await b.page(url);
+    await page.waitFor(`document.querySelectorAll('.product').length === 6`);
+    await openEditor(b);
+    await b.waitFor(`${BE}.getElementById('improve').title === 'Improve with Claude Code'`, 15000, `${BE}.getElementById('improve').title`);
+    const whole = await b.eval(`(() => { const x = ${BE}.getElementById('improve'), c = ${BE}.getElementById('card').getBoundingClientRect(), r = x.getBoundingClientRect(); return { fits: x.scrollHeight <= x.clientHeight + 1 && x.scrollWidth <= x.clientWidth + 1, inside: r.left >= c.left - 0.5 && r.right <= c.right + 0.5, opacity: getComputedStyle(x).opacity }; })()`);
+    assert.deepEqual(whole, { fits: true, inside: true, opacity: '1' });
+    await clickEditor(b, `${BE}.getElementById('improve')`);
+    await b.waitFor(`/Hid: the app banner, the cookie popup, the promo slider/.test(${BE}.getElementById('note')?.textContent || '')`, 10000, `${BE}.getElementById('note')?.textContent`);
+    await page.waitFor(`['.app-banner', '#cookie-popup', '.promo-slider'].every((s) => getComputedStyle(document.querySelector(s)).display === 'none')`, 3000);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.product, .cart')].map((e) => getComputedStyle(e).display !== 'none')`), Array(7).fill(true));
+    assert.deepEqual(await b.eval(`[...${BE}.querySelectorAll('.zap-name')].map((z) => z.textContent.trim())`), ['the app banner', 'the cookie popup', 'the promo slider']);
+    page.close();
+  } finally {
+    await b.close(); server.close();
+    fs.rmSync(bin, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('Improve with Claude Code when nothing is picked in Settings › AI: in the default space and in a space with its own profile (as its AI account)', { skip: NEEDS_FRAMES }, async () => {
   const s = await site();
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
@@ -742,7 +798,8 @@ test('a colour paints the page, Arc’s way: a tinted background and accents in 
     const { worst, at } = await page.eval(CONTRAST);
     assert.ok(worst >= 1, `contrast ${worst} at ${at}`);
 
-    // The second colour: the small knob dragged round to the bottom (yellow, hue 60) paints the dark
+    // The second colour: the small knob dragged round to the bottom (Arc's rim there: yellow-green,
+    // hue ~77) paints the dark
     // top bar; the button keeps the main colour.
     const from = await b.eval(`(() => { const r = ${BE}.getElementById('shade').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     const to = await b.eval(`(() => { const r = ${BE}.querySelector('#pad .field').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.95 }; })()`);
@@ -753,8 +810,8 @@ test('a colour paints the page, Arc’s way: a tinted background and accents in 
       await sleep(30);
     }
     await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', clickCount: 1 });
-    await b.waitFor(`(async () => { const { state } = await ${H}.getBoost(); return state.boost.tint2 >= 55 && state.boost.tint2 <= 65 && state.boost.tint === 0; })()`, 5000);
-    await page.waitFor(`(() => { const h = ${HUE(`document.querySelector('header')`, 'backgroundColor')}; return h >= 30 && h <= 90; })()`, 5000);
+    await b.waitFor(`(async () => { const { state } = await ${H}.getBoost(); return state.boost.tint2 >= 70 && state.boost.tint2 <= 85 && (state.boost.tint >= 356 || state.boost.tint <= 6); })()`, 5000, `${H}.getBoost().then(({ state }) => JSON.stringify([state.boost.tint, state.boost.tint2]))`);
+    await page.waitFor(`(() => { const h = ${HUE(`document.querySelector('header')`, 'backgroundColor')}; return h >= 40 && h <= 115; })()`, 5000);
     assert.ok(near(await page.eval(HUE(`document.querySelector('button')`, 'backgroundColor')), 0, 30), 'the button keeps the main colour');
     assert.ok((await page.eval(CONTRAST)).worst >= 1);
     if (process.env.MERIDIAN_SHOT) {
@@ -1075,7 +1132,7 @@ test('a heavy live app (custom-property theme, dark sidebar, 18k elements, shado
 // second round with it (as far apart as they were); dragging the second turns only its colour. The
 // buttons' icons move: the sliders' knobs slide, the no-entry sign turns, the bulb swings, the bolt
 // jolts; size and case take Arc's orange once changed.
-test('the pad’s orbit as Arc’s (circle, arc between the knobs, the second knob going round with the first) and the buttons’ icons animate', async () => {
+test('the pad’s orbit as Arc’s (circle, arc between the knobs, the second knob going round with the first); the tiles darken under the pointer, as Arc’s', async () => {
   const s = await site();
   const b = await launch([s.url]);
   const move = (x, y, buttons = 0) => b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: buttons ? 'left' : 'none', buttons });
@@ -1114,7 +1171,7 @@ test('the pad’s orbit as Arc’s (circle, arc between the knobs, the second kn
     assert.ok(dist(held.knob, top) < 4, `the knob under the pointer: ${JSON.stringify(held.knob)} vs ${JSON.stringify(top)}`);
     assert.ok(Math.abs(held.shade.x - g.c.x) < 4 && held.shade.y > g.c.y + r * 0.9, `the second knob went round to the bottom: ${JSON.stringify(held.shade)}`);
     await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: top.x, y: top.y, button: 'left', clickCount: 1 });
-    await b.waitFor(`(async () => { const { state } = await ${H}.getBoost(); return Math.abs(state.boost.tint - 300) <= 4 && Math.abs(state.boost.tint2 - 60) <= 4; })()`, 5000);
+    await b.waitFor(`(async () => { const { state } = await ${H}.getBoost(); return Math.abs(state.boost.tint - 262) <= 4 && Math.abs(state.boost.tint2 - 77) <= 4; })()`, 5000);
     // The second knob dragged round to the right: only the second colour turns (red), the main stays.
     g = await b.eval(PAD_GEOMETRY);
     await move(g.shade.x, g.shade.y);
@@ -1125,7 +1182,7 @@ test('the pad’s orbit as Arc’s (circle, arc between the knobs, the second kn
       await sleep(20);
     }
     await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: g.c.x + r, y: g.c.y, button: 'left', clickCount: 1 });
-    await b.waitFor(`(async () => { const { state } = await ${H}.getBoost(); return Math.abs(state.boost.tint - 300) <= 4 && (state.boost.tint2 >= 356 || state.boost.tint2 <= 4); })()`, 5000);
+    await b.waitFor(`(async () => { const { state } = await ${H}.getBoost(); return Math.abs(state.boost.tint - 262) <= 4 && (state.boost.tint2 >= 356 || state.boost.tint2 <= 8); })()`, 5000);
     g = await b.eval(PAD_GEOMETRY);
     assert.ok(dist(g.knob, top) < 4, 'the main knob stayed');
     assert.ok(g.arc.mid.x > g.c.x && g.arc.mid.y < g.c.y, 'the arc now a quarter: top round to the right');
@@ -1134,22 +1191,18 @@ test('the pad’s orbit as Arc’s (circle, arc between the knobs, the second kn
     await move(card.x, card.y);
     await b.waitFor(`getComputedStyle(${BE}.getElementById('orbit')).opacity === '0'`, 3000);
 
-    // The icons move under the pointer.
+    // As Arc's (its recording, frame by frame): under the pointer a tile darkens at once
+    // (235 → 222) and its icon stands still.
     const hover = async (id) => { const p = await b.point(`${BE}.getElementById('${id}')`); await move(p.x, p.y); };
-    const running = (sel) => `${BE}.querySelector(${JSON.stringify(sel)}).getAnimations().map((a) => a.animationName || a.transitionProperty).join()`;
-    await hover('adjust');
-    await b.waitFor(`/transform/.test(${running('#adjust .k1')}) || getComputedStyle(${BE}.querySelector('#adjust .k1')).transform !== 'none'`, 2000);
-    await b.waitFor(`getComputedStyle(${BE}.querySelector('#adjust .k1')).transform.startsWith('matrix(1, 0, 0, 1, -6')`, 2000, `getComputedStyle(${BE}.querySelector('#adjust .k1')).transform`);
-    await hover('noColour');
-    await b.waitFor(`getComputedStyle(${BE}.querySelector('#noColour .ban')).transform !== 'none'`, 2000);
-    assert.equal(await b.eval(`getComputedStyle(${BE}.querySelector('#adjust .k1')).transitionDuration`), '0.32s');
-    await hover('dark');
-    await b.waitFor(`/swing/.test(${running('#dark .swing')})`, 2000);
-    await hover('zap');
-    await b.waitFor(`/jolt/.test(${running('#zap .bolt')})`, 2000);
-    // Size, as Arc's: the value on orange once changed.
+    for (const id of ['dark', 'adjust', 'zap', 'code']) {
+      await hover(id);
+      await b.waitFor(`getComputedStyle(${BE}.getElementById('${id}')).backgroundColor === 'rgb(222, 222, 224)'`, 1000, `getComputedStyle(${BE}.getElementById('${id}')).backgroundColor`);
+      // Only the colour eases (Meridian's 70 ms, MOTION.md); nothing moves.
+      assert.equal(await b.eval(`${BE}.getElementById('${id}').getAnimations({ subtree: true }).filter((a) => !['background-color', 'fill'].includes(a.transitionProperty)).length`), 0, `${id}: nothing moves`);
+    }
+    // Size, as Arc's: the value on Arc's orange once changed.
     await clickEditor(b, `${BE}.getElementById('size')`);
-    await b.waitFor(`${BE}.getElementById('size').textContent.trim() === '110 %' && getComputedStyle(${BE}.getElementById('size')).backgroundColor === 'rgb(240, 122, 26)'`, 3000);
+    await b.waitFor(`${BE}.getElementById('size').textContent.trim() === '110 %' && getComputedStyle(${BE}.getElementById('size')).backgroundImage.includes('rgb(255, 90, 42)')`, 3000);
     if (process.env.MERIDIAN_SHOT_DIR) {
       await move(g.c.x, g.c.y);
       await sleep(400);

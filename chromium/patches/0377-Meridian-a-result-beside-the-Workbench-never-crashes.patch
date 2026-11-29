@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 13:54:07 +0400
+Subject: [PATCH 377/420] Meridian: a result beside the Workbench never crashes
+ the browser
+
+Studio's result (and the Workbench's preview) opened as a new split even
+when the Workbench tab was in one already (a page file, then a link):
+TabStripModel CHECKs that a tab is in one split at most, and the whole
+browser went down. Whichever tab is in a split leaves it first; indices
+are looked up right before the call.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/workbench_handler.cc   | 53 +++++++++++++++----
+ 1 file changed, 42 insertions(+), 11 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 58a7dd9798..70f5374990 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -3878,6 +3878,45 @@ void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {
+   Emit("wb:command", base::Value(std::move(counts)));
+ }
+ 
++namespace {
++
++// `workbench` and `result` side by side. A tab is in one split at most
++// (TabStripModel CHECKs it), so whichever is in one already (an earlier
++// result, a split the person made) leaves it first; the earlier tab stays
++// open on its own. Indices are looked up at the moment of each call; a tab
++// that is gone (or another window's) means no split. TabStripModel itself
++// moves the result next to the Workbench and gives it its pinned state and
++// group.
++void SplitBesideWorkbench(TabStripModel* model,
++                          content::WebContents* workbench,
++                          content::WebContents* result) {
++  if (!model || !workbench || !result || workbench == result) {
++    return;
++  }
++  for (content::WebContents* contents : {workbench, result}) {
++    const int index = model->GetIndexOfWebContents(contents);
++    if (index == TabStripModel::kNoTab) {
++      return;
++    }
++    if (std::optional<split_tabs::SplitTabId> split =
++            model->GetTabAtIndex(index)->GetSplit()) {
++      model->RemoveSplit(*split);
++    }
++  }
++  const int a = model->GetIndexOfWebContents(workbench);
++  const int b = model->GetIndexOfWebContents(result);
++  if (a == TabStripModel::kNoTab || b == TabStripModel::kNoTab || a == b ||
++      model->GetTabAtIndex(a)->IsSplit() || model->GetTabAtIndex(b)->IsSplit()) {
++    return;
++  }
++  model->AddToNewSplit(
++      {a, b},
++      split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
++      split_tabs::SplitTabCreatedSource::kTabContextMenu);
++}
++
++}  // namespace
++
+ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+   const std::string* type = message.FindString("type");
+   if (type && *type == "mission-open") {
+@@ -3968,17 +4007,9 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+   // A preview opens next to the workbench, side by side.
+   if ((*type == "preview" || studio_site) &&
+       params.navigated_or_inserted_contents) {
+-    TabStripModel* model = browser->GetTabStripModel();
+-    int workbench = model->GetIndexOfWebContents(web_ui()->GetWebContents());
+-    int preview =
+-        model->GetIndexOfWebContents(params.navigated_or_inserted_contents);
+-    if (workbench != TabStripModel::kNoTab && preview != TabStripModel::kNoTab) {
+-      model->AddToNewSplit(
+-          {workbench, preview},
+-          split_tabs::SplitTabVisualData(
+-              split_tabs::SplitTabLayout::kSideBySide),
+-          split_tabs::SplitTabCreatedSource::kTabContextMenu);
+-    }
++    SplitBesideWorkbench(browser->GetTabStripModel(),
++                         web_ui()->GetWebContents(),
++                         params.navigated_or_inserted_contents);
+   }
+ }
+ 

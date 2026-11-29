@@ -1,0 +1,410 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 18:21:23 +0400
+Subject: [PATCH 383/420] =?UTF-8?q?Meridian:=20the=20designer=20toolkit=20?=
+ =?UTF-8?q?answers=20the=20real=20keyboard=20and=20right=20click=20?=
+ =?UTF-8?q?=E2=80=94=20=E2=87=A7=E2=8C=98X=20in=20the=20browser,=20?=
+ =?UTF-8?q?=E2=8C=A5=20from=20the=20pointer,=20the=20menu's=20point=20from?=
+ =?UTF-8?q?=20the=20page;=20a=20lens=20button=20by=20the=20address?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Why it did nothing in the beta (the E2E passed because it typed into the
+page over DevTools, which skips the browser): a real ⇧⌘X never reached the
+page — the browser window took it first — so the page's own listener never
+ran; holding ⌥ only worked while the page had the keyboard (after the
+address bar or the sidebar it had not, and the key never came); the page
+menu's items ran at the menu's point in the window (sidebar included), so
+the lens looked for an element far to the right of the click, found none
+and did nothing.
+
+- ⇧⌘X is a browser command now (IDC_MERIDIAN_TOOLKIT: accelerator table,
+  not-in-menu Mac shortcut, reserved so a page can't take it, enabled only
+  with the toolkit on); SidebarHandler::HandleCommand toggles the dock in the
+  active tab wherever the keyboard is.
+- ⌥ held while the pointer moves starts the same peek (pointer events carry
+  the modifier, focus or not).
+- The menu's items act at the point the page saw the right click.
+- A lens button in the address pill (shown when the toolkit is on, web
+  pages) opens the dock — SidebarHandler::ToggleDesignerTools.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/chrome_command_ids.h               |  2 ++
+ .../browser/global_keyboard_shortcuts_mac.mm  |  2 ++
+ chrome/browser/meridian/sidebar.mojom         |  6 +++++
+ chrome/browser/meridian/sidebar_handler.cc    | 21 ++++++++++++++++
+ chrome/browser/meridian/sidebar_handler.h     |  2 ++
+ .../browser/meridian/toolkit/toolkit_core.js  | 24 +++++++++++++++----
+ .../browser/meridian/toolkit/toolkit_menu.h   |  2 ++
+ .../meridian/toolkit/toolkit_meridian.js      |  4 +++-
+ .../meridian/toolkit/toolkit_tab_helper.cc    |  4 ++++
+ .../resources/webui_browser/app.html.ts       |  6 +++++
+ chrome/browser/resources/webui_browser/app.ts | 12 ++++++++++
+ .../resources/webui_browser/meridian/icons.ts |  3 +++
+ .../webui_browser/meridian/sidebar.ts         | 10 ++++++++
+ chrome/browser/ui/accelerator_table.cc        |  4 ++++
+ .../browser/ui/browser_command_controller.cc  |  5 ++++
+ 15 files changed, 102 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index e14968c149..f634cb9600 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -141,6 +141,8 @@
+ #define IDC_MERIDIAN_TOOLKIT_SHOT     39731
+ #define IDC_MERIDIAN_TOOLKIT_PNG      39732
+ #define IDC_MERIDIAN_TOOLKIT_IMAGES   39733
++// ⇧⌘X and the lens button by the address: the designer toolkit's dock.
++#define IDC_MERIDIAN_TOOLKIT          39734
+ // Spaces 1-9: IDC_MERIDIAN_SPACE_1 + n.
+ #define IDC_MERIDIAN_SPACE_1          39710
+ #define IDC_MERIDIAN_SPACE_9          39718
+diff --git a/chrome/browser/global_keyboard_shortcuts_mac.mm b/chrome/browser/global_keyboard_shortcuts_mac.mm
+index d9e4704505..d7ceb56562 100644
+--- a/chrome/browser/global_keyboard_shortcuts_mac.mm
++++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
+@@ -161,6 +161,8 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
+ 
+       {true,  true,  false, false, kVK_ANSI_M,            IDC_SHOW_AVATAR_MENU},
+       {true,  false, false, true,  kVK_ANSI_L,            IDC_SHOW_DOWNLOADS},
++      // Meridian: ⇧⌘X, the designer toolkit's dock (not a menu item).
++      {true,  true,  false, false, kVK_ANSI_X,            IDC_MERIDIAN_TOOLKIT},
+       {true,  false, false, true,  kVK_ANSI_C,            IDC_DEV_TOOLS_INSPECT},
+       {true,  true,  false, true,  kVK_ANSI_A,            IDC_FOCUS_INACTIVE_POPUP_FOR_ACCESSIBILITY},
+       {true,  false, false, true,  kVK_ANSI_R,            IDC_SHOW_READING_MODE_KEYBOARD},
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index b647ced794..78da8d6091 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -1037,6 +1037,12 @@ interface SidebarHandler {
+   // link button by the address).
+   CopyLink();
+ 
++  // The designer toolkit (lens, site system, capture as a bug…): whether it
++  // is on (its button by the address shows), and its dock in the active tab
++  // (the button, as ⇧⌘X). False when the tab can't have it (not a web page).
++  DesignerToolsEnabled() => (bool enabled);
++  ToggleDesignerTools() => (bool done);
++
+   // The command bar's "Little Window": a new one (⌥⌘N).
+   OpenLittleWindow();
+ 
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 1d1c3636b1..ffb1670006 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -54,6 +54,7 @@
+ #include "base/win/registry.h"
+ #endif
+ #include "chrome/app/chrome_command_ids.h"
++#include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "chrome/browser/meridian/agent/agent_cli.h"
+ #include "chrome/browser/meridian/currency_rates.h"
+ #include "chrome/browser/search_engines/template_url_service_factory.h"
+@@ -1071,6 +1072,17 @@ void SidebarHandler::CopyLink() {
+   CopyActiveLink(browser_);
+ }
+ 
++void SidebarHandler::DesignerToolsEnabled(
++    DesignerToolsEnabledCallback callback) {
++  std::move(callback).Run(toolkit::Enabled(browser_->GetProfile()));
++}
++
++void SidebarHandler::ToggleDesignerTools(
++    ToggleDesignerToolsCallback callback) {
++  tabs::TabInterface* tab = browser_->GetActiveTabInterface();
++  std::move(callback).Run(tab && toolkit::Toggle(tab->GetContents()));
++}
++
+ // static
+ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+                                    int id) {
+@@ -1084,6 +1096,15 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+     CopyActiveLink(browser);
+     return true;
+   }
++  // ⇧⌘X: the designer toolkit's dock in the active tab. Here, in the
++  // browser: the key reaches it wherever the keyboard is (the page, the
++  // address bar, the sidebar), unlike a key the page listens for.
++  if (id == IDC_MERIDIAN_TOOLKIT) {
++    if (tabs::TabInterface* tab = browser->GetActiveTabInterface()) {
++      toolkit::Toggle(tab->GetContents());
++    }
++    return true;
++  }
+   // ⇧⌥⌘C: "[title](url)" of the page (Arc's Copy URL as Markdown).
+   if (id == IDC_MERIDIAN_COPY_MARKDOWN) {
+     tabs::TabInterface* tab = browser->GetActiveTabInterface();
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 1632a14c75..be94d8bcc6 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -197,6 +197,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void TestFloatingWindowShot(TestFloatingWindowShotCallback callback) override;
+   void SwitchKeyboardLayout(const std::string& language) override;
+   void CopyLink() override;
++  void DesignerToolsEnabled(DesignerToolsEnabledCallback callback) override;
++  void ToggleDesignerTools(ToggleDesignerToolsCallback callback) override;
+   void TestKeyPress(uint16_t key_code,
+                     const std::string& characters,
+                     uint32_t modifiers) override;
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index e689647671..1a9697af2b 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -1036,8 +1036,12 @@ function create(adapter = {}) {
+     place(m, clamp(x, 8, innerWidth - 278), clamp(y, 8, innerHeight - m.offsetHeight - 8));
+     m.addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k || !el) return; m.remove(); contextAction(k, x, y, el); });
+   }
+-  function contextAction(k, x, y, el = pick(x, y)) {
+-    if (!el) return; mount();
++  function contextAction(k, x, y, el) {
++    // The browser's menu gives the point in its window (with the sidebar); the page saw the right
++    // click itself: that point, when it's fresh.
++    if (S.ctxPt && performance.now() - S.ctxPt.t < 15000) { x = S.ctxPt.x; y = S.ctxPt.y; }
++    el = el || pick(x, y) || document.body;
++    mount();
+     if (k === 'lens') { activate(); setMode('lens'); selectEl(el, false); }
+     if (k === 'shot') finishCapture(el.getBoundingClientRect(), el);
+     if (k === 'png') savePngAt(x, y);
+@@ -1271,9 +1275,20 @@ function create(adapter = {}) {
+   const owning = () => S.mode === 'lens' || S.peek || S.mode === 'capture';
+   let raf = 0;
+   const untrusted = e => A.trustedOnly && !e.isTrusted;
++  let altPtr = 0;
+   addEventListener('pointermove', e => {
+     if (untrusted(e)) return;
+     S.mouse = { x: e.clientX, y: e.clientY };
++    // ⌥ held while the pointer moves: the same peek as the key, even when the keyboard is in the
++    // sidebar or the address bar and the page never got the key.
++    const altOnly = e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
++    if (altOnly && !S.mode && !S.peek && !isEditable(document.activeElement)) {
++      const now = performance.now(); if (!altPtr) altPtr = now;
++      if (now - altPtr > 180) { S.peek = true; S.peekPtr = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); }
++    } else if (!altOnly) {
++      altPtr = 0;
++      if (S.peek && S.peekPtr && !e.altKey) { S.peekPtr = false; if (S.sel) { S.peek = false; S.mode = 'lens'; activate(); setDockOn('lens'); } else { hideLens(); S.peek = false; unmountIfIdle(); } }
++    }
+     if (raf) return; raf = requestAnimationFrame(() => { raf = 0;
+       if (ours(e)) return;
+       if (S.mode === 'lens' || S.peek) lensMove(S.mouse.x, S.mouse.y);
+@@ -1294,7 +1309,7 @@ function create(adapter = {}) {
+     }
+     if (t === 'click' && e.button === 0) { const el = pick(e.clientX, e.clientY); if (el) selectEl(el, true); }
+   }, true);
+-  addEventListener('contextmenu', e => { if (untrusted(e)) return; if (ours(e)) { e.preventDefault(); return; } if (A.ownContextMenu || owning()) { e.preventDefault(); e.stopImmediatePropagation(); contextMenu(e.clientX, e.clientY); } }, true);
++  addEventListener('contextmenu', e => { if (untrusted(e)) return; S.ctxPt = { x: e.clientX, y: e.clientY, t: performance.now() }; if (ours(e)) { e.preventDefault(); return; } if (A.ownContextMenu || owning()) { e.preventDefault(); e.stopImmediatePropagation(); contextMenu(e.clientX, e.clientY); } }, true);
+   let scrollT = 0;
+   addEventListener('scroll', () => {
+     if (S.sel) { const r = S.sel.el.getBoundingClientRect(); drawSel(r, `${Math.round(r.width)} × ${Math.round(r.height)}`); clear('pad'); clear('meas'); hudEl && placeFree(hudEl, r, { gap: 14 }); }
+@@ -1310,7 +1325,7 @@ function create(adapter = {}) {
+     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyX' && !editable) { e.preventDefault(); e.stopImmediatePropagation(); S.active ? deactivate() : activate(); return; }
+     if (isAltKey(e) && !e.repeat) {
+       altClean = !e.metaKey && !e.shiftKey && (K.mod === '⌘' ? !e.ctrlKey : true); altDown = performance.now();
+-      if (altClean && !editable && !S.mode) altTimer = setTimeout(() => { if (!altClean) return; S.peek = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); lensMove(S.mouse.x, S.mouse.y); }, 180);
++      if (altClean && !editable && !S.mode) altTimer = setTimeout(() => { if (!altClean || S.peek) return; S.peek = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); lensMove(S.mouse.x, S.mouse.y); }, 180);
+       return;
+     }
+     if (!isAltKey(e)) { altClean = false; clearTimeout(altTimer); }
+@@ -1336,6 +1351,7 @@ function create(adapter = {}) {
+     if (untrusted(e)) return;
+     if (!isAltKey(e)) return;
+     clearTimeout(altTimer); const now = performance.now(), quick = now - altDown < 250;
++    S.peekPtr = false;
+     if (S.peek) { if (S.sel) { S.peek = false; S.mode = 'lens'; activate(); setDockOn('lens'); } else { hideLens(); S.peek = false; unmountIfIdle(); } }
+     if (altClean && quick) { if (now - lastAltUp < 350) { lastAltUp = 0; activate(); setMode('lens'); return; } lastAltUp = now; }
+   }, true);
+diff --git a/chrome/browser/meridian/toolkit/toolkit_menu.h b/chrome/browser/meridian/toolkit/toolkit_menu.h
+index f5996920f4..cb212678fc 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_menu.h
++++ b/chrome/browser/meridian/toolkit/toolkit_menu.h
+@@ -25,6 +25,8 @@ bool Enabled(Profile* profile);
+ // (DIP of the main frame's view) runs `kind` ("lens", "shot", "png", "imgs").
+ // False when the tab has no toolkit (flag off, not a web page).
+ bool HasToolkit(content::WebContents* contents);
++// ⇧⌘X and the lens button by the address: the dock in `contents` on or off.
++bool Toggle(content::WebContents* contents);
+ bool ContextAction(content::WebContents* contents,
+                    const std::string& kind,
+                    int x,
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index 46577374bd..ad478bac29 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -78,7 +78,9 @@
+       waits.delete(id);
+       if (f) f(value);
+     },
+-    ctx(kind, x, y) { tk.contextAction(kind, x, y); },
++    // The page's context menu and the browser's own entry points (⌘⇧X, the lens button by the
++    // address).
++    ctx(kind, x, y) { if (kind === 'toggle') tk.toggle(); else if (kind === 'open') tk.activate(); else tk.contextAction(kind, x, y); },
+     toggle() { tk.toggle(); },
+   };
+ })();
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index fba7f0ca3f..f32c791f08 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -297,6 +297,10 @@ bool ContextAction(content::WebContents* contents,
+   return true;
+ }
+ 
++bool Toggle(content::WebContents* contents) {
++  return ContextAction(contents, "toggle", 0, 0);
++}
++
+ WEB_CONTENTS_USER_DATA_KEY_IMPL(ToolkitTabHelper);
+ 
+ }  // namespace meridian::toolkit
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index a5201e4843..2f02e4a58d 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -92,6 +92,12 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         title="Edit URL${keyText(' (⌘L)')}" @click="${this.onUrlPillClick_}">
+       <span class="host ${this.urlHost_ ? '' : 'placeholder'}"><bdi dir="ltr">${
+           this.urlHost_ || 'Search or enter URL'}</bdi></span>
++      <button id="designerToolsButton" class="pill-btn"
++          title="Designer tools: colour, font, spacing${keyText(' (⇧⌘X)')}"
++          ?hidden="${!this.showLocationIconButton_ || !this.designerTools_}"
++          @click="${this.onDesignerToolsClick_}">
++        ${icon('lens', 15)}
++      </button>
+       <button id="copyLinkButton" class="pill-btn" title="Copy Link${keyText(' (⇧⌘C)')}"
+           ?hidden="${!this.showLocationIconButton_}"
+           @click="${this.onCopyLinkClick_}">
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 2b4d229923..df32fa9191 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -193,6 +193,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       siteControlX_: {state: true, type: Number},
+       siteControlY_: {state: true, type: Number},
+       linkCopied_: {state: true, type: Boolean},
++      designerTools_: {state: true, type: Boolean},
+       tabStripInset_: {state: true, type: Number},
+       urlHost_: {state: true, type: String},
+       statusText_: {state: true, type: String},
+@@ -234,6 +235,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor siteControlX_: number = 0;
+   protected accessor siteControlY_: number = 0;
+   protected accessor linkCopied_: boolean = false;
++  // The designer toolkit is on: its lens button shows by the address.
++  protected accessor designerTools_: boolean = false;
+   protected accessor commandBarTabs_: CommandBarTab[] = [];
+   protected accessor tabStripInset_: number =
+       loadTimeData.valueExists('tabStripInset') ?
+@@ -632,6 +635,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   }
+ 
+   protected override firstUpdated() {
++    this.$.tabstrip.designerToolsEnabled()
++        .then((on: boolean) => this.designerTools_ = on)
++        .catch(() => {});
+     this.setSidebarWidth_(readSidebarWidth());
+     browserProxyFactory.getInstance()
+         .callbackRouter.setFocusToLocationBar.addListener(
+@@ -1564,6 +1570,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+         });
+   }
+ 
++  // The lens button: the designer toolkit's dock in the active tab (as ⇧⌘X).
++  protected onDesignerToolsClick_(e: Event) {
++    e.stopPropagation();
++    this.$.tabstrip.toggleDesignerTools();
++  }
++
+   protected onCopyLinkClick_(e: Event) {
+     e.stopPropagation();
+     this.$.tabstrip.copyLink();
+diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
+index 87d8c00e25..df04a03da5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/icons.ts
++++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
+@@ -23,6 +23,7 @@ export type IconName =
+     'folderOpen'|
+     'settings'|
+     'sliders'|
++    'lens'|
+     'download'|
+     'split'|
+     'speaker'|
+@@ -121,6 +122,8 @@ export function icon(name: IconName, size = 16): TemplateResult {
+       return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 16.5v-9a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.4.6l1.3 1.3h5.7a2 2 0 0 1 2 2v1"/><path d="M3.5 16.5l2.1-5a2 2 0 0 1 1.8-1.2h12.1a1 1 0 0 1 .9 1.4l-2 4.8a2 2 0 0 1-1.8 1.2H5.5a2 2 0 0 1-2-1.2z"/></svg>`;
+     case 'settings':
+       return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.6h3.4l.5 2.4 1.7 1 2.3-.8 1.7 2.9-1.8 1.6v2l1.8 1.6-1.7 2.9-2.3-.8-1.7 1-.5 2.4h-3.4l-.5-2.4-1.7-1-2.3.8-1.7-2.9 1.8-1.6v-2L3.9 9.1l1.7-2.9 2.3.8 1.7-1z"/><circle cx="12" cy="12" r="2.75"/></svg>`;
++    case 'lens':
++      return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20M10.5 7.5v6M7.5 10.5h6"/></svg>`;
+     case 'sliders':
+       return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/></svg>`;
+     case 'download':
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 172480d70f..6e9a8528f1 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -983,6 +983,16 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.handler_.copyLink();
+   }
+ 
++  // The designer toolkit: on or off for this profile, and its dock in the
++  // active tab.
++  async designerToolsEnabled(): Promise<boolean> {
++    return (await this.handler_.designerToolsEnabled()).enabled;
++  }
++
++  toggleDesignerTools() {
++    this.handler_.toggleDesignerTools();
++  }
++
+   // The active space's profile ("" until the state arrives).
+   activeProfileId(): string {
+     return this.state_?.profileId ?? '';
+diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
+index d86bde5827..4272249bcc 100644
+--- a/chrome/browser/ui/accelerator_table.cc
++++ b/chrome/browser/ui/accelerator_table.cc
+@@ -196,6 +196,9 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
+     {ui::VKEY_C,
+      ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
+      IDC_MERIDIAN_COPY_MARKDOWN},
++    // The designer toolkit's dock (enabled only with the toolkit on).
++    {ui::VKEY_X, ui::EF_SHIFT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
++     IDC_MERIDIAN_TOOLKIT},
+     // Spaces and tabs with the arrows.
+     {ui::VKEY_RIGHT, ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
+      IDC_MERIDIAN_NEXT_SPACE},
+@@ -455,6 +458,7 @@ constexpr int kReservedCommandIds[] = {
+     IDC_MERIDIAN_MISSION,
+     IDC_MERIDIAN_COPY_MARKDOWN,
+     IDC_MERIDIAN_LITTLE_WINDOW,
++    IDC_MERIDIAN_TOOLKIT,
+ #if BUILDFLAG(IS_ANDROID)
+     // On Android, pane navigation (F6 / Shift+F6) is also reserved so web
+     // pages cannot trap keyboard focus.
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 7c21434a3e..4820352b1c 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/meridian/sidebar_handler.h"
++#include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "chrome/browser/ui/browser_command_controller.h"
+ 
+ #include <stddef.h>
+@@ -2114,6 +2115,10 @@ void BrowserCommandController::InitCommandState() {
+   for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
+     command_updater_->UpdateCommandEnabled(i, supports_tabs);
+   }
++  // The designer toolkit: ⇧⌘X belongs to the page unless the toolkit is on.
++  command_updater_->UpdateCommandEnabled(
++      IDC_MERIDIAN_TOOLKIT,
++      supports_tabs && meridian::toolkit::Enabled(browser_->GetProfile()));
+   command_updater_->UpdateCommandEnabled(IDC_MOVE_TAB_NEXT, supports_tabs);
+   command_updater_->UpdateCommandEnabled(IDC_MOVE_TAB_PREVIOUS, supports_tabs);
+   command_updater_->UpdateCommandEnabled(IDC_SELECT_TAB_0, supports_tabs);

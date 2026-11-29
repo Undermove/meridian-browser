@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 19:25:04 +0400
+Subject: [PATCH 392/420] =?UTF-8?q?Beta4:=20eslint=20=E2=80=94=20=D0=A0?=
+ =?UTF-8?q?=D0=B5=D0=BC=D0=B8=D0=BA=D1=81=20(drag=20handler=20names,=20no?=
+ =?UTF-8?q?=20empty=20concat,=20no=20async=20without=20await)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ .../resources/webui_browser/meridian/remix_engine.ts        | 3 +--
+ .../resources/webui_browser/meridian/remix_panel.html.ts    | 2 +-
+ .../browser/resources/webui_browser/meridian/remix_panel.ts | 6 +++---
+ 3 files changed, 5 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+index 85816a2d68..842d1359a7 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+@@ -114,8 +114,7 @@ export function roundPrompt(
+   if (round === 1) parts.push('The measured target page and source tabs follow at the end.');
+   sources.forEach((s, i) => {
+     const n = i + 2;
+-    if (s.kind === 'tab') parts.push(`SOURCE ${i + 1} (image ${n}): the website "${s.title}" ${s.url}. Take its look AND structure (header, navigation, grids/shelves, cards, type, colours, density).` +
+-      '');
++    if (s.kind === 'tab') parts.push(`SOURCE ${i + 1} (image ${n}): the website "${s.title}" ${s.url}. Take its look AND structure (header, navigation, grids/shelves, cards, type, colours, density).`);
+     else if (s.kind === 'image') parts.push(`SOURCE ${i + 1} (image ${n}): a mockup or picture "${s.title || 'image'}". Make the target look like it.`);
+   });
+   if (css || js) parts.push('CURRENT REMIX CSS:\n' + cut(css, 30000) + '\nCURRENT REMIX JS:\n' + cut(js, 12000));
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+index 383eb076b1..6d4813bc54 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
+@@ -12,7 +12,7 @@ import type {MeridianRemixPanelElement} from './remix_panel.js';
+ export function getHtml(this: MeridianRemixPanelElement) {
+   return html`<!--_html_template_start_-->
+ <div id="card" role="dialog" aria-label="Ремикс"
+-    @dragover="${this.onDragOver_}" @dragleave="${this.onDragLeave_}"
++    @dragover="${this.onDragover_}" @dragleave="${this.onDragleave_}"
+     @drop="${this.onDrop_}" @paste="${this.onPaste_}"
+     class="${this.dropping_ ? 'dropping' : ''}">
+   <div class="head">
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 973f8b37d3..080c04b770 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -249,14 +249,14 @@ export class MeridianRemixPanelElement extends CrLitElement {
+     input.value = '';
+   }
+ 
+-  protected onDragOver_(e: DragEvent) {
++  protected onDragover_(e: DragEvent) {
+     if (e.dataTransfer?.types.includes('Files')) {
+       e.preventDefault();
+       this.dropping_ = true;
+     }
+   }
+ 
+-  protected onDragLeave_() {
++  protected onDragleave_() {
+     this.dropping_ = false;
+   }
+ 
+@@ -334,7 +334,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+ 
+   // ------------------------------------------------------------ A remix
+ 
+-  protected async onOpenRemixClick_(e: Event) {
++  protected onOpenRemixClick_(e: Event) {
+     const id = (e.currentTarget as HTMLElement).dataset['id'];
+     this.remix_ = this.remixes_.find(b => b.id === id) || null;
+     this.steps_ = this.loadSteps_(id || '');

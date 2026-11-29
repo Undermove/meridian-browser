@@ -1,0 +1,798 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:04:09 +0400
+Subject: [PATCH 415/420] Meridian: agents show their makers' marks; a missing
+ agent installs with one button
+
+- Agent marks (agent_logos.ts, generated from the Meridian repo's
+  chromium/tools/agent-logos): Gemini CLI, Copilot, Cursor, OpenCode, Qwen Code
+  and LM Studio show their own marks; brands that ask for written permission
+  or allow nothing (Anthropic, OpenAI, Goose, Ollama, Factory, Amp, Microsoft)
+  get a neutral tile with a plain glyph. No letter tiles left in Settings > AI
+  (rows, accounts, More AI tools, Connect), Ask's AI menu, onboarding's found
+  agents and Mission Control.
+- Workbench: an "install:<id>" terminal runs that agent's own install command
+  from the list (never from the page) in the login shell, also with no project
+  open (at home); each agent names its maker's install page for when npm is
+  missing.
+- Workbench: agentSignIns (Claude Code, Codex, Cursor, OpenCode as the space's
+  account), and the host commands "agent-access" (the agent menu's switch: off,
+  or "Ask before acting") and "settings-ai".
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/agents.cc   |  68 ++++++--
+ chrome/browser/meridian/workbench/agents.h    |   6 +-
+ .../meridian/workbench/agents_unittest.cc     |  29 +++
+ .../meridian/workbench/workbench_handler.cc   | 165 ++++++++++++++++++
+ .../meridian/workbench/workbench_handler.h    |   7 +
+ .../browser/resources/webui_browser/BUILD.gn  |   1 +
+ .../webui_browser/meridian/agent_logos.ts     |  82 +++++++++
+ .../resources/webui_browser/meridian/ask.css  |   6 +
+ .../webui_browser/meridian/ask.html.ts        |   3 +-
+ .../resources/webui_browser/meridian/ask.ts   |   7 +-
+ .../webui_browser/meridian/mission.ts         |   7 +-
+ .../webui_browser/meridian/onboarding.html.ts |   3 +-
+ .../webui_browser/meridian/settings.css       |  18 ++
+ .../webui_browser/meridian/settings.html.ts   |  11 +-
+ .../webui_browser/meridian/settings.ts        |  32 +---
+ 15 files changed, 394 insertions(+), 51 deletions(-)
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index cf82a7d966..68fbad6569 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -29,6 +29,9 @@ struct Agent {
+   const char* label;
+   const char* bin;
+   const char* install;
++  // The maker's own install page: where the page sends the person when the
++  // command can't run here (no npm).
++  const char* page;
+   // Gets Meridian's browser tools for the session.
+   bool mcp;
+   // Listed once installed.
+@@ -50,25 +53,33 @@ constexpr char kNpm[] = "npm";
+ const std::vector<Agent>& Agents() {
+   static const base::NoDestructor<std::vector<Agent>> agents(
+       std::vector<Agent>{
+-          {"claude", "Claude Code", "claude", kClaudeInstall, true, false},
+-          {"codex", "Codex", "codex", "npm install -g @openai/codex", true,
+-           false},
++          {"claude", "Claude Code", "claude", kClaudeInstall,
++           "https://code.claude.com/docs/en/setup", true, false},
++          {"codex", "Codex", "codex", "npm install -g @openai/codex",
++           "https://github.com/openai/codex#quickstart", true, false},
+           {"gemini", "Gemini", "gemini", "npm install -g @google/gemini-cli",
+-           false, false},
++           "https://github.com/google-gemini/gemini-cli#-installation", false,
++           false},
+           {"copilot", "Copilot", "copilot", "npm install -g @github/copilot",
+-           true, true},
++           "https://github.com/github/copilot-cli#installation", true, true},
+           {"opencode", "OpenCode", "opencode",
+-           "curl -fsSL https://opencode.ai/install | bash", true, true},
++           "curl -fsSL https://opencode.ai/install | bash",
++           "https://opencode.ai/docs/", true, true},
+           {"cursor", "Cursor", "cursor-agent",
+-           "curl https://cursor.com/install -fsS | bash", false, true},
++           "curl https://cursor.com/install -fsS | bash",
++           "https://cursor.com/cli", false, true},
+           {"qwen", "Qwen Code", "qwen",
+-           "npm install -g @qwen-code/qwen-code@latest", false, true},
+-          {"amp", "Amp", "amp", "npm install -g @sourcegraph/amp", false,
+-           true},
+-          {"goose", "Goose", "goose", "brew install block-goose-cli", false,
+-           true},
++           "npm install -g @qwen-code/qwen-code@latest",
++           "https://github.com/QwenLM/qwen-code#installation", false, true},
++          {"amp", "Amp", "amp", "npm install -g @sourcegraph/amp",
++           "https://ampcode.com/manual", false, true},
++          {"goose", "Goose", "goose", "brew install block-goose-cli",
++           "https://block.github.io/goose/docs/getting-started/installation",
++           false, true},
+           {"droid", "Droid", "droid",
+-           "curl -fsSL https://app.factory.ai/cli | sh", false, true},
++           "curl -fsSL https://app.factory.ai/cli | sh",
++           "https://docs.factory.ai/cli/getting-started/quickstart", false,
++           true},
+       });
+   return *agents;
+ }
+@@ -246,6 +257,7 @@ base::DictValue DetectAgents(const std::string& search_path) {
+     agent.Set("installed", !path.empty());
+     agent.Set("path", path.empty() ? base::Value() : base::Value(path));
+     agent.Set("install", a.install);
++    agent.Set("page", a.page);
+     // What the install command itself needs and isn't here, for the page
+     // to say so before the person runs it.
+     if (path.empty() && std::string_view(a.install).starts_with("npm ") &&
+@@ -316,6 +328,36 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+ #endif
+     return spec;
+   }
++  // "install:<id>": the agent's own install command (from the list above,
++  // never from the page) in the person's shell, in a terminal they watch.
++  if (std::string_view(kind).starts_with(kInstallPrefix)) {
++    const std::string id = kind.substr(sizeof(kInstallPrefix) - 1);
++    for (const Agent& a : Agents()) {
++      if (id == a.id) {
++        spec.title = std::string("Installing ") + a.label;
++#if BUILDFLAG(IS_WIN)
++        const std::string stem = base::ToLowerASCII(
++            base::FilePath::FromUTF8Unsafe(shell)
++                .BaseName()
++                .RemoveExtension()
++                .AsUTF8Unsafe());
++        if (stem == "cmd") {
++          spec.argv = {shell, "/c", a.install};
++        } else {
++          spec.argv = {shell, "-NoLogo", "-Command", a.install};
++        }
++#else
++        // Not a login shell: the environment already is the login one
++        // (TerminalEnv), and a login shell's profile (macOS path_helper)
++        // would put the system's folders before it, so a test's stand-in
++        // npm would lose to the real one.
++        spec.argv = {shell, "-c", a.install};
++#endif
++        return spec;
++      }
++    }
++    return base::unexpected("unknown agent");
++  }
+   const Agent* agent = nullptr;
+   for (const Agent& a : Agents()) {
+     if (kind == a.id) {
+diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
+index 2c63110384..87ff316f59 100644
+--- a/chrome/browser/meridian/workbench/agents.h
++++ b/chrome/browser/meridian/workbench/agents.h
+@@ -53,7 +53,11 @@ struct McpBridge {
+   std::string figma_url;
+ };
+ 
+-// `kind`: "shell" or an agent id. Blocking (writes temp files).
++// A terminal kind that runs agent <id>'s install command ("install:gemini").
++inline constexpr char kInstallPrefix[] = "install:";
++
++// `kind`: "shell", an agent id or kInstallPrefix + an agent id. Blocking
++// (writes temp files).
+ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+     const std::string& kind,
+     const std::string& search_path,
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index 90b8c88f4d..5911b30c52 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -102,6 +102,35 @@ base::FilePath StandIn(const base::FilePath& dir,
+ // An old Claude Code first on the PATH (/usr/local/bin) and the current one
+ // in ~/.local/bin: its tab, Resume and Remote Control start the current one
+ // by its full path; a shell tab finds it first on its PATH.
++// The list's Install button: the agent's own command from the list (never
++// from the page) in the shell, with the login environment it is given (not a
++// login shell: its profile would reorder the PATH); each agent names its
++// install page.
++TEST(WorkbenchAgentsTest, InstallRunsTheListsCommandInTheShell) {
++  OnlyTestFolders only;
++  base::expected<LaunchSpec, std::string> spec =
++      MakeLaunchSpec("install:gemini", "/nonexistent", "/bin/zsh", {});
++  ASSERT_TRUE(spec.has_value()) << spec.error();
++#if BUILDFLAG(IS_WIN)
++  EXPECT_EQ(spec->argv.back(), "npm install -g @google/gemini-cli");
++#else
++  EXPECT_EQ(spec->argv,
++            (std::vector<std::string>{"/bin/zsh", "-c",
++                                      "npm install -g @google/gemini-cli"}));
++#endif
++  EXPECT_EQ(spec->title, "Installing Gemini");
++  EXPECT_FALSE(spec->browser_tools);
++  EXPECT_FALSE(MakeLaunchSpec("install:rm -rf ~", "", "/bin/zsh", {})
++                   .has_value());
++  EXPECT_FALSE(MakeLaunchSpec("install:", "", "/bin/zsh", {}).has_value());
++  base::DictValue agents = DetectAgents("/nonexistent");
++  for (const auto [id, agent] : agents) {
++    const std::string* page = agent.GetDict().FindString("page");
++    ASSERT_TRUE(page) << id;
++    EXPECT_TRUE(page->starts_with("https://")) << id;
++  }
++}
++
+ TEST(WorkbenchAgentsTest, TabsRunTheNewestCopyWhateverThePathsOrder) {
+   OnlyTestFolders only;
+   base::ScopedTempDir temp;
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index b430142fe3..96c99deb81 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ 
+ #include <array>
++#include <tuple>
+ #include <utility>
+ 
+ #include "base/process/process_iterator.h"
+@@ -42,6 +43,7 @@
+ #include "chrome/browser/meridian/workbench/agents.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+ #include "chrome/browser/meridian/ai/ai_service_factory.h"
++#include "chrome/browser/meridian/ai/local_agents.h"
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/context_insights.h"
+ #include "chrome/browser/meridian/workbench/customizations.h"
+@@ -942,6 +944,9 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+             },
+             weak_factory_.GetWeakPtr(), std::move(reply)));
+   }
++  if (method == "agentSignIns") {
++    return AgentSignIns(std::move(reply));
++  }
+   if (method == "ptyCreate") {
+     return CreateTerminal(params.size() && params[0].is_dict()
+                               ? params[0].GetDict().Clone()
+@@ -2717,9 +2722,146 @@ std::string WorkbenchHandler::SpaceForTerminals() {
+ }
+ 
+ void WorkbenchHandler::CreateTerminal(base::DictValue opts, Reply reply) {
++  if (const std::string* kind = opts.FindString("kind");
++      kind && kind->starts_with(kInstallPrefix)) {
++    return StartInstallTerminal(*kind, opts.FindInt("cols").value_or(80),
++                                opts.FindInt("rows").value_or(24),
++                                std::move(reply));
++  }
+   ContinueTerminal(std::move(opts), TerminalSteps(), std::move(reply));
+ }
+ 
++void WorkbenchHandler::StartInstallTerminal(std::string kind,
++                                            int cols,
++                                            int rows,
++                                            Reply reply) {
++  size_t running = 0;
++  for (const auto& [id, term] : terms_) {
++    running += term.exited.is_none();
++  }
++  if (running >= kMaxTerminals) {
++    return std::move(reply).Run(
++        base::unexpected("At most 12 terminals per workbench"));
++  }
++  files_->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce(
++          [](std::string kind)
++              -> std::pair<base::expected<LaunchSpec, std::string>,
++                           std::map<std::string, std::string>> {
++            std::map<std::string, std::string> env = TerminalEnv();
++#if BUILDFLAG(IS_WIN)
++            std::string shell = FindExecutable("pwsh", env["PATH"]);
++            if (shell.empty()) {
++              shell = FindExecutable("powershell", env["PATH"]);
++            }
++            if (shell.empty()) {
++              shell = env.contains("ComSpec") && !env["ComSpec"].empty()
++                          ? env["ComSpec"]
++                          : "C:\\Windows\\System32\\cmd.exe";
++            }
++#else
++            std::string shell = env.contains("SHELL") && !env["SHELL"].empty()
++                                    ? env["SHELL"]
++                                    : "/bin/sh";
++#endif
++            return {MakeLaunchSpec(kind, env["PATH"], shell, McpBridge()),
++                    env};
++          },
++          kind),
++      base::BindOnce(
++          [](base::WeakPtr<WorkbenchHandler> self, std::string kind, int cols,
++             int rows, Reply reply,
++             std::pair<base::expected<LaunchSpec, std::string>,
++                       std::map<std::string, std::string>> made) {
++            if (!self) {
++              return;
++            }
++            auto& [spec, env] = made;
++            if (!spec.has_value()) {
++              return std::move(reply).Run(base::unexpected(spec.error()));
++            }
++            // In the project when one is open, else at home (the
++            // terminals' own: a test's when under test).
++            const std::string root =
++                self->project_ ? self->project_->root().AsUTF8Unsafe()
++                               : std::string();
++            const std::string home =
++                env.contains("HOME") && !env["HOME"].empty()
++                    ? env["HOME"]
++                    : base::GetHomeDir().AsUTF8Unsafe();
++            std::string id = "t" + base::NumberToString(++self->term_seq_);
++            Terminal::Spec run;
++            run.argv = spec->argv;
++            run.env = env;
++            run.cwd = root.empty() ? home : root;
++            run.cols = cols;
++            run.rows = rows;
++            auto sink = base::MakeRefCounted<TermSink>();
++            std::unique_ptr<Terminal> terminal = Terminal::Start(
++                run,
++                base::BindPostTaskToCurrentDefault(
++                    base::BindRepeating(&TermSink::Data, sink)),
++                base::BindPostTaskToCurrentDefault(
++                    base::BindOnce(&TermSink::Exit, sink)));
++            if (!terminal) {
++              return std::move(reply).Run(
++                  base::unexpected("Couldn’t start the terminal."));
++            }
++            Term term;
++            term.terminal = std::move(terminal);
++            term.sink = sink;
++            term.root = root;
++            term.kind = kind;
++            term.started = base::Time::Now();
++            term.title = spec->title;
++            base::DictValue info = self->TermInfo(id, term);
++            self->terms_[id] = std::move(term);
++            self->AttachSink(id);
++            std::move(reply).Run(base::Value(std::move(info)));
++          },
++          weak_factory_.GetWeakPtr(), kind, cols, rows, std::move(reply)));
++}
++
++void WorkbenchHandler::AgentSignIns(Reply reply) {
++  // Workbench kinds whose CLI can say (providers.cc AuthCheckFor).
++  static constexpr auto kChecks =
++      std::to_array<std::pair<const char*, const char*>>(
++          {{"claude", "claude-code"},
++           {"codex", "codex"},
++           {"cursor", "cursor"},
++           {"opencode", "opencode"}});
++  std::vector<std::tuple<std::string, std::string,
++                         std::map<std::string, std::string>>>
++      asks;
++  const std::string space = SpaceForTerminals();
++  for (const auto& [kind, provider] : kChecks) {
++    std::string label;
++    asks.emplace_back(kind, provider,
++                      ai::AccountEnvForKind(profile_, space, kind, &label));
++  }
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE,
++      {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
++       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++      base::BindOnce(
++          [](std::vector<std::tuple<std::string, std::string,
++                                    std::map<std::string, std::string>>>
++                 asks) -> Result {
++            base::DictValue out;
++            for (const auto& [kind, provider, env] : asks) {
++              bool needs_update = false;
++              std::optional<bool> in =
++                  ai::LocalAgents::SignedInAsBlocking(provider, env,
++                                                      &needs_update);
++              out.Set(kind, in ? base::Value(*in) : base::Value());
++            }
++            return base::Value(std::move(out));
++          },
++          std::move(asks)),
++      std::move(reply));
++}
++
+ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+                                         TerminalSteps steps,
+                                         Reply reply) {
+@@ -4144,6 +4286,29 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+     SidebarHandler::ShowMissionControl(profile_, std::string());
+     return;
+   }
++  if (type && *type == "agent-access") {
++    // The top bar's "Agents can use this browser" switch: off, or on at
++    // "Ask before acting" (a level already chosen in Settings stays).
++    // Agents answer to the main profile, as in Settings.
++    PrefService* prefs = MainProfileFor(profile_)->GetPrefs();
++    const bool on = message.FindBool("on").value_or(false);
++    const std::string now = prefs->GetString(prefs::kAgentAccess);
++    const std::string next = !on ? "off" : now == "off" ? "ask" : now;
++    if (next != now) {
++      prefs->SetString(prefs::kAgentAccess, next);
++      prefs->SetBoolean(prefs::kAgentAccessDecided, true);
++    }
++    return;
++  }
++  if (type && *type == "settings-ai") {
++    tabs::TabInterface* tab =
++        tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++    if (BrowserWindowInterface* browser =
++            tab ? tab->GetBrowserWindowInterface() : nullptr) {
++      SidebarHandler::ShowSettings(browser);
++    }
++    return;
++  }
+   if (type && *type == "chats") {
+     // The chats list (a preview): which session is on screen, in what order.
+     tabs::TabInterface* tab =
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index d7551ecfcc..790199e7ab 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -149,6 +149,13 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+     bool guard_ready = false;
+   };
+   void CreateTerminal(base::DictValue opts, Reply reply);
++  // An agent's install command (agents.h kInstallPrefix) in a terminal the
++  // person watches; needs no project (the welcome screen's list).
++  void StartInstallTerminal(std::string kind, int cols, int rows,
++                            Reply reply);
++  // Whether the installed agents that can tell are signed in, as the
++  // space's account: {claude: true|false|null, …}.
++  void AgentSignIns(Reply reply);
+   void ContinueTerminal(base::DictValue opts, TerminalSteps steps, Reply reply);
+   // Docker sandboxes.
+   void CreateSandbox(std::string kind,
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index d68aab0628..da4da588c6 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -87,6 +87,7 @@ build_webui("build") {
+     "meridian/fav.ts",
+     "meridian/home.html.ts",
+     "meridian/home.ts",
++    "meridian/agent_logos.ts",
+     "meridian/icons.ts",
+     "meridian/markdown.ts",
+     "meridian/item.html.ts",
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent_logos.ts b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+new file mode 100644
+index 0000000000..a00d4f44ca
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+@@ -0,0 +1,82 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Generated by chromium/tools/agent-logos/gen.mjs in the Meridian repo: edit
++// that, then rerun it. The agents' marks: official ones where the owner allows
++// them next to the product's name, a neutral tile otherwise (see LICENSES.md
++// there).
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
++
++type Draw = (size: number, id: string) => TemplateResult;
++
++const DRAW: {[key: string]: Draw} = {
++  'gemini': (s: number, id: string) => html`<svg class="agent-logo is-mark" data-logo="gemini" width="${s}" height="${s}" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path fill="#1E1E2E" d="M418.569 0H93.4308C41.8304 0 0 41.8304 0 93.4308V418.569C0 470.17 41.8304 512 93.4308 512H418.569C470.17 512 512 470.17 512 418.569V93.4308C512 41.8304 470.17 0 418.569 0Z"/><path fill="url(#${id})" d="M419.776 0.00781248C470.82 0.654592 512 42.2332 512 93.4296V418.572L511.992 419.776C511.344 470.82 469.768 512 418.572 512H93.4296C41.83 512 0.00052574 470.168 0 418.572V93.4296C0.000523248 42.2332 41.1792 0.654596 92.2228 0.00781248L93.4296 0H418.572L419.776 0.00781248ZM93.4296 29.8984C58.3424 29.899 29.899 58.3424 29.8984 93.4296V418.572C29.899 453.656 58.3424 482.1 93.4296 482.1H418.572C453.656 482.1 482.1 453.656 482.1 418.572V93.4296C482.1 58.3424 453.656 29.899 418.572 29.8984H93.4296ZM357.926 223.129V301.274L154.754 398.949V342.297L321.199 262.199L154.754 182.106V125.453L357.926 223.129Z"/><defs><linearGradient id="${id}" x1="0" y1="257.869" x2="512" y2="257.869" gradientUnits="userSpaceOnUse"><stop stop-color="#217BFE"/><stop offset="0.335283" stop-color="#078EFB"/><stop offset=".7" stop-color="#AC87EB"/><stop offset="1" stop-color="#EE4D5D"/></linearGradient></defs></svg>`,
++  'copilot': (s: number, _id: string) => html`<svg class="agent-logo is-mark" data-logo="copilot" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M23.922 16.992c-.861 1.495-5.859 5.023-11.922 5.023-6.063 0-11.061-3.528-11.922-5.023A.641.641 0 0 1 0 16.736v-2.869a.841.841 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.195 10.195 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952 1.399-1.136 3.392-2.093 6.122-2.093 2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.832.832 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256ZM12.172 11h-.344a4.323 4.323 0 0 1-.355.508C10.703 12.455 9.555 13 7.965 13c-1.725 0-2.989-.359-3.782-1.259a2.005 2.005 0 0 1-.085-.104L4 11.741v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.323 4.323 0 0 1-.355-.508h-.016.016Zm.641-2.935c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/><path fill="currentColor" d="M14.5 14.25a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Zm-5 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Z"/></svg>`,
++  'copilot-small': (s: number, _id: string) => html`<svg class="agent-logo is-mark" data-logo="copilot" width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7.998 15.035c-4.562 0-7.873-2.914-7.998-3.749V9.338c.085-.628.677-1.686 1.588-2.065.013-.07.024-.143.036-.218.029-.183.06-.384.126-.612-.201-.508-.254-1.084-.254-1.656 0-.87.128-1.769.693-2.484.579-.733 1.494-1.124 2.724-1.261 1.206-.134 2.262.034 2.944.765.05.053.096.108.139.165.044-.057.094-.112.143-.165.682-.731 1.738-.899 2.944-.765 1.23.137 2.145.528 2.724 1.261.566.715.693 1.614.693 2.484 0 .572-.053 1.148-.254 1.656.066.228.098.429.126.612.012.076.024.148.037.218.924.385 1.522 1.471 1.591 2.095v1.872c0 .766-3.351 3.795-8.002 3.795Zm0-1.485c2.28 0 4.584-1.11 5.002-1.433V7.862l-.023-.116c-.49.21-1.075.291-1.727.291-1.146 0-2.059-.327-2.71-.991A3.222 3.222 0 0 1 8 6.303a3.24 3.24 0 0 1-.544.743c-.65.664-1.563.991-2.71.991-.652 0-1.236-.081-1.727-.291l-.023.116v4.255c.419.323 2.722 1.433 5.002 1.433ZM6.762 2.83c-.193-.206-.637-.413-1.682-.297-1.019.113-1.479.404-1.713.7-.247.312-.369.789-.369 1.554 0 .793.129 1.171.308 1.371.162.181.519.379 1.442.379.853 0 1.339-.235 1.638-.54.315-.322.527-.827.617-1.553.117-.935-.037-1.395-.241-1.614Zm4.155-.297c-1.044-.116-1.488.091-1.681.297-.204.219-.359.679-.242 1.614.091.726.303 1.231.618 1.553.299.305.784.54 1.638.54.922 0 1.28-.198 1.442-.379.179-.2.308-.578.308-1.371 0-.765-.123-1.242-.37-1.554-.233-.296-.693-.587-1.713-.7Z"/><path fill="currentColor" d="M6.25 9.037a.75.75 0 0 1 .75.75v1.501a.75.75 0 0 1-1.5 0V9.787a.75.75 0 0 1 .75-.75Zm4.25.75v1.501a.75.75 0 0 1-1.5 0V9.787a.75.75 0 0 1 1.5 0Z"/></svg>`,
++  'cursor': (s: number, _id: string) => html`<svg class="agent-logo is-mark" data-logo="cursor" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></svg>`,
++  'opencode': (s: number, _id: string) => html`<svg class="agent-logo is-mark" data-logo="opencode" width="${s}" height="${s}" viewBox="96 64 320 384" aria-hidden="true" focusable="false"><path fill="currentColor" opacity=".3" d="M320 224v128H192V224h128Z"/><path fill="currentColor" fill-rule="evenodd" d="M384 416H128V96h256v320ZM320 160H192v192h128V160Z"/></svg>`,
++  'qwen': (s: number, _id: string) => html`<svg class="agent-logo is-mark" data-logo="qwen" width="${s}" height="${s}" viewBox="0 0 141.38 140" aria-hidden="true" focusable="false"><path fill="currentColor" d="m140.93 85-16.35-28.33-1.93-3.34 8.66-15a3.323 3.323 0 0 0 0-3.34l-9.62-16.67c-.3-.51-.72-.93-1.22-1.22s-1.07-.45-1.67-.45H82.23l-8.66-15a3.33 3.33 0 0 0-2.89-1.67H51.43c-.59 0-1.17.16-1.66.45-.5.29-.92.71-1.22 1.22L32.19 29.98l-1.92 3.33H12.96c-.59 0-1.17.16-1.66.45-.5.29-.93.71-1.22 1.22L.45 51.66a3.323 3.323 0 0 0 0 3.34l18.28 31.67-8.66 15a3.32 3.32 0 0 0 0 3.34l9.62 16.67c.3.51.72.93 1.22 1.22s1.07.45 1.67.45h36.56l8.66 15a3.35 3.35 0 0 0 2.89 1.67h19.25a3.34 3.34 0 0 0 2.89-1.67l18.28-31.67h17.32c.6 0 1.17-.16 1.67-.45s.92-.71 1.22-1.22l9.62-16.67a3.323 3.323 0 0 0 0-3.34ZM51.44 3.33 61.07 20l-9.63 16.66h76.98l-9.62 16.66H45.67l-11.54-20zM57.21 120H22.58l9.63-16.67h19.25l-38.5-66.67h19.25l9.62 16.67L68.78 100l-11.55 20Zm61.59-33.34-9.62-16.67-38.49 66.67-9.63-16.67 9.63-16.66 26.94-46.67h23.1l17.32 30z"/></svg>`,
++  'lmstudio': (s: number, id: string) => html`<svg class="agent-logo is-mark" data-logo="lmstudio" width="${s}" height="${s}" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path fill="url(#${id})" d="M0 179.2C0 116.474 0 85.1112 12.2073 61.1531C22.9451 40.0789 40.0789 22.9451 61.1531 12.2073C85.1112 0 116.474 0 179.2 0H332.8C395.526 0 426.889 0 450.847 12.2073C471.921 22.9451 489.055 40.0789 499.793 61.1531C512 85.1112 512 116.474 512 179.2V332.8C512 395.526 512 426.889 499.793 450.847C489.055 471.921 471.921 489.055 450.847 499.793C426.889 512 395.526 512 332.8 512H179.2C116.474 512 85.1112 512 61.1531 499.793C40.0789 489.055 22.9451 471.921 12.2073 450.847C0 426.889 0 395.526 0 332.8V179.2Z"/><g fill="#fff"><rect opacity=".25" x="128" y="84" width="224" height="44" rx="22"/><rect x="64" y="84" width="224" height="44" rx="22"/><rect opacity=".25" x="224" y="144" width="224" height="44" rx="22"/><rect x="160" y="144" width="224" height="44" rx="22"/><rect opacity=".25" x="168" y="204" width="224" height="44" rx="22"/><rect x="104" y="204" width="224" height="44" rx="22"/><rect opacity=".25" x="112" y="264" width="224" height="44" rx="22"/><rect x="48" y="264" width="224" height="44" rx="22"/><rect opacity=".25" x="176" y="324" width="224" height="44" rx="22"/><rect x="112" y="324" width="224" height="44" rx="22"/><rect opacity=".25" x="304" y="384" width="152" height="44" rx="22"/><rect x="240" y="384" width="152" height="44" rx="22"/></g><defs><linearGradient id="${id}" x1="-219.792" y1="229.426" x2="239.06" y2="702.601" gradientUnits="userSpaceOnUse"><stop stop-color="#6E7EF3"/><stop offset="1" stop-color="#4F13BE"/></linearGradient></defs></svg>`,
++  'tile:cli': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:cli" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" d="m7.5 8.5 3.5 3.5-3.5 3.5M12.5 16h4"/></svg>`,
++  'tile:app': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:app" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><rect fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" x="6" y="7" width="12" height="10" rx="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" d="M6 10h12"/></svg>`,
++  'tile:model': (s: number, _id: string) => html`<svg class="agent-logo is-tile" data-logo="tile:model" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="currentColor" opacity=".11"/><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity=".78" d="M12 6.5v3M12 14.5v3M6.5 12h3M14.5 12h3M8.6 8.6l1.6 1.6M13.8 13.8l1.6 1.6M15.4 8.6l-1.6 1.6M10.2 13.8l-1.6 1.6"/></svg>`,
++};
++
++const ALIASES: {[id: string]: string} = {
++  'gemini': 'gemini',
++  'gemini-cli': 'gemini',
++  'copilot': 'copilot',
++  'github-copilot': 'copilot',
++  'cursor': 'cursor',
++  'cursor-agent': 'cursor',
++  'opencode': 'opencode',
++  'qwen': 'qwen',
++  'qwen-code': 'qwen',
++  'lmstudio': 'lmstudio',
++  'claude': 'tile:cli',
++  'claude-code': 'tile:cli',
++  'codex': 'tile:cli',
++  'amp': 'tile:cli',
++  'goose': 'tile:cli',
++  'droid': 'tile:cli',
++  'shell': 'tile:cli',
++  'sandbox-claude': 'tile:cli',
++  'sandbox-codex': 'tile:cli',
++  'sandbox-shell': 'tile:cli',
++  'claude-desktop': 'tile:app',
++  'vscode': 'tile:app',
++  'visualstudio': 'tile:app',
++  'windsurf': 'tile:app',
++  'api': 'tile:model',
++  'anthropic': 'tile:model',
++  'openai': 'tile:model',
++  'openrouter': 'tile:model',
++  'xai': 'tile:model',
++  'mistral': 'tile:model',
++  'deepseek': 'tile:model',
++  'groq': 'tile:model',
++  'ollama': 'tile:model',
++  'custom': 'tile:model',
++  'cloud': 'tile:model',
++};
++
++let seq = 0;
++
++function keyOf(id: string): string {
++  return ALIASES[id] || (DRAW[id] ? id : 'tile:cli');
++}
++
++// Whether `id` draws its maker's own mark (not the neutral tile).
++export function agentHasLogo(id: string): boolean {
++  return !keyOf(id).startsWith('tile:');
++}
++
++// The mark of an agent kind, provider or MCP client id, `size` px square.
++export function agentLogo(id: string, size = 16): TemplateResult {
++  const key = keyOf(id);
++  const small = size <= 18 && DRAW[key + '-small'] ? key + '-small' : key;
++  return DRAW[small]!(size, 'al' + (++seq));
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
+index 7738aa89b4..deb96f3928 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.css
++++ b/chrome/browser/resources/webui_browser/meridian/ask.css
+@@ -425,6 +425,12 @@ button.who:hover {
+   text-align: start;
+ }
+ 
++.who-item .agent-logo {
++  flex: none;
++  margin-right: 8px;
++  vertical-align: -3px;
++}
++
+ .who-item:hover {
+   background: var(--meridian-row-hover);
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
+index 749599f686..34572b6899 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
+@@ -5,6 +5,7 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import type {MeridianAskElement} from './ask.js';
++import {agentLogo} from './agent_logos.js';
+ import {icon} from './icons.js';
+ import {keyText} from './keys.js';
+ 
+@@ -24,7 +25,7 @@ export function getHtml(this: MeridianAskElement) {
+         ${this.choices_.map(c => html`
+           <button class="who-item" role="menuitem" data-id="${c.id}"
+               data-label="${c.label}" @click="${this.onChoiceClick_}">
+-            ${c.label}</button>`)}
++            ${agentLogo(c.logo, 16)}${c.label}</button>`)}
+         <button id="whoMore" class="who-item more" role="menuitem"
+             @click="${this.onConnectMoreClick_}">Connect another AI…</button>
+       </div>` : ''}
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
+index 13170db7b2..6aff4dc0ce 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.ts
++++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
+@@ -64,6 +64,8 @@ export interface BoostResult {
+ export interface AiChoice {
+   id: string;
+   label: string;
++  // What agentLogo() draws (agent_logos.ts).
++  logo: string;
+ }
+ 
+ // What the panel offers before the first question.
+@@ -721,10 +723,11 @@ export class MeridianAskElement extends CrLitElement {
+     ]);
+     this.who_ = label;
+     this.choices_ = [
+-      ...(hasKey ? [{id: 'api', label: 'Claude'}] : []),
++      ...(hasKey ? [{id: 'api', label: 'Claude', logo: 'api'}] : []),
+       ...providers
+           .filter(p => p.installed && p.signedIn !== 0 && !p.unavailable)
+-          .map(p => ({id: p.id, label: p.label})),
++          .map(p => ({id: p.id, label: p.label,
++                      logo: p.kind === 'cloud' ? 'cloud' : p.id})),
+     ];
+     this.menuOpen_ = true;
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index bb151eb733..3d37506b46 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -14,6 +14,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+ 
+ import {getCss} from './mission.css.js';
+ import {getHtml} from './mission.html.js';
++import {agentHasLogo, agentLogo} from './agent_logos.js';
+ import {icon} from './icons.js';
+ import {isMac} from './keys.js';
+ 
+@@ -508,10 +509,14 @@ export class MeridianMissionElement extends CrLitElement {
+               '',
+           elapsed: elapsed(n, now),
+           count: calls(n),
+-          mark: sub ? '' : MARKS[n.source] || '',
++          mark: '',
+           icon: sub                    ? icon('sparkles', 14) :
+               n.source === 'mcp'       ? icon('globe', 13) :
+               n.source === 'assistant' ? icon('bolt', 13) :
++              // A coding agent: its maker's mark where it may be shown,
++              // else a plain terminal (no letters).
++              agentHasLogo(n.source)   ? agentLogo(n.source, 16) :
++              MARKS[n.source]          ? icon('terminal', 14) :
+                                          null,
+           live: !n.endedAt &&
+               ['starting', 'thinking', 'tool', 'background'].includes(
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+index 4cee606cb6..9c8a709abc 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+@@ -4,6 +4,7 @@
+ 
+ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
+ 
++import {agentLogo} from './agent_logos.js';
+ import {icon} from './icons.js';
+ import type {MeridianOnboardingElement} from './onboarding.js';
+ import {claudeApp, isMac, keyCaps} from './keys.js';
+@@ -50,7 +51,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+             <p class="ai-question">Set up Meridian for you?</p>
+             <div class="ai-found">
+               ${this.aiFound_.map(c => html`
+-                <span>${icon('check', 12)} ${c.name}</span>`)}
++                <span>${agentLogo(c.id, 16)} ${c.name}</span>`)}
+             </div>
+             <button id="aiYes" class="btn primary big"
+                 ?disabled="${!!this.busy_}" @click="${this.onAiYesClick_}">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
+index e8aeea604f..eaa4e89c2f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.css
++++ b/chrome/browser/resources/webui_browser/meridian/settings.css
+@@ -757,6 +757,19 @@ details.more-ai[open] summary h2::after {
+   border-radius: 5px;
+ }
+ 
++/* The agents' marks (agent_logos.ts): the maker's own or a neutral tile. */
++.mark.brand {
++  background: none;
++  border-radius: 0;
++  color: var(--meridian-text);
++}
++
++.mark.brand > svg {
++  width: 100%;
++  height: 100%;
++  display: block;
++}
++
+ .more-label {
+   flex: 1;
+   min-width: 0;
+@@ -1018,3 +1031,8 @@ details.fold[open] summary::after {
+   margin-bottom: 10px;
+   box-shadow: 0 0 0 1px color-mix(in srgb, var(--meridian-space, #8a8fe0) 45%, transparent);
+ }
++
++.connect-row > .mark {
++  align-self: flex-start;
++  margin-top: 1px;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index 7c2c3cef5e..9133af05ba 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -4,6 +4,7 @@
+ 
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
++import {agentLogo} from './agent_logos.js';
+ import {icon} from './icons.js';
+ import type {AccountGroup, MeridianSettingsElement} from './settings.js';
+ import {isMac, keyText} from './keys.js';
+@@ -464,8 +465,7 @@ export function getHtml(this: MeridianSettingsElement) {
+               ${this.claudeRow_ && this.hasAiKey_ ? html`
+                 <div class="row radio ${this.claudeRow_.on ? 'on' : ''}"
+                     data-id="api" id="ai-api" @click="${this.onProviderClick_}">
+-                  <span class="mark" style="--c:${this.claudeRow_.markColor}">
+-                    ${icon('sparkles', 13)}</span>
++                  <span class="mark brand">${agentLogo('api', 22)}</span>
+                   <div class="row-text">
+                     <div class="row-label">Claude
+                       <span class="tag ${this.claudeRow_.statusKind}">
+@@ -480,7 +480,7 @@ export function getHtml(this: MeridianSettingsElement) {
+                 <div class="row radio ${it.row.on ? 'on' : ''}" data-id="${it.row.id}"
+                     id="ai-${it.row.id}" ?disabled="${it.row.disabled}"
+                     @click="${this.onProviderClick_}">
+-                  <span class="mark" style="--c:${it.row.markColor}">${it.row.mark}</span>
++                  <span class="mark brand">${agentLogo(it.row.logo, 22)}</span>
+                   <div class="row-text">
+                     <div class="row-label">${it.row.label}
+                       <span class="tag ${it.row.statusKind}">${it.row.status}</span>
+@@ -504,7 +504,7 @@ export function getHtml(this: MeridianSettingsElement) {
+                 </div>` : ''}
+                 ${!it.row && it.group ? html`
+                 <div class="row" id="ai-accounts-${it.group.vendor}">
+-                  <span class="mark" style="--c:#888888">${it.group.short.charAt(0)}</span>
++                  <span class="mark brand">${agentLogo(it.group.vendor, 22)}</span>
+                   <div class="row-text">
+                     <div class="row-label">${it.group.short}
+                       <span class="tag">Workbench</span></div>
+@@ -663,7 +663,7 @@ export function getHtml(this: MeridianSettingsElement) {
+               <div class="more-grid">
+                 ${this.moreRows_.map(r => html`
+                   <div class="more-item" id="more-${r.id}" title="${r.desc}">
+-                    <span class="mark" style="--c:${r.markColor}">${r.mark}</span>
++                    <span class="mark brand">${agentLogo(r.logo, 18)}</span>
+                     <span class="more-label">${r.label}</span>
+                     ${r.action ? html`
+                       <button class="btn small" data-id="${r.id}"
+@@ -973,6 +973,7 @@ export function getHtml(this: MeridianSettingsElement) {
+               ${this.connectRows_().map(cli => html`
+                 <div class="row connect-row ${cli.found ? '' : 'off'}"
+                     id="connect-${cli.id}" data-state="${cli.status}">
++                  <span class="mark brand">${agentLogo(cli.id, 22)}</span>
+                   <div class="row-text">
+                     <div class="row-head"><span class="row-label">${cli.name}</span>${
+                       cli.status ? html`<span
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 11e386dde5..252fc3e764 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -85,8 +85,9 @@ export interface AiRow {
+   // "install", "login", "check", "docs" or "".
+   action: string;
+   actionLabel: string;
+-  mark: string;
+-  markColor: string;
++  // What agentLogo() draws for it (agent_logos.ts): the provider's id, or
++  // "cloud" for a model on an API key.
++  logo: string;
+   // A cloud key's model picker.
+   models: ModelChoice[];
+   hasModels: boolean;
+@@ -246,27 +247,6 @@ function hostOf(url: string): string {
+   }
+ }
+ 
+-const MARKS: {[id: string]: string} = {
+-  openai: '#10a37f',
+-  gemini: '#4285f4',
+-  openrouter: '#6467f2',
+-  xai: '#111111',
+-  mistral: '#fa520f',
+-  deepseek: '#4d6bfe',
+-  groq: '#f55036',
+-  codex: '#10a37f',
+-  copilot: '#8957e5',
+-  cursor: '#111111',
+-  opencode: '#4b5563',
+-  qwen: '#615ced',
+-  amp: '#f34e3f',
+-  goose: '#222222',
+-  droid: '#ff6b00',
+-  ollama: '#333333',
+-  lmstudio: '#4f46e5',
+-  api: '#d97757',
+-};
+-
+ const ARCHIVE_CHOICES: Choice[] = [
+   {value: '12', label: '12 hours'},
+   {value: '24', label: '1 day'},
+@@ -946,8 +926,7 @@ export class MeridianSettingsElement extends CrLitElement {
+       disabled: !installed || !!p.unavailable,
+       action: cloud ? '' : action,
+       actionLabel,
+-      mark: p.label.charAt(0),
+-      markColor: MARKS[p.id] || '#888888',
++      logo: cloud ? 'cloud' : p.id,
+       models: [
+         {value: '', label: defaultLabel, selected: !models?.chosen},
+         ...(models?.models || [])
+@@ -1051,8 +1030,7 @@ export class MeridianSettingsElement extends CrLitElement {
+       disabled: !this.hasAiKey_,
+       action: '',
+       actionLabel: '',
+-      mark: 'C',
+-      markColor: MARKS['api']!,
++      logo: 'api',
+       models: [],
+       hasModels: false,
+     };

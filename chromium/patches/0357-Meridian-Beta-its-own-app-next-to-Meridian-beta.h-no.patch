@@ -1,0 +1,598 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 00:48:13 +0400
+Subject: [PATCH 357/420] Meridian Beta: its own app next to Meridian (beta.h);
+ no updates, no move to Applications, no agent config written; new features on
+
+Only an app whose Info.plist has MeridianBeta = true takes these paths.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/mac/install_from_dmg.mm        |  5 ++
+ chrome/browser/meridian/BUILD.gn              | 15 ++++
+ chrome/browser/meridian/agent/agent_cli.cc    | 41 +++++++++++
+ chrome/browser/meridian/beta.cc               | 48 +++++++++++++
+ chrome/browser/meridian/beta.h                | 30 ++++++++
+ chrome/browser/meridian/beta_mac.mm           | 25 +++++++
+ chrome/browser/meridian/beta_unittest.cc      | 71 +++++++++++++++++++
+ .../browser/meridian/sidebar_handler_mac.mm   |  5 ++
+ .../meridian/toolkit/toolkit_tab_helper.cc    |  4 ++
+ chrome/browser/meridian/updater.cc            | 17 +++++
+ chrome/browser/meridian/workbench/studio.cc   |  7 ++
+ .../resources/webui_browser/meridian/remix.ts |  7 +-
+ .../ui/webui_browser/webui_browser_ui.cc      |  2 +
+ 13 files changed, 276 insertions(+), 1 deletion(-)
+ create mode 100644 chrome/browser/meridian/beta.cc
+ create mode 100644 chrome/browser/meridian/beta.h
+ create mode 100644 chrome/browser/meridian/beta_mac.mm
+ create mode 100644 chrome/browser/meridian/beta_unittest.cc
+
+diff --git a/chrome/browser/mac/install_from_dmg.mm b/chrome/browser/mac/install_from_dmg.mm
+index 6178d47646..0715fd1018 100644
+--- a/chrome/browser/mac/install_from_dmg.mm
++++ b/chrome/browser/mac/install_from_dmg.mm
+@@ -43,6 +43,7 @@
+ #include "base/strings/sys_string_conversions.h"
+ #import "chrome/browser/mac/dock.h"
+ #include "chrome/browser/mac/relauncher.h"
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/self_install.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/common/chrome_constants.h"
+@@ -486,6 +487,10 @@ RunningFromDiskImageResult IsAppRunningFromReadOnlyDiskImage() {
+ }
+ 
+ bool MaybeInstallFromDiskImage() {
++  // Meridian Beta lives in ~/Applications next to Meridian: never moved.
++  if (meridian::IsBeta()) {
++    return false;
++  }
+   @autoreleasepool {
+     // Meridian: not only from a disk image. Started from the Downloads folder
+     // (or wherever it was unzipped after downloading) it offers to move
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 37c9f0121f..3668fb5756 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -35,6 +35,19 @@ source_set("platform") {
+   }
+ }
+ 
++# Meridian Beta (beta.h): true only in the owner's side-by-side beta app.
++source_set("beta") {
++  sources = [
++    "beta.cc",
++    "beta.h",
++  ]
++  if (is_mac) {
++    sources += [ "beta_mac.mm" ]
++    frameworks = [ "Foundation.framework" ]
++  }
++  public_deps = [ "//base" ]
++}
++
+ # Test switches only work for a profile in the temp folder (test_switches.h).
+ source_set("test_switches") {
+   sources = [
+@@ -42,6 +55,7 @@ source_set("test_switches") {
+     "test_switches.h",
+   ]
+   public_deps = [
++    ":beta",
+     ":platform",
+     "//base",
+   ]
+@@ -645,6 +659,7 @@ test("meridian_unittests") {
+     "mission/mission_hook_unittest.cc",
+     "mission/secrets_unittest.cc",
+     "agent/agent_cli_unittest.cc",
++    "beta_unittest.cc",
+     "agent/agent_input_unittest.cc",
+     "agent/mcp_result_unittest.cc",
+     "agent/socket_path_unittest.cc",
+diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
+index 45204c340e..658063f02d 100644
+--- a/chrome/browser/meridian/agent/agent_cli.cc
++++ b/chrome/browser/meridian/agent/agent_cli.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/meridian/ai/cli_versions.h"
+ #include "chrome/browser/meridian/ai/process_runner.h"
+ #include "chrome/browser/meridian/ai/providers.h"
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "third_party/re2/src/re2/re2.h"
+ 
+@@ -32,6 +33,16 @@ namespace meridian {
+ 
+ namespace {
+ 
++// Meridian Beta writes no agent's config: they belong to the main
++// Meridian (beta.h).
++bool BetaLeaves(std::string* output) {
++  if (!IsBeta()) {
++    return false;
++  }
++  *output = kBetaLeavesConfigs;
++  return true;
++}
++
+ // ---- Agents with an "mcp add" command
+ 
+ using ArgsFn = std::vector<std::string> (*)(const std::string& program);
+@@ -204,6 +215,9 @@ bool RunCli(const Known& cli,
+             std::string* output,
+             const std::map<std::string, std::string>& env = {},
+             std::optional<std::vector<std::string>> custom_args = {}) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   std::string bin = Locate(cli, LoginPath());
+   if (bin.empty()) {
+     *output = std::string(cli.bin) + " was not found on your PATH";
+@@ -339,6 +353,9 @@ base::FilePath DesktopBackup(const base::FilePath& config) {
+ }
+ 
+ bool ConnectDesktop(std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   if (TestSwitchesAllowed() &&
+       !base::CommandLine::ForCurrentProcess()->HasSwitch(
+           kClaudeDesktopConfigSwitch)) {
+@@ -678,6 +695,9 @@ bool WriteConfig(const base::FilePath& config,
+                  bool existed,
+                  const std::string& text,
+                  std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   const base::FilePath backup = config.AddExtensionASCII("meridian-backup");
+   const bool back_up = existed && !base::PathExists(backup);
+   if (back_up && !base::CopyFile(config, backup)) {
+@@ -1211,6 +1231,9 @@ std::string WithCodexServer(const std::string& toml,
+ bool AddCodexServer(const base::FilePath& dir,
+                     const std::string& program,
+                     std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   base::FilePath config = dir.AppendASCII("config.toml");
+   if (!FollowLink(&config, output)) {
+     return false;
+@@ -1231,6 +1254,9 @@ bool AddCodexServer(const base::FilePath& dir,
+ }
+ 
+ bool RemoveCodexServer(const base::FilePath& dir, std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   base::FilePath config = dir.AppendASCII("config.toml");
+   if (!FollowLink(&config, output)) {
+     return false;
+@@ -1257,6 +1283,9 @@ bool AddAgentServer(const std::string& id,
+                     const base::FilePath& dir,
+                     const std::string& program,
+                     std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   const FileAgent* agent = FindFileAgent(id);
+   if (!agent) {
+     *output = "unknown agent";
+@@ -1392,6 +1421,9 @@ std::string UnstableProgram() {
+ }
+ 
+ bool ConnectAgentCli(const std::string& id, std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   if (std::string unstable = UnstableProgram(); !unstable.empty()) {
+     *output = unstable;
+     return false;
+@@ -1449,6 +1481,9 @@ bool AgentConnectedForAccount(const std::string& vendor_id,
+ bool ConnectAgentCliAs(const std::string& id,
+                        const std::map<std::string, std::string>& env,
+                        std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   if (std::string unstable = UnstableProgram(); !unstable.empty()) {
+     *output = unstable;
+     return false;
+@@ -1477,6 +1512,9 @@ namespace {
+ bool RemoveJsonEntry(const base::FilePath& file,
+                      const std::string& key,
+                      std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   std::string text;
+   if (!base::PathExists(file)) {
+     *output = "not connected";
+@@ -1510,6 +1548,9 @@ bool RemoveJsonEntry(const base::FilePath& file,
+ bool DisconnectAgentCli(const std::string& id,
+                         const std::map<std::string, std::string>& env,
+                         std::string* output) {
++  if (BetaLeaves(output)) {
++    return false;
++  }
+   if (id == kDesktopId) {
+     if (TestSwitchesAllowed() &&
+         !base::CommandLine::ForCurrentProcess()->HasSwitch(
+diff --git a/chrome/browser/meridian/beta.cc b/chrome/browser/meridian/beta.cc
+new file mode 100644
+index 0000000000..ee44c0ffff
+--- /dev/null
++++ b/chrome/browser/meridian/beta.cc
+@@ -0,0 +1,48 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/beta.h"
++
++#include <optional>
++
++#include "build/build_config.h"
++
++namespace meridian {
++
++#if BUILDFLAG(IS_MAC)
++namespace internal {
++bool BetaInBundle();  // beta_mac.mm
++}
++#endif
++
++namespace {
++
++std::optional<bool>& Override() {
++  static std::optional<bool> value;
++  return value;
++}
++
++bool ReadBeta() {
++#if BUILDFLAG(IS_MAC)
++  return internal::BetaInBundle();
++#else
++  return false;
++#endif
++}
++
++}  // namespace
++
++bool IsBeta() {
++  if (Override().has_value()) {
++    return *Override();
++  }
++  static const bool beta = ReadBeta();
++  return beta;
++}
++
++void SetBetaForTesting(bool beta) {
++  Override() = beta;
++}
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/beta.h b/chrome/browser/meridian/beta.h
+new file mode 100644
+index 0000000000..8f05a0329d
+--- /dev/null
++++ b/chrome/browser/meridian/beta.h
+@@ -0,0 +1,30 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_BETA_H_
++#define CHROME_BROWSER_MERIDIAN_BETA_H_
++
++#include <string>
++
++namespace meridian {
++
++// Meridian Beta: the owner's own build, installed next to Meridian
++// ("~/Applications/Meridian Beta.app", its own bundle id and its own profile
++// folder). Only the beta's Info.plist has `MeridianBeta` = true (written when
++// the beta is packaged), so a normal build never takes these paths. A beta
++// never updates itself, never moves itself into Applications, and never
++// writes another app's settings (agent configs: Claude Code, Codex, OpenCode,
++// Claude Desktop, VS Code…): those belong to the main Meridian.
++bool IsBeta();
++
++// What Connect says in the beta instead of writing an agent's config.
++inline constexpr char kBetaLeavesConfigs[] =
++    "в бете подключение не меняет конфиги основного Meridian";
++
++// Tests only.
++void SetBetaForTesting(bool beta);
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_BETA_H_
+diff --git a/chrome/browser/meridian/beta_mac.mm b/chrome/browser/meridian/beta_mac.mm
+new file mode 100644
+index 0000000000..439028b5fe
+--- /dev/null
++++ b/chrome/browser/meridian/beta_mac.mm
+@@ -0,0 +1,25 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#import <Foundation/Foundation.h>
++
++#include "base/apple/bundle_locations.h"
++#include "base/apple/foundation_util.h"
++
++namespace meridian::internal {
++
++// The outer app's Info.plist (the helpers ask the same app).
++bool BetaInBundle() {
++  @autoreleasepool {
++    NSBundle* outer = base::apple::OuterBundle();
++    if (!outer) {
++      return false;
++    }
++    NSNumber* value = base::apple::ObjCCast<NSNumber>(
++        [outer objectForInfoDictionaryKey:@"MeridianBeta"]);
++    return value && value.boolValue;
++  }
++}
++
++}  // namespace meridian::internal
+diff --git a/chrome/browser/meridian/beta_unittest.cc b/chrome/browser/meridian/beta_unittest.cc
+new file mode 100644
+index 0000000000..6639614370
+--- /dev/null
++++ b/chrome/browser/meridian/beta_unittest.cc
+@@ -0,0 +1,71 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/beta.h"
++
++#include <map>
++#include <string>
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "chrome/browser/meridian/agent/agent_cli.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian {
++namespace {
++
++class BetaTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(temp_.CreateUniqueTempDir());
++    SetBetaForTesting(true);
++  }
++  void TearDown() override { SetBetaForTesting(false); }
++
++  base::ScopedTempDir temp_;
++};
++
++// A test binary is no beta (no MeridianBeta in its Info.plist).
++TEST(BetaPlainTest, NotTheBetaUnlessItsInfoPlistSaysSo) {
++  EXPECT_FALSE(IsBeta());
++}
++
++TEST_F(BetaTest, WritesNoAgentConfig) {
++  const base::FilePath dir = temp_.GetPath().AppendASCII("opencode");
++  std::string output;
++  EXPECT_FALSE(AddOpenCodeServer(dir, "/Applications/Meridian Beta.app/x",
++                                 &output));
++  EXPECT_EQ(output, kBetaLeavesConfigs);
++  EXPECT_FALSE(base::PathExists(dir));
++
++  const base::FilePath codex = temp_.GetPath().AppendASCII("codex");
++  ASSERT_TRUE(base::CreateDirectory(codex));
++  const std::string toml = "model = \"o3\"\n";
++  ASSERT_TRUE(base::WriteFile(codex.AppendASCII("config.toml"), toml));
++  output.clear();
++  EXPECT_FALSE(AddCodexServer(codex, "/x", &output));
++  EXPECT_FALSE(RemoveCodexServer(codex, &output));
++  std::string after;
++  ASSERT_TRUE(base::ReadFileToString(codex.AppendASCII("config.toml"), &after));
++  EXPECT_EQ(after, toml);
++  EXPECT_FALSE(base::PathExists(codex.AppendASCII("config.toml.meridian-backup")));
++}
++
++TEST_F(BetaTest, ConnectAndDisconnectChangeNothing) {
++  for (const char* id : {"claude", "claude-desktop", "codex", "opencode",
++                         "cursor", "vscode", "gemini"}) {
++    std::string output;
++    EXPECT_FALSE(ConnectAgentCli(id, &output)) << id;
++    EXPECT_EQ(output, kBetaLeavesConfigs) << id;
++    output.clear();
++    EXPECT_FALSE(ConnectAgentCliAs(id, {}, &output)) << id;
++    EXPECT_EQ(output, kBetaLeavesConfigs) << id;
++    output.clear();
++    EXPECT_FALSE(DisconnectAgentCli(id, {}, &output)) << id;
++    EXPECT_EQ(output, kBetaLeavesConfigs) << id;
++  }
++}
++
++}  // namespace
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index 05da6182b9..d13e5e0106 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -5,6 +5,7 @@
+ #include <AppKit/AppKit.h>
+ #include <Carbon/Carbon.h>
+ 
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ 
+ #include "base/command_line.h"
+@@ -102,6 +103,10 @@ void OpenClaude(NSURL* url,
+ void ReconnectThenOpen(NSURL* url,
+                        ClaudeOpen open,
+                        base::OnceCallback<void(bool, const std::string&)> done) {
++  if (IsBeta()) {
++    OpenClaude(url, std::move(open), std::move(done));
++    return;
++  }
+   base::ThreadPool::PostTaskAndReplyWithResult(
+       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
+       base::BindOnce([] {
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index d336988dae..452a0de962 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -16,6 +16,7 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+@@ -96,6 +97,9 @@ constexpr char16_t kTake[] =
+ }  // namespace
+ 
+ bool Enabled(Profile* profile) {
++  if (IsBeta()) {
++    return true;
++  }
+   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+           "enable-meridian-toolkit") ||
+       HasTestSwitch("meridian-toolkit")) {
+diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
+index fb844e19ea..93d71ab699 100644
+--- a/chrome/browser/meridian/updater.cc
++++ b/chrome/browser/meridian/updater.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/meridian/updater.h"
+ 
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/report.h"
+ 
+ #include <sys/stat.h>
+@@ -293,6 +294,11 @@ void Updater::OnResume() {
+ }
+ 
+ void Updater::Start() {
++  // Meridian Beta never updates itself (beta.h).
++  if (IsBeta()) {
++    started_ = true;
++    return;
++  }
+   if (started_) {
+     return;
+   }
+@@ -353,6 +359,11 @@ void Updater::OnLocated(Located located) {
+ }
+ 
+ void Updater::CheckNow() {
++  if (IsBeta()) {
++    Set(mojom::UpdateStatus::kFailed,
++        "Meridian Beta doesn’t update itself: it is rebuilt by hand.");
++    return;
++  }
+   user_check_ = true;
+   Start();
+   if (located_) {
+@@ -361,6 +372,9 @@ void Updater::CheckNow() {
+ }
+ 
+ void Updater::Check() {
++  if (IsBeta()) {
++    return;
++  }
+   // Busy.
+   if (quiet_ || status_ == mojom::UpdateStatus::kChecking ||
+       status_ == mojom::UpdateStatus::kDownloading) {
+@@ -566,6 +580,9 @@ base::FilePath Updater::StagedApp(const std::string& version) const {
+ }
+ 
+ bool Updater::Install() {
++  if (IsBeta()) {
++    return false;
++  }
+   if (status_ != mojom::UpdateStatus::kReady) {
+     return false;
+   }
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index d613c39550..e182e25345 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -12,6 +12,7 @@
+ #include "base/functional/bind.h"
+ #include "base/strings/string_util.h"
+ #include "base/task/thread_pool.h"
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/boosts/boost_service.h"
+ #include "chrome/browser/meridian/boosts/boost_service_factory.h"
+ #include "chrome/browser/meridian/mission/mission_control.h"
+@@ -32,6 +33,9 @@
+ namespace meridian::workbench {
+ 
+ bool StudioEnabled(Profile* profile) {
++  if (IsBeta()) {
++    return true;
++  }
+   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+           "enable-meridian-studio") ||
+       HasTestSwitch("meridian-studio")) {
+@@ -65,6 +69,9 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+   if (method == "studioInfo") {
+     base::DictValue info;
+     info.Set("enabled", on);
++    if (IsBeta()) {
++      info.Set("beta", true);
++    }
+     if (!on) {
+       return std::move(reply).Run(base::Value(std::move(info)));
+     }
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
+index 9cfcb5f747..32e9243e8c 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
+@@ -2,6 +2,8 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++import {loadTimeData} from '//resources/js/load_time_data.js';
++
+ // Remix (a preview, behind a flag): a site turned into a mobile-app
+ // prototype built from the site's own live data, shown in a phone frame.
+ // A Remix is a Boost with a script: it runs in the Boosts' isolated world on
+@@ -24,7 +26,10 @@ export function remixEnabled(): boolean {
+   } catch {
+     // No storage: the default.
+   }
+-  return DEFAULT_ON;
++  // Meridian Beta: on unless turned off.
++  return DEFAULT_ON ||
++      (loadTimeData.valueExists('meridianBeta') &&
++       loadTimeData.getBoolean('meridianBeta'));
+ }
+ 
+ // The Remix's boost is found by this name.
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
+index 54f2bfb60e..b25e75fae6 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
+@@ -10,6 +10,7 @@
+ #include "base/notimplemented.h"
+ #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+ #include "chrome/browser/contextual_search/contextual_search_service_factory.h"
++#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -135,6 +136,7 @@ WebUIBrowserUI::WebUIBrowserUI(content::WebUI* web_ui)
+   source->AddLocalizedStrings(
+       SearchboxHandler::GetWebUIDataSourceDict(profile));
+ 
++  source->AddBoolean("meridianBeta", meridian::IsBeta());
+   source->AddInteger("tabStripInset",
+                      WebUIBrowserPageHandler::GetTabStripInsetWidth());
+ 

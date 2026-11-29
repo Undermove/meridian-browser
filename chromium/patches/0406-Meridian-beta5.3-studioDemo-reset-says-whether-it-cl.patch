@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:13:30 +0400
+Subject: [PATCH 406/420] Meridian beta5.3: studioDemo 'reset' says whether it
+ closed a phone (Studio waits for the page to come back)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/toolkit/toolkit_tab_helper.cc |  6 ++++--
+ chrome/browser/meridian/toolkit/toolkit_tab_helper.h  |  3 ++-
+ chrome/browser/meridian/workbench/studio.cc           | 11 +++++------
+ 3 files changed, 11 insertions(+), 9 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index e8bcfba8fc..16de1c6e5c 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -346,7 +346,8 @@ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+   Schedule(true);
+ }
+ 
+-void ToolkitTabHelper::ClosePhone() {
++bool ToolkitTabHelper::ClosePhone() {
++  const bool had = !!phone_;
+   if (phone_) {
+     tabs::TabInterface* tab =
+         tabs::TabInterface::MaybeGetFromContents(phone_.get());
+@@ -371,12 +372,13 @@ void ToolkitTabHelper::ClosePhone() {
+           base::Milliseconds(250));
+     }
+     if (!self) {
+-      return;
++      return had;
+     }
+   }
+   phone_partner_.reset();
+   phone_ = nullptr;
+   phone_in_place_ = false;
++  return had;
+ }
+ 
+ void ToolkitTabHelper::Resplit(tabs::TabHandle partner, double share) {
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index 40ef7c0db3..bb48723dba 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -46,7 +46,8 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // This tab as the phone (device metrics, touch, UA, media, network).
+   void ApplyPhone(base::DictValue spec);
+   // Closes the phone this page opened (the page back in its split).
+-  void ClosePhone();
++  // True when there was one.
++  bool ClosePhone();
+   // The page split again beside `partner` (Studio) after its phone closed.
+   void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 15faadc8e7..0e186b4586 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -532,13 +532,12 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     if (op == "tool" && name == "reset") {
+       // Before another demo: the phone the last one opened goes (the example
+       // back in Studio's split, never a second example tab).
++      // Answers whether a phone was closed (the page comes back a moment
++      // later, once its tab is gone).
+       content::WebContents* site = on ? studio_point()->site() : nullptr;
+-      if (toolkit::ToolkitTabHelper* tk =
+-              site ? toolkit::ToolkitTabHelper::FromWebContents(site)
+-                   : nullptr) {
+-        tk->ClosePhone();
+-      }
+-      return std::move(reply).Run(base::Value(true));
++      toolkit::ToolkitTabHelper* tk =
++          site ? toolkit::ToolkitTabHelper::FromWebContents(site) : nullptr;
++      return std::move(reply).Run(base::Value(tk && tk->ClosePhone()));
+     }
+     if (op == "tool") {
+       // `name` is the tool: system, contrast, lens, camera, phone, or shot (a

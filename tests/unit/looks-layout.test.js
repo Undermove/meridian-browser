@@ -1,7 +1,8 @@
 // Customize, simplified: on top three pictures of the Workbench's looks in a row (Familiar, Calm,
-// Minimal), the one in use marked, «As it was» only while one is on; then one field with three ideas;
-// everything else folded under «More ideas and add-ons». A click shows a look at once and the toast's
-// Undo takes it back; no look hides the left pane (Files, Changes, and Chats in the beta); Calm's old
+// Minimal), the one in use marked, «As it was» only while one is on; then the plugins, one line each
+// (a switch, the name, «…» on hover: Rename, Open its code, Delete with Undo), and under them one
+// field to write a plugin, whose row builds itself in the list. A click shows a look at once and the
+// toast's Undo takes it back; no look hides the left pane (Files, Changes, and Chats in the beta); Calm's old
 // name ('designer') still means Calm. The real workbench.html, workbench.css, workbench.js and
 // workbench-pro.js in a headless page, with a stand-in for the host bridge; side panel 240/320/480 px,
 // light and dark.
@@ -18,7 +19,8 @@ const read = (f) => fs.readFileSync(path.join(DEV, f), 'utf8');
 // The real scripts, with a stand-in for the host bridge (window.workbench) and without the boot
 // (no project, no terminals, no editor): only the Customize panel is opened.
 const BRIDGE = `
-window.workbench = new Proxy({ platform: 'darwin' }, { get: (o, k) => (k in o ? o[k] : async () => ({})) });
+window.calls = [];
+window.workbench = new Proxy({ platform: 'darwin' }, { get: (o, k) => (k in o ? o[k] : async (...a) => { calls.push([k, ...a]); return k === 'customDeletePlugin' ? { snapshot: '1764000000000-delete' } : {}; }) });
 const realAdd = document.addEventListener.bind(document);
 document.addEventListener = (type, fn, opts) => { if (type !== 'DOMContentLoaded') realAdd(type, fn, opts); };
 `;
@@ -31,7 +33,8 @@ function page() {
 <script>${fs.readFileSync(path.join(DEV, '../icons.js'), 'utf8')}</script>
 <script>${read('workbench.js')}</script><script>${read('workbench-pro.js')}</script>
 <script>
-  PRO.custom = { settings: null, plugins: [], history: [] };
+  PRO.custom = { settings: null, names: {}, disabled: ['checklist.js'], snapshots: [{ id: '1764000000000-initial', files: [] }],
+    plugins: [{ file: 'checklist.js', approved: true }, { file: 'deploy.js', approved: false }, { file: 'review-my-changes.js', approved: true, builtin: true }] };
   PRO.settings = effectiveSettings(null);
   applySettings(null);
   $('#welcome').hidden = true; $('#main').hidden = false;
@@ -66,11 +69,10 @@ const TOP = `(() => {
       thumbRadius: getComputedStyle(c.querySelector('.look-thumb')).borderRadius,
     })),
     back: !!panel.querySelector('.look-back'),
-    field: !!panel.querySelector('.custom-ask input'),
-    chips: [...panel.querySelectorAll('.custom-chips .idea')].map((b) => b.textContent),
-    chipBoxes: [...panel.querySelectorAll('.custom-chips .idea')].map(box),
-    moreOpen: panel.querySelector('.custom-more').open,
-    moreTop: box(panel.querySelector('.custom-more')).t - box(panel).t,
+    field: !!panel.querySelector('.plugin-write input'),
+    fieldBox: box(panel.querySelector('.plugin-write')),
+    rows: [...panel.querySelectorAll('.plugin-list .prow')].map((r) => ({ name: r.querySelector('.pname')?.textContent, off: r.classList.contains('off'), allow: !!r.querySelector('.allow'), box: box(r) })),
+    text: panel.textContent,
     headers: [...panel.querySelectorAll('h2, h3')].filter((e) => e.checkVisibility()).map((e) => e.textContent),
   };
 })()`;
@@ -80,7 +82,7 @@ const inside = (a, b) => a.l >= b.l - 0.5 && a.r <= b.r + 0.5 && a.t >= b.t - 0.
 let chromium = null;
 try { ({ chromium } = require('playwright')); } catch {}
 
-test('Customize: three looks in a row, one field, the rest folded; looks apply at once with Undo and keep the left pane', { skip: !chromium && 'no Playwright' }, async (t) => {
+test('Customize: three looks in a row, the plugin list and its field; looks apply at once with Undo and keep the left pane', { skip: !chromium && 'no Playwright' }, async (t) => {
   let browser;
   try { browser = await chromium.launch(); } catch { t.skip('no Playwright Chromium'); return; }
   try {
@@ -95,14 +97,16 @@ test('Customize: three looks in a row, one field, the rest folded; looks apply a
         assert.deepEqual(top.looks.map((l) => l.on), [false, false, false], `${tag}: none on at first`);
         assert.equal(top.back, false, `${tag}: no «As it was» while nothing is on`);
         assert.equal(top.field, true);
-        assert.deepEqual(top.chips, ['Bigger text', 'Taller terminal', 'A “Run tests” button']);
-        assert.equal(top.moreOpen, false, `${tag}: the rest is folded`);
-        top.chipBoxes.forEach((c, i) => {
-          assert.ok(c.b - c.t >= 20 && inside(c, top.panel), `${tag}: idea ${i + 1} is a chip inside the panel`);
-          top.chipBoxes.slice(i + 1).forEach((d, j) => assert.ok(!overlap(c, d) && (Math.abs(c.t - d.t) > 0.5 || Math.abs(c.r - d.l) >= 4 || Math.abs(d.r - c.l) >= 4), `${tag}: ideas ${i + 1} and ${i + j + 2} touch`));
+        // The plugins, always in sight: Meridian's own first, one line each, then the field.
+        assert.deepEqual(top.rows.map((r) => [r.name, r.off, r.allow]), [['Review my changes', false, false], ['Checklist', true, false], ['Deploy', false, true]], tag);
+        top.rows.forEach((r, i) => {
+          assert.ok(r.box.b - r.box.t <= 34 && r.box.l >= top.panel.l - 0.5 && r.box.r <= top.panel.r + 0.5, `${tag}: row ${i + 1} is one line inside the panel`);
+          if (i) assert.ok(r.box.t >= top.rows[i - 1].box.b - 0.5, `${tag}: rows ${i} and ${i + 1} overlap`);
         });
-        assert.deepEqual(top.headers, ['Customize'], `${tag}: one header`);
-        assert.ok(top.moreTop < 300, `${tag}: the top fits in ${top.moreTop}px`);
+        assert.ok(top.fieldBox.t >= top.rows.at(-1).box.b && top.fieldBox.b - top.fieldBox.t <= 34, `${tag}: the field right under the list`);
+        for (const gone of ['History', 'Undo last change', 'Not possible', 'approved', 'Launchers', 'More ideas', 'Say what to change', 'changed ']) assert.ok(!top.text.includes(gone), `${tag}: no «${gone}»`);
+        assert.deepEqual(top.headers, ['Customize', 'Plugins'], `${tag}: two headers`);
+        assert.ok(top.fieldBox.b - top.panel.t < 360, `${tag}: looks + list + field fit in ${top.fieldBox.b - top.panel.t}px`);
         const [fam, calm, min] = top.looks;
         assert.ok(Math.abs(fam.box.t - calm.box.t) < 0.5 && Math.abs(calm.box.t - min.box.t) < 0.5, `${tag}: one row`);
         for (let i = 0; i < 3; i++) {
@@ -151,6 +155,71 @@ test('Customize: three looks in a row, one field, the rest folded; looks apply a
     const { ctx, p } = await open(browser, {}, { preset: 'designer' });
     assert.equal(await p.evaluate(`document.body.dataset.look`), 'soft');
     assert.equal(await p.evaluate(`document.querySelector('.look.on').dataset.preset`), 'calm');
+    await ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('Customize: a plugin is renamed, deleted with Undo, switched; a written one builds itself in the list', { skip: !chromium && 'no Playwright' }, async (t) => {
+  let browser;
+  try { browser = await chromium.launch(); } catch { t.skip('no Playwright Chromium'); return; }
+  try {
+    const { ctx, p, errors } = await open(browser, { viewport: { width: 1280, height: 900 } });
+    const row = (name) => `[...document.querySelectorAll('.plugin-list .prow')].find((r) => r.querySelector('.pname')?.textContent === '${name}')`;
+    // «…» shows on hover; its menu: Rename, Open its code, Delete.
+    const more = p.locator('.prow[data-file="checklist.js"] .more');
+    assert.equal(await more.evaluate((e) => getComputedStyle(e).opacity), '0');
+    await p.hover('.prow[data-file="checklist.js"]');
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('.prow[data-file="checklist.js"] .more')).opacity === '1');
+    await more.click();
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll('.plugin-menu-item')].map((b) => b.textContent)`), ['Rename', 'Open its code', 'Delete']);
+    // Rename in place.
+    await p.click('.plugin-menu-item.rename');
+    await p.fill('.plugin-rename', 'My checklist');
+    await p.keyboard.press('Enter');
+    await p.waitForFunction(() => document.querySelector('.prow[data-file="checklist.js"] .pname')?.textContent === 'My checklist');
+    assert.deepEqual(await p.evaluate(`calls.find((c) => c[0] === 'customRenamePlugin')`), ['customRenamePlugin', 'checklist.js', 'My checklist']);
+    // Esc keeps the name.
+    await p.hover('.prow[data-file="deploy.js"]');
+    await p.click('.prow[data-file="deploy.js"] .more');
+    await p.click('.plugin-menu-item.rename');
+    await p.fill('.plugin-rename', 'Nope');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(`document.querySelector('.prow[data-file="deploy.js"] .pname').textContent`), 'Deploy');
+    // The switch.
+    await p.click('.prow[data-file="review-my-changes.js"] .sw');
+    assert.deepEqual(await p.evaluate(`calls.filter((c) => c[0] === 'customTogglePlugin').at(-1)`), ['customTogglePlugin', 'review-my-changes.js', false]);
+    assert.equal(await p.evaluate(`document.querySelector('.prow[data-file="review-my-changes.js"]').classList.contains('off')`), true);
+    // Delete, then Undo in its toast.
+    await p.hover('.prow[data-file="deploy.js"]');
+    await p.click('.prow[data-file="deploy.js"] .more');
+    await p.click('.plugin-menu-item.delete');
+    await p.waitForFunction(() => calls.some((c) => c[0] === 'customDeletePlugin'));
+    await p.waitForFunction(() => /Deleted “Deploy”\s*Undo/.test(document.querySelector('#toasts .toast-action')?.textContent || ''));
+    await p.click('#toasts .toast-action button');
+    await p.waitForFunction(() => calls.some((c) => c[0] === 'customRestore' && c[1] === '1764000000000-delete'));
+    // The hint changes by itself.
+    const hint0 = await p.evaluate(`document.querySelector('.plugin-write .hint').textContent`);
+    assert.equal(hint0, 'Write yourself a plugin right here…');
+    await p.waitForFunction((h) => document.querySelector('.plugin-write .hint').textContent !== h, hint0, { timeout: 6000 });
+    // Write one: a row builds itself at the end of the list (Claude Code itself is stood in for).
+    await p.evaluate(`window.askToCustomize = async () => ({ id: 't1', exited: false, xterm: {} })`);
+    await p.click('.plugin-write input');
+    await p.keyboard.type('A button that runs the tests');
+    assert.equal(await p.evaluate(`getComputedStyle(document.querySelector('.plugin-write .hint')).display`), 'none');
+    await p.keyboard.press('Enter');
+    await p.waitForSelector('.prow.building');
+    assert.equal(await p.evaluate(`document.querySelector('.plugin-list .prow:last-child .pname').textContent`), 'A button that runs the tests');
+    assert.equal(await p.evaluate(`document.querySelector('.plugin-write input').value`), '');
+    if (process.env.MERIDIAN_SHOTS) await p.locator('#side-pane').screenshot({ path: path.join(process.env.MERIDIAN_SHOTS, 'customize-building.png') });
+    // Claude wrote plugins/run-tests.js: the row becomes it, with Undo.
+    await p.evaluate(`(() => {
+      const st = { ...PRO.custom, plugins: [...PRO.custom.plugins, { file: 'run-tests.js', approved: false }], snapshots: [{ id: '1764000000999-auto', files: [] }, ...PRO.custom.snapshots] };
+      PRO.custom = st; noticeCustomChange(st); renderPanel();
+    })()`);
+    await p.waitForFunction(() => !document.querySelector('.prow.building') && document.querySelector('.prow[data-file="run-tests.js"]')?.classList.contains('arrived'));
+    assert.match(await p.evaluate(`[...document.querySelectorAll('#toasts .toast-action')].at(-1).textContent`), /Added “Run tests”\s*Undo/);
+    if (process.env.MERIDIAN_SHOTS) await p.locator('#side-pane').screenshot({ path: path.join(process.env.MERIDIAN_SHOTS, 'customize-arrived.png') });
+    assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await browser.close(); }
 });

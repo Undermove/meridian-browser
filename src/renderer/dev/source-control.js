@@ -188,6 +188,8 @@ function scmRenderCount() {
   const n = SCM.repo ? SCM.staged.length + SCM.changes.length : 0;
   c.hidden = !n;
   c.textContent = n;
+  // (The built-in Review button shows only with changes, and says how many.)
+  if (n !== SCM.shownCount) { SCM.shownCount = n; if (typeof renderPluginToolbar === 'function') renderPluginToolbar(); }
   $('#view-scm').title = SCM.repo ? `Changes on ${SCM.branch || 'no branch'}${n ? `: ${n}` : ''}` : 'Changes';
 }
 

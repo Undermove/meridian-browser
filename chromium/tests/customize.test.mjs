@@ -40,6 +40,10 @@ test('Workbench customizations: approved plugins, Safe Mode, revert; hubs from t
       assert.ok(fs.existsSync(path.join(root, f)), f);
     }
     assert.ok(st.snapshots.some((s) => s.reason === 'initial'));
+    // Meridian's own plugin is there from the start, approved (it runs without asking) and marked.
+    const builtin = st.plugins.find((p) => p.file === 'review-my-changes.js');
+    assert.ok(builtin && builtin.approved && builtin.builtin, 'the built-in plugin, approved');
+    await wb.waitFor(`PRO.plugins.get('review-my-changes.js')?.status === 'active'`, 15000);
     const initial = st.snapshots.find((s) => s.reason === 'initial').id;
 
     // An agent drops in a plugin: it waits for approval; "Review…" opens the native prompt (approved
