@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 01:18:31 +0400
+Subject: [PATCH] Meridian: Remix off in Meridian Beta too (the beta shows what
+ 1.5.3 has; the flag still turns it on)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/resources/webui_browser/meridian/remix.ts  | 10 ++++------
+ 1 file changed, 4 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
+index 012b2a4437..e80da04a32 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
+@@ -2,7 +2,6 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-import {loadTimeData} from '//resources/js/load_time_data.js';
+ 
+ // Remix (a preview, behind a flag): a site turned into a mobile-app
+ // prototype built from the site's own live data, shown in a phone frame.
+@@ -19,7 +18,7 @@ const DEFAULT_ON = false;
+ 
+ // Studio on (picked in «Кто вы?» or switched on in Settings). Since 1.5.3
+ // Remix no longer comes with Studio: it is out of the release (off unless
+-// Meridian Beta or the flag), its code kept for a later one.
++// the flag), its code kept for a later one.
+ let studioOn = false;
+ export function setRemixWithStudio(on: boolean) {
+   studioOn = on;
+@@ -37,10 +36,9 @@ export function remixEnabled(): boolean {
+   } catch {
+     // No storage: the default.
+   }
+-  // Meridian Beta: on unless turned off.
+-  return DEFAULT_ON ||
+-      (loadTimeData.valueExists('meridianBeta') &&
+-       loadTimeData.getBoolean('meridianBeta'));
++  // Off in Meridian Beta too since 1.5.3: the beta shows what the release
++  // has (only the flag turns Remix on).
++  return DEFAULT_ON;
+ }
+ 
+ // The Remix's boost is found by this name.

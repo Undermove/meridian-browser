@@ -1,5 +1,5 @@
-// Remix is out of the 1.5.3 release (its code stays, behind the 'meridian.remix' flag and on in
-// Meridian Beta): a release build with Studio on shows no way into it — no «Ремикс» row in the
+// Remix is out of the 1.5.3 release, Meridian Beta too (its code stays, behind the 'meridian.remix'
+// flag): a build with Studio on shows no way into it — no «Ремикс» row in the
 // site's controls, no panel from Studio or a command, no Remix chip for the designer in «Кто вы?».
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +21,6 @@ test('release: no entry point into Remix, Studio on or off', async () => {
   try {
     const page = await b.page(s.dodo);
     await page.waitFor(`document.readyState === 'complete'`);
-    // Not Meridian Beta (that one keeps Remix on): the build under test is a release.
     assert.equal(await b.eval(`(() => { try { return localStorage.getItem('meridian.remix'); } catch { return null; } })()`), null, 'no flag set');
     for (const studio of [false, true]) {
       await b.eval(`app.$.tabstrip.handler_.getSettings().then(({settings}) => app.$.tabstrip.handler_.setSettings({...settings, studioEnabled: ${studio}}))`).catch(() => {});
