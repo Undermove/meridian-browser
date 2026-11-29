@@ -835,6 +835,9 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 #studio .st-mode-btn:hover { background: var(--surface-2); color: var(--text); }
 #studio .st-mode-btn.on { background: var(--st-acc-t); color: var(--text); }
 #studio .st-mode .st-mode-menu { position: absolute; top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
+/* The composer is its own stacking layer (z 1), under the site's floating dock (z 5): with the mode or
+   model menu open it comes up above the dock, so the menu is never drawn under the dock's pill. */
+#studio .st-composer:has(.st-mode-menu) { z-index: 7; }
 .st-mode-sp { display: inline-block; width: 13px; flex: none; }
 #st-form.drop { box-shadow: 0 0 0 2px var(--st-acc), var(--e1); }
 

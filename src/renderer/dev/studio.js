@@ -61,6 +61,9 @@ function stStatus(t) {
   // A question on screen is the task waiting for the person, whatever else says otherwise: the row's
   // dot and the card always agree.
   if (!t.exited && ST.mission[t.id]?.asks?.length) return 'needs';
+  // Stopped with ■: Claude Code fires no Stop hook on an interrupt, so the hooks would say «working»
+  // forever. Idle until a new hook event (stInterrupted).
+  if (stInterrupted(t)) return 'idle';
   // The chats list's module (session-status.js), when this build has it.
   if (typeof SessionStatus !== 'undefined' && SessionStatus?.get) {
     try {
@@ -75,6 +78,71 @@ function stStatus(t) {
   if (m && ['thinking', 'tool', 'starting'].includes(m.status)) return m.status === 'starting' && !k?.model.turns.length ? 'idle' : 'work';
   if (k && !k.seen) return 'done';
   return 'idle';
+}
+
+// ---------------------------------------------------------------- ■ stop (Esc, as in the terminal)
+
+// What the hooks say about a task, as one string: any new hook event changes it.
+function stHookSig(t) {
+  let s = '';
+  try { if (typeof SessionStatus !== 'undefined' && SessionStatus?.get) s = JSON.stringify({ ...(SessionStatus.get(t.id) || {}), since: 0 }); } catch {}
+  const m = ST.mission[t.id];
+  return `${s}|${m ? JSON.stringify([m.status || '', (m.asks || []).map((a) => a.id)]) : ''}`;
+}
+
+// Stopped by the person and nothing new since: the hooks' «working» is stale. (Until its screen
+// confirms the stop, events are the stopped turn's last ones, not new work: stConfirmInterrupt.)
+function stInterrupted(t) {
+  const k = ST.tasks.get(t.id);
+  const i = k?.interrupted;
+  if (!i) return false;
+  if (t.exited || (i.confirmed && stHookSig(t) !== i.sig)) { k.interrupted = null; return false; }
+  return true;
+}
+
+// Claude Code's screen while a turn runs: «… esc to interrupt» under the spinner. Gone (it reads
+// «Interrupted», the prompt is back): stopped.
+const stScreenBusy = (t) => /esc to interrupt/i.test(stScreen(t, 14));
+const ST_ESC_AGAIN_MS = 150;
+
+// ■: Esc to Claude Code, and the task idle here at once (no live line, the send button back, no
+// «Claude пока не ответил» for this turn). What waited in the queue goes back into the box, as
+// Claude Code does with its own queue.
+function stInterrupt(t) {
+  const k = stTask(t);
+  wb.ptyWrite(t.id, '\x1b');
+  k.interrupted = { sig: stHookSig(t), at: Date.now() };
+  k.stuck = false;
+  const input = $('#st-input');
+  if (k.queue.length && input && !input.value.trim()) {
+    input.value = k.queue.map((q) => q.text).join('\n\n');
+    k.queue = [];
+    if (typeof stGrow === 'function') stGrow();
+  }
+  stRender();
+  return stConfirmInterrupt(t, k, k.interrupted);
+}
+
+// Checked on its screen: an Esc taken as the start of a key sequence gets a second one (only while
+// the turn still runs there, never at the prompt: two there open «rewind»). Once it reads
+// «Interrupted» or the prompt is back, what the hooks say then is the new baseline (a late event
+// of the stopped turn doesn't bring «working» back). Still running after ~3 s: it didn't take,
+// the hooks decide again.
+async function stConfirmInterrupt(t, k, mine) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const still = () => k.interrupted === mine && !t.exited;
+  const confirm = () => { mine.sig = stHookSig(t); mine.confirmed = true; };
+  await wait(ST_ESC_AGAIN_MS);
+  if (!still()) return;
+  if (stScreenBusy(t)) wb.ptyWrite(t.id, '\x1b');
+  for (let i = 0; i < 20; i++) {
+    await wait(150);
+    if (!still()) return;
+    if (stScreen(t, 14).trim() && !stScreenBusy(t)) return confirm();
+  }
+  if (!still()) return;
+  // (No screen to read: the stop stands, from what the hooks say now.)
+  if (stScreenBusy(t)) { k.interrupted = null; stRender(); } else confirm();
 }
 
 function stDot(status) {
@@ -738,6 +806,11 @@ function stRenderFeed(t) {
       <div class="st-ask-btns"><button class="st-btn pri" data-trust="yes">${esc(w.allow)}</button><button class="st-btn" data-trust="no">${esc(w.no)}</button></div></div>`);
   }
   for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : stAskHtml(ask, k));
+  // Waiting for the person and no question came through the hooks (an MCP tool's prompt, any
+  // other): what its screen asks, with buttons, never a silent orange dot.
+  if (status === 'needs' && !(mission.asks || []).length && !k.trust && !t.exited) parts.push(stScreenAskHtml(t, k));
+  else if (k.answerFirst && status === 'needs') parts.push(`<div class="st-note st-ask-note" data-key="answerfirst" role="alert">${icon('info', 12)}<span>${esc(w.cc.answerFirst)}</span></div>`);
+  if (status !== 'needs') k.answerFirst = 0;
   if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m)) {
     // What Claude is doing now, and for how long: never a bare «Working…».
     const last = m.turns[m.turns.length - 1];
@@ -746,7 +819,7 @@ function stRenderFeed(t) {
     const since = last?.at || k.sentAt || 0;
     parts.push(`<div class="st-thinking" data-key="thinking"><span class="st-shimmer">${esc(now)}</span>${since ? ` <span class="st-since" data-since="${since}">${esc(w.live.secs(Math.max(0, Math.round((Date.now() - since) / 1000))))}</span>` : ''}</div>`);
   }
-  if (k.stuck && !m.turns.length) {
+  if (k.stuck && !m.turns.length && !k.interrupted) {
     parts.push(`<div class="st-ask" data-key="stuck"><div class="st-ask-q">${stDot('needs')}<span>${esc(w.live.stuckTitle)}</span></div>
       <div class="st-ask-d">${esc(w.live.stuckText)}</div>
       <div class="st-ask-btns"><button class="st-btn pri" data-stuck="again">${esc(w.live.stuckRetry)}</button><button class="st-btn" data-stuck="term">${esc(w.live.stuckTerm)}</button></div></div>`);
@@ -1437,6 +1510,15 @@ async function stOnFeedClick(e) {
     return;
   }
   if (e.target.closest('[data-go="workbench"]')) return stShow('workbench');
+  const sa = e.target.closest('[data-sa]');
+  if (sa) {
+    const t = stCurrent();
+    if (!t) return;
+    if (sa.dataset.sa === 'term') return stShow('workbench');
+    stTask(t).answerFirst = 0;
+    await stScreenAnswer(t, sa.dataset.sa);
+    return stRender();
+  }
   const stuck = e.target.closest('[data-stuck]');
   if (stuck) {
     const t = stCurrent();
@@ -1517,6 +1599,14 @@ let stQueueSeq = 0;
 async function stSubmit() {
   const input = $('#st-input');
   let text = input.value.trim();
+  // A question waits: answered first (the message stays in the box), never silently queued behind it.
+  const asked = stCurrent();
+  if (text && asked && !asked.exited && stStatus(asked) === 'needs') {
+    stTask(asked).answerFirst = Date.now();
+    toast(STW().cc.answerFirst);
+    stRender();
+    return;
+  }
   // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
   if (text && ST.attach?.length) {
     const typed = text;
@@ -1525,7 +1615,7 @@ async function stSubmit() {
     ST.attach = [];
   }
   let t = stCurrent();
-  if (!text && t && $('#st-send').classList.contains('stop')) { wb.ptyWrite(t.id, '\x1b'); return; }
+  if (!text && t && $('#st-send').classList.contains('stop')) { stInterrupt(t); return; }
   if (!text || ST.sending) return;
   // Words for Studio itself (Remix, the app, contrast, the brand): done here, never sent to Claude.
   if (!ST.attachShown && !(t && (stStatus(t) === 'work' || stStatus(t) === 'needs')) && typeof stWords === 'function' && await stWords(text)) { stGrow(); stRender(); return; }
@@ -1622,13 +1712,69 @@ async function stSubmit() {
 }
 
 // The terminal's screen as text (the last rows), for the questions Claude Code asks there itself.
+// (Blank rows under what it drew don't count: a tall terminal with a short session has its footer
+// far above the buffer's end.)
 function stScreen(t, rows = 40) {
   try {
     const b = t.xterm.buffer.active;
+    const row = (i) => b.getLine(i)?.translateToString(true) || '';
+    let end = b.length;
+    for (let n = 0; end > 0 && n < 400 && !row(end - 1).trim(); n++) end--;
     const out = [];
-    for (let i = Math.max(0, b.length - rows); i < b.length; i++) out.push(b.getLine(i)?.translateToString(true) || '');
+    for (let i = Math.max(0, end - rows); i < end; i++) out.push(row(i));
     return out.join('\n');
   } catch { return ''; }
+}
+
+// Claude Code's own prompt on its screen (a permission, an MCP tool, any «Do you want…»): the
+// question, the lines that say what, and its numbered options (which one the pointer is on). For
+// when it waits and no question came through the hooks: Studio still shows it and answers it.
+function stScreenAsk(t) {
+  const lines = stScreen(t, 40).split('\n').map((l) => l.replace(/[│┃╭╮╰╯]/g, ' ').replace(/^[\s─━]+$/, '').replace(/\s+$/, ''));
+  let opts = [];
+  lines.forEach((l, i) => {
+    const m = /^\s*([❯›>▶])?\s*(\d)[.)]\s+(.+)$/.exec(l);
+    if (!m) return;
+    if (+m[2] === 1) opts = [];
+    opts.push({ i, n: +m[2], label: m[3].trim(), on: !!m[1] });
+  });
+  const first = opts.length ? opts[0].i : lines.length;
+  const above = lines.slice(Math.max(0, first - 8), first).map((l) => l.trim()).filter(Boolean)
+    .filter((l) => !/esc to (cancel|interrupt)|for shortcuts|shift\+tab/i.test(l));
+  const qi = above.map((l) => /\?\s*$|^Do you want|^Would you like|permission/i.test(l)).lastIndexOf(true);
+  const question = qi >= 0 ? above[qi] : '';
+  const detail = (qi >= 0 ? above.slice(0, qi) : above).slice(-4).join('\n');
+  if (!opts.length && !question) return null;
+  return { question, detail, options: opts };
+}
+
+// Answers that prompt with its keys, as a person would: the pointer to «Yes» (allow once) or «No»,
+// then Enter. Nothing readable: Enter (its first option is «Yes») or Esc (no).
+async function stScreenAnswer(t, how) {
+  const a = stScreenAsk(t);
+  const opts = a?.options || [];
+  const want = how === 'allow'
+    ? opts.find((o) => /^yes\b/i.test(o.label) && !/don.?t ask|always|session|all /i.test(o.label)) || opts.find((o) => /^yes\b/i.test(o.label)) || opts[0]
+    : opts.find((o) => /^no\b/i.test(o.label));
+  if (!want) { wb.ptyWrite(t.id, how === 'allow' ? '\r' : '\x1b'); return; }
+  for (let i = 0; i < 10 && !t.exited; i++) {
+    const on = (stScreenAsk(t)?.options || []).find((o) => o.on);
+    if (!on) { wb.ptyWrite(t.id, String(want.n)); return; }
+    if (on.n === want.n) { wb.ptyWrite(t.id, '\r'); return; }
+    wb.ptyWrite(t.id, on.n < want.n ? '\x1b[B' : '\x1b[A');
+    await stSleep(120);
+  }
+}
+
+function stScreenAskHtml(t, k) {
+  const w = STW();
+  const a = stScreenAsk(t) || { question: '', detail: '', options: [] };
+  const detail = [a.detail, ...a.options.map((o) => `${o.n}. ${o.label}`)].filter(Boolean).join('\n');
+  return `<div class="st-ask st-screen-ask" data-key="screenask" data-title="${esc(a.question || w.cc.screenAskTitle)}" role="group">
+    <div class="st-ask-q">${stDot('needs')}<span>${esc(a.question || w.cc.screenAskTitle)}</span></div>
+    ${detail ? `<pre class="st-ask-d st-screen-ask-d">${esc(detail.slice(0, 1200))}</pre>` : ''}
+    ${k.answerFirst ? `<div class="st-ask-note" role="alert">${esc(w.cc.answerFirst)}</div>` : ''}
+    <div class="st-ask-btns"><button class="st-btn pri" data-sa="allow">${esc(w.cc.screenAllow)}</button><button class="st-btn" data-sa="deny">${esc(w.cc.screenDeny)}</button><button class="st-btn ghost" data-sa="term">${esc(w.cc.screenTerm)}</button></div></div>`;
 }
 // Claude Code's first question in a new folder: whether to trust it.
 const stTrustAsked = (t) => /Do you trust the files in this folder|trust this folder|Is this a project you/i.test(stScreen(t, 30));
@@ -1675,6 +1821,8 @@ function stType(t, text) {
   const k = stTask(t);
   k.seen = true;
   k.sentAt = Date.now();
+  // A new message: the hooks decide again.
+  k.interrupted = null;
 }
 
 // The first message of a new task really reaches Claude: a Claude Code still starting (its MCP
@@ -1688,6 +1836,8 @@ async function stEnsureDelivered(t, text) {
   for (let round = 0; round < 3; round++) {
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 200));
+      // Stopped with ■: nothing to deliver, and no «Claude пока не ответил».
+      if (k.interrupted) { if (k.stuck) { k.stuck = false; stRender(); } return false; }
       if (t.exited || got()) { if (k.stuck) { k.stuck = false; stRender(); } return true; }
     }
     const screen = stScreen(t, 16);
@@ -1695,7 +1845,7 @@ async function stEnsureDelivered(t, text) {
     if (probe && (screen.replace(/\s+/g, ' ').includes(probe) || /\[Pasted text/.test(screen))) wb.ptyWrite(t.id, '\r');
     else if (round === 0 && lines.some((l) => /^\s*[│|]?\s*[>❯]\s*[│|]?\s*$/.test(l))) stType(t, text);
   }
-  if (!got() && !t.exited) { k.stuck = true; stRender(); }
+  if (!got() && !t.exited && !k.interrupted) { k.stuck = true; stRender(); }
   return false;
 }
 
@@ -2768,18 +2918,35 @@ async function stRewind(t, k, ti) {
 }
 
 // How Claude works in the task: asks first (Claude Code's default), edits on its own (accept edits),
-// or a plan first (plan mode). Read from its footer; set with ⇧Tab until the footer says so.
-function stModeOf(t) {
-  // The last footer on its screen (blank rows below it don't count).
-  const foot = stScreen(t, 40).split('\n').filter((l) => /plan mode on|accept edits on|auto mode on|\? for shortcuts|bypass permissions on/i.test(l)).pop() || '';
-  return /plan mode on/i.test(foot) ? 'plan' : /accept edits on/i.test(foot) ? 'edits' : /auto mode on/i.test(foot) ? 'auto' : 'ask';
+// a plan first (plan mode) or auto. Read from its footer; set with ⇧Tab until the footer says so.
+// The footer as Claude Code draws it: a mode line («⏵⏵ accept edits on», «⏸ plan mode on», «auto
+// mode on»), or «? for shortcuts» in the default mode; '' when neither is on screen (a turn runs, a
+// notice stands in its place): then the mode is what it last was, never a guessed «asks first».
+function stFootMode(screen) {
+  const foot = String(screen).split('\n').filter((l) => /plan mode on|accept edits on|auto mode on|\? for shortcuts|bypass permissions on/i.test(l)).pop() || '';
+  return /plan mode on/i.test(foot) ? 'plan' : /accept edits on/i.test(foot) ? 'edits' : /auto mode on/i.test(foot) ? 'auto' : /bypass permissions on/i.test(foot) ? 'bypass' : foot ? 'ask' : '';
 }
+function stModeOf(t) {
+  const k = stTask(t);
+  const now = stFootMode(stScreen(t, 40));
+  if (now) k.mode = now;
+  return k.mode || 'ask';
+}
+// One ⇧Tab at a time, each waiting for its footer to change (never a blind burst that overshoots);
+// a mode line gone after a press is the default mode.
 async function stSetMode(t, want) {
-  for (let i = 0; i < 6 && stModeOf(t) !== want && !t.exited; i++) {
-    wb.ptyWrite(t.id, '\x1b[Z');
-    await stSleep(260);
-  }
   ST.modeMenu = false;
+  stRender();
+  const k = stTask(t);
+  for (let i = 0; i < 6 && stModeOf(t) !== want && !t.exited; i++) {
+    const before = stFootMode(stScreen(t, 40));
+    wb.ptyWrite(t.id, '\x1b[Z');
+    let now = before;
+    for (let j = 0; j < 15 && now === before; j++) { await stSleep(100); now = stFootMode(stScreen(t, 40)); }
+    if (now === before) break; // nothing moved on its screen: no blind presses
+    if (!now) k.mode = 'ask';
+    stRender();
+  }
   stRender();
 }
 function stRenderMode(t) {

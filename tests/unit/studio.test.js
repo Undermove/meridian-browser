@@ -364,3 +364,15 @@ test('item 14: the model picker (Opus/Sonnet/Haiku) and every mode the button ca
   ST.feed(m, [user('u9', 'привет'), line({ type: 'assistant', uuid: 'a9', sessionId: 's1', timestamp: '2026-11-26T10:00:05Z', message: { role: 'assistant', model: 'claude-sonnet-4-5-20250929', content: [{ type: 'text', text: 'Привет' }] } })].join('\n') + '\n', { root: ROOT });
   assert.match(m.llm, /sonnet/);
 });
+
+test('a browser step says what it did and where, never a bare «step in the browser»', () => {
+  assert.equal(W.stepWords('mcp__meridian__open_tab', { url: 'https://www.figma.com/file/x' }, 'ru')[1], 'Открыл сайт figma.com');
+  assert.equal(W.stepWords('mcp__meridian__open_tab', { url: 'https://www.figma.com/' }, 'en')[1], 'Opened figma.com');
+  assert.equal(W.stepWords('mcp__meridian__activate_tab', {}, 'ru')[1], 'Переключил вкладку');
+  assert.equal(W.stepWords('mcp__meridian__press_key', { key: 'Enter' }, 'en')[1], 'Pressed Enter');
+  assert.equal(W.stepWords('mcp__meridian__some_new_tool', { url: 'https://figma.com/' }, 'ru')[1], 'Браузер: some new tool · figma.com');
+  for (const name of ['activate_tab', 'close_tab', 'hover', 'press_key', 'history_nav', 'run_javascript', 'some_new_tool']) {
+    for (const lang of ['ru', 'en']) assert.doesNotMatch(W.stepWords(`mcp__meridian__${name}`, {}, lang)[1], /шаг в браузере|step in the browser/);
+  }
+  assert.doesNotMatch(W.askWords('mcp__meridian__activate_tab', '', 'en')[0], /^Allow: a step in the browser\?$/);
+});

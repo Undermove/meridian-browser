@@ -104,6 +104,8 @@
         models: { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' },
         modelHints: { opus: 'самая сильная, расходует лимит быстрее', sonnet: 'быстрая и умная — по умолчанию на Pro', haiku: 'самая быстрая для простых правок' },
         modelTitle: 'Модель Claude в этой задаче', modelLater: 'Сменю модель, когда Claude закончит',
+        screenAskTitle: 'Claude ждёт вашего ответа', screenAllow: 'Разрешить', screenDeny: 'Запретить', screenTerm: 'Показать терминал',
+        answerFirst: 'Сначала ответьте Claude на вопрос выше — сообщение подождёт в поле.',
         modeTitle: 'Как Claude работает в этой задаче',
         attach: (paths) => `Картинки к задаче (прочитай их):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `картинка: ${n}`, attachNo: 'Это не картинка: можно положить PNG, JPG, GIF или WebP.', unattach: 'Убрать',
       },
@@ -340,6 +342,8 @@
         models: { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' },
         modelHints: { opus: 'the strongest, uses the limit faster', sonnet: 'fast and smart — the default on Pro', haiku: 'the fastest, for simple edits' },
         modelTitle: 'Claude’s model in this task', modelLater: 'I’ll switch the model when Claude is done',
+        screenAskTitle: 'Claude is waiting for your answer', screenAllow: 'Allow', screenDeny: 'Deny', screenTerm: 'Show the terminal',
+        answerFirst: 'Answer Claude’s question above first — your message waits in the box.',
         modeTitle: 'How Claude works in this task',
         attach: (paths) => `Pictures for the task (read them):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `picture: ${n}`, attachNo: 'Not a picture: PNG, JPG, GIF or WebP work.', unattach: 'Remove',
       },
@@ -509,7 +513,17 @@
           case 'split_view': return say('layers', 'Открыл страницы рядом', 'Put pages side by side');
           case 'translate_page': return say('globe', 'Перевёл страницу', 'Translated the page');
           case 'wait_for': return say('history', 'Подождал, пока страница загрузится', 'Waited for the page');
-          default: return say('globe', 'Сделал шаг в браузере', 'Did a step in the browser');
+          default: {
+            // What it did, in words, and where: never a bare «step in the browser».
+            const W = { activate_tab: ['Переключил вкладку', 'Switched tabs'], close_tab: ['Закрыл вкладку', 'Closed a tab'], hover: ['Навёл курсор на странице', 'Hovered on the page'],
+              press_key: [`Нажал клавишу${i.key ? ' ' + clip(i.key, 16) : ''}`, `Pressed${i.key ? ' ' + clip(i.key, 16) : ' a key'}`], history_nav: ['Вернулся по истории', 'Went back in history'],
+              highlight: ['Подсветил элемент на странице', 'Highlighted on the page'], clear_highlights: ['Убрал подсветку', 'Cleared the highlights'], upload_file: ['Загрузил файл на страницу', 'Uploaded a file'],
+              handle_dialog: ['Ответил на окно страницы', 'Answered the page’s dialog'], run_javascript: ['Выполнил скрипт на странице', 'Ran a script on the page'],
+              search_history: ['Поискал в истории', 'Searched the history'], organize_tab: ['Разложил вкладки', 'Organized tabs'], wait_for_user: ['Подождал вас', 'Waited for you'] }[name];
+            const words = name.replace(/_/g, ' ');
+            const [r, e] = W || [`Браузер: ${words}`, `Browser: ${words}`];
+            return say('globe', site ? `${r} · ${site}` : r, site ? `${e} · ${site}` : e);
+          }
         }
       }
       if (server.includes('figma')) return say('palette', 'Посмотрел макет в Figma', 'Looked at the Figma file', 'Смотрю макет в Figma', 'Looking at the Figma file');
@@ -608,7 +622,7 @@
       if (n === 'navigate' || n === 'open_tab') return [ask(`открыть ${host(s) || 'сайт'}`, `open ${host(s) || 'a site'}`), s];
       if (n === 'click') return [ask('нажать на странице', 'click on the page'), ''];
       if (n === 'type_text') return [ask('ввести текст на странице', 'type on the page'), ''];
-      return [ask('действие в браузере', 'a step in the browser'), ''];
+      return [ask(`действие в браузере: ${n.replace(/_/g, ' ')}${host(s) ? ` на ${host(s)}` : ''}`, `a browser step: ${n.replace(/_/g, ' ')}${host(s) ? ` on ${host(s)}` : ''}`), ''];
     }
     if (mcp && mcp[1].toLowerCase().includes('figma')) return [ask('посмотреть макет в Figma', 'read the Figma file'), ru ? 'Только чтение: в Figma ничего не меняется.' : 'Read only: nothing changes in Figma.'];
     if (tool === 'Bash' || tool === 'PowerShell') {
