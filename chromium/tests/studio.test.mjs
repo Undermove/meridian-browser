@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB, NEEDS_FRAMES } from './harness.mjs';
+import { standIn as makeStandIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -101,13 +102,102 @@ while True:
     time.sleep(1)
 `;
 
+// The same stand-in in JavaScript, for Windows (no Python there; stand_in.mjs runs it).
+const FAKE_CLAUDE_JS = String.raw`const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const args = process.argv.slice(2);
+const cwd = process.cwd();
+fs.writeFileSync(path.join(cwd, '.argv'), JSON.stringify(args));
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const tdir = path.join(cwd, '.transcripts'); fs.mkdirSync(tdir, { recursive: true });
+const tpath = path.join(tdir, 's1.jsonl');
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// (Through node's terminal stream: on Windows that writes Unicode, so «❯» arrives as itself.)
+const say = (s) => process.stdout.write(s + '\n');
+const ev = (event, f = {}) => JSON.stringify({ hook_event_name: event, session_id: 's1', transcript_path: tpath, cwd, ...f });
+const run = (cmd, input) => { try { return execSync(cmd, { input, encoding: 'utf8' }); } catch (e) { return e.stdout || ''; } };
+function hook(event, f = {}) {
+  const tool = f.tool_name || '';
+  for (const e of settings.hooks[event] || []) {
+    const m = e.matcher || '*';
+    if (m !== '*' && !m.split('|').includes(tool)) continue;
+    for (const h of e.hooks) {
+      if (h.command.includes('secret-guard --permission')) continue;
+      run(h.command, ev(event, f));
+    }
+  }
+}
+let n = 0;
+function line(kind, content) {
+  n++;
+  fs.appendFileSync(tpath, JSON.stringify({ type: kind, uuid: 'l' + n, sessionId: 's1', timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), message: { role: kind, content } }) + '\n');
+}
+function tool(tid, name, input) {
+  line('assistant', [{ type: 'tool_use', id: tid, name, input }]);
+  hook('PreToolUse', { tool_name: name, tool_input: input, tool_use_id: tid });
+  sleep(300);
+  line('user', [{ type: 'tool_result', tool_use_id: tid, content: 'ok' }]);
+  hook('PostToolUse', { tool_name: name, tool_input: input, tool_use_id: tid, tool_response: {} });
+}
+// Keys as they come (raw, unechoed), like Claude Code's own terminal mode.
+let pending = '', waiting = null;
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+process.stdin.on('data', (d) => { pending += d.toString('utf8'); if (waiting) { const w = waiting; waiting = null; w(); } });
+async function keys() { while (!pending) await new Promise((r) => (waiting = r)); const s = pending; pending = ''; return s; }
+(async () => {
+  fs.writeFileSync(tpath, '');
+  const askTrust = process.env.STAND_IN_TRUST || fs.existsSync(path.join(cwd, '.ask-trust')) || fs.existsSync(path.join(path.dirname(cwd), '.ask-trust'));
+  if (askTrust) {
+    let focus = 0;
+    const draw = () => { say('Quick safety check: Is this a project you created or one you trust?'); say((focus === 0 ? ' ❯ ' : '   ') + 'No, exit'); say((focus === 1 ? ' ❯ ' : '   ') + 'Yes, I trust this folder'); };
+    draw();
+    for (;;) {
+      const got = await keys();
+      if (got.includes('\x1b[B')) { focus = 1; draw(); }
+      if (got.includes('\x1b[A')) { focus = 0; draw(); }
+      if (got.includes('\r') || got.includes('\n')) break;
+    }
+    fs.writeFileSync(path.join(cwd, '.trusted'), focus === 1 ? 'yes' : 'no');
+    if (focus === 0) { say('Claude Code did not start because this folder is not trusted.'); process.exit(1); }
+    process.stdout.write('\x1b[2J\x1b[H');
+  }
+  hook('SessionStart', { model: 'claude-opus-5-5', source: 'startup' });
+  say('READY');
+  let buf = '';
+  while (!buf.replace(/\r/g, '\n').includes('\n')) buf += await keys();
+  const prompt = buf.replace(/\x1b\[200~/g, '').replace(/\x1b\[201~/g, '').trim();
+  fs.writeFileSync(path.join(cwd, '.prompt'), prompt);
+  hook('UserPromptSubmit', { prompt });
+  line('user', prompt);
+  line('assistant', [{ type: 'text', text: 'Look at the brief first.' }]);
+  tool('t1', 'Read', { file_path: cwd + '/brief.md' });
+  fs.mkdirSync(path.join(cwd, 'Drafts'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, 'Drafts', 'palette.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==', 'base64'));
+  tool('t2', 'Write', { file_path: cwd + '/Drafts/palette.png', content: '…' });
+  // Claude Code's own permission question: Meridian's hook holds it until it is answered.
+  const inp = { file_path: cwd + '/Brand/colors.css', old_string: 'green', new_string: 'violet' };
+  line('assistant', [{ type: 'tool_use', id: 't3', name: 'Edit', input: inp }]);
+  hook('PreToolUse', { tool_name: 'Edit', tool_input: inp, tool_use_id: 't3' });
+  const cmd = settings.hooks.PermissionRequest[0].hooks[0].command;
+  const out = run(cmd, ev('PermissionRequest', { tool_name: 'Edit', tool_input: inp, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Edit' }], behavior: 'allow', destination: 'session' }] })).trim();
+  fs.writeFileSync(path.join(cwd, '.answer'), out);
+  say('ANSWER ' + out);
+  line('user', [{ type: 'tool_result', tool_use_id: 't3', content: 'ok' }]);
+  hook('PostToolUse', { tool_name: 'Edit', tool_input: inp, tool_use_id: 't3', tool_response: {} });
+  line('assistant', [{ type: 'text', text: 'Done: the palette is in Drafts.' }]);
+  hook('Stop');
+  say('DONE');
+  setInterval(() => {}, 1000);
+})();
+`;
+
 async function setup(standIn = FAKE_CLAUDE) {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-studio-')));
   fs.mkdirSync(path.join(project, 'Brand'));
   fs.writeFileSync(path.join(project, 'brief.md'), '# Brief\n');
   fs.writeFileSync(path.join(project, 'Brand', 'colors.css'), ':root { --main: green; }\n');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), standIn, { mode: 0o755 });
+  if (process.platform === 'win32' && standIn === FAKE_CLAUDE) makeStandIn(bin, 'claude', FAKE_CLAUDE_JS);
+  else fs.writeFileSync(path.join(bin, 'claude'), standIn, { mode: 0o755 });
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
   // Never the real ~/Documents/Meridian Studio.
   const studioHome = path.join(profile, 'Meridian Studio');
@@ -141,7 +231,7 @@ async function click(wb, sel) {
 
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
 
-test('Studio off (the default): the Workbench is as before, Studio\'s calls are refused, Claude Code starts as before', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('Studio off (the default): the Workbench is as before, Studio\'s calls are refused, Claude Code starts as before', async () => {
   const s = await setup();
   const b = await launch(['about:blank'], { profile: s.profile, args: s.args });
   let wb;
@@ -167,7 +257,7 @@ test('Studio off (the default): the Workbench is as before, Studio\'s calls are 
   }
 });
 
-test('Studio on: a task in plain words, a permission card answered with a button, file cards, the same session in the Workbench', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('Studio on: a task in plain words, a permission card answered with a button, file cards, the same session in the Workbench', async () => {
   const s = await setup();
   fs.writeFileSync(path.join(s.project, '.ask-trust'), '');
   const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio'] });
