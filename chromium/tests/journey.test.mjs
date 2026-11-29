@@ -64,6 +64,8 @@ function meridianIn(m, id) {
     }
     case 'vscode': return !!has(readJson(path.join(m.vscodeUser, 'mcp.json'))?.servers);
     case 'copilot': return !!has(readJson(path.join(m.home, '.copilot', 'mcp-config.json'))?.mcpServers);
+    // Windows: Visual Studio's own file in the home (--meridian-visualstudio-config).
+    case 'visualstudio': return !!has(readJson(path.join(m.home, '.mcp.json'))?.servers);
     default: return null;  // not part of these machines: whatever it says, it says "not installed"
   }
 }

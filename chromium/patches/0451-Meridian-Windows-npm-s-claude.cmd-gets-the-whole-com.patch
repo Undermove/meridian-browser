@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Mon, 30 Nov 2026 03:39:38 +0400
+Subject: [PATCH] Meridian: Windows: npm's claude.cmd gets the whole command,
+ and tests' login variables apply
+
+cmd.exe ends a command at a line break, even inside quotes, so a multi-line argument through a .cmd wrapper (Improve with AI's rules for Claude Code from npm) lost its rest and every argument after it. Line breaks in arguments to a .cmd/.bat become spaces. And --meridian-test-login-env now applies on Windows as on macOS and Linux (a test's CLAUDE_CONFIG_DIR, CODEX_HOME).
+---
+ chrome/browser/meridian/ai/process_runner.cc          | 5 +++++
+ chrome/browser/meridian/ai/process_runner_unittest.cc | 9 ++++++++-
+ chrome/browser/meridian/ai/process_runner_win.cc      | 6 +++++-
+ 3 files changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
+index 8ad456ad49..c1bdc5ee4b 100644
+--- a/chrome/browser/meridian/ai/process_runner.cc
++++ b/chrome/browser/meridian/ai/process_runner.cc
+@@ -552,6 +552,11 @@ std::map<std::string, std::string> LoginEnvironment() {
+         env["PATH"] += ";" + local_bin;
+       }
+     }
++    // A test's stand-in for the person's own variables (CLAUDE_CONFIG_DIR…),
++    // as on macOS and Linux.
++    for (const auto& [name, value] : TestLoginEnv()) {
++      env[name] = value;
++    }
+ #else
+     std::string shell = Env("SHELL");
+     if (shell.empty()) {
+diff --git a/chrome/browser/meridian/ai/process_runner_unittest.cc b/chrome/browser/meridian/ai/process_runner_unittest.cc
+index 95981eccda..cdbe0ae007 100644
+--- a/chrome/browser/meridian/ai/process_runner_unittest.cc
++++ b/chrome/browser/meridian/ai/process_runner_unittest.cc
+@@ -110,6 +110,13 @@ TEST_F(ProcessRunnerTest, NpmCmdWrapperFoundAndItsArgumentsArriveAsTheyWere) {
+   ProcessSpec spec;
+   spec.argv = {found};
+   spec.argv.insert(spec.argv.end(), args.begin(), args.end());
++  // A line break would end cmd.exe's command there: it arrives as a space,
++  // and what follows it still arrives.
++  spec.argv.push_back("line one\nline two\r\nthree");
++  spec.argv.push_back("after");
++  std::vector<std::string> expected = args;
++  expected.push_back("line one line two  three");
++  expected.push_back("after");
+   spec.env = {{"SystemRoot", base::Environment::Create()
+                                  ->GetVar("SystemRoot")
+                                  .value_or("C:\\Windows")}};
+@@ -128,7 +135,7 @@ TEST_F(ProcessRunnerTest, NpmCmdWrapperFoundAndItsArgumentsArriveAsTheyWere) {
+     back.push_back(base::WideToUTF8(UNSAFE_BUFFERS(parsed[i])));
+   }
+   ::LocalFree(parsed);
+-  EXPECT_EQ(back, args) << out;
++  EXPECT_EQ(back, expected) << out;
+ }
+ #endif
+ 
+diff --git a/chrome/browser/meridian/ai/process_runner_win.cc b/chrome/browser/meridian/ai/process_runner_win.cc
+index f66f022987..2a012913a9 100644
+--- a/chrome/browser/meridian/ai/process_runner_win.cc
++++ b/chrome/browser/meridian/ai/process_runner_win.cc
+@@ -121,7 +121,11 @@ std::wstring WindowsCommandLine(const std::vector<std::string>& argv) {
+   // path once.
+   command = CaretEscaped(base::UTF8ToWide(argv[0]));
+   for (size_t i = 1; i < argv.size(); ++i) {
+-    const std::wstring arg = base::UTF8ToWide(argv[i]);
++    // cmd.exe ends the command at a line break, even a quoted one: the rest
++    // of this argument and every one after it would be lost. Line breaks
++    // become spaces (a prompt's text reads the same).
++    std::wstring arg = base::UTF8ToWide(argv[i]);
++    base::ReplaceChars(arg, L"\r\n", L" ", &arg);
+     // Always quoted: then nothing in it is a word break for the wrapper.
+     command += L" " + CaretEscaped(CaretEscaped(Quoted(arg, /*always=*/true)));
+   }
+-- 
+2.52.0.windows.1
+
