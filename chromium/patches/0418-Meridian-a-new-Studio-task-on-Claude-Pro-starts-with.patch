@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:43:54 +0400
-Subject: [PATCH 418/420] Meridian: a new Studio task on Claude Pro starts with
+Subject: [PATCH 418/423] Meridian: a new Studio task on Claude Pro starts with
  Sonnet
 
 Opus spends a Pro plan's limits within a few Studio tasks. A new Studio

@@ -70,7 +70,8 @@ test('an updated profile (tour done before): no «Кто вы?», Studio off; th
     const ST = 'app.$.settings.shadowRoot';
     await b.eval(`app.$.tabstrip.runCommand(SHOW_SETTINGS, 0)`.replace('SHOW_SETTINGS', String(SHOW_SETTINGS)));
     await b.waitFor(`app.$.settings.open && !!${ST}.getElementById('member')`);
-    await b.click(`[...${ST}.querySelectorAll('.tab')].find((t) => t.dataset.id === 'ai')`);
+    await b.eval(`[...${ST}.querySelectorAll('.tab')].find((t) => t.dataset.id === 'ai').click()`);
+    await b.waitFor(`!!${ST}.getElementById('ai')`);
     await b.waitFor(`!!${ST}.getElementById('studioEnabled')`);
     assert.equal(await b.eval(`${ST}.getElementById('studioEnabled').checked`), false);
     await b.eval(`${ST}.getElementById('studioEnabled').click()`);

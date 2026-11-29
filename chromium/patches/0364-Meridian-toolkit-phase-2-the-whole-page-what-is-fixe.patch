@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 05:59:30 +0400
-Subject: [PATCH 364/420] Meridian: toolkit phase 2, the whole page: what is
+Subject: [PATCH 364/423] Meridian: toolkit phase 2, the whole page: what is
  fixed or sticky shows once, in the first slice
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

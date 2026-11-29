@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:34:55 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20Studio=201.5.3=20=E2=80=94=20Remix?=
- =?UTF-8?q?=20mixes=20what=20Studio=20picked;=20=C2=AB=D0=A2=D0=BA=D0=BD?=
- =?UTF-8?q?=D0=B8=20=D0=B8=20=D1=81=D0=BA=D0=B0=D0=B6=D0=B8=C2=BB=20chips;?=
- =?UTF-8?q?=20the=20tour=20counts=20hard-to-read=20texts?=
+Subject: [PATCH 422/423] =?UTF-8?q?Meridian:=20Studio=201.5.3=20=E2=80=94?=
+ =?UTF-8?q?=20Remix=20mixes=20what=20Studio=20picked;=20=C2=AB=D0=A2=D0=BA?=
+ =?UTF-8?q?=D0=BD=D0=B8=20=D0=B8=20=D1=81=D0=BA=D0=B0=D0=B6=D0=B8=C2=BB=20?=
+ =?UTF-8?q?chips;=20the=20tour=20counts=20hard-to-read=20texts?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 58 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index d696b0c..3664281 100644
+index d696b0c8aa..3664281946 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -352,12 +352,14 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
@@ -44,7 +44,7 @@ index d696b0c..3664281 100644
        }
        const base::Value* arg = d->Find("arg");
 diff --git a/chrome/browser/meridian/workbench/studio_point.js b/chrome/browser/meridian/workbench/studio_point.js
-index d0a28f0..fe3836f 100644
+index d0a28f01f5..fe3836f0cc 100644
 --- a/chrome/browser/meridian/workbench/studio_point.js
 +++ b/chrome/browser/meridian/workbench/studio_point.js
 @@ -15,11 +15,11 @@
@@ -97,7 +97,7 @@ index d0a28f0..fe3836f 100644
      // What happened since the last call (selected, said, changed by hand, a pin answered, Esc).
      take: () => { const e = S.events; S.events = []; return { on: S.on, events: e }; },
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 8ab8a94..e45adfe 100644
+index 8ab8a94e0f..e45adfe38d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -214,6 +214,32 @@ export class MeridianRemixPanelElement extends CrLitElement {

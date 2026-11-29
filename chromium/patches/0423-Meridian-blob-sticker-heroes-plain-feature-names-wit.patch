@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:45:03 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2?=
- =?UTF-8?q?=D1=8B=20=D1=81=D0=B5=D0=B3=D0=BE=D0=B4=D0=BD=D1=8F=3F=C2=BB=20?=
- =?UTF-8?q?=E2=80=94=20blob-sticker=20heroes,=20plain=20feature=20names=20?=
- =?UTF-8?q?with=20previews?=
+Subject: [PATCH 423/423] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+ =?UTF-8?q?=D0=B2=D1=8B=20=D1=81=D0=B5=D0=B3=D0=BE=D0=B4=D0=BD=D1=8F=3F?=
+ =?UTF-8?q?=C2=BB=20=E2=80=94=20blob-sticker=20heroes,=20plain=20feature?=
+ =?UTF-8?q?=20names=20with=20previews?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 954 insertions(+), 834 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_fx.ts b/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
-index eb548e0..b1b7498 100644
+index eb548e0c95..b1b7498075 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
 @@ -2,341 +2,54 @@
@@ -427,7 +427,7 @@ index eb548e0..b1b7498 100644
 +    cy="12" r="6.5" fill="none" stroke="#fff" stroke-width="2.4"></circle>
 +    </svg>`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index 664b36f..a63322a 100644
+index 664b36fc94..a63322a332 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 @@ -6,7 +6,7 @@
@@ -1393,7 +1393,7 @@ index 664b36f..a63322a 100644
 + .dm * { animation: none !important; } .bo,
 + .bs-tilt { transition: none; } }
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
-index af57571..0283e9e 100644
+index af575714e9..0283e9e93b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
 @@ -9,56 +9,64 @@ import {icon} from './icons.js';
@@ -1506,7 +1506,7 @@ index af57571..0283e9e 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 6f1a7da..0c93eee 100644
+index 6f1a7da1d3..0c93eeee01 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -2,18 +2,22 @@

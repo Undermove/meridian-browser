@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 11:32:33 +0400
-Subject: [PATCH 361/420] Meridian: the Boost editor as Arc's, pixel for pixel,
+Subject: [PATCH 361/423] Meridian: the Boost editor as Arc's, pixel for pixel,
  Code a page of its own, the badge's stars
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

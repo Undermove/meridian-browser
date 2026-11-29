@@ -256,7 +256,8 @@ test('first run: a broken Claude config is left alone, a failing AI falls back, 
     await b.waitFor(`${step} === 'default'`);
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
-    assert.match(await b.eval(`${OB}.querySelector('.step-done').textContent`), /Claude Desktop wasn’t connected/);
+    // Said on the last step, never silent (beta5.3 words: «can’t use Meridian yet»).
+    await b.waitFor(`/Claude Desktop (wasn’t connected|can’t use Meridian yet)/.test(${OB}.getElementById('root').textContent)`, 10000, `${OB}.getElementById('root').textContent.replace(/\\s+/g, ' ').slice(0, 400)`);
   } finally { await b.close(); fs.rmSync(profile, { recursive: true, force: true }); f.clean(); }
 });
 
