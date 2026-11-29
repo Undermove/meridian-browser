@@ -123,6 +123,9 @@
     // The system the page runs on, as Node names it: Ctrl or ⌘, Finder or a folder, how paths are quoted.
     platform: /^Win/.test(navigator.platform) ? 'win32' : /^Mac/.test(navigator.platform) ? 'darwin' : 'linux',
     info: () => invoke('info'),
+    // A light trackpad tap (macOS): 'generic', 'alignment' or 'levelChange'. The browser drops
+    // taps closer than 80 ms and unknown names.
+    haptic: (p) => send('haptic', str(p)),
 
     pickProject: () => invoke('pickProject'),
     openProject: (p) => invoke('openProject', str(p)),

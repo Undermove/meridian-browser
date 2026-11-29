@@ -1277,11 +1277,18 @@ function stWipeHtml(before, after) {
     <div class="st-wipe-before">${stImg(stShotKey(before))}</div>
     <span class="st-wipe-h" role="slider" aria-label="${esc(w.before)} / ${esc(w.after)}" tabindex="0"><i></i></span></div>`;
 }
+// A light trackpad tap (macOS) when the handle crosses the middle or reaches an edge.
+const stHaptic = StudioHaptics.throttled((p) => wb.haptic?.(p));
+function stWipeTo(box, v) {
+  const prev = parseFloat(box.style.getPropertyValue('--x'));
+  box.style.setProperty('--x', `${v}%`);
+  stHaptic(StudioHaptics.wipeTap(prev, v));
+}
 function stWipeDrag(e) {
   const box = e.target.closest('.st-wipe');
   if (!box) return;
-  const set = (x) => { const r = box.getBoundingClientRect(); box.style.setProperty('--x', `${Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100))}%`); };
-  if (e.type === 'dblclick') { box.classList.add('snap'); box.style.setProperty('--x', '50%'); setTimeout(() => box.classList.remove('snap'), 200); return; }
+  const set = (x) => { const r = box.getBoundingClientRect(); stWipeTo(box, Math.max(0, Math.min(100, ((x - r.left) / r.width) * 100))); };
+  if (e.type === 'dblclick') { box.classList.add('snap'); stWipeTo(box, 50); setTimeout(() => box.classList.remove('snap'), 200); return; }
   e.preventDefault();
   set(e.clientX);
   const move = (m) => set(m.clientX);
