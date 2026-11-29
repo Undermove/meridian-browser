@@ -921,3 +921,12 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-undo-toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .st-rx-target { display: inline-flex; align-self: flex-start; }
 .st-rx-target button { display: inline-flex; align-items: center; gap: 6px; }
+/* The remix on the site beside Studio, always in sight (a remix belongs to its task). */
+.st-dock-rx { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px 6px; font-size: 12px; color: var(--st-acc); border-bottom: .5px solid color-mix(in srgb, var(--text) 12%, transparent); }
+.st-dock-rx.off { color: var(--text-muted); }
+.st-dock-rx b { font-weight: 600; }
+.st-dlink { border: 0; background: none; box-shadow: none; padding: 2px 4px; border-radius: 6px; font: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.st-dlink:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+/* The folded dock: one quiet button above the input. */
+#studio .st-chat > .st-resultbar.st-dock.folded { align-self: flex-start; padding: 2px; }
+.st-dock-unfold { color: var(--text); }

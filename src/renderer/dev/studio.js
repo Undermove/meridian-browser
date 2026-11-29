@@ -328,6 +328,11 @@ function stBuild() {
     if (e.key === 'Escape') { e.preventDefault(); stRenameDone(null); }
   });
   $('#st-task-list', el).addEventListener('focusout', (e) => { if (e.target.matches('.st-rename')) stRenameDone(e.target.value); });
+  // ⌥⌘K / Ctrl+Alt+K: the folded dock back (the site beside Studio and its tools).
+  document.addEventListener('keydown', (e) => {
+    if (!ST.on || ST.view !== 'studio' || e.code !== 'KeyK' || !e.altKey || !(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey) return;
+    if (stDockUnfold()) e.preventDefault();
+  });
   // ⌘[ / Ctrl+[ shows the task list when it's folded away (a narrow Studio beside a site).
   document.addEventListener('keydown', (e) => {
     if (!ST.on || ST.view !== 'studio' || e.key !== '[' || !(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
@@ -1273,9 +1278,11 @@ function stLastPreviewable(k) {
 function stRenderResultBar() {
   const bar = $('#st-resultbar');
   const k = stCtx()?.k;
-  if (!k?.site) { bar.hidden = true; bar.innerHTML = ''; bar.dataset.html = ''; return; }
+  if (!k?.site && !k?.lastSite) { bar.hidden = true; bar.innerHTML = ''; bar.dataset.html = ''; return; }
   // Under the site's chat: Ремикс · Приложение · Ткни и скажи · Инструменты · Было / Стало · undo · in a tab.
-  const html = stDockHtml(k);
+  // Never gone without a way back: with the site removed, «Инструменты ▸» (and its key) bring it back.
+  const html = k.site ? stDockHtml(k) : stDockFoldedHtml(k);
+  bar.classList.toggle('folded', !k.site);
   if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
   bar.hidden = false;
 }
@@ -1308,6 +1315,8 @@ function stOpenSite(k) {
   k.siteOpened = true;
   // Studio remembers this tab: point and say works in it.
   wb.toHost({ type: 'studio-site', url: k.site });
+  // (Its remix as this task left it; other tasks' remixes off.)
+  if (typeof stRemixOwn === 'function') stRemixOwn(k).catch(() => {});
 }
 
 async function stBoostSnapshot(k, host) {
@@ -1324,7 +1333,7 @@ async function stOnResultBarClick(e) {
   const k = c.k;
   const b = k.boost;
   if (a === 'site') return stOpenSite(k);
-  if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba', 'close', 'rxoff'].includes(a)) return stDockAct(a, el);
+  if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba', 'close', 'rxoff', 'reopen', 'rxorig', 'rxback'].includes(a)) return stDockAct(a, el);
   if (!b) return;
   try {
     if (a === 'before' && b.showing !== 'before') {
@@ -2510,6 +2519,8 @@ async function stDemoTool(run, id) {
       stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
       return;
     }
+    // (c) What the phone shows: the remix or the original, as beside Studio.
+    stDemoSay(run, { kind: 'say', who: 'tools', text: stPhoneShows() });
   }
   stDemoFinish(run, d);
 }

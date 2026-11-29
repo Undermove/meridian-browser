@@ -143,7 +143,11 @@ function stDockHtml(k) {
   const busy = !!ST.rxRun;
   const btn = (rb, label, ic, on, title, extra = '') => `<button type="button" class="st-dbtn${on ? ' on' : ''}" data-rb="${rb}" title="${esc(title || label)}"${extra}>${ic}<span>${esc(label)}</span></button>`;
   const tools = ST.toolsOpen ? `<div class="st-dock-tools" role="group">${['contrast', 'system', 'lens', 'phone'].map((x) => `<button type="button" class="st-dbtn sm" data-rb="tool" data-tool="${x}">${esc(d[x])}</button>`).join('')}${ST.systemShown ? `<button type="button" class="st-dbtn sm pri" data-rb="savebrand">${icon('palette', 12)}<span>${esc(d.saveBrand)}</span></button>` : ''}</div>` : '';
-  return `${tools}<div class="st-dock-row">
+  // (a) A remix on the site beside Studio is always in sight, with the way to the original.
+  const rxOn = ST.rxOn && ST.rxOn.host === StudioWords.host(k.site) ? ST.rxOn : null;
+  const badge = rxOn?.on ? `<div class="st-dock-rx" role="status">${icon('wand', 12)}<b>${esc(d.rxOn)}</b><span aria-hidden="true">·</span><button type="button" class="st-dlink" data-rb="rxorig" title="${esc(d.rxOrigTitle)}">${esc(d.rxOrig)}</button></div>`
+    : rxOn?.off ? `<div class="st-dock-rx off" role="status"><b>${esc(d.rxOff)}</b><span aria-hidden="true">·</span><button type="button" class="st-dlink" data-rb="rxback">${esc(d.rxBack)}</button></div>` : '';
+  return `${badge}${tools}<div class="st-dock-row">
     ${btn('remix', d.remix, icon('wand', 13), !!ST.rxp, d.remixTitle, busy ? ' disabled' : '')}
     ${btn('app', d.app, icon('mobile', 13), !!k.remix?.mobile, d.appTitle, busy ? ' disabled' : '')}
     ${btn('point', w.point, stCursorIcon(), !!ST.pointing, w.pointTitle)}
@@ -153,7 +157,7 @@ function stDockHtml(k) {
     ${changed ? `<button type="button" class="st-dbtn ic" data-rb="undo" title="${esc(w.undoTitle)}" aria-label="${esc(w.undo)}">${stUndoIcon()}</button>` : ''}
     <span class="st-dock-vr" aria-hidden="true"></span>
     <button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button>
-    <button type="button" class="st-dbtn ic" data-rb="close" title="${esc(d.close)}" aria-label="${esc(d.close)}">${icon('x', 13)}</button></div>`;
+    <button type="button" class="st-dbtn ic" data-rb="close" title="${esc(d.closeTitle)}" aria-label="${esc(d.close)}">${icon('x', 13)}</button></div>`;
 }
 
 // The site beside Studio, open (it may have been closed): true when it is.
@@ -166,7 +170,23 @@ async function stEnsureSite(k) {
   return !!site?.open;
 }
 
+// The folded dock (the site was removed): one button brings the site and its dock back.
+function stDockFoldedHtml(k) {
+  const d = STW().dock;
+  return `<div class="st-dock-row"><button type="button" class="st-dbtn st-dock-unfold" data-rb="reopen" title="${esc(d.unfoldTitle)}">${icon('search', 13)}<span>${esc(d.unfold)}</span></button></div>`;
+}
+function stDockUnfold() {
+  const c = stCtx();
+  const k = c?.k;
+  if (!k || k.site || !k.lastSite) return false;
+  k.site = k.lastSite;
+  stOpenSite(k);
+  stRender();
+  return true;
+}
+
 async function stDockAct(a, el) {
+  if (a === 'reopen') return stDockUnfold();
   const c = stCtx();
   if (!c?.k?.site) { toast(STW().rx.needSite); return; }
   const k = c.k;
@@ -184,6 +204,7 @@ async function stDockAct(a, el) {
   if (a === 'app') return stAppToggle(c);
   if (a === 'close') return stSiteClose(c.k);
   if (a === 'rxoff') return stRemixRemove(k);
+  if (a === 'rxorig' || a === 'rxback') return stRemixShow(k, a === 'rxback');
   if (a === 'point') { ST.rxp = null; await stPoint(!ST.pointing); if (ST.pointing) stTourOn('point-on'); return; }
   if (a === 'tools') { ST.toolsOpen = !ST.toolsOpen; ST.rxp = null; stRender(); if (ST.toolsOpen) stTourOn('tools-on'); return; }
   if (a === 'tool') return stToolRun(c, el?.dataset.tool || '');
@@ -195,11 +216,58 @@ async function stDockAct(a, el) {
       if (b.showing !== 'before') { b.after = await wb.studioBoost('get', b.host); await wb.studioBoost('restore', b.host, b.before); b.showing = 'before'; stTourOn('ba'); }
       else if (b.after) { await wb.studioBoost('restore', b.host, b.after); b.showing = 'after'; }
     } catch (err) { toast(err.message); }
+    await stRemixOwn(k);
     stRender();
   }
 }
 
+// ---------------------------------------------------------------- a remix belongs to its task
+
+const stIsRemix = (b) => /^Remix/i.test(b?.name || '');
+// The site beside Studio as this task left it: its own remix on (unless it asked for the original),
+// remixes Studio made in other tasks off (they stay in «Мои ремиксы» and in their task). Then
+// ST.rxOn says what the site shows: {host, on: remix boost} / {host, off: true} / null.
+async function stRemixOwn(k) {
+  const site = k?.site || '';
+  if (!/^https?:/i.test(site)) { ST.rxOn = null; return; }
+  const host = StudioWords.host(site);
+  const mine = k.remix?.id || k.rxAdopted || '';
+  const others = new Set([...ST.tasks.values(), ST.side].filter((x) => x && x !== k && x.remix?.id && x.remix.id !== mine).map((x) => x.remix.id));
+  let list = [];
+  try { list = (await wb.studioBoost('get', host)) || []; } catch { return; }
+  for (const b of list.filter(stIsRemix)) {
+    const want = b.id === mine ? !k.rxHidden : others.has(b.id) ? false : null;
+    if (want !== null && !!b.enabled !== want) {
+      try { list = (await wb.studioBoost('enable', host, b.id, want)) || list; } catch {}
+    }
+  }
+  if (stCtx()?.k !== k || k.site !== site) return;
+  const on = list.find((b) => stIsRemix(b) && b.enabled);
+  ST.rxOn = on ? { host, on: { id: on.id, name: on.name } } : (mine && k.rxHidden ? { host, off: true } : null);
+  stRender();
+}
+// «Показать оригинал» / «Вернуть ремикс»: the remix only switched off, never deleted.
+async function stRemixShow(k, back) {
+  const host = StudioWords.host(k.site);
+  if (back) {
+    k.rxHidden = false;
+    const id = k.remix?.id || k.rxAdopted;
+    if (id) { try { await wb.studioBoost('enable', host, id, true); } catch (err) { toast(err.message); } }
+  } else {
+    const id = ST.rxOn?.on?.id;
+    if (!id) return;
+    try { await wb.studioBoost('enable', host, id, false); } catch (err) { toast(err.message); return; }
+    // (A remix from elsewhere — the browser's Remix panel, another task — is this task's to show or hide.)
+    if (k.remix?.id !== id) k.rxAdopted = id;
+    k.rxHidden = true;
+  }
+  await stRemixOwn(k);
+}
+
 // ---------------------------------------------------------------- tools (the designer toolkit, no AI)
+
+// The phone opens the same page as beside Studio, Boosts and all: it says which one it is.
+const stPhoneShows = () => (ST.rxOn?.on ? STW().dock.phoneRemix : STW().dock.phoneOriginal);
 
 async function stToolRun(c, tool) {
   if (!['contrast', 'system', 'lens', 'phone', 'shot'].includes(tool)) return false;
@@ -210,6 +278,7 @@ async function stToolRun(c, tool) {
     ok = await wb.studioDemo('tool', tool).catch(() => false);
   }
   if (!ok) { toast(STW().dock.toolFailed); return false; }
+  if (tool === 'phone') toast(stPhoneShows());
   if (tool === 'system') { ST.systemShown = true; stRender(); }
   if (tool === 'contrast') {
     // How many texts are hard to read (the page counts; an older page doesn't: null).
@@ -330,7 +399,9 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
         steps.at = steps.steps.length;
         k.remix = { id: made.id, popular, tabs, wish, name, mobile: target === 'mobile' };
         if (k.boost) { k.boost.changed = true; k.boost.undone = false; k.boost.showing = 'after'; }
+        k.rxHidden = false;
         stNote(k, { k: 'c', html: target === 'mobile' ? esc(w.rx.appDone) : esc(w.rx.done(host, name)), acts: [{ t: w.rx.original, a: 'rx-original' }, { t: w.rx.remove, a: 'rx-remove', ghost: true }] });
+        stRemixOwn(k).catch(() => {});
         break;
       }
       // Remix ended without a remix (stopped, or nothing came of it): said as it is.
@@ -670,8 +741,10 @@ function stSiteClose(k) {
   ST.rxp = null;
   ST.toolsOpen = false;
   wb.studioPoint?.('close').catch(() => {});
-  if (k) { k.site = ''; k.siteOpened = false; k.resultOpened = ''; }
-  if (k === ST.side && !ST.tour) ST.side = null;
+  // (The dock folds into «Инструменты ▸» above the input: the site comes back from there or by its key.)
+  if (k) { if (k.site) k.lastSite = k.site; k.site = ''; k.siteOpened = false; k.resultOpened = ''; }
+  ST.rxOn = null;
+  if (k === ST.side && !ST.tour && !k.lastSite) ST.side = null;
   stRender();
 }
 // Another task (or a new one): pointing off, the panels closed, and beside Studio that task's own
@@ -688,6 +761,7 @@ function stTaskSwitched() {
   // (A task without a site leaves the tab beside as it is — closed only by «Убрать сайт»: closing
   // tabs under the person's hands on every switch loses pages they opened themselves.)
   if (k?.site) stOpenSite(k);
+  else ST.rxOn = null;
 }
 
 // The task list as a sheet over the chat when Studio is too narrow to keep it (⌘[ / Ctrl+[).
@@ -744,7 +818,7 @@ async function stDemoSite(run) {
   if (c?.k?.site && (await stEnsureSite(c.k))) return true;
   // The page already beside Studio (the example a demo opened, a site the person opened).
   const open = await wb.studioPoint('site').catch(() => null);
-  if (open?.open && open.url) { if (!stCurrent()) { const side = ST.side || stSideNew(); side.site = open.url; side.siteOpened = true; } return true; }
+  if (open?.open && open.url) { if (!stCurrent()) { const side = ST.side || stSideNew(); side.site = open.url; side.siteOpened = true; await stRemixOwn(side).catch(() => {}); } return true; }
   const wiki = StudioWords.SITES.find((s) => s.id === 'wiki');
   const url = StudioWords.siteUrl(wiki, ST.lang);
   const side = ST.side || stSideNew();
@@ -773,7 +847,7 @@ async function stRemixRemove(k) {
   try { await wb.studioBoost('restore', host, list.filter((b) => b.id !== gone.id)); } catch (err) { toast(err.message); return; }
   k.remix = null;
   if (k.boost) k.boost.showing = 'after';
-  stRender();
+  await stRemixOwn(k);
   const w = STW();
-  stUndoToast(w.rx.removed, w.undoDelete, async () => { try { await wb.studioBoost('restore', host, list); } catch {} k.remix = gone; stRender(); }, () => {});
+  stUndoToast(w.rx.removed, w.undoDelete, async () => { try { await wb.studioBoost('restore', host, list); } catch {} k.remix = gone; stRemixOwn(k).catch(() => {}); }, () => {});
 }

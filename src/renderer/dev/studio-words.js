@@ -63,6 +63,11 @@
         tools: 'Инструменты', toolsTitle: 'Инструменты дизайнера: контраст, система, лупа, телефон · {SX}', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
         inTab: 'Открыть во вкладке', close: 'Убрать сайт', contrast: 'Контраст', system: 'Система', lens: 'Лупа', phone: 'Телефон', saveBrand: 'Сохранить как бренд',
         toolFailed: 'Инструменты не ответили — обновите страницу сайта и попробуйте ещё раз',
+        closeTitle: 'Убрать сайт рядом. Вернуть — кнопкой «Инструменты» над полем ввода или {DK}',
+        unfold: 'Инструменты ▸', unfoldTitle: 'Вернуть сайт рядом и инструменты · {DK}',
+        rxOn: 'Ремикс включён', rxOrig: 'Показать оригинал', rxOrigTitle: 'На сайте рядом — ремикс. Показать сайт без него',
+        rxOff: 'Показан оригинал', rxBack: 'Вернуть ремикс',
+        phoneRemix: 'На телефоне — ремикс, как на сайте рядом. Оригинал — «Показать оригинал» в доке.', phoneOriginal: 'На телефоне — оригинал сайта, как рядом.',
       },
       rx: {
         title: (h) => `Ремикс · ${h}`, q: 'С чем смешать?', popular: 'Популярные', tabs: 'Ваши вкладки', words: 'Или словами: «как журнал», «тёмная, крупные фото»',
@@ -108,7 +113,7 @@
           { id: 'lens', label: 'Лупа и контраст', meta: 'сразу' },
           { id: 'shot', label: 'Снимок как баг', meta: 'сразу' },
           { id: 'app', label: 'Мобильное приложение из сайта', meta: 'около минуты', ai: true },
-          { id: 'phone', label: 'Посмотреть на телефоне', meta: 'как сайт выглядит на телефоне — без изменений' },
+          { id: 'phone', label: 'Посмотреть на телефоне', meta: 'сайт, что рядом, в рамке телефона: с ремиксом или без — как сейчас' },
         ],
         remix: {
           says: 'Смешаю Википедию с YouTube: лента, большие превью, чипы. Статьи и картинки — настоящие, с сайта.',
@@ -278,6 +283,11 @@
         tools: 'Tools', toolsTitle: 'Designer tools: contrast, system, loupe, phone · {SX}', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
         inTab: 'Open in a tab', close: 'Remove the site', contrast: 'Contrast', system: 'System', lens: 'Loupe', phone: 'Phone', saveBrand: 'Save as brand',
         toolFailed: 'The tools didn’t answer — reload the site and try again',
+        closeTitle: 'Remove the site beside Studio. Bring it back with «Tools» above the input or {DK}',
+        unfold: 'Tools ▸', unfoldTitle: 'Bring back the site beside Studio and its tools · {DK}',
+        rxOn: 'Remix on', rxOrig: 'Show the original', rxOrigTitle: 'The site beside Studio shows a remix. Show it without',
+        rxOff: 'Showing the original', rxBack: 'Bring the remix back',
+        phoneRemix: 'The phone shows the remix, as the site beside Studio does. The original: «Show the original» in the dock.', phoneOriginal: 'The phone shows the original site, as beside Studio.',
       },
       rx: {
         title: (h) => `Remix · ${h}`, q: 'Mix with what?', popular: 'Popular', tabs: 'Your tabs', words: 'Or in words: “like a magazine”, “dark, big photos”',
@@ -321,7 +331,7 @@
           { id: 'lens', label: 'Loupe and contrast', meta: 'instant' },
           { id: 'shot', label: 'Snapshot as a bug', meta: 'instant' },
           { id: 'app', label: 'A mobile app from the site', meta: 'about a minute', ai: true },
-          { id: 'phone', label: 'See it on a phone', meta: 'how the site looks on a phone — unchanged' },
+          { id: 'phone', label: 'See it on a phone', meta: 'the site beside Studio in a phone frame, remixed or not, as it is now' },
         ],
         remix: {
           says: 'I’ll mix Wikipedia with YouTube: a feed, big previews, chips. The articles and pictures stay real, from the site.',
@@ -713,12 +723,12 @@
 
   // Keys and the file manager as this computer calls them: tokens in the words above ({SX}, {OPT},
   // {finder}) become ⇧⌘X / ⌥ / Finder on a Mac, Ctrl+Shift+X / Alt / «папке» elsewhere. Once, at start.
-  const keysFor = (isMac, lang) => (isMac ? { '{SX}': '⇧⌘X', '{OPT}': '⌥', '{finder}': 'Finder' }
-    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{finder}': lang === 'en' ? 'folder' : 'папке' });
+  const keysFor = (isMac, lang) => (isMac ? { '{SX}': '⇧⌘X', '{OPT}': '⌥', '{DK}': '⌥⌘K', '{finder}': 'Finder' }
+    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{DK}': 'Ctrl+Alt+K', '{finder}': lang === 'en' ? 'folder' : 'папке' });
   function forPlatform(isMac) {
     for (const lang of Object.keys(T)) {
       const map = keysFor(!!isMac, lang);
-      const sub = (x) => (typeof x === 'string' ? x.replace(/\{SX\}|\{OPT\}|\{finder\}/g, (k) => map[k]) : x);
+      const sub = (x) => (typeof x === 'string' ? x.replace(/\{SX\}|\{OPT\}|\{DK\}|\{finder\}/g, (k) => map[k]) : x);
       const deep = (v) => {
         if (typeof v === 'string') return sub(v);
         if (typeof v === 'function') { const f = v; return (...a) => deep(f(...a)); }
