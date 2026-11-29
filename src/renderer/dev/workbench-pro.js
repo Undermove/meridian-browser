@@ -1179,7 +1179,7 @@ function renderCustomStatus() {
 const PLUGIN_HINTS = [
   'Write yourself a plugin right here…',
   'e.g. a “Run tests” button',
-  'e.g. ⌘⌥T opens a new terminal',
+  IS_MAC ? 'e.g. ⌘⌥T opens a new terminal' : 'e.g. Ctrl+Alt+T opens a new terminal', // platform-ok: behind IS_MAC
   'e.g. a checklist on the right',
   'e.g. a “Deploy” button: npm run deploy',
   'e.g. a colour palette that copies hex',
