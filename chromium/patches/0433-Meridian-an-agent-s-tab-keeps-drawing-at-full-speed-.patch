@@ -1,0 +1,157 @@
+From 0864d4c68a7cdf7e2a37d4497eb132239ef685d7 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 23:20:50 +0400
+Subject: [PATCH 433/434] Meridian: an agent's tab keeps drawing at full speed
+ in a covered or minimized window
+
+The tab on the screen of its window is drawn inside the window's own page
+(webui_browser). A covered window hid that page, so it stopped drawing the
+tab's frames and Viz held the tab back for undrawn frames: an agent's tab
+ran requestAnimationFrame at 3-4 a second, modals and menus stood still,
+clicks saw "covered", screenshots failed. While an agent works in a tab
+(the same 3 minutes it is kept awake), the window's page around it is now
+kept drawn too, as for a tab being shared, which also keeps the window's
+compositor going while minimized. The person's other tabs stay hidden.
+
+Test hook: --meridian-test-window-visibility and
+SidebarHandler.TestSetWindowVisibility("occluded"|"hidden"|"visible"), the
+window as if covered or minimized without moving any window.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 22 +++++++++++++
+ chrome/browser/meridian/agent/agent_service.h |  6 ++++
+ chrome/browser/meridian/sidebar.mojom         |  8 +++++
+ chrome/browser/meridian/sidebar_handler.cc    | 31 +++++++++++++++++++
+ chrome/browser/meridian/sidebar_handler.h     |  3 ++
+ 5 files changed, 70 insertions(+)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index a8923eb90a..05dfd7d0ec 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -1356,6 +1356,28 @@ void AgentService::KeepAwake(tabs::TabInterface* tab) {
+         gfx::Size(), /*stay_hidden=*/false, /*stay_awake=*/true,
+         /*is_activity=*/false);
+   }
++  // The tab on the screen of its window is drawn inside the window's page
++  // (an inner WebContents of webui_browser). A covered or minimized window
++  // hides that page, it stops drawing the tab's frames and Viz throttles the
++  // tab to a few frames a second for undrawn frames: requestAnimationFrame at
++  // 3-4/s, animations and modals standing still, no screenshot. So the page
++  // around it is kept drawn as well, as for a tab being shared (which also
++  // keeps the window's compositor going while minimized). Only while an
++  // agent works here: the person's own tabs in that window stay hidden.
++  content::WebContents* outer = contents->GetOuterWebContents();
++  while (outer && outer->GetOuterWebContents()) {
++    outer = outer->GetOuterWebContents();
++  }
++  if (outer != awake.outer.get()) {
++    awake.outer_capture.RunAndReset();
++    awake.outer.reset();
++    if (outer) {
++      awake.outer = outer->GetWeakPtr();
++      awake.outer_capture = outer->IncrementCapturerCount(
++          gfx::Size(), /*stay_hidden=*/false, /*stay_awake=*/true,
++          /*is_activity=*/false);
++    }
++  }
+   if (!awake.release) {
+     awake.release = std::make_unique<base::OneShotTimer>();
+   }
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index be7b9e6a9e..8f18e1a281 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -188,6 +188,12 @@ class AgentService : public KeyedService {
+     Awake& operator=(Awake&&);
+     ~Awake();
+     base::ScopedClosureRunner capture;
++    // The window's own page (webui_browser) the tab is shown in, kept drawn
++    // too: a tab on the screen is drawn inside it, so in a covered or
++    // minimized window it otherwise stopped drawing the tab's frames and
++    // Viz held the tab back to a few frames a second.
++    base::WeakPtr<content::WebContents> outer;
++    base::ScopedClosureRunner outer_capture;
+     std::unique_ptr<base::OneShotTimer> release;
+   };
+   std::map<int32_t, Awake> awake_;
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index b4145a8530..4db195b3fb 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -1107,6 +1107,14 @@ interface SidebarHandler {
+   TestBackgroundState() => (bool app_active, int32 shown, int32 key,
+                             int32 may_switch_space, int32 windows);
+ 
++  // Tests (--meridian-test-window-visibility): this window's page and the
++  // tabs shown in it as if the window were covered by another app
++  // ("occluded"), minimized ("hidden") or back on the screen ("visible"),
++  // without moving any window on the person's screen. Answers the window
++  // page's visibility after it ("" when the switch is off or no tab is
++  // shown in the window).
++  TestSetWindowVisibility(string state) => (string visibility);
++
+   // "Make Live…" on a folder: fed by an RSS/Atom feed or a GitHub search
+   // URL from now on (its first items right away); an empty URL stops it.
+   // `error` says why not ("" when it worked).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 8cf06c0578..3b234ccfac 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -5232,6 +5232,37 @@ void SidebarHandler::SetDefaultBrowser(SetDefaultBrowserCallback callback) {
+ }
+ #endif
+ 
++void SidebarHandler::TestSetWindowVisibility(
++    const std::string& state,
++    TestSetWindowVisibilityCallback callback) {
++  content::WebContents* active =
++      HasTestSwitch("meridian-test-window-visibility")
++          ? browser_->GetTabStripModel()->GetActiveWebContents()
++          : nullptr;
++  content::WebContents* page = active ? active->GetOuterWebContents() : nullptr;
++  while (page && page->GetOuterWebContents()) {
++    page = page->GetOuterWebContents();
++  }
++  if (!page) {
++    std::move(callback).Run(std::string());
++    return;
++  }
++  // As the window's occlusion checker and minimizing do (its inner tabs
++  // follow the page).
++  if (state == "occluded") {
++    page->WasOccluded();
++  } else if (state == "hidden") {
++    page->WasHidden();
++  } else {
++    page->WasShown();
++  }
++  const content::Visibility v = page->GetVisibility();
++  std::move(callback).Run(v == content::Visibility::VISIBLE    ? "visible"
++                          : v == content::Visibility::OCCLUDED ? "occluded"
++                                                               : "hidden");
++}
++
++
+ void SidebarHandler::TestFloatingWindowShot(
+     TestFloatingWindowShotCallback callback) {
+   views::Widget* widget = nullptr;
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 2a84feabe6..4d9a83be13 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -374,6 +374,9 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void MoveTabToSpaceAndShow(const tabs_api::NodeId& tab_id,
+                              const std::string& space_id) override;
+   void TestBackgroundState(TestBackgroundStateCallback callback) override;
++  void TestSetWindowVisibility(
++      const std::string& state,
++      TestSetWindowVisibilityCallback callback) override;
+   void SetFolderLive(const std::string& item_id,
+                      const GURL& url,
+                      SetFolderLiveCallback callback) override;
+-- 
+2.36.1
+
