@@ -644,7 +644,7 @@ function stRenderFeed(t) {
     // A new task: a welcome (the starters are chips under the box; the demos are on the table), or
     // the demo that runs now.
     // (Beside a site the table is hidden: the demos are under the welcome then, as a short list.)
-    const html = ST.demo ? stDemoFeedHtml() : ST.side ? stSideFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p>${stShelfMiniHtml()}</div>`;
+    const html = ST.demo ? stDemoFeedHtml() : ST.side ? stSideFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p><p class="st-hello-beside">${esc(w.place.besideHint)}</p>${stShelfMiniHtml()}</div>`;
     if (feed.dataset.html !== html) {
       // (Lines already there stay: only new ones come in with their animation.)
       const old = feed.dataset.demoRun === (ST.demo?.run || (ST.side ? 'side' : '')) ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
@@ -728,8 +728,19 @@ function stRenderFeed(t) {
   }
   for (const ask of mission.asks || []) parts.push(ask.tool === 'AskUserQuestion' ? stQuestionHtml(ask, k) : stAskHtml(ask, k));
   if (status === 'work' && !(mission.asks || []).length && !stHasRunningStep(m)) {
-    parts.push(`<div class="st-thinking" data-key="thinking"><span class="st-shimmer">${esc(progress?.now || w.working)}</span></div>`);
+    // What Claude is doing now, and for how long: never a bare «Working…».
+    const last = m.turns[m.turns.length - 1];
+    const lastStep = last?.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((x) => x.tool !== 'TodoWrite').pop();
+    const now = progress?.now || (!m.turns.length ? w.live.starting : lastStep ? w.live.after(StudioWords.stepWords(lastStep.tool, lastStep.input, ST.lang)[2]) : w.live.thinking);
+    const since = last?.at || k.sentAt || 0;
+    parts.push(`<div class="st-thinking" data-key="thinking"><span class="st-shimmer">${esc(now)}</span>${since ? ` <span class="st-since" data-since="${since}">${esc(w.live.secs(Math.max(0, Math.round((Date.now() - since) / 1000))))}</span>` : ''}</div>`);
   }
+  if (k.stuck && !m.turns.length) {
+    parts.push(`<div class="st-ask" data-key="stuck"><div class="st-ask-q">${stDot('needs')}<span>${esc(w.live.stuckTitle)}</span></div>
+      <div class="st-ask-d">${esc(w.live.stuckText)}</div>
+      <div class="st-ask-btns"><button class="st-btn pri" data-stuck="again">${esc(w.live.stuckRetry)}</button><button class="st-btn" data-stuck="term">${esc(w.live.stuckTerm)}</button></div></div>`);
+  }
+  parts.push(stPlaceCards(k));
   const files = stFiles(k);
   if (files.length) {
     const total = k.model.files.size + k.model.shots.length;
@@ -981,7 +992,7 @@ function stFileCard(k, item, i) {
   const w = STW();
   if (item.kind === 'shot') {
     return `<button class="st-fc" data-file="${esc(item.key)}" data-sig="${esc(item.key)}|${k.model.shots.length}" data-kind="shot" data-i="${item.i}" style="--i:${Math.min(i, 5)}">
-      <span class="st-th img">${stImg(stShotKey(item.s))}</span><span class="st-fmeta"><span class="st-fn">${esc(item.i === 0 && k.model.shots.length > 1 ? w.shotBefore : item.i === k.model.shots.length - 1 && k.model.shots.length > 1 ? w.shotAfter : `${w.shot} ${item.i + 1}`)}</span><span class="st-fm">${esc(stAgo(item.s.at))}</span></span></button>`;
+      <span class="st-th img">${stImg(stShotKey(item.s))}</span><span class="st-fmeta"><span class="st-fn">${esc(item.i === 0 && k.model.shots.length > 1 ? w.shotBefore : item.i === k.model.shots.length - 1 && k.model.shots.length > 1 ? w.shotAfter : `${w.shot} ${item.i + 1}`)}</span><span class="st-fm">${esc(w.viewer.shot)} · ${esc(stAgo(item.s.at))}</span></span></button>`;
   }
   const f = item.f;
   const thumb = k.thumbs.get(f.key);
@@ -991,7 +1002,7 @@ function stFileCard(k, item, i) {
   const sig = `${f.key}|${f.times}|${thumb ? 1 : 0}`;
   const where = f.outside ? basename(dirname(f.abs)) : (dirname(f.rel) || S.project?.name || '');
   return `<button class="st-fc" data-file="${esc(f.key)}" data-sig="${esc(sig)}" data-kind="file" style="--i:${Math.min(i, 5)}">${th}
-    <span class="st-fmeta"><span class="st-fn">${esc(basename(f.abs))}</span><span class="st-fm">${esc(f.created ? w.created : w.changed)} · ${esc(where)}</span></span></button>`;
+    <span class="st-fmeta"><span class="st-fn">${esc(basename(f.abs))}</span><span class="st-fm">${esc(stFileWhat(f))} · ${esc(f.created ? w.created : w.changed)}${where ? ` · ${esc(where)}` : ''}</span></span></button>`;
 }
 
 // Pictures are kept here and set on <img data-img> after each render: the markup that is compared
@@ -1395,15 +1406,30 @@ async function stOnFeedClick(e) {
     stRender();
     return;
   }
+  const place = e.target.closest('[data-place]');
+  if (place) return stOnPlaceClick(place);
   const fc = e.target.closest('.st-fc');
   if (fc) {
     ST.preview = fc.dataset.kind === 'shot' ? { kind: 'shot', key: Number(fc.dataset.i) } : { kind: 'file', key: fc.dataset.file };
+    // (Next to a site Studio has no room for its own result pane: the file opens in a viewer.)
+    stViewerOpen(ST.preview);
     for (const c of document.querySelectorAll('.st-fc.sel')) c.classList.remove('sel');
     fc.classList.add('sel');
     stRender();
     return;
   }
   if (e.target.closest('[data-go="workbench"]')) return stShow('workbench');
+  const stuck = e.target.closest('[data-stuck]');
+  if (stuck) {
+    const t = stCurrent();
+    const k = t && stTask(t);
+    if (!k) return;
+    k.stuck = false;
+    if (stuck.dataset.stuck === 'term') return stShow('workbench');
+    if (k.firstText) { stType(t, k.firstText); stEnsureDelivered(t, k.firstText); }
+    stRender();
+    return;
+  }
   const trust = e.target.closest('[data-trust]');
   if (trust) {
     const t = stCurrent();
@@ -1538,6 +1564,8 @@ async function stSubmit() {
       if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
       stType(t, text);
       stTask(t).seen = true;
+      stTask(t).firstText = text;
+      stEnsureDelivered(t, text);
       stRender();
       return;
     }
@@ -1619,6 +1647,29 @@ function stType(t, text) {
   setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
   const k = stTask(t);
   k.seen = true;
+  k.sentAt = Date.now();
+}
+
+// The first message of a new task really reaches Claude: a Claude Code still starting (its MCP
+// servers, an update) can swallow the paste or the Enter, and the chat would say «Working…» forever.
+// Left in the box → Enter again; lost (an empty prompt) → typed once more; still nothing after ~25 s →
+// a card that says so, with «Отправить ещё раз» and the terminal.
+async function stEnsureDelivered(t, text) {
+  const k = stTask(t);
+  const got = () => k.model.turns.length > 0 || ['thinking', 'tool', 'waiting'].includes(ST.mission[t.id]?.status) || !!ST.mission[t.id]?.asks?.length;
+  const probe = String(text).replace(/\s+/g, ' ').trim().slice(0, 20);
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      if (t.exited || got()) { if (k.stuck) { k.stuck = false; stRender(); } return true; }
+    }
+    const screen = stScreen(t, 16);
+    const lines = screen.split('\n');
+    if (probe && (screen.replace(/\s+/g, ' ').includes(probe) || /\[Pasted text/.test(screen))) wb.ptyWrite(t.id, '\r');
+    else if (round === 0 && lines.some((l) => /^\s*[│|]?\s*[>❯]\s*[│|]?\s*$/.test(l))) stType(t, text);
+  }
+  if (!got() && !t.exited) { k.stuck = true; stRender(); }
+  return false;
 }
 
 function stFlush(t) {
@@ -2272,7 +2323,13 @@ function stAutoResult(t, k) {
     const first = (!k.pageSig || !k.pageSig.startsWith(`${page.key}|`));
     k.pageSig = sig;
     if (!visible) return;
-    if (first) { ST.preview = { kind: 'file', key: page.key }; stOpenResult(k, page.abs, true); }
+    if (first) {
+      ST.preview = { kind: 'file', key: page.key };
+      stAppFromPage(k, page.abs);
+      stOpenResult(k, page.abs, true);
+      if (k.app?.file && k.app.view === 'phone') { k.site = k.app.url; k.siteOpened = true; stAppPhoneSoon({ t, k }); }
+      stRender();
+    }
     else wb.studioPoint?.('reload').catch(() => {});
     return;
   }
@@ -2333,12 +2390,7 @@ function stOnModel(t, k) {
   // The site this task works on: the last one it opened.
   const sites = StudioTranscript.sitesOf(k.model);
   const site = sites[sites.length - 1] || '';
-  if (site && site !== k.site) {
-    k.site = site;
-    stBoostSnapshot(k, StudioWords.host(site));
-    // The result, in sight: the site opens next to Studio once per task.
-    if (!k.siteOpened && ST.view === 'studio' && ST.current === t.id && !document.hidden) stOpenSite(k);
-  }
+  if (site && site !== k.site && site !== k.placeUrl) stFollow(t, k, site);
   stSendPins(t, k);
   stAutoResult(t, k);
   // Claude wrote the brand (from Figma): read it again.
@@ -2357,6 +2409,11 @@ let stTickN = 0;
 function stTick() {
   if (!ST.on || !S.project) return;
   stTickN++;
+  // The seconds next to what Claude is doing, without a whole render.
+  for (const el of document.querySelectorAll('.st-since[data-since]')) {
+    const txt = STW().live.secs(Math.max(0, Math.round((Date.now() - Number(el.dataset.since)) / 1000)));
+    if (el.textContent !== txt) el.textContent = txt;
+  }
   // A task whose Claude Code ended before anything happened is no task: gone from the list
   // (the one on screen stays, with its message back in the box, until another is picked).
   for (const t of stTerms()) {
@@ -2729,3 +2786,162 @@ async function stAttach(list, dropped) {
   stRender();
   $('#st-input')?.focus({ preventScroll: true });
 }
+
+
+// ---------------------------------------------------------------- beside Studio: what the task works on
+
+// A place's identity: one Figma file, one local server, one site. A new path on the same site is the
+// same place (Claude's own tab shows it; Studio doesn't open a copy for every page).
+function stPlaceKey(url) {
+  try {
+    const u = new URL(url);
+    const fig = u.hostname.replace(/^www\./, '') === 'figma.com' && u.pathname.match(/^\/(?:design|file|board|proto|slides)\/([A-Za-z0-9]+)/);
+    if (fig) return `figma:${fig[1]}`;
+    if (stIsLocal(url)) return `local:${u.port || '80'}`;
+    return u.hostname.replace(/^www\./, '');
+  } catch { return url; }
+}
+const stIsLocal = (url) => { try { return /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname); } catch { return false; } };
+const stIsFigma = (url) => /^https:\/\/(www\.)?figma\.com\//.test(url || '');
+const stFigmaName = (url) => { try { const seg = new URL(url).pathname.split('/')[3] || ''; return decodeURIComponent(seg).replace(/-/g, ' ').trim(); } catch { return ''; } };
+// A phone app? What the person asked for says so.
+const stWantsPhone = (k) => /мобильн|телефон|айфон|iphone|android|андроид|\bios\b|phone|mobile/i.test(k.model.turns.map((x) => x.prompt).join(' '));
+
+// The task moved to another place (Claude opened Figma, a site, started its app): beside Studio
+// switches to it by itself; the copy Studio opened for the last place goes.
+function stFollow(t, k, url) {
+  const key = stPlaceKey(url);
+  const moved = key !== k.placeKey;
+  k.placeUrl = url;
+  if (!moved && k.siteOpened) return;
+  const was = k.placeKey;
+  k.placeKey = key;
+  k.site = url;
+  if (stIsFigma(url)) k.figma = url;
+  if (stIsLocal(url)) k.app = { url, view: k.app?.view || (stWantsPhone(k) ? 'phone' : 'full') };
+  else if (!stIsFigma(url)) stBoostSnapshot(k, StudioWords.host(url));
+  const visible = ST.view === 'studio' && ST.current === t.id && !document.hidden;
+  if (!visible) { k.siteOpened = false; return; }
+  if (was && k.followed) wb.studioPoint?.('close').catch(() => {});
+  k.followed = true;
+  stOpenSite(k);
+  if (k.app?.url === url && k.app.view === 'phone') stAppPhoneSoon({ t, k });
+  stRender();
+}
+
+// The app in a phone frame once its page has loaded (the phone is a toggle on the page's toolkit).
+async function stAppPhoneSoon(c) {
+  const url = c.k.app?.url;
+  await stSleep(1500);
+  if (c.k.app?.url !== url || c.k.site !== url) return;
+  c.k.app.phoneOn = await stToolRun(c, 'phone');
+  stRender();
+}
+
+// The app the task made: a local server Claude started, or a page file it wrote (index.html).
+function stAppFromPage(k, abs) {
+  if (!/(^|\/)index\.html?$/i.test(abs) || k.app?.url) return;
+  k.app = { url: `file://${encodeURI(abs.replace(/\\/g, '/')).replace(/^\/*/, '/')}`, view: stWantsPhone(k) ? 'phone' : 'full', file: true };
+}
+
+// Result cards in the chat: the app (open, phone frame or full width) and Claude's Figma file.
+function stPlaceCards(k) {
+  const w = STW().place;
+  let html = '';
+  if (k.app?.url) {
+    const a = k.app;
+    const addr = a.file ? basename(decodeURI(a.url)) : stShortUrl(a.url);
+    html += `<div class="st-place" data-key="place-app"><span class="st-place-ic">${icon('layers', 16)}</span><span class="st-place-t"><b>${esc(a.file ? w.appFile : w.app)}</b><span>${esc(addr)}</span></span>
+      <span class="st-seg" role="group"><button type="button" data-place="phone" aria-pressed="${a.view === 'phone'}">${esc(w.phone)}</button><button type="button" data-place="full" aria-pressed="${a.view !== 'phone'}">${esc(w.full)}</button></span>
+      <button type="button" class="st-btn pri" data-place="app">${esc(w.open)}</button></div>`;
+  }
+  if (k.figma) {
+    const name = stFigmaName(k.figma);
+    html += `<div class="st-place" data-key="place-figma"><span class="st-place-ic">${icon('layers', 16)}</span><span class="st-place-t"><b>${esc(w.figma)}</b><span>${esc(name || stShortUrl(k.figma))}</span></span>
+      <button type="button" class="st-btn pri" data-place="figma">${esc(w.figmaOpen)}</button></div>`;
+  }
+  return html;
+}
+
+async function stOnPlaceClick(el) {
+  const c = stCtx();
+  if (!c) return;
+  const k = c.k;
+  const a = el.dataset.place;
+  if (a === 'figma' && k.figma) { k.site = k.figma; k.placeKey = stPlaceKey(k.figma); stOpenSite(k); return; }
+  if (!k.app?.url) return;
+  const beside = k.site === k.app.url && k.siteOpened;
+  if (a === 'app') {
+    k.site = k.app.url; k.placeKey = stPlaceKey(k.app.url); k.placeUrl = k.app.url;
+    if (k.app.file) stOpenResult(k, decodeURI(k.app.url.replace(/^file:\/\//, '')), true); else stOpenSite(k);
+    k.siteOpened = true;
+    k.app.phoneOn = false;
+    if (k.app.view === 'phone') stAppPhoneSoon(c);
+    return;
+  }
+  if (a !== 'phone' && a !== 'full') return;
+  const want = a;
+  k.app.view = want;
+  stRender();
+  if (!beside) return stOnPlaceClick({ dataset: { place: 'app' } });
+  // (The phone is one toggle: only when it isn't already as asked.)
+  if ((want === 'phone') !== !!k.app.phoneOn) { const ok = await stToolRun(c, 'phone'); if (ok) k.app.phoneOn = want === 'phone'; }
+  stRender();
+}
+
+// ---------------------------------------------------------------- the file viewer (over the chat)
+
+// What a file is, in words: a screenshot, Claude's notes, a picture, a page.
+function stFileWhat(f) {
+  const w = STW().viewer;
+  if (f.image) return /screenshot|snapshot|снимок|shot/i.test(basename(f.abs)) ? w.shot : w.picture;
+  if (/\.(md|txt)$/i.test(f.abs)) return w.notes;
+  return w.file;
+}
+
+function stViewerOpen(sel) {
+  const t = stCurrent();
+  const k = t && stTask(t);
+  if (!k || !sel) return;
+  const w = STW().viewer;
+  let title = '', what = '', body = '', acts = '';
+  if (sel.kind === 'shot') {
+    const sh = k.model.shots[sel.key];
+    if (!sh) return;
+    title = `${STW().shot} ${sel.key + 1}`;
+    what = w.shot;
+    body = `<div class="st-vw-img">${stImg(stShotKey(sh))}</div>`;
+  } else {
+    const f = k.model.files.get(sel.key);
+    if (!f) return;
+    if (f.page) { stOpenResult(k, f.abs, true); return; }
+    const th = k.thumbs.get(f.key);
+    title = basename(f.abs);
+    what = stFileWhat(f);
+    body = f.image ? `<div class="st-vw-img">${th?.src ? stImg(th.src) : ''}</div>` : f.outside ? `<p>${esc(STW().outsideFolder)}</p>` : `<div class="st-vw-doc">${stText(th?.text || '')}</div>`;
+    if (!f.outside) acts += `<button type="button" class="st-btn ghost" data-vw="reveal" data-rel="${esc(f.rel)}">${esc(w.reveal)}</button>`;
+    if (!f.image && th?.text) acts += `<button type="button" class="st-btn ghost" data-vw="copy" data-key="${esc(f.key)}">${esc(w.copy)}</button>`;
+  }
+  stViewerClose();
+  const el = document.createElement('div');
+  el.className = 'st-viewer';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', title);
+  el.innerHTML = `<div class="st-vw-card"><div class="st-vw-h"><span class="st-vw-t"><b>${esc(title)}</b><span>${esc(what)}</span></span><div class="grow"></div>${acts}<button type="button" class="st-btn ghost" data-vw="close" aria-label="${esc(w.close)}">✕</button></div><div class="st-vw-b">${body}</div></div>`;
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-vw]');
+    if (!b) { if (e.target === el) stViewerClose(); return; }
+    if (b.dataset.vw === 'close') return stViewerClose();
+    if (b.dataset.vw === 'reveal') return wb.reveal(b.dataset.rel).catch(() => {});
+    if (b.dataset.vw === 'copy') {
+      const text = k.thumbs.get(b.dataset.key)?.text || '';
+      try { await navigator.clipboard.writeText(text); toast(w.copied); } catch {}
+    }
+  });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); stViewerClose(); } });
+  (ST.el || document.body).appendChild(el);
+  stFillImages(el);
+  el.querySelector('[data-vw="close"]')?.focus({ preventScroll: true });
+}
+function stViewerClose() { for (const x of document.querySelectorAll('.st-viewer')) x.remove(); }

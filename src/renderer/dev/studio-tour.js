@@ -762,8 +762,14 @@ function stTaskSwitched() {
   const k = t && stTask(t);
   // (A task without a site leaves the tab beside as it is — closed only by «Убрать сайт»: closing
   // tabs under the person's hands on every switch loses pages they opened themselves.)
+  // A task with nothing to show: nothing beside Studio (another task's page doesn't stay there as
+  // if it were this one's). The other task keeps its place and gets it back when picked.
   if (k?.site) stOpenSite(k);
-  else ST.rxOn = null;
+  else {
+    ST.rxOn = null;
+    for (const x of ST.tasks.values()) if (x !== k) x.siteOpened = false;
+    wb.studioPoint?.('close').catch(() => {});
+  }
 }
 
 // The task list as a sheet over the chat when Studio is too narrow to keep it (⌘[ / Ctrl+[).

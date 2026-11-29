@@ -174,7 +174,7 @@ test('words in the chat do what the buttons do; anything else is for Claude', { 
     assert.equal(await page.evaluate(`document.querySelector('#st-title').textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
     assert.equal(await page.evaluate(`document.querySelector('#st-task-list [data-side].active .st-task-name')?.textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
     assert.equal(await page.evaluate(`document.querySelector('#st-list-n').textContent`), '1');
-    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение')`), true);
+    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение из этого сайта')`), true);
     await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
     await until(page, `!ST.rxRun`, 12000);
     assert.equal(await page.evaluate(`stWords('проверь контраст')`), true);
@@ -186,6 +186,12 @@ test('words in the chat do what the buttons do; anything else is for Claude', { 
     await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 3`);
     assert.match(await page.evaluate(`HOST.site`), /github\.com/);
     assert.equal(await page.evaluate(`stWords('Поменяй цвет кнопки «Купить» на зелёный и сделай шапку плотнее')`), false);
+    // Item 15: a brief that says «приложение», «в стиле» or «мобильное» is Claude's — no Remix starts.
+    const before = await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`);
+    assert.equal(await page.evaluate(`stWords('Открой фигму, накидай в ней простой дизайн приложения в стиле минимализма с заказом в одну кнопку')`), false);
+    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение')`), false);
+    assert.equal(await page.evaluate(`stWords('сделай из этого фигма-макета рабочее приложение')`), false);
+    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`), before);
     assert.equal(await page.evaluate(`S.terms.length`), 0);
   } finally { await page.close(); }
 });

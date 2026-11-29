@@ -319,3 +319,26 @@ test('every «Или словами в чат» hint of the tour does what its b
     assert.equal(W.intent(t.pointW, lang), null, lang);
   }
 });
+
+test('beside Studio: the places the task works in — Claude\'s tabs, its Figma file, the app it runs; not pages it only read', () => {
+  const m = ST.newModel();
+  ST.feed(m, [
+    user('p1', 'Сделай из макета в Figma рабочее приложение'),
+    asst('b1', [{ type: 'tool_use', id: 'w1', name: 'WebFetch', input: { url: 'https://docs.example.com/' } }]),
+    user('q1', [{ type: 'tool_result', tool_use_id: 'w1', content: 'docs' }]),
+    asst('b2', [{ type: 'tool_use', id: 'f1', name: 'mcp__plugin_figma_figma__get_design_context', input: { fileKey: 'AbC123xyz', nodeId: '1:2' } }]),
+    user('q2', [{ type: 'tool_result', tool_use_id: 'f1', content: 'design' }]),
+    asst('b3', [{ type: 'tool_use', id: 'h1', name: 'Bash', input: { command: 'npm run dev' } }]),
+    user('q3', [{ type: 'tool_result', tool_use_id: 'h1', content: '  VITE v5  ready\n  ➜  Local:   http://localhost:5173/\n' }]),
+  ].join('\n') + '\n', { root: ROOT });
+  assert.deepEqual(ST.sitesOf(m), ['https://www.figma.com/design/AbC123xyz/', 'http://localhost:5173/']);
+  assert.equal(ST.placeIn('mcp__figma__create_new_file', 'Created: https://www.figma.com/design/Zx9/Order-in-one-tap?node-id=0-1'), 'https://www.figma.com/design/Zx9/Order-in-one-tap?node-id=0-1');
+  assert.equal(ST.placeIn('Bash', 'Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...'), 'http://localhost:8000/');
+  assert.equal(ST.placeIn('Read', 'http://localhost:3000/'), '');
+});
+
+test('live status and the result cards have their words in both languages', () => {
+  for (const part of ['live', 'place', 'viewer']) assert.deepEqual(Object.keys(W.T.en[part]).sort(), Object.keys(W.T.ru[part]).sort(), part);
+  assert.equal(W.T.ru.live.secs(75), '1 мин 15 с');
+  assert.equal(W.T.en.live.secs(9), '9 s');
+});

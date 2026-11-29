@@ -180,6 +180,16 @@
       filesTitle: 'Файлы по ходу работы', created: 'новый', changed: 'изменён', shot: 'скриншот', shots: 'Снимки', shotBefore: 'Было', shotAfter: 'Стало', wipeHint: 'было ← шторка → стало',
       siteBar: 'Результат', showSite: 'Показать живой сайт рядом', lastShot: 'последний снимок', boostUndo: 'Boost · можно отменить', boostUndone: 'Вернули как было',
       before: 'До', after: 'После', undo: 'Отменить', undoTitle: 'Вернуть сайт как был до задачи',
+      place: {
+        app: 'Приложение запущено', appFile: 'Приложение готово', open: 'Открыть', phone: 'В рамке телефона', full: 'На всю ширину',
+        figma: 'Claude работает в файле Figma', figmaOpen: 'Открыть в Figma', besideHint: 'Справа появится то, с чем работает задача: Figma, сайт или ваше приложение.',
+      },
+      viewer: {
+        shot: 'Снимок экрана, который сделал Claude', notes: 'Заметки Claude', picture: 'Картинка, которую сделал Claude', file: 'Файл, который написал Claude',
+        notesLine: (n) => `Claude записал заметки: что сделано · ${n}`, reveal: 'Показать в {finder}', copy: 'Скопировать', copied: 'Скопировано', close: 'Закрыть', showPage: 'Открыть рядом',
+      },
+      live: { starting: 'Запускаю Claude…', thinking: 'Думает над ответом', after: (x) => `Думает после шага: ${x}`, secs: (n) => (n < 60 ? `${n} с` : `${Math.floor(n / 60)} мин ${n % 60} с`),
+        stuckTitle: 'Claude пока не ответил', stuckText: 'Сообщение не дошло или Claude Code ждёт чего-то в терминале.', stuckRetry: 'Отправить ещё раз', stuckTerm: 'Показать терминал' },
       working: 'Работаю…', waiting: 'Ждёт вас', done: 'Готово', idle: 'Готово',
       busy: 'Claude ещё работает — отправлю, когда закончит.', queued: 'В очереди',
       startedInWorkbench: 'Начато в Workbench: здесь Claude правит файлы сразу, без черновиков.',
@@ -397,6 +407,16 @@
       filesTitle: 'Files from this task', created: 'new', changed: 'changed', shot: 'screenshot', shots: 'Snapshots', shotBefore: 'Before', shotAfter: 'After', wipeHint: 'before ← drag → after',
       siteBar: 'Result', showSite: 'Show the live site alongside', lastShot: 'latest snapshot', boostUndo: 'Boost · can be undone', boostUndone: 'Back as it was',
       before: 'Before', after: 'After', undo: 'Undo', undoTitle: 'Put the site back as it was before the task',
+      place: {
+        app: 'The app is running', appFile: 'The app is ready', open: 'Open', phone: 'In a phone frame', full: 'Full width',
+        figma: 'Claude is working in a Figma file', figmaOpen: 'Open in Figma', besideHint: 'What the task works on shows up on the right: Figma, a site or your app.',
+      },
+      viewer: {
+        shot: 'A screenshot Claude took', notes: 'Claude’s notes', picture: 'A picture Claude made', file: 'A file Claude wrote',
+        notesLine: (n) => `Claude wrote notes on what was done · ${n}`, reveal: 'Show in {finder}', copy: 'Copy', copied: 'Copied', close: 'Close', showPage: 'Open beside',
+      },
+      live: { starting: 'Starting Claude…', thinking: 'Thinking about the answer', after: (x) => `Thinking after: ${x}`, secs: (n) => (n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${n % 60} s`),
+        stuckTitle: 'Claude hasn’t answered yet', stuckText: 'The message didn’t get through, or Claude Code is waiting for something in the terminal.', stuckRetry: 'Send again', stuckTerm: 'Show the terminal' },
       working: 'Working…', waiting: 'Needs you', done: 'Done', idle: 'Done',
       busy: 'Claude is still working — I’ll send it when it’s done.', queued: 'Queued',
       startedInWorkbench: 'Started in the Workbench: here Claude edits files directly, without drafts.',
