@@ -1,4 +1,4 @@
-From fc1f6e7b34ca4b2b4199f58ac10b3b84dcbe7ff7 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:40:47 +0400
 Subject: [PATCH] Meridian: the covered-window fix finds the window's page
@@ -122,6 +122,3 @@ index b25e75fae6..3113ce8d21 100644
  }
  
  void WebUIBrowserUI::BindInterface(
--- 
-2.36.1
-
