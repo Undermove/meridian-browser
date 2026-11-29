@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Mon, 30 Nov 2026 03:03:51 +0400
+Subject: [PATCH] Meridian: Windows: Studio and Recent projects build and pass
+ their tests
+
+Studio's folder paths use AppendASCII (a char literal isn't a Windows path), and the Recent projects tests expect the paths the way the code reports them, with Windows separators.
+---
+ chrome/browser/meridian/workbench/recent_projects_unittest.cc | 3 ++-
+ chrome/browser/meridian/workbench/studio_core.cc              | 4 ++--
+ chrome/browser/meridian/workbench/studio_unittest.cc          | 2 +-
+ 3 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/recent_projects_unittest.cc b/chrome/browser/meridian/workbench/recent_projects_unittest.cc
+index be5beb984e..cd8d995d29 100644
+--- a/chrome/browser/meridian/workbench/recent_projects_unittest.cc
++++ b/chrome/browser/meridian/workbench/recent_projects_unittest.cc
+@@ -35,7 +35,8 @@ class RecentProjectsTest : public testing::Test {
+   base::Time Ago(base::TimeDelta d) { return now_ - d; }
+ 
+   base::FilePath Project(const std::string& rel) {
+-    base::FilePath p = home_.AppendASCII(rel);
++    // As the code reports it: Windows separators on Windows.
++    base::FilePath p = home_.AppendASCII(rel).NormalizePathSeparators();
+     EXPECT_TRUE(base::CreateDirectory(p));
+     return p;
+   }
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index 0fd0a7b099..a8e196f55b 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -335,9 +335,9 @@ base::FilePath StudioHomeDir() {
+   }
+   base::FilePath docs;
+   if (!base::PathService::Get(chrome::DIR_USER_DOCUMENTS, &docs)) {
+-    docs = base::GetHomeDir().Append("Documents");
++    docs = base::GetHomeDir().AppendASCII("Documents");
+   }
+-  return docs.Append("Meridian Studio");
++  return docs.AppendASCII("Meridian Studio");
+ }
+ 
+ std::string StudioTaskFolderName(std::string_view title,
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index f7f58977c2..eb3b2b6b9f 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -156,7 +156,7 @@ TEST(StudioTest, TaskFolders) {
+ 
+   base::ScopedTempDir temp;
+   ASSERT_TRUE(temp.CreateUniqueTempDir());
+-  const base::FilePath home = temp.GetPath().Append("Meridian Studio");
++  const base::FilePath home = temp.GetPath().AppendASCII("Meridian Studio");
+   EXPECT_EQ(MakeStudioTaskFolder(home, "Логотип, 27.11.2026"),
+             "Логотип, 27.11.2026");
+   EXPECT_EQ(MakeStudioTaskFolder(home, "Логотип, 27.11.2026"),
+-- 
+2.52.0.windows.1
+
