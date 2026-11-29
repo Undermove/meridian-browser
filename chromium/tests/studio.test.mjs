@@ -896,8 +896,8 @@ test('Tour → Remix: «studio-remix» opens Remix on the site Studio opened, th
 });
 
 // «Попробуйте»: the demos on the empty table, each clicked as a person would. Toolkit ones open the
-// bundled example beside Studio and run their tool there; «Ткни и скажи» is a task on a copy of the
-// example (a click on the page, words in the box, the stand-in edits the copy, the same tab reloads);
+// page beside Studio (a local shop page here) and run their tool there; «Ткни и скажи» turns pointing on
+// there (a task starts only when the person says something);
 // Remix opens on the shop with the wish only after «Смешать» (a local page stands in for Dodo; no AI).
 const FAKE_DEMO_POINT = `#!/usr/bin/python3
 import json, os, subprocess, sys, time
@@ -935,7 +935,7 @@ p2 = read_prompt()
 open(os.path.join(cwd, '.prompt2'), 'w').write(p2)
 hook('UserPromptSubmit', prompt=p2)
 line('user', p2)
-page = os.path.join(cwd, 'zerno.html')
+page = os.path.join(cwd, 'sample.html')
 html = open(page).read().replace('<button class="cta">', '<button class="cta" style="background:#3f7d4e">')
 open(page, 'w').write(html)
 inp = {'file_path': page, 'old_string': '<button class="cta">', 'new_string': '<button class="cta" style="background:#3f7d4e">'}
@@ -949,7 +949,7 @@ while True:
     time.sleep(1)
 `;
 
-test('«Попробуйте»: every demo by a real click — the toolkit ones on the example, point and say as a task, Remix after «Смешать»', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('«Попробуйте»: every demo by a real click — on the page beside Studio, point and say on it, Remix after «Смешать»', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const http = await import('node:http');
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Додо</title><h1>Пиццы</h1><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -968,9 +968,11 @@ test('«Попробуйте»: every demo by a real click — the toolkit ones 
     // (Russian words, as the owner sees them.)
     await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
     const shot = async (cdp, name) => { if (!shots) return; const r = await Promise.race([cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64')); };
-    await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 6`, 15000);
+    await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 7`, 15000);
     await shot(wb.cdp, 'demo-0-shelf.png');
-    const example = /\/examples\/zerno\.html$/;
+    // The demos run on the page beside Studio: a local shop page here (no network in tests).
+    await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(shop)} }); return true; })()`);
+    await wb.waitFor(`window.workbench.studioPoint('site').then((s) => !!s?.open)`, 15000);
     // The demo's button where it is: the table's tile, or the list under the welcome beside a site.
     const demo = async (id) => {
       const sel = await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="${id}"]'); if (t && t.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="${id}"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="${id}"]'); return r && r.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="${id}"]' : null; })()`, 10000);
@@ -984,17 +986,16 @@ test('«Попробуйте»: every demo by a real click — the toolkit ones 
       assert.match(text, keys, `${id}: its gesture is told`);
       assert.doesNotMatch(text, /не запустился/, `${id}: ran`);
       const site = await wb.eval(`window.workbench.studioPoint('site')`);
-      assert.match(site.url, example, `${id}: the example beside Studio`);
+      assert.equal(site.url, shop, `${id}: the page beside Studio`);
       const page = await b.page(site.url);
       pages.push(page);
       await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
       await shot(page.cdp, `demo-${id}-page.png`);
       await click(wb, '#st-feed [data-demo-act="all"]');
     }
-    // One example tab for all of them (reloaded, never a new tab each time).
+    // One tab of the page for all of them (the phone demo adds the phone: the same page).
     const tabs = await b.tabs();
-    // (The phone demo opens a second one: the phone beside, the same page.)
-    assert.ok(tabs.filter((t) => example.test(t.url)).length <= 2, 'the example once (and its phone)');
+    assert.ok(tabs.filter((t) => t.url === shop).length <= 2, 'the page once (and its phone)');
 
     say('remix');
     // Remix: nothing before «Смешать»; then the shop opens beside Studio and Remix opens on it with the wish.
@@ -1016,46 +1017,13 @@ test('«Попробуйте»: every demo by a real click — the toolkit ones 
     await wb.eval(`(() => { stDemoEnd(); return true; })()`);
 
     say('point');
-    // «Ткни и скажи»: a task on a copy of the example in its own folder; pointing is on by itself.
+    // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.
+    const before = await wb.eval(`stTerms().length`);
     await demo('point');
-    await wb.waitFor(`!!stCurrent() && /zerno\\.html$/.test(stTask(stCurrent()).example || '')`, 20000).catch(async (e) => {
-      say(JSON.stringify(await wb.eval(`({ cur: ST.current, terms: stTerms().map((t) => [t.id, t.custom, t.taskDir]), ex: stCurrent() && stTask(stCurrent()).example, root: S.project?.root, toast: document.querySelector('.toast, #toast')?.innerText || '' })`)));
-      throw e;
-    });
-    const copy = await wb.eval(`stTask(stCurrent()).example`);
-    assert.ok(fs.existsSync(copy) && copy.startsWith(path.join(s.profile, 'Meridian Studio')), 'the copy is in the task’s folder in Studio’s home');
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Готов: ткните в элемент.')`, 20000).catch(async (e) => {
-      say(JSON.stringify({ files: fs.readdirSync(path.dirname(copy)), feed: await wb.eval(`document.querySelector('#st-feed').innerText.slice(0, 400)`), screen: await wb.eval(`stScreen(stCurrent(), 12)`), mission: await wb.eval(`JSON.stringify(ST.mission[ST.current] || null).slice(0, 300)`) }));
-      throw e;
-    });
-    await wb.waitFor(`ST.pointing === true`, 10000);
-    assert.match(await wb.eval(`document.querySelector('.st-task.active .st-task-name')?.textContent || ''`), /Ткни и скажи/);
-    const page = await b.page(`file://${encodeURI(copy)}`);
-    pages.push(page);
-    const r = await page.waitFor(`(() => { const r = document.querySelector('.cta').getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-      await page.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
-    }
-    await wb.waitFor(`(ST.picked || []).length === 1`, 10000);
-    await wb.eval(`(() => { document.querySelector('#st-input').value = 'сделай зелёной, как лист на логотипе'; return true; })()`);
-    await click(wb, '#st-send');
-    const dir = path.dirname(copy);
-    for (let i = 0; i < 150 && !fs.existsSync(path.join(dir, '.prompt2')); i++) await sleep(100);
-    const said = fs.readFileSync(path.join(dir, '.prompt2'), 'utf8');
-    assert.match(said, /zerno\.html[\s\S]*сделай зелёной/);
-    assert.doesNotMatch(said, /Boost/, 'a file edit, not a Boost');
-    // The chat shows what the person did, not the words Studio wrote for Claude.
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Перекрасил кнопку в зелёный.')`, 20000);
-    const feed = await wb.eval(`document.querySelector('#st-feed').innerText`);
-    assert.doesNotMatch(feed, /Ответь одной короткой фразой|Поменяй только это/);
-    assert.match(feed, /«Заказать»: сделай зелёной, как лист на логотипе/);
-    // The same tab reloads with the change.
-    await page.waitFor(`getComputedStyle(document.querySelector('.cta')).backgroundColor === 'rgb(63, 125, 78)'`, 20000).catch(async () => {
-      const again = await b.page(`file://${encodeURI(copy)}`);
-      pages.push(again);
-      await again.waitFor(`getComputedStyle(document.querySelector('.cta')).backgroundColor === 'rgb(63, 125, 78)'`, 10000);
-    });
-    assert.equal((await b.tabs()).filter((t) => t.url === `file://${encodeURI(copy)}`).length, 1, 'the copy in one tab');
+    await wb.waitFor(`ST.pointing === true`, 15000);
+    assert.equal((await wb.eval(`window.workbench.studioPoint('site')`)).url, shop, 'point and say on the page beside');
+    assert.equal(await wb.eval(`stTerms().length`), before, 'no task yet');
+    assert.doesNotMatch(await wb.eval(`document.querySelector('#st-feed').innerText`), /Зерно|Заказать|зелёной/);
     await shot(b.cdp, 'demo-point.png');
   } finally {
     for (const p of pages) p?.close?.();
@@ -1287,9 +1255,12 @@ for (const W of [1280, 1440, 1728, 2560]) {
       await wb.waitFor(`!document.querySelector('#studio').hidden`, 5000);
       assert.deepEqual(await box(), inStudio);
 
-      // A demo: the example beside Studio; Studio keeps its chat, the site gets the most.
-      await wb.waitFor(`!!document.querySelector('#st-result .st-demo[data-demo="system"]')`, 10000);
-      await click(wb, '#st-result .st-demo[data-demo="system"]');
+      // A demo on the page beside Studio (a local one here); Studio keeps its chat, the site gets the most.
+      const beside = `${other}demo`;
+      await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(beside)} }); return true; })()`);
+      await wb.waitFor(`window.workbench.studioPoint('site').then((s) => !!s?.open)`, 15000);
+      await wb.waitFor(`!!document.querySelector('#st-result .st-demo[data-demo="system"], #st-feed .st-demo-row[data-demo="system"]')`, 10000);
+      await click(wb, (await wb.eval(`document.querySelector('#st-result .st-demo[data-demo="system"]')?.getBoundingClientRect().width ? '#st-result .st-demo[data-demo="system"]' : '#st-feed .st-demo-row[data-demo="system"]'`)));
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
       const site = await wb.eval(`window.workbench.studioPoint('site')`);
       const example = await b.page(site.url);
@@ -1308,7 +1279,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
       await wb.waitFor(`!!document.querySelector('#st-feed .st-demo-row[data-demo="phone"]')`, 5000);
       await click(wb, '#st-feed .st-demo-row[data-demo="phone"]');
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
-      const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /examples\/zerno\.html$/.test(t.url));
+      const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && t.url === beside);
       let phone = null;
       for (let i = 0; i < 60 && !phone; i++) {
         for (const t of await list()) {
@@ -1374,16 +1345,20 @@ for (const W of [1280, 1440, 1728, 2560]) {
 // beta5.2's crash (28.11 14:48, ToolkitTabHelper::Phone): the phone opened and closed again and
 // again, then the page closed while its phone is up — the browser lives on.
 test('The phone, open and closed four times, then its page closed mid-poll: no crash', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Page</title><h1>A page</h1>'); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const beside = `http://127.0.0.1:${server.address().port}/`;
   const s = await setup(FAKE_DEMO_POINT);
   const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU'] });
   let wb;
   try {
     wb = await openWorkbench(b);
     await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
-    await wb.waitFor(`!!document.querySelector('#st-result .st-demo[data-demo="system"]')`, 10000);
-    await click(wb, '#st-result .st-demo[data-demo="system"]');
-    await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
-    const zerno = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /examples\/zerno\.html$/.test(t.url));
+    // (The page beside Studio the demos use: a local one here.)
+    await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(beside)} }); return true; })()`);
+    await wb.waitFor(`window.workbench.studioPoint('site').then((x) => !!x?.open)`, 15000);
+    const pageTabs = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && t.url === beside);
     for (let i = 0; i < 4; i++) {
       // (As a demo does: the page back beside Studio first, then the phone.)
       await wb.waitFor(`window.workbench.studioPoint('site').then((x) => x.open)`, 5000);
@@ -1391,24 +1366,25 @@ test('The phone, open and closed four times, then its page closed mid-poll: no c
       await wb.eval(`window.workbench.studioPoint('reload')`);
       await sleep(900);
       assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'phone')`), true);
-      for (let j = 0; j < 80 && (await zerno()).length < 2; j++) await sleep(150);
-      if ((await zerno()).length !== 2) console.log('# phone: ' + JSON.stringify({ tabs: await b.tabs(), z: (await zerno()).map((t) => t.url), split: await b.eval(`[...app.$.tabstrip.tabs_.values()].map((t) => [t.title, t.isActive, !!t.split])`).catch((e) => e.message) }));
-      assert.equal((await zerno()).length, 2, `phone ${i + 1} open`);
+      for (let j = 0; j < 80 && (await pageTabs()).length < 2; j++) await sleep(150);
+      if ((await pageTabs()).length !== 2) console.log('# phone: ' + JSON.stringify({ tabs: await b.tabs(), z: (await pageTabs()).map((t) => t.url), split: await b.eval(`[...app.$.tabstrip.tabs_.values()].map((t) => [t.title, t.isActive, !!t.split])`).catch((e) => e.message) }));
+      assert.equal((await pageTabs()).length, 2, `phone ${i + 1} open`);
       assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'reset')`), true);
-      for (let j = 0; j < 40 && (await zerno()).length > 1; j++) await sleep(150);
-      assert.equal((await zerno()).length, 1, `phone ${i + 1} closed`);
+      for (let j = 0; j < 40 && (await pageTabs()).length > 1; j++) await sleep(150);
+      assert.equal((await pageTabs()).length, 1, `phone ${i + 1} closed`);
     }
     // Up once more, then the page itself goes while the toolkit polls it.
     await wb.eval(`window.workbench.studioDemo('tool', 'phone')`);
-    for (let j = 0; j < 40 && (await zerno()).length < 2; j++) await sleep(150);
+    for (let j = 0; j < 40 && (await pageTabs()).length < 2; j++) await sleep(150);
     // (The page and its phone share the address: both go, one right after the other.)
-    for (const t of await zerno()) await fetch(`${b.base}/json/close/${t.id}`);
+    for (const t of await pageTabs()) await fetch(`${b.base}/json/close/${t.id}`);
     await sleep(1500);
     assert.equal(await b.eval('1 + 1'), 2, 'the browser lives');
     assert.equal(typeof (await wb.eval(`window.workbench.studioDemo('tool', 'reset')`)), 'boolean');
   } finally {
     wb?.close();
     await b.close();
+    server.close();
     cleanup(s.project, s.bin, s.profile);
   }
 });

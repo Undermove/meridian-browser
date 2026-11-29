@@ -14,7 +14,7 @@ test('a turn: the prompt, Claude\'s text and its steps in order, each step done 
   const m = ST.newModel();
   const text = [
     user('u1', 'Перекрась сайт под бренд'),
-    asst('a1', [{ type: 'text', text: 'Сначала посмотрю сайт.' }, { type: 'tool_use', id: 'x1', name: 'mcp__meridian__open_tab', input: { url: 'https://www.zerno.coffee/' } }]),
+    asst('a1', [{ type: 'text', text: 'Сначала посмотрю сайт.' }, { type: 'tool_use', id: 'x1', name: 'mcp__meridian__open_tab', input: { url: 'https://www.example.org/' } }]),
     asst('a2', [{ type: 'tool_use', id: 'x2', name: 'mcp__meridian__screenshot', input: {} }]),
     user('r1', [{ type: 'tool_result', tool_use_id: 'x1', content: 'ok' }]),
     user('r2', [{ type: 'tool_result', tool_use_id: 'x2', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }]),
@@ -27,7 +27,7 @@ test('a turn: the prompt, Claude\'s text and its steps in order, each step done 
   assert.deepEqual(steps.map((s) => s.state), ['ok', 'ok']);
   assert.equal(m.shots.length, 1);
   assert.match(m.shots[0].src, /^data:image\/png;base64,AAAA$/);
-  assert.deepEqual(ST.sitesOf(m), ['https://www.zerno.coffee/']);
+  assert.deepEqual(ST.sitesOf(m), ['https://www.example.org/']);
 });
 
 test('only files the task created or changed count (in the folder or not); read ones and refused ones don\'t', () => {
@@ -107,7 +107,7 @@ test('steps and questions in plain words, without tool names or jargon', () => {
   assert.equal(W.askWords('Write', '/Users/d/Brand/compare.html', 'en')[0], 'Allow: create the file compare.html?');
   assert.match(W.askWords('Bash', 'npm test', 'ru')[0], /^Разрешить: выполнить команду «npm test»\?$/);
   assert.equal(W.stepWords('Bash', { description: 'Run the checks' }, 'en')[1], 'Run the checks');
-  assert.equal(W.stepWords('mcp__meridian__navigate', { url: 'https://www.zerno.coffee/x' }, 'ru')[1], 'Открыл сайт zerno.coffee');
+  assert.equal(W.stepWords('mcp__meridian__navigate', { url: 'https://www.example.org/x' }, 'ru')[1], 'Открыл сайт example.org');
 });
 
 test('every word exists in both languages', () => {
@@ -223,7 +223,7 @@ test('permission cards say what, why, what stays safe and why Studio asks — fo
   assert.equal(p.kind, 'create');
   const jargon = /\b(MCP|CLI|tool|Bash|stdin|token)\b/i;
   for (const lang of ['ru', 'en']) {
-    for (const [tool, sum] of [['Write', '/a/b.html'], ['Edit', '/a/c.css'], ['Bash', 'npm test'], ['WebFetch', 'https://www.zerno.coffee/x'], ['mcp__meridian__set_boost', ''], ['mcp__meridian__click', ''], ['mcp__figma__get_code', ''], ['Read', '/x/y.md'], ['SomethingNew', 'x']]) {
+    for (const [tool, sum] of [['Write', '/a/b.html'], ['Edit', '/a/c.css'], ['Bash', 'npm test'], ['WebFetch', 'https://www.example.org/x'], ['mcp__meridian__set_boost', ''], ['mcp__meridian__click', ''], ['mcp__figma__get_code', ''], ['Read', '/x/y.md'], ['SomethingNew', 'x']]) {
       const q = W.permWords(tool, sum, lang, '');
       assert.ok(q.title && q.whyAsk && q.icon && q.kind, `${lang} ${tool}`);
       assert.doesNotMatch(`${q.title} ${q.safe} ${q.whyAsk}`, jargon, `${lang} ${tool}`);
@@ -245,10 +245,10 @@ test('every starter is a whole task: a label, what it needs (and how it asks), a
         assert.ok(st.id && st.label, `${lang}.${role}`);
         assert.ok(['site', 'text', ''].includes(st.need), `${lang}.${st.id}.need`);
         if (st.need) assert.match(st.ask, /\?$/, `${lang}.${st.id}.ask`);
-        const p = st.prompt(st.need === 'site' ? 'https://zerno.coffee/' : 'кофейни');
+        const p = st.prompt(st.need === 'site' ? 'https://example.org/' : 'книжные');
         assert.ok(p.length > 60, `${lang}.${st.id}.prompt`);
-        if (st.need === 'site') assert.ok(p.includes('https://zerno.coffee/'), `${lang}.${st.id}: the site is in it`);
-        if (st.need === 'text') assert.ok(p.includes('кофейни'), `${lang}.${st.id}: the answer is in it`);
+        if (st.need === 'site') assert.ok(p.includes('https://example.org/'), `${lang}.${st.id}: the site is in it`);
+        if (st.need === 'text') assert.ok(p.includes('книжные'), `${lang}.${st.id}: the answer is in it`);
       }
     }
     // The three designer starters say what you'll see: a Boost with before/after, a board page, pins.

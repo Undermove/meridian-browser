@@ -270,24 +270,24 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
       stBuild(); ST.el.hidden = false; stRender(); return true; })()`);
     for (const [w, h] of [[1440, 900], [1180, 800], [1900, 1100]]) {
       const m = await fit(w, h);
-      assert.equal(m.n, 6, `${w}: six demos`);
+      assert.equal(m.n, 7, `${w}: seven demos`);
       assert.equal(m.inside, true, `${w}: every tile inside the table`);
       assert.equal(m.wide, true, `${w}: no sideways scroll`);
       assert.equal(m.feed, true);
       assert.equal(m.chips, 3);
       if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, `shelf-${w}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
     }
-    // A demo: the example opens beside (studio-site, a file:// page), the tool runs on it, the chat tells what happened.
+    // A demo with nothing beside Studio: Wikipedia opens beside, the tool runs on it, the chat tells what happened.
     await page.evaluate(`(() => { window.__demo = []; window.__host = [];
-      wb.studioDemo = async (op, name) => { window.__demo.push([op, name]); return op === 'example' ? '/App/Resources/workbench/examples/zerno.html' : true; };
-      wb.studioPoint = async (op) => (op === 'site' ? { open: window.__host.length > 0, url: 'file:///App/Resources/workbench/examples/zerno.html' } : true);
+      wb.studioDemo = async (op, name) => { window.__demo.push([op, name]); return true; };
+      wb.studioPoint = async (op) => (op === 'site' ? { open: window.__host.length > 0, url: window.__host.at(-1)?.url || '' } : true);
       wb.toHost = (m) => { window.__host.push(m); };
       document.querySelector('#st-result .st-demo[data-demo="system"]').click(); return true; })()`);
     for (let i = 0; i < 60 && !(await page.evaluate(`!!document.querySelector('#st-feed [data-demo-act="all"]')`)); i++) await sleep(100);
     const d = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, host: window.__host, demo: window.__demo, shelf: !!document.querySelector('#st-result .st-shelf'), chips: document.querySelectorAll('#st-chips .st-chip[data-starter]').length })`);
     assert.match(d.text, /Забрать систему сайта/);
     assert.match(d.text, /(⇧⌘X|Ctrl\+Shift\+X), потом G/);
-    assert.deepEqual(d.host, [{ type: 'studio-site', url: 'file:///App/Resources/workbench/examples/zerno.html' }]);
+    assert.deepEqual(d.host, [{ type: 'studio-site', url: 'https://ru.wikipedia.org/wiki/Заглавная_страница' }]);
     assert.deepEqual(d.demo.at(-1), ['tool', 'system']);
     assert.equal(d.shelf, false, 'the shelf steps aside while a demo runs');
     assert.equal(d.chips, 0);
@@ -301,13 +301,13 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
     assert.equal(r.remix, 0, 'nothing spent before «Смешать»');
     // «Все примеры»: the shelf is back.
     await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), true`);
-    assert.equal(await page.evaluate(`document.querySelectorAll('#st-result .st-demo').length`), 6);
+    assert.equal(await page.evaluate(`document.querySelectorAll('#st-result .st-demo').length`), 7);
     // Beside a site (narrow Studio, no table): the same demos as a list under the welcome.
     await page.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 800, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
     const mini = await page.evaluate(`(() => { const rows = [...document.querySelectorAll('#st-feed .st-demo-row')]; const f = document.querySelector('#st-feed').getBoundingClientRect();
       return { n: rows.filter((r) => r.getBoundingClientRect().width > 0).length, inside: rows.every((r) => { const b = r.getBoundingClientRect(); return b.left >= f.left && b.right <= f.right + 1; }), table: getComputedStyle(document.querySelector('#st-result')).display }; })()`);
-    assert.deepEqual(mini, { n: 6, inside: true, table: 'none' });
+    assert.deepEqual(mini, { n: 7, inside: true, table: 'none' });
     if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, 'shelf-narrow.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
   } finally { await page.close(); }
 });
