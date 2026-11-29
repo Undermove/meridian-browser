@@ -1,0 +1,173 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 02:59:57 +0400
+Subject: [PATCH] Meridian: Studio's site opens at half the window, and Studio
+ + its site are one split row
+
+The site Studio opens beside itself (studio-site) took Studio's chat
+width as Studio's share: the site could end up a narrow strip. Now the
+split opens at about half each; the share the person drags is still
+kept (SetSplitRatio stores it), clamped to 35-65 % when it opens so the
+site is never a strip.
+
+In the sidebar, a top-level pinned tab split with a Today tab (Studio
+and its site) was two unrelated rows: the pinned one in Pinned, the
+other in Today. Now it is one split row in Pinned with both halves, as
+any split is (Arc); the Today tab isn't listed again under Today.
+Closing the Today tab leaves the pinned tab on its own.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/workbench_handler.cc   | 10 ++---
+ .../resources/webui_browser/meridian/item.ts  |  4 ++
+ .../webui_browser/meridian/sidebar.html.ts    | 25 ++++++++++++-
+ .../webui_browser/meridian/sidebar.ts         | 37 ++++++++++++++++++-
+ 4 files changed, 68 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 125348d074..691d0a9cbf 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4279,7 +4279,6 @@ void SplitBesideWorkbench(TabStripModel* model,
+   if (!model || !workbench || !result || workbench == result) {
+     return;
+   }
+-  const int width = workbench->GetContainerBounds().width();
+   for (content::WebContents* contents : {workbench, result}) {
+     const int index = model->GetIndexOfWebContents(contents);
+     if (index == TabStripModel::kNoTab) {
+@@ -4310,13 +4309,14 @@ void SplitBesideWorkbench(TabStripModel* model,
+   }
+   double share = 0.5;
+   if (studio_prefs) {
+-    // Its chat (~420 px): the site always gets the larger part, Studio
+-    // never under a fifth of the window; a share the person dragged wins.
++    // About half the window each, the way a split opens; a share the person
++    // dragged wins (sidebar_handler.cc SetSplitRatio keeps it), but the site
++    // never opens as a narrow strip beside Studio: 35-65 %.
+     share = studio_prefs->GetDouble(prefs::kStudioSplitRatio);
+     if (share <= 0.05 || share >= 0.95) {
+-      share = std::clamp(width > 0 ? 420.0 / width : 0.35, 0.2, 0.42);
++      share = 0.5;
+     }
+-    share = std::clamp(share, 0.15, 0.85);
++    share = std::clamp(share, 0.35, 0.65);
+   }
+   // (The Workbench is the pivot: it comes first, so the ratio is its share.)
+   model->AddToNewSplit(
+diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
+index 59c5d6bb85..a06c241eb1 100644
+--- a/chrome/browser/resources/webui_browser/meridian/item.ts
++++ b/chrome/browser/resources/webui_browser/meridian/item.ts
+@@ -42,6 +42,9 @@ export class MeridianItemElement extends CrLitElement {
+       rev: {type: Number},
+       renaming: {type: String},
+       parentId: {type: String},
++      // One of a split's two halves (a pinned tab split with a Today tab),
++      // in the split's row (rows.css :host([half])).
++      half: {type: Boolean, reflect: true},
+       tab_: {state: true, type: Object},
+       away_: {state: true, type: Boolean},
+       favicon_: {state: true, type: String},
+@@ -65,6 +68,7 @@ export class MeridianItemElement extends CrLitElement {
+   accessor renaming: string = '';
+   // The folder this item is in; empty at the top level.
+   accessor parentId: string = '';
++  accessor half: boolean = false;
+   protected accessor tab_: Tab|null = null;
+   protected accessor away_: boolean = false;
+   protected accessor favicon_: string = '';
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 6af518d7ae..b95fa577f9 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -48,10 +48,31 @@ export function getHtml(this: MeridianSidebarElement) {
+         </meridian-item>`)}
+     </div>` : html`
+     <div id="pinned">
+-      ${repeat(this.space_.pinned, i => i.id, i => html`
++      ${repeat(this.space_.pinned, i => i.id, i => {
++        // A pinned tab split with a Today tab: one row, both halves (Arc).
++        const pair = this.pinnedSplitTab_(i);
++        const item = html`
+         <meridian-item .item="${i}" .depth="${0}" .container="${this.space_!.id}"
++            ?half="${!!pair}"
+             .host="${this}" .rev="${this.rev_}" .renaming="${this.renaming_}">
+-        </meridian-item>`)}
++        </meridian-item>`;
++        if (!pair) {
++          return item;
++        }
++        const tab = html`
++          <meridian-tab-row half .tab="${pair}" .host="${this}"
++              .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
++              ?call="${this.isCallTab(pair)}"
++              ?selected="${this.selected_.includes(pair.id)}">
++          </meridian-tab-row>`;
++        const first = this.pinnedSplitFirst_(i);
++        return html`
++        <div class="split-row pinned-split ${
++            this.pinnedSplitActive_(i, pair) ? 'active' : ''}"
++            data-split="pinned:${i.id}">
++          ${first ? item : tab}${first ? tab : item}
++        </div>`;
++      })}
+     </div>`}
+     <div class="divider">
+       <span>Today</span>
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 33f2e9ca70..a418a7acbb 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -944,7 +944,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+     const rows: Array<{key: string, start: Tab, end?: Tab}> = [];
+     const shown = new Set<string>();
+     for (const t of this.today_) {
+-      if (shown.has(t.id)) {
++      // (A Today tab split with a pinned tab is in that pinned tab's row.)
++      if (shown.has(t.id) || this.pairedWithPinned_(t.id)) {
+         continue;
+       }
+       const split = this.splitOf_(t.id);
+@@ -961,6 +962,40 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return rows;
+   }
+ 
++  // A top-level pinned tab in a split with a Today tab (Studio and the site
++  // it opened beside it) is one row in Pinned, like any split (Arc): the
++  // pinned half and the Today tab's half. Closing the Today tab leaves the
++  // pinned tab as it was. The Today tab of that split, or null.
++  protected pinnedSplitTab_(item: Item): Tab|null {
++    const space = this.space_;
++    if (!space || item.isFolder || this.isPinnedCollapsed(space.id) ||
++        !space.pinned.some(i => i.id === item.id)) {
++      return null;
++    }
++    const live = this.liveTab(item.id);
++    const split = live ? this.splitOf_(live.id) : undefined;
++    if (!live || !split) {
++      return null;
++    }
++    const other = split.start === live.id ? split.end : split.start;
++    return this.today_.find(t => t.id === other) || null;
++  }
++
++  // Which half the pinned tab is: the split's start (left) or its end.
++  protected pinnedSplitFirst_(item: Item): boolean {
++    const live = this.liveTab(item.id);
++    return !!live && this.splitOf_(live.id)?.start === live.id;
++  }
++
++  protected pinnedSplitActive_(item: Item, tab: Tab): boolean {
++    return tab.isActive || !!this.liveTab(item.id)?.isActive;
++  }
++
++  private pairedWithPinned_(tabId: NodeId): boolean {
++    return !!this.space_?.pinned.some(
++        i => this.pinnedSplitTab_(i)?.id === tabId);
++  }
++
+   protected splitRowActive_(row: {start: Tab, end?: Tab}): boolean {
+     return row.start.isActive || !!row.end?.isActive;
+   }

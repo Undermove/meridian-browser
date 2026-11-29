@@ -112,7 +112,8 @@
       // «Попробуйте»: one-click demos on the empty table. `ai` ones spend the person's AI (said honestly).
       demos: {
         kicker: 'Попробуйте', title: 'Один клик, и вы увидите, что умеет Студия',
-        lead: 'Примеры идут на сайте, открытом рядом, а без него — на Википедии. Ваши файлы не трогаем.',
+        lead: 'Примеры идут на сайте, который вы выберете. Ваши файлы не трогаем.',
+        exSite: 'Сайт для примеров', exAddr: 'Другой адрес', exGo: 'Открыть', exBad: 'Нужен адрес сайта, например apple.com', exNeed: 'Сначала выберите сайт для примеров — он над карточками.',
         tools: 'Инструменты', again: 'Ещё раз', all: 'Все примеры', noAi: 'без AI', ai: 'Claude',
         failed: 'Пример не запустился. Попробуйте ещё раз.', phoneFailed: 'Телефон не открылся. Обновите страницу сайта и попробуйте ещё раз.', siteSlow: 'Сайт ещё открывается…',
         list: [
@@ -186,10 +187,10 @@
       allowOnce: 'Разрешить', allowTask: 'Разрешить всегда для этой задачи', whyAsk: 'Почему спрашиваем?',
       qAsks: 'Claude спрашивает', qOwn: 'Своими словами — в Workbench', qSend: 'Ответить', qAnswered: 'Ответ',
       filesTitle: 'Файлы по ходу работы', created: 'новый', changed: 'изменён', shot: 'скриншот', shots: 'Снимки', shotBefore: 'Было', shotAfter: 'Стало', wipeHint: 'было ← шторка → стало',
-      siteBar: 'Результат', showSite: 'Показать живой сайт рядом', lastShot: 'последний снимок', boostUndo: 'Boost · можно отменить', boostUndone: 'Вернули как было',
+      siteBar: 'Результат', showSite: 'Показать живой сайт рядом', siteShow: 'Показать сайт', siteHide: 'Скрыть сайт', siteRight: (h) => `${h} открыт справа`, lastShot: 'последний снимок', boostUndo: 'Boost · можно отменить', boostUndone: 'Вернули как было',
       before: 'До', after: 'После', undo: 'Отменить', undoTitle: 'Вернуть сайт как был до задачи',
       place: {
-        app: 'Приложение запущено', appFile: 'Приложение готово', open: 'Открыть', phone: 'В рамке телефона', full: 'На всю ширину',
+        app: 'Приложение запущено', appFile: 'Приложение готово', open: 'Открыть', liveBeside: 'работает справа', phone: 'В рамке телефона', full: 'На всю ширину',
         figma: 'Claude работает в файле Figma', figmaOpen: 'Открыть в Figma', besideHint: 'Справа появится то, с чем работает задача: Figma, сайт или ваше приложение.',
       },
       viewer: {
@@ -351,7 +352,8 @@
       },
       demos: {
         kicker: 'Try it', title: 'One click, and you’ll see what Studio can do',
-        lead: 'The examples run on the site open beside Studio, or on Wikipedia. Your files stay as they are.',
+        lead: 'The examples run on the site you pick. Your files stay as they are.',
+        exSite: 'Site for the examples', exAddr: 'Another address', exGo: 'Open', exBad: 'Needs a site address, like apple.com', exNeed: 'Pick a site for the examples first — it’s above the cards.',
         tools: 'Tools', again: 'Again', all: 'All examples', noAi: 'no AI', ai: 'Claude',
         failed: 'The example didn’t start. Try again.', phoneFailed: 'The phone didn’t open. Reload the site and try again.', siteSlow: 'The site is still opening…',
         list: [
@@ -423,10 +425,10 @@
       allowOnce: 'Allow', allowTask: 'Always allow for this task', whyAsk: 'Why are we asking?',
       qAsks: 'Claude asks', qOwn: 'In my own words — Workbench', qSend: 'Answer', qAnswered: 'Answer',
       filesTitle: 'Files from this task', created: 'new', changed: 'changed', shot: 'screenshot', shots: 'Snapshots', shotBefore: 'Before', shotAfter: 'After', wipeHint: 'before ← drag → after',
-      siteBar: 'Result', showSite: 'Show the live site alongside', lastShot: 'latest snapshot', boostUndo: 'Boost · can be undone', boostUndone: 'Back as it was',
+      siteBar: 'Result', showSite: 'Show the live site alongside', siteShow: 'Show the site', siteHide: 'Hide the site', siteRight: (h) => `${h} is open on the right`, lastShot: 'latest snapshot', boostUndo: 'Boost · can be undone', boostUndone: 'Back as it was',
       before: 'Before', after: 'After', undo: 'Undo', undoTitle: 'Put the site back as it was before the task',
       place: {
-        app: 'The app is running', appFile: 'The app is ready', open: 'Open', phone: 'In a phone frame', full: 'Full width',
+        app: 'The app is running', appFile: 'The app is ready', open: 'Open', liveBeside: 'live on the right', phone: 'In a phone frame', full: 'Full width',
         figma: 'Claude is working in a Figma file', figmaOpen: 'Open in Figma', besideHint: 'What the task works on shows up on the right: Figma, a site or your app.',
       },
       viewer: {

@@ -47,6 +47,12 @@
     return '';
   }
 
+  // The name Claude gave a screenshot (its file or title), if any: «before.png», «после правки».
+  function shotName(input) {
+    for (const k of ['name', 'filename', 'file_path', 'path', 'savePath', 'title']) if (typeof input?.[k] === 'string' && input[k]) return input[k].split('/').pop().slice(0, 80);
+    return '';
+  }
+
   function resultImages(block) {
     const c = block?.content;
     if (!Array.isArray(c)) return [];
@@ -99,7 +105,7 @@
             step.endedAt = at;
             if (!b.is_error) {
               for (const src of /screenshot|snapshot|capture/i.test(step.tool) ? resultImages(b) : []) {
-                m.shots.push({ src, step: step.id, at, label: step.label || '' });
+                m.shots.push({ src, step: step.id, at, label: step.label || shotName(step.input) });
                 if (m.shots.length > MAX_SHOTS) m.shots.shift();
               }
               // A file counts once the tool changed it.
@@ -223,7 +229,27 @@
     return m;
   }
 
-  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside };
+  // «Было / Стало» needs an explicit pair, never just the first and the last snapshot (two screens
+  // of a prototype aren't a before and an after): the last snapshot Claude named «before»/«было»
+  // and a later one it named «after»/«стало»; else, around an edit of an existing site (point and
+  // say, a hand change, a Boost) at `editAt`, the last snapshot before it and the last one after.
+  // {before, after} or null.
+  function beforeAfter(shots, editAt) {
+    const list = Array.isArray(shots) ? shots : [];
+    if (list.length < 2) return null;
+    const words = (s) => String(s?.label || '').toLowerCase().split(/[^a-zа-яё0-9]+/);
+    const isBefore = (s) => words(s).some((x) => x === 'before' || x === 'было' || x === 'до');
+    const isAfter = (s) => words(s).some((x) => x === 'after' || x === 'стало' || x === 'после');
+    const b = list.map((s, i) => [s, i]).filter(([s]) => isBefore(s)).pop();
+    const a = b && list.map((s, i) => [s, i]).filter(([s, i]) => i > b[1] && isAfter(s)).pop();
+    if (b && a) return { before: b[0], after: a[0] };
+    if (!editAt) return null;
+    const before = list.filter((s) => s.at && s.at < editAt).pop();
+    const after = list.filter((s) => s.at && s.at >= editAt).pop();
+    return before && after ? { before, after } : null;
+  }
+
+  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioTranscript = api;
 })(typeof window !== 'undefined' ? window : globalThis);

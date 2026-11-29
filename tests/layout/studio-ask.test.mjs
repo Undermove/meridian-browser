@@ -277,17 +277,40 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
       assert.equal(m.chips, 3);
       if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, `shelf-${w}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
     }
-    // A demo with nothing beside Studio: Wikipedia opens beside, the tool runs on it, the chat tells what happened.
+    // A demo with nothing beside Studio and no site picked: it says so, and nothing opens (no Wikipedia).
     await page.evaluate(`(() => { window.__demo = []; window.__host = [];
       wb.studioDemo = async (op, name) => { window.__demo.push([op, name]); return true; };
       wb.studioPoint = async (op) => (op === 'site' ? { open: window.__host.length > 0, url: window.__host.at(-1)?.url || '' } : true);
       wb.toHost = (m) => { window.__host.push(m); };
       document.querySelector('#st-result .st-demo[data-demo="system"]').click(); return true; })()`);
     for (let i = 0; i < 60 && !(await page.evaluate(`!!document.querySelector('#st-feed [data-demo-act="all"]')`)); i++) await sleep(100);
+    const none = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, host: window.__host, demo: window.__demo })`);
+    assert.match(none.text, /Сначала выберите сайт для примеров/);
+    assert.deepEqual(none.host, [], 'nothing opened by itself');
+    assert.deepEqual(none.demo, []);
+    await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), true`);
+    // «Сайт для примеров»: one row above the cards; popular sites, no Dodo; a pick opens beside Studio.
+    const row = await page.evaluate(`(() => { const r = document.querySelector('#st-result .st-exsite'); const cards = document.querySelector('#st-result .st-demos');
+      return { label: r?.querySelector('.st-exsite-k')?.textContent, chips: [...r.querySelectorAll('[data-exsite]')].map((b) => b.textContent), above: r.getBoundingClientRect().bottom <= cards.getBoundingClientRect().top + 1, input: !!r.querySelector('.st-exsite-in') }; })()`);
+    assert.equal(row.label, 'Сайт для примеров');
+    assert.ok(row.chips.length >= 3 && row.chips.length <= 4, row.chips.join());
+    assert.ok(!row.chips.some((c) => /dodo|додо|зерно/i.test(c)));
+    assert.ok(row.above && row.input);
+    await page.evaluate(`[...document.querySelectorAll('#st-result [data-exsite]')].find((b) => b.textContent === 'Apple').click(), true`);
+    assert.deepEqual(await page.evaluate(`window.__host`), [{ type: 'studio-site', url: 'https://www.apple.com/' }]);
+    assert.equal(await page.evaluate(`localStorage.getItem('wb.studioExampleSite')`), 'https://www.apple.com/');
+    assert.equal(await page.evaluate(`document.querySelector('#st-result [data-exsite][aria-pressed="true"]')?.textContent`), 'Apple');
+    // Any address, typed: Return opens it.
+    await page.evaluate(`(() => { const i = document.querySelector('#st-result .st-exsite-in'); i.value = 'example.org'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+    assert.equal(await page.evaluate(`window.__host.at(-1).url`), 'https://example.org/');
+    await page.evaluate(`[...document.querySelectorAll('#st-result [data-exsite]')].find((b) => b.textContent === 'Apple').click(), true`);
+    // A card runs on the picked site.
+    await page.evaluate(`(() => { window.__host = [{ type: 'studio-site', url: 'https://www.apple.com/' }]; document.querySelector('#st-result .st-demo[data-demo="system"]').click(); return true; })()`);
+    for (let i = 0; i < 60 && !(await page.evaluate(`!!document.querySelector('#st-feed [data-demo-act="all"]')`)); i++) await sleep(100);
     const d = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, host: window.__host, demo: window.__demo, shelf: !!document.querySelector('#st-result .st-shelf'), chips: document.querySelectorAll('#st-chips .st-chip[data-starter]').length })`);
     assert.match(d.text, /Забрать систему сайта/);
     assert.match(d.text, /(⇧⌘X|Ctrl\+Shift\+X), потом G/);
-    assert.deepEqual(d.host, [{ type: 'studio-site', url: 'https://ru.wikipedia.org/wiki/Заглавная_страница' }]);
+    assert.deepEqual(d.host, [{ type: 'studio-site', url: 'https://www.apple.com/' }], 'the picked site, no Wikipedia');
     assert.deepEqual(d.demo.at(-1), ['tool', 'system']);
     assert.equal(d.shelf, false, 'the shelf steps aside while a demo runs');
     assert.equal(d.chips, 0);
@@ -302,6 +325,13 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
     // «Все примеры»: the shelf is back.
     await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), true`);
     assert.equal(await page.evaluate(`document.querySelectorAll('#st-result .st-demo').length`), 7);
+    // Remembered: Studio opened again, nothing beside — the pick is preselected, and a card opens it.
+    await page.evaluate(`(() => { ST.exSite = undefined; ST.exBeside = ''; ST.exAt = Date.now(); window.__host = []; stRender(); return true; })()`);
+    assert.equal(await page.evaluate(`document.querySelector('#st-result [data-exsite][aria-pressed="true"]')?.textContent`), 'Apple');
+    await page.evaluate(`(() => { wb.studioPoint = async (op) => (op === 'site' ? { open: window.__host.length > 0, url: window.__host.at(-1)?.url || '' } : true); document.querySelector('#st-result .st-demo[data-demo="lens"]').click(); return true; })()`);
+    for (let i = 0; i < 60 && !(await page.evaluate(`!!document.querySelector('#st-feed [data-demo-act="all"]')`)); i++) await sleep(100);
+    assert.deepEqual(await page.evaluate(`window.__host.map((m) => m.url)`), ['https://www.apple.com/']);
+    await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), true`);
     // Beside a site (narrow Studio, no table): the same demos as a list under the welcome.
     await page.send('Emulation.setDeviceMetricsOverride', { width: 760, height: 800, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
