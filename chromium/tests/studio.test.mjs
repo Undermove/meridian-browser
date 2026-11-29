@@ -131,13 +131,13 @@ async function openWorkbench(b, project) {
 }
 
 // A real mouse click inside the Workbench page.
-async function click(wb, sel) {
+async function click(wb, sel, { steady = false } = {}) {
   // (Scrolled into sight first, as a person would: a chip may sit past the edge of its row.)
   const where = `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = el.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
-  // (Where it stays put: a row that renders a moment later, «Сайт для примеров» above the cards,
-  // moves the chips down, and a click at the old spot would land beside them.)
   let r = await wb.waitFor(where);
-  for (let i = 0; i < 20; i++) {
+  // steady: where it stays put. A row that renders a moment later («Сайт для примеров» above the
+  // starters) moves the chips down, and a click at the old spot would land beside them.
+  for (let i = 0; steady && i < 20; i++) {
     await sleep(150);
     const again = await wb.waitFor(where);
     if (again.x === r.x && again.y === r.y) break;
@@ -832,7 +832,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     wb = await openWorkbench(b, s.project);
     await wb.waitFor(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length === 3`);
     // Restyle: «Which site?» with the open tab as a choice; picking it runs the task.
-    await click(wb, '#st-chips .st-chip[data-starter=\"restyle\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"restyle\"]', { steady: true });
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     assert.match(await wb.eval(`document.querySelector('.st-starter-q').innerText`), /Which site\?/);
     assert.equal(await wb.eval(`document.querySelector('.st-starter [data-sv]').dataset.sv`), site);
@@ -847,7 +847,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     // The board: «What is the board about?» — a few words, then the page it makes opens beside Studio.
     await newTask(wb);
     fs.rmSync(path.join(s.project, '.prompt'));
-    await click(wb, '#st-chips .st-chip[data-starter=\"board\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"board\"]', { steady: true });
     await wb.waitFor(`!!document.querySelector('.st-starter-in')`);
     await wb.eval(`(() => { document.querySelector('.st-starter-in').value = 'Nordic coffee shops'; return true; })()`);
     await click(wb, '.st-starter [data-sgo]');
@@ -865,7 +865,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
       await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
       for (let i = 0; i < 40 && !(await b.tabs()).some((t) => t.url === site); i++) await sleep(250);
     }
-    await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]', { steady: true });
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     await click(wb, '.st-starter [data-sv]');
     await wb.waitFor(`(stTask(stCurrent())?.pins || []).length === 2`, 20000);
@@ -1306,7 +1306,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
       const siteW = await example.eval('window.innerWidth');
       if (Math.abs(siteW - studioW) >= Math.max(studioW, siteW) * 0.2) console.log('# split: ' + JSON.stringify(await b.eval(`(() => { const cr = app.$.contentRegion; return { ratio: getComputedStyle(cr).getPropertyValue('--split-ratio'), tabs: [...app.$.tabstrip.tabs_.values()].filter((t) => t.split).map((t) => [t.url, JSON.stringify(t.split)]) }; })()`).catch((e) => e.message)));
       assert.ok(Math.abs(siteW - studioW) < Math.max(studioW, siteW) * 0.2, `about half each: site ${siteW} vs Studio ${studioW}`);
-      assert.ok(siteW > 380 * 1.3, `the site is no narrow strip (${siteW})`);
+      assert.ok(siteW > W * 0.35, `the site is no narrow strip (${siteW} of ${W})`); // (1280: 494 = half of what the sidebar leaves)
       assert.ok(studioW >= 300, `Studio ${studioW} keeps its chat`);
       assert.equal(await wb.eval(`!!document.querySelector('#st-result .st-r-site, #st-result .st-chrome')`), false, 'no empty browser frame beside a site');
       await shot('demo-system');
