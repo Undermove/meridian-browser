@@ -706,6 +706,12 @@ test('an agent makes a boost over MCP: get_boost, set_boost; JavaScript only if 
     // Fields it leaves out stay.
     await mcp.call('set_boost', { hue: 90 });
     assert.deepEqual((await mcp.call('get_boost')).value.boost.zaps, ['#top']);
+    // Studio's hand edits (its block in this same boost) survive an agent's CSS that leaves them out (patch 0447).
+    const hand = '/* Studio · hand edits */\n#top { color: rgb(255, 105, 0) !important; }\n/* /Studio · hand edits */';
+    await mcp.call('set_boost', { css: `${hand}\n#promo { display: none !important; }` });
+    await mcp.call('set_boost', { css: 'h1 { letter-spacing: 1px; }' });
+    const kept = (await mcp.call('get_boost')).value.boost.css;
+    assert.ok(kept.startsWith(hand) && kept.includes('h1 { letter-spacing: 1px; }'), kept);
 
     assert.match((await mcp.call('set_boost', { js: 'alert(1)' })).error, /JavaScript in boosts is off/);
     assert.equal((await mcp.call('set_boost', { remove: true })).value.removed, true);

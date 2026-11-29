@@ -208,6 +208,8 @@
       consentOk: 'Понятно, начать',
       point: 'Ткни и скажи', pointTitle: 'Покажите на странице, что поменять: скажите словами или поправьте руками', pointNoSite: 'Сначала откройте сайт рядом',
       tasksShow: 'Список задач', rename: 'Переименовать', deleteTask: 'Удалить', undoDelete: 'Отменить',
+      renameHint: 'Нажмите, чтобы переименовать', pastTasks: 'Прошлые задачи', pastNone: 'Прошлых задач пока нет', pastOpen: 'Открыть снова',
+      dot: { needs: 'Ждёт вашего ответа', work: 'Claude работает', done: 'Готово — вы ещё не смотрели' },
       deleted: (n) => `Задача «${n}» удалена`,
       handChip: (n, h) => `Правки руками: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'элемент' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'элемента' : 'элементов'}${h ? ` на ${h}` : ''}`,
       aboutChip: (n, h) => `Показано на странице: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'элемент' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'элемента' : 'элементов'}${h ? ` · ${h}` : ''}`,
@@ -216,7 +218,7 @@
       pointChip: 'Показать на странице', pickTitle: 'Выбрать элемент на странице — сообщение будет про него', unpick: 'Убрать выбор',
       pinYes: (n, t) => `Да, сделай то, что ты предложил в пине ${n}: ${t}`, andMore: (n) => `и ещё ${n}`,
       handTitle: 'Вы поправили руками:', handNext: 'Claude узнает об этом со следующим сообщением.',
-      handPrompt: (host, lines) => `Я поправил руками на странице ${host} (это уже в Boost «Studio · ${host}», не перезаписывай и учитывай дальше):\n${lines}`,
+      handPrompt: (host, lines) => `Я поправил руками на странице ${host}. Это уже в Boost сайта (тот же, что показывает get_boost), в блоке между «/* Studio · hand edits */» и «/* /Studio · hand edits */». Сохраняй этот блок как есть: свои правила добавляй после него, не перезаписывай:\n${lines}`,
       sayPrompt: (host, list, text) => `На странице ${host} я показал на:\n${list}\n\n${text}\n\nМеняй только это (через Boost на этом сайте), остальное не трогай.`,
       brand: 'Бренд', fromSite: 'с сайта', readOnly: 'только смотрю', palette: 'Палитра', fonts: 'Шрифты', fontSample: 'Свежий кофе', headings: 'заголовки', bodyText: 'текст', remove: 'Убрать',
       brandNone: 'Бренд ещё не задан', brandNoneHint: 'Студия будет красить только цветами бренда и замечать, что на сайте из него выбивается.',
@@ -441,6 +443,8 @@
       consentOk: 'Got it, start',
       point: 'Point and say', pointTitle: 'Show on the page what to change: say it, or change it by hand', pointNoSite: 'Open the site alongside first',
       tasksShow: 'Task list', rename: 'Rename', deleteTask: 'Delete', undoDelete: 'Undo',
+      renameHint: 'Click to rename', pastTasks: 'Past tasks', pastNone: 'No past tasks yet', pastOpen: 'Open again',
+      dot: { needs: 'Waiting for your answer', work: 'Claude is working', done: 'Done — not looked at yet' },
       deleted: (n) => `Task “${n}” deleted`,
       handChip: (n, h) => `Changed by hand: ${n} ${n === 1 ? 'element' : 'elements'}${h ? ` on ${h}` : ''}`,
       aboutChip: (n, h) => `Pointed at: ${n} ${n === 1 ? 'element' : 'elements'}${h ? ` · ${h}` : ''}`,
@@ -449,7 +453,7 @@
       pointChip: 'Show on the page', pickTitle: 'Pick an element on the page — your message will be about it', unpick: 'Clear the pick',
       pinYes: (n, t) => `Yes, do what you suggested in pin ${n}: ${t}`, andMore: (n) => `and ${n} more`,
       handTitle: 'You changed by hand:', handNext: 'Claude hears about it with the next message.',
-      handPrompt: (host, lines) => `I changed these by hand on ${host} (already in the Boost "Studio · ${host}"; don't overwrite it, keep it from now on):\n${lines}`,
+      handPrompt: (host, lines) => `I changed these by hand on ${host}. They are already in the site's Boost (the one get_boost shows), in the block between "/* Studio · hand edits */" and "/* /Studio · hand edits */". Keep that block as it is: add your rules after it, never overwrite it:\n${lines}`,
       sayPrompt: (host, list, text) => `On ${host} I pointed at:\n${list}\n\n${text}\n\nChange only that (through a Boost on this site), leave the rest.`,
       brand: 'Brand', fromSite: 'from the site', readOnly: 'read only', palette: 'Palette', fonts: 'Fonts', fontSample: 'Fresh ideas', headings: 'headings', bodyText: 'text', remove: 'Remove',
       brandNone: 'No brand yet', brandNoneHint: 'Studio paints only with the brand’s colours and notices what on the site falls out of it.',
@@ -780,6 +784,68 @@
   }
 
 
+  // Hand edits (point and say) live in the site's own Boost, the one Meridian's get_boost/set_boost
+  // show Claude, as one marked block: Claude sees them and adds after them; nothing is ever dropped.
+  // (Until 1.5.3 they were a second Boost «Studio · <host>» that Claude couldn't see.)
+  const HAND_A = '/* Studio · hand edits */', HAND_Z = '/* /Studio · hand edits */';
+  const handLegacy = (b, h) => !!b && (b.id === `studio-hand-${h}` || b.name === `Studio · ${h}`);
+  // sel { prop: value !important; ... } → Map(sel → {prop: value}).
+  function handRules(css) {
+    const out = new Map();
+    for (const m of String(css || '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+      if (!sel) continue;
+      const props = { ...(out.get(sel) || {}) };
+      for (const d of m[2].split(';')) {
+        const i = d.indexOf(':');
+        if (i < 1) continue;
+        const p = d.slice(0, i).trim(), v = d.slice(i + 1).replace(/!important/g, '').trim();
+        if (p && v) props[p] = v;
+      }
+      out.set(sel, props);
+    }
+    return out;
+  }
+  function handBlockOf(css) {
+    const s = String(css || ''), a = s.indexOf(HAND_A), z = s.indexOf(HAND_Z);
+    return a < 0 ? '' : s.slice(a + HAND_A.length, z > a ? z : s.length);
+  }
+  function handBlock(rules) {
+    const lines = [...rules].map(([sel, p]) => `${sel} { ${Object.entries(p).map(([k, v]) => `${k}: ${v} !important;`).join(' ')} }`);
+    return lines.length ? `${HAND_A}\n${lines.join('\n')}\n${HAND_Z}` : '';
+  }
+  // The css with this block in place of the old one (or first, when it had none).
+  function withHand(css, block) {
+    const s = String(css || ''), a = s.indexOf(HAND_A), z = s.indexOf(HAND_Z);
+    const rest = a < 0 ? s : (s.slice(0, a) + (z > a ? s.slice(z + HAND_Z.length) : '')).trim();
+    return [block, rest.trim()].filter(Boolean).join('\n');
+  }
+  // A site's Boosts (as Studio's 'get' lists them) with these hand rules merged in: into the first
+  // Boost (what get_boost/set_boost act on), with the old «Studio · host» Boost folded into it.
+  function handMerge(list, h, rules) {
+    const all = (Array.isArray(list) ? list : []).map((b) => ({ ...b }));
+    const legacy = all.filter((b) => handLegacy(b, h));
+    const rest = all.filter((b) => !handLegacy(b, h));
+    let target = rest[0];
+    if (!target) { target = { host: h, name: h, enabled: true, css: '' }; rest.unshift(target); }
+    const merged = handRules(handBlockOf(target.css));
+    const add = (m) => { for (const [sel, p] of m) merged.set(sel, { ...(merged.get(sel) || {}), ...p }); };
+    for (const b of legacy) add(handRules(b.css));
+    add(rules instanceof Map ? rules : new Map(Object.entries(rules || {})));
+    target.css = withHand(target.css, handBlock(merged));
+    target.enabled = true;
+    return rest;
+  }
+  // After a set_boost that left the block out: the first Boost with it back (null when it's there).
+  function handKeep(list, h, block) {
+    const all = (Array.isArray(list) ? list : []).filter((b) => !handLegacy(b, h));
+    if (!block || !all.length || String(all[0].css || '').includes(HAND_A)) return null;
+    const out = (Array.isArray(list) ? list : []).map((b) => ({ ...b }));
+    const i = out.findIndex((b) => !handLegacy(b, h));
+    out[i].css = withHand(out[i].css, block);
+    return out;
+  }
+
   // Keys and the file manager as this computer calls them: tokens in the words above ({SX}, {OPT},
   // {finder}) become ⇧⌘X / ⌥ / Finder on a Mac, Ctrl+Shift+X / Alt / «папке» elsewhere. Once, at start.
   const keysFor = (isMac, lang) => (isMac ? { '{SX}': '⇧⌘X', '{OPT}': '⌥', '{DK}': '⌥⌘K', '{finder}': 'Finder' }
@@ -799,7 +865,7 @@
     }
   }
 
-  const api = { T, forPlatform, taskName, permWords, stepWords, askWords, questionsOf, host, handWords, stepDetail, SITES, sitesIn, intent, siteName, siteUrl };
+  const api = { T, forPlatform, taskName, permWords, stepWords, askWords, questionsOf, host, handWords, stepDetail, SITES, sitesIn, intent, siteName, siteUrl, HAND_A, HAND_Z, handRules, handBlock, handBlockOf, withHand, handMerge, handKeep };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioWords = api;
 })(typeof window !== 'undefined' ? window : globalThis);

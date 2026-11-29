@@ -954,3 +954,33 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-vw-b { overflow: auto; padding: 14px 18px; }
 .st-vw-img img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 8px; }
 .st-vw-doc { font-size: 14px; line-height: 1.55; max-width: 72ch; margin: 0 auto; }
+
+/* ---- 1.5.3: past tasks, rename at the top, the strip's placeholder thumbnails, columns that fit */
+.st-past { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 4px 8px; border-radius: 8px; font-size: 12.5px; color: var(--text-muted); width: 100%; text-align: left; margin: -4px 0 6px; }
+.st-past:hover, .st-past[aria-expanded="true"] { background: var(--row-hover, rgba(127, 127, 127, 0.1)); color: var(--text); }
+#studio.st-rail .st-past { width: 36px; height: 30px; padding: 0; justify-content: center; margin: -2px 0 6px; }
+#studio.st-rail .st-past span { display: none; }
+.st-past-menu { max-height: min(420px, 70vh); overflow: auto; }
+.st-past-menu b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-past-none { padding: 8px 10px; font-size: 12.5px; color: var(--text-muted); }
+.st-ttl.st-ttl-can { cursor: text; border-radius: 6px; padding: 1px 4px; margin: -1px -4px; }
+.st-ttl.st-ttl-can:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.st-ttl.st-ttl-can:hover::after { content: '✎'; font-size: 12px; margin-left: 6px; color: var(--text-muted); font-weight: 400; }
+.st-ttl-edit { min-width: 0; width: min(520px, 100%); height: 28px; padding: 0 8px; border: 1px solid var(--st-acc); border-radius: 8px; font: inherit; font-size: 16px; font-weight: 600; background: var(--surface); color: var(--text); outline: none; box-shadow: 0 0 0 3px var(--st-acc-t); }
+.st-ttl-edit[hidden] { display: none; }
+.st-titles:has(.st-ttl-edit:not([hidden])) { flex: 1; }
+.st-tthumb.st-ph { display: none; }
+#studio.st-rail .st-tthumb.st-ph { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 30px; flex: none; border-radius: var(--r-sm, 6px); background: var(--surface-2); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); font-size: 12px; font-weight: 600; color: var(--text-muted); letter-spacing: .02em; }
+#studio.st-rail .st-task:not(.has-thumb) .st-dot { position: absolute; right: 0; top: 0; left: auto; width: 12px; }
+/* Columns that always fit: the chat never wider than the room, the list as wide as it was set
+ * (--st-tasks-w is clamped to the window in studio.js), and its splitter there beside a site too. */
+#studio.st-chat-sized .st-body { grid-template-columns: var(--st-tasks-w, 210px) minmax(min(var(--st-chat-w), 320px), var(--st-chat-w)) 1px minmax(280px, 1fr); }
+.st-chat { min-width: 0; }
+@container studio (max-width: 900px) {
+  .st-body, #studio.st-chat-sized .st-body { grid-template-columns: var(--st-tasks-w, 180px) minmax(0, 1fr); }
+  .st-body > .st-tsplit, .st-tsplit { display: block; }
+}
+@container studio (max-width: 620px) {
+  .st-body, #studio.st-chat-sized .st-body { grid-template-columns: minmax(0, 1fr); }
+  .st-body > .st-tsplit, .st-tsplit { display: none; }
+}

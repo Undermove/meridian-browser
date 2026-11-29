@@ -80,12 +80,15 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
 .chat-row:focus-visible { outline: 2px solid color-mix(in srgb, var(--space) 60%, transparent); outline-offset: -2px; }
 .chat-row .tab-rc { flex: none; font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; line-height: 13px; padding: 0 3px; border-radius: var(--r-xs, 4px); background: var(--space); border: 1px solid var(--space); color: white; }
 .chat-row.exited .chat-name { color: var(--text-faint); }
-/* The context gauge: a track with the fill drawn inside it (inset 2px, its own rounded ends), never past the chip. */
-.chat-row .tab-usage { flex: none; display: inline-flex; align-items: center; cursor: pointer; padding: 0; border-radius: var(--r-pill, 999px); }
-.chat-row .ctx-badge { position: relative; isolation: isolate; overflow: hidden; padding: 1px 6px; border-radius: var(--r-pill, 999px); background: var(--surface-3); }
-.chat-row .ctx-badge::before { content: ''; position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 2px; width: clamp(3px, calc(var(--p) - 4px), calc(100% - 4px)); border-radius: var(--r-pill, 999px); background: color-mix(in srgb, var(--c) 40%, transparent); }
+/* The context gauge: one compact pill at the right end of the second line, under the time: the number,
+ * and under it, inside the pill, a thin bar filled to the percent. It never leaves the row: the agent's
+ * name and the words give way (ellipsis) first. */
+.chat-row .tab-usage { flex: none; display: inline-flex; align-items: center; cursor: pointer; padding: 0; margin-left: auto; border-radius: var(--r-pill, 999px); }
+.chat-row .ctx-badge { position: relative; isolation: isolate; overflow: hidden; display: inline-block; min-width: 34px; box-sizing: border-box; padding: 0 5px 3px; font-size: 10px; line-height: 13px; text-align: center; border-radius: 6px; background: var(--surface-3); }
+.chat-row .ctx-badge::before { content: ''; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2px; border-radius: 1px;
+  background: linear-gradient(90deg, var(--c) var(--p), color-mix(in srgb, var(--text) 14%, transparent) var(--p)); }
 #chats-empty { padding: 12px 8px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
 
 /* With the list on, the strip over the terminal shows only the session on screen. */
 body[data-chats="on"] #term-tab-list .ttab:not(.active) { display: none; }
-.chat-row .chat-agent { flex: none; font-size: 11px; color: var(--text-muted); }
+.chat-row .chat-agent { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted); }
