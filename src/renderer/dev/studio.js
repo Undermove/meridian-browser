@@ -31,6 +31,10 @@ const ST = {
 const STW = () => StudioWords.T[ST.lang];
 // ⌘/⌥/Finder on a Mac, Ctrl/Alt/«папке» elsewhere (studio-words.js keeps tokens).
 const isMac = typeof wb !== 'undefined' && wb.platform === 'darwin';
+// Remix in Studio (the dock's Remix and App, its examples, the tour's part, words that start it):
+// off in 1.5.3 — Studio is a chat with Claude. The code stays; true brings it back.
+let ST_REMIX = false;
+const stDemoList = () => STW().demos.list.filter((x) => ST_REMIX || !['remix', 'app'].includes(x.id));
 StudioWords.forPlatform(isMac);
 
 function stTask(t) {
@@ -2479,7 +2483,7 @@ const ST_DEMO_ART = {
 
 function stShelfHtml() {
   const d = STW().demos;
-  const tiles = d.list.map((x) => `<button type="button" class="st-demo" data-demo="${esc(x.id)}">
+  const tiles = stDemoList().map((x) => `<button type="button" class="st-demo" data-demo="${esc(x.id)}">
     <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span>
     <span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('');
   return `<div class="st-shelf"><div class="st-shelf-k">${esc(d.kicker)}</div><h3>${esc(d.title)}</h3><p>${esc(d.lead)}</p><div class="st-demos">${tiles}</div></div>`;
@@ -2487,7 +2491,7 @@ function stShelfHtml() {
 
 function stShelfMiniHtml() {
   const d = STW().demos;
-  return `<div class="st-shelf-mini"><div class="st-shelf-k">${esc(d.kicker)}</div>${d.list.map((x) => `<button type="button" class="st-demo-row" data-demo="${esc(x.id)}">
+  return `<div class="st-shelf-mini"><div class="st-shelf-k">${esc(d.kicker)}</div>${stDemoList().map((x) => `<button type="button" class="st-demo-row" data-demo="${esc(x.id)}">
     <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span><span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('')}</div>`;
 }
 
@@ -2545,7 +2549,7 @@ function stDemoFinish(run, d) {
 
 async function stDemo(id) {
   const w = STW();
-  if (!w.demos.list.some((x) => x.id === id)) return;
+  if (!stDemoList().some((x) => x.id === id)) return;
   if (ST.demo?.timer) clearTimeout(ST.demo.timer);
   if (ST.side) stSideDrop();
   ST.current = '';

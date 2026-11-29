@@ -75,7 +75,7 @@ const lastNote = `(() => { const n = (stTourK()?.notes || []).filter((x) => x.k 
 const chrome = findChrome();
 
 for (const lang of ['ru', 'en']) {
-  test(`the tour (${lang}): site → Tools → Contrast → System → Save as brand → Point and say → (optional) Remix → App → end`, { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  test(`the tour (${lang}): site → Tools → Contrast → Point and say → (Before/After) → System → Save as brand → «Claude can open your Figma» → end; no Remix`, { skip: !chrome && 'no Chromium headless shell' }, async () => {
     const page = await open(lang);
     try {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 560, height: 820, deviceScaleFactor: 1, mobile: false });
@@ -95,54 +95,34 @@ for (const lang of ['ru', 'en']) {
       assert.match(await page.evaluate(lastNote), lang === 'ru' ? /инструмент/ : /designer tools/);
       assert.ok(await page.evaluate(`!document.querySelector('#st-resultbar').hidden`), 'the dock is there');
       const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar .st-dock-row [data-rb]')].map((b) => b.dataset.rb)`);
-      assert.deepEqual(dock, ['remix', 'app', 'point', 'tools', 'site', 'close']);
+      assert.deepEqual(dock, ['point', 'tools', 'site', 'close'], 'no Remix, no App in the dock');
       // 2 tools → contrast
       await page.evaluate(click('#st-resultbar [data-rb="tools"]'));
       await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
       await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
       await until(page, `HOST.calls.some((c) => c.demo === 'tool' && c.name === 'contrast')`);
-      // 3 system → save as brand
-      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="system"]'));
+      // 3 point and say (pointing on, then skipped: saying something starts a real Claude task)
+      await until(page, coachOn('#st-resultbar [data-rb="point"]'), 12000);
       assert.match(await page.evaluate(`stTourK().notes.filter((n) => n.k === 'c').at(-2).html`), /2/);
+      await page.evaluate(click('#st-resultbar [data-rb="point"]'));
+      await until(page, `ST.pointing === true && HOST.calls.some((c) => c.point === 'start')`);
+      assert.match(await page.evaluate(`(stTourK().notes.filter((n) => n.k === 'c').pop().hint || '')`), lang === 'ru' ? /крупнее/ : /bigger/);
+      await page.evaluate(click('#st-feed [data-note-act="tour-skip"]'));
+      // 4 (Before/After only after a change: none here) → system → save as brand
+      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="system"]'));
       await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="system"]'));
       await until(page, coachOn('#st-resultbar [data-rb="savebrand"]'));
       await page.evaluate(click('#st-resultbar [data-rb="savebrand"]'));
       await until(page, `ST.brand?.colors?.length === 2`);
       assert.ok(await page.evaluate(`HOST.calls.some((c) => c.write === 'brand.json')`));
-      // 4 point and say (pointing on, then skipped: saying something starts a real Claude task)
-      await until(page, coachOn('#st-resultbar [data-rb="point"]'), 12000);
-      await page.evaluate(click('#st-resultbar [data-rb="point"]'));
-      await until(page, `ST.pointing === true && HOST.calls.some((c) => c.point === 'start')`);
-      assert.match(await page.evaluate(`(stTourK().notes.filter((n) => n.k === 'c').pop().hint || '')`), lang === 'ru' ? /крупнее/ : /bigger/);
-      assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false, 'no Remix before it is asked for');
-      await page.evaluate(click('#st-feed [data-note-act="tour-skip"]'));
-      // 5 Remix last, and only if wanted: «Показать Ремикс» → the panel, a popular source, «Смешать»
-      await until(page, `ST.tour?.step === 'rx-offer' && !!document.querySelector('#st-feed [data-note-act="tour-remix"]')`);
-      await page.evaluate(click('#st-feed [data-note-act="tour-remix"]'));
-      await until(page, coachOn('#st-resultbar [data-rb="remix"]'));
-      await page.evaluate(click('#st-resultbar [data-rb="remix"]'));
-      await until(page, `!document.querySelector('#st-rxp').hidden && ${coachOn('#st-rx-pop')}`);
-      const pop = await page.evaluate(`[...document.querySelectorAll('#st-rx-pop [data-s]')].map((b) => b.dataset.s)`);
-      assert.deepEqual(pop, ['youtube', 'apple', 'airbnb', 'spotify', 'notion']);
-      await until(page, `!!document.querySelector('#st-rxp [data-rx="tab"]')`, 3000, 'open tabs in the panel');
-      assert.equal(await page.evaluate(`document.querySelector('#st-rx-go').disabled`), true);
-      await page.evaluate(click('#st-rx-pop [data-s="youtube"]'));
-      await until(page, coachOn('#st-rx-go'));
-      await page.evaluate(click('#st-rx-go'));
-      await until(page, `HOST.calls.some((c) => c.type === 'studio-remix')`);
-      const rx = await page.evaluate(`JSON.parse(HOST.calls.find((c) => c.type === 'studio-remix').wish)`);
-      assert.deepEqual(rx, { studio: 1, wish: '', popular: ['youtube'], tabs: [], target: 'site' });
-      assert.ok(await page.evaluate(`!!document.querySelector('#st-feed .st-steps .st-step')`), 'the mixing steps in the chat');
-      // 6 the app
-      await until(page, coachOn('#st-resultbar [data-rb="app"]'), 12000);
-      await page.evaluate(click('#st-resultbar [data-rb="app"]'));
-      await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
-      assert.equal(await page.evaluate(`JSON.parse(HOST.calls.filter((c) => c.type === 'studio-remix')[1].wish).target`), 'mobile');
-      // 8 the end: where Remix and the tools are in ordinary tabs
+      // No Remix anywhere in the tour (cut from 1.5.3).
+      assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
+      // 5 the end: Claude can open your Figma beside Studio; the tools in ordinary tabs
       await until(page, `!!document.querySelector('#st-feed [data-note-act="tour-end"]')`);
       assert.match(await page.evaluate(lastNote), /⇧⌘X|Ctrl\+Shift\+X/);
+      assert.match(await page.evaluate(lastNote), /Figma/);
       await page.evaluate(click('#st-feed [data-note-act="tour-end"]'));
-      await until(page, `!ST.tour && document.querySelectorAll('#st-feed [data-note-act="tour-try"]').length === 3`);
+      await until(page, `!ST.tour && document.querySelectorAll('#st-feed [data-note-act="tour-try"]').length === 4`);
       // Never «Зерно», coffee, Dodo or a person's name in what the tour said; nothing went to Claude.
       const said = await page.evaluate(`document.querySelector('#st-feed').innerText`);
       assert.doesNotMatch(said, /Зерно|zerno|кофе|coffee|Додо|Dodo/i);
@@ -155,12 +135,14 @@ for (const lang of ['ru', 'en']) {
   });
 }
 
-test('words in the chat do what the buttons do; anything else is for Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+test('with Remix on (the hidden flag): words in the chat do what the buttons do; anything else is for Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
   const page = await open('ru');
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     await page.evaluate(SETUP('ru'));
     // «сделай Википедию в стиле YouTube»: Wikipedia opens beside Studio and is mixed with YouTube.
     assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
@@ -200,6 +182,8 @@ test('Remix fails in the browser: Studio says why at once, «Connect Claude», a
     await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     await page.evaluate(SETUP('ru'));
     await page.evaluate(`(() => { HOST.fail = 'Установите Claude Code или подключите ИИ'; return true; })()`);
     assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
@@ -304,6 +288,8 @@ test('one Remix per action; it stays on; «Показать оригинал» /
   try {
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     await page.evaluate(SETUP('ru'));
     await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`);
     await until(page, `!!document.querySelector('#st-feed [data-note-act="rx-remove"]')`, 10000);
@@ -336,6 +322,8 @@ test('the dock folds into «Инструменты ▸» (never gone without a w
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     // Task a made a remix of Wikipedia; task b works on the same site.
     await page.evaluate(`(() => {
       S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Ремикс' }, { id: 'b', kind: 'claude', studio: true, custom: 'Другая' });
@@ -432,5 +420,28 @@ test('beside Studio follows the task (Figma → the app it runs), the app card s
     // The model picker: Opus / Sonnet / Haiku, a tick at the current one.
     await page.evaluate(click('#st-model [data-llm-open]'));
     assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#st-model [data-llm]')].map((b) => b.dataset.llm + ':' + b.getAttribute('aria-checked'))`), ['opus:false', 'sonnet:true', 'haiku:false']);
+  } finally { await page.close(); }
+});
+
+// Remix cut from 1.5.3: no trace of it in Studio's UI, and every message goes to Claude.
+test('no Remix in Studio: not in the dock, not in the examples; words like «в стиле», «приложение», «ремикс» go to Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(SETUP('ru'));
+    const shelf = await page.evaluate(`[...document.querySelectorAll('[data-demo]')].map((b) => b.dataset.demo)`);
+    assert.ok(shelf.length > 0, 'examples are there');
+    assert.ok(!shelf.includes('remix') && !shelf.includes('app'), JSON.stringify(shelf));
+    assert.doesNotMatch(await page.evaluate(`document.querySelector('#studio').innerText`), /Ремикс|Remix|Мобильное приложение из сайта/);
+    for (const t of ['сделай Википедию в стиле YouTube', 'сделай ремикс', 'смешай github.com и Spotify', 'сделай мобильное приложение из википедии', 'проверь контраст', 'Открой мою Figma']) {
+      assert.equal(await page.evaluate(`stWords(${JSON.stringify(t)})`), false, t);
+    }
+    assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
+    // A task with a site: the dock has no Remix and no App.
+    await page.evaluate(`(() => { S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'x' }); stTask(S.terms[0]).site = 'https://ru.wikipedia.org/'; ST.current = 'a'; stRender(); return true; })()`);
+    const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar [data-rb]')].map((b) => b.dataset.rb)`);
+    assert.ok(dock.includes('point') && !dock.includes('remix') && !dock.includes('app'), JSON.stringify(dock));
   } finally { await page.close(); }
 });
