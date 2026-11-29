@@ -852,8 +852,15 @@ async function stDemoSite(run) {
   // The page already beside Studio (the example a demo opened, a site the person opened).
   const open = await wb.studioPoint('site').catch(() => null);
   if (open?.open && open.url) { if (!stCurrent()) { const side = ST.side || stSideNew(); side.site = open.url; side.siteOpened = true; await stRemixOwn(side).catch(() => {}); } return true; }
-  const wiki = StudioWords.SITES.find((s) => s.id === 'wiki');
-  const url = StudioWords.siteUrl(wiki, ST.lang);
+  // Nothing beside: the site picked in «Сайт для примеров»; none picked → the chat says so (never
+  // a site of our choosing, owner request).
+  const url = stExSite();
+  if (!url) {
+    stDemoSay(run, { kind: 'say', who: 'tools', text: STW().demos.exNeed });
+    stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
+    document.querySelector('.st-exsite-in')?.focus({ preventScroll: true });
+    return false;
+  }
   const side = ST.side || stSideNew();
   side.site = url;
   stOpenSite(side);

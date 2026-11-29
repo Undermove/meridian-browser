@@ -225,7 +225,7 @@ test('each task has its own site beside Studio; switching opens it, pointing goe
     // A new task: no site of its own — the dock is gone and nothing stays beside Studio (item 16).
     await page.evaluate(click('#st-new'));
     assert.equal(await page.evaluate(`document.querySelector('#st-resultbar').hidden`), true);
-    assert.equal(await page.evaluate(`HOST.calls.at(-1)?.point`), 'close', 'the other task\'s page goes');
+    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.point && c.point !== 'site').at(-1)?.point`), 'close', 'the other task\'s page goes');
     assert.match(await page.evaluate(`document.querySelector('.st-hello-beside')?.textContent || ''`), /Figma/);
     // «Убрать сайт» in the dock.
     await page.evaluate(click(row('a')));

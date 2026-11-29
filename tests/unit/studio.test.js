@@ -376,3 +376,28 @@ test('a browser step says what it did and where, never a bare «step in the brow
   }
   assert.doesNotMatch(W.askWords('mcp__meridian__activate_tab', '', 'en')[0], /^Allow: a step in the browser\?$/);
 });
+
+test('«Было / Стало» needs an explicit pair: named snapshots or an edit between them; two screens are not one', () => {
+  const s = (at, label = '') => ({ at, label, src: 'x' });
+  assert.equal(ST.beforeAfter([s(1), s(2)], 0), null, 'home and cart of a prototype');
+  assert.equal(ST.beforeAfter([s(1)], 5), null);
+  const named = [s(1, 'before.png'), s(2, 'menu'), s(3, 'после правки'), s(4, 'cart')];
+  assert.deepEqual(ST.beforeAfter(named, 0), { before: named[0], after: named[2] });
+  const ru = [s(1, 'было'), s(2, 'стало')];
+  assert.deepEqual(ST.beforeAfter(ru, 0), { before: ru[0], after: ru[1] });
+  // «добавить» / «before-ish» words don't count; the label must say it.
+  assert.equal(ST.beforeAfter([s(1, 'добавить'), s(2, 'beforehand')], 0), null);
+  const edit = [s(1), s(2), s(6), s(7)];
+  assert.deepEqual(ST.beforeAfter(edit, 5), { before: edit[1], after: edit[3] });
+  assert.equal(ST.beforeAfter([s(6), s(7)], 5), null, 'nothing from before the edit');
+});
+
+test('a snapshot keeps the name Claude gave it (for before/after)', () => {
+  const m = ST.newModel();
+  ST.feed(m, [
+    user('u1', 'go'),
+    asst('a1', [{ type: 'tool_use', id: 'x', name: 'mcp__meridian__screenshot', input: { name: 'before' } }]),
+    user('r1', [{ type: 'tool_result', tool_use_id: 'x', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }]),
+  ].join('\n') + '\n', { root: ROOT });
+  assert.equal(m.shots[0].label, 'before');
+});

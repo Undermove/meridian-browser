@@ -1279,7 +1279,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
       await wb.waitFor(`!document.querySelector('#studio').hidden`, 5000);
       assert.deepEqual(await box(), inStudio);
 
-      // A demo on the page beside Studio (a local one here); Studio keeps its chat, the site gets the most.
+      // A demo on the page beside Studio (a local one here); the split opens at about half each (0448).
       const beside = `${other}demo`;
       await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(beside)} }); return true; })()`);
       await wb.waitFor(`window.workbench.studioPoint('site').then((s) => !!s?.open)`, 15000);
@@ -1289,19 +1289,20 @@ for (const W of [1280, 1440, 1728, 2560]) {
       const site = await wb.eval(`window.workbench.studioPoint('site')`);
       const example = await b.page(site.url);
       pages.push(example);
-      await wb.waitFor(`window.innerWidth < 700`, 5000);
+      await wb.waitFor(`window.innerWidth < ${Math.round(W * 0.6)}`, 5000);
       const studioW = await wb.eval('window.innerWidth');
       const siteW = await example.eval('window.innerWidth');
-      if (!(siteW > studioW * 1.4)) console.log('# split: ' + JSON.stringify(await b.eval(`(() => { const cr = app.$.contentRegion; return { ratio: getComputedStyle(cr).getPropertyValue('--split-ratio'), tabs: [...app.$.tabstrip.tabs_.values()].filter((t) => t.split).map((t) => [t.url, JSON.stringify(t.split)]) }; })()`).catch((e) => e.message)));
-      assert.ok(siteW > studioW * 1.25, `site ${siteW} vs Studio ${studioW}`);
+      if (Math.abs(siteW - studioW) >= Math.max(studioW, siteW) * 0.2) console.log('# split: ' + JSON.stringify(await b.eval(`(() => { const cr = app.$.contentRegion; return { ratio: getComputedStyle(cr).getPropertyValue('--split-ratio'), tabs: [...app.$.tabstrip.tabs_.values()].filter((t) => t.split).map((t) => [t.url, JSON.stringify(t.split)]) }; })()`).catch((e) => e.message)));
+      assert.ok(Math.abs(siteW - studioW) < Math.max(studioW, siteW) * 0.2, `about half each: site ${siteW} vs Studio ${studioW}`);
+      assert.ok(siteW > 380 * 1.3, `the site is no narrow strip (${siteW})`);
       assert.ok(studioW >= 300, `Studio ${studioW} keeps its chat`);
-      assert.equal(await wb.eval(`getComputedStyle(document.querySelector('#st-result')).display`), 'none', 'no empty table beside a site');
+      assert.equal(await wb.eval(`!!document.querySelector('#st-result .st-r-site, #st-result .st-chrome')`), false, 'no empty browser frame beside a site');
       await shot('demo-system');
 
       // «Телефон рядом»: the phone where the page was, a touch screen to the page, a mouse to the mouse.
       await click(wb, '#st-feed [data-demo-act="all"]');
-      await wb.waitFor(`!!document.querySelector('#st-feed .st-demo-row[data-demo="phone"]')`, 5000);
-      await click(wb, '#st-feed .st-demo-row[data-demo="phone"]');
+      // (Studio at about half the window: the cards are on its table when it's wide, else in the chat.)
+      await click(wb, await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="phone"]'); if (t?.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="phone"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="phone"]'); return r?.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="phone"]' : null; })()`, 5000));
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
       const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && t.url === beside);
       let phone = null;
@@ -1335,9 +1336,9 @@ for (const W of [1280, 1440, 1728, 2560]) {
           active: await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`).catch((x) => x.message), vis: await example.eval('document.visibilityState + " " + innerWidth') }));
         throw e;
       });
-      await wb.waitFor(`window.innerWidth < 700 && !!document.querySelector('#st-feed .st-demo-row[data-demo="lens"]')?.getBoundingClientRect().width`, 5000);
+      const lens = await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="lens"]'); if (t?.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="lens"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="lens"]'); return r?.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="lens"]' : null; })()`, 5000);
       await sleep(300);
-      await click(wb, '#st-feed .st-demo-row[data-demo="lens"]');
+      await click(wb, lens);
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000).catch(async (e) => {
         console.log('# lens: ' + JSON.stringify({ feed: await wb.eval(`document.querySelector('#st-feed').innerText.slice(0, 300)`), site: await wb.eval(`window.workbench.studioPoint('site')`), z: (await list()).length, tabs: await b.tabs() }));
         throw e;

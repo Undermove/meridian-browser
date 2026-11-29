@@ -957,3 +957,17 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-vw-b { overflow: auto; padding: 14px 18px; }
 .st-vw-img img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 8px; }
 .st-vw-doc { font-size: 14px; line-height: 1.55; max-width: 72ch; margin: 0 auto; }
+
+/* 1.5.3 the result pane's rule: a site or an app beside Studio is one line, not an empty frame */
+.st-r-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 24px; padding: 10px 12px; border-radius: var(--r-md, 12px); background: var(--surface); box-shadow: var(--st-hair, 0 0 0 1px var(--border)); }
+.st-r-line-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.st-r-line-t b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-r-line-t span { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-r-line .st-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--e1); }
+/* «Сайт для примеров»: one row above the cards */
+.st-exsite { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.st-exsite-k { font-size: 12px; color: var(--text-muted); margin-right: 2px; }
+.st-exchip { height: 26px; padding: 0 10px; border-radius: 13px; border: 0; box-shadow: var(--st-hair, 0 0 0 1px var(--border)); background: var(--surface); font-size: 12px; white-space: nowrap; color: var(--text); }
+.st-exchip[aria-pressed="true"] { background: var(--st-acc-t); color: var(--st-acc); box-shadow: 0 0 0 1px color-mix(in srgb, var(--st-acc) 40%, transparent); }
+.st-exsite-in { height: 26px; width: 140px; min-width: 0; flex: 1 1 120px; max-width: 200px; padding: 0 10px; border-radius: 13px; border: 0; box-shadow: var(--st-hair, 0 0 0 1px var(--border)); background: var(--surface); font-size: 12px; color: var(--text); }
+.st-shelf-mini .st-exsite { margin: 0 2px 10px; }

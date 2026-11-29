@@ -1072,11 +1072,18 @@ function stFiles(k) {
   return k.allFiles ? out.slice(0, 60) : out.slice(0, 8);
 }
 
+// A snapshot's name in the files: «Было» / «Стало» only for the explicit pair, else «скриншот N».
+function stShotName(k, s, i) {
+  const w = STW();
+  const pair = stBeforeAfter(k);
+  return pair?.before === s ? w.shotBefore : pair?.after === s ? w.shotAfter : `${w.shot} ${i + 1}`;
+}
+
 function stFileCard(k, item, i) {
   const w = STW();
   if (item.kind === 'shot') {
     return `<button class="st-fc" data-file="${esc(item.key)}" data-sig="${esc(item.key)}|${k.model.shots.length}" data-kind="shot" data-i="${item.i}" style="--i:${Math.min(i, 5)}">
-      <span class="st-th img">${stImg(stShotKey(item.s))}</span><span class="st-fmeta"><span class="st-fn">${esc(item.i === 0 && k.model.shots.length > 1 ? w.shotBefore : item.i === k.model.shots.length - 1 && k.model.shots.length > 1 ? w.shotAfter : `${w.shot} ${item.i + 1}`)}</span><span class="st-fm">${esc(w.viewer.shot)} · ${esc(stAgo(item.s.at))}</span></span></button>`;
+      <span class="st-th img">${stImg(stShotKey(item.s))}</span><span class="st-fmeta"><span class="st-fn">${esc(stShotName(k, item.s, item.i))}</span><span class="st-fm">${esc(w.viewer.shot)} · ${esc(stAgo(item.s.at))}</span></span></button>`;
   }
   const f = item.f;
   const thumb = k.thumbs.get(f.key);
@@ -1310,37 +1317,74 @@ function stRenderResult(t) {
     : f.page ? `<div class="st-r-site"><div class="st-r-site-ic">${icon('globe', 22)}</div><div class="st-r-host">${esc(basename(f.abs))}</div><p class="st-r-note">${esc(w.pageAlongside)}</p></div>`
       : f.outside ? `<div class="st-r-empty"><p>${esc(w.outsideFolder)}</p></div>`
         : `<div class="st-r-doc"><div class="st-paper">${stText(th?.text || '')}</div></div>`);
+  // The pane's rule (owner #28/#29/#31): (a) an app Claude built → the live app beside Studio, here
+  // only its switch (phone / full width) and «Открыть во вкладке», never screenshots; (b) «Было /
+  // Стало» only for an explicit pair (stBeforeAfter); (c) a site open beside and nothing else → one
+  // line «host открыт справа» with «Скрыть сайт / Показать сайт»; (d) snapshots stay in the files.
+  const pair = stBeforeAfter(k);
   let a = null;
   if (fileSel) {
     a = { name: basename(fileSel.abs), sub: fileSel.outside ? dirname(fileSel.abs) : dirname(fileSel.rel), addr: basename(fileSel.abs),
       act: (fileSel.page ? `<button class="st-btn pri" data-r="file" data-abs="${esc(fileSel.abs)}">${icon('layers', 14)}<span>${esc(w.showPage)}</span></button>` : '')
         + (fileSel.outside ? '' : `<button class="st-btn ghost" data-r="reveal" data-rel="${esc(fileSel.rel)}">${esc(w.openFile)}</button>`),
       body: fileBody(fileSel, k.thumbs.get(fileSel.key)) };
-  } else if (!k?.site && stLastPreviewable(k)) {
-    const f = stLastPreviewable(k);
-    a = { name: basename(f.abs), sub: stAgo(f.at), addr: basename(f.abs),
-      act: f.page ? `<button class="st-btn pri" data-r="file" data-abs="${esc(f.abs)}">${icon('layers', 14)}<span>${esc(w.showPage)}</span></button>` : '',
-      body: fileBody(f, k.thumbs.get(f.key)) };
-  } else if (!k?.site && k?.result) {
-    a = { name: stShortUrl(k.result), sub: '', addr: stShortUrl(k.result), lock: true,
-      act: `<button class="st-btn pri" data-r="link" data-url="${esc(k.result)}">${icon('layers', 14)}<span>${esc(w.showSite)}</span></button>`,
-      body: `<div class="st-r-site"><div class="st-r-site-ic">${icon('globe', 22)}</div><div class="st-r-host">${esc(stShortUrl(k.result))}</div><p class="st-r-note">${esc(w.pageAlongside)}</p></div>`,
-      after: linksHtml };
+  } else if (k?.app?.url) {
+    return stPaneSet(pane, stAppPaneHtml(k));
   } else if (sel?.kind === 'shot' && shots[sel.key]) {
-    const name = sel.key === 0 && shots.length > 1 ? w.shotBefore : sel.key === shots.length - 1 && shots.length > 1 ? w.shotAfter : `${w.shot} ${sel.key + 1}`;
+    const name = sel.key === shots.indexOf(pair?.before) ? w.shotBefore : sel.key === shots.indexOf(pair?.after) ? w.shotAfter : `${w.shot} ${sel.key + 1}`;
     a = { name, sub: '', addr: k.site ? StudioWords.host(k.site) : name, act: '', body: `<div class="st-r-img">${stImg(stShotKey(shots[sel.key]))}</div>` };
+  } else if (k?.site && pair) {
+    a = { name: StudioWords.host(k.site), sub: w.wipeHint, addr: StudioWords.host(k.site), lock: true, act: '', body: stWipeHtml(pair.before, pair.after) };
   } else if (k?.site) {
-    const shot = shots[shots.length - 1];
-    a = { name: StudioWords.host(k.site), sub: shot ? (shots.length > 1 ? w.wipeHint : w.lastShot) : '', addr: StudioWords.host(k.site), lock: true,
-      // (Showing the live site is the dock's first tool.)
-      act: '',
-      body: shot ? (shots.length > 1 ? stWipeHtml(shots[0], shot) : `<div class="st-r-img">${stImg(stShotKey(shot))}</div>`) : `<div class="st-r-site"><div class="st-r-site-ic">${icon('globe', 22)}</div><div class="st-r-host">${esc(StudioWords.host(k.site))}</div></div>` };
+    return stPaneSet(pane, stSiteLineHtml(k));
+  } else if (stLastPreviewable(k)) {
+    const f = stLastPreviewable(k);
+    if (f.page) return stPaneSet(pane, stSiteLineHtml(k, f));
+    a = { name: basename(f.abs), sub: stAgo(f.at), addr: basename(f.abs), act: '', body: fileBody(f, k.thumbs.get(f.key)) };
+  } else if (k?.result) {
+    return stPaneSet(pane, stSiteLineHtml(k, null, k.result) + linksHtml);
   }
   // Nothing yet: on a new task, the «Попробуйте» shelf; else nothing (the result appears by itself).
   const html = !t && !ST.demo ? stShelfHtml() : a ? `<div class="st-ab"><div class="st-ab-label"><b>${esc(a.name)}</b>${a.sub ? `<span>${esc(a.sub)}</span>` : ''}<div class="grow"></div>${a.act}</div>
     <div class="st-artboard"><div class="st-chrome" aria-hidden="true"><i></i><i></i><i></i><span class="st-addr">${a.lock ? icon('lock', 10) : ''}${esc(a.addr)}</span></div>${a.body}</div>${a.after || ''}</div>` : '';
+  stPaneSet(pane, html);
+}
+function stPaneSet(pane, html) {
   if (pane.dataset.html !== html) { pane.innerHTML = html; pane.dataset.html = html; pane.classList.remove('st-fade'); void pane.offsetWidth; pane.classList.add('st-fade'); }
   stFillImages(pane);
+}
+
+// (b) The explicit before/after pair of this task, or null (StudioTranscript.beforeAfter). An app
+// Claude built never has one: its screens are screens, not a before and an after.
+function stBeforeAfter(k) {
+  if (!k || k.app?.url) return null;
+  return StudioTranscript.beforeAfter(k.model.shots, k.editAt || 0);
+}
+// An edit of the existing site starts here (point and say sent, a hand change, a Boost): the
+// snapshots before it are «Было», the last one after it «Стало». The first edit counts.
+function stEditMark(k, at = Date.now()) { if (k && !k.editAt) k.editAt = at; }
+
+// (a) The app Claude built: live beside Studio (in a phone frame or full width), here its switch.
+function stAppPaneHtml(k) {
+  const w = STW();
+  const p = w.place;
+  const a = k.app;
+  const addr = a.file ? basename(decodeURI(a.url)) : stShortUrl(a.url);
+  return `<div class="st-r-line st-r-app" data-pane="app"><span class="st-r-line-t"><b>${esc(a.file ? p.appFile : p.app)}</b><span>${esc(addr)} · ${esc(p.liveBeside)}</span></span>
+    <span class="st-seg" role="group"><button type="button" data-place="phone" aria-pressed="${a.view === 'phone'}">${esc(p.phone)}</button><button type="button" data-place="full" aria-pressed="${a.view !== 'phone'}">${esc(p.full)}</button></span>
+    <button type="button" class="st-btn pri" data-place="app">${esc(w.dock.inTab)}</button></div>`;
+}
+
+// (c) The site beside Studio: one line, no empty browser frame. `f`: a page file the task wrote;
+// `url`: a link of its answer (not opened yet).
+function stSiteLineHtml(k, f = null, url = '') {
+  const w = STW();
+  const name = f ? basename(f.abs) : StudioWords.host(url || k.site);
+  const open = f ? k.resultOpened === f.abs : url ? k.resultOpened === url : !!k.siteOpened;
+  const act = f ? (open ? '' : `<button type="button" class="st-btn ghost" data-r="file" data-abs="${esc(f.abs)}">${esc(w.siteShow)}</button>`)
+    : url ? `<button type="button" class="st-btn ghost" data-r="link" data-url="${esc(url)}">${esc(w.siteShow)}</button>`
+      : `<button type="button" class="st-btn ghost" data-r="${open ? 'hide' : 'show'}">${esc(open ? w.siteHide : w.siteShow)}</button>`;
+  return `<div class="st-r-line" data-pane="site" data-open="${open}"><span class="st-r-line-t"><b>${esc(open ? w.siteRight(name) : name)}</b></span>${act}</div>`;
 }
 
 // До/После as a wipe: the first snapshot under the latest, a handle to drag (double click: half).
@@ -1373,7 +1417,9 @@ function stWipeDrag(e) {
 // The last file the task made that the result pane can show (a picture, a page, a text in the folder).
 function stLastPreviewable(k) {
   if (!k) return null;
-  return [...k.model.files.values()].filter((f) => f.image || f.page || (!f.outside && /\.(md|txt|csv|json|css|html?)$/i.test(f.abs)))
+  // ((d) Screenshots stay in «Файлы задачи»: not put on the table by themselves.)
+  return [...k.model.files.values()].filter((f) => !(f.image && stFileWhat(f) === STW().viewer.shot))
+    .filter((f) => f.image || f.page || (!f.outside && /\.(md|txt|csv|json|css|html?)$/i.test(f.abs)))
     .sort((a, b) => b.at - a.at)[0] || null;
 }
 
@@ -1459,20 +1505,28 @@ async function stOnResultBarClick(e) {
 }
 
 function stOnResultClick(e) {
+  if (stOnExSiteClick(e)) return;
   const d = e.target.closest('button[data-demo]');
   if (d) { stDemo(d.dataset.demo); return; }
+  const pl = e.target.closest('[data-place]');
+  if (pl) { stOnPlaceClick(pl); return; }
   const r = e.target.closest('[data-r]');
   if (!r) return;
   const t = stCurrent();
   if (r.dataset.r === 'link' && t) { const k = stTask(t); k.result = r.dataset.url; stOpenResult(k, r.dataset.url); stRender(); return; }
   if (r.dataset.r === 'file' && t) { stOpenResult(stTask(t), r.dataset.abs, true); return; }
   if (r.dataset.r === 'site' && t) stOpenSite(stTask(t));
+  // «Скрыть сайт»: the tab beside Studio goes, the task keeps its site; «Показать сайт» brings it.
+  const c = stCtx();
+  if (r.dataset.r === 'hide' && c?.k?.site) { if (ST.pointing) stPoint(false); wb.studioPoint?.('close').catch(() => {}); c.k.siteOpened = false; stRender(); }
+  if (r.dataset.r === 'show' && c?.k?.site) { stOpenSite(c.k); stRender(); }
   if (r.dataset.r === 'reveal') wb.reveal(r.dataset.rel).catch(() => {});
 }
 
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
+  if (stOnExSiteClick(e)) return;
   if (stOnDemoAct(e)) return;
   if (stOnNoteAct(e)) return;
   const demo = e.target.closest('button[data-demo]');
@@ -1702,7 +1756,7 @@ async function stSubmit() {
       return;
     }
     // Typed while something is picked on the page: about that; hand changes go first.
-    if (ST.pointing && ST.picked?.length) stSaidAbout(k, ST.picked, text);
+    if (ST.pointing && ST.picked?.length) { stSaidAbout(k, ST.picked, text); stEditMark(k); }
   const about = ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
     stSend(t, about);
     // (What was picked was for this message; the next one starts clean.)
@@ -2400,6 +2454,7 @@ async function stHand(t, k, items, props) {
     await wb.studioPoint('settled');
   } catch (err) { toast(err.message); return; }
   if (k.boost) { k.boost.changed = true; k.boost.undone = false; k.boost.showing = 'after'; }
+  stEditMark(k);
   k.handNotes = k.handNotes || [];
   const what = StudioWords.handWords(clean, ST.lang);
   const who = items.length > 1 ? `${items[0].name} ${STW().andMore(items.length - 1)}` : items[0].name;
@@ -2578,7 +2633,9 @@ function stOnModel(t, k) {
   if (bf && bf.times !== k.brandSeen) { k.brandSeen = bf.times; ST.brandLoaded = false; stLoadBrand(); }
   // A restyle that went through: Before/After and Undo for it.
   for (const turn of k.model.turns) for (const it of turn.items) {
-    if (it.type === 'steps' && it.steps.some((s) => s.tool === 'mcp__meridian__set_boost' && s.state === 'ok') && k.boost) {
+    const boosted = it.type === 'steps' && it.steps.find((s) => s.tool === 'mcp__meridian__set_boost' && s.state === 'ok');
+    if (boosted) stEditMark(k, boosted.at || boosted.endedAt || Date.now());
+    if (boosted && k.boost) {
       if (!k.boost.changed) { k.boost.changed = true; k.boost.undone = false; k.boost.showing = 'after'; }
     }
   }
@@ -2623,8 +2680,8 @@ function stTick() {
 
 // ---------------------------------------------------------------- «Попробуйте»: one-click demos
 // On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
-// toolkit ones (no AI) run on the site beside Studio (without one: Wikipedia), opened
-// beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder; Remix mixes the
+// toolkit ones (no AI) run on the site beside Studio, else on the one picked in «Сайт для примеров»
+// above the cards (never a site of our choosing), opened beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder; Remix mixes the
 // live Wikipedia with YouTube through Meridian's AI (it says first what that spends). A demo's story
 // is told in the chat column; «Ещё раз» and «Все примеры» end it.
 
@@ -2638,17 +2695,70 @@ const ST_DEMO_ART = {
   app: '<i class="a"></i><i class="ph"><u></u><u></u><u></u></i>',
 };
 
+// «Сайт для примеров»: one row above the cards. The site beside Studio is preselected; else the one
+// picked last time (remembered in this browser); a few popular ones in a click, or any address.
+// The pick opens beside Studio. No site picked and none beside: the cards say so (no fallback).
+const ST_EX_POPULAR = ['wiki', 'apple', 'airbnb', 'github'];
+const ST_EX_KEY = 'wb.studioExampleSite';
+function stExSite() {
+  if (ST.exSite === undefined) { try { ST.exSite = localStorage.getItem(ST_EX_KEY) || ''; } catch { ST.exSite = ''; } }
+  return ST.exBeside || ST.exSite;
+}
+// What is beside Studio now (asked of the host, at most once a second while the cards are shown).
+function stExRefresh() {
+  if (Date.now() - (ST.exAt || 0) < 1000) return;
+  ST.exAt = Date.now();
+  Promise.resolve(wb.studioPoint?.('site')).then((s) => {
+    const url = s?.open && /^https?:/i.test(s.url || '') ? s.url : '';
+    if (url !== (ST.exBeside || '')) { ST.exBeside = url; stRender(); }
+  }).catch(() => {});
+}
+function stExSiteHtml() {
+  const d = STW().demos;
+  stExRefresh();
+  const cur = stExSite();
+  const ch = cur ? StudioWords.host(cur) : '';
+  const pop = ST_EX_POPULAR.map((id) => StudioWords.SITES.find((x) => x.id === id)).filter(Boolean).map((x) => ({ url: StudioWords.siteUrl(x, ST.lang), name: StudioWords.siteName(x, ST.lang) }));
+  const chips = [...(cur && !pop.some((x) => StudioWords.host(x.url) === ch) ? [{ url: cur, name: ch }] : []), ...pop];
+  return `<div class="st-exsite" role="group" aria-label="${esc(d.exSite)}"><span class="st-exsite-k">${esc(d.exSite)}</span>${chips.map((x) => `<button type="button" class="st-exchip" data-exsite="${esc(x.url)}" aria-pressed="${StudioWords.host(x.url) === ch}">${esc(x.name)}</button>`).join('')}<input class="st-exsite-in" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="${esc(d.exAddr)}" aria-label="${esc(d.exAddr)}"></div>`;
+}
+function stExChoose(v) {
+  const x = String(v || '').trim();
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(x) ? x : `https://${x}`); } catch { u = null; }
+  if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) { toast(STW().demos.exBad); return false; }
+  ST.exSite = u.href;
+  ST.exBeside = u.href;
+  try { localStorage.setItem(ST_EX_KEY, u.href); } catch {}
+  // (An example site held without a task goes: the cards use the new one.)
+  if (ST.side && !stCurrent()) ST.side.site = u.href;
+  wb.toHost({ type: 'studio-site', url: u.href });
+  stRender();
+  return true;
+}
+function stOnExSiteClick(e) {
+  const b = e.target.closest('[data-exsite]');
+  if (!b) return false;
+  stExChoose(b.dataset.exsite);
+  return true;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target?.classList?.contains('st-exsite-in')) return;
+  e.preventDefault();
+  if (stExChoose(e.target.value)) e.target.value = '';
+});
+
 function stShelfHtml() {
   const d = STW().demos;
   const tiles = stDemoList().map((x) => `<button type="button" class="st-demo" data-demo="${esc(x.id)}">
     <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span>
     <span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('');
-  return `<div class="st-shelf"><div class="st-shelf-k">${esc(d.kicker)}</div><h3>${esc(d.title)}</h3><p>${esc(d.lead)}</p><div class="st-demos">${tiles}</div></div>`;
+  return `<div class="st-shelf"><div class="st-shelf-k">${esc(d.kicker)}</div><h3>${esc(d.title)}</h3><p>${esc(d.lead)}</p>${stExSiteHtml()}<div class="st-demos">${tiles}</div></div>`;
 }
 
 function stShelfMiniHtml() {
   const d = STW().demos;
-  return `<div class="st-shelf-mini"><div class="st-shelf-k">${esc(d.kicker)}</div>${stDemoList().map((x) => `<button type="button" class="st-demo-row" data-demo="${esc(x.id)}">
+  return `<div class="st-shelf-mini"><div class="st-shelf-k">${esc(d.kicker)}</div>${stExSiteHtml()}${stDemoList().map((x) => `<button type="button" class="st-demo-row" data-demo="${esc(x.id)}">
     <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span><span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('')}</div>`;
 }
 
@@ -2719,7 +2829,7 @@ async function stDemo(id) {
   try {
     if (id === 'remix') return stDemoRemix(run);
     // A working mobile app from the site beside Studio (Wikipedia without one): Remix, target mobile.
-    if (id === 'app') { await stDemoSite(run); if (!stDemoAlive(run)) return; ST.demo = null; const c = stCtx(); if (c) stRemixRun(c, { wish: STW().rx.appWish, target: 'mobile' }); return; }
+    if (id === 'app') { if (!(await stDemoSite(run)) || !stDemoAlive(run)) return; ST.demo = null; const c = stCtx(); if (c) stRemixRun(c, { wish: STW().rx.appWish, target: 'mobile' }); return; }
     if (id === 'point') return await stDemoPoint(run);
     return await stDemoTool(run, id);
   } catch (err) {
@@ -2729,11 +2839,11 @@ async function stDemo(id) {
   }
 }
 
-// A toolkit tool on the site beside Studio (else Wikipedia): it waits for the toolkit to be in the page (it comes with the page).
+// A toolkit tool on the site beside Studio (else the picked example site): it waits for the toolkit to be in the page (it comes with the page).
 async function stDemoTool(run, id) {
   const d = STW().demos[id];
  stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
-  await stDemoSite(run);
+  if (!(await stDemoSite(run))) return;
   // (The snapshot: the toolkit's camera — the person frames any block on the page.)
   const tool = { system: 'system', lens: 'contrast', shot: 'camera', phone: 'phone' }[id];
   // (The phone is a tab of its own with the same page: counted before, so «готово» only once it's there.)
@@ -2765,7 +2875,7 @@ async function stDemoTool(run, id) {
 // «Ткни и скажи»: a real task on a copy of the example in its own folder; pointing is on by itself.
 async function stDemoPoint(run) {
   const d = STW().demos.point;
-  await stDemoSite(run);
+  if (!(await stDemoSite(run))) return;
   if (!stDemoAlive(run)) return;
   stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
   // Pointing on, on the site beside: what the person says about an element starts a task.
