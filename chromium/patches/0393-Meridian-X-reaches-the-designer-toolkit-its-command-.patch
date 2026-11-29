@@ -1,9 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 19:59:18 +0400
-Subject: [PATCH 393/423] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98X=20reach?=
- =?UTF-8?q?es=20the=20designer=20toolkit=20=E2=80=94=20its=20command=20is?=
- =?UTF-8?q?=20one=20of=20Meridian's=20own=20commands?=
+Subject: [PATCH] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98X=20reaches=20the?=
+ =?UTF-8?q?=20designer=20toolkit=20=E2=80=94=20its=20command=20is=20one=20?=
+ =?UTF-8?q?of=20Meridian's=20own=20commands?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

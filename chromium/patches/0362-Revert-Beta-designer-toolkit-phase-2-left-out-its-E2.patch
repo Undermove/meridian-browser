@@ -1,9 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:05:14 +0400
-Subject: [PATCH 362/423] Revert "Beta: designer toolkit phase 2 left out (its
- E2E red: full page leaves the sticky header in every tile and a style behind;
- phone untested)"
+Subject: [PATCH] Revert "Beta: designer toolkit phase 2 left out (its E2E red:
+ full page leaves the sticky header in every tile and a style behind; phone
+ untested)"
 
 This reverts commit 7486cf634686e0a4baece4b6699862c94007b29c.
 ---

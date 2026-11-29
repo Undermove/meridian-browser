@@ -1,9 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 21:32:54 +0400
-Subject: [PATCH 348/423] Meridian: the Workbench can list its sessions as
- chats, each with its status from Claude Code's hooks, and one mark on its
- sidebar row
+Subject: [PATCH] Meridian: the Workbench can list its sessions as chats, each
+ with its status from Claude Code's hooks, and one mark on its sidebar row
 
 A preview the Workbench page turns on (Customize > Advanced > Chats list).
 Mission Control keeps, per Workbench that lists its sessions, the session on

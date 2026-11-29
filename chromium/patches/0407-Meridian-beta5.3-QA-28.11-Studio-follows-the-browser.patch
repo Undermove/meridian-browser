@@ -1,13 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:17:21 +0400
-Subject: [PATCH 407/423] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20St?=
- =?UTF-8?q?udio=20follows=20the=20browser's=20language;=20sites=20from=20S?=
- =?UTF-8?q?tudio=20never=20open=20as=20a=20Peek;=20the=20example's=20copy?=
- =?UTF-8?q?=20brings=20its=20fonts;=20the=20beta=20says=20plainly=20why=20?=
- =?UTF-8?q?it=20leaves=20agents=20alone;=20no=20=C2=ABMCP=20servers=C2=BB?=
- =?UTF-8?q?=20in=20onboarding;=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2=D1=8B?=
- =?UTF-8?q?=3F=C2=BB=20cards=20full=20at=201280=20and=20bigger=20at=202560?=
+Subject: [PATCH] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20Studio=20f?=
+ =?UTF-8?q?ollows=20the=20browser's=20language;=20sites=20from=20Studio=20?=
+ =?UTF-8?q?never=20open=20as=20a=20Peek;=20the=20example's=20copy=20brings?=
+ =?UTF-8?q?=20its=20fonts;=20the=20beta=20says=20plainly=20why=20it=20leav?=
+ =?UTF-8?q?es=20agents=20alone;=20no=20=C2=ABMCP=20servers=C2=BB=20in=20on?=
+ =?UTF-8?q?boarding;=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2=D1=8B=3F=C2=BB=20?=
+ =?UTF-8?q?cards=20full=20at=201280=20and=20bigger=20at=202560?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

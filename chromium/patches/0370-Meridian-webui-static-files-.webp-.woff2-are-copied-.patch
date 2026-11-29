@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:07:49 +0400
-Subject: [PATCH 370/423] Meridian: webui static files .webp/.woff2 are copied
- as they are, not preprocessed (the persona art)
+Subject: [PATCH] Meridian: webui static files .webp/.woff2 are copied as they
+ are, not preprocessed (the persona art)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
