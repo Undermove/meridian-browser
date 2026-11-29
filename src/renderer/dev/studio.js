@@ -583,7 +583,7 @@ function stRenderTasks(terms) {
     const k = stTask(t);
     const done = k.model.turns.length > 0;
     const menu = ST.menuFor === t.id
-      ? `<div class="st-tmenu" role="menu"><button role="menuitem" data-rename="${esc(t.id)}">${icon('pencil', 13)}<span>${esc(w.rename)}</span></button><button role="menuitem" data-reveal="${esc(t.id)}">${icon('folder', 13)}<span>${esc(w.reveal)}</span></button><button role="menuitem" class="danger" data-delete="${esc(t.id)}">${icon('trash', 13)}<span>${esc(w.deleteTask)}</span></button>${done ? `<button role="menuitem" data-handoff-task="${esc(t.id)}">${icon('arrowRight', 13)}<span><b>${esc(w.handoff)}</b><small>${esc(w.handoffHint)}</small></span></button>` : ''}</div>` : '';
+      ? `<div class="st-tmenu" role="menu"><button role="menuitem" data-rename="${esc(t.id)}">${icon('pencil', 13)}<span>${esc(w.rename)}</span></button><button role="menuitem" data-reveal="${esc(t.id)}">${icon('folder', 13)}<span>${esc(w.reveal)}</span></button>${done ? `<button role="menuitem" data-handoff-task="${esc(t.id)}">${icon('arrowRight', 13)}<span><b>${esc(w.handoff)}</b><small>${esc(w.handoffHint)}</small></span></button>` : ''}<button role="menuitem" class="danger" data-delete="${esc(t.id)}">${icon('trash', 13)}<span>${esc(w.deleteTask)}</span></button></div>` : '';
     // Its picture: only a real result of this task (its last screenshot or picture), else none.
     const pic = stCardPicture(k);
     const thumb = pic ? `<span class="st-tthumb st-th img" aria-hidden="true">${stImg(pic.after)}</span>` : '';

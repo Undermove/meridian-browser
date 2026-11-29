@@ -598,7 +598,7 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
     await wb.eval(`(() => { window.workbench.reveal = async (rel) => { window.__revealed = rel; return true; }; return true; })()`);
     await click(wb, '.st-task.active .st-tmore');
     await wb.waitFor(`!!document.querySelector('.st-tmenu [data-reveal]')`);
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Show in Finder', 'Hand over to a developer']);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Show in Finder', 'Hand over to a developer', 'Delete']);
     await click(wb, '.st-tmenu [data-reveal]');
     await wb.waitFor(`window.__revealed === ${JSON.stringify(name)}`);
     assert.equal(await wb.eval(`!!document.querySelector('.st-tmenu')`), false);
