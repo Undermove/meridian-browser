@@ -1008,7 +1008,8 @@ test('«Попробуйте»: every demo by a real click — the toolkit ones 
     await click(wb, '[data-demo-act="remix-go"]');
     await b.waitFor(`app.$.remixPanel?.open === true`, 20000);
     const asked = await b.eval('window.__rx');
-    assert.match(asked?.wish || '', /YouTube/);
+    // (Studio picks YouTube among Remix's popular sources: {studio: 1, popular: ['youtube'], …}.)
+    assert.deepEqual(JSON.parse(asked?.wish || '{}').popular, ['youtube']);
     assert.equal(asked?.run, true, 'it mixes at once');
     assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), shop, 'the shop in front');
     await shot(b.cdp, 'demo-remix.png');

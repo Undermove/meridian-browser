@@ -252,6 +252,8 @@ function stBuild() {
         </div></div>
         <div class="st-brand" id="st-brand" hidden></div>
         <div class="st-feed" id="st-feed" aria-live="polite"></div>
+        <div class="st-rxp" id="st-rxp" hidden></div>
+        <div class="st-resultbar st-dock" id="st-resultbar" hidden></div>
         <div class="st-composer">
           <div class="st-chips" id="st-chips"></div>
           <form class="st-input" id="st-form">
@@ -263,7 +265,7 @@ function stBuild() {
         </div>
       </div>
       <div class="st-split" id="st-split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${esc(w.splitter)}" title="${esc(w.splitterHint)}"><i></i></div>
-      <div class="st-stage"><div class="st-result" id="st-result"></div><div class="st-resultbar st-dock" id="st-resultbar" hidden></div></div>
+      <div class="st-stage"><div class="st-result" id="st-result"></div></div>
       <div class="st-tsplit" id="st-tsplit" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${esc(w.tasksSplitter)}" title="${esc(w.splitterHint)}"><i></i></div>
     </div>
     <div class="st-pick" id="st-pick" hidden></div>`;
@@ -281,9 +283,9 @@ function stBuild() {
     stRender();
   });
   $('#st-brand', el).addEventListener('click', stOnBrandClick);
-  $('#st-new', el).addEventListener('click', () => { ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stRender(); $('#st-input').focus({ preventScroll: true }); });
+  $('#st-new', el).addEventListener('click', () => { stSideDrop(); ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stRender(); $('#st-input').focus({ preventScroll: true }); });
   // (The same, from the header, when the window is too narrow for the task list: Studio beside a site.)
-  $('#st-new-h', el).addEventListener('click', () => { ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stRender(); $('#st-input').focus({ preventScroll: true }); });
+  $('#st-new-h', el).addEventListener('click', () => { stSideDrop(); ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stRender(); $('#st-input').focus({ preventScroll: true }); });
   // The task menu acts on pointer-up (and on a key's click): the list redraws while a task works, and
   // a click whose button was redrawn between press and release never arrives.
   const stTaskMenu = (e) => {
@@ -308,6 +310,7 @@ function stBuild() {
     const row = e.target.closest('[data-term]');
     if (!row) return;
     ST.current = row.dataset.term;
+    if (ST.side && !ST.tour) ST.side = null;
     stDemoStop();
     ST.chosen = true;
     ST.preview = null;
@@ -321,7 +324,7 @@ function stBuild() {
     if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     // The tour ends on Esc wherever the focus is.
     if (ST.tour && e.key === 'Escape') { e.preventDefault(); stTourEnd(); return; }
-    if (ST.menuFor || ST.starter || ST.tour) return;  // (Esc closes those first.)
+    if (ST.menuFor || ST.starter) return;  // (Esc closes those first.)
     if (e.target.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
     const card = [...document.querySelectorAll('#st-feed .st-ask')].find((c) => !c.classList.contains('answering') && !c.classList.contains('st-allowed') && !c.classList.contains('st-denied'));
     if (!card) return;
@@ -363,6 +366,7 @@ function stBuild() {
   });
   $('#st-chips', el).addEventListener('click', (e) => {
     if (e.target.closest('[data-unpick]')) { ST.picked = []; stRender(); return; }
+    if (e.target.closest('[data-tour-start]')) { stTourStart(); return; }
     const un = e.target.closest('[data-unattach]');
     if (un) { ST.attach.splice(Number(un.dataset.unattach), 1); stRender(); return; }
     stOnStarterClick(e);
@@ -385,6 +389,9 @@ function stBuild() {
   $('#st-result', el).addEventListener('pointerdown', stWipeDrag);
   $('#st-result', el).addEventListener('dblclick', stWipeDrag);
   $('#st-resultbar', el).addEventListener('click', stOnResultBarClick);
+  $('#st-rxp', el).addEventListener('click', stOnRxClick);
+  $('#st-rxp', el).addEventListener('input', stOnRxInput);
+  $('#st-feed', el).addEventListener('submit', (e) => { stOnNoteAct(e); });
   // Pressed look (scale .97) for every button, by pointer only: keys don't animate.
   el.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b) b.classList.add('st-press'); });
   addEventListener('pointerup', () => { for (const b of el.querySelectorAll('.st-press')) b.classList.remove('st-press'); });
@@ -425,6 +432,7 @@ function stRender() {
   }
   if (ST.current && !terms.some((t) => t.id === ST.current)) ST.current = '';
   const t = stCurrent();
+  if (!t && !ST.offered) { ST.offered = true; stTourOffer(); }
   $('#st-title').textContent = t ? stTitle(t) : w.newTask;
   // Only what says something: the person's own folder, when it's that.
   $('#st-sub').textContent = stAtHome() ? '' : S.project.name;
@@ -435,6 +443,7 @@ function stRender() {
   stRenderChips(t);
   stRenderResult(t);
   stRenderResultBar(t);
+  stRenderRx();
   stRenderSend(t);
   stRenderMode(t);
   stReport();
@@ -587,16 +596,16 @@ function stRenderFeed(t) {
     // A new task: a welcome (the starters are chips under the box; the demos are on the table), or
     // the demo that runs now.
     // (Beside a site the table is hidden: the demos are under the welcome then, as a short list.)
-    const html = ST.demo ? stDemoFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p>${stShelfMiniHtml()}</div>`;
+    const html = ST.demo ? stDemoFeedHtml() : ST.side ? stSideFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p>${stShelfMiniHtml()}</div>`;
     if (feed.dataset.html !== html) {
       // (Lines already there stay: only new ones come in with their animation.)
-      const old = feed.dataset.demoRun === (ST.demo?.run || '') ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
+      const old = feed.dataset.demoRun === (ST.demo?.run || (ST.side ? 'side' : '')) ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
       feed.innerHTML = html;
       feed.dataset.html = html;
-      feed.dataset.demoRun = ST.demo?.run || '';
+      feed.dataset.demoRun = ST.demo?.run || (ST.side ? 'side' : '');
       if (old) for (const c of feed.children) if (!old.has(c.dataset.key)) c.classList.add('st-in');
       // (A demo's story follows its last line; the welcome starts at its top.)
-      feed.scrollTop = ST.demo ? feed.scrollHeight : 0;
+      feed.scrollTop = ST.demo || ST.side ? feed.scrollHeight : 0;
     }
     return;
   }
@@ -614,8 +623,11 @@ function stRenderFeed(t) {
   if (from > 0 || k.start) parts.push(`<button class="st-earlier" data-key="earlier" data-earlier>${esc(w.earlier)}</button>`);
   const cut = (ti) => (k.cuts || []).some((c) => ti >= c.from && ti < c.until);
   const idle = status !== 'work' && status !== 'needs' && !t.exited;
+  const notesAt = (n) => (k.notes || []).filter((x) => Math.min(x.after, m.turns.length) === n);
+  if (from === 0) parts.push(stNotesHtml(notesAt(0)));
   m.turns.forEach((turn, ti) => {
     if (ti < from) return;
+    if (ti > 0) parts.push(stNotesHtml(notesAt(ti)));
     // Turns taken back by «Изменить»: gone, one line says so where they were.
     const c = (k.cuts || []).find((x) => x.from === ti);
     if (c) parts.push(`<div class="st-note st-cut" data-key="cut${ti}">${stUndoIcon()}<span>${esc(w.cc.edited(c.steps))}</span></div>`);
@@ -654,6 +666,7 @@ function stRenderFeed(t) {
     });
     for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) parts.push(answeredHtml(a));
   });
+  if (m.turns.length) parts.push(stNotesHtml(notesAt(m.turns.length)));
   if (k.handNotes?.length) {
     parts.push(`<div class="st-hand" data-key="hand">${icon('pencil', 14)}<span><b>${esc(w.handTitle)}</b> ${esc(k.handNotes.map((n) => `${n.who} — ${n.what.join(', ')}`).join('; '))}. ${esc(w.handNext)}</span></div>`);
   }
@@ -1097,7 +1110,7 @@ function stRenderChips(t) {
   const box = $('#st-chips');
   // Suggestions start a task; once it runs they'd only get in the way.
   // (A new task's welcome already lists them: not twice.)
-  const show = t ? !stTask(t).model.turns.length : !ST.demo;
+  const show = t ? !stTask(t).model.turns.length : !ST.demo && !ST.side;
   const role = ST.persona in w.chips ? ST.persona : 'designer';
   // A web page in the result (the task's site, or what it made, opened alongside).
   const site = !!t && !!(stTask(t).site || stTask(t).resultOpened);
@@ -1112,8 +1125,9 @@ function stRenderChips(t) {
   }
   const starter = ST.starter && stStarterDef(ST.starter);
   const pics = (ST.attach || []).map((a, i) => `<span class="st-picked st-attached">${icon('file', 12)}${esc(a.name)}<button type="button" class="st-unpick" data-unattach="${i}" title="${esc(w.cc.unattach)}" aria-label="${esc(w.cc.unattach)}">${icon('x', 11)}</button></span>`).join('');
+  const tourChip = !t && !ST.side && !ST.demo && !starter ? `<button type="button" class="st-chip st-tour-chip" data-tour-start>${icon('sparkles', 12)}${esc(w.tour.start)}</button>` : '';
   const html = starter ? stStarterFormHtml(starter)
-    : (show && !pics ? `${w.starters[role].map((c) => `<button type="button" class="st-chip" data-starter="${esc(c.id)}">${esc(c.label)}</button>`).join('')}` : '') + point + picked + pics;
+    : tourChip + (show && !pics ? `${w.starters[role].map((c) => `<button type="button" class="st-chip" data-starter="${esc(c.id)}">${esc(c.label)}</button>`).join('')}` : '') + point + picked + pics;
   if (box.dataset.html !== html) {
     // (A value typed into the form survives a redraw.)
     const typed = box.querySelector('.st-starter-in')?.value;
@@ -1212,18 +1226,12 @@ function stLastPreviewable(k) {
     .sort((a, b) => b.at - a.at)[0] || null;
 }
 
-function stRenderResultBar(t) {
-  const w = STW();
+function stRenderResultBar() {
   const bar = $('#st-resultbar');
-  const k = t ? stTask(t) : null;
+  const k = stCtx()?.k;
   if (!k?.site) { bar.hidden = true; bar.innerHTML = ''; bar.dataset.html = ''; return; }
-  const b = k.boost;
-  const changed = !!b?.changed;
-  // (The address is on the artboard's chrome; the dock holds only tools.)
-  const html = `<button class="st-link" data-rb="site" title="${esc(w.showSite)}">${icon('layers', 13)}<span>${esc(w.inTab)}</span></button>
-    <button class="st-point${ST.pointing ? ' on' : ''}" data-rb="point" aria-pressed="${ST.pointing ? 'true' : 'false'}" title="${esc(w.pointTitle)}">${stCursorIcon()}<span>${esc(w.point)}</span></button>
-    ${changed ? `<span class="st-dock-vr" aria-hidden="true"></span><span class="st-boost${b.undone ? ' undone' : ''}">${icon('bolt', 13)}<span>${esc(b.undone ? w.boostUndone : w.boostUndo)}</span>${b.undone ? '' : `<button class="st-undo" data-rb="undo" title="${esc(w.undoTitle)}" aria-label="${esc(w.undo)}">${stUndoIcon()}</button>`}</span>
-    <div class="st-ba" role="group"><button data-rb="before" class="${b.showing === 'before' ? 'on' : ''}">${esc(w.before)}</button><button data-rb="after" class="${b.showing !== 'before' ? 'on' : ''}"${b.undone ? ' disabled' : ''}>${esc(w.after)}</button></div>` : ''}`;
+  // Under the site's chat: Ремикс · Приложение · Ткни и скажи · Инструменты · Было / Стало · undo · in a tab.
+  const html = stDockHtml(k);
   if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
   bar.hidden = false;
 }
@@ -1264,13 +1272,14 @@ async function stBoostSnapshot(k, host) {
 }
 
 async function stOnResultBarClick(e) {
-  const a = e.target.closest('[data-rb]')?.dataset.rb;
-  const t = stCurrent();
-  if (!a || !t) return;
-  const k = stTask(t);
+  const el = e.target.closest('[data-rb]');
+  const a = el?.dataset.rb;
+  const c = stCtx();
+  if (!a || !c || el.disabled) return;
+  const k = c.k;
   const b = k.boost;
   if (a === 'site') return stOpenSite(k);
-  if (a === 'point') return stPoint(!ST.pointing);
+  if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba'].includes(a)) return stDockAct(a, el);
   if (!b) return;
   try {
     if (a === 'before' && b.showing !== 'before') {
@@ -1287,6 +1296,7 @@ async function stOnResultBarClick(e) {
       b.showing = 'before';
       b.undone = true;
       b.after = null;
+      k.remix = null;
     }
   } catch (err) { toast(err.message); }
   stRender();
@@ -1308,6 +1318,7 @@ function stOnResultClick(e) {
 
 async function stOnFeedClick(e) {
   if (stOnDemoAct(e)) return;
+  if (stOnNoteAct(e)) return;
   const demo = e.target.closest('button[data-demo]');
   if (demo) { stDemo(demo.dataset.demo); return; }
   const ed = e.target.closest('[data-edit], [data-edit-go], [data-edit-cancel]');
@@ -1418,6 +1429,8 @@ async function stSubmit() {
   let t = stCurrent();
   if (!text && t && $('#st-send').classList.contains('stop')) { wb.ptyWrite(t.id, '\x1b'); return; }
   if (!text || ST.sending) return;
+  // Words for Studio itself (Remix, the app, contrast, the brand): done here, never sent to Claude.
+  if (!ST.attachShown && !(t && (stStatus(t) === 'work' || stStatus(t) === 'needs')) && typeof stWords === 'function' && await stWords(text)) { stGrow(); stRender(); return; }
   ST.sending = true;
   try {
     if (!t || t.exited) {
@@ -1437,6 +1450,7 @@ async function stSubmit() {
       if (typeof syncTermMeta === 'function') syncTermMeta(t);
       ST.current = t.id;
       stTask(t);
+      stAdoptSide(t);
       // Back to Studio: launch shows the terminal underneath.
       stShow('studio');
       // A starter's site: beside Studio now, its look kept for Before/After.
@@ -2018,8 +2032,9 @@ async function stOnBoardClick(e) {
 // On: the overlay in the site's tab (studio_point.js): hover, click (Shift: more), say or change by
 // hand. Opens the site next to Studio first if it isn't.
 async function stPoint(on) {
-  const t = stCurrent();
-  const k = t && stTask(t);
+  const c = stCtx();
+  const t = c?.t || null;
+  const k = c?.k;
   if (!on) { ST.pointing = false; wb.studioPoint?.('stop').catch(() => {}); stRender(); return; }
   if (!k?.site && !k?.resultOpened) return;
   let site = await wb.studioPoint('site').catch(() => null);
@@ -2031,7 +2046,7 @@ async function stPoint(on) {
   await stBoostSnapshot(k, StudioWords.host(k.site));
   await stLoadBrand();
   ST.pointing = !!(await wb.studioPoint('start', { lang: ST.lang, colors: stBrandColors() }).catch(() => false));
-  stSendPins(t, k, true);
+  if (t) stSendPins(t, k, true);
   stRender();
 }
 
@@ -2039,13 +2054,31 @@ async function stPoint(on) {
 async function stOnPoint(msg) {
   if (msg.gone || msg.on === false) ST.pointing = false;
   const t = stCurrent();
+  if (!t && ST.side) {
+    // No task yet: what is said about the page starts one (with this site, its chat and the tour).
+    for (const ev of Array.isArray(msg.events) ? msg.events : []) {
+      const items = (Array.isArray(ev.items) ? ev.items : []).filter((x) => typeof x?.sel === 'string').slice(0, 60);
+      if (ev.type === 'select') ST.picked = items;
+      if (ev.type === 'say' && typeof ev.text === 'string' && ev.text.trim() && items.length) {
+        const k = ST.side;
+        const text = ev.text.trim();
+        const full = STW().sayPrompt(StudioWords.host(k.site), items.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text);
+        ST.sideSaid = { full, shown: `${items[0].name}${items.length > 1 ? ` ${STW().andMore(items.length - 1)}` : ''}: ${text}` };
+        ST.nextName = ST.tour ? STW().tour.name : StudioWords.taskName(ST.sideSaid.shown);
+        $('#st-input').value = full;
+        stTourOn('said');
+        stSubmit();
+      }
+    }
+    return stRender();
+  }
   if (!t) return stRender();
   const k = stTask(t);
   for (const ev of Array.isArray(msg.events) ? msg.events : []) {
     const items = (Array.isArray(ev.items) ? ev.items : []).filter((x) => typeof x?.sel === 'string').slice(0, 60);
     if (ev.type === 'select') ST.picked = items;
     if (ev.type === 'edit' && items.length && ev.props && typeof ev.props === 'object') await stHand(t, k, items, ev.props);
-    if (ev.type === 'say' && typeof ev.text === 'string' && ev.text.trim()) stSayAbout(t, k, items, ev.text.trim());
+    if (ev.type === 'say' && typeof ev.text === 'string' && ev.text.trim()) { stSayAbout(t, k, items, ev.text.trim()); stTourOn('said'); }
     if (ev.type === 'pin' && ev.kind === 'brand') continue;
     if (ev.type === 'pin' && Number.isFinite(+ev.n)) {
       const pin = (k.pins || []).find((p) => p.n === +ev.n);
@@ -2258,143 +2291,7 @@ function stTick() {
 
 // For tests (node): nothing to export here; the parts are in studio-words.js and studio-transcript.js.
 
-// ---------------------------------------------------------------- the first-run tour
-// Studio's first open (a designer or a manager, nothing done yet): 30 seconds on the person's own
-// site, with Remix as the first magic. 1 a site (an open tab or an address) → 2 a mood → 3 Remix
-// restyles it beside Studio (the site itself never changes; Remix's panel shows before/after and
-// takes more wishes) → 4 «Studio is yours» with the starters, «Put the site back», «Open Studio».
-// Never blocks: Esc or «Skip» ends it; any step can be skipped. Shown once (wb.studioTourDone).
-
-const ST_TOUR_STEPS = ['site', 'mood', 'remix', 'done'];
-
-function stTourWanted() {
-  try { if (localStorage.getItem('wb.studioTourDone') === '1') return false; } catch {}
-  // After «Кто вы?» was answered (designer or manager), before any task.
-  return ST.info?.chosen === true && ['designer', 'manager'].includes(ST.persona) && !stTerms().length && typeof wb.studioTabs === 'function';
-}
-
-async function stTourStart() {
-  if (ST.tour) return;
-  ST.tour = { step: 'site', url: '', tabs: [], wish: '', host: '', before: null, polls: 0 };
-  try { ST.tour.tabs = (await wb.studioTabs()) || []; } catch {}
-  const active = ST.tour.tabs.find((x) => x.active) || ST.tour.tabs[0];
-  ST.tour.url = active?.url || '';
-  stTourRender();
-  setTimeout(() => $('#st-tour .st-tour-in')?.focus({ preventScroll: true }), 0);
-}
-
-function stTourEnd() {
-  try { localStorage.setItem('wb.studioTourDone', '1'); } catch {}
-  clearTimeout(ST.tour?.timer);
-  ST.tour = null;
-  $('#st-tour')?.remove();
-  $('#st-input')?.focus({ preventScroll: true });
-}
-
-function stTourHtml() {
-  const w = STW();
-  const t = w.tour;
-  const tr = ST.tour;
-  const at = ST_TOUR_STEPS.indexOf(tr.step);
-  const head = `<div class="st-tour-head"><span class="st-tour-name">${esc(t.name)}</span><span class="st-tour-bars" aria-hidden="true">${ST_TOUR_STEPS.map((_, i) => `<i class="${i <= at ? 'on' : ''}"></i>`).join('')}</span>
-    <button type="button" class="st-tour-skip" data-tour="skip">${esc(t.skip)} · esc</button></div>`;
-  if (tr.step === 'site') {
-    const chips = tr.tabs.slice(0, 5).map((x) => `<button type="button" class="st-chip st-choice" data-tour-url="${esc(x.url)}">${icon('globe', 12)}<span>${esc(StudioWords.host(x.url))}</span></button>`).join('');
-    return `${head}<div class="st-tour-hero">
-      <div class="st-tour-k">${icon('sparkles', 12)}<span>${esc(t.kicker)}</span></div>
-      <h2>${t.title}</h2><p>${esc(t.lead)}</p>
-      <form class="st-tour-url" data-tour-form>${icon('globe', 14)}<input class="st-tour-in" type="url" inputmode="url" value="${esc(tr.url)}" placeholder="${esc(t.addr)}" aria-label="${esc(t.addr)}"><button type="submit" class="st-btn pri">${esc(t.go)}</button></form>
-      ${chips ? `<div class="st-tour-or">${esc(t.orTab)}</div><div class="st-tour-tabs">${chips}</div>` : ''}
-      <div class="st-tour-fine">${esc(t.consent)}</div></div>`;
-  }
-  if (tr.step === 'mood') {
-    return `${head}<div class="st-tour-card"><div class="st-ask-q">${esc(t.moodQ)}</div>
-      <div class="st-q-opts">${t.moods.map((m) => `<button type="button" class="st-opt" data-tour-mood="${esc(m.id)}"><b>${esc(m.label)}</b><span>${esc(m.hint)}</span></button>`).join('')}</div>
-      <form class="st-tour-own" data-tour-own><input class="st-tour-in" type="text" placeholder="${esc(t.own)}" aria-label="${esc(t.own)}"><button type="submit" class="st-btn">${esc(t.go)}</button></form></div>`;
-  }
-  if (tr.step === 'remix') {
-    return `${head}<div class="st-tour-card"><div class="st-tour-wait"><span class="st-shimmer">${esc(tr.slow ? t.slow : t.remixing)}</span></div>
-      ${tr.slow ? `<div class="st-ask-btns"><button type="button" class="st-btn" data-tour="next">${esc(t.next)}</button></div>` : ''}</div>`;
-  }
-  // (The starters are on the welcome right behind: not twice.)
-  return `${head}<div class="st-tour-card st-tour-done"><h3>${t.doneTitle}</h3><p>${esc(t.doneLead)}</p>
-    <div class="st-ask-btns"><button type="button" class="st-btn pri" data-tour="open">${esc(t.open)}</button>${tr.before ? `<button type="button" class="st-btn ghost" data-tour="back">${esc(t.back)}</button>` : ''}</div></div>`;
-}
-
-function stTourRender() {
-  if (!ST.tour || !ST.el) return;
-  let box = $('#st-tour');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'st-tour';
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', STW().tour.name);
-    ST.el.append(box);
-    box.addEventListener('click', stTourClick);
-    box.addEventListener('submit', stTourSubmit);
-  }
-  // The first step has the stage; after it the tour is a card that leaves Studio and the site in sight.
-  box.className = `st-tour ${ST.tour.step === 'site' ? 'full' : 'coach'}`;
-  box.innerHTML = stTourHtml();
-}
-
-function stTourClick(e) {
-  const b = e.target.closest('button');
-  if (!b) return;
-  const tr = ST.tour;
-  if (b.dataset.tour === 'skip') return stTourEnd();
-  if (b.dataset.tourUrl) { tr.url = b.dataset.tourUrl; return stTourGoSite(); }
-  if (b.dataset.tourMood) { const m = STW().tour.moods.find((x) => x.id === b.dataset.tourMood); return stTourRun(m?.wish || ''); }
-  if (b.dataset.tour === 'next') { tr.step = 'done'; return stTourRender(); }
-  if (b.dataset.tour === 'open') return stTourEnd();
-  if (b.dataset.tour === 'back') {
-    if (tr.before && tr.host) wb.studioBoost('restore', tr.host, tr.before).catch(() => {});
-    tr.before = null;
-    return stTourRender();
-  }
-}
-
-function stTourSubmit(e) {
-  e.preventDefault();
-  const tr = ST.tour;
-  const input = e.target.querySelector('.st-tour-in');
-  if (e.target.matches('[data-tour-form]')) { tr.url = input?.value || ''; return stTourGoSite(); }
-  if (e.target.matches('[data-tour-own]') && input?.value.trim()) return stTourRun(input.value.trim());
-}
-
-function stTourGoSite() {
-  const tr = ST.tour;
-  let u;
-  try { u = new URL(/^https?:\/\//i.test(tr.url) ? tr.url : `https://${tr.url}`); } catch { u = null; }
-  if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) { toast(STW().tour.badSite); return; }
-  tr.url = u.href;
-  tr.host = StudioWords.host(u.href);
-  tr.step = 'mood';
-  // The site beside Studio now: it loads while the person picks a mood.
-  wb.toHost({ type: 'studio-site', url: tr.url });
-  stTourRender();
-}
-
-async function stTourRun(wish) {
-  const tr = ST.tour;
-  tr.wish = wish;
-  tr.step = 'remix';
-  try { tr.before = await wb.studioBoost('get', tr.host); } catch { tr.before = null; }
-  const had = new Set((tr.before || []).map((b) => b.id));
-  stTourRender();
-  wb.toHost({ type: 'studio-remix', wish });
-  // Remix's result is a Boost of the site named «Remix…»: when it's there, the magic happened.
-  const started = Date.now();
-  const poll = async () => {
-    if (!ST.tour || ST.tour !== tr || tr.step !== 'remix') return;
-    let list = [];
-    try { list = (await wb.studioBoost('get', tr.host)) || []; } catch {}
-    if (list.some((b) => /^Remix/i.test(b.name || '') && !had.has(b.id))) { tr.step = 'done'; return stTourRender(); }
-    if (!tr.slow && Date.now() - started > 90000) { tr.slow = true; stTourRender(); }
-    tr.timer = setTimeout(poll, 1500);
-  };
-  tr.timer = setTimeout(poll, 1500);
-}
+// (The tour «Проведите меня по Студии», the dock, Remix and words in the chat: studio-tour.js.)
 
 // ---------------------------------------------------------------- «Попробуйте»: one-click demos
 // On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
@@ -2482,6 +2379,7 @@ async function stDemo(id) {
   const w = STW();
   if (!w.demos.list.some((x) => x.id === id)) return;
   if (ST.demo?.timer) clearTimeout(ST.demo.timer);
+  if (ST.side) stSideDrop();
   ST.current = '';
   ST.chosen = true;
   ST.preview = null;
@@ -2601,7 +2499,7 @@ async function stDemoRemixGo(run) {
   steps.at = 1;
   // (Never a dead end: whatever Remix does — fails, is closed — the way back is right here.)
   stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
-  wb.toHost({ type: 'studio-remix', wish: d.wish });
+  wb.toHost({ type: 'studio-remix', wish: STRX_KEY({ wish: '', popular: ['youtube'], target: 'site' }) });
   const started = Date.now();
   let slow = false;
   const poll = async () => {
