@@ -275,8 +275,10 @@ test('words for Studio itself: Remix (base, source, wish), the app, contrast, th
   const here = it('сделай эту страницу в стиле YouTube');
   assert.equal(here.base, null);
   assert.equal(here.src.id, 'youtube');
-  assert.deepEqual(it('смешай как журнал'), { kind: 'remix', base: null, src: null, wish: 'смешай как журнал' });
-  assert.equal(it('сделай мобильное приложение').kind, 'app');
+  assert.deepEqual(it('сделай ремикс как журнал'), { kind: 'remix', base: null, src: null, wish: 'сделай ремикс как журнал' });
+  assert.equal(it('смешай как журнал'), null);
+  assert.equal(it('сделай мобильное приложение из википедии').base.id, 'wiki');
+  assert.equal(it('сделай мобильное приложение'), null);
   assert.equal(it('make a mobile app out of this', 'en').kind, 'app');
   assert.equal(it('проверь контраст').kind, 'contrast');
   assert.equal(it('check the contrast', 'en').kind, 'contrast');
@@ -286,6 +288,16 @@ test('words for Studio itself: Remix (base, source, wish), the app, contrast, th
   assert.equal(it('открой example.com').site.url, 'https://example.com');
   // Claude's: a change, a brief, a long message that happens to name a site.
   assert.equal(it('сделай кнопку синей'), null);
+  // The owner's briefs (beta 6): never a Remix, never the app — Claude's.
+  assert.equal(it('Открой фигму, накидай в ней простой дизайн приложения в стиле минимализма с заказом в одну кнопку'), null);
+  assert.equal(it('сделай из этого фигма-макета рабочий продукт'), null);
+  assert.equal(it('сделай мобильное приложение из макета в figma.com'), null);
+  assert.equal(it('сделай дизайн в стиле минимализма'), null);
+  assert.equal(it('нарисуй экран в стиле YouTube для приложения'), null);
+  assert.equal(it('открой википедию и найди статью про кофе'), null);
+  // «Открой мою Figma»: Figma beside Studio.
+  assert.match(it('Открой мою Figma').site.url, /^https:\/\/www\.figma\.com\//);
+  assert.match(it('открой фигму').site.url, /figma\.com/);
   assert.equal(it('сделай контраст выше у заголовков'), null);
   assert.equal(it('Сделай сайт в цветах бренда'), null);
   assert.equal(it(`Смешай идеи: ${'очень длинное описание задачи '.repeat(8)}`), null);
@@ -309,4 +321,46 @@ test('every «Или словами в чат» hint of the tour does what its b
     assert.deepEqual(kinds, ['remix', 'app', 'ba', 'contrast', 'brand'], lang);
     assert.equal(W.intent(t.pointW, lang), null, lang);
   }
+});
+
+test('beside Studio: the places the task works in — Claude\'s tabs, its Figma file, the app it runs; not pages it only read', () => {
+  const m = ST.newModel();
+  ST.feed(m, [
+    user('p1', 'Сделай из макета в Figma рабочее приложение'),
+    asst('b1', [{ type: 'tool_use', id: 'w1', name: 'WebFetch', input: { url: 'https://docs.example.com/' } }]),
+    user('q1', [{ type: 'tool_result', tool_use_id: 'w1', content: 'docs' }]),
+    asst('b2', [{ type: 'tool_use', id: 'f1', name: 'mcp__plugin_figma_figma__get_design_context', input: { fileKey: 'AbC123xyz', nodeId: '1:2' } }]),
+    user('q2', [{ type: 'tool_result', tool_use_id: 'f1', content: 'design' }]),
+    asst('b3', [{ type: 'tool_use', id: 'h1', name: 'Bash', input: { command: 'npm run dev' } }]),
+    user('q3', [{ type: 'tool_result', tool_use_id: 'h1', content: '  VITE v5  ready\n  ➜  Local:   http://localhost:5173/\n' }]),
+  ].join('\n') + '\n', { root: ROOT });
+  assert.deepEqual(ST.sitesOf(m), ['https://www.figma.com/design/AbC123xyz/', 'http://localhost:5173/']);
+  assert.equal(ST.placeIn('mcp__figma__create_new_file', 'Created: https://www.figma.com/design/Zx9/Order-in-one-tap?node-id=0-1'), 'https://www.figma.com/design/Zx9/Order-in-one-tap?node-id=0-1');
+  assert.equal(ST.placeIn('Bash', 'Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...'), 'http://localhost:8000/');
+  assert.equal(ST.placeIn('Read', 'http://localhost:3000/'), '');
+  // A server Claude checked with curl is the app too.
+  const m2 = ST.newModel();
+  ST.feed(m2, [user('p2', 'запусти'), asst('c1', [{ type: 'tool_use', id: 'k1', name: 'Bash', input: { command: 'sleep 2 && curl -s http://localhost:4173/ | head -5' } }]),
+    user('k1r', [{ type: 'tool_result', tool_use_id: 'k1', content: '<!doctype html>' }])].join('\n') + '\n', { root: ROOT });
+  assert.deepEqual(ST.sitesOf(m2), ['http://localhost:4173/']);
+});
+
+test('live status and the result cards have their words in both languages', () => {
+  for (const part of ['live', 'place', 'viewer']) assert.deepEqual(Object.keys(W.T.en[part]).sort(), Object.keys(W.T.ru[part]).sort(), part);
+  assert.equal(W.T.ru.live.secs(75), '1 мин 15 с');
+  assert.equal(W.T.en.live.secs(9), '9 s');
+});
+
+test('item 14: the model picker (Opus/Sonnet/Haiku) and every mode the button can name are in its menu, in both languages; the transcript says which model answered', () => {
+  for (const lang of ['ru', 'en']) {
+    const cc = W.T[lang].cc;
+    assert.deepEqual(Object.keys(cc.models), ['opus', 'sonnet', 'haiku'], lang);
+    assert.deepEqual(Object.keys(cc.modelHints).sort(), ['haiku', 'opus', 'sonnet'], lang);
+    // The button can say any of cc.modes: each has its hint in the menu (no «Auto» that matches nothing).
+    assert.deepEqual(Object.keys(cc.modeHints).sort(), Object.keys(cc.modes).sort(), lang);
+    assert.ok(cc.modelTitle && cc.modelLater, lang);
+  }
+  const m = ST.newModel();
+  ST.feed(m, [user('u9', 'привет'), line({ type: 'assistant', uuid: 'a9', sessionId: 's1', timestamp: '2026-11-26T10:00:05Z', message: { role: 'assistant', model: 'claude-sonnet-4-5-20250929', content: [{ type: 'text', text: 'Привет' }] } })].join('\n') + '\n', { root: ROOT });
+  assert.match(m.llm, /sonnet/);
 });

@@ -89,6 +89,12 @@
             if (!step) continue;
             m.pending.delete(b.tool_use_id);
             const out = resultText(b);
+            if (!b.is_error && !step.place) step.place = placeIn(step.tool, out);
+            // A server Claude checked is up (curl http://localhost:5173 answered): that's the app.
+            if (!b.is_error && !step.place && step.tool === 'Bash' && typeof step.input.command === 'string') {
+              const c = step.input.command.match(/\b(?:curl|wget|open)\b[^|;&]*?(https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{2,5})?\/?[^\s'"|;&]*)/);
+              if (c && !/Connection refused|Failed to connect|couldn't connect/i.test(out)) step.place = c[1];
+            }
             step.state = b.is_error ? (/doesn't want to proceed|was rejected|denied|not allowed/i.test(out) ? 'denied' : 'error') : 'ok';
             step.endedAt = at;
             if (!b.is_error) {
@@ -108,6 +114,8 @@
         }
         continue;
       }
+      // The model that answered (claude-sonnet-…): what the model picker says.
+      if (ev.type === 'assistant' && msg && typeof msg.model === 'string' && /^claude-/.test(msg.model)) m.llm = msg.model;
       if (ev.type === 'assistant' && msg && Array.isArray(msg.content)) {
         const turn = lastTurn(m);
         for (const b of msg.content) {
@@ -117,6 +125,8 @@
           } else if (b?.type === 'tool_use' && b.id) {
             const input = b.input && typeof b.input === 'object' ? b.input : {};
             const step = { type: 'step', id: b.id, tool: String(b.name || ''), input, state: 'running', at };
+            // Claude's Figma file: what it works in, beside Studio.
+            if (/figma/i.test(step.tool) && typeof input.fileKey === 'string' && /^[A-Za-z0-9]{6,64}$/.test(input.fileKey)) step.place = `https://www.figma.com/design/${input.fileKey}/`;
             const path = input.file_path || input.notebook_path;
             if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(step.tool) && typeof path === 'string') {
               // Every file it made or changed, in the folder or not (outside: no preview of its text).
@@ -161,12 +171,31 @@
   }
 
   // The sites the session went to (browser tools, web fetches), newest last.
+  // Where a tool's result says the work is: a Figma file Claude made or opened, or a local server
+  // Claude started (the app it builds: «Local: http://localhost:5173/»). '' if none.
+  function placeIn(tool, out) {
+    const text = String(out || '').slice(0, 20000);
+    if (/figma/i.test(tool)) {
+      const f = text.match(/https:\/\/(?:www\.)?figma\.com\/(?:design|file|board|proto|slides)\/[A-Za-z0-9]+[^\s"'<>)\]]*/);
+      if (f) return f[0];
+    }
+    if (/^(Bash|BashOutput|TaskOutput|PowerShell)$/.test(tool) || /preview|serve|dev_?server/i.test(tool)) {
+      const l = text.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d{2,5})?(?:\/[^\s"'<>)\]]*)?/);
+      if (l) return l[0].replace('0.0.0.0', 'localhost').replace(/[.,;:]+$/, '');
+    }
+    return '';
+  }
+
+  // The places the task works in, oldest first: the tabs Claude opened or drove, its Figma file, the
+  // app it runs. (Pages it only read — WebFetch, a search — aren't places.)
   function sitesOf(m) {
     const out = [];
     for (const t of m.turns) for (const it of t.items) {
       if (it.type !== 'steps') continue;
       for (const s of it.steps) {
-        const url = s.input?.url;
+        if (/^(WebFetch|WebSearch)$/.test(s.tool) && !s.place) continue;
+        if (s.state === 'error' || s.state === 'denied') continue;
+        const url = s.place || s.input?.url;
         if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
           try { const u = new URL(url); if (!out.includes(u.href)) out.push(u.href); } catch {}
         }
@@ -194,7 +223,7 @@
     return m;
   }
 
-  const api = { newModel, feed, prepend, planProgress, sitesOf, linksOf, promptText, inside };
+  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioTranscript = api;
 })(typeof window !== 'undefined' ? window : globalThis);

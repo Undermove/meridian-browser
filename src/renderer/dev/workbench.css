@@ -833,3 +833,10 @@ body[data-look="soft"][data-term-tabs="left"] .ttab, body[data-look="soft"][data
 .resume-when { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .resume-none { font-size: 12px; color: var(--text-muted); padding: 4px 8px; }
 #dev-site { display: flex; align-items: center; gap: 2px; flex: none; } #dev-site[hidden], #preview-form[hidden] { display: none; }
+
+/* An agent without its maker's mark: the neutral spark, in its provider's colour (a shell keeps «>_»). */
+body .mark.brand[data-kind="claude"], body .mark.brand[data-kind="claude-code"], body .mark.brand[data-kind="sandbox-claude"] { color: #c96442; }
+body .mark.brand[data-kind="codex"], body .mark.brand[data-kind="sandbox-codex"] { color: #10a37f; }
+body .mark.brand[data-kind="amp"] { color: #e5484d; }
+body .mark.brand[data-kind="goose"] { color: #5b6cf0; }
+body .mark.brand[data-kind="droid"] { color: #e8a33d; }

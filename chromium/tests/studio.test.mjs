@@ -998,6 +998,10 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     assert.ok(tabs.filter((t) => t.url === shop).length <= 2, 'the page once (and its phone)');
 
     say('remix');
+    // Remix is cut from Studio in 1.5.3: no Remix and no «app from the site» among the examples.
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('[data-demo]')].map((b) => b.dataset.demo).filter((x) => x === 'remix' || x === 'app')`), []);
+    // (Its code stays behind ST_REMIX: still checked here with the flag on.)
+    await wb.eval('(() => { ST_REMIX = true; stRender(); return true; })()');
     // Remix: nothing before «Смешать»; then the shop opens beside Studio and Remix opens on it with the wish.
     await wb.eval(`(() => { StudioWords.T.ru.demos.remix.url = ${JSON.stringify(shop)}; StudioWords.T.en.demos.remix.url = ${JSON.stringify(shop)}; return true; })()`);
     await demo('remix');
@@ -1014,7 +1018,7 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     assert.equal(asked?.run, true, 'it mixes at once');
     assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), shop, 'the shop in front');
     await shot(b.cdp, 'demo-remix.png');
-    await wb.eval(`(() => { stDemoEnd(); return true; })()`);
+    await wb.eval(`(() => { stDemoEnd(); ST_REMIX = false; return true; })()`);
 
     say('point');
     // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.

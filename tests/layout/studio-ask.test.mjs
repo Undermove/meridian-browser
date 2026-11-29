@@ -270,7 +270,7 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
       stBuild(); ST.el.hidden = false; stRender(); return true; })()`);
     for (const [w, h] of [[1440, 900], [1180, 800], [1900, 1100]]) {
       const m = await fit(w, h);
-      assert.equal(m.n, 7, `${w}: seven demos`);
+      assert.equal(m.n, 5, `${w}: five demos (Remix and the app from Remix are cut from 1.5.3)`);
       assert.equal(m.inside, true, `${w}: every tile inside the table`);
       assert.equal(m.wide, true, `${w}: no sideways scroll`);
       assert.equal(m.feed, true);
@@ -293,7 +293,7 @@ test('«Попробуйте»: the shelf fits the empty table at any width; a t
     assert.equal(d.chips, 0);
     if (process.env.MERIDIAN_LAYOUT_SHOTS) fs.writeFileSync(path.join(process.env.MERIDIAN_LAYOUT_SHOTS, 'demo-system.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
     // Remix says what it spends and waits for «Смешать».
-    await page.evaluate(`document.querySelector('#st-feed [data-demo-act="all"]').click(), document.querySelector('#st-result .st-demo[data-demo="remix"]').click(), true`);
+    await page.evaluate(`ST_REMIX = true; document.querySelector('#st-feed [data-demo-act="all"]').click(), document.querySelector('#st-result .st-demo[data-demo="remix"]').click(), true`);
     await sleep(100);
     const r = await page.evaluate(`({ text: document.querySelector('#st-feed').innerText, go: !!document.querySelector('[data-demo-act="remix-go"]'), remix: window.__host.filter((m) => m.type === 'studio-remix').length })`);
     assert.match(r.text, /2 запроса, около минуты/);

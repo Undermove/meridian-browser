@@ -932,3 +932,25 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-dock-unfold { color: var(--text); }
 /* (Its words stay even in a narrow chat: an icon alone wouldn't say how to get the site back.) */
 @container chat (max-width: 420px) { .st-dock-row .st-dbtn.st-dock-unfold { width: auto; padding: 0 10px; } .st-dock-row .st-dbtn.st-dock-unfold span { display: inline; } }
+
+/* Beside Studio: the app the task runs and Claude's Figma file, as result cards in the chat. */
+.st-place { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--r-md, 12px); background: var(--surface); box-shadow: var(--st-hair, 0 0 0 1px var(--border)); }
+.st-place-ic { width: 30px; height: 30px; border-radius: 9px; background: var(--st-acc-t); color: var(--st-acc); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.st-place-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.st-place-t span { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-seg { display: inline-flex; border-radius: 8px; background: var(--surface-2); padding: 2px; }
+.st-seg button { font-size: 12px; padding: 4px 8px; border-radius: 6px; color: var(--text-muted); }
+.st-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.st-since { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: 6px; }
+.st-hello-beside { font-size: 12.5px; color: var(--text-muted); }
+
+/* A task's file, opened: a picture large, notes readable; over the chat, Esc closes. */
+.st-viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.st-vw-card { background: var(--surface); color: var(--text); border-radius: 14px; width: min(920px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.st-vw-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.st-vw-h .grow { flex: 1; }
+.st-vw-t { display: flex; flex-direction: column; min-width: 0; }
+.st-vw-t span { font-size: 12px; color: var(--text-muted); }
+.st-vw-b { overflow: auto; padding: 14px 18px; }
+.st-vw-img img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 8px; }
+.st-vw-doc { font-size: 14px; line-height: 1.55; max-width: 72ch; margin: 0 auto; }

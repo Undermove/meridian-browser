@@ -116,6 +116,7 @@ function stOnNoteAct(e) {
   else if (a === 'tour-later') { if (c?.k) c.k.notes = (c.k.notes || []).filter((n) => !n.offer); stTourDone(); toast(STW().tour.laterToast); stRender(); }
   else if (a === 'tour-site') stTourPickUrl(d);
   else if (a === 'tour-skip') stTourSkip();
+  else if (a === 'tour-remix') stTourRemix();
   else if (a === 'tour-end') stTourFinish();
   else if (a === 'tour-try') { stNoteDropActs(c?.k); $('#st-input').value = d; stSubmit(); }
   else if (a === 'remix') stDockAct('remix');
@@ -147,13 +148,13 @@ function stDockHtml(k) {
   const rxOn = ST.rxOn && ST.rxOn.host === StudioWords.host(k.site) ? ST.rxOn : null;
   const badge = rxOn?.on ? `<div class="st-dock-rx" role="status">${icon('wand', 12)}<b>${esc(d.rxOn)}</b><span aria-hidden="true">·</span><button type="button" class="st-dlink" data-rb="rxorig" title="${esc(d.rxOrigTitle)}">${esc(d.rxOrig)}</button></div>`
     : rxOn?.off ? `<div class="st-dock-rx off" role="status"><b>${esc(d.rxOff)}</b><span aria-hidden="true">·</span><button type="button" class="st-dlink" data-rb="rxback">${esc(d.rxBack)}</button></div>` : '';
-  return `${badge}${tools}<div class="st-dock-row">
-    ${btn('remix', d.remix, icon('wand', 13), !!ST.rxp, d.remixTitle, busy ? ' disabled' : '')}
-    ${btn('app', d.app, icon('mobile', 13), !!k.remix?.mobile, d.appTitle, busy ? ' disabled' : '')}
+  return `${ST_REMIX ? badge : ''}${tools}<div class="st-dock-row">
+    ${ST_REMIX ? btn('remix', d.remix, icon('wand', 13), !!ST.rxp, d.remixTitle, busy ? ' disabled' : '') : ''}
+    ${ST_REMIX ? btn('app', d.app, icon('mobile', 13), !!k.remix?.mobile, d.appTitle, busy ? ' disabled' : '') : ''}
     ${btn('point', w.point, stCursorIcon(), !!ST.pointing, w.pointTitle)}
     ${btn('tools', d.tools, icon('search', 13), !!ST.toolsOpen, d.toolsTitle)}
     ${changed ? btn('ba', d.ba, icon('layers', 13), b.showing === 'before', d.baTitle) : ''}
-    ${k.remix ? btn('rxoff', w.rx.remove, icon('x', 12), false, w.rx.remove, busy ? ' disabled' : '') : ''}
+    ${ST_REMIX && k.remix ? btn('rxoff', w.rx.remove, icon('x', 12), false, w.rx.remove, busy ? ' disabled' : '') : ''}
     ${changed ? `<button type="button" class="st-dbtn ic" data-rb="undo" title="${esc(w.undoTitle)}" aria-label="${esc(w.undo)}">${stUndoIcon()}</button>` : ''}
     <span class="st-dock-vr" aria-hidden="true"></span>
     <button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button>
@@ -363,6 +364,8 @@ async function stRemixRun(c, { popular = [], tabs = [], wish = '', name = '', ta
   const w = STW();
   const k = c.k;
   if (ST.rxRun) return false;
+  // Never beside Claude's own work: a remix while Claude works in the task is a surprise, not help.
+  if (c.t && ['work', 'needs'].includes(stStatus(c.t))) { stNote(k, { k: 'c', html: esc(w.rx.busy) }); stRender(); return false; }
   if (ST.pointing) stPoint(false);
   ST.rxp = null;
   const steps = stNote(k, { k: 'steps', steps: [w.rx.opening], at: 0 });
@@ -459,6 +462,17 @@ async function stAppToggle(c) {
 // done here, true. Anything else goes to Claude.
 async function stWords(text) {
   const w = STW();
+  if (!ST_REMIX) {
+    // Studio is a chat with Claude: every message goes to Claude. Only the tour's own question (which
+    // site to try on) is answered here, and saying something about the page goes on with the tour.
+    if (ST.tour?.step === 'point') stTourOn('said');
+    if (ST.tour?.step === 'site') {
+      const it = StudioWords.intent(text, ST.lang);
+      const site = it?.site || it?.base || it?.src || StudioWords.sitesIn(text, ST.lang)[0];
+      if (site) { $('#st-input').value = ''; stTourPickUrl(site.url); return true; }
+    }
+    return false;
+  }
   if (/^(проведите меня по студии|покажи(те)? студию|show me around( studio)?|studio tour)\.?$/i.test(text.trim())) { $('#st-input').value = ''; stTourStart(); return true; }
   const it = StudioWords.intent(text, ST.lang);
   // (In the tour, words about the page go to Claude like «Ткни и скажи» does: the tour goes on.)
@@ -629,7 +643,24 @@ async function stTourPickUrl(v) {
   ST_COACH.hide();
   stOpenSite(k);
   stRender();
-  stTourSay(w.remix(esc(StudioWords.host(u.href))), { hint: w.remixW, acts: stSkip() });
+  // The tools first (no AI: they work at once); Remix comes last, and only if wanted.
+  stTourSay(`${w.here(esc(StudioWords.host(u.href)))} ${w.kit}`, { hint: w.contrastW, acts: stSkip() });
+  stTourStep('kit', '#st-resultbar [data-rb="tools"]', STW().dock.tools);
+  if (ST.toolsOpen) ST_COACH.show('#st-resultbar [data-rb="tool"][data-tool="contrast"]', STW().dock.contrast);
+}
+// The optional last part: Remix (then the app), or the end.
+function stTourRxOffer() {
+  const w = STW().tour;
+  if (!ST.tour) return;
+  ST.tour.step = 'rx-offer';
+  ST_COACH.hide();
+  stTourSay(w.rxOffer, { acts: [{ t: w.rxShow, a: 'tour-remix', pri: true }, { t: w.finish, a: 'tour-end', ghost: true }] });
+}
+function stTourRemix() {
+  const w = STW().tour;
+  const k = stTourK();
+  if (!ST.tour || !k) return;
+  stTourSay(w.remix(esc(StudioWords.host(k.site || ''))), { hint: w.remixW, acts: stSkip() });
   stTourStep('remix', '#st-resultbar [data-rb="remix"]', STW().dock.remix);
 }
 
@@ -645,7 +676,7 @@ function stTourOn(ev, arg) {
     if (ev === 'rx-picked') ST_COACH.show('#st-rx-go', STW().rx.go);
     if (ev === 'rx-started' || ev === 'rx-words') ST_COACH.hide();
     if (ev === 'remix-done') {
-      if (!arg) { stTourSay(esc(w.noRemix)); return stTourPoint(); }
+      if (!arg) { stTourSay(esc(w.noRemix)); return stTourEndSoon(); }
       stTourSay(w.afterRemix, { hint: w.appW, acts: stSkip() });
       stTourStep('app', '#st-resultbar [data-rb="app"]', d.app);
     }
@@ -653,7 +684,7 @@ function stTourOn(ev, arg) {
   }
   if (s === 'app') {
     if (ev === 'rx-started') ST_COACH.hide();
-    if (ev === 'app-done') { if (arg) stTourSay(esc(w.appOn)); stTourPoint(); }
+    if (ev === 'app-done') { if (arg) stTourSay(esc(w.appOn)); stTourEndSoon(); }
     return;
   }
   if (s === 'point') {
@@ -661,13 +692,13 @@ function stTourOn(ev, arg) {
     if (ev === 'said') stTourWipe(true);
     return;
   }
-  if (s === 'wipe' && ev === 'ba') return stTourKit();
+  if (s === 'wipe' && ev === 'ba') return stTourBrand();
   if (s === 'kit') {
     if (ev === 'tools-on') ST_COACH.show('#st-resultbar [data-rb="tool"][data-tool="contrast"]', d.contrast);
     if (ev === 'contrast') {
       ST_COACH.hide();
       stTourSay(esc(arg == null ? w.contrastMaybe : arg > 0 ? w.contrastBad(arg) : w.contrastOk));
-      stTourBrand();
+      stTourPoint();
     }
     return;
   }
@@ -675,7 +706,6 @@ function stTourOn(ev, arg) {
     if (ev === 'system') ST_COACH.show('#st-resultbar [data-rb="savebrand"]', d.saveBrand);
     if (ev === 'brand-saved') {
       stTourSay(w.brandSaved);
-      ST_COACH.show('.st-ctabs [data-pane="brand"]', STW().brand);
       stTourEndSoon();
     }
   }
@@ -689,15 +719,9 @@ function stTourWipe(said) {
   const w = STW().tour;
   const k = stTourK();
   if (said) stTourSay(esc(w.pointSaid));
-  if (!k?.boost?.changed || k.boost.undone) return stTourKit();
+  if (!k?.boost?.changed || k.boost.undone) return stTourBrand();
   stTourSay(w.wipe, { hint: w.wipeW, acts: stSkip() });
   stTourStep('wipe', '#st-resultbar [data-rb="ba"]', STW().dock.ba);
-}
-function stTourKit() {
-  const w = STW().tour;
-  stTourSay(w.kit, { hint: w.contrastW, acts: stSkip() });
-  stTourStep('kit', '#st-resultbar [data-rb="tools"]', STW().dock.tools);
-  if (ST.toolsOpen) ST_COACH.show('#st-resultbar [data-rb="tool"][data-tool="contrast"]', STW().dock.contrast);
 }
 function stTourBrand() {
   const w = STW().tour;
@@ -707,17 +731,20 @@ function stTourBrand() {
 function stTourEndSoon() {
   const w = STW().tour;
   if (!ST.tour) return;
+  // (With Remix on, it is offered last, optional; its end comes back here.)
+  if (ST_REMIX && !ST.tour.rxOffered) { ST.tour.rxOffered = true; return stTourRxOffer(); }
   ST.tour.step = 'done';
-  stTourSay(w.end, { acts: [{ t: w.finish, a: 'tour-end', pri: true }] });
+  ST_COACH.hide();
+  stTourSay(ST_REMIX ? w.end : w.endFigma, { acts: [{ t: w.finish, a: 'tour-end', pri: true }] });
 }
 function stTourSkip() {
   const s = ST.tour?.step;
-  if (s === 'remix') { ST.rxp = null; stTourPoint(); }
-  else if (s === 'app') stTourPoint();
+  if (s === 'kit') stTourPoint();
   else if (s === 'point') { if (ST.pointing) stPoint(false); stTourWipe(false); }
-  else if (s === 'wipe') stTourKit();
-  else if (s === 'kit') stTourBrand();
+  else if (s === 'wipe') stTourBrand();
   else if (s === 'brand') stTourEndSoon();
+  else if (s === 'remix') { ST.rxp = null; stTourEndSoon(); }
+  else if (s === 'app') stTourEndSoon();
   stRender();
 }
 function stTourFinish() {
@@ -760,8 +787,14 @@ function stTaskSwitched() {
   const k = t && stTask(t);
   // (A task without a site leaves the tab beside as it is — closed only by «Убрать сайт»: closing
   // tabs under the person's hands on every switch loses pages they opened themselves.)
+  // A task with nothing to show: nothing beside Studio (another task's page doesn't stay there as
+  // if it were this one's). The other task keeps its place and gets it back when picked.
   if (k?.site) stOpenSite(k);
-  else ST.rxOn = null;
+  else {
+    ST.rxOn = null;
+    for (const x of ST.tasks.values()) if (x !== k) x.siteOpened = false;
+    wb.studioPoint?.('close').catch(() => {});
+  }
 }
 
 // The task list as a sheet over the chat when Studio is too narrow to keep it (⌘[ / Ctrl+[).

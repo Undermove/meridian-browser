@@ -75,7 +75,7 @@ const lastNote = `(() => { const n = (stTourK()?.notes || []).filter((x) => x.k 
 const chrome = findChrome();
 
 for (const lang of ['ru', 'en']) {
-  test(`the tour (${lang}): site → Remix → App → Point and say → Before/After → Tools → Contrast → System → Save as brand → the Brand tab → end`, { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  test(`the tour (${lang}): site → Tools → Contrast → Point and say → (Before/After) → System → Save as brand → «Claude can open your Figma» → end; no Remix`, { skip: !chrome && 'no Chromium headless shell' }, async () => {
     const page = await open(lang);
     try {
       await page.send('Emulation.setDeviceMetricsOverride', { width: 560, height: 820, deviceScaleFactor: 1, mobile: false });
@@ -89,62 +89,40 @@ for (const lang of ['ru', 'en']) {
       assert.equal(picks[0], lang === 'ru' ? 'Википедия' : 'Wikipedia');
       assert.ok(picks.includes('news.example.org'), 'an open tab is offered');
       assert.ok(await page.evaluate(`!!document.querySelector('#st-tour-url')`), 'an address field');
-      // 1 site
+      // 1 site → the tools first (no AI)
       await page.evaluate(click('#st-feed [data-note-act="tour-site"]'));
-      await until(page, `HOST.site.includes('wikipedia.org') && ${coachOn('#st-resultbar [data-rb="remix"]')}`);
-      assert.match(await page.evaluate(lastNote), lang === 'ru' ? /Ремикс/ : /Remix/);
+      await until(page, `HOST.site.includes('wikipedia.org') && ${coachOn('#st-resultbar [data-rb="tools"]')}`);
+      assert.match(await page.evaluate(lastNote), lang === 'ru' ? /инструмент/ : /designer tools/);
       assert.ok(await page.evaluate(`!document.querySelector('#st-resultbar').hidden`), 'the dock is there');
       const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar .st-dock-row [data-rb]')].map((b) => b.dataset.rb)`);
-      assert.deepEqual(dock, ['remix', 'app', 'point', 'tools', 'site', 'close']);
-      // 2 Remix: the panel, a popular source, «Смешать»
-      await page.evaluate(click('#st-resultbar [data-rb="remix"]'));
-      await until(page, `!document.querySelector('#st-rxp').hidden && ${coachOn('#st-rx-pop')}`);
-      const pop = await page.evaluate(`[...document.querySelectorAll('#st-rx-pop [data-s]')].map((b) => b.dataset.s)`);
-      assert.deepEqual(pop, ['youtube', 'apple', 'airbnb', 'spotify', 'notion']);
-      await until(page, `!!document.querySelector('#st-rxp [data-rx="tab"]')`, 3000, 'open tabs in the panel');
-      assert.equal(await page.evaluate(`document.querySelector('#st-rx-go').disabled`), true);
-      await page.evaluate(click('#st-rx-pop [data-s="youtube"]'));
-      await until(page, coachOn('#st-rx-go'));
-      await page.evaluate(click('#st-rx-go'));
-      await until(page, `HOST.calls.some((c) => c.type === 'studio-remix')`);
-      const rx = await page.evaluate(`JSON.parse(HOST.calls.find((c) => c.type === 'studio-remix').wish)`);
-      assert.deepEqual(rx, { studio: 1, wish: '', popular: ['youtube'], tabs: [], target: 'site' });
-      assert.ok(await page.evaluate(`!!document.querySelector('#st-feed .st-steps .st-step')`), 'the mixing steps in the chat');
-      // 3 the app
-      await until(page, coachOn('#st-resultbar [data-rb="app"]'), 12000);
-      await page.evaluate(click('#st-resultbar [data-rb="app"]'));
-      await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
-      assert.equal(await page.evaluate(`JSON.parse(HOST.calls.filter((c) => c.type === 'studio-remix')[1].wish).target`), 'mobile');
-      // 4 point and say (pointing on, then skipped: saying something starts a real Claude task)
-      await until(page, coachOn('#st-resultbar [data-rb="point"]'), 12000);
-      await page.evaluate(click('#st-resultbar [data-rb="point"]'));
-      await until(page, `ST.pointing === true && HOST.calls.some((c) => c.point === 'start')`);
-      assert.match(await page.evaluate(`(stTourK().notes.filter((n) => n.k === 'c').pop().hint || '')`), lang === 'ru' ? /крупнее/ : /bigger/);
-      await page.evaluate(click('#st-feed [data-note-act="tour-skip"]'));
-      // 5 Before / After
-      await until(page, coachOn('#st-resultbar [data-rb="ba"]'));
-      await page.evaluate(click('#st-resultbar [data-rb="ba"]'));
-      await until(page, `HOST.calls.some((c) => c.boost === 'restore')`);
-      // 6 tools → contrast
-      await until(page, coachOn('#st-resultbar [data-rb="tools"]'));
+      assert.deepEqual(dock, ['point', 'tools', 'site', 'close'], 'no Remix, no App in the dock');
+      // 2 tools → contrast
       await page.evaluate(click('#st-resultbar [data-rb="tools"]'));
       await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
       await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="contrast"]'));
       await until(page, `HOST.calls.some((c) => c.demo === 'tool' && c.name === 'contrast')`);
-      // 7 system → save as brand → the Brand tab
-      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="system"]'));
+      // 3 point and say (pointing on, then skipped: saying something starts a real Claude task)
+      await until(page, coachOn('#st-resultbar [data-rb="point"]'), 12000);
       assert.match(await page.evaluate(`stTourK().notes.filter((n) => n.k === 'c').at(-2).html`), /2/);
+      await page.evaluate(click('#st-resultbar [data-rb="point"]'));
+      await until(page, `ST.pointing === true && HOST.calls.some((c) => c.point === 'start')`);
+      assert.match(await page.evaluate(`(stTourK().notes.filter((n) => n.k === 'c').pop().hint || '')`), lang === 'ru' ? /крупнее/ : /bigger/);
+      await page.evaluate(click('#st-feed [data-note-act="tour-skip"]'));
+      // 4 (Before/After only after a change: none here) → system → save as brand
+      await until(page, coachOn('#st-resultbar [data-rb="tool"][data-tool="system"]'));
       await page.evaluate(click('#st-resultbar [data-rb="tool"][data-tool="system"]'));
       await until(page, coachOn('#st-resultbar [data-rb="savebrand"]'));
       await page.evaluate(click('#st-resultbar [data-rb="savebrand"]'));
-      await until(page, coachOn('.st-ctabs [data-pane="brand"]'));
-      assert.equal(await page.evaluate(`ST.brand?.colors?.length`), 2);
+      await until(page, `ST.brand?.colors?.length === 2`);
       assert.ok(await page.evaluate(`HOST.calls.some((c) => c.write === 'brand.json')`));
-      // 8 the end: where Remix and the tools are in ordinary tabs
+      // No Remix anywhere in the tour (cut from 1.5.3).
+      assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
+      // 5 the end: Claude can open your Figma beside Studio; the tools in ordinary tabs
       await until(page, `!!document.querySelector('#st-feed [data-note-act="tour-end"]')`);
       assert.match(await page.evaluate(lastNote), /⇧⌘X|Ctrl\+Shift\+X/);
+      assert.match(await page.evaluate(lastNote), /Figma/);
       await page.evaluate(click('#st-feed [data-note-act="tour-end"]'));
-      await until(page, `!ST.tour && document.querySelectorAll('#st-feed [data-note-act="tour-try"]').length === 3`);
+      await until(page, `!ST.tour && document.querySelectorAll('#st-feed [data-note-act="tour-try"]').length === 4`);
       // Never «Зерно», coffee, Dodo or a person's name in what the tour said; nothing went to Claude.
       const said = await page.evaluate(`document.querySelector('#st-feed').innerText`);
       assert.doesNotMatch(said, /Зерно|zerno|кофе|coffee|Додо|Dodo/i);
@@ -157,12 +135,14 @@ for (const lang of ['ru', 'en']) {
   });
 }
 
-test('words in the chat do what the buttons do; anything else is for Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+test('with Remix on (the hidden flag): words in the chat do what the buttons do; anything else is for Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
   const page = await open('ru');
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     await page.evaluate(SETUP('ru'));
     // «сделай Википедию в стиле YouTube»: Wikipedia opens beside Studio and is mixed with YouTube.
     assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
@@ -174,7 +154,7 @@ test('words in the chat do what the buttons do; anything else is for Claude', { 
     assert.equal(await page.evaluate(`document.querySelector('#st-title').textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
     assert.equal(await page.evaluate(`document.querySelector('#st-task-list [data-side].active .st-task-name')?.textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
     assert.equal(await page.evaluate(`document.querySelector('#st-list-n').textContent`), '1');
-    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение')`), true);
+    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение из этого сайта')`), true);
     await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
     await until(page, `!ST.rxRun`, 12000);
     assert.equal(await page.evaluate(`stWords('проверь контраст')`), true);
@@ -186,6 +166,12 @@ test('words in the chat do what the buttons do; anything else is for Claude', { 
     await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 3`);
     assert.match(await page.evaluate(`HOST.site`), /github\.com/);
     assert.equal(await page.evaluate(`stWords('Поменяй цвет кнопки «Купить» на зелёный и сделай шапку плотнее')`), false);
+    // Item 15: a brief that says «приложение», «в стиле» or «мобильное» is Claude's — no Remix starts.
+    const before = await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`);
+    assert.equal(await page.evaluate(`stWords('Открой фигму, накидай в ней простой дизайн приложения в стиле минимализма с заказом в одну кнопку')`), false);
+    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение')`), false);
+    assert.equal(await page.evaluate(`stWords('сделай из этого фигма-макета рабочее приложение')`), false);
+    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`), before);
     assert.equal(await page.evaluate(`S.terms.length`), 0);
   } finally { await page.close(); }
 });
@@ -196,6 +182,8 @@ test('Remix fails in the browser: Studio says why at once, «Connect Claude», a
     await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     await page.evaluate(SETUP('ru'));
     await page.evaluate(`(() => { HOST.fail = 'Установите Claude Code или подключите ИИ'; return true; })()`);
     assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
@@ -234,9 +222,11 @@ test('each task has its own site beside Studio; switching opens it, pointing goe
     assert.equal((await sites()).at(-1), 'https://ru.wikipedia.org/');
     await page.evaluate(click(row('b')));
     assert.equal((await sites()).at(-1), 'https://www.youtube.com/');
-    // A new task: no site of its own (the dock is gone; the tab beside closes only by «Убрать сайт»).
+    // A new task: no site of its own — the dock is gone and nothing stays beside Studio (item 16).
     await page.evaluate(click('#st-new'));
     assert.equal(await page.evaluate(`document.querySelector('#st-resultbar').hidden`), true);
+    assert.equal(await page.evaluate(`HOST.calls.at(-1)?.point`), 'close', 'the other task\'s page goes');
+    assert.match(await page.evaluate(`document.querySelector('.st-hello-beside')?.textContent || ''`), /Figma/);
     // «Убрать сайт» in the dock.
     await page.evaluate(click(row('a')));
     await page.evaluate(click('#st-resultbar [data-rb="close"]'));
@@ -298,6 +288,8 @@ test('one Remix per action; it stays on; «Показать оригинал» /
   try {
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     await page.evaluate(SETUP('ru'));
     await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`);
     await until(page, `!!document.querySelector('#st-feed [data-note-act="rx-remove"]')`, 10000);
@@ -330,6 +322,8 @@ test('the dock folds into «Инструменты ▸» (never gone without a w
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
+    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
+    await page.evaluate('ST_REMIX = true');
     // Task a made a remix of Wikipedia; task b works on the same site.
     await page.evaluate(`(() => {
       S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Ремикс' }, { id: 'b', kind: 'claude', studio: true, custom: 'Другая' });
@@ -368,5 +362,86 @@ test('the dock folds into «Инструменты ▸» (never gone without a w
     await page.evaluate(click('#st-resultbar [data-rb="close"]'));
     await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', altKey: true, metaKey: isMac, ctrlKey: !isMac, bubbles: true })); return true; })()`);
     assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), 'https://ru.wikipedia.org/');
+  } finally { await page.close(); }
+});
+
+// Items 16, 3, 17–18, P1: beside Studio is what the task works on; the app as a card with its frame;
+// files open in a viewer; a first message that got no answer says so.
+test('beside Studio follows the task (Figma → the app it runs), the app card switches phone/full width, files open, a silent start says so', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 820, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(`(() => {
+      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Макет в приложение' });
+      ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
+      ST.current = 'a'; stRender(); return true; })()`);
+    const L = (o) => JSON.stringify(o);
+    const feed = (lines) => page.evaluate(`(() => { const t = S.terms[0]; const k = stTask(t); StudioTranscript.feed(k.model, ${JSON.stringify(lines.map(L).join('\n') + '\n')}, { root: '/tmp/task' }); stOnModel(t, k); stRender(); return true; })()`);
+    const u = (uuid, content) => ({ type: 'user', uuid, sessionId: 's', timestamp: '2026-11-30T00:00:00Z', message: { role: 'user', content } });
+    const a = (uuid, content) => ({ type: 'assistant', uuid, sessionId: 's', timestamp: '2026-11-30T00:00:01Z', message: { role: 'assistant', model: 'claude-sonnet-4-5', content } });
+    const sites = () => page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-site').map((c) => c.url)`);
+    // Claude reads the Figma file: Figma beside Studio, and a card «Открыть в Figma».
+    await feed([u('p1', 'Сделай из макета в Figma рабочее приложение'), a('a1', [{ type: 'tool_use', id: 't1', name: 'mcp__figma__get_design_context', input: { fileKey: 'AbC123xyz' } }])]);
+    assert.equal((await sites()).at(-1), 'https://www.figma.com/design/AbC123xyz/');
+    assert.ok(await page.evaluate(`!!document.querySelector('#st-feed [data-place="figma"]')`), 'Открыть в Figma');
+    // It runs the app: beside Studio switches to it by itself, in a phone frame (a phone app by default).
+    await feed([u('r1', [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }]), a('a2', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'npm run dev' } }]), u('r2', [{ type: 'tool_result', tool_use_id: 't2', content: 'Local:   http://localhost:5173/' }])]);
+    assert.equal((await sites()).at(-1), 'http://localhost:5173/');
+    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.point === 'close').length`), 1, 'the Figma copy Studio opened goes');
+    await until(page, `HOST.calls.some((c) => c.demo === 'tool' && c.name === 'phone')`, 6000, 'the phone frame');
+    const card = await page.evaluate(`document.querySelector('#st-feed [data-key="place-app"]')?.innerText || ''`);
+    assert.match(card, /Приложение запущено/); assert.match(card, /localhost:5173/);
+    assert.equal(await page.evaluate(`document.querySelector('[data-place="phone"]').getAttribute('aria-pressed')`), 'true');
+    // «На всю ширину»: the phone toggles off.
+    const phones = await page.evaluate(`HOST.calls.filter((c) => c.demo === 'tool' && c.name === 'phone').length`);
+    await page.evaluate(click('#st-feed [data-place="full"]'));
+    await until(page, `HOST.calls.filter((c) => c.demo === 'tool' && c.name === 'phone').length === ${phones + 1}`);
+    assert.equal(await page.evaluate(`document.querySelector('[data-place="full"]').getAttribute('aria-pressed')`), 'true');
+    // A page Claude only read (WebFetch) doesn't take the place.
+    await feed([a('a3', [{ type: 'tool_use', id: 't3', name: 'WebFetch', input: { url: 'https://docs.example.com/' } }]), u('r3', [{ type: 'tool_result', tool_use_id: 't3', content: 'docs' }])]);
+    assert.equal((await sites()).at(-1), 'http://localhost:5173/');
+    // Its notes: a clear caption; a click opens them to read, with «Показать в Finder».
+    await page.evaluate(`(() => { const k = stTask(S.terms[0]); k.model.files.set('notes.md', { key: 'notes.md', rel: 'notes.md', abs: '/tmp/task/notes.md', created: true, at: Date.now(), image: false, page: false, times: 1 }); k.thumbs.set('notes.md', { sig: 'notes.md|1', lines: [50], text: '# Что сделано\\nЭкран заказа в одну кнопку.' }); stRender(); return true; })()`);
+    assert.match(await page.evaluate(`document.querySelector('.st-fc[data-file="notes.md"]')?.innerText || ''`), /Заметки Claude/);
+    await page.evaluate(click('.st-fc[data-file="notes.md"]'));
+    await until(page, `!!document.querySelector('.st-viewer')`);
+    assert.match(await page.evaluate(`document.querySelector('.st-viewer').innerText`), /Экран заказа в одну кнопку/);
+    await page.evaluate(click('.st-viewer [data-vw="reveal"]'));
+    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.reveal === 'notes.md')`));
+    await page.evaluate(click('.st-viewer [data-vw="close"]'));
+    assert.equal(await page.evaluate(`!!document.querySelector('.st-viewer')`), false);
+    // P1: a new task whose first message got no answer says so and can send it again.
+    await page.evaluate(`(() => { S.terms.push({ id: 'b', kind: 'claude', studio: true, custom: 'пинг' }); const k = stTask(S.terms[1]); k.stuck = true; k.firstText = 'пинг'; ST.current = 'b'; stRender(); return true; })()`);
+    assert.match(await page.evaluate(`document.querySelector('#st-feed [data-key="stuck"]')?.innerText || ''`), /не ответил/);
+    await page.evaluate(click('#st-feed [data-stuck="again"]'));
+    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.pty === 'b' && String(c.data).includes('пинг'))`), 'sent again');
+    // The model picker: Opus / Sonnet / Haiku, a tick at the current one.
+    await page.evaluate(click('#st-model [data-llm-open]'));
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#st-model [data-llm]')].map((b) => b.dataset.llm + ':' + b.getAttribute('aria-checked'))`), ['opus:false', 'sonnet:true', 'haiku:false']);
+  } finally { await page.close(); }
+});
+
+// Remix cut from 1.5.3: no trace of it in Studio's UI, and every message goes to Claude.
+test('no Remix in Studio: not in the dock, not in the examples; words like «в стиле», «приложение», «ремикс» go to Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+  const page = await open('ru');
+  try {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
+    await until(page, `typeof stWords === 'function'`);
+    await page.evaluate(SETUP('ru'));
+    const shelf = await page.evaluate(`[...document.querySelectorAll('[data-demo]')].map((b) => b.dataset.demo)`);
+    assert.ok(shelf.length > 0, 'examples are there');
+    assert.ok(!shelf.includes('remix') && !shelf.includes('app'), JSON.stringify(shelf));
+    assert.doesNotMatch(await page.evaluate(`document.querySelector('#studio').innerText`), /Ремикс|Remix|Мобильное приложение из сайта/);
+    for (const t of ['сделай Википедию в стиле YouTube', 'сделай ремикс', 'смешай github.com и Spotify', 'сделай мобильное приложение из википедии', 'проверь контраст', 'Открой мою Figma']) {
+      assert.equal(await page.evaluate(`stWords(${JSON.stringify(t)})`), false, t);
+    }
+    assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
+    // A task with a site: the dock has no Remix and no App.
+    await page.evaluate(`(() => { S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'x' }); stTask(S.terms[0]).site = 'https://ru.wikipedia.org/'; ST.current = 'a'; stRender(); return true; })()`);
+    const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar [data-rb]')].map((b) => b.dataset.rb)`);
+    assert.ok(dock.includes('point') && !dock.includes('remix') && !dock.includes('app'), JSON.stringify(dock));
   } finally { await page.close(); }
 });
