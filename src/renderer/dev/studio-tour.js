@@ -667,8 +667,9 @@ function stTaskSwitched() {
   ST.systemShown = false;
   const t = stCurrent();
   const k = t && stTask(t);
+  // (A task without a site leaves the tab beside as it is — closed only by «Убрать сайт»: closing
+  // tabs under the person's hands on every switch loses pages they opened themselves.)
   if (k?.site) stOpenSite(k);
-  else wb.studioPoint?.('close').catch(() => {});
 }
 
 // The task list as a sheet over the chat when Studio is too narrow to keep it (⌘[ / Ctrl+[).
@@ -723,6 +724,9 @@ function stUndoToast(text, undo, onUndo, onCommit, ms = 6000) {
 async function stDemoSite(run) {
   const c = stCtx();
   if (c?.k?.site && (await stEnsureSite(c.k))) return true;
+  // The page already beside Studio (the example a demo opened, a site the person opened).
+  const open = await wb.studioPoint('site').catch(() => null);
+  if (open?.open && open.url) { if (!stCurrent()) { const side = ST.side || stSideNew(); side.site = open.url; side.siteOpened = true; } return true; }
   const wiki = StudioWords.SITES.find((s) => s.id === 'wiki');
   const url = StudioWords.siteUrl(wiki, ST.lang);
   const side = ST.side || stSideNew();
