@@ -1327,6 +1327,8 @@ for (const W of [1280, 1440, 1728, 2560]) {
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await phone.send('Input.dispatchMouseEvent', { type, x: 100, y: 200, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
       assert.deepEqual(await phone.eval('window.__pt'), ['mouse'], 'the mouse stays a mouse (no touch cursor)');
       assert.equal(await example.eval('document.visibilityState'), 'hidden', 'the phone stands where the page was');
+      // MERIDIAN_SHOT_DIR: what the phone looks like, kept for a person to look at.
+      if (process.env.MERIDIAN_SHOT_DIR) await b.screenshot(path.join(process.env.MERIDIAN_SHOT_DIR, `studio-phone-${await b.eval('innerWidth')}.png`));
       await shot('demo-phone');
       // The next demo: the phone goes, the page is back; one example tab.
       await click(wb, '#st-feed [data-demo-act="all"]');
@@ -1394,6 +1396,7 @@ test('The phone, open and closed four times, then its page closed mid-poll: no c
       for (let j = 0; j < 80 && (await zerno()).length < 2; j++) await sleep(150);
       if ((await zerno()).length !== 2) console.log('# phone: ' + JSON.stringify({ tabs: await b.tabs(), z: (await zerno()).map((t) => t.url), split: await b.eval(`[...app.$.tabstrip.tabs_.values()].map((t) => [t.title, t.isActive, !!t.split])`).catch((e) => e.message) }));
       assert.equal((await zerno()).length, 2, `phone ${i + 1} open`);
+      if (i === 0 && process.env.MERIDIAN_SHOT_DIR) { await sleep(1500); await b.screenshot(path.join(process.env.MERIDIAN_SHOT_DIR, 'studio-phone-open.png')); }
       assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'reset')`), true);
       for (let j = 0; j < 40 && (await zerno()).length > 1; j++) await sleep(150);
       assert.equal((await zerno()).length, 1, `phone ${i + 1} closed`);
