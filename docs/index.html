@@ -225,8 +225,9 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 .swp .scene{position:absolute;left:596px;top:330px;width:0;height:0;transform:scale(.8) rotateX(36deg) rotateZ(31deg)}
 .swp .pl{transition:background .5s}
 .swh{margin:10px 0 0;text-align:center;font:500 12.5px/1.3 "DM Mono",monospace;letter-spacing:.08em;text-transform:uppercase}
-.swh .tp{display:none}
-@media (hover:none){.swh .tp{display:inline}.swh .mp{display:none}}
+.swh .tp{display:none;align-items:center;gap:10px;padding:10px 16px;border-radius:99px;background:var(--ink);color:var(--bg);letter-spacing:.14em}
+.swh svg{flex:none;width:16px;height:16px}
+@media (hover:none){.swh .tp{display:inline-flex}.swh .mp{display:none}}
 .swp .scene,.swp .sb,.swp .pl{transform-style:preserve-3d}
 .swp .sb{position:absolute;left:0;top:0;width:545px;height:1180px;transform-origin:0 0;box-sizing:border-box;padding:18px 16px;border-radius:70px;background:var(--t);color:var(--k);font:600 27px/1 -apple-system,BlinkMacSystemFont,"Instrument Sans",sans-serif;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 0 0 3px rgba(255,255,255,.45)}
 .swp .sb::after,.swp .pl::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;filter:brightness(.62);transform:translateZ(-40px)}
@@ -772,6 +773,35 @@ code{font:500 14px/1.4 "DM Mono",monospace}
 .dl .cta{box-shadow:6px 6px 0 color-mix(in srgb,var(--ink) 55%,#000)}
 .dl .cta:hover{box-shadow:9px 9px 0 color-mix(in srgb,var(--ink) 55%,#000)}
 .dl .cta:active{box-shadow:2px 2px 0 color-mix(in srgb,var(--ink) 55%,#000)}
+/* ---------- Download on a phone: nothing to install there, so a card sends the link to a computer ---------- */
+/* Shown by .ph (the script: a phone or a tablet), and only under the kinetic width: the scroll connection
+   flies the tabs and the installer button, so they have to be there. */
+.snd{display:none;margin-top:26px;max-width:420px}
+/* Inside the card the two colours trade places, so the button and the send box draw themselves light on dark.
+   A swap has to go through a parent: --ink:var(--bg) beside --bg:var(--ink) on one element is a cycle. */
+.snd .card{--c1:var(--ink);--c2:var(--bg);display:grid;gap:14px;padding:20px;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:0 10px 0 color-mix(in srgb,var(--ink) 55%,#000)}
+.snd .card>*{--ink:var(--c2);--bg:var(--c1)}
+.snd .h{font:800 24px/1.05 "Anybody",sans-serif;font-stretch:110%}
+.snd .cta,.snd .cta:hover,.snd .cta:active{width:100%;justify-content:center;gap:12px;min-height:58px;padding:8px 16px;border-radius:18px;box-shadow:none;transform:none}
+.snd .cta:active{opacity:.82}
+.snd .cta .ci{display:grid}
+.snd .cta svg{width:22px;height:22px}
+.snd .cta small{display:none}
+.snd .sendbox{margin-top:0;max-width:none}
+.snd .k{margin:28px 0 10px;font:500 12px/1 "DM Mono",monospace;letter-spacing:.16em;text-transform:uppercase}
+.runs{border-top:2px solid var(--ink)}
+.runs li{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:2px solid var(--ink)}
+.runs svg{flex:none;width:22px;height:22px}
+.runs span{display:grid;gap:2px}
+.runs b{font:800 18px/1.1 "Anybody",sans-serif;font-stretch:105%}
+.runs small{font-size:14px;line-height:1.3}
+.runs .off{opacity:.62}
+@media (max-width:900px){
+  .ph .snd{display:block}
+  .ph .tabs,.ph .panel>.cta,.ph .panel>p{display:none}
+  .ph .panel{margin-top:22px}
+  .ph .brew{border-top:0;padding-top:0;margin-top:0}
+}
 .tabs button{transition:background .15s,color .15s}
 .tabs button[aria-selected=false]:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
 .brew code,.brew button{box-sizing:border-box;height:44px;display:inline-flex;align-items:center}
@@ -790,6 +820,11 @@ footer{margin:72px auto 0;max-width:680px;border-top:2px solid currentColor;padd
 footer nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:600}
 footer a{text-underline-offset:3px}
 .mentions{display:grid;gap:8px}
+/* The lists read as one line with dots between. A phone lays them out as columns (below). */
+.fl ul,.fl li,.fnav li{display:inline}
+.fl li+li::before,.fnav li+li::before{content:" · "}
+/* phone only: the AI chips */
+.byo{display:none}
 .mentions .label{font:500 12px/1 "DM Mono",monospace;letter-spacing:.08em;text-transform:uppercase;opacity:.75;margin-right:10px}
 
 /* ---------- wide, flat ---------- */
@@ -891,13 +926,63 @@ html.dk-fly body>:not(.deck){opacity:0!important}
 }
 
 @media (max-width:480px){
-  .nav .x,.nav .go{display:none}
-  .nav{left:16px;right:16px;top:14px;gap:14px;font-size:15px}
-  .nav nav{gap:16px}
+  body{font-size:17px}
+  .nav .x,.nav .ni{display:none}
+  .nav{left:16px;right:16px;top:14px;gap:6px;font-size:15px}
+  .nav nav a{padding:0 10px;opacity:1}
   .nav .brand{font-size:18px}
+  /* the bar's button: one flat pill. Its two loose parts are a pointer's toy. */
+  .nav .go{top:0;gap:7px;height:40px;padding:0 14px;border-radius:14px;background:var(--ink);color:var(--bg);transition:background .5s,color .5s,opacity .12s}
+  .nav .go:active{opacity:.8}
+  .nav .go i,.nav .go b,.nav .go:hover i,.nav .go:hover b,.nav .go:focus-visible i,.nav .go:focus-visible b,.nav .go:active i,.nav .go:active b{width:auto;height:auto;padding:0;border-radius:0;background:none;color:inherit;box-shadow:none;transform:none;font:700 15px/1 "Instrument Sans",sans-serif}
+  .nav .go i svg{width:15px;height:15px}
+  .hero{padding-bottom:36px}
+  .feat{padding:60px 16px 48px}
+  .in{gap:22px}
+  .txt p.say{margin-top:24px}
+  /* the hero button: one piece too */
   .cta{width:100%}
-  .hero .cta .ci+span{flex:1}
-  .qa article{padding:16px 18px 22px}
+  .hero .cta,.hero .cta:hover,.hero .cta:active{display:flex;margin-top:28px;padding:12px 18px 12px 12px;gap:14px;border-radius:22px;background:var(--ink);box-shadow:0 8px 0 #6B1F06;transition:transform .12s,box-shadow .12s}
+  .hero .cta:active{transform:translateY(8px);box-shadow:0 0 0 #6B1F06}
+  .hero .cta .ci,.hero .cta:hover .ci,.hero .cta:focus-visible .ci,.hero .cta:active .ci{width:52px;height:52px;border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:none;transform:none}
+  .hero .cta .ci+span,.hero .cta:hover .ci+span,.hero .cta:focus-visible .ci+span,.hero .cta:active .ci+span{flex:1;min-height:0;padding:0;border-radius:0;background:none;box-shadow:none;transform:none}
+  .hero .cta .cl{font-size:20px;line-height:1}
+  .hero .cta small{margin-top:6px;font-size:13.5px;opacity:1;color:var(--tint)}
+  .sub{margin-top:26px;font-size:15px}
+  .byo-s{display:none}
+  .byo{display:block;margin-top:18px}
+  .byo p{margin-bottom:8px;font:500 12px/1 "DM Mono",monospace;letter-spacing:.16em;text-transform:uppercase}
+  .byo ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font:700 14px/1.2 "Instrument Sans",sans-serif;text-align:center}
+  .byo li{display:grid;place-items:center;padding:12px 6px;border-radius:14px;background:var(--ink);color:var(--g1)}
+  /* Homebrew: one row. The command scrolls sideways under a thumb rather than break in two. */
+  .brew{gap:8px}
+  .brew code{flex:1;min-width:0;display:block;line-height:44px;padding:0 14px;font-size:13px;white-space:nowrap;overflow-x:auto;overflow-wrap:normal;scrollbar-width:none}
+  .brew code::-webkit-scrollbar{display:none}
+  .brew button{flex:none}
+  /* Questions fold (the script puts a button in each): a shut one is a row with a plus */
+  .qa{gap:8px}
+  .qa article{padding:15px 18px 18px}
+  .qa article.shut{padding-bottom:15px}
+  .qa article.shut p{display:none}
+  .qa h3{position:relative;font-size:19px;line-height:1.15;gap:12px;align-items:flex-start}
+  .qa h3::before{line-height:22px}
+  .qa h3 button{flex:1;display:flex;align-items:flex-start;gap:12px;font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  /* the tap lands anywhere on the card's top, its number and its padding too */
+  .qa h3 button::before{content:"";position:absolute;inset:-15px -18px}
+  .qa h3 button::after{content:"";flex:none;margin:-3px 0 -3px auto;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor;background:linear-gradient(currentColor,currentColor) center/12px 2.5px no-repeat,linear-gradient(currentColor,currentColor) center/2.5px 12px no-repeat}
+  .qa h3 button[aria-expanded=true]::after{box-shadow:none;background:linear-gradient(var(--bg),var(--bg)) center/12px 2.5px no-repeat,var(--ink)}
+  .qa p{margin:12px 0 0 27px;font-size:16px;line-height:1.45}
+  footer{margin-top:44px;padding-top:24px;gap:20px;font-size:15px;line-height:1.4}
+  .mentions{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 16px}
+  .fl{display:grid;gap:8px;align-content:start}
+  .fl:first-child{grid-column:1/-1;gap:10px}
+  .mentions .label{margin:0;font-size:11px;letter-spacing:.16em}
+  .fl ul{display:grid;gap:8px}
+  .fl:first-child ul{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 16px;font-size:14px;line-height:1.3;font-weight:600}
+  .fl li,.fnav li{display:block}
+  .fl li+li::before,.fnav li+li::before{content:none}
+  .fnav{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:600}
+  .fnav a{white-space:nowrap}
 }
 @media (prefers-reduced-motion:reduce){
   .mq div{animation:none}
@@ -918,7 +1003,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
 <header class="nav s0">
   <a class="brand" href="#top"><svg viewBox="2.9 7.4 18.2 10.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 16.5a7.5 7.5 0 0 1 15 0"/><circle cx="12" cy="16.5" r=".9" fill="currentColor"/></svg>Meridian</a>
   <nav aria-label="Main">
-    <a href="#install">Install</a>
+    <a class="ni" href="#install">Install</a>
     <a href="#faq">Questions</a>
     <a class="x" href="https://github.com/Undermove/meridian-browser">GitHub</a>
     <a class="x" href="https://discord.gg/kuQRHfG39r">Discord</a>
@@ -998,7 +1083,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     <div class="sb" style="--t:#FF8FBC;--k:#5A0822;transform:translate3d(-378px,-190.4px,24px) scale(.2752)"><s style="transform:translateZ(-9px)"></s><s style="transform:translateZ(-18px)"></s><div class="tb"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg><u></u><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0l-6-6m6 6l-6 6"/></svg></div><div class="ur">gumroad.com</div><div class="fv4"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#9146FF"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg></i><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></i><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#FF00BF"><path d="M4.38 15.883c.036.042.125.135.125.135s-.094.059-.152.086a3.046 3.046 0 0 1-1.28.286C1.593 16.39 0 15.29 0 12.878v-8.78h3.512v9.365c0 .95.306 1.781.867 2.42zM24 11.122V7.61h-1.253c-.524-2.76-3.425-4.574-6.341-3.484-1.624.607-2.943 2.548-2.943 4.282v7.979a1608.8 1608.8 0 0 0 .153 0 3.495 3.495 0 0 0 2.38-1.077c.632-.658.98-1.522.98-2.432h1.463V9.366h-1.463V8.4c0-.375.198-.726.526-.909.9-.5 1.815.143 1.815.996v3.22c0 1.273.48 2.456 1.354 3.329a4.666 4.666 0 0 0 3.178 1.351H24v-3.51a1.17 1.17 0 0 1-1.17-1.17v-.586H24zm-14.927 1.17a.585.585 0 0 1-1.17 0V7.61H4.39v5.853a2.928 2.928 0 0 0 4.83 2.224c-.055.433-.294.792-.69 1.04-.373.234-.857.357-1.402.357a3.83 3.83 0 0 1-1.65-.382s-.093-.044-.21-.11v3.119a6.65 6.65 0 0 0 2.468.484c1.312 0 2.51-.41 3.371-1.155.967-.836 1.478-2.056 1.478-3.528V7.61H9.073v4.683z"/></svg></i><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#FA5C5C"><path d="M3.13 1.338C2.08 1.96.02 4.328 0 4.95v1.03c0 1.303 1.22 2.45 2.325 2.45 1.33 0 2.436-1.102 2.436-2.41 0 1.308 1.07 2.41 2.4 2.41 1.328 0 2.362-1.102 2.362-2.41 0 1.308 1.137 2.41 2.466 2.41h.024c1.33 0 2.466-1.102 2.466-2.41 0 1.308 1.034 2.41 2.363 2.41 1.33 0 2.4-1.102 2.4-2.41 0 1.308 1.106 2.41 2.435 2.41C22.78 8.43 24 7.282 24 5.98V4.95c-.02-.62-2.082-2.99-3.13-3.612-3.253-.114-5.508-.134-8.87-.133-3.362 0-7.945.053-8.87.133zm6.376 6.477a2.74 2.74 0 0 1-.468.602c-.5.49-1.19.795-1.947.795a2.786 2.786 0 0 1-1.95-.795c-.182-.178-.32-.37-.446-.59-.127.222-.303.412-.486.59a2.788 2.788 0 0 1-1.95.795c-.092 0-.187-.025-.264-.052-.107 1.113-.152 2.176-.168 2.95v.005l-.006 1.167c.02 2.334-.23 7.564 1.03 8.85 1.952.454 5.545.662 9.15.663 3.605 0 7.198-.21 9.15-.664 1.26-1.284 1.01-6.514 1.03-8.848l-.006-1.167v-.004c-.016-.775-.06-1.838-.168-2.95-.077.026-.172.052-.263.052a2.788 2.788 0 0 1-1.95-.795c-.184-.178-.36-.368-.486-.59-.127.22-.265.412-.447.59a2.786 2.786 0 0 1-1.95.794c-.76 0-1.446-.303-1.948-.793a2.74 2.74 0 0 1-.468-.602 2.738 2.738 0 0 1-.463.602 2.787 2.787 0 0 1-1.95.794h-.16a2.787 2.787 0 0 1-1.95-.793 2.738 2.738 0 0 1-.464-.602zm-2.004 2.59v.002c.795.002 1.5 0 2.373.953.687-.072 1.406-.108 2.125-.107.72 0 1.438.035 2.125.107.873-.953 1.578-.95 2.372-.953.376 0 1.876 0 2.92 2.934l1.123 4.028c.832 2.995-.266 3.068-1.636 3.07-2.03-.075-3.156-1.55-3.156-3.025-1.124.184-2.436.276-3.748.277-1.312 0-2.624-.093-3.748-.277 0 1.475-1.125 2.95-3.156 3.026-1.37-.004-2.468-.077-1.636-3.072l1.122-4.027c1.045-2.934 2.545-2.934 2.92-2.934zM12 12.714c-.002.002-2.14 1.964-2.523 2.662l1.4-.056v1.22c0 .056.56.033 1.123.007.562.026 1.124.05 1.124-.008v-1.22l1.4.055C14.138 14.677 12 12.713 12 12.713z"/></svg></i></div><div class="nm">Side</div><div class="rw on"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#E0409F"><path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0Zm-.007 5.12c4.48 0 5.995 3.025 6.064 4.744h-3.239c-.069-.962-.897-2.406-2.896-2.406-2.136 0-3.514 1.857-3.514 4.126 0 2.27 1.378 4.125 3.514 4.125 1.93 0 2.758-1.512 3.103-3.025h-3.103v-1.238h6.509v6.327h-2.855v-3.989c-.207 1.444-1.102 4.264-4.617 4.264-3.516 0-5.584-2.82-5.584-6.326 0-3.645 2.276-6.602 6.618-6.602z"/></svg></i>Gumroad</div><div class="rw"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#EA4C89"><path d="M12 24C5.385 24 0 18.615 0 12S5.385 0 12 0s12 5.385 12 12-5.385 12-12 12zm10.12-10.358c-.35-.11-3.17-.953-6.384-.438 1.34 3.684 1.887 6.684 1.992 7.308 2.3-1.555 3.936-4.02 4.395-6.87zm-6.115 7.808c-.153-.9-.75-4.032-2.19-7.77l-.066.02c-5.79 2.015-7.86 6.025-8.04 6.4 1.73 1.358 3.92 2.166 6.29 2.166 1.42 0 2.77-.29 4-.814zm-11.62-2.58c.232-.4 3.045-5.055 8.332-6.765.135-.045.27-.084.405-.12-.26-.585-.54-1.167-.832-1.74C7.17 11.775 2.206 11.71 1.756 11.7l-.004.312c0 2.633.998 5.037 2.634 6.855zm-2.42-8.955c.46.008 4.683.026 9.477-1.248-1.698-3.018-3.53-5.558-3.8-5.928-2.868 1.35-5.01 3.99-5.676 7.17zM9.6 2.052c.282.38 2.145 2.914 3.822 6 3.645-1.365 5.19-3.44 5.373-3.702-1.81-1.61-4.19-2.586-6.795-2.586-.825 0-1.63.1-2.4.285zm10.335 3.483c-.218.29-1.935 2.493-5.724 4.04.24.49.47.985.68 1.486.08.18.15.36.22.53 3.41-.43 6.8.26 7.14.33-.02-2.42-.88-4.64-2.31-6.38z"/></svg></i>Dribbble</div><div class="rw"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="#FF0069"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg></i>Instagram</div><div class="rw nt">+ New Tab</div><div class="sw"><span class="em">💼</span><span class="em">🏡</span><span class="em on">🎹</span></div></div>
     <div class="pgw"><div class="pc po" style="--a:#8FA0FF;--b:#2038FF;color:#0A1680;opacity:0"><span class="dot"></span><div class="thin">Nine to five</div><div class="big">Work</div><div class="nt">Roadmaps<br>Pull requests<br>Design files</div></div><div class="pc po" style="--a:#FFD41F;--b:#FF7A1F;color:#3B2A12;opacity:0"><span class="dot"></span><div class="thin">After hours</div><div class="big">Life</div><div class="nt">Recipes<br>Playlists<br>Trip plans</div></div><div class="pc po" style="--a:#FF8FBC;--b:#E0409F;color:#5A0822;opacity:0"><span class="dot"></span><div class="thin">Nights and weekends</div><div class="big">Side</div><div class="nt">Orders<br>Shots<br>Streams</div></div></div>
   </div>
-      </div></div><p class="swh"><span class="mp">Swipe sideways with two fingers</span><span class="tp">Swipe sideways</span></p></figure>
+      </div></div><p class="swh"><span class="mp">Swipe sideways with two fingers</span><span class="tp"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg>Swipe the picture</span></p></figure>
     </div>
   </section>
 
@@ -1037,7 +1122,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     <div class="tb" data-i="4" role="button" tabindex="0" aria-label="Spotify"><span class="fi"><svg aria-hidden="true" viewBox="0 0 24 24" fill="#1ED760"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg></span>Spotify<em></em></div>
     <div class="tb" data-i="5" role="button" tabindex="0" aria-label="GitHub"><span class="fi"><svg aria-hidden="true" viewBox="0 0 24 24" fill="#181717"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></span>GitHub<em></em></div>
   </div>
-      </div></div><p class="swh">Click a tab to use it</p></figure>
+      </div></div><p class="swh"><span class="mp">Click a tab to use it</span><span class="tp"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 0 1 4 0v6m0-2a2 2 0 0 1 4 0v4a7 7 0 0 1-7 7 6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l1 1"/></svg>Tap a tab to use it</span></p></figure>
     </div>
   </section>
 
@@ -1064,7 +1149,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     <div class="in">
       <div class="txt">
         <h2 class="fit"><span class="l" style="--w:150;--g:900">Say</span><span class="l" style="--w:95;--g:900">the word.</span><span class="l" style="--w:150;--g:300">The page obeys.</span></h2>
-        <p class="say">Summarize it, translate it, restyle it, or just ask, right from the command bar. Bring your Claude API key, GitHub Copilot or a free local model.</p>
+        <p class="say">Summarize it, translate it, restyle it, or just ask, right from the command bar.<span class="byo-s"> Bring your Claude API key, GitHub Copilot or a free local model.</span></p>
       </div>
       <figure class="pane s5 aifig"><div class="aiw" id="aiw"><div class="aif">
 <div class="scene">
@@ -1073,7 +1158,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     <div class="cb" style="left:-225px;top:-236px;width:450px;transform:translateZ(calc(110px + var(--up,0px)))"><span class="star"><span class="sw"><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-3.6px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-2.4px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-1.2px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(0px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(1.2px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(2.4px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(3.6px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg></span><span class="ob"><svg class="s2" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg></span><b style="--x:-17px;--y:-13px"></b><b style="--x:19px;--y:-9px;animation-delay:.22s"></b><b style="--x:-6px;--y:20px;animation-delay:.44s"></b></span><span id="aiq">Ask about this page</span><i></i></div>
     <div class="acts"><button type="button" class="ab" data-a="sum" style="--c:#C9F02E;--w:#6f8a12"><i><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4.6" width="16" height="3.8" rx="1.9"></rect><rect x="4" y="10.1" width="11" height="3.8" rx="1.9"></rect><rect x="4" y="15.6" width="6" height="3.8" rx="1.9"></rect></svg></i>Summarize</button><button type="button" class="ab" data-a="tr" style="--c:#FFB36B;--w:#a85a1c"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v4a2.5 2.5 0 0 1-2.5 2.5H8l-3 2.6V12a2.5 2.5 0 0 1-2-2.5z"></path><path d="M18.5 9.5A2.5 2.5 0 0 1 21 12v4.5a2.5 2.5 0 0 1-2 2.45v2.55L16 19h-4.5A2.5 2.5 0 0 1 9 16.5v-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></i>Translate</button><button type="button" class="ab" data-a="re" style="--c:#FF8FBC;--w:#a8456f"><i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="2.8"></circle><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8z"></path></svg></i>Restyle</button></div>
   </div>
-      </div></div></figure>
+      </div></div><div class="byo"><p>Bring your own</p><ul><li>Claude API key</li><li>GitHub Copilot</li><li>Free local model</li></ul></div></figure>
     </div>
   </section>
 
@@ -1116,6 +1201,18 @@ html.dk-fly body>:not(.deck){opacity:0!important}
       <div class="txt">
         <h2 class="fit" data-maxh=".3"><span class="l" style="--w:118;--g:900">Download</span></h2>
         <p class="say">Free. No account, no sign-up.</p>
+        <div class="snd" id="snd">
+          <div class="card">
+            <p class="h">Meridian runs on your computer. Send yourself the link.</p>
+            <a class="cta" data-cta href="#install"><span class="ci"></span><span><span class="cl">Download Meridian</span><small class="cs"></small></span></a>
+          </div>
+          <p class="k">Runs on</p>
+          <ul class="runs">
+            <li><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-1.9-1.5-.2-3 .9-3.7.9-.8 0-2-.9-3.2-.9-1.7 0-3.2 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-.9-2.4-3.8zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4z"/></svg><span><b>Mac</b><small>Apple silicon (M1 and newer). Signed by Apple.</small></span></li>
+            <li><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.4 4.5v7H3zm0 13 7.4 1v-7H3zm8.3 1.1L21 21v-8.5h-9.7zm0-15.2v7.1H21V3z"/></svg><span><b>Windows</b><small>Windows 10 and 11. May show a blue warning once.</small></span></li>
+            <li class="off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c-2.5 0-3.5 2.4-3.5 5 0 1.5-2.5 4.5-3.5 7.5-.6 1.8 0 3.5 2 3.5h10c2 0 2.6-1.7 2-3.5-1-3-3.5-6-3.5-7.5 0-2.6-1-5-3.5-5z"/></svg><span><b>Linux</b><small>Not out yet. It comes later.</small></span></li>
+          </ul>
+        </div>
         <div class="tabs" role="tablist" aria-label="Operating system">
           <button role="tab" id="t-mac" data-os="mac" aria-controls="p-mac" aria-selected="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.6-1-2.6-4.2zM13.9 5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>Mac</button>
           <button role="tab" id="t-win" data-os="win" aria-controls="p-win" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.4 4.5v7H3zm0 13 7.4 1v-7H3zm8.3 1.1L21 21v-8.5h-9.7zm0-15.2v7.1H21V3z"/></svg>Windows</button>
@@ -1162,12 +1259,12 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     </div>
     <footer>
       <div class="mentions">
-    <p><span class="label">Guides</span><a href="arc-shutdown/">Arc shuts down on December 22</a> · <a href="back-up-arc/">Back up Arc</a> · <a href="import-from-arc/">Move from Arc in one click</a> · <a href="windows/">Arc alternative for Windows</a> · <a href="vertical-tabs-windows/">Vertical tabs on Windows</a> · <a href="developers/">A browser for AI coding agents</a> · <a href="arc-alternatives/">Arc alternatives compared</a> · <a href="arc-alternatives-spaces/">Alternatives with spaces</a></p>
-    <p><span class="label">Featured in</span><a href="https://piunikaweb.com/2026/11/18/roundup-of-every-arc-browser-alternative-we-know/">PiunikaWeb</a> · <a href="https://www.opensourcealternatives.to/item/meridian-browser">Open Source Alternatives</a></p>
-    <p><span class="label">Read more, by the author</span><a href="https://habr.com/ru/articles/1109084/" hreflang="ru">Habr (in Russian)</a></p>
+    <div class="fl"><span class="label">Guides</span><ul><li><a href="arc-shutdown/">Arc shuts down on December 22</a></li><li><a href="back-up-arc/">Back up Arc</a></li><li><a href="import-from-arc/">Move from Arc in one click</a></li><li><a href="windows/">Arc alternative for Windows</a></li><li><a href="vertical-tabs-windows/">Vertical tabs on Windows</a></li><li><a href="developers/">A browser for AI coding agents</a></li><li><a href="arc-alternatives/">Arc alternatives compared</a></li><li><a href="arc-alternatives-spaces/">Alternatives with spaces</a></li></ul></div>
+    <div class="fl"><span class="label">Featured in</span><ul><li><a href="https://piunikaweb.com/2026/11/18/roundup-of-every-arc-browser-alternative-we-know/">PiunikaWeb</a></li><li><a href="https://www.opensourcealternatives.to/item/meridian-browser">Open Source Alternatives</a></li></ul></div>
+    <div class="fl"><span class="label">Read more, by the author</span><ul><li><a href="https://habr.com/ru/articles/1109084/" hreflang="ru">Habr (in Russian)</a></li></ul></div>
   </div>
   <p>Made with care. Not affiliated with The Browser Company; "Arc" is their trademark.</p>
-  <p><a href="https://github.com/Undermove/meridian-browser">GitHub</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Undermove/meridian-browser/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
+  <ul class="fnav"><li><a href="https://github.com/Undermove/meridian-browser">GitHub</a></li><li><a href="https://github.com/Undermove/meridian-browser/releases">Releases</a></li><li><a href="privacy.html">Privacy</a></li><li><a href="https://github.com/Undermove/meridian-browser/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a></li><li><a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></li></ul>
   <p><a href="https://www.opensourcealternatives.to/"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="32" style="height:32px;width:auto;max-width:100%"></a></p>
     </footer>
   </section>
@@ -1194,7 +1291,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
   if (coming && coming[1] > 0 && matchMedia(KIN).matches) root.classList.add('dk-fly');
   const clamp = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-  const T = { mac: 'Download for Mac', win: 'Download for Windows', linux: "Linux isn't out yet", other: 'Download Meridian', free: 'Free · ', macSub: 'Apple silicon (M1 and newer)', winSub: 'Windows 10 and 11', linuxSub: 'Meridian is for macOS and Windows', otherOs: 'Other systems', copy: 'Copy', copied: 'Copied!', send: 'Send to my computer', sendSub: 'Meridian is for Mac and Windows', sendNote: 'Open this link on your Mac or Windows computer:', sendEmail: 'Email it to me', sendSubject: 'Meridian browser' };
+  const T = { mac: 'Download for Mac', win: 'Download for Windows', linux: "Linux isn't out yet", other: 'Download Meridian', free: 'Free · ', macSub: 'Apple silicon (M1 and newer)', winSub: 'Windows 10 and 11', linuxSub: 'Meridian is for macOS and Windows', otherOs: 'Other systems', copy: 'Copy', copied: 'Copied!', send: 'Send to my computer', sendSub: 'Meridian is for Mac and Windows', sendNote: 'Open this link on your Mac or Windows computer:', sendEmail: 'Email it to me', sendSubject: 'Meridian browser', get: 'Get it' };
 
   // ---- download
   const RELEASES = 'https://github.com/Undermove/meridian-browser/releases/latest';
@@ -1241,10 +1338,14 @@ html.dk-fly body>:not(.deck){opacity:0!important}
   // On a phone there's nothing to install: send the link to a computer instead.
   async function sendToComputer(e) {
     e.preventDefault();
+    // read now: an event has no currentTarget once the share sheet has been awaited
+    const card = e.currentTarget.closest('.snd .card');
     gc('send-tap');
     if (navigator.share) {
       try { await navigator.share({ title: 'Meridian', text: T.sendSubject, url: sendUrl() }); gc('send-shared'); return; } catch {}
     }
+    // the box opens under the button that was tapped: the card's, or the hero's
+    if (card) card.append($('#sendbox')); else $('#cta-sub').after($('#sendbox'));
     $('#sendbox').hidden = false;
     $('#sendbox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     gc('send-shown');
@@ -1258,8 +1359,10 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     if (key === 'send') a.addEventListener('click', sendToComputer);
     else a.addEventListener('click', () => { if (key === 'win' || key === 'mac') setTimeout(showInstall, 400); });
   });
+  if (mobile) $('#install').classList.add('ph');
   // the bar's download does what the big one does
   $('#nav-go').href = $('[data-cta]').href;
+  if (key === 'send') { $('#nav-go i').innerHTML = SEND; $('#nav-go b').textContent = T.get; }
   $('#nav-go').addEventListener('click', (e) => { if (key === 'send') sendToComputer(e); else if (key === 'win' || key === 'mac') setTimeout(showInstall, 400); });
   $('#send-note').textContent = T.sendNote; $('#send-copy').textContent = T.copy; $('#send-email').textContent = T.sendEmail;
   $('#send-url').value = sendUrl();
@@ -1274,6 +1377,24 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     $('#copy').textContent = T.copied;
     setTimeout(() => { $('#copy').textContent = T.copy; }, 1800);
   });
+
+  // ---- Questions: on a phone they fold. Each question becomes a button; the first starts open.
+  const foldMQ = matchMedia('(max-width:480px)');
+  function fold() {
+    $$('.qa article').forEach((a, i) => {
+      const h = $('h3', a), was = $('button', h);
+      if (!foldMQ.matches) { if (was) h.textContent = was.textContent; a.classList.remove('shut'); return; }
+      const b = document.createElement('button');
+      const set = (open) => { b.setAttribute('aria-expanded', open); a.classList.toggle('shut', !open); };
+      b.type = 'button';
+      b.textContent = h.textContent;
+      b.addEventListener('click', () => set(a.classList.contains('shut')));
+      h.replaceChildren(b);
+      set(i === 0);
+    });
+  }
+  foldMQ.addEventListener('change', fold);
+  fold();
 
   // ---- hero: the browser drops into place piece by piece, then the pointer takes it apart
   const asm = $('#asm'), asmScene = $('.scene', asm), parts = $$('[data-p]', asm);

@@ -172,7 +172,7 @@ function seamless(log) {
     expect(Math.abs(copies - c0), `frame ${n}: the copies went from ${c0} to ${copies} in ${at - t0}ms`).toBeLessThan(most);
   });
 }
-for (const [name, k, part, from, to] of [['the split view, left for the AI window', 4, '#spl #pl', 0, .2], ['the AI window, left backwards for the split view', 4, '#aiw #aipg', 1, .8], ['Download, left backwards for the vault', 6, '#install .cta', 1, .8]]) {
+for (const [name, k, part, from, to] of [['the split view, left for the AI window', 4, '#spl #pl', 0, .2], ['the AI window, left backwards for the split view', 4, '#aiw #aipg', 1, .8], ['Download, left backwards for the vault', 6, '#install .panel .cta', 1, .8]]) {
   test(`${name}, dissolves into its copies, and out of them on the way back`, async ({ open }) => {
     const page = await load(open);
     await goTo(page, k, from);
