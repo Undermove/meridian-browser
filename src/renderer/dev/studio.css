@@ -910,7 +910,7 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
   #studio.st-tasks-open .st-tasks { display: flex; flex-direction: column; position: absolute; z-index: 40; left: 8px; top: 52px; bottom: 8px; width: min(280px, calc(100% - 16px)); border-radius: 14px; background: var(--surface); box-shadow: var(--e3, 0 12px 40px rgba(0,0,0,.2)); padding: 8px; overflow: auto; }
   #studio.st-tasks-open .st-list-h { color: var(--st-acc); background: var(--st-acc-t); }
 }
-#studio { position: relative; }
+/* (#studio is position: fixed above: that already holds the task menu's absolute children.) */
 .st-rename { flex: 1; min-width: 0; height: 24px; border: 1px solid var(--st-acc); border-radius: 6px; padding: 0 6px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
 .st-tmenu .danger { color: #c2413a; }
 .st-said-chip { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
