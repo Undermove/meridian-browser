@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, SB } from './harness.mjs';
+import { launch, SB, NEEDS_FRAMES } from './harness.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -876,6 +876,8 @@ test('Tour → Remix: «studio-remix» opens Remix on the site Studio opened, th
   const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=ru-RU'] });
   let wb, page;
   try {
+    // Remix is out of 1.5.3 (behind the flag): its code is still checked here with the flag on.
+    await b.eval(`localStorage.setItem('meridian.remix', '1')`);
     wb = await openWorkbench(b, s.project);
     await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
     page = await b.page(site, 15000);
@@ -968,7 +970,8 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     // (Russian words, as the owner sees them.)
     await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
     const shot = async (cdp, name) => { if (!shots) return; const r = await Promise.race([cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64')); };
-    await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 7`, 15000);
+    // Five examples: Remix and «an app from the site» are out of 1.5.3.
+    await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 5`, 15000);
     await shot(wb.cdp, 'demo-0-shelf.png');
     // The demos run on the page beside Studio: a local shop page here (no network in tests).
     await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(shop)} }); return true; })()`);
@@ -1002,6 +1005,7 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     assert.deepEqual(await wb.eval(`[...document.querySelectorAll('[data-demo]')].map((b) => b.dataset.demo).filter((x) => x === 'remix' || x === 'app')`), []);
     // (Its code stays behind ST_REMIX: still checked here with the flag on.)
     await wb.eval('(() => { ST_REMIX = true; stRender(); return true; })()');
+    await b.eval(`localStorage.setItem('meridian.remix', '1')`);
     // Remix: nothing before «Смешать»; then the shop opens beside Studio and Remix opens on it with the wish.
     await wb.eval(`(() => { StudioWords.T.ru.demos.remix.url = ${JSON.stringify(shop)}; StudioWords.T.en.demos.remix.url = ${JSON.stringify(shop)}; return true; })()`);
     await demo('remix');
@@ -1019,6 +1023,7 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), shop, 'the shop in front');
     await shot(b.cdp, 'demo-remix.png');
     await wb.eval(`(() => { stDemoEnd(); ST_REMIX = false; return true; })()`);
+    await b.eval(`localStorage.removeItem('meridian.remix')`);
 
     say('point');
     // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.
@@ -1232,7 +1237,8 @@ async function targetClient(wsUrl) {
 // place in both modes; «Телефон рядом» shows the phone where the page was (no orphan tab), the mouse
 // stays a mouse there (no touch cursor leaking onto the window), and the next demo puts the page back.
 for (const W of [1280, 1440, 1728, 2560]) {
-  test(`At ${W} px: the switch never moves, the site gets the larger share, the phone shows and goes`, { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  // (The page coming back in sight after the phone needs new frames: not while the screen is locked.)
+  test(`At ${W} px: the switch never moves, the site gets the larger share, the phone shows and goes`, { skip: (process.platform === 'win32' && 'the stand-in is a Python script') || NEEDS_FRAMES }, async () => {
     const http = await import('node:http');
     const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Other</title><h1>Other site</h1>'); });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));

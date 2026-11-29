@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, APP } from './harness.mjs';
+import { launch, APP, NEEDS_FRAMES } from './harness.mjs';
 
 const MAC = process.platform === 'darwin';
 const IDS = { lens: 39730, shot: 39731, png: 39732, images: 39733 };  // IDC_MERIDIAN_TOOLKIT_*
@@ -217,7 +217,8 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
   }
 });
 
-test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar never); the phone opens beside', async () => {
+// (The page's picture and the phone in sight need new frames: not while the screen is locked.)
+test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar never); the phone opens beside', { skip: NEEDS_FRAMES }, async () => {
   const { server, url } = await serve();
   const b = await launch([url], { args: ['--enable-meridian-toolkit'] });
   try {
