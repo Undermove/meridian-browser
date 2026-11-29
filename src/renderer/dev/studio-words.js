@@ -96,7 +96,7 @@
         kicker: 'Попробуйте', title: 'Один клик, и вы увидите, что умеет Студия',
         lead: 'Примеры идут на встроенном сайте-образце. Ваши сайты и файлы не трогаем.',
         tools: 'Инструменты', again: 'Ещё раз', all: 'Все примеры', noAi: 'без AI', ai: 'Claude',
-        failed: 'Пример не запустился. Попробуйте ещё раз.', siteSlow: 'Сайт ещё открывается…',
+        failed: 'Пример не запустился. Попробуйте ещё раз.', phoneFailed: 'Телефон не открылся. Обновите страницу сайта и попробуйте ещё раз.', siteSlow: 'Сайт ещё открывается…',
         list: [
           { id: 'remix', label: 'Ремикс: Википедия × YouTube', meta: 'около минуты', ai: true },
           { id: 'point', label: 'Ткни и скажи', meta: '20 секунд', ai: true },
@@ -306,7 +306,7 @@
         kicker: 'Try it', title: 'One click, and you’ll see what Studio can do',
         lead: 'The examples run on a built-in sample site. Your sites and files stay as they are.',
         tools: 'Tools', again: 'Again', all: 'All examples', noAi: 'no AI', ai: 'Claude',
-        failed: 'The example didn’t start. Try again.', siteSlow: 'The site is still opening…',
+        failed: 'The example didn’t start. Try again.', phoneFailed: 'The phone didn’t open. Reload the site and try again.', siteSlow: 'The site is still opening…',
         list: [
           { id: 'remix', label: 'Remix: Wikipedia × YouTube', meta: 'about a minute', ai: true },
           { id: 'point', label: 'Point and say', meta: '20 seconds', ai: true },

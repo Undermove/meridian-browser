@@ -40,9 +40,9 @@
       if (op === 'brand' && arg?.op === 'contrast') return { bad: 2 };
       return true;
     },
-    studioTabs: async () => [{ url: 'https://news.example.org/today', title: 'News', active: false }],
+    studioTabs: async () => [{ url: 'https://news.example.org/today', title: 'News', active: false }, ...(HOST.phoneTabs || [])],
     studioBoost: async (op, host, arg) => { HOST.calls.push({ boost: op, host }); if (op === 'get') return JSON.parse(JSON.stringify(HOST.boosts[host] || [])); if (op === 'restore') HOST.boosts[host] = JSON.parse(JSON.stringify(arg || [])); return true; },
-    studioDemo: async (op, name) => { HOST.calls.push({ demo: op, name }); return true; },
+    studioDemo: async (op, name) => { HOST.calls.push({ demo: op, name }); if (op === 'tool' && name === 'phone' && HOST.phoneWorks) (HOST.phoneTabs = HOST.phoneTabs || []).push({ url: HOST.site }); return true; },
     read: async () => null, write: async (p, c) => { HOST.calls.push({ write: p }); return true; },
   };
 </script>
