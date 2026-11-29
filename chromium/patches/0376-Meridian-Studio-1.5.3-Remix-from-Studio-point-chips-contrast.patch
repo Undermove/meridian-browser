@@ -97,7 +97,7 @@ index d0a28f0..fe3836f 100644
      // What happened since the last call (selected, said, changed by hand, a pin answered, Esc).
      take: () => { const e = S.events; S.events = []; return { on: S.on, events: e }; },
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 8ab8a94..adc1971 100644
+index 8ab8a94..e45adfe 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -214,6 +214,32 @@ export class MeridianRemixPanelElement extends CrLitElement {
@@ -121,7 +121,7 @@ index 8ab8a94..adc1971 100644
 +        const urls = Array.isArray(o.tabs) ? o.tabs.map(String) : [];
 +        this.chips_ = this.chips_.map(c => ({...c, on: urls.includes(c.url)}));
 +        this.target_ = o.target === 'mobile' ? 'mobile' : 'site';
-+        start = {wish: String(o.wish || ''), run: true};
++        start = {wish: o.wish || '', run: true};
 +        if (!start.wish) {
 +          this.requestUpdate();
 +          await this.updateComplete;
