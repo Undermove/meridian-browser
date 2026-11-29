@@ -565,6 +565,12 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 .aiw .bed .b-c b{width:16px;height:26px;border-radius:5px;background:var(--c)}
 .aiw .bed .b-t{left:9px;top:60px;width:10px;height:300px;background:repeating-linear-gradient(#7DFFE2 0 3px,transparent 3px 20px)}
 .aiw .edn{left:30px;top:34px;width:760px;height:360px;transform-origin:100% 0;border-radius:22px;background:var(--c);--d:3.5;--w:color-mix(in srgb,var(--c) 62%,#000)}
+/* The stack is the next versions in order, the next one on top. A sheet moves up a place without
+   overshoot (the places are 4 apart, a sheet is 3.5 thick). The knock when the last flap lands is on
+   `rotate`, so it adds to the place in `transform` and turns about the same corner. */
+.aiw .edn{transition:transform .32s cubic-bezier(.2,.8,.3,1)}
+.aiw.pop .base:not(.lk-c)>.edn{animation:aijolt .5s linear}
+@keyframes aijolt{0%{rotate:0deg;animation-timing-function:cubic-bezier(.1,.7,.3,1)}22%{rotate:-2.4deg;animation-timing-function:cubic-bezier(.4,0,.6,1)}58%{rotate:.7deg;animation-timing-function:cubic-bezier(.4,0,.6,1)}100%{rotate:0deg}}
 .lk-c .bed::after,.lk-c .edn::after{content:none!important}
 .lk-c .bed,.lk-c .edn{translate:calc(var(--z)*.126px) calc(var(--z)*-.7155px);box-shadow:calc(var(--d)*-.126px) calc(var(--d)*.7155px) 0 var(--w)}
 .aiw .ln{display:block;height:12px;border-radius:6px;background:color-mix(in srgb,var(--k) 22%,transparent);margin-top:12px}
@@ -573,16 +579,35 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 .aiw .cb svg{width:30px;height:30px;fill:#7DFFE2;flex:none}
 .aiw .cb i{width:3px;height:30px;background:#00CDB4;margin-left:-6px;animation:aicaret 1.06s steps(1,end) infinite}
 @keyframes aicaret{50%{opacity:0}}
-/* A page state is a flat sheet laid on the page. A new one grows in from the left behind a dark scan line.
-   Clipping is fine here: the sheet has nothing standing off it. */
+/* A page state is a flat sheet laid on the page. The page changes like a departure board: the top half
+   turns down about the middle line (.flap). Its front is the old page's top half and its back the new
+   page's bottom half; under it lies the new page (.top, only its top half shows) and in front the old
+   one (.bot). The flap must not clip or filter: either flattens it and its back would show mirrored. */
 .aiw .face{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;border-radius:22px;background:var(--a);color:var(--k);transform:translateZ(1px)}
-.aiw .face.wip{transition:width .7s cubic-bezier(.6,0,.2,1)}
-.aiw .face.wip::after{content:"";position:absolute;right:0;top:0;bottom:0;width:8px;background:#06192B}
-/* The page's side wall belongs to the sheet, so it changes colour along the same scan line as the top.
-   (One wall for the whole page would switch only when the wipe ends.) */
+.aiw .face.top{clip-path:inset(0 0 50% 0)}
+.aiw .face.bot{clip-path:inset(50% 0 0 0)}
+.aiw .flap{position:absolute;left:0;top:0;width:100%;height:50%;transform-origin:50% 100%;transform-style:preserve-3d;transform:translateZ(var(--fz)) rotateX(-180deg);animation:aiflap var(--ms) linear both}
+.aiw .flap>.face{backface-visibility:hidden;transform:none;border-radius:22px 22px 0 0}
+/* (-180px: the back shows the lower half, and the blueprint's grid must run on from the upper one) */
+.aiw .flap>.face.lo{transform:rotateX(180deg);border-radius:0 0 22px 22px;background-position:0 -180px}
+.aiw .flap>.face.lo>.fin{top:-180px}
+/* light: a half darkens as it turns away from the eye, and the flap's shadow falls on the half it lands on */
+.aiw .flap>.face::before,.aiw .face.bot::before{content:"";position:absolute;inset:0;z-index:1;background:#06192B;opacity:0;pointer-events:none}
+.aiw .flap>.face.hi::before{animation:aishade-hi var(--ms) linear both}
+.aiw .flap>.face.lo::before{animation:aishade-lo var(--ms) linear both}
+.aiw .face.bot::before{animation:aishade-bot var(--ms) linear both}
+/* 78%: down. Then one small bounce, as a flap on a board */
+@keyframes aiflap{
+  0%{transform:translateZ(var(--fz)) rotateX(0deg);animation-timing-function:cubic-bezier(.45,0,.9,.6)}
+  78%{transform:translateZ(var(--fz)) rotateX(-180deg);animation-timing-function:cubic-bezier(.1,.6,.4,1)}
+  88%{transform:translateZ(var(--fz)) rotateX(-169deg);animation-timing-function:cubic-bezier(.6,0,.9,.4)}
+  100%{transform:translateZ(var(--fz)) rotateX(-180deg)}
+}
+@keyframes aishade-hi{0%{opacity:0}45%{opacity:.2}100%{opacity:.2}}
+@keyframes aishade-lo{0%,45%{opacity:.24}78%,100%{opacity:0}}
+@keyframes aishade-bot{0%,40%{opacity:0}74%{opacity:.18}78%,100%{opacity:.18}}
 .aiw #aipg::after{content:none}
 .aiw .fw{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:22px;background:color-mix(in srgb,var(--a) 62%,#000);transform:translateZ(-12px)}
-.aiw .fw.wip{transition:width .7s cubic-bezier(.6,0,.2,1)}
 .aiw .fin{position:relative;width:760px;height:360px;box-sizing:border-box;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between}
 .aiw .fin .thin{font:200 40px/.9 "Anybody",sans-serif;font-stretch:60%;text-transform:uppercase}
 .aiw .fin .big{font:900 var(--s,96px)/.8 "Anybody",sans-serif;font-stretch:112%;text-transform:uppercase;letter-spacing:-.03em;white-space:nowrap}
@@ -605,7 +630,7 @@ h1.fit:not(.go) .l{opacity:0;animation:show 0s 3s forwards}
 /* The command bar at work: it lifts and its rim turns lime; the star rises off it and beats, its small
    companion circles it, and sparks fly out. When the work is done the star lands with a pop. */
 .aiw .cb{transition:transform .35s cubic-bezier(.3,1.7,.4,1),box-shadow .2s}
-.aiw.busy .cb{--up:16px;box-shadow:inset 0 0 0 3px #C9F02E}
+.aiw.busy .cb{--up:46px;box-shadow:inset 0 0 0 3px #C9F02E}
 /* The star is a solid: seven copies of its shape stacked close enough to read as one piece, bright outside and dark within.
    At work it stands up on the bar and turns like a coin on a table, its small companion circles it at the
    same height, and sparks jump up and fall. Nothing here may dip under the bar's face or it vanishes,
@@ -874,7 +899,8 @@ html.dk-fly body>:not(.deck){opacity:0!important}
 @media (prefers-reduced-motion:reduce){
   .mq div{animation:none}
   .aiw .cb i{animation:none}
-  .cta,.act,.aiw .face,.aiw .fw,.aiw .cb,.aiw .star,.aiw .ab,.aiw .ab i,.splv .pp,.splv .grip,.splv .lnk,.splv .tog u,.tdy .tb,.swp .sb,.swp .pc,.swp .pl,.hero .cta .ci,.hero .cta .ci+span,.nav .go i,.nav .go b{transition:none}
+  .aiw .base>.edn{animation:none!important}
+  .cta,.act,.aiw .face,.aiw .fw,.aiw .cb,.aiw .star,.aiw .edn,.aiw .ab,.aiw .ab i,.splv .pp,.splv .grip,.splv .lnk,.splv .tog u,.tdy .tb,.swp .sb,.swp .pc,.swp .pl,.hero .cta .ci,.hero .cta .ci+span,.nav .go i,.nav .go b{transition:none}
 }
 </style>
 <script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
@@ -1039,7 +1065,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
       </div>
       <figure class="pane s5 aifig"><div class="aiw" id="aiw"><div class="aif">
 <div class="scene">
-    <div class="base" style="left:-410px;top:-214px;width:846px;height:470px"><div class="bed"><i class="b-r"></i><i class="b-t"></i><i class="b-c"><b style="--c:#FFFCF6"></b><b style="--c:#C9F02E"></b><b style="--c:#FFB36B"></b><b style="--c:#FF8FBC"></b><b style="--c:#1447C8"></b><b style="--c:#00CDB4"></b></i></div><div class="edn" style="--c:#1447C8;--z:16;--r:-3.9deg"></div><div class="edn" style="--c:#FFB36B;--z:20;--r:-2.6deg"></div><div class="edn" style="--c:#C9F02E;--z:24;--r:-1.3deg"></div></div>
+    <div class="base" style="left:-410px;top:-214px;width:846px;height:470px"><div class="bed"><i class="b-r"></i><i class="b-t"></i><i class="b-c"><b style="--c:#FFFCF6"></b><b style="--c:#C9F02E"></b><b style="--c:#FFB36B"></b><b style="--c:#FF8FBC"></b><b style="--c:#1447C8"></b><b style="--c:#00CDB4"></b></i></div><div class="edn" data-e="re" style="--c:#1447C8;--z:16;--r:-3.9deg"></div><div class="edn" data-e="tr" style="--c:#FFB36B;--z:20;--r:-2.6deg"></div><div class="edn" data-e="sum" style="--c:#C9F02E;--z:24;--r:-1.3deg"></div></div>
     <div class="pp" id="aipg" style="left:-380px;top:-180px;width:760px;height:360px;padding:0;--a:#FFFCF6;transform:translateZ(38px)"></div>
     <div class="cb" style="left:-225px;top:-236px;width:450px;transform:translateZ(calc(110px + var(--up,0px)))"><span class="star"><span class="sw"><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-3.6px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-2.4px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(-1.2px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(0px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(1.2px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(2.4px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg><svg aria-hidden="true" viewBox="0 0 24 24" style="transform:translateZ(3.6px)"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg></span><span class="ob"><svg class="s2" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z"></path></svg></span><b style="--x:-17px;--y:-13px"></b><b style="--x:19px;--y:-9px;animation-delay:.22s"></b><b style="--x:-6px;--y:20px;animation-delay:.44s"></b></span><span id="aiq">Ask about this page</span><i></i></div>
     <div class="acts"><button type="button" class="ab" data-a="sum" style="--c:#C9F02E;--w:#6f8a12"><i><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4.6" width="16" height="3.8" rx="1.9"></rect><rect x="4" y="10.1" width="11" height="3.8" rx="1.9"></rect><rect x="4" y="15.6" width="6" height="3.8" rx="1.9"></rect></svg></i>Summarize</button><button type="button" class="ab" data-a="tr" style="--c:#FFB36B;--w:#a85a1c"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v4a2.5 2.5 0 0 1-2.5 2.5H8l-3 2.6V12a2.5 2.5 0 0 1-2-2.5z"></path><path d="M18.5 9.5A2.5 2.5 0 0 1 21 12v4.5a2.5 2.5 0 0 1-2 2.45v2.55L16 19h-4.5A2.5 2.5 0 0 1 9 16.5v-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></i>Translate</button><button type="button" class="ab" data-a="re" style="--c:#FF8FBC;--w:#a8456f"><i><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="2.8"></circle><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8z"></path></svg></i>Restyle</button></div>
@@ -1322,46 +1348,83 @@ html.dk-fly body>:not(.deck){opacity:0!important}
   };
   let level = 0;
   const ASK = { sum: 'Summarize this page', tr: 'Translate to French', re: 'Make it a blueprint' };
-  const sheet = (k) => {
+  const face = (k) => {
     const f = FACE[k], el = document.createElement('div');
     el.className = 'face f-' + k;
     el.style.cssText = `--a:${f[0]};--b:${f[1]};--k:${f[2]};--s:${f[6]}px`;
     el.innerHTML = `<div class="fin"><span class="dot"></span><div class="thin">${f[3]}</div><div>${f[4]}</div><div class="big">${f[5]}</div></div>`;
-    const wall = document.createElement('div');
-    wall.className = 'fw'; wall.style.setProperty('--a', f[0]);
+    return el;
+  };
+  const sheet = (k) => {
+    const el = face(k), wall = document.createElement('div');
+    wall.className = 'fw'; wall.style.setProperty('--a', FACE[k][0]);
     // Each new sheet lies a hair above the last and never moves again. Dropping it back to one shared
-    // height when the wipe ends moves the whole page by a pixel.
+    // height when the flap lands moves the whole page by a pixel.
     level += .05;
     el.style.transform = `translateZ(${(1 + level).toFixed(2)}px)`;
     wall.style.transform = `translateZ(${(-12 + level).toFixed(2)}px)`;
     return [wall, el];
   };
+  // The board's order. It only turns forward, so a press is one to three flaps.
+  const ORDER = ['base', 'sum', 'tr', 're'], FLAP = [0, 420, 300, 250];
   let page = 'base', busy = false;
   pg.append(...sheet('base'));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const marks = () => root.querySelectorAll('.ab').forEach((b) => b.classList.toggle('on', b.dataset.a === page));
-  async function sweep(k) {
-    const old = [...pg.querySelectorAll('.face,.fw')], parts = sheet(k);
-    parts.forEach((el) => { el.classList.add('wip'); el.style.width = '0px'; });
-    pg.append(...parts); parts[1].getBoundingClientRect();
-    parts.forEach((el) => { el.style.width = '100%'; });
-    await wait(730);
-    old.forEach((o) => o.remove());
-    parts.forEach((el) => el.classList.remove('wip'));
-    page = k;
+  const marks = (on) => root.querySelectorAll('.ab').forEach((b) => b.classList.toggle('on', b.dataset.a === on));
+  // The stack, bottom to top: the versions after the one showing, the next one on top.
+  const deck = [...root.querySelectorAll('.edn')], SLOT = [[16, -3.9], [20, -2.6], [24, -1.3]];
+  // The top sheet became the page. The old page's sheet comes out from flat under the stack, at the bottom.
+  function advance(from) {
+    const el = deck.pop();
+    deck.unshift(el);
+    el.dataset.e = from;
+    el.style.transition = 'none';
+    el.style.setProperty('--c', FACE[from][0]); el.style.setProperty('--z', SLOT[0][0]); el.style.setProperty('--r', '0deg');
+    el.getBoundingClientRect();
+    el.style.transition = '';
+    deck.forEach((e, i) => { e.style.setProperty('--z', SLOT[i][0]); e.style.setProperty('--r', SLOT[i][1] + 'deg'); });
   }
-  // A click acts at once: the button goes down and the page starts to change in the same frame. The question
-  // types itself into the command bar meanwhile, not before.
+  function show(k) {
+    const old = [...pg.children], from = page;
+    pg.append(...sheet(k));
+    old.forEach((o) => o.remove());
+    page = k;
+    advance(from);
+  }
+  async function flip(k, ms) {
+    const [wall, next] = sheet(k), now = pg.querySelector(':scope > .face'), flap = document.createElement('div');
+    const hi = face(page), lo = face(k);
+    hi.classList.add('hi'); lo.classList.add('lo');
+    flap.className = 'flap';
+    // (2: above both sheets, which lie at 1 + level)
+    flap.style.cssText = `--fz:${(2 + level).toFixed(2)}px`;
+    pg.style.setProperty('--ms', ms + 'ms'); flap.style.setProperty('--ms', ms + 'ms');
+    flap.append(hi, lo);
+    now.classList.add('bot'); next.classList.add('top');
+    pg.append(next, flap);
+    await wait(ms);
+    const from = page;
+    [...pg.children].forEach((o) => { if (o !== next) o.remove(); });
+    next.classList.remove('top');
+    pg.prepend(wall);
+    page = k;
+    advance(from);
+  }
+  // A click acts at once: the button goes down and the first flap starts to turn in the same frame. The
+  // question types itself into the command bar meanwhile, not before.
   async function typeOut(text) { q.textContent = ''; for (const ch of text) { q.textContent += ch; await wait(14); } }
   async function act(a) {
     if (busy) return;
     busy = true;
-    const undo = page === a;
+    const to = page === a ? 'base' : a, steps = (ORDER.indexOf(to) - ORDER.indexOf(page) + 4) % 4;
     let typing = null;
-    if (undo) q.textContent = 'Ask about this page'; else typing = typeOut(ASK[a]);
+    if (to === 'base') q.textContent = 'Ask about this page'; else typing = typeOut(ASK[a]);
     root.classList.add('busy');
-    page = undo ? 'base' : a; marks();
-    await sweep(page);
+    marks(to);
+    for (let i = 0; i < steps; i++) {
+      const k = ORDER[(ORDER.indexOf(page) + 1) % 4];
+      if (still) show(k); else await flip(k, FLAP[steps]);
+    }
     await typing;
     root.classList.remove('busy');
     root.classList.add('pop'); setTimeout(() => root.classList.remove('pop'), 520);
