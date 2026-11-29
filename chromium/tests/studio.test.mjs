@@ -848,6 +848,11 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     // Inconsistencies: the page, then pins on it.
     await newTask(wb);
     fs.rmSync(path.join(s.project, '.prompt'));
+    // (A new task leaves nothing beside Studio, its tab closed too: the site is opened again, as a person would.)
+    if (!(await b.tabs()).some((t) => t.url === site)) {
+      await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
+      for (let i = 0; i < 40 && !(await b.tabs()).some((t) => t.url === site); i++) await sleep(250);
+    }
     await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]');
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     await click(wb, '.st-starter [data-sv]');
@@ -990,10 +995,19 @@ test('«Попробуйте»: every demo by a real click — on the page besid
       assert.doesNotMatch(text, /не запустился/, `${id}: ran`);
       const site = await wb.eval(`window.workbench.studioPoint('site')`);
       assert.equal(site.url, shop, `${id}: the page beside Studio`);
-      const page = await b.page(site.url);
+      // (The phone is a second tab with the same address: the toolkit is in the page's own one.)
+      let page = null;
+      for (let i = 0; i < 20 && !page; i++) {
+        for (const t of (await (await fetch(`${b.base}/json/list`)).json()).filter((x) => x.type === 'page' && x.url === site.url)) {
+          const p = await targetClient(t.webSocketDebuggerUrl).catch(() => null);
+          if (p && await p.eval(`!!document.querySelector('meridian-toolkit')`).catch(() => false)) { page = p; break; }
+          p?.close();
+        }
+        if (!page) await sleep(250);
+      }
+      assert.ok(page, `${id}: the toolkit is in the page`);
       pages.push(page);
-      await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
-      await shot(page.cdp, `demo-${id}-page.png`);
+      await shot(page.cdp || { send: page.send }, `demo-${id}-page.png`);
       await click(wb, '#st-feed [data-demo-act="all"]');
     }
     // One tab of the page for all of them (the phone demo adds the phone: the same page).
@@ -1315,7 +1329,12 @@ for (const W of [1280, 1440, 1728, 2560]) {
       // The next demo: the phone goes, the page is back; one example tab.
       await click(wb, '#st-feed [data-demo-act="all"]');
       // (The phone goes and the page comes back beside Studio a moment later.)
-      await example.waitFor(`document.visibilityState === 'visible'`, 8000);
+      await example.waitFor(`document.visibilityState === 'visible'`, 8000).catch(async (e) => {
+        console.log('# page not back: ' + JSON.stringify({ tabs: (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url.slice(0, 50)),
+          split: await b.eval(`[...app.$.tabstrip.tabs_.values()].filter((t) => t.splitId || t.split).map((t) => t.url.slice(0, 50))`).catch((x) => x.message),
+          active: await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`).catch((x) => x.message), vis: await example.eval('document.visibilityState + " " + innerWidth') }));
+        throw e;
+      });
       await wb.waitFor(`window.innerWidth < 700 && !!document.querySelector('#st-feed .st-demo-row[data-demo="lens"]')?.getBoundingClientRect().width`, 5000);
       await sleep(300);
       await click(wb, '#st-feed .st-demo-row[data-demo="lens"]');
@@ -1325,7 +1344,11 @@ for (const W of [1280, 1440, 1728, 2560]) {
       });
       for (let i = 0; i < 40 && (await list()).length !== 1; i++) await sleep(250);
       assert.equal((await list()).length, 1, 'one example tab');
-      await example.waitFor(`document.visibilityState === 'visible'`, 5000);
+      await example.waitFor(`document.visibilityState === 'visible'`, 5000).catch(async (e) => {
+        console.log('# page hidden after lens: ' + JSON.stringify({ tabs: (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url.slice(0, 50)),
+          active: await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`).catch((x) => x.message), vis: await example.eval('document.visibilityState + " " + innerWidth + " " + location.href').catch((x) => x.message), wbw: await wb.eval('innerWidth') }));
+        throw e;
+      });
 
       // The share the person drags is kept: drag the split's handle, then another site opens with it.
       const h = await b.eval(`(() => { const cr = app.$.contentRegion; const el = cr.shadowRoot?.querySelector('#splitHandle') || cr.querySelector('#splitHandle'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
