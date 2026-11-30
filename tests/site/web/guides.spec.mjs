@@ -876,20 +876,21 @@ test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the co
   await expect(by(/^2\./).locator('.slip b')).toHaveText('Made with Zap?');
   // 3: a thought a paragraph, and what the backup really is
   await expect(by(/^3\./).locator('.tx > p:not(.slip)')).toHaveText(['Arc can share a Boost as a link, but Arc serves those links.', 'Use one to send a Boost to a friend today. Don\'t count on it as a backup for next year.']);
-  expect(await by(/^3\./).locator('.slip').evaluate((p) => [p.querySelector('b').textContent, p.lastChild.textContent])).toEqual(['The real backup', 'The text files you saved in step 2.']);
+  expect(await by(/^3\./).locator('.slip').evaluate((p) => [p.querySelector('b').textContent, p.lastChild.textContent])).toEqual(['The real backup', 'The text files holding your Boosts\' code.']);
   // 4: a card per way, a sentence a line
   const lines = (loc) => loc.evaluateAll((els) => els.map((el) => el.innerText.split('\n')));
   expect(await lines(by(/^4\./).locator('.paths > li > span'))).toEqual([
     ['CSS goes into a style extension, such as Stylus.', 'JavaScript goes into a userscript manager, such as Violentmonkey.'],
     ['Meridian has Boosts too.', 'Its import reads your Arc Boosts from Arc\'s files on your computer, while Arc is still installed.'],
   ]);
-  expect((await by(/^4\./).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['Keep your copy from step 2, whatever browser you pick.', 'Don\'t bet your favorite Boost on anyone\'s import.']);
+  expect((await by(/^4\./).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['Keep those text files, whatever browser you pick.', 'Don\'t bet your favorite Boost on anyone\'s import.']);
   // 4: a card per way, a warning, and two cards on
   await expect(by(/^4\./).locator('.paths > li > b')).toHaveText(['Any Chromium browser', 'Meridian']);
   await expect(by(/^4\./).locator('.slip b')).toHaveText('Keep your own copy');
   expect(await by(/^4\./).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['What Meridian\'s import brings over', '../import-from-arc/'], ['The full Arc backup checklist', '../back-up-arc/']]);
-  // no plain ruled lists are left
+  // no plain ruled lists are left, and nothing sends the reader off to a step by its number
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+  expect(await page.locator('main').innerText()).not.toMatch(/\bstep \d/i);
 });
 
 test('the Russian Boosts guide has the same parts', async ({ page }) => {
@@ -900,6 +901,7 @@ test('the Russian Boosts guide has the same parts', async ({ page }) => {
   expect(await page.locator('.path').evaluateAll((ps) => ps.map((p) => [...p.querySelectorAll('kbd')].map((k) => k.textContent)))).toEqual([['⌘T', 'View Boosts'], ['⌘T', 'Share Boost']]);
   await expect(page.locator('.steps > li b')).toHaveText(['Откройте Boost.', 'Скопируйте его код.', 'Храните файлы вне Arc.']);
   await expect(page.locator('.slip')).toHaveCount(5);
+  expect(await page.locator('main').innerText()).not.toMatch(/шаг\S* \d/i);
   expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../arc-shutdown/']);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
 });
