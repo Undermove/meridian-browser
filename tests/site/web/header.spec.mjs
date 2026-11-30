@@ -3,16 +3,13 @@
 import { test, expect } from './fixtures.mjs';
 
 const HOME = 'docs/index.html';
-// [page, the way back to the site's root, its words, its link to the other language]
-const EN = { install: 'Install', faq: 'Questions', go: 'Download' };
-const RU = { install: 'Установка', faq: 'Вопросы', go: 'Скачать' };
+// [page, the way back to the site's root]
+const WORDS = { install: 'Install', faq: 'Questions', go: 'Download' };
 const PAGES = [
-  ['docs/arc-shutdown/index.html', '../', EN, 'Русский'],
-  ['docs/ru/arc-shutdown/index.html', '../../', RU, 'English'],
-  ['docs/windows/index.html', '../', EN, 'Русский'],
-  ['docs/changelog.html', './', EN, 'Русский'],
-  ['docs/ru/changelog.html', '../', RU, 'English'],
-  ['docs/privacy.html', './', EN, null],
+  ['docs/arc-shutdown/index.html', '../'],
+  ['docs/windows/index.html', '../'],
+  ['docs/changelog.html', './'],
+  ['docs/privacy.html', './'],
 ];
 // pages made of colour spaces float the bar where the landing page does; plain pages keep the band
 const SPACES = (path) => !/changelog|privacy/.test(path);
@@ -41,7 +38,7 @@ const look = (page) => page.evaluate(() => {
     goB: part(nav.querySelector('.go b')),
     // the plain links, measured from the button's left edge so one more link shifts none of them
     links: Object.fromEntries([...nav.querySelectorAll('nav a')].filter((a) => a.offsetParent).map((a) => { const p = part(a); return [a.textContent.trim(), { ...p, left: undefined, fromRight: undefined, top: p.top, w: p.w }]; })),
-    family: getComputedStyle(nav.querySelector('.brand')).fontFamily.includes('Anybody') || document.documentElement.lang === 'ru',
+    family: getComputedStyle(nav.querySelector('.brand')).fontFamily.includes('Anybody'),
     tones: [s.color, getComputedStyle(nav.querySelector('.go i')).backgroundColor],
   };
 });
@@ -53,58 +50,55 @@ async function settle(page) {
   return JSON.parse(last);
 }
 
-for (const [path, up, words, other] of PAGES) {
-  const ru = words === RU;
+for (const [path, up] of PAGES) {
+  const words = WORDS;
   test(`${path}: the bar has the landing page's parts, pointing back at it`, async ({ open }) => {
     const page = await open(path, WIDE);
     const l = await settle(page);
-    expect(l.words).toEqual(['Meridian', words.install, words.faq, 'GitHub', 'Discord', ...(other ? [other] : []), words.go]);
+    expect(l.words).toEqual(['Meridian', words.install, words.faq, 'GitHub', 'Discord', words.go]);
     expect(l.hrefs.Meridian).toBe(up);
     expect(l.hrefs[words.install]).toBe(up + '#install');
     expect(l.hrefs[words.faq]).toBe(up + '#faq');
     expect(l.hrefs[words.go]).toBe(up + '#install');
     expect(l.hrefs.GitHub).toBe('https://github.com/Undermove/meridian-browser');
     expect(l.hrefs.Discord).toBe('https://discord.gg/kuQRHfG39r');
-    if (other) expect(l.hrefs[other]).toMatch(ru ? /^https:\/\/meridianbrowser\.app\/(?!ru\/)/ : /^https:\/\/meridianbrowser\.app\/ru\//);
+    // no link to another language
+    await expect(page.locator('header.nav [hreflang], header.nav .lang-link')).toHaveCount(0);
     await expect(page.locator('header.nav')).toHaveCount(1);
-    await expect(page.locator('header.nav nav')).toHaveAttribute('aria-label', ru ? 'Главное' : 'Main');
+    await expect(page.locator('header.nav nav')).toHaveAttribute('aria-label', 'Main');
   });
 
-  // Russian words have other widths and another face: the English pages are compared to the pixel
-  if (!ru) {
-    for (const [name, options] of [['wide', WIDE], ['with reduced motion', CALM], ['on a phone', PHONE]]) {
-      test(`${path}: ${name}, the bar is drawn as the landing page's`, async ({ open }) => {
-        // the landing page floats its bar only in its scrolling mode; a plain page is compared with the band
-        const home = await settle(await open(HOME, SPACES(path) ? options : { ...options, reducedMotion: 'reduce' }));
-        const here = await settle(await open(path, options));
-        expect(here.family).toBe(true);
-        expect(here.bar).toEqual(home.bar);
-        expect(here.brand).toEqual(home.brand);
-        expect(here.mark).toEqual(home.mark);
-        if (options !== PHONE) {
-          // the same button in the same place, and each link the landing page has drawn the same way
-          expect(here.go).toEqual(home.go);
-          expect(here.goI).toEqual(home.goI);
-          expect(here.goB).toEqual(home.goB);
-          for (const word of ['Install', 'Questions', 'GitHub', 'Discord']) expect(here.links[word], word).toEqual(home.links[word]);
-          if (other) expect({ ...here.links[other], w: 0 }).toEqual({ ...home.links.Discord, w: 0 });
-        } else {
-          // a flat pill of the landing page's height. There it says "Get it"; here it is the arrow alone
-          expect({ ...here.go, w: 0, left: 0 }).toEqual({ ...home.go, w: 0, left: 0 });
-          expect(here.goI.turn).toBe('none');
-          expect(here.goB.h).toBe(0);
-          // one link beside the brand, as on the landing page: the other language if there is one
-          expect(here.words).toEqual(['Meridian', other ?? 'Questions', 'Download']);
-          // nothing runs off the side, down to the narrowest phone
-          for (const width of [390, 360]) {
-            const page = await open(path, { ...PHONE, viewport: { width, height: 780 } });
-            const sides = await page.evaluate(() => [...document.querySelectorAll('header.nav a')].filter((a) => a.offsetParent).map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(innerWidth - r.right)]; }));
-            for (const [left, right] of sides) { expect(left).toBeGreaterThanOrEqual(16); expect(right).toBeGreaterThanOrEqual(16); }
-            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-          }
+  for (const [name, options] of [['wide', WIDE], ['with reduced motion', CALM], ['on a phone', PHONE]]) {
+    test(`${path}: ${name}, the bar is drawn as the landing page's`, async ({ open }) => {
+      // the landing page floats its bar only in its scrolling mode; a plain page is compared with the band
+      const home = await settle(await open(HOME, SPACES(path) ? options : { ...options, reducedMotion: 'reduce' }));
+      const here = await settle(await open(path, options));
+      expect(here.family).toBe(true);
+      expect(here.bar).toEqual(home.bar);
+      expect(here.brand).toEqual(home.brand);
+      expect(here.mark).toEqual(home.mark);
+      if (options !== PHONE) {
+        // the same button in the same place, and each link the landing page has drawn the same way
+        expect(here.go).toEqual(home.go);
+        expect(here.goI).toEqual(home.goI);
+        expect(here.goB).toEqual(home.goB);
+        for (const word of ['Install', 'Questions', 'GitHub', 'Discord']) expect(here.links[word], word).toEqual(home.links[word]);
+      } else {
+        // a flat pill of the landing page's height. There it says "Get it"; here it is the arrow alone
+        expect({ ...here.go, w: 0, left: 0 }).toEqual({ ...home.go, w: 0, left: 0 });
+        expect(here.goI.turn).toBe('none');
+        expect(here.goB.h).toBe(0);
+        // one link beside the brand, as on the landing page
+        expect(here.words).toEqual(['Meridian', 'Questions', 'Download']);
+        // nothing runs off the side, down to the narrowest phone
+        for (const width of [390, 360]) {
+          const page = await open(path, { ...PHONE, viewport: { width, height: 780 } });
+          const sides = await page.evaluate(() => [...document.querySelectorAll('header.nav a')].filter((a) => a.offsetParent).map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(innerWidth - r.right)]; }));
+          for (const [left, right] of sides) { expect(left).toBeGreaterThanOrEqual(16); expect(right).toBeGreaterThanOrEqual(16); }
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         }
-      });
-    }
+      }
+    });
   }
 }
 

@@ -20,12 +20,14 @@ from conftest import ROOT
 
 BASE = 'https://meridianbrowser.app/'
 DOCS = ROOT / 'docs'
-# docs/ pages the build does not write. demo/plain.html, ru/index.html (the old Russian home page) and
-# arc-alternatives-spaces/index.html (a guide merged into arc-alternatives; vertical-tabs-windows/
-# likewise, merged into windows) are noindex: the two old
-# addresses redirect so they keep working, and the sitemap leaves them out.
-HAND_WRITTEN_HTML = {'demo/plain.html', 'ru/index.html', 'arc-alternatives-spaces/index.html',
-                     'vertical-tabs-windows/index.html'}
+# docs/ pages the build does not write: demo/plain.html, and redirects at old addresses (the Russian
+# pages, all gone; two guides merged into others). The redirects are noindex and out of the sitemap.
+RU_REDIRECTS = {'ru/index.html': '../', 'ru/changelog.html': '../changelog.html',
+                **{f'ru/{g}/index.html': f'../../{g}/' for g in (
+                  'arc-alternatives', 'arc-shutdown', 'developers', 'export-arc-easels', 'import-from-arc',
+                  'save-arc-boosts', 'windows')}}
+HAND_WRITTEN_HTML = {'demo/plain.html', 'arc-alternatives-spaces/index.html', 'vertical-tabs-windows/index.html',
+                     *RU_REDIRECTS}
 EXTERNAL = ('http:', 'https:', 'mailto:', 'data:', 'javascript:', 'tel:')
 
 
@@ -160,9 +162,9 @@ def missing_fragments(site):
   return out
 
 
-def ru_home_links(site):
+def russian_page_links(site):
   return [f'{rel}: {attr}="{url}"' for rel, attr, url, target, _ in site.links()
-          if target == 'ru/index.html']
+          if target in RU_REDIRECTS and rel not in RU_REDIRECTS]
 
 
 def canonical_problems(site):
@@ -219,20 +221,26 @@ def test_every_fragment_exists_on_its_page(site):
 
 
 def test_install_fragment_links_reach_the_home_page(site):
-  # The home page is English only: every page's download link goes to the root's #install.
+  # Every page's download link goes to the home page's #install.
   hits = {(rel, target) for rel, _, _, target, frag in site.links() if frag == 'install'}
-  assert {rel for rel, _ in hits} >= {'changelog.html', 'ru/changelog.html', 'windows/index.html',
-                                      'ru/windows/index.html'}
+  assert {rel for rel, _ in hits} >= {'changelog.html', 'windows/index.html', 'privacy.html'}
   assert {target for _, target in hits} == {'index.html'}
   assert 'install' in site.page('index.html').ids
 
 
-def test_nothing_links_to_the_removed_russian_home_page(site):
-  assert ru_home_links(site) == []
-  # Its address stays: a noindex page that sends people (and search engines) to the English one.
-  stub = DOCS / 'ru' / 'index.html'
-  assert site.page('ru/index.html').noindex
-  assert '<meta http-equiv="refresh" content="0; url=../">' in stub.read_text()
+def test_the_russian_pages_are_gone_and_their_addresses_lead_to_the_english_ones(site, built):
+  # nothing built is in Russian, sits under /ru/ or links there
+  assert [p.relative_to(built).as_posix() for p in built.rglob('*') if 'ru' in p.relative_to(built).parts] == []
+  assert russian_page_links(site) == []
+  cyrillic = re.compile('[\u0400-\u04FF]')
+  assert [p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*.html') if cyrillic.search(p.read_text(encoding='utf-8'))] == []
+  assert [p.relative_to(DOCS).as_posix() for p in DOCS.rglob('*.html') if 'hreflang' in p.read_text(encoding='utf-8')] == []
+  # each old address stays as a noindex page that sends people (and search engines) to the English one
+  for rel, to in RU_REDIRECTS.items():
+    stub = (DOCS / rel).read_text(encoding='utf-8')
+    assert site.page(rel).noindex, rel
+    assert f'<meta http-equiv="refresh" content="0; url={to}">' in stub and '<html lang="en">' in stub, rel
+    assert (DOCS / rel).parent.joinpath(to).resolve().exists(), rel
 
 
 def test_the_merged_spaces_guide_redirects_to_the_comparison(site):
@@ -254,7 +262,7 @@ def test_the_merged_vertical_tabs_guide_redirects_to_the_windows_guide(site):
 
 def test_canonical_hreflang_and_og_url_map_to_the_pages(site):
   assert canonical_problems(site) == []
-  assert 'ru' not in site.page('index.html').hreflang
+  assert site.page('index.html').hreflang == {}
 
 
 def test_sitemap_lists_exactly_the_indexable_pages(site, built):
@@ -316,13 +324,12 @@ def test_red_missing_fragments(tmp_path):
   assert missing_fragments(s) == ['a/index.html: href="../#install" (no id "install" in index.html)']
 
 
-def test_red_ru_home_links(tmp_path):
+def test_red_russian_page_links(tmp_path):
   s = Site(write(tmp_path, {
-    'index.html': head('index.html') + '<a href="ru/">r</a><a href="ru/index.html">r</a>',
-    'ru/changelog.html': head('ru/changelog.html') + '<a href="./">r</a><a href="../">ok</a>',
+    'index.html': head('index.html') + '<a href="ru/">r</a><a href="ru/windows/">r</a><a href="windows/">ok</a>',
+    'ru/index.html': '<a href="changelog.html">a redirect may</a>',
   }))
-  assert ru_home_links(s) == ['index.html: href="ru/"', 'index.html: href="ru/index.html"',
-                              'ru/changelog.html: href="./"']
+  assert russian_page_links(s) == ['index.html: href="ru/"', 'index.html: href="ru/windows/"']
 
 
 def test_red_canonical_problems(tmp_path):
@@ -374,16 +381,14 @@ def test_red_a_broken_copy_of_the_real_build(built, tmp_path):
     text = (copy / rel).read_text(encoding='utf-8')
     assert text.count(old) >= 1, (rel, old)
     (copy / rel).write_text(text.replace(old, new), encoding='utf-8')
-  # From ru/, `./` is the removed Russian home page.
-  sub('ru/changelog.html', 'href="../#install"', 'href="./#install"')
-  sub('ru/windows/index.html', 'href="../../icon.png"', 'href="../icon.png"')
+  sub('changelog.html', 'href="./#install"', 'href="ru/#install"')
+  sub('windows/index.html', 'href="../icon.png"', 'href="icon.png"')
   sub('index.html', 'id="install"', 'id="get"')
   (copy / 'sitemap.xml').write_text((copy / 'sitemap.xml').read_text().replace(
     f'<url><loc>{BASE}windows/</loc></url>', ''))
   s = Site(copy, DOCS)
-  # docs/ru/index.html (the redirect) is there, so the link isn't broken: ru_home_links still catches it.
-  assert 'ru/windows/index.html: href="../icon.png"' in broken_links(s)
-  # the header's link and its button
-  assert ru_home_links(s) == ['ru/changelog.html: href="./#install"'] * 2
-  assert 'changelog.html: href="./#install" (no id "install" in index.html)' in missing_fragments(s)
+  assert 'windows/index.html: href="icon.png"' in broken_links(s)
+  # the header's link and its button; docs/ru/index.html (the redirect) is there, so they aren't broken links
+  assert russian_page_links(s) == ['changelog.html: href="ru/#install"'] * 2
+  assert 'privacy.html: href="./#install" (no id "install" in index.html)' in missing_fragments(s)
   assert sitemap_problems(s, copy / 'sitemap.xml') == [f'missing: {BASE}windows/']

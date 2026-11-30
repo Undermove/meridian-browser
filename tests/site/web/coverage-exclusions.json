@@ -16,25 +16,5 @@
       "code": "const base = $('#asm .sbase'), sp = a.el, sc = +((sp.style.transform.match(",
       "why": "`|| [])[1] || 1` never runs: heroRest reads scale() from a hero part's inline transform. All 16 parts start with `scale(0.2752)` in the markup, and the only script write to them (poseAsm) writes `scale(${sc})` in both branches."
     }
-  ],
-  "docs/changelog.html": [
-    {
-      "code": "b.classList.toggle('on', b.dataset.setLang === l)",
-      "why": "The build swaps the language buttons for a link, so the built page has no [data-set-lang] and this callback has nothing to run on. The source page (site/pages/changelog.html, with its buttons) runs it in changelog.spec.mjs."
-    },
-    {
-      "code": "b.addEventListener('click', () => setLang(b.dataset.setLang))",
-      "why": "The build swaps the language buttons for a link, so the built page has no [data-set-lang] and this callback has nothing to run on. The source page (site/pages/changelog.html, with its buttons) runs it in changelog.spec.mjs."
-    }
-  ],
-  "docs/ru/changelog.html": [
-    {
-      "code": "b.classList.toggle('on', b.dataset.setLang === l)",
-      "why": "The build swaps the language buttons for a link, so the built page has no [data-set-lang] and this callback has nothing to run on. The source page (site/pages/changelog.html, with its buttons) runs it in changelog.spec.mjs."
-    },
-    {
-      "code": "b.addEventListener('click', () => setLang(b.dataset.setLang))",
-      "why": "The build swaps the language buttons for a link, so the built page has no [data-set-lang] and this callback has nothing to run on. The source page (site/pages/changelog.html, with its buttons) runs it in changelog.spec.mjs."
-    }
   ]
 }

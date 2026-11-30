@@ -22,11 +22,7 @@ const EXCLUSIONS = path.join(ROOT, 'tests/site/web/coverage-exclusions.json');
 // The pages whose scripts must be covered.
 export const PAGES = [
   'docs/index.html',
-  'docs/changelog.html',
-  'docs/ru/changelog.html',
   'docs/arc-shutdown/index.html',
-  'docs/ru/arc-shutdown/index.html',
-  'site/pages/changelog.html',
   'site/lab/index.html',
   'site/lab/01-prime-meridian.html',
   'site/lab/02-the-window.html',

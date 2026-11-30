@@ -180,14 +180,13 @@ def test_sections_a_heading_can_name_its_place_on_the_page(build):
   assert '<h2 class="fit"><span' in second
 
 
-def test_figure_ride_names_what_comes_over_in_the_page_s_language(build):
-  en, ru = build.figure('ride'), build.figure('ride', 'ru')
-  assert en.startswith('<div class="fig ride" aria-hidden="true"><div class="car end from"><span>Arc</span></div>'
-                       '<div class="car" style="--n:0"><span>Spaces</span></div>')
-  assert en.endswith('<div class="car" style="--n:5"><span>History</span></div>'
-                     '<div class="car end to"><span>Meridian</span></div></div>')
-  assert en.count('class="car"') == ru.count('class="car"') == 6
-  assert '<span>Спейсы</span>' in ru and '<span>Arc</span>' in ru and 'Spaces' not in ru
+def test_figure_ride_names_what_comes_over(build):
+  out = build.figure('ride')
+  assert out.startswith('<div class="fig ride" aria-hidden="true"><div class="car end from"><span>Arc</span></div>'
+                        '<div class="car" style="--n:0"><span>Spaces</span></div>')
+  assert out.endswith('<div class="car" style="--n:5"><span>History</span></div>'
+                      '<div class="car end to"><span>Meridian</span></div></div>')
+  assert out.count('class="car"') == 6
 
 
 def test_fit_a_letter_in_braces_is_the_heart_and_does_not_count_twice(build):

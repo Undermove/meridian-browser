@@ -10,9 +10,6 @@
 <meta property="og:image" content="https://meridianbrowser.app/changelog-images/mission-spaces.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://meridianbrowser.app/changelog.html">
-<link rel="alternate" hreflang="en" href="https://meridianbrowser.app/changelog.html">
-<link rel="alternate" hreflang="ru" href="https://meridianbrowser.app/ru/changelog.html">
-<link rel="alternate" hreflang="x-default" href="https://meridianbrowser.app/changelog.html">
 <meta property="og:locale" content="en_US">
 <link rel="icon" href="icon.png">
 <!-- the bar's faces -->
@@ -46,8 +43,6 @@
    it floats with no ground of its own, over the space under it. Without that it is a band: the page
    scrolls under it. */
 .nav{--d:"Anybody","Arial Narrow",sans-serif;--t:"Instrument Sans",ui-sans-serif,sans-serif;position:fixed;z-index:60;top:22px;left:28px;right:28px;display:flex;align-items:center;gap:26px;color:var(--ink);font:700 16px/1 var(--t);transition:color .5s}
-/* Anybody and Instrument Sans have no Cyrillic */
-html[lang="ru"] .nav{--d:"Roboto Flex","Arial Narrow",sans-serif;--t:"Roboto Flex",ui-sans-serif,sans-serif}
 html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--bg);transition:color .5s,background .35s}
 .nav a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;height:48px}
 /* the mark stands on the wordmark's baseline and is as tall as its capitals */
@@ -67,14 +62,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .nav .go:hover i,.nav .go:focus-visible i{transform:none;border-radius:14px 0 0 14px}
 .nav .go:hover b,.nav .go:focus-visible b{transform:none;border-radius:0 14px 14px 0}
 .nav .go:active i,.nav .go:active b{transform:translateY(6px);box-shadow:0 0 0 transparent}
-/* a link to the other language is one more than the landing page has: the outside links make room */
-@media (max-width:900px){
-  .nav nav:has(.lang-link) .x{display:none}
-}
 @media (max-width:480px){
   .nav .x,.nav .ni{display:none}
-  /* one link beside the brand: the other language, where there is one */
-  .nav nav:has(.lang-link) a:not(.lang-link){display:none}
   .nav{left:16px;right:16px;top:14px;gap:6px;font-size:15px}
   html:not(.kin) .nav{padding:8px 16px 6px}
   .nav nav a{padding:0 10px;opacity:1}
@@ -88,15 +77,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
      "Get it", and would push the bar off a narrow phone */
   .nav .far b{display:none}
 }
-  /* The source page alone shows both languages behind these buttons. The build drops them: a built
-     page has one language, and its header links to the other. */
-  .lang { position: fixed; z-index: 70; right: 16px; bottom: 16px; display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--card); }
-  .lang button { font: 600 12.5px var(--font); color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
-  .lang button.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
   /* the page starts below the bar, a band 66px tall here */
   header.wrap { padding-top: 68px; }
   html { scroll-padding-top: 76px; }
-  [data-lang="ru"] [lang="en"], [data-lang="en"] [lang="ru"] { display: none !important; }
 
   .hero { padding: 40px 0 8px; }
   h1 { font-size: clamp(34px, 5.4vw, 52px); line-height: 1.06; letter-spacing: -0.035em; margin: 0 0 12px; }
@@ -131,7 +114,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .release:target .rhead h2 { font-size: 32px; }
   .release:target .rhead::before { content: "What's new in Meridian"; flex-basis: 100%; margin-bottom: -6px;
     font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink); }
-  html:lang(ru) .release:target .rhead::before { content: "Что нового в Meridian"; }
 
   .feature { display: grid; gap: 16px; margin: 0 0 28px; }
   .feature.pic { grid-template-columns: minmax(0, 1fr); }
@@ -160,7 +142,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 </style>
 <script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
-<body data-lang="en">
+<body>
 <div class="glow" aria-hidden="true"></div>
 <header class="nav">
   <a class="brand" href="./"><svg viewBox="2.9 7.4 18.2 10.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 16.5a7.5 7.5 0 0 1 15 0"/><circle cx="12" cy="16.5" r=".9" fill="currentColor"/></svg>Meridian</a>
@@ -169,7 +151,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <a href="./#faq">Questions</a>
     <a class="x" href="https://github.com/Undermove/meridian-browser">GitHub</a>
     <a class="x" href="https://discord.gg/kuQRHfG39r">Discord</a>
-    <a class="lang-link" href="https://meridianbrowser.app/ru/changelog.html" hreflang="ru">Русский</a>
   </nav>
   <a class="go far" id="nav-go" href="./#install"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></i><b>Download</b></a>
 </header>
@@ -797,18 +778,5 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <p><a href="./">Meridian</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
 </footer>
 
-<script>
-(() => {
-  const $$ = (s) => [...document.querySelectorAll(s)];
-  let lang = document.documentElement.lang === 'ru' ? 'ru' : 'en';
-  const setLang = (l) => {
-    document.body.dataset.lang = l; document.documentElement.lang = l;
-    $$('[data-set-lang]').forEach((b) => b.classList.toggle('on', b.dataset.setLang === l));
-    try { localStorage.setItem('lang', l); } catch {}
-  };
-  setLang(lang);
-  $$('[data-set-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.setLang)));
-})();
-</script>
 </body>
 </html>

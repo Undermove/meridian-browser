@@ -3,17 +3,14 @@
 
   python3 site/build.py [--out DIR]
 
-- site/pages/changelog.html holds both languages (the home page, index.html, is English only): <span lang="en">…</span><span lang="ru">…</span>.
-  Each becomes an English page (docs/<name>.html) and a Russian one (docs/ru/<name>.html),
-  with hreflang alternates, x-default, canonical links and the language switch as a link.
-- site/guides/<slug>.html are English pages with a JSON header in a leading comment; each becomes
-  docs/<slug>/index.html in the guide template. site/guides/ru/<slug>.html, when present, becomes
-  docs/ru/<slug>/index.html, and the two link to each other with hreflang.
-- docs/sitemap.xml lists every page built and docs/privacy.html.
+- site/pages/<name>.html become docs/<name>.html, with the header (site/nav/) and a canonical link.
+- site/guides/<slug>.html are pages with a JSON header in a leading comment; each becomes
+  docs/<slug>/index.html in the guide template.
+- docs/sitemap.xml lists every page built.
 - The home page gets its structured data: SoftwareApplication, and FAQPage from its Questions.
 
-Edit site/, never the built pages in docs/ (the build overwrites them). docs/privacy.html,
-images and install.sh stay hand-written in docs/.
+Edit site/, never the built pages in docs/ (the build overwrites them). Images and install.sh stay
+hand-written in docs/.
 """
 
 import argparse
@@ -27,114 +24,24 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, 'site')
 DOCS = os.path.join(ROOT, 'docs')
 BASE = 'https://meridianbrowser.app/'
-LANGS = ('en', 'ru')
-# Pages with no Russian version: the Russian pages link to the English one.
-ENGLISH_ONLY = ('index', 'privacy')
-
-# The head of each bilingual page, per language (the English one is in the page itself).
-RU_META = {
-  'changelog': {
-    'title': 'Что нового в Meridian',
-    'description': 'Что нового в каждой версии Meridian, браузера с открытым кодом на замену Arc.',
-    'og_title': 'Что нового в Meridian',
-    'og_description': 'Все релизы Meridian: новые функции с картинками и исправления.',
-  },
-}
 
 
-def url_of(name, lang):
+def url_of(name):
   """The page's address: index is the folder itself."""
-  path = '' if name == 'index' else f'{name}.html'
-  return BASE + ('ru/' if lang == 'ru' else '') + path
+  return BASE + ('' if name == 'index' else f'{name}.html')
 
 
-def strip_lang(text, keep):
-  """Keeps one language: drops <span lang="other">…</span> (nested spans and all) and unwraps
-  <span lang="keep">…</span>."""
-  out = []
-  i = 0
-  opener = re.compile(r'<span lang="(en|ru)">')
-  while True:
-    m = opener.search(text, i)
-    if not m:
-      out.append(text[i:])
-      break
-    out.append(text[i:m.start()])
-    # Its closing tag: count the spans opened inside.
-    depth, j = 1, m.end()
-    tags = re.compile(r'<span\b[^>]*>|</span>')
-    while depth:
-      t = tags.search(text, j)
-      if not t:
-        raise ValueError(f'unclosed <span lang> at {m.start()}')
-      depth += -1 if t.group() == '</span>' else 1
-      j = t.end()
-    inner = text[m.end():t.start()]
-    if m.group(1) == keep:
-      out.append(strip_lang(inner, keep))
-    i = j
-  return ''.join(out)
-
-
-# The bilingual pages: a Russian page links to their Russian versions, next to it. The home page
-# is not one of them, so a Russian page's link to it goes up to the site root.
-SIBLINGS = re.compile(r'^(?:changelog\.html|(?:arc-shutdown|import-from-arc|windows|developers|arc-alternatives)/)(?:#.*)?$')
-
-
-def relocate(text, depth, siblings=False):
-  """Relative links and sources for a page `depth` folders down (`siblings`: links to the other
-  bilingual pages stay next to it)."""
-  if not depth:
-    return text
-  up = '../' * depth
-  def fix(m):
-    attr, quote, value = m.group(1), m.group(2), m.group(3)
-    if re.match(r'^(?:[a-z][a-z0-9+.-]*:|#|/|\.\./)', value) or value == '':
-      return m.group(0)
-    if '${' in value:
-      return m.group(0)
-    if siblings and attr == 'href' and SIBLINGS.match(value):
-      return m.group(0)
-    if value in ('./', '.'):
-      value = ''
-    elif value.startswith('./'):
-      value = value[2:]
-    return f'{attr}={quote}{up}{value}{quote}'
-  return re.sub(r'\b(href|src)=(["\'])([^"\']*)\2', fix, text)
-
-
-# The header's words.
-NAV_WORDS = {
-  'en': {'main': 'Main', 'install': 'Install', 'faq': 'Questions', 'go': 'Download'},
-  'ru': {'main': 'Главное', 'install': 'Установка', 'faq': 'Вопросы', 'go': 'Скачать'},
-}
-
-
-def with_nav(text, lang, home, switch='', space=''):
+def with_nav(text, home, space=''):
   """The page with the header (site/nav/) in place of its two marks: /*nav*/ in a style sheet and
-  <!--nav--> in the body. `home` is the way to the landing page ('' on it), `switch` a link to the
-  page in the other language, `space` the colour class the header starts with."""
+  <!--nav--> in the body. `home` is the way to the landing page ('' on it), `space` the colour
+  class the header starts with."""
   folder = os.path.join(ROOT, 'site', 'nav')
   markup = open(os.path.join(folder, 'nav.html'), encoding='utf-8').read().strip()
-  values = dict(NAV_WORDS[lang], home=home, top=home or '#top', far=home and ' far', switch=switch and '\n    ' + switch)
-  values['class'] = ('nav ' + space).strip()
+  values = {'home': home, 'top': home or '#top', 'far': home and ' far', 'class': ('nav ' + space).strip()}
   for k, v in values.items():
     markup = markup.replace('{{' + k + '}}', v)
   styles = open(os.path.join(folder, 'nav.css'), encoding='utf-8').read().strip()
   return text.replace('/*nav*/', styles).replace('<!--nav-->', markup)
-
-
-def alternates(name):
-  return (f'<link rel="alternate" hreflang="en" href="{url_of(name, "en")}">\n'
-          f'<link rel="alternate" hreflang="ru" href="{url_of(name, "ru")}">\n'
-          f'<link rel="alternate" hreflang="x-default" href="{url_of(name, "en")}">')
-
-
-def set_meta(text, name, content, prop=False):
-  key = 'property' if prop else 'name'
-  pattern = re.compile(rf'(<meta {key}="{re.escape(name)}" content=")[^"]*(">)')
-  assert pattern.search(text), name
-  return pattern.sub(lambda m: m.group(1) + html.escape(content, quote=True) + m.group(2), text, count=1)
 
 
 def faq_items(text):
@@ -147,12 +54,12 @@ def faq_items(text):
   return items
 
 
-def structured_data(text, lang):
+def structured_data(text):
   app = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     'name': 'Meridian',
-    'url': url_of('index', lang),
+    'url': url_of('index'),
     'description': re.search(r'<meta name="description" content="([^"]*)"', text).group(1),
     'operatingSystem': 'macOS, Windows',
     'applicationCategory': 'BrowserApplication',
@@ -165,7 +72,7 @@ def structured_data(text, lang):
   faq = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    'inLanguage': lang,
+    'inLanguage': 'en',
     'mainEntity': [{'@type': 'Question', 'name': q,
                     'acceptedAnswer': {'@type': 'Answer', 'text': a}} for q, a in faq_items(text)],
   }
@@ -176,69 +83,17 @@ def structured_data(text, lang):
 
 
 def build_page(name, docs):
-  source = open(os.path.join(SITE, 'pages', f'{name}.html'), encoding='utf-8').read()
-  built = []
-  one = name in ENGLISH_ONLY
-  for lang in ('en',) if one else LANGS:
-    text = strip_lang(source, lang)
-    other = 'ru' if lang == 'en' else 'en'
-    text = re.sub(r'<html lang="[a-z]+">', f'<html lang="{lang}">', text, count=1)
-    text = re.sub(r'<body data-lang="[a-z]+"', f'<body data-lang="{lang}"', text, count=1)
-    # The switch: a link to the same page in the other language.
-    switch = '' if one else (f'<a class="lang-link" href="{url_of(name, other)}" hreflang="{other}">'
-                             f'{"Русский" if other == "ru" else "English"}</a>')
-    text = with_nav(text, lang, '' if name == 'index' else './', switch, 's0' if name == 'index' else '')
-    if not one:
-      # the source's language buttons: the header's link does their job
-      text, n = re.subn(r'<div class="lang"[^>]*>.*?</div>\n?', '', text, count=1, flags=re.S)
-      assert n == 1, name
-    # The scripts take the page's language.
-    text = re.sub(r"let lang = '[a-z]*';\n\s*try \{ lang = localStorage\.getItem\('lang'\) \|\| ''; \} catch \{\}\n\s*if \([^\n]*\) lang = [^\n]*\n",
-                  "let lang = document.documentElement.lang === 'ru' ? 'ru' : 'en';\n", text, count=1)
-    if lang == 'ru':
-      meta = RU_META[name]
-      text = re.sub(r'<title>[^<]*</title>', f'<title>{html.escape(meta["title"])}</title>', text, count=1)
-      text = set_meta(text, 'description', meta['description'])
-      text = set_meta(text, 'og:title', meta['og_title'], prop=True)
-      text = set_meta(text, 'og:description', meta['og_description'], prop=True)
-    head = f'<link rel="canonical" href="{url_of(name, lang)}">' + ('' if one else '\n' + alternates(name))
-    if lang == 'ru':
-      head += '\n<meta property="og:locale" content="ru_RU">'
-    else:
-      head += '\n<meta property="og:locale" content="en_US">'
-    if name == 'index':
-      head += '\n' + structured_data(text, lang)
-    text, n = re.subn(r'<link rel="canonical" href="[^"]*">', lambda m: head, text, count=1)
-    assert n == 1, name
-    depth = 1 if lang == 'ru' else 0
-    text = relocate(text, depth, siblings=lang == 'ru')
-    out = os.path.join(docs, 'ru' if lang == 'ru' else '', f'{name}.html')
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    open(out, 'w', encoding='utf-8').write(text)
-    built.append(url_of(name, lang))
-  return built
-
-
-# The guide template's own words in Russian.
-GUIDE_RU = [
-  ('<html lang="en">', '<html lang="ru">'),
-  ('content="en_US"', 'content="ru_RU"'),
-  # The English faces have no Cyrillic.
-  ('family=Anybody:wdth,wght@50..150,100..900&family=DM+Mono:wght@400;500&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap',
-   'family=Roboto+Flex:wdth,wght@25..151,100..1000&display=swap'),
-  ('>Skip to the guide</a>', '>Перейти к гайду</a>'),
-  ('<p>Meridian brings your Arc sidebar over in one click.</p>',
-   '<p>Meridian переносит ваш сайдбар из Arc в один клик.</p>'),
-  ('Download Meridian<small>Free and open source · macOS and Windows</small>',
-   'Скачать Meridian<small>Бесплатно, с открытым кодом · macOS и Windows</small>'),
-  ('aria-label="More guides"', 'aria-label="Другие гайды"'),
-  ('>More guides</span>', '>Другие гайды</span>'),
-  ('<p>Not affiliated with The Browser Company; "Arc" is their trademark and is used here only to describe compatibility.</p>',
-   '<p>Проект не связан с The Browser Company. «Arc» это их товарный знак, здесь он используется только для описания совместимости.</p>'),
-  ('>Releases</a>', '>Релизы</a>'),
-  ('>Privacy</a>', '>Конфиденциальность</a>'),
-  ('>Report a problem</a>', '>Сообщить о проблеме</a>'),
-]
+  text = open(os.path.join(SITE, 'pages', f'{name}.html'), encoding='utf-8').read()
+  text = with_nav(text, '' if name == 'index' else './', 's0' if name == 'index' else '')
+  head = f'<link rel="canonical" href="{url_of(name)}">\n<meta property="og:locale" content="en_US">'
+  if name == 'index':
+    head += '\n' + structured_data(text)
+  text, n = re.subn(r'<link rel="canonical" href="[^"]*">', lambda m: head, text, count=1)
+  assert n == 1, name
+  out = os.path.join(docs, f'{name}.html')
+  os.makedirs(os.path.dirname(out), exist_ok=True)
+  open(out, 'w', encoding='utf-8').write(text)
+  return [url_of(name)]
 
 
 # Body sections take these colour worlds in turn (classes of the guide template). The hero has the
@@ -420,18 +275,15 @@ FIGURES = {
   # four window panes, inside the arc
   'panes': '<i></i><i></i><i></i><i></i>',
 }
-# What rides along the arc from Arc to Meridian (the `ride` figure), in each language.
-RIDE = {
-  'en': ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History'),
-  'ru': ('Спейсы', 'Вкладки', 'Папки', 'Логины', 'Пароли', 'История'),
-}
+# What rides along the arc from Arc to Meridian (the `ride` figure).
+RIDE = ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History')
 
 
-def figure(name, lang='en'):
+def figure(name):
   if not name:
     return ''
   if name == 'ride':
-    cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE[lang]))
+    cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE))
     inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
   else:
     inner = FIGURES[name]
@@ -444,51 +296,26 @@ def read_guide(path):
   return json.loads(m.group(1)), text[m.end():]
 
 
-def guide_url(slug, lang):
-  return f'{BASE}{"ru/" if lang == "ru" else ""}{slug}/'
+def guide_url(slug):
+  return f'{BASE}{slug}/'
 
 
-def to_root(text):
-  """A Russian guide sits one folder deeper. Links to other guides and the changelog stay inside
-  /ru/; shared files (icons, images, privacy) and the home page, which is English only, go up to
-  the site root."""
-  return re.sub(r'\b(href|src)="\.\./(icon\.png|favicon\.svg|privacy\.html|changelog-images/[^"]*|screenshot[^"]*|#[^"]*|)"',
-                r'\1="../../\2"', text)
-
-
-def build_guide(slug, lang, template, guides, docs):
-  folder = os.path.join(SITE, 'guides', 'ru') if lang == 'ru' else os.path.join(SITE, 'guides')
-  meta, body = read_guide(os.path.join(folder, slug + '.html'))
-  url = guide_url(slug, lang)
-  has_ru = os.path.exists(os.path.join(SITE, 'guides', 'ru', slug + '.html'))
-  listed = [g for g in guides if g['slug'] != slug and (lang == 'en' or g.get('nav_ru'))]
+def build_guide(slug, template, guides, docs):
+  meta, body = read_guide(os.path.join(SITE, 'guides', slug + '.html'))
+  url = guide_url(slug)
   related = '\n'.join(f'<li><a class="tile {g.get("space", HERO)}" href="../{g["slug"]}/">{icon(g.get("icon"))}'
-                      f'{html.escape(g["nav_ru"] if lang == "ru" else g["nav"])}</a></li>' for g in listed)
+                      f'{html.escape(g["nav"])}</a></li>' for g in guides if g['slug'] != slug)
   space = {g['slug']: g.get('space', HERO) for g in guides}.get(slug, HERO)
-  if lang == 'ru':
-    # The template's own words, before the body goes in: the body is Russian already.
-    for en, ru in GUIDE_RU:
-      assert en in template, en
-      template = template.replace(en, ru)
   # The template's download button, between its marks. A body that marks a place for it gets it
   # there, and the template's section for it is dropped.
   cta = re.search(r'<!--cta-->(.*?)<!--/cta-->', template, re.S)
   assert cta, slug
-  # `<!--part:name-->` in a guide's body: the contents of site/parts/name.html, a piece every
-  # language's version shows. It holds both languages, as the changelog does
+  # `<!--part:name-->` in a guide's body: the contents of site/parts/name.html, a piece kept in a
+  # file of its own
   body = re.sub(r'<!--part:([\w-]+)-->',
-                lambda m: strip_lang(open(os.path.join(SITE, 'parts', m.group(1) + '.html'), encoding='utf-8').read().strip(), lang), body)
+                lambda m: open(os.path.join(SITE, 'parts', m.group(1) + '.html'), encoding='utf-8').read().strip(), body)
   body, sources, placed = sections(body, cta.group(1))
-  alternates_html = ''
-  switch = ''
-  if has_ru:
-    alternates_html = (f'<link rel="alternate" hreflang="en" href="{guide_url(slug, "en")}">\n'
-                       f'<link rel="alternate" hreflang="ru" href="{guide_url(slug, "ru")}">\n'
-                       f'<link rel="alternate" hreflang="x-default" href="{guide_url(slug, "en")}">')
-    other = 'en' if lang == 'ru' else 'ru'
-    switch = (f'<a class="lang-link" href="{guide_url(slug, other)}" hreflang="{other}">'
-              f'{"English" if other == "en" else "Русский"}</a>')
-  page = with_nav(template, lang, '../', switch, '{{space}}')
+  page = with_nav(template, '../', '{{space}}')
   if placed:
     page = re.sub(r'<!--band-->.*?<!--/band-->\n', '', page, flags=re.S)
   page = re.sub(r'<!--/?(?:band|cta)-->', '', page)
@@ -497,13 +324,12 @@ def build_guide(slug, lang, template, guides, docs):
     'description': html.escape(meta['description'], quote=True),
     'og_image': BASE + meta.get('og_image', 'screenshot.jpg'),
     'url': url,
-    'alternates': alternates_html,
     'h1': fit('h1', marked_lines(meta['h1_lines']) if 'h1_lines' in meta else heading_lines(meta['h1'], ends=True)),
     'lede': meta.get('lede', ''),
     'space': space,
     'arc': arc(meta.get('arc', [])),
     'strike': strike(meta.get('arc', [])),
-    'figure': figure(meta.get('figure'), lang),
+    'figure': figure(meta.get('figure')),
     'sections': body,
     'sources': sources,
     'related': related,
@@ -512,9 +338,7 @@ def build_guide(slug, lang, template, guides, docs):
   for k, v in values.items():
     page = page.replace('{{' + k + '}}', v)
   assert '{{' not in page, slug
-  if lang == 'ru':
-    page = to_root(page)
-  out = os.path.join(docs, 'ru' if lang == 'ru' else '', slug, 'index.html')
+  out = os.path.join(docs, slug, 'index.html')
   os.makedirs(os.path.dirname(out), exist_ok=True)
   open(out, 'w', encoding='utf-8').write(page)
   return url
@@ -534,15 +358,11 @@ def main(argv=None):
   for p in sorted(p for p in os.listdir(guides_dir) if p.endswith('.html')):
     slug = os.path.splitext(p)[0]
     meta, _ = read_guide(os.path.join(guides_dir, p))
-    ru_path = os.path.join(guides_dir, 'ru', p)
-    nav_ru = read_guide(ru_path)[0]['nav'] if os.path.exists(ru_path) else None
-    guides.append({'slug': slug, 'nav': meta['nav'], 'nav_ru': nav_ru, 'order': meta.get('order', 99),
+    guides.append({'slug': slug, 'nav': meta['nav'], 'order': meta.get('order', 99),
                    'space': meta.get('space', HERO), 'icon': meta.get('icon')})
   guides.sort(key=lambda g: g['order'])
   for g in guides:
-    urls.append(build_guide(g['slug'], 'en', template, guides, docs))
-    if g['nav_ru']:
-      urls.append(build_guide(g['slug'], 'ru', template, guides, docs))
+    urls.append(build_guide(g['slug'], template, guides, docs))
   urls += build_page('privacy', docs)
   sitemap = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']

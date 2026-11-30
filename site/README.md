@@ -6,21 +6,20 @@ meridianbrowser.app is served from `docs/` (GitHub Pages). Most of its pages are
 
 To build and preview it at http://localhost:8000/, run `npm run serve` (`site/serve.mjs`). It rebuilds when a file in `site/` changes and reloads the open pages; a change to a hand-written file in `docs/` reloads them too. A failed build is printed and the last good pages stay up.
 
-- `pages/changelog.html` holds both languages (`<span lang="en">…</span><span lang="ru">…</span>`). The build makes `docs/changelog.html` (English) and `docs/ru/changelog.html` (Russian) from it, with hreflang and canonical links. `pages/index.html`, the home page, is English only; the Russian pages link to it. It also gets SoftwareApplication and FAQPage structured data from its Questions.
-- `pages/privacy.html` becomes `docs/privacy.html`, English only.
+- `pages/<name>.html` (the home page `index.html`, `changelog.html`, `privacy.html`) become `docs/<name>.html`, with the header and a canonical link. The home page also gets SoftwareApplication and FAQPage structured data from its Questions.
 - `nav/nav.html` and `nav/nav.css` are the header of every page. The build puts them in place of a page's two marks: `/*nav*/` in its style sheet and `<!--nav-->` in its body. It fills in the way back to the landing page, the words in the page's language and a link to the page in the other language. Change the header there, never in one page. The header takes its colours from `--ink` and `--bg`. It floats with no ground while the page's script keeps `kin` on `<html>` (the landing page's scrolling mode; the guides set it on the same media query); without it, it is a band.
-- `guides/<slug>.html`: English guides, each starting with a JSON comment (title, description, h1…). Each becomes `docs/<slug>/index.html` in `guide_template.html`. A Russian version in `guides/ru/<slug>.html` becomes `docs/ru/<slug>/index.html`, and the two link to each other.
-- `parts/<name>.html` is a piece every language's version of a guide shows alike, put in where the guide's body says `<!--part:name-->`. `agent-ask` is a preview of the browser to try: an agent's question and what follows each answer, done with radio buttons and styles in the template, no script.
+- `guides/<slug>.html`: guides, each starting with a JSON comment (title, description, h1…). Each becomes `docs/<slug>/index.html` in `guide_template.html`.
+- `parts/<name>.html` is a piece of a guide kept in a file of its own, put in where the guide's body says `<!--part:name-->`. `agent-ask` is a preview of the browser to try: an agent's question and what follows each answer, done with radio buttons and styles in the template, no script.
 - `docs/sitemap.xml` lists all of them.
 
 ### What a guide can set
 
 The template (`guide_template.html`) is the landing page's design: the title under an arc, then one colour world per `<h2>`. A guide's JSON header may add:
 
-- `space`: the guide's own colour (`s0`…`s8`, the template's classes), for its hero and its tile under "More guides". The default is `s6`. A Russian version takes the English guide's.
-- `icon`: the drawing on the guide's tile under "More guides", a name from `ICONS` in `build.py` (add a path there for a new one). Without it the tile has none. A Russian version takes the English guide's.
+- `space`: the guide's own colour (`s0`…`s8`, the template's classes), for its hero and its tile under "More guides". The default is `s6`.
+- `icon`: the drawing on the guide's tile under "More guides", a name from `ICONS` in `build.py` (add a path there for a new one). Without it the tile has none.
 - `arc`: labels on the hero's arc, left to right, such as dates. Start a label with `!` for the one that matters (red: it lands with a hit, and the arc's line is broken after it), `~` for a warning (yellow), `-` for a muted one. The arc is a timeline: put dates on it, nothing else. Without `arc` the arc is bare.
-- `figure`: a drawing in the hero, styled by its class in the template. `panes` is four loose window panes inside the arc (`FIGURES` in `build.py`). `ride` puts tiles on the arc that travel from an "Arc" tile to a "Meridian" one: what the import brings (`RIDE` in `build.py`, in each language). A Russian guide names its own.
+- `figure`: a drawing in the hero, styled by its class in the template. `panes` is four loose window panes inside the arc (`FIGURES` in `build.py`). `ride` puts tiles on the arc that travel from an "Arc" tile to a "Meridian" one: what the import brings (`RIDE` in `build.py`).
 - `h1_lines`: the title's lines, when the automatic breaks read badly. Start a line with `*` to make it bold. A letter in braces, `l{o}ve`, is drawn as a beating heart with three named cursors on it.
 
 In the body:
@@ -40,9 +39,9 @@ In the body:
 - `<a class="next" href="…">` after a sentence puts the link on a line of its own. Leave out the full stop after it.
 - The list with `class="sources"`, and its heading, move to the closing section, next to the header's `updated` note.
 
-The headings are sized in the browser to fill their column, by the template's script. Anybody, Instrument Sans and DM Mono have no Cyrillic, so the Russian guides load Roboto Flex.
+The headings are sized in the browser to fill their column, by the template's script.
 
-Edit the files here and run the build; don't edit the built pages in `docs/`. The images and `install.sh` are hand-written in `docs/`. So is `docs/ru/index.html`, the old Russian home page's address: a `noindex` redirect to the English home page. So is `docs/arc-alternatives-spaces/index.html`, the old address of the spaces guide, merged into `arc-alternatives`: a `noindex` redirect there. And `docs/vertical-tabs-windows/index.html`, merged into `windows` the same way. So is `docs/demo/plain.html`: a deliberately plain page (browser-default styles, `noindex`, not in the sitemap) that the browser's "Give this site a new look" card opens. Keep it plain and keep its address.
+Edit the files here and run the build; don't edit the built pages in `docs/`. The images and `install.sh` are hand-written in `docs/`. So are the redirects at old addresses, each a `noindex` page that sends on: everything under `docs/ru/` (the site was once in Russian too; each goes to its English page). So is `docs/arc-alternatives-spaces/index.html`, the old address of the spaces guide, merged into `arc-alternatives`: a `noindex` redirect there. And `docs/vertical-tabs-windows/index.html`, merged into `windows` the same way. So is `docs/demo/plain.html`: a deliberately plain page (browser-default styles, `noindex`, not in the sitemap) that the browser's "Give this site a new look" card opens. Keep it plain and keep its address.
 
 ## Tests
 

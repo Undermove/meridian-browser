@@ -124,19 +124,6 @@ test('on a phone the title stands under the arc and nothing runs off the side', 
   expect(Math.max(...m.nav) - Math.min(...m.nav)).toBeLessThan(8);
 });
 
-test('the Russian page uses a face that has Cyrillic', async ({ page }) => {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('docs/ru/arc-shutdown/index.html');
-  expect(await page.evaluate(() => [document.documentElement.lang, getComputedStyle(document.documentElement).getPropertyValue('--disp')]))
-    .toEqual(['ru', '"Roboto Flex","Arial Narrow",sans-serif']);
-  expect(await page.locator('link[rel="stylesheet"]').getAttribute('href')).toContain('family=Roboto+Flex');
-  checkFit(await settled(page));
-  await expect(page.locator('.pin')).toHaveText(['22 окт', '23 ноя', '15 дек', '22 дек']);
-  expect(errors).toEqual([]);
-});
-
 test('the hero holds the title and the lede; the note on how the facts were checked sits by the sources', async ({ page }) => {
   await page.goto(PAGE);
   // no small print in the hero: no trail above the title, no "facts checked" note
@@ -265,14 +252,9 @@ test('the backup guide\'s lede sets each sentence on a line of its own', async (
 for (const [path, lines] of [
   ['docs/save-arc-boosts/index.html', ['Arc can\'t export Boosts, and after December 22 you can\'t open them.', 'If you wrote your own, here\'s how to keep them.']],
   ['docs/export-arc-easels/index.html', ['Easels live in your Arc account, and after December 22 they won\'t open.', 'No other browser imports them, but exporting takes a minute.']],
-  ['docs/ru/export-arc-easels/index.html', ['Easels живут в аккаунте Arc, и после 22 декабря их не открыть.', 'Другие браузеры их не импортируют, а выгрузка занимает минуту.']],
   ['docs/windows/index.html', ['Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.', 'It imports your Arc spaces, tabs and logins.']],
-  ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
   ['docs/import-from-arc/index.html', ['Meridian rebuilds your Arc sidebar from the data already on your computer.', 'Spaces, pinned tabs and folders come over as they were, and you stay signed in.']],
-  ['docs/ru/import-from-arc/index.html', ['Meridian заново собирает ваш сайдбар из данных Arc на компьютере.', 'Спейсы, вкладки и папки переезжают как были, и вы остаётесь в аккаунтах.']],
   ['docs/developers/index.html', ["Claude Code, Codex or any MCP agent can read and drive Meridian.", "You choose what they can do."]],
-  ['docs/ru/developers/index.html', ["Claude Code, Codex и любой MCP-агент читают Meridian и управляют им.", "Что им можно, решаете вы."]],
-  ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -390,7 +372,7 @@ test('a date is two loose tiles, month and day, that click together under the po
   expect(await pin.locator('b').evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
 });
 
-for (const [name, file] of [['English', PAGE], ['Russian', 'docs/ru/arc-shutdown/index.html']]) {
+for (const [name, file] of [['English', PAGE]]) {
   for (const width of [1440, 1024]) {
     test(`each stop's title is one line (${name}, ${width}px)`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -621,7 +603,6 @@ test('moving over: a tile for each thing that comes along, then the download and
 
 for (const [path, lang, heads] of [
   ['docs/arc-alternatives/index.html', 'English', [['Browser', 'Engine', 'Mac / Windows', 'Open source', 'Arc import', 'Price'], ['Browser', 'Spaces', 'Pinned tabs', 'Folders', 'Split view']]],
-  ['docs/ru/arc-alternatives/index.html', 'Russian', [['Браузер', 'Движок', 'Mac / Windows', 'Открытый код', 'Импорт из Arc', 'Цена'], ['Браузер', 'Спейсы', 'Закреплённые вкладки', 'Папки', 'Split view']]],
 ]) {
   test(`the comparison holds both tables, the basics and then spaces and pinned tabs, and when to pick another browser (${lang})`, async ({ page }) => {
     await page.goto(path);
@@ -634,7 +615,7 @@ for (const [path, lang, heads] of [
   });
 }
 
-for (const [path, lang] of [[PAGE, 'English'], ['docs/ru/arc-shutdown/index.html', 'Russian']]) {
+for (const [path, lang] of [[PAGE, 'English']]) {
   test(`each system Meridian runs on has its icon to the left of its name (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(path);
@@ -665,7 +646,7 @@ for (const [path, lang] of [[PAGE, 'English'], ['docs/ru/arc-shutdown/index.html
   });
 }
 
-for (const [path, lang] of [[PAGE, 'English'], ['docs/ru/arc-shutdown/index.html', 'Russian']]) {
+for (const [path, lang] of [[PAGE, 'English']]) {
   test(`a link that follows a sentence stands on a line of its own (${lang})`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(path);
@@ -759,14 +740,14 @@ test('on a phone a tile\'s icon stays above its name', async ({ open }) => {
 });
 
 test('the note on when a guide was updated names the day, not a version of the app', async ({ page }) => {
-  for (const [path, note] of [['docs/windows/index.html', 'Updated November 20, 2026.'], ['docs/ru/developers/index.html', 'Обновлено 20 ноября 2026 года.'], ['docs/import-from-arc/index.html', 'Updated November 20, 2026.']]) {
+  for (const [path, note] of [['docs/windows/index.html', 'Updated November 20, 2026.'], ['docs/import-from-arc/index.html', 'Updated November 20, 2026.']]) {
     await page.goto(path);
     await expect(page.locator('.updated')).toHaveText(note);
   }
 });
 
 test('a guide with no sources still shows how it was checked, and one with neither shows no card', async ({ page }) => {
-  await page.goto('docs/ru/windows/index.html');
+  await page.goto('docs/developers/index.html');
   await expect(page.locator('.fin .updated')).toBeVisible();
   await expect(page.locator('.fin .src')).toBeHidden();
   await page.evaluate(() => { document.querySelector('.fin .updated').textContent = ''; });
@@ -863,7 +844,7 @@ test('on a phone the backup guide\'s checklist, notes and cards stay inside the 
   expect(out).toBe(0);
 });
 
-// The Boosts guide (docs/save-arc-boosts/, and its Russian twin).
+// The Boosts guide (docs/save-arc-boosts/).
 test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the copying as steps to tick, the ways on as cards', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/save-arc-boosts/index.html');
@@ -920,21 +901,8 @@ test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the co
   expect(await page.locator('main').innerText()).not.toMatch(/\bstep \d/i);
 });
 
-test('the Russian Boosts guide has the same parts', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('docs/ru/save-arc-boosts/index.html');
-  await expect(page.locator('.quote b')).toHaveText('Можно ли сохранить Boosts?');
-  await expect(page.locator('.quote p')).toHaveText('Нет. Boosts из Arc экспортировать нельзя');
-  expect(await page.locator('.path').evaluateAll((ps) => ps.map((p) => [...p.querySelectorAll('kbd')].map((k) => k.textContent)))).toEqual([['⌘T', 'View Boosts'], ['⌘T', 'Share Boost']]);
-  await expect(page.locator('.steps > li b')).toHaveText(['Откройте Boost.', 'Скопируйте его код.', 'Храните файлы вне Arc.']);
-  await expect(page.locator('.slip')).toHaveCount(5);
-  expect(await page.locator('main').innerText()).not.toMatch(/шаг\S* \d/i);
-  expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../arc-shutdown/']);
-  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
-});
-
 test('on a phone the Boosts guide\'s cards stay inside the page', async ({ open }) => {
-  for (const path of ['docs/save-arc-boosts/index.html', 'docs/ru/save-arc-boosts/index.html']) {
+  for (const path of ['docs/save-arc-boosts/index.html']) {
     const page = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await page.evaluate(() => [...document.querySelectorAll('.quote, .quote b, .quote p, .steps, .slip, .slip b, .links a, .paths li, .paths kbd')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
@@ -944,7 +912,6 @@ test('on a phone the Boosts guide\'s cards stay inside the page', async ({ open 
 // The download section a guide gets when its body does not place the button itself.
 for (const [path, says, costs] of [
   ['docs/save-arc-boosts/index.html', 'Meridian brings your Arc sidebar over in one click.', 'Free and open source · macOS and Windows'],
-  ['docs/ru/save-arc-boosts/index.html', 'Meridian переносит ваш сайдбар из Arc в один клик.', 'Бесплатно, с открытым кодом · macOS и Windows'],
 ]) {
   test(`${path}: the download section says what Meridian does; what it costs is on the button, once`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -958,7 +925,7 @@ for (const [path, says, costs] of [
   });
 }
 
-// The Easels guide (docs/export-arc-easels/, and its Russian twin).
+// The Easels guide (docs/export-arc-easels/).
 test('the Easels guide: the export as a path of keys, what it leaves out as struck-out cards, the ways on as cards', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/export-arc-easels/index.html');
@@ -990,15 +957,8 @@ test('the Easels guide: the export as a path of keys, what it leaves out as stru
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
 });
 
-test('the Russian Easels guide has the same parts, and they fit a phone in both languages', async ({ page, open }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('docs/ru/export-arc-easels/index.html');
-  expect(await page.locator('.path').evaluateAll((ps) => ps.map((p) => [...p.querySelectorAll('kbd')].map((k) => k.textContent)))).toEqual([['Library', 'Easels', 'Export All Easels', 'Export'], ['Share', 'Share Via…']]);
-  await expect(page.locator('.lost > li b')).toHaveText(['Чужие Easels', 'Ваш список']);
-  await expect(page.locator('.slip')).toHaveCount(3);
-  expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../arc-shutdown/', '../save-arc-boosts/']);
-  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
-  for (const path of ['docs/export-arc-easels/index.html', 'docs/ru/export-arc-easels/index.html']) {
+test('the Easels guide fits a phone', async ({ open }) => {
+  for (const path of ['docs/export-arc-easels/index.html']) {
     const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await phone.locator('.lost > li b').evaluateAll((bs) => bs.map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }))).toEqual([1, 1]);
@@ -1010,7 +970,7 @@ test('the Russian Easels guide has the same parts, and they fit a phone in both 
 
 test('the Windows guide\'s hero holds four loose window panes that click into one window under the pointer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const path of ['docs/windows/index.html', 'docs/ru/windows/index.html']) {
+  for (const path of ['docs/windows/index.html']) {
     await page.goto(path);
     await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
     const fig = page.locator('.arc .fig.panes');
@@ -1061,7 +1021,7 @@ test('the panes fly in as the arc is drawn, are simply there without motion, and
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-// The Windows guide's body (docs/windows/, and its Russian twin).
+// The Windows guide's body (docs/windows/).
 test('the Windows guide: features as cards with their keys, the import as steps and tiles, the install as a download and the way past SmartScreen', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/windows/index.html');
@@ -1123,18 +1083,8 @@ test('the vertical tabs guide\'s old address leads to its place in the Windows g
   await expect(page.locator('#vertical-tabs')).toBeInViewport();
 });
 
-test('the Russian Windows guide has the same parts, and both fit a phone', async ({ page, open }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('docs/ru/windows/index.html');
-  await expect(page.locator('.feats > li')).toHaveCount(6);
-  expect(await page.locator('.feats kbd').allTextContents()).toEqual(['Alt+1…9', 'Ctrl+Alt+←/→', 'Ctrl+T', 'Ctrl+Shift+=']);
-  await expect(page.locator('.steps > li')).toHaveCount(2);
-  await expect(page.locator('.moves > li')).toHaveCount(7);
-  await expect(page.locator('.path kbd')).toHaveText(['Подробнее', 'Выполнить в любом случае']);
-  await expect(page.locator('.slip')).toHaveCount(3);
-  expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../developers/', '../import-from-arc/', 'https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe']);
-  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
-  for (const path of ['docs/windows/index.html', 'docs/ru/windows/index.html']) {
+test('the Windows guide fits a phone', async ({ open }) => {
+  for (const path of ['docs/windows/index.html']) {
     const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await phone.evaluate(() => [...document.querySelectorAll('.feats li, .feats kbd, .feats b, .slip, .slip b, .links a, .paths li, .paths kbd, .steps')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
@@ -1142,7 +1092,7 @@ test('the Russian Windows guide has the same parts, and both fit a phone', async
 });
 
 test('the developers guide\'s title: browser your agent will love', async ({ page }) => {
-  for (const [path, h1, title] of [['docs/developers/index.html', 'Browser your agent will love', 'A browser your AI coding agent will love | Meridian'], ['docs/ru/developers/index.html', 'Этот браузер ваш агент полюбит', null]]) {
+  for (const [path, h1, title] of [['docs/developers/index.html', 'Browser your agent will love', 'A browser your AI coding agent will love | Meridian']]) {
     await page.goto(path);
     expect((await page.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(h1.toLowerCase());
     if (title) await expect(page).toHaveTitle(title);
@@ -1150,7 +1100,7 @@ test('the developers guide\'s title: browser your agent will love', async ({ pag
 });
 
 test('the import guide\'s hero: what comes over rides along the arc, from Arc to Meridian', async ({ page, open }) => {
-  const WORDS = { 'docs/import-from-arc/index.html': ['Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History'], 'docs/ru/import-from-arc/index.html': ['Спейсы', 'Вкладки', 'Папки', 'Логины', 'Пароли', 'История'] };
+  const WORDS = { 'docs/import-from-arc/index.html': ['Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History'] };
   // where each tile is: its centre, and how far that is from the middle of the arc's base, in arc widths
   const tiles = (pg) => pg.locator('.fig.ride .car').evaluateAll((cs) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom; return cs.map((c) => { const r = c.querySelector('span').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return { text: c.textContent, end: c.classList.contains('end'), x: (x - cx) / a.width, r: Math.hypot(x - cx, y - by) / a.width, face: getComputedStyle(c.querySelector('span')).backgroundColor, wall: getComputedStyle(c.querySelector('span')).boxShadow }; }); });
   for (const [path, words] of Object.entries(WORDS)) {
@@ -1171,7 +1121,7 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
     // each system by its icon, in the link to the download
     // a link each: the word between them is not underlined
     expect(await calm.locator('.tx .os').evaluateAll((os) => os.map((o) => o.closest('a').textContent))).toEqual(['macOS', 'Windows']);
-    expect(await calm.locator('.tx .os').evaluateAll((os) => os.map((o) => [o.textContent, !!o.querySelector('svg[aria-hidden="true"]'), o.closest('a')?.getAttribute('href')]))).toEqual([['macOS', true, '../#install'], ['Windows', true, '../#install']].map((r) => path.includes('/ru/') ? [r[0], r[1], '../../#install'] : r));
+    expect(await calm.locator('.tx .os').evaluateAll((os) => os.map((o) => [o.textContent, !!o.querySelector('svg[aria-hidden="true"]'), o.closest('a')?.getAttribute('href')]))).toEqual([['macOS', true, '../#install'], ['Windows', true, '../#install']]);
     // nothing parked inside the arc, no dates, no day ticks
     await expect(calm.locator('.fig.move, .pin')).toHaveCount(0);
     await expect(calm.locator('.arc .ticks')).toBeHidden();
@@ -1229,11 +1179,11 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   await page.locator('.fig.ride .to span').hover();
   expect(await page.locator('.fig.ride .car:not(.end), .fig.ride .car span').evaluateAll((cs) => [...new Set(cs.flatMap((c) => getComputedStyle(c).animationPlayState.split(', ')))])).toEqual(['running']);
   // on a phone nothing runs off the side
-  const phone = await open('docs/ru/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const phone = await open('docs/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.locator('.fig.ride span').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
 });
 
-// The import guide's body (docs/import-from-arc/, and its Russian twin).
+// The import guide's body (docs/import-from-arc/).
 test('the import guide: steps to tick, a card per system, what comes over as cards, what does not struck out, Chrome apart', async ({ page, open }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/import-from-arc/index.html');
@@ -1274,12 +1224,8 @@ test('the import guide: steps to tick, a card per system, what comes over as car
   await expect(by(/^Coming from/).locator('.slip b')).toHaveText('On Windows');
   expect((await by(/^Coming from/).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['You\'ll sign in to your sites once more: Chrome locks its sign-ins to itself.', 'Your passwords still come over.']);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class]), main .note').count()).toBe(0);
-  // the Russian page has the same parts, and both fit a phone
-  await page.goto('docs/ru/import-from-arc/index.html');
-  expect(await page.evaluate(() => ['.steps > li', '.paths > li', '.feats > li', '.lost > li', '.moves > li', '.slip'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([2, 3, 8, 3, 6, 2]);
-  expect(await page.locator('.feats > li b').evaluateAll((bs) => new Set(bs.map((b) => getComputedStyle(b, '::before').maskImage)).size)).toBe(8);
-  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class]), main .note').count()).toBe(0);
-  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html']) {
+  // and it fits a phone
+  for (const path of ['docs/import-from-arc/index.html']) {
     const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     expect(await phone.evaluate(() => [...document.querySelectorAll('.steps, .paths li, .paths kbd, .feats li, .lost li, .lost b, .lost em, .slip, .slip b, .moves li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
     expect(await phone.locator('.lost > li b').evaluateAll((bs) => bs.every((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; }))).toBe(true);
@@ -1287,7 +1233,7 @@ test('the import guide: steps to tick, a card per system, what comes over as car
 });
 
 test('a feature card\'s title is one line inside its card, at any width, in both languages', async ({ page }) => {
-  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html', 'docs/windows/index.html', 'docs/ru/windows/index.html', 'docs/developers/index.html', 'docs/ru/developers/index.html']) {
+  for (const path of ['docs/import-from-arc/index.html', 'docs/windows/index.html', 'docs/developers/index.html']) {
     for (const width of [1440, 1100, 800, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
@@ -1308,17 +1254,17 @@ test('the developers guide\'s hero: the O of LOVE is a beating heart, with agent
       cursors: [...h.querySelectorAll('span')].map((c) => { const tag = getComputedStyle(c, '::after'), arrow = getComputedStyle(c, '::before'); return { name: tag.content.split(' / ')[0], face: tag.backgroundColor, arrow: /^url\("data:image\/svg/.test(arrow.maskImage || arrow.webkitMaskImage), same: arrow.backgroundColor === tag.backgroundColor, drift: [arrow.animationName, tag.animationName, arrow.animationDuration], tipX: parseFloat(arrow.left) / r.width, tipY: parseFloat(arrow.top) / r.height }; }),
     };
   });
-  for (const [path, names] of [['docs/developers/index.html', ['"Codex"', '"Claude Code"', '"Your agent"']], ['docs/ru/developers/index.html', ['"Codex"', '"Claude Code"', '"Ваш агент"']]]) {
+  for (const [path, names] of [['docs/developers/index.html', ['"Codex"', '"Claude Code"', '"Your agent"']]]) {
     const calm = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const h = await look(calm);
     // the letter is still there to be read; what is seen is a red heart in its place, in the line
-    expect(h.letter).toMatch(/^[oо]$/i);
+    expect(h.letter).toBe('o');
     expect([h.ink, h.mask, h.inLine]).toEqual(['rgba(0, 0, 0, 0)', true, true]);
     // it stands as a letter does: from the capitals' top to the baseline, as wide as the letter. Where those
     // lie in the letter's box depends on the face, and the faces are not loaded here (no network in tests):
     // what can be checked is that each language has its own measured insets
     const fit = await calm.locator('h1 .heart').evaluate((el) => { const box = el.getBoundingClientRect(), s = getComputedStyle(el, '::before'); return { top: parseFloat(s.top) / box.height, foot: parseFloat(s.bottom) / box.height, wide: parseFloat(s.width) / box.width, stretched: /preserveAspectRatio='none'/.test(decodeURIComponent(s.maskImage || s.webkitMaskImage)) && /100% 100%/.test(s.maskSize || s.webkitMaskSize) }; });
-    expect([fit.top, fit.foot].map((v) => Math.round(v * 1000) / 10)).toEqual(path.includes('/ru/') ? [17.6, 20.8] : [10.5, 23.1]);
+    expect([fit.top, fit.foot].map((v) => Math.round(v * 1000) / 10)).toEqual([10.5, 23.1]);
     expect(fit.stretched).toBe(true);
     expect(fit.wide).toBeGreaterThan(0.98); expect(fit.wide).toBeLessThan(1.12);
     expect(h.red).toBe('rgb(255, 77, 109)');
@@ -1328,7 +1274,7 @@ test('the developers guide\'s hero: the O of LOVE is a beating heart, with agent
     expect(new Set(h.cursors.map((c) => c.face)).size).toBe(3);
     for (const c of h.cursors) { expect([c.arrow, c.same]).toEqual([true, true]); expect(c.tipX).toBeGreaterThan(-0.6); expect(c.tipX).toBeLessThan(1.2); expect(c.tipY).toBeGreaterThan(0.3); expect(c.tipY).toBeLessThan(1.1); }
     // the title still reads as words
-    expect((await calm.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(path.includes('/ru/') ? 'этот браузер ваш агент полюбит' : 'browser your agent will love');
+    expect((await calm.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe('browser your agent will love');
     expect(await calm.evaluate(() => document.getAnimations().filter((x) => x.timeline === document.timeline && x.playState === 'running').length)).toBe(0);
     await expect(calm.locator('.pin')).toHaveCount(0);
     // nothing else in the arc: the heart in the title is the one heart
@@ -1348,12 +1294,12 @@ test('the developers guide\'s hero: the O of LOVE is a beating heart, with agent
   // the lines are still fitted to the title's width, heart and all
   checkFit(await settled(page));
   // on a phone the cursors stay inside the page
-  const phone = await open('docs/ru/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const phone = await open('docs/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await phone.locator('h1 .heart span').evaluateAll((cs) => cs.every((c) => { const t = getComputedStyle(c, '::after'), r = c.getBoundingClientRect(), left = r.left + parseFloat(t.left), w = parseFloat(t.width) + 2 * parseFloat(t.paddingLeft); return left >= 0 && left + w <= innerWidth; }))).toBe(true);
 });
 
-// The developers guide's body (docs/developers/, and its Russian twin).
+// The developers guide's body (docs/developers/).
 test('the developers guide: tools as tiles and the way to connect, permission levels as four cards with a meter, the Workbench as cards', async ({ page, open }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/developers/index.html');
@@ -1362,7 +1308,9 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   await expect(by(/^An MCP/).locator('.moves > li')).toHaveText(['Tabs and spaces', 'Reading pages', 'Clicking and typing', 'Screenshots', 'Split view', 'Boosts', 'Translation', 'Page dialogs']);
   // a cream tile has dark words, whatever the section's ink (here the ink is cream too)
   expect(await by(/^An MCP/).locator('.moves > li').nth(1).evaluate((l) => { const s = getComputedStyle(l); return [s.backgroundColor, s.color]; })).toEqual(['rgb(255, 243, 226)', 'rgb(27, 10, 3)']);
-  await expect(by(/^An MCP/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client gets 33 browser tools:');
+  await expect(by(/^An MCP/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client can work with:');
+  // (no count of tools there: the tiles under it are kinds of work, not tools)
+  expect(await by(/^An MCP/).locator('.tx').innerText()).not.toMatch(/\d+ (browser )?tools/);
   await expect(by(/^An MCP/).locator('.path kbd')).toHaveText(['Settings', 'AI', 'Connect']);
   await expect(by(/^An MCP/).locator('.slip b')).toHaveText('Works out of sight');
   // the levels: four cards in a row, from nothing to everything, a meter on each filling up
@@ -1392,10 +1340,8 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(await by(/^The Workbench/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
   await expect(by(/^The Workbench/).locator('.slip b')).toHaveText('This session only');
   expect(await page.locator('main .tx > ol:not(.steps):not(.levels), main .tx > ul:not([class])').count()).toBe(0);
-  // the Russian page has the same parts, and both fit a phone
-  await page.goto('docs/ru/developers/index.html');
-  expect(await page.evaluate(() => ['.moves > li', '.path kbd', '.levels > li', '.slip', '.paths > li', '.feats > li', 'table'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([8, 5, 4, 2, 3, 9, 0]);
-  for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
+  // and it fits a phone
+  for (const path of ['docs/developers/index.html']) {
     const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await phone.evaluate(() => [...document.querySelectorAll('.levels li, .levels b, .feats li, .slip, .slip b, .paths li, .paths kbd, .moves li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
@@ -1408,7 +1354,6 @@ test('the developers guide has a preview of the browser to try: the real Workben
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const [path, says] of [
     ['docs/developers/index.html', { wait: 'Claude Code is waiting for your answer.', allow: 'Allowed. Claude Code ran npm test in the Workbench.', deny: 'Denied. npm test didn\'t run.', always: 'Allowed, and Claude Code won\'t ask about npm test again.', again: 'Ask again' }],
-    ['docs/ru/developers/index.html', { wait: 'Claude Code ждёт вашего ответа.', allow: 'Разрешено. Claude Code запустил npm test в Workbench.', deny: 'Отклонено. npm test не запустился.', always: 'Разрешено, и про npm test Claude Code больше не спросит.', again: 'Спросить снова' }],
   ]) {
     await page.goto(path);
     const demo = page.locator('figure.demo');
