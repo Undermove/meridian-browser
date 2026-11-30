@@ -270,8 +270,8 @@ for (const [path, lines] of [
   ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
   ['docs/import-from-arc/index.html', ['Meridian rebuilds your Arc sidebar from the data already on your computer.', 'Spaces, pinned tabs and folders come over as they were, and you stay signed in.']],
   ['docs/ru/import-from-arc/index.html', ['Meridian заново собирает ваш сайдбар из данных Arc на компьютере.', 'Спейсы, вкладки и папки переезжают как были, и вы остаётесь в аккаунтах.']],
-  ['docs/developers/index.html', ["Claude Code, Codex and any other MCP agent can read and drive Meridian.", "You set their access, and the Workbench keeps them right beside the page."]],
-  ['docs/ru/developers/index.html', ["Claude Code, Codex и любой MCP-агент читают Meridian и управляют им.", "Доступ задаёте вы, а Workbench держит их рядом со страницей."]],
+  ['docs/developers/index.html', ["Claude Code, Codex or any MCP agent can read and drive Meridian.", "You choose what they can do."]],
+  ['docs/ru/developers/index.html', ["Claude Code, Codex и любой MCP-агент читают Meridian и управляют им.", "Что им можно, решаете вы."]],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
