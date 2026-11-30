@@ -158,8 +158,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
    before and after, so the hero is whole where animations don't run. */
 .arch{--dur:1.5s;--wait:.15s}
 /* The arc is a rail like the page's other objects: a face (.line) with a thin highlight along its
-   outer edge, on a side wall set a little lower. All three are drawn together. Inside it, sixty
-   ticks: a dial of days. They come up as the line passes the top. */
+   outer edge, on a side wall set a little lower. All three are drawn together. Inside it, where the arc has dates,
+   sixty ticks: a dial of days. They come up as the line passes the top. */
 .arc .line,.arc .wall,.arc .shine{stroke-dasharray:100;animation:draw var(--dur) cubic-bezier(.37,0,.63,1) var(--wait) both}
 .arc .wall{stroke:color-mix(in srgb,var(--ink) 52%,var(--bg))}
 .arc .shine{opacity:.28}
@@ -167,6 +167,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
    where the path's two halves join: a tick drawn across that join comes out as a blob. */
 .arc .ticks{stroke-dasharray:.3 1.7;stroke-dashoffset:-.85;opacity:.3;animation:ticks .9s ease-out calc(var(--wait) + var(--dur)*.35) both}
 @keyframes ticks{from{opacity:0}}
+/* a dial of days means something only beside dates: an arc with none has no ticks */
+.arc:not(:has(.pins)) .ticks{display:none}
 /* the feet fade into the page instead of ending in a cut at the box's edge */
 .arc svg{-webkit-mask:linear-gradient(#000 80%,transparent 99%);mask:linear-gradient(#000 80%,transparent 99%)}
 /* the head trails the line's end by its own length, and is gone when the line is whole */

@@ -308,6 +308,8 @@ test('the arc is a rail: a face with a highlight on a side wall, day ticks insid
     // the feet fade into the page instead of ending in a cut
     expect(m.mask).toMatch(/^linear-gradient\(/);
     expect(await page.locator('.arc .trail').isVisible()).toBe(broken);
+    // the ticks are a dial of days: they are there only when the arc has dates on it
+    expect(await page.locator('.arc .ticks').evaluate((t) => getComputedStyle(t).display !== 'none')).toBe(broken);
   }
 });
 
@@ -1010,8 +1012,9 @@ test('the Windows guide\'s hero holds four loose window panes that click into on
     expect(new Set(rest.map((p) => Math.sign(p.turn))).size).toBe(2);
     // two by two
     expect(rest[0].x).toBeLessThan(rest[1].x); expect(rest[2].x).toBeLessThan(rest[3].x); expect(rest[0].y).toBeLessThan(rest[2].y);
-    // the arc is a timeline: with no dates to show, this guide puts nothing on it
+    // the arc is a timeline: with no dates to show, this guide puts nothing on it, day ticks included
     await expect(page.locator('.pin')).toHaveCount(0);
+    await expect(page.locator('.arc .ticks')).toBeHidden();
     // inside the arc, under its top and clear of the title
     const box = await fig.boundingBox(), title = await page.locator('h1.fit').boundingBox(), arc = await page.locator('.arc').boundingBox();
     expect(box.y).toBeGreaterThan(arc.y + 40);
