@@ -449,7 +449,7 @@ test.describe('the download tab picked on load', () => {
 test.describe('mutations', () => {
   test('a wider kinetic breakpoint would turn kinetic on in a narrow window', async ({ open }) => {
     const page = await open(null, { viewport: NARROW });
-    await mutate(page, URL, '(min-width:901px) and (min-height:560px)', '(min-width:701px) and (min-height:560px)');
+    await mutate(page, URL, "const KIN = '(min-width:901px) and (min-height:560px)", "const KIN = '(min-width:701px) and (min-height:560px)");
     await page.goto(URL);
     await landed(page);
     expect(await kin(page)).toBe(true);
