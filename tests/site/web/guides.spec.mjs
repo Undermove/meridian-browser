@@ -752,6 +752,13 @@ test('on a phone a tile\'s icon stays above its name', async ({ open }) => {
   for (const g of gaps) expect(g).toBeGreaterThanOrEqual(10);
 });
 
+test('the note on when a guide was updated names the day, not a version of the app', async ({ page }) => {
+  for (const [path, note] of [['docs/windows/index.html', 'Updated November 20, 2026.'], ['docs/ru/developers/index.html', 'Обновлено 20 ноября 2026 года.'], ['docs/import-from-arc/index.html', 'Updated November 20, 2026.']]) {
+    await page.goto(path);
+    await expect(page.locator('.updated')).toHaveText(note);
+  }
+});
+
 test('a guide with no sources still shows how it was checked, and one with neither shows no card', async ({ page }) => {
   await page.goto('docs/windows/index.html');
   await expect(page.locator('.fin .updated')).toBeVisible();
@@ -1046,4 +1053,56 @@ test('the panes fly in as the arc is drawn, are simply there without motion, and
   const b = await phone.locator('.fig.panes').boundingBox(), arc = await phone.locator('.arc').boundingBox();
   expect(b.x).toBeGreaterThan(arc.x); expect(b.y).toBeGreaterThan(arc.y); expect(b.y + b.height * 1.2).toBeLessThanOrEqual(arc.y + arc.height);
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+// The Windows guide's body (docs/windows/, and its Russian twin).
+test('the Windows guide: features as cards with their keys, the import as steps and tiles, the install as a download and the way past SmartScreen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/windows/index.html');
+  const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
+  // what you get: a card a feature, two to a row, in two tones, each on a wall and turned a little
+  const feats = by(/^What you get/).locator('.feats > li');
+  await expect(feats.locator('b')).toHaveText(['Spaces', 'Pinned tabs and folders', 'Command bar', 'Split view', 'Built on Chromium', 'Updates itself']);
+  const m = await feats.evaluateAll((ls) => ls.map((l) => { const s = getComputedStyle(l), r = l.getBoundingClientRect(), t = new DOMMatrix(s.transform); return { top: Math.round(r.top / 20), left: Math.round(r.left), face: s.backgroundColor, wall: s.boxShadow, turn: Math.sign(Math.atan2(t.b, t.a)), keys: [...l.querySelectorAll('kbd')].map((k) => k.textContent) }; }));
+  expect(new Set(m.map((c) => c.left)).size).toBe(2);
+  expect(m[0].top).toBe(m[1].top);
+  expect(new Set(m.map((c) => c.face)).size).toBe(2);
+  expect(new Set(m.map((c) => c.turn)).size).toBe(2);
+  for (const c of m) expect(c.wall).not.toBe('none');
+  expect(m.map((c) => c.keys)).toEqual([['Alt+1…9', 'Ctrl+Alt+←/→'], [], ['Ctrl+T'], ['Ctrl+Shift+='], [], []]);
+  // a key is a key: on its own wall, never broken over two lines
+  expect(await feats.locator('kbd').first().evaluate((k) => { const s = getComputedStyle(k); return [s.boxShadow !== 'none', s.whiteSpace]; })).toEqual([true, 'nowrap']);
+  expect(await by(/^What you get/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The Workbench and the MCP server, for AI coding agents', '../developers/']]);
+  // importing: two steps, what comes over, what does not, where to read on
+  await expect(by(/^Importing/).locator('.steps > li')).toHaveText(['Quit Arc.', 'Choose Import from Arc.']);
+  await expect(by(/^Importing/).locator('.moves > li')).toHaveText(['Spaces', 'Pinned tabs', 'Folders', 'Favorites', 'Logins', 'Passwords', 'History']);
+  await expect(by(/^Importing/).locator('.slip')).toHaveText('Not yet: extensionsArc\'s extensions don\'t come over on Windows yet. Install them again from the Chrome Web Store.');
+  await expect(by(/^Importing/).locator('.ask')).toHaveText('Only after vertical tabs?');
+  expect(await by(/^Importing/).locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../vertical-tabs-windows/']);
+  // install: the download is a card, SmartScreen's way through is keys
+  const get = by(/^Install/).locator('.links a').first();
+  await expect(get).toHaveText('Download Meridian-win.exe');
+  await expect(get).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe');
+  await expect(by(/^Install/).locator('.path kbd')).toHaveText(['More info', 'Run anyway']);
+  await expect(by(/^Install/).locator('.slip b')).toHaveText(['Check the download', 'Honest note']);
+  await expect(by(/^Install/).locator('.slip a')).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/issues');
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+});
+
+test('the Russian Windows guide has the same parts, and both fit a phone', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/ru/windows/index.html');
+  await expect(page.locator('.feats > li')).toHaveCount(6);
+  expect(await page.locator('.feats kbd').allTextContents()).toEqual(['Alt+1…9', 'Ctrl+Alt+←/→', 'Ctrl+T', 'Ctrl+Shift+=']);
+  await expect(page.locator('.steps > li')).toHaveCount(2);
+  await expect(page.locator('.moves > li')).toHaveCount(7);
+  await expect(page.locator('.path kbd')).toHaveText(['Подробнее', 'Выполнить в любом случае']);
+  await expect(page.locator('.slip')).toHaveCount(3);
+  expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../developers/', '../import-from-arc/', 'https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe']);
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+  for (const path of ['docs/windows/index.html', 'docs/ru/windows/index.html']) {
+    const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await phone.evaluate(() => [...document.querySelectorAll('.feats li, .feats kbd, .feats b, .slip, .slip b, .links a, .paths li, .paths kbd, .steps')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
+  }
 });

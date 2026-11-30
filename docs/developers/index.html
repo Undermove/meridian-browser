@@ -315,6 +315,20 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 /* A system's name with its icon: <span class="os"><svg>…</svg>macOS</span>. They wrap as one. */
 .tx .os{white-space:nowrap}
 .tx .os svg{height:.86em;width:auto;margin-right:.26em;vertical-align:-.07em;fill:currentColor}
+/* What a thing can do, a card a feature: <ul class="feats"><li><b>name</b><span>words</span>
+   <span class="keys"><kbd>Ctrl+T</kbd></span></li>. Two to a row, in two tones, each on a wall and
+   turned a little. The keys sit at the card's foot, so they line up along a row. */
+.tx .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:22px 16px}
+.tx .feats li{display:flex;flex-direction:column;gap:10px;padding:22px 22px 24px;border:0;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 8px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));transform:rotate(-1deg)}
+.tx .feats li:nth-child(even){--face:color-mix(in srgb,var(--bg) 72%,#fff);background:var(--face);color:var(--ink);box-shadow:0 2px 0 rgba(255,255,255,.55) inset,0 8px 0 color-mix(in srgb,var(--face) 58%,var(--ink));transform:rotate(.8deg)}
+.tx .feats b{font:800 24px/1.02 var(--disp);font-stretch:88%;text-transform:uppercase}
+.tx .feats span{font-size:16.5px;line-height:1.4}
+.tx .feats .keys{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:8px;font:500 13px/1 var(--mono)}
+.tx .feats kbd{padding:.62em .7em;border:0;border-radius:10px;font:500 13.5px/1 var(--mono);white-space:nowrap;background:color-mix(in srgb,currentColor 16%,transparent);box-shadow:0 3px 0 color-mix(in srgb,currentColor 34%,transparent)}
+.tx .feats+.links{margin-top:34px}
+/* clear of the card's wall */
+.tx .links+p:not(.ask){margin-top:26px}
+.tx .slip a{color:inherit}
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
    </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
    rounded ground under the pointer would run into it). Each step's number is a loose key; ticked, it goes down, lights
@@ -545,7 +559,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 </section>
 <section class="space s7 last">
   <div class="in">
-    <div class="fin"><p class="updated mono">Updated November 20, 2026, for Meridian 0.6.13.</p><div class="src"></div></div>
+    <div class="fin"><p class="updated mono">Updated November 20, 2026.</p><div class="src"></div></div>
     <h2 class="fit"><span class="l" style="--w:100;--g:900">More guides</span></h2>
     <nav aria-label="More guides">
       <ul class="tiles">
