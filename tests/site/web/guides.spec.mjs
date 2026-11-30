@@ -264,6 +264,8 @@ test('the backup guide\'s lede sets each sentence on a line of its own', async (
 
 for (const [path, lines] of [
   ['docs/save-arc-boosts/index.html', ['Arc can\'t export Boosts, and after December 22 you can\'t open them.', 'If you wrote your own, here\'s how to keep them.']],
+  ['docs/export-arc-easels/index.html', ['Easels live in your Arc account, and after December 22 they won\'t open.', 'No other browser imports them, but exporting takes a minute.']],
+  ['docs/ru/export-arc-easels/index.html', ['Easels живут в аккаунте Arc, и после 22 декабря их не открыть.', 'Другие браузеры их не импортируют, а выгрузка занимает минуту.']],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
