@@ -270,6 +270,8 @@ for (const [path, lines] of [
   ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
   ['docs/import-from-arc/index.html', ['Meridian rebuilds your Arc sidebar from the data already on your computer.', 'Spaces, pinned tabs and folders come over as they were, and you stay signed in.']],
   ['docs/ru/import-from-arc/index.html', ['Meridian заново собирает ваш сайдбар из данных Arc на компьютере.', 'Спейсы, вкладки и папки переезжают как были, и вы остаётесь в аккаунтах.']],
+  ['docs/developers/index.html', ["Claude Code, Codex and other MCP clients can read and drive Meridian.", "You decide their access. The Workbench puts them beside the page they work on."]],
+  ['docs/ru/developers/index.html', ["Claude Code, Codex и другие MCP-клиенты читают Meridian и управляют им.", "Доступ задаёте вы, а Workbench ставит их рядом со страницей."]],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
@@ -1294,4 +1296,46 @@ test('a feature card\'s title is one line inside its card, at any width, in both
       expect(await page.locator('.feats > li b').first().evaluate((b) => parseFloat(getComputedStyle(b).fontSize))).toBeGreaterThanOrEqual(17);
     }
   }
+});
+
+test('the developers guide\'s hero: four little agents sit on the arc, in love', async ({ page, open }) => {
+  const R = 520 / 1100;
+  const bots = (pg) => pg.locator('.fig.fans .bot').evaluateAll((bs) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom; return bs.map((b) => { const f = b.querySelector('span'), h = b.querySelector('b'), s = getComputedStyle(f), r = f.getBoundingClientRect(), hr = h.getBoundingClientRect(), eyes = getComputedStyle(f, '::before'), mouth = getComputedStyle(f, '::after'); const x = r.left + r.width / 2, y = r.top + r.height / 2; return { x: (x - cx) / a.width, r: Math.hypot(x - cx, y - by) / a.width, w: r.width / a.width, face: s.backgroundColor, wall: s.boxShadow, bob: s.animationName, eyes: [eyes.content !== 'none', eyes.boxShadow !== 'none', eyes.animationName], mouth: mouth.content !== 'none', heart: { up: Math.hypot(hr.left + hr.width / 2 - cx, hr.top + hr.height / 2 - by) / a.width, anim: getComputedStyle(h).animationName, seen: getComputedStyle(h).opacity, mask: /^url\("data:image\/svg/.test(getComputedStyle(h).maskImage || getComputedStyle(h).webkitMaskImage), delay: getComputedStyle(h).animationDelay } }; }); });
+  for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
+    // without motion: they sit there, each with its heart over its head
+    const calm = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await expect(calm.locator('.fig.fans')).toHaveAttribute('aria-hidden', 'true');
+    const b = await bots(calm);
+    expect(b).toHaveLength(4);
+    for (let i = 1; i < 4; i++) expect(b[i].x).toBeGreaterThan(b[i - 1].x + 0.1);
+    // two on each side, a colour each, a face each: two eyes and a smile
+    expect(b.map((c) => Math.sign(c.x))).toEqual([-1, -1, 1, 1]);
+    expect(new Set(b.map((c) => c.face)).size).toBe(4);
+    for (const c of b) {
+      // sitting on the rail: its middle a little outside the line, not far off it
+      expect(c.r).toBeGreaterThan(R + 0.01); expect(c.r).toBeLessThan(R + 0.07);
+      expect(c.w).toBeGreaterThan(0.05);
+      expect(c.wall).not.toBe('none');
+      expect(c.eyes.slice(0, 2)).toEqual([true, true]); expect(c.mouth).toBe(true);
+      expect(c.heart.up).toBeGreaterThan(c.r + 0.03);
+      expect([c.heart.seen, c.heart.mask]).toEqual(['1', true]);
+    }
+    expect(await calm.evaluate(() => document.getAnimations().filter((x) => x.timeline === document.timeline && x.playState === 'running').length)).toBe(0);
+    await expect(calm.locator('.pin, .fig.agent')).toHaveCount(0);
+    await expect(calm.locator('.arc .ticks')).toBeHidden();
+  }
+  // with motion: they bob and blink, and hearts keep floating up, not all at once
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/developers/index.html');
+  const live = await bots(page);
+  for (const c of live) { expect(c.bob).toBe('bob'); expect(c.eyes[2]).toBe('blink'); expect(c.heart.anim).toBe('float'); }
+  expect(new Set(live.map((c) => c.heart.delay)).size).toBe(4);
+  // a heart starts small at its agent's head and rises
+  const rise = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'float').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await bots(page))[0].heart; };
+  const [low, high] = [await rise(600), await rise(2000)];
+  expect(high.up).toBeGreaterThan(low.up + 0.01);
+  // on a phone they stay inside the page
+  const phone = await open('docs/ru/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  expect(await phone.locator('.fig.fans span, .fig.fans b').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

@@ -19,7 +19,7 @@ The template (`guide_template.html`) is the landing page's design: the title und
 - `space`: the guide's own colour (`s0`…`s8`, the template's classes), for its hero and its tile under "More guides". The default is `s6`. A Russian version takes the English guide's.
 - `icon`: the drawing on the guide's tile under "More guides", a name from `ICONS` in `build.py` (add a path there for a new one). Without it the tile has none. A Russian version takes the English guide's.
 - `arc`: labels on the hero's arc, left to right, such as dates. Start a label with `!` for the one that matters (red: it lands with a hit, and the arc's line is broken after it), `~` for a warning (yellow), `-` for a muted one. The arc is a timeline: put dates on it, nothing else. Without `arc` the arc is bare.
-- `figure`: a drawing in the hero, styled by its class in the template. `panes` is four loose window panes inside the arc (`FIGURES` in `build.py`). `ride` puts tiles on the arc that travel from an "Arc" tile to a "Meridian" one: what the import brings (`RIDE` in `build.py`, in each language). A Russian guide names its own.
+- `figure`: a drawing in the hero, styled by its class in the template. `panes` is four loose window panes inside the arc (`FIGURES` in `build.py`). `ride` puts tiles on the arc that travel from an "Arc" tile to a "Meridian" one: what the import brings (`RIDE` in `build.py`, in each language). `fans` seats four little agents on the arc, hearts floating up from them. A Russian guide names its own.
 - `h1_lines`: the title's lines, when the automatic breaks read badly. Start a line with `*` to make it bold.
 
 In the body:
