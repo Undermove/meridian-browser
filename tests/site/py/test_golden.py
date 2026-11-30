@@ -21,8 +21,8 @@ def test_build_matches_committed_docs(build, tmp_path, capsys):
   urls = capsys.readouterr().out.splitlines()
   assert urls == committed_urls()
 
-  # The committed sitemap names the built pages; privacy.html is hand-written, sitemap.xml is built.
-  expected = {path_of(u) for u in urls if u != BASE + 'privacy.html'} | {'sitemap.xml'}
+  # The committed sitemap names the built pages; sitemap.xml is built too.
+  expected = {path_of(u) for u in urls} | {'sitemap.xml'}
   written = {p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()}
   assert written == expected
 

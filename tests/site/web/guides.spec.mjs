@@ -1,0 +1,814 @@
+// The guide pages (docs/<slug>/index.html, built from site/guide_template.html): poster headings
+// sized by the page's script, the dates on the hero's arc, and the phone layout.
+import { test, expect } from './fixtures.mjs';
+
+const PAGE = 'docs/arc-shutdown/index.html';
+const LH = 0.88;
+
+// Per heading: its width, its limits, and per line the text's width and font size.
+const measure = (page) => page.evaluate(() => [...document.querySelectorAll('.fit')].map((h) => {
+  const style = getComputedStyle(h);
+  return {
+    tag: h.tagName,
+    W: h.clientWidth,
+    cap: parseFloat(style.getPropertyValue('--cap')),
+    maxH: parseFloat(style.maxHeight),
+    lines: [...h.children].map((l) => ({ w: l.getBoundingClientRect().width, size: parseFloat(l.style.fontSize) })),
+  };
+}));
+
+// The script fits on load and again when the fonts settle: wait until two reads agree.
+async function settled(page) {
+  let last = '';
+  await expect.poll(async () => {
+    const now = JSON.stringify(await measure(page));
+    const same = now === last;
+    last = now;
+    return same;
+  }, { intervals: [300] }).toBe(true);
+  return JSON.parse(last);
+}
+
+// Lines come out close to the target, not to the pixel.
+const near = (a, b) => Math.abs(a / b - 1) < 0.015;
+
+function checkFit(heads) {
+  expect(heads.length).toBeGreaterThan(3);
+  for (const h of heads) {
+    // what the lines would be before the whole heading is shrunk to its max height
+    const k = Math.min(1, h.maxH / h.lines.reduce((sum, l) => sum + l.size * LH, 0) || 1);
+    const shrunk = h.lines.reduce((sum, l) => sum + l.size * LH, 0) > h.maxH - 1;
+    for (const l of h.lines) {
+      expect(l.size).toBeGreaterThan(10);
+      expect(l.size).toBeLessThanOrEqual(h.cap + 0.01);
+      expect(l.w).toBeLessThanOrEqual(h.W + 2);
+      // a line fills the heading, unless it stopped at the cap or the heading was shrunk as a whole
+      if (!shrunk && l.size < h.cap - 0.5) expect(near(l.w, h.W), `${h.tag} line ${l.w} of ${h.W}`).toBe(true);
+    }
+    expect(h.lines.reduce((sum, l) => sum + l.size * LH, 0)).toBeLessThanOrEqual(h.maxH + 1);
+    expect(k).toBeLessThanOrEqual(1);
+  }
+}
+
+test('every poster line is sized to its heading', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const heads = await settled(page);
+  checkFit(heads);
+  // the body's headings have room: at least one line of each fills the column exactly
+  for (const h of heads.filter((x) => x.tag === 'H2')) expect(h.lines.some((l) => near(l.w, h.W))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a title too tall for the arc shrinks as a whole, its lines staying one width', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  // four short lines: filling the width would make them far taller than the arc allows, in any font
+  await page.evaluate(() => {
+    for (const l of document.querySelectorAll('h1.fit .l')) l.textContent = 'Arc shut';
+    dispatchEvent(new Event('resize'));
+  });
+  const h1 = (await settled(page)).find((h) => h.tag === 'H1');
+  const height = h1.lines.reduce((sum, l) => sum + l.size * LH, 0);
+  expect(height).toBeLessThanOrEqual(h1.maxH + 1);
+  expect(height).toBeGreaterThan(h1.maxH - 2);
+  for (const l of h1.lines) {
+    expect(near(l.w, h1.lines[0].w)).toBe(true);
+    expect(l.w).toBeLessThan(h1.W - 20);
+  }
+});
+
+test('the headings are fitted again when the window changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const wide = await settled(page);
+  await page.setViewportSize({ width: 820, height: 900 });
+  const narrow = await settled(page);
+  checkFit(narrow);
+  const h2 = (heads) => heads.filter((h) => h.tag === 'H2')[1];
+  expect(h2(narrow).W).toBeLessThan(h2(wide).W);
+  expect(h2(narrow).lines[0].size).toBeLessThan(h2(wide).lines[0].size);
+});
+
+test('the dates sit on the arc, in order from left to right', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((x) => x.finish()));
+  const { pins, arc } = await page.evaluate(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, top: r.top, w: r.width, h: r.height }; };
+    return { pins: [...document.querySelectorAll('.pin')].map((p) => ({ text: p.textContent, ...box(p) })), arc: box(document.querySelector('.arc')) };
+  });
+  expect(pins.map((p) => p.text)).toEqual(['Oct 22', 'Nov 23', 'Dec 15', 'Dec 22']);
+  // the arc: a half circle of radius 520 in a box 1100 wide, centred on the middle of the box's bottom edge
+  const cx = arc.left + arc.w / 2, cy = arc.top + arc.h, r = arc.w * 520 / 1100;
+  for (const p of pins) expect(Math.abs(Math.hypot(p.x - cx, p.y - cy) - r)).toBeLessThan(3);
+  for (let i = 1; i < pins.length; i++) expect(pins[i].x).toBeGreaterThan(pins[i - 1].x + 40);
+  await expect(page.locator('.pin.hot')).toHaveText('Dec 22');
+});
+
+test('on a phone the title stands under the arc and nothing runs off the side', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  checkFit(await settled(page));
+  const m = await page.evaluate(() => {
+    const top = (s) => document.querySelector(s).getBoundingClientRect();
+    return { sw: document.documentElement.scrollWidth, iw: innerWidth, arcBottom: top('.arc').bottom, titleTop: top('.tt').top,
+      nav: [...document.querySelectorAll('.nav > a')].filter((a) => a.offsetParent).map((a) => Math.round(a.getBoundingClientRect().top + a.getBoundingClientRect().height / 2)),
+      h1: top('h1.fit').width };
+  });
+  expect(m.sw).toBeLessThanOrEqual(m.iw);
+  expect(m.titleTop).toBeGreaterThanOrEqual(m.arcBottom);
+  expect(m.h1).toBeGreaterThan(m.iw * 0.85);
+  // the bar stays on one row
+  expect(Math.max(...m.nav) - Math.min(...m.nav)).toBeLessThan(8);
+});
+
+test('the Russian page uses a face that has Cyrillic', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/ru/arc-shutdown/index.html');
+  expect(await page.evaluate(() => [document.documentElement.lang, getComputedStyle(document.documentElement).getPropertyValue('--disp')]))
+    .toEqual(['ru', '"Roboto Flex","Arial Narrow",sans-serif']);
+  expect(await page.locator('link[rel="stylesheet"]').getAttribute('href')).toContain('family=Roboto+Flex');
+  checkFit(await settled(page));
+  await expect(page.locator('.pin')).toHaveText(['22 окт', '23 ноя', '15 дек', '22 дек']);
+  expect(errors).toEqual([]);
+});
+
+test('the hero holds the title and the lede; the note on how the facts were checked sits by the sources', async ({ page }) => {
+  await page.goto(PAGE);
+  // no small print in the hero: no trail above the title, no "facts checked" note
+  await expect(page.locator('.hero .mono')).toHaveCount(0);
+  await expect(page.locator('.hero .updated')).toHaveCount(0);
+  await expect(page.locator('.tt > *')).toHaveCount(1);
+  // the opening sentence has a line to itself
+  expect((await page.locator('.hero .lede').innerText()).split('\n')).toEqual([
+    'The Browser Company is finishing their Arc.',
+    'Here are the dates, what stops working, and how to take your spaces, tabs and logins with you.']);
+  const note = page.locator('.last .updated');
+  await expect(note).toContainText('Facts checked on November 20, 2026');
+  const order = await page.evaluate(() => document.querySelector('.last .updated').compareDocumentPosition(document.querySelector('.src')) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(order).toBeTruthy();
+});
+
+// Where the page's entrance stands: the arc's line, and each date's scale and start time.
+const entrance = (page) => page.evaluate(() => {
+  const line = document.querySelector('.arc .line');
+  return {
+    offset: parseFloat(getComputedStyle(line).strokeDashoffset),
+    // those that run on the clock; the timeline's follow scrolling instead
+    running: document.getAnimations().filter((a) => a.timeline === document.timeline && a.playState === 'running').length,
+    pins: [...document.querySelectorAll('.pin')].map((p) => {
+      const m = new DOMMatrix(getComputedStyle(p).transform);
+      const s = getComputedStyle(p), after = getComputedStyle(p, '::after'), before = getComputedStyle(p, '::before');
+      return { delay: parseFloat(s.animationDelay), dur: parseFloat(s.animationDuration), scale: Math.hypot(m.a, m.b), sy: Math.hypot(m.c, m.d), y: m.f, seen: s.opacity, hot: p.classList.contains('hot'), ring: [after.animationName, after.opacity], loose: before.content };
+    }),
+  };
+});
+const finished = (page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)).then(() => {}));
+
+test('the arc draws itself from the left, and each date lands as the line reaches it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  // frozen at the very start: nothing of the line is drawn, no date has landed
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.pause(); a.currentTime = 0; }));
+  const start = await entrance(page);
+  expect(start.offset).toBe(100);
+  for (const p of start.pins.filter((p) => !p.hot)) expect(p.scale).toBe(0);
+  // the one that matters is not a pop like the rest: it waits unseen, big, above its place
+  const hot = start.pins.findIndex((p) => p.hot);
+  expect(hot).toBe(3);
+  expect(start.pins[hot].seen).toBe('0');
+  expect(start.pins[hot].scale).toBeGreaterThan(2.5);
+  // the dates start in order, left to right, all while the line is being drawn
+  const draw = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.arc .line')); return { delay: parseFloat(s.animationDelay), dur: parseFloat(s.animationDuration) }; });
+  // (the one that matters sets off early: its fall ends where a pop begins)
+  const lands = start.pins.map((p) => p.delay + (p.hot ? p.dur * 0.42 : 0));
+  for (let i = 1; i < lands.length; i++) expect(lands[i]).toBeGreaterThan(lands[i - 1]);
+  expect(start.pins[0].delay).toBeGreaterThan(draw.delay);
+  expect(start.pins.at(-1).delay).toBeLessThan(draw.delay + draw.dur);
+  // a date lands when the line is at it: as the third date starts, the line's end is at its place on the arc
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.currentTime = 0; }));
+  const mid = start.pins[2].delay * 1000;
+  await page.evaluate((t) => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.currentTime = t; }), mid);
+  const half = await entrance(page);
+  // (a date at `deg` on the half circle is turned by 90 - deg, and the line starts at 180)
+  const deg = 90 - await page.locator('.pin').nth(2).evaluate((el) => parseFloat(el.style.getPropertyValue('--r')));
+  expect(Math.abs(half.offset - 100 * deg / 180)).toBeLessThan(3);
+  expect(half.pins[1].scale).toBeGreaterThan(0.5);
+  // the last one is still in the air
+  expect(half.pins[3].scale).toBeGreaterThan(1.5);
+  // it comes down and hits as the line reaches its place: flattened against the arc at that moment,
+  // lower than it started. Only then does the ring leave it
+  const at = (ms) => page.evaluate((t) => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.currentTime = t; }), ms);
+  const fall = start.pins[hot].delay * 1000, impact = fall + start.pins[hot].dur * 420;
+  await at(impact - 60);
+  const falling = (await entrance(page)).pins[hot];
+  expect(falling.seen).toBe('1');
+  expect(falling.scale).toBeGreaterThan(1);
+  expect(falling.ring).toEqual(['ring', '0']);
+  // nothing else comes off it
+  expect(falling.loose).toBe('none');
+  const lights = () => page.locator('.arch').evaluate((el) => parseFloat(getComputedStyle(el).opacity));
+  expect(await lights()).toBe(1);
+  await at(impact);
+  const struck = await entrance(page), hit = struck.pins[hot];
+  const place = 90 - await page.locator('.pin.hot').evaluate((el) => parseFloat(el.style.getPropertyValue('--r')));
+  expect(Math.abs(struck.offset - 100 * place / 180)).toBeLessThan(3);
+  // wider than it is, and much shorter
+  expect(hit.scale).toBeGreaterThan(1);
+  expect(hit.sy).toBeLessThan(0.75);
+  expect(hit.y).toBeGreaterThan(falling.y);
+  await at(impact + 120);
+  const burst = (await entrance(page)).pins[hot];
+  expect(parseFloat(burst.ring[1])).toBeGreaterThan(0.3);
+  // nothing festive: no yellow in the hit, and the lights go down for a moment, as when the power fails
+  const tones = await page.locator('.pin.hot').evaluate((p) => [getComputedStyle(p, '::after').borderTopColor, getComputedStyle(p, '::after').outlineColor, getComputedStyle(p.querySelector('b')).backgroundColor].join(' '));
+  expect(tones).not.toMatch(/255, 212, 31|255, 241, 168/);
+  await at(impact + 45);
+  expect(await lights()).toBeLessThan(0.5);
+  // let it run out: the whole line, every date at full size, the title shown
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+  const end = await entrance(page);
+  expect(end.offset).toBe(0);
+  for (const p of end.pins) expect(Math.abs(p.scale - 1)).toBeLessThan(0.001);
+  // nothing of the hit is left behind
+  expect([end.pins[hot].seen, end.pins[hot].ring[1]]).toEqual(['1', '0']);
+  expect(await lights()).toBe(1);
+  // what stays: past that date the line is broken and dim. A point on the arc before it is whole;
+  // after it, the line is cut into dashes
+  const arc = await page.locator('.arc svg').evaluate((svg) => { const s = getComputedStyle(svg); return { mask: s.maskImage || s.webkitMaskImage, cut: parseFloat(s.getPropertyValue('--cut')) }; });
+  expect(arc.cut).toBeCloseTo(100 * (180 - place) / 180, 1);
+  expect(arc.mask).toMatch(/^linear-gradient\(.*, conic-gradient\(.*repeating-conic-gradient\(.*, conic-gradient\(/);
+  expect(await page.locator('h1.fit .l').evaluateAll((ls) => ls.map((l) => getComputedStyle(l).opacity))).toEqual(['1', '1', '1', '1']);
+});
+
+test('the backup guide\'s lede sets each sentence on a line of its own', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/back-up-arc/index.html');
+  expect((await page.locator('.hero .lede').innerText()).split('\n')).toEqual([
+    'Arc stops working on December 22, 2026.',
+    'This checklist covers what you can save, what you can\'t, and the order to do it in.',
+  ]);
+  // and each fits its line
+  expect(await page.locator('.hero .lede').evaluate((p) => { const r = document.createRange(); r.selectNodeContents(p); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; })).toBe(2);
+});
+
+test('the arc is a rail: a face with a highlight on a side wall, day ticks inside it, its feet fading out', async ({ open }) => {
+  // a guide with a bare arc has it whole, feet faded all the same
+  for (const [path, broken] of [[PAGE, true], ['docs/windows/index.html', false]]) {
+    const page = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    const m = await page.locator('.arc svg').evaluate((svg) => {
+      const s = getComputedStyle(svg), q = (c) => svg.querySelector(c), box = (c) => q(c).getBoundingClientRect(), st = (c) => getComputedStyle(q(c));
+      return {
+        order: [...svg.children].map((c) => c.getAttribute('class')),
+        mask: s.maskImage || s.webkitMaskImage,
+        drop: box('.wall').top - box('.line').top, wall: st('.wall').stroke, face: st('.line').stroke,
+        shine: [box('.shine').top - box('.line').top, parseFloat(st('.shine').strokeWidth) < parseFloat(st('.line').strokeWidth) / 4],
+        ticks: { n: Math.round(q('.ticks').getAttribute('pathLength') / st('.ticks').strokeDasharray.split(',').map(parseFloat).reduce((a, b) => a + b)), inside: box('.ticks').width < box('.line').width - 60, dim: parseFloat(st('.ticks').opacity) },
+        pins: document.querySelectorAll('.pin').length, hot: !!document.querySelector('.pin.hot'),
+      };
+    });
+    // drawn back to front: the wall, the face, its highlight, the ticks, the glint
+    expect(m.order).toEqual(['wall', 'line', 'shine', 'ticks', 'glint']);
+    expect(m.drop).toBeGreaterThan(5);
+    expect(m.drop).toBeLessThan(20);
+    expect(m.wall).not.toBe(m.face);
+    // (along the face's outer edge: the face is 34 wide about its own path)
+    expect(Math.abs(m.shine[0])).toBeLessThan(17);
+    expect(m.shine[1]).toBe(true);
+    expect(m.ticks.n).toBe(60);
+    expect(m.ticks.inside).toBe(true);
+    expect(m.ticks.dim).toBeLessThan(0.5);
+    expect([m.pins > 0, m.hot]).toEqual([broken, broken]);
+    // the feet fade into the page instead of ending in a cut
+    expect(m.mask).toMatch(/^linear-gradient\(/);
+    expect(/repeating-conic-gradient/.test(m.mask)).toBe(broken);
+  }
+});
+
+test('with reduced motion the hero is simply there', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const now = await entrance(page);
+  expect(now.running).toBe(0);
+  expect(now.offset).toBe(0);
+  for (const p of now.pins) expect(Math.abs(p.scale - 1)).toBeLessThan(0.001);
+  await expect(page.locator('.arc .glint')).toBeHidden();
+});
+
+test('the timeline sets each date as a big number on a rail, and is whole once scrolled to', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const stops = page.locator('.timeline > li');
+  await expect(stops).toHaveCount(5);
+  // read as text, a date is still the whole date
+  expect(await stops.locator('b').allInnerTexts().then((ts) => ts.map((t) => t.replace(/\s+/g, ' ').trim().toLowerCase())))
+    .toEqual(['october 22 2026', 'november 23 2026', 'december 15 2026', 'december 22 2026', 'within 30 days after deactivation']);
+  await page.locator('.timeline').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect.poll(() => stops.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).opacity))).toEqual(['1', '1', '1', '1', '1']);
+  const m = await stops.evaluateAll((ls) => ls.map((l) => {
+    const b = l.querySelector('b'), r = l.getBoundingClientRect();
+    // the day: the <b>'s own text, outside its small words
+    const day = [...b.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim())[0];
+    const range = document.createRange(); range.selectNode(day);
+    return { top: r.top, left: r.left, day: range.getBoundingClientRect().height, small: parseFloat(getComputedStyle(b.querySelector('small')).fontSize),
+      rail: getComputedStyle(l, '::before').transform, end: l.classList.contains('end'), stop: getComputedStyle(l, '::after').backgroundColor };
+  }));
+  // one row, left to right; the day stands far above its small words
+  for (let i = 1; i < m.length; i++) expect(m[i].left).toBeGreaterThan(m[i - 1].left + 150);
+  for (const s of m) { expect(s.day).toBeGreaterThan(60); expect(s.small).toBeLessThan(16); }
+  // every piece of the rail is drawn to its full length
+  for (const s of m) expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(s.rail);
+  // the stop the rest lead to is the red one
+  expect(m.map((s) => s.end)).toEqual([false, false, false, true, false]);
+  expect(m[3].stop).toBe('rgb(255, 63, 31)');
+  expect(m[0].stop).not.toBe('rgb(255, 63, 31)');
+});
+
+test('on a phone the timeline is one column and stays inside the page', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.locator('.timeline').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const boxes = await page.locator('.timeline > li').evaluateAll((ls) => ls.map((l) => { const r = l.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThan(boxes[i - 1].top + 60);
+  for (const b of boxes) { expect(b.left).toBeGreaterThanOrEqual(0); expect(b.right).toBeLessThanOrEqual(390); }
+});
+
+test('a date is two loose tiles, month and day, that click together under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+  const pin = page.locator('.pin').nth(2);
+  await expect(pin.locator('i')).toHaveText('Dec');
+  await expect(pin.locator('b')).toHaveText('15');
+  const pose = () => pin.evaluate((p) => ['i', 'b'].map((t) => {
+    const el = p.querySelector(t), m = new DOMMatrix(getComputedStyle(el).transform);
+    return { turn: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI), shift: Math.hypot(m.e, m.f), h: el.offsetHeight, size: parseFloat(getComputedStyle(el).fontSize) };
+  }));
+  const loose = await pose();
+  // apart: turned against each other and nudged off the line
+  expect(loose[0].turn).toBeLessThan(0);
+  expect(loose[1].turn).toBeGreaterThan(0);
+  expect(loose[0].shift).toBeGreaterThan(1);
+  // one height, so they close into one tag; the day is set far larger than the month
+  expect(Math.abs(loose[1].h - loose[0].h)).toBeLessThanOrEqual(1);
+  expect(loose[1].size).toBeGreaterThan(loose[0].size * 1.5);
+  await pin.hover();
+  await expect.poll(async () => (await pose()).map((t) => [t.turn, Math.round(t.shift)])).toEqual([[0, 0], [0, 0]]);
+  // each tile stands on its own side wall
+  expect(await pin.locator('b').evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+});
+
+for (const [name, file] of [['English', PAGE], ['Russian', 'docs/ru/arc-shutdown/index.html']]) {
+  for (const width of [1440, 1024]) {
+    test(`each stop's title is one line (${name}, ${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(file);
+      const titles = await page.locator('.timeline strong').evaluateAll((ts) => ts.map((t) => ({ text: t.textContent, h: t.getBoundingClientRect().height, line: parseFloat(getComputedStyle(t).lineHeight) })));
+      expect(titles).toHaveLength(5);
+      for (const t of titles) expect(t.h, t.text).toBeLessThan(t.line * 1.5);
+    });
+  }
+}
+
+test('what goes away: a card each, its name struck out, with what to do about it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const cards = page.locator('.lost > li');
+  await expect(cards.locator('b')).toHaveText(['Arc itself', 'Easels', 'Boosts']);
+  await expect(cards.locator('em')).toHaveText(['Gone on December 22', 'Export first', 'No export']);
+  // high in the window, where every card has come all the way in and its bar has run out
+  await page.locator('.lost').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect.poll(() => cards.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).opacity))).toEqual(['1', '1', '1']);
+  const m = await cards.evaluateAll((ls) => ls.map((l) => {
+    const b = l.querySelector('b'), bar = getComputedStyle(b, '::after'), r = l.getBoundingClientRect();
+    return { top: r.top, name: b.getBoundingClientRect().width, bar: parseFloat(bar.width) * new DOMMatrix(bar.transform).a, barH: parseFloat(bar.height),
+      card: getComputedStyle(l).backgroundColor, shadow: getComputedStyle(l).boxShadow, tilt: new DOMMatrix(getComputedStyle(l).transform).b };
+  }));
+  for (let i = 1; i < m.length; i++) expect(m[i].top).toBeGreaterThan(m[i - 1].top + 80);
+  for (const c of m) {
+    // the bar runs the whole name, and a little past it
+    expect(c.bar).toBeGreaterThan(c.name);
+    expect(c.barH).toBeGreaterThan(5);
+    expect(c.card).toBe('rgb(59, 4, 19)');
+    expect(c.shadow).not.toBe('none');
+  }
+  // the cards lean, and not all the same way
+  expect(Math.sign(m[0].tilt)).not.toBe(Math.sign(m[1].tilt));
+  // what Dia lacks: a row of struck-out names
+  const gone = page.locator('.gone > li');
+  await expect(gone).toHaveCount(7);
+  expect(new Set(await gone.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).textDecorationLine)))).toEqual(new Set(['line-through']));
+});
+
+test('on a phone the cards of what goes away stay inside the page', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.locator('.lost').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const boxes = await page.locator('.lost > li, .lost b, .lost em, .gone > li').evaluateAll((ls) => ls.map((l) => { const r = l.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
+  for (const [left, right] of boxes) { expect(left).toBeGreaterThanOrEqual(0); expect(right).toBeLessThanOrEqual(390); }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('how to export: a card per system, its steps as keys in order, the last one lit', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const cards = page.locator('.paths > li');
+  await expect(cards.locator('b')).toHaveText(['macOS', 'Windows', 'Easels']);
+  await expect(cards.nth(0).locator('kbd')).toHaveText(['Arc', 'Settings…', 'Advanced', 'Export Data']);
+  await expect(cards.nth(1).locator('kbd')).toHaveText(['Settings', 'Advanced', 'Export Spaces and tabs', 'Export Data']);
+  // read as text, a path still has its arrows
+  expect((await cards.nth(0).locator('.path').innerText()).replace(/\s+/g, ' ')).toBe('Arc › Settings… › Advanced › Export Data');
+  await page.locator('.paths').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const keys = cards.nth(0).locator('kbd');
+  await expect.poll(() => keys.evaluateAll((ks) => ks.map((k) => getComputedStyle(k).opacity))).toEqual(['1', '1', '1', '1']);
+  const m = await keys.evaluateAll((ks) => ks.map((k) => { const r = k.getBoundingClientRect(), s = getComputedStyle(k); return { left: r.left, mid: r.top + r.height / 2, bg: s.backgroundColor, wall: s.boxShadow }; }));
+  // one row, left to right, each key on a side wall
+  for (let i = 1; i < m.length; i++) { expect(m[i].left).toBeGreaterThan(m[i - 1].left + 30); expect(Math.abs(m[i].mid - m[0].mid)).toBeLessThan(3); }
+  for (const k of m) expect(k.wall).not.toBe('none');
+  // the last key is the one to press: the section's yellow, on a dark card
+  expect(m.at(-1).bg).toBe('rgb(255, 212, 31)');
+  expect(new Set(m.slice(0, -1).map((k) => k.bg)).has('rgb(255, 212, 31)')).toBe(false);
+  expect(await cards.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor))).toEqual(Array(3).fill('rgb(6, 44, 46)'));
+  // the keys are a picture of where to click, not buttons: under the pointer they stay as they are
+  for (const key of [keys.nth(1), keys.last()]) {
+    const still = () => key.evaluate((k) => { const s = getComputedStyle(k); return [s.transform, s.boxShadow, s.cursor]; });
+    const rest = await still();
+    await key.hover();
+    await page.waitForTimeout(300);
+    expect(await still()).toEqual(rest);
+    expect(rest[2]).toBe('auto');
+  }
+});
+
+for (const path of [PAGE, 'docs/back-up-arc/index.html']) {
+  test(`${path}: every path of keys fits one row of its card on a desktop window`, async ({ page }) => {
+    // (narrower than about 1160px the text column cannot hold the longest path in one row at a size to read)
+    for (const width of [1920, 1440, 1200]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const rows = await page.locator('.paths .path').evaluateAll((ps) => ps.map((p) => {
+        const card = p.closest('li').getBoundingClientRect(), keys = [...p.querySelectorAll('kbd')].map((k) => k.getBoundingClientRect());
+        return { mids: keys.map((k) => Math.round(k.top + k.height / 2)), inside: keys.every((k) => k.left >= card.left && k.right <= card.right - 16), size: parseFloat(getComputedStyle(p.querySelector('kbd')).fontSize), h: Math.round(p.getBoundingClientRect().height) };
+      }));
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      for (const r of rows) {
+        expect(new Set(r.mids).size, `${width}: ${r.mids}`).toBe(1);
+        expect(r.inside).toBe(true);
+        // still easy to read
+        expect(r.size).toBeGreaterThanOrEqual(12.5);
+        expect(r.size).toBeLessThanOrEqual(16);
+      }
+      // the cards' paths are set in one size: the longest decides
+      expect(new Set(rows.map((r) => r.size)).size).toBe(1);
+    }
+  });
+}
+
+test('on a phone the export keys wrap inside their card', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.locator('.paths').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const boxes = await page.locator('.paths > li, .paths kbd').evaluateAll((ls) => ls.map((l) => { const r = l.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; }));
+  for (const [left, right] of boxes) { expect(left).toBeGreaterThanOrEqual(0); expect(right).toBeLessThanOrEqual(390); }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+// The bar: where it is, its class, and its colours.
+const bar = (page) => page.evaluate(() => {
+  const nav = document.querySelector('.nav'), r = nav.getBoundingClientRect(), s = getComputedStyle(nav);
+  return { top: r.top, left: r.left, right: innerWidth - r.right, cls: nav.className, bg: s.backgroundColor, ink: s.color, position: s.position };
+});
+
+test('as a band, the bar stays at the top of the window and takes the colours of the section under it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // without motion the bar is a band at any width (header.spec.mjs has the floating one)
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(PAGE);
+  expect(await bar(page)).toMatchObject({ top: 0, left: 0, right: 0, position: 'fixed', cls: 'nav s6' });
+  // every section in turn, its top edge just above the bar's middle
+  const sections = await page.evaluate(() => [...document.querySelectorAll('main > .space, body > footer')].map((s) => {
+    const c = getComputedStyle(s);
+    return { y: Math.round(s.getBoundingClientRect().top + scrollY), cls: s.className.match(/\bs\d\b/)[0], bg: c.getPropertyValue('--bg').trim(), ink: c.getPropertyValue('--ink').trim() };
+  }));
+  expect(sections.map((s) => s.cls)).toEqual(['s6', 's3', 's2', 's4', 's0', 's7', 's7']);
+  const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+  for (const s of sections.slice(0, -1)) {
+    await page.evaluate((y) => scrollTo(0, y), s.y);
+    await expect.poll(async () => (await bar(page)).cls).toBe('nav ' + s.cls);
+    // (the colours ease over: wait them out)
+    await expect.poll(async () => { const b = await bar(page); return [b.top, b.bg, b.ink]; }).toEqual([0, rgb(s.bg), rgb(s.ink)]);
+  }
+  // one pixel short of a section, the bar still has the colours of the one before
+  await page.evaluate((y) => scrollTo(0, y - 60), sections[2].y);
+  await expect.poll(async () => (await bar(page)).cls).toBe('nav s3');
+});
+
+test('pulled down past the top (a phone\'s rubber band), the bar keeps the first section\'s colours', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(PAGE);
+  // nothing is under the bar's middle: stand in for the overscroll by pushing the page down
+  await page.evaluate(() => { document.body.style.paddingTop = '300px'; dispatchEvent(new Event('scroll')); });
+  expect((await bar(page)).cls).toBe('nav s6');
+  expect(errors).toEqual([]);
+});
+
+test('a link to a place on the page stops below the bar, not under it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const pad = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+  expect(pad).toBeGreaterThanOrEqual(await page.evaluate(() => document.querySelector('.nav').getBoundingClientRect().height));
+});
+
+test('moving over: a tile for each thing that comes along, then the download and where to compare', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const tiles = page.locator('.moves > li');
+  await expect(tiles).toHaveText(['Spaces and their colors', 'Pinned tabs', 'Folders', 'Favorites', 'Open tabs', 'Logins', 'Saved passwords', 'History', 'Boosts']);
+  await page.locator('.moves').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect.poll(() => tiles.evaluateAll((ls) => [...new Set(ls.map((l) => getComputedStyle(l).opacity))])).toEqual(['1']);
+  const m = await tiles.evaluateAll((ls) => ls.map((l) => { const s = getComputedStyle(l), t = new DOMMatrix(s.transform); return { wall: s.boxShadow, bg: s.backgroundColor, turn: Math.sign(Math.round(Math.atan2(t.b, t.a) * 1800 / Math.PI)) }; }));
+  for (const t of m) expect(t.wall).not.toBe('none');
+  // loose: not all turned the same way, and in two tones
+  expect(new Set(m.map((t) => t.turn)).size).toBeGreaterThan(1);
+  expect(new Set(m.map((t) => t.bg)).size).toBe(2);
+  await expect(page.locator('.tags')).toHaveCount(0);
+  // in order down the section: the tiles, the download, the links
+  const tops = await page.evaluate(() => ['.moves', '.s0 .cta', '.s0 .links'].map((s) => document.querySelector(s).getBoundingClientRect().top));
+  expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+  const links = page.locator('.s0 .links a');
+  expect(await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../arc-alternatives/']);
+  // a link is a card on a side wall, the full row wide, with a loose arrow key at its right end
+  const turn = (t) => { const [a, b] = t === 'none' ? [1, 0] : t.slice(7).split(',').map(Number); return Math.round(Math.atan2(b, a) * 180 / Math.PI); };
+  const card = () => links.first().evaluate((a) => {
+    const s = getComputedStyle(a), k = getComputedStyle(a, '::after'), r = a.getBoundingClientRect(), row = a.closest('.tx').getBoundingClientRect();
+    return { y: new DOMMatrix(s.transform).f, wall: s.boxShadow, face: s.backgroundColor, wide: r.width / row.width, h: r.height, key: k.transform, keyFace: k.backgroundColor, keyWall: k.boxShadow, ink: s.color };
+  });
+  const rest = await card();
+  expect(rest.y).toBe(0);
+  expect(rest.wall).toMatch(/0px 8px 0px 0px/);
+  expect(rest.face).not.toBe('rgba(0, 0, 0, 0)');
+  expect(rest.wide).toBeGreaterThan(0.98);
+  expect(rest.h).toBeGreaterThan(80);
+  expect(rest.keyFace).toBe(rest.ink);
+  expect(rest.keyWall).not.toBe('none');
+  expect(turn(rest.key)).not.toBe(0);
+  // the question before it is a tag stuck over the card's top corner, turned a little
+  const ask = await page.locator('.s0 .ask').evaluate((p) => { const r = p.getBoundingClientRect(), s = getComputedStyle(p); return { top: r.top, bottom: r.bottom, w: r.width, t: s.transform, face: s.backgroundColor, text: p.textContent }; });
+  const top = await links.first().evaluate((a) => a.getBoundingClientRect().top);
+  expect(ask.text).toBe('Comparing options?');
+  expect(ask.top).toBeLessThan(top);
+  expect(ask.bottom).toBeGreaterThan(top + 4);
+  expect(ask.w).toBeLessThan(320);
+  expect(turn(ask.t)).not.toBe(0);
+  expect(ask.face).toBe(rest.ink);
+  // under the pointer the card rises on a taller wall, its key snaps straight, and the tag rides up with it
+  const tagY = () => page.locator('.s0 .ask').evaluate((p) => Math.round(new DOMMatrix(getComputedStyle(p).transform).f));
+  expect(await tagY()).toBe(0);
+  await links.first().hover();
+  await expect.poll(async () => { const c = await card(); return [c.y < -2, turn(c.key), /0px 1[0-9]px 0px 0px/.test(c.wall)]; }).toEqual([true, 0, true]);
+  await expect.poll(tagY).toBeLessThan(-2);
+  // the tag is part of the card to the pointer: over it, the card is still the thing under the pointer
+  const over = await page.locator('.s0 .ask').evaluate((p) => { const r = p.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.bottom - 5).closest('a')?.getAttribute('href'); });
+  expect(over).toBe('../arc-alternatives/');
+  // at the card's very edge it does not slip out from under the pointer and back
+  const box = await links.first().boundingBox();
+  await page.mouse.move(box.x + 200, box.y + box.height - 1);
+  await page.waitForTimeout(500);
+  const edge = [];
+  for (let i = 0; i < 6; i++) { edge.push((await card()).y < -2); await page.waitForTimeout(60); }
+  expect(edge).toEqual(Array(6).fill(true));
+  // pressed, it goes down onto its wall, tag and all
+  await page.mouse.move(box.x + 200, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect.poll(async () => (await card()).y).toBeGreaterThan(4);
+  await expect.poll(tagY).toBeGreaterThan(4);
+  // let go off the card: nothing is followed
+  await page.mouse.move(box.x + 200, box.y - 200);
+  await page.mouse.up();
+  expect(page.url()).toContain('arc-shutdown');
+});
+
+for (const [path, lang, heads] of [
+  ['docs/arc-alternatives/index.html', 'English', [['Browser', 'Engine', 'Mac / Windows', 'Open source', 'Arc import', 'Price'], ['Browser', 'Spaces', 'Pinned tabs', 'Folders', 'Split view']]],
+  ['docs/ru/arc-alternatives/index.html', 'Russian', [['Браузер', 'Движок', 'Mac / Windows', 'Открытый код', 'Импорт из Arc', 'Цена'], ['Браузер', 'Спейсы', 'Закреплённые вкладки', 'Папки', 'Split view']]],
+]) {
+  test(`the comparison holds both tables, the basics and then spaces and pinned tabs, and when to pick another browser (${lang})`, async ({ page }) => {
+    await page.goto(path);
+    const tables = page.locator('table');
+    expect(await tables.evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll('th')].map((th) => th.textContent)))).toEqual(heads);
+    for (const t of await tables.all()) await expect(t.locator('td.us')).toHaveText('Meridian');
+    // the advice from the spaces guide came along: one list for other browsers, one for Meridian
+    await expect(page.locator('.tx > ul:not(.sources) > li > b').filter({ hasText: 'Linux' })).toHaveCount(1);
+    await expect(page.locator('a[href*="arc-alternatives-spaces"]')).toHaveCount(0);
+  });
+}
+
+for (const [path, lang] of [[PAGE, 'English'], ['docs/ru/arc-shutdown/index.html', 'Russian']]) {
+  test(`each system Meridian runs on has its icon to the left of its name (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    const os = page.locator('.s0 .tx p .os');
+    await expect(os).toHaveText(['macOS', 'Windows']);
+    const m = await os.evaluateAll((els) => els.map((el) => {
+      const icon = el.querySelector('svg').getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el.lastChild);
+      const word = range.getBoundingClientRect();
+      return { w: icon.width, h: icon.height, gap: word.left - icon.right, mid: (icon.top + icon.bottom) / 2, top: word.top, bottom: word.bottom, size: parseFloat(getComputedStyle(el).fontSize), fill: getComputedStyle(el.querySelector('svg')).fill, ink: getComputedStyle(el).color, hidden: el.querySelector('svg').getAttribute('aria-hidden') };
+    }));
+    for (const o of m) {
+      // about a letter tall, just left of the word and on its line, in the text's colour
+      expect(o.h).toBeGreaterThan(o.size * 0.7);
+      expect(o.h).toBeLessThan(o.size * 1.1);
+      expect(o.w).toBeGreaterThan(o.size * 0.6);
+      expect(o.gap).toBeGreaterThan(2);
+      expect(o.gap).toBeLessThan(o.size * 0.5);
+      expect(o.mid).toBeGreaterThan(o.top);
+      expect(o.mid).toBeLessThan(o.bottom);
+      expect(o.fill).toBe(o.ink);
+      expect(o.hidden).toBe('true');
+    }
+    expect(m[0].w).not.toBe(m[1].w);
+    // Windows is still the link to its guide, icon and all
+    expect(await os.nth(1).evaluate((el) => el.closest('a')?.getAttribute('href'))).toBe('../windows/');
+  });
+}
+
+for (const [path, lang] of [[PAGE, 'English'], ['docs/ru/arc-shutdown/index.html', 'Russian']]) {
+  test(`a link that follows a sentence stands on a line of its own (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    const links = page.locator('.tx a.next');
+    expect(await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../export-arc-easels/', '../save-arc-boosts/', '../import-from-arc/']);
+    const m = await links.evaluateAll((as) => as.map((a) => {
+      const before = document.createRange();
+      before.selectNodeContents(a.previousSibling);
+      const text = [...before.getClientRects()], link = a.getBoundingClientRect(), box = a.parentElement.getBoundingClientRect();
+      return { below: link.top - Math.max(...text.map((r) => r.top)), left: link.left - box.left, wide: link.width / box.width, after: a.nextSibling?.textContent.trim() || '', lines: a.getClientRects().length };
+    }));
+    for (const l of m) {
+      // a full line under the top of the last line of text (the cards are turned, so not to the pixel)
+      expect(l.below).toBeGreaterThan(20);
+      expect(l.left).toBeLessThan(1);
+      // as wide as its words, not the whole row, so only the words can be clicked
+      expect(l.wide).toBeLessThan(0.9);
+      expect(l.after).toBe('');
+      expect(l.lines).toBe(1);
+    }
+  });
+}
+
+test('the closing section: the sources as a card under the note on how they were checked, and guides as tiles that press', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(PAGE);
+  const card = page.locator('.fin');
+  await expect(card.locator('.updated')).toHaveText('Facts checked on November 20, 2026, against arc.net, Arc\'s help center and 9to5Mac.');
+  await expect(card.locator('.sources > li')).toHaveCount(4);
+  expect(await card.evaluate((el) => getComputedStyle(el).borderTopWidth)).not.toBe('0px');
+  const tiles = page.locator('.tile');
+  await expect(tiles).toHaveCount(8);
+  await tiles.first().scrollIntoViewIfNeeded();
+  await expect.poll(() => tiles.evaluateAll((ts) => [...new Set(ts.map((t) => getComputedStyle(t.parentElement).opacity))])).toEqual(['1']);
+  // each tile has an icon of its own: a badge on a side wall in the tile's ink, turned loose, that
+  // sticks out over the tile's top edge, above the name and clear of the arrow
+  const icons = await tiles.evaluateAll((ts) => ts.map((t) => {
+    const svg = t.querySelector('svg'), i = svg.getBoundingClientRect(), box = t.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(t.lastChild);
+    const name = range.getBoundingClientRect();
+    const s = getComputedStyle(svg);
+    const m = new DOMMatrix(s.transform), tile = getComputedStyle(t);
+    const soft = getComputedStyle(svg.querySelector('path.f')), shape = getComputedStyle(svg.querySelector('path:last-child'));
+    return { d: svg.querySelector('path:last-child').getAttribute('d'), soft: [soft.stroke, soft.fill], solid: [shape.stroke, shape.fill], shift: svg.querySelector('path.f').getAttribute('transform'), same: svg.querySelector('path.f').getAttribute('d') === svg.querySelector('path:last-child').getAttribute('d'), size: [s.width, s.height], left: i.left - box.left, out: box.top - i.top, toName: name.top - i.bottom, toArrow: box.right - 16 - 40 - i.right, stroke: s.stroke, fill: s.fill, face: s.backgroundColor, wall: s.boxShadow, turn: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI), ink: tile.color, bg: tile.backgroundColor, hidden: svg.getAttribute('aria-hidden') };
+  }));
+  expect(new Set(icons.map((i) => i.d)).size).toBe(icons.length);
+  for (const i of icons) {
+    expect(i.size).toEqual(['60px', '60px']);
+    expect(i.left).toBeLessThan(40);
+    expect(i.out).toBeGreaterThan(6);
+    expect(i.toName).toBeGreaterThanOrEqual(10);
+    expect(i.toArrow).toBeGreaterThan(40);
+    expect([i.face, i.stroke, i.hidden]).toEqual([i.ink, i.bg, 'true']);
+    // a solid shape in the tile's colour, its edges rounded by a line of the same colour
+    expect(i.solid).toEqual([i.bg, i.bg]);
+    expect(i.wall).not.toBe('none');
+    // on its own shadow: the same shape in a duller tone, set off down and to the right
+    expect(i.same).toBe(true);
+    expect(i.shift).toBe('translate(1.4 1.4)');
+    expect(i.soft[0]).toBe(i.soft[1]);
+    expect([i.bg, i.ink]).not.toContain(i.soft[1]);
+    expect(i.turn).not.toBe(0);
+  }
+  expect(new Set(icons.map((i) => i.turn)).size).toBeGreaterThan(1);
+  const look = () => tiles.first().evaluate((t) => ({ y: new DOMMatrix(getComputedStyle(t).transform).f, wall: getComputedStyle(t).boxShadow }));
+  const rest = await look();
+  expect(rest.y).toBe(0);
+  expect(rest.wall).toMatch(/0px 8px 0px 0px/);
+  await tiles.first().hover();
+  // pressed: the face goes down onto its wall
+  await expect.poll(async () => (await look()).y).toBeGreaterThan(4);
+  // and its badge stands up straight, a little bigger. Its icon stays as drawn: nothing in it moves
+  const badge = () => tiles.first().locator('svg').evaluate((svg) => { const m = new DOMMatrix(getComputedStyle(svg).transform); return { turn: Math.round(Math.atan2(m.b, m.a) * 1800 / Math.PI), scale: Math.round(Math.hypot(m.a, m.b) * 100), draws: [...svg.querySelectorAll('path')].map((p) => getComputedStyle(p).animationName + ' ' + getComputedStyle(p).strokeDasharray).join() }; });
+  await expect.poll(badge).toEqual({ turn: 0, scale: 110, draws: 'none none,none none' });
+  // the footer carries the brand
+  await expect(page.locator('body > footer .brand')).toHaveText('Meridian');
+});
+
+test('on a phone a tile\'s icon stays above its name', async ({ open }) => {
+  const page = await open(PAGE, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const tiles = page.locator('.tile');
+  await tiles.last().scrollIntoViewIfNeeded();
+  const gaps = await tiles.evaluateAll((ts) => ts.map((t) => {
+    const range = document.createRange();
+    range.selectNodeContents(t.lastChild);
+    return range.getBoundingClientRect().top - t.querySelector('svg').getBoundingClientRect().bottom;
+  }));
+  expect(gaps).toHaveLength(8);
+  for (const g of gaps) expect(g).toBeGreaterThanOrEqual(10);
+});
+
+test('a guide with no sources still shows how it was checked, and one with neither shows no card', async ({ page }) => {
+  await page.goto('docs/windows/index.html');
+  await expect(page.locator('.fin .updated')).toBeVisible();
+  await expect(page.locator('.fin .src')).toBeHidden();
+  await page.evaluate(() => { document.querySelector('.fin .updated').textContent = ''; });
+  await expect(page.locator('.fin')).toBeHidden();
+});
+
+// The backup guide (docs/back-up-arc/): a checklist to tick off, then a section per step.
+const BACKUP = 'docs/back-up-arc/index.html';
+const spin = (t) => { const [a, b] = t === 'none' ? [1, 0] : t.slice(7).split(',').map(Number); return Math.round(Math.atan2(b, a) * 180 / Math.PI); };
+
+test('the short checklist is one card of steps, each with a number key that goes down into a tick', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BACKUP);
+  const steps = page.locator('.steps > li');
+  await expect(steps).toHaveCount(6);
+  await expect(steps.first()).toHaveText('Export your spaces and tabs from Arc\'s settings.');
+  await page.locator('.steps').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const card = await page.locator('.steps').evaluate((el) => { const s = getComputedStyle(el), sec = getComputedStyle(el.closest('.space')); return { face: s.backgroundColor, wall: s.boxShadow, ink: sec.color }; });
+  expect(card.face).toBe(card.ink);
+  expect(card.wall).not.toBe('none');
+  const key = (i) => steps.nth(i).locator('label').evaluate((l) => { const k = getComputedStyle(l, '::before'), t = getComputedStyle(l.querySelector('span')); return { shows: k.content, turn: k.transform, y: new DOMMatrix(k.transform).f, face: k.backgroundColor, wall: k.boxShadow, struck: t.textDecorationLine, dim: parseFloat(t.opacity), on: l.querySelector('input').checked, tick: (() => { const a = getComputedStyle(l, '::after'), m = new DOMMatrix(a.transform); return { size: Math.round(Math.hypot(m.a, m.b) * 100), drawn: /^url\("data:image\/svg\+xml/.test(a.maskImage || a.webkitMaskImage), ink: a.backgroundColor }; })(), ink: getComputedStyle(l.closest('.steps')).backgroundColor, old: getComputedStyle(l.parentElement, '::before').content }; });
+  const rest = [await key(0), await key(1)];
+  // loose number keys on walls, turned against each other; the plain list's own numbers are gone
+  expect(rest.map((k) => k.shows)).toEqual(['counter(n)', 'counter(n)']);
+  expect(rest.map((k) => k.old)).toEqual(['none', 'none']);
+  expect(Math.sign(spin(rest[0].turn))).toBe(-Math.sign(spin(rest[1].turn)));
+  expect(rest[0].wall).toMatch(/0px 6px 0px 0px/);
+  expect([rest[0].struck, rest[0].dim, rest[0].on]).toEqual(['none', 1, false]);
+  // the tick is a drawing of its own, not a letter, in the card's colour: there, but shrunk to nothing until its step is ticked
+  expect(rest[0].tick).toEqual({ size: 0, drawn: true, ink: rest[0].ink });
+  // ticked with the pointer anywhere on the row: the key goes down, lights up and shows a tick; the step is struck out
+  await steps.nth(0).locator('span').click();
+  await expect.poll(async () => { const k = await key(0); return [k.on, k.shows, spin(k.turn), k.y > rest[0].y, k.face !== rest[0].face, k.struck, k.dim < 0.7, k.tick.size]; }).toEqual([true, '""', 0, true, true, 'line-through', true, 100]);
+  expect((await key(1)).on).toBe(false);
+  // and from the keyboard: each step is a real checkbox
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  // (a key turned the other way sits straight too once ticked)
+  await expect.poll(async () => { const k = await key(1); return [k.on, spin(k.turn), k.tick.size]; }).toEqual([true, 0, 100]);
+  expect(await steps.nth(1).locator('label').evaluate((l) => getComputedStyle(l, '::before').outlineStyle)).not.toBe('none');
+  // unticked again
+  await steps.nth(0).locator('span').click();
+  await expect.poll(async () => { const k = await key(0); return [k.on, k.shows, k.struck, k.tick.size]; }).toEqual([false, 'counter(n)', 'none', 0]);
+});
+
+test('the backup steps: things to keep in mind as slips with a tag, onward links as cards, what the import copies as tiles, the deadlines on a rail', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BACKUP);
+  const sections = page.locator('main > .space');
+  const by = (n) => sections.filter({ has: page.locator('h2', { hasText: new RegExp('^' + n + '\\.') }) });
+  // 1: the keys, then a note with its tag stuck over the slip's top edge
+  await expect(by(1).locator('.paths > li')).toHaveCount(2);
+  const note = await by(1).locator('.slip').evaluate((p) => { const r = p.getBoundingClientRect(), t = p.querySelector('b').getBoundingClientRect(), s = getComputedStyle(p), sec = getComputedStyle(p.closest('.space')); return { tag: p.querySelector('b').textContent, text: p.lastChild.textContent, over: [t.top < r.top, t.bottom > r.top], face: s.backgroundColor, ground: sec.backgroundColor, wall: s.boxShadow, tagFace: getComputedStyle(p.querySelector('b')).backgroundColor, words: s.color, ink: sec.color }; });
+  expect(note.tag).toBe('No logins inside');
+  expect(note.text).toBe('Keep the file somewhere outside Arc, such as a cloud drive or a backup disk. It doesn\'t include your logins.');
+  expect(note.over).toEqual([true, true]);
+  expect(note.face).not.toBe(note.ground);
+  expect(note.wall).not.toBe('none');
+  expect(note.tagFace).toBe(note.ink);
+  expect(note.words).toBe(note.ink);
+  // 2, 3, 6: a paragraph and a card to the guide that goes deeper
+  const cards = async (n) => by(n).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]));
+  expect(await cards(2)).toEqual([['How to export your Easels', '../export-arc-easels/']]);
+  expect(await cards(3)).toEqual([['Step by step: how to save your Arc Boosts', '../save-arc-boosts/']]);
+  expect(await cards(6)).toEqual([['The full timeline: what happens on December 22', '../arc-shutdown/']]);
+  for (const n of [2, 3, 6]) expect(await by(n).locator('.tx > p a').count()).toBe(0);
+  // 4: what the import copies, a tile each, a promise, and two ways on
+  await expect(by(4).locator('.moves > li')).toHaveText(['Logins', 'Saved passwords', 'Cards', 'History', 'Boosts', 'Your sidebar']);
+  await expect(by(4).locator('.slip b')).toHaveText('Stays on your computer');
+  expect(await cards(4)).toEqual([['What Meridian\'s import brings over', '../import-from-arc/'], ['What each Arc alternative says it brings over', '../arc-alternatives/']]);
+  // 5: the two dates and what follows, on a rail; the day Arc stops is the stop the rest lead to
+  const stops = by(5).locator('.timeline > li');
+  expect(await stops.evaluateAll((ls) => ls.map((l) => [l.querySelector('b').innerText.replace(/\s+/g, ' ').toLowerCase(), l.className]))).toEqual([['december 15 2026', ''], ['december 22 2026', 'end'], ['within 30 days after deactivation', '']]);
+  await expect(by(5)).toHaveClass(/\bwide\b/);
+});
+
+test('on a phone the backup guide\'s checklist, notes and cards stay inside the page', async ({ open }) => {
+  const page = await open(BACKUP, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const out = await page.evaluate(() => [...document.querySelectorAll('.steps, .steps label, .slip, .slip b, .links a')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length);
+  expect(out).toBe(0);
+});
