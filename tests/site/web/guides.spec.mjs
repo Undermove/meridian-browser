@@ -1298,7 +1298,7 @@ test('a feature card\'s title is one line inside its card, at any width, in both
   }
 });
 
-test('the developers guide\'s hero: four little agents sit on the arc, in love', async ({ page, open }) => {
+test('the developers guide\'s hero: four little agents play on the arc, in love', async ({ page, open }) => {
   const R = 520 / 1100;
   const bots = (pg) => pg.locator('.fig.fans .bot').evaluateAll((bs) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom; return bs.map((b) => { const f = b.querySelector('span'), h = b.querySelector('b'), s = getComputedStyle(f), r = f.getBoundingClientRect(), hr = h.getBoundingClientRect(), eyes = getComputedStyle(f, '::before'), mouth = getComputedStyle(f, '::after'); const x = r.left + r.width / 2, y = r.top + r.height / 2; return { x: (x - cx) / a.width, r: Math.hypot(x - cx, y - by) / a.width, w: r.width / a.width, face: s.backgroundColor, wall: s.boxShadow, bob: s.animationName, eyes: [eyes.content !== 'none', eyes.boxShadow !== 'none', eyes.animationName], mouth: mouth.content !== 'none', heart: { up: Math.hypot(hr.left + hr.width / 2 - cx, hr.top + hr.height / 2 - by) / a.width, anim: getComputedStyle(h).animationName, seen: getComputedStyle(h).opacity, mask: /^url\("data:image\/svg/.test(getComputedStyle(h).maskImage || getComputedStyle(h).webkitMaskImage), delay: getComputedStyle(h).animationDelay } }; }); });
   for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
@@ -1324,16 +1324,35 @@ test('the developers guide\'s hero: four little agents sit on the arc, in love',
     await expect(calm.locator('.pin, .fig.agent')).toHaveCount(0);
     await expect(calm.locator('.arc .ticks')).toBeHidden();
   }
-  // with motion: they bob and blink, and hearts keep floating up, not all at once
+  // with motion the arc is their playground: each goes round for ever, 3s after the one before
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/developers/index.html');
-  const live = await bots(page);
-  for (const c of live) { expect(c.bob).toBe('bob'); expect(c.eyes[2]).toBe('blink'); expect(c.heart.anim).toBe('float'); }
-  expect(new Set(live.map((c) => c.heart.delay)).size).toBe(4);
-  // a heart starts small at its agent's head and rises
-  const rise = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'float').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await bots(page))[0].heart; };
-  const [low, high] = [await rise(600), await rise(2000)];
-  expect(high.up).toBeGreaterThan(low.up + 0.01);
+  const run = await page.locator('.fig.fans .bot').evaluateAll((bs) => bs.map((b) => { const c = getComputedStyle(b), f = getComputedStyle(b.querySelector('span')); return [c.animationName, c.animationDuration, c.animationIterationCount, parseFloat(c.animationDelay), f.animationName, getComputedStyle(b.querySelector('span'), '::before').animationName, getComputedStyle(b.querySelector('span'), '::after').animationName, getComputedStyle(b.querySelector('b')).animationName]; }));
+  expect(run.map((r) => r.slice(0, 3))).toEqual(Array(4).fill(['round', '12s', 'infinite']));
+  expect(run.map((r) => Math.abs(r[3]))).toEqual([0, 3, 6, 9]);
+  expect(run.map((r) => r.slice(4))).toEqual(Array(4).fill(['mood, hop', 'blink', 'yell', 'puff']));
+  // the first one, through its round (all its animations frozen at one moment)
+  const at = async (share) => { await page.evaluate((t) => document.getAnimations().filter((a) => ['round', 'mood', 'hop', 'yell', 'puff'].includes(a.animationName)).forEach((a) => { a.pause(); a.currentTime = a.animationName === 'hop' ? 0 : t; }), 12000 * share); return page.locator('.fig.fans .bot').first().evaluate((b) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom, f = b.querySelector('span'), r = f.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, m = new DOMMatrix(getComputedStyle(b).transform); return { deg: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI), r: Math.hypot(x - cx, y - by) / a.width, seen: getComputedStyle(b).opacity, mouth: parseFloat(getComputedStyle(f, '::after').height), hearts: [...b.querySelectorAll('b')].map((h) => parseFloat(getComputedStyle(h).opacity)), lean: parseFloat(getComputedStyle(f).rotate) || 0 }; }); };
+  // it hops up the left side at a steady pace, held nearly upright against the slope
+  const [c1, c2, c3] = [await at(0.1), await at(0.3), await at(0.5)];
+  expect(c1.deg).toBeLessThan(-45); expect(c3.deg).toBeLessThan(0);
+  expect(Math.abs((c2.deg - c1.deg) - (c3.deg - c2.deg))).toBeLessThanOrEqual(2);
+  expect(c1.lean).toBeGreaterThan(20);
+  expect([c2.seen, c2.mouth < 14, Math.max(...c2.hearts)]).toEqual(['1', true, 0]);
+  // at the top it stops and jumps for joy: off the rail, mouth open, three hearts out
+  const top = await at(0.625);
+  expect(top.deg).toBe(0);
+  expect(top.r).toBeGreaterThan(c2.r + 0.02);
+  expect(top.mouth).toBeGreaterThan(c2.mouth * 1.6);
+  const out = await at(0.66);
+  expect(out.hearts.every((h) => h > 0.8)).toBe(true);
+  // then it slides down the right side, faster than it climbed, leaning back
+  const [s1, s2] = [await at(0.7), await at(0.82)];
+  expect(s2.deg).toBeGreaterThan(30);
+  expect(s2.deg - s1.deg).toBeGreaterThan((c2.deg - c1.deg) * 0.6 * 1.6);
+  expect(s2.lean).toBeLessThan(-15);
+  // and is gone at the foot, to start again
+  expect((await at(0.95)).seen).toBe('0');
   // on a phone they stay inside the page
   const phone = await open('docs/ru/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.locator('.fig.fans span, .fig.fans b').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);

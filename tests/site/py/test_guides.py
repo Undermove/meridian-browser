@@ -190,7 +190,8 @@ def test_figure_ride_names_what_comes_over_in_the_page_s_language(build):
   assert '<span>Спейсы</span>' in ru and '<span>Arc</span>' in ru and 'Spaces' not in ru
 
 
-def test_figure_fans_is_four_little_agents_each_with_a_heart(build):
+def test_figure_fans_is_four_little_agents_each_with_three_hearts(build):
   out = build.figure('fans')
-  assert out.startswith('<div class="fig fans" aria-hidden="true"><div class="bot" style="--a:-54deg;--n:0"><span></span><b></b></div>')
+  assert out.startswith('<div class="fig fans" aria-hidden="true"><div class="bot" style="--a:-54deg;--n:0"><span></span><b></b><b></b><b></b></div>')
+  assert out.count('<b></b>') == 12
   assert re.findall(r'--a:(-?\d+)deg;--n:(\d)', out) == [('-54', '0'), ('-26', '1'), ('26', '2'), ('54', '3')]

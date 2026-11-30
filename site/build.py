@@ -428,8 +428,9 @@ def figure(name, lang='en'):
     cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE[lang]))
     inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
   elif name == 'fans':
-    # four little agents on the arc, two a side (--a), each with a heart; --n staggers them
-    inner = ''.join(f'<div class="bot" style="--a:{a}deg;--n:{n}"><span></span><b></b></div>'
+    # four little agents on the arc, each with three hearts. --a: where one sits when nothing moves;
+    # --n: its turn in the round
+    inner = ''.join(f'<div class="bot" style="--a:{a}deg;--n:{n}"><span></span><b></b><b></b><b></b></div>'
                     for n, a in enumerate((-54, -26, 26, 54)))
   else:
     inner = FIGURES[name]
