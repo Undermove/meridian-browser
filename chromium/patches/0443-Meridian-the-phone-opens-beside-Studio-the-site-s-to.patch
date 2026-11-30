@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 01:14:36 +0400
+Subject: [PATCH] Meridian: the phone opens beside Studio (the site's toolkit
+ is heard in a split)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The toolkit's ops (the phone among them) were read only from a visible
+tab; Studio's site sits in a split beside it and could count as hidden,
+so «Телефон рядом» and the app in a phone frame never opened. A tab in a
+split keeps being heard, and Studio running a tool listens at once.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/toolkit/toolkit_tab_helper.cc     | 18 +++++++++++-------
+ .../meridian/toolkit/toolkit_tab_helper.h      |  3 +++
+ chrome/browser/meridian/workbench/studio.cc    |  4 ++++
+ 3 files changed, 18 insertions(+), 7 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index 3522996c72..f45311d269 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -170,17 +170,21 @@ void ToolkitTabHelper::DOMContentLoaded(content::RenderFrameHost* frame) {
+ }
+ 
+ void ToolkitTabHelper::OnVisibilityChanged(content::Visibility visibility) {
+-  if (visibility == content::Visibility::VISIBLE) {
+-    Schedule(false);
+-  } else {
+-    timer_.Stop();
+-  }
++  // Schedule() decides (a tab in a split keeps being heard).
++  Schedule(false);
+ }
+ 
+ void ToolkitTabHelper::Schedule(bool busy) {
+   busy_ = busy;
+-  if (!On() || !Injectable() ||
+-      web_contents()->GetVisibility() != content::Visibility::VISIBLE) {
++  // Visible tabs only — and a tab in a split, which shows beside the active
++  // one (Studio's site) though it can count as hidden: the phone and the
++  // other ops it asks for must still be heard.
++  tabs::TabInterface* tab =
++      tabs::TabInterface::MaybeGetFromContents(web_contents());
++  const bool shown =
++      web_contents()->GetVisibility() == content::Visibility::VISIBLE ||
++      (tab && tab->GetSplit().has_value());
++  if (!On() || !Injectable() || !shown) {
+     timer_.Stop();
+     return;
+   }
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index c01b88fbe1..18fbeb0a5e 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -50,6 +50,9 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // Closes the phone this page opened (the page back in its split).
+   // True when there was one.
+   bool ClosePhone();
++  // Listens to the page's toolkit at once (Studio just ran one of its tools,
++  // which may ask for the phone).
++  void Listen() { Schedule(true); }
+   // The page split again beside `partner` (Studio) after its phone closed.
+   void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index c95ec04e1a..130e9d3b6b 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -602,6 +602,10 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+           "el.scrollIntoView({block: 'center'}); const r = "
+           "el.getBoundingClientRect(); m.tk.activate(); "
+           "m.tk.captureElementAt(r.left + 5, r.top + 5); return true; } m.tk.run(tool); return true; })()";
++      if (toolkit::ToolkitTabHelper* tk =
++              toolkit::ToolkitTabHelper::FromWebContents(site)) {
++        tk->Listen();
++      }
+       site->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
+           base::UTF8ToUTF16(script),
+           base::BindOnce(

@@ -1,0 +1,875 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 23:06:33 +0400
+Subject: [PATCH] Meridian: the phone in a real frame, centred; tools' menus
+ open where there's room; Arc moves in once; a quiet Remix glow
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- The designer toolkit's phone: the window draws the phone round its tab's
+  page (sidebar Split: phone_side/width/height/kind -> webview.ts
+  placePhone_), centred in its card, the status bar with the island above the
+  site and the home bar under it; the page is emulated at the phone's size and
+  fitted again when its frame resizes. The in-page frame is gone (the island
+  covered the site's header; the phone stuck to the left).
+- The toolkit's «Телефон» is lit only while there is a phone: off when it
+  didn't open or was closed (op 'alive').
+- «···» menus flip up when there is no room below and are never cut by their
+  card; exports say what they do («Скопировать DESIGN.md (для Claude/Cursor)»,
+  «…как CSS-переменные», «…как тему Tailwind», «…как токены JSON (Figma
+  Tokens)») and toast «Скопировано: …»; the System sheet ends above the dock.
+- The lens button by the address: «Инструменты дизайнера · ⇧⌘X»; the first
+  time the tools open, one line on what they are and how they close.
+- Arc import is idempotent: a space already moved in (name, profile) and its
+  tabs aren't made again; a profile no space uses isn't made; «Перенести всё»
+  runs once at a time.
+- Remix's glow: quiet (thin edge, faint glow, no sweeping band), only over the
+  page being changed (Studio's Remix: the site beside Studio).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  7 ++
+ chrome/browser/meridian/sidebar_handler.cc    | 38 +++++++++-
+ chrome/browser/meridian/sidebar_handler.h     |  3 +
+ .../browser/meridian/toolkit/toolkit_core.js  | 51 +++++++++----
+ .../meridian/toolkit/toolkit_meridian.js      | 27 ++++++-
+ .../meridian/toolkit/toolkit_tab_helper.cc    | 56 +++++++++++++-
+ .../meridian/toolkit/toolkit_tab_helper.h     | 15 ++++
+ .../resources/webui_browser/app.html.ts       |  8 +-
+ chrome/browser/resources/webui_browser/app.ts | 15 +++-
+ .../resources/webui_browser/content_region.ts | 25 ++++++-
+ .../webui_browser/meridian/boost_magic.css    | 22 +++---
+ .../webui_browser/meridian/boost_magic.ts     |  2 +
+ .../webui_browser/meridian/onboarding.ts      |  4 +
+ .../webui_browser/meridian/remix_panel.ts     |  4 +-
+ .../resources/webui_browser/webview.css       | 68 +++++++++++++++++
+ .../resources/webui_browser/webview.ts        | 74 +++++++++++++++++++
+ 16 files changed, 379 insertions(+), 40 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index b4145a8530..77383b3c15 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -113,6 +113,13 @@ struct Split {
+   tabs_api.mojom.NodeId end;
+   // Share of the width for `start`.
+   double ratio;
++  // One of the two is the designer toolkit's phone (its page at a phone's
++  // size): 1 `start`, 2 `end`, 0 neither. Its size in CSS px and its kind
++  // ("iphone", "pixel", "ipad"), for the frame the window draws round it.
++  int32 phone_side;
++  int32 phone_width;
++  int32 phone_height;
++  string phone_kind;
+ };
+ 
+ // A closed or auto-archived Today tab.
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 8cf06c0578..198274fa29 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -55,6 +55,7 @@
+ #endif
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_menu.h"
++#include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ #include "chrome/browser/meridian/agent/agent_cli.h"
+ #include "chrome/browser/meridian/currency_rates.h"
+ #include "chrome/browser/search_engines/template_url_service_factory.h"
+@@ -3609,6 +3610,30 @@ void SidebarHandler::OnArcRead(std::string kind,
+     std::move(callback).Run(false);
+     return;
+   }
++  // An Arc profile no space uses (only its favorites are left) would be a
++  // Meridian profile nobody can reach: it isn't made.
++  std::set<std::string> used;
++  for (const Space& space : arc->spaces) {
++    used.insert(space.profile);
++  }
++  std::erase_if(arc->profile_names,
++                [&](const auto& p) { return !used.contains(p.first); });
++  std::erase_if(arc->profile_favorites,
++                [&](const auto& p) { return !used.contains(p.first); });
++  // Moving in again (a second click, the tour run twice, File › Import from
++  // Arc after the tour) brings only what isn't here yet: a space already moved
++  // in (its name, in the same profile) isn't made again, nor are its tabs.
++  for (size_t i = arc->spaces.size(); i-- > 0;) {
++    const Space& in = arc->spaces[i];
++    if (std::ranges::any_of(service_->spaces(), [&](const Space& have) {
++          return have.name == in.name && have.profile == in.profile;
++        })) {
++      arc->spaces.erase(arc->spaces.begin() + i);
++      if (i < arc->today.size()) {
++        arc->today.erase(arc->today.begin() + i);
++      }
++    }
++  }
+   // Arc's other profiles become Meridian profiles (the same ones the
+   // sign-in import fills).
+   for (const auto& [id, name] : arc->profile_names) {
+@@ -3640,7 +3665,7 @@ void SidebarHandler::OnArcRead(std::string kind,
+   for (const Space& space : arc->spaces) {
+     LoadSpaceProfile(MainProfileFor(browser_->GetProfile()), space.profile);
+   }
+-  for (size_t i = 0; i < arc->spaces.size(); ++i) {
++  for (size_t i = 0; i < arc->spaces.size() && i < arc->today.size(); ++i) {
+     for (const ArcSidebar::Tab& tab : arc->today[i]) {
+       sessions::SerializedNavigationEntry entry;
+       entry.set_index(0);
+@@ -3933,6 +3958,17 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+         split->start = tabs_api::NodeId::FromTabHandle(pair[0]->GetHandle());
+         split->end = tabs_api::NodeId::FromTabHandle(pair[1]->GetHandle());
+         split->ratio = split_data->visual_data()->split_ratio();
++        for (size_t side = 0; side < pair.size(); ++side) {
++          gfx::Size size;
++          std::string kind;
++          if (toolkit::PhoneOf(pair[side]->GetContents(), &size, &kind)) {
++            split->phone_side = static_cast<int32_t>(side) + 1;
++            split->phone_width = size.width();
++            split->phone_height = size.height();
++            split->phone_kind = kind;
++            break;
++          }
++        }
+         state->splits.push_back(std::move(split));
+       }
+     }
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 2a84feabe6..fc2d001fcb 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -422,6 +422,9 @@ class SidebarHandler : public mojom::SidebarHandler,
+ 
+   // The handler of `browser`'s Meridian page, if it has one.
+   static SidebarHandler* For(BrowserWindowInterface* browser);
++  // A tab's designer-toolkit phone changed (opened, another device): the
++  // window draws its frame from the state.
++  void PhoneChanged() { ScheduleNotify(); }
+   // Agents: tell the page what they do; ask the person (false if the window
+   // has no page).
+   static void AgentActivity(BrowserWindowInterface* browser,
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index 5ffb1cf7f3..903d131949 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -391,6 +391,8 @@ pre.code { margin: 0 16px; max-height: 330px; overflow: auto; background: var(--
+ .more > summary::-webkit-details-marker { display: none; } .more > summary:hover, .more[open] > summary { opacity: 1; background: rgba(127,127,127,.14); }
+ .more > .mm { position: absolute; right: 0; bottom: calc(100% + 6px); min-width: 200px; padding: 5px; border-radius: var(--r-lg); background: var(--m-surface); color: var(--m-text); box-shadow: var(--e4); display: flex; flex-direction: column; gap: 2px; z-index: 5; }
+ .card .more > .mm, .panel .more > .mm { bottom: auto; top: calc(100% + 6px); }
++.more > .mm.up { top: auto; bottom: calc(100% + 6px); } .more > .mm.down { bottom: auto; top: calc(100% + 6px); }
++.card.menuopen, .panel.menuopen, .hud.menuopen { overflow: visible !important; }
+ .more > .mm button { height: 28px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--m-text); font: 500 12.5px/1 -apple-system, system-ui, sans-serif; text-align: left; cursor: pointer; white-space: nowrap; }
+ .more > .mm button:hover { background: var(--m-space); color: #fff; } .more > .mm button.on { color: var(--m-space-ink); font-weight: 600; } .more > .mm button.on:hover { color: #fff; }
+ .more > .mm .lbl { padding: 6px 10px 2px; font-size: 11px; color: var(--m-text-2); }
+@@ -441,6 +443,7 @@ function create(adapter = {}) {
+   const sh = host.attachShadow({ mode: 'closed' });
+   sh.innerHTML = `<style>${CSS}</style><div class="root"></div>`;
+   const root = sh.querySelector('.root');
++  root.addEventListener('toggle', e => { if (e.target?.matches?.('details.more')) placeMenu(e.target); }, true);
+   if (A.accent) { root.style.setProperty('--m-space', A.accent); if (A.accentInk) root.style.setProperty('--m-space-ink', A.accentInk); }
+   function mount() {
+     if (!host.isConnected) document.documentElement.appendChild(host);
+@@ -494,11 +497,26 @@ function create(adapter = {}) {
+     }
+   }
+   // the only toast: a HUD capsule centred above the dock
+-  function toast(html, ok = true) {
++  function toast(html, ok = true, ms = 1400) {
+     root.querySelectorAll('.toast').forEach(t => t.remove());
+     const t = add(`<span class="ck ${ok ? '' : 'bad'}">${ok ? CHECK : '!'}</span>${html}`, 'cap toast');
+     const d = root.querySelector('.dock'); t.style.top = 'auto'; t.style.bottom = (d ? innerHeight - d.getBoundingClientRect().top + 10 : 24) + 'px';
+-    setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.remove(); unmountIfIdle(); }, 130); }, 1400);
++    setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.remove(); unmountIfIdle(); }, 130); }, ms);
++  }
++  // Ends above the dock (its panel too), so a sheet's last buttons are never under it.
++  const aboveDock = (gap) => { const d = root.querySelector('.dock'); return d ? Math.max(gap, Math.round(innerHeight - d.getBoundingClientRect().top + gap)) : gap; };
++  // What an export copies, said as the action.
++  const EXP_LABEL = (k, forAi) => ({ md: T('Скопировать DESIGN.md', 'Copy DESIGN.md') + (forAi ? T(' (для Claude/Cursor)', ' (for Claude/Cursor)') : ''), css: T('Скопировать как CSS-переменные', 'Copy as CSS variables'), tw: T('Скопировать как тему Tailwind', 'Copy as a Tailwind theme'), json: T('Скопировать как токены JSON (Figma Tokens)', 'Copy as JSON tokens (Figma Tokens)') })[k] || k;
++  const EXP_WHAT = k => ({ md: 'DESIGN.md', css: T('CSS-переменные', 'CSS variables'), tw: T('тема Tailwind', 'Tailwind theme'), json: T('токены JSON', 'JSON tokens') })[k] || k;
++  // «···» menus open where there's room (up when the bottom is near), never cut by their card.
++  function placeMenu(d) {
++    const box = d.closest('.card, .panel, .hud'); box?.classList.toggle('menuopen', d.open);
++    const mm = d.querySelector(':scope > .mm'); if (!d.open || !mm) return;
++    mm.classList.remove('up', 'down'); mm.style.maxHeight = ''; mm.style.overflowY = '';
++    const s = d.querySelector('summary').getBoundingClientRect(), h = mm.offsetHeight, below = innerHeight - s.bottom - 12, above = s.top - 12;
++    const up = h > below && above > below; mm.classList.add(up ? 'up' : 'down');
++    const room = up ? above : below; if (h > room) { mm.style.maxHeight = Math.max(80, room) + 'px'; mm.style.overflowY = 'auto'; }
++    const r = mm.getBoundingClientRect(); if (r.left < 8) { mm.style.right = 'auto'; mm.style.left = '0'; }
+   }
+   const keyDone = n => { const k = n?.querySelector?.('.kbd'); if (!k) return; const old = k.innerHTML; k.classList.add('done'); k.innerHTML = CHECK.replace('<svg', '<svg width="10" height="10"'); setTimeout(() => { k.classList.remove('done'); k.innerHTML = old; }, 900); };
+ 
+@@ -740,7 +758,7 @@ function create(adapter = {}) {
+       ${b.spacing.length ? `<div class="sec"><div class="sl">${T('Отступы', 'Spacing')}</div><div class="bars">${b.spacing.map(v => `<span>${v}</span><i style="width:${Math.min(v * 2, 220)}px"></i>`).join('')}</div></div>` : ''}
+       ${b.radii.length ? `<div class="sec"><div class="sl">${T('Радиусы', 'Radii')}</div><div class="qr">${b.radii.map(v => `<div><div class="corner" style="border-top-left-radius:${Math.min(v, 40)}px"></div>${v >= 999 ? T('капсула', 'pill') : v}</div>`).join('')}</div></div>` : ''}
+       </div>
+-      <div style="padding:10px 16px 12px;display:flex;gap:6px;flex-wrap:wrap;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)"><button class="btn pri" data-exp="md">DESIGN.md</button><details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><button data-exp="css">CSS</button><button data-exp="tw">Tailwind</button><button data-exp="json">Tokens JSON</button></div></details></div>`;
++      <div style="padding:10px 16px 12px;display:flex;gap:6px;flex-wrap:wrap;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1)"><button class="btn pri" data-exp="md" title="${T('DESIGN.md в буфер — вставьте в Claude или Cursor', 'DESIGN.md to the clipboard — paste it into Claude or Cursor')}">${EXP_LABEL('md', true)}</button><details class="more"><summary title="${T('Другие форматы', 'Other formats')}">···</summary><div class="mm"><div class="lbl">${T('Скопировать в буфер', 'Copy to the clipboard')}</div><button data-exp="css">${EXP_LABEL('css')}</button><button data-exp="tw">${EXP_LABEL('tw')}</button><button data-exp="json">${EXP_LABEL('json')}</button></div></details></div>`;
+     if (fanOut && !reduced()) drawer.querySelectorAll('.chipc').forEach((c, i) => c.animate([{ transform: 'rotate(0deg)' }, { transform: c.style.transform }], { duration: 450, delay: i * 30, easing: 'cubic-bezier(.3,1.35,.5,1)', fill: 'backwards' }));
+   }
+   function openDrawer(toggle, fanOut) {
+@@ -837,7 +855,7 @@ function create(adapter = {}) {
+     exitModes(); drawer?.remove(); drawer = null; S.mode = 'system'; mount(); setDockOn('system');
+     const t0 = performance.now(), sys = scanSystem(), ms = Math.round(performance.now() - t0);
+     const L = layer('sys'); L.innerHTML = ''; L.appendChild(H('', 'dim'));
+-    const sheet = H('', 'panel sheet in int'); Object.assign(sheet.style, { right: '12px', top: '10px', bottom: '10px', width: '470px', display: 'flex', flexDirection: 'column', overflow: 'hidden' });
++    const sheet = H('', 'panel sheet in int'); Object.assign(sheet.style, { right: '12px', top: '10px', bottom: aboveDock(10) + 'px', width: '470px', display: 'flex', flexDirection: 'column', overflow: 'hidden' });
+     sheet.dataset.tab = 'cards';
+     const sp = sys.spacingFreq, maxN = Math.max(...sp.map(([, n]) => n), 1), off = sp.filter(([v]) => v % 4).map(([v]) => v);
+     const cardsHtml = () => `
+@@ -855,7 +873,7 @@ function create(adapter = {}) {
+         <div style="padding:0 16px 8px"><span class="seg">${[['cards', T('Карточки', 'Cards')], ['md', 'DESIGN.md'], ['css', 'CSS'], ['tw', 'Tailwind'], ['json', 'Tokens']].map(([k, n]) => `<button class="${k === t ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</span></div>
+         <div style="flex:1;overflow:auto">${t === 'cards' ? cardsHtml() : `<pre class="code">${esc(exportBrand(t, forExport))}</pre>`}</div>
+         <div style="padding:12px 16px 14px;box-shadow:inset 0 .5px 0 rgba(0,0,0,.1);display:flex;gap:8px;align-items:center">
+-          <button class="btn pri" data-save>${T('Сохранить как бренд', 'Save as brand')}</button><details class="more"><summary title="${T('Ещё', 'More')}">···</summary><div class="mm"><button data-copyexp="${t === 'cards' ? 'md' : t}">${T('Копировать', 'Copy')} ${t === 'cards' ? 'DESIGN.md' : ''}</button>${A.sendToAgent ? '<button data-agent>' + T('В агента', 'Send to agent') + '</button>' : ''}</div></details></div>`;
++          <button class="btn pri" data-save>${T('Сохранить как бренд', 'Save as brand')}</button><details class="more"><summary title="${T('Скопировать или отправить', 'Copy or send')}">···</summary><div class="mm"><div class="lbl">${T('Скопировать в буфер', 'Copy to the clipboard')}</div>${['md', 'css', 'tw', 'json'].map(k => `<button data-copyexp="${k}"${k === (t === 'cards' ? 'md' : t) ? ' class="on"' : ''}>${EXP_LABEL(k, k === 'md')}</button>`).join('')}${A.sendToAgent ? '<button data-agent>' + T('В агента', 'Send to agent') + '</button>' : ''}</div></details></div>`;
+     };
+     renderSheet();
+     sheet.addEventListener('click', async e => {
+@@ -863,7 +881,7 @@ function create(adapter = {}) {
+       if (b.dataset.close !== undefined) return exitModes();
+       if (b.dataset.tab) { sheet.dataset.tab = b.dataset.tab; renderSheet(); return; }
+       if (b.dataset.si !== undefined) { const t = fmtColor(parseColor(sys.colors[+b.dataset.si].hex)); toast((await copy({ text: t })) ? `${T('Скопировано', 'Copied')} <code>${esc(t)}</code>` : T('Не удалось скопировать', "Couldn't copy")); return; }
+-      if (b.dataset.copyexp) { toast((await copy({ text: exportBrand(b.dataset.copyexp, forExport) })) ? T('Скопировано', 'Copied') : T('Не удалось скопировать', "Couldn't copy")); return; }
++      if (b.dataset.copyexp) { const ok = await copy({ text: exportBrand(b.dataset.copyexp, forExport) }); toast(ok ? `${T('Скопировано', 'Copied')}: ${esc(EXP_WHAT(b.dataset.copyexp))}` : T('Не удалось скопировать', "Couldn't copy"), ok, ok ? 2400 : 1400); return; }
+       if (b.dataset.agent !== undefined) { A.sendToAgent({ kind: 'design-system', designMd: exportBrand('md', forExport), url: location.href }); toast(T('Отправлено агенту', 'Sent to the agent')); return; }
+       if (b.dataset.save !== undefined) {
+         S.brand = { name: sys.name, colors: sys.colors.map(c => ({ name: c.name, hex: c.hex, role: c.role, source: sys.host })), fonts: sys.fonts.map((f, i) => ({ ...f, size: i ? sys.scale.at(-1)?.size : sys.scale[0]?.size })), spacing: forExport.spacing, radii: forExport.radii };
+@@ -1038,14 +1056,9 @@ function create(adapter = {}) {
+     return ed;
+   }
+ 
+-  // ---------- phone frame: drawn inside an emulated phone tab (Meridian's «Телефон рядом»)
+-  function phoneFrame(spec) {
+-    const L = layer('phone'); L.innerHTML = '';
+-    if (!spec) return; mount();
+-    const r = spec.radius || 48, top = spec.kind === 'pixel' ? `<i style="position:absolute;left:50%;top:12px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#0b0b0c"></i>` : spec.kind === 'iphone' ? `<i style="position:absolute;left:50%;top:11px;width:${Math.round(innerWidth * .32)}px;height:34px;margin-left:-${Math.round(innerWidth * .16)}px;border-radius:17px;background:#0b0b0c"></i>` : '';
+-    L.innerHTML = `<div style="position:absolute;inset:0;border-radius:${r}px;box-shadow:0 0 0 ${Math.max(innerWidth, innerHeight)}px #1d1d1f, inset 0 0 0 1px rgba(0,0,0,.25)"></div>${top}
+-      ${spec.kind === 'ipad' ? '' : `<i style="position:absolute;left:50%;bottom:8px;width:${Math.round(innerWidth * .34)}px;height:5px;margin-left:-${Math.round(innerWidth * .17)}px;border-radius:3px;background:rgba(0,0,0,.55);box-shadow:0 0 0 1px rgba(255,255,255,.35)"></i>`}`;
+-  }
++  // ---------- phone frame: the browser draws it round the phone tab's page (its window, outside the
++  // page: the status bar and the island never cover the site). Here only what an older frame left.
++  function phoneFrame() { clear('phone'); }
+ 
+   // ---------- dock with panels that grow out of it
+   let dock = null;
+@@ -1088,7 +1101,13 @@ function create(adapter = {}) {
+     const xt = (A.extraTools || []).find(e => e.id === S.mode); try { xt?.stop?.(); } catch {}
+     closeMenus(); S.mode = null; S.peek = false; setDockOn(null); if (dock) dockPanel('');
+   }
+-  function activate() { S.active = true; mount(); showDock(); }
++  function activate() { S.active = true; mount(); showDock(); firstHint(); }
++  // Once ever: one line on what this is and how it closes.
++  async function firstHint() {
++    try { if (await store.get('hinted')) return; await store.set('hinted', 1); } catch { return; }
++    const sx = K.mod === '⌘' ? '⇧⌘X' : 'Ctrl+Shift+X';
++    toast(T(`Инструменты дизайнера: выберите инструмент внизу или нажмите его букву. Закрыть — Esc или ${sx}`, `Designer tools: pick a tool below or press its letter. Close with Esc or ${sx}`), true, 6000);
++  }
+   function deactivate() { exitModes(); root.querySelector('.editor')?.remove(); dock?.remove(); dock = null; drawer?.remove(); drawer = null; S.active = false; unmountIfIdle(); }
+ 
+   // ---------- capture: marching ants → shutter → card
+@@ -1580,7 +1599,7 @@ function create(adapter = {}) {
+       if (b.dataset.close !== undefined) { drawer.remove(); drawer = null; return; }
+       if (b.dataset.bf) { S.fmt = b.dataset.bf; savePrefs(); renderDrawer(); return; }
+       if (b.dataset.rm !== undefined) { S.brand.colors.splice(+b.dataset.rm, 1); S.topChip = -1; saveBrand(); renderDrawer(); return; }
+-      if (b.dataset.exp) { const ok = await copy({ text: exportBrand(b.dataset.exp) }); toast(ok ? `${esc(b.textContent)} — ${T('скопировано', 'copied')}` : T('Не удалось скопировать', "Couldn't copy"), ok); }
++      if (b.dataset.exp) { const ok = await copy({ text: exportBrand(b.dataset.exp) }); toast(ok ? `${T('Скопировано', 'Copied')}: ${esc(EXP_WHAT(b.dataset.exp))}` : T('Не удалось скопировать', "Couldn't copy"), ok, ok ? 2400 : 1400); }
+       return;
+     }
+     const row = e.target.closest('.hud .r'); if (row && !b && S.sel) {
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index 10a6289719..8cb85f5e9e 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -65,7 +65,17 @@
+     // «Телефон рядом»: the browser opens this page again in a split, emulated.
+     extraTools: [{
+       id: 'phone', label: T('Телефон', 'Phone'), key: 'P', hint: T('эта страница в рамке телефона, рядом', 'this page in a phone frame, side by side'),
+-      run(ui) { phoneUi = ui; phone.open = true; call('phone', {op: 'open', ...phone}).then(ok => { if (!ok) ui.toast(T('Телефон не открылся', "The phone didn't open"), false); }); renderPhone(); },
++      run(ui) {
++        phoneUi = ui; phone.open = true;
++        // «Телефон» is lit only while there is a phone: it didn't open, or it was closed — off.
++        call('phone', {op: 'open', ...phone}).then(ok => {
++          if (phoneUi !== ui) return;
++          if (!ok) { ui.toast(T('Телефон не открылся — обновите страницу и попробуйте ещё раз', "The phone didn't open — reload the page and try again"), false); phoneOff(); return; }
++          watchPhone(ui);
++        });
++        renderPhone();
++      },
++      stop() { phoneOff(false); },
+     }],
+     store: {
+       async get(key) { return store[key]; },
+@@ -73,6 +83,19 @@
+     },
+   };
+   let phoneUi = null;
++  let phoneWatch = 0;
++  function phoneOff(exit = true) {
++    clearInterval(phoneWatch); phoneWatch = 0;
++    const ui = phoneUi; phoneUi = null; qrHtml = '';
++    if (exit && ui) ui.exit();
++  }
++  function watchPhone(ui) {
++    clearInterval(phoneWatch);
++    phoneWatch = setInterval(async () => {
++      if (phoneUi !== ui) return clearInterval(phoneWatch);
++      if ((await call('phone', {op: 'alive'})) === false && phoneUi === ui) phoneOff();
++    }, 1500);
++  }
+   const phone = {device: 'iphone', dark: false, motion: false, slow: false, landscape: false};
+   let qrHtml = '';
+   async function showQr() {
+@@ -103,7 +126,7 @@
+       const b = e.target.closest('[data-ph]'); if (!b) return;
+       const k = b.dataset.ph;
+       if (k === 'qr') { moreOpen = false; showQr(); return; }
+-      if (k === 'close') { moreOpen = false; qrHtml = ''; call('phone', {op: 'close'}); phoneUi.exit(); phoneUi = null; return; }
++      if (k === 'close') { moreOpen = false; call('phone', {op: 'close'}); phoneOff(); return; }
+       if (k.startsWith('d:')) phone.device = k.slice(2); else phone[k] = !phone[k];
+       call('phone', {op: 'set', ...phone});
+       renderPhone();
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index fcdbcc475a..3522996c72 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -203,6 +203,11 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+     return;
+   }
+   const base::DictValue& dict = result.GetDict();
++  // The phone's frame resized (the window, the split): fitted again.
++  if (phone_spec_ && !phone_view_.IsEmpty() &&
++      web_contents()->GetContainerBounds().size() != phone_view_) {
++    ApplyPhone(phone_spec_->Clone());
++  }
+   // An op can close tabs (the phone): nothing of this helper is touched once
+   // it is gone.
+   base::WeakPtr<ToolkitTabHelper> self = weak_factory_.GetWeakPtr();
+@@ -326,7 +331,8 @@ void ToolkitTabHelper::Store(const base::DictValue& args) {
+   const std::string* key = args.FindString("key");
+   const base::Value* value = args.Find("value");
+   // Only the toolkit's own keys, small.
+-  if (!key || !value || (*key != "brand" && *key != "prefs")) {
++  if (!key || !value ||
++      (*key != "brand" && *key != "prefs" && *key != "hinted")) {
+     return;
+   }
+   if (base::WriteJson(*value).value_or("").size() > 64 * 1024) {
+@@ -417,6 +423,11 @@ void ToolkitTabHelper::Phone(int id, const base::DictValue& args) {
+     ClosePhone();
+     return Answer(id, base::Value(true));
+   }
++  // The page's toolkit asks whether its phone is still there (closed as a
++  // tab, or by Studio): its «Телефон» goes off with it.
++  if (*op == "alive") {
++    return Answer(id, base::Value(!!phone_));
++  }
+   base::DictValue spec = args.Clone();
+   spec.Remove("op");
+   if (!phone_) {
+@@ -504,10 +515,14 @@ void ToolkitTabHelper::ApplyPhone(base::DictValue spec) {
+   const bool slow = spec.FindBool("slow").value_or(false);
+   const int w = land ? d.height : d.width;
+   const int h = land ? d.width : d.height;
++  // The window draws the phone round this tab's page and gives the page the
++  // phone's screen (webview.ts placePhone_()): the page fills it.
+   const gfx::Size view = web_contents()->GetContainerBounds().size();
++  phone_view_ = view;
+   double fit = 1;
+   if (!view.IsEmpty()) {
+-    fit = std::min({1.0, (view.height() - 24.0) / h, (view.width() - 24.0) / w});
++    fit = std::min({1.0, static_cast<double>(view.height()) / h,
++                    static_cast<double>(view.width()) / w});
+   }
+   if (fit <= 0.1) {
+     fit = 1;
+@@ -563,7 +578,23 @@ void ToolkitTabHelper::ApplyPhone(base::DictValue spec) {
+   spec.Set("frame", base::DictValue()
+                         .Set("kind", d.id)
+                         .Set("radius", land ? 0 : d.radius));
++  const bool changed = !phone_spec_ ||
++                       phone_spec_->FindInt("w").value_or(0) != w ||
++                       phone_spec_->FindInt("h").value_or(0) != h;
++  spec.Set("w", w);
++  spec.Set("h", h);
+   phone_spec_ = std::move(spec);
++  if (changed) {
++    // The window's frame round it: another size, another frame.
++    tabs::TabInterface* tab =
++        tabs::TabInterface::MaybeGetFromContents(web_contents());
++    BrowserWindowInterface* window =
++        tab ? tab->GetBrowserWindowInterface() : nullptr;
++    SidebarHandler* handler = window ? SidebarHandler::For(window) : nullptr;
++    if (handler) {
++      handler->PhoneChanged();
++    }
++  }
+   if (reload) {
+     s.Send("Page.reload", base::DictValue());
+   } else {
+@@ -604,6 +635,27 @@ void ToolkitTabHelper::Qr(int id) {
+                              .Set("url", spec)));
+ }
+ 
++bool PhoneOf(content::WebContents* contents,
++             gfx::Size* size,
++             std::string* kind) {
++  ToolkitTabHelper* helper =
++      contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr;
++  if (!helper || !helper->phone_spec()) {
++    return false;
++  }
++  const base::DictValue& spec = *helper->phone_spec();
++  const int w = spec.FindInt("w").value_or(0);
++  const int h = spec.FindInt("h").value_or(0);
++  if (w <= 0 || h <= 0) {
++    return false;
++  }
++  *size = gfx::Size(w, h);
++  const base::DictValue* frame = spec.FindDict("frame");
++  const std::string* k = frame ? frame->FindString("kind") : nullptr;
++  *kind = k ? *k : std::string("iphone");
++  return true;
++}
++
+ bool HasToolkit(content::WebContents* contents) {
+   ToolkitTabHelper* helper =
+       contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr;
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index bb48723dba..c01b88fbe1 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -16,6 +16,7 @@
+ #include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "content/public/browser/web_contents_user_data.h"
++#include "ui/gfx/geometry/size.h"
+ 
+ class Profile;
+ 
+@@ -31,6 +32,7 @@ class CdpSession;
+ // (text, HTML, PNG), real pixels of the tab, the toolkit's store.
+ // Enabled(): toolkit_menu.h.
+ 
++
+ class ToolkitTabHelper : public content::WebContentsObserver,
+                          public content::WebContentsUserData<ToolkitTabHelper> {
+  public:
+@@ -51,6 +53,10 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // The page split again beside `partner` (Studio) after its phone closed.
+   void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
++  // What this tab emulates as the phone (nullopt: not a phone).
++  const std::optional<base::DictValue>& phone_spec() const {
++    return phone_spec_;
++  }
+ 
+  private:
+   explicit ToolkitTabHelper(content::WebContents* contents);
+@@ -83,6 +89,9 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // what it emulates.
+   std::unique_ptr<CdpSession> phone_cdp_;
+   std::optional<base::DictValue> phone_spec_;
++  // The area the phone was fitted to: fitted again when the window gives it
++  // another (its frame resized).
++  gfx::Size phone_view_;
+   // In the tab that opened a phone.
+   base::WeakPtr<content::WebContents> phone_;
+   // The phone took this page's place in a split it was already in (Studio
+@@ -98,6 +107,12 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   WEB_CONTENTS_USER_DATA_KEY_DECL();
+ };
+ 
++// When `contents` is a toolkit phone tab: its size in CSS px and its kind
++// ("iphone", "pixel", "ipad"). False otherwise.
++bool PhoneOf(content::WebContents* contents,
++             gfx::Size* size,
++             std::string* kind);
++
+ }  // namespace meridian::toolkit
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_TOOLKIT_TOOLKIT_TAB_HELPER_H_
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 2b8792fbeb..644187bf05 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -8,6 +8,10 @@ import type {WebuiBrowserAppElement} from './app.js';
+ import {icon} from './meridian/icons.js';
+ import {keyText} from './meridian/keys.js';
+ 
++// The designer tools' button speaks the browser's UI language (as the toolkit).
++const RU = /^ru\b/i.test(
++    document.documentElement.lang || navigator.language || '');
++
+ export function getHtml(this: WebuiBrowserAppElement) {
+   return html`<!--_html_template_start_-->
+ <div id="rootContainer">
+@@ -93,7 +97,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
+       <span class="host ${this.urlHost_ ? '' : 'placeholder'}"><bdi dir="ltr">${
+           this.urlHost_ || 'Search or enter URL'}</bdi></span>
+       <button id="designerToolsButton" class="pill-btn"
+-          title="Designer tools: colour, font, spacing${keyText(' (⇧⌘X)')}"
++          title="${RU ? 'Инструменты дизайнера' : 'Designer tools'}${
++              keyText(' · ⇧⌘X')}"
++          aria-label="${RU ? 'Инструменты дизайнера' : 'Designer tools'}"
+           ?hidden="${!this.showLocationIconButton_ || !this.designerTools_}"
+           @click="${this.onDesignerToolsClick_}">
+         ${icon('lens', 15)}
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 1cb0ffd823..f02eaf0bf3 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -855,7 +855,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
+         s => s.start === this.activeTabId_ || s.end === this.activeTabId_);
+     this.$.contentRegion.setSplit(
+         split ? {id: split.id, start: split.start, end: split.end,
+-                 ratio: split.ratio} : null);
++                 ratio: split.ratio,
++                 phone: split.phoneSide ? {
++                   tab: split.phoneSide === 1 ? split.start : split.end,
++                   width: split.phoneWidth,
++                   height: split.phoneHeight,
++                   kind: split.phoneKind,
++                 } : null} : null);
+     const peek = this.peeks_.find(p => p.tab === this.activeTabId_);
+     this.$.contentRegion.setPeek(
+         peek ? {tab: peek.tab, under: peek.opener, url: this.url_,
+@@ -1368,8 +1374,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
+ 
+   // Ask made a Boost: its editor, as from the site's controls.
+   // Improve with AI is running: the magic over the page's area.
++  // Over the page being changed only (its card in a split; Studio's Remix:
++  // the site beside Studio), never over Studio or the window's top bar.
+   protected onBoostMagic_(e: CustomEvent<BoostMagicState>) {
+-    this.$.boostMagic.show(e.detail, this.$.contentRegion);
++    const region = this.$.contentRegion;
++    const page = (e.detail.beside && region.besideWebview()) ||
++        region.activeWebview || region;
++    this.$.boostMagic.show(e.detail, page);
+   }
+ 
+   protected onAskEditBoost_(e: CustomEvent<string>) {
+diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
+index f4cf56b8e2..d5f4c91a2e 100644
+--- a/chrome/browser/resources/webui_browser/content_region.ts
++++ b/chrome/browser/resources/webui_browser/content_region.ts
+@@ -10,7 +10,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {getCss} from './content_region.css.js';
+ import type {DevtoolsLayout} from './browser.mojom-webui.js';
+-import type {TabWebviewElement} from './webview.js';
++import type {PhoneFrame, TabWebviewElement} from './webview.js';
+ 
+ // Meridian's ▾ (icons.ts chevronDown), built without a template.
+ function chevron(): SVGSVGElement {
+@@ -107,9 +107,13 @@ export class ContentRegionElement extends CrLitElement {
+   private split_: {id: string, start: string, end: string}|null = null;
+   private handle_: HTMLElement|null = null;
+ 
+-  setSplit(split: {id: string, start: string, end: string, ratio: number}|null) {
+-    for (const webview of this.webviews.values()) {
++  setSplit(split: {id: string, start: string, end: string, ratio: number,
++                   phone?: (PhoneFrame&{tab: string})|null}|null) {
++    for (const [id, webview] of this.webviews) {
+       webview.classList.remove('split-start', 'split-end');
++      // The designer toolkit's phone: its page in a phone's frame.
++      const phone = split?.phone;
++      webview.setPhone(phone && phone.tab === id ? phone : null);
+     }
+     this.split_ = split;
+     this.toggleAttribute('split', !!split);
+@@ -128,6 +132,21 @@ export class ContentRegionElement extends CrLitElement {
+     this.shadowRoot.appendChild(this.handle_);
+   }
+ 
++  // In a split, the page beside the active one (Studio's site).
++  besideWebview(): TabWebviewElement|null {
++    const split = this.split_;
++    if (!split || !this.activeWebview) {
++      return null;
++    }
++    for (const id of [split.start, split.end]) {
++      const webview = this.webviews.get(id);
++      if (webview && webview !== this.activeWebview) {
++        return webview;
++      }
++    }
++    return null;
++  }
++
+   private onHandleDown_ = (e: PointerEvent) => {
+     const split = this.split_;
+     if (!split || !this.handle_) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.css b/chrome/browser/resources/webui_browser/meridian/boost_magic.css
+index 0baf170c0b..407c50e29d 100644
+--- a/chrome/browser/resources/webui_browser/meridian/boost_magic.css
++++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.css
+@@ -59,23 +59,21 @@
+ }
+ 
+ .ring.edge {
+-  padding: 2.5px;
+-  opacity: 0.95;
++  padding: 2px;
++  opacity: 0.8;
+ }
+ 
+-/* The soft glow inside the edge, breathing. */
++/* The soft glow inside the edge, breathing: quiet, the page stays readable. */
+ .ring.glow {
+-  padding: 22px;
+-  filter: blur(14px);
+-  opacity: 0.55;
++  padding: 10px;
++  filter: blur(10px);
++  opacity: 0.22;
+   animation: magic-breathe 2.6s ease-in-out infinite alternate;
+ }
+ 
+-/* A faint light passing over the page. */
++/* (No light sweeping over the page: it read as a band across it.) */
+ .shimmer {
+-  position: absolute;
+-  inset: 0;
+-  overflow: hidden;
++  display: none;
+ }
+ 
+ .shimmer i {
+@@ -189,8 +187,8 @@
+ }
+ 
+ @keyframes magic-breathe {
+-  from { opacity: 0.35; }
+-  to { opacity: 0.7; }
++  from { opacity: 0.14; }
++  to { opacity: 0.3; }
+ }
+ 
+ @keyframes magic-sweep {
+diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
+index 56c5869ba9..47e579b769 100644
+--- a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
++++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
+@@ -23,6 +23,8 @@ export interface BoostMagicState {
+   // A redesign with a round on the page: the pill's "Enough, keep this".
+   stop?: () => void;
+   stopLabel?: string;
++  // Studio's Remix: the page is the one beside the active tab (Studio).
++  beside?: boolean;
+ }
+ 
+ // "Magic in progress" over the page while Improve with AI runs: an
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index fdbd3ff9f3..96341d3cd2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -981,6 +981,10 @@ export class MeridianOnboardingElement extends CrLitElement {
+   // ------------------------------------------------------------ actions
+ 
+   private async bringArc_(confirmed = false) {
++    // Once at a time: a second click while moving in does nothing.
++    if (this.busy_) {
++      return;
++    }
+     // Reading Arc's sign-ins makes macOS ask; say so first. (Windows asks
+     // nothing: the key is the person's own.)
+     if (isMac && this.withLogins_ && this.arc_?.loginsAvailable &&
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+index 3f07e70944..49ca3e0e58 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
+@@ -743,7 +743,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       progress: (said) => {
+         const label = engineWords(said);
+         this.progress_ = label;
+-        this.fire('boost-magic', {state: 'running', label, detail, applied: 0});
++        this.fire('boost-magic', {
++          state: 'running', label, detail, applied: 0, beside: this.studio_});
+       },
+       stopped: () => this.stopped_,
+     };
+@@ -802,6 +803,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
+       }
+       this.fire('boost-magic', made ? {
+         state: 'done',
++        beside: this.studio_,
+         undo: () => this.onUndoStepClick_(),
+       } : {state: 'off'});
+       await this.reloadList_();
+diff --git a/chrome/browser/resources/webui_browser/webview.css b/chrome/browser/resources/webui_browser/webview.css
+index b84cb00ca3..cdda7ac00a 100644
+--- a/chrome/browser/resources/webui_browser/webview.css
++++ b/chrome/browser/resources/webui_browser/webview.css
+@@ -39,3 +39,71 @@
+   position: absolute;
+   z-index: 1;
+ }
++
++/* Meridian: the designer toolkit's phone. The page is the phone's screen,
++ * centred (webview.ts placePhone_()); the frame round it is drawn here, so
++ * the status bar and the island sit above the site, never over it. */
++:host([phone]) {
++  position: relative;
++  background: var(--meridian-surface-2, #ececf0);
++}
++
++:host([phone]) .content {
++  position: absolute;
++  z-index: 1;
++  flex: none;
++}
++
++.phone-frame {
++  position: absolute;
++  border-radius: 46px;
++  background: #1d1d1f;
++  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35),
++      0 18px 48px rgba(0, 0, 0, 0.22);
++  pointer-events: none;
++}
++
++.phone-frame[data-kind='pixel'] {
++  border-radius: 36px;
++}
++
++.phone-frame[data-kind='ipad'],
++.phone-frame[data-kind='landscape'] {
++  border-radius: 24px;
++}
++
++/* The island (iPhone) or the camera dot (Pixel), in the status bar. */
++.phone-frame[data-kind='iphone']::before,
++.phone-frame[data-kind='pixel']::before {
++  content: '';
++  position: absolute;
++  left: 50%;
++  top: 9px;
++  width: 96px;
++  height: 24px;
++  margin-left: -48px;
++  border-radius: 12px;
++  background: #000;
++}
++
++.phone-frame[data-kind='pixel']::before {
++  top: 14px;
++  width: 12px;
++  height: 12px;
++  margin-left: -6px;
++  border-radius: 50%;
++}
++
++/* The home bar under the screen. */
++.phone-frame[data-kind='iphone']::after,
++.phone-frame[data-kind='pixel']::after {
++  content: '';
++  position: absolute;
++  left: 50%;
++  bottom: 8px;
++  width: 30%;
++  height: 4px;
++  transform: translateX(-50%);
++  border-radius: 2px;
++  background: rgba(255, 255, 255, 0.55);
++}
+diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
+index 6417ec6006..168e745307 100644
+--- a/chrome/browser/resources/webui_browser/webview.ts
++++ b/chrome/browser/resources/webui_browser/webview.ts
+@@ -12,6 +12,14 @@ import type {DevtoolsLayout, SecurityIcon} from './browser.mojom-webui.js';
+ import {getCss} from './webview.css.js';
+ import {getHtml} from './webview.html.js';
+ 
++// The designer toolkit's phone in this tab: its size in CSS px and its kind
++// ("iphone", "pixel", "ipad").
++export interface PhoneFrame {
++  width: number;
++  height: number;
++  kind: string;
++}
++
+ export class WebviewElement extends CrLitElement {
+   static get is() {
+     return 'cr-webview';
+@@ -167,6 +175,68 @@ export class TabWebviewElement extends WebviewElement {
+     this.placePage_();
+   }
+ 
++  // Meridian: the designer toolkit's phone. This tab's page (emulated at the
++  // phone's size by the browser, ToolkitTabHelper::ApplyPhone) as the
++  // phone's screen, centred, in a frame drawn here: the status bar with the
++  // island above the page and the home bar under it, never over the site.
++  private phone_: PhoneFrame|null = null;
++  private phoneFrame_: HTMLElement|null = null;
++  private phoneResize_: ResizeObserver|null = null;
++
++  setPhone(phone: PhoneFrame|null) {
++    const p = this.phone_;
++    if (p === phone || (p && phone && p.width === phone.width &&
++                        p.height === phone.height && p.kind === phone.kind)) {
++      return;
++    }
++    this.phone_ = phone ? {width: phone.width, height: phone.height,
++                           kind: phone.kind} : null;
++    this.toggleAttribute('phone', !!phone);
++    if (!phone) {
++      this.phoneFrame_?.remove();
++      this.phoneFrame_ = null;
++      this.phoneResize_?.disconnect();
++      this.phoneResize_ = null;
++    } else if (!this.phoneResize_) {
++      this.phoneResize_ = new ResizeObserver(() => this.placePage_());
++      this.phoneResize_.observe(this);
++    }
++    this.placePage_();
++  }
++
++  private placePhone_(target: HTMLElement, p: PhoneFrame) {
++    if (!this.phoneFrame_) {
++      this.phoneFrame_ = document.createElement('div');
++      this.phoneFrame_.className = 'phone-frame';
++      this.shadowRoot.prepend(this.phoneFrame_);
++    }
++    const frame = this.phoneFrame_;
++    const landscape = p.width > p.height;
++    const tablet = p.kind === 'ipad';
++    const bezel = tablet ? 14 : 10;
++    const top = landscape || tablet ? bezel : 40;
++    const bottom = landscape || tablet ? bezel : 22;
++    const pad = 16;
++    const W = this.clientWidth;
++    const H = this.clientHeight;
++    const fit = Math.max(0.1, Math.min(1, (W - 2 * (pad + bezel)) / p.width,
++                                       (H - 2 * pad - top - bottom) / p.height));
++    const w = Math.max(1, Math.floor(p.width * fit));
++    const h = Math.max(1, Math.floor(p.height * fit));
++    const left = Math.round((W - w) / 2);
++    const y = Math.round((H - h - top - bottom) / 2) + top;
++    target.style.left = `${left}px`;
++    target.style.top = `${y}px`;
++    target.style.width = `${w}px`;
++    target.style.height = `${h}px`;
++    target.style.removeProperty('visibility');
++    frame.dataset['kind'] = landscape ? 'landscape' : p.kind;
++    frame.style.left = `${left - bezel}px`;
++    frame.style.top = `${y - top}px`;
++    frame.style.width = `${w + 2 * bezel}px`;
++    frame.style.height = `${h + top + bottom}px`;
++  }
++
+   // DevTools' resizing strategy applied to this tab's size (Chrome:
+   // ApplyDevToolsContentsResizingStrategy).
+   private placePage_() {
+@@ -175,6 +245,10 @@ export class TabWebviewElement extends WebviewElement {
+     if (!target) {
+       return;
+     }
++    if (this.phone_ && !layout) {
++      this.placePhone_(target, this.phone_);
++      return;
++    }
+     if (!layout || (!layout.hideInspected && (!layout.width || !layout.height))) {
+       target.style.removeProperty('left');
+       target.style.removeProperty('top');

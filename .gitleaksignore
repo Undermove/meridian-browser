@@ -12,3 +12,10 @@ ca078cd5163a829bb6785cb6fd9f50a8e47204b0:tests/e2e/mission-unit.spec.js:curl-aut
 # Electron-era scrubber test (removed): a sample Stripe live key
 a8b4ff28bdae4f2745dbdbfe04cff8841d737d98:tests/e2e/workbench-sec.spec.js:stripe-access-token:245
 b7e75214665abb6186cf1611414d39c5f7d61a1b:tests/e2e/workbench-sec.spec.js:stripe-access-token:245
+# Studio beta2 transcript fixture: 40-hex git commit ids, not tokens
+a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:1627
+a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:1853
+a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:2470
+a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:3544
+a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:4585
+a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:5688

@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 23:28:16 +0400
+Subject: [PATCH] Meridian: the designer tools' button words via tr() (webui
+ lint: no variables in a template file)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/app.html.ts | 9 +++------
+ 1 file changed, 3 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 644187bf05..70562de1f0 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -6,12 +6,9 @@ import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+ 
+ import type {WebuiBrowserAppElement} from './app.js';
+ import {icon} from './meridian/icons.js';
++import {tr} from './meridian/improve_words.js';
+ import {keyText} from './meridian/keys.js';
+ 
+-// The designer tools' button speaks the browser's UI language (as the toolkit).
+-const RU = /^ru\b/i.test(
+-    document.documentElement.lang || navigator.language || '');
+-
+ export function getHtml(this: WebuiBrowserAppElement) {
+   return html`<!--_html_template_start_-->
+ <div id="rootContainer">
+@@ -97,9 +94,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
+       <span class="host ${this.urlHost_ ? '' : 'placeholder'}"><bdi dir="ltr">${
+           this.urlHost_ || 'Search or enter URL'}</bdi></span>
+       <button id="designerToolsButton" class="pill-btn"
+-          title="${RU ? 'Инструменты дизайнера' : 'Designer tools'}${
++          title="${tr('Инструменты дизайнера', 'Designer tools')}${
+               keyText(' · ⇧⌘X')}"
+-          aria-label="${RU ? 'Инструменты дизайнера' : 'Designer tools'}"
++          aria-label="${tr('Инструменты дизайнера', 'Designer tools')}"
+           ?hidden="${!this.showLocationIconButton_ || !this.designerTools_}"
+           @click="${this.onDesignerToolsClick_}">
+         ${icon('lens', 15)}

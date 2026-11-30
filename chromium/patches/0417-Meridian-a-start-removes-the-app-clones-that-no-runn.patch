@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:33:50 +0400
+Subject: [PATCH] Meridian: a start removes the app clones that no running
+ Meridian owns
+
+Every launch makes a code-sign clone of the app (~585 MB, copy-on-write,
+real space once the app on disk changes); a killed browser never ran its
+cleanup helper and they piled up (133 in X/dev.meridian.browser*). Before
+making its own, the browser removes the clones of its bundle id that no
+running process of the same executable started shortly before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/mac/code_sign_clone_manager.mm | 73 +++++++++++++++++++
+ 1 file changed, 73 insertions(+)
+
+diff --git a/chrome/browser/mac/code_sign_clone_manager.mm b/chrome/browser/mac/code_sign_clone_manager.mm
+index 5d6d0a2025..eb943f13d4 100644
+--- a/chrome/browser/mac/code_sign_clone_manager.mm
++++ b/chrome/browser/mac/code_sign_clone_manager.mm
+@@ -9,6 +9,7 @@
+ #include <fcntl.h>
+ #include <paths.h>
+ #include <stdint.h>
++#include <libproc.h>
+ #include <sys/clonefile.h>
+ #include <sys/fcntl.h>
+ #include <sys/ioccom.h>
+@@ -411,6 +412,77 @@ bool ValidateUniqueTempDirPath(const base::FilePath& unique_temp_dir_path) {
+ 
+ }  // namespace
+ 
++namespace {
++
++// Meridian: clones that no running copy of this app owns any more. Each
++// launch makes one (a ~600 MB copy-on-write clone that holds real disk space
++// once the app on disk changes, as a build or an update does); a browser that
++// was killed never ran its cleanup helper, so they piled up (133 on 29.11). A
++// clone is made by the browser process within seconds of its start, so it is
++// still in use when a running process of the same main executable started a
++// little before it was born. Every other one is removed. A clone kept by
++// mistake is only a leak, never a broken browser.
++void RemoveStaleClones(const base::FilePath& main_executable_name) {
++  base::FilePath clone_temp_dir;
++  if (main_executable_name.empty() || !GetCloneTempDir(&clone_temp_dir) ||
++      !base::DirectoryExists(clone_temp_dir)) {
++    return;
++  }
++  // Start times of the running processes of this app's executable.
++  std::vector<time_t> starts;
++  const std::string suffix =
++      base::StrCat({"/Contents/MacOS/", main_executable_name.value()});
++  int n = proc_listallpids(nullptr, 0);
++  if (n <= 0) {
++    return;
++  }
++  std::vector<pid_t> pids(static_cast<size_t>(n) + 64);
++  n = proc_listallpids(pids.data(),
++                       static_cast<int>(pids.size() * sizeof(pid_t)));
++  if (n <= 0) {
++    return;
++  }
++  for (int i = 0; i < n; ++i) {
++    char path[PROC_PIDPATHINFO_MAXSIZE];
++    if (proc_pidpath(pids[i], path, sizeof(path)) <= 0) {
++      continue;
++    }
++    std::string_view p(path);
++    if (!p.ends_with(suffix)) {
++      continue;
++    }
++    struct proc_bsdinfo info;
++    if (proc_pidinfo(pids[i], PROC_PIDTBSDINFO, 0, &info, sizeof(info)) ==
++        sizeof(info)) {
++      starts.push_back(static_cast<time_t>(info.pbi_start_tvsec));
++    }
++  }
++  base::FileEnumerator clones(clone_temp_dir, /*recursive=*/false,
++                              base::FileEnumerator::DIRECTORIES,
++                              base::StrCat({kCodeSignClone, ".*"}));
++  for (base::FilePath dir = clones.Next(); !dir.empty(); dir = clones.Next()) {
++    struct stat st;
++    if (lstat(dir.value().c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
++      continue;
++    }
++    const time_t born = st.st_birthtimespec.tv_sec;
++    bool owned = false;
++    for (time_t start : starts) {
++      // Made at most 10 minutes after its browser started (a slow, loaded
++      // start), and never before it.
++      if (start <= born + 5 && born - start <= 600) {
++        owned = true;
++        break;
++      }
++    }
++    if (!owned) {
++      base::DeletePathRecursively(dir);
++    }
++  }
++}
++
++}  // namespace
++
+ namespace code_sign_clone_manager {
+ 
+ BASE_FEATURE(kMacAppCodeSignClone, base::FEATURE_ENABLED_BY_DEFAULT);
+@@ -482,6 +554,7 @@ void CodeSignCloneManager::Clone(const base::FilePath& src_path,
+   //   /private/var/folders/.../X/org.chromium.Chromium.code_sign_clone/code_sign_clone.tKdILk
+   //
+   // The clone will be created inside of this directory.
++  RemoveStaleClones(main_executable_name);
+   base::FilePath unique_temp_dir_path;
+   if (!CreateUniqueCloneTempDir(&unique_temp_dir_path)) {
+     std::move(callback).Run(base::FilePath());

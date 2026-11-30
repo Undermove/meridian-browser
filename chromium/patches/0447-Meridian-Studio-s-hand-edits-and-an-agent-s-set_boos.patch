@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 02:45:01 +0400
+Subject: [PATCH] Meridian: Studio's hand edits and an agent's set_boost share
+ one boost
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Studio (1.5.3) keeps the person's hand edits (point and say) in the
+site's first boost, the one get_boost and set_boost act on, as a block
+between /* Studio · hand edits */ markers, so Claude sees them. Until
+now they were a second boost «Studio · <host>» Claude couldn't see, and
+Claude's rules undid them. KeepStudioHandEdits (boost_service.h): an
+agent's CSS that leaves the block out gets it back, first; CSS with the
+block is taken as it is. set_boost's css field says so.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/agent/agent_service.cc  |  6 ++++++
+ chrome/browser/meridian/agent/agent_tools.json  |  2 +-
+ chrome/browser/meridian/boosts/boost_service.cc | 17 +++++++++++++++++
+ chrome/browser/meridian/boosts/boost_service.h  |  9 +++++++++
+ .../meridian/boosts/boost_service_unittest.cc   | 17 +++++++++++++++++
+ 5 files changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 6b502a04ce..a1e058d790 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -2704,6 +2704,12 @@ void AgentService::SetBoost(std::unique_ptr<Call> call) {
+               }
+             }
+             value.Set("host", host);
++            // Studio's hand edits in this boost stay, whatever CSS comes.
++            if (existing) {
++              const std::string* css = value.FindString("css");
++              value.Set("css", KeepStudioHandEdits(existing->css,
++                                                   css ? *css : std::string()));
++            }
+             std::optional<Boost> boost = Boost::FromValue(value);
+             if (!boost) {
+               return call->Fail("that isn't a boost");
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 9a29878193..3d3ae90305 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -678,7 +678,7 @@
+     },
+     "css": {
+      "type": "string",
+-     "description": "The boost's whole CSS (replaces what it had)."
++     "description": "The boost's whole CSS (replaces what it had). A block between /* Studio · hand edits */ and /* /Studio · hand edits */ holds the person's own changes from Studio: keep it; CSS without it gets it back."
+     },
+     "js": {
+      "type": "string",
+diff --git a/chrome/browser/meridian/boosts/boost_service.cc b/chrome/browser/meridian/boosts/boost_service.cc
+index a91a21f72f..0fea9235e4 100644
+--- a/chrome/browser/meridian/boosts/boost_service.cc
++++ b/chrome/browser/meridian/boosts/boost_service.cc
+@@ -234,6 +234,23 @@ std::string Boost::PageCss() const {
+   return out;
+ }
+ 
++std::string KeepStudioHandEdits(const std::string& old_css,
++                                const std::string& new_css) {
++  const size_t start = old_css.find(kStudioHandStart);
++  if (start == std::string::npos ||
++      new_css.find(kStudioHandStart) != std::string::npos) {
++    return new_css;
++  }
++  size_t end = old_css.find(kStudioHandEnd, start);
++  end = end == std::string::npos ? old_css.size()
++                                 : end + sizeof(kStudioHandEnd) - 1;
++  std::string out = old_css.substr(start, end - start);
++  if (!new_css.empty()) {
++    out += "\n" + new_css;
++  }
++  return out;
++}
++
+ std::string BoostHostFor(const GURL& url) {
+   if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || url.host().empty()) {
+     return std::string();
+diff --git a/chrome/browser/meridian/boosts/boost_service.h b/chrome/browser/meridian/boosts/boost_service.h
+index e228d4661e..0d2a39ce0c 100644
+--- a/chrome/browser/meridian/boosts/boost_service.h
++++ b/chrome/browser/meridian/boosts/boost_service.h
+@@ -74,6 +74,15 @@ struct Boost {
+ // pages that can't be boosted (not http or https).
+ std::string BoostHostFor(const GURL& url);
+ 
++// Studio's hand edits (point and say) sit in the site's boost as one block
++// between these markers (studio.js, StudioWords.handMerge). An agent's CSS
++// that leaves the block out gets it back, first: setting a boost's CSS never
++// drops the person's hand edits. CSS that has the block is taken as it is.
++inline constexpr char kStudioHandStart[] = "/* Studio · hand edits */";
++inline constexpr char kStudioHandEnd[] = "/* /Studio · hand edits */";
++std::string KeepStudioHandEdits(const std::string& old_css,
++                                const std::string& new_css);
++
+ // The boosts of the person (Arc's are for every profile too), saved in the
+ // main profile's "Meridian Boosts.json".
+ class BoostService : public KeyedService {
+diff --git a/chrome/browser/meridian/boosts/boost_service_unittest.cc b/chrome/browser/meridian/boosts/boost_service_unittest.cc
+index 06686351b3..f9c9de45b0 100644
+--- a/chrome/browser/meridian/boosts/boost_service_unittest.cc
++++ b/chrome/browser/meridian/boosts/boost_service_unittest.cc
+@@ -184,4 +184,21 @@ TEST(BoostServiceTest, ReadsArcBoostFolders) {
+   EXPECT_EQ(boosts[2].name, "*");
+ }
+ 
++// An agent's set_boost with CSS of its own keeps Studio's hand block; CSS
++// that has the block (Claude edited it) is taken as it is.
++TEST(BoostServiceTest, AgentCssKeepsStudioHandEdits) {
++  const std::string hand =
++      std::string(kStudioHandStart) +
++      "\n.btn { background-color: #ff6900 !important; }\n" + kStudioHandEnd;
++  const std::string old_css = hand + "\nbody { margin: 0 }";
++  EXPECT_EQ(KeepStudioHandEdits(old_css, "h1 { color: red }"),
++            hand + "\nh1 { color: red }");
++  EXPECT_EQ(KeepStudioHandEdits(old_css, ""), hand);
++  const std::string edited = std::string(kStudioHandStart) +
++                             "\n.btn { color: blue }\n" + kStudioHandEnd;
++  EXPECT_EQ(KeepStudioHandEdits(old_css, edited), edited);
++  EXPECT_EQ(KeepStudioHandEdits("body { margin: 0 }", "h1 {}"), "h1 {}");
++  EXPECT_EQ(KeepStudioHandEdits("", "h1 {}"), "h1 {}");
++}
++
+ }  // namespace meridian

@@ -256,7 +256,8 @@ test('first run: a broken Claude config is left alone, a failing AI falls back, 
     await b.waitFor(`${step} === 'default'`);
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
-    assert.match(await b.eval(`${OB}.querySelector('.step-done').textContent`), /Claude Desktop wasn’t connected/);
+    // Said on the last step, never silent (beta5.3 words: «can’t use Meridian yet»).
+    await b.waitFor(`/Claude Desktop (wasn’t connected|can’t use Meridian yet)/.test(${OB}.getElementById('root').textContent)`, 10000, `${OB}.getElementById('root').textContent.replace(/\\s+/g, ' ').slice(0, 400)`);
   } finally { await b.close(); fs.rmSync(profile, { recursive: true, force: true }); f.clean(); }
 });
 
@@ -453,6 +454,7 @@ test('first run with Arc and Claude: honest about what is sent, moved-in spaces 
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
     assert.match(await b.eval(whispers), /\(1 sign-in brought over\)/);
-    assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home', 'Reading']);
+    // After a move, what the AI suggests is offered, not added: only a click adds it (owner, 30.11).
+    assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home']);
   } finally { await b.close(); fs.rmSync(arcDir, { recursive: true, force: true }); f.clean(); }
 });

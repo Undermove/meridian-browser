@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:50:35 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20tests=20of=20the=20rest=20of=20the?=
+ =?UTF-8?q?=20first-run=20tour=20can=20leave=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+ =?UTF-8?q?=D0=B2=D1=8B=3F=C2=BB=20out?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+--meridian-test-no-who (a test switch): the harness passes it unless a
+test asks for the question with --meridian-test-who.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler_studio.cc | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
+index 37502c3c3c..65f29ee947 100644
+--- a/chrome/browser/meridian/sidebar_handler_studio.cc
++++ b/chrome/browser/meridian/sidebar_handler_studio.cc
+@@ -32,8 +32,12 @@ namespace {
+ // went through the tour before (an update) sees nothing new until Studio is
+ // switched on in Settings.
+ bool StudioPersonaAsked(Profile* profile) {
+-  return workbench::StudioEnabled(profile) ||
+-         !profile->GetPrefs()->GetBoolean(prefs::kOnboarded);
++  if (workbench::StudioEnabled(profile)) {
++    return true;
++  }
++  // (Tests of the rest of the tour leave the question out.)
++  return !profile->GetPrefs()->GetBoolean(prefs::kOnboarded) &&
++         !HasTestSwitch("meridian-test-no-who");
+ }
+ 
+ }  // namespace

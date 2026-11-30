@@ -1,0 +1,175 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:43:54 +0400
+Subject: [PATCH] Meridian: a new Studio task on Claude Pro starts with Sonnet
+
+Opus spends a Pro plan's limits within a few Studio tasks. A new Studio
+session of Claude Code gets --model sonnet when the account's .claude.json
+says claude_pro and its settings.json picks no model; resumed sessions and
+other plans are left as they are.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.h    |  7 +++
+ .../browser/meridian/workbench/studio_core.cc | 21 +++++++++
+ .../meridian/workbench/studio_unittest.cc     | 15 +++++++
+ .../meridian/workbench/workbench_handler.cc   | 43 ++++++++++++++++++-
+ 4 files changed, 84 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index c0cde2d14b..26b068cc9a 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -47,6 +47,13 @@ base::DictValue StudioTerms(const base::DictValue& snapshot,
+ // What «Кто вы?» opens after the tour: "studio" (designer, manager),
+ // "workbench" (developer) or "" (everyday, or not a persona).
+ std::string StudioRouteFor(std::string_view persona);
++
++// The model a Studio session starts with when nothing else picks one: "sonnet"
++// on Claude Pro (Opus spends a Pro plan's limits within a few tasks), else ""
++// (Claude Code's own default). `claude_json` is the account's .claude.json,
++// `settings_json` its settings.json: a model chosen there is kept.
++std::string StudioDefaultModel(std::string_view claude_json,
++                               std::string_view settings_json);
+ bool IsStudioPersona(std::string_view persona);
+ 
+ // A page file Studio may open next to itself: .html, .htm or .pdf.
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index 44083b1504..992dc53bb2 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -13,6 +13,7 @@
+ #include "base/containers/span.h"
+ #include "base/files/file.h"
+ #include "base/files/file_util.h"
++#include "base/json/json_reader.h"
+ #include "base/path_service.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/third_party/icu/icu_utf.h"
+@@ -248,6 +249,26 @@ std::string StudioRouteFor(std::string_view persona) {
+   return persona == "developer" ? "workbench" : "";
+ }
+ 
++std::string StudioDefaultModel(std::string_view claude_json,
++                               std::string_view settings_json) {
++  std::optional<base::Value> settings = base::JSONReader::Read(
++      settings_json, base::JSON_ALLOW_TRAILING_COMMAS);
++  if (settings && settings->is_dict()) {
++    const std::string* model = settings->GetDict().FindString("model");
++    if (model && !model->empty()) {
++      return std::string();
++    }
++  }
++  std::optional<base::Value> config = base::JSONReader::Read(
++      claude_json, base::JSON_ALLOW_TRAILING_COMMAS);
++  if (!config || !config->is_dict()) {
++    return std::string();
++  }
++  const std::string* type =
++      config->GetDict().FindStringByDottedPath("oauthAccount.organizationType");
++  return type && *type == "claude_pro" ? "sonnet" : std::string();
++}
++
+ bool IsStudioPageFile(std::string_view path) {
+   const std::string lower = base::ToLowerASCII(path);
+   return lower.ends_with(".html") || lower.ends_with(".htm") ||
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index b8f1b6dcaf..7486efbf1c 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -16,6 +16,21 @@
+ namespace meridian::workbench {
+ namespace {
+ 
++TEST(StudioTest, SonnetByDefaultOnClaudeProOnly) {
++  const char kPro[] =
++      R"({"oauthAccount": {"organizationType": "claude_pro"}})";
++  EXPECT_EQ(StudioDefaultModel(kPro, ""), "sonnet");
++  EXPECT_EQ(StudioDefaultModel(kPro, "{}"), "sonnet");
++  // A model the person chose in settings.json is theirs.
++  EXPECT_EQ(StudioDefaultModel(kPro, R"({"model": "opus"})"), "");
++  EXPECT_EQ(StudioDefaultModel(
++                R"({"oauthAccount": {"organizationType": "claude_max"}})", ""),
++            "");
++  EXPECT_EQ(StudioDefaultModel(R"({"oauthAccount": {}})", ""), "");
++  EXPECT_EQ(StudioDefaultModel("", ""), "");
++  EXPECT_EQ(StudioDefaultModel("not json", "nor this"), "");
++}
++
+ TEST(StudioTest, TranscriptComesInWholeLinesAndStartsOverWhenItShrinks) {
+   base::ScopedTempDir dir;
+   ASSERT_TRUE(dir.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 96c99deb81..f9dae35e65 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -3087,12 +3087,21 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+       account = it->second.second;
+     }
+   }
++  // Studio's account folder, for its default model: the space's account's,
++  // or (none set) the person's own.
++  std::optional<std::string> studio_config_dir;
++  if (auto it = account_env.find("CLAUDE_CONFIG_DIR");
++      it != account_env.end()) {
++    studio_config_dir = it->second;
++  }
+   files_->PostTaskAndReplyWithResult(
+       FROM_HERE,
+       base::BindOnce(
+           [](std::string kind, McpBridge bridge, bool resume,
+              std::string resume_id, std::string resume_mode,
+-             std::string resume_model, bool resume_remote, bool studio)
++             std::string resume_model, bool resume_remote, bool studio,
++             std::optional<std::string> studio_config_dir,
++             base::FilePath accounts_home)
+               -> std::pair<base::expected<LaunchSpec, std::string>,
+                            std::map<std::string, std::string>> {
+             std::map<std::string, std::string> env = TerminalEnv();
+@@ -3148,6 +3157,36 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+                                 kind == "codex" ? "resume" : "--resume");
+               spec->title += " (resumed)";
+             }
++            // A new Studio task on Claude Pro: Sonnet, so the plan's limits
++            // last (a model the person picked in Claude Code stays).
++            if (spec.has_value() && studio && kind == "claude" && !resume &&
++                resume_id.empty() && !spec->argv.empty()) {
++              std::string dir = studio_config_dir.value_or(
++                  env.contains("CLAUDE_CONFIG_DIR") ? env["CLAUDE_CONFIG_DIR"]
++                                                    : std::string());
++              base::FilePath config_json, settings_json;
++              if (!dir.empty()) {
++                config_json = base::FilePath::FromUTF8Unsafe(dir).AppendASCII(
++                    ".claude.json");
++                settings_json = base::FilePath::FromUTF8Unsafe(dir).AppendASCII(
++                    "settings.json");
++              } else {
++                config_json = accounts_home.AppendASCII(".claude.json");
++                settings_json = accounts_home.AppendASCII(".claude")
++                                    .AppendASCII("settings.json");
++              }
++              std::string config_text, settings_text;
++              base::ReadFileToStringWithMaxSize(config_json, &config_text,
++                                                64 * 1024 * 1024);
++              base::ReadFileToStringWithMaxSize(settings_json, &settings_text,
++                                                1024 * 1024);
++              const std::string model =
++                  StudioDefaultModel(config_text, settings_text);
++              if (!model.empty()) {
++                spec->argv.insert(spec->argv.begin() + 1, model);
++                spec->argv.insert(spec->argv.begin() + 1, "--model");
++              }
++            }
+             if (spec.has_value() && studio && !spec->argv.empty()) {
+               spec->argv.insert(spec->argv.begin() + 1, StudioRules());
+               spec->argv.insert(spec->argv.begin() + 1,
+@@ -3157,7 +3196,7 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           },
+           kind, std::move(bridge), resume, std::move(resume_id),
+           std::move(resume_mode), std::move(resume_model), resume_remote,
+-          studio),
++          studio, std::move(studio_config_dir), ai::AccountsHome()),
+       base::BindOnce(
+           [](base::WeakPtr<WorkbenchHandler> self, std::string kind, int cols,
+              int rows, mission::MissionControl::Registration registration,

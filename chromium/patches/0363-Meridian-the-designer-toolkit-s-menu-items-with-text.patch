@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 05:55:41 +0400
+Subject: [PATCH] Meridian: the designer toolkit's menu items with text
+ selected or on a link too
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+They were added only with the page group (AppendPageItems) and the image
+group. A right click with text selected (or on a link) builds a menu
+without the page group: Look Up, Copy, Search for…, Print, and no toolkit.
+InitMenu now adds them there too, after a separator, once (a menu that
+already has them gets none), never in an editable field. Flag off: nothing
+added, not even the separator.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../render_view_context_menu.cc                   | 15 +++++++++++++--
+ .../render_view_context_menu.h                    |  2 +-
+ 2 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index 76016d1bbb..4aea2b9d0f 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -1500,6 +1500,13 @@ void RenderViewContextMenu::InitMenu() {
+     AppendSaveToMemoryBanksItem();
+   }
+ 
++  // Meridian: the designer toolkit's items with text selected or on a link
++  // too. Those menus have no page group, where they usually go (the image
++  // group has its own).
++  if (!editable && !media_image) {
++    AppendMeridianToolkitItems(/*separate_first=*/true);
++  }
++
+   if (!use_simplified_menu_for_text_selection && !media_image &&
+       !(features::IsMenuSimplificationEnabled() && editable) &&
+       content_type_->SupportsGroup(ContextMenuContentType::ITEM_GROUP_PRINT)) {
+@@ -3558,14 +3565,18 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+ // Meridian: the designer toolkit's items (its flag on, a web page in a tab):
+ // the lens on this element, it as a bug-ready shot, the image as PNG (WebP,
+ // AVIF…), every image under the cursor (CSS backgrounds, srcset's largest).
+-void RenderViewContextMenu::AppendMeridianToolkitItems() {
++void RenderViewContextMenu::AppendMeridianToolkitItems(bool separate_first) {
+   if (!meridian::toolkit::Enabled(GetProfile()) ||
+       !tabs::TabInterface::MaybeGetFromContents(embedder_web_contents_) ||
+       !meridian::toolkit::HasToolkit(embedder_web_contents_) ||
+       !(params_.page_url.SchemeIsHTTPOrHTTPS() ||
+-        params_.page_url.SchemeIsFile())) {
++        params_.page_url.SchemeIsFile()) ||
++      menu_model_.GetIndexOfCommandId(IDC_MERIDIAN_TOOLKIT_LENS)) {
+     return;
+   }
++  if (separate_first) {
++    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
++  }
+   const bool ru = g_browser_process->GetApplicationLocale().starts_with("ru");
+   const bool image =
+       params_.media_type == ContextMenuDataMediaType::kImage;
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.h b/chrome/browser/renderer_context_menu/render_view_context_menu.h
+index 90ff22a71b..d6b9613216 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.h
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.h
+@@ -393,7 +393,7 @@ class RenderViewContextMenu
+   void AppendLiveCaptionItem();
+   // Meridian: Ask about the page, as ⌘J.
+   void AppendMeridianAskItem();
+-  void AppendMeridianToolkitItems();
++  void AppendMeridianToolkitItems(bool separate_first = false);
+   void ExecMeridianToolkit(int id);
+   void AppendSendTabToSelfItem(bool add_separator);
+   bool AppendQRCodeGeneratorItem(bool for_image,

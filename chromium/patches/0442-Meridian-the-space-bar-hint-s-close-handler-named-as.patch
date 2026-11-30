@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 00:56:07 +0400
+Subject: [PATCH] Meridian: the space-bar hint's close handler named as webui
+ lint wants
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/resources/webui_browser/meridian/sidebar.html.ts  | 2 +-
+ chrome/browser/resources/webui_browser/meridian/sidebar.ts    | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 4862e74dea..6af518d7ae 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -182,7 +182,7 @@ ${this.nowPlaying_ ? html`
+       <span>These are your spaces from Arc. Hover one for its name, click to
+         switch.</span>
+       <button class="icon-btn" title="Got it" aria-label="Got it"
+-          @click="${this.onSpacesHintClose_}">${icon('x', 10)}</button>
++          @click="${this.onSpacesHintCloseClick_}">${icon('x', 10)}</button>
+     </div>` : ''}
+   <div id="spaceDots">
+     ${repeat(this.state_?.spaces || [], s => s.id, s => html`
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index a2c2f79583..33f2e9ca70 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1661,7 +1661,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return this.state_?.spaces.find(s => s.id === id) || null;
+   }
+ 
+-  protected onSpacesHintClose_() {
++  protected onSpacesHintCloseClick_() {
+     this.spacesHint_ = false;
+     try {
+       localStorage.setItem(SPACES_HINT_KEY, 'done');
+@@ -1671,7 +1671,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   protected onSpaceDotClick_(e: Event) {
+     if (this.spacesHint_) {
+-      this.onSpacesHintClose_();
++      this.onSpacesHintCloseClick_();
+     }
+     const space = this.spaceFromEvent_(e);
+     if (space) {

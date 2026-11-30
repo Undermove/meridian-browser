@@ -11,7 +11,9 @@
 //
 // The guarded files are read only to hash them. Claude Code itself rewrites its .claude.json all
 // the time (the owner works in it while the tests run), so for those two files the hash covers
-// what a test could change — the MCP servers, and any trace of a test folder — not the whole file.
+// what a test could change — the MCP servers, and any trace of a test folder — not the whole file
+// (checked 29.11: during a Studio run the file changed only by two new project entries with no
+// servers, both the owner's own Studio tasks in the installed beta, none of them a test folder).
 // The others are hashed whole. MERIDIAN_GUARD_STRICT=1 hashes every file whole.
 import { after } from 'node:test';
 import crypto from 'node:crypto';
@@ -51,8 +53,12 @@ function digest(entry) {
   let servers = '';
   try {
     const j = JSON.parse(text);
-    // Top-level servers (`claude mcp add -s user`), and each project's own (`-s local`).
-    const perProject = Object.entries(j.projects || {}).map(([k, v]) => [k, v?.mcpServers || null]).filter(([, v]) => v);
+    // Top-level servers (`claude mcp add -s user`), and each project's own (`-s local`). A project
+    // with no servers of its own is left out: Claude Code adds one with `mcpServers: {}` for every new
+    // folder it is started in — the owner's own sessions, and Studio's task folders when he uses
+    // Meridian beside the tests — which says nothing about what a test did.
+    const perProject = Object.entries(j.projects || {}).map(([k, v]) => [k, v?.mcpServers || null])
+        .filter(([, v]) => v && Object.keys(v).length);
     servers = JSON.stringify([j.mcpServers || null, perProject]);
   } catch {
     // Mid-write by Claude Code: only the traces count then.

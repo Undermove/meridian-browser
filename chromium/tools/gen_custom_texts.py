@@ -4,7 +4,7 @@
   chromium/tools/gen_custom_texts.py <custom.js> <customizations_texts.h>
 
 The starter files of the Workbench customization folder (user.css, the
-example plugin, API.md, AGENTS.md, CLAUDE.md, settings.json) as C++ raw
+example plugin, the built-in plugin, API.md, AGENTS.md, CLAUDE.md, settings.json) as C++ raw
 strings, word for word.
 """
 import json
@@ -33,7 +33,7 @@ FOOTER = '''
 def main():
   # The strings exactly as JavaScript sees them (template literals evaluated).
   script = open(sys.argv[1], encoding='utf-8').read() + (
-      '\nmodule.exports = { USER_CSS, EXAMPLE_PLUGIN, API_MD, AGENTS_MD, '
+      '\nmodule.exports = { USER_CSS, EXAMPLE_PLUGIN, BUILTIN_PLUGIN, API_MD, AGENTS_MD, '
       'CLAUDE_MD, DEFAULT_SETTINGS };\n')
   out = subprocess.run(
       ['node', '-e',
@@ -45,6 +45,7 @@ def main():
   values = {
       'kUserCss': t['USER_CSS'],
       'kExamplePlugin': t['EXAMPLE_PLUGIN'],
+      'kBuiltinPlugin': t['BUILTIN_PLUGIN'],
       'kApiMd': t['API_MD'],
       'kAgentsMd': t['AGENTS_MD'],
       'kClaudeMd': t['CLAUDE_MD'],
