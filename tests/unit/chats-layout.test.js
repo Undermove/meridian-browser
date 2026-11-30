@@ -41,6 +41,7 @@ function termUsageBadge(t) {
   const b = document.createElement('span'); b.className = 'ctx-badge ' + (t.pct < 50 ? 'ok' : t.pct < 80 ? 'warn' : 'bad');
   b.style.setProperty('--p', t.pct + '%'); b.textContent = t.pct + '%'; box.appendChild(b); return box;
 }
+const IS_MAC = true;
 const S = { project: { root: '/p' }, terms: [], activeTerm: null };
 function renderTermTabs() { if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); }
 function activateTerm(t) { S.activeTerm = t; renderTermTabs(); }
@@ -229,6 +230,78 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     await p.keyboard.press('Enter');
     assert.equal(await name(p, '4'), 'Review');
     assert.equal((await writes(p)).length, 2);
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Chats list: no empty room before the agent's icon without a mark; ⌥⇧↑/⌥⇧↓ go to the previous/next chat, also from the terminal", async (t) => {
+  let browser;
+  try { browser = chromium && await chromium.launch({ headless: true }); } catch {}
+  if (!browser) { t.skip('Playwright Chromium is not installed'); return; }
+  try {
+    const p = await openPanel(browser, { width: 290, states: { 1: { chat: 'needs', ask: { tool: 'Bash', summary: '$ ls' } } } });
+    // A row with a mark keeps it first; a row without one starts with the agent's icon, where the mark
+    // would be (no gap kept for it).
+    const geo = await p.evaluate(() => [...document.querySelectorAll('#chats-view .chat-row')].map((r) => {
+      const row = r.getBoundingClientRect(), mark = r.querySelector('.mark').getBoundingClientRect();
+      return { id: r.dataset.term, status: !!r.querySelector('.chat-status'), lead: Math.round(mark.left - row.left), first: r.firstElementChild.className };
+    }));
+    assert.deepEqual(geo.map((g) => [g.id, g.status]), [['1', true], ['2', false], ['3', false], ['4', false], ['5', false], ['6', false]]);
+    const bare = geo.filter((g) => !g.status);
+    for (const g of bare) {
+      assert.equal(g.first, 'mark', `row ${g.id}: the agent's icon first`);
+      assert.ok(g.lead <= 8, `row ${g.id}: the icon ${g.lead}px from the row's edge (only the padding)`);
+    }
+    assert.ok(geo[0].lead > bare[0].lead + 18, 'the marked row has its mark before the icon');
+
+    // A terminal has the focus (xterm's textarea); the keys reach the list, not the terminal.
+    await p.evaluate(() => {
+      const ta = document.createElement('textarea'); ta.id = 'fake-xterm'; document.querySelector('#term-area').appendChild(ta); ta.focus();
+      window.__typed = []; ta.addEventListener('keydown', (e) => window.__typed.push(e.key));
+    });
+    const active = () => p.evaluate(() => S.activeTerm.id);
+    assert.equal(await active(), '2');
+    await p.keyboard.press('Alt+Shift+ArrowDown');
+    assert.equal(await active(), '3');
+    await p.keyboard.press('Alt+Shift+ArrowUp');
+    await p.keyboard.press('Alt+Shift+ArrowUp');
+    assert.equal(await active(), '1');
+    // At the top it stays.
+    await p.keyboard.press('Alt+Shift+ArrowUp');
+    assert.equal(await active(), '1');
+    assert.deepEqual(await p.evaluate(() => window.__typed.filter((k) => k.startsWith('Arrow'))), [], 'the terminal never got them');
+    // ⌥↑/⌥↓ alone stay the terminal's (Claude Code uses them).
+    await p.keyboard.press('Alt+ArrowDown');
+    assert.equal(await active(), '1');
+    assert.deepEqual(await p.evaluate(() => window.__typed.filter((k) => k.startsWith('Arrow'))), ['ArrowDown']);
+    // Down to the last running chat; the ended one only while «Ended» is open.
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Shift+ArrowDown');
+    assert.equal(await active(), '5');
+    await p.evaluate(() => { document.querySelector('details.chats-ended').open = true; });
+    await p.keyboard.press('Alt+Shift+ArrowDown');
+    assert.equal(await active(), '6');
+    assert.equal(await p.evaluate(() => document.querySelector('.chat-row.active')?.dataset.term), '6', 'the list marks it');
+
+    // A short window: the chosen row is scrolled into view.
+    await p.setViewportSize({ width: 1280, height: 260 });
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Shift+ArrowUp');
+    assert.equal(await active(), '1');
+    for (const id of ['2', '3', '4', '5', '6']) {
+      await p.keyboard.press('Alt+Shift+ArrowDown');
+      const seen = await p.evaluate((id) => {
+        const r = document.querySelector(`.chat-row[data-term="${id}"]`).getBoundingClientRect();
+        const v = document.querySelector('#chats-view').getBoundingClientRect();
+        return r.top >= v.top - 1 && r.bottom <= v.bottom + 1;
+      }, id);
+      assert.ok(seen, `row ${id} in view`);
+    }
+    // Off: the keys do nothing.
+    await p.evaluate(() => chatsStop());
+    await p.keyboard.press('Alt+Shift+ArrowUp');
+    assert.equal(await active(), '6');
     assert.deepEqual(p.errors, []);
     await p.close();
   } finally {

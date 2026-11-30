@@ -221,8 +221,9 @@ for (const [name, part, from, to] of [['left for the next', '#spl .scene > .base
       };
       requestAnimationFrame(tick);
     }), [part, y]);
-    // the scene was let go while it still showed under its copies
-    expect(seen.both).toBeGreaterThan(2);
+    // the scene was let go while it still showed under its copies (seen in at least one frame: how many
+    // frames the fade lasts depends on the machine, not on the page)
+    expect(seen.both).toBeGreaterThan(0);
     expect(seen.moved).toBeGreaterThan(30);
     expect(seen.apart).toBeLessThan(2);
     // Once it is gone, they ease over to where the scene was pinned.

@@ -182,8 +182,26 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 
 <main class="wrap">
 
+<section class="release" id="v1.5.4">
+  <div class="rhead"><h2><a href="#v1.5.4">1.5.4</a></h2><span class="date">November 30, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Two crash fixes, Pi in Ask, and a tidier Workbench.</p>
+  <ul class="items">
+    <li><b>Pi in Ask.</b> Pi answers Ask under «Other agents» with the providers you set up in it, and OpenCode 2 answers on its own (macOS; thanks to aatumaykin).</li>
+    <li><b>The Workbench top bar always fits.</b> Review changes and Open site shrink to an icon with a count, then fold into «…»; the Studio / Workbench switch never covers anything.</li>
+    <li><b>Previous / next chat</b> with ⌥⇧↑ / ⌥⇧↓ (Alt+Shift+↑/↓) in the Chats list, even from the terminal.</li>
+    <li><b>«Review my changes» waits to be added</b> in Customize › Plugins instead of switching itself on.</li>
+    <li><b>Sharper site icons</b> on pinned tiles.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul class="items">
+    <li>A crash when a page navigated while autofill suggestions were open under a field (sending a sign-in form, say).</li>
+    <li>A crash a minute after launch when moving in from Chrome (thanks to aatumaykin).</li>
+    <li>An empty gap before a chat’s icon in the Chats list.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.5.3">
-  <div class="rhead"><h2><a href="#v1.5.3">1.5.3</a></h2><span class="date">November 30, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.5.3">1.5.3</a></h2><span class="date">November 30, 2026</span></div>
   <p class="summary">Studio for designers and managers, agents with their own marks, and a calmer Boost.</p>
   <ul class="items">
     <li><b>Studio for designers and managers.</b> Pick «Designer» or «Manager» in the first-run tour and Meridian opens Studio: a chat with Claude next to the site you are changing, point at anything and say what to change, your Figma file opened beside it, and the app Claude builds running next to the chat in a phone frame or full width. Pick the model (Opus, Sonnet, Haiku) right under the chat. Turn it on or off any time in Settings › AI.</li>

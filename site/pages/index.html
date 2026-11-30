@@ -959,6 +959,12 @@ html.dk-fly body>:not(.deck){opacity:0!important}
 }
 </style>
 <script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script>
+// Reloaded part-way down in kinetic mode, the page comes back under the deck of cards (arrive, below):
+// hidden from the first frame. The page's own script stands after <main>, and a slow machine draws a
+// frame or two of the page at the top before it runs. (Same test as there; KIN kept equal.)
+try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav.type === 'reload' || nav.type === 'back_forward') && JSON.parse(sessionStorage.getItem('y:' + location.pathname)); if (c && c[1] > 0 && matchMedia('(min-width:901px) and (min-height:560px) and (prefers-reduced-motion:no-preference)').matches) document.documentElement.classList.add('dk-fly'); } catch {}
+</script>
 </head>
 <body>
 <a class="skip" href="#install">Skip to download</a>

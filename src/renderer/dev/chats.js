@@ -72,6 +72,8 @@ function chatsStart() {
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('focus', onVis);
   CHATS.timer = setInterval(() => chatsRender(), 30000);
+  // ⌥⇧↑ / ⌥⇧↓ (Alt+Shift elsewhere): the previous / next chat, from anywhere but the code editor.
+  document.addEventListener('keydown', chatsStepKeys, true);
   // The terminal folded away or shown again.
   const folds = new MutationObserver(() => chatsReport());
   folds.observe($('#term-area'), { attributes: true, attributeFilter: ['class'] });
@@ -94,6 +96,7 @@ function chatsStop() {
   d.unsub();
   d.folds.disconnect();
   document.removeEventListener('visibilitychange', d.onVis);
+  document.removeEventListener('keydown', chatsStepKeys, true);
   window.removeEventListener('focus', d.onVis);
   $('#view-files').removeEventListener('click', d.onFiles);
   $('#view-scm').removeEventListener('click', d.onFiles);
@@ -204,8 +207,8 @@ function chatsRow(t) {
   const status = document.createElement('span');
   status.className = 'chat-status';
   const m = SessionStatus.icon(kind);
-  if (m) status.appendChild(m);
-  row.appendChild(status);
+  // No mark, no room kept for one: the agent's icon starts the row.
+  if (m) { status.appendChild(m); row.appendChild(status); } else row.classList.add('no-status');
   const agentKind = t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] ? t.kind : 'shell';
   row.appendChild(agentMark(agentKind));
   const main = document.createElement('div');
@@ -259,6 +262,40 @@ function chatsRow(t) {
     if (choice === 'rename') chatsRename(t);
   });
   return row;
+}
+
+// ---------------------------------------------------------------- previous / next chat
+
+// Not ⌥↑/⌥↓: Claude Code uses those itself (meta+up/down: its diff file list, agent groups), and the
+// terminal must keep getting them. Not ⌥⌘↑/⌥⌘↓ (Ctrl+Alt): the browser keeps those for the previous /
+// next tab whatever the page does, so the page never sees them. ⌥⇧↑/⌥⇧↓ (Alt+Shift), as in Slack,
+// go nowhere in a terminal; the code editor keeps them (copy the line up/down).
+function chatsStepKeys(e) {
+  if (!CHATS.on || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  if (!(e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey)) return;
+  if (e.target?.closest?.('.monaco-editor, .chat-rename')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  chatsStep(e.key === 'ArrowDown' ? 1 : -1);
+}
+
+// The chats in the list's order (the ended ones only while their group is open); stops at the ends.
+function chatsStep(dir) {
+  if (!CHATS.on) return null;
+  const running = S.terms.filter((x) => !x.exited);
+  const ended = CHATS.dom?.ended.open ? S.terms.filter((x) => x.exited) : [];
+  const order = [...running, ...ended];
+  if (!order.length) return null;
+  const i = order.indexOf(S.activeTerm);
+  const next = order[i < 0 ? (dir > 0 ? 0 : order.length - 1) : Math.max(0, Math.min(order.length - 1, i + dir))];
+  if (next !== S.activeTerm) {
+    $('#term-area').classList.remove('collapsed');
+    activateTerm(next);
+    chatsRender();
+  }
+  const row = CHATS.dom?.view.querySelector(`.chat-row[data-term="${CSS.escape(next.id)}"]`);
+  row?.scrollIntoView({ block: 'nearest' });
+  return next;
 }
 
 // ---------------------------------------------------------------- renaming a session

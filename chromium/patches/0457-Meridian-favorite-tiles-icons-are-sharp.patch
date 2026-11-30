@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 12:53:44 +0400
+Subject: [PATCH] Meridian: favorite tiles' icons are sharp
+
+The sidebar asked chrome://favicon2 for every icon at size=16@2x (32 px)
+and the favorite tile drew it at 20 DIPs (40 px on a Retina screen), so
+tiles were blurry. faviconFor takes the drawn size: tiles ask for 32@2x,
+rows keep 16. A tile never draws an icon larger than its real pixels
+(a site with only a small icon, or the fallback, stays crisp and a bit
+smaller in the middle).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../resources/webui_browser/meridian/fav.html.ts    |  3 ++-
+ .../browser/resources/webui_browser/meridian/fav.ts | 13 ++++++++++++-
+ .../resources/webui_browser/meridian/sidebar.ts     |  7 +++++--
+ 3 files changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
+index 2583e503dd..6ce484d7db 100644
+--- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
+@@ -18,7 +18,8 @@ ${this.item ? html`
+       title="${this.item.title}" @pointerenter="${this.onRowPointerenter_}"
+       @mousedown="${this.onTileMousedown_}"
+       @contextmenu="${this.onTileContextmenu_}">
+-    <img src="${this.favicon_}" width="20" height="20" alt="">
++    <img src="${this.favicon_}" width="20" height="20" alt=""
++        @load="${this.onIconLoad_}">
+     ${this.call_ ? html`
+       <button class="fav-call" title="This call is sharing a tab"
+           @mousedown="${this.onAudioMousedown_}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
+index 2bec142f0c..c758efd530 100644
+--- a/chrome/browser/resources/webui_browser/meridian/fav.ts
++++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
+@@ -66,7 +66,7 @@ export class MeridianFavElement extends CrLitElement {
+     super.willUpdate(changed);
+     if (this.item && this.host) {
+       this.tab_ = this.host.liveTab(this.item.id);
+-      this.favicon_ = this.host.faviconFor(this.item, this.tab_);
++      this.favicon_ = this.host.faviconFor(this.item, this.tab_, 32);
+     }
+     const alerts = this.tab_?.alertStates || [];
+     this.audio_ = alerts.includes(TabAlertState.kAudioMuting) ? 'muted' :
+@@ -78,6 +78,17 @@ export class MeridianFavElement extends CrLitElement {
+     this.call_ = !!this.host?.isCallTab(this.tab_);
+   }
+ 
++  // Never drawn larger than its real pixels: a site with only a 16 px icon
++  // (or the fallback) stays crisp, smaller in the middle of the tile.
++  protected onIconLoad_(e: Event) {
++    const img = e.target as HTMLImageElement;
++    const fit = img.naturalWidth / (window.devicePixelRatio || 1);
++    const drawn = 20;
++    const size = fit > 0 && fit < drawn ? `${fit}px` : '';
++    img.style.width = size;
++    img.style.height = size;
++  }
++
+   // Not a press on the tile (which would open the favorite).
+   protected onAudioMousedown_(e: Event) {
+     e.stopPropagation();
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index a418a7acbb..f74ee3b634 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -606,7 +606,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return !!tab && !!this.state_?.tabs.find(t => t.tabId === tab.id)?.asleep;
+   }
+ 
+-  faviconFor(item: Item|null, tab: Tab|null): string {
++  // `size` is the icon's drawn size in DIPs as favicon2 takes it (rows 16,
++  // favorite tiles 32), so a tile isn't a 16 px icon blown up.
++  faviconFor(item: Item|null, tab: Tab|null, size: number = 16): string {
+     if (tab && tab.favicon.dataUrl) {
+       return tab.favicon.dataUrl;
+     }
+@@ -615,7 +617,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+     // Kept where the space's profile keeps it.
+     const profile = this.activeSpace()?.profileId;
+     const own = profile ? `&meridianProfile=${encodeURIComponent(profile)}` : '';
+-    return `chrome://favicon2/?size=16&scaleFactor=2x&allowGoogleServerFallback=0&pageUrl=${
++    return `chrome://favicon2/?size=${
++        size}&scaleFactor=2x&allowGoogleServerFallback=0&pageUrl=${
+         encodeURIComponent(url)}${own}${again}`;
+   }
+ 

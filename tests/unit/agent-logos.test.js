@@ -82,7 +82,10 @@ test('every agent id draws an <svg>: makers’ marks where allowed, the neutral 
     for (const size of [16, 20, 24]) {
       const svg = agentLogoSvg(id, size);
       assert.match(svg, new RegExp(`^<svg class="agent-logo (is-mark|is-tile)"[^>]* width="${size}" height="${size}" viewBox="[^"]+"`), id);
-      assert.doesNotMatch(svg.replace(/<[^>]+>/g, ''), /\S/, `${id}: no text in the mark`);
+      // The text between tags (not a tag-stripping regex: CodeQL js/incomplete-multi-character-sanitization).
+      const text = [...svg.matchAll(/>([^<]*)</g)].map((m) => m[1]).join('');
+      assert.doesNotMatch(text, /\S/, `${id}: no text in the mark`);
+      assert.doesNotMatch(svg, /<text\b/, `${id}: no <text> in the mark`);
     }
   }
   // Brands that ask for written permission (Anthropic, OpenAI) or don't allow it: the tile.

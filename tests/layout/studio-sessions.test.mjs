@@ -13,6 +13,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// A value written into code the page runs: JSON with <, >, / and the JS line separators escaped, so
+// nothing in it can close a script or break out of its string (CodeQL js/bad-code-sanitization).
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,7 +70,7 @@ async function open({ width = 1280, height = 820, lang = 'ru' } = {}) {
   };
   const typeText = (text) => send('Input.insertText', { text });
   const clickAt = async (sel) => {
-    const r = await evaluate(`(() => { const b = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return b && b.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null; })()`);
+    const r = await evaluate(`(() => { const b = document.querySelector(${js(sel)})?.getBoundingClientRect(); return b && b.width ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null; })()`);
     if (!r) throw new Error(`nothing to click: ${sel}`);
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
   };
@@ -80,7 +84,7 @@ const SETUP = (lang = 'ru', extra = '') => `(async () => {
   HOST.transcripts.s1 = transcript('s1', 'Перекрась кнопки в оранжевый', 'Готово');
   HOST.transcripts.s2 = transcript('s2', 'Открой мою фигму', 'Смотрю фигму');
   ${extra}
-  ST.on = true; ST.lang = ${JSON.stringify(lang)}; ST.view = 'studio'; ST.current = 't1'; ST.chosen = true; ST.offered = true;
+  ST.on = true; ST.lang = ${js(lang)}; ST.view = 'studio'; ST.current = 't1'; ST.chosen = true; ST.offered = true;
   stBuild(); ST.el.hidden = false; document.body.classList.add('studio-on', 'studio-view');
   for (const t of S.terms) await stRead(t, stTask(t));
   stRender();
@@ -134,7 +138,7 @@ for (const lang of ['ru', 'en']) {
       assert.equal(await page.evaluate('!!document.querySelector("#st-past-menu")'), false, 'the menu closed');
       const cur = await page.evaluate('ST.current');
       await page.evaluate(`stRead(stCurrent(), stTask(stCurrent())).then(() => { stRender(); return true; })`);
-      assert.equal(await page.evaluate(`S.terms.find((t) => t.id === ${JSON.stringify(cur)}).sessionId`), 's5');
+      assert.equal(await page.evaluate(`S.terms.find((t) => t.id === ${js(cur)}).sessionId`), 's5');
       assert.ok((await page.evaluate(rows)).includes(cur), 'in the task list');
       assert.match(await page.evaluate(`document.querySelector('#st-feed').innerText`), /Сделай баннер к пятнице[\s\S]*Баннер готов/);
       assert.equal(await page.evaluate(`document.querySelector('#st-title').textContent`), 'Баннер к пятнице');
@@ -203,12 +207,12 @@ const LAYOUT = `(() => {
   return { vw: innerWidth, tasks: q('.st-tasks'), tsplit: q('#st-tsplit'), chat: q('.st-chat'), stage: q('.st-stage'), dock: q('.st-composer'), scroll: document.querySelector('.st-body').scrollWidth - document.querySelector('.st-body').clientWidth };
 })()`;
 function fits(m, what) {
-  assert.ok(m.tasks && m.chat, `${what}: ${JSON.stringify(m)}`);
-  assert.ok(m.tsplit, `${what}: the left splitter is there: ${JSON.stringify(m)}`);
-  assert.ok(Math.abs(m.tsplit.l + 4 - m.tasks.r) <= 1, `${what}: the splitter on the list's edge: ${JSON.stringify(m)}`);
-  assert.ok(m.chat.l >= m.tasks.r - 1 && m.chat.r <= m.vw + 1, `${what}: the chat inside the window: ${JSON.stringify(m)}`);
-  assert.ok(m.dock.r <= m.vw + 1, `${what}: the composer inside the window: ${JSON.stringify(m)}`);
-  if (m.stage) assert.ok(m.stage.l >= m.chat.r - 1 && m.stage.r <= m.vw + 1 && m.stage.w >= 279, `${what}: the result whole: ${JSON.stringify(m)}`);
+  assert.ok(m.tasks && m.chat, `${what}: ${js(m)}`);
+  assert.ok(m.tsplit, `${what}: the left splitter is there: ${js(m)}`);
+  assert.ok(Math.abs(m.tsplit.l + 4 - m.tasks.r) <= 1, `${what}: the splitter on the list's edge: ${js(m)}`);
+  assert.ok(m.chat.l >= m.tasks.r - 1 && m.chat.r <= m.vw + 1, `${what}: the chat inside the window: ${js(m)}`);
+  assert.ok(m.dock.r <= m.vw + 1, `${what}: the composer inside the window: ${js(m)}`);
+  if (m.stage) assert.ok(m.stage.l >= m.chat.r - 1 && m.stage.r <= m.vw + 1 && m.stage.w >= 279, `${what}: the result whole: ${js(m)}`);
   assert.equal(m.scroll, 0, `${what}: nothing scrolls sideways`);
 }
 
@@ -219,7 +223,7 @@ for (const w of [1280, 1440, 1728]) {
       await page.evaluate(`localStorage.setItem('wb.studioTasksWidth', '420'); localStorage.setItem('wb.studioChatWidth', '1500'); true`);
       await page.evaluate(SETUP('ru', `ST.mission.t2 = { status: 'needs', asks: [{ id: 'a', tool: 'Bash', summary: 'x'.repeat(400), answerable: true }] };`));
       for (const id of ['t1', 't2']) {
-        await page.evaluate(`ST.current = ${JSON.stringify(id)}; stTaskSwitched(); stRender(); new Promise((r) => setTimeout(() => r(true), 120))`);
+        await page.evaluate(`ST.current = ${js(id)}; stTaskSwitched(); stRender(); new Promise((r) => setTimeout(() => r(true), 120))`);
         const m = await page.evaluate(LAYOUT);
         fits(m, `${id} at ${w}`);
         assert.ok(m.stage, `${id} at ${w}: the result pane is shown`);
@@ -243,7 +247,7 @@ test('beside a site (Studio narrow): the list keeps its width and its splitter, 
     await page.evaluate(`localStorage.setItem('wb.studioTasksWidth', '84'); true`);
     await page.evaluate(SETUP('ru', `HOST.transcripts.s2 = transcript('s2', 'Открой мою фигму ' + 'https://www.figma.com/design/' + 'A'.repeat(300), 'Смотрю');`));
     for (const id of ['t1', 't2']) {
-      await page.evaluate(`ST.current = ${JSON.stringify(id)}; stTaskSwitched(); stRender(); new Promise((r) => setTimeout(() => r(true), 120))`);
+      await page.evaluate(`ST.current = ${js(id)}; stTaskSwitched(); stRender(); new Promise((r) => setTimeout(() => r(true), 120))`);
       const m = await page.evaluate(LAYOUT);
       fits(m, `${id} narrow`);
       assert.equal(m.stage, null, 'the site is the result: no pane');

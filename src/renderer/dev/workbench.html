@@ -24,6 +24,8 @@
       <div class="sep" id="dev-sep" hidden></div>
       <!-- The project's dev server, only once one is seen running (a port in a terminal's output). -->
       <div id="dev-site" hidden><button type="button" class="chip quick" id="dev-open"><span class="ic-slot" data-icon="globe"></span><span id="dev-label"></span></button><button type="button" class="icon-btn" id="dev-more"><span class="ic-slot" data-icon="more"></span></button></div>
+      <!-- When the bar runs out of room, the plugin buttons and «Open site» fold into this menu (fitTopbar). -->
+      <button type="button" class="icon-btn" id="top-more" hidden><span class="ic-slot" data-icon="more"></span></button>
       <form id="preview-form" hidden title="Open your dev server next to the workbench">
         <span class="ic-slot" data-icon="globe"></span>
         <input id="preview-url" spellcheck="false" autocomplete="off" value="http://localhost:3000" aria-label="Preview URL">
