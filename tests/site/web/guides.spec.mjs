@@ -1090,6 +1090,10 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   await expect(get).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe');
   await expect(by(/^Install/).locator('.path kbd')).toHaveText(['More info', 'Run anyway']);
   await expect(by(/^Install/).locator('.slip b')).toHaveText(['Check the download', 'Honest note']);
+  // what it runs on in one place; the warning explained before the way past it
+  await expect(by(/^Install/).locator('.tx > p:not(.slip)')).toHaveText(['Runs on Windows 10 and 11, on x64 processors. Windows on ARM isn\'t supported.', 'Windows may warn you: "Windows protected your PC". That\'s SmartScreen. Meridian isn\'t signed with a paid Microsoft certificate yet.']);
+  expect(await by(/^Install/).locator('.tx > *').evaluateAll((els) => els.findIndex((e) => e.textContent.includes('That\'s SmartScreen')) < els.findIndex((e) => e.classList.contains('paths')))).toBe(true);
+  expect(await by(/^Install/).locator('.slip').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n').slice(1)))).toEqual([['Every release comes with signed checksums, in SHA256SUMS-win.txt.'], ['The Windows build has had less hands-on testing than the Mac one.', 'If something breaks, please report it.']]);
   await expect(by(/^Install/).locator('.slip a')).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/issues');
   // the vertical tabs guide lives here now: Edge's own way first, said plainly
   const vt = by(/^Only after/);
