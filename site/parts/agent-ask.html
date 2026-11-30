@@ -1,24 +1,16 @@
 <figure class="demo" aria-label="Claude Code">
-  <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="view" id="view-new" checked><input type="radio" name="view" id="view-wb"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
+  <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
   <div class="win">
     <div class="side">
       <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0l-6-6m6 6l-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/></svg></div>
-      <div class="url"><span class="u-new">Search or enter URL</span><span class="u-wb">Workbench</span></div>
+      <div class="url"><span>Workbench</span></div>
       <div class="sp">Personal</div>
       <div class="today">Today</div>
       <div class="row add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New Tab</div>
-      <label class="row tab t-wb" for="view-wb"><i class="ic wb"></i>my-app</label>
-      <label class="row tab t-new" for="view-new"><i class="ic nt"></i>New tab</label>
+      <div class="row tab"><i class="ic wb"></i>my-app</div>
       <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><label class="mc" for="mc-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/></svg><b class="badge">1</b></label><i class="dots"></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></div>
     </div>
     <div class="page">
-      <div class="v new">
-        <h3>Good evening</h3>
-        <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Search or open a site<kbd>⌘</kbd><kbd>T</kbd></div>
-        <div class="chips"><span>Archive<kbd>⌥⌘A</kbd></span><span>Ask AI<kbd>⌘J</kbd></span><label for="view-wb">Workbench<kbd>⇧⌘E</kbd></label></div>
-        <div class="what">What Meridian can do</div>
-        <div class="cards"><i></i><i></i><i></i><i></i></div>
-      </div>
       <div class="v wb">
         <div class="tb"><span class="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.5l2 2.5h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>my-app</span><i class="ag c" title="Claude Code">C</i><i class="ag" title="Codex">X</i><i class="ag" title="Gemini CLI">G</i><span class="addr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg>http://localhost:3000</span><span class="br"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 4-10 2-10 6"/></svg>main</span><label class="mcb" for="mc-open">Mission Control</label></div>
         <div class="cols">
@@ -37,7 +29,7 @@
         <div class="who"><b>C</b><span>Claude Code<small>Personal · my-app</small></span><i class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></i></div>
         <strong>Run a command</strong>
         <code>npm test</code>
-        <div class="btns"><label for="ask-allow">Allow</label><label for="ask-deny">Deny</label><label for="ask-always">Always allow</label><label for="view-wb">Open</label></div>
+        <div class="btns"><label for="ask-allow">Allow</label><label for="ask-deny">Deny</label><label for="ask-always">Always allow</label><span>Open</span></div>
       </div>
     </div>
     <div class="mcw"><div class="mcp">
@@ -51,7 +43,6 @@
   </div>
   <figcaption class="say">
     <span class="s wait"><span lang="en">Claude Code is waiting for your answer.</span><span lang="ru">Claude Code ждёт вашего ответа.</span></span><span class="s allow"><span lang="en">Allowed. Claude Code ran npm test in the Workbench.</span><span lang="ru">Разрешено. Claude Code запустил npm test в Workbench.</span></span><span class="s deny"><span lang="en">Denied. npm test didn't run.</span><span lang="ru">Отклонено. npm test не запустился.</span></span><span class="s always"><span lang="en">Allowed, and Claude Code won't ask about npm test again.</span><span lang="ru">Разрешено, и про npm test Claude Code больше не спросит.</span></span>
-    <span class="views"><label for="view-new">New tab</label><label for="view-wb">Workbench</label></span>
     <label class="again" for="ask-wait"><span lang="en">Ask again</span><span lang="ru">Спросить снова</span></label>
   </figcaption>
 </figure>

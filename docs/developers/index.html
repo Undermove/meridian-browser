@@ -424,10 +424,10 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .feats+.ask{margin-top:48px}
 .tx img+h2,.tx .slip+img,.tx .feats+img{margin-top:36px}
 /* A preview of the browser to try (site/parts/agent-ask.html), drawn after the app: the window with
-   its sidebar (toolbar, address field, space, Today, tabs, foot), the new tab page or the
-   Workbench in it, and the card an agent's question comes in, over the page's corner. Two groups
-   of radio buttons hold its state, and the rules below show what follows: `ask` is the answer
-   (the first: still waiting), `view` the tab that is open. No script. Its colours and its face
+   its sidebar (toolbar, address field, space, Today, a tab, foot), the Workbench in it, and the
+   card an agent's question comes in, over the page's corner. Radio buttons and a checkbox hold
+   its state, and the rules below show what follows: `ask` is the answer (the first: still
+   waiting), `file` the file open in the editor, `mc` whether Mission Control is up. No script. Its colours and its face
    are the app's, not the section's. Sizes are in cqw, so it is one drawing at any width; under
    620px wide it drops the sidebar and sets its type in px. The words under the window are ours. */
 .demo{container-type:inline-size;margin:36px 0 0;--k:#1D1C22;--mut:rgba(29,28,34,.56);--line:rgba(29,28,34,.1);--acc:#8E8EDB}
@@ -444,6 +444,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .demo .today{display:flex;align-items:center;gap:.8cqw;padding:.4cqw .8cqw;font-size:.78em;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
 .demo .today::after{content:"";width:42%;border-top:1px solid rgba(29,28,34,.16)}
 .demo .row{display:flex;align-items:center;gap:.9cqw;padding:.85cqw 1cqw;border-radius:.8cqw;white-space:nowrap}
+.demo .tab{background:#F8F8FC;box-shadow:0 1px 2px rgba(29,28,34,.12);color:var(--k)}
 .demo .add{color:var(--mut)}
 .demo .ic{flex:none;width:1.5cqw;height:1.5cqw;border-radius:.4cqw}
 .demo .ic.wb{background:#6F6BD8}
@@ -455,23 +456,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .demo .badge{position:absolute;right:-.7cqw;top:-.7cqw;display:grid;place-items:center;min-width:1.25cqw;height:1.25cqw;border-radius:99px;background:#D9A12B;color:#fff;font-size:.68em;font-weight:700}
 .demo .dots{flex:1;height:.9cqw;background:radial-gradient(circle .32cqw at calc(50% - 1cqw) 50%,rgba(111,107,216,.4) 98%,transparent),radial-gradient(circle .42cqw at calc(50% + 1cqw) 50%,#7B78DA 98%,transparent)}
 .demo .page{position:relative;height:41cqw;border-radius:.9cqw;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(29,28,34,.05)}
-.demo .v{display:none;height:100%}
-/* the new tab page */
-.demo .new{flex-direction:column;align-items:center;gap:1.5cqw;padding:6.4cqw 3cqw 0}
-.demo h3{margin:0;font:700 2.5em/1 inherit;letter-spacing:-.03em;text-transform:none}
-.demo .search{display:flex;align-items:center;gap:1cqw;width:62%;margin-top:.6cqw;padding:1.25cqw 1.5cqw;border-radius:1.6cqw;border:1px solid var(--line);box-shadow:0 .5cqw 1.6cqw rgba(29,28,34,.08);color:var(--mut);font-size:1.12em}
-.demo .search svg{color:var(--acc)}
-.demo .search kbd:first-of-type{margin-left:auto}
-.demo kbd{padding:.1em .5em;border:0;border-radius:.4em;background:#EDEDF1;box-shadow:0 1px 0 rgba(29,28,34,.2);color:var(--mut);font:600 .78em inherit;font-family:inherit}
-.demo .chips{display:flex;gap:.8cqw;margin-top:.9cqw}
-.demo .chips>*{display:flex;align-items:center;gap:.7cqw;padding:.65cqw .9cqw;border-radius:.8cqw;border:1px solid var(--line);background:#F6F6F9;font-weight:600}
-.demo .chips label:hover{background:#ECECF4}
-.demo .what{align-self:stretch;margin-top:2.6cqw;font-weight:700;font-size:1.1em}
-.demo .cards{align-self:stretch;display:grid;grid-template-columns:repeat(4,1fr);gap:1.3cqw}
-.demo .cards i{height:16cqw;border-radius:1.2cqw 1.2cqw 0 0;border:1px solid var(--line);border-bottom:0;background:linear-gradient(#EEEDF9 0 38%,#fff 0)}
-.demo .cards i:nth-child(2){background:linear-gradient(#F3E6F8 0 38%,#fff 0)}
-.demo .cards i:nth-child(3){background:linear-gradient(#E2EDFB 0 38%,#fff 0)}
-.demo .cards i:nth-child(4){background:linear-gradient(#E0F3EB 0 38%,#fff 0)}
+.demo .v{display:flex;height:100%}
 /* the Workbench */
 .demo .wb{flex-direction:column;background:#F3F3F6}
 .demo .tb{display:flex;align-items:center;gap:1.1cqw;padding:.9cqw 1.3cqw;border-bottom:1px solid var(--line);background:#fff;white-space:nowrap;color:var(--mut)}
@@ -555,22 +540,17 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .demo .card strong{font-weight:700}
 .demo .card code{padding:.3cqw .9cqw;background:none;font:500 .95em ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--k)}
 .demo .btns{display:flex;gap:.5cqw;white-space:nowrap}
-.demo .btns label{padding:.55cqw .8cqw;border-radius:.7cqw;border:1px solid var(--line);font-weight:700;transition:transform .1s,background .15s}
+.demo .btns>*{padding:.55cqw .8cqw;border-radius:.7cqw;border:1px solid var(--line);font-weight:700;transition:transform .1s,background .15s}
 .demo .btns label:first-child{background:var(--acc);border-color:var(--acc);color:#fff}
-.demo .btns label:last-child{margin-left:auto;border-color:transparent}
+/* Open would bring you to the agent's tab, which is this one: it is drawn, and does nothing */
+.demo .btns span{margin-left:auto;border-color:transparent;color:var(--mut)}
 .demo .btns label:hover{transform:translateY(-1px)}
 .demo .btns label:active{transform:translateY(1px)}
 /* our words under the window: what happened, the two views, and a way to start over */
 .demo .say{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:22px;color:var(--ink);font:500 17px/1.3 var(--text)}
 .demo .s{display:none;flex:1 1 260px}
 .demo .say label{padding:8px 13px;border-radius:11px;border:2px solid currentColor;font:600 14.5px/1 var(--text)}
-.demo .views{display:flex;gap:8px}
 .demo .again{visibility:hidden;background:var(--ink);border-color:var(--ink)!important;color:var(--bg)}
-/* which view is open */
-.demo:has(#view-new:checked) .v.new,.demo:has(#view-wb:checked) .v.wb{display:flex}
-.demo:has(#view-new:checked) .t-new,.demo:has(#view-wb:checked) .t-wb{background:#F8F8FC;box-shadow:0 1px 2px rgba(29,28,34,.12);color:var(--k)}
-.demo:has(#view-new:checked) .u-wb,.demo:has(#view-wb:checked) .u-new{display:none}
-.demo:has(#view-new:checked) .views label[for="view-new"],.demo:has(#view-wb:checked) .views label[for="view-wb"]{background:var(--ink);color:var(--bg)}
 /* which file is open */
 .demo:has(#f-app:checked) :is(.n-app,.c-app),.demo:has(#f-test:checked) :is(.n-test,.c-test),.demo:has(#f-pkg:checked) :is(.n-pkg,.c-pkg){display:block}
 .demo:has(#f-app:checked) label[for="f-app"],.demo:has(#f-test:checked) label[for="f-test"],.demo:has(#f-pkg:checked) label[for="f-pkg"]{background:rgba(29,28,34,.08);font-weight:600}
@@ -587,19 +567,14 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .demo:not(:has(#ask-wait:checked)) .badge{display:none}
 .demo:not(:has(#ask-wait:checked)) .again{visibility:visible}
 /* the label of the button the keyboard is on shows it */
-.demo:has(#ask-allow:focus-visible) label[for="ask-allow"],.demo:has(#ask-deny:focus-visible) label[for="ask-deny"],.demo:has(#ask-always:focus-visible) label[for="ask-always"],.demo:has(#ask-wait:focus-visible) :is(.card,.again),.demo:has(#view-new:focus-visible) .views label[for="view-new"],.demo:has(#view-wb:focus-visible) .views label[for="view-wb"],.demo:has(#f-app:focus-visible) label[for="f-app"],.demo:has(#f-test:focus-visible) label[for="f-test"],.demo:has(#f-pkg:focus-visible) label[for="f-pkg"],.demo:has(#mc-open:focus-visible) :is(.mcb,.mc){outline:3px solid currentColor;outline-offset:2px}
+.demo:has(#ask-allow:focus-visible) label[for="ask-allow"],.demo:has(#ask-deny:focus-visible) label[for="ask-deny"],.demo:has(#ask-always:focus-visible) label[for="ask-always"],.demo:has(#ask-wait:focus-visible) :is(.card,.again),.demo:has(#f-app:focus-visible) label[for="f-app"],.demo:has(#f-test:focus-visible) label[for="f-test"],.demo:has(#f-pkg:focus-visible) label[for="f-pkg"],.demo:has(#mc-open:focus-visible) :is(.mcb,.mc){outline:3px solid currentColor;outline-offset:2px}
 @keyframes said{from{opacity:0;transform:translateY(.5em)}}
 @keyframes gone{to{font-size:0;opacity:0}}
 @container (max-width:620px){
   .demo .win{grid-template-columns:1fr;padding:6px;border-radius:16px;font-size:12.5px}
   .demo .side{display:none}
   .demo .page{height:340px;border-radius:11px}
-  .demo .new{gap:12px;padding:150px 14px 0}
-  .demo h3{font-size:1.9em}
-  .demo .search{width:100%;padding:10px 12px;border-radius:14px;gap:8px}
-  .demo .chips{flex-wrap:wrap;justify-content:center;gap:6px}
-  .demo .chips>*{padding:6px 8px;border-radius:8px;gap:5px}
-  .demo .what,.demo .cards,.demo .ag,.demo .br{display:none}
+  .demo .ag,.demo .br{display:none}
   .demo .tb{gap:8px;padding:9px 10px}
   .demo .tb span{gap:4px}
   .demo .cols{grid-template-columns:1fr}
@@ -621,7 +596,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
   .demo .who{gap:8px}
   .demo .who b{width:26px;height:26px;border-radius:7px}
   .demo .btns{gap:6px;flex-wrap:wrap}
-  .demo .btns label{padding:9px 11px;border-radius:9px}
+  .demo .btns>*{padding:9px 11px;border-radius:9px}
   .demo .say{font-size:15.5px}
 }
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
@@ -847,26 +822,18 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 </ul>
 <p class="ask">Try it: answer the agent</p>
 <figure class="demo" aria-label="Claude Code">
-  <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="view" id="view-new" checked><input type="radio" name="view" id="view-wb"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
+  <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
   <div class="win">
     <div class="side">
       <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0l-6-6m6 6l-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/></svg></div>
-      <div class="url"><span class="u-new">Search or enter URL</span><span class="u-wb">Workbench</span></div>
+      <div class="url"><span>Workbench</span></div>
       <div class="sp">Personal</div>
       <div class="today">Today</div>
       <div class="row add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New Tab</div>
-      <label class="row tab t-wb" for="view-wb"><i class="ic wb"></i>my-app</label>
-      <label class="row tab t-new" for="view-new"><i class="ic nt"></i>New tab</label>
+      <div class="row tab"><i class="ic wb"></i>my-app</div>
       <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><label class="mc" for="mc-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/></svg><b class="badge">1</b></label><i class="dots"></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></div>
     </div>
     <div class="page">
-      <div class="v new">
-        <h3>Good evening</h3>
-        <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>Search or open a site<kbd>⌘</kbd><kbd>T</kbd></div>
-        <div class="chips"><span>Archive<kbd>⌥⌘A</kbd></span><span>Ask AI<kbd>⌘J</kbd></span><label for="view-wb">Workbench<kbd>⇧⌘E</kbd></label></div>
-        <div class="what">What Meridian can do</div>
-        <div class="cards"><i></i><i></i><i></i><i></i></div>
-      </div>
       <div class="v wb">
         <div class="tb"><span class="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.5l2 2.5h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>my-app</span><i class="ag c" title="Claude Code">C</i><i class="ag" title="Codex">X</i><i class="ag" title="Gemini CLI">G</i><span class="addr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg>http://localhost:3000</span><span class="br"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 4-10 2-10 6"/></svg>main</span><label class="mcb" for="mc-open">Mission Control</label></div>
         <div class="cols">
@@ -885,7 +852,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
         <div class="who"><b>C</b><span>Claude Code<small>Personal · my-app</small></span><i class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></i></div>
         <strong>Run a command</strong>
         <code>npm test</code>
-        <div class="btns"><label for="ask-allow">Allow</label><label for="ask-deny">Deny</label><label for="ask-always">Always allow</label><label for="view-wb">Open</label></div>
+        <div class="btns"><label for="ask-allow">Allow</label><label for="ask-deny">Deny</label><label for="ask-always">Always allow</label><span>Open</span></div>
       </div>
     </div>
     <div class="mcw"><div class="mcp">
@@ -899,7 +866,6 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   </div>
   <figcaption class="say">
     <span class="s wait">Claude Code is waiting for your answer.</span><span class="s allow">Allowed. Claude Code ran npm test in the Workbench.</span><span class="s deny">Denied. npm test didn't run.</span><span class="s always">Allowed, and Claude Code won't ask about npm test again.</span>
-    <span class="views"><label for="view-new">New tab</label><label for="view-wb">Workbench</label></span>
     <label class="again" for="ask-wait">Ask again</label>
   </figcaption>
 </figure></div></div></section>

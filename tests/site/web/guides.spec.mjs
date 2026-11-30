@@ -1402,7 +1402,7 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   }
 });
 
-test('the developers guide has a preview of the browser to try: the real window, an agent\'s card, and what each answer does', async ({ page, open }) => {
+test('the developers guide has a preview of the browser to try: the real Workbench, an agent\'s card, and what each answer does', async ({ page, open }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1419,23 +1419,23 @@ test('the developers guide has a preview of the browser to try: the real window,
     expect(await demo.locator('.side .bar svg').count()).toBe(4);
     await expect(demo.locator('.side .sp')).toHaveText('Personal');
     await expect(demo.locator('.side .today')).toHaveText('Today');
-    await expect(demo.locator('.side .tab')).toHaveText(['my-app', 'New tab']);
+    await expect(demo.locator('.side .tab')).toHaveText(['my-app']);
     expect(await demo.locator('.side .foot svg').count()).toBe(3);
-    // it opens on the new tab page, the card over its corner, one agent waiting (the badge)
-    expect(await seen('.v')).toHaveLength(1);
-    expect(await seen('.v.new h3')).toEqual(['Good evening']);
-    expect(await seen('.side .url span')).toEqual(['Search or enter URL']);
-    expect(await seen('.chips > *')).toEqual(['Archive⌥⌘A', 'Ask AI⌘J', 'Workbench⇧⌘E']);
+    // it is the Workbench, and only that: no new tab page, nothing to switch to
+    await expect(demo.locator('.v.new, .chips, .views, input[name="view"]')).toHaveCount(0);
+    expect(await seen('.side .url span')).toEqual(['Workbench']);
+    // the card is over its corner, one agent waiting (the badge)
     expect(await seen('.card')).toHaveLength(1);
     await expect(demo.locator('.card .who')).toHaveText('CClaude CodePersonal · my-app');
     await expect(demo.locator('.card strong')).toHaveText('Run a command');
     await expect(demo.locator('.card code')).toHaveText('npm test');
-    await expect(demo.locator('.card .btns label')).toHaveText(['Allow', 'Deny', 'Always allow', 'Open']);
+    await expect(demo.locator('.card .btns > *')).toHaveText(['Allow', 'Deny', 'Always allow', 'Open']);
+    // (Open would bring you here: it is drawn, and does nothing)
+    await expect(demo.locator('.card .btns label')).toHaveText(['Allow', 'Deny', 'Always allow']);
     expect(await seen('.side .badge')).toEqual(['1']);
     expect(await seen('.say .s')).toEqual([says.wait]);
     expect(await demo.evaluate((d) => { const c = d.querySelector('.card').getBoundingClientRect(), p = d.querySelector('.page').getBoundingClientRect(); return c.right <= p.right && c.top >= p.top && c.left > p.left + p.width / 2; })).toBe(true);
-    // Open goes to the agent's tab: the Workbench, where it is waiting. The card comes along
-    await demo.locator('.card .btns label', { hasText: 'Open' }).click();
+    // the Workbench: its toolbar, its files, the agent waiting in its terminal
     expect(await seen('.v.wb .tb .proj')).toEqual(['my-app']);
     expect(await seen('.v.wb .addr')).toEqual(['http://localhost:3000']);
     expect(await seen('.v.wb .files label')).toEqual(['app.js', 'app.test.js', 'package.json']);
@@ -1458,9 +1458,7 @@ test('the developers guide has a preview of the browser to try: the real window,
     await demo.locator('.mcw .close').click();
     expect(await mission()).toBe(null);
     expect(await seen('.term p')).toEqual(['› Run the tests', 'Claude Code wants to run npm test']);
-    expect(await seen('.side .url span')).toEqual(['Workbench']);
-    expect(await seen('.card')).toHaveLength(1);
-    expect(await demo.locator('.side .tab').evaluateAll((ts) => ts.map((t) => getComputedStyle(t).backgroundColor !== 'rgba(0, 0, 0, 0)'))).toEqual([true, false]);
+    expect(await demo.locator('.side .tab').evaluate((t) => getComputedStyle(t).backgroundColor !== 'rgba(0, 0, 0, 0)')).toBe(true);
     // Allow: the card and the badge go, and the command runs in the terminal
     await demo.locator('.card .btns label', { hasText: /^Allow$/ }).click();
     await expect.poll(() => seen('.card')).toHaveLength(0);
@@ -1477,14 +1475,11 @@ test('the developers guide has a preview of the browser to try: the real window,
     await demo.locator('.mcw .open').click();
     expect(await mission()).toBe(null);
     expect(await seen('.say .s')).toEqual([says.allow]);
-    // back on the new tab page (its tab in the sidebar), ask again and say no
-    await demo.locator('.side .tab', { hasText: 'New tab' }).click();
-    expect(await seen('.v.new h3')).toEqual(['Good evening']);
+    // ask again and say no
     await demo.locator('.say .again').click();
     await expect.poll(() => seen('.card')).toHaveLength(1);
     await demo.locator('.card .btns label', { hasText: 'Deny' }).click();
     expect(await seen('.say .s')).toEqual([says.deny]);
-    await demo.locator('.chips label').click();
     // (the new line fades in: wait for it)
     await expect.poll(() => seen('.term p')).toEqual(['› Run the tests', 'Claude Code wants to run npm test', '✗ Denied']);
     // always allow
@@ -1493,17 +1488,17 @@ test('the developers guide has a preview of the browser to try: the real window,
     expect(await seen('.say .s')).toEqual([says.always]);
     await expect.poll(async () => (await seen('.term p')).at(-1)).toContain('won\'t ask again');
     await expect(demo.locator('.say .again')).toHaveText(says.again);
-    // by keyboard: the answers are one group of radio buttons, the two views another
+    // by keyboard: the answers are one group of radio buttons, the files another
     await demo.locator('.say .again').click();
     await demo.locator('input[name="ask"]').first().focus();
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => seen('.card')).toHaveLength(0);
-    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length > 0]))).toEqual([...Array(4).fill(['radio', 'ask', true]), ...Array(2).fill(['radio', 'view', true]), ...Array(3).fill(['radio', 'file', true]), ['checkbox', 'mc', true]]);
+    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length > 0]))).toEqual([...Array(4).fill(['radio', 'ask', true]), ...Array(3).fill(['radio', 'file', true]), ['checkbox', 'mc', true]]);
   }
   // no script runs it
   expect(errors).toEqual([]);
   expect(await page.locator('figure.demo script').count()).toBe(0);
-  // on a phone: no sidebar, the page with the card on it, readable and inside the screen; the views are under it
+  // on a phone: no sidebar, the Workbench's terminal with the card on it, readable and inside the screen
   const phone = await open('docs/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const d = phone.locator('figure.demo');
   await d.scrollIntoViewIfNeeded();
@@ -1512,6 +1507,5 @@ test('the developers guide has a preview of the browser to try: the real window,
   expect(await d.locator('.card, .card .btns label, .say').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
   expect(await d.locator('.card .btns label').evaluateAll((ls) => ls.every((l) => l.getBoundingClientRect().height >= 34 && parseFloat(getComputedStyle(l).fontSize) >= 12))).toBe(true);
   await d.locator('.card .btns label', { hasText: 'Deny' }).tap();
-  await d.locator('.say .views label', { hasText: 'Workbench' }).tap();
   await expect(d.locator('.term .r.deny')).toBeVisible();
 });
