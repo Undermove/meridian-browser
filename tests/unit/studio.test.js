@@ -247,7 +247,11 @@ test('every starter is a whole task: a label, what it needs (and how it asks), a
         if (st.need) assert.match(st.ask, /\?$/, `${lang}.${st.id}.ask`);
         const p = st.prompt(st.need === 'site' ? 'https://example.org/' : 'книжные');
         assert.ok(p.length > 60, `${lang}.${st.id}.prompt`);
-        if (st.need === 'site') assert.ok(p.includes('https://example.org/'), `${lang}.${st.id}: the site is in it`);
+        if (st.need === 'site') {
+          // The addresses in it, parsed (not a substring check: CodeQL js/incomplete-url-substring-sanitization).
+          const hosts = (p.match(/https?:\/\/[^\s"'<>()]+/g) || []).map((u) => { try { return new URL(u).hostname; } catch { return ''; } });
+          assert.ok(hosts.some((h) => h === 'example.org'), `${lang}.${st.id}: the site is in it`);
+        }
         if (st.need === 'text') assert.ok(p.includes('книжные'), `${lang}.${st.id}: the answer is in it`);
       }
     }

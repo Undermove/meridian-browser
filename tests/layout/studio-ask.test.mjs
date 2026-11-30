@@ -10,6 +10,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// A value written into code the page runs: JSON with <, >, / and the JS line separators escaped, so
+// nothing in it can close a script or break out of its string (CodeQL js/bad-code-sanitization).
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -70,16 +74,16 @@ const SETUP = (kind) => `(async () => {
   const lines = [];
   const at = '2026-11-27T10:00:00Z';
   for (let i = 0; i < 6; i++) {
-    lines.push(JSON.stringify({ type: 'user', uuid: 'u' + i, sessionId: 's1', timestamp: at, message: { role: 'user', content: ${JSON.stringify(LONG)} } }));
-    lines.push(JSON.stringify({ type: 'assistant', uuid: 'a' + i, sessionId: 's1', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: ${JSON.stringify(LONG)} }] } }));
+    lines.push(JSON.stringify({ type: 'user', uuid: 'u' + i, sessionId: 's1', timestamp: at, message: { role: 'user', content: ${js(LONG)} } }));
+    lines.push(JSON.stringify({ type: 'assistant', uuid: 'a' + i, sessionId: 's1', timestamp: at, message: { role: 'assistant', content: [{ type: 'text', text: ${js(LONG)} }] } }));
   }
-  const q = { questions: [{ question: ${JSON.stringify(LONG.slice(0, 160))} + '?', header: 'Картинки', multiSelect: false, options: [
-    { label: 'Старый и новый логотип рядом, в одном размере', description: ${JSON.stringify(LONG.slice(0, 120))} },
+  const q = { questions: [{ question: ${js(LONG.slice(0, 160))} + '?', header: 'Картинки', multiSelect: false, options: [
+    { label: 'Старый и новый логотип рядом, в одном размере', description: ${js(LONG.slice(0, 120))} },
     { label: 'Две версии баннера' }, { label: 'Что-то другое — опишу сам' }] }] };
-  if (${JSON.stringify(kind)} === 'question') lines.push(JSON.stringify({ type: 'assistant', uuid: 'aq', sessionId: 's1', timestamp: at, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input: q }] } }));
+  if (${js(kind)} === 'question') lines.push(JSON.stringify({ type: 'assistant', uuid: 'aq', sessionId: 's1', timestamp: at, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input: q }] } }));
   StudioTranscript.feed(k.model, lines.join('\\n') + '\\n', { root: S.project.path });
   k.loaded = true;
-  ST.mission.t1 = { status: 'needs', asks: [${JSON.stringify(kind)} === 'question'
+  ST.mission.t1 = { status: 'needs', asks: [${js(kind)} === 'question'
     ? { id: 'ask-q', tool: 'AskUserQuestion', summary: JSON.stringify(q).slice(0, 2000), answerable: false }
     : { id: 'ask-w', tool: 'Write', summary: '/Users/d/Brand/drafts/' + 'compare-old-and-new-logo-side-by-side-'.repeat(4) + 'final.html', answerable: true, canAlways: true }] };
   stRender();
@@ -234,7 +238,7 @@ test('waiting cards answer keys: ↵ allows, Esc says no, 1–3 pick an option; 
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-ask.html')).href });
     for (let i = 0; i < 50 && (await page.evaluate('typeof stBuild === "function" && document.readyState')) !== 'complete'; i++) await sleep(100);
     await page.evaluate(SETUP('permission'));
-    const key = (k) => page.evaluate(`(() => { document.activeElement?.blur?.(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true })); return true; })()`);
+    const key = (k) => page.evaluate(`(() => { document.activeElement?.blur?.(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${js(k)}, bubbles: true })); return true; })()`);
     await page.evaluate(`(() => { window.__answers = []; wb.studioAnswer = async (id, c) => { window.__answers.push(c); return true; }; return true; })()`);
     // Typing in the box: Enter is the box's, not the card's.
     await page.evaluate(`(() => { const i = document.querySelector('#st-input'); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);

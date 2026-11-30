@@ -10,6 +10,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// A value written into code the page runs: JSON with <, >, / and the JS line separators escaped, so
+// nothing in it can close a script or break out of its string (CodeQL js/bad-code-sanitization).
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,7 +62,7 @@ async function open(lang = 'ru') {
 }
 
 const SETUP = (lang) => `(() => {
-  ST.on = true; ST.lang = ${JSON.stringify(lang)}; ST.view = 'studio'; ST.persona = 'designer';
+  ST.on = true; ST.lang = ${js(lang)}; ST.view = 'studio'; ST.persona = 'designer';
   stBuild(); ST.el.hidden = false; document.body.classList.add('studio-on', 'studio-view');
   ST.offered = true; stRender(); return true;
 })()`;
@@ -85,7 +89,7 @@ test('the wipe: the middle and the edges tap (alignment); a jiggle at the middle
       const res = document.querySelector('#st-result');
       // The result pane as when a task has two snapshots (shown whatever the layout around it).
       for (let n = res; n && n !== document.body; n = n.parentElement) { n.hidden = false; if (getComputedStyle(n).display === 'none') n.style.display = 'block'; }
-      res.innerHTML = stWipeHtml({ src: ${JSON.stringify(PIX)} }, { src: ${JSON.stringify(PIX)} });
+      res.innerHTML = stWipeHtml({ src: ${js(PIX)} }, { src: ${js(PIX)} });
       const w = res.querySelector('.st-wipe');
       w.style.cssText += ';position:fixed;left:100px;top:200px;width:400px;height:200px;z-index:99999';
       const r = w.getBoundingClientRect();
