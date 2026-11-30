@@ -237,7 +237,7 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
   }
 });
 
-test("Chats list: no empty room before the agent's icon without a mark; ⌥⌘↑/⌥⌘↓ go to the previous/next chat, also from the terminal", async (t) => {
+test("Chats list: no empty room before the agent's icon without a mark; ⌥⇧↑/⌥⇧↓ go to the previous/next chat, also from the terminal", async (t) => {
   let browser;
   try { browser = chromium && await chromium.launch({ headless: true }); } catch {}
   if (!browser) { t.skip('Playwright Chromium is not installed'); return; }
@@ -264,13 +264,13 @@ test("Chats list: no empty room before the agent's icon without a mark; ⌥⌘�
     });
     const active = () => p.evaluate(() => S.activeTerm.id);
     assert.equal(await active(), '2');
-    await p.keyboard.press('Alt+Meta+ArrowDown');
+    await p.keyboard.press('Alt+Shift+ArrowDown');
     assert.equal(await active(), '3');
-    await p.keyboard.press('Alt+Meta+ArrowUp');
-    await p.keyboard.press('Alt+Meta+ArrowUp');
+    await p.keyboard.press('Alt+Shift+ArrowUp');
+    await p.keyboard.press('Alt+Shift+ArrowUp');
     assert.equal(await active(), '1');
     // At the top it stays.
-    await p.keyboard.press('Alt+Meta+ArrowUp');
+    await p.keyboard.press('Alt+Shift+ArrowUp');
     assert.equal(await active(), '1');
     assert.deepEqual(await p.evaluate(() => window.__typed.filter((k) => k.startsWith('Arrow'))), [], 'the terminal never got them');
     // ⌥↑/⌥↓ alone stay the terminal's (Claude Code uses them).
@@ -278,19 +278,19 @@ test("Chats list: no empty room before the agent's icon without a mark; ⌥⌘�
     assert.equal(await active(), '1');
     assert.deepEqual(await p.evaluate(() => window.__typed.filter((k) => k.startsWith('Arrow'))), ['ArrowDown']);
     // Down to the last running chat; the ended one only while «Ended» is open.
-    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Meta+ArrowDown');
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Shift+ArrowDown');
     assert.equal(await active(), '5');
     await p.evaluate(() => { document.querySelector('details.chats-ended').open = true; });
-    await p.keyboard.press('Alt+Meta+ArrowDown');
+    await p.keyboard.press('Alt+Shift+ArrowDown');
     assert.equal(await active(), '6');
     assert.equal(await p.evaluate(() => document.querySelector('.chat-row.active')?.dataset.term), '6', 'the list marks it');
 
     // A short window: the chosen row is scrolled into view.
     await p.setViewportSize({ width: 1280, height: 260 });
-    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Meta+ArrowUp');
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Shift+ArrowUp');
     assert.equal(await active(), '1');
     for (const id of ['2', '3', '4', '5', '6']) {
-      await p.keyboard.press('Alt+Meta+ArrowDown');
+      await p.keyboard.press('Alt+Shift+ArrowDown');
       const seen = await p.evaluate((id) => {
         const r = document.querySelector(`.chat-row[data-term="${id}"]`).getBoundingClientRect();
         const v = document.querySelector('#chats-view').getBoundingClientRect();
@@ -300,7 +300,7 @@ test("Chats list: no empty room before the agent's icon without a mark; ⌥⌘�
     }
     // Off: the keys do nothing.
     await p.evaluate(() => chatsStop());
-    await p.keyboard.press('Alt+Meta+ArrowUp');
+    await p.keyboard.press('Alt+Shift+ArrowUp');
     assert.equal(await active(), '6');
     assert.deepEqual(p.errors, []);
     await p.close();
