@@ -883,7 +883,9 @@ test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the co
     ['CSS goes into a style extension, such as Stylus.', 'JavaScript goes into a userscript manager, such as Violentmonkey.'],
     ['Meridian has Boosts too.', 'Its import reads your Arc Boosts from Arc\'s files on your computer, while Arc is still installed.'],
   ]);
-  expect((await by(/^4\./).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['Keep those text files, whatever browser you pick.', 'Don\'t bet your favorite Boost on anyone\'s import.']);
+  expect((await by(/^4\./).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['Keep those text files, whatever browser you pick.', 'They\'re a spare copy you can always go back to.']);
+  // (said without doubting anyone's import, ours included)
+  expect(await page.locator('main').innerText()).not.toMatch(/don't bet|anyone's import/i);
   // 4: a card per way, a warning, and two cards on
   await expect(by(/^4\./).locator('.paths > li > b')).toHaveText(['Any Chromium browser', 'Meridian']);
   await expect(by(/^4\./).locator('.slip b')).toHaveText('Keep your own copy');
