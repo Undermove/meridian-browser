@@ -1102,8 +1102,10 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   await expect(vt.locator('h2')).toHaveAttribute('id', 'vertical-tabs');
   await expect(vt.locator('.path kbd')).toHaveText(['Search tabs', 'Turn on Vertical Tabs']);
   await expect(vt.locator('.tx > p:not(.slip):not(.ask)')).toHaveText(['You may not need a new browser: Microsoft Edge has vertical tabs built in.', 'Search tabs is the icon in the window\'s top-left corner.', 'Or press Ctrl+Shift+, instead.']);
-  await expect(vt.locator('.slip b')).toHaveText(['Edge or Meridian?', 'Need something well tested?']);
-  expect(await vt.locator('.slip').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n').slice(1)))).toEqual([['Edge puts your tabs down the side.', 'Meridian builds a whole sidebar around them: spaces, pinned tabs and folders.'], ['Then stay with Edge.']]);
+  await expect(vt.locator('.slip b')).toHaveText(['Edge or Meridian?', 'Which to pick']);
+  expect(await vt.locator('.slip').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n').slice(1)))).toEqual([['Edge puts your tabs down the side.', 'Meridian builds a whole sidebar around them: spaces, pinned tabs and folders.'], ['Only want your tabs down the side? Edge is all you need.', 'Want spaces, pinned tabs and folders too? That\'s Meridian.']]);
+  // (said without talking Meridian down)
+  expect(await vt.innerText()).not.toMatch(/well tested|stay with Edge/i);
   expect(await vt.locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../arc-alternatives/']);
   // its source came along, and nothing links to its old address
   await expect(page.locator('.fin .sources a').first()).toHaveAttribute('href', 'https://explore.microsoft.com/en-us/edge/features/vertical-tabs');
