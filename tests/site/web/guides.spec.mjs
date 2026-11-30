@@ -1072,7 +1072,8 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   expect(m.map((c) => c.keys)).toEqual([['Alt+1…9', 'Ctrl+Alt+←/→'], ['Ctrl+S'], ['Ctrl+T'], ['Ctrl+Shift+='], [], []]);
   // a key is a key: on its own wall, never broken over two lines
   expect(await feats.locator('kbd').first().evaluate((k) => { const s = getComputedStyle(k); return [s.boxShadow !== 'none', s.whiteSpace]; })).toEqual([true, 'nowrap']);
-  expect(await by(/^What you get/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The Workbench and the MCP server, for AI coding agents', '../developers/']]);
+  expect(await by(/^What you get/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The Workbench and the MCP server', '../developers/']]);
+  await expect(by(/^What you get/).locator('.ask')).toHaveText('Use AI coding agents?');
   // importing: two steps, what comes over, what does not, where to read on
   await expect(by(/^Importing/).locator('.steps > li')).toHaveText(['Quit Arc.', 'Choose Import from Arc.']);
   await expect(by(/^Importing/).locator('.moves > li')).toHaveText(['Spaces', 'Pinned tabs', 'Folders', 'Favorites', 'Logins', 'Passwords', 'History']);
@@ -1081,6 +1082,10 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   // install: the download is a card, SmartScreen's way through is keys
   const get = by(/^Install/).locator('.links a').first();
   await expect(get).toHaveText('Download Meridian-win.exe');
+  // every section's two columns start on one line: the heading's top and the first thing beside it
+  const tops = await page.locator('main > .space:not(.wide):not(.hero)').evaluateAll((ss) => ss.filter((s) => s.querySelector('h2') && getComputedStyle(s.querySelector('.in')).gridTemplateColumns.split(' ').length === 2).map((s) => { const first = s.querySelector('.tx > :first-child'); return [s.querySelector('h2').textContent.slice(0, 12), Math.round(first.getBoundingClientRect().top - parseFloat(getComputedStyle(first).rotate === 'none' ? 0 : 0) - s.querySelector('h2').getBoundingClientRect().top)]; }));
+  expect(tops.length).toBeGreaterThan(3);
+  for (const [name, d] of tops) expect(Math.abs(d), name).toBeLessThanOrEqual(6);
   await expect(get).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe');
   await expect(by(/^Install/).locator('.path kbd')).toHaveText(['More info', 'Run anyway']);
   await expect(by(/^Install/).locator('.slip b')).toHaveText(['Check the download', 'Honest note']);
