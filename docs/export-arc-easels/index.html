@@ -383,6 +383,8 @@ html[lang="ru"] .tx .quote p::after{content:"»"}
 /* the card stays under a pointer at its edge while it moves: this reaches past its travel */
 .tx .links a::before{content:"";position:absolute;inset:-10px 0 -18px}
 .tx .links a::after{content:"→";flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:17px;background:var(--ink);color:var(--face);font:700 27px/1 var(--text);box-shadow:0 2px 0 rgba(255,255,255,.22) inset,0 6px 0 color-mix(in srgb,var(--ink) 58%,var(--face));transform:translateY(-5px) rotate(9deg);transition:transform .3s cubic-bezier(.3,1.9,.5,1)}
+/* a small line under a card's words, as written: <a><span>words<small>file.exe</small></span></a> */
+.tx .links a small{display:block;margin-top:9px;font:500 13.5px/1 var(--mono);letter-spacing:.03em;text-transform:none;opacity:.72}
 .tx .links a:hover,.tx .links a:focus-visible{transform:translateY(-5px);box-shadow:0 2px 0 rgba(255,255,255,.55) inset,0 13px 0 var(--wall)}
 .tx .links a:hover::after,.tx .links a:focus-visible::after{transform:translate(6px,-5px)}
 .tx .links a:active{transform:translateY(7px);box-shadow:0 2px 0 rgba(255,255,255,.55) inset,0 1px 0 var(--wall);transition-duration:.08s}

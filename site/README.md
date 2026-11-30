@@ -33,7 +33,7 @@ In the body:
 - `<blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite></blockquote>` sets someone's own words as a dark card, the answer in the poster face. The template adds the quote marks.
 - `<p class="slip"><b>tag</b>words</p>` is a slip for a thing to keep in mind, its tag stuck over the top edge.
 - `<ul class="paths">` shows where to click, a card per system: `<li><b>macOS</b><span class="path"><kbd>Arc</kbd> › <kbd>Settings…</kbd></span></li>`. The last `<kbd>` is the one to press. A card can hold a plain `<span>` instead of a path.
-- `<ul class="moves">` is a loose handful of tiles (what comes along). `<ul class="links">` sets each link as a card the full row wide, with an arrow key; a `<p class="ask">` before it is a small tag stuck over the first card's corner.
+- `<ul class="moves">` is a loose handful of tiles (what comes along). `<ul class="links">` sets each link as a card the full row wide, with an arrow key (`<a><span>words<small>file.exe</small></span></a>` adds a small line under the words); a `<p class="ask">` before it is a small tag stuck over the first card's corner.
 - `<span class="os"><svg …/>macOS</span>` keeps a system's icon and its name on one line, the icon in the text's colour.
 - `<a class="next" href="…">` after a sentence puts the link on a line of its own. Leave out the full stop after it.
 - The list with `class="sources"`, and its heading, move to the closing section, next to the header's `updated` note.
