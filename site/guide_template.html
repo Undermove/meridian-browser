@@ -104,6 +104,28 @@ h1,h2,h3,p,ul,ol{margin:0}
 .panes i:nth-child(4){--c:#FFB900;--loose:translate(11%,9%) rotate(-6deg);--from:translate(150%,120%) rotate(-45deg);--n:3}
 .panes:hover i{transform:none}
 @keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
+/* The move: a sidebar as it was (an outline, faded), an arrow key, and the sidebar rebuilt, solid
+   and in colour. A sidebar's rows: its spaces as dots, pinned tabs as tiles, three tabs. The new
+   one's rows come over from the left one by one while the line is drawn. Twice as wide as tall:
+   the room above the title is the arc's width by a sixth of it. */
+.fig.move{width:34%;margin-left:-17%;aspect-ratio:2/1;display:flex;align-items:center;justify-content:center;gap:5cqw;color:var(--ink)}
+.move .sb{flex:none;box-sizing:border-box;display:flex;flex-direction:column;gap:4cqw;width:30cqw;height:44cqw;padding:5cqw 4.5cqw;border-radius:6cqw;--d1:currentColor;--d2:currentColor;--d3:currentColor;transition:transform .4s cubic-bezier(.3,1.8,.5,1)}
+.move .sb i{flex:none;height:3.4cqw;border-radius:2cqw;background:currentColor}
+.move .sb i:first-child{width:3.4cqw;border-radius:50%;background:var(--d1);box-shadow:5.4cqw 0 0 var(--d2),10.8cqw 0 0 var(--d3)}
+.move .sb i:nth-child(2){width:5.6cqw;height:5.6cqw;border-radius:1.6cqw;box-shadow:7.2cqw 0 0 currentColor,14.4cqw 0 0 currentColor}
+.move .sb i:nth-child(4){width:70%}
+.move .sb i:nth-child(5){width:86%}
+.move .old{border:.9cqw dashed currentColor;opacity:.45;transform:rotate(-7deg);animation:pop .5s ease-out calc(var(--wait) + var(--dur)*.3) both}
+.move .new{background:#FFF3E2;box-shadow:0 .8cqw 0 rgba(255,255,255,.6) inset,0 3cqw 0 color-mix(in srgb,#FFF3E2 55%,var(--ink)),0 7cqw 6cqw -3cqw rgba(0,0,0,.3);transform:rotate(5deg);--d1:#FF3F8E;--d2:#2038FF;--d3:#00CDB4;animation:pop .55s cubic-bezier(.3,1.5,.5,1) calc(var(--wait) + var(--dur)*.5) both}
+.move .new i{animation:row .5s cubic-bezier(.2,.9,.3,1) calc(var(--wait) + var(--dur)*.62 + var(--n)*.09s) both;--n:0}
+.move .new i:nth-child(2){--n:1}.move .new i:nth-child(3){--n:2;background:var(--bg)}.move .new i:nth-child(4){--n:3;opacity:.3}.move .new i:nth-child(5){--n:4;opacity:.3}
+.move b{flex:none;display:grid;place-items:center;width:11cqw;height:11cqw;border-radius:3.4cqw;background:var(--ink);color:var(--bg);box-shadow:0 .6cqw 0 rgba(255,255,255,.22) inset,0 2cqw 0 color-mix(in srgb,var(--ink) 58%,var(--bg));transform:rotate(-8deg);transition:transform .3s cubic-bezier(.3,1.9,.5,1);animation:pop .45s cubic-bezier(.3,1.7,.5,1) calc(var(--wait) + var(--dur)*.42) both}
+.move b::before{content:"→";font:700 6cqw/1 var(--text)}
+.move:hover .new{transform:translateY(-2cqw)}
+.move:hover .old{transform:rotate(-10deg)}
+.move:hover b{transform:translateX(1.6cqw)}
+@keyframes pop{from{opacity:0;transform:scale(.4)}}
+@keyframes row{from{opacity:0;transform:translateX(-45cqw)}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state

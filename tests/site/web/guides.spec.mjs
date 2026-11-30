@@ -268,6 +268,8 @@ for (const [path, lines] of [
   ['docs/ru/export-arc-easels/index.html', ['Easels живут в аккаунте Arc, и после 22 декабря их не открыть.', 'Другие браузеры их не импортируют, а выгрузка занимает минуту.']],
   ['docs/windows/index.html', ['Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.', 'It imports your Arc spaces, tabs and logins.']],
   ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
+  ['docs/import-from-arc/index.html', ['Meridian reads Arc\'s data on your computer and rebuilds your sidebar.', 'Same spaces, pinned tabs and folders, and you stay signed in to your sites.']],
+  ['docs/ru/import-from-arc/index.html', ['Meridian читает данные Arc на вашем компьютере и заново собирает сайдбар.', 'Те же спейсы, закреплённые вкладки и папки, а входы на сайты сохраняются.']],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
@@ -1141,4 +1143,53 @@ test('the developers guide\'s title: browser your agent will love', async ({ pag
     expect((await page.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(h1.toLowerCase());
     if (title) await expect(page).toHaveTitle(title);
   }
+});
+
+test('the import guide\'s hero shows the move: a ghost of a sidebar, an arrow, and the sidebar rebuilt', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html']) {
+    await page.goto(path);
+    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+    const fig = page.locator('.arc .fig.move');
+    await expect(fig).toHaveAttribute('aria-hidden', 'true');
+    const m = await fig.evaluate((f) => {
+      const turn = (el) => { const t = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(t.b, t.a) * 180 / Math.PI); };
+      const part = (sel) => { const el = f.querySelector(sel), s = getComputedStyle(el), r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, border: s.borderTopStyle, face: s.backgroundColor, wall: s.boxShadow, seen: parseFloat(s.opacity), turn: turn(el) }; };
+      const dots = getComputedStyle(f.querySelector('.new i'));
+      return { old: part('.old'), arrow: part('b'), fresh: part('.new'), rows: [f.querySelectorAll('.old i').length, f.querySelectorAll('.new i').length], dots: [dots.backgroundColor, dots.boxShadow], sign: getComputedStyle(f.querySelector('b'), '::before').content };
+    });
+    // left to right: what was, the way over, what is
+    expect(m.old.x).toBeLessThan(m.arrow.x); expect(m.arrow.x).toBeLessThan(m.fresh.x);
+    expect(m.rows).toEqual([5, 5]);
+    // the old one is an outline, faded; the new one is solid, on a wall, its spaces in colour
+    expect([m.old.border, m.old.face, m.old.wall]).toEqual(['dashed', 'rgba(0, 0, 0, 0)', 'none']);
+    expect(m.old.seen).toBeLessThan(0.6);
+    expect([m.fresh.border, m.fresh.face, m.fresh.seen]).toEqual(['none', 'rgb(255, 243, 226)', 1]);
+    expect(m.fresh.wall).not.toBe('none');
+    expect(m.dots[0]).toBe('rgb(255, 63, 142)');
+    expect(m.dots[1]).toMatch(/rgb\(32, 56, 255\).*rgb\(0, 205, 180\)/);
+    expect(m.sign).toBe('"→"');
+    // loose, turned against each other
+    expect(Math.sign(m.old.turn)).toBe(-Math.sign(m.fresh.turn));
+    // inside the arc, clear of the title; nothing else on the arc
+    const box = await fig.boundingBox(), title = await page.locator('h1.fit').boundingBox(), arc = await page.locator('.arc').boundingBox();
+    expect(box.y).toBeGreaterThan(arc.y + 40);
+    expect(box.y + box.height * 1.08).toBeLessThan(title.y);
+    expect(Math.abs(box.x + box.width / 2 - (arc.x + arc.width / 2))).toBeLessThan(2);
+    await expect(page.locator('.pin')).toHaveCount(0);
+    // under the pointer the new sidebar stands up straight
+    await fig.hover();
+    await expect.poll(() => fig.locator('.new').evaluate((el) => { const t = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(t.b, t.a) * 180 / Math.PI); })).toBe(0);
+  }
+  // its rows come over one by one, from the left, while the line is drawn
+  await page.goto('docs/import-from-arc/index.html');
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.pause(); a.currentTime = 0; }));
+  const rows = await page.locator('.fig.move .new i').evaluateAll((is) => is.map((i) => { const s = getComputedStyle(i); return [s.opacity, new DOMMatrix(s.transform).e < -20, parseFloat(s.animationDelay)]; }));
+  for (const r of rows) expect(r.slice(0, 2)).toEqual(['0', true]);
+  for (let i = 1; i < rows.length; i++) expect(rows[i][2]).toBeGreaterThan(rows[i - 1][2]);
+  // on a phone it stays inside the arc
+  const phone = await open('docs/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const b = await phone.locator('.fig.move').boundingBox(), arc = await phone.locator('.arc').boundingBox();
+  expect(b.x).toBeGreaterThan(arc.x); expect(b.x + b.width).toBeLessThan(arc.x + arc.width); expect(b.y + b.height * 1.1).toBeLessThanOrEqual(arc.y + arc.height);
+  expect(await phone.locator('.fig.move .new i').evaluateAll((is) => is.every((i) => getComputedStyle(i).opacity !== '0'))).toBe(true);
 });

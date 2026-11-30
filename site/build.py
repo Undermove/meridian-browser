@@ -413,6 +413,9 @@ def icon(name):
 FIGURES = {
   # four window panes
   'panes': '<i></i><i></i><i></i><i></i>',
+  # a sidebar as it was, an arrow, the sidebar rebuilt: each five rows (spaces, pinned, three tabs)
+  'move': ('<span class="sb old">' + '<i></i>' * 5 + '</span><b></b>'
+           '<span class="sb new">' + '<i></i>' * 5 + '</span>'),
 }
 
 

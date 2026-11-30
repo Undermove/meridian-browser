@@ -177,3 +177,9 @@ def test_sections_a_heading_can_name_its_place_on_the_page(build):
   assert head.startswith('<h2 class="fit" id="one"><span class="l"') and head.endswith('>Only one</span></h2>')
   assert head in first and '{#' not in out
   assert '<h2 class="fit"><span' in second
+
+
+def test_figure_move_is_two_sidebars_and_an_arrow(build):
+  out = build.figure('move')
+  assert out.startswith('<div class="fig move" aria-hidden="true"><span class="sb old"><i></i>')
+  assert out.count('<i></i>') == 10 and '</span><b></b><span class="sb new">' in out
