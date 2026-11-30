@@ -256,6 +256,18 @@ test('the backup guide\'s lede sets each sentence on a line of its own', async (
   expect(await page.locator('.hero .lede').evaluate((p) => { const r = document.createRange(); r.selectNodeContents(p); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; })).toBe(2);
 });
 
+for (const [path, lines] of [
+  ['docs/save-arc-boosts/index.html', ['Arc can\'t export Boosts, and after December 22 you can\'t open them.', 'If you wrote your own, here\'s how to keep them.']],
+  ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
+]) {
+  test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    expect((await page.locator('.hero .lede').innerText()).split('\n')).toEqual(lines);
+    expect(await page.locator('.hero .lede').evaluate((p) => { const r = document.createRange(); r.selectNodeContents(p); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; })).toBe(2);
+  });
+}
+
 test('the arc is a rail: a face with a highlight on a side wall, day ticks inside it, its feet fading out', async ({ open }) => {
   // a guide with a bare arc has it whole, feet faded all the same
   for (const [path, broken] of [[PAGE, true], ['docs/windows/index.html', false]]) {
