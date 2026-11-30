@@ -862,7 +862,15 @@ test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the co
   await expect(by(/^1\./).locator('.slip b')).toHaveText(['Quick to remake', 'Worth saving']);
   // 2: three steps to tick off, and what to do about Zap
   const steps = by(/^2\./).locator('.steps > li');
-  await expect(steps).toHaveCount(3);
+  // each step: what to do in bold, then how, on a line of its own
+  expect(await steps.evaluateAll((ls) => ls.map((l) => l.querySelector('span').innerText.split('\n')))).toEqual([
+    ['Open the Boost.', 'Go to its site, then open it in Arc\'s Boosts editor.'],
+    ['Copy its code.', 'Paste the CSS and the JavaScript into plain text files named after the site: github.com.css and github.com.js.'],
+    ['Store the files outside Arc.', 'A cloud drive, a notes app or a backup disk will do.'],
+  ]);
+  // file names read as file names on the dark card
+  const name = await steps.nth(1).locator('code').first().evaluate((c) => { const s = getComputedStyle(c); return [s.fontFamily.includes('DM Mono'), s.backgroundColor !== 'rgba(0, 0, 0, 0)', s.whiteSpace]; });
+  expect(name).toEqual([true, true, 'nowrap']);
   await steps.nth(1).locator('span').first().click();
   expect(await steps.evaluateAll((ls) => ls.map((l) => l.querySelector('input').checked))).toEqual([false, true, false]);
   await expect(by(/^2\./).locator('.slip b')).toHaveText('Made with Zap?');
@@ -880,7 +888,7 @@ test('the Russian Boosts guide has the same parts', async ({ page }) => {
   await expect(page.locator('.quote b')).toHaveText('Можно ли сохранить Boosts?');
   await expect(page.locator('.quote p')).toHaveText('Нет. Boosts из Arc экспортировать нельзя');
   expect(await page.locator('.path').evaluateAll((ps) => ps.map((p) => [...p.querySelectorAll('kbd')].map((k) => k.textContent)))).toEqual([['⌘T', 'View Boosts'], ['⌘T', 'Share Boost']]);
-  await expect(page.locator('.steps > li')).toHaveCount(3);
+  await expect(page.locator('.steps > li b')).toHaveText(['Откройте Boost.', 'Скопируйте его код.', 'Храните файлы вне Arc.']);
   await expect(page.locator('.slip')).toHaveCount(5);
   expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../arc-shutdown/']);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);

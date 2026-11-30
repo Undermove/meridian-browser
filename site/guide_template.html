@@ -267,6 +267,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:checked)::after{transform:none;transition:transform .34s cubic-bezier(.3,2.1,.5,1) .06s}
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
+/* on the dark card the usual ground of code, a tint of the ink, would not show */
+.tx .steps code{white-space:nowrap;background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
 /* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
    </blockquote>. A dark card on a wall, turned a little; the answer in the poster face, the

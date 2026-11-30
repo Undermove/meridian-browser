@@ -315,6 +315,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:checked)::after{transform:none;transition:transform .34s cubic-bezier(.3,2.1,.5,1) .06s}
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
+/* on the dark card the usual ground of code, a tint of the ink, would not show */
+.tx .steps code{white-space:nowrap;background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
 /* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
    </blockquote>. A dark card on a wall, turned a little; the answer in the poster face, the
@@ -495,9 +497,9 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <p class="slip"><b>Легко сделать заново</b>Boosts, где вы просто поменяли цвета или шрифт.</p>
 <p class="slip"><b>Стоит сохранить</b>Те, где есть ваш CSS или JavaScript.</p></div></div></section>
 <section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:96;--g:300">2. Скопируйте</span> <span class="l" style="--w:114;--g:300">код каждого</span> <span class="l" style="--w:68;--g:900">своего Boost</span></h2><div class="tx"><ol class="steps">
-  <li><label><input type="checkbox"><span>Откройте сайт, для которого сделан Boost, и откройте этот Boost в редакторе Boosts.</span></label></li>
-  <li><label><input type="checkbox"><span>Скопируйте содержимое частей <b>CSS</b> и <b>JavaScript</b> в обычный текстовый файл. Назовите его по сайту, например <i>github.com.css</i> и <i>github.com.js</i>.</span></label></li>
-  <li><label><input type="checkbox"><span>Храните файлы вне Arc: в облаке, в заметках или на диске с бэкапами.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Откройте Boost.</b><br>Зайдите на его сайт и откройте Boost в редакторе Boosts.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Скопируйте его код.</b><br>Вставьте CSS и JavaScript в обычные текстовые файлы с именем сайта: <code>github.com.css</code> и <code>github.com.js</code>.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Храните файлы вне Arc.</b><br>Подойдёт облако, заметки или диск с бэкапами.</span></label></li>
 </ol>
 <p class="slip"><b>Сделано через Zap?</b>Запишите, что вы убрали со страницы, или сделайте скриншот сайта с Boost и без него, чтобы потом убрать то же самое снова.</p></div></div></section>
 <section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">3. Не надейтесь</span> <span class="l" style="--w:91;--g:900">на ссылки</span></h2><div class="tx"><ul class="paths">

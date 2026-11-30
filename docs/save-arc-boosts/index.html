@@ -315,6 +315,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:checked)::after{transform:none;transition:transform .34s cubic-bezier(.3,2.1,.5,1) .06s}
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
+/* on the dark card the usual ground of code, a tint of the ink, would not show */
+.tx .steps code{white-space:nowrap;background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
 /* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
    </blockquote>. A dark card on a wall, turned a little; the answer in the poster face, the
@@ -495,9 +497,9 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <p class="slip"><b>Quick to remake</b>Boosts you only turned on for colors or fonts.</p>
 <p class="slip"><b>Worth saving</b>The ones with your own CSS or JavaScript.</p></div></div></section>
 <section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:78;--g:300">2. Copy the code</span> <span class="l" style="--w:96;--g:300">of each Boost</span> <span class="l" style="--w:91;--g:900">you wrote</span></h2><div class="tx"><ol class="steps">
-  <li><label><input type="checkbox"><span>Open the site the Boost is for, then open the Boost in Arc's Boosts editor.</span></label></li>
-  <li><label><input type="checkbox"><span>Copy what's in the <b>CSS</b> and <b>JavaScript</b> parts into a plain text file. Name it after the site, for example <i>github.com.css</i> and <i>github.com.js</i>.</span></label></li>
-  <li><label><input type="checkbox"><span>Keep the files outside Arc: a cloud drive, a notes app or a backup disk.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Open the Boost.</b><br>Go to its site, then open it in Arc's Boosts editor.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Copy its code.</b><br>Paste the CSS and the JavaScript into plain text files named after the site: <code>github.com.css</code> and <code>github.com.js</code>.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Store the files outside Arc.</b><br>A cloud drive, a notes app or a backup disk will do.</span></label></li>
 </ol>
 <p class="slip"><b>Made with Zap?</b>Write down what you removed, or take a screenshot of the site with and without the Boost, so you can zap the same things again.</p></div></div></section>
 <section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:78;--g:300">3. Don't rely on</span> <span class="l" style="--w:75;--g:900">share links</span></h2><div class="tx"><ul class="paths">
