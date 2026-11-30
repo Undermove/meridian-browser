@@ -1,0 +1,192 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 16:26:54 +0400
+Subject: [PATCH 3/3] =?UTF-8?q?Meridian:=20the=20=C2=ABReview=20my=20chang?=
+ =?UTF-8?q?es=C2=BB=201.5.3=20put=20in=20by=20itself=20goes=20once?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+1.5.3 wrote review-my-changes.js into every profile's Workbench custom
+folder and approved it, so a «Review changes (N)» button showed up that
+nobody had asked for. On the first start after this update the file is
+removed, once, when it is still byte for byte what 1.5.3 wrote (checked
+by its SHA-256; an edited copy stays), after a snapshot. It is offered in
+Customize as the example with Add again. Whether removed or not, it is
+taken off the approvals file's "builtins" list, so it is never looked at
+again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/customizations.cc      | 45 ++++++++++++++++
+ .../meridian/workbench/customizations.h       |  8 +++
+ .../workbench/customizations_unittest.cc      | 51 +++++++++++++++++++
+ .../meridian/workbench/workbench_service.cc   |  6 ++-
+ 4 files changed, 108 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
+index 3a6788cc94..047f28d3fa 100644
+--- a/chrome/browser/meridian/workbench/customizations.cc
++++ b/chrome/browser/meridian/workbench/customizations.cc
+@@ -507,6 +507,51 @@ base::expected<bool, std::string> AddBuiltinPlugin(
+   return true;
+ }
+ 
++bool RemoveSeededBuiltinPlugin(const base::FilePath& folder,
++                               const base::FilePath& approvals_file) {
++  // SHA-256 of the review-my-changes.js 1.5.3 wrote (texts::kBuiltinPlugin
++  // then), fixed here so a later change of that text changes nothing.
++  constexpr char kSeeded153[] =
++      "9b619dc4eec1956bdbada6167a9389d0d925d5dcaf925b1374d1e7de15b51ba1";
++  constexpr char kFile[] = "review-my-changes.js";
++  std::string json;
++  if (!base::ReadFileToString(approvals_file, &json)) {
++    return false;
++  }
++  std::optional<base::Value> parsed = base::JSONReader::Read(json, 0);
++  if (!parsed || !parsed->is_dict()) {
++    return false;  // never overwrite a file we can't read
++  }
++  base::DictValue& all = parsed->GetDict();
++  base::ListValue* seeded = all.FindList("builtins");
++  if (!seeded || !seeded->contains(kFile)) {
++    return false;  // not seeded by 1.5.3, or already looked at once
++  }
++  base::FilePath root = Real(folder);
++  base::FilePath path = root.AppendASCII("plugins").AppendASCII(kFile);
++  std::string text;
++  bool removed = false;
++  if (ReadInside(root, path, &text) &&
++      base::HexEncodeLower(crypto::hash::Sha256(text)) == kSeeded153 &&
++      !SnapshotCustom(root, "cleanup").empty()) {
++    removed = base::DeleteFile(path);
++  }
++  // Once: whatever was found, it is not looked at again.
++  seeded->EraseValue(base::Value(kFile));
++  if (removed) {
++    if (base::DictValue* plugins = all.FindDict("plugins")) {
++      plugins->Remove(kFile);
++    }
++  }
++  if (base::ImportantFileWriter::WriteFileAtomically(
++          approvals_file, base::WriteJson(all).value_or("{}"))) {
++#if BUILDFLAG(IS_POSIX)
++    base::SetPosixFilePermissions(approvals_file, 0600);
++#endif
++  }
++  return removed;
++}
++
+ base::expected<std::string, std::string> DeleteCustomPlugin(
+     const base::FilePath& folder,
+     const std::string& file) {
+diff --git a/chrome/browser/meridian/workbench/customizations.h b/chrome/browser/meridian/workbench/customizations.h
+index a898644ec2..863294ffe7 100644
+--- a/chrome/browser/meridian/workbench/customizations.h
++++ b/chrome/browser/meridian/workbench/customizations.h
+@@ -60,6 +60,14 @@ base::expected<bool, std::string> AddBuiltinPlugin(
+     const base::FilePath& approvals_file,
+     const std::string& file);
+ 
++// 1.5.3 put «Review my changes» into every folder by itself (and listed it
++// under "builtins" in the approvals file). Once, on the first start after
++// that: the file goes when it is still byte for byte what 1.5.3 wrote (an
++// edited copy stays), after a snapshot; it is offered as an example again.
++// true when it was removed.
++bool RemoveSeededBuiltinPlugin(const base::FilePath& root,
++                               const base::FilePath& approvals_file);
++
+ // Deletes plugins/<file> after a snapshot; returns the snapshot's id (what
+ // RestoreCustom takes to bring it back).
+ base::expected<std::string, std::string> DeleteCustomPlugin(
+diff --git a/chrome/browser/meridian/workbench/customizations_unittest.cc b/chrome/browser/meridian/workbench/customizations_unittest.cc
+index fddfb3404f..edc4b17e14 100644
+--- a/chrome/browser/meridian/workbench/customizations_unittest.cc
++++ b/chrome/browser/meridian/workbench/customizations_unittest.cc
+@@ -10,6 +10,7 @@
+ #include "base/threading/platform_thread.h"
+ #include "chrome/browser/meridian/real_path.h"
+ #include "chrome/browser/meridian/test_links.h"
++#include "chrome/browser/meridian/workbench/customizations_texts.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace meridian::workbench {
+@@ -190,5 +191,55 @@ TEST(CustomizationsTest, YourChangesStateSignaturesCodeAndWrites) {
+   }
+ }
+ 
++TEST(CustomizationsTest, SeededReviewPluginGoesOnceOnlyWhenUnedited) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  base::FilePath root = RealFilePath(dir.GetPath()).AppendASCII("c");
++  base::FilePath approvals = dir.GetPath().AppendASCII("approvals.json");
++  base::FilePath review = root.AppendASCII("plugins/review-my-changes.js");
++  ASSERT_TRUE(EnsureCustomFolder(root));
++  // What 1.5.3 left: the file as it wrote it, approved, listed under "builtins".
++  const char kSeeded[] =
++      "{\"version\":1,\"builtins\":[\"review-my-changes.js\"],\"plugins\":{"
++      "\"review-my-changes.js\":{\"sha256\":\"x\",\"builtin\":true},"
++      "\"mine.js\":{\"sha256\":\"y\"}}}";
++  ASSERT_TRUE(base::WriteFile(review, texts::kBuiltinPlugin));
++  ASSERT_TRUE(base::WriteFile(approvals, kSeeded));
++  EXPECT_TRUE(RemoveSeededBuiltinPlugin(root, approvals));
++  EXPECT_FALSE(base::PathExists(review));
++  EXPECT_EQ(BuiltinPluginExamples(root).size(), 1u) << "offered again";
++  std::string json;
++  ASSERT_TRUE(base::ReadFileToString(approvals, &json));
++  std::optional<base::Value> all = base::JSONReader::Read(json, 0);
++  ASSERT_TRUE(all && all->is_dict());
++  EXPECT_FALSE(all->GetDict().FindList("builtins")->contains("review-my-changes.js"));
++  EXPECT_TRUE(all->GetDict().FindDict("plugins")->FindDict("mine.js"));
++  EXPECT_FALSE(all->GetDict().FindDict("plugins")->FindDict("review-my-changes.js"));
++  // A snapshot first: it can come back.
++  EXPECT_EQ(*CustomSnapshots(root)[0].GetDict().FindString("reason"), "cleanup");
++  // Once: added again later, it stays.
++  ASSERT_TRUE(AddBuiltinPlugin(root, approvals, "review-my-changes.js").value_or(false));
++  EXPECT_FALSE(RemoveSeededBuiltinPlugin(root, approvals));
++  EXPECT_TRUE(base::PathExists(review));
++
++  // An edited copy stays, and is never looked at again.
++  ASSERT_TRUE(base::WriteFile(review, std::string(texts::kBuiltinPlugin) + "// mine\n"));
++  ASSERT_TRUE(base::WriteFile(approvals, kSeeded));
++  EXPECT_FALSE(RemoveSeededBuiltinPlugin(root, approvals));
++  EXPECT_TRUE(base::PathExists(review));
++  ASSERT_TRUE(base::ReadFileToString(approvals, &json));
++  EXPECT_EQ(json.find("\"builtins\":[\"review"), std::string::npos);
++  // Not seeded (added from the example row in 1.5.4): stays.
++  ASSERT_TRUE(base::WriteFile(review, texts::kBuiltinPlugin));
++  ASSERT_TRUE(base::WriteFile(approvals, "{\"plugins\":{}}"));
++  EXPECT_FALSE(RemoveSeededBuiltinPlugin(root, approvals));
++  EXPECT_TRUE(base::PathExists(review));
++  // An approvals file that isn't JSON is left alone.
++  ASSERT_TRUE(base::WriteFile(approvals, "{nope"));
++  EXPECT_FALSE(RemoveSeededBuiltinPlugin(root, approvals));
++  ASSERT_TRUE(base::ReadFileToString(approvals, &json));
++  EXPECT_EQ(json, "{nope");
++}
++
+ }  // namespace
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
+index 33b160c577..1f3801f82c 100644
+--- a/chrome/browser/meridian/workbench/workbench_service.cc
++++ b/chrome/browser/meridian/workbench/workbench_service.cc
+@@ -38,13 +38,15 @@ WorkbenchService::WorkbenchService(Profile* profile)
+       vault_(std::make_unique<Vault>(
+           profile->GetPath().AppendASCII("Meridian Vault.json"))) {
+   // Example plugins are offered in Customize, never added to the folder here.
++  // The «Review my changes» 1.5.3 put in by itself goes once, if unedited.
+   files_->PostTask(FROM_HERE, base::BindOnce(
+-                                  [](base::FilePath root) {
++                                  [](base::FilePath root, base::FilePath approvals) {
+                                     if (EnsureCustomFolder(root)) {
++                                      RemoveSeededBuiltinPlugin(root, approvals);
+                                       SnapshotCustom(root, "initial");
+                                     }
+                                   },
+-                                  custom_root_));
++                                  custom_root_, approvals_file_));
+   custom_watcher_ = base::SequenceBound<base::FilePathWatcher>(files_);
+   custom_watcher_.AsyncCall(base::IgnoreResult(&base::FilePathWatcher::Watch))
+       .WithArgs(custom_root_, base::FilePathWatcher::Type::kRecursive,

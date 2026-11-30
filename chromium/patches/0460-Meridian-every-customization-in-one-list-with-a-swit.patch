@@ -1,0 +1,358 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 16:18:08 +0400
+Subject: [PATCH 2/3] Meridian: every customization in one list, with a switch
+ and Undo
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Customize › Your changes lists plugins, signed blocks of user.css and
+signed changes of settings.json as rows. For that the browser side:
+- customState carries user.css's text ("css"), and each plugin the
+  attributes of a `@change name="…" by="…" at="…"` line in its first
+  lines ("sign");
+- customTogglePlugin also keeps the rows that aren't plugins switched off
+  ("style:<id>", "setting:<id>", "style:*", "setting:*"), next to the
+  plugins in the same list;
+- customWriteFile replaces user.css or settings.json (nothing else) after
+  a snapshot: «Undo this change» and its «Return»;
+- customPluginCode reads a plugin's code for «Show what it changes».
+API.md (rewritten on every start) and a new folder's AGENTS.md tell the AI
+to sign every change: a style in its own `/* @change … */ … /* @end */`
+block with a short plain name, a setting in settings.json's "_changes",
+a plugin with a `// @change` first line, and never to rewrite other
+blocks. Existing files are never rewritten.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/customizations.cc      | 49 +++++++++++++
+ .../meridian/workbench/customizations.h       | 18 ++++-
+ .../meridian/workbench/customizations_texts.h | 43 +++++++++++-
+ .../workbench/customizations_unittest.cc      | 68 +++++++++++++++++++
+ .../meridian/workbench/workbench_handler.cc   | 40 ++++++++++-
+ 5 files changed, 213 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
+index fb6f1888e6..3a6788cc94 100644
+--- a/chrome/browser/meridian/workbench/customizations.cc
++++ b/chrome/browser/meridian/workbench/customizations.cc
+@@ -201,6 +201,17 @@ std::optional<base::DictValue> ReadSnapshot(const base::FilePath& root,
+   return files;
+ }
+ 
++// The attributes of a plugin's `@change …` comment, looked for in its first
++// lines only; "" when there is none.
++std::string PluginSign(std::string_view code) {
++  std::string_view head = code.substr(0, std::min<size_t>(code.size(), 2048));
++  std::string attrs;
++  if (!RE2::PartialMatch(head, "@change[ \\t]+([^\\n\\r]{1,400})", &attrs)) {
++    return std::string();
++  }
++  return attrs;
++}
++
+ }  // namespace
+ 
+ bool EnsureCustomFolder(const base::FilePath& folder) {
+@@ -260,6 +271,7 @@ base::ListValue CustomPlugins(const base::FilePath& folder) {
+     } else {
+       item.Set("sha256", base::Value());
+     }
++    item.Set("sign", PluginSign(content));
+     out.Append(std::move(item));
+   }
+   return out;
+@@ -283,11 +295,14 @@ base::DictValue CustomState(const base::FilePath& folder) {
+   double css_mtime = base::GetFileInfo(root.AppendASCII("user.css"), &css)
+                          ? css.last_modified.InMillisecondsFSinceUnixEpoch()
+                          : 0;
++  std::string css_text;
++  ReadInside(root, root.AppendASCII("user.css"), &css_text);
+   return base::DictValue()
+       .Set("root", root.AsUTF8Unsafe())
+       .Set("settings", std::move(settings))
+       .Set("settingsError", std::move(error))
+       .Set("cssMtime", css_mtime)
++      .Set("css", std::move(css_text))
+       .Set("plugins", CustomPlugins(root));
+ }
+ 
+@@ -514,4 +529,38 @@ base::expected<std::string, std::string> DeleteCustomPlugin(
+   return base::ok(id);
+ }
+ 
++std::optional<std::string> CustomPluginCode(const base::FilePath& folder,
++                                            const std::string& file) {
++  if (!RE2::FullMatch(file, "[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.js")) {
++    return std::nullopt;
++  }
++  base::FilePath root = Real(folder);
++  std::string text;
++  if (!ReadInside(root, root.AppendASCII("plugins").AppendUTF8(file), &text)) {
++    return std::nullopt;
++  }
++  return text;
++}
++
++base::expected<std::string, std::string> WriteCustomFile(
++    const base::FilePath& folder,
++    const std::string& rel,
++    const std::string& text) {
++  if (rel != "user.css" && rel != "settings.json") {
++    return base::unexpected("Only user.css and settings.json are written here.");
++  }
++  if (static_cast<int64_t>(text.size()) > kMaxFile) {
++    return base::unexpected("Too big.");
++  }
++  base::FilePath root = Real(folder);
++  std::string id = SnapshotCustom(root, "undo");
++  if (id.empty()) {
++    return base::unexpected("Couldn’t save a snapshot first; nothing was changed.");
++  }
++  if (!WriteInside(root, root.AppendASCII(rel), text)) {
++    return base::unexpected("Couldn’t write " + rel + ".");
++  }
++  return base::ok(id);
++}
++
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/customizations.h b/chrome/browser/meridian/workbench/customizations.h
+index 927acb211c..a898644ec2 100644
+--- a/chrome/browser/meridian/workbench/customizations.h
++++ b/chrome/browser/meridian/workbench/customizations.h
+@@ -27,9 +27,12 @@ namespace meridian::workbench {
+ // Creates the folder and its starter files (never overwriting the person's).
+ bool EnsureCustomFolder(const base::FilePath& root);
+ 
+-// [{file, path, mtimeMs, size, sha256}] for plugins/*.js (sorted, capped).
++// [{file, path, mtimeMs, size, sha256, sign}] for plugins/*.js (sorted,
++// capped). `sign` is the attributes of a `@change name="…" by="…" at="…"`
++// comment in the file's first lines (what the Customize list shows), or "".
+ base::ListValue CustomPlugins(const base::FilePath& root);
+-// {root, settings, settingsError, cssMtime, plugins}
++// {root, settings, settingsError, cssMtime, css, plugins}: `css` is user.css
++// (its signed blocks are rows in Customize, each one switchable).
+ base::DictValue CustomState(const base::FilePath& root);
+ // A file to serve at chrome://workbench/custom/<rel> (user.css and
+ // plugins/…), by real path inside the folder; nullopt otherwise.
+@@ -63,6 +66,17 @@ base::expected<std::string, std::string> DeleteCustomPlugin(
+     const base::FilePath& root,
+     const std::string& file);
+ 
++// A plugin's code, for «Show what it changes» (whether or not it may run).
++std::optional<std::string> CustomPluginCode(const base::FilePath& root,
++                                            const std::string& file);
++
++// Replaces user.css or settings.json (nothing else) after a snapshot; returns
++// the snapshot's id. The Customize panel's «Undo this change» and «Return».
++base::expected<std::string, std::string> WriteCustomFile(
++    const base::FilePath& root,
++    const std::string& rel,
++    const std::string& text);
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CUSTOMIZATIONS_H_
+diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
+index e9d64256f5..0d06b42c9b 100644
+--- a/chrome/browser/meridian/workbench/customizations_texts.h
++++ b/chrome/browser/meridian/workbench/customizations_texts.h
+@@ -153,12 +153,46 @@ Stable selectors (kept across updates; anything else may change):
+ | `body[data-term-tabs="left"]`, `body[data-editor-tabs="left"]` | Set while a tab bar is on the left. |
+ | `body[data-look="soft"]` | Set while the soft look is on. |
+ 
++## Every change is signed
++
++The Customize panel lists every change in this folder as its own row («Your changes»), with a
++switch and «Undo this change». A change shows up there only when it is signed:
++
++- **user.css**: each change is its own block, opened by a signature comment and closed by
++  `/* @end */`. Add a new block for a new change; edit only the block of the change you are
++  asked to adjust; never rewrite, merge or move other blocks, and never put a rule outside a block.
++
++  ```css
++  /* @change id="context-pills" name="Context pills: a filling gauge" by="claude" at="2026-11-30T11:29" */
++  .chat-row .ctx-badge { border-radius: 999px; }
++  /* @end */
++  ```
++
++  `id`: short, unique, letters, digits and `-`. `name`: a short plain name of what it does.
++  `by`: `"claude"` (or your name as an agent). `at`: the local time, `YYYY-MM-DDTHH:MM`.
++  Styles outside signed blocks are shown together as «Your own styles (user.css)».
++- **settings.json**: record each change in the `"_changes"` list, naming the keys it set (dotted
++  paths); keep the entries of other changes as they are.
++
++  ```json
++  "_changes": [
++    { "id": "terminal-font", "name": "Terminal font 13 px", "by": "claude", "at": "2026-11-30T11:29", "keys": ["terminal.fontSize"] }
++  ]
++  ```
++
++  Settings no change lists are shown together as «Your own settings (settings.json)».
++- **plugins/**: one file per change; put the signature on its first line:
++  `// @change name="Run tests" by="claude" at="2026-11-30T11:29"`.
++
++A switched-off row is left out (its CSS isn't applied, its settings fall back to the defaults, its
++plugin doesn't run); the files stay as they are.
++
+ ## Safety
+ 
+ - Everything here runs with the Workbench's powers (terminals, project files). Only add code you'd
+   run yourself.
+-- The user can switch any plugin off, rename or delete it, start in Safe Mode (nothing from this
+-  folder loads) and undo the last change from the Customize panel (automatic snapshots).
++- The user can switch any change off or undo it, start in Safe Mode (nothing from this folder
++  loads) and undo the last change from the Customize panel (automatic snapshots).
+ - Never write API keys or tokens into these files. Secrets live in Meridian's vault and reach
+   processes as environment variables.
+ )meridian";
+@@ -182,6 +216,11 @@ Read **API.md** first: it is the exact, current plugin API and settings referenc
+ ## Rules
+ 
+ - Small, focused edits. Don't rewrite files you weren't asked to touch.
++- Sign every change (API.md, «Every change is signed»): each style change goes into its own
++  `/* @change id="…" name="…" by="claude" at="…" */ … /* @end */` block in user.css with a short
++  plain name; each settings change is recorded in the `"_changes"` list of settings.json with the
++  keys it set; a plugin starts with a `// @change name="…" by="claude" at="…"` line. Never
++  rewrite, merge or remove other blocks or other entries of `"_changes"`.
+ - Plugins: classic scripts only (no import/require/fetch to the internet). Use `textContent` /
+   `api.el` for text; never build HTML from file or terminal contents.
+ - Don't touch `.history/` (automatic snapshots) or `API.md` (regenerated by Meridian).
+diff --git a/chrome/browser/meridian/workbench/customizations_unittest.cc b/chrome/browser/meridian/workbench/customizations_unittest.cc
+index fbfc225915..fddfb3404f 100644
+--- a/chrome/browser/meridian/workbench/customizations_unittest.cc
++++ b/chrome/browser/meridian/workbench/customizations_unittest.cc
+@@ -122,5 +122,73 @@ TEST(CustomizationsTest, ExamplePluginOnlyWhenAskedApprovedAndDeleteCanBeUndone)
+   EXPECT_EQ(still, "{nope");
+ }
+ 
++TEST(CustomizationsTest, YourChangesStateSignaturesCodeAndWrites) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  base::FilePath root = RealFilePath(dir.GetPath()).AppendASCII("c");
++  ASSERT_TRUE(EnsureCustomFolder(root));
++  // The rules for signed changes reach every folder (API.md is rewritten on
++  // each start) and new folders' AGENTS.md.
++  std::string api, agents;
++  ASSERT_TRUE(base::ReadFileToString(root.AppendASCII("API.md"), &api));
++  ASSERT_TRUE(base::ReadFileToString(root.AppendASCII("AGENTS.md"), &agents));
++  EXPECT_NE(api.find("/* @change id="), std::string::npos);
++  EXPECT_NE(api.find("\"_changes\""), std::string::npos);
++  EXPECT_NE(agents.find("@change"), std::string::npos);
++
++  // user.css comes with the state.
++  const std::string css =
++      "/* @change id=\"pills\" name=\"Pills\" by=\"claude\" "
++      "at=\"2026-11-30T11:29\" */\n.a{}\n/* @end */\n";
++  ASSERT_TRUE(base::WriteFile(root.AppendASCII("user.css"), css));
++  base::DictValue st = CustomState(root);
++  EXPECT_EQ(*st.FindString("css"), css);
++
++  // A plugin's signature, from its first lines only.
++  ASSERT_TRUE(base::WriteFile(
++      root.AppendASCII("plugins/run.js"),
++      "// @change name=\"Run tests\" by=\"claude\" at=\"2026-11-30T10:00\"\n1"));
++  ASSERT_TRUE(base::WriteFile(root.AppendASCII("plugins/late.js"),
++                              std::string(3000, ' ') + "// @change name=\"x\""));
++  base::ListValue plugins = CustomPlugins(root);
++  ASSERT_EQ(plugins.size(), 2u);
++  EXPECT_EQ(*plugins[0].GetDict().FindString("file"), "late.js");
++  EXPECT_EQ(*plugins[0].GetDict().FindString("sign"), "");
++  EXPECT_EQ(*plugins[1].GetDict().FindString("sign"),
++            "name=\"Run tests\" by=\"claude\" at=\"2026-11-30T10:00\"");
++  EXPECT_EQ(CustomPluginCode(root, "run.js").value_or("").substr(0, 10),
++            "// @change");
++  EXPECT_FALSE(CustomPluginCode(root, "../user.css"));
++  EXPECT_FALSE(CustomPluginCode(root, "none.js"));
++
++  // Writes: only user.css and settings.json, each after a snapshot that
++  // brings the old text back.
++  EXPECT_FALSE(WriteCustomFile(root, "AGENTS.md", "x").has_value());
++  EXPECT_FALSE(WriteCustomFile(root, "plugins/run.js", "x").has_value());
++  EXPECT_FALSE(WriteCustomFile(root, "../user.css", "x").has_value());
++  base::expected<std::string, std::string> id =
++      WriteCustomFile(root, "user.css", "/* nothing */\n");
++  ASSERT_TRUE(id.has_value());
++  std::string now;
++  ASSERT_TRUE(base::ReadFileToString(root.AppendASCII("user.css"), &now));
++  EXPECT_EQ(now, "/* nothing */\n");
++  ASSERT_TRUE(RestoreCustom(root, *id).value_or(false));
++  ASSERT_TRUE(base::ReadFileToString(root.AppendASCII("user.css"), &now));
++  EXPECT_EQ(now, css);
++  ASSERT_TRUE(WriteCustomFile(root, "settings.json", "{}\n").has_value());
++  ASSERT_TRUE(base::ReadFileToString(root.AppendASCII("settings.json"), &now));
++  EXPECT_EQ(now, "{}\n");
++  // Never through a link planted in place of the file.
++  base::FilePath outside = dir.GetPath().AppendASCII("outside.css");
++  ASSERT_TRUE(base::WriteFile(outside, "keep"));
++  ASSERT_TRUE(base::DeleteFile(root.AppendASCII("user.css")));
++  if (MakeTestLink(outside, root.AppendASCII("user.css"))) {
++    ASSERT_TRUE(WriteCustomFile(root, "user.css", "new").has_value());
++    std::string kept;
++    ASSERT_TRUE(base::ReadFileToString(outside, &kept));
++    EXPECT_EQ(kept, "keep");
++  }
++}
++
+ }  // namespace
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index feb6a6e5a6..cf171cbed5 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1364,7 +1364,12 @@ void WorkbenchHandler::CustomCall(const std::string& method,
+     return std::move(reply).Run(base::Value(on));
+   }
+   if (method == "customTogglePlugin") {
+-    if (!RE2::FullMatch(a, "[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.js")) {
++    // A plugin's file, or another row of Customize › Your changes: a signed
++    // block of user.css ("style:<id>"), a signed change of settings.json
++    // ("setting:<id>"), or what isn't signed in either ("style:*",
++    // "setting:*"). Kept in one list; the page leaves out what is off.
++    if (!RE2::FullMatch(a, "[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.js|(style|setting):"
++                           "(\\*|[A-Za-z0-9][A-Za-z0-9._-]{0,80})")) {
+       return std::move(reply).Run(base::unexpected("invalid plugin name"));
+     }
+     files_->PostTaskAndReplyWithResult(
+@@ -1441,6 +1446,39 @@ void WorkbenchHandler::CustomCall(const std::string& method,
+         std::move(reply));
+     return;
+   }
++  if (method == "customPluginCode") {
++    files_->PostTaskAndReplyWithResult(
++        FROM_HERE,
++        base::BindOnce(
++            [](base::FilePath root, std::string file) -> Result {
++              std::optional<std::string> code = CustomPluginCode(root, file);
++              if (!code) {
++                return base::unexpected("Couldn’t read the plugin.");
++              }
++              return base::Value(std::move(*code));
++            },
++            root, a),
++        std::move(reply));
++    return;
++  }
++  if (method == "customWriteFile") {
++    // «Undo this change» / «Return» in Customize: user.css or settings.json
++    // with one change taken out or put back (a snapshot first).
++    files_->PostTaskAndReplyWithResult(
++        FROM_HERE,
++        base::BindOnce(
++            [](base::FilePath root, std::string rel, std::string text) -> Result {
++              base::expected<std::string, std::string> id =
++                  WriteCustomFile(root, rel, text);
++              if (!id.has_value()) {
++                return base::unexpected(id.error());
++              }
++              return base::Value(base::DictValue().Set("snapshot", *id));
++            },
++            root, a, StringParam(params, 1)),
++        std::move(reply));
++    return;
++  }
+   if (method == "customAddExample") {
+     // One of Meridian's example plugins, added because the person asked.
+     files_->PostTaskAndReplyWithResult(

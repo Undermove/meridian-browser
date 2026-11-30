@@ -141,3 +141,41 @@ test('Workbench customizations: approved plugins, Safe Mode, revert; hubs from t
     for (const d of [project, hubs, bin, profile]) fs.rmSync(d, { recursive: true, force: true });
   }
 });
+
+// 1.5.3 put «Review my changes» into every folder by itself: after the update it is gone (once, only
+// when unedited; offered again as the example), and a copy the person edited stays.
+test('the «Review my changes» 1.5.3 seeded goes once if unedited; an edited one stays', async () => {
+  const texts = fs.readFileSync(path.join(process.env.CHROMIUM_DIR || path.join(os.homedir(), 'repos/chromium'), 'src/chrome/browser/meridian/workbench/customizations_texts.h'), 'utf8');
+  const seeded = /kBuiltinPlugin\[\] = R"meridian\(([\s\S]*?)\)meridian"/.exec(texts)[1];
+  for (const edited of [false, true]) {
+    const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
+    const root = path.join(profile, 'Meridian Workbench Custom');
+    fs.mkdirSync(path.join(root, 'plugins'), { recursive: true });
+    const file = path.join(root, 'plugins', 'review-my-changes.js');
+    fs.writeFileSync(file, edited ? seeded + '// mine\n' : seeded);
+    fs.writeFileSync(path.join(profile, 'Meridian Workbench Plugins.json'), JSON.stringify({ version: 1, builtins: ['review-my-changes.js'], plugins: { 'review-my-changes.js': { sha256: 'x', builtin: true } } }));
+    const b = await launch(['about:blank'], { profile });
+    let wb;
+    try {
+      await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+      await b.eval('app.$.tabstrip.runCommand(16, 0)');
+      wb = await b.page('chrome://workbench');
+      await wb.waitFor(`!document.querySelector('#welcome').hidden`, 15000);
+      const st = await wb.eval('window.workbench.customState()');
+      if (edited) {
+        assert.ok(fs.existsSync(file), 'an edited copy stays');
+        assert.deepEqual(st.plugins.map((p) => p.file), ['review-my-changes.js']);
+      } else {
+        assert.equal(fs.existsSync(file), false, 'the seeded copy is gone');
+        assert.deepEqual(st.plugins, []);
+        assert.deepEqual(st.examples, [{ file: 'review-my-changes.js', name: 'Review my changes' }]);
+      }
+      const approvals = JSON.parse(fs.readFileSync(path.join(profile, 'Meridian Workbench Plugins.json'), 'utf8'));
+      assert.deepEqual(approvals.builtins, [], 'looked at once');
+    } finally {
+      wb?.close();
+      await b.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  }
+});

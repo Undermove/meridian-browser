@@ -1,7 +1,7 @@
 // Customize, simplified: on top three pictures of the Workbench's looks in a row (Familiar, Calm,
-// Minimal), the one in use marked, «As it was» only while one is on; then the plugins, one line each
-// (a switch, the name, «…» on hover: Rename, Open its code, Delete with Undo), and under them one
-// field to write a plugin, whose row builds itself in the list. A click shows a look at once and the
+// Minimal), the one in use marked, «As it was» only while one is on; then «Your changes», one row each
+// (a switch, the name with its kind and «who · when», «⋯»: Show what it changes, Undo this change with
+// Return), and under them one field to write a plugin, whose row builds itself in the list. A click shows a look at once and the
 // toast's Undo takes it back; no look hides the left pane (Files, Changes, and Chats in the beta); Calm's old
 // name ('designer') still means Calm. The real workbench.html, workbench.css, workbench.js and
 // workbench-pro.js in a headless page, with a stand-in for the host bridge; side panel 240/320/480 px,
@@ -100,13 +100,13 @@ test('Customize: three looks in a row, the plugin list and its field; looks appl
         // The plugins, always in sight: Meridian's own first, one line each, then the field.
         assert.deepEqual(top.rows.map((r) => [r.name, r.off, r.allow]), [['Review my changes', false, false], ['Checklist', true, false], ['Deploy', false, true]], tag);
         top.rows.forEach((r, i) => {
-          assert.ok(r.box.b - r.box.t <= 34 && r.box.l >= top.panel.l - 0.5 && r.box.r <= top.panel.r + 0.5, `${tag}: row ${i + 1} is one line inside the panel`);
+          assert.ok(r.box.b - r.box.t <= 46 && r.box.l >= top.panel.l - 0.5 && r.box.r <= top.panel.r + 0.5, `${tag}: row ${i + 1} is a name and one small line, inside the panel`);
           if (i) assert.ok(r.box.t >= top.rows[i - 1].box.b - 0.5, `${tag}: rows ${i} and ${i + 1} overlap`);
         });
         assert.ok(top.fieldBox.t >= top.rows.at(-1).box.b && top.fieldBox.b - top.fieldBox.t <= 34, `${tag}: the field right under the list`);
         for (const gone of ['History', 'Undo last change', 'Not possible', 'approved', 'Launchers', 'More ideas', 'Say what to change', 'changed ']) assert.ok(!top.text.includes(gone), `${tag}: no «${gone}»`);
-        assert.deepEqual(top.headers, ['Customize', 'Plugins'], `${tag}: two headers`);
-        assert.ok(top.fieldBox.b - top.panel.t < 360, `${tag}: looks + list + field fit in ${top.fieldBox.b - top.panel.t}px`);
+        assert.deepEqual(top.headers, ['Customize', 'Your changes'], `${tag}: two headers`);
+        assert.ok(top.fieldBox.b - top.panel.t < 400, `${tag}: looks + list + field fit in ${top.fieldBox.b - top.panel.t}px`);
         const [fam, calm, min] = top.looks;
         assert.ok(Math.abs(fam.box.t - calm.box.t) < 0.5 && Math.abs(calm.box.t - min.box.t) < 0.5, `${tag}: one row`);
         for (let i = 0; i < 3; i++) {
@@ -159,42 +159,28 @@ test('Customize: three looks in a row, the plugin list and its field; looks appl
   } finally { await browser.close(); }
 });
 
-test('Customize: a plugin is renamed, deleted with Undo, switched; a written one builds itself in the list', { skip: !chromium && 'no Playwright' }, async (t) => {
+test('Customize: a plugin is undone with Return, switched; a written one builds itself in the list', { skip: !chromium && 'no Playwright' }, async (t) => {
   let browser;
   try { browser = await chromium.launch(); } catch { t.skip('no Playwright Chromium'); return; }
   try {
     const { ctx, p, errors } = await open(browser, { viewport: { width: 1280, height: 900 } });
     const row = (name) => `[...document.querySelectorAll('.plugin-list .prow')].find((r) => r.querySelector('.pname')?.textContent === '${name}')`;
-    // «…» shows on hover; its menu: Rename, Open its code, Delete.
+    // «⋯» is always there; its menu: Show what it changes, Undo this change. Esc closes it.
     const more = p.locator('.prow[data-file="checklist.js"] .more');
-    assert.equal(await more.evaluate((e) => getComputedStyle(e).opacity), '0');
-    await p.hover('.prow[data-file="checklist.js"]');
-    await p.waitForFunction(() => getComputedStyle(document.querySelector('.prow[data-file="checklist.js"] .more')).opacity === '1');
+    assert.equal(await more.evaluate((e) => getComputedStyle(e).opacity), '1');
     await more.click();
-    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll('.plugin-menu-item')].map((b) => b.textContent)`), ['Rename', 'Open its code', 'Delete']);
-    // Rename in place.
-    await p.click('.plugin-menu-item.rename');
-    await p.fill('.plugin-rename', 'My checklist');
-    await p.keyboard.press('Enter');
-    await p.waitForFunction(() => document.querySelector('.prow[data-file="checklist.js"] .pname')?.textContent === 'My checklist');
-    assert.deepEqual(await p.evaluate(`calls.find((c) => c[0] === 'customRenamePlugin')`), ['customRenamePlugin', 'checklist.js', 'My checklist']);
-    // Esc keeps the name.
-    await p.hover('.prow[data-file="deploy.js"]');
-    await p.click('.prow[data-file="deploy.js"] .more');
-    await p.click('.plugin-menu-item.rename');
-    await p.fill('.plugin-rename', 'Nope');
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll('.plugin-menu-item')].map((b) => b.textContent)`), ['Show what it changes', 'Undo this change']);
     await p.keyboard.press('Escape');
-    assert.equal(await p.evaluate(`document.querySelector('.prow[data-file="deploy.js"] .pname').textContent`), 'Deploy');
+    assert.equal(await p.evaluate(`!!document.querySelector('.plugin-menu')`), false);
     // The switch.
     await p.click('.prow[data-file="review-my-changes.js"] .sw');
     assert.deepEqual(await p.evaluate(`calls.filter((c) => c[0] === 'customTogglePlugin').at(-1)`), ['customTogglePlugin', 'review-my-changes.js', false]);
     assert.equal(await p.evaluate(`document.querySelector('.prow[data-file="review-my-changes.js"]').classList.contains('off')`), true);
-    // Delete, then Undo in its toast.
-    await p.hover('.prow[data-file="deploy.js"]');
+    // Undo this change, then Return in its toast.
     await p.click('.prow[data-file="deploy.js"] .more');
-    await p.click('.plugin-menu-item.delete');
+    await p.click('.plugin-menu-item.undo');
     await p.waitForFunction(() => calls.some((c) => c[0] === 'customDeletePlugin'));
-    await p.waitForFunction(() => /Deleted “Deploy”\s*Undo/.test(document.querySelector('#toasts .toast-action')?.textContent || ''));
+    await p.waitForFunction(() => /Undone: Deploy\s*Return/.test(document.querySelector('#toasts .toast-action')?.textContent || ''));
     await p.click('#toasts .toast-action button');
     await p.waitForFunction(() => calls.some((c) => c[0] === 'customRestore' && c[1] === '1764000000000-delete'));
     // The hint changes by itself.
