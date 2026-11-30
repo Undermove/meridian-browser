@@ -10,6 +10,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// A value written into code the page evaluates: JSON with <, >, / and the JS line separators escaped.
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
 const DEV = path.join(__dirname, '../../src/renderer/dev');
 const read = (f) => fs.readFileSync(path.join(DEV, f), 'utf8');
@@ -55,7 +57,7 @@ function page(state) {
 <script>${fs.readFileSync(path.join(DEV, '../icons.js'), 'utf8')}</script>
 <script>${read('workbench.js')}</script><script>${read('workbench-pro.js')}</script>
 <script>
-  PRO.custom = ${JSON.stringify(state)};
+  PRO.custom = ${js(state)};
   PRO.settings = effectiveSettings(activeSettings(PRO.custom));
   applySettings(null);
   applyUserCss(PRO.custom);
@@ -105,7 +107,7 @@ test('signed blocks of user.css: well-formed ones are rows, malformed ones stay 
 /* @change id="bad id!" name="Bad id" */.bad{}/* @end */
 /* @change id="nameless" */.nameless{}/* @end */
 z{}`;
-    const segs = await p.evaluate(`parseUserCss(${JSON.stringify(SRC)}).map((s) => ({ key: s.key, name: s.name, by: s.by, body: s.body, text: s.text }))`);
+    const segs = await p.evaluate(`parseUserCss(${js(SRC)}).map((s) => ({ key: s.key, name: s.name, by: s.by, body: s.body, text: s.text }))`);
     assert.deepEqual(segs.filter((s) => s.name).map((s) => [s.key, s.name, s.body]), [
       ['style:one', 'One', '.one{}'],
       ['style:two-words', 'Two words', '.two{}'],
@@ -116,7 +118,7 @@ z{}`;
     for (const kept of ['a{}', 'Never closed', '.open{}', '.nameless{}', 'z{}']) assert.ok(own.includes(kept), `«${kept}» stays with the own styles`);
     assert.equal(segs.map((s) => s.text).join(''), SRC, 'nothing is lost or moved');
     // Only a comment (a new folder's user.css): no own-styles row. Default settings: no own-settings row.
-    const fresh = await p.evaluate(`customChanges({ css: '/* Workbench user styles */\\n', settings: ${JSON.stringify({ editor: { fontSize: 13, fontFamily: '' }, terminal: { fontSize: 12.5 } })}, plugins: [] })`);
+    const fresh = await p.evaluate(`customChanges({ css: '/* Workbench user styles */\\n', settings: ${js({ editor: { fontSize: 13, fontFamily: '' }, terminal: { fontSize: 12.5 } })}, plugins: [] })`);
     assert.deepEqual(fresh, []);
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -129,7 +131,7 @@ test('Your changes: one row per plugin, style and setting, with its kind and who
   try {
     for (const colorScheme of ['light', 'dark']) {
       const { ctx, p, errors } = await open(browser, STATE, { colorScheme });
-      const when = await p.evaluate(`[changeWhen(${JSON.stringify(TODAY)}), changeWhen('2026-11-27T10:02'), changeWhen(1764000000000)]`);
+      const when = await p.evaluate(`[changeWhen(${js(TODAY)}), changeWhen('2026-11-27T10:02'), changeWhen(1764000000000)]`);
       assert.match(when[0], /^today /);
       assert.deepEqual(await p.evaluate(ROWS).then((r) => r.map(({ key, name, kind, sub, on }) => ({ key, name, kind, sub, on }))), [
         { key: 'review-my-changes.js', name: 'Review my changes', kind: 'Plugin', sub: `Meridian example · ${when[2]}`, on: true },
@@ -244,7 +246,7 @@ test('«Show what it changes» and «Undo this change» with Return, for a style
     await p.waitForFunction(`${writes('user.css')}.length === 2`);
     assert.equal((await p.evaluate(writes('user.css')))[1], CSS);
     // Undone while Claude changed the file again: Return adds the block at the end.
-    await p.evaluate(`(() => { PRO.custom = { ...PRO.custom, css: ${JSON.stringify(CSS)} }; renderPanel(); document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()); })()`);
+    await p.evaluate(`(() => { PRO.custom = { ...PRO.custom, css: ${js(CSS)} }; renderPanel(); document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()); })()`);
     await menu('style:context-pills', 'undo');
     await p.waitForFunction(`${writes('user.css')}.length === 3`);
     await p.evaluate(`PRO.custom.css = '/* other */\\n'`);
@@ -252,7 +254,7 @@ test('«Show what it changes» and «Undo this change» with Return, for a style
     await p.waitForFunction(`${writes('user.css')}.length === 4`);
     assert.equal((await p.evaluate(writes('user.css')))[3], '/* other */\n' + CSS.slice(CSS.indexOf('/* @change')));
     // The own styles: everything outside the signed blocks goes.
-    await p.evaluate(`(() => { PRO.custom = { ...PRO.custom, css: ${JSON.stringify(CSS)} }; renderPanel(); document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()); })()`);
+    await p.evaluate(`(() => { PRO.custom = { ...PRO.custom, css: ${js(CSS)} }; renderPanel(); document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()); })()`);
     await menu('style:*', 'undo');
     await p.waitForFunction(`${writes('user.css')}.length === 5`);
     assert.equal((await p.evaluate(writes('user.css')))[4], CSS.slice(CSS.indexOf('/* @change')));
@@ -263,14 +265,14 @@ test('«Show what it changes» and «Undo this change» with Return, for a style
     await p.waitForFunction(`${writes('settings.json')}.length === 1`);
     assert.deepEqual(JSON.parse((await p.evaluate(writes('settings.json')))[0]), { editor: { fontSize: 15, fontFamily: '', minimap: false }, terminal: { lineHeight: 1.15 } });
     await p.waitForFunction(() => /Undone: Terminal font 13 px\s*Return/.test(document.querySelector('#toasts .toast-action')?.textContent || ''));
-    await p.evaluate(`PRO.custom.settings = JSON.parse(${JSON.stringify((await p.evaluate(writes('settings.json')))[0])})`);
+    await p.evaluate(`PRO.custom.settings = JSON.parse(${js((await p.evaluate(writes('settings.json')))[0])})`);
     await p.click('#toasts .toast-action button');
     await p.waitForFunction(`${writes('settings.json')}.length === 2`);
     const back = JSON.parse((await p.evaluate(writes('settings.json')))[1]);
     assert.equal(back.terminal.fontSize, 13);
     assert.deepEqual(back._changes, SETTINGS._changes);
     // The own settings: the ones no change names, back to the defaults (by leaving them out).
-    await p.evaluate(`(() => { PRO.custom = { ...PRO.custom, settings: ${JSON.stringify(SETTINGS)} }; renderPanel(); })()`);
+    await p.evaluate(`(() => { PRO.custom = { ...PRO.custom, settings: ${js(SETTINGS)} }; renderPanel(); })()`);
     await menu('setting:*', 'undo');
     await p.waitForFunction(`${writes('settings.json')}.length === 3`);
     const own = JSON.parse((await p.evaluate(writes('settings.json')))[2]);
@@ -303,7 +305,7 @@ test('a change Claude just made gets a card: Keep · Undo · Show in Customize',
     assert.equal(await p.evaluate(card), null, 'nothing at first');
     // Claude adds a signed block to user.css.
     const css2 = CSS + '/* @change id="bigger-tabs" name="Bigger tabs" by="claude" at="2026-11-30T12:00" */\n.wb-editor-tab { height: 34px; }\n/* @end */\n';
-    await arrive(`{ css: ${JSON.stringify(css2)} }`);
+    await arrive(`{ css: ${js(css2)} }`);
     assert.deepEqual(await p.evaluate(card), { kind: 'Style', name: 'Bigger tabs', buttons: ['Keep', 'Undo', 'Show in Customize'] });
     // Show in Customize: the row is marked as just arrived.
     await p.click('#notice button:has-text("Show in Customize")');
@@ -311,7 +313,7 @@ test('a change Claude just made gets a card: Keep · Undo · Show in Customize',
     assert.equal(await p.evaluate(card), null);
     // A signed setting, then Keep.
     const settings2 = { ...SETTINGS, ui: { accent: '#d97757' }, _changes: [...SETTINGS._changes, { id: 'accent', name: 'Warm accent', by: 'claude', at: '2026-11-30T12:01', keys: ['ui.accent'] }] };
-    await arrive(`{ settings: ${JSON.stringify(settings2)} }`);
+    await arrive(`{ settings: ${js(settings2)} }`);
     assert.deepEqual(await p.evaluate(card), { kind: 'Setting', name: 'Warm accent', buttons: ['Keep', 'Undo', 'Show in Customize'] });
     await p.click('#notice button:has-text("Keep")');
     assert.equal(await p.evaluate(card), null);
@@ -322,14 +324,14 @@ test('a change Claude just made gets a card: Keep · Undo · Show in Customize',
     await p.waitForFunction(() => calls.some((c) => c[0] === 'customDeletePlugin' && c[1] === 'deploy.js'));
     // Changes this page made itself (Undo, Return) and unsigned edits get no card.
     await p.evaluate(`quietCustom()`);
-    await arrive(`{ css: ${JSON.stringify(css2 + '/* @change id="mine" name="Mine" */a{}/* @end */\n')} }`);
+    await arrive(`{ css: ${js(css2 + '/* @change id="mine" name="Mine" */a{}/* @end */\n')} }`);
     assert.equal(await p.evaluate(card), null);
     await p.evaluate(`PRO.quietUntil = 0`);
-    await arrive(`{ css: ${JSON.stringify(css2 + 'b{}\n')} }`);
+    await arrive(`{ css: ${js(css2 + 'b{}\n')} }`);
     assert.equal(await p.evaluate(card), null);
     assert.match(await p.evaluate(`[...document.querySelectorAll('#toasts .toast-action')].at(-1)?.textContent || ''`), /Customization changed\s*Undo/);
     if (process.env.MERIDIAN_SHOTS) {
-      await arrive(`{ css: ${JSON.stringify(css2 + '/* @change id="pills2" name="Context pills: a filling gauge" by="claude" */a{}/* @end */\n')} }`);
+      await arrive(`{ css: ${js(css2 + '/* @change id="pills2" name="Context pills: a filling gauge" by="claude" */a{}/* @end */\n')} }`);
       await p.screenshot({ path: path.join(process.env.MERIDIAN_SHOTS, 'your-changes-card.png') });
     }
     assert.deepEqual(errors, []);
@@ -354,7 +356,7 @@ test('the field: the request asks for a signed change named after it; a style wr
     // Claude wrote a style block with that name: the building row turns into it, with Undo.
     const css2 = CSS + '/* @change id="pills-fill" name="Make the context pills fill up by percent" by="claude" at="2026-11-30T12:00" */\na{}\n/* @end */\n';
     await p.evaluate(`(() => {
-      const st = { ...PRO.custom, css: ${JSON.stringify(css2)}, snapshots: [{ id: '1764000000999-auto', files: [] }, ...PRO.custom.snapshots] };
+      const st = { ...PRO.custom, css: ${js(css2)}, snapshots: [{ id: '1764000000999-auto', files: [] }, ...PRO.custom.snapshots] };
       PRO.custom = st; noticeCustomChange(st); renderPanel();
     })()`);
     await p.waitForFunction(() => !document.querySelector('.prow.building') && document.querySelector('.prow[data-key="style:pills-fill"]')?.classList.contains('arrived'));
@@ -372,7 +374,7 @@ test('the field: the request asks for a signed change named after it; a style wr
     await p.waitForSelector('.prow.building');
     const settings2 = { ...SETTINGS, terminal: { ...SETTINGS.terminal, fontSize: 14 }, _changes: [...SETTINGS._changes, { id: 'term-14', name: 'Terminal font 14', by: 'claude', keys: ['terminal.fontSize'] }] };
     await p.evaluate(`(() => {
-      const st = { ...PRO.custom, settings: ${JSON.stringify(settings2)}, snapshots: [{ id: '1764000001999-auto', files: [] }, ...PRO.custom.snapshots] };
+      const st = { ...PRO.custom, settings: ${js(settings2)}, snapshots: [{ id: '1764000001999-auto', files: [] }, ...PRO.custom.snapshots] };
       PRO.custom = st; noticeCustomChange(st); renderPanel();
     })()`);
     await p.waitForFunction(() => !document.querySelector('.prow.building') && document.querySelector('.prow[data-key="setting:term-14"]')?.classList.contains('arrived'));
