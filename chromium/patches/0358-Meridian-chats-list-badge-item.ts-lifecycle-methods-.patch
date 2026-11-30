@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 02:30:47 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20chats=20list=20badge=20=E2=80=94=20?=
+ =?UTF-8?q?item.ts=20lifecycle=20methods=20in=20lint=20order?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../resources/webui_browser/meridian/item.ts  | 22 +++++++++----------
+ 1 file changed, 11 insertions(+), 11 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
+index edec23765f..1bb8ad4b76 100644
+--- a/chrome/browser/resources/webui_browser/meridian/item.ts
++++ b/chrome/browser/resources/webui_browser/meridian/item.ts
+@@ -84,6 +84,17 @@ export class MeridianItemElement extends CrLitElement {
+   protected accessor wbBadge_: WorkbenchBadge|null = null;
+   private stopBadges_: (() => void)|null = null;
+ 
++  override connectedCallback() {
++    super.connectedCallback();
++    this.stopBadges_ = onWorkbenchBadges(() => this.requestUpdate());
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback();
++    this.stopBadges_?.();
++    this.stopBadges_ = null;
++  }
++
+   override willUpdate(changed: PropertyValues<this>) {
+     super.willUpdate(changed);
+     const item = this.item;
+@@ -136,17 +147,6 @@ export class MeridianItemElement extends CrLitElement {
+     }
+   }
+ 
+-  override connectedCallback() {
+-    super.connectedCallback();
+-    this.stopBadges_ = onWorkbenchBadges(() => this.requestUpdate());
+-  }
+-
+-  override disconnectedCallback() {
+-    super.disconnectedCallback();
+-    this.stopBadges_?.();
+-    this.stopBadges_ = null;
+-  }
+-
+   // Not a press on the row (which would open the pinned tab).
+   protected onAudioMousedown_(e: Event) {
+     e.stopPropagation();

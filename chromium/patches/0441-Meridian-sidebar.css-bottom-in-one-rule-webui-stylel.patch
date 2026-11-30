@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 00:55:13 +0400
+Subject: [PATCH] Meridian: sidebar.css #bottom in one rule (webui stylelint)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/sidebar.css | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index cd12f7d55b..fb1fba46d1 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -282,16 +282,13 @@ button {
+ /* ------------------------------------------------------------ bottom */
+ 
+ #bottom {
++  position: relative;
+   display: flex;
+   align-items: center;
+   gap: 4px;
+   padding-top: 8px;
+ }
+ 
+-#bottom {
+-  position: relative;
+-}
+-
+ /* Once, after a move from Arc: what the icons of the space bar are. */
+ #spacesHint {
+   position: absolute;

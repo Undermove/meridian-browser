@@ -8,6 +8,17 @@ import { launch, SB } from './harness.mjs';
 import { standIn } from './stand_in.mjs';
 
 const ST = 'app.$.settings.shadowRoot';
+
+// Connect… on a row; on one already connected, Reconnect… from its menu.
+async function clickConnect(b, row) {
+  if (await b.eval(`!!${row}.querySelector('.connect-menu')`)) {
+    await b.eval(`${row}.querySelector('.connect-menu .btn').click()`);
+    await b.waitFor(`!!${row}.querySelector('.connect-menu .menu button')`);
+    await b.eval(`${row}.querySelector('.connect-menu .menu button').click()`);
+  } else {
+    await b.eval(`${row}.querySelector('.btn').click()`);
+  }
+}
 const C = { showSettings: 13 };
 // Settings opens on the member's tab (Arc's); most tests then go to General.
 const open = async (b, section = 'general') => {
@@ -106,7 +117,7 @@ test('AI: choosing an access level starts the agent socket; Connect shows the ex
     await b.waitFor(`${ST}.querySelectorAll('.row-desc.mono').length === 4`);
     assert.match(await b.eval(`${ST}.querySelector('.row-desc.mono').textContent`), /mcp add -s user meridian -- .*(Meridian|chrome\.exe'?) --mcp-bridge/i);
     // An installed CLI's Connect… (the rows with a command), not the other AI buttons.
-    const connect = `[...${ST}.querySelectorAll('.row-desc.mono')].map((d) => d.closest('.row').querySelector('.btn')).find((x) => !x.disabled)`;
+    const connect = `[...${ST}.querySelectorAll('.row-desc.mono')].map((d) => d.closest('.row').querySelector('.btn')).find((x) => x && !x.disabled)`;
     if (await b.eval(`!!${connect}`)) {
       await b.eval(`${connect}.click()`);
       await b.waitFor(`!!${ST}.querySelector('.command')`);
@@ -131,7 +142,7 @@ test('AI › Connect Claude Desktop: adds "meridian" to its config, keeps the ot
   const b = await launch(['about:blank'], { profile, args: [`--meridian-claude-desktop-config=${config}`] });
   const row = `[...${ST}.querySelectorAll('.row')].find((r) => r.querySelector('.row-label')?.textContent.trim() === 'Claude Desktop')`;
   const connect = async () => {
-    await b.eval(`${row}.querySelector('.btn').click()`);
+    await clickConnect(b, row);
     await b.waitFor(`!!${ST}.querySelector('.command')`);
     assert.match(await b.eval(`${ST}.querySelector('.confirm-card').textContent`), /claude_desktop_config\.json[\s\S]*copy of the old file/);
     assert.match(await b.eval(`${ST}.querySelector('.command').textContent`), /"meridian": \{[\s\S]*"command": "[^"]+(Meridian|chrome\.exe)"[\s\S]*--mcp-bridge/i);
@@ -173,7 +184,7 @@ test('AI › Connect OpenCode: adds "meridian" to opencode.json, never touches o
   const b = await launch(['about:blank'], { profile, args: [`--meridian-opencode-config=${dir}`] });
   const row = `[...${ST}.querySelectorAll('.row')].find((r) => r.querySelector('.row-label')?.textContent.trim() === 'OpenCode')`;
   const connect = async () => {
-    await b.eval(`${row}.querySelector('.btn').click()`);
+    await clickConnect(b, row);
     await b.waitFor(`!!${ST}.querySelector('.command')`);
     assert.match(await b.eval(`${ST}.querySelector('.confirm-card').textContent`), /OpenCode's MCP\s+servers in[\s\S]*opencode\.json[\s\S]*copy of the old file/);
     assert.match(await b.eval(`${ST}.querySelector('.command').textContent`), /"mcp": \{[\s\S]*"meridian": \{[\s\S]*"type": "local"[\s\S]*"command": \["[^"]+(Meridian|chrome\.exe)", "--mcp-bridge"\]/i);
@@ -193,7 +204,7 @@ test('AI › Connect OpenCode: adds "meridian" to opencode.json, never touches o
     await open(b, 'ai');
     // Found by its config folder (no opencode on this PATH).
     await b.waitFor(`!!${row} && !${row}.querySelector('.btn').disabled`);
-    assert.match(await b.eval(`${row}.querySelector('.row-desc').textContent`), /opencode\.json$/);
+    assert.match(await b.eval(`${row}.querySelector('.row-desc.mono').textContent`), /opencode\.json$/);
 
     // No opencode.json yet: a new one, next to the untouched .jsonc.
     assert.match(await connect(), /OpenCode is connected \(a new config file\)[\s\S]*Restart OpenCode/);
@@ -246,10 +257,11 @@ test('AI › Connect the other agents: Cursor by its folder, Goose into its YAML
   for (const name of ['code', 'gemini']) {
     standIn(bin, name, `require('fs').appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(name)} + '\\n' + process.argv.slice(2).join('\\n') + '\\n\\n');`);
   }
-  const b = await launch(['about:blank'], { profile, args: [`--meridian-cursor-config=${cursor}`, `--meridian-goose-config=${goose}`, `--meridian-windsurf-config=${windsurf}`, `--meridian-agents-path=${bin}`] });
+  const vscode = path.join(profile, 'Code', 'User');
+  const b = await launch(['about:blank'], { profile, args: [`--meridian-cursor-config=${cursor}`, `--meridian-goose-config=${goose}`, `--meridian-windsurf-config=${windsurf}`, `--meridian-vscode-config=${vscode}`, `--meridian-agents-path=${bin}`] });
   const row = (name) => `[...${ST}.querySelectorAll('.row')].find((r) => r.querySelector('.row-label')?.textContent.trim() === ${JSON.stringify(name)})`;
   const connect = async (name, card, command) => {
-    await b.eval(`${row(name)}.querySelector('.btn').click()`);
+    await clickConnect(b, row(name));
     await b.waitFor(`!!${ST}.querySelector('.command')`);
     assert.match(await b.eval(`${ST}.querySelector('.confirm-card').textContent`), card);
     assert.match(await b.eval(`${ST}.querySelector('.command').textContent`), command);
@@ -265,13 +277,13 @@ test('AI › Connect the other agents: Cursor by its folder, Goose into its YAML
       await b.waitFor(`!!${row(name)} && !${row(name)}.querySelector('.btn').disabled`);
     }
     // Not installed: not a row of its own, but named.
-    for (const name of ['Windsurf', 'Amp', 'Factory Droid', 'Qwen Code', 'GitHub Copilot CLI']) {
+    for (const name of ['Windsurf', 'Amp', 'Factory Droid', 'Qwen Code', 'GitHub Copilot']) {
       assert.equal(await b.eval(`!!${row(name)}`), false, name);
     }
     const more = await b.eval(`${ST}.getElementById('agentsMore').textContent.replace(/\\s+/g, ' ')`);
-    assert.match(more, /Also connects Windsurf, GitHub Copilot CLI, Qwen Code, Amp, Factory Droid once you install them/);
+    assert.match(more, /Also connects Windsurf, GitHub Copilot, Qwen Code, Amp, Factory Droid once you install them/);
     assert.doesNotMatch(more, /Cursor|Goose|VS Code|Gemini/);
-    assert.match(await b.eval(`${row('Cursor')}.querySelector('.row-desc').textContent`), /\.cursor[\\/]mcp\.json$/);
+    assert.match(await b.eval(`${row('Cursor')}.querySelector('.row-desc.mono').textContent`), /\.cursor[\\/]mcp\.json$/);
 
     // Cursor: a new ~/.cursor/mcp.json.
     assert.match(await connect('Cursor', /Cursor's MCP\s+servers in[\s\S]*mcp\.json/, /"mcpServers": \{[\s\S]*"meridian": \{[\s\S]*"command": "[^"]+", *\n? *"args": \["--mcp-bridge"\]/),
@@ -291,24 +303,21 @@ test('AI › Connect the other agents: Cursor by its folder, Goose into its YAML
     assert.match(after, /\n    cmd: "[^"\n]+"\n/);
     assert.equal(fs.readFileSync(path.join(goose, 'config.yaml.meridian-backup'), 'utf8'), yaml);
 
-    // VS Code: its own `code --add-mcp`, shown first.
-    assert.match(await connect('VS Code', /run this command/, /^code --add-mcp '\{"name":"meridian","type":"stdio","command":"[^"]+","args":\["--mcp-bridge"\]\}'$/),
-      /VS Code is connected\. Restart VS Code to use Meridian\./);
+    // VS Code: written into its profile's mcp.json ("servers"), no `code` run: the Copilot
+    // extension alone is enough.
+    assert.match(await connect('VS Code', /VS Code's MCP\s+servers in[\s\S]*mcp\.json/, /"servers": \{[\s\S]*"meridian": \{[\s\S]*"type": "stdio"/),
+      /VS Code is connected \(a new config file\)\. Restart VS Code to use Meridian\./);
+    const vs = JSON.parse(fs.readFileSync(path.join(vscode, 'mcp.json'), 'utf8'));
+    assert.match(vs.servers.meridian.command, program);
+    assert.deepEqual(vs.servers.meridian.args, ['--mcp-bridge']);
     // Gemini CLI: for the person (user scope); Meridian's own flag after "--".
     assert.match(await connect('Gemini CLI', /run this command/, /^gemini mcp add -s user meridian \S+ -- --mcp-bridge$/),
       /Gemini CLI is connected\. Start a new Gemini CLI session to use Meridian\./);
     const runs = fs.readFileSync(log, 'utf8').trim().split('\n\n').map((r) => r.split('\n'));
-    assert.equal(runs.length, 2);
-    assert.equal(runs[0][0], 'code');
-    assert.equal(runs[0][1], '--add-mcp');
-    const added = JSON.parse(runs[0][2]);
-    assert.equal(added.name, 'meridian');
-    assert.equal(added.type, 'stdio');
-    assert.match(added.command, program);
-    assert.deepEqual(added.args, ['--mcp-bridge']);
-    assert.deepEqual(runs[1].slice(0, 6), ['gemini', 'mcp', 'add', '-s', 'user', 'meridian']);
-    assert.match(runs[1][6], program);
-    assert.deepEqual(runs[1].slice(7), ['--', '--mcp-bridge']);
+    assert.equal(runs.length, 1, 'only Gemini CLI was run');
+    assert.deepEqual(runs[0].slice(0, 6), ['gemini', 'mcp', 'add', '-s', 'user', 'meridian']);
+    assert.match(runs[0][6], program);
+    assert.deepEqual(runs[0].slice(7), ['--', '--mcp-bridge']);
     assert.equal(fs.existsSync(windsurf), false, 'nothing made for what isn’t installed');
   } finally { await b.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 });
@@ -346,5 +355,56 @@ test('the sidebar toggle: after the traffic lights in a window, at the sidebar e
     assert.ok(await b.eval(`${left('sidebarToggle')} > ${left('urlPill')} + 60`), 'room for the traffic lights');
     await b.eval(`(() => { app.fullscreenMode_ = 'browser'; return true; })()`);
     await b.waitFor(`Math.abs(${left('sidebarToggle')} - ${left('urlPill')}) < 1`);
+  } finally { await b.close(); }
+});
+
+// The engine that answers the address bar is picked in Chromium's own settings (the Search
+// engine row's Change… opens them). Picking another engine there must not take the browser
+// down: Chromium's handler notifies its own settings page, which in Meridian has no
+// BrowserView to notify.
+test('Search engine: Change… opens Chromium settings, and picking another engine keeps the browser up', async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
+  const b = await launch(['about:blank'], { profile });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await open(b);
+    await b.eval(`${ST}.querySelector('[data-page="search"]').scrollIntoView()`);
+    await b.click(`${ST}.querySelector('[data-page="search"]')`);
+    await b.waitFor(`!app.$.settings.open`);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url.startsWith('chrome://settings/search'))`);
+    // The tab's page. /search shows the current engine and a picker dialog; the engine
+    // rows with their dots menus are the hidden /searchEngines subpage, not this route.
+    const p = await b.page('chrome://settings/search');
+    const SP = `document.querySelector('settings-ui')?.shadowRoot?.querySelector('settings-main')?.shadowRoot?.querySelector('settings-search-page-index')?.shadowRoot?.querySelector('settings-search-page')`;
+    const DLG = `(${SP})?.shadowRoot?.querySelector('settings-search-engine-list-dialog')`;
+    // The engine list arrives asynchronously; the dialog snapshots it when it opens.
+    await p.waitFor(`(${SP})?.searchEngines_?.length > 1`, 20000);
+    await p.waitFor(`!(${SP}).shadowRoot.querySelector('#openDialogButton').disabled`, 10000);
+    // Clicks where a person's would land: the element's centre, through the tab's CDP.
+    const click = async (expr) => {
+      const r = await p.eval(`(() => { const el = ${expr}; const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await p.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+      }
+    };
+    // Pick one engine, then another, like a person changing their mind: every pick goes
+    // through SetDefaultSearchEngine, which used to take the browser down with it.
+    let lastPicked = null;
+    for (let round = 0; round < 2; round++) {
+      await click(`(${SP}).shadowRoot.querySelector('#openDialogButton')`);
+      await p.waitFor(`!!(${DLG})?.shadowRoot?.querySelector('cr-dialog')?.open`, 10000);
+      const engines = await p.eval(`(${DLG}).searchEngines.map((e) => ({ id: e.id, name: e.name, def: e.default }))`);
+      const pick = engines.find((e) => !e.def && e.name !== lastPicked);
+      assert.ok(pick, `an engine that is not the default: ${JSON.stringify(engines)}`);
+      const radio = `(${DLG}).shadowRoot.querySelector('cr-dialog').querySelector('cr-radio-group').querySelector('cr-radio-button[name=${JSON.stringify(pick.id)}]')`;
+      await p.waitFor(`!!${radio}`, 10000);
+      await click(radio);
+      await p.waitFor(`(${DLG})?.selectedEngineId_ === ${JSON.stringify(pick.id)}`, 5000);
+      await click(`(${DLG}).shadowRoot.querySelector('cr-dialog').querySelector('#setAsDefaultButton')`);
+      // The browser stays up, the dialog closes, and the row names the engine just picked.
+      await p.waitFor(`(${SP})?.shadowRoot?.querySelector('.search-engine-name')?.textContent === ${JSON.stringify(pick.name)}`, 10000);
+      lastPicked = pick.name;
+    }
+    assert.equal(b.proc.exitCode, null, 'the browser process is still up');
   } finally { await b.close(); }
 });

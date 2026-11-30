@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:32:35 +0400
+Subject: [PATCH] Meridian: a renderer whose browser went away before its
+ sandbox policy leaves quietly
+
+A helper started right before the browser quit or was killed read EOF
+instead of the policy and aborted with "Failed to initialize sandbox"
+(dozens of Aperitif Renderer crash reports from test runs). When the
+parent is gone (getppid() == 1) it exits with 0; it never runs without
+the sandbox either way.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ content/app/aperitif_mac.cc | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/content/app/aperitif_mac.cc b/content/app/aperitif_mac.cc
+index e6b4967aab..7288ff6f53 100644
+--- a/content/app/aperitif_mac.cc
++++ b/content/app/aperitif_mac.cc
+@@ -16,6 +16,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <sys/cdefs.h>
++#include <unistd.h>
+ 
+ #include "base/allocator/early_zone_registration_apple.h"
+ #include "base/compiler_specific.h"
+@@ -81,6 +82,13 @@ class Initializer {
+         FatalError("Failed to create seatbelt sandbox server");
+       }
+       if (!seatbelt.server->InitializeSandbox()) {
++        // Meridian: the browser went away before it sent the policy (it quit
++        // or was killed right after starting this process): nothing to
++        // protect, so leave quietly instead of a crash report. The process
++        // never runs unsandboxed either way.
++        if (getppid() == 1) {
++          _exit(0);
++        }
+         FatalError("Failed to initialize sandbox");
+       }
+     }

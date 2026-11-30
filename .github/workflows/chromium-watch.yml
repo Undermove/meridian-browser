@@ -12,17 +12,22 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  actions: write
 
 jobs:
   watch:
+    permissions:
+      contents: read
+      issues: write
+      actions: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          package-manager-cache: false
           node-version: 22
       - name: Compare with Chrome's releases
         id: watch
@@ -36,24 +41,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh label create chromium-update --color d93f0b --description "Meridian is behind Chrome" 2>/dev/null || true
+          gh label create security --color b60205 --description "Security fix or advisory" 2>/dev/null || true
           gh label create urgent --color b60205 2>/dev/null || true
           title="$(jq -r .title watch.json)"
-          if gh issue list --label chromium-update --state open --json title -q '.[].title' | grep -qxF "$title"; then
-            echo "Already open: $title"
+          body="$(jq -r .body watch.json)
+
+          Release notes: https://chromereleases.googleblog.com/search/label/Stable%20updates (Chrome $(jq -r .version watch.json))
+          Security fixes in this Chrome: https://chromereleases.googleblog.com/search?q=$(jq -r .version watch.json)"
+          open="$(gh issue list --label chromium-update --state open --json number,title | jq -r --arg t "$title" '.[] | select(.title == $t) | .number' | head -1)"
+          if [ -n "$open" ]; then
+            echo "Already open: #$open $title (body updated)"
+            gh issue edit "$open" --body "$body" --add-label security
           else
             # An older one is superseded by this one.
             for n in $(gh issue list --label chromium-update --state open --json number -q '.[].number'); do
               gh issue close "$n" --comment "Superseded by a newer Chromium." || true
             done
-            labels=chromium-update
+            labels=chromium-update,security
             [ "$(jq -r .urgent watch.json)" = true ] && labels="$labels,urgent"
-            gh issue create --title "$title" --body "$(jq -r .body watch.json)" --label "$labels"
+            gh issue create --title "$title" --body "$body" --label "$labels"
           fi
+      - name: Close the issue once Meridian has caught up
+        if: steps.watch.outputs.action == 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list --label chromium-update --state open --json number -q '.[].number'); do
+            gh issue close "$n" --reason completed --comment "Meridian is on Chromium $(cat chromium/CHROMIUM_VERSION) now, the newest build of its branch."
+          done
       - name: Start the update on the Mac runner
         if: steps.watch.outputs.action != 'none' && vars.AUTO_UPDATE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PORT_BRANCH: ${{ vars.PORT_BRANCH || 'main' }}
         run: |
           args=""
           [ "$(jq -r .action watch.json)" = milestone ] && args="--branch $(jq -r .branch watch.json)"
-          gh workflow run chromium-update.yml --ref "${{ vars.PORT_BRANCH || 'main' }}" -f args="$args"
+          gh workflow run chromium-update.yml --ref "$PORT_BRANCH" -f args="$args"

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 13:07:49 +0400
+Subject: [PATCH] Meridian: webui static files .webp/.woff2 are copied as they
+ are, not preprocessed (the persona art)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ ui/webui/resources/tools/build_webui.gni | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/ui/webui/resources/tools/build_webui.gni b/ui/webui/resources/tools/build_webui.gni
+index aad117608f..f4612a01bb 100644
+--- a/ui/webui/resources/tools/build_webui.gni
++++ b/ui/webui/resources/tools/build_webui.gni
+@@ -176,6 +176,10 @@ template("build_webui") {
+       "*.jpg",
+       "*.png",
+       "*.svg",
++
++      # Meridian: binary art and fonts (webui_browser's meridian/persona/).
++      "*.webp",
++      "*.woff2",
+     ]
+     static_non_preprocessed_files =
+         filter_include(invoker.static_files, non_preprocessed_files_filter)

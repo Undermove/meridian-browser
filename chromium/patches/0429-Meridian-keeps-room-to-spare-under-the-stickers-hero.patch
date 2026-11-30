@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 22:00:58 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2?=
+ =?UTF-8?q?=D1=8B=3F=C2=BB=20keeps=20room=20to=20spare=20under=20the=20sti?=
+ =?UTF-8?q?ckers=20(hero=5Flayout=201280=C3=97800:=20the=20note=202=20px?=
+ =?UTF-8?q?=20over)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/resources/webui_browser/meridian/hero_picker.ts   | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 3b176e5e94..e718da3713 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -258,6 +258,8 @@ export class MeridianHeroPickerElement extends CrLitElement {
+     if (!box.width || !box.height) {
+       return;
+     }
++    // (A little room to spare: the text under the stickers wraps a line
++    // more at some widths than measured before the scale.)
+     let used = 0;
+     for (const el of root.querySelectorAll<HTMLElement>(
+              'h2, .lead, .info, .calm, .note')) {
+@@ -269,7 +271,7 @@ export class MeridianHeroPickerElement extends CrLitElement {
+         MAX_SCALE,
+         Math.max(MIN_SCALE,
+                  Math.min((box.width - 16) / FIT_W,
+-                          (box.height - used - 8) / FIT_H)));
++                          (box.height - used - 24) / FIT_H)));
+     this.style.setProperty('--s', s.toFixed(4));
+   }
+ 

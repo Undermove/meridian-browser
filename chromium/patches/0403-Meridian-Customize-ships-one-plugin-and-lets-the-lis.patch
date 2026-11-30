@@ -1,0 +1,369 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 13:38:36 +0400
+Subject: [PATCH] Meridian: Customize ships one plugin and lets the list rename
+ and delete
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The Workbench starts with Meridian's own «Review my changes» plugin (put into
+plugins/ once and approved; a person who deletes it doesn't get it back).
+customDeletePlugin snapshots first and returns the snapshot, so the panel's
+Undo brings the plugin back with its approval; customRenamePlugin keeps the
+list's name for a plugin in the Workbench store (its code stays as it is).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/customizations.cc      | 79 +++++++++++++++++++
+ .../meridian/workbench/customizations.h       | 12 +++
+ .../meridian/workbench/customizations_texts.h | 26 ++++--
+ .../workbench/customizations_unittest.cc      | 48 +++++++++++
+ .../meridian/workbench/workbench_handler.cc   | 53 +++++++++++++
+ .../meridian/workbench/workbench_service.cc   |  5 +-
+ 6 files changed, 216 insertions(+), 7 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
+index f1975cd11a..4555f8ab74 100644
+--- a/chrome/browser/meridian/workbench/customizations.cc
++++ b/chrome/browser/meridian/workbench/customizations.cc
+@@ -12,6 +12,7 @@
+ #include "base/containers/span.h"
+ #include "base/files/file_enumerator.h"
+ #include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
+ #include "base/files/scoped_file.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
+@@ -414,4 +415,82 @@ base::expected<bool, std::string> RestoreCustom(const base::FilePath& folder,
+   return true;
+ }
+ 
++void InstallBuiltinPlugins(const base::FilePath& folder,
++                           const base::FilePath& approvals_file) {
++  struct Builtin {
++    const char* file;
++    const char* text;
++  };
++  static constexpr Builtin kBuiltins[] = {
++      {"review-my-changes.js", texts::kBuiltinPlugin},
++  };
++  base::FilePath root = Real(folder);
++  base::FilePath plugins = root.AppendASCII("plugins");
++  if (!NoLinksTo(root, plugins)) {
++    return;
++  }
++  std::string json;
++  base::ReadFileToString(approvals_file, &json);
++  std::optional<base::Value> parsed = base::JSONReader::Read(json, 0);
++  if (!json.empty() && !(parsed && parsed->is_dict())) {
++    return;  // never overwrite a file we can't read
++  }
++  base::DictValue all =
++      parsed && parsed->is_dict() ? std::move(parsed->GetDict()) : base::DictValue();
++  base::ListValue* offered = all.EnsureList("builtins");
++  bool changed = false;
++  for (const Builtin& b : kBuiltins) {
++    if (offered->contains(b.file)) {
++      continue;
++    }
++    offered->Append(b.file);
++    changed = true;
++    base::FilePath path = plugins.AppendASCII(b.file);
++    if (base::PathExists(path)) {
++      continue;  // a file of the person's by that name stays as it is
++    }
++    std::string_view text(b.text);
++    if (!WriteInside(root, path, text)) {
++      continue;
++    }
++    all.EnsureDict("plugins")->Set(
++        b.file, base::DictValue()
++                    .Set("sha256", base::HexEncodeLower(crypto::hash::Sha256(text)))
++                    .Set("size", static_cast<double>(text.size()))
++                    .Set("at", Now())
++                    .Set("builtin", true));
++  }
++  if (changed) {
++    all.Set("version", 1);
++    if (base::ImportantFileWriter::WriteFileAtomically(
++            approvals_file, base::WriteJson(all).value_or("{}"))) {
++#if BUILDFLAG(IS_POSIX)
++      base::SetPosixFilePermissions(approvals_file, 0600);
++#endif
++    }
++  }
++}
++
++base::expected<std::string, std::string> DeleteCustomPlugin(
++    const base::FilePath& folder,
++    const std::string& file) {
++  if (!RE2::FullMatch(file, "[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.js")) {
++    return base::unexpected("invalid plugin name");
++  }
++  base::FilePath root = Real(folder);
++  base::FilePath plugins = root.AppendASCII("plugins");
++  if (!NoLinksTo(root, plugins)) {
++    return base::unexpected("The plugins folder is a link; nothing was deleted.");
++  }
++  std::string id = SnapshotCustom(root, "delete");
++  if (id.empty()) {
++    return base::unexpected("Couldn’t save a snapshot first; nothing was deleted.");
++  }
++  // The entry itself (a symlink goes, not what it points at).
++  if (!base::DeleteFile(plugins.AppendUTF8(file))) {
++    return base::unexpected("Couldn’t delete the plugin.");
++  }
++  return base::ok(id);
++}
++
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/customizations.h b/chrome/browser/meridian/workbench/customizations.h
+index b89075cfb8..43cdcc3dd8 100644
+--- a/chrome/browser/meridian/workbench/customizations.h
++++ b/chrome/browser/meridian/workbench/customizations.h
+@@ -46,6 +46,18 @@ std::string SnapshotCustom(const base::FilePath& root,
+ base::expected<bool, std::string> RestoreCustom(const base::FilePath& root,
+                                                 const std::string& id);
+ 
++// Puts Meridian's built-in plugins into plugins/ and approves them, once per
++// folder (the approvals file remembers it): a person who deleted one doesn't
++// get it back.
++void InstallBuiltinPlugins(const base::FilePath& root,
++                           const base::FilePath& approvals_file);
++
++// Deletes plugins/<file> after a snapshot; returns the snapshot's id (what
++// RestoreCustom takes to bring it back).
++base::expected<std::string, std::string> DeleteCustomPlugin(
++    const base::FilePath& root,
++    const std::string& file);
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CUSTOMIZATIONS_H_
+diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
+index 4b98ecb07f..e9d64256f5 100644
+--- a/chrome/browser/meridian/workbench/customizations_texts.h
++++ b/chrome/browser/meridian/workbench/customizations_texts.h
+@@ -27,6 +27,19 @@ workbenchPlugin({ id: 'hello', name: 'Hello button' }, (api) => {
+ });
+ )meridian";
+ 
++inline constexpr char kBuiltinPlugin[] = R"meridian(// Built into Meridian: a Review button next to Claude Code. It asks Claude Code to look over what you
++// changed, before you commit. Yours to switch off, rename, change or delete. Reference: ../API.md
++workbenchPlugin({ id: 'review-my-changes', name: 'Review my changes' }, (api) => {
++  api.toolbar.add({
++    id: 'review', label: 'Review', icon: 'search', title: 'Ask Claude Code to review the changes you haven’t committed',
++    onClick: () => {
++      if (!api.project()) { api.toast('Open a project first'); return; }
++      api.agent.ask('Review my uncommitted changes (git diff HEAD, and any new files). Real bugs first, then anything risky; keep it short. Don’t change files.');
++    },
++  });
++});
++)meridian";
++
+ inline constexpr char kApiMd[] = R"meridian(# Meridian Workbench — plugin API
+ 
+ > Generated by Meridian on every start. Don't edit; edit AGENTS.md, settings.json, user.css and plugins/ instead.
+@@ -54,6 +67,7 @@ workbenchPlugin({ id: 'deploy', name: 'Deploy button' }, (api) => {
+ | `api.keybindings.add('Mod+Alt+T', fn)` | Bare keybinding. Keys Meridian uses app-wide (⌘T, ⌘L, ⌘W, ⌘D, ⌘S, ⌘J, ⌘1–9, …) never reach the page — prefer Mod+Alt+… or Mod+Shift+… combos. |
+ | `api.panels.add({ id, title, icon?, render(el) })` | Panel in the right side pane. `render` gets an empty element; may return a cleanup function. |
+ | `api.launchers.add({ id, label, command, mark?, color? })` | Launcher next to Claude Code / Codex / Shell: opens a shell in the project and runs `command`. |
++| `api.agent.ask(text)` | Starts Claude Code in the project (with Meridian's safeguards) and gives it `text` as a request. Returns a promise. |
+ | `api.terminal.run(command, { title? })` | Opens a shell in the project and types `command` + Enter. Returns a promise. |
+ | `api.files.read(rel)` / `api.files.write(rel, text)` / `api.files.open(rel)` | Project files (paths relative to the project root). |
+ | `api.project()` | `{ root, name }` or `null`. |
+@@ -114,8 +128,8 @@ with data you didn't write.
+ - `agents.autoContinue`: after Meridian restarts, agent sessions come back resumed and wait with a
+   "Restored — continue?" bar; `true` sends "continue" to each one by itself.
+ 
+-The Customize panel's one-click looks (Designer mode, Minimal) are laid over this file without
+-changing it; Reset there takes them off.
++The Customize panel's looks (Familiar, Calm, Minimal) are laid over this file without
++changing it; «As it was» there takes them off.
+ 
+ ## user.css
+ 
+@@ -143,8 +157,8 @@ Stable selectors (kept across updates; anything else may change):
+ 
+ - Everything here runs with the Workbench's powers (terminals, project files). Only add code you'd
+   run yourself.
+-- The user can switch any plugin off, start in Safe Mode (nothing from this folder loads) and revert
+-  to any automatic snapshot from the Customize panel.
++- The user can switch any plugin off, rename or delete it, start in Safe Mode (nothing from this
++  folder loads) and undo the last change from the Customize panel (automatic snapshots).
+ - Never write API keys or tokens into these files. Secrets live in Meridian's vault and reach
+   processes as environment variables.
+ )meridian";
+@@ -173,8 +187,10 @@ Read **API.md** first: it is the exact, current plugin API and settings referenc
+ - Don't touch `.history/` (automatic snapshots) or `API.md` (regenerated by Meridian).
+ - Never put secrets in these files. If a command needs a key, it is already in the environment of
+   terminals Meridian starts (ask the user to add it to the vault if it isn't).
+-- After a change, tell the user what to look at. If something broke, they can revert from the
++- After a change, tell the user what to look at. If something broke, they can undo it from the
+   Customize panel; you can also restore files from `.history/<snapshot>/`.
++- A new plugin shows up in the Customize panel's list by its `name`: give it a short, human one
++  ("Run tests", not "run-tests-button").
+ - `examples/` has a working plugin to copy from.
+ )meridian";
+ 
+diff --git a/chrome/browser/meridian/workbench/customizations_unittest.cc b/chrome/browser/meridian/workbench/customizations_unittest.cc
+index 0327345888..c6921dff99 100644
+--- a/chrome/browser/meridian/workbench/customizations_unittest.cc
++++ b/chrome/browser/meridian/workbench/customizations_unittest.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
++#include "base/json/json_reader.h"
+ #include "base/threading/platform_thread.h"
+ #include "chrome/browser/meridian/real_path.h"
+ #include "chrome/browser/meridian/test_links.h"
+@@ -56,5 +57,52 @@ TEST(CustomizationsTest, StarterFilesPluginsServingAndRevert) {
+   EXPECT_EQ(CustomSnapshots(root).size(), 2u);
+ }
+ 
++TEST(CustomizationsTest, BuiltinPluginOnceApprovedAndDeleteCanBeUndone) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  base::FilePath root = RealFilePath(dir.GetPath()).AppendASCII("c");
++  base::FilePath approvals = dir.GetPath().AppendASCII("approvals.json");
++  ASSERT_TRUE(EnsureCustomFolder(root));
++  InstallBuiltinPlugins(root, approvals);
++  base::FilePath review = root.AppendASCII("plugins/review-my-changes.js");
++  ASSERT_TRUE(base::PathExists(review));
++  // Approved with its exact content, marked as Meridian's own.
++  base::ListValue plugins = CustomPlugins(root);
++  ASSERT_EQ(plugins.size(), 1u);
++  std::string json;
++  ASSERT_TRUE(base::ReadFileToString(approvals, &json));
++  std::optional<base::Value> all = base::JSONReader::Read(json, 0);
++  ASSERT_TRUE(all && all->is_dict());
++  const base::DictValue* entry =
++      all->GetDict().FindDictByDottedPath("plugins")->FindDict(
++          "review-my-changes.js");
++  ASSERT_TRUE(entry);
++  EXPECT_EQ(*entry->FindString("sha256"),
++            *plugins[0].GetDict().FindString("sha256"));
++  EXPECT_TRUE(entry->FindBool("builtin").value_or(false));
++
++  // Delete: a snapshot first; restoring it brings the plugin back.
++  SnapshotCustom(root, "initial");
++  base::PlatformThread::Sleep(base::Milliseconds(5));
++  base::expected<std::string, std::string> id =
++      DeleteCustomPlugin(root, "review-my-changes.js");
++  ASSERT_TRUE(id.has_value());
++  EXPECT_FALSE(base::PathExists(review));
++  EXPECT_FALSE(DeleteCustomPlugin(root, "../AGENTS.md").has_value());
++  // Deleted stays deleted on the next start.
++  InstallBuiltinPlugins(root, approvals);
++  EXPECT_FALSE(base::PathExists(review));
++  ASSERT_TRUE(RestoreCustom(root, *id).value_or(false));
++  EXPECT_TRUE(base::PathExists(review));
++
++  // An approvals file that isn't JSON is left alone.
++  base::FilePath broken = dir.GetPath().AppendASCII("broken.json");
++  ASSERT_TRUE(base::WriteFile(broken, "{nope"));
++  base::FilePath other = RealFilePath(dir.GetPath()).AppendASCII("d");
++  ASSERT_TRUE(EnsureCustomFolder(other));
++  InstallBuiltinPlugins(other, broken);
++  EXPECT_FALSE(base::PathExists(other.AppendASCII("plugins/review-my-changes.js")));
++}
++
+ }  // namespace
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 470a26de5d..f4a1e034f6 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1189,9 +1189,13 @@ void WorkbenchHandler::CustomCall(const std::string& method,
+                     entry ? entry->FindString("sha256") : nullptr;
+                 d.Set("approved", sha && ok && *sha == *ok);
+                 d.Set("everApproved", !!entry);
++                d.Set("builtin",
++                      entry && entry->FindBool("builtin").value_or(false));
+               }
+               base::DictValue store = LoadStore(store_file);
+               const base::ListValue* disabled = store.FindList("disabledPlugins");
++              const base::DictValue* names = store.FindDict("pluginNames");
++              st.Set("names", names ? names->Clone() : base::DictValue());
+               base::ListValue snapshots = CustomSnapshots(root);
+               while (snapshots.size() > 30) {
+                 snapshots.erase(snapshots.end() - 1);
+@@ -1245,6 +1249,55 @@ void WorkbenchHandler::CustomCall(const std::string& method,
+             weak_factory_.GetWeakPtr(), std::move(reply)));
+     return;
+   }
++  if (method == "customRenamePlugin") {
++    // The name the Customize list shows (the plugin's code stays as it is).
++    std::string name(base::TrimWhitespaceASCII(StringParam(params, 1),
++                                               base::TRIM_ALL));
++    if (!RE2::FullMatch(a, "[A-Za-z0-9][A-Za-z0-9._-]{0,80}\\.js") ||
++        name.size() > 120 || name.find_first_of("\n\r") != std::string::npos) {
++      return std::move(reply).Run(base::unexpected("invalid plugin name"));
++    }
++    files_->PostTaskAndReplyWithResult(
++        FROM_HERE,
++        base::BindOnce(
++            [](base::FilePath file, std::string plugin, std::string name) -> Result {
++              base::DictValue store = LoadStore(file);
++              base::DictValue* names = store.EnsureDict("pluginNames");
++              if (name.empty()) {
++                names->Remove(plugin);
++              } else {
++                names->Set(plugin, name);
++              }
++              SaveStore(file, store);
++              return base::Value(true);
++            },
++            StorePath(), a, std::move(name)),
++        base::BindOnce(
++            [](base::WeakPtr<WorkbenchHandler> self, Reply reply, Result r) {
++              if (self) {
++                self->Broadcast("wb:custom-change");
++              }
++              std::move(reply).Run(std::move(r));
++            },
++            weak_factory_.GetWeakPtr(), std::move(reply)));
++    return;
++  }
++  if (method == "customDeletePlugin") {
++    files_->PostTaskAndReplyWithResult(
++        FROM_HERE,
++        base::BindOnce(
++            [](base::FilePath root, std::string file) -> Result {
++              base::expected<std::string, std::string> id =
++                  DeleteCustomPlugin(root, file);
++              if (!id.has_value()) {
++                return base::unexpected(id.error());
++              }
++              return base::Value(base::DictValue().Set("snapshot", *id));
++            },
++            root, a),
++        std::move(reply));
++    return;
++  }
+   if (method == "customRestore") {
+     files_->PostTaskAndReplyWithResult(
+         FROM_HERE,
+diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
+index 0d76244572..ed925f3501 100644
+--- a/chrome/browser/meridian/workbench/workbench_service.cc
++++ b/chrome/browser/meridian/workbench/workbench_service.cc
+@@ -38,12 +38,13 @@ WorkbenchService::WorkbenchService(Profile* profile)
+       vault_(std::make_unique<Vault>(
+           profile->GetPath().AppendASCII("Meridian Vault.json"))) {
+   files_->PostTask(FROM_HERE, base::BindOnce(
+-                                  [](base::FilePath root) {
++                                  [](base::FilePath root, base::FilePath approvals) {
+                                     if (EnsureCustomFolder(root)) {
++                                      InstallBuiltinPlugins(root, approvals);
+                                       SnapshotCustom(root, "initial");
+                                     }
+                                   },
+-                                  custom_root_));
++                                  custom_root_, approvals_file_));
+   custom_watcher_ = base::SequenceBound<base::FilePathWatcher>(files_);
+   custom_watcher_.AsyncCall(base::IgnoreResult(&base::FilePathWatcher::Watch))
+       .WithArgs(custom_root_, base::FilePathWatcher::Type::kRecursive,

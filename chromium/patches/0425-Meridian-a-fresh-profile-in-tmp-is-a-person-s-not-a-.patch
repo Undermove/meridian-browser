@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 20:55:15 +0400
+Subject: [PATCH] Meridian: a fresh profile in /tmp is a person's, not a
+ test's; Remix's summary in one language
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A profile folder in the temp folder alone switched the test mode on: a
+temp home and no real agent CLIs, so a person trying a clean profile there
+(started from Finder) got «Install Claude Code or connect an AI» with Claude
+Code installed. Test mode now also needs a test's own switch (DevTools,
+--mcp-bridge, --meridian-*).
+The blueprint line of Remix's summary was Russian in an English browser.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/test_switches.cc      | 17 ++++++++++++++--
+ .../webui_browser/meridian/remix_engine.ts    | 20 +++++++++++++------
+ 2 files changed, 29 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/browser/meridian/test_switches.cc b/chrome/browser/meridian/test_switches.cc
+index 43d717d92a..f398aaea75 100644
+--- a/chrome/browser/meridian/test_switches.cc
++++ b/chrome/browser/meridian/test_switches.cc
+@@ -83,8 +83,21 @@ bool TestSwitchesAllowed() {
+   // Decided once (it looks at the disk), for the whole run.
+   static const bool allowed = [] {
+     const base::CommandLine& cl = *base::CommandLine::ForCurrentProcess();
+-    return cl.HasSwitch("user-data-dir") &&
+-           InTempFolder(cl.GetSwitchValuePath("user-data-dir"));
++    if (!cl.HasSwitch("user-data-dir") ||
++        !InTempFolder(cl.GetSwitchValuePath("user-data-dir"))) {
++      return false;
++    }
++    // A test also drives the browser (DevTools) or passes Meridian's own
++    // switches. A person trying a fresh profile in /tmp (started from
++    // Finder or `open --args --user-data-dir=…`) gets the real thing: their
++    // own home folder and agent CLIs, not a test's empty ones.
++    for (const auto& [name, value] : cl.GetSwitches()) {
++      if (name.starts_with("remote-debugging") || name == "mcp-bridge" ||
++          name.starts_with("meridian-") || name == "enable-meridian-studio") {
++        return true;
++      }
++    }
++    return false;
+   }();
+   return allowed;
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+index d7403ef5d3..709b2a224b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
+@@ -1592,13 +1592,21 @@ export async function runRemix(io: RemixIo, input: RunInput): Promise<RunResult>
+       goodV = v;
+       goodC = census;
+       blueprint = true;
++      // In the browser's language, as the panel's words (never Russian
++      // inside English).
++      const ru = typeof document === 'undefined' ||
++          /^ru/i.test(document.documentElement.lang || navigator.language || '');
+       summary = (summary ? summary + ' ' : '') +
+-          'Структуру собрал по чертежу источника: ' +
+-          [bp?.header ? 'шапка' + (bp.header.search && !mobile ? ' с поиском' : '') :
+-                        (mobile ? 'шапка' : ''),
+-           bp?.rail && !mobile ? 'левая колонка' : '', bp?.chips ? 'чипы' : '',
+-           bp?.grid ? (mobile ? 'лента карточек' : `сетка в ${bp.grid.cols} колонки`) : '',
+-           mobile ? 'нижняя панель' : '']
++          (ru ? 'Структуру собрал по чертежу источника: ' :
++                'Built from the source\'s blueprint: ') +
++          [bp?.header ? (ru ? 'шапка' : 'a header') +
++                   (bp.header.search && !mobile ? (ru ? ' с поиском' : ' with search') : '') :
++                        (mobile ? (ru ? 'шапка' : 'a header') : ''),
++           bp?.rail && !mobile ? (ru ? 'левая колонка' : 'a left rail') : '',
++           bp?.chips ? (ru ? 'чипы' : 'chips') : '',
++           bp?.grid ? (mobile ? (ru ? 'лента карточек' : 'a feed of cards') :
++                                (ru ? `сетка в ${bp.grid.cols} колонки` : `a ${bp.grid.cols}-column grid`)) : '',
++           mobile ? (ru ? 'нижняя панель' : 'a bottom bar') : '']
+               .filter(Boolean).join(', ') + '.';
+     }
+   }

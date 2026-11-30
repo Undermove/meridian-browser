@@ -1,7 +1,8 @@
 /* Meridian Workbench — UI (runs in the internal workbench page; only `window.workbench` is available).
  *
  *   file tree (lazy) | editor tabs + Monaco | terminal tabs + xterm.js
- *   launcher: Claude Code · Codex · Gemini · Shell, and "Preview" (opens a URL in split view)
+ *   top bar: one agent control (its maker's mark + name, a menu of the agents with their state:
+ *   ready / sign in / install), and "Preview" (opens a URL in split view)
  *
  * Every name/path from disk is rendered with textContent or esc(). Paths sent to main are always
  * relative to the project root; main re-checks them.
@@ -10,39 +11,64 @@
 const wb = window.workbench;
 const $ = (s, root = document) => root.querySelector(s);
 const IS_MAC = wb.platform === 'darwin';
+// The ⌘ the page's own text shows (the editor's "⌘ S save"): Ctrl off the Mac.
+for (const k of document.querySelectorAll('.mod-key')) k.textContent = IS_MAC ? '⌘' : 'Ctrl';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const basename = (p) => String(p).split('/').pop() || String(p);
 const dirname = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); };
 const joinPath = (dir, name) => (dir ? `${dir}/${name}` : name);
 
+// The agents' names; their marks come from agent-logos.js (the maker's own where it may be shown,
+// a neutral tile otherwise: chromium/tools/agent-logos/LICENSES.md).
 const AGENT_UI = {
-  claude: { label: 'Claude Code', mark: 'Cl', color: '#d97757' },
-  codex: { label: 'Codex', mark: 'Cx', color: '#3c3c46' },
-  gemini: { label: 'Gemini', mark: 'Ge', color: '#4c8df6' },
-  copilot: { label: 'Copilot', mark: 'Co', color: '#8957e5' },
-  opencode: { label: 'OpenCode', mark: 'OC', color: '#4b5563' },
-  cursor: { label: 'Cursor', mark: 'Cu', color: '#1c1c1c' },
-  qwen: { label: 'Qwen Code', mark: 'Qw', color: '#615ced' },
-  amp: { label: 'Amp', mark: 'Am', color: '#f34e3f' },
-  goose: { label: 'Goose', mark: 'Go', color: '#222222' },
-  droid: { label: 'Droid', mark: 'Dr', color: '#ff6b00' },
-  shell: { label: 'Shell', mark: '$', color: '#7a808c' },
+  claude: { label: 'Claude Code' },
+  codex: { label: 'Codex' },
+  gemini: { label: 'Gemini' },
+  copilot: { label: 'Copilot' },
+  opencode: { label: 'OpenCode' },
+  cursor: { label: 'Cursor' },
+  qwen: { label: 'Qwen Code' },
+  amp: { label: 'Amp' },
+  goose: { label: 'Goose' },
+  droid: { label: 'Droid' },
+  shell: { label: 'Shell' },
   // Workbench Pro: sandboxed agents (Docker / OrbStack)
-  'sandbox-claude': { label: 'Claude Code (sandbox)', mark: 'Cl', color: '#d97757' },
-  'sandbox-codex': { label: 'Codex (sandbox)', mark: 'Cx', color: '#3c3c46' },
-  'sandbox-shell': { label: 'Shell (sandbox)', mark: '$', color: '#7a808c' },
+  'sandbox-claude': { label: 'Claude Code (sandbox)' },
+  'sandbox-codex': { label: 'Codex (sandbox)' },
+  'sandbox-shell': { label: 'Shell (sandbox)' },
 };
 
 // Claude Code, Codex and Gemini always show (with an install hint); the other agents once they're installed.
-const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(S.info?.agents || {}).filter((id) => S.info.agents[id]?.extra && S.info.agents[id].installed && AGENT_UI[id])];
+// In a fixed order (AGENT_UI's, as Meridian lists them), not the info's: its keys come back sorted
+// by name, so the list would reshuffle as agents are installed.
+const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(AGENT_UI).filter((id) => S.info?.agents?.[id]?.extra && S.info.agents[id].installed)];
 
 // Workbench Pro: events for workbench-pro.js and plugins ('project', 'file-open', 'file-save', 'info').
 const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
 const ACCESS_LABEL = { off: 'Off', read: 'Read only', ask: 'Ask before acting', full: 'Full control' };
+// The agent access levels in words (as in Settings › AI).
+const ACCESS_DETAIL = {
+  off: 'Agents can’t see or touch the browser.',
+  read: 'Agents can list tabs, read pages and take screenshots.',
+  ask: 'Agents can also navigate, click and type — you confirm every action.',
+  full: 'Agents act in the browser without asking. Only for agents you trust.',
+};
+// Claude Code's permission modes: the ones a session can be restarted in (`pick`), and the others
+// its hooks may report.
+const PERMISSION_MODES = {
+  default: { label: 'Ask before acting', detail: 'It asks before it runs commands or changes files.', pick: true },
+  acceptEdits: { label: 'Accept file edits', detail: 'It changes files without asking, and asks before running commands.', pick: true },
+  auto: { label: 'Auto', detail: 'Claude Code decides what is safe to run; it asks about the rest.', pick: true },
+  bypassPermissions: { label: 'Bypass: never ask', detail: 'It runs commands and changes files without asking.', pick: true, risky: true },
+  plan: { label: 'Plan only', detail: 'It reads and plans, and changes nothing until you approve the plan.' },
+  dontAsk: { label: 'Don’t ask', detail: 'It does only what is allowed in advance and skips the rest.' },
+};
 
 const S = {
   info: null,
+  elsewhere: [],
+  elsewhereAt: 0,
   project: null,          // { root, name, preview }
   showHidden: false,
   tree: new Map(),        // dir rel path -> { entries, open }
@@ -50,6 +76,8 @@ const S = {
   tabs: [],               // editor tabs: { path, model, savedVersion, mtimeMs, viewState, state: 'ok'|'deleted'|'conflict', special }
   activeTab: null,
   terms: [],              // { id, kind, title, xterm, fit, el, exited, browserTools }
+  installs: new Map(),    // welcome screen: terminal id -> { kind, xterm, fit, el } of an install running there
+  signIns: null,          // { claude: true|false|null, … } as last asked, with signInsAt
   activeTerm: null,
   monaco: null,
   editor: null,
@@ -148,6 +176,7 @@ function confirmBox(title, detail, okLabel = 'OK', danger = false) {
 
 function popover(anchor, html, onMount) {
   const pop = $('#popover');
+  pop.className = '';
   pop.innerHTML = html;
   pop.hidden = false;
   const r = anchor.getBoundingClientRect();
@@ -186,7 +215,35 @@ async function pickProject() {
 }
 
 async function openRecent(path) {
-  try { await setProject(await wb.openProject(path)); } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); }
+  try { await setProject(await wb.openProject(path)); return S.project?.root === path; } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); return false; }
+}
+
+// «Recent projects»: the folders the person used lately in Claude Code, Codex and their editors (read on this
+// computer by the handler; [] when switched off in Settings), merged with the Workbench's own list, newest first.
+async function loadElsewhere(force = false) {
+  if (!force && S.elsewhereAt && Date.now() - S.elsewhereAt < 30_000) return S.elsewhere;
+  S.elsewhereAt = Date.now();
+  try { S.elsewhere = (await wb.recentProjects?.()) || []; } catch { S.elsewhere = []; }
+  return S.elsewhere;
+}
+
+function mergedRecents(limit) {
+  const by = new Map();
+  for (const r of S.info?.recents || []) by.set(r.path, { ...r, used: r.openedAt || 0, sourceLabel: S.elsewhere?.length ? 'Workbench' : '', own: true });
+  for (const e of S.elsewhere || []) {
+    const cur = by.get(e.path);
+    if (!cur) { by.set(e.path, { ...e }); continue; }
+    cur.resume = e.resume; cur.branch = cur.branch || e.branch; cur.shown = e.shown;
+    if (e.used > cur.used) { cur.used = e.used; cur.sourceLabel = e.sourceLabel; }
+  }
+  return [...by.values()].sort((a, b) => (b.used || 0) - (a.used || 0)).slice(0, limit);
+}
+
+// Open a recent project and pick up an agent session there: Claude Code's sessions, or Codex's own `codex resume` list.
+async function resumeRecent(r) {
+  if (!(await openRecent(r.path))) return;
+  if (r.resume === 'codex') return launch('codex', { resume: true });
+  return resumeClaude();
 }
 
 async function setProject(p, { reattach = false } = {}) {
@@ -202,7 +259,9 @@ async function setProject(p, { reattach = false } = {}) {
   document.title = p.name;
   $('#project-name').textContent = p.name;
   $('#project-btn').title = p.root;
-  $('#preview-url').value = p.preview || 'http://localhost:3000';
+  $('#preview-url').value = p.preview || '';
+  S.devServer = '';
+  renderDevSite();
   $('#welcome').hidden = true;
   $('#main').hidden = false;
   wb.toHost({ type: 'project', root: p.root, name: p.name });
@@ -218,15 +277,15 @@ async function setProject(p, { reattach = false } = {}) {
 }
 
 async function projectMenu() {
-  const info = await refreshInfo();
-  const recents = (info?.recents || []).filter((r) => r.path !== S.project?.root).slice(0, 8);
+  await Promise.all([refreshInfo(), loadElsewhere()]);
+  const recents = mergedRecents(9).filter((r) => r.path !== S.project?.root).slice(0, 8);
   const close = popover($('#project-btn'), `
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}
     <div id="pop-recents"></div>
     <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? 'Show in Finder' : 'Show in folder'}</button><button class="btn small accent" data-a="open">Open folder…</button></div>`, (pop, closeIt) => {
     const list = $('#pop-recents', pop);
-    for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false));
+    for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false, () => { closeIt(); resumeRecent(r); }));
     pop.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'open') { closeIt(); pickProject(); }
@@ -236,35 +295,53 @@ async function projectMenu() {
   return close;
 }
 
-function recentRow(r, onOpen, forgettable = true) {
+function recentRow(r, onOpen, forgettable = true, onResume = null) {
   const b = document.createElement('button');
   b.className = 'recent';
-  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span><span class="path"></span>${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}`;
+  b.dataset.path = r.path;
+  const canResume = r.resume === 'claude' || r.resume === 'codex';
+  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span>${r.branch ? '<span class="branch"><span class="ic-slot" data-icon="branch" data-size="11"></span><span class="branch-name"></span></span>' : ''}<span class="path"></span><span class="meta"></span><span class="acts">${canResume ? '<span class="btn small resume" role="button">Resume</span>' : ''}${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}</span>`;
   $('.name', b).textContent = r.name;
-  $('.path', b).textContent = r.path;
+  // (Marks keep "~/…" reading left to right in the right-to-left box that cuts long paths at their start.)
+  $('.path', b).textContent = `\u200e${r.shown || r.path}\u200e`;
+  b.title = r.path;
+  if (r.branch) $('.branch-name', b).textContent = r.branch;
+  $('.meta', b).textContent = [r.sourceLabel, r.used ? sessionWhen(r.used) : ''].filter(Boolean).join(' · ');
+  const resume = $('.resume', b);
+  if (resume) resume.title = r.resume === 'codex' ? 'Open it and pick up a Codex session' : 'Open it and pick up a Claude Code session';
   iconize(b);
   b.addEventListener('click', async (e) => {
     if (e.target.closest('.forget')) {
       e.stopPropagation();
       await wb.forgetRecent(r.path);
-      await refreshInfo(); renderWelcome();
+      await Promise.all([refreshInfo(), loadElsewhere(true)]); renderWelcome();
       return;
+    }
+    if (e.target.closest('.resume')) {
+      e.stopPropagation();
+      return onResume ? onResume() : resumeRecent(r);
     }
     onOpen();
   });
   return b;
 }
 
+function renderRecents() {
+  const recents = $('#recents');
+  recents.innerHTML = '';
+  const list = mergedRecents(8);
+  if (list.length) {
+    recents.innerHTML = '<h2>Recent</h2>';
+    for (const r of list) recents.appendChild(recentRow(r, () => openRecent(r.path)));
+  }
+}
+
 function renderWelcome() {
   const info = S.info || {};
   $('#welcome').hidden = !!S.project;
   $('#main').hidden = !S.project;
-  const recents = $('#recents');
-  recents.innerHTML = '';
-  if (info.recents?.length) {
-    recents.innerHTML = '<h2>Recent</h2>';
-    for (const r of info.recents.slice(0, 6)) recents.appendChild(recentRow(r, () => openRecent(r.path)));
-  }
+  renderRecents();
+  if (!S.project) loadElsewhere().then(() => { if (!S.project) renderRecents(); });
   const agents = $('#welcome-agents');
   agents.innerHTML = '<h2>Agents on this computer</h2><div class="agent-list"></div>';
   const list = agents.querySelector('.agent-list');
@@ -272,13 +349,18 @@ function renderWelcome() {
     const a = info.agents?.[id];
     const row = document.createElement('div');
     row.className = 'agent-row';
+    row.dataset.kind = id;
     row.innerHTML = `<span class="mark-wrap"></span><span class="label"></span><span class="state"></span>`;
     row.querySelector('.mark-wrap').appendChild(agentMark(id));
     row.querySelector('.label').textContent = AGENT_UI[id].label;
     const st = row.querySelector('.state');
-    st.textContent = a?.installed ? 'Installed' : `Not installed — ${a?.install || ''}`;
-    st.classList.toggle('ok', !!a?.installed);
-    if (!a?.installed) st.title = st.textContent;
+    // Only what was really found: until the handler has looked, it says so. Missing: one button that
+    // installs it (or, when its installer can't run here, opens its maker's install page).
+    const running = [...S.installs.values()].some((x) => x.agent === id && !x.exited);
+    if (!info.agents) st.textContent = 'Checking…';
+    else if (a?.installed) { st.textContent = 'Installed'; st.classList.add('ok'); }
+    else if (running) st.textContent = 'Installing…';
+    else row.appendChild(installButton(id, 'btn small install-btn'));
     list.appendChild(row);
   }
   const err = $('#terminal-error');
@@ -286,119 +368,268 @@ function renderWelcome() {
   err.textContent = info.terminals === false ? `Terminals are unavailable: ${info.terminalError || 'node-pty failed to load'}` : '';
 }
 
+// An agent's mark (agent-logos.js): its maker's where that may be shown, else a neutral tile.
+// "install:gemini" (an install terminal) shows Gemini's.
 function agentMark(kind, cls = 'mark') {
   const m = document.createElement('span');
-  m.className = cls;
-  m.style.setProperty('--mark', AGENT_UI[kind].color);
-  m.textContent = AGENT_UI[kind].mark;
+  m.className = cls + ' brand';
+  const id = String(kind).replace(/^install:/, '');
+  m.dataset.kind = id;
+  m.innerHTML = typeof agentLogoSvg === 'function' ? agentLogoSvg(id, 24) : '';
   return m;
 }
 
 // ---------------------------------------------------------------- launcher + browser-tools status
 
+// The top bar's one agent control: the agent it starts (the last one picked) with its mark and name.
+// A click opens the menu of agents: each with its state (ready, sign in, install), and whether the
+// agents may use this browser, in words.
+const PICK_KEY = 'meridian.workbench.agent';
+function pickedAgent() {
+  const kinds = [...agentKinds(), 'shell'];
+  const ok = (k) => k === 'shell' || !!S.info?.agents?.[k]?.installed;
+  let saved = null;
+  try { saved = localStorage.getItem(PICK_KEY); } catch {}
+  if (saved && kinds.includes(saved) && ok(saved)) return saved;
+  return kinds.find((k) => k !== 'shell' && ok(k)) || 'claude';
+}
+function rememberAgent(kind) { try { localStorage.setItem(PICK_KEY, kind); } catch {} }
+
 function renderLauncher() {
   const bar = $('#launcher');
-  // Not under a pressed mouse button: the click would be lost with the button.
-  if (!bar._watched) {
-    bar._watched = true;
-    bar.addEventListener('mousedown', () => { bar._pressed = true; });
-    window.addEventListener('mouseup', () => setTimeout(() => {
-      if (!bar._pressed) return;
-      bar._pressed = false;
-      if (bar._redraw) { bar._redraw = false; renderLauncher(); }
-    }, 0));
-  }
-  if (bar._pressed) { bar._redraw = true; return; }
-  bar.innerHTML = '';
-  const agents = S.info?.agents || {};
-  for (const kind of [...agentKinds(), 'shell']) {
-    const a = agents[kind];
-    const installed = kind === 'shell' || !!a?.installed;
-    const b = document.createElement('button');
-    b.className = 'launch' + (installed ? '' : ' missing');
-    b.appendChild(agentMark(kind));
-    const label = document.createElement('span');
-    label.textContent = AGENT_UI[kind].label;
-    b.appendChild(label);
-    if (installed && a?.mcp) {
-      const plug = document.createElement('span');
-      plug.className = 'plug ic-slot';
-      plug.dataset.icon = 'globe';
-      plug.dataset.size = '12';
-      b.appendChild(plug);
-    }
-    b.title = !installed ? `${AGENT_UI[kind].label} is not installed`
-      : kind === 'shell' ? 'Open a shell in the project'
-      : `Start ${AGENT_UI[kind].label} in the project${a?.mcp ? ' — with Meridian browser tools' : ''}`;
-    // `anchor`: where a hint shows (the More button when this one is in its menu).
-    b._run = (anchor) => (installed ? launch(kind) : installHint(anchor, kind));
-    b.addEventListener('click', () => b._run(b));
-    bar.appendChild(b);
-    if (kind === 'claude' && installed) bar.appendChild(resumeButton('launch resume'));
-  }
-  if (typeof proLauncherExtras === 'function') proLauncherExtras(bar); // Workbench Pro: sandbox + plugin launchers
-  iconize(bar);
-  fitLauncher();
-}
-
-// The launchers that don't fit the top bar go into a "More" menu at its end (the last ones first),
-// so every agent stays one click away on a small screen.
-function fitLauncher() {
-  const bar = $('#launcher');
   if (!bar) return;
-  bar.querySelector('#launcher-more')?.remove();
-  bar.classList.remove('compact');
-  const items = [...bar.children];
-  for (const el of items) el.hidden = false;
-  if (bar.scrollWidth <= bar.clientWidth + 1) return;
-  const more = document.createElement('button');
-  more.id = 'launcher-more';
-  more.className = 'launch more';
-  more.title = 'More agents';
-  more.setAttribute('aria-haspopup', 'menu');
-  bar.appendChild(more);
-  const hidden = [];
-  // Claude Code stays; everything after it can go.
-  for (let i = items.length - 1; i > 0 && bar.scrollWidth > bar.clientWidth + 1; i--) {
-    items[i].hidden = true;
-    hidden.unshift(items[i]);
-    more.innerHTML = `<span class="ic-slot" data-icon="more" data-size="14"></span><span class="more-n">${hidden.length}</span>`;
-    more.title = `More agents: ${hidden.map((e) => e.textContent.trim()).join(', ')}`;
-    iconize(more);
+  const kind = pickedAgent();
+  const installed = kind === 'shell' || !!S.info?.agents?.[kind]?.installed;
+  const b = document.createElement('button');
+  b.id = 'agent-pick';
+  b.className = 'launch agent-pick' + (installed ? '' : ' missing');
+  b.setAttribute('aria-haspopup', 'menu');
+  b.dataset.kind = kind;
+  const label = document.createElement('span');
+  label.className = 'pick-label';
+  label.textContent = AGENT_UI[kind].label;
+  const caret = document.createElement('span');
+  caret.className = 'ic-slot caret';
+  caret.dataset.icon = 'chevronDown';
+  caret.dataset.size = '12';
+  b.append(agentMark(kind), label, caret);
+  b.title = 'Start an agent in this project';
+  b.addEventListener('click', () => agentMenu(b));
+  bar.replaceChildren(b);
+  iconize(bar);
+  // An open menu shows the news (a sign-in found, an install done).
+  if (S.agentMenu && !$('#popover').hidden) S.agentMenu.redraw();
+}
+
+// Whether the installed agents are signed in, asked again after a minute (each asks its own CLI).
+async function refreshSignIns(force = false) {
+  if (typeof wb.agentSignIns !== 'function') return S.signIns;
+  if (!force && S.signIns && Date.now() - S.signInsAt < 60_000) return S.signIns;
+  try { S.signIns = await wb.agentSignIns(); S.signInsAt = Date.now(); } catch {}
+  return S.signIns;
+}
+
+function agentState(kind) {
+  if (kind === 'shell') return { ready: true, text: '' };
+  const a = S.info?.agents?.[kind];
+  if (!S.info?.agents) return { text: 'Checking…' };
+  if (!a?.installed) return [...S.installs.values(), ...S.terms].some((x) => x.kind === `install:${kind}` && !x.exited)
+    ? { text: 'Installing…' } : { install: true, text: a?.needs ? `Needs ${a.needs.replace(/ \(.*\)$/, '')}` : 'Not installed' };
+  const signed = S.signIns?.[kind];
+  if (signed === false) return { signIn: true, text: 'Not signed in' };
+  return { ready: true, text: signed === true ? 'Ready' : '' };
+}
+
+function agentMenu(anchor) {
+  if (S.agentMenu && !$('#popover').hidden) { S.agentMenu.close(); return; }
+  const close = popover(anchor, '<div class="agent-menu" role="menu" aria-label="Agents"><div class="am-list"></div><div class="am-plugins"></div><div class="am-access"></div></div>', (pop, done) => {
+    pop.classList.add('agent-pop');
+    const redraw = () => drawAgentMenu(pop, done);
+    S.agentMenu = { close: done, redraw };
+    redraw();
+    refreshSignIns().then(() => { if (!pop.hidden) redraw(); });
+  });
+  return close;
+}
+
+function drawAgentMenu(pop, close) {
+  const list = $('.am-list', pop);
+  const picked = pickedAgent();
+  list.replaceChildren();
+  for (const kind of [...agentKinds(), 'shell']) {
+    const a = S.info?.agents?.[kind];
+    const st = agentState(kind);
+    const row = document.createElement('div');
+    row.className = 'am-row' + (st.ready ? '' : ' off') + (kind === picked ? ' picked' : '');
+    row.dataset.kind = kind;
+    const main = document.createElement('button');
+    main.className = 'am-main';
+    main.setAttribute('role', 'menuitem');
+    const text = document.createElement('span');
+    text.className = 'am-text';
+    const name = document.createElement('span');
+    name.className = 'am-name';
+    name.textContent = AGENT_UI[kind].label;
+    const sub = document.createElement('span');
+    sub.className = 'am-sub' + (st.ready && st.text ? ' ok' : '');
+    // Which of them can use this browser (when that's on), in words: no icon to decode.
+    const browser = st.ready && a?.mcp && (S.info?.agentAccess || 'off') !== 'off';
+    sub.textContent = [st.text, browser ? 'uses this browser' : ''].filter(Boolean).join(' · ');
+    text.append(name, sub);
+    main.append(agentMark(kind), text);
+    if (st.ready) {
+      main.title = kind === 'shell' ? 'Open a shell in the project' : `Start ${AGENT_UI[kind].label} in the project`;
+      main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); launch(kind); });
+    } else {
+      main.disabled = !st.signIn;
+      if (st.signIn) main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
+    }
+    row.appendChild(main);
+    if (st.install) row.appendChild(installButton(kind, 'btn small am-act', () => close()));
+    if (st.signIn) {
+      const b = document.createElement('button');
+      b.className = 'btn small am-act';
+      b.textContent = 'Sign in';
+      b.title = `${AGENT_UI[kind].label} opens in a terminal here and asks you to sign in`;
+      b.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
+      row.appendChild(b);
+    }
+    if (kind === 'claude' && st.ready) {
+      const b = document.createElement('button');
+      b.className = 'icon-btn am-resume';
+      b.title = 'Resume a recent Claude Code session';
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = '<span class="ic-slot" data-icon="history" data-size="14"></span>';
+      b.addEventListener('click', () => { close(); resumeClaude(); });
+      row.appendChild(b);
+    }
+    list.appendChild(row);
   }
-  if (!hidden.length) { more.remove(); return; }
-  // Still too narrow: Claude Code's button shows only its mark.
-  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
-  more.addEventListener('click', () => {
-    popover(more, '<div class="launch-menu" role="menu"></div>', (pop, close) => {
-      const list = $('.launch-menu', pop);
-      for (const el of hidden) {
-        const row = el.cloneNode(true);
-        row.hidden = false;
-        row.removeAttribute('id');
-        row.classList.add('menu-row');
-        row.setAttribute('role', 'menuitem');
-        row.addEventListener('click', () => { close(); el._run ? el._run(more) : el.click(); });
-        list.appendChild(row);
-      }
-    });
+  // Workbench Pro: plugin launchers, in the same menu.
+  const plugins = $('.am-plugins', pop);
+  plugins.replaceChildren();
+  if (typeof proLauncherExtras === 'function') proLauncherExtras(plugins);
+  for (const b of plugins.querySelectorAll('button')) b.addEventListener('click', () => close());
+  plugins.hidden = !plugins.children.length;
+  drawAccess($('.am-access', pop));
+  iconize(pop);
+}
+
+// The agents' access to this browser as a switch in words (it was a globe next to the agent).
+function drawAccess(box) {
+  const access = S.info?.agentAccess || 'off';
+  const on = access !== 'off';
+  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">Agents can use this browser</span>
+    <span class="am-sub"></span></span><span class="switch"><input type="checkbox" id="agent-access"${on ? ' checked' : ''}><span></span></span></label>`;
+  $('.am-sub', box).textContent = on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : 'Off: agents started here can’t see or touch your tabs.';
+  const more = document.createElement('button');
+  more.className = 'link am-settings';
+  more.textContent = 'More in Settings › AI';
+  more.addEventListener('click', () => wb.toHost({ type: 'settings-ai' }));
+  box.appendChild(more);
+  $('#agent-access', box).addEventListener('change', async (e) => {
+    wb.toHost({ type: 'agent-access', on: e.target.checked });
+    // The pref is the truth: read it back.
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 80));
+      const info = await wb.info().catch(() => null);
+      if (info && (info.agentAccess !== 'off') === e.target.checked) { S.info = info; break; }
+    }
+    renderBrowserTools();
+    drawAccess(box);
+    if (S.agentMenu) S.agentMenu.redraw();
   });
 }
 
-function installHint(anchor, kind) {
+// Sign in: the agent itself in a terminal; it asks for the sign-in on its first screen.
+async function signInAgent(kind) {
+  const t = await launch(kind);
+  if (t) toast(`Sign in to ${AGENT_UI[kind].label} in its terminal`, 4000);
+  S.signIns = null;
+}
+
+// The Install button (the welcome screen's list, the agent menu): the agent's own install command in a
+// terminal you watch, then it looks again. No npm here: its maker's install page instead.
+function installButton(kind, className, before) {
   const a = S.info?.agents?.[kind] || {};
-  popover(anchor, `<h3>${esc(AGENT_UI[kind].label)} isn’t installed</h3>
-    <p>${a.needs ? `This command needs ${esc(a.needs)}, which isn’t on this computer: install that first. ` : ''}Install it in a terminal, then click the button again.</p>
-    <div class="cmd">${esc(a.install || '')}</div>
-    <div class="row"><button class="btn small" data-a="copy">Copy command</button><button class="btn small accent" data-a="shell" ${S.project ? '' : 'disabled'}>Open a shell</button></div>`, (pop, close) => {
-    pop.addEventListener('click', (e) => {
-      const act = e.target.closest('[data-a]')?.dataset.a;
-      if (act === 'copy') copyText(a.install || '');
-      if (act === 'shell') { close(); launch('shell').then((t) => t && wb.ptyWrite(t.id, a.install || '')); }
-    });
-  });
-  // Re-check: the user may have just installed it.
-  refreshInfo();
+  const b = document.createElement('button');
+  b.className = className;
+  b.dataset.install = kind;
+  b.textContent = a.needs ? 'Install…' : 'Install';
+  b.title = a.needs ? `${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`
+    : `Runs ${a.install || 'its installer'} in a terminal here`;
+  b.addEventListener('click', (e) => { e.stopPropagation(); before?.(); installAgent(kind); });
+  return b;
+}
+
+async function installAgent(kind) {
+  const a = S.info?.agents?.[kind] || {};
+  const label = AGENT_UI[kind]?.label || kind;
+  if (a.needs || !a.install) {
+    if (a.page) wb.toHost({ type: 'link', url: a.page });
+    toast(a.needs ? `${label} needs ${a.needs} first: its install page is open` : `${label}’s install page is open`, 5000);
+    return null;
+  }
+  if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
+  // A project open: a Workbench terminal tab. The welcome screen: a terminal under its list.
+  if (S.project) {
+    $('#term-area').classList.remove('collapsed');
+    let info;
+    try {
+      const dims = estimateDims($('#term-host'));
+      info = await wb.ptyCreate({ kind: `install:${kind}`, cols: dims.cols, rows: dims.rows });
+    } catch (err) { toast(String(err.message || err), 5000); return null; }
+    const t = mountTerm(info);
+    activateTerm(t);
+    renderLauncher();
+    return t;
+  }
+  const box = $('#welcome-install');
+  box.hidden = false;
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'install-head';
+  const title = document.createElement('span');
+  title.className = 'install-title';
+  title.textContent = `Installing ${label}…`;
+  const state = document.createElement('span');
+  state.className = 'install-state';
+  head.append(agentMark(kind), title, state);
+  const el = document.createElement('div');
+  el.className = 'install-term';
+  box.append(head, el);
+  const { xterm, fit } = newXterm();
+  xterm.open(el);
+  try { fit.fit(); } catch {}
+  let info;
+  try {
+    info = await wb.ptyCreate({ kind: `install:${kind}`, cols: xterm.cols || 80, rows: xterm.rows || 12 });
+  } catch (err) {
+    title.textContent = `${label} couldn’t be installed`;
+    state.textContent = String(err.message || err);
+    return null;
+  }
+  const run = { id: info.id, kind: `install:${kind}`, agent: kind, xterm, fit, el, titleEl: title, stateEl: state, exited: null };
+  xterm.onData((data) => { if (!run.exited) wb.ptyWrite(run.id, data); });
+  S.installs.set(info.id, run);
+  renderWelcome();
+  return run;
+}
+
+// An install terminal ended: look again, say how it went.
+async function installEnded(run, code) {
+  run.exited = { code };
+  const label = AGENT_UI[run.agent]?.label || run.agent;
+  const info = await refreshInfo();
+  const ok = !!info?.agents?.[run.agent]?.installed;
+  if (run.titleEl) {
+    run.titleEl.textContent = ok ? `${label} is installed` : `${label} isn’t installed yet`;
+    run.stateEl.textContent = ok ? '' : code ? `the installer stopped with code ${code}` : 'it isn’t on the PATH yet';
+    run.stateEl.className = 'install-state' + (ok ? ' ok' : ' bad');
+  }
+  toast(ok ? `${label} is installed` : `${label} isn’t installed: see the terminal`, 4000);
+  if (!S.project) renderWelcome();
+  else renderTermStart?.();
 }
 
 function renderBrowserTools() {
@@ -887,11 +1118,50 @@ function newXterm() {
     scrollback: 10000,
     macOptionIsMeta: false,
     theme: termTheme(),
+    allowProposedApi: true, // term.unicode (the width table below)
   });
   // eslint-disable-next-line no-undef
   const fit = new FitAddon.FitAddon();
   xterm.loadAddon(fit);
+  // Character widths as Claude Code and today's terminals count them (Unicode 15, whole grapheme
+  // clusters): ✅ 🔧 ⚙️ 🇬🇪 👍🏽 take two columns. xterm's own table (Unicode 6) gives many of them
+  // one, so the cursor ran a column behind the program and the next letter landed on the emoji.
+  if (typeof UnicodeGraphemesAddon !== 'undefined') {
+    // eslint-disable-next-line no-undef
+    try { xterm.loadAddon(new UnicodeGraphemesAddon.UnicodeGraphemesAddon()); xterm.unicode.activeVersion = '15-graphemes'; } catch {}
+  }
   return { xterm, fit };
+}
+
+// Measures the font again and redraws every terminal: a glyph width measured before the font
+// arrived (or at another screen's pixel ratio) makes letters overlap until something redraws, which
+// was minimizing the window and back.
+function termRemeasure(t) {
+  try { t.xterm._core._renderService?.handleDevicePixelRatioChange?.(); } catch {}
+  try { t.xterm.clearTextureAtlas(); } catch {}
+  try { t.xterm.refresh(0, t.xterm.rows - 1); } catch {}
+}
+let termRemeasureQueued = false;
+function termRemeasureAll() {
+  if (termRemeasureQueued) return;
+  termRemeasureQueued = true;
+  requestAnimationFrame(() => {
+    termRemeasureQueued = false;
+    fitActive();
+    for (const t of S.terms) termRemeasure(t);
+  });
+}
+function initTermRemeasure() {
+  document.fonts?.ready?.then(termRemeasureAll);
+  document.fonts?.addEventListener?.('loadingdone', termRemeasureAll);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') termRemeasureAll(); });
+  window.addEventListener('focus', termRemeasureAll);
+  // A move to a screen with another pixel ratio: the query is for the ratio it was made at.
+  const watchRatio = () => {
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    mq.addEventListener('change', () => { termRemeasureAll(); watchRatio(); }, { once: true });
+  };
+  watchRatio();
 }
 
 // Scrolling as in a Mac app: the lines follow the fingers at a steady rate. xterm hands a program
@@ -1079,6 +1349,8 @@ function mountTerm(info) {
   if (typeof meta.mode === 'string') t.permissionMode = meta.mode;
   if (typeof meta.model === 'string') t.model = meta.model;
   if (meta.remote === true) t.remote = true;
+  if (meta.studio === true) t.studio = true;
+  if (meta.studio === true && typeof meta.taskDir === 'string') t.taskDir = meta.taskDir.slice(0, 255);
   // The title the program sets (OSC 0/2): Claude Code names it after the session, with a spinner or
   // ✳ in front; a shell, after the folder or the command running.
   xterm.onTitleChange((title) => {
@@ -1115,7 +1387,7 @@ function mountTerm(info) {
   return t;
 }
 
-async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false } = {}) {
+async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '' } = {}) {
   if (!S.project) { toast('Open a project first'); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
@@ -1132,15 +1404,22 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // Size the pty right from the start so TUIs (Claude Code, Codex) draw correctly.
     const host = $('#term-host');
     const dims = estimateDims(host);
-    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote });
+    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}) } : {}) });
   } catch (err) {
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);
     if (/not installed/i.test(err.message)) refreshInfo();
     return null;
   }
   const t = mountTerm(info);
+  // Started from Studio (studio.js): its chat, with Studio's rules.
+  if (studio) { t.studio = true; if (taskDir) t.taskDir = taskDir; syncTermMeta(t); }
   if (resumeId) {
     t.sessionId = resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
+    // Picked up under another account than the space's, where its history is.
+    if (accountId) t.accountId = accountId;
+    if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast(`Resumed with ${accountLabel}`); }
+    // Started with its state already: nothing to offer to restore.
+    t.restoredFrom = resumeId;
     if (name) saveTermName(t, name);
     syncTermMeta(t);
   }
@@ -1162,18 +1441,29 @@ function estimateDims(host) {
 async function restartTerm(t) {
   const kind = t.kind;
   await killTerm(t, { quiet: true });
+  if (String(kind).startsWith('install:')) return installAgent(kind.slice(8));
   launch(kind);
 }
 
-// The same Claude Code session again, without permission prompts, in the same place on the tab bar.
-// Asked first; the old process is gone before the new one opens the session.
-async function restartWithBypass(t) {
-  if (t.kind !== 'claude' || !t.sessionId) return;
-  const ok = await confirmBox('Restart with bypass permissions?',
-    'This Claude Code session continues, but it stops asking before it runs commands or changes files. Anything it is doing now is interrupted.',
-    'Restart without asking', true);
-  if (!ok) return;
-  const { id, sessionId, custom, model, remote } = t;
+// The same Claude Code session again in another permission mode (bypass: no prompts), in the same
+// place on the tab bar. Asked first; the old process is gone before the new one opens the session.
+async function restartWithMode(t, mode) {
+  if (t.kind !== 'claude' || !t.sessionId || !PERMISSION_MODES[mode]) return false;
+  const ok = mode === 'bypassPermissions'
+    ? await confirmBox('Restart with bypass permissions?',
+      'This Claude Code session continues, but it stops asking before it runs commands or changes files. Anything it is doing now is interrupted.',
+      'Restart without asking', true)
+    : await confirmBox(`Restart in “${PERMISSION_MODES[mode].label}”?`,
+      `This Claude Code session continues: ${PERMISSION_MODES[mode].detail.replace(/^./, (c) => c.toLowerCase())} Anything it is doing now is interrupted.`,
+      'Restart');
+  if (!ok) return false;
+  return restartSession(t, { mode });
+}
+
+// The same Claude Code session started again (`--resume`) with these flags; the rest as it is now.
+async function restartSession(t, { mode = t.permissionMode || '', model = t.model || '', remote = !!t.remote, name = t.custom || '' } = {}) {
+  if (t.kind !== 'claude' || !t.sessionId) return false;
+  const { id, sessionId } = t;
   const at = S.terms.indexOf(t);
   await killTerm(t, { quiet: true });
   for (let i = 0; i < 30; i++) {
@@ -1182,12 +1472,13 @@ async function restartWithBypass(t) {
     if (!old || old.exited) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  const next = await launch('claude', { resumeId: sessionId, resumeMode: 'bypassPermissions', resumeModel: model || '', resumeRemote: !!remote, name: custom || '' });
-  if (!next) return;
+  const next = await launch('claude', { resumeId: sessionId, resumeMode: mode, resumeModel: model, resumeRemote: remote, name });
+  if (!next) return false;
   S.terms.splice(S.terms.indexOf(next), 1);
   S.terms.splice(Math.min(at, S.terms.length), 0, next);
   renderTermTabs();
   saveClaudeSessions();
+  return true;
 }
 
 async function killTerm(t, { quiet = false } = {}) {
@@ -1218,7 +1509,10 @@ function activateTerm(t) {
 function fitActive() {
   const t = S.activeTerm;
   if (!t || $('#term-area').classList.contains('collapsed')) return;
+  const { cols, rows } = t.xterm;
   try { t.fit.fit(); } catch {}
+  // A new size redraws by itself; the same size after the area was hidden may not.
+  if (t.xterm.cols === cols && t.xterm.rows === rows) try { t.xterm.refresh(0, rows - 1); } catch {}
 }
 
 // Names given by hand (double click on a tab), by terminal, for as long as the terminals live.
@@ -1233,6 +1527,7 @@ function saveTermName(t, name) {
   try { sessionStorage.setItem('termNames', JSON.stringify(all)); } catch {}
   syncTermMeta(t);
   if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
+  if (typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats preview)
 }
 
 // A name given by hand, else the session's name (Claude Code's status line), else the terminal's title.
@@ -1273,7 +1568,7 @@ function renameTerm(t) {
 // Drag a terminal's tab along the strip to put it elsewhere (pointer events, so a mouse and a
 // trackpad both do). The order is kept: Claude Code tabs come back in it after a restart.
 function dragTermTab(el, t, e) {
-  if (e.button !== 0 || e.target.closest('.tab-close, .ctx-badge, .rename')) return;
+  if (e.button !== 0 || e.target.closest('.tab-close, .tab-usage, .tab-settings, .tab-rc, .rename')) return;
   const list = $('#term-tab-list');
   const startX = e.clientX;
   let dragging = false;
@@ -1317,32 +1612,19 @@ function renderTermTabs() {
     el.className = `ttab wb-term-tab${t === S.activeTerm ? ' active' : ''}${t.exited ? ' exited' : ''}`;
     el.setAttribute('role', 'tab');
     // A shell tab with Claude Code running in it looks like a Claude Code tab.
-    el.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] ? t.kind : 'shell'));
+    el.appendChild(agentMark(t.kind === 'shell' && t.sessionId ? 'claude' : AGENT_UI[t.kind] || String(t.kind).startsWith('install:') ? t.kind : 'shell'));
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = termName(t) + (t.exited ? ' (exited)' : '');
     el.title = `${termName(t)}\nDouble-click to rename`;
     el.appendChild(name);
+    // The tab says what the session is and how full its context is; how it runs (account, browser tools,
+    // permission mode, secrets, sandbox) is behind one button, with a dot when something risky is on.
     const badge = typeof termUsageBadge === 'function' ? termUsageBadge(t) : null;
     if (badge) el.appendChild(badge);
-    if (t.browserTools) { const p = document.createElement('span'); p.className = 'plug'; p.title = 'Meridian browser tools connected'; p.innerHTML = icon('globe', 11); el.appendChild(p); }
-    // Workbench Pro: sandbox and vault indicators (secret NAMES only)
-    if (t.sandbox) { const p = document.createElement('span'); p.className = 'plug sbx'; p.title = 'Runs in a Docker sandbox: only this project is visible'; p.innerHTML = icon('shield', 11); el.appendChild(p); }
-    if (t.account) { const p = document.createElement('span'); p.className = 'acct'; p.textContent = t.account; p.title = `Runs as your ${t.account} account (this space’s choice in Settings › AI)`; el.appendChild(p); }
-    if (t.secrets?.length) { const p = document.createElement('span'); p.className = 'plug keys'; p.title = `Vault secrets in this session’s environment:\n${t.secrets.join('\n')}`; p.innerHTML = icon('lock', 11) + `<span>${t.secrets.length}</span>`; el.appendChild(p); }
-    if (t.kind === 'claude' && t.permissionMode === 'bypassPermissions') {
-      const p = document.createElement('span');
-      p.className = 'bypass-on';
-      p.textContent = 'Bypass';
-      p.title = 'This session runs without permission prompts';
-      el.appendChild(p);
-    } else if (t === S.activeTerm && t.kind === 'claude' && t.sessionId) {
-      const b = document.createElement('button');
-      b.className = 'tab-bypass';
-      b.textContent = 'Bypass';
-      b.title = 'Restart this session with bypass permissions';
-      el.appendChild(b);
-    }
+    const rc = termRcBadge(t);
+    if (rc) el.appendChild(rc);
+    el.appendChild(termSettingsButton(t));
     const x = document.createElement('button');
     x.className = 'tab-close'; x.title = t.exited ? 'Close' : 'Stop and close'; x.innerHTML = icon('x', 12);
     el.appendChild(x);
@@ -1352,8 +1634,9 @@ function renderTermTabs() {
       // The click that ends a drag isn't one.
       if (Date.now() - (S.termDraggedAt || 0) < 300) return;
       if (e.target.closest('.tab-close')) killTerm(t);
-      else if (e.target.closest('.tab-bypass')) restartWithBypass(t);
-      else if (e.detail === 2 && !e.target.closest('.ctx-badge')) renameTerm(t);
+      else if (e.target.closest('.tab-settings')) termSettings(t, e.target.closest('.tab-settings'));
+      else if (e.target.closest('.tab-rc')) termSettings(t, e.target.closest('.tab-rc'));
+      else if (e.detail === 2 && !e.target.closest('.tab-usage, .tab-rc')) renameTerm(t);
       else if (e.detail < 2) activateTerm(t);
     });
     el.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); killTerm(t); } });
@@ -1362,6 +1645,116 @@ function renderTermTabs() {
   $('#term-empty').hidden = S.terms.length > 0;
   renderTermStart();
   sendMissionNames();
+  if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); // the Chats list (a preview, off by default)
+}
+
+// ---------------------------------------------------------------- a terminal's settings
+
+// What is risky about how a session runs, in words (a dot on its tab says so).
+function termRisks(t) {
+  const out = [];
+  if (t.permissionMode === 'bypassPermissions') out.push('Bypass: it runs commands and changes files without asking');
+  if (t.browserTools && S.info?.agentAccess === 'full') out.push('Browser tools: full control, it acts in the browser without asking');
+  return out;
+}
+
+// The account a session actually runs as: the one it was resumed under, else the space's.
+const termAccount = (t) => t.resumedWith || t.account || '';
+
+// Whether the tab has settings to show: agents always; a shell when it has secrets or a sandbox.
+const termHasSettings = (t) => t.kind !== 'shell' || !!t.sessionId || !!t.secrets?.length || !!t.sandbox;
+
+function termSettingsButton(t) {
+  const b = document.createElement('button');
+  const risks = termRisks(t);
+  b.className = `tab-settings${risks.length ? ' risky' : ''}`;
+  b.hidden = !termHasSettings(t);
+  b.innerHTML = `${icon('sliders', 12)}<span class="risk-dot"></span>`;
+  b.title = (risks.length ? `${risks.join('\n')}\n\n` : '') + 'Session settings: account, browser tools, permissions, secrets';
+  b.setAttribute('aria-label', risks.length ? `Session settings (${risks.length === 1 ? 'one risky setting' : 'risky settings'} on)` : 'Session settings');
+  return b;
+}
+
+// One panel for how a session runs: each row says what it is in plain words, and what can be
+// changed here is changed here (the account and the browser access level live in Settings › AI).
+function termSettings(t, anchor) {
+  const pop = $('#popover');
+  if (!pop.hidden && pop.classList.contains('term-settings') && S.settingsTerm === t) { pop.hidden = true; return; }
+  if (S.activeTerm !== t) activateTerm(t);
+  // The tabs were drawn again: the button of this tab now.
+  anchor = [...document.querySelectorAll('#term-tab-list .ttab')][S.terms.indexOf(t)]?.querySelector('.tab-settings') || anchor;
+  S.settingsTerm = t;
+  const agent = t.kind !== 'shell' || !!t.sessionId;
+  const claude = t.kind === 'claude' || (t.kind === 'shell' && !!t.sessionId);
+  const access = S.info?.agentAccess || 'off';
+  const rows = [];
+  const row = (key, label, value, detail, { risky = false, control = '' } = {}) => rows.push(
+    `<div class="ts-row${risky ? ' risky' : ''}" data-row="${key}"><div class="ts-main"><span class="ts-label">${esc(label)}</span>${control || `<span class="ts-val">${esc(value)}</span>`}</div>${detail ? `<div class="ts-detail">${detail}</div>` : ''}</div>`);
+  if (agent) {
+    const acct = termAccount(t);
+    row('account', 'Account', acct || 'Default', t.resumedWith
+      ? `Resumed with ${esc(acct)}: the account this session’s history is under, not this space’s.`
+      : acct
+        ? `Runs as your ${esc(acct)} account: this space’s choice in Settings › AI.`
+        : `Runs as ${esc(AGENT_UI[t.kind]?.label || 'the agent')}’s own sign-in. A space can pick another account in Settings › AI.`);
+    row('browser', 'Browser tools', t.browserTools ? ACCESS_LABEL[access] || access : 'Not connected',
+      t.browserTools ? `${esc(ACCESS_DETAIL[access] || '')} For all agents: change it in Settings › AI.` : 'This session can’t see or use the browser.',
+      { risky: t.browserTools && access === 'full' });
+  }
+  if (claude) {
+    const mode = t.permissionMode || 'default';
+    const info = PERMISSION_MODES[mode] || { label: mode, detail: '' };
+    const canSwitch = t.kind === 'claude' && !!t.sessionId && !t.exited;
+    const options = Object.entries(PERMISSION_MODES).filter(([id, m]) => m.pick || id === mode)
+      .map(([id, m]) => `<option value="${id}"${id === mode ? ' selected' : ''}${m.pick ? '' : ' disabled'}>${esc(m.label)}</option>`).join('');
+    row('mode', 'Permissions', info.label, `${esc(info.detail)}${canSwitch ? ' Switching restarts the session where it left off.' : t.kind === 'claude' ? ' It can be switched after the session’s first answer.' : ''}`,
+      { risky: !!info.risky, control: canSwitch ? `<select class="ts-select" data-setting="mode" title="Restart this session in another permission mode">${options}</select>` : '' });
+  }
+  if (claude && !t.exited) {
+    const on = t.rc === 'on', pending = !on && (t.rcPending || (t.remote && t.rc !== 'off'));
+    row('remote', 'Remote Control', on ? 'On' : pending ? 'Connecting…' : 'Off',
+      on ? 'Continue this session on your phone (the Claude app) or at claude.ai/code.'
+        : pending ? 'Claude Code is connecting it; the tab’s RC fills in when it’s on.'
+        : 'Turn it on to continue this session on your phone or at claude.ai/code.',
+      { control: `<span class="ts-val">${on ? 'On' : pending ? 'Connecting…' : 'Off'}</span><button class="ts-switch${on || pending ? ' on' : ''}" role="switch" aria-checked="${on || pending}" data-a="rc" title="${on || pending ? 'Turn Remote Control off' : 'Turn Remote Control on'}"><i></i></button>` });
+  }
+  if (t.secrets?.length) {
+    row('secrets', 'Vault secrets', `${t.secrets.length} in this session`,
+      `Passed in as environment variables, values hidden: ${t.secrets.map(esc).join(', ')}.`,
+      { control: `<span class="ts-val">${t.secrets.length}</span><button class="btn small ts-link" data-a="vault">Manage</button>` });
+  }
+  if (t.guard) row('guard', 'Secret files', 'Guarded', 'Claude Code asks before it reads .env, keys or credentials files.');
+  if (t.sandbox) row('sandbox', 'Sandbox', 'Docker', 'Only this project is visible to it, nothing else on this computer.');
+  if (t.restoreOffer) {
+    const diffs = restoreDiffs(t, t.restoreOffer);
+    if (diffs.length) rows.unshift(`<div class="ts-row ts-restore" data-row="restore"><div class="ts-main"><span class="ts-label">Last time: ${esc(diffs.map((d) => d.text).join(' · '))}</span><button class="btn small accent" data-a="restore">Restore as it was</button></div>${restoreNotes(t, t.restoreOffer).map((n) => `<div class="ts-detail">${esc(n)}</div>`).join('')}</div>`);
+  }
+  const insights = agent && typeof openPanel === 'function';
+  const close = popover(anchor, `<div class="ts"><div class="ts-head"><b>${esc(termName(t))}</b><span class="muted">${esc(AGENT_UI[t.kind]?.label || 'Terminal')}${t.model ? ` · ${esc(t.model)}` : ''}</span></div>
+    ${rows.join('')}
+    <div class="ts-foot">${insights ? '<button class="btn small" data-a="insights">Context Insights</button>' : ''}<button class="btn small" data-a="rename">Rename</button></div></div>`, (p, done) => {
+    p.classList.add('term-settings');
+    // On the panel's content (new each time), not on the popover, which stays.
+    $('.ts', p).addEventListener('click', async (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (!a) return;
+      done();
+      if (a === 'vault') openPanel('secrets');
+      if (a === 'insights') { if (typeof CI !== 'undefined') CI.termId = t.id; openPanel('insights'); }
+      if (a === 'rename') renameTerm(t);
+      if (a === 'rc') toggleRemoteControl(t);
+      if (a === 'restore') restoreAsItWas(t);
+    });
+    $('[data-setting="mode"]', p)?.addEventListener('change', async (e) => {
+      const want = e.target.value;
+      done();
+      if (!(await restartWithMode(t, want))) e.target.value = t.permissionMode || 'default';
+    });
+  });
+  // Above the tab when the panel doesn't fit under it (tabs at the bottom of the window).
+  const r = anchor.getBoundingClientRect();
+  if (r.bottom + 8 + pop.offsetHeight > window.innerHeight - 8) pop.style.top = Math.max(8, r.top - 8 - pop.offsetHeight) + 'px';
+  return close;
 }
 
 // Mission Control shows each session under the name on its tab (only when one changes).
@@ -1389,20 +1782,79 @@ function renderTermStart() {
   b.addEventListener('click', () => launch(kind));
   box.appendChild(b);
   if (kind === 'claude') box.appendChild(resumeButton('btn big term-resume-btn'));
+  iconize(box);
 }
 
 // Claude Code's list of this project's recent sessions (also ones whose tab was closed), to pick one up.
 function resumeButton(className) {
   const b = document.createElement('button');
   b.className = className;
-  const mark = agentMark('claude');
-  mark.textContent = '↻';
+  const mark = document.createElement('span');
+  mark.className = 'ic-slot';
+  mark.dataset.icon = 'history';
+  mark.dataset.size = '15';
   const label = document.createElement('span');
   label.textContent = 'Resume Claude Code…';
   b.append(mark, label);
   b.title = 'Pick up a recent Claude Code session in this project';
-  b.addEventListener('click', () => launch('claude', { resume: true }));
+  b.addEventListener('click', () => resumeClaude());
   return b;
+}
+
+// "3 h ago", "yesterday", "12 Nov".
+function sessionWhen(ms) {
+  const d = Date.now() - ms;
+  if (d < 60_000) return 'just now';
+  if (d < 3_600_000) return `${Math.round(d / 60_000)} min ago`;
+  if (d < 86_400_000) return `${Math.round(d / 3_600_000)} h ago`;
+  if (d < 2 * 86_400_000) return 'yesterday';
+  return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+// Sessions are kept per Claude account (config folder): a space that now runs another account would
+// see none of its earlier sessions in Claude Code's own list. With sessions under the person's other
+// accounts, Meridian lists them all, each under its account's name; one picked there goes on under
+// that account. Otherwise Claude Code's own list, as before.
+async function resumeClaude() {
+  let data = null;
+  try { data = await wb.claudeAccountSessions(); } catch { data = null; }
+  const accounts = Array.isArray(data?.accounts) ? data.accounts : [];
+  const others = accounts.filter((a) => !a.current && a.sessions.length);
+  if (accounts.length < 2 || !others.length) return launch('claude', { resume: true });
+  const cur = accounts.find((a) => a.current);
+  const item = (a, x) => `<button class="resume-item" data-id="${esc(x.id)}" data-account="${esc(a.id)}">
+      <span class="resume-title">${esc(x.title || `Session ${x.id.slice(0, 8)}`)}</span>
+      <span class="resume-when">${esc(sessionWhen(x.modified))}</span></button>`;
+  const group = (a, head) => `<div class="resume-group" data-account="${esc(a.id)}"><div class="resume-head">${esc(head)}</div>
+      ${a.sessions.slice(0, 10).map((x) => item(a, x)).join('') || '<div class="resume-none">No sessions in this project yet</div>'}</div>`;
+  return new Promise((resolve) => {
+    modal(`<h3>Resume Claude Code</h3>
+      <div class="resume-list">
+        ${cur ? group(cur, cur.label) : ''}
+        ${others.map((a) => group(a, `Earlier sessions under ${a.label}`)).join('')}
+      </div>
+      <div class="modal-actions"><button class="btn" data-a="native">Claude Code’s own list…</button><button class="btn" data-a="cancel">Cancel</button></div>`, (m, close) => {
+      m.classList.add('wide');
+      // (#modal is shared: this list's listeners must not answer the next modal.)
+      let done = false;
+      const finish = () => { if (done) return false; done = true; close(); return true; };
+      m.addEventListener('click', async (e) => {
+        const pick = e.target.closest('.resume-item');
+        const a = e.target.closest('[data-a]')?.dataset.a;
+        if ((!pick && !a) || !finish()) return;
+        if (a === 'native') return resolve(await launch('claude', { resume: true }));
+        if (!pick) return resolve(null);
+        const account = accounts.find((x) => x.id === pick.dataset.account);
+        const mine = !account || account.current;
+        const t = await launch('claude', { resumeId: pick.dataset.id, ...(mine ? {} : { accountId: account.id, accountLabel: account.label }) });
+        // Its session (and account) kept for the next start right away.
+        if (t) saveClaudeSessions();
+        resolve(t);
+      });
+      m.addEventListener('keydown', (e) => { if (e.key === 'Escape' && finish()) resolve(null); });
+      $('#modal-overlay').addEventListener('dismiss', () => { done = true; resolve(null); }, { once: true });
+    });
+  });
 }
 
 function layoutTerminals() { renderTermTabs(); fitActive(); }
@@ -1412,6 +1864,8 @@ async function reattachTerminals() {
   try { list = await wb.ptyList(); } catch { return 0; }
   for (const info of list) {
     if (S.terms.some((t) => t.id === info.id)) continue;
+    // An install run from the welcome screen stays there (or, once it ended, is done): not a tab.
+    if (String(info.kind).startsWith('install:') && (S.installs.has(info.id) || info.exited)) continue;
     const t = mountTerm(info);
     if (info.scrollback) t.xterm.write(info.scrollback);
     if (info.exited) t.xterm.writeln(`\r\n\x1b[2m[process exited — press Enter to restart]\x1b[0m`);
@@ -1434,7 +1888,8 @@ function saveClaudeSessions() {
   if (!root || S.restoringSessions || typeof wb.saveClaudeSessions !== 'function') return;
   // (Claude Code started by hand in a shell tab too, while it runs there.)
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
-    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote }));
+    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}) }));
+  rememberSessions(root);
   const key = JSON.stringify(list);
   if (S.savedSessions === key) return;
   S.savedSessions = key;
@@ -1444,7 +1899,7 @@ function saveClaudeSessions() {
 // What this page knows about a terminal goes with it while the Workbench tab is closed.
 function syncTermMeta(t) {
   if (typeof wb.ptyMeta !== 'function' || t.closed) return;
-  const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote };
+  const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}) };
   const key = JSON.stringify(meta);
   if (t.metaKey === key) return;
   t.metaKey = key;
@@ -1454,11 +1909,12 @@ function syncTermMeta(t) {
 // The status line told us a terminal's session id (it changes on /clear, so keep following it).
 function noteClaudeSessions(usage) {
   let changed = false;
+  const fresh = [];
   for (const t of S.terms) {
     const claude = t.kind === 'claude' || t.kind === 'shell';
     const u = usage?.[t.id];
     const id = u?.session_id;
-    if ((claude || t.kind === 'codex') && typeof id === 'string' && id && id !== t.sessionId) { t.sessionId = id; changed = true; }
+    if ((claude || t.kind === 'codex') && typeof id === 'string' && id && id !== t.sessionId) { t.sessionId = id; changed = true; if (claude) fresh.push(t); }
     // The permission mode it's in (bypass, auto, accept edits…), to resume it in the same one.
     const mode = u?.permission_mode;
     if (claude && typeof mode === 'string' && mode && mode !== t.permissionMode) { t.permissionMode = mode; changed = true; }
@@ -1468,11 +1924,13 @@ function noteClaudeSessions(usage) {
     // Claude Code quit in a shell tab: the shell stays, nothing to bring back.
     if (t.kind === 'shell' && t.sessionId && !u) { t.sessionId = ''; t.permissionMode = ''; t.model = ''; t.remote = false; changed = true; }
   }
+  // Before this tab's state is remembered over the one it had.
+  for (const t of fresh) offerRestore(t);
   if (changed) { saveClaudeSessions(); renderTermTabs(); }
 }
 
 // Remote Control switched on in a Claude Code session (/remote-control, /rc): it comes back with it on.
-// (Only what was typed here tells; Claude Code reports nothing about it.)
+// (What was typed here, and what Claude Code prints about it: see termRcScan.)
 function noteTyped(t, data) {
   if (!(t.kind === 'claude' || (t.kind === 'shell' && t.sessionId))) return;
   if (data.startsWith('\x1b')) return;
@@ -1487,12 +1945,186 @@ function noteTyped(t, data) {
   }
 }
 
+// ---------------------------------------------------------------- Remote Control
+
+// Claude Code's Remote Control (continue the session on the phone or at claude.ai/code) tells only
+// in the terminal whether it is connected: "/remote-control is active · Continue here, on your
+// phone, or at …" once when it starts, "Remote Control disconnected." and the like when not, and,
+// for as long as it is on, a badge in its footer: "/rc active", "/rc connecting…", "/rc reconnecting",
+// "/rc failed" (Claude Code 2.1.332; its status line has no field for it). A session started with
+// Remote Control on may never print the long line, only the badge. The lowest such line on the
+// screen says (the footer is at the bottom, so its badge wins).
+const RC_ON = /\/remote-control is active|\/remote-control session is active|Continue here, on your phone|\/rc active\b|Remote Control on(?! (?:this|your|the|a)\b)/;
+const RC_PENDING = /\/rc (?:connecting|reconnecting)/;
+const RC_OFF = /Remote Control (?:disconnected|is not connected|session expired|was turned off|is off\b|requires|needs a|is only available|is not available|is disabled|is turned off|cannot be enabled|not enabled|not started here|initialization failed)|Not connected · \/remote-control|Run \/remote-control to retry|\/rc failed|disabled after repeated failures|\/remote-control is no longer active/;
+const termIsClaude = (t) => t.kind === 'claude' || (t.kind === 'shell' && !!t.sessionId);
+
+function termRcSoon(t) {
+  if (!termIsClaude(t) || t.rcTimer) return;
+  t.rcTimer = setTimeout(() => { t.rcTimer = 0; termRcScan(t); }, 250);
+}
+
+function termRcScan(t) {
+  if (t.closed) return;
+  const buf = t.xterm.buffer.active;
+  let state = '';
+  for (let i = buf.length - 1, n = 0; i >= 0 && n < 120 && !state; i--, n++) {
+    const line = buf.getLine(i)?.translateToString(true) || '';
+    if (RC_OFF.test(line)) state = 'off';
+    else if (RC_ON.test(line)) state = 'on';
+    else if (RC_PENDING.test(line)) state = 'pending';
+  }
+  if (!state) return;
+  // Just switched: the line from before the switch is still on the screen for a moment.
+  if (t.rcHeld && Date.now() - t.rcHeld.at < 10000 && (state === t.rcHeld.was || (t.rcHeld.was === 'on' && state === 'pending'))) return;
+  // Connecting (or reconnecting) is on as far as a restart goes: it comes back with Remote Control.
+  const remote = state !== 'off', pending = state === 'pending';
+  if (state === t.rc && t.remote === remote && !!t.rcPending === pending) return;
+  t.rc = state;
+  t.rcPending = pending;
+  t.remote = remote;
+  saveClaudeSessions();
+  renderTermTabs();
+}
+
+// On the tab: filled when connected, an outline when off (on the active tab only, to stay calm).
+function termRcBadge(t) {
+  if (!termIsClaude(t) || t.exited) return null;
+  const on = t.rc === 'on';
+  const pending = !on && (t.rcPending || (t.remote && t.rc !== 'off'));
+  const el = document.createElement('span');
+  el.className = `tab-rc${on ? ' on' : pending ? ' pending' : ' off'}`;
+  el.textContent = 'RC';
+  el.title = on ? 'Remote Control: on — continue this session on your phone or at claude.ai/code'
+    : pending ? 'Remote Control: connecting…'
+    : 'Remote Control: off — turn it on in this tab’s settings to continue on your phone';
+  return el;
+}
+
+// One click: Claude Code's own command, typed into the session (on when off, and off when on).
+function toggleRemoteControl(t) {
+  if (!termIsClaude(t) || t.exited) return;
+  const on = t.rc === 'on' || (t.remote && t.rc !== 'off');
+  t.rcPending = !on;
+  t.rcHeld = { at: Date.now(), was: on ? 'on' : 'off' };
+  setTimeout(() => termRcScan(t), 10500);
+  if (on) { t.remote = false; t.rc = 'off'; } else t.remote = true;
+  if (typeof typeRequest === 'function') typeRequest(t, '/remote-control');
+  else { wb.ptyWrite(t.id, '/remote-control'); setTimeout(() => wb.ptyWrite(t.id, '\r'), 150); }
+  saveClaudeSessions();
+  renderTermTabs();
+}
+
+// ---------------------------------------------------------------- "Restore as it was"
+
+// What each Claude Code session of a project last ran with (its name, permission mode, model, Remote
+// Control, the account and browser access level it had), kept in this profile, so a session picked
+// up again with Resume can come back as it was in one click.
+const HISTORY_MAX = 200;
+function sessionHistory(root) {
+  try { return JSON.parse(load(`sessions.${root}`) || '{}') || {}; } catch { return {}; }
+}
+function rememberSessions(root) {
+  const all = sessionHistory(root);
+  let changed = false;
+  for (const t of S.terms) {
+    if (!termIsClaude(t) || t.root !== root || !t.sessionId || t.closed || t.restoreOffer) continue;
+    const prev = all[t.sessionId] || {};
+    const next = { name: t.custom || prev.name || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote,
+      account: termAccount(t), access: t.browserTools ? S.info?.agentAccess || '' : '' };
+    if (JSON.stringify({ ...prev, at: 0 }) === JSON.stringify({ ...next, at: 0 })) continue;
+    all[t.sessionId] = { ...next, at: Date.now() };
+    changed = true;
+  }
+  if (!changed) return;
+  const ids = Object.keys(all).sort((a, b) => (all[b].at || 0) - (all[a].at || 0));
+  for (const id of ids.slice(HISTORY_MAX)) delete all[id];
+  store(`sessions.${root}`, JSON.stringify(all));
+}
+
+// What differs between a tab and how its session last ran, in words; [] when nothing does.
+function restoreDiffs(t, h) {
+  const out = [];
+  if (h.name && h.name !== t.custom) out.push({ key: 'name', text: `named “${h.name}”` });
+  const mode = h.mode || 'default', now = t.permissionMode || 'default';
+  if (mode !== now && PERMISSION_MODES[mode]?.pick) out.push({ key: 'mode', restart: true, text: PERMISSION_MODES[mode].label });
+  if (h.model && h.model !== t.model) out.push({ key: 'model', restart: true, text: h.model });
+  if (h.remote && !t.remote) out.push({ key: 'remote', text: 'Remote Control on' });
+  return out;
+}
+// What Meridian can't put back from here (the space's account, the browser access level): said, not done.
+function restoreNotes(t, h) {
+  const out = [];
+  if ((h.account || '') !== termAccount(t)) out.push(`It ran as ${h.account || 'the default'} account (now ${termAccount(t) || 'the default'}; Resume lists each account’s sessions, and a space’s account is set in Settings › AI).`);
+  if (h.access && t.browserTools && h.access !== (S.info?.agentAccess || '')) out.push(`Browser tools were “${ACCESS_LABEL[h.access] || h.access}” (now “${ACCESS_LABEL[S.info?.agentAccess] || 'Off'}”; change it in Settings › AI).`);
+  return out;
+}
+
+function offerRestore(t) {
+  if (!termIsClaude(t) || t.restoredFrom === t.sessionId || !t.root) return;
+  const h = sessionHistory(t.root)[t.sessionId];
+  if (!h) return;
+  const diffs = restoreDiffs(t, h);
+  if (!diffs.length) return;
+  t.restoreOffer = { ...h, id: t.sessionId };
+  showRestoreBar(t);
+}
+
+function showRestoreBar(t) {
+  hideRestoreBar(t);
+  const h = t.restoreOffer;
+  if (!h) return;
+  const diffs = restoreDiffs(t, h);
+  const bar = document.createElement('div');
+  bar.className = 'restored-bar restore-as-was';
+  const msg = document.createElement('span');
+  msg.className = 'msg';
+  msg.textContent = `This session ran ${diffs.map((d) => d.text).join(' · ')}`;
+  const notes = restoreNotes(t, h);
+  msg.title = [`Last time: ${diffs.map((d) => d.text).join(', ')}.`, ...(diffs.some((d) => d.restart) ? ['Restoring restarts the session where it left off.'] : []), ...notes].join('\n');
+  const go = document.createElement('button');
+  go.className = 'btn small accent';
+  go.dataset.a = 'restore';
+  go.textContent = 'Restore as it was';
+  go.addEventListener('click', () => restoreAsItWas(t));
+  const x = document.createElement('button');
+  x.className = 'icon-btn small';
+  x.dataset.a = 'dismiss';
+  x.title = 'Keep it as it is now';
+  x.innerHTML = icon('x', 12);
+  x.addEventListener('click', () => { t.restoreOffer = null; hideRestoreBar(t); saveClaudeSessions(); t.xterm.focus(); });
+  bar.append(msg, go, x);
+  t.el.appendChild(bar);
+  t.restoreBar = bar;
+}
+function hideRestoreBar(t) { t.restoreBar?.remove(); t.restoreBar = null; }
+
+// Everything the session had, back: the name here; mode and model by starting it again with them
+// (and Remote Control with them, then); Remote Control alone by typing its command.
+async function restoreAsItWas(t) {
+  const h = t.restoreOffer;
+  if (!h) return false;
+  const diffs = restoreDiffs(t, h);
+  t.restoreOffer = null;
+  hideRestoreBar(t);
+  if (diffs.some((d) => d.key === 'name')) saveTermName(t, h.name);
+  if (diffs.some((d) => d.restart) && t.kind === 'claude') {
+    return restartSession(t, { mode: h.mode || '', model: h.model || t.model || '', remote: !!h.remote || !!t.remote, name: h.name || t.custom || '' });
+  }
+  if (diffs.some((d) => d.key === 'remote')) toggleRemoteControl(t);
+  saveClaudeSessions();
+  renderTermTabs();
+  return true;
+}
+
 async function restoreClaudeSessions(root) {
   let list = [];
   try { list = (await wb.claudeSessions()) || []; } catch { return; }
   list = list.filter((s) => s && /^[\w-]{1,80}$/.test(String(s.id)));
   S.savedSessions = JSON.stringify(list);
   if (!list.length) return;
+  // Sessions resumed under another account: Meridian learns the accounts first.
+  if (list.some((s) => typeof s.account === 'string')) { try { await wb.claudeAccountSessions(); } catch {} }
   S.restoringSessions = true;
   try {
     for (const s of list) {
@@ -1502,6 +2134,8 @@ async function restoreClaudeSessions(root) {
       await launch(kind, {
         resumeId: String(s.id), resumeMode: typeof s.mode === 'string' ? s.mode : '', resumeModel: typeof s.model === 'string' ? s.model : '',
         resumeRemote: s.remote === true, name: typeof s.name === 'string' ? s.name.slice(0, 80) : '', restored: true,
+        accountId: kind === 'claude' && typeof s.account === 'string' ? s.account : undefined,
+        ...(kind === 'claude' && s.studio === true ? { studio: true, taskDir: typeof s.taskDir === 'string' ? s.taskDir : '' } : {}),
       });
     }
   } finally { S.restoringSessions = false; }
@@ -1559,10 +2193,25 @@ function hideRestoredBar(t) {
 }
 
 function initTerminals() {
-  wb.onPtyData(({ id, data }) => S.terms.find((t) => t.id === id)?.xterm.write(data));
+  wb.onPtyData(({ id, data }) => {
+    const t = S.terms.find((x) => x.id === id);
+    if (t) t.xterm.write(data, () => termRcSoon(t));
+    else S.installs.get(id)?.xterm.write(data);
+    devServerSeen(data);
+  });
   wb.onPtyExit(({ id, code }) => {
+    const run = S.installs.get(id);
+    if (run) { installEnded(run, code); return; }
     const t = S.terms.find((x) => x.id === id);
     if (!t) return;
+    if (String(t.kind).startsWith('install:')) {
+      t.exited = { code };
+      t.agent = t.kind.slice(8);
+      t.xterm.writeln(`\r\n\x1b[2m[${code ? `the installer stopped with code ${code}` : 'done'} — press Enter to run it again]\x1b[0m`);
+      renderTermTabs();
+      installEnded(t, code);
+      return;
+    }
     t.exited = { code };
     t.xterm.writeln(`\r\n\x1b[2m[process exited${code ? ` with code ${code}` : ''} — press Enter to restart]\x1b[0m`);
     renderTermTabs();
@@ -1577,16 +2226,8 @@ function initTerminals() {
     fitActive();
   });
   new ResizeObserver(() => fitActive()).observe($('#term-host'));
-  // The launchers fit again whenever the bar or what shares it (the project's name, the buttons on
-  // the right) changes size.
-  {
-    let queued = false;
-    const refit = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fitLauncher(); }); };
-    const ro = new ResizeObserver(refit);
-    for (const el of $('#topbar')?.children || []) if (el.id !== 'launcher') ro.observe(el);
-    if ($('#topbar')) ro.observe($('#topbar'));
-  }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const t of S.terms) t.xterm.options.theme = termTheme(); });
+  initTermRemeasure();
 }
 
 // ---------------------------------------------------------------- layout: resizable panes
@@ -1626,7 +2267,40 @@ function load(k) { try { return localStorage.getItem('wb.' + k); } catch { retur
 
 // ---------------------------------------------------------------- preview + host messages
 
+// The dev server: a button «Открыть сайт · localhost:3000» once a terminal printed its address (never a
+// guessed one); its «…» opens the address field for another one.
+const DEV_RU = /^ru\b/i.test(navigator.language || '');
+const DEV_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})(?:\/[^\s'"<>)\]]*)?/i;
+function devServerSeen(data) {
+  if (!S.project || !/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]/.test(data)) return;
+  const m = data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').match(DEV_URL);
+  if (!m) return;
+  const url = m[0].replace('0.0.0.0', 'localhost').replace(/[.,;:]+$/, '');
+  if (url === S.devServer) return;
+  S.devServer = url;
+  renderDevSite();
+}
+function renderDevSite() {
+  const url = S.devServer || '';
+  const box = $('#dev-site');
+  if (!box) return;
+  let host = '';
+  try { host = new URL(url).host; } catch {}
+  box.hidden = !host;
+  $('#dev-sep').hidden = !host && $('#preview-form').hidden;
+  $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : 'Open site'} · ${host}` : '';
+  $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : `Your site from the terminal (${url}) — opens next to the Workbench`;
+  $('#dev-more').title = DEV_RU ? 'Другой адрес…' : 'Another address…';
+}
 function initPreview() {
+  $('#dev-open').addEventListener('click', () => { if (S.devServer) wb.toHost({ type: 'preview', url: S.devServer }); });
+  $('#dev-more').addEventListener('click', () => {
+    const f = $('#preview-form');
+    f.hidden = !f.hidden;
+    if (!f.hidden) { if (!$('#preview-url').value) $('#preview-url').value = S.devServer || ''; $('#preview-url').focus(); }
+    renderDevSite();
+  });
+  $('#preview-url').placeholder = 'http://localhost:3000';
   $('#preview-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     let url = $('#preview-url').value.trim();
@@ -1636,6 +2310,9 @@ function initPreview() {
     $('#preview-url').value = url;
     if (S.project) wb.setPreviewUrl(url).catch(() => {});
     wb.toHost({ type: 'preview', url });
+    S.devServer = url;
+    $('#preview-form').hidden = true;
+    renderDevSite();
   });
 }
 
@@ -1657,12 +2334,18 @@ function onHostCommand(msg) {
       activateTerm(t);
       // From Mission Control's "Context Insights".
       if (msg.panel === 'insights' && typeof openPanel === 'function') { CI.termId = t.id; openPanel('insights'); }
+      // Mission Control's «Сжать»: Claude Code's own /compact, typed into its terminal.
+      if (msg.panel === 'compact' && t.kind === 'claude' && !t.exited) {
+        wb.ptyWrite(t.id, '\x1b[200~/compact\x1b[201~');
+        setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
+      }
     }
   }
   if (msg.type === 'mission' && typeof missionChip === 'function') missionChip(msg);
   if (msg.type === 'mission' && typeof insightsUsage === 'function') insightsUsage(msg.usage);
   if (msg.type === 'mission') noteClaudeSessions(msg.usage);
   if (typeof proHostCommand === 'function') proHostCommand(msg); // Workbench Pro: new-hub, customize, safe-mode
+  if (typeof studioHostCommand === 'function') studioHostCommand(msg); // Studio (studio.js), when it's on
 }
 
 // ---------------------------------------------------------------- keyboard + focus zones
@@ -1710,6 +2393,8 @@ async function boot() {
   const info = await refreshInfo();
   if (info?.project) await setProject(info.project, { reattach: true }); // page reload: project and terminals are still alive
   else renderWelcome();
+  // Studio (studio.js): only when Meridian has it on.
+  if (typeof studioBoot === 'function') await studioBoot().catch((err) => console.error(err));
   wb.toHost({ type: 'ready' });
 }
 

@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new in Meridian</title>
+<meta name="description" content="What's new in each version of Meridian, the open-source Arc browser alternative.">
+<meta property="og:title" content="What's new in Meridian">
+<meta property="og:description" content="Every Meridian release: new features, with pictures, and what was fixed.">
+<meta property="og:image" content="https://meridianbrowser.app/changelog-images/mission-spaces.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://meridianbrowser.app/changelog.html">
+<link rel="alternate" hreflang="en" href="https://meridianbrowser.app/changelog.html">
+<link rel="alternate" hreflang="ru" href="https://meridianbrowser.app/ru/changelog.html">
+<link rel="alternate" hreflang="x-default" href="https://meridianbrowser.app/changelog.html">
+<meta property="og:locale" content="en_US">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #fbfaff; --text: #1b1a24; --muted: #625f73; --faint: #8d8a9e; --card: #ffffff; --line: rgba(27, 26, 36, 0.09);
+    --c1: #9aa0f0; --c2: #7f73d9; --c3: #e48aa5; --ink: #4b40b8; --ok: #2f9e5b; --fix: #c2410c;
+    --shadow: 0 1px 2px rgba(40, 30, 90, 0.06), 0 12px 32px -12px rgba(60, 40, 140, 0.18);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, Ubuntu, sans-serif;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121119; --text: #eeedf5; --muted: #a9a6ba; --faint: #7d7a8e; --card: #1c1a26; --line: rgba(255, 255, 255, 0.08); --ink: #b3abff; --fix: #fb923c;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 12px 32px -12px rgba(0,0,0,0.6); }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: var(--ink); }
+  .wrap { width: min(800px, 100% - 32px); margin: 0 auto; }
+  .glow { position: absolute; inset: -200px 0 auto; height: 700px; pointer-events: none; z-index: 0;
+    background: radial-gradient(40% 50% at 25% 30%, color-mix(in srgb, var(--c1) 40%, transparent), transparent 70%),
+                radial-gradient(35% 45% at 80% 20%, color-mix(in srgb, var(--c3) 32%, transparent), transparent 70%);
+    filter: blur(20px); opacity: 0.7; }
+  header, main, footer { position: relative; z-index: 1; }
+  nav { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; color: var(--text); text-decoration: none; }
+  .brand img { width: 32px; height: 32px; }
+  nav .sp { flex: 1; }
+  nav a.link { color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 500; }
+  nav a.link:hover { color: var(--text); }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: color-mix(in srgb, var(--card) 70%, transparent); }
+  .lang button { font: 600 12.5px var(--font); color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .lang button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+  [data-lang="ru"] [lang="en"], [data-lang="en"] [lang="ru"] { display: none !important; }
+
+  .hero { padding: 40px 0 8px; }
+  h1 { font-size: clamp(34px, 5.4vw, 52px); line-height: 1.06; letter-spacing: -0.035em; margin: 0 0 12px; }
+  h1 .grad { background: linear-gradient(100deg, var(--c2), var(--c3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { color: var(--muted); font-size: 18px; margin: 0 0 8px; max-width: 52ch; }
+
+  .release { padding: 40px 0 8px; border-bottom: 1px solid var(--line); }
+  .release:last-of-type { border-bottom: 0; }
+  .rhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .rhead h2 { margin: 0; font-size: 28px; letter-spacing: -0.03em; }
+  .rhead h2 a { color: inherit; text-decoration: none; }
+  .rhead h2 a:hover::after { content: " #"; color: var(--faint); }
+  .date { color: var(--faint); font-size: 14px; }
+  .tag { font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 999px; color: var(--ink); background: color-mix(in srgb, var(--c2) 14%, var(--card)); }
+  .summary { color: var(--muted); margin: 4px 0 20px; font-size: 17px; max-width: 70ch; }
+
+  /* A release's changes as short items: a bold lead phrase, then one sentence. */
+  .items { list-style: none; margin: 14px 0 22px; padding: 0; display: grid; gap: 12px; max-width: 72ch; }
+  .items li { position: relative; padding-left: 22px; color: var(--muted); }
+  .items li::before { content: ""; position: absolute; left: 3px; top: 0.6em; width: 8px; height: 8px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--c2), var(--c3)); }
+  .items b { color: var(--text); font-weight: 650; }
+  .items.fixed { gap: 6px; }
+  .items.fixed li::before { width: 6px; height: 6px; left: 4px; top: 0.68em; background: var(--fix); }
+
+  /* The release the browser opened (#vX), or the newest one, as a card. */
+  .release { scroll-margin-top: 20px; }
+  .release:target, main:not(:has(.release:target)) .release:first-of-type {
+    margin: 36px -32px 8px; padding: 28px 32px 8px; border: 1px solid var(--line); border-radius: 20px;
+    background: var(--card); box-shadow: var(--shadow); }
+  .release:target .summary, main:not(:has(.release:target)) .release:first-of-type .summary { color: var(--text); font-size: 18px; }
+  .release:target .rhead h2 { font-size: 32px; }
+  .release:target .rhead::before { content: "What's new in Meridian"; flex-basis: 100%; margin-bottom: -6px;
+    font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink); }
+  html:lang(ru) .release:target .rhead::before { content: "Что нового в Meridian"; }
+
+  .feature { display: grid; gap: 16px; margin: 0 0 28px; }
+  .feature.pic { grid-template-columns: minmax(0, 1fr); }
+  .feature h3 { margin: 0 0 4px; font-size: 19px; letter-spacing: -0.015em; }
+  .feature p { margin: 0 0 6px; color: var(--muted); }
+  .feature ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
+  .feature li { margin: 3px 0; }
+  .shot { margin: 4px 0 0; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--card); }
+  .shot img { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 13.5px; color: var(--faint); padding: 8px 12px; }
+
+  h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+  ul.list { margin: 0; padding-left: 20px; }
+  ul.list li { margin: 4px 0; }
+  ul.list.fixed li::marker { color: var(--fix); }
+  .dl { margin: 18px 0 0; font-size: 14px; color: var(--faint); }
+
+  footer { padding: 56px 0 40px; text-align: center; color: var(--faint); font-size: 14px; }
+  footer a { color: var(--muted); }
+  @media (max-width: 560px) {
+    .rhead h2, .release:target .rhead h2 { font-size: 24px; }
+    .release { padding-top: 32px; }
+    .release:target, main:not(:has(.release:target)) .release:first-of-type { margin-inline: -8px; padding: 22px 18px 6px; border-radius: 16px; }
+    .release:target .summary, main:not(:has(.release:target)) .release:first-of-type .summary { font-size: 17px; }
+  }
+  .lang-link { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+</style>
+<script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body data-lang="en">
+<div class="glow" aria-hidden="true"></div>
+<header class="wrap">
+  <nav>
+    <a class="brand" href="./"><img src="icon.png" alt="">Meridian</a>
+    <span class="sp"></span>
+    <a class="link" href="./#install">Install</a>
+    <a class="link" href="https://github.com/Undermove/meridian-browser">GitHub</a>
+    <a class="link lang-link" href="https://meridianbrowser.app/ru/changelog.html" hreflang="ru">Русский</a>
+  </nav>
+  <div class="hero">
+    <h1>What's <span class="grad">new</span></h1>
+    <p class="lede">Every Meridian release, newest first. Meridian updates itself: it says what's new before it restarts.</p>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section class="release" id="v1.5.3">
+  <div class="rhead"><h2><a href="#v1.5.3">1.5.3</a></h2><span class="date">November 30, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Studio for designers and managers, agents with their own marks, and a calmer Boost.</p>
+  <ul class="items">
+    <li><b>Studio for designers and managers.</b> Pick «Designer» or «Manager» in the first-run tour and Meridian opens Studio: a chat with Claude next to the site you are changing, point at anything and say what to change, Remix one site in the style of another, a phone-sized view beside it. Turn it on or off any time in Settings › AI.</li>
+    <li><b>Studio on Claude Pro uses Sonnet.</b> New Studio tasks start with Sonnet on the Pro plan, so its limits last longer; a model you picked in Claude Code stays.</li>
+    <li><b>Agents’ marks.</b> Claude, Codex and the other agents show their own logos in the Workbench, and one that isn’t installed installs with one button.</li>
+    <li><b>Recent projects and a simpler Customize.</b> The Workbench lists folders you worked in with Claude Code, Codex, VS Code, Cursor, Windsurf and JetBrains IDEs; Customize starts with three looks and one field.</li>
+    <li><b>Boost’s Improve is one button again</b>: the site less distracting in one quick round, and Improve with AI does what you ask.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul class="items fixed">
+    <li>A Workbench terminal could crash Meridian on the Mac.</li>
+    <li>A tab you moved out of a Peek no longer goes back over the page it came from.</li>
+    <li>Meridian no longer leaves a copy of itself in the temporary folder after each launch.</li>
+    <li>Import from Another Browser works from the Meridian menu again.</li>
+  </ul>
+</section>
+
+<section class="release" id="v1.5.2">
+  <div class="rhead"><h2><a href="#v1.5.2">1.5.2</a></h2><span class="date">November 26, 2026</span></div>
+  <p class="summary">Claude connects on the first run, AI accounts per space are redone, and the Workbench is tidier.</p>
+  <ul class="items">
+    <li><b>Claude connects on the first run.</b> Meridian finds the newest Claude Code on your computer, signs it in right in the tour if needed, connects Claude Desktop and checks that it worked, and says plainly if something didn’t.</li>
+    <li><b>AI accounts per space, redone.</b> Name your accounts, see which are signed in, pick one per space in Settings › AI and add another with one button; Resume lists sessions from every account.</li>
+    <li><b>Connect works with editor extensions.</b> Codex and Copilot in VS Code and Visual Studio on Windows connect too, and Connect shows what is already connected.</li>
+    <li><b>A tidier Workbench.</b> Tabs show the session’s name; account, permissions, browser access, Remote Control and secrets are now in one ⚙ panel, and after Resume you can Restore as it was.</li>
+    <li><b>Tabs behave.</b> Clicking a ⌘T suggestion opens it, a space’s pinned tabs collapse from its name, tabs no longer fall asleep on a timer and Discord keeps you signed in.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul class="items fixed">
+    <li>A crash after leaving a tab in reading mode.</li>
+    <li>Emoji garbling the Workbench terminal.</li>
+    <li>On Windows, Boost works with contrast themes and the import no longer shows a Mac dialog.</li>
+  </ul>
+</section>
+
+<section class="release" id="v1.5.1">
+  <div class="rhead"><h2><a href="#v1.5.1">1.5.1</a></h2><span class="date">November 26, 2026</span></div>
+  <ul class="items">
+    <li><b>Meridian no longer closes on its own.</b> Since 1.4, some of Chromium’s own checks could close the whole browser; now they’re only logged, as in Chrome.</li>
+    <li><b>Improve with AI in every space.</b> The Boost button works in every space, including spaces with their own profile.</li>
+  </ul>
+</section>
+
+<section class="release" id="v1.5.0">
+  <div class="rhead"><h2><a href="#v1.5.0">1.5</a></h2><span class="date">November 26, 2026</span></div>
+  <ul class="items">
+    <li><b>See what you share in a call.</b> The tab you share shows a monitor and the call tab is marked on air; click either to switch back or stop sharing.</li>
+    <li><b>Boost colours repaint the page.</b> Your two colours repaint the page instead of laying a filter over it.</li>
+    <li><b>Cleaner links and pages.</b> Copied links come without tracking tails like utm_ and fbclid, and cookie banners are hidden with scrolling restored.</li>
+    <li><b>Context Insights explains the cost.</b> It points out the most expensive moments of a session.</li>
+  </ul>
+</section>
+
+<section class="release" id="v1.4.0">
+  <div class="rhead"><h2><a href="#v1.4.0">1.4</a></h2><span class="date">November 26, 2026</span></div>
+  <p class="summary">Meridian moves to Chromium 159, the current Chrome stable, with its security fixes. We recommend updating. AI accounts per space: if you have more than one Claude, Codex, Copilot or Gemini account, choose which one each space uses (right-click a space › AI Accounts); Meridian never handles your sign-in itself. Settings › AI is shorter.</p>
+</section>
+
+<section class="release" id="v1.3.0">
+  <div class="rhead"><h2><a href="#v1.3.0">1.3</a></h2><span class="date">November 25, 2026</span></div>
+  <p class="summary">Workbench agents keep working when you close the Workbench tab or restart Meridian, and come back with the same session, mode and model. Customize the Workbench with examples to click, Designer mode and Minimal presets, and tabs on the left. Fewer questions about secret files. Agents upload through a site’s own button, press keys reliably and work only in the spaces you choose. Live folders from a feed or a GitHub search; a sleeping tab shows a moon.</p>
+</section>
+
+<section class="release" id="v1.2.1">
+  <div class="rhead"><h2><a href="#v1.2.1">1.2.1</a></h2><span class="date">November 25, 2026</span></div>
+  <p class="summary">Try it with Claude: the “new look” card opens a page that always loads, and “Allow for this task” lets Claude finish without asking on every site. Pick the space right from the little window and from Peek with one Open in ▾ button; right-click a tab › Open in Space keeps a copy in another space. Workbench asks about secret files only when a command really reads one, and Mission Control has Allow and Block right in its list.</p>
+</section>
+
+<section class="release" id="v1.2.0">
+  <div class="rhead"><h2><a href="#v1.2.0">1.2</a></h2><span class="date">November 25, 2026</span></div>
+  <p class="summary">Move in from Brave, Edge, Vivaldi, Opera, Firefox and Safari. The first run explains each macOS question before it appears and moves Meridian into Applications by itself. Send a report in one click, seeing exactly what's in it. ⌘T answers instantly: calculator, currency, time in other cities, translate, commands by name, site search with Tab or !bangs. Select several tabs at once, put a tab to sleep, Reader view, back up your spaces. Context Insights for Codex, OpenCode, Qwen, Gemini and Copilot. Fixes a crash when moving in from Chrome and similar browsers.</p>
+</section>
+
+<section class="release" id="v1.1.0">
+  <div class="rhead"><h2><a href="#v1.1.0">1.1</a></h2><span class="date">November 25, 2026</span></div>
+  <p class="summary">Try it with Claude: Meridian finds Claude on your computer, sets it up in one click and gives you ready-made things to try: give any site a new look, collect design trends from Pinterest into a moodboard, get a senior designer’s critique, tidy your tabs, or ask what else Meridian can do. Connect Cursor, VS Code, Windsurf, Copilot CLI, Gemini CLI, Qwen Code, Goose, Amp and Factory Droid in one click. Moving in from Arc comes first on the first run.</p>
+</section>
+
+<section class="release" id="v1.0.1">
+  <div class="rhead"><h2><a href="#v1.0.1">1.0.1</a></h2><span class="date">November 24, 2026</span></div>
+  <p class="summary">Connect OpenCode to Meridian with one click, in Settings › AI or on first run: your own opencode.jsonc stays as it is. OpenCode 2.x answers in Ask again. Right-click any page › Ask AI About This Page.</p>
+</section>
+
+<section class="release" id="v1.0.0">
+  <div class="rhead"><h2><a href="#v1.0.0">1.0</a></h2><span class="date">November 24, 2026</span></div>
+  <p class="summary">Meridian is now signed by Apple and notarized: macOS opens it with no warnings. After updating, macOS asks for access to “Meridian Safe Storage”: press Always Allow, so you stay signed in to your sites and it doesn’t ask again. Coming from 0.6.29 or earlier? Download 1.0 from this site, your data stays.</p>
+</section>
+
+<section class="release" id="v0.6.30">
+  <div class="rhead"><h2><a href="#v0.6.30">0.6.30</a></h2><span class="date">November 24, 2026</span></div>
+  <p class="summary">Gets Meridian ready for its Apple-signed version: install this update, and the next one arrives through the usual Update button, with no reinstall. Nothing else changes.</p>
+</section>
+
+<section class="release" id="v0.6.29">
+  <div class="rhead"><h2><a href="#v0.6.29">0.6.29</a></h2><span class="date">November 24, 2026</span></div>
+  <p class="summary">The floating sidebar stays open while you reach for the window buttons. A newly connected agent starts by asking before each action. Safety and reliability improvements: we recommend updating.</p>
+</section>
+
+<section class="release" id="v0.6.28">
+  <div class="rhead"><h2><a href="#v0.6.28">0.6.28</a></h2><span class="date">November 23, 2026</span></div>
+  <p class="summary">A Claude Code tab in Workbench can restart with bypass permissions: it asks first and continues the same session.</p>
+</section>
+
+<section class="release" id="v0.6.27">
+  <div class="rhead"><h2><a href="#v0.6.27">0.6.27</a></h2><span class="date">November 23, 2026</span></div>
+  <p class="summary">See what a Claude Code session cost over time. Restarting Claude from the first run leaves a first request ready. Safety and reliability improvements: we recommend updating.</p>
+</section>
+
+<section class="release" id="v0.6.26">
+  <div class="rhead"><h2><a href="#v0.6.26">0.6.26</a></h2><span class="date">November 23, 2026</span></div>
+  <p class="summary">See which tab you're sharing in a call and switch it from the sidebar. Boost colours now recolour a site's accents and keep white, text and pictures.</p>
+</section>
+
+<section class="release" id="v0.6.25">
+  <div class="rhead"><h2><a href="#v0.6.25">0.6.25</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">Agent access always follows your Settings, even with spaces that have their own profile.</p>
+</section>
+
+<section class="release" id="v0.6.24">
+  <div class="rhead"><h2><a href="#v0.6.24">0.6.24</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">Agents can see a background tab they work in without taking over your screen.</p>
+</section>
+
+<section class="release" id="v0.6.23">
+  <div class="rhead"><h2><a href="#v0.6.23">0.6.23</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">AI answers show real tables, and setup messages say what to do next.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Tables in AI answers</h3>
+      <p>Comparisons and price lists now appear as tidy tables instead of raw text. If no AI is set up, Meridian names the options, including Claude Code and Codex. On Windows, the first run says plainly to reopen Claude after connecting it.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.22">
+  <div class="rhead"><h2><a href="#v0.6.22">0.6.22</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">The first start finds Claude on your computer and sets Meridian up with one Yes.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Set up with one Yes</h3>
+      <p>Meridian finds Claude Code, Codex or Claude Desktop, connects them and suggests spaces and favorites. Nothing changes until you agree, and Undo brings it back.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Small fixes</h3>
+      <p>Image paths with spaces open in the terminal, and the agent buttons in Workbench no longer miss a click.</p>
+    </div>
+  </div>
+
+</section>
+
+<section class="release" id="v0.6.21">
+  <div class="rhead"><h2><a href="#v0.6.21">0.6.21</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">Connect Claude in one click, and see images right from the Workbench terminal.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Connect an agent in one click</h3>
+      <p>Press Connect and the agent can use Meridian right away. An agent you connected earlier asks once in the browser: Allow or Deny, no trip to Settings.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Images and copying in the terminal</h3>
+      <p>Image paths open in a large viewer, recent images sit as thumbnails, and a right click has Copy, Paste, Clear and Copy Last Answer for the agent’s whole reply.</p>
+    </div>
+  </div>
+
+</section>
+
+<section class="release" id="v0.6.20">
+  <div class="rhead"><h2><a href="#v0.6.20">0.6.20</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">See where a split will land, a softly grained sidebar, and Git changes right next to your files.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Choose the side of a split</h3>
+      <p>Hold a tab over another: an empty half shows where it will land. Move left or right, then let go.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Changes beside Files in Workbench</h3>
+      <p>Git moved to the left pane. See what isn't committed, what the branch changed and its pull request, including a repository your agent worked in outside the project, which opens for viewing.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>A grained sidebar</h3>
+      <p>Spaces now have a fine grain by default. Turn it off in Edit Theme.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.19">
+  <div class="rhead"><h2><a href="#v0.6.19">0.6.19</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">Ask suggests what to try, makes a site Boost in one click and lets you switch AI right in the chat.</p>
+
+  <div class="feature">
+    <div>
+      <h3>A Boost in one click</h3>
+      <p>Ask no longer opens empty. Make a site distraction-free or calmer with one click: the AI makes a real Boost, says what changed, and Undo or Edit are right there. It can also suggest a setup from your spaces and the sites you keep open.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Switch AI in the chat</h3>
+      <p>The name in Ask's header is now a menu of the AIs you have connected, and it always shows who answers this chat. In ⌘T, every connected AI has its word: gemini, cursor or ollama, then Tab. Agents installed on your computer show in Settings › AI right away.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>You decide for each AI</h3>
+      <p>Meridian now asks about each AI on its own, and Ask and Workbench share the answer. Settings › AI lists who may always receive your requests, with Ask again next to each.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Fixed</h3>
+      <p>Answers now show that the AI is working: dots while it thinks, a caret while it writes. Workbench's More menu shows every agent's name, and agents no longer share a letter.</p>
+    </div>
+  </div>
+
+</section>
+
+<section class="release" id="v0.6.18">
+  <div class="rhead"><h2><a href="#v0.6.18">0.6.18</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">"word ⇥" in the command bar, and site searches by keyword work like in Arc.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Word, then Tab</h3>
+      <p>In ⌘T, a site search's keyword then Tab searches that site; claude or codex then Tab asks Claude Code or Codex; ask or ai asks the AI picked in Settings › AI; page asks about the page you're on; summarize then Return sums the page up. Backspace in the empty field leaves the mode.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Fixed</h3>
+      <p>"kiwi pear", with kiwi a site search's keyword (for example, one brought over from Arc), now searches that site instead of the default search engine.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.17">
+  <div class="rhead"><h2><a href="#v0.6.17">0.6.17</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">Answers right in the command bar.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Sums, units, currencies, times</h3>
+      <p>Type 2+2*3, 15% of 240, 5 km in miles, 100 f to c, 100 usd in eur or time in tokyo in ⌘T and the answer shows above the suggestions; Return copies it. Currencies use the European Central Bank's rate of the day, fetched the first time you ask, at most once a day, without cookies. A number or a word on its own is still a search.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.16">
+  <div class="rhead"><h2><a href="#v0.6.16">0.6.16</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">Claude Code on your own Claude plan answers ⌘J and Ask.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Claude Code, your plan</h3>
+      <p>Settings › AI now offers Claude Code: ⌘J and Ask answer through the Claude Code you installed and signed in to yourself, on your Pro or Max plan, with no API key. Meridian starts it with every tool off, so it only answers, and never touches its sign-in. If it isn't signed in, Ask says to run claude in Terminal once. Works on macOS and Windows.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Updates show up sooner</h3>
+      <p>Meridian looks for a new version every 20 minutes instead of every hour. On Windows, coding-agent CLIs that need a sandbox say "macOS only for now" in Settings › AI instead of answering nothing.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.15">
+  <div class="rhead"><h2><a href="#v0.6.15">0.6.15</a></h2><span class="date">November 21, 2026</span></div>
+  <p class="summary">OpenCode answers Ask again, and what Ask says can be copied.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Fixed</h3>
+      <p>With an OpenCode version that doesn't know the --dir flag, Ask showed "Unrecognized flag: --dir" instead of an answer: any OpenCode version works now. Questions, answers and errors in the Ask panel can be selected and copied.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.14">
+  <div class="rhead"><h2><a href="#v0.6.14">0.6.14</a></h2><span class="date">November 20, 2026</span></div>
+  <p class="summary">Meridian comes back after a crash, and Claude Code keeps working through one.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Back after a crash</h3>
+      <p>If Meridian ever crashes, it opens again by itself in a couple of seconds, with your tabs. Not after you quit it, and not again and again if something is badly wrong. Two crashes that happened while agents worked in the browser are fixed.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Claude Code keeps working through a crash</h3>
+      <p>On macOS, Claude Code sessions in the Workbench no longer end when Meridian crashes: they go on working, and when Meridian is back, the Workbench shows the same session with what it did meanwhile. Agents that use Meridian's browser tools from outside wait for it to come back instead of failing.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Connect Claude Desktop</h3>
+      <p>Settings › AI › Connect now has Claude Desktop next to Claude Code and Codex: one click adds Meridian's browser tools to Claude Desktop. Your other settings stay, and a copy of the old file is kept.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Agents pick from dropdowns</h3>
+      <p>Agents can now choose options in the drop-down lists sites use for filters, countries, categories and so on. An agent asked to open a local file gets a clear answer that it can open only web pages, instead of a broken tab.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Straight to the newest version</h3>
+      <p>If a newer version comes out while one is already downloaded, Meridian gets the newest one instead of installing them one by one.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.13">
+  <div class="rhead"><h2><a href="#v0.6.13">0.6.13</a></h2><span class="date">November 20, 2026</span></div>
+  <p class="summary">Smaller updates, and agents keep working when Meridian isn't in front.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Smaller updates</h3>
+      <p>Meridian now downloads only what changed since the version you have: about 37 MB instead of 200 MB. If anything doesn't match, it downloads the whole app as before. The update to 0.6.13 itself is still the full one; the next one is small.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Agents keep working in the background</h3>
+      <p>While an agent works in a tab, the page draws as if you were looking at it, even in a background tab or with Meridian covered by another app or minimized: lists, dialogs and date pickers load, and the agent's screenshots work. The tab you're on doesn't change.</p>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.12">
+  <div class="rhead"><h2><a href="#v0.6.12">0.6.12</a></h2><span class="date">November 20, 2026</span></div>
+  <p class="summary">git in the Workbench, and site searches work in the command bar again.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Source Control in the Workbench</h3>
+      <p>The branch and the number of changes sit in the top bar. The panel lists the changed files; a click shows the diff side by side. Stage, unstage or discard, commit with a message, switch or create a branch, pull and push, and see the recent commits. With the GitHub CLI installed, see the pull requests and create one.</p>
+    </div>
+    <figure class="shot"><img src="changelog-images/source-control.png" alt="The Workbench with the Source Control panel: two changed files, a side-by-side diff of app.txt" loading="lazy" width="1600" height="1356"></figure>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Fixed</h3>
+      <ul>
+        <li>Site searches (yours, or the ones that came from Arc or Chrome) work in the command bar again: "kiwi pear" searches the site "kiwi" is for, not Google.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.11">
+  <div class="rhead"><h2><a href="#v0.6.11">0.6.11</a></h2><span class="date">November 19, 2026</span></div>
+  <p class="summary">Move in from Google Chrome: bookmarks, open tabs, sign-ins, passwords, history and extensions, a space per Chrome profile.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Import from Google Chrome</h3>
+      <p>File › <b>Import from Chrome…</b> (and the welcome tour, when Arc isn't on your computer). Each Chrome profile becomes a space with its name from Chrome: its bookmarks become pinned tabs and folders, the tabs you had open come over as Today tabs that load only when you open them. Chrome's other profiles get Meridian profiles of their own.</p>
+      <ul>
+        <li>Along with it: sign-ins, saved passwords and cards, history, form entries, addresses, site permissions, site searches, sites' data and Chrome Web Store extensions. Nothing leaves your computer, and Chrome stays as it is.</li>
+        <li>On Windows, Chrome locks its sign-ins to itself, so you sign in to your sites once more there; passwords and cards come over all the same.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="release" id="v0.6.10">
+  <div class="rhead"><h2><a href="#v0.6.10">0.6.10</a></h2><span class="date">November 19, 2026</span></div>
+  <p class="summary">Agents no longer get stuck on a tab in the background, page dialogs are theirs to answer, and Claude Code started in a shell tab is a full Claude Code tab.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Agents answer the page's own dialogs</h3>
+      <p>When a page shows an alert, a confirm, a prompt or "Leave site?", an agent sees it and answers it with the new <b>handle_dialog</b> tool. In "Ask before acting" mode you confirm it first; permission prompts, file pickers and sign-in dialogs stay yours.</p>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Claude Code in a shell tab</h3>
+      <p>Typing <code>claude</code> in a Workbench shell tab (your own alias too) gives it what a Claude Code tab gets: its name and context on the tab, Context Insights, Mission Control, the permission card, and it comes back after a restart in its permission mode. macOS for now.</p>
+      <ul>
+        <li>Terminal tabs move with a drag.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h4>Fixed</h4>
+  <ul class="list fixed">
+    <li>An agent's calls into a tab in the background could hang for many minutes, and every other tool waited too. Now the tab an agent works in stays awake, a page that doesn't answer is an error after 20 seconds, and calls no longer wait in line.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.9">
+  <div class="rhead"><h2><a href="#v0.6.9">0.6.9</a></h2><span class="date">November 19, 2026</span></div>
+  <p class="summary">Answer your agents from any page, see every space in Mission Control, and bring your own AI server.</p>
+
+  <div class="feature">
+    <div>
+      <h3>Your agent asks, you answer from anywhere</h3>
+      <p>When Claude Code in the Workbench needs a permission, a small card shows over whatever page you're on, in any space: which session wants what. <b>Allow</b>, <b>Deny</b> or <b>Always allow</b> right there, or <b>Open</b> to go to its terminal.</p>
+      <ul>
+        <li>The terminal still asks too: whichever you answer first counts, and the card goes away.</li>
+      </ul>
+    </div>
+    <figure class="shot"><img src="changelog-images/agent-ask.png" alt="A card over the start page: Claude Code in the home space wants to run npm test, with Allow, Deny, Always allow and Open" loading="lazy" width="1600" height="1000"></figure>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Mission Control: every space, every session by name</h3>
+      <p>Agents from every space show in one Mission Control, grouped under their space. Each session shows under the name on its Workbench tab (Claude Code's session name, or one you gave it), with the agent and model below and how full its context is.</p>
+      <ul>
+        <li>A chip per space shows only that space's agents; Meridian remembers your choice.</li>
+        <li><b>Context Insights</b> opens from a session's details.</li>
+        <li>OpenCode, Copilot, Cursor and the other agents show too.</li>
+        <li>A session that finished its turn but still runs a build or tests in the background shows as at work, not idle.</li>
+      </ul>
+    </div>
+    <figure class="shot"><img src="changelog-images/mission-spaces.png" alt="Mission Control with two spaces, sessions named Fix the login bug and Write the release notes, each with its context used" loading="lazy" width="1600" height="1000"></figure>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>What's new, before you restart</h3>
+      <p><b>Restart to update</b> now shows the new version's notes first, with <b>Later</b> and <b>Restart now</b>. After an update, this page opens at the new version.</p>
+    </div>
+    <figure class="shot"><img src="changelog-images/update-sheet.png" alt="The update sheet: Meridian is ready, the release notes, Later and Restart now" loading="lazy" width="1600" height="1000"></figure>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Your own AI server, and a question before anything goes online</h3>
+      <p>Settings › AI › <b>Your own server</b> takes any OpenAI-compatible API (a company gateway, Together, vLLM, a server at home) with its address and key, and offers its models. The first time an AI feature or an agent would send something to an AI on the internet, Meridian says where it goes: send this time, always, pick another AI, or turn AI off.</p>
+      <ul>
+        <li><b>Always allow</b> for an agent driving the browser, right in its question.</li>
+        <li>Meridian checks for updates every hour and when your Mac wakes.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="feature">
+    <div>
+      <h3>Every agent fits the Workbench's top bar</h3>
+      <p>On a small screen the agents that don't fit go into a <b>More</b> menu at the end of the bar, so each one is a click away.</p>
+    </div>
+  </div>
+
+  <h4>Fixed</h4>
+  <ul class="list fixed">
+    <li>A crash when Google Lens searched a page or a PDF. The other features of Chromium that looked for Chrome's own toolbar (reading mode, media casting, cut/copy/paste from menus and more) no longer crash either.</li>
+    <li>Crashes in sharing, offers, side panels and reading mode in a background tab. Meridian's tests now run every menu item and every browser command.</li>
+    <li>The context gauge on a Workbench terminal tab slid down when the context reached 70%.</li>
+    <li>The Workbench's icon was a grey square in the sidebar on the Mac.</li>
+    <li>Mission Control showed only one space's sessions, all called "Claude Code".</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.8">
+  <div class="rhead"><h2><a href="#v0.6.8">0.6.8</a></h2><span class="date">November 18, 2026</span></div>
+  <p class="summary">Claude Code tabs come back in the permission mode they were in.</p>
+  <ul class="list">
+    <li>A Claude Code tab that comes back after a restart keeps its permission mode: bypass stays bypass, accept edits stays accept edits.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.7">
+  <div class="rhead"><h2><a href="#v0.6.7">0.6.7</a></h2><span class="date">November 18, 2026</span></div>
+  <p class="summary">Claude Code tabs come back after a restart; fewer crashes.</p>
+  <div class="feature">
+    <div>
+      <h3>Your Claude Code sessions survive an update</h3>
+      <p>Each Claude Code tab in the Workbench opens again where it left off (<code>claude --resume</code>), in the same order and with its name. A tab you closed yourself stays closed.</p>
+    </div>
+  </div>
+  <h4>Fixed</h4>
+  <ul class="list fixed">
+    <li>Crashes on Save address, sending a tab to your devices, sharing, downloads, signing in and the screen reader.</li>
+    <li>Crashes when a space's tab had another profile than its window.</li>
+    <li>A link that arrived while Meridian was starting was lost.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.6">
+  <div class="rhead"><h2><a href="#v0.6.6">0.6.6</a></h2><span class="date">November 18, 2026</span></div>
+  <p class="summary">Context Insights, splits as in Arc, and the Little window in your space.</p>
+  <div class="feature">
+    <div>
+      <h3>Context Insights for Claude Code</h3>
+      <p>See what a session's context holds and where the tokens went: the system prompt, tools, MCP, skills, memory files and messages, how the context grew, and when the prompt cache went cold. Every Claude tab shows how full its context is, and the Workbench's top bar shows your 5-hour and weekly limits. All of it is read on your computer.</p>
+    </div>
+    <figure class="shot"><img src="changelog-images/context-insights.png" alt="Context Insights: the context split into system prompt, tools, MCP, memory files and messages, with usage limits" loading="lazy" width="1600" height="1000"></figure>
+  </div>
+  <ul class="list">
+    <li><b>Splits as in Arc:</b> drop a Today tab on the middle of another to split them; drag a half out to undo.</li>
+    <li>The <b>Little window</b> opens in your last space, with its profile and logins (macOS).</li>
+    <li>A terminal tab takes the Claude Code session's name; double-click to rename it.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.5">
+  <div class="rhead"><h2><a href="#v0.6.5">0.6.5</a></h2><span class="date">November 17, 2026</span></div>
+  <p class="summary">Boosts work like Arc's.</p>
+  <ul class="list">
+    <li>A Boost editor like Arc's: a colour pad, a grid of fonts, size, case, dark mode and your own code.</li>
+    <li>Zap like Arc's: hide one element or all like it, each with its own Undo.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.4">
+  <div class="rhead"><h2><a href="#v0.6.4">0.6.4</a></h2><span class="date">November 17, 2026</span></div>
+  <p class="summary">Boosts, agents that can upload files, and fixes.</p>
+  <ul class="list">
+    <li><b>Boosts:</b> change a site's colours and font, Zap parts of a page, add your own CSS and JavaScript; <b>Improve with Claude</b> writes a boost from what you ask; Arc's boosts come over.</li>
+    <li>Agents can upload files to a site, with Ask, Always or Never per site.</li>
+    <li>Picture in picture with Arc's bar.</li>
+  </ul>
+  <h4>Fixed</h4>
+  <ul class="list fixed">
+    <li>"Search Image with Google" crashed the browser.</li>
+    <li>Tabs come back after a crash, as after quitting.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.3">
+  <div class="rhead"><h2><a href="#v0.6.3">0.6.3</a></h2><span class="date">November 16, 2026</span></div>
+  <ul class="list">
+    <li>Meridian's shortcuts work over any page, even editors that take every key.</li>
+    <li>Picture in picture as in Arc; "Copied link" shows briefly.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.2">
+  <div class="rhead"><h2><a href="#v0.6.2">0.6.2</a></h2><span class="date">November 15, 2026</span></div>
+  <ul class="list">
+    <li>Drag the sidebar's edge to resize it; rename any tab with a double click.</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.1">
+  <div class="rhead"><h2><a href="#v0.6.1">0.6.1</a></h2><span class="date">November 15, 2026</span></div>
+  <ul class="list">
+    <li>The command bar finds Settings: type <code>ai</code>, <code>theme</code>, <code>block ads</code>…</li>
+  </ul>
+</section>
+
+<section class="release" id="v0.6.0">
+  <div class="rhead"><h2><a href="#v0.6.0">0.6.0</a></h2><span class="date">November 15, 2026</span></div>
+  <p class="summary">The first Meridian for Windows, and a big update on the Mac.</p>
+  <ul class="list">
+    <li>Meridian for Windows, with Arc import.</li>
+    <li>Full screen like Arc, DevTools inside the window, H.264 video.</li>
+    <li>The rest of Arc comes over: history, form entries, cards, site permissions, the archive, passwords and extensions.</li>
+  </ul>
+  <p class="dl">Older versions are on <a href="https://github.com/Undermove/meridian-browser/releases">GitHub</a>.</p>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p><a href="./">Meridian</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
+</footer>
+
+<script>
+(() => {
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  let lang = document.documentElement.lang === 'ru' ? 'ru' : 'en';
+  const setLang = (l) => {
+    document.body.dataset.lang = l; document.documentElement.lang = l;
+    $$('[data-set-lang]').forEach((b) => b.classList.toggle('on', b.dataset.setLang === l));
+    try { localStorage.setItem('lang', l); } catch {}
+  };
+  setLang(lang);
+  $$('[data-set-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.setLang)));
+})();
+</script>
+</body>
+</html>

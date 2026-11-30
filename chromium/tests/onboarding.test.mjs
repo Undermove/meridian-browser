@@ -85,8 +85,13 @@ test('with Arc: Bring everything, after saying macOS will ask; File > Import fro
     assert.ok(await b.eval(`${OB}.getElementById('logins').classList.contains('on')`));
     await b.click(`${OB}.getElementById('next')`); // Bring everything
     // First: macOS will ask for permission.
-    await b.waitFor(`!!${OB}.querySelector('.confirm')`);
-    await b.click(`${OB}.getElementById('confirmContinue')`);
+    // macOS asks before Meridian reads the keychain; Windows asks nothing.
+    if (process.platform === 'darwin') {
+      await b.waitFor(`!!${OB}.querySelector('.confirm')`);
+      await b.click(`${OB}.getElementById('confirmContinue')`);
+    } else {
+      assert.equal(await b.eval(`!!${OB}.querySelector('.confirm')`), false, 'no Mac dialog');
+    }
     await b.waitFor(`${step} === 'default'`, 15000);
     assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home']);
     const work = (await b.state()).spaces.find((s) => s.name === 'Work');
@@ -251,7 +256,8 @@ test('first run: a broken Claude config is left alone, a failing AI falls back, 
     await b.waitFor(`${step} === 'default'`);
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
-    assert.match(await b.eval(`${OB}.querySelector('.step-done').textContent`), /Claude Desktop wasn’t connected/);
+    // Said on the last step, never silent (beta5.3 words: «can’t use Meridian yet»).
+    await b.waitFor(`/Claude Desktop (wasn’t connected|can’t use Meridian yet)/.test(${OB}.getElementById('root').textContent)`, 10000, `${OB}.getElementById('root').textContent.replace(/\\s+/g, ' ').slice(0, 400)`);
   } finally { await b.close(); fs.rmSync(profile, { recursive: true, force: true }); f.clean(); }
 });
 
@@ -285,7 +291,9 @@ test('first run: "Not now" connects nothing; with nothing found there is no ques
     await b.waitFor(`${step} === 'default'`);
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
-    assert.equal(await b.eval(`!!${OB}.getElementById('getClaude')`), true);
+    // No agent at all: «Get Claude» once the check has answered, as a tile of the same grid.
+    await b.waitFor(`!!${OB}.getElementById('getClaude')`);
+    assert.equal(await b.eval(`${OB}.getElementById('getClaude').parentElement.matches('.tries.four')`), true);
   } finally { await b.close(); fs.rmSync(profile2, { recursive: true, force: true }); none.clean(); }
 });
 
@@ -327,11 +335,12 @@ test('first run: Cursor and VS Code found: one Yes connects both, then says to r
   const bin = path.join(dir, 'bin');
   const empty = path.join(dir, 'none');
   const cursor = path.join(dir, 'home', '.cursor');
+  const vscodeUser = path.join(dir, 'home', 'Code', 'User');
   for (const d of [bin, empty, cursor]) fs.mkdirSync(d, { recursive: true });
   const log = path.join(dir, 'code.log');
   standIn(bin, 'code', `require('fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n');`);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
-  const b = await launch(['about:blank'], { profile, args: ['--meridian-onboarding', `--meridian-arc-dir=${empty}`, `--meridian-chrome-dir=${empty}`, `--meridian-agents-path=${bin}`, `--meridian-cursor-config=${cursor}`, '--meridian-test-ai-consent', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile, args: ['--meridian-onboarding', `--meridian-arc-dir=${empty}`, `--meridian-chrome-dir=${empty}`, `--meridian-agents-path=${bin}`, `--meridian-cursor-config=${cursor}`, `--meridian-vscode-config=${vscodeUser}`, '--meridian-test-ai-consent', '--lang=en-US'] });
   try {
     await b.waitFor(`${step} === 'hello'`);
     await b.click(`${OB}.getElementById('next')`);
@@ -346,7 +355,10 @@ test('first run: Cursor and VS Code found: one Yes connects both, then says to r
     const written = JSON.parse(fs.readFileSync(path.join(cursor, 'mcp.json'), 'utf8'));
     assert.match(written.mcpServers.meridian.command, /(Meridian|chrome)(\.exe)?$/i);
     assert.deepEqual(written.mcpServers.meridian.args, ['--mcp-bridge']);
-    assert.match(fs.readFileSync(log, 'utf8'), /^--add-mcp \{"name":"meridian","type":"stdio","command":"[^"]+","args":\["--mcp-bridge"\]\}\n$/);
+    // VS Code: its profile's mcp.json written directly; `code` itself never run.
+    const vs = JSON.parse(fs.readFileSync(path.join(vscodeUser, 'mcp.json'), 'utf8'));
+    assert.deepEqual([vs.servers.meridian.type, vs.servers.meridian.args], ['stdio', ['--mcp-bridge']]);
+    assert.equal(fs.existsSync(log), false);
     assert.equal((await b.eval(`${H}.getSettings().then((r) => r.settings)`)).agentAccess, 'ask');
     await b.waitFor(`${step} === 'tailor'`);
     await b.click(`${OB}.getElementById('next')`);
@@ -418,8 +430,13 @@ test('first run with Arc and Claude: honest about what is sent, moved-in spaces 
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'arc'`, 10000);
     await b.click(`${OB}.getElementById('next')`);
-    await b.waitFor(`!!${OB}.querySelector('.confirm')`);
-    await b.click(`${OB}.getElementById('confirmContinue')`);
+    // macOS asks before Meridian reads the keychain; Windows asks nothing.
+    if (process.platform === 'darwin') {
+      await b.waitFor(`!!${OB}.querySelector('.confirm')`);
+      await b.click(`${OB}.getElementById('confirmContinue')`);
+    } else {
+      assert.equal(await b.eval(`!!${OB}.querySelector('.confirm')`), false, 'no Mac dialog');
+    }
     await b.waitFor(`${step} === 'ai'`, 15000);
     await b.click(`${OB}.getElementById('aiYes')`);
     await b.waitFor(`${step} === 'tailor'`, 15000);
@@ -437,6 +454,7 @@ test('first run with Arc and Claude: honest about what is sent, moved-in spaces 
     await b.click(`${OB}.getElementById('next')`);
     await b.waitFor(`${step} === 'done'`);
     assert.match(await b.eval(whispers), /\(1 sign-in brought over\)/);
-    assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home', 'Reading']);
+    // After a move, what the AI suggests is offered, not added: only a click adds it (owner, 30.11).
+    assert.deepEqual((await b.state()).spaces.map((s) => s.name), ['Work', 'Home']);
   } finally { await b.close(); fs.rmSync(arcDir, { recursive: true, force: true }); f.clean(); }
 });

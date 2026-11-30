@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 19:43:58 +0400
+Subject: [PATCH] Meridian: Studio for new designers and managers, and a switch
+ in Settings
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Release builds keep Studio off. The first-run tour of a new profile asks
+«Кто вы?» even so: a designer or a manager turns Studio on (another pick
+in the same tour turns it off again). Settings › AI › Workbench has a
+Studio switch. A profile that went through the tour before (an update)
+sees no change. The beta keeps Studio always on.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  3 +++
+ chrome/browser/meridian/sidebar_handler.cc    |  7 +++++
+ .../meridian/sidebar_handler_studio.cc        | 26 ++++++++++++++++---
+ .../webui_browser/meridian/settings.html.ts   | 14 ++++++++++
+ .../webui_browser/meridian/settings.ts        |  6 +++++
+ 5 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index cc0e8be999..cd869d9381 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -399,6 +399,9 @@ struct Settings {
+   bool mission_notify;
+   // Workbench: «Recent projects» from the person's other tools.
+   bool workbench_recent_projects;
++  // Studio (a workspace for changing sites with an agent) is on: picked in
++  // «Кто вы?» (designer or manager) or switched on here.
++  bool studio_enabled;
+   // The member card at the top of Settings: the name on it (empty: the
+   // person's name from the system), and when this profile began.
+   string member_name;
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 7f9d24e80e..cdb5d797c4 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -70,6 +70,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ #include "chrome/browser/meridian/update_check.h"
+ #include "chrome/browser/ui/tabs/tab_muted_utils.h"
++#include "chrome/browser/meridian/workbench/studio.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+ #include "chrome/browser/meridian/ai/ai_service_factory.h"
+@@ -3402,6 +3403,7 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+   settings->mission_notify = prefs->GetBoolean(prefs::kMissionNotify);
+   settings->workbench_recent_projects =
+       main_prefs->GetBoolean(prefs::kWorkbenchRecentProjects);
++  settings->studio_enabled = workbench::StudioEnabled(browser_->GetProfile());
+   settings->member_name = prefs->GetString(prefs::kMemberName);
+   settings->member_default_name = SystemUserFullName();
+   settings->member_since = browser_->GetProfile()
+@@ -3527,6 +3529,11 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+   prefs->SetBoolean(prefs::kMissionNotify, settings->mission_notify);
+   agent_prefs->SetBoolean(prefs::kWorkbenchRecentProjects,
+                           settings->workbench_recent_projects);
++  // Only a change is kept: on the beta (or with the switch) it stays on.
++  if (settings->studio_enabled !=
++      workbench::StudioEnabled(browser_->GetProfile())) {
++    agent_prefs->SetBoolean(prefs::kStudioEnabled, settings->studio_enabled);
++  }
+   {
+     std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
+         settings->member_name, base::TRIM_ALL));
+diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
+index 247230238a..37502c3c3c 100644
+--- a/chrome/browser/meridian/sidebar_handler_studio.cc
++++ b/chrome/browser/meridian/sidebar_handler_studio.cc
+@@ -25,9 +25,22 @@
+ 
+ namespace meridian {
+ 
++namespace {
++
++// «Кто вы?» is asked in the first-run tour of a new profile even while Studio
++// is off: a designer or a manager picked there turns it on. A profile that
++// went through the tour before (an update) sees nothing new until Studio is
++// switched on in Settings.
++bool StudioPersonaAsked(Profile* profile) {
++  return workbench::StudioEnabled(profile) ||
++         !profile->GetPrefs()->GetBoolean(prefs::kOnboarded);
++}
++
++}  // namespace
++
+ void SidebarHandler::GetStudioPersona(GetStudioPersonaCallback callback) {
+   Profile* profile = browser_->GetProfile();
+-  if (!workbench::StudioEnabled(profile)) {
++  if (!StudioPersonaAsked(profile)) {
+     std::move(callback).Run(false, std::string(), std::string(), false);
+     return;
+   }
+@@ -55,14 +68,21 @@ void SidebarHandler::GetStudioPersona(GetStudioPersonaCallback callback) {
+ 
+ void SidebarHandler::SetStudioPersona(const std::string& persona, bool route) {
+   Profile* profile = browser_->GetProfile();
+-  if (!workbench::StudioEnabled(profile) ||
+-      !workbench::IsStudioPersona(persona)) {
++  if (!StudioPersonaAsked(profile) || !workbench::IsStudioPersona(persona)) {
+     return;
+   }
++  const bool first_run = !profile->GetPrefs()->GetBoolean(prefs::kOnboarded);
+   PrefService* prefs = MainProfileFor(profile)->GetPrefs();
+   prefs->SetString(prefs::kStudioPersona, persona);
+   prefs->SetBoolean(prefs::kStudioPersonaOffered, true);
+   const std::string where = workbench::StudioRouteFor(persona);
++  // Designers and managers get Studio. In the first-run tour another pick
++  // (after going back) takes it away again; later only Settings does.
++  if (where == "studio") {
++    prefs->SetBoolean(prefs::kStudioEnabled, true);
++  } else if (first_run) {
++    prefs->SetBoolean(prefs::kStudioEnabled, false);
++  }
+   if (!route || where.empty()) {
+     return;
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index 9133af05ba..7a0cbd1652 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -922,6 +922,20 @@ export function getHtml(this: MeridianSettingsElement) {
+           <div class="group" id="workbenchGroup">
+             <h2>Workbench</h2>
+             <div class="card">
++              <div class="row">
++                <div class="row-text">
++                  <div class="row-label">Studio</div>
++                  <div class="row-desc">Change a site by talking to Claude:
++                    the chat next to the page, Remix and the designer's
++                    tools. It opens from the switch at the top of the
++                    Workbench.</div>
++                </div>
++                <label class="switch"><input type="checkbox"
++                    id="studioEnabled"
++                    .checked="${this.settings_.studioEnabled}"
++                    @change="${this.onStudioEnabledChange_}"><span></span>
++                </label>
++              </div>
+               <div class="row">
+                 <div class="row-text">
+                   <div class="row-label">Show recent projects</div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 252fc3e764..93480f0d15 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -1817,6 +1817,12 @@ export class MeridianSettingsElement extends CrLitElement {
+     }, 4000);
+   }
+ 
++  protected async onStudioEnabledChange_(e: Event) {
++    this.save_({studioEnabled: (e.target as HTMLInputElement).checked});
++    // «Who you are» shows with Studio on.
++    await this.loadStudioPersona_();
++  }
++
+   protected onRecentProjectsChange_(e: Event) {
+     this.save_({workbenchRecentProjects: (e.target as HTMLInputElement).checked});
+   }

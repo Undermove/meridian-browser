@@ -188,6 +188,8 @@ function scmRenderCount() {
   const n = SCM.repo ? SCM.staged.length + SCM.changes.length : 0;
   c.hidden = !n;
   c.textContent = n;
+  // (The built-in Review button shows only with changes, and says how many.)
+  if (n !== SCM.shownCount) { SCM.shownCount = n; if (typeof renderPluginToolbar === 'function') renderPluginToolbar(); }
   $('#view-scm').title = SCM.repo ? `Changes on ${SCM.branch || 'no branch'}${n ? `: ${n}` : ''}` : 'Changes';
 }
 
@@ -447,7 +449,8 @@ function renderScmPanel(el) {
   const msg = h('textarea', 'scm-message');
   msg.id = 'scm-message';
   msg.rows = 3;
-  msg.placeholder = SCM.staged.length ? 'Message (⌘↩ to commit the staged changes)' : 'Message (⌘↩ to commit all changes)';
+  const enter = wb.platform === 'darwin' ? '⌘↩' : 'Ctrl+Enter';
+  msg.placeholder = SCM.staged.length ? `Message (${enter} to commit the staged changes)` : `Message (${enter} to commit all changes)`;
   msg.value = SCM.message || '';
   msg.addEventListener('input', () => { SCM.message = msg.value; });
   msg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); scmCommit(); } });

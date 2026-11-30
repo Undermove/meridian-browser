@@ -45,6 +45,12 @@ test('Arc import: preview, then spaces, pins, folders, favorites and Today', asy
     assert.equal(st.spaces.find((s) => s.name === 'Home').profileId, 'Meridian Profile Arc 2');
     assert.equal(st.spaces.find((s) => s.name === 'Work').profileId, '');
     assert.deepEqual((await b.favorites()).map((f) => f.title), ['Gmail']);
+    // Moving in again (a second click, the tour run twice) adds nothing: no second Work or Home,
+    // no second profile.
+    assert.equal((await b.eval(`${H}.importArc('arc')`)).ok, true);
+    const again = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.deepEqual(again.spaces.map((s) => s.name), ['Work', 'Home']);
+    assert.deepEqual(again.profiles.map((p) => p.id), ['', 'Meridian Profile Arc 2']);
     // Arc's open tabs, in Today, not loaded until opened.
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].map((r) => r.tab.title).includes('Arc today')`);
     await new Promise((r) => setTimeout(r, 1000));
@@ -211,10 +217,13 @@ test('a space of another Arc profile is signed in as that profile: its pinned, o
   } finally { s.close(); fs.rmSync(arcDir, { recursive: true, force: true }); fs.rmSync(profile, { recursive: true, force: true }); }
 });
 
-const OLD = process.env.MERIDIAN_OLD_ARC_APP ||
-    path.join(os.homedir(), 'Library/Application Support/Meridian Backups/Meridian-0.5.13-test1.app/Contents/MacOS/Meridian');
+// 0.5.13 predates --meridian-test-background: its window comes to the front and switches the
+// person's Space. So the copy in Meridian Backups only with the screen given to the tests
+// (MERIDIAN_FOREGROUND=1), or one named in MERIDIAN_OLD_ARC_APP.
+const OLD = process.env.MERIDIAN_OLD_ARC_APP || (process.env.MERIDIAN_FOREGROUND ?
+    path.join(os.homedir(), 'Library/Application Support/Meridian Backups/Meridian-0.5.13-test1.app/Contents/MacOS/Meridian') : '');
 
-test('tabs 0.5.13 put in the main profile move to their space\'s profile, unarchived', { skip: !fs.existsSync(OLD) && 'no 0.5.13 app' }, async () => {
+test('tabs 0.5.13 put in the main profile move to their space\'s profile, unarchived', { skip: !fs.existsSync(OLD) && 'no 0.5.13 app (MERIDIAN_FOREGROUND=1 or MERIDIAN_OLD_ARC_APP)' }, async () => {
   const s = await cookieEcho();
   const arcDir = arcWithTwoProfiles(s.u);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-arc-'));
@@ -321,7 +330,7 @@ async function marksOn(b, url) {
 // Arc: each Arc profile's extensions are there in Meridian, in that profile's spaces only, with
 // nothing to add by hand: imported now, or before Meridian added them (0.5.13).
 for (const imported of ['now', 'by 0.5.13']) {
-  test(`Arc's extensions come over into their own profile's spaces (imported ${imported})`, { skip: imported !== 'now' && !fs.existsSync(OLD) && 'no 0.5.13 app' }, async () => {
+  test(`Arc's extensions come over into their own profile's spaces (imported ${imported})`, { skip: imported !== 'now' && !fs.existsSync(OLD) && 'no 0.5.13 app (MERIDIAN_FOREGROUND=1 or MERIDIAN_OLD_ARC_APP)' }, async () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-ext-'));
     const personal = packExtension(work, 'Personal');
     const office = packExtension(work, 'Office');
@@ -858,7 +867,15 @@ test('the rest of Arc comes over from Settings: history, form entries, an addres
       navigator.permissions.query({ name }).then((p) => p.state)))`), ['granted', 'denied', 'prompt']);
 
     // ⌘T knows Arc's history: the personal profile's here, the work profile's in Home.
-    const press1 = ([code, ch], mods = 0) => b.eval(`${T}.handler_.testKeyPress(${code}, ${JSON.stringify(ch)}, ${mods})`);
+    // Real key presses: AppKit ones on the Mac; elsewhere New Tab, and keys pressed and let go in
+    // the command bar.
+    const press1 = process.platform === 'darwin'
+      ? ([code, ch], mods = 0) => b.eval(`${T}.handler_.testKeyPress(${code}, ${JSON.stringify(ch)}, ${mods})`)
+      // (⌘T off the Mac: New Tab, which opens the same bar; a Ctrl+T sent into the page doesn't.)
+      : ([code, ch], mods = 0) => mods ? b.click(`${SB}.getElementById('newTabButton')`)
+        : ch === '\u001b' ? b.key('Escape', 'Escape', 27) : ch === '\r' ? b.key('Enter', 'Enter', 13)
+        // Each character as a key pressed and let go: the bar reads what is typed on keyup.
+        : ['keyDown', 'keyUp'].reduce((p, type) => p.then(() => b.cdp.send('Input.dispatchKeyEvent', { type, key: ch, code: ch === ' ' ? 'Space' : '', windowsVirtualKeyCode: ch === ' ' ? 32 : ch.toUpperCase().charCodeAt(0), text: type === 'keyDown' ? ch : undefined })), Promise.resolve());
     const type = async (text) => { for (const ch of text) await press1([KEYCODE[ch], ch]); };
     const CB = 'app.$.commandBar.shadowRoot';
     const matches = () => b.eval(`(() => {

@@ -1,0 +1,599 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 02:18:38 +0400
+Subject: [PATCH] Meridian: a light trackpad tap at moments of our own UI
+ (macOS)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+NSHapticFeedbackManager's default performer (haptics.h), reached only from
+Meridian's pages: the browser UI (sidebar.mojom Haptic), chrome://workbench
+(chrome.send "haptic") and the toolkit's isolated world (its queue). A role
+picked in «Кто вы?» taps generic; the lens landing on a new element and
+Studio's «Было / Стало» wipe crossing the middle or reaching an edge tap
+alignment; a colour picked taps levelChange. Taps closer than 80 ms to the
+previous one are dropped. Nothing off macOS. --meridian-test-haptics swaps
+the trackpad for a recorder (TestHaptics).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |  17 +++
+ chrome/browser/meridian/haptics.cc            | 109 ++++++++++++++++++
+ chrome/browser/meridian/haptics.h             |  71 ++++++++++++
+ chrome/browser/meridian/haptics_mac.mm        |  30 +++++
+ chrome/browser/meridian/haptics_unittest.cc   |  89 ++++++++++++++
+ chrome/browser/meridian/sidebar.mojom         |   9 ++
+ chrome/browser/meridian/sidebar_handler.cc    |  11 ++
+ chrome/browser/meridian/sidebar_handler.h     |   2 +
+ .../browser/meridian/toolkit/toolkit_core.js  |  18 ++-
+ .../meridian/toolkit/toolkit_meridian.js      |   3 +
+ .../meridian/toolkit/toolkit_tab_helper.cc    |   7 ++
+ .../meridian/workbench/workbench_handler.cc   |   4 +
+ .../webui_browser/meridian/onboarding.ts      |   2 +
+ 13 files changed, 369 insertions(+), 3 deletions(-)
+ create mode 100644 chrome/browser/meridian/haptics.cc
+ create mode 100644 chrome/browser/meridian/haptics.h
+ create mode 100644 chrome/browser/meridian/haptics_mac.mm
+ create mode 100644 chrome/browser/meridian/haptics_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index c51f85e8e0..c524ada476 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -48,6 +48,20 @@ source_set("beta") {
+   public_deps = [ "//base" ]
+ }
+ 
++# A light trackpad tap for moments of Meridian's own UI (haptics.h).
++source_set("haptics") {
++  sources = [
++    "haptics.cc",
++    "haptics.h",
++  ]
++  if (is_mac) {
++    sources += [ "haptics_mac.mm" ]
++    frameworks = [ "AppKit.framework" ]
++  }
++  deps = [ ":test_switches" ]
++  public_deps = [ "//base" ]
++}
++
+ # Test switches only work for a profile in the temp folder (test_switches.h).
+ source_set("test_switches") {
+   sources = [
+@@ -538,6 +552,7 @@ source_set("meridian") {
+     ":commands",
+     ":currency_parse",
+     ":agent_cli",
++    ":haptics",
+     ":report",
+     ":system_asks",
+     ":test_switches",
+@@ -654,6 +669,7 @@ test("meridian_unittests") {
+     "commands_unittest.cc",
+     "cookie_list_unittest.cc",
+     "currency_parse_unittest.cc",
++    "haptics_unittest.cc",
+     "report_unittest.cc",
+     "self_install_unittest.cc",
+     "setup_profile_unittest.cc",
+@@ -695,6 +711,7 @@ test("meridian_unittests") {
+     ":ai_providers",
+     ":currency_parse",
+     ":guard_hook",
++    ":haptics",
+     ":mcp_result",
+     ":mission_hook",
+     ":model",
+diff --git a/chrome/browser/meridian/haptics.cc b/chrome/browser/meridian/haptics.cc
+new file mode 100644
+index 0000000000..26e13a153f
+--- /dev/null
++++ b/chrome/browser/meridian/haptics.cc
+@@ -0,0 +1,109 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/haptics.h"
++
++#include <utility>
++
++#include "base/no_destructor.h"
++#include "build/build_config.h"
++#include "chrome/browser/meridian/test_switches.h"
++
++namespace meridian::haptics {
++
++namespace {
++
++struct State {
++  Throttle throttle;
++  base::RepeatingCallback<void(Pattern)> performer_for_testing;
++  std::vector<std::string> recorded;
++};
++
++State& GetState() {
++  static base::NoDestructor<State> state;
++  return *state;
++}
++
++}  // namespace
++
++std::optional<Pattern> PatternFromName(std::string_view name) {
++  if (name == "generic") {
++    return Pattern::kGeneric;
++  }
++  if (name == "alignment") {
++    return Pattern::kAlignment;
++  }
++  if (name == "levelChange") {
++    return Pattern::kLevelChange;
++  }
++  return std::nullopt;
++}
++
++std::string_view PatternName(Pattern pattern) {
++  switch (pattern) {
++    case Pattern::kGeneric:
++      return "generic";
++    case Pattern::kAlignment:
++      return "alignment";
++    case Pattern::kLevelChange:
++      return "levelChange";
++  }
++  return "generic";
++}
++
++bool Throttle::Allow(base::TimeTicks now) {
++  if (last_ && now - *last_ < min_gap_) {
++    return false;
++  }
++  last_ = now;
++  return true;
++}
++
++bool Perform(Pattern pattern) {
++  return PerformAt(pattern, base::TimeTicks::Now());
++}
++
++bool PerformAt(Pattern pattern, base::TimeTicks now) {
++  State& s = GetState();
++  if (!s.throttle.Allow(now)) {
++    return false;
++  }
++  if (s.performer_for_testing) {
++    s.performer_for_testing.Run(pattern);
++  } else if (HasTestSwitch("meridian-test-haptics")) {
++    // Tests never touch the trackpad: the fake performer only remembers.
++    if (s.recorded.size() < 1000) {
++      s.recorded.emplace_back(PatternName(pattern));
++    }
++  } else {
++    internal::PlatformPerform(pattern);
++  }
++  return true;
++}
++
++bool PerformNamed(std::string_view name) {
++  std::optional<Pattern> pattern = PatternFromName(name);
++  return pattern && Perform(*pattern);
++}
++
++std::vector<std::string> TakeRecorded() {
++  return std::exchange(GetState().recorded, {});
++}
++
++void SetPerformerForTesting(base::RepeatingCallback<void(Pattern)> performer) {
++  GetState().performer_for_testing = std::move(performer);
++}
++
++void ResetForTesting() {
++  GetState().throttle.Reset();
++  GetState().recorded.clear();
++}
++
++#if !BUILDFLAG(IS_MAC)
++namespace internal {
++void PlatformPerform(Pattern) {}
++}  // namespace internal
++#endif
++
++}  // namespace meridian::haptics
+diff --git a/chrome/browser/meridian/haptics.h b/chrome/browser/meridian/haptics.h
+new file mode 100644
+index 0000000000..fd3e124e3f
+--- /dev/null
++++ b/chrome/browser/meridian/haptics.h
+@@ -0,0 +1,71 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_HAPTICS_H_
++#define CHROME_BROWSER_MERIDIAN_HAPTICS_H_
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/functional/callback.h"
++#include "base/time/time.h"
++
++// A light tap of the Mac's Force Touch trackpad at a moment of Meridian's own
++// UI: a role picked in «Кто вы?», Studio's «Было / Стало» wipe crossing the
++// middle or reaching an edge, the toolkit's lens landing on a new element, a
++// colour picked. Only our own pages reach it: the browser UI (sidebar.mojom),
++// chrome://workbench (chrome.send) and the toolkit's isolated world (its
++// queue, ToolkitTabHelper). A website has none of these. Off macOS: nothing.
++namespace meridian::haptics {
++
++// NSHapticFeedbackPattern's three.
++enum class Pattern { kGeneric, kAlignment, kLevelChange };
++
++// "generic", "alignment", "levelChange"; anything else: nullopt.
++std::optional<Pattern> PatternFromName(std::string_view name);
++std::string_view PatternName(Pattern pattern);
++
++// Taps closer than this to the previous one (from any of our pages) are
++// dropped: light, never a burst.
++inline constexpr base::TimeDelta kMinGap = base::Milliseconds(80);
++
++class Throttle {
++ public:
++  explicit Throttle(base::TimeDelta min_gap = kMinGap) : min_gap_(min_gap) {}
++  // True when a tap at `now` may play (and counts it).
++  bool Allow(base::TimeTicks now);
++  void Reset() { last_.reset(); }
++
++ private:
++  const base::TimeDelta min_gap_;
++  std::optional<base::TimeTicks> last_;
++};
++
++// Plays `pattern` unless the throttle drops it; true when it played. UI
++// thread. With --meridian-test-haptics a fake performer records it instead of
++// the trackpad (TakeRecorded()).
++bool Perform(Pattern pattern);
++bool PerformAt(Pattern pattern, base::TimeTicks now);
++// The name from a page; false for an unknown one.
++bool PerformNamed(std::string_view name);
++
++// Tests: what the fake performer recorded (pattern names, oldest first), then
++// cleared.
++std::vector<std::string> TakeRecorded();
++
++// Unit tests: a performer in place of the trackpad (null: back to normal),
++// and a fresh throttle.
++void SetPerformerForTesting(base::RepeatingCallback<void(Pattern)> performer);
++void ResetForTesting();
++
++namespace internal {
++// NSHapticFeedbackManager (haptics_mac.mm); nothing elsewhere.
++void PlatformPerform(Pattern pattern);
++}  // namespace internal
++
++}  // namespace meridian::haptics
++
++#endif  // CHROME_BROWSER_MERIDIAN_HAPTICS_H_
+diff --git a/chrome/browser/meridian/haptics_mac.mm b/chrome/browser/meridian/haptics_mac.mm
+new file mode 100644
+index 0000000000..b9b6f2e327
+--- /dev/null
++++ b/chrome/browser/meridian/haptics_mac.mm
+@@ -0,0 +1,30 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#import <AppKit/AppKit.h>
++
++#include "chrome/browser/meridian/haptics.h"
++
++namespace meridian::haptics::internal {
++
++void PlatformPerform(Pattern pattern) {
++  NSHapticFeedbackPattern ns = NSHapticFeedbackPatternGeneric;
++  switch (pattern) {
++    case Pattern::kGeneric:
++      ns = NSHapticFeedbackPatternGeneric;
++      break;
++    case Pattern::kAlignment:
++      ns = NSHapticFeedbackPatternAlignment;
++      break;
++    case Pattern::kLevelChange:
++      ns = NSHapticFeedbackPatternLevelChange;
++      break;
++  }
++  // Without a Force Touch trackpad this does nothing.
++  [NSHapticFeedbackManager.defaultPerformer
++      performFeedbackPattern:ns
++             performanceTime:NSHapticFeedbackPerformanceTimeDefault];
++}
++
++}  // namespace meridian::haptics::internal
+diff --git a/chrome/browser/meridian/haptics_unittest.cc b/chrome/browser/meridian/haptics_unittest.cc
+new file mode 100644
+index 0000000000..c07aa9cd17
+--- /dev/null
++++ b/chrome/browser/meridian/haptics_unittest.cc
+@@ -0,0 +1,89 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/haptics.h"
++
++#include <string>
++#include <vector>
++
++#include "base/functional/bind.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::haptics {
++namespace {
++
++class HapticsTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ResetForTesting();
++    SetPerformerForTesting(base::BindRepeating(
++        [](std::vector<std::string>* out, Pattern p) {
++          out->emplace_back(PatternName(p));
++        },
++        &played_));
++  }
++  void TearDown() override {
++    SetPerformerForTesting({});
++    ResetForTesting();
++  }
++
++  std::vector<std::string> played_;
++};
++
++TEST_F(HapticsTest, ThePatternsAMacKnowsAndNothingElse) {
++  EXPECT_EQ(PatternFromName("generic"), Pattern::kGeneric);
++  EXPECT_EQ(PatternFromName("alignment"), Pattern::kAlignment);
++  EXPECT_EQ(PatternFromName("levelChange"), Pattern::kLevelChange);
++  EXPECT_FALSE(PatternFromName(""));
++  EXPECT_FALSE(PatternFromName("Generic"));
++  EXPECT_FALSE(PatternFromName("buzz"));
++  for (Pattern p :
++       {Pattern::kGeneric, Pattern::kAlignment, Pattern::kLevelChange}) {
++    EXPECT_EQ(PatternFromName(PatternName(p)), p);
++  }
++}
++
++TEST_F(HapticsTest, ThePerformerGetsTheRightPattern) {
++  const base::TimeTicks t0 = base::TimeTicks::Now();
++  EXPECT_TRUE(PerformAt(Pattern::kGeneric, t0));
++  EXPECT_TRUE(PerformAt(Pattern::kAlignment, t0 + base::Milliseconds(100)));
++  EXPECT_TRUE(PerformAt(Pattern::kLevelChange, t0 + base::Milliseconds(200)));
++  EXPECT_EQ(played_, (std::vector<std::string>{"generic", "alignment",
++                                               "levelChange"}));
++}
++
++TEST_F(HapticsTest, NeverABurstTapsWithin80msAreDropped) {
++  const base::TimeTicks t0 = base::TimeTicks::Now();
++  EXPECT_TRUE(PerformAt(Pattern::kAlignment, t0));
++  // A lens sweeping across ten elements in 50 ms: one tap.
++  for (int i = 1; i <= 10; ++i) {
++    EXPECT_FALSE(
++        PerformAt(Pattern::kAlignment, t0 + base::Milliseconds(5 * i)));
++  }
++  EXPECT_FALSE(PerformAt(Pattern::kLevelChange, t0 + base::Milliseconds(79)));
++  EXPECT_TRUE(PerformAt(Pattern::kLevelChange, t0 + base::Milliseconds(80)));
++  EXPECT_EQ(played_, (std::vector<std::string>{"alignment", "levelChange"}));
++}
++
++TEST_F(HapticsTest, UnknownNamesFromAPagePlayNothing) {
++  EXPECT_FALSE(PerformNamed("rumble"));
++  EXPECT_FALSE(PerformNamed(""));
++  EXPECT_TRUE(played_.empty());
++  EXPECT_TRUE(PerformNamed("generic"));
++  EXPECT_EQ(played_, (std::vector<std::string>{"generic"}));
++}
++
++TEST(HapticsThrottleTest, CountsFromTheLastTapThatPlayed) {
++  Throttle t(base::Milliseconds(80));
++  const base::TimeTicks t0 = base::TimeTicks::Now();
++  EXPECT_TRUE(t.Allow(t0));
++  EXPECT_FALSE(t.Allow(t0 + base::Milliseconds(60)));
++  // The dropped one at 60 doesn't push the window: 80 plays.
++  EXPECT_TRUE(t.Allow(t0 + base::Milliseconds(80)));
++  EXPECT_FALSE(t.Allow(t0 + base::Milliseconds(159)));
++  EXPECT_TRUE(t.Allow(t0 + base::Milliseconds(160)));
++}
++
++}  // namespace
++}  // namespace meridian::haptics
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 4d5d3ad3bb..2ffb7e616e 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -1122,6 +1122,15 @@ interface SidebarHandler {
+   // shown in the window).
+   TestSetWindowVisibility(string state) => (string visibility);
+ 
++  // A light tap of the Mac trackpad at a moment of the browser UI (haptics.h):
++  // "generic", "alignment" or "levelChange". Taps closer than 80 ms to the
++  // previous one are dropped; nothing off macOS.
++  Haptic(string pattern);
++  // Tests (--meridian-test-haptics, which swaps the trackpad for a recorder):
++  // the taps that played since the last call, from any of Meridian's pages,
++  // oldest first.
++  TestHaptics() => (array<string> patterns);
++
+   // "Make Live…" on a folder: fed by an RSS/Atom feed or a GitHub search
+   // URL from now on (its first items right away); an empty URL stops it.
+   // `error` says why not ("" when it worked).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 7705c44ada..d879b77686 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -54,6 +54,7 @@
+ #include "base/win/registry.h"
+ #endif
+ #include "chrome/app/chrome_command_ids.h"
++#include "chrome/browser/meridian/haptics.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ #include "chrome/browser/meridian/agent/agent_cli.h"
+@@ -5311,6 +5312,16 @@ void SidebarHandler::SetDefaultBrowser(SetDefaultBrowserCallback callback) {
+ }
+ #endif
+ 
++void SidebarHandler::Haptic(const std::string& pattern) {
++  haptics::PerformNamed(pattern);
++}
++
++void SidebarHandler::TestHaptics(TestHapticsCallback callback) {
++  std::move(callback).Run(HasTestSwitch("meridian-test-haptics")
++                              ? haptics::TakeRecorded()
++                              : std::vector<std::string>());
++}
++
+ void SidebarHandler::TestSetWindowVisibility(
+     const std::string& state,
+     TestSetWindowVisibilityCallback callback) {
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 89ab5eca07..39836b6288 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -377,6 +377,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void TestSetWindowVisibility(
+       const std::string& state,
+       TestSetWindowVisibilityCallback callback) override;
++  void Haptic(const std::string& pattern) override;
++  void TestHaptics(TestHapticsCallback callback) override;
+   void SetFolderLive(const std::string& item_id,
+                      const GURL& url,
+                      SetFolderLiveCallback callback) override;
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index ab81a69078..d4739ad37d 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -704,8 +704,19 @@ function create(adapter = {}) {
+       <div class="ft"><span class="fmt">${FMTS.map(f => `<button data-f="${f}" class="${f === S.fmt ? 'on' : ''}">${f}</button>`).join('')}</span><span class="kbd" style="margin-left:auto">F</span></div>`;
+     placeFree(hudEl, info.r, { gap: 14 });
+   }
+-  function hideLens() { [selEl, hovEl, capEl, hudEl, loupeEl].forEach(n => n && n.remove()); selEl = hovEl = capEl = hudEl = loupeEl = null; clear('pad'); clear('meas'); S.hover = S.sel = null; S.full = false; }
++  function hideLens() { [selEl, hovEl, capEl, hudEl, loupeEl].forEach(n => n && n.remove()); selEl = hovEl = capEl = hudEl = loupeEl = null; clear('pad'); clear('meas'); S.hover = S.sel = null; S.full = false; tapEl = null; }
+ 
++  // A light trackpad tap where the adapter has one (Meridian, macOS): the lens snapping onto a
++  // new element (not on every move; at most one per 80 ms here too), a colour picked.
++  let tapEl = null, tapAt = 0;
++  function tap(p) { try { A.haptic?.(p); } catch {} }
++  function lensTap(el) {
++    if (el === tapEl) return;
++    tapEl = el;
++    if (el === document.body) return;  // the page itself: no element to land on
++    const now = performance.now(); if (now - tapAt < 80) return;
++    tapAt = now; tap('alignment');
++  }
+   function pick(x, y) { let el = document.elementFromPoint(x, y); if (!el || el === host) return null; if (el === document.documentElement) el = document.body; return el; }
+   function lensMove(x, y) {
+     const el = pick(x, y); if (!el) return;
+@@ -715,6 +726,7 @@ function create(adapter = {}) {
+       drawHov(r); haloColor = toHex(effectiveBg(el.parentElement || el).color || { r: 255, g: 255, b: 255, a: 1 }); drawDistances(S.sel.el.getBoundingClientRect(), r); return;
+     }
+     const info = inspect(el); S.hover = info;
++    lensTap(el);
+     drawHov(info.r); drawPad(info);
+     haloColor = toHex(info.bg);
+     const inKid = [...el.children].some(k => { const r = k.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+@@ -735,7 +747,7 @@ function create(adapter = {}) {
+     const cap = drawReadout(info, null, p.c, b); placeFree(cap, hudEl ? hudEl.getBoundingClientRect() : info.r, { gap: 8 });
+     if (doCopy) {
+       const text = fmtColor(p.c, p.prop), ok = await copy({ text });
+-      if (ok) keyDone(cap); else toast(T('Не удалось скопировать', "Couldn't copy"), false);
++      if (ok) { tap('levelChange'); keyDone(cap); } else toast(T('Не удалось скопировать', "Couldn't copy"), false);
+     }
+   }
+ 
+@@ -1276,7 +1288,7 @@ function create(adapter = {}) {
+     if (k === 'shot') finishCapture(el.getBoundingClientRect(), el);
+     if (k === 'png') savePngAt(x, y);
+     if (k === 'imgs') showImages(x, y);
+-    if (k === 'color') { const p = primaryColor(inspect(el)); activate(); addToBrand({ type: 'color', hex: toHex({ ...p.c, a: 1 }) }, { left: x, top: y, width: 1, height: 1 }); }
++    if (k === 'color') { const p = primaryColor(inspect(el)); activate(); tap('levelChange'); addToBrand({ type: 'color', hex: toHex({ ...p.c, a: 1 }) }, { left: x, top: y, width: 1, height: 1 }); }
+     if (k === 'stress') { activate(); stress('long'); }
+   }
+ 
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index 8cb85f5e9e..b9675a8726 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -77,6 +77,9 @@
+       },
+       stop() { phoneOff(false); },
+     }],
++    // A light trackpad tap (macOS): the lens landing on a new element, a colour picked. No
++    // answer to wait for; the browser drops taps closer than 80 ms.
++    haptic(p) { out.push({id: 0, op: 'haptic', args: {p}}); },
+     store: {
+       async get(key) { return store[key]; },
+       async set(key, value) { store[key] = value; call('store', {key, value}); },
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index f45311d269..db7ce5892f 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -19,6 +19,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
++#include "chrome/browser/meridian/haptics.h"
+ #include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+@@ -240,6 +241,12 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+         Phone(id, *args);
+       } else if (*name == "qr") {
+         Qr(id);
++      } else if (*name == "haptic") {
++        // The toolkit's lens and colour picker (its isolated world; the
++        // page's own scripts can't reach the queue). Throttled there.
++        if (const std::string* pattern = args->FindString("p")) {
++          haptics::PerformNamed(*pattern);
++        }
+       }
+     }
+   }
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 0cf0d7dee0..125348d074 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -25,6 +25,7 @@
+ #include "base/task/bind_post_task.h"
+ #include "base/task/thread_pool.h"
+ #include "base/uuid.h"
++#include "chrome/browser/meridian/haptics.h"
+ #include "chrome/browser/meridian/ai/account_prefs.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
+ #include "chrome/browser/meridian/ai/process_runner.h"
+@@ -545,6 +546,9 @@ void WorkbenchHandler::HandleSend(const base::ListValue& args) {
+     }
+   } else if (method == "toHost" && !params.empty() && params[0].is_dict()) {
+     ToHost(params[0].GetDict());
++  } else if (method == "haptic") {
++    // Studio's «Было / Стало» wipe (haptics.h): a light trackpad tap.
++    haptics::PerformNamed(StringParam(params, 0));
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 0c588abe17..2c03a09999 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -670,6 +670,8 @@ export class MeridianOnboardingElement extends CrLitElement {
+ 
+   protected onHeroChange_(e: CustomEvent<string>) {
+     this.heroPersona_ = e.detail;
++    // A light trackpad tap for the pick (macOS; haptics.h).
++    this.handler_.haptic('generic');
+   }
+ 
+   protected onLoginsClick_() {

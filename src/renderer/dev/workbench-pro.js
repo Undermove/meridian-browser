@@ -10,6 +10,8 @@ const PRO = {
   custom: null,            // last state from main
   settings: null,          // effective, validated settings
   plugins: new Map(),      // file -> { file, id, name, status: loading|active|error|inactive, error, disposers: [] }
+  knownNames: new Map(),   // file -> the name a plugin gave itself (kept while it is off or gone)
+  building: null,          // the plugin Claude is writing from «Write yourself a plugin»
   reg: { toolbar: new Map(), commands: new Map(), panels: new Map(), launchers: new Map(), keys: new Map() },
   pluginSig: null,
   activePanel: null,
@@ -34,35 +36,77 @@ const DEFAULTS = {
   agents: { autoContinue: false },
 };
 
-// One-click looks from the Customize panel. Kept apart from the person's own settings (in this page's
-// storage, not in their files), laid over them, and taken off again with Reset.
+// The Workbench's looks, from the top of Customize. Kept apart from the person's own settings (in this
+// page's storage, not in their files), laid over them, and taken off with «As it was».
+// A look never hides the left pane: it holds Files, Changes (and Chats), not only the file tree.
 const UI_SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif';
 const PRESETS = {
-  designer: {
-    label: 'Designer mode',
-    about: 'A calm, light look: a regular (not code) font, soft colours and rounded corners, no file tree, no status bar, no minimap.',
-    settings: { editor: { fontFamily: UI_SANS, theme: 'light', minimap: false }, layout: { showTree: false, showStatusBar: false }, ui: { look: 'soft' } },
+  familiar: {
+    label: 'Familiar',
+    about: 'Like a desktop code editor: files on the left, tabs on top, the terminal below, a status bar.',
+    settings: { editor: { fontFamily: '', minimap: true }, layout: { showTree: true, showStatusBar: true, editorTabs: 'top', terminalTabs: 'top', terminalHeight: '30%' }, ui: { look: 'default' } },
+  },
+  calm: {
+    label: 'Calm',
+    about: 'Light and soft: a regular font in the editor, warm colours, rounded corners.',
+    settings: { editor: { fontFamily: UI_SANS, theme: 'light', minimap: false }, ui: { look: 'soft' } },
   },
   minimal: {
     label: 'Minimal',
-    about: 'Only the editor and the agents: no file tree, no status bar, no minimap.',
-    settings: { editor: { minimap: false }, layout: { showTree: false, showStatusBar: false } },
+    about: 'The editor and the agents: no status bar, hairline borders, the file tools on hover.',
+    settings: { editor: { minimap: false }, layout: { showStatusBar: false }, ui: { look: 'minimal' } },
   },
 };
-function activePreset() { const id = load('preset'); return PRESETS[id] ? id : ''; }
+const lookName = (id) => PRESETS[id]?.label || 'Your own look';
+// 'designer' was Calm's name before 1.5.4.
+function activePreset() { const id = load('preset') === 'designer' ? 'calm' : load('preset'); return PRESETS[id] ? id : ''; }
 function mergeSettings(base, over) {
   const out = { ...(base && typeof base === 'object' ? base : {}) };
   for (const [k, v] of Object.entries(over || {})) out[k] = v && typeof v === 'object' && !Array.isArray(v) ? mergeSettings(out[k], v) : v;
   return out;
 }
 function effectiveSettings(raw) { const p = activePreset(); return sanitizeSettings(p ? mergeSettings(raw, PRESETS[p].settings) : raw); }
-async function setPreset(id) {
+async function setPreset(id, { quiet = false } = {}) {
+  const before = activePreset();
   store('preset', PRESETS[id] ? id : '');
   const prev = PRO.settings;
   PRO.settings = effectiveSettings(PRO.custom?.safeMode ? null : PRO.custom?.settings);
   applySettings(prev);
-  toast(PRESETS[id] ? `${PRESETS[id].label} on — Reset takes it off` : 'Back to your own look');
+  // Familiar shows the files in the left pane (it may have been on Changes or Chats).
+  if (activePreset() === 'familiar' && before !== 'familiar') $('#view-files')?.click();
+  if (!quiet && before !== activePreset()) {
+    toastAction(activePreset() ? `${lookName(activePreset())} applied` : 'Back to your own look', 'Undo', () => setPreset(before, { quiet: true }));
+  }
   if (PRO.activePanel === 'customize') renderPanel();
+}
+
+// A toast with one button (Undo), a little longer than a plain one.
+function toastAction(text, label, onClick, timeout = 5000) {
+  const el = document.createElement('div');
+  el.className = 'toast toast-action';
+  el.append(h('span', '', text));
+  const b = h('button', '', label);
+  b.addEventListener('click', () => { onClick(); close(); });
+  el.append(b);
+  $('#toasts').appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  const close = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); };
+  setTimeout(close, timeout);
+}
+
+// A small picture of the Workbench in a look: the left pane, editor lines, a terminal and (unless the
+// look takes it off) the status bar. Drawn with the page's own colours, so it follows the space colour.
+function lookThumb(id) {
+  const t = h('div', `look-thumb look-thumb-${id || 'default'}`);
+  t.setAttribute('aria-hidden', 'true');
+  const left = h('div', 'lt-left');
+  for (let i = 0; i < 4; i++) left.appendChild(h('i'));
+  const main = h('div', 'lt-main');
+  const lines = h('div', 'lt-lines');
+  for (let i = 0; i < 4; i++) lines.appendChild(h('i'));
+  main.append(h('div', 'lt-tabs'), lines, h('div', 'lt-term'));
+  t.append(left, main, h('div', 'lt-status'));
+  return t;
 }
 
 function sanitizeSettings(raw) {
@@ -87,7 +131,7 @@ function sanitizeSettings(raw) {
       terminalTabs: pick(l.terminalTabs, ['top', 'left'], 'top'),
       editorTabs: pick(l.editorTabs, ['top', 'left'], 'top'),
     },
-    ui: { accent: typeof u.accent === 'string' && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(u.accent) ? u.accent : '', look: pick(u.look, ['default', 'soft'], 'default') },
+    ui: { accent: typeof u.accent === 'string' && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(u.accent) ? u.accent : '', look: pick(u.look, ['default', 'soft', 'minimal'], 'default') },
     agents: { autoContinue: a.autoContinue === true },
   };
 }
@@ -142,6 +186,7 @@ async function reloadCustom({ quiet = false } = {}) {
   let st;
   try { st = await wb.customState(); } catch (err) { console.error(err); return; }
   PRO.custom = st;
+  noticeCustomChange(st);
   const prev = PRO.settings;
   PRO.settings = effectiveSettings(st.safeMode ? null : st.settings);
   applySettings(prev);
@@ -266,6 +311,7 @@ function makeApi(rec) {
         }, renderLauncher);
       },
     },
+    agent: { ask: (text) => askAgent(String(text || '')) },
     terminal: { run: (command, opts) => runInShell(String(command || ''), opts) },
     files: {
       read: async (rel) => { const f = await wb.read(String(rel)); if (f.content === undefined) throw new Error('not a text file'); return f.content; },
@@ -327,12 +373,18 @@ function renderPluginUi() { renderPluginToolbar(); renderLauncher(); renderSideT
 
 function renderPluginToolbar() {
   const bar = $('#plugin-toolbar');
-  bar.replaceChildren(...[...PRO.reg.toolbar.values()].map((b) => {
+  const ru = /^ru\b/i.test(navigator.language || '');
+  // The built-in «Review my changes»: only when there is something to review, saying what it does.
+  const changed = typeof SCM !== 'undefined' && SCM.repo ? SCM.staged.length + SCM.changes.length : 0;
+  const isReview = (k, b) => b.plugin.id === 'review-my-changes' && k.endsWith(':review');
+  bar.replaceChildren(...[...PRO.reg.toolbar.entries()].filter(([k, b]) => !isReview(k, b) || changed > 0).map(([k, b]) => {
     const el = document.createElement('button');
     el.className = 'launch plugin-btn';
-    el.title = `${b.title}\n(plugin: ${b.plugin.name})`;
+    const review = isReview(k, b);
+    el.title = review ? (ru ? 'Claude посмотрит ваши незакоммиченные правки' : 'Claude looks over your uncommitted changes') : `${b.title}\n(plugin: ${b.plugin.name})`;
+    const label = review ? `${ru ? 'Проверить изменения' : 'Review changes'} (${changed})` : b.label;
     if (b.icon) { const i = document.createElement('span'); i.className = 'ic-slot'; i.dataset.icon = b.icon; el.appendChild(i); }
-    if (b.label) { const l = document.createElement('span'); l.textContent = b.label; el.appendChild(l); }
+    if (label) { const l = document.createElement('span'); l.textContent = label; el.appendChild(l); }
     el.addEventListener('click', () => b.onClick());
     return el;
   }));
@@ -389,7 +441,7 @@ function builtinCommands() {
     { id: 'secret-add', title: 'Secrets: Add a Secret…', run: () => editSecret() },
     { id: 'secret-scan', title: 'Secrets: Scan Project for Secret Files', run: () => scanSecrets({ announce: true }) },
     { id: 'customize-claude', title: 'Customize Workbench with AI', run: customizeWithClaude },
-    { id: 'customize', title: 'Customize: Plugins, Safe Mode and History', run: () => openPanel('customize') },
+    { id: 'customize', title: 'Customize: Looks, Plugins and Safe Mode', run: () => openPanel('customize') },
     { id: 'reload-custom', title: 'Customize: Reload Customizations', run: () => { PRO.pluginSig = null; reloadCustom(); } },
     { id: 'safe-mode', title: PRO.custom?.safeMode ? 'Safe Mode: Turn Off (load customizations)' : 'Safe Mode: Turn On (no customizations)', run: () => setSafeMode(!PRO.custom?.safeMode) },
     { id: 'shell', title: 'Terminal: New Shell', run: () => launch('shell') },
@@ -573,9 +625,9 @@ function renderVaultStatus() {
   const el = $('#status-vault');
   const n = PRO.vault.items?.length || 0;
   el.hidden = !n;
-  el.innerHTML = `${icon('lock', 11)}<span></span>`;
+  el.innerHTML = '<span></span>';
   el.lastChild.textContent = `${n} secret${n === 1 ? '' : 's'}`;
-  el.title = `Vault secrets available to terminals and agents in this project (names only):\n${(PRO.vault.items || []).map((i) => `${i.name}${i.scope === 'project' ? ' (project)' : ''}`).join('\n')}`;
+  el.title = `${n} vault secret${n === 1 ? '' : 's'} that terminals and agents in this project get as environment variables (values stay hidden). Click to manage.\n${(PRO.vault.items || []).map((i) => `${i.name}${i.scope === 'project' ? ' (project)' : ''}`).join('\n')}`;
 }
 
 function editSecret(existing = null, preset = {}) {
@@ -588,7 +640,7 @@ function editSecret(existing = null, preset = {}) {
     <label class="field"><span>Available in</span><select id="sec-scope"><option value="project">This project only</option><option value="global">All projects</option></select></label>
     <label class="field"><span>Note — where it’s used</span><input id="sec-note" spellcheck="false" placeholder="e.g. deploy script, Claude in sandbox"></label>
     <label class="check"><input type="checkbox" id="sec-sandbox"> Pass to sandboxed agents in this project by default <span class="muted small">(project secrets only)</span></label>
-    <p class="muted small">Encrypted with your system keychain. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.</p>
+    <p class="muted small">Encrypted with your system’s secure storage. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.</p>
     <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="ok">${existing ? 'Save' : 'Add to vault'}</button></div>`, (m, close) => {
     const name = $('#sec-name', m), value = $('#sec-value', m), scope = $('#sec-scope', m), note = $('#sec-note', m);
     name.value = existing?.name || preset.name || '';
@@ -622,7 +674,7 @@ function renderSecretsPanel(el) {
   const head = h('div', 'panel-head');
   head.append(h('h2', '', 'Secrets vault'), btn('Add…', 'accent', () => editSecret()));
   el.appendChild(head);
-  el.appendChild(h('p', 'muted small', 'API keys and tokens, encrypted with your system keychain. Terminals and agents started here get them as environment variables; agents never see them as text.'));
+  el.appendChild(h('p', 'muted small', 'API keys and tokens, encrypted with your system’s secure storage. Terminals and agents started here get them as environment variables; agents never see them as text.'));
   if (v.unavailable) el.appendChild(h('p', 'warn-box', v.unavailable));
   const list = h('div', 'sec-list');
   if (!v.items?.length && !v.unavailable) list.appendChild(h('div', 'empty muted', 'No secrets yet. Paste a key into a terminal and Meridian will offer to store it, or click Add.'));
@@ -1123,49 +1175,32 @@ function renderCustomStatus() {
   el.title = st.safeMode ? 'Customizations are off (Safe Mode). Click to manage.' : `Active plugins:\n${all.filter((p) => p.status === 'active').map((p) => `${p.name} (${p.file})`).join('\n') || 'none'}`;
 }
 
-// What a person can ask for, in their words. A click hands the request to Claude Code in the
-// customization folder (the same session if one runs there).
-const CUSTOM_IDEAS = [
-  { cat: 'Look', items: [
-    ['Bigger text', 'Make the editor and terminal font 15px.'],
-    ['Soft light theme', 'Give the Workbench a soft light theme: warm off-white backgrounds, gentle borders.'],
-    ['Rounded corners', 'Round the corners of panels, tabs and buttons more.'],
-    ['Taller terminal', 'Make the terminal area take half of the window height.'],
-  ] },
-  { cat: 'Layout', items: [
-    ['Hide the file tree', 'Hide the file tree.'],
-    ['Hide the status bar', 'Hide the status bar at the bottom.'],
-    ['Minimap off', 'Turn the editor minimap off.'],
-    ['Agent tabs on the left', 'Show the terminal tabs as a vertical list on the left.'],
-  ] },
-  { cat: 'Buttons & commands', items: [
-    ['A “Run tests” button', 'Add a button to the top bar that asks the agent in the current terminal to run the tests.'],
-    ['A hotkey', 'Add a hotkey (Cmd+Alt+T on Mac, Ctrl+Alt+T elsewhere) that opens a new terminal.'],
-  ] },
-  { cat: 'Panels', items: [
-    ['A checklist', 'Add a checklist panel on the right where I can tick off tasks; keep the items between restarts.'],
-    ['A colour palette', 'Add a colour palette panel on the right that copies a colour’s hex code on click.'],
-  ] },
-  { cat: 'Launchers', items: [
-    ['“Review my changes”', 'Add a launcher “Review my changes” that starts Claude Code and asks it to review the uncommitted changes.'],
-    ['“Explain this project”', 'Add a launcher “Explain this project” that starts Claude Code and asks it for a short tour of the project.'],
-  ] },
-];
-const CUSTOM_LIMITS = [
-  ['Rearranging the terminal and editor tab bars', 'only top or left (in Layout); anything else is styling that may break with an update'],
-  ['Changing how the terminal itself behaves', 'keys, scrolling and selection stay as they are'],
-  ['Add-ons that use the internet', 'they run inside the Workbench, with no network'],
-  ['A visual canvas', 'no drag-and-drop drawing surface'],
-  ['Replacing the code editor', 'the editor stays; its font, theme and options can change'],
+// The hint in «Write yourself a plugin»: the phrase, then short real examples, one at a time.
+const PLUGIN_HINTS = [
+  'Write yourself a plugin right here…',
+  'e.g. a “Run tests” button',
+  IS_MAC ? 'e.g. ⌘⌥T opens a new terminal' : 'e.g. Ctrl+Alt+T opens a new terminal', // platform-ok: behind IS_MAC
+  'e.g. a checklist on the right',
+  'e.g. a “Deploy” button: npm run deploy',
+  'e.g. a colour palette that copies hex',
 ];
 
 // Sends a request to Claude Code in the customization folder: the session already open there, else a new one.
 async function askToCustomize(request) {
   const st = PRO.custom || {};
   const running = S.project?.root === st.root && S.terms.find((t) => t.kind === 'claude' && !t.exited && t.root === st.root);
-  if (running) { activateTerm(running); typeRequest(running, request); return; }
+  if (running) { activateTerm(running); typeRequest(running, request); return running; }
   const t = await customizeWithClaude();
   if (t) typeRequest(t, request);
+  return t;
+}
+
+// api.agent.ask(): Claude Code in the open project (Meridian's own launch, with its guard), given a request.
+async function askAgent(text) {
+  if (!S.project) throw new Error('Open a project first');
+  const t = await launch('claude');
+  if (t) typeRequest(t, String(text).slice(0, 4000));
+  return !!t;
 }
 
 // Types a request into an agent's prompt once it is ready (its output has gone quiet), then Enter.
@@ -1187,122 +1222,301 @@ function typeRequest(t, text, { enter = true } = {}) {
   setTimeout(tick, 150);
 }
 
+// ---------------------------------------------------------------- the plugin list
+
+// What the list calls a plugin: the person's name for it, else the plugin's own, else its file.
+function pluginName(file) {
+  const own = PRO.custom?.names?.[file];
+  if (own) return own;
+  const rec = PRO.plugins.get(file);
+  const stem = file.replace(/\.js$/, '');
+  if (rec?.name && rec.name !== stem) { PRO.knownNames.set(file, rec.name); return rec.name; }
+  if (PRO.knownNames.has(file)) return PRO.knownNames.get(file);
+  const words = stem.replace(/[-_.]+/g, ' ').trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : stem;
+}
+
+// Changes this page made itself (undo, delete, toggles) don't ask «Undo?» again.
+function quietCustom(ms = 4000) { PRO.quietUntil = Date.now() + ms; }
+
+// Called by reloadCustom with the new state: the row that is building turns into the plugin Claude
+// wrote, and any other change to the folder gets a small «Undo».
+function noticeCustomChange(st) {
+  const snaps = st.snapshots || [];
+  const newest = snaps[0]?.id || '';
+  const files = new Set((st.plugins || []).map((p) => p.file));
+  const prevNewest = PRO.lastSnap;
+  const prevFiles = PRO.lastFiles;
+  PRO.lastSnap = newest;
+  PRO.lastFiles = files;
+  if (prevNewest === undefined || newest === prevNewest) return;
+  const before = snaps[1] || null;
+  const b = PRO.building;
+  if (b) {
+    const added = [...files].find((f) => !b.before.has(f));
+    if (added) { finishBuilding({ file: added, undoTo: b.snap }); return; }
+    // Something else changed (a look, a style): wait until it has been quiet for a moment.
+    b.changed = true;
+    clearTimeout(b.settle);
+    b.settle = setTimeout(() => { if (PRO.building === b) finishBuilding({ undoTo: b.snap }); }, 4000);
+    return;
+  }
+  if (Date.now() < (PRO.quietUntil || 0) || Date.now() - (PRO.lastCustomSave || 0) < 2500) return;
+  const gone = prevFiles ? [...prevFiles].filter((f) => !files.has(f)) : [];
+  const added = prevFiles ? [...files].filter((f) => !prevFiles.has(f)) : [];
+  const text = added.length === 1 ? `Added “${pluginName(added[0])}”` : gone.length === 1 ? `Removed “${PRO.knownNames.get(gone[0]) || gone[0].replace(/\.js$/, '')}”` : 'Customization changed';
+  if (before) toastAction(text, 'Undo', () => undoCustom(before.id));
+}
+
+async function undoCustom(id) {
+  quietCustom();
+  try { await wb.customRestore(id); } catch (err) { toast(cleanErr(err), 5000); }
+}
+
+async function startBuilding(request) {
+  const st = PRO.custom || {};
+  PRO.building = { request, since: Date.now(), before: new Set((st.plugins || []).map((p) => p.file)), snap: st.snapshots?.[0]?.id || '', term: null };
+  const b = PRO.building;
+  if (PRO.lastSnap === undefined) { PRO.lastSnap = b.snap; PRO.lastFiles = b.before; }
+  if (PRO.activePanel === 'customize') renderPanel();
+  const t = await askToCustomize(request);
+  if (PRO.building !== b) return;
+  if (!t) { finishBuilding({ failed: true }); return; }
+  b.term = t;
+  // Claude's session ended, or nothing came of it for a long while: the row goes.
+  b.watch = setInterval(() => {
+    if (PRO.building !== b) { clearInterval(b.watch); return; }
+    if ((b.term?.exited && !b.changed) || Date.now() - b.since > 15 * 60 * 1000) finishBuilding({ failed: true });
+  }, 1000);
+}
+
+function finishBuilding({ file, undoTo, failed } = {}) {
+  const b = PRO.building;
+  if (!b) return;
+  clearInterval(b.watch);
+  clearTimeout(b.settle);
+  PRO.building = null;
+  if (file) {
+    PRO.arrived = file;
+    setTimeout(() => { if (PRO.arrived === file) PRO.arrived = null; }, 1800);
+    toastAction(`Added “${pluginName(file)}”`, 'Undo', () => deletePlugin(file, { quiet: true }));
+  } else if (!failed && undoTo) {
+    toastAction('Done', 'Undo', () => undoCustom(undoTo));
+  } else if (failed) {
+    toast('Nothing was added; Claude Code’s answer is in its terminal', 4000);
+  }
+  if (PRO.activePanel === 'customize') renderPanel();
+}
+
+async function deletePlugin(file, { quiet = false } = {}) {
+  const name = pluginName(file);
+  PRO.knownNames.set(file, name);
+  quietCustom();
+  let res;
+  try { res = await wb.customDeletePlugin(file); } catch (err) { toast(cleanErr(err), 5000); return; }
+  if (!quiet && res?.snapshot) toastAction(`Deleted “${name}”`, 'Undo', () => undoCustom(res.snapshot), 6000);
+}
+
+async function openPluginCode(file) {
+  const st = PRO.custom || {};
+  if (S.project?.root !== st.root) { await setProject(await wb.customOpen()); openPanel('customize'); }
+  openFile(`plugins/${file}`, { focus: true });
+}
+
+function closePluginMenu() { PRO.pluginMenu?.remove(); PRO.pluginMenu = null; }
+
+function openPluginMenu(row, file, anchor) {
+  closePluginMenu();
+  const menu = h('div', 'plugin-menu');
+  menu.setAttribute('role', 'menu');
+  const item = (label, cls, run) => {
+    const b = h('button', `plugin-menu-item ${cls || ''}`, label);
+    b.setAttribute('role', 'menuitem');
+    b.addEventListener('click', (e) => { e.stopPropagation(); closePluginMenu(); run(); });
+    menu.appendChild(b);
+  };
+  item('Rename', 'rename', () => renamePlugin(row, file));
+  item('Open its code', 'code', () => openPluginCode(file));
+  menu.appendChild(h('hr'));
+  item('Delete', 'delete', () => { row.classList.add('leaving'); setTimeout(() => deletePlugin(file), 180); });
+  row.appendChild(menu);
+  anchor.classList.add('open');
+  PRO.pluginMenu = menu;
+  const away = (e) => {
+    if (menu.contains(e.target) || anchor.contains(e.target)) return;
+    closePluginMenu();
+  };
+  const esc = (e) => { if (e.key === 'Escape') closePluginMenu(); };
+  document.addEventListener('mousedown', away, true);
+  document.addEventListener('keydown', esc, true);
+  const remove = menu.remove.bind(menu);
+  menu.remove = () => { document.removeEventListener('mousedown', away, true); document.removeEventListener('keydown', esc, true); anchor.classList.remove('open'); remove(); };
+  menu.querySelector('button')?.focus();
+}
+
+function renamePlugin(row, file) {
+  const nameEl = row.querySelector('.pname');
+  if (!nameEl) return;
+  const input = h('input', 'plugin-rename');
+  input.type = 'text';
+  input.value = pluginName(file);
+  input.maxLength = 80;
+  input.setAttribute('aria-label', 'Plugin name');
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const value = input.value.trim();
+    if (save && value && value !== pluginName(file)) {
+      PRO.custom.names = { ...(PRO.custom.names || {}), [file]: value };
+      try { await wb.customRenamePlugin(file, value); } catch (err) { toast(cleanErr(err)); }
+    }
+    if (PRO.activePanel === 'customize') renderPanel();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+function pluginRow(p, st) {
+  const rec = PRO.plugins.get(p.file);
+  const off = (st.disabled || []).includes(p.file);
+  const status = st.safeMode ? 'safe' : off ? 'off' : rec?.status || 'loading';
+  const row = h('div', `prow${off || st.safeMode ? ' off' : ''}${PRO.arrived === p.file ? ' arrived' : ''}`);
+  row.dataset.file = p.file;
+  const sw = h('button', `sw${off ? '' : ' on'}`);
+  sw.setAttribute('role', 'switch');
+  sw.setAttribute('aria-checked', String(!off));
+  sw.disabled = !!st.safeMode;
+  sw.title = off ? 'Off — click to turn on' : 'On — click to turn off';
+  sw.addEventListener('click', () => {
+    const on = sw.getAttribute('aria-checked') !== 'true';
+    sw.classList.toggle('on', on);
+    sw.setAttribute('aria-checked', String(on));
+    row.classList.toggle('off', !on);
+    wb.customTogglePlugin(p.file, on).catch((err) => toast(cleanErr(err)));
+  });
+  const name = h('span', 'pname', pluginName(p.file));
+  sw.setAttribute('aria-label', name.textContent);
+  row.append(sw, name);
+  if ((status === 'error' || status === 'inactive') && !off) {
+    const dot = h('span', 'perr-dot');
+    dot.title = rec?.error || 'This plugin didn’t register anything';
+    name.title = dot.title;
+    row.appendChild(dot);
+  }
+  if (!p.approved && !off && !st.safeMode) {
+    const allow = h('button', 'allow', 'Allow…');
+    allow.title = 'New or changed code: Meridian asks you once before it runs';
+    allow.addEventListener('click', approvePlugins);
+    row.appendChild(allow);
+  }
+  const more = h('button', 'more');
+  more.title = 'More';
+  more.setAttribute('aria-label', `More for ${name.textContent}`);
+  more.innerHTML = icon('more', 16);
+  more.addEventListener('click', (e) => { e.stopPropagation(); if (more.classList.contains('open')) closePluginMenu(); else openPluginMenu(row, p.file, more); });
+  row.appendChild(more);
+  return row;
+}
+
+function buildingRow(b) {
+  const row = h('div', 'prow building');
+  row.setAttribute('aria-live', 'polite');
+  const pill = h('span', 'bpill');
+  pill.append(h('i'), h('i'), h('i'));
+  const name = h('span', 'pname', b.request);
+  name.title = 'Claude Code is writing it…';
+  const x = h('button', 'more stop');
+  x.title = 'Stop waiting (Claude Code keeps its terminal)';
+  x.setAttribute('aria-label', x.title);
+  x.innerHTML = icon('x', 12);
+  x.addEventListener('click', () => finishBuilding({ failed: false }));
+  row.append(pill, name, x, h('span', 'trace'));
+  return row;
+}
+
+function pluginWriteField() {
+  const form = h('form', 'plugin-write');
+  const plus = h('span', 'plus');
+  plus.innerHTML = icon('plus', 14);
+  const field = h('input');
+  field.type = 'text';
+  field.setAttribute('aria-label', 'Write yourself a plugin');
+  field.maxLength = 2000;
+  const hint = h('span', 'hint');
+  hint.setAttribute('aria-hidden', 'true');
+  const hintText = h('span', '', PLUGIN_HINTS[PRO.hintIdx || 0]);
+  hint.appendChild(hintText);
+  const ret = h('span', 'ret', '↵');
+  form.append(plus, field, hint, ret);
+  const sync = () => form.classList.toggle('typed', !!field.value);
+  field.addEventListener('input', sync);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = field.value.trim();
+    if (!text) { field.focus(); return; }
+    field.value = '';
+    sync();
+    startBuilding(text);
+  });
+  // One hint at a time, every few seconds, while the field is in sight and empty.
+  clearInterval(PRO.hintTimer);
+  PRO.hintTimer = setInterval(() => {
+    if (!form.isConnected) { clearInterval(PRO.hintTimer); return; }
+    if (field.value) return;
+    PRO.hintIdx = ((PRO.hintIdx || 0) + 1) % PLUGIN_HINTS.length;
+    hintText.classList.add('out');
+    setTimeout(() => { hintText.textContent = PLUGIN_HINTS[PRO.hintIdx]; hintText.classList.remove('out'); hintText.classList.add('in'); requestAnimationFrame(() => requestAnimationFrame(() => hintText.classList.remove('in'))); }, 220);
+  }, 3200);
+  return form;
+}
+
 function renderCustomizePanel(el) {
   const st = PRO.custom || {};
+  closePluginMenu();
   const head = h('div', 'panel-head');
   head.append(h('h2', '', 'Customize'));
   el.appendChild(head);
   if (st.unavailable) { el.appendChild(h('p', 'warn-box', 'Customizing is unavailable right now.')); return; }
-  el.appendChild(h('p', 'muted small', 'Change how the Workbench looks and works by asking in plain words. The AI makes the change, it shows up right away, and every change can be undone below.'));
-  const actions = h('div', 'row-actions');
-  actions.append(btn('Customize with AI', 'accent', () => customizeWithClaude()));
-  el.appendChild(actions);
 
-  // What you can ask for: examples by kind, each one click away.
-  const ideas = h('div', 'section custom-ideas');
-  ideas.appendChild(h('h3', '', 'What you can ask for'));
-  ideas.appendChild(h('p', 'muted small', 'Click one to ask the AI for it, or say it your own way.'));
-  for (const group of CUSTOM_IDEAS) {
-    const g = h('div', 'idea-group');
-    g.appendChild(h('div', 'idea-cat', group.cat));
-    const list = h('div', 'idea-list');
-    for (const [label, request] of group.items) {
-      const b = h('button', 'idea', label);
-      b.title = request;
-      b.dataset.request = request;
-      b.addEventListener('click', () => askToCustomize(request));
-      list.appendChild(b);
-    }
-    g.appendChild(list);
-    ideas.appendChild(g);
-  }
-  el.appendChild(ideas);
-
-  // Ready-made looks: one click on, one click off.
-  const pre = h('div', 'section custom-presets');
-  const ph = h('div', 'panel-head');
-  ph.appendChild(h('h3', '', 'One-click looks'));
+  // 1. The look: three pictures in a row, one click each; the one in use is marked.
+  const looks = h('div', 'custom-looks');
   const current = activePreset();
-  if (current) ph.appendChild(btn('Reset', 'preset-reset', () => setPreset('')));
-  pre.appendChild(ph);
   for (const [id, p] of Object.entries(PRESETS)) {
-    const card = h('button', `preset${current === id ? ' on' : ''}`);
+    const on = current === id;
+    const card = h('button', `look${on ? ' on' : ''}`);
     card.dataset.preset = id;
-    card.append(h('b', '', p.label), h('span', 'muted small', p.about));
-    if (current === id) card.appendChild(h('span', 'preset-on small', 'On'));
-    card.addEventListener('click', () => setPreset(current === id ? '' : id));
-    pre.appendChild(card);
+    card.title = p.about;
+    card.setAttribute('aria-pressed', String(on));
+    card.append(lookThumb(id), h('span', 'look-name', on ? `${p.label} ✓` : p.label));
+    card.addEventListener('click', () => { if (!on) setPreset(id); });
+    looks.appendChild(card);
   }
-  el.appendChild(pre);
-
-  // What it can't do (yet), said plainly so nobody waits for it.
-  const lim = h('div', 'section custom-limits');
-  lim.appendChild(h('h3', '', 'Not possible yet, or fragile'));
-  const ul = h('ul', 'limits');
-  for (const [what, why] of CUSTOM_LIMITS) { const li = h('li'); li.append(h('span', '', what), h('span', 'muted small', ` — ${why}`)); ul.appendChild(li); }
-  lim.appendChild(ul);
-  el.appendChild(lim);
-
-  // Add-ons (plugins)
-  const pl = h('div', 'section');
-  pl.appendChild(h('h3', '', 'Add-ons'));
-  if (!st.plugins?.length) {
-    const empty = h('div', 'empty-state');
-    empty.append(h('b', '', 'No add-ons yet'), h('span', 'muted small', 'Add-ons are small extras: a button in the top bar, a panel on the right, a shortcut or a ready prompt. Pick an example above or describe your own.'));
-    empty.appendChild(btn('Ask for an add-on…', '', () => customizeWithClaude()));
-    pl.appendChild(empty);
+  el.appendChild(looks);
+  if (current) {
+    const back = h('button', 'link look-back small', 'As it was');
+    back.addEventListener('click', () => setPreset(''));
+    el.appendChild(back);
   }
-  for (const p of st.plugins || []) {
-    const rec = PRO.plugins.get(p.file);
-    const off = (st.disabled || []).includes(p.file);
-    const status = st.safeMode ? 'safe' : off ? 'off' : rec?.status || 'loading';
-    const row = h('div', 'plugin-row');
-    const toggle = h('input');
-    toggle.type = 'checkbox';
-    toggle.checked = !off;
-    toggle.title = off ? 'Switched off — click to enable' : 'Enabled — click to switch off';
-    toggle.addEventListener('change', () => wb.customTogglePlugin(p.file, toggle.checked).catch((err) => toast(cleanErr(err))));
-    const info = h('div', 'plugin-info');
-    const title = h('button', 'link', rec?.name && rec.name !== p.file.replace(/\.js$/, '') ? rec.name : p.file.replace(/\.js$/, ''));
-    title.title = 'Open its code';
-    title.addEventListener('click', async () => { if (S.project?.root !== st.root) { await setProject(await wb.customOpen()); openPanel('customize'); } openFile(`plugins/${p.file}`, { focus: true }); });
-    info.appendChild(title);
-    const label = { active: 'active', error: 'error', inactive: 'not registered', off: 'off', safe: 'Safe Mode', loading: 'loading', pending: 'needs approval' }[status];
-    info.appendChild(h('span', `pstatus ${status}`, label));
-    if (status === 'pending') info.appendChild(btn('Approve…', 'small', approvePlugins));
-    if (rec?.error && !off && !st.safeMode) info.appendChild(h('div', 'perr small', rec.error));
-    info.appendChild(h('div', 'muted small', `changed ${fmtTime(p.mtimeMs)}${p.approved ? ' · approved' : ''}`));
-    row.append(toggle, info);
-    pl.appendChild(row);
-  }
-  el.appendChild(pl);
-
   if (st.settingsError) el.appendChild(h('p', 'warn-box', `The settings file has a mistake (${st.settingsError}), so the defaults are used. Ask the AI to fix it.`));
 
-  // History
-  const hist = h('div', 'section');
-  const hh = h('div', 'panel-head');
-  hh.appendChild(h('h3', '', 'History'));
-  const snaps = st.snapshots || [];
-  if (snaps.length > 1) hh.appendChild(btn('Undo last change', '', () => restoreSnapshot(snaps[1])));
-  hist.appendChild(hh);
-  if (snaps.length <= 1) {
-    const empty = h('div', 'empty-state');
-    empty.append(h('b', '', 'Nothing changed yet'), h('span', 'muted small', 'Every change you or the AI make is saved here, so any of them can be undone with one click.'));
-    hist.appendChild(empty);
-  } else {
-    hist.appendChild(h('p', 'muted small', 'Every change is saved. Going back keeps the current state too, so you can return to it.'));
-    snaps.forEach((s, i) => {
-      const row = h('div', 'snap-row');
-      const txt = h('div');
-      txt.append(h('span', '', fmtTime(s.at)), h('span', 'muted small', ` · ${i === 0 ? 'current' : s.reason.replace('-', ' ')} · ${s.files.length} file${s.files.length === 1 ? '' : 's'}`));
-      txt.title = s.files.join('\n');
-      row.appendChild(txt);
-      if (i > 0) row.appendChild(btn('Go back', '', () => restoreSnapshot(s)));
-      hist.appendChild(row);
-    });
-  }
-  el.appendChild(hist);
+  // 2. The plugins, one line each, and under them: write yourself one.
+  const pl = h('div', 'custom-plugins');
+  pl.appendChild(h('h3', '', 'Plugins'));
+  if (st.safeMode) pl.appendChild(h('p', 'muted small', 'Safe Mode is on: plugins don’t run.'));
+  const list = h('div', 'plugin-list');
+  const plugins = [...(st.plugins || [])].sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin));
+  for (const p of plugins) list.appendChild(pluginRow(p, st));
+  if (PRO.building) list.appendChild(buildingRow(PRO.building));
+  pl.appendChild(list);
+  pl.appendChild(pluginWriteField());
+  el.appendChild(pl);
 
   // Advanced: the folder and its files, Safe Mode.
   const adv = h('details', 'section advanced');
@@ -1332,13 +1546,20 @@ function renderCustomizePanel(el) {
   act.append(h('b', '', 'Continue agents after a restart'), h('span', 'muted small', ' — when Meridian restarts, agent sessions come back where they were and wait. With this on, each one is told “continue” by itself.'));
   ac.append(acb, act);
   adv.appendChild(ac);
+  // A preview: the sessions as a list in the left pane, with what each is doing.
+  if (typeof chatsSetEnabled === 'function') {
+    const cl = h('label', 'switch-row chats-list');
+    const clb = h('input');
+    clb.type = 'checkbox';
+    clb.checked = chatsEnabled();
+    clb.addEventListener('change', () => chatsSetEnabled(clb.checked));
+    const clt = h('span');
+    clt.append(h('b', '', 'Chats list (preview)'), h('span', 'muted small', ' — agent sessions as a list next to Files and Changes, each saying whether it needs you, works or has finished.'));
+    cl.append(clb, clt);
+    adv.appendChild(cl);
+  }
   if (st.safeMode) adv.open = true;
   el.appendChild(adv);
-}
-
-async function restoreSnapshot(s) {
-  if (!(await confirmBox(`Restore the customizations from ${fmtTime(s.at)}?`, `user.css, settings.json, AGENTS.md and plugins/ go back to that state (${s.files.length} files). The current state is kept as a snapshot.`, 'Restore'))) return;
-  try { await wb.customRestore(s.id); toast('Restored'); } catch (err) { toast(cleanErr(err), 5000); }
 }
 
 // ======================================================================== host commands + boot
@@ -1367,6 +1588,8 @@ async function proBoot() {
   $('#open-as-hub')?.addEventListener('click', openAsHub);
   $('#welcome-customize')?.addEventListener('click', customizeWithClaude);
   $('#status-custom').addEventListener('click', () => openPanel('customize'));
+  // A file of the customization folder saved by hand here: no «Undo?» for one's own typing.
+  bus.addEventListener('file-save', () => { if (S.project?.root && S.project.root === PRO.custom?.root) PRO.lastCustomSave = Date.now(); });
   $('#status-vault').addEventListener('click', () => openPanel('secrets'));
   wb.onCustomChange((p) => { if (p?.safeMode === true) reloadCustom({ quiet: true }).then(reloadForSafeMode); else reloadCustom(); });
   wb.onVaultChange(() => refreshVault());

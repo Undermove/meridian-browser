@@ -1,0 +1,182 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sat, 28 Nov 2026 15:17:21 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20Studio=20f?=
+ =?UTF-8?q?ollows=20the=20browser's=20language;=20sites=20from=20Studio=20?=
+ =?UTF-8?q?never=20open=20as=20a=20Peek;=20the=20example's=20copy=20brings?=
+ =?UTF-8?q?=20its=20fonts;=20the=20beta=20says=20plainly=20why=20it=20leav?=
+ =?UTF-8?q?es=20agents=20alone;=20no=20=C2=ABMCP=20servers=C2=BB=20in=20on?=
+ =?UTF-8?q?boarding;=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2=D1=8B=3F=C2=BB=20?=
+ =?UTF-8?q?cards=20full=20at=201280=20and=20bigger=20at=202560?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/beta.h                |  2 +-
+ chrome/browser/meridian/sidebar_handler.cc    |  6 ++---
+ chrome/browser/meridian/workbench/studio.cc   | 26 +++++++++++++++++--
+ .../meridian/workbench/workbench_handler.cc   | 10 ++++---
+ .../webui_browser/meridian/hero_picker.css    |  3 +++
+ .../webui_browser/meridian/hero_picker.ts     |  6 +++--
+ .../webui_browser/meridian/onboarding.ts      |  9 ++++---
+ 7 files changed, 48 insertions(+), 14 deletions(-)
+
+diff --git a/chrome/browser/meridian/beta.h b/chrome/browser/meridian/beta.h
+index 8f05a0329d..2d11a05ff2 100644
+--- a/chrome/browser/meridian/beta.h
++++ b/chrome/browser/meridian/beta.h
+@@ -20,7 +20,7 @@ bool IsBeta();
+ 
+ // What Connect says in the beta instead of writing an agent's config.
+ inline constexpr char kBetaLeavesConfigs[] =
+-    "в бете подключение не меняет конфиги основного Meridian";
++    "the beta leaves your main Meridian's setup as it is";
+ 
+ // Tests only.
+ void SetBetaForTesting(bool beta);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 6394dae9af..91fd15268d 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -3104,9 +3104,9 @@ void SidebarHandler::CheckAiConnections(CheckAiConnectionsCallback callback) {
+                     } else if (found.second == "not-connected") {
+                       out.push_back(Check(
+                           "claude-code", kName, "failed",
+-                          "Claude Code can answer, but Meridian isn’t in its "
+-                          "MCP servers.",
+-                          "connect", "Connect"));
++                          "Claude Code works, but can’t use this browser "
++                          "yet.",
++                          "connect", "Let Claude use Meridian"));
+                     } else {
+                       out.push_back(Check(
+                           "claude-code", kName, "ok",
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 0e186b4586..cd34b0a099 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -16,6 +16,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/boosts/boost_service.h"
+ #include "chrome/browser/meridian/boosts/boost_service_factory.h"
+@@ -88,6 +89,11 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     }
+     info.Set("figma", MainProfileFor(profile_)->GetPrefs()->GetBoolean(
+                           prefs::kStudioFigma));
++    // One language with the browser's own UI (never Russian inside English).
++    info.Set("lang", base::StartsWith(g_browser_process->GetApplicationLocale(),
++                                      "ru")
++                         ? "ru"
++                         : "en");
+     // Studio's own folder: tasks there get folders of their own.
+     info.Set("home", StudioHomeDir().AsUTF8Unsafe());
+     // Picked in "Кто вы?", else a guess (the tour's): the picker starts on it.
+@@ -518,8 +524,24 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+                   return std::string();
+                 }
+                 const base::FilePath dest = abs.AppendASCII(name + ".html");
+-                return base::CopyFile(src, dest) ? dest.AsUTF8Unsafe()
+-                                                 : std::string();
++                // Its fonts beside it (the bundled page reads ../fonts/).
++                std::string html;
++                if (!base::ReadFileToString(src, &html)) {
++                  return std::string();
++                }
++                base::ReplaceSubstringsAfterOffset(&html, 0, "url(../fonts/",
++                                                   "url(fonts/");
++                const base::FilePath fonts = abs.AppendASCII("fonts");
++                const base::FilePath from =
++                    src.DirName().DirName().AppendASCII("fonts");
++                if (base::CreateDirectory(fonts)) {
++                  for (const char* f :
++                       {"geologica-cyr.woff2", "geologica-lat.woff2"}) {
++                    base::CopyFile(from.AppendASCII(f), fonts.AppendASCII(f));
++                  }
++                }
++                return base::WriteFile(dest, html) ? dest.AsUTF8Unsafe()
++                                                   : std::string();
+               },
+               src, dir, name),
+           base::BindOnce(
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index aec051405c..6d76209100 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4129,11 +4129,15 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+   if (!browser) {
+     return;
+   }
+-  NavigateParams params(browser, target, ui::PAGE_TRANSITION_LINK);
+-  params.disposition = WindowOpenDisposition::kNewForegroundTab;
+-  Navigate(&params);
+   // Studio's result: the same, and Studio remembers the tab (point and say).
+   const bool studio_site = *type == "studio-site" && StudioEnabled(profile_);
++  // Not a link from the (pinned) Studio tab: that would open as a Peek card
++  // over Studio instead of beside it.
++  NavigateParams params(browser, target,
++                        studio_site ? ui::PAGE_TRANSITION_AUTO_BOOKMARK
++                                    : ui::PAGE_TRANSITION_LINK);
++  params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  Navigate(&params);
+   if (studio_site && params.navigated_or_inserted_contents) {
+     studio_point()->SetSite(params.navigated_or_inserted_contents);
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+index 9b34e8cb3a..664b36fc94 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+@@ -230,6 +230,9 @@ h2 { font: 800 clamp(28px, 5.4vh, 48px)/1 'Alegreya SC', Georgia, serif;
+ 
+ .cls { text-align: center;
+  line-height: 1.25;
++ white-space: nowrap;
++ overflow: hidden;
++ text-overflow: ellipsis;
+  font-size: max(12px, calc(12px / var(--s)));
+  color: rgba(233,229,255,.75);
+  z-index: 3; }
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 42e7751cd6..64f3ed7423 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -117,8 +117,10 @@ export const HERO_TEXT = RU ?
+ const FIT_W = 1162;
+ const FIT_H = 592;
+ const MIN_SCALE = 0.4;
+-const MAX_SCALE = 1.25;
+-const COMPACT_BELOW = 0.9;
++// (Big screens: the set grows with them; small ones keep every card full —
++// compact, perks only on hover, just for really small windows.)
++const MAX_SCALE = 1.7;
++const COMPACT_BELOW = 0.7;
+ 
+ export function heroCta(persona: string): string {
+   return HEROES.find(h => h.id === persona)?.cta || HEROES[1]!.cta;
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index ac948153ed..fdbd3ff9f3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -749,10 +749,13 @@ export class MeridianOnboardingElement extends CrLitElement {
+       }
+     }
+     this.restartApps_ = restart;
+-    if (failed.length) {
++    // The beta never touches the main Meridian's agent setup: that is no
++    // failure to report, just how the beta is.
++    const real = failed.filter((_, i) => !/beta leaves/.test(why[i] || ''));
++    if (real.length) {
+       // Each with why: never a silent failure.
+-      this.note_ = `${failed.join(' and ')} wasn’t connected (${
+-          why.join('; ')}). The list below has a button to try again.`;
++      this.note_ = `${real.join(' and ')} can’t use Meridian yet (${
++          why.filter(w => !/beta leaves/.test(w)).join('; ')}). The list below has a button to try again.`;
+     }
+     this.aiYes_ = true;
+     this.steps_ = this.tourSteps_();

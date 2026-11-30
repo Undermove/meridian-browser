@@ -1,7 +1,8 @@
-// The Customize panel says, in plain words, what can be changed: examples by kind (each one a click
-// that asks the AI for it), what isn't possible yet, one-click looks that Reset takes off again, and
-// empty states that explain. File names stay under "Advanced". settings.json moves the tab bars to
-// the left as real vertical lists.
+// The Customize panel: three looks in a row (Familiar, Calm, Minimal; «As it was» takes them off), the
+// plugins as a list (Meridian's own «Review my changes» from the start; switch, rename, delete with
+// Undo), and under it «Write yourself a plugin»: the request goes to Claude Code (a stand-in here),
+// its row builds itself in the list and turns into the plugin it wrote. File names only under
+// "Advanced". settings.json moves the tab bars to the left as real vertical lists.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,12 +12,18 @@ import { launch, SB } from './harness.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// A stand-in Claude Code that echoes each line typed into it.
+// A stand-in Claude Code that echoes each line typed into it; asked for a tests button, it writes one
+// into plugins/ of the folder it runs in (the customization folder), as Claude Code would.
 const FAKE_CLAUDE = `#!/usr/bin/python3
-import sys
+import os, sys, time
 print('READY', flush=True)
 for line in sys.stdin:
   print('GOT ' + line.strip(), flush=True)
+  if 'runs the tests' in line:
+    time.sleep(1.5)
+    with open(os.path.join('plugins', 'run-tests.js'), 'w') as f:
+      f.write("workbenchPlugin({ id: 'run-tests', name: 'Run tests' }, (api) => { api.toolbar.add({ id: 'run', label: 'Tests', onClick: () => api.terminal.run('npm test') }); });\\n")
+    print('Added plugins/run-tests.js', flush=True)
 `;
 
 async function click(wb, expr) {
@@ -27,15 +34,24 @@ async function click(wb, expr) {
 }
 const termText = `(() => { const t = S.activeTerm; if (!t) return ''; const b = t.xterm.buffer.active; return [...Array(b.length).keys()].map((k) => b.getLine(k)?.translateToString(true)).join('\\n'); })()`;
 const panel = `document.querySelector('#side-body .panel')`;
+const rows = `[...document.querySelectorAll('#side-body .panel .plugin-list .prow:not(.building)')]`;
+async function hover(wb, expr) {
+  const p = await wb.eval(`(() => { const e = ${expr}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
+}
 
-test('the Customize panel explains what can be customized, asks the AI from an example, and has reversible looks', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('the Customize panel: reversible looks; a plugin list to switch, rename and delete with Undo; a plugin written right there', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-cp-')));
+  // A git repository with one uncommitted file: the built-in Review button shows only then.
+  const { execFileSync } = await import('node:child_process');
+  execFileSync('git', ['init', '-q'], { cwd: project });
+  fs.writeFileSync(path.join(project, 'index.html'), '<h1>hi</h1>\n');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
   let b, wb;
   try {
-    b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
+    b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-dialog-answer=Run this plugin'] });
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
     await b.eval('app.$.tabstrip.runCommand(16, 0)');
     wb = await b.page('chrome://workbench');
@@ -43,49 +59,110 @@ test('the Customize panel explains what can be customized, asks the AI from an e
     await click(wb, `document.querySelector('#open-folder')`);
     await wb.waitFor('!!S.project');
     await click(wb, `document.querySelector('#btn-customize')`);
-    await wb.waitFor(`!!${panel}?.querySelector('.custom-ideas')`);
+    await wb.waitFor(`!!${panel}?.querySelector('.custom-looks')`);
 
-    // The first screen: no file names (they are under Advanced, closed).
+    // The first screen: three looks, the plugins (Meridian's own one, on and running), the field.
+    assert.deepEqual(await wb.eval(`[...${panel}.querySelectorAll('.custom-looks .look')].map((l) => l.dataset.preset)`), ['familiar', 'calm', 'minimal']);
+    await wb.waitFor(`PRO.plugins.get('review-my-changes.js')?.status === 'active'`, 15000);
+    await wb.waitFor(`${rows}.map((r) => r.querySelector('.pname').textContent).join() === 'Review my changes'`);
+    // Its button in the top bar says what it does and how many changes there are.
+    const review = await wb.waitFor(`(() => { const b = [...document.querySelectorAll('#plugin-toolbar .plugin-btn')].find((x) => /Review changes|Проверить изменения/.test(x.textContent)); return b ? { text: b.textContent, title: b.title } : null; })()`, 15000);
+    assert.match(review.text, /\(1\)/);
+    assert.match(review.title, /uncommitted|незакоммиченные/);
+    // No dev server seen yet: no address field, no «Open site».
+    assert.deepEqual(await wb.eval(`[document.querySelector('#dev-site').hidden, document.querySelector('#preview-form').hidden]`), [true, true]);
+    // A terminal prints a dev server's address: one button opens it.
+    await wb.eval(`(() => { devServerSeen('\\x1b[32m  ➜  Local:   http://localhost:5173/\\x1b[0m\\r\\n'); return true; })()`);
+    assert.match(await wb.eval(`document.querySelector('#dev-site').hidden ? '' : document.querySelector('#dev-label').textContent`), /localhost:5173/);
+    assert.equal(await wb.eval(`!!${panel}.querySelector('.plugin-write input')`), true);
+    // No file names (they are under Advanced, closed), nothing of the old panel.
     const first = await wb.eval(`(() => { const c = ${panel}.cloneNode(true); c.querySelector('details.advanced')?.remove(); return c.textContent; })()`);
-    for (const word of ['plugins/', 'user.css', 'settings.json', 'hello-button']) assert.ok(!first.includes(word), `"${word}" is not on the first screen`);
+    for (const word of ['plugins/', 'user.css', 'settings.json', 'hello-button', '.js', 'History', 'Undo last change', 'Not possible', 'approved', 'Launchers', 'More ideas', 'Say what to change']) assert.ok(!first.includes(word), `"${word}" is not on the first screen`);
     assert.equal(await wb.eval(`${panel}.querySelector('details.advanced').open`), false);
     assert.match(await wb.eval(`${panel}.querySelector('details.advanced').textContent`), /user\.css/);
-    // What you can ask for, by kind.
-    assert.deepEqual(await wb.eval(`[...${panel}.querySelectorAll('.idea-cat')].map((e) => e.textContent)`), ['Look', 'Layout', 'Buttons & commands', 'Panels', 'Launchers']);
-    // What isn't possible (yet).
-    const limits = await wb.eval(`${panel}.querySelector('.custom-limits').textContent`);
-    for (const w of ['tab bars', 'terminal itself', 'internet', 'visual canvas', 'code editor']) assert.ok(limits.includes(w), `limits mention ${w}`);
-    // Human empty states, each with something to do.
-    assert.match(first, /No add-ons yet/);
-    assert.match(first, /Nothing changed yet/);
-    assert.ok(await wb.eval(`[...${panel}.querySelectorAll('.empty-state .btn')].some((b) => b.textContent.includes('Ask for an add-on'))`));
 
-    // Designer mode: one click on, Reset takes it off; the person's files are untouched.
-    const settingsFile = path.join(await wb.eval('PRO.custom.root'), 'settings.json');
+    // Calm: one click on (marked, the left pane stays); «As it was» takes it off; the person's files
+    // are untouched.
+    const customRoot = await wb.eval('PRO.custom.root');
+    const settingsFile = path.join(customRoot, 'settings.json');
     const settingsBefore = fs.readFileSync(settingsFile, 'utf8');
-    await click(wb, `${panel}.querySelector('.preset[data-preset="designer"]')`);
-    await wb.waitFor(`document.body.dataset.look === 'soft' && document.querySelector('#tree-pane').hidden && getComputedStyle(document.querySelector('#statusbar')).display === 'none'`);
+    await click(wb, `${panel}.querySelector('.look[data-preset="calm"]')`);
+    await wb.waitFor(`document.body.dataset.look === 'soft' && !document.querySelector('#tree-pane').hidden && ${panel}.querySelector('.look.on')?.dataset.preset === 'calm'`);
     assert.equal(await wb.eval('PRO.settings.editor.theme'), 'light');
     assert.equal(await wb.eval('PRO.settings.editor.minimap'), false);
     assert.doesNotMatch(await wb.eval('PRO.settings.editor.fontFamily'), /mono/i, 'a regular (not code) font');
+    assert.match(await wb.eval(`document.querySelector('#toasts .toast-action')?.textContent || ''`), /Calm applied/);
     assert.equal(fs.readFileSync(settingsFile, 'utf8'), settingsBefore, 'settings.json is not changed');
-    await click(wb, `${panel}.querySelector('.preset-reset')`);
+    await click(wb, `${panel}.querySelector('.look-back')`);
     await wb.waitFor(`document.body.dataset.look === 'default' && !document.querySelector('#tree-pane').hidden && getComputedStyle(document.querySelector('#statusbar')).display !== 'none'`);
-    // Minimal, then Reset.
-    await click(wb, `${panel}.querySelector('.preset[data-preset="minimal"]')`);
-    await wb.waitFor(`document.querySelector('#tree-pane').hidden && document.body.classList.contains('wb-no-statusbar') && document.body.dataset.look === 'default'`);
-    await click(wb, `${panel}.querySelector('.preset-reset')`);
-    await wb.waitFor(`!document.querySelector('#tree-pane').hidden && !document.body.classList.contains('wb-no-statusbar')`);
+    // Minimal: no status bar, the left pane stays; Undo in its toast takes it back.
+    await click(wb, `${panel}.querySelector('.look[data-preset="minimal"]')`);
+    await wb.waitFor(`!document.querySelector('#tree-pane').hidden && document.body.classList.contains('wb-no-statusbar') && document.body.dataset.look === 'minimal'`);
+    await click(wb, `document.querySelector('#toasts .toast-action button')`);
+    await wb.waitFor(`!document.body.classList.contains('wb-no-statusbar') && document.body.dataset.look === 'default'`);
+    // Familiar: a desktop editor's layout (files left, tabs on top, status bar, minimap).
+    await click(wb, `${panel}.querySelector('.look[data-preset="familiar"]')`);
+    await wb.waitFor(`PRO.settings.editor.minimap === true && PRO.settings.layout.editorTabs === 'top' && !document.querySelector('#tree-pane').hidden`);
+    await click(wb, `${panel}.querySelector('.look-back')`);
+    await wb.waitFor(`activePreset() === ''`);
 
-    // An example, clicked: Claude Code opens in the customization folder and gets the request.
-    await click(wb, `[...${panel}.querySelectorAll('.idea')].find((b) => b.textContent === 'Hide the file tree')`);
+    // Write a plugin right there: Claude Code opens in the customization folder and gets the request;
+    // a row builds itself at the end of the list and turns into the plugin it wrote.
+    await click(wb, `${panel}.querySelector('.plugin-write input')`);
+    await wb.cdp.send('Input.insertText', { text: 'A button that runs the tests' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`${panel}?.querySelector('.plugin-list .prow.building .pname')?.textContent === 'A button that runs the tests'`, 10000);
     await wb.waitFor(`S.project?.root === PRO.custom.root && S.activeTerm?.kind === 'claude'`, 15000);
-    await wb.waitFor(`${termText}.includes('GOT Hide the file tree.')`, 20000);
-    // A second one goes to the same session.
-    await wb.waitFor(`!!${panel}?.querySelector('.custom-ideas')`);
-    await click(wb, `[...${panel}.querySelectorAll('.idea')].find((b) => b.textContent === 'Minimap off')`);
-    await wb.waitFor(`${termText}.includes('GOT Turn the editor minimap off.')`, 20000);
+    await wb.waitFor(`${termText}.includes('GOT A button that runs the tests')`, 20000);
+    await wb.waitFor(`!${panel}?.querySelector('.prow.building') && !!${panel}?.querySelector('.prow[data-file="run-tests.js"]')`, 20000);
+    assert.equal(await wb.eval(`${panel}.querySelector('.prow[data-file="run-tests.js"] .pname').textContent`), 'Run tests');
+    assert.match(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].map((t) => t.textContent).join('|')`), /Added “Run tests”\s*Undo/);
+    // New code runs after one OK in Meridian's own dialog (answered by the test switch).
+    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .allow')`);
+    await wb.waitFor(`PRO.plugins.get('run-tests.js')?.status === 'active' && !${panel}.querySelector('.prow[data-file="run-tests.js"] .allow')`, 15000);
+    assert.ok(await wb.eval(`[...document.querySelectorAll('#plugin-toolbar .plugin-btn')].some((b) => b.textContent.includes('Tests'))`));
+
+    // Switch it off and on.
+    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .sw')`);
+    await wb.waitFor(`PRO.custom.disabled.includes('run-tests.js') && ![...document.querySelectorAll('#plugin-toolbar .plugin-btn')].some((b) => b.textContent.includes('Tests'))`, 10000);
+    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .sw')`);
+    await wb.waitFor(`!PRO.custom.disabled.includes('run-tests.js') && PRO.plugins.get('run-tests.js')?.status === 'active'`, 10000);
+
+    // Rename: «…» → Rename, typed, Return; the code stays as it was.
+    const code = fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8');
+    await hover(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
+    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .more')`);
+    await click(wb, `${panel}.querySelector('.plugin-menu-item.rename')`);
+    await wb.waitFor(`document.activeElement?.classList.contains('plugin-rename')`);
+    await wb.cdp.send('Input.insertText', { text: 'Tests, please' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`PRO.custom.names?.['run-tests.js'] === 'Tests, please' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Tests, please'`, 10000);
+    assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), code);
+
+    // Delete, then Undo in its toast: the file comes back and runs again (same bytes, same approval).
+    await hover(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
+    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .more')`);
+    await click(wb, `${panel}.querySelector('.plugin-menu-item.delete')`);
+    await wb.waitFor(`!${panel}.querySelector('.prow[data-file="run-tests.js"]') && [...document.querySelectorAll('#toasts .toast-action')].some((t) => /Deleted “Tests, please”/.test(t.textContent))`, 10000);
+    assert.equal(fs.existsSync(path.join(customRoot, 'plugins', 'run-tests.js')), false);
+    await click(wb, `[...document.querySelectorAll('#toasts .toast-action')].find((t) => /Deleted/.test(t.textContent)).querySelector('button')`);
+    await wb.waitFor(`PRO.plugins.get('run-tests.js')?.status === 'active' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Tests, please'`, 15000);
+    assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), code);
+    // Our own changes don't ask «Undo?» again.
+    await sleep(1500);
+    assert.ok(!(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].some((t) => /Customization changed|Removed/.test(t.textContent))`)));
+
+    // The same session gets the next request.
+    await click(wb, `${panel}.querySelector('.plugin-write input')`);
+    await wb.cdp.send('Input.insertText', { text: 'Make the status bar blue' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`${termText}.includes('GOT Make the status bar blue')`, 20000);
     assert.equal(await wb.eval(`S.terms.filter((t) => t.kind === 'claude').length`), 1);
+    await click(wb, `${panel}.querySelector('.prow.building .stop')`);
+    await wb.waitFor(`!${panel}.querySelector('.prow.building')`);
 
     // settings.json: the tab bars on the left, as vertical lists.
     await wb.eval(`launch('shell').then((t) => !!t)`);

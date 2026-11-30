@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Sun, 29 Nov 2026 23:40:47 +0400
+Subject: [PATCH] Meridian: the covered-window fix finds the window's page
+ (tabs are embedded, not guests)
+
+The tab on screen in a webui_browser window is its own WebContents drawn
+inside the window's page through SurfaceEmbed, not an inner WebContents:
+GetOuterWebContents() was null, so the page around an agent's tab was never
+kept drawn and the test hook found no page. The SidebarHandler now knows its
+window's page (set by WebUIBrowserUI); an agent's embedded tab keeps that
+page drawn, and TestSetWindowVisibility occludes/hides/shows that page, as
+the window's occlusion does (the embedded tab follows it).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 10 +++++++++
+ chrome/browser/meridian/sidebar_handler.cc    | 22 ++++++++++++-------
+ chrome/browser/meridian/sidebar_handler.h     |  6 +++++
+ .../ui/webui_browser/webui_browser_ui.cc      |  1 +
+ 4 files changed, 31 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index ed893ad654..6b502a04ce 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -1364,10 +1364,20 @@ void AgentService::KeepAwake(tabs::TabInterface* tab) {
+   // around it is kept drawn as well, as for a tab being shared (which also
+   // keeps the window's compositor going while minimized). Only while an
+   // agent works here: the person's own tabs in that window stay hidden.
++  // The window's page: an outer WebContents (a guest), or the webui_browser
++  // page the tab on screen is embedded in (SurfaceEmbed, a WebContents of
++  // its own that follows the page's visibility). A tab not on the screen
++  // (no embedding) needs no page: it draws on its own (CaptureTabFrame).
+   content::WebContents* outer = contents->GetOuterWebContents();
+   while (outer && outer->GetOuterWebContents()) {
+     outer = outer->GetOuterWebContents();
+   }
++  if (!outer && contents->GetSurfaceEmbedConnector()) {
++    outer = SidebarHandler::PageContentsOf(tab->GetBrowserWindowInterface());
++  }
++  if (outer == contents) {
++    outer = nullptr;
++  }
+   if (outer != awake.outer.get()) {
+     awake.outer_capture.RunAndReset();
+     awake.outer.reset();
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index c141214f78..291be36e07 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1450,6 +1450,17 @@ SidebarHandler* SidebarHandler::For(BrowserWindowInterface* browser) {
+   return it == Handlers().end() ? nullptr : it->second;
+ }
+ 
++void SidebarHandler::SetPageContents(content::WebContents* page) {
++  page_contents_ = page ? page->GetWeakPtr() : nullptr;
++}
++
++// static
++content::WebContents* SidebarHandler::PageContentsOf(
++    BrowserWindowInterface* browser) {
++  SidebarHandler* handler = browser ? For(browser) : nullptr;
++  return handler ? handler->page_contents_.get() : nullptr;
++}
++
+ // static
+ void SidebarHandler::AgentActivity(BrowserWindowInterface* browser,
+                                    const std::string& client,
+@@ -5299,14 +5310,9 @@ void SidebarHandler::SetDefaultBrowser(SetDefaultBrowserCallback callback) {
+ void SidebarHandler::TestSetWindowVisibility(
+     const std::string& state,
+     TestSetWindowVisibilityCallback callback) {
+-  content::WebContents* active =
+-      HasTestSwitch("meridian-test-window-visibility")
+-          ? browser_->GetTabStripModel()->GetActiveWebContents()
+-          : nullptr;
+-  content::WebContents* page = active ? active->GetOuterWebContents() : nullptr;
+-  while (page && page->GetOuterWebContents()) {
+-    page = page->GetOuterWebContents();
+-  }
++  content::WebContents* page =
++      HasTestSwitch("meridian-test-window-visibility") ? page_contents_.get()
++                                                       : nullptr;
+   if (!page) {
+     std::move(callback).Run(std::string());
+     return;
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 8ade4b9d24..89ab5eca07 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -425,6 +425,11 @@ class SidebarHandler : public mojom::SidebarHandler,
+ 
+   // The handler of `browser`'s Meridian page, if it has one.
+   static SidebarHandler* For(BrowserWindowInterface* browser);
++  // The window's own page (webui_browser) this handler serves. The tab on
++  // screen is a separate WebContents whose frames are drawn inside it
++  // (SurfaceEmbed), and it follows the page's visibility.
++  void SetPageContents(content::WebContents* page);
++  static content::WebContents* PageContentsOf(BrowserWindowInterface* browser);
+   // A tab's designer-toolkit phone changed (opened, another device): the
+   // window draws its frame from the state.
+   void PhoneChanged() { ScheduleNotify(); }
+@@ -574,6 +579,7 @@ class SidebarHandler : public mojom::SidebarHandler,
+   std::vector<std::string> SpaceIds();
+ 
+   raw_ptr<BrowserWindowInterface> browser_;
++  base::WeakPtr<content::WebContents> page_contents_;
+   // The site beside Studio that Studio asked Remix for (ShowRemix).
+   base::WeakPtr<content::WebContents> studio_remix_target_;
+   // The Meridian profile of this window ("" for the main one), and the main
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
+index b25e75fae6..3113ce8d21 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
+@@ -258,6 +258,7 @@ void WebUIBrowserUI::CreateSidebarHandler(
+   }
+   meridian_sidebar_handler_ = std::make_unique<meridian::SidebarHandler>(
+       browser_, std::move(page), std::move(receiver));
++  meridian_sidebar_handler_->SetPageContents(web_ui()->GetWebContents());
+ }
+ 
+ void WebUIBrowserUI::BindInterface(

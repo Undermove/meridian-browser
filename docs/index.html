@@ -4,11 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian — the open-source Arc browser alternative</title>
-<meta name="description" content="Meridian is a free, open-source browser for people who loved Arc: spaces, pinned tabs, split view, a command bar and one-click Arc import. For macOS, Windows and Linux.">
+<meta name="description" content="Meridian is a free, open-source browser for people who loved Arc: spaces, pinned tabs, split view, a command bar and one-click Arc import. For macOS and Windows.">
 <meta property="og:title" content="Meridian — the open-source Arc browser alternative">
-<meta property="og:description" content="Spaces, pinned tabs, split view and one-click Arc import. Free for macOS, Windows and Linux.">
-<meta property="og:image" content="https://undermove.github.io/meridian-browser/screenshot.jpg">
+<meta property="og:description" content="Spaces, pinned tabs, split view and one-click Arc import. Free for macOS and Windows.">
+<meta property="og:image" content="https://meridianbrowser.app/screenshot.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://meridianbrowser.app/">
+<link rel="alternate" hreflang="en" href="https://meridianbrowser.app/">
+<link rel="alternate" hreflang="ru" href="https://meridianbrowser.app/ru/">
+<link rel="alternate" hreflang="x-default" href="https://meridianbrowser.app/">
+<meta property="og:locale" content="en_US">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Meridian", "url": "https://meridianbrowser.app/", "description": "Meridian is a free, open-source browser for people who loved Arc: spaces, pinned tabs, split view, a command bar and one-click Arc import. For macOS and Windows.", "operatingSystem": "macOS, Windows", "applicationCategory": "BrowserApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/Undermove/meridian-browser/releases/latest", "license": "https://opensource.org/licenses/MIT", "image": "https://meridianbrowser.app/screenshot.jpg", "sameAs": ["https://github.com/Undermove/meridian-browser"]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "inLanguage": "en", "mainEntity": [{"@type": "Question", "name": "Is it really free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Meridian is open source (MIT license). No subscription, no account, no ads."}}, {"@type": "Question", "name": "Why does Windows show a blue window?", "acceptedAnswer": {"@type": "Answer", "text": "Windows does this for every app whose developer hasn't bought a certificate from Microsoft yet. It's paperwork: we haven't got ours yet. Click \"More info\", then \"Run anyway\". On Mac there's no such window: Meridian is signed and checked by Apple."}}, {"@type": "Question", "name": "Will my Arc logins come over?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Your spaces, pinned tabs, folders and favorites come over, and so do your logins: Meridian copies Arc's cookies into the matching profiles (on macOS after you allow the keychain prompt), so sites you were signed in to stay signed in. Saved passwords and cards, history and boosts come over too. Nothing leaves your computer and Arc isn't changed. On Windows, quit Arc before importing."}}, {"@type": "Question", "name": "Can I install it with Homebrew?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, on a Mac with Apple silicon: brew install --cask undermove/tap/meridian. Removing it with brew uninstall --cask meridian keeps your spaces and logins."}}, {"@type": "Question", "name": "How do I update?", "acceptedAnswer": {"@type": "Answer", "text": "Meridian updates itself: it checks every 20 minutes, shows what's new and restarts with your tabs. It downloads only what changed. On version 0.6.29 or older? Download Meridian from this page once, your spaces, tabs and logins stay."}}, {"@type": "Question", "name": "Do Chrome extensions work?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Meridian is built on Chromium, so extensions from the Chrome Web Store work, and your Arc or Chrome extensions come over with the import (Arc's, on Windows, not yet). Ads and trackers are blocked built in."}}]}</script>
 <link rel="icon" href="icon.png">
 <style>
   :root {
@@ -53,6 +60,19 @@
   h1 .grad { background: linear-gradient(100deg, var(--c2), var(--c3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .lede { font-size: clamp(17px, 2vw, 20px); color: var(--muted); max-width: 40ch; margin: 0 auto 32px; }
 
+  .band { text-align: center; } .band h2 { margin-bottom: 22px; }
+  .shot img { cursor: zoom-in; }
+  .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(10,8,25,0.86); display: grid; place-items: center; padding: 16px; cursor: zoom-out; }
+  .lightbox[hidden] { display: none; }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+  @media (max-width: 700px) { .lightbox { place-items: start; overflow: auto; } .lightbox img { max-width: none; width: 900px; max-height: none; } }
+  .sendbox { margin: 14px auto 0; max-width: 420px; display: grid; gap: 8px; text-align: left; }
+  .sendbox[hidden], .mobile-send[hidden] { display: none; }
+  .sendbox p { margin: 0; font-size: 14px; color: var(--muted, #6b6880); text-align: center; }
+  .sendbox .row { display: flex; gap: 8px; }
+  .sendbox input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: inherit; }
+  .sendbox button, .sendbox a { font: inherit; font-size: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: inherit; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .mobile-send { text-align: center; margin: 0 0 18px; }
   .cta { display: inline-flex; align-items: center; gap: 12px; padding: 17px 30px 17px 24px; border-radius: 16px; text-decoration: none; cursor: pointer; border: 0;
     font: 650 18px var(--font); color: white; background: linear-gradient(135deg, var(--c1), var(--c2) 55%, var(--c3));
     box-shadow: 0 1px 0 rgba(255,255,255,0.35) inset, 0 14px 30px -10px color-mix(in srgb, var(--c2) 70%, transparent); transition: transform 0.15s, box-shadow 0.15s; }
@@ -65,12 +85,15 @@
 
   .shot { margin: 52px auto 0; max-width: 1040px; border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(60, 40, 140, 0.45), 0 0 0 1px var(--line); background: var(--card); }
   .shot img { display: block; width: 100%; height: auto; }
+  img { max-width: 100%; }
+  html { overflow-x: clip; }
 
   section { padding: 72px 0 0; }
   h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.03em; line-height: 1.1; margin: 0 0 10px; text-align: center; }
   .h2sub { text-align: center; color: var(--muted); margin: 0 auto 36px; max-width: 46ch; }
 
   /* install */
+  .one { text-align: center; padding: 8px 0 4px; } .one p { margin: 14px auto 0; max-width: 520px; color: var(--muted, #6b6880); } .one .ss { margin: 18px auto 0; text-align: left; }
   .tabs { display: flex; justify-content: center; gap: 6px; margin-bottom: 22px; flex-wrap: wrap; }
   .tabs button { font: 600 15px var(--font); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 9px 18px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
   .tabs button svg { width: 16px; height: 16px; }
@@ -132,6 +155,11 @@
 
   footer { padding: 72px 0 40px; text-align: center; color: var(--faint); font-size: 14px; }
   footer a { color: var(--muted); }
+  .mentions { margin: 0 0 28px; display: grid; gap: 10px; }
+  .mentions p { margin: 0; }
+  .mentions .label { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; margin-right: 8px; }
+  .mentions a { white-space: nowrap; }
+  .lang-link { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 
   [data-lang="ru"] [lang="en"], [data-lang="en"] [lang="ru"] { display: none !important; }
   @media (max-width: 640px) {
@@ -141,6 +169,7 @@
     .cta { width: 100%; justify-content: center; }
   }
 </style>
+<script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body data-lang="en">
 <div class="glow"></div>
@@ -149,32 +178,39 @@
   <nav>
     <a class="brand" href="./"><img src="icon.png" alt="">Meridian</a>
     <span class="sp"></span>
-    <a class="link" href="#install"><span lang="en">Install</span><span lang="ru">Установка</span></a>
-    <a class="link" href="#faq"><span lang="en">Questions</span><span lang="ru">Вопросы</span></a>
+    <a class="link" href="#install">Install</a>
+    <a class="link" href="#faq">Questions</a>
     <a class="link" href="https://github.com/Undermove/meridian-browser">GitHub</a>
-    <div class="lang" role="group" aria-label="Language"><button data-set-lang="en">EN</button><button data-set-lang="ru">RU</button></div>
+    <a class="link" href="https://discord.gg/kuQRHfG39r">Discord</a>
+    <a class="link lang-link" href="https://meridianbrowser.app/ru/" hreflang="ru">Русский</a>
   </nav>
 </header>
 
 <main>
   <div class="wrap hero">
-    <span class="pill"><span lang="en">Free &amp; open source · macOS, Windows, Linux</span><span lang="ru">Бесплатно и с открытым кодом · macOS, Windows, Linux</span></span>
-    <h1><span lang="en">The browser for people who <span class="grad">loved Arc</span></span><span lang="ru">Браузер для тех, кто <span class="grad">любил Arc</span></span></h1>
-    <p class="lede"><span lang="en">Spaces, pinned tabs, split view and a command bar, just like you're used to. Bring your Arc sidebar over in one click.</span><span lang="ru">Спейсы, закреплённые вкладки, сплит-вью и командная строка — всё как вы привыкли. Ваш сайдбар из Arc переезжает в один клик.</span></p>
+    <span class="pill">Free &amp; open source · macOS, Windows</span>
+    <h1>The browser for people who <span class="grad">loved Arc</span></h1>
+    <p class="lede">Spaces, pinned tabs, split view and a command bar, just like you're used to. Bring your Arc sidebar over in one click.</p>
 
     <a class="cta" id="cta" href="#install">
       <span id="cta-icon"></span>
       <span><span id="cta-label">Download Meridian</span><small id="cta-small"></small></span>
     </a>
     <div class="sub" id="cta-sub"></div>
+    <div class="sendbox" id="sendbox" hidden>
+      <p id="send-note"></p>
+      <div class="row"><input id="send-url" readonly aria-label="Link"><button id="send-copy" type="button"></button></div>
+      <a id="send-email" href="#"></a>
+    </div>
 
     <div class="shot"><img src="screenshot.jpg" width="2000" height="1228" alt="Meridian with spaces, pinned folders and Today tabs in the sidebar"></div>
   </div>
 
   <section id="install" class="wrap">
-    <h2><span lang="en">Install in a minute</span><span lang="ru">Установка за минуту</span></h2>
-    <p class="h2sub"><span lang="en">Pick your computer. No accounts, no sign-up.</span><span lang="ru">Выберите свой компьютер. Без аккаунтов и регистрации.</span></p>
+    <h2>Download</h2>
+    <p class="h2sub">Free. No account, no sign-up.</p>
 
+    <p class="mobile-send" hidden><button class="btn2" id="send2" type="button"></button></p>
     <div class="tabs" role="tablist">
       <button data-os="mac" role="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.6-1-2.6-4.2zM13.9 5c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>Mac</button>
       <button data-os="win" role="tab"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.4 4.5v7H3zm0 13 7.4 1v-7H3zm8.3 1.1L21 21v-8.5h-9.7zm0-15.2v7.1H21V3z"/></svg>Windows</button>
@@ -183,99 +219,74 @@
 
     <!-- macOS -->
     <div class="panel" data-panel="mac">
-      <ol class="steps">
-        <li class="step"><div class="num">1</div><div>
-          <h3><span lang="en">Open Terminal</span><span lang="ru">Откройте Терминал</span></h3>
-          <p><span lang="en">Press <kbd>⌘ Command</kbd> + <kbd>Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>. A window with text opens — that's it, nothing scary.</span><span lang="ru">Нажмите <kbd>⌘ Command</kbd> + <kbd>Пробел</kbd>, напишите <b>Терминал</b> (или Terminal) и нажмите <kbd>Return</kbd>. Откроется окно с текстом — это он, ничего страшного.</span></p>
-        </div></li>
-        <li class="step"><div class="num">2</div><div>
-          <h3><span lang="en">Copy this line, paste it there, press Return</span><span lang="ru">Скопируйте эту строку, вставьте туда и нажмите Return</span></h3>
-          <p><span lang="en">Click <b>Copy</b>, click into Terminal, press <kbd>⌘ V</kbd> and then <kbd>Return</kbd>.</span><span lang="ru">Нажмите <b>Копировать</b>, кликните в Терминал, нажмите <kbd>⌘ V</kbd>, а потом <kbd>Return</kbd>.</span></p>
-          <div class="cmd"><code id="cmd-unix">curl -fsSL https://undermove.github.io/meridian-browser/install.sh | bash</code><button class="copy" data-copy="cmd-unix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span lang="en">Copy</span><span lang="ru">Копировать</span></button></div>
-        </div></li>
-        <li class="step"><div class="num">3</div><div>
-          <h3><span lang="en">Done — Meridian opens by itself</span><span lang="ru">Готово — Meridian откроется сам</span></h3>
-          <p><span lang="en">It's now in your Applications folder, like any other app. Coming from Arc? Meridian offers to bring your spaces and tabs over right away.</span><span lang="ru">Он уже лежит в «Программах», как любое другое приложение. Пользовались Arc? Meridian сразу предложит перенести ваши спейсы и вкладки.</span></p>
-        </div></li>
-      </ol>
-      <details class="alt">
-        <summary><span lang="en">I'd rather download it the usual way</span><span lang="ru">Хочу скачать обычным способом</span></summary>
-        <ol>
-          <li><span lang="en">Download the file for your Mac:</span><span lang="ru">Скачайте файл для своего Mac:</span>
-            <div class="row"><a class="btn2" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg"><span lang="en">Apple silicon (M1–M4)</span><span lang="ru">Apple silicon (M1–M4)</span></a><a class="btn2 ghost" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-x64.dmg"><span lang="en">Intel Mac</span><span lang="ru">Mac на Intel</span></a></div>
-            <span lang="en">Not sure? Apple menu → About This Mac: "Chip Apple M…" means Apple silicon.</span><span lang="ru">Не знаете какой? Меню  → Об этом Mac: «Чип Apple M…» — значит Apple silicon.</span></li>
-          <li><span lang="en">Open it and drag Meridian into Applications.</span><span lang="ru">Откройте его и перетащите Meridian в «Программы».</span></li>
-          <li><span lang="en">The first time, macOS will refuse to open it because Meridian isn't from the App Store. Open System Settings → Privacy &amp; Security, scroll down and click <b>Open Anyway</b>.</span><span lang="ru">В первый раз macOS не даст его открыть, потому что Meridian не из App Store. Откройте Системные настройки → Конфиденциальность и безопасность, пролистайте вниз и нажмите <b>Всё равно открыть</b>.</span></li>
-        </ol>
-      </details>
+      <div class="one">
+        <a class="btn2" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Mac</a>
+        <p>Apple silicon (M1 and newer). Signed by Apple.</p>
+      </div>
     </div>
 
     <!-- Windows -->
     <div class="panel" data-panel="win">
-      <ol class="steps">
-        <li class="step"><div class="num">1</div><div>
-          <h3><span lang="en">Download the installer</span><span lang="ru">Скачайте установщик</span></h3>
-          <a class="btn2" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span lang="en">Download for Windows</span><span lang="ru">Скачать для Windows</span></a>
-        </div></li>
-        <li class="step"><div class="num">2</div><div>
-          <h3><span lang="en">Open it. If a blue window appears, click "More info", then "Run anyway"</span><span lang="ru">Откройте его. Если появится синее окно — нажмите «Подробнее», потом «Выполнить в любом случае»</span></h3>
-          <p><span lang="en">Windows shows this for apps from small developers. It's expected.</span><span lang="ru">Windows так делает с приложениями от небольших разработчиков. Это нормально.</span></p>
-          <div class="ss" aria-hidden="true"><div class="b"><b><span lang="en">Windows protected your PC</span><span lang="ru">Система Windows защитила ваш компьютер</span></b><span lang="en">Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span><span lang="ru">Фильтр SmartScreen предотвратил запуск неопознанного приложения.</span><br><u><span lang="en">More info</span><span lang="ru">Подробнее</span></u></div><div class="f"><span class="hl"><span lang="en">Run anyway</span><span lang="ru">Выполнить в любом случае</span></span><span><span lang="en">Don't run</span><span lang="ru">Не выполнять</span></span></div></div>
-        </div></li>
-        <li class="step"><div class="num">3</div><div>
-          <h3><span lang="en">Click "Next" a couple of times</span><span lang="ru">Пару раз нажмите «Далее»</span></h3>
-          <p><span lang="en">Meridian appears on your desktop and in the Start menu.</span><span lang="ru">Meridian появится на рабочем столе и в меню «Пуск».</span></p>
-        </div></li>
-      </ol>
+      <div class="one">
+        <a class="btn2" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Windows</a>
+        <p>If Windows shows a blue window, click "More info", then "Run anyway". We just don't have Microsoft's paperwork yet.</p>
+        <div class="ss" aria-hidden="true"><div class="b"><b>Windows protected your PC</b>Microsoft Defender SmartScreen prevented an unrecognized app from starting.<br><u>More info</u></div><div class="f"><span class="hl">Run anyway</span><span>Don't run</span></div></div>
+      </div>
     </div>
 
     <!-- Linux -->
     <div class="panel" data-panel="linux">
       <ol class="steps">
-        <li class="step"><div class="num">1</div><div>
-          <h3><span lang="en">Paste this into a terminal</span><span lang="ru">Вставьте это в терминал</span></h3>
-          <p><span lang="en">Installs for your user only (no sudo), adds Meridian to the app menu. Run it again to update.</span><span lang="ru">Ставит только для вашего пользователя (без sudo) и добавляет Meridian в меню приложений. Запустите ещё раз, чтобы обновить.</span></p>
-          <div class="cmd"><code id="cmd-linux">curl -fsSL https://undermove.github.io/meridian-browser/install.sh | bash</code><button class="copy" data-copy="cmd-linux"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span lang="en">Copy</span><span lang="ru">Копировать</span></button></div>
-        </div></li>
-        <li class="step"><div class="num">2</div><div>
-          <h3><span lang="en">Or install a package</span><span lang="ru">Или поставьте пакет</span></h3>
-          <div class="row"><a class="btn2" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-linux-amd64.deb">.deb · x64</a><a class="btn2 ghost" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-linux-arm64.deb">.deb · arm64</a><a class="btn2 ghost" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-linux-x86_64.AppImage">AppImage · x64</a></div>
-          <p style="margin-top:10px"><span lang="en">Then: <code>sudo apt install ./Meridian-*.deb</code></span><span lang="ru">Потом: <code>sudo apt install ./Meridian-*.deb</code></span></p>
+        <li class="step"><div class="num">…</div><div>
+          <h3>Meridian for Linux isn't out yet</h3>
+          <p>Meridian is for macOS and Windows. The Linux build comes later.</p>
         </div></li>
       </ol>
     </div>
   </section>
 
   <section class="wrap">
-    <h2><span lang="en">Everything you liked about Arc</span><span lang="ru">Всё, за что вы любили Arc</span></h2>
-    <p class="h2sub"><span lang="en">And a few things Arc never had.</span><span lang="ru">И кое-что, чего в Arc не было.</span></p>
+    <h2>Everything you liked about Arc</h2>
+    <p class="h2sub">And a few things Arc never had.</p>
     <div class="grid">
-      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></div><h3><span lang="en">Spaces &amp; sidebar</span><span lang="ru">Спейсы и сайдбар</span></h3><p><span lang="en">Separate spaces for work and life, each with its own colour and logins. Swipe between them.</span><span lang="ru">Отдельные спейсы для работы и жизни, у каждого свой цвет и свои логины. Переключаются свайпом.</span></p></div>
-      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v14M5 10l7 7 7-7M5 21h14"/></svg></div><h3><span lang="en">One-click Arc import</span><span lang="ru">Импорт из Arc в один клик</span></h3><p><span lang="en">Spaces, colours, pinned tabs, folders and favorites move over on first launch.</span><span lang="ru">Спейсы, цвета, закреплённые вкладки, папки и избранное переезжают при первом запуске.</span></p></div>
-      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3><span lang="en">Today tidies itself</span><span lang="ru">Today убирается сам</span></h3><p><span lang="en">Tabs you haven't touched in a while go to the archive. Pinned ones stay. Nothing is lost.</span><span lang="ru">Вкладки, которые давно не открывали, уходят в архив. Закреплённые остаются. Ничего не теряется.</span></p></div>
-      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></svg></div><h3><span lang="en">Split view &amp; Peek</span><span lang="ru">Сплит-вью и Peek</span></h3><p><span lang="en">Two pages side by side, and links that open in a quick preview instead of a new tab.</span><span lang="ru">Две страницы рядом и ссылки, которые открываются в быстром превью, а не в новой вкладке.</span></p></div>
-      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.5l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/><path d="M17.5 14l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><h3><span lang="en">AI built in</span><span lang="ru">Встроенный ИИ</span></h3><p><span lang="en">Ask about any page or anything at all, right from the command bar. Use your Claude API key, GitHub Copilot or a free local model.</span><span lang="ru">Спросите про любую страницу или о чём угодно прямо из командной строки. Через ваш ключ Claude API, GitHub Copilot или бесплатную локальную модель.</span></p></div>
-      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg></div><h3><span lang="en">Private by default</span><span lang="ru">Приватно по умолчанию</span></h3><p><span lang="en">Built-in ad and tracker blocking. No account, no telemetry. Your data stays on your computer.</span><span lang="ru">Встроенная блокировка рекламы и трекеров. Без аккаунта и без телеметрии. Данные остаются у вас.</span></p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></div><h3>Spaces &amp; sidebar</h3><p>Separate spaces for work and life, each with its own colour and logins. Swipe between them.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v14M5 10l7 7 7-7M5 21h14"/></svg></div><h3>One-click Arc import</h3><p>Spaces, colours, pinned tabs, folders and favorites move over on first launch.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Today tidies itself</h3><p>Tabs you haven't touched in a while go to the archive. Pinned ones stay. Nothing is lost.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 4v16"/></svg></div><h3>Split view &amp; Peek</h3><p>Two pages side by side, and links that open in a quick preview instead of a new tab.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.5l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/><path d="M17.5 14l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><h3>AI built in</h3><p>Ask about any page or anything at all, right from the command bar. Use your Claude API key, GitHub Copilot or a free local model.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg></div><h3>Private by default</h3><p>Built-in ad and tracker blocking. No account, no telemetry. Your data stays on your computer.</p></div>
     </div>
   </section>
 
+  <section class="wrap band">
+    <h2>Ready to move in?</h2>
+    <a class="cta" id="cta2" href="#install"><span class="cta-icon"></span><span><span class="cta-label">Download Meridian</span><small class="cta-small"></small></span></a>
+  </section>
+
   <section id="faq" class="wrap">
-    <h2><span lang="en">Questions</span><span lang="ru">Вопросы</span></h2>
+    <h2>Questions</h2>
     <p class="h2sub"></p>
     <div class="faq">
-      <details><summary><span lang="en">Is it really free?</span><span lang="ru">Это правда бесплатно?</span></summary><p><span lang="en">Yes. Meridian is open source (MIT license). No subscription, no account, no ads.</span><span lang="ru">Да. Meridian — открытый проект (лицензия MIT). Без подписки, аккаунта и рекламы.</span></p></details>
-      <details><summary><span lang="en">Why does my computer warn me about it?</span><span lang="ru">Почему компьютер ругается при установке?</span></summary><p><span lang="en">Apple and Microsoft show warnings for apps that aren't signed with their paid developer certificates. Meridian doesn't have those yet. The Mac command above installs it without the warning; it downloads the app straight from GitHub and checks that the file wasn't changed on the way.</span><span lang="ru">Apple и Microsoft предупреждают о приложениях без их платных сертификатов разработчика. У Meridian их пока нет. Команда для Mac выше ставит его без предупреждения: она скачивает приложение прямо с GitHub и проверяет, что файл не подменили по дороге.</span></p></details>
-      <details><summary><span lang="en">Is the Terminal command safe?</span><span lang="ru">Команда в Терминале безопасна?</span></summary><p><span lang="en">It only downloads the latest Meridian release from GitHub, checks its checksum and puts the app in Applications. It never asks for your password. You can <a href="install.sh">read the script</a> before running it.</span><span lang="ru">Она только скачивает последнюю версию Meridian с GitHub, сверяет контрольную сумму и кладёт приложение в «Программы». Пароль она не спрашивает. <a href="install.sh">Скрипт можно прочитать</a> перед запуском.</span></p></details>
-      <details><summary><span lang="en">Will my Arc logins come over?</span><span lang="ru">Мои логины из Arc перенесутся?</span></summary><p><span lang="en">Yes, on macOS. Your spaces, tabs, folders and favorites come over, and so do your logins: Meridian copies Arc's cookies into the matching profiles after you allow access in the macOS keychain prompt, so sites you were signed in to stay signed in. Nothing leaves your computer. Saved passwords don't transfer, and on Windows you sign in to each site once.</span><span lang="ru">Да, на macOS. Переносятся спейсы, вкладки, папки и избранное, а также логины: Meridian копирует куки Arc в соответствующие профили, после того как вы разрешите доступ в системном окне связки ключей macOS, — и на сайтах, где вы были залогинены, вы останетесь залогинены. Ничего не уходит с компьютера. Сохранённые пароли не переносятся, а на Windows на каждый сайт нужно будет зайти один раз.</span></p></details>
-      <details><summary><span lang="en">How do I update?</span><span lang="ru">Как обновлять?</span></summary><p><span lang="en">On Mac and Linux, run the same command again. On Windows, download and run the new installer. Your tabs and settings stay.</span><span lang="ru">На Mac и Linux — запустите ту же команду ещё раз. На Windows — скачайте и запустите новый установщик. Вкладки и настройки сохранятся.</span></p></details>
-      <details><summary><span lang="en">Do Chrome extensions work?</span><span lang="ru">Работают ли расширения Chrome?</span></summary><p><span lang="en">Partly, as an experiment. Meridian blocks ads on its own, and works great next to your password manager's app.</span><span lang="ru">Частично, в экспериментальном режиме. Рекламу Meridian блокирует сам, а с менеджером паролей отлично работает через его приложение.</span></p></details>
+      <details><summary>Is it really free?</summary><p>Yes. Meridian is open source (MIT license). No subscription, no account, no ads.</p></details>
+      <details><summary>Why does Windows show a blue window?</summary><p>Windows does this for every app whose developer hasn't bought a certificate from Microsoft yet. It's paperwork: we haven't got ours yet. Click "More info", then "Run anyway". On Mac there's no such window: Meridian is signed and checked by Apple.</p></details>
+      <details><summary>Will my Arc logins come over?</summary><p>Yes. Your spaces, pinned tabs, folders and favorites come over, and so do your logins: Meridian copies Arc's cookies into the matching profiles (on macOS after you allow the keychain prompt), so sites you were signed in to stay signed in. Saved passwords and cards, history and boosts come over too. Nothing leaves your computer and Arc isn't changed. On Windows, quit Arc before importing.</p></details>
+      <details><summary>Can I install it with Homebrew?</summary><p>Yes, on a Mac with Apple silicon: <code>brew install --cask undermove/tap/meridian</code>. Removing it with <code>brew uninstall --cask meridian</code> keeps your spaces and logins.</p></details>
+      <details><summary>How do I update?</summary><p>Meridian updates itself: it checks every 20 minutes, shows what's new and restarts with your tabs. It downloads only what changed. On version 0.6.29 or older? Download Meridian from this page once, your spaces, tabs and logins stay.</p></details>
+      <details><summary>Do Chrome extensions work?</summary><p>Yes. Meridian is built on Chromium, so extensions from the Chrome Web Store work, and your Arc or Chrome extensions come over with the import (Arc's, on Windows, not yet). Ads and trackers are blocked built in.</p></details>
     </div>
   </section>
 </main>
 
+<div class="lightbox" id="lightbox" hidden><img alt=""></div>
 <footer class="wrap">
-  <p><span lang="en">Made with care. Not affiliated with The Browser Company; "Arc" is their trademark.</span><span lang="ru">Сделано с любовью. Не связано с The Browser Company; «Arc» — их товарный знак.</span></p>
-  <p><a href="https://github.com/Undermove/meridian-browser">GitHub</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html"><span lang="en">Privacy</span><span lang="ru">Конфиденциальность</span></a> · <a href="https://github.com/Undermove/meridian-browser/blob/main/THIRD_PARTY_NOTICES.md"><span lang="en">Licenses</span><span lang="ru">Лицензии</span></a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
+  <div class="mentions">
+    <p><span class="label">Guides</span><a href="arc-shutdown/">Arc shuts down on December 22</a> · <a href="back-up-arc/">Back up Arc</a> · <a href="import-from-arc/">Move from Arc in one click</a> · <a href="windows/">Arc alternative for Windows</a> · <a href="vertical-tabs-windows/">Vertical tabs on Windows</a> · <a href="developers/">A browser for AI coding agents</a> · <a href="arc-alternatives/">Arc alternatives compared</a> · <a href="arc-alternatives-spaces/">Alternatives with spaces</a></p>
+    <p><span class="label">Featured in</span><a href="https://piunikaweb.com/2026/11/18/roundup-of-every-arc-browser-alternative-we-know/">PiunikaWeb</a> · <a href="https://www.opensourcealternatives.to/item/meridian-browser">Open Source Alternatives</a></p>
+    <p><span class="label">Read more, by the author</span><a href="https://habr.com/ru/articles/1109084/" hreflang="ru">Habr (in Russian)</a></p>
+  </div>
+  <p>Made with care. Not affiliated with The Browser Company; "Arc" is their trademark.</p>
+  <p><a href="https://github.com/Undermove/meridian-browser">GitHub</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Undermove/meridian-browser/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
+  <p><a href="https://www.opensourcealternatives.to/"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="32" style="height:32px;width:auto;max-width:100%"></a></p>
 </footer>
 
 <script>
@@ -287,12 +298,10 @@
 
   // ---- language
   const T = {
-    en: { mac: 'Download for Mac', win: 'Download for Windows', linux: 'Install on Linux', other: 'Download Meridian', free: 'Free · ', macSub: 'One line in Terminal, takes a minute', winSub: 'Windows 10 and 11', linuxSub: 'x64 and ARM', otherOs: 'Other systems', copied: 'Copied!' },
-    ru: { mac: 'Скачать для Mac', win: 'Скачать для Windows', linux: 'Установить на Linux', other: 'Скачать Meridian', free: 'Бесплатно · ', macSub: 'Одна строка в Терминале, займёт минуту', winSub: 'Windows 10 и 11', linuxSub: 'x64 и ARM', otherOs: 'Другие системы', copied: 'Скопировано!' },
+    en: { mac: 'Download for Mac', win: 'Download for Windows', linux: 'Install on Linux', other: 'Download Meridian', free: 'Free · ', macSub: 'Apple silicon (M1 and newer)', winSub: 'Windows 10 and 11', linuxSub: 'Coming later', otherOs: 'Other systems', copied: 'Copied!', send: 'Send to my computer', sendSub: 'Meridian is for Mac and Windows', sendNote: 'Open this link on your Mac or Windows computer:', sendCopy: 'Copy', sendEmail: 'Email it to me', sendSubject: 'Meridian browser' },
+    ru: { mac: 'Скачать для Mac', win: 'Скачать для Windows', linux: 'Установить на Linux', other: 'Скачать Meridian', free: 'Бесплатно · ', macSub: 'Apple silicon (M1 и новее)', winSub: 'Windows 10 и 11', linuxSub: 'Будет позже', otherOs: 'Другие системы', copied: 'Скопировано!', send: 'Отправить себе на компьютер', sendSub: 'Meridian для Mac и Windows', sendNote: 'Откройте эту ссылку на компьютере с Mac или Windows:', sendCopy: 'Копировать', sendEmail: 'Отправить себе на почту', sendSubject: 'Браузер Meridian' },
   };
-  let lang = 'en';
-  try { lang = localStorage.getItem('lang') || ''; } catch {}
-  if (!T[lang]) lang = /^(ru|uk|be|kk)/i.test(navigator.language || '') ? 'ru' : 'en';
+  let lang = document.documentElement.lang === 'ru' ? 'ru' : 'en';
   function setLang(l) {
     lang = l; document.body.dataset.lang = l; document.documentElement.lang = l;
     $$('[data-set-lang]').forEach((b) => b.classList.toggle('on', b.dataset.setLang === l));
@@ -313,6 +322,7 @@
     mac: $('[data-os="mac"] svg').outerHTML, win: $('[data-os="win"] svg').outerHTML,
     linux: $('[data-os="linux"] svg').outerHTML,
     other: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>',
+    send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg>',
   };
 
   function showTab(which) {
@@ -327,18 +337,61 @@
 
   function paintCta() {
     const t = T[lang];
-    const key = mobile ? 'other' : os;
-    $('#cta-icon').innerHTML = ICONS[key];
+    const key = mobile ? 'send' : os;
+    $('#cta-icon').innerHTML = ICONS[key] || ICONS.other;
     $('#cta-label').textContent = t[key];
-    $('#cta-small').textContent = key === 'other' ? '' : t.free + (t[key + 'Sub'] || '');
+    $('#cta-small').textContent = key === 'other' ? '' : key === 'send' ? t.free + t.sendSub : t.free + (t[key + 'Sub'] || '');
+    $('#send-note').textContent = t.sendNote; $('#send-copy').textContent = t.sendCopy; $('#send-email').textContent = t.sendEmail;
+    $('#send2').innerHTML = ICONS.send + ' ' + t.send;
+    $('#send-url').value = sendUrl();
+    $('#send-email').href = 'mailto:?subject=' + encodeURIComponent(t.sendSubject) + '&body=' + encodeURIComponent(sendUrl());
     const cta = $('#cta');
     if (key === 'win') { cta.href = DOWNLOAD + 'win.exe'; cta.removeAttribute('data-go'); }
+    else if (key === 'mac') { cta.href = DOWNLOAD + 'mac-arm64.dmg'; cta.removeAttribute('data-go'); }
+    else if (key === 'send') { cta.href = '#'; }
     else { cta.href = '#install'; }
+    const c2 = $('#cta2');
+    c2.href = cta.getAttribute('href');
+    c2.querySelector('.cta-icon').innerHTML = $('#cta-icon').innerHTML;
+    c2.querySelector('.cta-label').textContent = $('#cta-label').textContent;
+    c2.querySelector('.cta-small').textContent = $('#cta-small').textContent;
     $('#cta-sub').innerHTML = `${version ? 'v' + version + ' · ' : ''}<a href="#install">${t.otherOs}</a> · <a href="${RELEASES}">GitHub</a>`;
   }
 
-  // After the Windows download starts, show what to do next.
-  $('#cta').addEventListener('click', () => { if (os === 'win') setTimeout(() => { showTab('win'); $('#install').scrollIntoView({ behavior: 'smooth' }); }, 400); });
+  // After the download starts, show what to do next.
+  // On a phone there's nothing to install: send the link to a computer instead.
+  function sendUrl() { return location.origin + (lang === 'ru' ? '/ru/' : '/') + '?ref=send'; }
+  const gc = (path) => { try { window.goatcounter && window.goatcounter.count({ path, title: path, event: true }); } catch {} };
+  async function sendToComputer(e) {
+    if (e) e.preventDefault();
+    gc('send-tap');
+    const url = sendUrl();
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Meridian', text: T[lang].sendSubject, url }); gc('send-shared'); return; }
+      catch {}
+    }
+    $('#sendbox').hidden = false;
+    $('#sendbox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    gc('send-shown');
+  }
+  if (mobile) {
+    $('.mobile-send').hidden = false;
+    $('#send2').addEventListener('click', (e) => { sendToComputer(e); });
+    $('#cta').addEventListener('click', sendToComputer);
+    $('#cta2').addEventListener('click', (e) => { sendToComputer(e); $('#cta2').after($('#sendbox')); });
+    $('#send-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(sendUrl()); } catch { $('#send-url').select(); } $('#send-copy').textContent = T[lang].copied; gc('send-copied'); });
+    $('#send-email').addEventListener('click', () => gc('send-email'));
+    // the install box under the hero: put it near the second button too
+    $('#send2').addEventListener('click', () => { $('.mobile-send').after($('#sendbox')); });
+  }
+  $('#cta').addEventListener('click', () => { if ((os === 'win' || os === 'mac') && !mobile) setTimeout(() => { showTab(os); $('#install').scrollIntoView({ behavior: 'smooth' }); }, 400); });
+
+  $('#cta2').addEventListener('click', () => { if (!mobile) gc('download-band'); });
+  // ---- screenshots open full size
+  const lb = $('#lightbox');
+  $$('.shot img').forEach((img) => img.addEventListener('click', () => { lb.querySelector('img').src = img.currentSrc || img.src; lb.querySelector('img').alt = img.alt; lb.hidden = false; gc('screenshot-opened'); }));
+  lb.addEventListener('click', () => { lb.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.hidden = true; });
 
   // ---- copy buttons
   $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {

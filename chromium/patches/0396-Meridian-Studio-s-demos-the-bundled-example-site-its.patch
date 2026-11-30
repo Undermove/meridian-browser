@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 27 Nov 2026 22:30:52 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20Studio's=20=C2=AB=D0=9F=D0=BE=D0=BF?=
+ =?UTF-8?q?=D1=80=D0=BE=D0=B1=D1=83=D0=B9=D1=82=D0=B5=C2=BB=20demos=20?=
+ =?UTF-8?q?=E2=80=94=20the=20bundled=20example=20site,=20its=20copy=20in?=
+ =?UTF-8?q?=20a=20task=20folder,=20a=20toolkit=20tool=20on=20Studio's=20si?=
+ =?UTF-8?q?te=20tab=20(studioDemo)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc | 84 +++++++++++++++++++++
+ 1 file changed, 84 insertions(+)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 78c08848f9..b70a5e0341 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -11,6 +11,7 @@
+ #include "base/command_line.h"
+ #include "base/files/file_util.h"
+ #include "base/functional/bind.h"
++#include "base/json/string_escape.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/task/thread_pool.h"
+@@ -26,12 +27,15 @@
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/meridian/workbench/studio_point.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
++#include "chrome/browser/meridian/workbench/workbench_source.h"
+ #include "chrome/browser/platform_util.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "components/prefs/pref_service.h"
++#include "chrome/common/chrome_isolated_world_ids.h"
+ #include "components/tabs/public/tab_interface.h"
++#include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_ui.h"
+ #include "url/gurl.h"
+@@ -481,6 +485,86 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     }
+     return std::move(reply).Run(base::unexpected("Unknown boost action."));
+   }
++  if (method == "studioDemo") {
++    // Studio's «Попробуйте» shelf: the bundled example site (read only, in
++    // the Workbench's own folder), a copy of it in a new task's folder (for
++    // point and say, where Claude edits it), and one of the designer
++    // toolkit's tools run on the site tab Studio opened.
++    const std::string op = str(0);
++    const std::string name = str(1);
++    const bool known = name == "zerno";
++    if (op == "example" || op == "copy") {
++      if (!known) {
++        return std::move(reply).Run(base::unexpected("No such example."));
++      }
++      const base::FilePath src = WorkbenchSource::Folder()
++                                     .AppendASCII("examples")
++                                     .AppendASCII(name + ".html");
++      if (op == "example") {
++        return std::move(reply).Run(base::Value(
++            base::PathExists(src) ? src.AsUTF8Unsafe() : std::string()));
++      }
++      const base::FilePath dir = base::FilePath::FromUTF8Unsafe(str(2));
++      files_->PostTaskAndReplyWithResult(
++          FROM_HERE,
++          base::BindOnce(
++              [](base::FilePath src, base::FilePath dir, std::string name) {
++                // Only into a task folder Studio made (inside its home).
++                const base::FilePath home =
++                    base::MakeAbsoluteFilePath(StudioHomeDir());
++                const base::FilePath abs = base::MakeAbsoluteFilePath(dir);
++                if (home.empty() || abs.empty() || !home.IsParent(abs)) {
++                  return std::string();
++                }
++                const base::FilePath dest = abs.AppendASCII(name + ".html");
++                return base::CopyFile(src, dest) ? dest.AsUTF8Unsafe()
++                                                 : std::string();
++              },
++              src, dir, name),
++          base::BindOnce(
++              [](Reply reply, std::string made) {
++                std::move(reply).Run(base::Value(std::move(made)));
++              },
++              std::move(reply)));
++      return;
++    }
++    if (op == "tool") {
++      // `name` is the tool: system, contrast, lens, camera, phone, or shot (a
++      // snapshot of the element marked data-demo-shot, as a bug card).
++      static constexpr const char* kTools[] = {"system", "contrast", "lens",
++                                               "camera", "phone",    "shot"};
++      bool allowed = false;
++      for (const char* t : kTools) {
++        allowed = allowed || name == t;
++      }
++      content::WebContents* site = on ? studio_point()->site() : nullptr;
++      if (!allowed || !site) {
++        return std::move(reply).Run(base::Value(false));
++      }
++      std::string quoted;
++      base::EscapeJSONString(name, /*put_in_quotes=*/true, &quoted);
++      const std::string script =
++          "(() => { const m = window.__meridianToolkit; if (!m || !m.tk) "
++          "return false; const tool = " +
++          quoted +
++          "; if (tool === 'shot') { const el = "
++          "document.querySelector('[data-demo-shot]'); if (!el) return false; "
++          "el.scrollIntoView({block: 'center'}); const r = "
++          "el.getBoundingClientRect(); m.tk.captureElementAt(r.left + 12, "
++          "r.top + 12); return true; } m.tk.run(tool); return true; })()";
++      site->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
++          base::UTF8ToUTF16(script),
++          base::BindOnce(
++              [](Reply reply, base::Value result) {
++                std::move(reply).Run(base::Value(result.is_bool() &&
++                                                 result.GetBool()));
++              },
++              std::move(reply)),
++          ISOLATED_WORLD_ID_CHROME_INTERNAL);
++      return;
++    }
++    return std::move(reply).Run(base::unexpected("Unknown demo action."));
++  }
+   std::move(reply).Run(base::unexpected("Unknown method: " + method));
+ }
+ 

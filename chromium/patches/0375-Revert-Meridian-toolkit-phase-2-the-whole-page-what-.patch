@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
+Date: Fri, 27 Nov 2026 13:25:20 +0400
+Subject: [PATCH] Revert "Meridian: toolkit phase 2, the whole page: what is
+ fixed or sticky shows once, in the first slice"
+
+This reverts commit e0c2179b4747785c67311aa1556f022e775a9752.
+---
+ .../browser/meridian/toolkit/toolkit_core.js  | 22 +++++-------------
+ .../meridian/toolkit/toolkit_meridian.js      | 16 +++----------
+ .../meridian/toolkit/toolkit_tab_helper.cc    | 23 +++++--------------
+ .../meridian/toolkit/toolkit_tab_helper.h     |  4 +---
+ 4 files changed, 16 insertions(+), 49 deletions(-)
+
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index ba3a28c5e8..af2b80b92f 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -877,32 +877,22 @@ function create(adapter = {}) {
+     // lazy images: one quick pass down the page (≤ 25 screens)
+     for (let y = 0, n = 0; y < PH && n < 25; y += innerHeight, n++) { scrollTo(x0, y); await sleepMs(70); }
+     scrollTo(x0, 0); await sleepMs(120);
+-    // fixed/sticky once: a header stays at the top (in the first slice only), bars at the bottom of the
+-    // screen go. The browser captures the page in slices; whatever is fixed or sticky would show again in
+-    // each, so once the first slice is taken what it showed of them is hidden for the rest.
++    // fixed/sticky once: a header stays at the top, bars at the bottom of the screen go
+     const changed = [];
+     for (const el of SCOPE().querySelectorAll('*')) {
+       if (el.closest('meridian-toolkit')) continue;
+       const pos = getComputedStyle(el).position; if (pos !== 'fixed' && pos !== 'sticky') continue;
+       const r = el.getBoundingClientRect();
+-      const st = el.style;
+-      changed.push({ el, pos, top: r.top + scrollY, bottom: r.bottom + scrollY, hidden: pos === 'fixed' && r.top > innerHeight * 0.5,
+-        was: ['position', 'visibility', 'opacity'].map(k => [k, st.getPropertyValue(k), st.getPropertyPriority(k)]) });
++      changed.push([el, el.style.getPropertyValue('position'), el.style.getPropertyPriority('position'), el.style.getPropertyValue('visibility'), el.style.getPropertyPriority('visibility')]);
++      if (pos === 'fixed' && r.top > innerHeight * 0.5) el.style.setProperty('visibility', 'hidden', 'important');
++      else el.style.setProperty('position', pos === 'fixed' ? 'absolute' : 'relative', 'important');
+     }
+-    for (const c of changed) {
+-      if (c.hidden) c.el.style.setProperty('visibility', 'hidden', 'important');
+-      else c.el.style.setProperty('position', c.pos === 'fixed' ? 'absolute' : 'relative', 'important');
+-    }
+-    const afterFirst = async sliceBottom => {
+-      for (const c of changed) if (!c.hidden && (c.pos === 'fixed' || c.bottom <= sliceBottom)) c.el.style.setProperty('opacity', '0', 'important');
+-      await new Promise(r => { let n = 0; const tick = () => (++n >= 2 ? r() : requestAnimationFrame(tick)); requestAnimationFrame(tick); setTimeout(r, 100); });
+-    };
+     p.querySelector('[data-pr]').textContent = 'снимаю…';
+     root.style.opacity = '0';
+     let blob = null;
+-    try { blob = A.capturePage ? await A.capturePage({ width: W, height: PH, dpr: Math.min(devicePixelRatio, 2) }, afterFirst) : null; } catch {}
++    try { blob = A.capturePage ? await A.capturePage({ width: W, height: PH, dpr: Math.min(devicePixelRatio, 2) }) : null; } catch {}
+     root.style.opacity = '';
+-    for (const c of changed) for (const [k, v, pr] of c.was) v ? c.el.style.setProperty(k, v, pr) : c.el.style.removeProperty(k);
++    for (const [el, pv, pp, vv, vp] of changed) { pv ? el.style.setProperty('position', pv, pp) : el.style.removeProperty('position'); vv ? el.style.setProperty('visibility', vv, vp) : el.style.removeProperty('visibility'); }
+     scrollTo(x0, y0); dockPanel(''); setDockOn(null);
+     if (!blob) { toast('Снимок всей страницы — в Meridian', false); return; }
+     if (!reduced()) { const f = H('', 'shutter'); box(f, { left: 0, top: 0, width: innerWidth, height: innerHeight }); root.appendChild(f); f.animate([{ opacity: 0 }, { opacity: .5 }, { opacity: 0 }], { duration: 180 }).onfinish = () => f.remove(); }
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index 7421e2a28a..d33a77a88d 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -60,19 +60,9 @@
+     },
+     // The whole page: the browser captures tiles beyond the viewport, here
+     // they become one PNG.
+-    // The first slice alone, then `afterFirst(itsBottom)` (the page hides what is fixed or sticky there,
+-    // or it would show in every slice), then the rest.
+-    async capturePage(r, afterFirst) {
+-      const args = {width: r.width, height: r.height, dpr: r.dpr};
+-      const first = await call('page', {...args, from: 0, count: 1});
+-      if (!first || !first.tiles || !first.tiles.length) return null;
+-      const res = {tiles: first.tiles.slice()};
+-      if (typeof first.next === 'number' && first.next < r.height) {
+-        if (afterFirst) await afterFirst(first.next);
+-        const rest = await call('page', {...args, from: first.next});
+-        if (!rest || !rest.tiles || !rest.tiles.length) return null;
+-        res.tiles.push(...rest.tiles);
+-      }
++    async capturePage(r) {
++      const res = await call('page', {width: r.width, height: r.height, dpr: r.dpr});
++      if (!res || !res.tiles || !res.tiles.length) return null;
+       const bmps = [];
+       for (const t of res.tiles) bmps.push(await createImageBitmap(fromB64(t)));
+       const w = bmps[0].width, h = bmps.reduce((s, b) => s + b.height, 0);
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index db1ffa8384..452a0de962 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -5,7 +5,6 @@
+ #include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ 
+ #include <algorithm>
+-#include <limits>
+ 
+ #include <utility>
+ #include <vector>
+@@ -352,15 +351,7 @@ void ToolkitTabHelper::Page(int id, const base::DictValue& args) {
+       web_contents()->GetRenderWidgetHostView();
+   const float dsf = view ? view->GetDeviceScaleFactor() : 1.f;
+   const int tile = std::max(200, static_cast<int>(8000 / std::max(1.f, dsf)));
+-  // From where (CSS px) and how many tiles at most (none: all). The page
+-  // takes the first tile alone, then hides what is fixed or sticky there
+-  // (it would show in every tile) before it asks for the rest.
+-  const int from = static_cast<int>(
+-      std::clamp(args.FindDouble("from").value_or(0), 0.0, h));
+-  const int count = args.FindInt("count").value_or(0);
+-  CaptureTile(id, w, h, scale, tile, from,
+-              count > 0 ? count : std::numeric_limits<int>::max(),
+-              base::ListValue());
++  CaptureTile(id, w, h, scale, tile, 0, base::ListValue());
+ }
+ 
+ void ToolkitTabHelper::CaptureTile(int id,
+@@ -369,15 +360,13 @@ void ToolkitTabHelper::CaptureTile(int id,
+                                    double scale,
+                                    int tile,
+                                    int y,
+-                                   int count,
+                                    base::ListValue tiles) {
+-  if (y >= h || count <= 0) {
++  if (y >= h) {
+     page_cdp_.reset();
+     return Answer(id, base::Value(base::DictValue()
+                                       .Set("tiles", std::move(tiles))
+                                       .Set("tile", tile)
+-                                      .Set("scale", scale)
+-                                      .Set("next", std::min<double>(y, h))));
++                                      .Set("scale", scale)));
+   }
+   const double th = std::min<double>(tile, h - y);
+   page_cdp_->Send(
+@@ -394,7 +383,7 @@ void ToolkitTabHelper::CaptureTile(int id,
+                            .Set("scale", scale)),
+       base::BindOnce(
+           [](base::WeakPtr<ToolkitTabHelper> self, int id, double w, double h,
+-             double scale, int tile, int y, int count, base::ListValue tiles,
++             double scale, int tile, int y, base::ListValue tiles,
+              base::Value result) {
+             if (!self) {
+               return;
+@@ -407,10 +396,10 @@ void ToolkitTabHelper::CaptureTile(int id,
+               return self->Answer(id, base::Value());
+             }
+             tiles.Append(*data);
+-            self->CaptureTile(id, w, h, scale, tile, y + tile, count - 1,
++            self->CaptureTile(id, w, h, scale, tile, y + tile,
+                               std::move(tiles));
+           },
+-          weak_factory_.GetWeakPtr(), id, w, h, scale, tile, y, count,
++          weak_factory_.GetWeakPtr(), id, w, h, scale, tile, y,
+           std::move(tiles)));
+ }
+ 
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index e81ca4b447..5277b5235d 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -65,10 +65,8 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // The whole page (Page.captureScreenshot beyond the viewport, in tiles of
+   // at most 8000 px that the page stitches).
+   void Page(int id, const base::DictValue& args);
+-  // Tiles from `y` down, at most `count` of them; the answer says where the
+-  // next one would start ("next").
+   void CaptureTile(int id, double w, double h, double scale, int tile, int y,
+-                   int count, base::ListValue tiles);
++                   base::ListValue tiles);
+   // «Телефон рядом»: this tab's page again in a split, emulated as a phone.
+   void Phone(int id, const base::DictValue& args);
+   // In the phone tab: device metrics, touch, UA, dark/reduced motion, slow

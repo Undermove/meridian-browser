@@ -1,168 +1,212 @@
-<p align="center"><img src="build/icon-1024.png" width="112" alt="Meridian"></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/banner-light.webp">
+  <img alt="Meridian: your Arc workflow on real Chromium, with AI agents working beside the page" src="docs/readme/banner-light.webp" width="100%">
+</picture>
 
-<h1 align="center">Meridian</h1>
-<p align="center"><b>The open-source Arc browser alternative for macOS, Windows and Linux, built for AI agents.</b></p>
+<p align="center">
+  <a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg"><img src="docs/readme/btn-mac.png" height="64" alt="Download for Mac (Apple silicon)"></a>
+  <a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe"><img src="docs/readme/btn-win.png" height="64" alt="Download for Windows (x64)"></a>
+  <a href="https://meridianbrowser.app/"><img src="docs/readme/btn-site.png" height="64" alt="Website: meridianbrowser.app"></a>
+</p>
 
-<p align="center"><img src="docs/demo.gif" width="820" alt="Meridian: spaces, pinned tabs and split view, with an AI agent working next to the page"></p>
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-Apple%20silicon-16132A?style=flat-square&logo=apple&logoColor=white" alt="macOS, Apple silicon">
+  <img src="https://img.shields.io/badge/Windows-10%20%26%2011-16132A?style=flat-square&logo=windows&logoColor=white" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/engine-Chromium%20159-7C6BFF?style=flat-square&logo=googlechrome&logoColor=white" alt="Chromium 159">
+  <img src="https://img.shields.io/badge/E2E%20tests-170%2B-FF7A59?style=flat-square" alt="170+ end-to-end tests">
+  <img src="https://img.shields.io/badge/account-none%20needed-2ea44f?style=flat-square" alt="No account needed">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFB347?style=flat-square" alt="MIT license"></a>
+  <a href="https://discord.gg/kuQRHfG39r"><img src="https://img.shields.io/badge/Discord-join%20the%20chat-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Undermove/meridian-browser"><img src="https://api.securityscorecards.dev/projects/github.com/Undermove/meridian-browser/badge" alt="OpenSSF Scorecard" height="20"></a>
+  <a href="https://www.bestpractices.dev/projects/17135"><img src="https://www.bestpractices.dev/projects/17135/badge" alt="OpenSSF Best Practices" height="20"></a>
+  <a href="https://glama.ai/mcp/servers/Undermove/meridian-browser"><img src="https://glama.ai/mcp/servers/Undermove/meridian-browser/badges/score.svg" alt="Undermove/meridian-browser MCP server" height="20"></a>
+</p>
 
-Arc is being sunset. Meridian keeps the Arc workflow you're used to (spaces, pinned tabs, a Today list that tidies itself, split view, Peek, the command bar) and imports your Arc sidebar in one click. It's also built around AI from the start: a built-in Claude assistant, and an **MCP server** so Claude Code, Claude Desktop or any MCP client can read and drive your browser, with access you control.
+<p align="center">
+  <a href="#move-in-from-arc-or-chrome">Move in</a> ·
+  <a href="#the-arc-workflow">Arc workflow</a> ·
+  <a href="#for-ai-agents">AI agents</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#connect-claude-code-mcp">Connect Claude Code</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#known-limitations">Limitations</a>
+</p>
 
-## Features
+**Meridian is a replacement for Arc first.** Arc stops working on December 22, 2026. If you just want the browser Arc was, that's what you get: the sidebar, Spaces and Boosts, with your whole setup brought over in one click. It's free, open source and built on Chromium, so sites, Google sign-in, passkeys and extensions work like in Chrome.
 
-**The Arc workflow**
-- **Spaces** with their own colour, icon and **profile** (separate cookies and logins: work vs. personal). Switch with `Ctrl+1…9` on macOS, `Alt+1…9` on Windows/Linux, or `⌘⌥←/→`.
-- **Pinned tabs and folders** that remember their home URL. Navigate away and a `/` button takes you back.
-- **Favorites** grid at the top, shared across spaces of the same profile.
-- **Today**: unpinned tabs auto-archive after 12 h (configurable). Everything archived stays searchable.
-- **Command bar** (`⌘T` / `⌘L`): search open tabs across spaces, history, the archive, commands, or the web.
-- **Split view** (`Ctrl+Shift+=`) with a draggable divider.
-- **Peek**: links from pinned tabs to other sites open in an overlay. Expand to a tab or a split.
-- **Little window**: links from other apps open in a small window. "Open in Meridian" moves them in.
-- **Air Traffic Control** (Settings → Links): route links from other apps by domain or URL pattern to a chosen space, or to the Little window.
-- **Private windows** (`⇧⌘N`): an in-memory profile; no history, cookies or site data survive closing the window.
-- **Archive** view (`⌥⌘A`) to browse, search and restore archived tabs; a downloads popover; a space theme editor with gradients and icons.
-- Hide the sidebar (`⌘S`) and reveal it by hovering the window edge. Sidebar can sit on the right.
-- Drag and drop tabs between favorites, pinned, folders and Today.
-- **Import from Arc**: spaces, colours, icons, pinned tabs, folders, favorites and Today tabs, read locally from Arc's sidebar file on macOS and Windows. On macOS your **logins** come over too: Arc's cookies are copied into the matching Meridian profiles (after you allow access to Arc's key in the macOS keychain prompt), so sites you were signed in to stay signed in. Nothing leaves your computer and Arc isn't changed.
+**AI agents are there if you want them.** If you work with coding agents (Claude Code, Codex and others), they get a home right next to the page they work on. If you don't, you can ignore that part and just browse.
 
-**AI-centric**
-- **Bring your own AI, honestly**: Ask, Chat and the welcome tour use the AI you connect: your **Claude API key** (a question in ⌘T costs a fraction of a cent), **GitHub Copilot**, or a free local model in **Ollama** / **LM Studio**. Settings → AI shows what's installed and signed in and sets it up in one click. With **Other agents** turned on you can also use Codex, Cursor, OpenCode, Qwen Code, Amp, Goose or Droid with your own account, under each provider's terms. Claude Code and Gemini CLI run in the Workbench terminal: their terms don't allow apps to power features with a subscription login, so Meridian doesn't. Agents answer as text only: no tools, no MCP, no user plugins, the prompt on stdin, in a private empty folder.
-- **Ask from the command bar** (`⌘T`): type a question and the answer streams right under it. It knows Meridian itself ("how do I split the screen?"). **Continue in chat** carries the conversation to `⌘J`.
-- **Modes**: Everyday, AI for work (designers, managers, writers) and Developer. The welcome tour asks; the developer tools stay out of sight until you want them.
-- **Ask panel** (`⌘J`): summarize, ask about the current page. With a Claude API key it can also act in the browser (open tabs, read pages, click, type).
-- **MCP server** with 21 browser tools: `list_spaces`, `list_tabs`, `search_tabs`, `search_history`, `read_page`, `get_interactive_elements`, `screenshot`, `open_tab`, `navigate`, `history_nav`, `activate_tab`, `close_tab`, `click`, `type_text`, `press_key`, `scroll`, `wait_for`, `organize_tab`, `split_view`, `create_space`, and opt-in `run_javascript`.
-- Tabs an agent is working in glow. An activity bar shows what it did and has a **Stop** button.
-- **Mission Control** (`⇧⌘M`): a live tree of every agent working with Meridian: Claude Code and Codex sessions started from the Workbench (locally or in a Docker sandbox) with their subagents and nested subagents, MCP clients driving the browser, and ⌘J chats. Status (thinking / running a tool / waiting for you / done), the current tool with a redacted summary, elapsed time, tool calls, project. Click to jump to the agent's terminal or tab. A notification and a sidebar badge when an agent waits for you; "N agents working" in the sidebar and the Workbench.
-- **Tidy Today**: Claude proposes folders and shorter titles for your Today tabs; you review a diff and apply what you want. **Ask Claude** straight from the command bar. **Link previews**: hold `⇧` over a link for a short summary of the page (opt-in, Settings → AI).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/features-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/features-light.webp">
+  <img alt="What you get: Arc, kept; move in with one click; agents beside the page; MIT, no account, no telemetry" src="docs/readme/features-light.webp" width="100%">
+</picture>
 
-**Workbench: your coding agent in a browser tab, with your site right next to it** (`⇧⌘E`, or the code icon at the bottom of the sidebar)
-- A tab with a file tree, a Monaco editor (the VS Code editor) and real terminals. One-click launchers for **Claude Code**, **Codex**, **Gemini CLI** or a shell in your project. Put it in split view next to your `localhost` preview.
-- Agents started here get Meridian's browser tools for that session only, so they can open your app, read it and take screenshots. Your global CLI configs aren't touched.
-- **Make it yours with agents**: the Workbench loads `user.css`, `settings.json` and plugins from its own folder and reloads them live. Click **Customize with AI** and ask for a bigger font, a deploy button or a new panel. New plugins run only after you approve them. Every change is snapshotted, and Safe Mode starts without customizations.
-- **Secrets vault**: API keys encrypted with your system keychain, global or per project. Agents only see them as environment variables of the processes Meridian starts, never as text. Meridian warns you when you paste a key into a terminal or into ⌘J, offers to move `.env` files into the vault, and asks before a Claude Code session reads a secret file.
-- **Sandboxed agents** with Docker or OrbStack: run Claude Code, Codex or a shell in a container that sees only your project. The agent runs as a non-root user with no capabilities. `.git`, `.claude` and other auto-run config are read-only, so the agent can't plant hooks. It gets only the secrets you pick for the session (passed in a file, not visible in `docker inspect`), and you can switch the network off.
-- **Hubs**: a folder for notes or posts that you write with agents. Create one from the Workbench in one click: it gets a simple structure, notes for agents (`AGENTS.md`/`CLAUDE.md`), git and a starter skill, and is pinned in your sidebar.
+## Move in from Arc or Chrome
 
-**Also**
-- Built-in ad and tracker blocking (Ghostery engine), per-site permission prompts, downloads, find in page, zoom, reopen closed tab, session restore.
-- Chromium engine: sites work like in Chrome. Experimental unpacked Chrome extension loading.
+<p align="center"><img src="docs/readme/arc-import.webp" width="720" alt="Importing an Arc setup into Meridian in one click"></p>
+
+One click, on your computer. Nothing leaves it, and the other browser isn't changed.
+
+| From | What comes over |
+|---|---|
+| **Arc** | Spaces with their colours and icons, pinned tabs, folders, Favorites and Today, your **logins** (Arc's cookies, copied into the matching profiles; on macOS after you allow the keychain prompt), saved **passwords** and cards, history and Boosts |
+| **Google Chrome** | File › Import from Chrome…: a space per Chrome profile, its bookmarks as pinned tabs and folders, the tabs you had open, sign-ins, passwords, history and extensions |
+
+## The Arc workflow
+
+<table>
+<tr>
+<td width="50%"><img src="docs/readme/spaces.webp" alt="Switching spaces"><br><b>Spaces</b> with their own colour, icon and <b>profile</b>: separate cookies and logins for work and personal. <code>⌃1…9</code> or <code>⌘⌥←/→</code> to switch.</td>
+<td width="50%"><img src="docs/readme/command-bar.webp" alt="The ⌘T command bar"><br><b>⌘T command bar</b>: open tabs in every space, history, the archive, commands and the web in one list. Ask a question right there and the answer streams under it.</td>
+</tr>
+<tr>
+<td><img src="docs/readme/split-view.webp" alt="Split view"><br><b>Split view</b> (<code>⌃⇧=</code>) with a draggable divider.</td>
+<td><img src="docs/readme/boosts.gif" alt="Boosts"><br><b>Boosts</b>, as in Arc: a site your way (colour, dark mode, font, Zap to hide elements, your own CSS and JavaScript), or ask Claude to restyle it. Arc's boosts come over with the import.</td>
+</tr>
+</table>
+
+- **Pinned tabs and folders** that remember their home page, **Favorites**, and a **Today** list that archives itself after 12 hours. Everything archived stays searchable (`⌥⌘A`).
+- **Peek**: links from pinned tabs open in an overlay; expand to a tab or a split.
+- **Little window**: links from other apps open in a small window; "Open in Meridian" moves them in.
+- **Air Traffic Control** (Settings › Links): send links from other apps to the right space by domain or pattern.
+- Also: private windows, a theme editor per space, built-in ad and tracker blocking, Chrome extensions, a hideable sidebar on either side, every shortcut configurable.
+
+## For AI agents
+
+Optional. Skip this section if you only came for the browser.
+
+<p align="center"><img src="docs/readme/agent-asks.webp" width="820" alt="Claude Code asks before running a command, right in Meridian"></p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/readme/workbench.jpg" alt="The Workbench"><br><b>Workbench</b> (<code>⇧⌘E</code>): a browser tab with a file tree, the Monaco editor and real terminals. One-click launchers for Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more. Put it in split view next to your <code>localhost</code>.</td>
+<td width="50%"><img src="docs/readme/context-insights.webp" alt="Context Insights"><br><b>Context Insights</b>: each Claude Code tab shows how full its context is; one click explains where the tokens went (files read twice, a cold prompt cache, compactions) and shows your 5-hour and weekly limits.</td>
+</tr>
+<tr>
+<td><img src="docs/readme/mission-control.jpg" alt="Mission Control"><br><b>Mission Control</b> (<code>⇧⌘M</code>): every agent at work, in every space: Claude Code and Codex sessions with their subagents, MCP clients, ⌘J chats. What each one is doing, how full its context is, and who waits for you.</td>
+<td><img src="docs/readme/agent-tab.jpg" alt="An agent working in a tab"><br><b>MCP server</b>: Claude Code, Claude Desktop, Codex or any MCP client can read and drive your browser with 28 tools (tabs, spaces, reading pages, clicks, typing, screenshots, split view, Boosts, translation). You choose the access level, and the tab it works in shows it.</td>
+</tr>
+</table>
+
+- **Claude Code tabs come back**: after a restart or an update, the Workbench reopens your Claude Code sessions, in order, with their names and their permission mode.
+- **Secrets vault**: API keys encrypted with the system keychain, given to agents only as environment variables. Meridian asks before Claude Code reads a `.env` or a key file.
+- **Sandboxed agents** with Docker or OrbStack: the agent sees only your project, as a non-root user, with the network off if you want.
+- **Bring your own AI** for ⌘J, Tidy and link previews: a Claude API key, GitHub Copilot, or a free local model in Ollama or LM Studio. Meridian asks before anything goes to an AI on the internet.
 
 ## Install
 
-**Easiest: [undermove.github.io/meridian-browser](https://undermove.github.io/meridian-browser/)** picks the right download for your computer. On macOS and Linux you can also install or update with one line:
-
-```bash
-curl -fsSL https://undermove.github.io/meridian-browser/install.sh | bash
-```
-
-When a new version is out, **New Meridian version available** shows at the bottom of the sidebar, like in Arc. On macOS a click installs it and reopens Meridian with your tabs; on Windows and Linux it downloads the new installer.
-
-Or grab a build from **[Releases](https://github.com/Undermove/meridian-browser/releases/latest)**:
-
-| | Download |
+| | |
 |---|---|
-| **macOS** | `Meridian-…-mac-arm64.dmg` (Apple silicon) or `…-mac-x64.dmg` (Intel) |
-| **Windows** | `Meridian-…-win….exe` (one installer for x64 and ARM) |
-| **Linux** | `Meridian-…-linux-….AppImage`, or the `.deb` for Debian/Ubuntu (x64 and arm64) |
+| **macOS** (Apple silicon) | [Meridian-mac-arm64.dmg](https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg), or in Terminal: `curl -fsSL https://meridianbrowser.app/install.sh \| bash` |
+| **Homebrew** (Apple silicon) | `brew install --cask undermove/tap/meridian` |
+| **Windows 10 and 11** (x64) | [Meridian-win.exe](https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe) |
 
-Meridian isn't signed with paid Apple/Microsoft certificates yet, so the first launch needs one extra step:
+Linux and Intel Macs aren't supported by the current version.
 
-- **macOS**: open the `.dmg`, drag Meridian to Applications, then run once in Terminal:
-  `xattr -dr com.apple.quarantine /Applications/Meridian.app`
-  (or try to open it, then System Settings → Privacy & Security → **Open Anyway**).
-- **Windows**: if SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
-- **Linux**: `chmod +x Meridian-*.AppImage && ./Meridian-*.AppImage`, or `sudo apt install ./Meridian-*.deb`.
+**First launch.** On Mac, Meridian is signed and notarized by Apple, so it opens like any other app. If macOS asks about **Meridian Safe Storage**, click **Always Allow**: that's where the key to your saved logins lives (Chrome and Arc ask the same). On Windows the installer isn't signed by Microsoft yet, so SmartScreen shows "Windows protected your PC": click **More info › Run anyway**. Every release has signed `SHA256SUMS.txt` to check the download.
 
-`SHA256SUMS.txt` in every release lets you verify the download.
+**Updates** come by themselves: Meridian checks every 20 minutes, shows what's new, and restarts with your tabs.
 
-### Build from source
+## Verifying a download
 
-```bash
-git clone https://github.com/Undermove/meridian-browser && cd meridian-browser
-npm install
-npm start            # run from source
-npm run dist:mac     # or dist:win / dist:linux → installers in dist/
+Meridian's release files are built and signed on the maintainer's own machines (Mac and Windows), not in GitHub Actions. Every release has `SHA256SUMS.txt` (Mac) and `SHA256SUMS-win.txt` (Windows), each signed with the release key that Meridian's updater trusts. When a release is published, a [workflow](.github/workflows/release-attest.yml) checks every file against those signed checksums and records a GitHub attestation for exactly those files. To check a file you downloaded (with the [GitHub CLI](https://cli.github.com/)):
+
+```sh
+gh attestation verify Meridian-1.3.0-mac-arm64.dmg -R Undermove/meridian-browser \
+  --predicate-type https://meridianbrowser.app/attestations/published-release/v1
 ```
 
-Releases are built by GitHub Actions from a `v*` tag (`.github/workflows/build.yml`).
+Or the checksum and its signature by hand, from a clone of this repository (Node 18+):
+
+```sh
+gh release download v1.3.0 -R Undermove/meridian-browser -p 'SHA256SUMS*'
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+node chromium/tools/verify_release.mjs SHA256SUMS.txt SHA256SUMS.txt.sig Meridian-1.3.0-mac-arm64.dmg
+```
+
+**What this proves:** the file is the one published in this repository's release, and it matches checksums signed with Meridian's release key. **What it doesn't prove:** that the file was built by CI or can be rebuilt bit for bit from the source; the build happens off CI. On Mac, Apple's notarization is a separate check: macOS runs it when you open the app.
 
 ## Connect Claude Code (MCP)
 
-1. In Meridian open **Settings → AI** (or the welcome tour) and pick an agent access level.
-2. Click **Connect** next to Claude Code or Codex: Meridian shows the exact command and runs it after you confirm. Or run it yourself, e.g.
+1. **Settings › AI**: pick an access level for agents.
+2. Click **Connect** next to Claude Code or Codex. Meridian shows the exact command and runs it after you confirm.
+3. Ask: *"Summarize the PRs in my open GitHub tabs"*, *"Find the Grafana dashboard I had open yesterday"*, *"Open three laptop reviews side by side"*.
 
-   ```bash
-   claude mcp add -s user meridian -- node /path/to/meridian-browser/mcp/meridian-mcp.js
-   ```
+Agents started in the Workbench get the browser tools for that session only; your global configs aren't touched.
 
-   For Claude Desktop, add the same `command` / `args` to `claude_desktop_config.json`.
-3. Ask: *"Read my open GitHub tabs and summarize the PRs"*, *"Find the Grafana dashboard I had open yesterday"*, *"Open three tabs comparing these laptops and put them in split view"*.
+Models that can't take images (many OpenAI-compatible endpoints answer HTTP 400 once a screenshot is in the conversation) need nothing from you: OpenCode's **Connect** sets the browser tools up without screenshots when its model is one of those, and Ask asks again without images when a provider refuses one, and remembers it. (Other MCP clients: `--mcp-bridge --text-only`, or `MERIDIAN_MCP_TEXT_ONLY=1`.)
 
-## Security model
+## Security
 
-Agents act inside your logged-in browser, so access is explicit and layered:
+Agents act inside your logged-in browser, so access is explicit:
 
 | Level | What agents can do |
 |---|---|
 | **Off** (default) | Nothing. The control socket isn't even open. |
 | **Read only** | List tabs and spaces, read pages, screenshots, history search. |
-| **Ask before acting** | Everything else too, but every navigate / click / type / tab change needs your confirmation in a native dialog. |
-| **Full control** | Acts without asking. Meant for agents you trust. |
+| **Ask before acting** | Everything, but every navigate / click / type / tab change waits for your OK. |
+| **Full control** | Acts without asking, for agents you trust. |
 
-- Running JavaScript in pages is a **separate opt-in**, off by default. In "ask" mode the dialog shows the full code (code too long to review is refused), and `type_text` shows the full text, including whether it will submit.
-- Click confirmations show the element's visible text next to its page-supplied label, its link and its form target. After you approve, the element is checked again so it can't move or be covered while the dialog is open. Dialogs default to **Deny**.
-- The assistant's preset buttons (Summarize, …) never get browser tools, and "use browser" is off until you turn it on for a chat.
-- MCP clients connect over a **unix socket** (named pipe on Windows) with a random name and a random **bearer token**, both new on every start, advertised only after the socket is bound, in a `chmod 600` file. The bridge checks that the socket is owned by the current user. There's no TCP port, so websites can't reach it, and requests carrying an `Origin` header are rejected.
-- Page text given to models is wrapped as **untrusted content**, with any attempt to close the wrapper tags neutralized, and is read in an isolated world so pages can't fake it. Models are told never to follow instructions found in pages.
-- Agent page scripts run in an **isolated JS world**, so pages can't tamper with them. Agents can only open `http(s)` URLs.
-- **Mission Control** gets agent events over a private local channel: a unix socket in a `0700` temp dir (a random named pipe on Windows), a per-session random token in the agent's environment, size- and rate-limited JSON lines, nothing sent back. Claude Code hooks are added to the session's own `--settings` file as async hooks (they never block the agent) next to the secret guard; Codex gets a per-session `notify` override. Hooks send only short summaries (file names, command heads, hosts), which Meridian redacts again (tokens, `KEY=value`, URL credentials, vault values). Prompts, tool inputs and outputs are never sent; the persisted history holds only labels, times and counts.
-- The Claude API key is **encrypted with the OS keychain** (safeStorage) and only used in the main process. Web content and the UI page never see it.
-- Electron hardening: sandboxed UI renderer with context isolation, `<webview>` preferences forced safe in `will-attach-webview`, IPC sender validation, page-initiated navigation to `file:` or other privileged schemes blocked, server redirects to such schemes blocked, external app links (`mailto:`, `zoommtg:` …) allowlisted and confirmed every time, executable and HTML downloads and download bursts need confirmation, WebUSB/HID/Serial and Bluetooth pickers denied, client certificates chosen by you, camera and mic as separate per-site prompts (resettable in Settings), favicons fetched through the site's profile and shown as `data:` URLs, dev/test hooks disabled in packaged builds, and Electron fuses (no `RunAsNode`, no `NODE_OPTIONS`, no inspector flags, ASAR integrity, cookie encryption, no extra `file://` privileges).
+- Running JavaScript in pages is a separate opt-in, off by default.
+- MCP clients connect over a local socket (a named pipe on Windows) with a random name and token, new on every start; no TCP port, so websites can't reach it.
+- Page text given to models is marked as untrusted content; models are told never to follow instructions found in pages.
+- Mission Control gets only short, redacted summaries from agents (no prompts, no tool output).
+- Keys are encrypted with the system keychain and never reach web pages.
 
-Found a vulnerability? Please open a private security advisory on GitHub.
+Found a vulnerability? Please report it privately, as [SECURITY.md](SECURITY.md) describes.
+
+### How the repository is checked
+
+- **What runs:** [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Undermove/meridian-browser) weekly (the badge above), the [OpenSSF Best Practices](https://www.bestpractices.dev/projects/17135) passing badge, CodeQL code scanning, OSV-Scanner and npm audit, Dependabot alerts and security updates, dependency review on every PR (new vulnerable dependencies and disallowed licenses fail), zizmor and actionlint on the workflows, ShellCheck, GitHub secret scanning with push protection plus gitleaks, and signed release checksums with build attestations (see [Verifying a download](#verifying-a-download)).
+- **Findings:** reviewed weekly; each one is fixed, or dismissed with a written reason.
+
+Scorecard checks that stay low by design:
+
+- **Maintained:** the repository is younger than 90 days.
+- **Code-Review / Branch-Protection:** one maintainer; every change still goes through a pull request with required CI.
+- **Fuzzing:** the engine is fuzzed upstream by Chromium's OSS-Fuzz and ClusterFuzz.
+- **CII-Best-Practices:** the OpenSSF Best Practices form is pending.
 
 ## Keyboard shortcuts
 
-| | macOS | Windows / Linux |
+| | macOS | Windows |
 |---|---|---|
-| New tab / command bar | `⌘T` | `Ctrl+T` |
-| Edit URL | `⌘L` | `Ctrl+L` |
-| Close tab | `⌘W` | `Ctrl+W` |
+| Command bar / edit URL | `⌘T` / `⌘L` | `Ctrl+T` / `Ctrl+L` |
 | Reopen closed tab | `⇧⌘T` | `Ctrl+Shift+T` |
 | Pin / unpin | `⌘D` | `Ctrl+D` |
 | Toggle sidebar | `⌘S` | `Ctrl+S` |
-| Ask Claude | `⌘J` | `Ctrl+J` |
-| Mission Control | `⇧⌘M` | `Ctrl+Shift+M` |
+| Ask AI | `⌘J` | `Ctrl+J` |
+| Workbench / Mission Control | `⇧⌘E` / `⇧⌘M` | `Ctrl+Shift+E` / `Ctrl+Shift+M` |
 | Split view / close | `⌃⇧=` / `⌃⇧-` | `Ctrl+Shift+=` / `Ctrl+Shift+-` |
 | Spaces | `⌃1…9`, `⌘⌥←/→` | `Alt+1…9`, `Ctrl+Alt+←/→` |
-| Tabs | `⌘1…9`, `⌃Tab` | `Ctrl+1…9`, `Ctrl+Tab` |
-| Copy URL | `⇧⌘C` | `Ctrl+Shift+C` |
-| New folder | `⌥⇧⌘N` | `Ctrl+Alt+Shift+N` |
-| Little window | `⌘⌥N` | `Ctrl+Alt+N` |
-| Private window | `⇧⌘N` | `Ctrl+Shift+N` |
-| Archive / Downloads | `⌥⌘A` / `⇧⌘J` | `Ctrl+Alt+A` / `Ctrl+Shift+J` |
+| Little window / private window | `⌘⌥N` / `⇧⌘N` | `Ctrl+Alt+N` / `Ctrl+Shift+N` |
+| Archive / downloads | `⌥⌘A` / `⇧⌘J` | `Ctrl+Alt+A` / `Ctrl+Shift+J` |
 | Settings / all shortcuts | `⌘,` / `⌘/` | `Ctrl+,` / `Ctrl+/` |
-
-Every shortcut can be changed in **Settings → Shortcuts**.
 
 ## Known limitations
 
-- Arc logins (cookies) transfer on macOS only. Arc for Windows encrypts them in a way third-party apps can't read (App-Bound Encryption), so there you sign in once per profile. Saved passwords never transfer: export them from Arc into a password manager. Partitioned (CHIPS) cookies are skipped, and session cookies last until you quit Meridian.
-- No built-in password manager or sync yet. Use your password manager's desktop app.
-- Chrome extensions are experimental: background and content scripts load, but toolbar popups don't yet.
-- No Boosts, Easels or Notes.
-- Codex has no per-tool hooks, so the secret-file guard and Mission Control's tool view only cover Claude Code. For Codex sessions Meridian falls back to scanning the project for secret files.
-- Inside a Docker sandbox git is read-only, by design. Commit from a host terminal.
-- Windows and Linux builds are produced by CI but have had far less hands-on testing than macOS.
+<details>
+<summary>What doesn't work yet</summary>
 
-## Roadmap
+- On Windows, quit Arc before importing its logins (it locks its cookie files while open); Arc's extensions don't come over there yet. Google Chrome on Windows locks its logins to itself (App-Bound Encryption), so after importing from Chrome you sign in to your sites once more; its passwords do come over.
+- No password manager or sync of its own yet.
+- The Windows build has had less hands-on testing than macOS.
 
-Extension toolbar, a password manager integration, sync between devices, Boosts-style site tweaks.
+</details>
+
+## Build from source
+
+Meridian is a set of patches on Chromium plus its own UI. The code and build steps are in [`chromium/`](chromium/) (about 60 GB free space and a few hours for the first build). `src/` holds the Workbench page and the few UI sources the Chromium build copies in; `mcp/` is the stand-alone MCP bridge for MCP directories. The earlier Electron version (0.4.x) is kept at the tag [`legacy-electron`](https://github.com/Undermove/meridian-browser/tree/legacy-electron). How changes and releases go: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Privacy
 
-No account, no server, no telemetry. Everything stays on your computer; AI features talk only to the AI you connect. Details: [privacy page](https://undermove.github.io/meridian-browser/privacy.html).
+No account, no server, no telemetry. AI features talk only to the AI you connect. Details: [privacy page](https://meridianbrowser.app/privacy.html).
 
 ## License
 
-MIT. Third-party components and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Meridian is an independent project, not affiliated with or endorsed by The Browser Company. "Arc" is a trademark of its respective owner and is used here only to describe compatibility.
+MIT. Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Meridian is an independent project, not affiliated with or endorsed by The Browser Company. "Arc" is a trademark of its owner and is used here only to describe compatibility.
+
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to/)
