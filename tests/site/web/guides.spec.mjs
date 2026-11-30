@@ -1240,7 +1240,10 @@ test('the import guide: steps to tick, a card per system, what comes over as car
   // how: two steps, what to do and then where
   expect(await lines(by(/^How to/).locator('.steps > li span:not(.os)'))).toEqual([['Install Meridian.', 'For macOS or Windows.'], ['Choose Import from Arc.', 'The welcome tour offers it the first time Meridian starts. Later, it\'s in Settings.']]);
   // then the one thing each system asks for
-  expect(await by(/^How to/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('span').innerText.split('\n')]))).toEqual([['On a Mac', ['Allow the keychain prompt.', 'It lets Meridian read the key Arc encrypts its logins with.']], ['On Windows', ['Quit Arc first.', 'While it\'s open, Arc locks the files that hold your logins.']]]);
+  expect(await by(/^How to/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('span').innerText.split('\n')]))).toEqual([['On a Mac', ['Allow the keychain prompt.', 'That\'s how Meridian reads the key Arc locks your logins with.']], ['On Windows', ['Quit Arc first.', 'While it\'s open, Arc keeps the files with your logins locked.']]]);
+  // in a card the thing to do or know leads, in bold; the reason follows
+  expect(await page.locator('main .paths > li > span:not(.path), main .lost > li > span').evaluateAll((ss) => ss.every((el) => el.firstElementChild?.tagName === 'STRONG' && getComputedStyle(el.firstElementChild).fontWeight >= 700 && getComputedStyle(el).fontWeight < 600))).toBe(true);
+  expect((await by(/^How to/).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['Nothing leaves your computer.', 'Arc keeps working as before, until December 22.']);
   await expect(by(/^How to/).locator('.slip b')).toHaveText('Arc isn\'t changed');
   // the cards' words can be read on their card, whatever the section's colours (here the card is the light one)
   const contrast = (loc) => loc.evaluate((el) => {
@@ -1256,11 +1259,12 @@ test('the import guide: steps to tick, a card per system, what comes over as car
   await expect(by(/^What comes/).locator('.feats > li b')).toHaveText(['Spaces', 'Pinned tabs and folders', 'Favorites and Today', 'Logins', 'Passwords and cards', 'History', 'Boosts', 'Extensions']);
   // what does not: struck out, each on one line, with what to do
   expect(await by(/^What doesn/).locator('.lost > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em').textContent]))).toEqual([['Extensions', 'Windows: reinstall'], ['Easel contents', 'Links only'], ['Arc Sync', 'Import on each computer']]);
-  expect(await lines(by(/^What doesn/).locator('.lost > li > span'))).toEqual([['Arc\'s extensions don\'t come over on Windows yet.', 'Install them again from the Chrome Web Store.'], ['Drawings, text and captures stay in Arc.', 'An Easel\'s links come over, as a folder.'], ['Meridian has no account or sync of its own yet.', 'Run the import on each computer you use.']]);
+  expect(await lines(by(/^What doesn/).locator('.lost > li > span'))).toEqual([['They don\'t come over on Windows yet.', 'Reinstall them from the Chrome Web Store.'], ['Only an Easel\'s links come over, as a folder.', 'Its drawings, text and captures stay in Arc.'], ['Meridian has no account or sync yet.', 'Run the import on each computer you use.']]);
   // Chrome has a section of its own: the way in as keys
   await expect(by(/^Coming from/).locator('.path kbd')).toHaveText(['File', 'Import from Chrome…']);
   await expect(by(/^Coming from/).locator('.moves > li')).toHaveText(['Bookmarks', 'Open tabs', 'Sign-ins', 'Passwords', 'History', 'Extensions']);
   await expect(by(/^Coming from/).locator('.slip b')).toHaveText('On Windows');
+  expect((await by(/^Coming from/).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['You\'ll sign in to your sites once more: Chrome locks its sign-ins to itself.', 'Your passwords still come over.']);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class]), main .note').count()).toBe(0);
   // the Russian page has the same parts, and both fit a phone
   await page.goto('docs/ru/import-from-arc/index.html');
