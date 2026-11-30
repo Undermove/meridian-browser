@@ -1253,7 +1253,8 @@ test('the import guide: steps to tick, a card per system, what comes over as car
   // what comes over: a card each
   await expect(by(/^What comes/).locator('.feats > li b')).toHaveText(['Spaces', 'Pinned tabs and folders', 'Favorites and Today', 'Logins', 'Passwords and cards', 'History', 'Boosts', 'Extensions']);
   // what does not: struck out, each on one line, with what to do
-  expect(await by(/^What doesn/).locator('.lost > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em').textContent]))).toEqual([['Extensions', 'On Windows, not yet'], ['Easel contents', 'Stay in Arc'], ['Arc Sync', 'Import on each computer']]);
+  expect(await by(/^What doesn/).locator('.lost > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em').textContent]))).toEqual([['Extensions', 'Windows: reinstall'], ['Easel contents', 'Links only'], ['Arc Sync', 'Import on each computer']]);
+  expect(await lines(by(/^What doesn/).locator('.lost > li > span'))).toEqual([['Arc\'s extensions don\'t come over on Windows yet.', 'Install them again from the Chrome Web Store.'], ['Drawings, text and captures stay in Arc.', 'An Easel\'s links come over, as a folder.'], ['Meridian has no account or sync of its own yet.', 'Run the import on each computer you use.']]);
   // Chrome has a section of its own: the way in as keys
   await expect(by(/^Coming from/).locator('.path kbd')).toHaveText(['File', 'Import from Chrome…']);
   await expect(by(/^Coming from/).locator('.moves > li')).toHaveText(['Bookmarks', 'Open tabs', 'Sign-ins', 'Passwords', 'History', 'Extensions']);
