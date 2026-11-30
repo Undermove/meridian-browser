@@ -949,7 +949,9 @@ test('the Easels guide: the export as a path of keys, what it leaves out as stru
   // the export: one row of keys, the last one lit, then what you get
   await expect(by(/^Export all/).locator('.path kbd')).toHaveText(['Library', 'Easels', 'Export All Easels', 'Export']);
   expect(await by(/^Export all/).locator('.path kbd').evaluateAll((ks) => new Set(ks.map((k) => Math.round(k.getBoundingClientRect().top))).size)).toBe(1);
-  await expect(by(/^Export all/).locator('.slip b')).toHaveText(['What you get', 'Keep it outside Arc']);
+  await expect(by(/^Export all/).locator('.slip b')).toHaveText(['What you get', 'Where to keep it']);
+  expect(await by(/^Export all/).locator('.slip').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n').slice(1)))).toEqual([['A ZIP file named Arc Easels, stamped with the date and time.', 'Inside, each Easel you made is a web page, with one more page to browse them all.'], ['Outside Arc, such as on a cloud drive.']]);
+  expect(await by(/^What the export/).locator('.lost span').evaluateAll((ss) => ss.map((s) => s.innerText.split('\n')))).toEqual([['The ZIP holds only the Easels you made.', 'If someone shared one you care about, ask them to export it. Or save it as an image, as shown below.'], ['The ZIP doesn\'t say who you shared your Easels with.']]);
   // the keys, then the slips: no line of plain words between them
   await expect(by(/^Export all/).locator('.tx > p:not(.slip)')).toHaveCount(0);
   await expect(by(/^Export all/).locator('code')).toHaveText('Arc Easels');
@@ -962,9 +964,10 @@ test('the Easels guide: the export as a path of keys, what it leaves out as stru
   expect(await oneLine(page)).toEqual([1, 1]);
   // one Easel as an image
   await expect(by(/^Save one/).locator('.path kbd')).toHaveText(['Share', 'Share Via…']);
-  await expect(by(/^Save one/).locator('.tx > p')).toHaveText(['The Share icon is in the Easel\'s bottom-right corner.', 'Share Via… saves the Easel as a PNG.']);
+  await expect(by(/^Save one/).locator('.tx > p')).toHaveText(['Find the Share icon in the Easel\'s bottom-right corner.', 'Share Via… then saves the Easel as a PNG.']);
   // why now
-  await expect(by(/^Why now/).locator('.tx > p:not(.slip)')).toHaveText(['Arc\'s help center says Easels are stored with your Arc account. After the sunset you won\'t be able to get to them.', 'Arc accounts are deactivated on December 22, 2026.']);
+  await expect(by(/^Why now/).locator('.tx > p:not(.slip)')).toHaveText(['Arc\'s help center says Easels are stored with your Arc account.', 'Arc accounts are deactivated on December 22, 2026. After that, you can\'t get to your Easels.']);
+  await expect(by(/^Why now/).locator('.slip')).toHaveText('Not in Dia eitherDia doesn\'t take Easels over from Arc.');
   await expect(by(/^Why now/).locator('.slip b')).toHaveText('Not in Dia either');
   expect(await by(/^Why now/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The full Arc backup checklist', '../back-up-arc/'], ['Save your Boosts, which Arc can\'t export', '../save-arc-boosts/']]);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
