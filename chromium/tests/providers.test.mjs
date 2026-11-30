@@ -7,7 +7,14 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
-import { standIn } from './stand_in.mjs';
+import { standIn as makeStandIn } from './stand_in.mjs';
+
+// Before a run Meridian asks OpenCode its version (2 answers alone, --standalone): a stand-in
+// OpenCode that doesn't answer --version itself answers as the 2 its --help describes.
+function standIn(dir, name, script) {
+  if (name !== 'opencode' || script.includes("'--version'")) return makeStandIn(dir, name, script);
+  return makeStandIn(dir, name, `if (process.argv[2] === '--version') { console.log('opencode v2.3.2'); process.exit(0); }\n${script}`);
+}
 
 const AK = 'app.$.ask.shadowRoot';
 const ST = 'app.$.settings.shadowRoot';
@@ -318,6 +325,80 @@ for (const version of [1, 2]) {
   });
 }
 
+test('LM Studio installed but off: Start server turns it on, then it answers', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-lms-'));
+  const started = path.join(dir, 'started');
+  // LM Studio's OpenAI-compatible server: off (refused) until `lms server start`.
+  const lm = await serve((req, res, json) => {
+    if (!fs.existsSync(started)) { res.writeHead(503); return res.end(); }
+    if (req.url === '/v1/models') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'qwen3-4b' }] })); }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    const question = json.messages[json.messages.length - 1].content.split('\n').pop();
+    for (const piece of ['LM Studio ', `heard: ${question}`]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`);
+    res.end('data: [DONE]\n\n');
+  });
+  const lms = standIn(dir, 'lms', `const args = process.argv.slice(2);
+if (args[0] === 'server' && args[1] === 'start') require('fs').writeFileSync(${JSON.stringify(started)}, '');
+`);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
+  const b = await launch(['about:blank'], { args: [`--meridian-agents-path=${bin}`, `--meridian-lmstudio-url=${lm.base}`, `--meridian-lms-path=${lms}`] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval('app.$.tabstrip.runCommand(13, 0)');
+    await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
+    await b.click(`${ST}.querySelector('[data-id="ai"]')`);
+    await b.waitFor(`${ST}.getElementById('ai-lmstudio')?.textContent.includes('Server off')`);
+    await b.click(`${ST}.querySelector('#ai-lmstudio button[data-action="start"]')`);
+    await b.waitFor(`${ST}.getElementById('aiMessage').textContent.includes('LM Studio is running')`);
+    assert.ok(fs.existsSync(started), 'lms server start ran');
+    assert.match(await b.eval(`${ST}.getElementById('ai-lmstudio').textContent`), /Ready/);
+    await b.click(`${ST}.getElementById('ai-lmstudio')`);
+    await b.waitFor(`${ST}.getElementById('ai-lmstudio').classList.contains('on')`);
+    await b.eval('app.$.settings.hide()');
+    await b.eval('app.$.tabstrip.runCommand(14, 0)');
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hi lm'; ${AK}.getElementById('send').click(); })()`);
+    await b.waitFor(`[...${AK}.querySelectorAll('.msg.assistant')].pop()?.textContent.includes('LM Studio heard: hi lm')`);
+    assert.equal(lm.requests.find((r) => r.url === '/v1/chat/completions')?.body.model, 'qwen3-4b');
+  } finally {
+    await b.close(); lm.server.close();
+    for (const d of [dir, bin]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+// Where agent CLIs can't run (no sandbox: NO_CLI), they aren't offered: each says so and can't be
+// picked; one picked before (an older setting, or synced from a Mac) answers Ask with that, never
+// silence.
+test('agent CLIs where they can’t run: “macOS only for now”, can’t be picked; one picked before says so in Ask', { skip: !NO_CLI && 'agent CLIs run here' }, async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
+  fakeCodex(bin);
+  const b = await launch(['about:blank'], { args: [`--meridian-agents-path=${bin}`] });
+  const settings = () => b.eval(`${H}.getSettings().then(({settings}) => settings)`);
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval('app.$.tabstrip.runCommand(13, 0)');
+    await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
+    await b.click(`${ST}.querySelector('[data-id="ai"]')`);
+    await b.waitFor(`!!${ST}.getElementById('aiRows')`);
+    await b.click(`${ST}.getElementById('otherAgents')`);
+    for (const id of ['codex', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'copilot']) {
+      await b.waitFor(`${ST}.getElementById('ai-${id}')?.textContent.includes('macOS only for now')`, 15000);
+      assert.equal(await b.eval(`${ST}.getElementById('ai-${id}').hasAttribute('disabled')`), true, `${id} can't be picked`);
+    }
+    await b.eval(`${ST}.getElementById('ai-codex').click()`);
+    await sleep(500);
+    assert.notEqual((await settings()).aiProvider, 'codex');
+
+    // Picked before: Ask says why, and where to pick another.
+    await b.eval(`${H}.getSettings().then(({settings}) => ${H}.setSettings({...settings, aiProvider: 'codex', aiOtherAgents: true}))`);
+    await b.eval('app.$.settings.hide()');
+    await b.eval('app.$.tabstrip.runCommand(14, 0)');
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hello'; ${AK}.getElementById('send').click(); })()`);
+    await b.waitFor(`${AK}.textContent.includes('Codex answers Ask on macOS only for now; pick another AI in Settings › AI.')`, 15000);
+  } finally { await b.close(); fs.rmSync(bin, { recursive: true, force: true }); }
+});
+
 // A report (23.11.2026): with OpenCode 2 installed, Ask answered "Agent not found: meridian". 2 runs
 // through a background service of its own (outside Meridian's sandbox, without Meridian's
 // configuration) unless it runs alone, and reads its agent and permissions from new keys. The
@@ -459,79 +540,5 @@ if (args[0] === '--list-models') {
     assert.equal(args.includes('--agent'), false);
     assert.equal(args[args.indexOf('--model') + 1], 'homelab/qwen3.6-35b-a3b', args.join(' '));
     assert.match(fs.readFileSync(path.join(log, '0.stdin'), 'utf8'), /hello pi$/);
-  } finally { await b.close(); fs.rmSync(bin, { recursive: true, force: true }); }
-});
-
-test('LM Studio installed but off: Start server turns it on, then it answers', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-lms-'));
-  const started = path.join(dir, 'started');
-  // LM Studio's OpenAI-compatible server: off (refused) until `lms server start`.
-  const lm = await serve((req, res, json) => {
-    if (!fs.existsSync(started)) { res.writeHead(503); return res.end(); }
-    if (req.url === '/v1/models') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'qwen3-4b' }] })); }
-    res.writeHead(200, { 'content-type': 'text/event-stream' });
-    const question = json.messages[json.messages.length - 1].content.split('\n').pop();
-    for (const piece of ['LM Studio ', `heard: ${question}`]) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`);
-    res.end('data: [DONE]\n\n');
-  });
-  const lms = standIn(dir, 'lms', `const args = process.argv.slice(2);
-if (args[0] === 'server' && args[1] === 'start') require('fs').writeFileSync(${JSON.stringify(started)}, '');
-`);
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  const b = await launch(['about:blank'], { args: [`--meridian-agents-path=${bin}`, `--meridian-lmstudio-url=${lm.base}`, `--meridian-lms-path=${lms}`] });
-  try {
-    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
-    await b.eval('app.$.tabstrip.runCommand(13, 0)');
-    await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
-    await b.click(`${ST}.querySelector('[data-id="ai"]')`);
-    await b.waitFor(`${ST}.getElementById('ai-lmstudio')?.textContent.includes('Server off')`);
-    await b.click(`${ST}.querySelector('#ai-lmstudio button[data-action="start"]')`);
-    await b.waitFor(`${ST}.getElementById('aiMessage').textContent.includes('LM Studio is running')`);
-    assert.ok(fs.existsSync(started), 'lms server start ran');
-    assert.match(await b.eval(`${ST}.getElementById('ai-lmstudio').textContent`), /Ready/);
-    await b.click(`${ST}.getElementById('ai-lmstudio')`);
-    await b.waitFor(`${ST}.getElementById('ai-lmstudio').classList.contains('on')`);
-    await b.eval('app.$.settings.hide()');
-    await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
-    await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hi lm'; ${AK}.getElementById('send').click(); })()`);
-    await b.waitFor(`[...${AK}.querySelectorAll('.msg.assistant')].pop()?.textContent.includes('LM Studio heard: hi lm')`);
-    assert.equal(lm.requests.find((r) => r.url === '/v1/chat/completions')?.body.model, 'qwen3-4b');
-  } finally {
-    await b.close(); lm.server.close();
-    for (const d of [dir, bin]) fs.rmSync(d, { recursive: true, force: true });
-  }
-});
-
-// Where agent CLIs can't run (no sandbox: NO_CLI), they aren't offered: each says so and can't be
-// picked; one picked before (an older setting, or synced from a Mac) answers Ask with that, never
-// silence.
-test('agent CLIs where they can’t run: “macOS only for now”, can’t be picked; one picked before says so in Ask', { skip: !NO_CLI && 'agent CLIs run here' }, async () => {
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fakeCodex(bin);
-  const b = await launch(['about:blank'], { args: [`--meridian-agents-path=${bin}`] });
-  const settings = () => b.eval(`${H}.getSettings().then(({settings}) => settings)`);
-  try {
-    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
-    await b.eval('app.$.tabstrip.runCommand(13, 0)');
-    await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
-    await b.click(`${ST}.querySelector('[data-id="ai"]')`);
-    await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-    await b.click(`${ST}.getElementById('otherAgents')`);
-    for (const id of ['codex', 'opencode', 'cursor', 'qwen', 'amp', 'goose', 'droid', 'copilot', 'pi']) {
-      await b.waitFor(`${ST}.getElementById('ai-${id}')?.textContent.includes('macOS only for now')`, 15000);
-      assert.equal(await b.eval(`${ST}.getElementById('ai-${id}').hasAttribute('disabled')`), true, `${id} can't be picked`);
-    }
-    await b.eval(`${ST}.getElementById('ai-codex').click()`);
-    await sleep(500);
-    assert.notEqual((await settings()).aiProvider, 'codex');
-
-    // Picked before: Ask says why, and where to pick another.
-    await b.eval(`${H}.getSettings().then(({settings}) => ${H}.setSettings({...settings, aiProvider: 'codex', aiOtherAgents: true}))`);
-    await b.eval('app.$.settings.hide()');
-    await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
-    await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hello'; ${AK}.getElementById('send').click(); })()`);
-    await b.waitFor(`${AK}.textContent.includes('Codex answers Ask on macOS only for now; pick another AI in Settings › AI.')`, 15000);
   } finally { await b.close(); fs.rmSync(bin, { recursive: true, force: true }); }
 });

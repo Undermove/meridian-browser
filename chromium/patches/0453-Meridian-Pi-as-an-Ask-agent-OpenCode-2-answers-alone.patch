@@ -3,7 +3,7 @@ From: =?UTF-8?q?=D0=90=D0=BB=D0=B5=D0=BA=D1=81=D0=B0=D0=BD=D0=B4=D1=80=20?=
  =?UTF-8?q?=D0=A2=D1=83=D0=BC=D0=B0=D0=B9=D0=BA=D0=B8=D0=BD?=
  <AATumaykin@tsum.ru>
 Date: Mon, 23 Nov 2026 21:27:12 +0300
-Subject: [PATCH] Meridian: Pi as an Ask agent; OpenCode 2 answers
+Subject: [PATCH 453/454] Meridian: Pi as an Ask agent; OpenCode 2 answers
  alone
 
 Pi (the person's own, with the providers they set up in it) answers Ask
@@ -17,21 +17,22 @@ found: meridian". Which OpenCode is installed is asked once in a while
 (--version); 2 runs with --standalone and gets its agent and permission
 rules under the keys it reads. Before 2, everything as ever.
 ---
- chrome/browser/meridian/ai/local_agents.cc         | 125 ++++++++++-----
- chrome/browser/meridian/ai/local_agents.h          |   2 +
- chrome/browser/meridian/ai/providers.cc            | 171 +++++++++++++++++++--
- chrome/browser/meridian/ai/providers.h             |  16 +-
- chrome/browser/meridian/ai/providers_unittest.cc   | 170 ++++++++++++++++++++
- chrome/browser/meridian/sidebar_handler.cc         |   7 +-
- .../webui_browser/meridian/settings.html.ts        |   9 +-
- .../resources/webui_browser/meridian/settings.ts   |  12 +-
- 8 files changed, 446 insertions(+), 66 deletions(-)
+ chrome/browser/meridian/ai/local_agents.cc    |  82 ++++++++-
+ chrome/browser/meridian/ai/local_agents.h     |   2 +
+ chrome/browser/meridian/ai/providers.cc       | 173 ++++++++++++++++--
+ chrome/browser/meridian/ai/providers.h        |  16 +-
+ .../browser/meridian/ai/providers_unittest.cc | 169 +++++++++++++++++
+ chrome/browser/meridian/sidebar_handler.cc    |   7 +-
+ .../webui_browser/meridian/agent_logos.ts     |   1 +
+ .../webui_browser/meridian/settings.html.ts   |   9 +-
+ .../webui_browser/meridian/settings.ts        |  11 +-
+ 9 files changed, 442 insertions(+), 28 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index c0dafffb70..a281d19bd7 100644
+index c59fe62f51..c4753396bf 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
-@@ -59,6 +59,8 @@ namespace {
+@@ -60,6 +60,8 @@ namespace {
  constexpr base::TimeDelta kRunTimeout = base::Minutes(5);
  constexpr base::TimeDelta kListCacheAge = base::Minutes(1);
  constexpr base::TimeDelta kModelsCacheAge = base::Hours(1);
@@ -40,13 +41,27 @@ index c0dafffb70..a281d19bd7 100644
  
  constexpr net::NetworkTrafficAnnotationTag kAnnotation =
      net::DefineNetworkTrafficAnnotation("meridian_ai_providers", R"(
-@@ -383,12 +385,35 @@ std::vector<base::FilePath> CliToolFolders(const base::FilePath& home,
+@@ -245,6 +247,9 @@ std::vector<base::FilePath> CliOwnFolders(
+           {"goose",
+            {".config/goose", ".local/share/goose", ".local/state/goose"}},
+           {"amp", {".config/amp", ".local/share/amp", ".cache/amp"}},
++          // Its settings, sign-ins and models (PI_CODING_AGENT_DIR moves
++          // them; ~/.pi/agent by default).
++          {"pi", {".pi"}},
+       });
+   std::vector<base::FilePath> out;
+   if (auto it = kFolders->find(id); it != kFolders->end()) {
+@@ -413,6 +418,8 @@ std::vector<base::FilePath> CliToolFolders(const base::FilePath& home,
  
  struct CliOutcome {
    bool found = false;
 +  // Set when this run learnt which OpenCode is installed.
 +  std::optional<bool> opencode_v2;
    ProcessResult result;
+   // The model it ran with ("" = the CLI's own choice), whether it ran text
+   // only, and (OpenCode) the models set up in it.
+@@ -421,9 +428,30 @@ struct CliOutcome {
+   std::vector<std::string> configured_models;
  };
  
 +// Blocking: the models a CLI that lists them has, for the providers the
@@ -59,7 +74,7 @@ index c0dafffb70..a281d19bd7 100644
 +  if (!p || !check) {
 +    return std::nullopt;
 +  }
-+  std::string bin = FindBin(*p, env["PATH"]);
++  std::string bin = FindBin(*p, env);
 +  if (bin.empty()) {
 +    return std::nullopt;
 +  }
@@ -76,7 +91,7 @@ index c0dafffb70..a281d19bd7 100644
                            scoped_refptr<CancelFlag> cancel,
                            base::RepeatingCallback<void(std::string)> output) {
    CliOutcome outcome;
-@@ -399,55 +424,24 @@ CliOutcome RunCliBlocking(std::string provider_id,
+@@ -434,6 +462,13 @@ CliOutcome RunCliBlocking(std::string provider_id,
      return outcome;
    }
    outcome.found = true;
@@ -90,48 +105,7 @@ index c0dafffb70..a281d19bd7 100644
    // A stable, private, empty working directory per provider.
    base::FilePath dir = workdir.AppendUTF8(p->id);
    base::CreateDirectory(dir);
-   MakePrivate(dir, 0700);
--  // The CLIs keep tools that read files, and the page in the prompt may try
--  // to steer them: credentials, other browsers' profiles and Meridian's own
--  // data are off limits, except the run's working directory.
--  const base::FilePath test_home = TestSwitchPath("meridian-test-home");
--  const base::FilePath home =
--      test_home.empty() ? base::GetHomeDir() : test_home;
--  if (!test_home.empty()) {
--    env["HOME"] = test_home.AsUTF8Unsafe();
--  }
--  // The space's account: the CLI's own variable naming its config folder.
--  ApplyAccountEnv(turn.account_env, env);
--  std::vector<base::FilePath> protected_paths = SensitivePaths(home);
--  base::FilePath user_data;
--  if (base::PathService::Get(chrome::DIR_USER_DATA, &user_data)) {
--    protected_paths.push_back(user_data);
--  }
--  // The profile folder, wherever it lives.
--  protected_paths.push_back(workdir.DirName());
--  std::vector<base::FilePath> denied = protected_paths;
--  denied.push_back(home);
--  std::vector<base::FilePath> allowed = CliOwnFolders(p->id, home, env);
--  std::vector<base::FilePath> readable = CliToolFolders(home, bin);
--  if (p->id == "opencode") {
--    for (base::FilePath& f : OpenCodeMovedFolders(home, env, protected_paths)) {
--      allowed.push_back(std::move(f));
--    }
--    for (base::FilePath& f : OpenCodeConfigFiles(home, env, protected_paths)) {
--      readable.push_back(std::move(f));
--    }
--    // Inside the closed home it can't make the parents of its own folders
--    // (~/.local on a Mac that has none yet), and stops at start.
--    for (const base::FilePath& f : allowed) {
--      base::CreateDirectory(f);
--    }
--  }
--  allowed.push_back(dir);
--  const auto contained = [&](std::vector<std::string> argv) {
--    return p->sandboxed ? SandboxedArgv(argv, denied, allowed, readable) : argv;
--  };
-   Turn prepared = std::move(turn);
-   if (p->id == "opencode") {
+@@ -508,7 +543,8 @@ CliOutcome RunCliBlocking(std::string provider_id,
      prepared.private_server = OpenCodeWantsPrivateServer(
          bin, contained({bin, "run", "--help"}), env, dir.AsUTF8Unsafe(), cancel);
    }
@@ -141,17 +115,10 @@ index c0dafffb70..a281d19bd7 100644
    for (const auto& [name, content] : command.files) {
      base::FilePath file = dir.AppendUTF8(name);
      base::WriteFile(file, content);
-@@ -765,6 +759,17 @@ void LocalAgents::Chat(const std::string& run_id,
-   Run* r = runs_[run_id].get();
+@@ -921,6 +957,10 @@ void LocalAgents::StartCli(const std::string& run_id) {
+   const Provider* p = r->provider;
    r->cancel = base::MakeRefCounted<CancelFlag>();
    r->parser = MakeParser(*p);
-+  // The model picked in Settings, for the CLIs that list theirs (pi).
-+  if (p->id == "pi" && turn.model.empty()) {
-+    if (const std::string* chosen =
-+            profile_->GetPrefs()->GetDict(prefs::kAiModels).FindString(p->id)) {
-+      turn.model = *chosen;
-+    }
-+  }
 +  std::optional<bool> opencode_v2;
 +  if (opencode_ && base::TimeTicks::Now() - opencode_->first < kVersionAge) {
 +    opencode_v2 = opencode_->second;
@@ -159,24 +126,26 @@ index c0dafffb70..a281d19bd7 100644
    auto output = base::BindPostTaskToCurrentDefault(base::BindRepeating(
        &LocalAgents::OnCliOutput, weak_factory_.GetWeakPtr(), run_id));
    base::ThreadPool::PostTaskAndReplyWithResult(
-@@ -772,11 +777,15 @@ void LocalAgents::Chat(const std::string& run_id,
+@@ -928,13 +968,17 @@ void LocalAgents::StartCli(const std::string& run_id) {
        {base::MayBlock(), base::WithBaseSyncPrimitives(),
         base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
-       base::BindOnce(&RunCliBlocking, provider_id, std::move(turn), workdir_,
+       base::BindOnce(&RunCliBlocking, r->provider_id, r->turn, workdir_,
 -                     r->cancel, output),
 +                     opencode_v2, r->cancel, output),
        base::BindOnce(
            [](base::WeakPtr<LocalAgents> self, std::string run_id,
               CliOutcome outcome) {
-             if (self) {
-+              if (outcome.opencode_v2) {
-+                self->opencode_ = std::make_pair(base::TimeTicks::Now(),
-+                                                 *outcome.opencode_v2);
-+              }
-               self->OnCliDone(run_id, outcome.found, outcome.result.started,
-                               outcome.result.exit_code, outcome.result.killed,
-                               outcome.result.timed_out,
-@@ -1229,6 +1238,40 @@ void LocalAgents::CloudModels(
+             if (!self) {
+               return;
+             }
++            if (outcome.opencode_v2) {
++              self->opencode_ =
++                  std::make_pair(base::TimeTicks::Now(), *outcome.opencode_v2);
++            }
+             if (auto it = self->runs_.find(run_id); it != self->runs_.end()) {
+               it->second->model = outcome.model;
+               it->second->text_only = outcome.text_only;
+@@ -1435,6 +1479,40 @@ void LocalAgents::CloudModels(
      std::move(done).Run(it->second.second, std::string());
      return;
    }
@@ -218,11 +187,11 @@ index c0dafffb70..a281d19bd7 100644
        id,
        base::BindOnce(
 diff --git a/chrome/browser/meridian/ai/local_agents.h b/chrome/browser/meridian/ai/local_agents.h
-index f8689c577b..b31f65cbf2 100644
+index a5fc326f4e..d04f7bfbe9 100644
 --- a/chrome/browser/meridian/ai/local_agents.h
 +++ b/chrome/browser/meridian/ai/local_agents.h
-@@ -143,6 +143,8 @@ class LocalAgents {
-   std::optional<std::pair<base::TimeTicks, std::vector<Status>>> cache_;
+@@ -174,6 +174,8 @@ class LocalAgents {
+   bool refreshing_ = false;
    std::map<std::string, std::pair<base::TimeTicks, std::vector<std::string>>>
        models_;
 +  // Which OpenCode answered last (2 or before), and when that was asked.
@@ -231,7 +200,7 @@ index f8689c577b..b31f65cbf2 100644
  };
  
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index d1b627b5c9..bf31c5e948 100644
+index 342c78b14d..f9a1f02854 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -11,6 +11,7 @@
@@ -332,7 +301,7 @@ index d1b627b5c9..bf31c5e948 100644
    return std::nullopt;
  }
  
-@@ -532,7 +602,8 @@ bool OpenCodeNeedsPrivateServer(const std::string& run_help) {
+@@ -693,7 +763,8 @@ bool IsOpenCodeFreeLimit(const std::string& error) {
  
  CommandSpec BuildCommand(const Provider& p,
                           const Turn& turn,
@@ -342,9 +311,9 @@ index d1b627b5c9..bf31c5e948 100644
    CommandSpec spec;
    const bool resume = p.resume && !turn.resume.empty();
    const bool first = !resume;
-@@ -631,25 +702,49 @@ CommandSpec BuildCommand(const Provider& p,
-     model("--model");
-     spec.stdin_text = turn.prompt;
+@@ -816,29 +887,53 @@ CommandSpec BuildCommand(const Provider& p,
+           "\n";
+     }
    } else if (p.id == "opencode") {
 -    // Every permission denied; no project config, Claude Code files or
 -    // plugins.
@@ -358,12 +327,6 @@ index d1b627b5c9..bf31c5e948 100644
 +    // are the ones read.
      base::DictValue config;
 -    config.Set("permission", std::move(permission));
--    if (!turn.system.empty()) {
--      config.Set("agent",
--                 base::DictValue().Set(
--                     "meridian", base::DictValue()
--                                     .Set("prompt", turn.system)
--                                     .Set("mode", "primary")));
 +    if (opencode_v2) {
 +      base::ListValue deny_all;
 +      deny_all.Append(base::DictValue()
@@ -391,7 +354,18 @@ index d1b627b5c9..bf31c5e948 100644
 +                                       .Set("prompt", turn.system)
 +                                       .Set("mode", "primary")));
 +      }
++    }
+     if (turn.text_only) {
+       // No tools at all: nothing that could bring an image in.
+       config.Set("tools", base::DictValue().Set("*", false));
      }
+-    if (!turn.system.empty()) {
+-      config.Set("agent",
+-                 base::DictValue().Set(
+-                     "meridian", base::DictValue()
+-                                     .Set("prompt", turn.system)
+-                                     .Set("mode", "primary")));
+-    }
      // The run's directory is the process's own (no --dir: OpenCode before
      // 1.x doesn't know it, "Unrecognized flag: --dir").
      spec.args = {"run", "--format", "json"};
@@ -405,7 +379,7 @@ index d1b627b5c9..bf31c5e948 100644
        spec.args.push_back("--standalone");
      }
      if (!turn.system.empty()) {
-@@ -667,6 +762,21 @@ CommandSpec BuildCommand(const Provider& p,
+@@ -856,6 +951,21 @@ CommandSpec BuildCommand(const Provider& p,
                  {"OPENCODE_DISABLE_CLAUDE_CODE", "1"},
                  {"OPENCODE_DISABLE_EXTERNAL_SKILLS", "1"},
                  {"OPENCODE_DISABLE_DEFAULT_PLUGINS", "1"}};
@@ -427,7 +401,7 @@ index d1b627b5c9..bf31c5e948 100644
    } else if (p.id == "qwen") {
      // Plan mode can't write or run commands but can read files; safe mode
      // drops MCP, hooks and extensions.
-@@ -721,6 +831,9 @@ std::unique_ptr<OutputParser> MakeParser(const Provider& p) {
+@@ -914,6 +1024,9 @@ std::unique_ptr<OutputParser> MakeParser(const Provider& p) {
    if (p.id == "copilot") {
      return std::make_unique<PlainTextParser>();
    }
@@ -437,7 +411,7 @@ index d1b627b5c9..bf31c5e948 100644
    static const base::NoDestructor<std::map<std::string, ObjectHandler>>
        handlers(std::map<std::string, ObjectHandler>{
            {"claude-code", ClaudeCode},
-@@ -783,9 +896,39 @@ std::optional<AuthCheck> AuthCheckFor(const Provider& p) {
+@@ -992,9 +1105,39 @@ std::optional<AuthCheck> AuthCheckFor(const Provider& p) {
    if (p.id == "opencode") {
      return AuthCheck{{"auth", "list"}, OpenCodeAuth};
    }
@@ -478,12 +452,12 @@ index d1b627b5c9..bf31c5e948 100644
    std::string key(base::TrimWhitespaceASCII(raw, base::TRIM_ALL));
    if (RE2::PartialMatch(key, "^sk-ant-")) {
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 8776353445..a1b9f32245 100644
+index 24d229f9d8..403eb5443d 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
-@@ -101,10 +101,17 @@ struct Turn {
- // visibly instead of risking a service without Meridian's restrictions.
- bool OpenCodeNeedsPrivateServer(const std::string& run_help);
+@@ -163,10 +163,17 @@ bool LooksLikeImageRefused(const std::string& error);
+ // OpenCode answered with its own free model and that hit its limit.
+ bool IsOpenCodeFreeLimit(const std::string& error);
  
 -// `cwd`: the run's private working directory.
 +// `cwd`: the run's private working directory. `opencode_v2`: OpenCode 2 is
@@ -501,7 +475,7 @@ index 8776353445..a1b9f32245 100644
  
  // What a CLI's output turns into.
  struct Event {
-@@ -128,6 +135,11 @@ std::string FriendlyCliError(const Provider& provider,
+@@ -190,6 +197,11 @@ std::string FriendlyCliError(const Provider& provider,
                               const std::string& message,
                               const std::string& stderr_text);
  
@@ -514,20 +488,19 @@ index 8776353445..a1b9f32245 100644
  struct AuthCheck {
    std::vector<std::string> args;
 diff --git a/chrome/browser/meridian/ai/providers_unittest.cc b/chrome/browser/meridian/ai/providers_unittest.cc
-index 9a88f8c1e4..27f4ada5b2 100644
+index 5d554e6915..51cb79aa37 100644
 --- a/chrome/browser/meridian/ai/providers_unittest.cc
 +++ b/chrome/browser/meridian/ai/providers_unittest.cc
-@@ -4,6 +4,8 @@
- 
+@@ -5,6 +5,7 @@
  #include "chrome/browser/meridian/ai/providers.h"
  
+ #include <algorithm>
 +#include <iterator>
-+
+ 
  #include "base/json/json_reader.h"
  #include "testing/gtest/include/gtest/gtest.h"
- 
-@@ -102,6 +104,174 @@ TEST(ProvidersTest, PromptGoesOnStdinAndToolsStayOff) {
-             std::string::npos);
+@@ -263,6 +264,174 @@ TEST(ProvidersTest, ClaudeCodeGetsScreenshotsAsOneStreamJsonMessage) {
+   EXPECT_EQ(*(*content)[1].GetDict().FindString("text"), "Redesign it.");
  }
  
 +TEST(ProvidersTest, OpenCode2AnswersAloneWithItsOwnConfiguration) {
@@ -554,7 +527,7 @@ index 9a88f8c1e4..27f4ada5b2 100644
 +  // the keys it reads.
 +  CommandSpec v2 = BuildCommand(opencode, turn, "/tmp/x", true);
 +  EXPECT_EQ(v2.args, (std::vector<std::string>{
-+                         "run", "--standalone", "--format", "json", "--agent",
++                         "run", "--format", "json", "--standalone", "--agent",
 +                         "meridian", "--session", "ses_1"}));
 +  EXPECT_EQ(v2.stdin_text, turn.prompt);
 +  EXPECT_EQ(v2.env.at("OPENCODE_DISABLE_PROJECT_CONFIG"), "1");
@@ -702,10 +675,10 @@ index 9a88f8c1e4..27f4ada5b2 100644
    EXPECT_EQ(DetectKey(" sk-ant-api03-xyz "),
              std::vector<std::string>{"anthropic"});
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index f9d73280b7..ac66b621f7 100644
+index d879b77686..53bb40f0fa 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
-@@ -1708,7 +1708,10 @@ void SidebarHandler::GetCloudModels(const std::string& id,
+@@ -2002,7 +2002,10 @@ void SidebarHandler::GetCloudModels(const std::string& id,
                                      GetCloudModelsCallback callback) {
    AiService* ai = AiServiceFactory::GetForProfile(browser_->GetProfile());
    const ai::Provider* p = ai::FindProvider(id);
@@ -717,7 +690,7 @@ index f9d73280b7..ac66b621f7 100644
      std::move(callback).Run({}, std::string(), "Unknown provider.");
      return;
    }
-@@ -1727,7 +1730,7 @@ void SidebarHandler::GetCloudModels(const std::string& id,
+@@ -2036,7 +2039,7 @@ void SidebarHandler::SetCliModel(const std::string& id,
  void SidebarHandler::SetCloudModel(const std::string& id,
                                     const std::string& model) {
    const ai::Provider* p = ai::FindProvider(id);
@@ -726,11 +699,23 @@ index f9d73280b7..ac66b621f7 100644
      return;
    }
    ScopedDictPrefUpdate update(browser_->GetProfile()->GetPrefs(),
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent_logos.ts b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+index a00d4f44ca..411755caa4 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
+@@ -42,6 +42,7 @@ const ALIASES: {[id: string]: string} = {
+   'amp': 'tile:cli',
+   'goose': 'tile:cli',
+   'droid': 'tile:cli',
++  'pi': 'tile:cli',
+   'shell': 'tile:cli',
+   'sandbox-claude': 'tile:cli',
+   'sandbox-codex': 'tile:cli',
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 1d38b400eb..9115348d36 100644
+index 7a0cbd1652..fe516deba0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-@@ -540,10 +540,11 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -642,10 +642,11 @@ export function getHtml(this: MeridianSettingsElement) {
                  </div>` : ''}
                <div class="row">
                  <div class="row-text">
@@ -747,20 +732,12 @@ index 1d38b400eb..9115348d36 100644
                  <label class="switch"><input type="checkbox" id="otherAgents"
                      .checked="${this.otherAgents_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 67d5ed1f86..5fbfe6948a 100644
+index 93480f0d15..b9ce6c4311 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
-@@ -196,6 +196,7 @@ const MARKS: {[id: string]: string} = {
-   amp: '#f34e3f',
-   goose: '#222222',
-   droid: '#ff6b00',
-+  pi: '#f09082',
-   ollama: '#333333',
-   lmstudio: '#4f46e5',
-   api: '#d97757',
-@@ -596,7 +597,10 @@ export class MeridianSettingsElement extends CrLitElement {
-     const {providers} = await this.handler_.getAiProviders(fresh);
+@@ -699,7 +699,10 @@ export class MeridianSettingsElement extends CrLitElement {
      this.providers_ = providers;
+     this.handler_.getAiStatus().then(({label}) => this.aiLabel_ = label);
      for (const p of providers) {
 -      if (p.kind === 'cloud' && p.installed && !this.cloudModels_[p.id]) {
 +      // Cloud providers list their models on the key; pi lists the models of
@@ -770,8 +747,8 @@ index 67d5ed1f86..5fbfe6948a 100644
          this.handler_.getCloudModels(p.id).then(({models, chosen}) => {
            this.cloudModels_ = {...this.cloudModels_, [p.id]: {models, chosen}};
          });
-@@ -733,7 +737,9 @@ export class MeridianSettingsElement extends CrLitElement {
-       desc += ` · needs ${p.installMissing}`;
+@@ -915,7 +918,9 @@ export class MeridianSettingsElement extends CrLitElement {
+       desc += ` · ${p.copiesNote}`;
      }
      const models = this.cloudModels_[p.id];
 -    const defaultLabel = p.account ? `Default (${p.account})` : 'Default';
@@ -781,7 +758,7 @@ index 67d5ed1f86..5fbfe6948a 100644
      return {
        id: p.id,
        label: p.label,
-@@ -751,7 +757,7 @@ export class MeridianSettingsElement extends CrLitElement {
+@@ -932,7 +937,7 @@ export class MeridianSettingsElement extends CrLitElement {
          ...(models?.models || [])
              .map(m => ({value: m, label: m, selected: m === models?.chosen})),
        ],
