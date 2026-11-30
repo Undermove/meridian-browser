@@ -11,6 +11,10 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://meridianbrowser.app/changelog.html">
 <link rel="icon" href="icon.png">
+<!-- the bar's faces -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Roboto+Flex:wdth,wght@25..151,100..1000&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #fbfaff; --text: #1b1a24; --muted: #625f73; --faint: #8d8a9e; --card: #ffffff; --line: rgba(27, 26, 36, 0.09);
@@ -33,15 +37,15 @@
                 radial-gradient(35% 45% at 80% 20%, color-mix(in srgb, var(--c3) 32%, transparent), transparent 70%);
     filter: blur(20px); opacity: 0.7; }
   header, main, footer { position: relative; z-index: 1; }
-  nav { display: flex; align-items: center; gap: 12px; padding: 18px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; color: var(--text); text-decoration: none; }
-  .brand img { width: 32px; height: 32px; }
-  nav .sp { flex: 1; }
-  nav a.link { color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 500; }
-  nav a.link:hover { color: var(--text); }
-  .lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: color-mix(in srgb, var(--card) 70%, transparent); }
+  /*nav*/
+  /* The source page alone shows both languages behind these buttons. The build drops them: a built
+     page has one language, and its header links to the other. */
+  .lang { position: fixed; z-index: 70; right: 16px; bottom: 16px; display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--card); }
   .lang button { font: 600 12.5px var(--font); color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
-  .lang button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+  .lang button.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+  /* the page starts below the bar, a band 66px tall here */
+  header.wrap { padding-top: 68px; }
+  html { scroll-padding-top: 76px; }
   [data-lang="ru"] [lang="en"], [data-lang="en"] [lang="ru"] { display: none !important; }
 
   .hero { padding: 40px 0 8px; }
@@ -103,20 +107,14 @@
     .release:target, main:not(:has(.release:target)) .release:first-of-type { margin-inline: -8px; padding: 22px 18px 6px; border-radius: 16px; }
     .release:target .summary, main:not(:has(.release:target)) .release:first-of-type .summary { font-size: 17px; }
   }
-  .lang-link { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 </style>
 <script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body data-lang="en">
 <div class="glow" aria-hidden="true"></div>
+<!--nav-->
+<div class="lang" role="group" aria-label="Language"><button data-set-lang="en">EN</button><button data-set-lang="ru">RU</button></div>
 <header class="wrap">
-  <nav>
-    <a class="brand" href="./"><img src="icon.png" alt="">Meridian</a>
-    <span class="sp"></span>
-    <a class="link" href="./#install"><span lang="en">Install</span><span lang="ru">Установка</span></a>
-    <a class="link" href="https://github.com/Undermove/meridian-browser">GitHub</a>
-    <div class="lang" role="group" aria-label="Language"><button data-set-lang="en">EN</button><button data-set-lang="ru">RU</button></div>
-  </nav>
   <div class="hero">
     <h1><span lang="en">What's <span class="grad">new</span></span><span lang="ru">Что <span class="grad">нового</span></span></h1>
     <p class="lede"><span lang="en">Every Meridian release, newest first. Meridian updates itself: it says what's new before it restarts.</span><span lang="ru">Все релизы Meridian, сначала новые. Meridian обновляется сам и перед перезапуском показывает, что в новой версии.</span></p>
