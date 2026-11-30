@@ -266,6 +266,8 @@ for (const [path, lines] of [
   ['docs/save-arc-boosts/index.html', ['Arc can\'t export Boosts, and after December 22 you can\'t open them.', 'If you wrote your own, here\'s how to keep them.']],
   ['docs/export-arc-easels/index.html', ['Easels live in your Arc account, and after December 22 they won\'t open.', 'No other browser imports them, but exporting takes a minute.']],
   ['docs/ru/export-arc-easels/index.html', ['Easels живут в аккаунте Arc, и после 22 декабря их не открыть.', 'Другие браузеры их не импортируют, а выгрузка занимает минуту.']],
+  ['docs/windows/index.html', ['Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.', 'It imports your Arc spaces, tabs and logins.']],
+  ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
@@ -278,7 +280,7 @@ for (const [path, lines] of [
 
 test('the arc is a rail: a face with a highlight on a side wall, day ticks inside it, its feet fading out', async ({ open }) => {
   // a guide with a bare arc has it whole, feet faded all the same
-  for (const [path, broken] of [[PAGE, true], ['docs/windows/index.html', false]]) {
+  for (const [path, broken] of [[PAGE, true], ['docs/developers/index.html', false]]) {
     const page = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     const m = await page.locator('.arc svg').evaluate((svg) => {
       const s = getComputedStyle(svg), q = (c) => svg.querySelector(c), box = (c) => q(c).getBoundingClientRect(), st = (c) => getComputedStyle(q(c));
@@ -988,5 +990,24 @@ test('the Russian Easels guide has the same parts, and they fit a phone in both 
     // and stays inside its card
     expect(await phone.locator('.lost > li').evaluateAll((ls) => ls.every((l) => l.querySelector('b').getBoundingClientRect().right <= l.getBoundingClientRect().right - 12))).toBe(true);
     expect(await phone.evaluate(() => [...document.querySelectorAll('.lost li, .lost b, .lost em, .slip, .slip b, .links a, .paths li, .paths kbd')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
+  }
+});
+
+test('the Windows guide\'s arc carries what it is about: both Windows versions and the import, none of them a deadline', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const [path, words] of [['docs/windows/index.html', ['Windows 10', 'Windows 11', 'Arc import']], ['docs/ru/windows/index.html', ['Windows 10', 'Windows 11', 'Импорт Arc']]]) {
+    await page.goto(path);
+    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+    const pins = await page.locator('.pin').evaluateAll((ps) => ps.map((p) => { const r = p.getBoundingClientRect(); return { text: p.innerText.replace(/\s+/g, ' ').toLowerCase(), x: r.left + r.width / 2, cls: p.className, face: getComputedStyle(p.querySelector('b')).backgroundColor, rail: getComputedStyle(document.querySelector('.arc .line')).stroke }; }));
+    expect(pins.map((p) => p.text)).toEqual(words.map((w) => w.toLowerCase()));
+    for (let i = 1; i < pins.length; i++) expect(pins[i].x).toBeGreaterThan(pins[i - 1].x + 100);
+    // no date that matters: the line is whole, with no dashes after anything
+    expect(pins.map((p) => p.cls)).toEqual(['pin lit', 'pin lit', 'pin lit']);
+    // light tiles, so they stand out from the dark rail they sit on
+    for (const p of pins) { expect(p.face).toBe('rgb(255, 243, 226)'); expect(p.face).not.toBe(p.rail); }
+    await expect(page.locator('.arc .trail')).toBeHidden();
+    // the labels stay clear of the title
+    const title = await page.locator('h1.fit').boundingBox();
+    expect(await page.locator('.pin').evaluateAll((ps, t) => ps.every((p) => { const r = p.getBoundingClientRect(); return r.bottom < t.y || r.right < t.x || r.left > t.x + t.width; }), title)).toBe(true);
   }
 });

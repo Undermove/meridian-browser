@@ -48,6 +48,11 @@ def test_fit_writes_one_span_per_line(build):
     '<span class="l" style="--w:150;--g:900">lose</span></h2>')
 
 
+def test_arc_a_plus_makes_a_light_label(build):
+  assert build.arc(['+Windows 10']) == (
+    '<ol class="pins"><li class="pin lit" style="left:50.00%;top:5.45%;--r:0deg;--t:0.50"><i>Windows</i> <b>10</b></li></ol>')
+
+
 def test_arc_without_labels_is_empty(build):
   assert build.arc([]) == ''
 

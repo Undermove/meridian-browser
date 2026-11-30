@@ -289,7 +289,7 @@ def fit(tag, lines):
   return f'<{tag} class="fit">{spans}</{tag}>'
 
 
-TONES = {'!': ' hot', '~': ' warn', '-': ' dim'}
+TONES = {'!': ' hot', '~': ' warn', '-': ' dim', '+': ' lit'}
 
 
 def tiles(label):
@@ -328,7 +328,7 @@ def strike(labels):
 def arc(labels):
   """The labels on the hero's arc, left to right. The arc is a half circle of radius 520 in an
   1100 by 550 box (the template's svg), so a point at `deg` is at 50% + 47.27% * cos and
-  100% - 94.55% * sin. A leading ! ~ or - sets a label's tone. The line draws itself when the page
+  100% - 94.55% * sin. A leading ! ~ - or + sets a label's tone. The line draws itself when the page
   opens, and each label lands as it passes (--t)."""
   if not labels:
     return ''
