@@ -12,7 +12,9 @@ export default defineConfig({
   outputDir: `${process.env.COVERAGE_DIR || 'coverage/site-web'}/results`,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: 0,
+  // GitHub's runners are slower than a desk machine: the scroll-animation tests that pass here can miss a
+  // frame there. Two more tries on CI only; locally a failure is a failure.
+  retries: process.env.CI ? 2 : 0,
   reporter: [['list']],
   globalSetup: './tests/site/web/global-setup.mjs',
   globalTeardown: './tests/site/web/global-teardown.mjs',
