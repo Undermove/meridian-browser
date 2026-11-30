@@ -319,6 +319,19 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 #plugin-toolbar { display: flex; gap: 4px; flex: none; }
 #plugin-toolbar:empty { display: none; }
 .plugin-btn .ic-slot { color: var(--space); }
+/* The plugin buttons and «Open site» give way by fitTopbar's levels, not by the launcher's width rules
+   (which would drop «Review changes (N)»'s count): full; tb-compact = icon + count; tb-fold = in «…». */
+#plugin-toolbar { flex: none; overflow: visible; }
+#plugin-toolbar .plugin-btn > .pl-label { display: inline; }
+#plugin-toolbar .plugin-btn > .pl-count { display: none; font-variant-numeric: tabular-nums; }
+#topbar.tb-compact #plugin-toolbar .plugin-btn { padding: 0 7px; }
+#topbar.tb-compact #plugin-toolbar .plugin-btn.has-icon > .pl-label { display: none; }
+#topbar.tb-compact #plugin-toolbar .plugin-btn > .pl-count { display: inline; }
+#topbar.tb-compact #dev-label { display: none; }
+#topbar.tb-fold #plugin-toolbar, #topbar.tb-fold #dev-site, #topbar.tb-fold #dev-sep { display: none; }
+#top-more { flex: none; }
+#top-more[hidden] { display: none; }
+#popover .top-more-menu .launch .ic-slot { color: var(--space); }
 .sandbox-btn .ic-slot { color: var(--space); }
 .sandbox-btn .caret { color: var(--text-muted); margin-left: -2px; }
 .sandbox-btn.missing .ic-slot { color: var(--text-faint); }

@@ -2291,8 +2291,54 @@ function renderDevSite() {
   $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : 'Open site'} · ${host}` : '';
   $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : `Your site from the terminal (${url}) — opens next to the Workbench`;
   $('#dev-more').title = DEV_RU ? 'Другой адрес…' : 'Another address…';
+  fitTopbar();
+}
+
+// The top bar never spills under the Studio/Workbench switch or cuts the project's name: short of room,
+// the plugin buttons and «Open site» first shrink to their icon (and count, the label on hover), then
+// fold into one «…» menu. Level 0 full, 1 compact, 2 folded.
+function fitTopbar() {
+  const bar = $('#topbar');
+  const more = $('#top-more');
+  if (!bar || !more) return;
+  const folding = $('#plugin-toolbar').childElementCount > 0 || !$('#dev-site').hidden;
+  const set = (level) => {
+    bar.classList.toggle('tb-compact', level >= 1);
+    bar.classList.toggle('tb-fold', level >= 2);
+    if (more.hidden !== (level < 2)) more.hidden = level < 2;
+  };
+  set(0);
+  if (!folding || !bar.clientWidth) return;
+  const name = $('#project-name');
+  const launcher = $('#launcher');
+  const tight = () => bar.scrollWidth > bar.clientWidth + 1
+    || (name.scrollWidth > name.clientWidth + 1 && name.clientWidth < 140)
+    || launcher.scrollWidth > launcher.clientWidth + 1;
+  for (let level = 1; level <= 2 && tight(); level++) set(level);
+}
+let fitTopbarFrame = 0;
+function queueFitTopbar() {
+  if (fitTopbarFrame) return;
+  fitTopbarFrame = requestAnimationFrame(() => { fitTopbarFrame = 0; fitTopbar(); });
+}
+function openTopMore() {
+  const items = [];
+  for (const b of $('#plugin-toolbar').querySelectorAll('.plugin-btn')) items.push({ html: b.querySelector('.ic-slot')?.outerHTML || '', label: b.dataset.label || b.textContent, run: () => b.click() });
+  if (!$('#dev-site').hidden) {
+    items.push({ html: '<span class="ic-slot" data-icon="globe"></span>', label: $('#dev-label').textContent, run: () => $('#dev-open').click() });
+    items.push({ html: '', label: $('#dev-more').title, run: () => $('#dev-more').click() });
+  }
+  popover($('#top-more'), `<div class="launch-menu top-more-menu">${items.map((it, i) => `<button class="launch" data-i="${i}">${it.html}<span>${esc(it.label)}</span></button>`).join('')}</div>`, (pop, close) => {
+    iconize(pop);
+    pop.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { close(); items[Number(b.dataset.i)].run(); } });
+  });
 }
 function initPreview() {
+  const more = $('#top-more');
+  more.title = DEV_RU ? 'Ещё' : 'More';
+  more.addEventListener('click', openTopMore);
+  new ResizeObserver(queueFitTopbar).observe($('#topbar'));
+  new MutationObserver(queueFitTopbar).observe($('#topbar'), { childList: true, subtree: true, characterData: true });
   $('#dev-open').addEventListener('click', () => { if (S.devServer) wb.toHost({ type: 'preview', url: S.devServer }); });
   $('#dev-more').addEventListener('click', () => {
     const f = $('#preview-form');

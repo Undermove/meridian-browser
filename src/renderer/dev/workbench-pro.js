@@ -383,12 +383,16 @@ function renderPluginToolbar() {
     const review = isReview(k, b);
     el.title = review ? (ru ? 'Claude посмотрит ваши незакоммиченные правки' : 'Claude looks over your uncommitted changes') : `${b.title}\n(plugin: ${b.plugin.name})`;
     const label = review ? `${ru ? 'Проверить изменения' : 'Review changes'} (${changed})` : b.label;
-    if (b.icon) { const i = document.createElement('span'); i.className = 'ic-slot'; i.dataset.icon = b.icon; el.appendChild(i); }
-    if (label) { const l = document.createElement('span'); l.textContent = label; el.appendChild(l); }
+    if (b.icon) { const i = document.createElement('span'); i.className = 'ic-slot'; i.dataset.icon = b.icon; el.appendChild(i); el.classList.add('has-icon'); }
+    if (label) { const l = document.createElement('span'); l.className = 'pl-label'; l.textContent = label; el.appendChild(l); }
+    // Short of room (fitTopbar): the icon and the count, the whole label on hover.
+    if (review) { const c = document.createElement('span'); c.className = 'pl-count'; c.textContent = String(changed); el.appendChild(c); el.title = `${label}\n${el.title}`; }
+    el.dataset.label = label || b.title || '';
     el.addEventListener('click', () => b.onClick());
     return el;
   }));
   iconize(bar);
+  if (typeof fitTopbar === 'function') fitTopbar();
 }
 
 async function runInShell(command, { title } = {}) {
