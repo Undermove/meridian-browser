@@ -372,7 +372,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 /* What comes along: a loose handful of tiles, in two tones, each on its side wall. */
 .tx .moves{display:flex;flex-wrap:wrap;gap:16px 10px;padding:8px 0 12px}
 .tx .moves li{padding:13px 16px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 6px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));font:800 18px/1 var(--disp);transform:rotate(-2deg)}
-.tx .moves li:nth-child(even){background:#FFF3E2;color:var(--ink);box-shadow:0 6px 0 color-mix(in srgb,#FFF3E2 50%,var(--ink));transform:rotate(1.6deg)}
+/* dark words on the cream tile, not the section's ink: that can be cream too */
+.tx .moves li:nth-child(even){background:#FFF3E2;color:#1B0A03;box-shadow:0 6px 0 color-mix(in srgb,#FFF3E2 50%,var(--ink));transform:rotate(1.6deg)}
 .tx .moves li:nth-child(3n){transform:rotate(-.7deg) translateY(3px)}
 /* A link that follows a sentence, on a line of its own: <a class="next">. No full stop after it. */
 .tx a.next{display:block;width:fit-content;margin-top:.3em}
@@ -405,6 +406,22 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 /* clear of the card's wall */
 .tx .links+p:not(.ask){margin-top:26px}
 .tx .slip a{color:inherit}
+/* Levels, from nothing to everything: <ol class="levels"><li><b>Off</b><em>Default</em>
+   <span>words</span></li>. A card each, in a row across the section (build.py makes it wide),
+   with a meter of three parts that fills up along the row: none on the first, all on the fourth. */
+.tx .levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:22px 16px;padding-bottom:8px}
+.tx .levels li{--n:0;container-type:inline-size;position:relative;display:flex;flex-direction:column;gap:12px;padding:22px 22px 26px;border:0;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 8px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));transform:rotate(-.8deg)}
+.tx .levels li:nth-child(even){transform:rotate(.7deg)}
+.tx .levels li:nth-child(2){--n:1}
+.tx .levels li:nth-child(3){--n:2}
+.tx .levels li:nth-child(4){--n:3}
+/* (static: a numbered list's own number is hung outside the text; this is in the card's flow) */
+.tx .levels li::before{content:"";position:static;height:16px;margin-bottom:6px;border-radius:99px;background:linear-gradient(90deg,var(--bg) calc(var(--n)*33.34%),color-mix(in srgb,var(--bg) 24%,var(--ink)) 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(33.34% - 7px),transparent 0 33.34%);mask:repeating-linear-gradient(90deg,#000 0 calc(33.34% - 7px),transparent 0 33.34%)}
+.tx .levels b{font:800 min(26px,10cqw)/1.02 var(--disp);font-stretch:84%;text-transform:uppercase;white-space:nowrap}
+.tx .levels em{position:absolute;right:16px;top:-12px;padding:7px 11px 6px;border-radius:10px;background:var(--bg);color:var(--ink);font:500 12px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 4px 0 color-mix(in srgb,var(--bg) 58%,var(--ink));transform:rotate(3deg)}
+.tx .levels span{font-size:16.5px;line-height:1.4;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
+.tx .levels+.slip{margin-top:44px}
+.tx img+h2,.tx .slip+img,.tx .feats+img{margin-top:36px}
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
    </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
    rounded ground under the pointer would run into it). Each step's number is a loose key; ticked, it goes down, lights

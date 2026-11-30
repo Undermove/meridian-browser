@@ -371,7 +371,7 @@ def sections(body, cta):
     else:
       colour = SPACES[used % len(SPACES)]
       used += 1
-    wide = ' wide' if 'class="timeline"' in content or 'class="tablewrap"' in content else ''
+    wide = ' wide' if re.search(r'class="(?:timeline|tablewrap|levels)"', content) else ''
     # `<h2>Title {#place}</h2>`: the heading's id, for a link to that part of the page
     anchor = re.search(r'\s*\{#([\w-]+)\}$', title or '')
     if anchor:

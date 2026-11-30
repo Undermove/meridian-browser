@@ -197,3 +197,8 @@ def test_fit_a_letter_in_braces_is_the_heart_and_does_not_count_twice(build):
   # the line is as wide as its nine letters
   assert f'--w:{build.stretch("will love", True, True)};' in out
 
+
+
+def test_sections_a_row_of_levels_takes_the_whole_width(build):
+  out, _, _ = build.sections('<h2>Modes</h2><ol class="levels"><li>x</li></ol>', '')
+  assert out.startswith('<section class="space s3 wide">')

@@ -12,32 +12,42 @@
   "icon": "terminal"
 }-->
 <h2>An MCP server in the browser</h2>
-<p>Any MCP client (Claude Code, Claude Desktop, Codex) can use 28 browser tools: tabs and spaces, reading pages, clicking and typing, screenshots, split view, Boosts, translation and the page's own dialogs. To connect it, open <b>Settings › AI</b> and click <b>Connect</b> next to Claude Code or Codex. Meridian shows the exact command and runs it after you confirm.</p>
-<p>While an agent works in a tab, the page draws as if you were looking at it, even with Meridian behind another window or minimized. The tab you're on doesn't change.</p>
+<p>Claude Code, Claude Desktop, Codex or any MCP client gets 28 browser tools:</p>
+<ul class="moves">
+  <li>Tabs and spaces</li><li>Reading pages</li><li>Clicking and typing</li><li>Screenshots</li><li>Split view</li><li>Boosts</li><li>Translation</li><li>Page dialogs</li>
+</ul>
+<ul class="paths">
+  <li><b>To connect an agent</b><span class="path"><kbd>Settings</kbd> › <kbd>AI</kbd> › <kbd>Connect</kbd></span></li>
+</ul>
+<p><b>Connect</b> sits next to Claude Code and Codex. Meridian shows the exact command and runs it after you confirm.</p>
+<p class="slip"><b>Works out of sight</b>While an agent works in a tab, the page draws as if you were looking at it, even with Meridian behind another window or minimized.<br>The tab you're on doesn't change.</p>
 
 <h2>Permission modes</h2>
-<div class="tablewrap"><table>
-  <tr><th>Level</th><th>What agents can do</th></tr>
-  <tr><td><b>Off</b> (default)</td><td>Nothing. The control socket isn't even open.</td></tr>
-  <tr><td><b>Read only</b></td><td>List tabs and spaces, read pages, take screenshots, search history.</td></tr>
-  <tr><td><b>Ask before acting</b></td><td>Everything, but every navigation, click, keystroke or tab change waits for your OK.</td></tr>
-  <tr><td><b>Full control</b></td><td>Acts without asking, for agents you trust.</td></tr>
-</table></div>
-<ul>
-  <li>Running JavaScript in pages is a separate switch, off by default.</li>
-  <li>Clients connect over a local socket (a named pipe on Windows) with a random name and token, new on every start. There's no TCP port, so websites can't reach it.</li>
-  <li>Page text given to models is marked as untrusted, and models are told never to follow instructions found in pages.</li>
-</ul>
+<ol class="levels">
+  <li><b>Off</b><em>Default</em><span>Nothing. The control socket isn't even open.</span></li>
+  <li><b>Read only</b><span>List tabs and spaces, read pages, take screenshots, search history.</span></li>
+  <li><b>Ask before acting</b><span>Everything, but every navigation, click, keystroke or tab change waits for your OK.</span></li>
+  <li><b>Full control</b><span>Acts without asking, for agents you trust.</span></li>
+</ol>
+<p class="slip"><b>JavaScript</b>Running JavaScript in pages is a separate switch, off by default.</p>
+<p class="slip"><b>No way in from the web</b>Clients connect over a local socket (a named pipe on Windows) with a random name and token, new on every start.<br>There's no TCP port, so websites can't reach it.</p>
+<p class="slip"><b>Pages can't give orders</b>Page text given to models is marked as untrusted, and models are told never to follow instructions found in pages.</p>
 <img src="../changelog-images/agent-ask.png" alt="A card from Claude Code asking to run npm test, with Allow, Deny, Always allow and Open" loading="lazy">
 
 <h2>The Workbench: Claude Code next to localhost</h2>
-<p>The Workbench (<code>⇧⌘E</code>, <code>Ctrl+Shift+E</code> on Windows) is a browser tab with a file tree, the Monaco editor, git (Source Control) and real terminals. It has one-click launchers for Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more. Put it in split view next to your app on localhost. Agents started there get the browser tools for that session only, and your global configs aren't touched.</p>
-<ul>
-  <li><b>Context Insights</b>: each Claude Code tab shows how full its context is. One click explains where the tokens went and shows your 5-hour and weekly limits.</li>
-  <li><b>Claude Code tabs come back</b> after a restart or an update, with their names and permission mode.</li>
-  <li><b>Mission Control</b> (<code>⇧⌘M</code>): every agent in every space, what it's doing, and which one waits for you.</li>
-  <li>When an agent needs a decision, a card shows up wherever you are, so you don't have to watch the terminal.</li>
-  <li>A <b>secrets vault</b> gives API keys to agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</li>
-  <li><b>Sandboxed agents</b> with Docker or OrbStack: the agent sees only your project.</li>
+<p>The Workbench is a browser tab with a file tree, the Monaco editor, git (Source Control) and real terminals.</p>
+<ul class="paths">
+  <li><b>macOS</b><span class="path"><kbd>⇧⌘E</kbd></span></li>
+  <li><b>Windows</b><span class="path"><kbd>Ctrl+Shift+E</kbd></span></li>
+</ul>
+<p>One click starts Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more. Put it in split view next to your app on localhost.</p>
+<p class="slip"><b>This session only</b>Agents started there get the browser tools for that session only.<br>Your global configs aren't touched.</p>
+<ul class="feats">
+  <li><b>Context Insights</b><span>Each Claude Code tab shows how full its context is. One click explains where the tokens went and shows your 5-hour and weekly limits.</span></li>
+  <li><b>Tabs come back</b><span>Claude Code tabs return after a restart or an update, with their names and permission mode.</span></li>
+  <li><b>Mission Control</b><span>Every agent in every space, what it's doing, and which one waits for you.</span><span class="keys"><kbd>⇧⌘M</kbd></span></li>
+  <li><b>Decision cards</b><span>When an agent needs a decision, a card shows up wherever you are, so you don't have to watch the terminal.</span></li>
+  <li><b>Secrets vault</b><span>API keys reach agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</span></li>
+  <li><b>Sandboxed agents</b><span>With Docker or OrbStack, the agent sees only your project.</span></li>
 </ul>
 <img src="../changelog-images/context-insights.png" alt="Context Insights: the context window broken down, prompt cache and usage limits" loading="lazy">

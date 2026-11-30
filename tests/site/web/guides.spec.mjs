@@ -1287,7 +1287,7 @@ test('the import guide: steps to tick, a card per system, what comes over as car
 });
 
 test('a feature card\'s title is one line inside its card, at any width, in both languages', async ({ page }) => {
-  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html', 'docs/windows/index.html', 'docs/ru/windows/index.html']) {
+  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html', 'docs/windows/index.html', 'docs/ru/windows/index.html', 'docs/developers/index.html', 'docs/ru/developers/index.html']) {
     for (const width of [1440, 1100, 800, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
@@ -1351,4 +1351,44 @@ test('the developers guide\'s hero: the O of LOVE is a beating heart, with agent
   const phone = await open('docs/ru/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await phone.locator('h1 .heart span').evaluateAll((cs) => cs.every((c) => { const t = getComputedStyle(c, '::after'), r = c.getBoundingClientRect(), left = r.left + parseFloat(t.left), w = parseFloat(t.width) + 2 * parseFloat(t.paddingLeft); return left >= 0 && left + w <= innerWidth; }))).toBe(true);
+});
+
+// The developers guide's body (docs/developers/, and its Russian twin).
+test('the developers guide: tools as tiles and the way to connect, permission levels as four cards with a meter, the Workbench as cards', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/developers/index.html');
+  const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
+  // the server: what an agent gets, how to connect it, and that it works out of sight
+  await expect(by(/^An MCP/).locator('.moves > li')).toHaveText(['Tabs and spaces', 'Reading pages', 'Clicking and typing', 'Screenshots', 'Split view', 'Boosts', 'Translation', 'Page dialogs']);
+  // a cream tile has dark words, whatever the section's ink (here the ink is cream too)
+  expect(await by(/^An MCP/).locator('.moves > li').nth(1).evaluate((l) => { const s = getComputedStyle(l); return [s.backgroundColor, s.color]; })).toEqual(['rgb(255, 243, 226)', 'rgb(27, 10, 3)']);
+  await expect(by(/^An MCP/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client gets 28 browser tools:');
+  await expect(by(/^An MCP/).locator('.path kbd')).toHaveText(['Settings', 'AI', 'Connect']);
+  await expect(by(/^An MCP/).locator('.slip b')).toHaveText('Works out of sight');
+  // the levels: four cards in a row, from nothing to everything, a meter on each filling up
+  const levels = by(/^Permission/).locator('.levels > li');
+  expect(await levels.evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em')?.textContent ?? '']))).toEqual([['Off', 'Default'], ['Read only', ''], ['Ask before acting', ''], ['Full control', '']]);
+  const m = await levels.evaluateAll((ls) => ls.map((l) => { const s = getComputedStyle(l), r = l.getBoundingClientRect(); return { top: Math.round(r.top / 30), left: r.left, n: Number(s.getPropertyValue('--n')), meter: getComputedStyle(l, '::before').backgroundImage.includes('linear-gradient') && parseFloat(getComputedStyle(l, '::before').width) > 150, wall: s.boxShadow, oneLine: l.querySelector('b').getBoundingClientRect().height < parseFloat(getComputedStyle(l.querySelector('b')).fontSize) * 1.5 }; }));
+  expect(new Set(m.map((c) => c.top)).size).toBe(1);
+  for (let i = 1; i < 4; i++) expect(m[i].left).toBeGreaterThan(m[i - 1].left + 150);
+  expect(m.map((c) => c.n)).toEqual([0, 1, 2, 3]);
+  for (const c of m) { expect(c.meter).toBe(true); expect(c.wall).not.toBe('none'); expect(c.oneLine).toBe(true); }
+  await expect(by(/^Permission/)).toHaveClass(/\bwide\b/);
+  await expect(by(/^Permission/).locator('.slip b')).toHaveText(['JavaScript', 'No way in from the web', 'Pages can\'t give orders']);
+  await expect(by(/^Permission/).locator('img')).toHaveAttribute('src', '../changelog-images/agent-ask.png');
+  await expect(page.locator('main table')).toHaveCount(0);
+  // the Workbench: its keys per system, a card a feature
+  expect(await by(/^The Workbench/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('kbd').textContent]))).toEqual([['macOS', '⇧⌘E'], ['Windows', 'Ctrl+Shift+E']]);
+  await expect(by(/^The Workbench/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
+  expect(await by(/^The Workbench/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
+  await expect(by(/^The Workbench/).locator('.slip b')).toHaveText('This session only');
+  expect(await page.locator('main .tx > ol:not(.steps):not(.levels), main .tx > ul:not([class])').count()).toBe(0);
+  // the Russian page has the same parts, and both fit a phone
+  await page.goto('docs/ru/developers/index.html');
+  expect(await page.evaluate(() => ['.moves > li', '.path kbd', '.levels > li', '.slip', '.paths > li', '.feats > li', 'table'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([8, 5, 4, 5, 3, 6, 0]);
+  for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
+    const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await phone.evaluate(() => [...document.querySelectorAll('.levels li, .levels b, .feats li, .slip, .slip b, .paths li, .paths kbd, .moves li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
+  }
 });

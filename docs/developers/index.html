@@ -372,7 +372,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 /* What comes along: a loose handful of tiles, in two tones, each on its side wall. */
 .tx .moves{display:flex;flex-wrap:wrap;gap:16px 10px;padding:8px 0 12px}
 .tx .moves li{padding:13px 16px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 6px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));font:800 18px/1 var(--disp);transform:rotate(-2deg)}
-.tx .moves li:nth-child(even){background:#FFF3E2;color:var(--ink);box-shadow:0 6px 0 color-mix(in srgb,#FFF3E2 50%,var(--ink));transform:rotate(1.6deg)}
+/* dark words on the cream tile, not the section's ink: that can be cream too */
+.tx .moves li:nth-child(even){background:#FFF3E2;color:#1B0A03;box-shadow:0 6px 0 color-mix(in srgb,#FFF3E2 50%,var(--ink));transform:rotate(1.6deg)}
 .tx .moves li:nth-child(3n){transform:rotate(-.7deg) translateY(3px)}
 /* A link that follows a sentence, on a line of its own: <a class="next">. No full stop after it. */
 .tx a.next{display:block;width:fit-content;margin-top:.3em}
@@ -405,6 +406,22 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 /* clear of the card's wall */
 .tx .links+p:not(.ask){margin-top:26px}
 .tx .slip a{color:inherit}
+/* Levels, from nothing to everything: <ol class="levels"><li><b>Off</b><em>Default</em>
+   <span>words</span></li>. A card each, in a row across the section (build.py makes it wide),
+   with a meter of three parts that fills up along the row: none on the first, all on the fourth. */
+.tx .levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:22px 16px;padding-bottom:8px}
+.tx .levels li{--n:0;container-type:inline-size;position:relative;display:flex;flex-direction:column;gap:12px;padding:22px 22px 26px;border:0;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 8px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));transform:rotate(-.8deg)}
+.tx .levels li:nth-child(even){transform:rotate(.7deg)}
+.tx .levels li:nth-child(2){--n:1}
+.tx .levels li:nth-child(3){--n:2}
+.tx .levels li:nth-child(4){--n:3}
+/* (static: a numbered list's own number is hung outside the text; this is in the card's flow) */
+.tx .levels li::before{content:"";position:static;height:16px;margin-bottom:6px;border-radius:99px;background:linear-gradient(90deg,var(--bg) calc(var(--n)*33.34%),color-mix(in srgb,var(--bg) 24%,var(--ink)) 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(33.34% - 7px),transparent 0 33.34%);mask:repeating-linear-gradient(90deg,#000 0 calc(33.34% - 7px),transparent 0 33.34%)}
+.tx .levels b{font:800 min(26px,10cqw)/1.02 var(--disp);font-stretch:84%;text-transform:uppercase;white-space:nowrap}
+.tx .levels em{position:absolute;right:16px;top:-12px;padding:7px 11px 6px;border-radius:10px;background:var(--bg);color:var(--ink);font:500 12px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 4px 0 color-mix(in srgb,var(--bg) 58%,var(--ink));transform:rotate(3deg)}
+.tx .levels span{font-size:16.5px;line-height:1.4;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
+.tx .levels+.slip{margin-top:44px}
+.tx img+h2,.tx .slip+img,.tx .feats+img{margin-top:36px}
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
    </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
    rounded ground under the pointer would run into it). Each step's number is a loose key; ticked, it goes down, lights
@@ -606,29 +623,39 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     <p class="lede">Claude Code, Codex or any MCP agent can read and drive Meridian.<br>You choose what they can do.</p>
   </div>
 </section>
-<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:78;--g:300">An MCP server in</span> <span class="l" style="--w:75;--g:900">the browser</span></h2><div class="tx"><p>Any MCP client (Claude Code, Claude Desktop, Codex) can use 28 browser tools: tabs and spaces, reading pages, clicking and typing, screenshots, split view, Boosts, translation and the page's own dialogs. To connect it, open <b>Settings › AI</b> and click <b>Connect</b> next to Claude Code or Codex. Meridian shows the exact command and runs it after you confirm.</p>
-<p>While an agent works in a tab, the page draws as if you were looking at it, even with Meridian behind another window or minimized. The tab you're on doesn't change.</p></div></div></section>
-<section class="space s2 wide"><div class="in"><h2 class="fit"><span class="l" style="--w:72;--g:900">Permission modes</span></h2><div class="tx"><div class="tablewrap"><table>
-  <tr><th>Level</th><th>What agents can do</th></tr>
-  <tr><td><b>Off</b> (default)</td><td>Nothing. The control socket isn't even open.</td></tr>
-  <tr><td><b>Read only</b></td><td>List tabs and spaces, read pages, take screenshots, search history.</td></tr>
-  <tr><td><b>Ask before acting</b></td><td>Everything, but every navigation, click, keystroke or tab change waits for your OK.</td></tr>
-  <tr><td><b>Full control</b></td><td>Acts without asking, for agents you trust.</td></tr>
-</table></div>
-<ul>
-  <li>Running JavaScript in pages is a separate switch, off by default.</li>
-  <li>Clients connect over a local socket (a named pipe on Windows) with a random name and token, new on every start. There's no TCP port, so websites can't reach it.</li>
-  <li>Page text given to models is marked as untrusted, and models are told never to follow instructions found in pages.</li>
+<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:78;--g:300">An MCP server in</span> <span class="l" style="--w:75;--g:900">the browser</span></h2><div class="tx"><p>Claude Code, Claude Desktop, Codex or any MCP client gets 28 browser tools:</p>
+<ul class="moves">
+  <li>Tabs and spaces</li><li>Reading pages</li><li>Clicking and typing</li><li>Screenshots</li><li>Split view</li><li>Boosts</li><li>Translation</li><li>Page dialogs</li>
 </ul>
+<ul class="paths">
+  <li><b>To connect an agent</b><span class="path"><kbd>Settings</kbd> › <kbd>AI</kbd> › <kbd>Connect</kbd></span></li>
+</ul>
+<p><b>Connect</b> sits next to Claude Code and Codex. Meridian shows the exact command and runs it after you confirm.</p>
+<p class="slip"><b>Works out of sight</b>While an agent works in a tab, the page draws as if you were looking at it, even with Meridian behind another window or minimized.<br>The tab you're on doesn't change.</p></div></div></section>
+<section class="space s2 wide"><div class="in"><h2 class="fit"><span class="l" style="--w:72;--g:900">Permission modes</span></h2><div class="tx"><ol class="levels">
+  <li><b>Off</b><em>Default</em><span>Nothing. The control socket isn't even open.</span></li>
+  <li><b>Read only</b><span>List tabs and spaces, read pages, take screenshots, search history.</span></li>
+  <li><b>Ask before acting</b><span>Everything, but every navigation, click, keystroke or tab change waits for your OK.</span></li>
+  <li><b>Full control</b><span>Acts without asking, for agents you trust.</span></li>
+</ol>
+<p class="slip"><b>JavaScript</b>Running JavaScript in pages is a separate switch, off by default.</p>
+<p class="slip"><b>No way in from the web</b>Clients connect over a local socket (a named pipe on Windows) with a random name and token, new on every start.<br>There's no TCP port, so websites can't reach it.</p>
+<p class="slip"><b>Pages can't give orders</b>Page text given to models is marked as untrusted, and models are told never to follow instructions found in pages.</p>
 <img src="../changelog-images/agent-ask.png" alt="A card from Claude Code asking to run npm test, with Allow, Deny, Always allow and Open" loading="lazy"></div></div></section>
-<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:89;--g:300">The Workbench:</span> <span class="l" style="--w:78;--g:300">Claude Code next</span> <span class="l" style="--w:68;--g:900">to localhost</span></h2><div class="tx"><p>The Workbench (<code>⇧⌘E</code>, <code>Ctrl+Shift+E</code> on Windows) is a browser tab with a file tree, the Monaco editor, git (Source Control) and real terminals. It has one-click launchers for Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more. Put it in split view next to your app on localhost. Agents started there get the browser tools for that session only, and your global configs aren't touched.</p>
-<ul>
-  <li><b>Context Insights</b>: each Claude Code tab shows how full its context is. One click explains where the tokens went and shows your 5-hour and weekly limits.</li>
-  <li><b>Claude Code tabs come back</b> after a restart or an update, with their names and permission mode.</li>
-  <li><b>Mission Control</b> (<code>⇧⌘M</code>): every agent in every space, what it's doing, and which one waits for you.</li>
-  <li>When an agent needs a decision, a card shows up wherever you are, so you don't have to watch the terminal.</li>
-  <li>A <b>secrets vault</b> gives API keys to agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</li>
-  <li><b>Sandboxed agents</b> with Docker or OrbStack: the agent sees only your project.</li>
+<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:89;--g:300">The Workbench:</span> <span class="l" style="--w:78;--g:300">Claude Code next</span> <span class="l" style="--w:68;--g:900">to localhost</span></h2><div class="tx"><p>The Workbench is a browser tab with a file tree, the Monaco editor, git (Source Control) and real terminals.</p>
+<ul class="paths">
+  <li><b>macOS</b><span class="path"><kbd>⇧⌘E</kbd></span></li>
+  <li><b>Windows</b><span class="path"><kbd>Ctrl+Shift+E</kbd></span></li>
+</ul>
+<p>One click starts Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more. Put it in split view next to your app on localhost.</p>
+<p class="slip"><b>This session only</b>Agents started there get the browser tools for that session only.<br>Your global configs aren't touched.</p>
+<ul class="feats">
+  <li><b>Context Insights</b><span>Each Claude Code tab shows how full its context is. One click explains where the tokens went and shows your 5-hour and weekly limits.</span></li>
+  <li><b>Tabs come back</b><span>Claude Code tabs return after a restart or an update, with their names and permission mode.</span></li>
+  <li><b>Mission Control</b><span>Every agent in every space, what it's doing, and which one waits for you.</span><span class="keys"><kbd>⇧⌘M</kbd></span></li>
+  <li><b>Decision cards</b><span>When an agent needs a decision, a card shows up wherever you are, so you don't have to watch the terminal.</span></li>
+  <li><b>Secrets vault</b><span>API keys reach agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</span></li>
+  <li><b>Sandboxed agents</b><span>With Docker or OrbStack, the agent sees only your project.</span></li>
 </ul>
 <img src="../changelog-images/context-insights.png" alt="Context Insights: the context window broken down, prompt cache and usage limits" loading="lazy"></div></div></section>
 <section class="space s0 band">
