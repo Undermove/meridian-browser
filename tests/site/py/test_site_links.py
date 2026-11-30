@@ -1,7 +1,7 @@
 """The built site holds together: links, fragments, canonical URLs and the sitemap.
 
 test_golden only checks docs/ equals the build; these check the build is right. The site served
-is the build plus the hand-written files in docs/ (privacy.html, icon.png, images...).
+is the build plus the hand-written files in docs/ (icon.png, images...).
 """
 
 import contextlib
@@ -20,9 +20,10 @@ from conftest import ROOT
 
 BASE = 'https://meridianbrowser.app/'
 DOCS = ROOT / 'docs'
-# docs/ pages the build does not write. demo/plain.html and ru/index.html (the old Russian home page, now a
-# redirect to the English one so its address keeps working) are noindex, so the sitemap leaves them out.
-HAND_WRITTEN_HTML = {'privacy.html', 'demo/plain.html', 'ru/index.html'}
+# docs/ pages the build does not write. demo/plain.html, ru/index.html (the old Russian home page) and
+# arc-alternatives-spaces/index.html (a guide merged into arc-alternatives) are noindex: the two old
+# addresses redirect so they keep working, and the sitemap leaves them out.
+HAND_WRITTEN_HTML = {'demo/plain.html', 'ru/index.html', 'arc-alternatives-spaces/index.html'}
 EXTERNAL = ('http:', 'https:', 'mailto:', 'data:', 'javascript:', 'tel:')
 
 
@@ -232,6 +233,14 @@ def test_nothing_links_to_the_removed_russian_home_page(site):
   assert '<meta http-equiv="refresh" content="0; url=../">' in stub.read_text()
 
 
+def test_the_merged_spaces_guide_redirects_to_the_comparison(site):
+  assert [f'{rel}: {url}' for rel, _, url, target, _ in site.links()
+          if target == 'arc-alternatives-spaces/index.html' and rel != target] == []
+  stub = (DOCS / 'arc-alternatives-spaces' / 'index.html').read_text()
+  assert site.page('arc-alternatives-spaces/index.html').noindex
+  assert '<meta http-equiv="refresh" content="0; url=../arc-alternatives/">' in stub
+
+
 def test_canonical_hreflang_and_og_url_map_to_the_pages(site):
   assert canonical_problems(site) == []
   assert 'ru' not in site.page('index.html').hreflang
@@ -253,7 +262,7 @@ def test_docs_holds_no_stale_built_pages(built):
 def test_hand_written_files_the_build_links_to_are_in_docs(site, built):
   targets = {target for rel, _, _, target, _ in site.links() if (built / rel).is_file()}
   hand = {t for t in targets if t and not (built / t).is_file()}
-  assert {'privacy.html', 'icon.png', 'screenshot.jpg', 'app-split.jpg'} <= hand
+  assert {'icon.png', 'screenshot.jpg', 'app-split.jpg'} <= hand
   assert [t for t in sorted(hand) if not (DOCS / t).is_file()] == []
 
 
@@ -356,13 +365,14 @@ def test_red_a_broken_copy_of_the_real_build(built, tmp_path):
     (copy / rel).write_text(text.replace(old, new), encoding='utf-8')
   # From ru/, `./` is the removed Russian home page.
   sub('ru/changelog.html', 'href="../#install"', 'href="./#install"')
-  sub('ru/windows/index.html', 'src="../../icon.png"', 'src="../icon.png"')
+  sub('ru/windows/index.html', 'href="../../icon.png"', 'href="../icon.png"')
   sub('index.html', 'id="install"', 'id="get"')
   (copy / 'sitemap.xml').write_text((copy / 'sitemap.xml').read_text().replace(
     f'<url><loc>{BASE}windows/</loc></url>', ''))
   s = Site(copy, DOCS)
   # docs/ru/index.html (the redirect) is there, so the link isn't broken: ru_home_links still catches it.
-  assert 'ru/windows/index.html: src="../icon.png"' in broken_links(s)
-  assert ru_home_links(s) == ['ru/changelog.html: href="./#install"']
+  assert 'ru/windows/index.html: href="../icon.png"' in broken_links(s)
+  # the header's link and its button
+  assert ru_home_links(s) == ['ru/changelog.html: href="./#install"'] * 2
   assert 'changelog.html: href="./#install" (no id "install" in index.html)' in missing_fragments(s)
   assert sitemap_problems(s, copy / 'sitemap.xml') == [f'missing: {BASE}windows/']
