@@ -134,7 +134,7 @@ test('cli: no data fails every page with exit 1', () => {
   const r = cli([]);
   assert.equal(r.status, 1, r.stderr);
   const rows = r.stdout.split('\n').filter((l) => l.includes('%'));
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, 12);
   assert.ok(rows.every((l) => l.startsWith('  0.00%')), r.stdout);
 });
 
