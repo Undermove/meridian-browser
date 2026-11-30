@@ -196,3 +196,9 @@ def test_fit_a_letter_in_braces_is_the_heart_and_does_not_count_twice(build):
   assert '>will l<i class="heart"><span><span><span>o</span></span></span></i>ve</span>' in out
   # the line is as wide as its nine letters
   assert f'--w:{build.stretch("will love", True, True)};' in out
+
+
+def test_figure_hearts_is_fourteen_little_hearts_each_with_its_own_place_size_and_pace(build):
+  out = build.figure('hearts')
+  assert out.startswith('<div class="fig hearts" aria-hidden="true"><i style="--x:6%;--s:3.2;--d:7s;--t:-0.0s"></i>')
+  assert out.count('<i style=') == 14 and len(set(re.findall(r'--x:(\d+)%', out))) == 14

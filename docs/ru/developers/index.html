@@ -215,6 +215,14 @@ html[lang="ru"] .heart>span>span>span::after{content:"Ваш агент";content
 @keyframes beat{from{transform:scale(1)}12%{transform:scale(1.14)}24%{transform:scale(1.02)}36%{transform:scale(1.09)}55%{transform:scale(1)}to{transform:scale(1)}}
 @keyframes drift{to{translate:.5em .4em}}
 @keyframes pulse{12%{filter:brightness(1.22)}55%{filter:none}}
+/* Little hearts keep rising inside the arc, behind the title: from its foot to under the rail,
+   each with its own place, size and pace (build.py). They are cut to the arc's inside: a half
+   round box, in from the rail and its wall (11% down, 4.8% in at the sides). With no motion none shows. */
+.fig.hearts{inset:11% 4.8% 0;width:auto;margin:0;aspect-ratio:auto;border-radius:50% 50% 0 0/100% 100% 0 0;overflow:hidden;pointer-events:none;animation:ticks .8s ease-out calc(var(--wait) + var(--dur)) both}
+.hearts i{position:absolute;left:var(--x);bottom:0;width:calc(var(--s)*1cqw);aspect-ratio:24/22;margin-left:calc(var(--s)*-.5cqw);background:#FF4D6D;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;opacity:0;animation:soar var(--d) linear var(--t) infinite}
+.hearts i:nth-child(3n){background:#FF8FA3}
+.hearts i:nth-child(4n+1){background:#FFF3E2}
+@keyframes soar{from{transform:translateY(40%) rotate(-14deg) scale(.5);opacity:0}10%{opacity:.95}75%{opacity:.75}to{transform:translate(3cqw,-48cqw) rotate(16deg) scale(1.1);opacity:0}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state
@@ -597,13 +605,13 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
       <div class="arc">
         <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="lane" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg><i class="trail" aria-hidden="true"></i>
         
-        
+        <div class="fig hearts" aria-hidden="true"><i style="--x:6%;--s:3.2;--d:7s;--t:-0.0s"></i><i style="--x:14%;--s:2.2;--d:9s;--t:-1.7s"></i><i style="--x:21%;--s:4.4;--d:8s;--t:-3.4s"></i><i style="--x:29%;--s:2.6;--d:11s;--t:-5.1s"></i><i style="--x:36%;--s:3.4;--d:7.5s;--t:-6.8s"></i><i style="--x:43%;--s:2;--d:10s;--t:-8.5s"></i><i style="--x:50%;--s:4;--d:9s;--t:-1.2s"></i><i style="--x:57%;--s:2.4;--d:8.5s;--t:-3.4s"></i><i style="--x:64%;--s:3.6;--d:10.5s;--t:-3.1s"></i><i style="--x:71%;--s:2.2;--d:7s;--t:-1.3s"></i><i style="--x:78%;--s:4.2;--d:9.5s;--t:-7.5s"></i><i style="--x:85%;--s:2.8;--d:8s;--t:-2.7s"></i><i style="--x:92%;--s:3.4;--d:11s;--t:-9.4s"></i><i style="--x:97%;--s:2;--d:9s;--t:-4.1s"></i></div>
       </div>
       <div class="tt">
         <h1 class="fit"><span class="l" style="--w:68;--g:900">Этот браузер</span> <span class="l" style="--w:139;--g:300">ваш агент</span> <span class="l" style="--w:117;--g:900">п<i class="heart"><span><span><span>о</span></span></span></i>любит</span></h1>
       </div>
     </div>
-    <p class="lede">Claude Code, Codex и другие MCP-клиенты читают Meridian и управляют им.<br>Доступ задаёте вы, а Workbench ставит их рядом со страницей.</p>
+    <p class="lede">Claude Code, Codex и любой MCP-агент читают Meridian и управляют им.<br>Доступ задаёте вы, а Workbench держит их рядом со страницей.</p>
   </div>
 </section>
 <section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:104;--g:300">MCP-сервер в</span> <span class="l" style="--w:102;--g:900">браузере</span></h2><div class="tx"><p>Любой MCP-клиент (Claude Code, Claude Desktop, Codex) может использовать 28 инструментов браузера: вкладки и спейсы, чтение страниц, клики и ввод текста, скриншоты, сплит-вью, Boosts, перевод и диалоги самих страниц. Чтобы подключить его, откройте <b>Settings › AI</b> и нажмите <b>Connect</b> рядом с Claude Code или Codex. Meridian покажет точную команду и выполнит её после вашего подтверждения.</p>

@@ -270,8 +270,8 @@ for (const [path, lines] of [
   ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
   ['docs/import-from-arc/index.html', ['Meridian rebuilds your Arc sidebar from the data already on your computer.', 'Spaces, pinned tabs and folders come over as they were, and you stay signed in.']],
   ['docs/ru/import-from-arc/index.html', ['Meridian заново собирает ваш сайдбар из данных Arc на компьютере.', 'Спейсы, вкладки и папки переезжают как были, и вы остаётесь в аккаунтах.']],
-  ['docs/developers/index.html', ["Claude Code, Codex and other MCP clients can read and drive Meridian.", "You decide their access. The Workbench puts them beside the page they work on."]],
-  ['docs/ru/developers/index.html', ["Claude Code, Codex и другие MCP-клиенты читают Meridian и управляют им.", "Доступ задаёте вы, а Workbench ставит их рядом со страницей."]],
+  ['docs/developers/index.html', ["Claude Code, Codex and any other MCP agent can read and drive Meridian.", "You set their access, and the Workbench keeps them right beside the page."]],
+  ['docs/ru/developers/index.html', ["Claude Code, Codex и любой MCP-агент читают Meridian и управляют им.", "Доступ задаёте вы, а Workbench держит их рядом со страницей."]],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
@@ -1330,8 +1330,20 @@ test('the developers guide\'s hero: the O of LOVE is a beating heart, with agent
     // the title still reads as words
     expect((await calm.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(path.includes('/ru/') ? 'этот браузер ваш агент полюбит' : 'browser your agent will love');
     expect(await calm.evaluate(() => document.getAnimations().filter((x) => x.timeline === document.timeline && x.playState === 'running').length)).toBe(0);
-    await expect(calm.locator('.fig, .pin')).toHaveCount(0);
+    await expect(calm.locator('.pin')).toHaveCount(0);
+    // the little hearts are for motion only: without it none shows
+    expect(await calm.locator('.fig.hearts i').evaluateAll((hs) => hs.every((x) => getComputedStyle(x).opacity === '0'))).toBe(true);
   }
+  // with motion little hearts keep rising inside the arc's dome, behind the title, each at its own size and pace
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/developers/index.html');
+  const dome = await page.locator('.fig.hearts').evaluate((f) => { const s = getComputedStyle(f), a = document.querySelector('.arc').getBoundingClientRect(), r = f.getBoundingClientRect(); return { hidden: f.getAttribute('aria-hidden'), clip: s.overflow, round: parseFloat(s.borderTopLeftRadius) > 40, inside: r.left > a.left && r.right < a.right && r.top > a.top, under: document.elementFromPoint(a.left + a.width / 2, a.bottom - 40).closest('h1') !== null, n: f.children.length, kinds: new Set([...f.children].map((x) => getComputedStyle(x).animationDuration + getComputedStyle(x).width)).size, anim: [getComputedStyle(f.children[0]).animationName, getComputedStyle(f.children[0]).animationIterationCount] }; });
+  expect(dome).toMatchObject({ hidden: 'true', clip: 'hidden', round: true, inside: true, under: true, n: 14, anim: ['soar', 'infinite'] });
+  expect(dome.kinds).toBeGreaterThan(8);
+  const up = async (share) => page.locator('.fig.hearts i').first().evaluate((x, sh) => { const a = x.getAnimations()[0]; a.pause(); a.currentTime = parseFloat(getComputedStyle(x).animationDuration) * 1000 * sh; return [x.getBoundingClientRect().top, parseFloat(getComputedStyle(x).opacity)]; }, share);
+  const [y1, y2, y3] = [await up(0.2), await up(0.6), await up(1)];
+  expect(y2[0]).toBeLessThan(y1[0] - 60);
+  expect([y1[1] > 0.5, y3[1]]).toEqual([true, 0]);
   // with motion the heart beats, the cursors drift, each at its own pace, and the arc glows on the beat
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/developers/index.html');
