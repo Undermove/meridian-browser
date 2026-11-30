@@ -1145,7 +1145,7 @@ test('the developers guide\'s title: browser your agent will love', async ({ pag
   }
 });
 
-test('the import guide\'s hero shows the move: a ghost of a sidebar, an arrow, and the sidebar rebuilt', async ({ page, open }) => {
+test('the import guide\'s hero shows the move: Arc\'s sidebar, one big key, and the sidebar rebuilt', async ({ page, open }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html']) {
     await page.goto(path);
@@ -1156,19 +1156,23 @@ test('the import guide\'s hero shows the move: a ghost of a sidebar, an arrow, a
       const turn = (el) => { const t = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(t.b, t.a) * 180 / Math.PI); };
       const part = (sel) => { const el = f.querySelector(sel), s = getComputedStyle(el), r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, border: s.borderTopStyle, face: s.backgroundColor, wall: s.boxShadow, seen: parseFloat(s.opacity), turn: turn(el) }; };
       const dots = getComputedStyle(f.querySelector('.new i'));
-      return { old: part('.old'), arrow: part('b'), fresh: part('.new'), rows: [f.querySelectorAll('.old i').length, f.querySelectorAll('.new i').length], dots: [dots.backgroundColor, dots.boxShadow], sign: getComputedStyle(f.querySelector('b'), '::before').content };
+      return { old: part('.old'), arrow: part('b'), fresh: part('.new'), rows: [f.querySelectorAll('.old i').length, f.querySelectorAll('.new i').length], dots: [dots.backgroundColor, dots.boxShadow], key: [getComputedStyle(f.querySelector('b')).backgroundColor, /^url\("data:image\/svg/.test(getComputedStyle(f.querySelector('b'), '::before').maskImage || getComputedStyle(f.querySelector('b'), '::before').webkitMaskImage), f.querySelector('b').getBoundingClientRect().width / f.getBoundingClientRect().width] };
     });
     // left to right: what was, the way over, what is
     expect(m.old.x).toBeLessThan(m.arrow.x); expect(m.arrow.x).toBeLessThan(m.fresh.x);
     expect(m.rows).toEqual([5, 5]);
-    // the old one is an outline, faded; the new one is solid, on a wall, its spaces in colour
-    expect([m.old.border, m.old.face, m.old.wall]).toEqual(['dashed', 'rgba(0, 0, 0, 0)', 'none']);
-    expect(m.old.seen).toBeLessThan(0.6);
+    // the old one lies flat and dull; the new one is bright, on a wall, its spaces in colour
+    expect(m.old.wall).toBe('none');
+    expect(['rgba(0, 0, 0, 0)', 'rgb(255, 243, 226)']).not.toContain(m.old.face);
     expect([m.fresh.border, m.fresh.face, m.fresh.seen]).toEqual(['none', 'rgb(255, 243, 226)', 1]);
     expect(m.fresh.wall).not.toBe('none');
     expect(m.dots[0]).toBe('rgb(255, 63, 142)');
     expect(m.dots[1]).toMatch(/rgb\(32, 56, 255\).*rgb\(0, 205, 180\)/);
-    expect(m.sign).toBe('"→"');
+    // between them the one click: a big yellow key with a pointer on it
+    expect(m.key.slice(0, 2)).toEqual(['rgb(255, 212, 31)', true]);
+    expect(m.key[2]).toBeGreaterThan(0.14);
+    // the whole thing is big: near half the arc wide
+    expect((await fig.boundingBox()).width / (await page.locator('.arc').boundingBox()).width).toBeGreaterThan(0.42);
     // loose, turned against each other
     expect(Math.sign(m.old.turn)).toBe(-Math.sign(m.fresh.turn));
     // inside the arc, clear of the title; nothing else on the arc
@@ -1187,6 +1191,17 @@ test('the import guide\'s hero shows the move: a ghost of a sidebar, an arrow, a
   const rows = await page.locator('.fig.move .new i').evaluateAll((is) => is.map((i) => { const s = getComputedStyle(i); return [s.opacity, new DOMMatrix(s.transform).e < -20, parseFloat(s.animationDelay)]; }));
   for (const r of rows) expect(r.slice(0, 2)).toEqual(['0', true]);
   for (let i = 1; i < rows.length; i++) expect(rows[i][2]).toBeGreaterThan(rows[i - 1][2]);
+  // press the key and the rows go back; let go and they come over again
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+  const state = () => page.locator('.fig.move .new i').evaluateAll((is) => is.map((i) => getComputedStyle(i).opacity === '0'));
+  const key = await page.locator('.fig.move b').boundingBox();
+  await page.mouse.move(key.x + key.width / 2, key.y + key.height / 2);
+  expect(await state()).toEqual(Array(5).fill(false));
+  await page.mouse.down();
+  await expect.poll(state).toEqual(Array(5).fill(true));
+  expect(await page.locator('.fig.move b').evaluate((b) => new DOMMatrix(getComputedStyle(b).transform).f)).toBeGreaterThan(3);
+  await page.mouse.up();
+  await expect.poll(state).toEqual(Array(5).fill(false));
   // on a phone it stays inside the arc
   const phone = await open('docs/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const b = await phone.locator('.fig.move').boundingBox(), arc = await phone.locator('.arc').boundingBox();
