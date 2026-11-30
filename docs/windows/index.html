@@ -125,8 +125,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .pin:nth-child(even){--c:color-mix(in srgb,var(--ink) 72%,#fff)}
 .pin.warn{--c:#FFD41F;--k:#3A0611;--wall:#A88600}
 .pin.hot{--c:#FF3F1F;--k:#fff;--wall:#8E1E0C}
-/* a light label, for an arc of things that are not dates: it stands out from the rail */
-.pin.lit{--c:#FFF3E2;--k:var(--ink);--wall:color-mix(in srgb,#FFF3E2 52%,var(--ink))}
 .pin.dim{--c:color-mix(in srgb,var(--ink) 38%,var(--bg));--k:var(--ink);--wall:color-mix(in srgb,var(--ink) 16%,var(--bg))}
 .pin i,.pin b{display:grid;place-items:center;background:var(--c);color:var(--k);box-shadow:0 .13em 0 rgba(255,255,255,.4) inset,0 .3em 0 var(--wall);transition:transform .3s cubic-bezier(.3,1.7,.5,1),border-radius .3s}
 /* both 2.3em of the label's size tall: 3.71 * .62 and 2 * 1.15 */
@@ -141,7 +139,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .pin:hover b:only-child{border-radius:.54em}
 /* A drawing inside the arc, above the title (build.py puts it there when a guide names one). It is
    sized by the arc's width, and its parts by its own (cqw). */
-.fig{position:absolute;left:50%;top:27%;width:15%;aspect-ratio:1;margin-left:-7.5%;container-type:inline-size}
+.fig{position:absolute;left:50%;top:22%;width:17%;aspect-ratio:1;margin-left:-8.5%;container-type:inline-size}
 /* Four window panes, a colour each, with a sidebar drawn in. They lie loose, turned against each
    other, and square up into one window under the pointer. They fly in from the corners while the
    line is drawn. */
@@ -502,7 +500,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     <div class="arch">
       <div class="arc">
         <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg><i class="trail" aria-hidden="true"></i>
-        <ol class="pins"><li class="pin lit" style="left:13.79%;top:39.22%;--r:-50deg;--t:0.31"><i>Windows</i> <b>10</b></li><li class="pin lit" style="left:50.00%;top:5.45%;--r:0deg;--t:0.50"><i>Windows</i> <b>11</b></li><li class="pin lit" style="left:86.21%;top:39.22%;--r:50deg;--t:0.69"><i>Arc</i> <b>import</b></li></ol>
+        
         <div class="fig panes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       </div>
       <div class="tt">

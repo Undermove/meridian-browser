@@ -993,25 +993,6 @@ test('the Russian Easels guide has the same parts, and they fit a phone in both 
   }
 });
 
-test('the Windows guide\'s arc carries what it is about: both Windows versions and the import, none of them a deadline', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  for (const [path, words] of [['docs/windows/index.html', ['Windows 10', 'Windows 11', 'Arc import']], ['docs/ru/windows/index.html', ['Windows 10', 'Windows 11', 'Импорт Arc']]]) {
-    await page.goto(path);
-    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
-    const pins = await page.locator('.pin').evaluateAll((ps) => ps.map((p) => { const r = p.getBoundingClientRect(); return { text: p.innerText.replace(/\s+/g, ' ').toLowerCase(), x: r.left + r.width / 2, cls: p.className, face: getComputedStyle(p.querySelector('b')).backgroundColor, rail: getComputedStyle(document.querySelector('.arc .line')).stroke }; }));
-    expect(pins.map((p) => p.text)).toEqual(words.map((w) => w.toLowerCase()));
-    for (let i = 1; i < pins.length; i++) expect(pins[i].x).toBeGreaterThan(pins[i - 1].x + 100);
-    // no date that matters: the line is whole, with no dashes after anything
-    expect(pins.map((p) => p.cls)).toEqual(['pin lit', 'pin lit', 'pin lit']);
-    // light tiles, so they stand out from the dark rail they sit on
-    for (const p of pins) { expect(p.face).toBe('rgb(255, 243, 226)'); expect(p.face).not.toBe(p.rail); }
-    await expect(page.locator('.arc .trail')).toBeHidden();
-    // the labels stay clear of the title
-    const title = await page.locator('h1.fit').boundingBox();
-    expect(await page.locator('.pin').evaluateAll((ps, t) => ps.every((p) => { const r = p.getBoundingClientRect(); return r.bottom < t.y || r.right < t.x || r.left > t.x + t.width; }), title)).toBe(true);
-  }
-});
-
 test('the Windows guide\'s hero holds four loose window panes that click into one window under the pointer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const path of ['docs/windows/index.html', 'docs/ru/windows/index.html']) {
@@ -1028,10 +1009,11 @@ test('the Windows guide\'s hero holds four loose window panes that click into on
     expect(new Set(rest.map((p) => Math.sign(p.turn))).size).toBe(2);
     // two by two
     expect(rest[0].x).toBeLessThan(rest[1].x); expect(rest[2].x).toBeLessThan(rest[3].x); expect(rest[0].y).toBeLessThan(rest[2].y);
-    // inside the arc, under the label on its top and clear of the title
+    // the arc is a timeline: with no dates to show, this guide puts nothing on it
+    await expect(page.locator('.pin')).toHaveCount(0);
+    // inside the arc, under its top and clear of the title
     const box = await fig.boundingBox(), title = await page.locator('h1.fit').boundingBox(), arc = await page.locator('.arc').boundingBox();
-    const top = await page.locator('.pin').nth(1).boundingBox();
-    expect(box.y).toBeGreaterThan(top.y + top.height);
+    expect(box.y).toBeGreaterThan(arc.y + 40);
     expect(box.y + box.height * 1.15).toBeLessThan(title.y);
     expect(Math.abs(box.x + box.width / 2 - (arc.x + arc.width / 2))).toBeLessThan(2);
     expect(box.width).toBeGreaterThan(120);
