@@ -1099,8 +1099,9 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   const vt = by(/^Only after/);
   await expect(vt.locator('h2')).toHaveAttribute('id', 'vertical-tabs');
   await expect(vt.locator('.path kbd')).toHaveText(['Search tabs', 'Turn on Vertical Tabs']);
-  await expect(vt.locator('.tx > p:not(.slip):not(.ask)')).toHaveText(['Microsoft Edge has vertical tabs built in, so you may not need a new browser.', 'The Search tabs icon is in the top left of the window. Ctrl+Shift+, does the same.']);
-  await expect(vt.locator('.slip b')).toHaveText(['Tabs, or a whole sidebar', 'Need something well tested?']);
+  await expect(vt.locator('.tx > p:not(.slip):not(.ask)')).toHaveText(['You may not need a new browser: Microsoft Edge has vertical tabs built in.', 'Search tabs is the icon in the window\'s top-left corner.', 'Or press Ctrl+Shift+, instead.']);
+  await expect(vt.locator('.slip b')).toHaveText(['Edge or Meridian?', 'Need something well tested?']);
+  expect(await vt.locator('.slip').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n').slice(1)))).toEqual([['Edge puts your tabs down the side.', 'Meridian builds a whole sidebar around them: spaces, pinned tabs and folders.'], ['Then stay with Edge.']]);
   expect(await vt.locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../arc-alternatives/']);
   // its source came along, and nothing links to its old address
   await expect(page.locator('.fin .sources a').first()).toHaveAttribute('href', 'https://explore.microsoft.com/en-us/edge/features/vertical-tabs');
