@@ -256,10 +256,11 @@ test.describe('kinetic mode off', () => {
       expect(await kin(page)).toBe(false);
       const l = await look(page);
       expect([l.win, l.winOpacity, l.iso]).toEqual(['', '', '']);
-      // scrolling does not move the window or switch the bar's space
+      // scrolling does not move the window. The bar, fixed here too, takes the colours of the section under it.
+      const at = await page.evaluate(() => [...document.querySelectorAll('.space')].indexOf(document.querySelector('#private')));
       await page.evaluate(() => scrollTo({ top: document.querySelector('#private').offsetTop, behavior: 'instant' }));
       await page.waitForFunction(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
-      expect((await look(page)).nav).toBe('nav s0');
+      expect((await look(page)).nav).toBe('nav s' + at);
       expect((await look(page)).win).toBe('');
     });
   }

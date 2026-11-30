@@ -282,7 +282,7 @@ test.describe('Questions on a phone', () => {
 });
 
 test.describe('the footer', () => {
-  const GUIDES = ['Arc shuts down on December 22', 'Back up Arc', 'Move from Arc in one click', 'Arc alternative for Windows', 'Vertical tabs on Windows', 'A browser for AI coding agents', 'Arc alternatives compared', 'Alternatives with spaces'];
+  const GUIDES = ['Arc shuts down on December 22', 'Back up Arc', 'Move from Arc in one click', 'Arc alternative for Windows', 'Vertical tabs on Windows', 'A browser for AI coding agents', 'Arc alternatives compared'];
   const LINKS = ['GitHub', 'Releases', 'Privacy', 'Licenses', 'Report a problem'];
 
   test('on a phone the guides stand in two columns under their label, and no link breaks in two', async ({ open }) => {
@@ -327,3 +327,32 @@ for (const width of [320, 360, 390, 430]) {
     expect(out).toEqual([]);
   });
 }
+
+test.describe('the bar while scrolling, without the scrolling mode', () => {
+  const look = (page) => page.evaluate(() => {
+    const nav = document.querySelector('.nav'), r = nav.getBoundingClientRect(), s = getComputedStyle(nav);
+    return { top: r.top, left: r.left, right: innerWidth - r.right, cls: nav.className, bg: s.backgroundColor, position: s.position };
+  });
+  const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+
+  for (const [name, start] of [['a phone', (open) => phone(open)], ['a narrow Mac window', (open) => mac(open, 800)]]) {
+    test(`on ${name} it stays at the top, a band in the colours of the section under it`, async ({ open }) => {
+      const page = await start(open);
+      expect(await look(page)).toMatchObject({ top: 0, left: 0, right: 0, position: 'fixed', cls: 'nav s0' });
+      const spaces = await page.evaluate(() => [...document.querySelectorAll('.space')].map((s) => ({ y: Math.round(s.getBoundingClientRect().top + scrollY), bg: getComputedStyle(s).getPropertyValue('--bg').trim() })));
+      expect(spaces).toHaveLength(9);
+      for (const i of [3, 8, 1, 0]) {
+        await page.evaluate((y) => scrollTo(0, y), spaces[i].y);
+        await expect.poll(async () => { const b = await look(page); return [b.top, b.cls, b.bg]; }).toEqual([0, 'nav s' + i, rgb(spaces[i].bg)]);
+      }
+      // just short of a section, the bar still has the colours of the one before
+      await page.evaluate((y) => scrollTo(0, y - 80), spaces[4].y);
+      await expect.poll(async () => (await look(page)).cls).toBe('nav s3');
+    });
+  }
+
+  test('in the scrolling mode the bar has no band of its own', async ({ open }) => {
+    const page = await mac(open, 1280);
+    expect(await look(page)).toMatchObject({ position: 'fixed', bg: 'rgba(0, 0, 0, 0)' });
+  });
+});
