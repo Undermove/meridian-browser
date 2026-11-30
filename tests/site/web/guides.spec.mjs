@@ -1194,7 +1194,8 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   // and not there until the rail has been drawn
   const lane = await page.locator('.arc .lane').evaluate((el) => { const c = getComputedStyle(el), line = document.querySelector('.arc .line'); return { mid: el.getAttribute('d') === line.getAttribute('d') && !el.getAttribute('transform'), anim: c.animationName, waits: parseFloat(c.animationDelay) >= parseFloat(getComputedStyle(line).animationDelay) + parseFloat(getComputedStyle(line).animationDuration), thin: parseFloat(c.strokeWidth) < parseFloat(getComputedStyle(line).strokeWidth) / 4 }; });
   expect(lane).toEqual({ mid: true, anim: 'ticks, flow', waits: true, thin: true });
-  expect(await page.locator('.arc .shine').evaluate((el) => getComputedStyle(el).animationName)).toBe('draw');
+  // the dashes are the rail's only line here: no solid highlight along its edge
+  await expect(page.locator('.arc .shine')).toBeHidden();
   const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
   const [one, two] = [await at(3000), await at(4000)];
   expect(two[0].x).toBeGreaterThan(one[0].x + 0.02);
