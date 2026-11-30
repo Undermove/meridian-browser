@@ -1187,9 +1187,10 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   for (const c of cars) { expect(c[1]).toBeGreaterThan(24); expect(c[2]).toContain('burst'); }
   // a tile shoots out of Arc small, swells, settles, and shrinks into Meridian: its own animation, in step with the ride
   expect(cars[0][3]).toContain('15s');
-  // both ends answer every launch and arrival (one every 2.5s), and Meridian throws a ring
+  // both ends answer every launch and arrival (one every 2.5s). No ring ripples out of Meridian
   const ends0 = await page.locator('.fig.ride .end span').evaluateAll((ss) => ss.map((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration, getComputedStyle(el, '::after').animationName]));
-  expect(ends0).toEqual([['kick', '2.5s', 'none'], ['gulp', '2.5s', 'halo']]);
+  expect(ends0).toEqual([['kick', '2.5s', 'none'], ['gulp', '2.5s', 'none']]);
+  expect(await page.locator('.fig.ride .to span').evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none');
   // lights run along the middle of the rail, the way the tiles go: a path of their own, the rail's own line,
   // and not there until the rail has been drawn
   const lane = await page.locator('.arc .lane').evaluate((el) => { const c = getComputedStyle(el), line = document.querySelector('.arc .line'); return { mid: el.getAttribute('d') === line.getAttribute('d') && !el.getAttribute('transform'), anim: c.animationName, waits: parseFloat(c.animationDelay) >= parseFloat(getComputedStyle(line).animationDelay) + parseFloat(getComputedStyle(line).animationDuration), thin: parseFloat(c.strokeWidth) < parseFloat(getComputedStyle(line).strokeWidth) / 4 }; });
@@ -1197,10 +1198,23 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   // the dashes are the rail's only line here: no solid highlight along its edge
   await expect(page.locator('.arc .shine')).toBeHidden();
   const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
+  const both = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => ['ride', 'burst'].includes(a.animationName)).forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
   const [one, two] = [await at(3000), await at(4000)];
   expect(two[0].x).toBeGreaterThan(one[0].x + 0.02);
   // still on the rail on the way
   for (const c of two) expect(Math.abs(c.r - 520 / 1100)).toBeLessThan(0.012);
+  // a tile does not slide out: Arc spits it out in a hop off the rail, and it lands flattened
+  const R = 520 / 1100;
+  const shape = () => page.locator('.fig.ride .car:not(.end) span').first().evaluate((el) => { const m = new DOMMatrix(getComputedStyle(el).transform); return [Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)]; });
+  expect((await both(15000 * 0.035))[0].r).toBeGreaterThan(R + 0.02);
+  expect((await both(15000 * 0.07))[0].r).toBeCloseTo(R, 2);
+  const landed = await shape();
+  expect(landed[0]).toBeGreaterThan(1.1); expect(landed[1]).toBeLessThan(0.9);
+  // at the far end it crouches, leaps off the rail again and dives into Meridian
+  expect((await both(15000 * 0.955))[0].r).toBeGreaterThan(R + 0.02);
+  expect((await both(15000 * 0.999))[0].r).toBeCloseTo(R, 1);
+  expect((await shape())[0]).toBeLessThan(0.35);
+  await both(4000);
   // they leave from under the Arc tile and go in under the Meridian one
   const ends = (await tiles(page)).filter((c) => c.end);
   const start = await at(0);

@@ -157,9 +157,10 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
    import brings, a colour each. A tile hangs at the end of an arm as long as the arc's radius
    (520 of the box's 550 high) that turns about the middle of the arc's base, so it stays on the
    rail at any width. The arm only turns (`ride`): quick out of Arc, steady across, quick into
-   Meridian. The tile on it does the rest (`burst`, in step with it): it comes out small, swells
-   and settles, and shrinks into Meridian. One leaves and one arrives every 2.5s (15s for six),
-   and both ends answer on that beat: Arc kicks, Meridian gulps and throws a ring. Lights run
+   Meridian. The tile on it does the rest (`burst`, in step with it): Arc spits it out in a hop
+   off the rail and it lands flattened; at the far end it crouches, leaps and dives into Meridian.
+   One leaves and one arrives every 2.5s (15s for six), and both ends answer on that beat: Arc
+   winds up and kicks, Meridian opens, flattens as it swallows, and settles. Lights run
    down the middle of the rail the same way. Without motion the tiles stand spread along the rail. */
 .fig.ride{inset:0;width:auto;margin:0;aspect-ratio:auto;animation:ticks .6s ease-out calc(var(--wait) + var(--dur)*.85) both}
 .ride .car{position:absolute;left:50%;bottom:0;width:0;height:94.55%;transform-origin:50% 100%;transform:rotate(calc(-50deg + var(--n)*20deg));animation:ride 15s linear calc(var(--n)*-2.5s) infinite}
@@ -170,20 +171,18 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .ride .from{transform:rotate(-72deg)}
 .ride .to{transform:rotate(72deg)}
 .ride .end span{font-size:max(3.1cqw,11px);font-stretch:100%;rotate:none}
-.ride .car.from span{--c:color-mix(in srgb,var(--ink) 30%,var(--bg));--k:var(--ink);animation:kick 2.5s cubic-bezier(.2,.8,.3,1) infinite}
-.ride .car.to span{--c:#FFD41F;--k:#3A0611;animation:gulp 2.5s cubic-bezier(.2,.8,.3,1) infinite}
-.ride .car.to span::after{content:"";position:absolute;inset:-.2em;border-radius:.7em;border:.16em solid #FFD41F;opacity:0;animation:halo 2.5s ease-out infinite}
+.ride .car.from span{--c:color-mix(in srgb,var(--ink) 30%,var(--bg));--k:var(--ink);animation:kick 2.5s ease-out infinite}
+.ride .car.to span{--c:#FFD41F;--k:#3A0611;animation:gulp 2.5s ease-out infinite}
 /* the lane: dashes down the middle of the rail, on its own path. They come up once the rail is drawn */
 .arc .lane{display:none}
 /* with the lane, the rail's edge highlight would be a second line: it is left out */
 .arc:has(.ride) .shine{display:none}
 .arc:has(.ride) .lane{display:inline;stroke-dasharray:1.1 3.9;opacity:.5;animation:ticks .5s ease-out calc(var(--wait) + var(--dur)) both,flow 1.1s linear infinite}
 @keyframes ride{from{transform:rotate(-72deg);opacity:0}2%{opacity:1}7%{transform:rotate(-52deg)}93%{transform:rotate(52deg)}98%{opacity:1}to{transform:rotate(72deg);opacity:0}}
-@keyframes burst{from{transform:translate(-50%,-50%) scale(.2)}4%{transform:translate(-50%,-50%) scale(1.3)}8%{transform:translate(-50%,-50%) scale(1)}93%{transform:translate(-50%,-50%) scale(1)}97%{transform:translate(-50%,-50%) scale(1.15)}to{transform:translate(-50%,-50%) scale(.2)}}
+@keyframes burst{from{transform:translate(-50%,-50%) scale(.2);animation-timing-function:cubic-bezier(.2,.7,.4,1)}3.5%{transform:translate(-50%,-50%) translateY(-1.8em) rotate(-16deg) scale(.92,1.24);animation-timing-function:cubic-bezier(.6,0,.9,.5)}7%{transform:translate(-50%,-50%) scale(1.24,.76);animation-timing-function:ease-out}9%{transform:translate(-50%,-50%) scale(.95,1.08)}11%{transform:translate(-50%,-50%)}89%{transform:translate(-50%,-50%)}91.5%{transform:translate(-50%,-50%) scale(1.16,.82);animation-timing-function:cubic-bezier(.2,.7,.4,1)}95.5%{transform:translate(-50%,-50%) translateY(-2em) rotate(18deg) scale(.9,1.2);animation-timing-function:cubic-bezier(.6,0,.9,.5)}to{transform:translate(-50%,-50%) scale(.2)}}
 @keyframes sway{from{rotate:-3deg}to{rotate:3deg}}
-@keyframes kick{from{transform:translate(-50%,-50%) scale(1.14,.9)}22%{transform:translate(-50%,-50%)}}
-@keyframes gulp{from{transform:translate(-50%,-50%) scale(1.2)}30%{transform:translate(-50%,-50%)}}
-@keyframes halo{from{opacity:.9;transform:scale(1)}55%{opacity:0;transform:scale(1.5,1.9)}to{opacity:0}}
+@keyframes kick{from{transform:translate(-50%,-50%) scale(1.24,.8)}14%{transform:translate(-50%,-50%) scale(.95,1.06)}26%{transform:translate(-50%,-50%)}84%{transform:translate(-50%,-50%)}97%{transform:translate(-50%,-50%) scale(.86,1.16)}to{transform:translate(-50%,-50%) scale(1.24,.8)}}
+@keyframes gulp{from{transform:translate(-50%,-50%) scale(1.3,.78);filter:brightness(1.35)}12%{transform:translate(-50%,-50%) scale(.93,1.12)}24%{transform:translate(-50%,-50%) scale(1.04,.97);filter:none}34%{transform:translate(-50%,-50%)}88%{transform:translate(-50%,-50%)}to{transform:translate(-50%,-50%) scale(1.06,1.1)}}
 @keyframes flow{from{stroke-dashoffset:5}to{stroke-dashoffset:0}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
