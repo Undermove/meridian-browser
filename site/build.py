@@ -282,11 +282,11 @@ def stretch(text, bold, alone):
   return max(66 if bold else 50, min(150, round(room / max(len(text), 1))))
 
 
-def fit(tag, lines):
+def fit(tag, lines, anchor=''):
   # a space between the lines: read as text, the heading is still one sentence
   spans = ' '.join(f'<span class="l" style="--w:{stretch(t, bold, len(lines) == 1)};--g:{900 if bold else 300}">{t}</span>'
                   for t, bold in lines)
-  return f'<{tag} class="fit">{spans}</{tag}>'
+  return f'<{tag} class="fit"{anchor and f" id=\"{anchor}\""}>{spans}</{tag}>'
 
 
 TONES = {'!': ' hot', '~': ' warn', '-': ' dim'}
@@ -348,7 +348,7 @@ def arc(labels):
 def sections(body, cta):
   """The guide's body as one colour world per <h2>: (html, sources, placed). The Sources list is
   returned apart, for the closing section. A section holding <!--cta--> gets the download button
-  there (`placed`)."""
+  there (`placed`). A heading that ends in {#name} gets that id."""
   parts = re.split(r'<h2>(.*?)</h2>', body)
   chunks = [(None, parts[0])] + list(zip(parts[1::2], parts[2::2]))
   out, sources, placed, used = [], '', False, 0
@@ -366,7 +366,11 @@ def sections(body, cta):
       colour = SPACES[used % len(SPACES)]
       used += 1
     wide = ' wide' if 'class="timeline"' in content or 'class="tablewrap"' in content else ''
-    head = fit('h2', heading_lines(title)) if title else ''
+    # `<h2>Title {#place}</h2>`: the heading's id, for a link to that part of the page
+    anchor = re.search(r'\s*\{#([\w-]+)\}$', title or '')
+    if anchor:
+      title = title[:anchor.start()]
+    head = fit('h2', heading_lines(title), anchor.group(1) if anchor else '') if title else ''
     out.append(f'<section class="space {colour}{wide}"><div class="in">{head}<div class="tx">{content}</div></div></section>')
   return '\n'.join(out), sources, placed
 

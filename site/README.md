@@ -24,6 +24,7 @@ The template (`guide_template.html`) is the landing page's design: the title und
 
 In the body:
 
+- `<h2>Title {#name}</h2>` gives the heading that id, for a link to that part of the page.
 - `<h2>What you|lose</h2>`: a `|` sets the heading's line breaks, and a `*` after one makes that line bold. Without it, lines break between words and the last one is bold.
 - `<!--cta-->` puts the download button at that place, and the section takes the download's colour. Without it the button gets a section of its own after the body.
 - `<ul class="timeline">` is a rail of dated stops. A date is a big number with its small words around it: `<li><b><small>October</small> 22 <small>2026</small></b>text</li>`. `class="end"` on an item marks the stop the rest lead to; the rail after it is dashed. `<ul class="lost">` is a card for each thing that goes away: `<li><b>name</b><em>what to do</em><span>detail</span></li>`, the name struck out. `<ul class="gone">` is a row of struck-out names.
@@ -39,7 +40,7 @@ In the body:
 
 The headings are sized in the browser to fill their column, by the template's script. Anybody, Instrument Sans and DM Mono have no Cyrillic, so the Russian guides load Roboto Flex.
 
-Edit the files here and run the build; don't edit the built pages in `docs/`. The images and `install.sh` are hand-written in `docs/`. So is `docs/ru/index.html`, the old Russian home page's address: a `noindex` redirect to the English home page. So is `docs/arc-alternatives-spaces/index.html`, the old address of the spaces guide, merged into `arc-alternatives`: a `noindex` redirect there. So is `docs/demo/plain.html`: a deliberately plain page (browser-default styles, `noindex`, not in the sitemap) that the browser's "Give this site a new look" card opens. Keep it plain and keep its address.
+Edit the files here and run the build; don't edit the built pages in `docs/`. The images and `install.sh` are hand-written in `docs/`. So is `docs/ru/index.html`, the old Russian home page's address: a `noindex` redirect to the English home page. So is `docs/arc-alternatives-spaces/index.html`, the old address of the spaces guide, merged into `arc-alternatives`: a `noindex` redirect there. And `docs/vertical-tabs-windows/index.html`, merged into `windows` the same way. So is `docs/demo/plain.html`: a deliberately plain page (browser-default styles, `noindex`, not in the sitemap) that the browser's "Give this site a new look" card opens. Keep it plain and keep its address.
 
 ## Tests
 

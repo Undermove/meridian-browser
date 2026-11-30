@@ -387,6 +387,8 @@ html[lang="ru"] .tx .quote p::after{content:"»"}
 /* the tag hangs 14px over the card: its bottom margin is the list's top margin and that, taken back.
    The pointer goes through it to the card. */
 .tx .ask{position:relative;z-index:1;width:fit-content;margin:0 0 -36px 22px;padding:9px 14px 8px;border-radius:12px;background:var(--ink);color:var(--bg);font:500 13px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;box-shadow:0 5px 0 color-mix(in srgb,var(--ink) 58%,var(--bg));transform:rotate(-3deg);pointer-events:none;transition:transform .28s cubic-bezier(.3,1.7,.5,1)}
+/* room above the tag, which sticks up over its card */
+.tx *+.ask{margin-top:44px}
 .tx .ask:has(+.links li:first-child a:is(:hover,:focus-visible)){transform:translateY(-7px) rotate(-5deg)}
 .tx .ask:has(+.links li:first-child a:active){transform:translateY(7px) rotate(-3deg);transition-duration:.08s}
 .tx .cta+p{margin-top:36px}

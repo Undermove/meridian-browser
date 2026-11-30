@@ -168,3 +168,12 @@ def test_figure_without_a_name_is_nothing(build):
 def test_figure_unknown_name_fails_the_build(build):
   with pytest.raises(KeyError):
     build.figure('nope')
+
+
+def test_sections_a_heading_can_name_its_place_on_the_page(build):
+  out, _, _ = build.sections('<h2>Only one {#one}</h2><p>a</p><h2>Two</h2><p>b</p>', '')
+  first, second = out.split('\n')
+  head = build.fit('h2', build.heading_lines('Only one'), 'one')
+  assert head.startswith('<h2 class="fit" id="one"><span class="l"') and head.endswith('>Only one</span></h2>')
+  assert head in first and '{#' not in out
+  assert '<h2 class="fit"><span' in second

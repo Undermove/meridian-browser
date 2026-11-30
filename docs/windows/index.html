@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arc alternative for Windows with Arc import | Meridian</title>
-<meta name="description" content="Meridian for Windows 10 and 11: Arc&#x27;s sidebar, spaces, pinned tabs and split view, with one-click import from Arc. Free and open source.">
+<meta name="description" content="Meridian for Windows 10 and 11: Arc&#x27;s sidebar with vertical tabs, spaces, pinned tabs and split view, and one-click import from Arc. Free and open source.">
 <meta property="og:title" content="Arc alternative for Windows with Arc import | Meridian">
-<meta property="og:description" content="Meridian for Windows 10 and 11: Arc&#x27;s sidebar, spaces, pinned tabs and split view, with one-click import from Arc. Free and open source.">
+<meta property="og:description" content="Meridian for Windows 10 and 11: Arc&#x27;s sidebar with vertical tabs, spaces, pinned tabs and split view, and one-click import from Arc. Free and open source.">
 <meta property="og:image" content="https://meridianbrowser.app/screenshot.jpg">
 <meta property="og:url" content="https://meridianbrowser.app/windows/">
 <meta property="og:type" content="article">
@@ -387,6 +387,8 @@ html[lang="ru"] .tx .quote p::after{content:"»"}
 /* the tag hangs 14px over the card: its bottom margin is the list's top margin and that, taken back.
    The pointer goes through it to the card. */
 .tx .ask{position:relative;z-index:1;width:fit-content;margin:0 0 -36px 22px;padding:9px 14px 8px;border-radius:12px;background:var(--ink);color:var(--bg);font:500 13px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;box-shadow:0 5px 0 color-mix(in srgb,var(--ink) 58%,var(--bg));transform:rotate(-3deg);pointer-events:none;transition:transform .28s cubic-bezier(.3,1.7,.5,1)}
+/* room above the tag, which sticks up over its card */
+.tx *+.ask{margin-top:44px}
 .tx .ask:has(+.links li:first-child a:is(:hover,:focus-visible)){transform:translateY(-7px) rotate(-5deg)}
 .tx .ask:has(+.links li:first-child a:active){transform:translateY(7px) rotate(-3deg);transition-duration:.08s}
 .tx .cta+p{margin-top:36px}
@@ -528,7 +530,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 </section>
 <section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">What you get on</span> <span class="l" style="--w:117;--g:900">Windows</span></h2><div class="tx"><ul class="feats">
   <li><b>Spaces</b><span>Each has its own color, icon and profile, so work and personal logins stay apart.</span><span class="keys"><kbd>Alt+1…9</kbd> or <kbd>Ctrl+Alt+←/→</kbd></span></li>
-  <li><b>Pinned tabs and folders</b><span>Plus Favorites, and a Today list that archives itself.</span></li>
+  <li><b>Pinned tabs and folders</b><span>Plus Favorites, and a Today list that archives itself.</span><span class="keys"><kbd>Ctrl+S</kbd> hides the sidebar</span></li>
   <li><b>Command bar</b><span>Open tabs, history, the archive and the web in one list.</span><span class="keys"><kbd>Ctrl+T</kbd></span></li>
   <li><b>Split view</b><span>And Peek, Boosts and the Little window.</span><span class="keys"><kbd>Ctrl+Shift+=</kbd></span></li>
   <li><b>Built on Chromium</b><span>Sites, Google sign-in, passkeys and Chrome Web Store extensions work as in Chrome.</span></li>
@@ -548,10 +550,6 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <p class="slip"><b>Not yet: extensions</b>Arc's extensions don't come over on Windows yet. Install them again from the Chrome Web Store.</p>
 <ul class="links">
   <li><a href="../import-from-arc/">Everything the import covers</a></li>
-</ul>
-<p class="ask">Only after vertical tabs?</p>
-<ul class="links">
-  <li><a href="../vertical-tabs-windows/">Your options on Windows</a></li>
 </ul></div></div></section>
 <section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:900">Install</span></h2><div class="tx"><ul class="links">
   <li><a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe">Download Meridian-win.exe</a></li>
@@ -563,6 +561,17 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <p>SmartScreen says "Windows protected your PC" because Meridian isn't signed with a paid Microsoft certificate yet.</p>
 <p class="slip"><b>Check the download</b>Every release has signed checksums in <code>SHA256SUMS-win.txt</code>.</p>
 <p class="slip"><b>Honest note</b>The Windows build has had less hands-on testing than the Mac one. If something breaks, please <a href="https://github.com/Undermove/meridian-browser/issues">report it</a>.<br>Windows on ARM isn't supported.</p></div></div></section>
+<section class="space s5"><div class="in"><h2 class="fit" id="vertical-tabs"><span class="l" style="--w:125;--g:300">Only after</span> <span class="l" style="--w:66;--g:900">vertical tabs?</span></h2><div class="tx"><p>Microsoft Edge has vertical tabs built in, so you may not need a new browser.</p>
+<ul class="paths">
+  <li><b>In Microsoft Edge</b><span class="path"><kbd>Search tabs</kbd> › <kbd>Turn on Vertical Tabs</kbd></span></li>
+</ul>
+<p>The <b>Search tabs</b> icon is in the top left of the window. <code>Ctrl+Shift+,</code> does the same.</p>
+<p class="slip"><b>Tabs, or a whole sidebar</b>Edge puts your tabs down the side. Meridian adds a whole sidebar around them, with spaces, pinned tabs and folders.</p>
+<p class="slip"><b>Need something well tested?</b>Stay with Edge.</p>
+<p class="ask">Looking at other options?</p>
+<ul class="links">
+  <li><a href="../arc-alternatives/">Arc alternatives compared</a></li>
+</ul></div></div></section>
 <section class="space s0 band">
   <div class="in">
     <p>Meridian brings your Arc sidebar over in one click.</p>
@@ -571,7 +580,11 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 </section>
 <section class="space s7 last">
   <div class="in">
-    <div class="fin"><p class="updated mono">Updated November 20, 2026.</p><div class="src"></div></div>
+    <div class="fin"><p class="updated mono">Updated November 20, 2026.</p><div class="src"><h2>Sources</h2>
+<ul class="sources">
+  <li>Microsoft: <a href="https://explore.microsoft.com/en-us/edge/features/vertical-tabs">Vertical tabs in Microsoft Edge</a></li>
+  <li>Meridian: <a href="https://github.com/Undermove/meridian-browser">github.com/Undermove/meridian-browser</a></li>
+</ul></div></div>
     <h2 class="fit"><span class="l" style="--w:100;--g:900">More guides</span></h2>
     <nav aria-label="More guides">
       <ul class="tiles">
@@ -580,7 +593,6 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <li><a class="tile s5" href="../save-arc-boosts/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" transform="translate(1.4 1.4)" d="M13 3.6L5.6 13.2h5.2l-1.2 7 7.8-9.8h-5.3z"/><path d="M13 3.6L5.6 13.2h5.2l-1.2 7 7.8-9.8h-5.3z"/></svg>Save your Arc Boosts</a></li>
 <li><a class="tile s2" href="../export-arc-easels/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" transform="translate(1.4 1.4)" d="M4.6 5h13.8v8.4H4.6zM8.6 9.2a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0-5.8 0zM7.8 15.2l-1.4 4.4M15.2 15.2l1.4 4.4"/><path d="M4.6 5h13.8v8.4H4.6zM8.6 9.2a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0-5.8 0zM7.8 15.2l-1.4 4.4M15.2 15.2l1.4 4.4"/></svg>Export your Arc Easels</a></li>
 <li><a class="tile s0" href="../import-from-arc/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" transform="translate(1.4 1.4)" d="M3.6 11.5h6.2M7.2 8.2l3.3 3.3-3.3 3.3M14 4.6h3.8a1 1 0 0 1 1 1v11.8a1 1 0 0 1-1 1H14z"/><path d="M3.6 11.5h6.2M7.2 8.2l3.3 3.3-3.3 3.3M14 4.6h3.8a1 1 0 0 1 1 1v11.8a1 1 0 0 1-1 1H14z"/></svg>Move from Arc in one click</a></li>
-<li><a class="tile s5" href="../vertical-tabs-windows/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" transform="translate(1.4 1.4)" d="M4.8 5.6h3.2M4.8 11.5h3.2M4.8 17.4h3.2M13 5.6h5.4v11.8H13z"/><path d="M4.8 5.6h3.2M4.8 11.5h3.2M4.8 17.4h3.2M13 5.6h5.4v11.8H13z"/></svg>Vertical tabs on Windows</a></li>
 <li><a class="tile s8" href="../developers/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" transform="translate(1.4 1.4)" d="M4.8 6.6l5.8 4.9-5.8 4.9 5.8-4.9zM13 17.4h6"/><path d="M4.8 6.6l5.8 4.9-5.8 4.9 5.8-4.9zM13 17.4h6"/></svg>A browser for AI coding agents</a></li>
 <li><a class="tile s8" href="../arc-alternatives/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" transform="translate(1.4 1.4)" d="M4.9 12.4h2.4v6H4.9zM10.5 5.2h2.4v13.2h-2.4zM16.1 9h2.4v9.4h-2.4z"/><path d="M4.9 12.4h2.4v6H4.9zM10.5 5.2h2.4v13.2h-2.4zM16.1 9h2.4v9.4h-2.4z"/></svg>Arc alternatives compared</a></li>
       </ul>

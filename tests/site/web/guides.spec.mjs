@@ -691,7 +691,7 @@ test('the closing section: the sources as a card under the note on how they were
   await expect(card.locator('.sources > li')).toHaveCount(4);
   expect(await card.evaluate((el) => getComputedStyle(el).borderTopWidth)).not.toBe('0px');
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(8);
+  await expect(tiles).toHaveCount(7);
   await tiles.first().scrollIntoViewIfNeeded();
   await expect.poll(() => tiles.evaluateAll((ts) => [...new Set(ts.map((t) => getComputedStyle(t.parentElement).opacity))])).toEqual(['1']);
   // each tile has an icon of its own: a badge on a side wall in the tile's ink, turned loose, that
@@ -748,7 +748,7 @@ test('on a phone a tile\'s icon stays above its name', async ({ open }) => {
     range.selectNodeContents(t.lastChild);
     return range.getBoundingClientRect().top - t.querySelector('svg').getBoundingClientRect().bottom;
   }));
-  expect(gaps).toHaveLength(8);
+  expect(gaps).toHaveLength(7);
   for (const g of gaps) expect(g).toBeGreaterThanOrEqual(10);
 });
 
@@ -760,7 +760,7 @@ test('the note on when a guide was updated names the day, not a version of the a
 });
 
 test('a guide with no sources still shows how it was checked, and one with neither shows no card', async ({ page }) => {
-  await page.goto('docs/windows/index.html');
+  await page.goto('docs/ru/windows/index.html');
   await expect(page.locator('.fin .updated')).toBeVisible();
   await expect(page.locator('.fin .src')).toBeHidden();
   await page.evaluate(() => { document.querySelector('.fin .updated').textContent = ''; });
@@ -1069,7 +1069,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   expect(new Set(m.map((c) => c.face)).size).toBe(2);
   expect(new Set(m.map((c) => c.turn)).size).toBe(2);
   for (const c of m) expect(c.wall).not.toBe('none');
-  expect(m.map((c) => c.keys)).toEqual([['Alt+1…9', 'Ctrl+Alt+←/→'], [], ['Ctrl+T'], ['Ctrl+Shift+='], [], []]);
+  expect(m.map((c) => c.keys)).toEqual([['Alt+1…9', 'Ctrl+Alt+←/→'], ['Ctrl+S'], ['Ctrl+T'], ['Ctrl+Shift+='], [], []]);
   // a key is a key: on its own wall, never broken over two lines
   expect(await feats.locator('kbd').first().evaluate((k) => { const s = getComputedStyle(k); return [s.boxShadow !== 'none', s.whiteSpace]; })).toEqual([true, 'nowrap']);
   expect(await by(/^What you get/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The Workbench and the MCP server, for AI coding agents', '../developers/']]);
@@ -1077,8 +1077,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   await expect(by(/^Importing/).locator('.steps > li')).toHaveText(['Quit Arc.', 'Choose Import from Arc.']);
   await expect(by(/^Importing/).locator('.moves > li')).toHaveText(['Spaces', 'Pinned tabs', 'Folders', 'Favorites', 'Logins', 'Passwords', 'History']);
   await expect(by(/^Importing/).locator('.slip')).toHaveText('Not yet: extensionsArc\'s extensions don\'t come over on Windows yet. Install them again from the Chrome Web Store.');
-  await expect(by(/^Importing/).locator('.ask')).toHaveText('Only after vertical tabs?');
-  expect(await by(/^Importing/).locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../vertical-tabs-windows/']);
+  expect(await by(/^Importing/).locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/']);
   // install: the download is a card, SmartScreen's way through is keys
   const get = by(/^Install/).locator('.links a').first();
   await expect(get).toHaveText('Download Meridian-win.exe');
@@ -1086,7 +1085,23 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   await expect(by(/^Install/).locator('.path kbd')).toHaveText(['More info', 'Run anyway']);
   await expect(by(/^Install/).locator('.slip b')).toHaveText(['Check the download', 'Honest note']);
   await expect(by(/^Install/).locator('.slip a')).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/issues');
+  // the vertical tabs guide lives here now: Edge's own way first, said plainly
+  const vt = by(/^Only after/);
+  await expect(vt.locator('h2')).toHaveAttribute('id', 'vertical-tabs');
+  await expect(vt.locator('.path kbd')).toHaveText(['Search tabs', 'Turn on Vertical Tabs']);
+  await expect(vt.locator('.tx > p:not(.slip):not(.ask)')).toHaveText(['Microsoft Edge has vertical tabs built in, so you may not need a new browser.', 'The Search tabs icon is in the top left of the window. Ctrl+Shift+, does the same.']);
+  await expect(vt.locator('.slip b')).toHaveText(['Tabs, or a whole sidebar', 'Need something well tested?']);
+  expect(await vt.locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../arc-alternatives/']);
+  // its source came along, and nothing links to its old address
+  await expect(page.locator('.fin .sources a').first()).toHaveAttribute('href', 'https://explore.microsoft.com/en-us/edge/features/vertical-tabs');
+  await expect(page.locator('a[href*="vertical-tabs-windows"]')).toHaveCount(0);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+});
+
+test('the vertical tabs guide\'s old address leads to its place in the Windows guide', async ({ page }) => {
+  await page.goto('docs/vertical-tabs-windows/index.html');
+  await expect(page).toHaveURL(/\/windows\/(index\.html)?#vertical-tabs$/);
+  await expect(page.locator('#vertical-tabs')).toBeInViewport();
 });
 
 test('the Russian Windows guide has the same parts, and both fit a phone', async ({ page, open }) => {

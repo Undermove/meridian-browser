@@ -282,7 +282,7 @@ test.describe('Questions on a phone', () => {
 });
 
 test.describe('the footer', () => {
-  const GUIDES = ['Arc shuts down on December 22', 'Back up Arc', 'Move from Arc in one click', 'Arc alternative for Windows', 'Vertical tabs on Windows', 'A browser for AI coding agents', 'Arc alternatives compared'];
+  const GUIDES = ['Arc shuts down on December 22', 'Back up Arc', 'Move from Arc in one click', 'Arc alternative for Windows', 'A browser for AI coding agents', 'Arc alternatives compared'];
   const LINKS = ['GitHub', 'Releases', 'Privacy', 'Licenses', 'Report a problem'];
 
   test('on a phone the guides stand in two columns under their label, and no link breaks in two', async ({ open }) => {
@@ -291,7 +291,7 @@ test.describe('the footer', () => {
     await expect(guides.locator('a')).toHaveText(GUIDES);
     const xs = await guides.locator('li').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
     expect([...new Set(xs)].sort((a, b) => a - b)).toHaveLength(2);
-    expect(xs.filter((x) => x === xs[0])).toHaveLength(4);
+    expect(xs.filter((x) => x === xs[0])).toHaveLength(Math.ceil(GUIDES.length / 2));
     const [label, first] = [await box(guides.locator('.label')), await box(guides.locator('li').first())];
     expect(label.b).toBeLessThanOrEqual(first.t);
     // no dots between them

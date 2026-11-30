@@ -21,9 +21,11 @@ from conftest import ROOT
 BASE = 'https://meridianbrowser.app/'
 DOCS = ROOT / 'docs'
 # docs/ pages the build does not write. demo/plain.html, ru/index.html (the old Russian home page) and
-# arc-alternatives-spaces/index.html (a guide merged into arc-alternatives) are noindex: the two old
+# arc-alternatives-spaces/index.html (a guide merged into arc-alternatives; vertical-tabs-windows/
+# likewise, merged into windows) are noindex: the two old
 # addresses redirect so they keep working, and the sitemap leaves them out.
-HAND_WRITTEN_HTML = {'demo/plain.html', 'ru/index.html', 'arc-alternatives-spaces/index.html'}
+HAND_WRITTEN_HTML = {'demo/plain.html', 'ru/index.html', 'arc-alternatives-spaces/index.html',
+                     'vertical-tabs-windows/index.html'}
 EXTERNAL = ('http:', 'https:', 'mailto:', 'data:', 'javascript:', 'tel:')
 
 
@@ -239,6 +241,15 @@ def test_the_merged_spaces_guide_redirects_to_the_comparison(site):
   stub = (DOCS / 'arc-alternatives-spaces' / 'index.html').read_text()
   assert site.page('arc-alternatives-spaces/index.html').noindex
   assert '<meta http-equiv="refresh" content="0; url=../arc-alternatives/">' in stub
+
+
+def test_the_merged_vertical_tabs_guide_redirects_to_the_windows_guide(site):
+  assert [f'{rel}: {url}' for rel, _, url, target, _ in site.links()
+          if target == 'vertical-tabs-windows/index.html' and rel != target] == []
+  stub = (DOCS / 'vertical-tabs-windows' / 'index.html').read_text()
+  assert site.page('vertical-tabs-windows/index.html').noindex
+  assert '<meta http-equiv="refresh" content="0; url=../windows/#vertical-tabs">' in stub
+  assert 'id="vertical-tabs"' in (DOCS / 'windows' / 'index.html').read_text()
 
 
 def test_canonical_hreflang_and_og_url_map_to_the_pages(site):
