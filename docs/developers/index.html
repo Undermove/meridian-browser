@@ -584,6 +584,69 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
   .demo .btns>*{padding:9px 11px;border-radius:9px}
   .demo .say{font-size:15.5px}
 }
+/* A second mockup (site/parts/context-insights.html): the Workbench alone, with Context Insights
+   open beside the agent's terminal. It builds on the preview's rules above. A checkbox holds
+   whether the panel is open: the share on the agent's tab and the panel's cross both turn it.
+   The numbers are those of the app's own picture of it. */
+.demo.ins .win{grid-template-columns:1fr;font-size:clamp(10px,1.7cqw,15px)}
+.demo.ins .page{height:auto}
+.demo.ins .cols{grid-template-columns:19% 1fr}
+.demo.ins:has(#ci-open:checked) .cols{grid-template-columns:19% 1fr 39%}
+.demo.ins .main{grid-template-rows:minmax(15cqw,1.2fr) auto minmax(13cqw,1fr)}
+.demo .files span{display:flex;align-items:center;gap:.6cqw;padding:.45cqw 0}
+.demo .pill.work{background:#E7E6F8;color:var(--k);font-weight:600}
+.demo .pill.work::before{content:"";display:inline-block;width:.55em;height:.55em;margin-right:.5em;border-radius:50%;background:#7B78DA}
+/* (the page's own rule for keys has a border) */
+.demo kbd{padding:.1em .5em;border:0;border-radius:.4em;background:#EDEDF1;box-shadow:0 1px 0 rgba(29,28,34,.2);color:var(--mut);font:600 .78em inherit;font-family:inherit}
+.demo .mh kbd{background:none;box-shadow:none}
+.demo .ed.none{align-items:center;justify-content:center;gap:.7em;color:var(--mut)}
+.demo .ed.none span{display:flex;align-items:center;gap:.3em;font-size:.88em}
+.demo .atab{display:flex;align-items:center;gap:.6em;padding:.6em 1em;border-top:2px solid #7B78DA;border-bottom:1px solid var(--line);font-weight:600}
+.demo .atab .ag{width:1.5em;height:1.5em;border-radius:.4em}
+.demo .chip{padding:.15em .6em;border-radius:99px;background:#DCEFE4;color:#1F6B45;font-size:.85em;font-weight:700}
+.demo .chip:hover{background:#C9E6D5}
+.demo.ins .term{justify-content:flex-start;border-top:0;color:var(--mut)}
+.demo.ins .term .you{color:var(--k)}
+.demo .ci{display:none;flex-direction:column;min-width:0;border-left:1px solid var(--line);background:#F7F7FA}
+.demo.ins:has(#ci-open:checked) .ci{display:flex}
+.demo .ctabs{display:flex;align-items:center;gap:1em;padding:.7em 1em;border-bottom:1px solid var(--line);color:var(--mut);white-space:nowrap;overflow:hidden}
+.demo .ctabs .on{padding:.25em .6em;border-radius:.5em;background:#E7E6F8;color:var(--k);font-weight:600}
+.demo .ctabs .close{margin-left:auto}
+.demo .cb{display:grid;gap:.55em;padding:1.1em 1.2em 1.3em}
+.demo .cb .h{font-size:1.2em}
+.demo .cb .sub,.demo .lim em{font-style:normal;color:var(--mut);font-size:.9em}
+.demo .cb small{display:flex;justify-content:space-between;margin-top:.9em;font-size:.8em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.demo .cb u{text-decoration:none;font-weight:500;letter-spacing:0;text-transform:none}
+.demo .lim{display:grid;grid-template-columns:1fr auto;gap:.35em}
+.demo .lim i,.demo .lim em{grid-column:1/-1}
+.demo .lim i,.demo .stack{height:.55em;border-radius:99px;background:#E6E6EC;overflow:hidden}
+.demo .lim i::before{content:"";display:block;width:calc(var(--p)*1%);height:100%;border-radius:99px;background:#4FA872}
+.demo .used{color:var(--mut)}
+.demo .used b{font-size:2.3em;line-height:1;color:#3E9A63}
+.demo .stack{display:flex;height:.8em}
+.demo .stack i{flex:none;width:calc(var(--w)*1%);background:var(--c)}
+.demo .leg{display:grid;gap:.1em;margin-top:.3em}
+.demo .leg>div{display:flex;align-items:center;gap:.6em;padding:.2em .4em;margin:0 -.4em;border-radius:.4em}
+.demo .leg>div:hover{background:rgba(29,28,34,.06)}
+.demo .leg>div::before{content:"";flex:none;width:.7em;height:.7em;border-radius:.2em;background:var(--c)}
+.demo .leg .free::before{background:none;box-shadow:0 0 0 1px rgba(29,28,34,.2) inset}
+.demo .leg em{margin-left:auto;font-style:normal;color:var(--mut)}
+.demo details{margin-top:.3em}
+.demo summary{display:flex;align-items:center;gap:.6em;font-weight:700;cursor:pointer;list-style:none}
+.demo summary::-webkit-details-marker{display:none}
+.demo summary::before{content:"›";color:var(--mut);transition:transform .15s}
+.demo details[open] summary::before{transform:rotate(90deg)}
+.demo details p{display:flex;justify-content:space-between;margin:.4em 0 0 1.2em;font:500 .92em ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.demo details em{font-style:normal;color:var(--mut)}
+.demo:has(#ci-open:focus-visible) .chip{outline:3px solid currentColor;outline-offset:2px}
+@container (max-width:620px){
+  .demo.ins .win{font-size:12.5px}
+  .demo.ins .cols,.demo.ins:has(#ci-open:checked) .cols{grid-template-columns:1fr}
+  .demo.ins .main{grid-template-rows:auto auto}
+  .demo.ins .term{padding:10px 12px;min-height:0}
+  .demo.ins .tb .pill:not(.work){display:none}
+  .demo.ins .ci{border-left:0;border-top:1px solid var(--line)}
+}
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
    </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
    rounded ground under the pointer would run into it). Each step's number is a loose key; ticked, it goes down, lights
@@ -866,7 +929,36 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   <li><b>Secrets vault</b><span>API keys reach agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</span></li>
   <li><b>Sandboxed agents</b><span>With Docker or OrbStack, the agent sees only your project.</span></li>
 </ul>
-<img src="../changelog-images/context-insights.png" alt="Context Insights: the context window broken down, prompt cache and usage limits" loading="lazy"></div></div></section>
+<figure class="demo ins" aria-label="A mockup to try: Context Insights in the Workbench">
+  <input type="checkbox" name="ci" id="ci-open" checked>
+  <div class="win"><div class="page"><div class="v wb">
+    <div class="tb"><span class="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.5l2 2.5h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>my-app</span><i class="ag c" title="Claude Code">C</i><span class="addr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg>http://localhost:3000</span><span class="pill work">1 agent working</span><span class="pill">5h 42%</span><span class="pill">week 12%</span></div>
+    <div class="cols">
+      <div class="files"><small>Files</small><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.5l2 2.5h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>home</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4V20.5H7zM14 3.5v4h4"/></svg>session.jsonl</span></div>
+      <div class="main">
+        <div class="ed none">Open a file from the tree<span><kbd>⌘</kbd><kbd>S</kbd> save</span></div>
+        <div class="atab"><i class="ag c">C</i><span class="task">Fix the login page</span><label class="chip" for="ci-open">46%</label></div>
+        <div class="term"><p>Meridian browser tools are connected for this session.</p><p class="you">› Fix the login page</p></div>
+      </div>
+      <div class="ci">
+        <div class="ctabs"><span>Hub</span><span>Secrets</span><span>Customize</span><span class="on">Insights</span><label class="close" for="ci-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></label></div>
+        <div class="cb">
+          <b class="h">Context Insights</b><em class="sub">Fix the login page · Opus 5.5</em>
+          <small>Usage limits</small>
+          <div class="lim"><span>5-hour window</span><b>42%</b><i style="--p:42"></i><em>Resets in 2 h</em></div>
+          <div class="lim"><span>Week</span><b>12%</b><i style="--p:12"></i><em>Resets Sun 20:46</em></div>
+          <small>Context window<u>92k / 200k</u></small>
+          <div class="used"><b>46</b> % used</div>
+          <div class="stack"><i style="--w:1.0;--c:#9A99A6"></i><i style="--w:0.5;--c:#8E8EDB"></i><i style="--w:1.0;--c:#3FA3A3"></i><i style="--w:0.3;--c:#D9A12B"></i><i style="--w:0.5;--c:#3FA96B"></i><i style="--w:42.7;--c:#6A5BD6"></i></div>
+          <div class="leg"><div style="--c:#9A99A6"><span>System prompt</span><em>2k · 1.0%</em></div><div style="--c:#8E8EDB"><span>System tools</span><em>1k · 0.5%</em></div><div style="--c:#3FA3A3"><span>MCP tools</span><em>1.9k · 1.0%</em></div><div style="--c:#D9A12B"><span>Skills</span><em>600 · 0.3%</em></div><div style="--c:#3FA96B"><span>Memory files</span><em>1k · 0.5%</em></div><div style="--c:#6A5BD6"><span>Messages</span><em>85.5k · 42.7%</em></div><div class="free"><span>Free space</span><em>108k · 54.0%</em></div></div>
+          <details><summary>MCP tools · 1.9k</summary><p>meridian<em>1.9k</em></p></details>
+          <details><summary>Memory files · 1k</summary><p>CLAUDE.md<em>1k</em></p></details>
+        </div>
+      </div>
+    </div>
+  </div></div></div>
+  <figcaption class="say"><span>Click 46% on the agent's tab to open or close the breakdown.</span></figcaption>
+</figure></div></div></section>
 <section class="space s0 band">
   <div class="in">
     <p>Meridian brings your Arc sidebar over in one click.</p>

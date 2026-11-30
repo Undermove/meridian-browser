@@ -1339,6 +1339,8 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   await expect(by(/^The Workbench/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
   expect(await by(/^The Workbench/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
   await expect(by(/^The Workbench/).locator('.slip b')).toHaveText('This session only');
+  // (the picture of Context Insights is now a mockup to try: see the test below)
+  await expect(page.locator('main img')).toHaveCount(0);
   expect(await page.locator('main .tx > ol:not(.steps):not(.levels), main .tx > ul:not([class])').count()).toBe(0);
   // and it fits a phone
   for (const path of ['docs/developers/index.html']) {
@@ -1453,4 +1455,60 @@ test('the developers guide has a preview of the browser to try: the real Workben
   expect(await d.locator('.card .btns label').evaluateAll((ls) => ls.every((l) => l.getBoundingClientRect().height >= 34 && parseFloat(getComputedStyle(l).fontSize) >= 12))).toBe(true);
   await d.locator('.card .btns label', { hasText: 'Deny' }).tap();
   await expect(d.locator('.term .r.deny')).toBeVisible();
+});
+
+test('the developers guide has a mockup of Context Insights: the Workbench with the breakdown beside the agent\'s terminal', async ({ page, open }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/developers/index.html');
+  const demo = page.locator('figure.demo.ins');
+  await demo.scrollIntoViewIfNeeded();
+  await expect(demo).toHaveAttribute('aria-label', /Context Insights/);
+  const texts = (sel) => demo.locator(sel).evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
+  // the Workbench's toolbar says what the agents are up to and how much of the limits is used
+  expect(await texts('.tb .pill')).toEqual(['1 agent working', '5h 42%', 'week 12%']);
+  expect(await texts('.files span')).toEqual(['home', 'session.jsonl']);
+  expect(await texts('.atab .task')).toEqual(['Fix the login page']);
+  // the panel is open beside the terminal: the limits as bars, the context window broken down
+  expect(await texts('.ci .h')).toEqual(['Context Insights']);
+  expect(await demo.locator('.ci .lim').evaluateAll((ls) => ls.map((l) => { const bar = l.querySelector('i'), fill = getComputedStyle(bar, '::before'); return [l.querySelector('span').textContent, l.querySelector('b').textContent, Math.round(100 * parseFloat(fill.width) / bar.getBoundingClientRect().width), l.querySelector('em').textContent]; }))).toEqual([['5-hour window', '42%', 42, 'Resets in 2 h'], ['Week', '12%', 12, 'Resets Sun 20:46']]);
+  expect(await texts('.ci .used')).toEqual(['46 % used']);
+  const rows = await demo.locator('.ci .leg > div').evaluateAll((rs) => rs.map((r) => [r.querySelector('span').textContent, r.querySelector('em').textContent, getComputedStyle(r, '::before').backgroundColor]));
+  expect(rows.map((r) => r.slice(0, 2))).toEqual([['System prompt', '2k · 1.0%'], ['System tools', '1k · 0.5%'], ['MCP tools', '1.9k · 1.0%'], ['Skills', '600 · 0.3%'], ['Memory files', '1k · 0.5%'], ['Messages', '85.5k · 42.7%'], ['Free space', '108k · 54.0%']]);
+  // the bar is those parts in their colours, in order, and adds up to what is used
+  const bar = await demo.locator('.ci .stack').evaluate((st) => { const w = st.getBoundingClientRect().width; return [...st.children].map((i) => [getComputedStyle(i).backgroundColor, 100 * i.getBoundingClientRect().width / w]); });
+  expect(bar.map((b) => b[0])).toEqual(rows.slice(0, 6).map((r) => r[2]));
+  expect(Math.abs(bar.reduce((sum, b) => sum + b[1], 0) - 46)).toBeLessThan(1.5);
+  expect(bar[5][1]).toBeGreaterThan(40);
+  // a group opens to show what is in it
+  const group = demo.locator('.ci details').first();
+  await expect(group.locator('summary')).toHaveText('MCP tools · 1.9k');
+  expect(await group.evaluate((d) => d.open)).toBe(false);
+  await group.locator('summary').click();
+  expect(await group.evaluate((d) => d.open)).toBe(true);
+  await expect(group.locator('p')).toBeVisible();
+  // the share on the agent's tab opens and closes the panel; so does the panel's own cross
+  const open_ = () => demo.locator('.ci').evaluate((el) => getComputedStyle(el).display !== 'none');
+  const termW = () => demo.locator('.main').evaluate((el) => el.getBoundingClientRect().width);
+  const wide = await termW();
+  expect(await open_()).toBe(true);
+  await demo.locator('.atab .chip').click();
+  expect(await open_()).toBe(false);
+  expect(await termW()).toBeGreaterThan(wide * 1.3);
+  await demo.locator('.atab .chip').click();
+  expect(await open_()).toBe(true);
+  await demo.locator('.ci .close').click();
+  expect(await open_()).toBe(false);
+  expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.labels.length]))).toEqual([['checkbox', 2]]);
+  // no script runs it
+  expect(errors).toEqual([]);
+  expect(await demo.locator('script').count()).toBe(0);
+  // on a phone it is the agent's tab and the panel, inside the screen
+  const phone = await open('docs/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const d = phone.locator('figure.demo.ins');
+  await d.scrollIntoViewIfNeeded();
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await d.locator('.ci, .ci .lim, .ci .leg > div, .atab').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
+  expect(await d.locator('.ci .leg em').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11.5);
 });

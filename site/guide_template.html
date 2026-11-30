@@ -546,6 +546,69 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
   .demo .btns>*{padding:9px 11px;border-radius:9px}
   .demo .say{font-size:15.5px}
 }
+/* A second mockup (site/parts/context-insights.html): the Workbench alone, with Context Insights
+   open beside the agent's terminal. It builds on the preview's rules above. A checkbox holds
+   whether the panel is open: the share on the agent's tab and the panel's cross both turn it.
+   The numbers are those of the app's own picture of it. */
+.demo.ins .win{grid-template-columns:1fr;font-size:clamp(10px,1.7cqw,15px)}
+.demo.ins .page{height:auto}
+.demo.ins .cols{grid-template-columns:19% 1fr}
+.demo.ins:has(#ci-open:checked) .cols{grid-template-columns:19% 1fr 39%}
+.demo.ins .main{grid-template-rows:minmax(15cqw,1.2fr) auto minmax(13cqw,1fr)}
+.demo .files span{display:flex;align-items:center;gap:.6cqw;padding:.45cqw 0}
+.demo .pill.work{background:#E7E6F8;color:var(--k);font-weight:600}
+.demo .pill.work::before{content:"";display:inline-block;width:.55em;height:.55em;margin-right:.5em;border-radius:50%;background:#7B78DA}
+/* (the page's own rule for keys has a border) */
+.demo kbd{padding:.1em .5em;border:0;border-radius:.4em;background:#EDEDF1;box-shadow:0 1px 0 rgba(29,28,34,.2);color:var(--mut);font:600 .78em inherit;font-family:inherit}
+.demo .mh kbd{background:none;box-shadow:none}
+.demo .ed.none{align-items:center;justify-content:center;gap:.7em;color:var(--mut)}
+.demo .ed.none span{display:flex;align-items:center;gap:.3em;font-size:.88em}
+.demo .atab{display:flex;align-items:center;gap:.6em;padding:.6em 1em;border-top:2px solid #7B78DA;border-bottom:1px solid var(--line);font-weight:600}
+.demo .atab .ag{width:1.5em;height:1.5em;border-radius:.4em}
+.demo .chip{padding:.15em .6em;border-radius:99px;background:#DCEFE4;color:#1F6B45;font-size:.85em;font-weight:700}
+.demo .chip:hover{background:#C9E6D5}
+.demo.ins .term{justify-content:flex-start;border-top:0;color:var(--mut)}
+.demo.ins .term .you{color:var(--k)}
+.demo .ci{display:none;flex-direction:column;min-width:0;border-left:1px solid var(--line);background:#F7F7FA}
+.demo.ins:has(#ci-open:checked) .ci{display:flex}
+.demo .ctabs{display:flex;align-items:center;gap:1em;padding:.7em 1em;border-bottom:1px solid var(--line);color:var(--mut);white-space:nowrap;overflow:hidden}
+.demo .ctabs .on{padding:.25em .6em;border-radius:.5em;background:#E7E6F8;color:var(--k);font-weight:600}
+.demo .ctabs .close{margin-left:auto}
+.demo .cb{display:grid;gap:.55em;padding:1.1em 1.2em 1.3em}
+.demo .cb .h{font-size:1.2em}
+.demo .cb .sub,.demo .lim em{font-style:normal;color:var(--mut);font-size:.9em}
+.demo .cb small{display:flex;justify-content:space-between;margin-top:.9em;font-size:.8em;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.demo .cb u{text-decoration:none;font-weight:500;letter-spacing:0;text-transform:none}
+.demo .lim{display:grid;grid-template-columns:1fr auto;gap:.35em}
+.demo .lim i,.demo .lim em{grid-column:1/-1}
+.demo .lim i,.demo .stack{height:.55em;border-radius:99px;background:#E6E6EC;overflow:hidden}
+.demo .lim i::before{content:"";display:block;width:calc(var(--p)*1%);height:100%;border-radius:99px;background:#4FA872}
+.demo .used{color:var(--mut)}
+.demo .used b{font-size:2.3em;line-height:1;color:#3E9A63}
+.demo .stack{display:flex;height:.8em}
+.demo .stack i{flex:none;width:calc(var(--w)*1%);background:var(--c)}
+.demo .leg{display:grid;gap:.1em;margin-top:.3em}
+.demo .leg>div{display:flex;align-items:center;gap:.6em;padding:.2em .4em;margin:0 -.4em;border-radius:.4em}
+.demo .leg>div:hover{background:rgba(29,28,34,.06)}
+.demo .leg>div::before{content:"";flex:none;width:.7em;height:.7em;border-radius:.2em;background:var(--c)}
+.demo .leg .free::before{background:none;box-shadow:0 0 0 1px rgba(29,28,34,.2) inset}
+.demo .leg em{margin-left:auto;font-style:normal;color:var(--mut)}
+.demo details{margin-top:.3em}
+.demo summary{display:flex;align-items:center;gap:.6em;font-weight:700;cursor:pointer;list-style:none}
+.demo summary::-webkit-details-marker{display:none}
+.demo summary::before{content:"›";color:var(--mut);transition:transform .15s}
+.demo details[open] summary::before{transform:rotate(90deg)}
+.demo details p{display:flex;justify-content:space-between;margin:.4em 0 0 1.2em;font:500 .92em ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.demo details em{font-style:normal;color:var(--mut)}
+.demo:has(#ci-open:focus-visible) .chip{outline:3px solid currentColor;outline-offset:2px}
+@container (max-width:620px){
+  .demo.ins .win{font-size:12.5px}
+  .demo.ins .cols,.demo.ins:has(#ci-open:checked) .cols{grid-template-columns:1fr}
+  .demo.ins .main{grid-template-rows:auto auto}
+  .demo.ins .term{padding:10px 12px;min-height:0}
+  .demo.ins .tb .pill:not(.work){display:none}
+  .demo.ins .ci{border-left:0;border-top:1px solid var(--line)}
+}
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
    </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
    rounded ground under the pointer would run into it). Each step's number is a loose key; ticked, it goes down, lights

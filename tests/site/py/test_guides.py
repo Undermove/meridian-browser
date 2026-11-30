@@ -112,7 +112,7 @@ def test_sections_colours_start_over_after_the_last(build):
   ('Oct 22', '<i>Oct</i> <b>22</b>'),
   # the number is the big tile, wherever it stands
   ('+30 days', '<b>+30</b> <i>days</i>'),
-  ('22 окт', '<b>22</b> <i>окт</i>'),
+  ('22 oct', '<b>22</b> <i>oct</i>'),
   # no number, or numbers on both sides: the last word
   ('two words', '<i>two</i> <b>words</b>'),
   ('1 of 3', '<i>1 of</i> <b>3</b>'),
