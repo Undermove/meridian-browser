@@ -1362,7 +1362,7 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   await expect(by(/^An MCP/).locator('.moves > li')).toHaveText(['Tabs and spaces', 'Reading pages', 'Clicking and typing', 'Screenshots', 'Split view', 'Boosts', 'Translation', 'Page dialogs']);
   // a cream tile has dark words, whatever the section's ink (here the ink is cream too)
   expect(await by(/^An MCP/).locator('.moves > li').nth(1).evaluate((l) => { const s = getComputedStyle(l); return [s.backgroundColor, s.color]; })).toEqual(['rgb(255, 243, 226)', 'rgb(27, 10, 3)']);
-  await expect(by(/^An MCP/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client gets 28 browser tools:');
+  await expect(by(/^An MCP/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client gets 33 browser tools:');
   await expect(by(/^An MCP/).locator('.path kbd')).toHaveText(['Settings', 'AI', 'Connect']);
   await expect(by(/^An MCP/).locator('.slip b')).toHaveText('Works out of sight');
   // the levels: four cards in a row, from nothing to everything, a meter on each filling up
