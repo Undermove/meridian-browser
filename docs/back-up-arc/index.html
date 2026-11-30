@@ -169,11 +169,15 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 /* --hit and --cut come from build.py, when the arc has such a date */
 .arch[style]{animation:dim .7s linear calc(var(--wait) + var(--hit)*var(--dur)) both}
 @keyframes dim{from,to{opacity:1}6%{opacity:.22}13%{opacity:.85}21%{opacity:.4}32%{opacity:1}45%{opacity:.7}54%{opacity:1}}
-/* Past that date the line is broken and runs out. The arc is a half circle about the bottom
-   middle of its box, so a cone from there cuts it: whole up to the date (1.8deg per share of
-   100), then dashes that fade as they go. The layers: the feet's fade, and inside it the whole
-   part plus the dashes, the dashes held to their own fade. */
-.arch[style] .arc svg{--from:calc(var(--cut)*1.8deg);--cone:from calc(270deg + var(--from)) at 50% 100%;-webkit-mask:linear-gradient(#000 80%,transparent 99%),conic-gradient(from 270deg at 50% 100%,#000 var(--from),transparent 0),repeating-conic-gradient(var(--cone),transparent 0 1.9deg,#000 0 4.1deg),conic-gradient(var(--cone),rgba(0,0,0,.55),rgba(0,0,0,.1) calc(180deg - var(--from)),transparent 0);mask:linear-gradient(#000 80%,transparent 99%),conic-gradient(from 270deg at 50% 100%,#000 var(--from),transparent 0),repeating-conic-gradient(var(--cone),transparent 0 1.9deg,#000 0 4.1deg),conic-gradient(var(--cone),rgba(0,0,0,.55),rgba(0,0,0,.1) calc(180deg - var(--from)),transparent 0);-webkit-mask-composite:source-in,source-over,source-in;mask-composite:intersect,add,intersect}
+/* Past that date the rail ends. The arc is a half circle about the bottom middle of its box, so
+   a cone from there cuts it: whole up to the date (1.8deg per share of 100), nothing after. */
+.arch[style] .arc{--from:calc(var(--cut)*1.8deg);--cone:from calc(270deg + var(--from)) at 50% 100%}
+.arch[style] .arc svg{-webkit-mask:linear-gradient(#000 80%,transparent 99%),conic-gradient(from 270deg at 50% 100%,#000 var(--from),transparent 0);mask:linear-gradient(#000 80%,transparent 99%),conic-gradient(from 270deg at 50% 100%,#000 var(--from),transparent 0);-webkit-mask-composite:source-in;mask-composite:intersect}
+/* What runs on from there is a row of plain dashes that fade out: stripes of a cone, kept to a
+   ring a little narrower than the rail (its face is 503 to 537 of the box's 1100), held to their
+   own fade and the feet's. They come up after the hit. */
+.arc .trail{display:none}
+.arch[style] .arc .trail{display:block;position:absolute;inset:0;background:repeating-conic-gradient(var(--cone),transparent 0 1.3deg,var(--ink) 0 3.2deg);-webkit-mask:radial-gradient(100% 200% at 50% 100%,transparent 46.2%,#000 46.25% 48.35%,transparent 48.4%),conic-gradient(var(--cone),rgba(0,0,0,.55),rgba(0,0,0,.08) calc(180deg - var(--from)),transparent 0),linear-gradient(#000 80%,transparent 99%);mask:radial-gradient(100% 200% at 50% 100%,transparent 46.2%,#000 46.25% 48.35%,transparent 48.4%),conic-gradient(var(--cone),rgba(0,0,0,.55),rgba(0,0,0,.08) calc(180deg - var(--from)),transparent 0),linear-gradient(#000 80%,transparent 99%);-webkit-mask-composite:source-in,source-in;mask-composite:intersect,intersect;animation:ticks .7s ease-out calc(var(--wait) + var(--hit)*var(--dur) + .12s) both}
 .tt .l{animation:rise .7s cubic-bezier(.2,.9,.3,1) calc(var(--wait) + var(--dur)*.4 + var(--i,0)*.09s) both}
 .tt .l:nth-child(2){--i:1}.tt .l:nth-child(3){--i:2}.tt .l:nth-child(4){--i:3}.tt .l:nth-child(n+5){--i:4}
 @keyframes rise{from{opacity:0;transform:translateY(.45em)}}
@@ -475,7 +479,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   <div class="in">
     <div class="arch" style="--cut:77.78;--hit:0.69">
       <div class="arc">
-        <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg><i class="trail" aria-hidden="true"></i>
         <ol class="pins"><li class="pin warn" style="left:13.79%;top:39.22%;--r:-50deg;--t:0.31"><i>Dec</i> <b>15</b></li><li class="pin hot" style="left:86.21%;top:39.22%;--r:50deg;--t:0.69"><i>Dec</i> <b>22</b></li></ol>
       </div>
       <div class="tt">

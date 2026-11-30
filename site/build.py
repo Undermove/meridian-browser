@@ -304,11 +304,13 @@ def tiles(label):
   return f'<i>{html.escape(head)}</i> <b>{html.escape(tail)}</b>'
 
 
-def on_arc(i, n):
+def on_arc(i, n, hot=False):
   """Label i of n on the hero's arc: its angle on the half circle (180 is the left foot) and when
   the line being drawn reaches it, as a share of the draw. The line eases in and out like a sine
-  (the template's `draw`), so the share is not the angle's."""
-  deg = 90 if n == 1 else 140 - 100 * i / (n - 1)
+  (the template's `draw`), so the share is not the angle's. A label alone sits on top, unless it is
+  the date that matters: that one is at the end, as it is among others, so most of the line is
+  whole before it."""
+  deg = (40 if hot else 90) if n == 1 else 140 - 100 * i / (n - 1)
   return deg, math.acos(1 - 2 * (180 - deg) / 180) / math.pi
 
 
@@ -318,7 +320,7 @@ def strike(labels):
   the hero at that moment. Nothing without such a date."""
   for i, label in enumerate(labels):
     if label.startswith('!'):
-      deg, at = on_arc(i, len(labels))
+      deg, at = on_arc(i, len(labels), True)
       return f' style="--cut:{(180 - deg) / 180 * 100:.2f};--hit:{at:.2f}"'
   return ''
 
@@ -332,7 +334,7 @@ def arc(labels):
     return ''
   pins = []
   for i, label in enumerate(labels):
-    deg, at = on_arc(i, len(labels))
+    deg, at = on_arc(i, len(labels), label.startswith('!'))
     tone = TONES.get(label[0], '')
     if tone:
       label = label[1:]

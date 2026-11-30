@@ -147,7 +147,9 @@ def test_strike_is_where_and_when_the_date_that_matters_hits(build):
   assert build.strike(['a', 'b', '~c', '!d']) == ' style="--cut:77.78;--hit:0.69"'
   # the same numbers its label gets
   assert '--t:0.69' in build.arc(['a', 'b', '~c', '!d'])
-  assert build.strike(['!only']) == ' style="--cut:50.00;--hit:0.50"'
+  # alone, it still sits at the end of the arc, where it is among others: most of the line is whole
+  assert build.strike(['!only']) == ' style="--cut:77.78;--hit:0.69"'
+  assert 'style="left:86.21%;top:39.22%;--r:50deg;--t:0.69"' in build.arc(['!only'])
 
 
 def test_strike_without_such_a_date_is_nothing(build):

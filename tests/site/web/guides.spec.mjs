@@ -213,6 +213,8 @@ test('the arc draws itself from the left, and each date lands as the line reache
   expect(falling.loose).toBe('none');
   const lights = () => page.locator('.arch').evaluate((el) => parseFloat(getComputedStyle(el).opacity));
   expect(await lights()).toBe(1);
+  // the dashes past the date are not there before the hit
+  expect(await page.locator('.arc .trail').evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
   await at(impact);
   const struck = await entrance(page), hit = struck.pins[hot];
   const place = 90 - await page.locator('.pin.hot').evaluate((el) => parseFloat(el.style.getPropertyValue('--r')));
@@ -241,7 +243,11 @@ test('the arc draws itself from the left, and each date lands as the line reache
   // after it, the line is cut into dashes
   const arc = await page.locator('.arc svg').evaluate((svg) => { const s = getComputedStyle(svg); return { mask: s.maskImage || s.webkitMaskImage, cut: parseFloat(s.getPropertyValue('--cut')) }; });
   expect(arc.cut).toBeCloseTo(100 * (180 - place) / 180, 1);
-  expect(arc.mask).toMatch(/^linear-gradient\(.*, conic-gradient\(.*repeating-conic-gradient\(.*, conic-gradient\(/);
+  // the rail itself ends at the date; what runs on is a row of plain dashes, drawn apart from it, that fade out
+  expect(arc.mask).toMatch(/^linear-gradient\(.*, conic-gradient\(/);
+  expect(arc.mask).not.toMatch(/repeating/);
+  const trail = await page.locator('.arc .trail').evaluate((el) => { const s = getComputedStyle(el); return { dashes: /repeating-conic-gradient/.test(s.backgroundImage), ring: /radial-gradient/.test(s.maskImage || s.webkitMaskImage), seen: s.opacity, hidden: el.getAttribute('aria-hidden') }; });
+  expect(trail).toEqual({ dashes: true, ring: true, seen: '1', hidden: 'true' });
   expect(await page.locator('h1.fit .l').evaluateAll((ls) => ls.map((l) => getComputedStyle(l).opacity))).toEqual(['1', '1', '1', '1']);
 });
 
@@ -297,7 +303,7 @@ test('the arc is a rail: a face with a highlight on a side wall, day ticks insid
     expect([m.pins > 0, m.hot]).toEqual([broken, broken]);
     // the feet fade into the page instead of ending in a cut
     expect(m.mask).toMatch(/^linear-gradient\(/);
-    expect(/repeating-conic-gradient/.test(m.mask)).toBe(broken);
+    expect(await page.locator('.arc .trail').isVisible()).toBe(broken);
   }
 });
 
