@@ -72,7 +72,7 @@ function chatsStart() {
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('focus', onVis);
   CHATS.timer = setInterval(() => chatsRender(), 30000);
-  // ⌥⌘↑ / ⌥⌘↓ (Ctrl+Alt elsewhere): the previous / next chat, from anywhere but the code editor.
+  // ⌥⇧↑ / ⌥⇧↓ (Alt+Shift elsewhere): the previous / next chat, from anywhere but the code editor.
   document.addEventListener('keydown', chatsStepKeys, true);
   // The terminal folded away or shown again.
   const folds = new MutationObserver(() => chatsReport());
@@ -267,11 +267,12 @@ function chatsRow(t) {
 // ---------------------------------------------------------------- previous / next chat
 
 // Not ⌥↑/⌥↓: Claude Code uses those itself (meta+up/down: its diff file list, agent groups), and the
-// terminal must keep getting them. ⌥⌘↑/⌥⌘↓ go nowhere in a terminal; the code editor keeps them
-// (add a cursor above/below).
+// terminal must keep getting them. Not ⌥⌘↑/⌥⌘↓ (Ctrl+Alt): the browser keeps those for the previous /
+// next tab whatever the page does, so the page never sees them. ⌥⇧↑/⌥⇧↓ (Alt+Shift), as in Slack,
+// go nowhere in a terminal; the code editor keeps them (copy the line up/down).
 function chatsStepKeys(e) {
-  if (!CHATS.on || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.shiftKey) return;
-  if (!(IS_MAC ? e.metaKey && e.altKey && !e.ctrlKey : e.ctrlKey && e.altKey && !e.metaKey)) return;
+  if (!CHATS.on || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  if (!(e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey)) return;
   if (e.target?.closest?.('.monaco-editor, .chat-rename')) return;
   e.preventDefault();
   e.stopPropagation();
