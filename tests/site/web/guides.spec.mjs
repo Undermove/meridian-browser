@@ -1004,7 +1004,8 @@ test('the Windows guide\'s hero holds four loose window panes that click into on
     const rest = await look();
     expect(rest).toHaveLength(4);
     // a colour each, on a wall, with a sidebar drawn in; loose: turned both ways and pushed apart
-    expect(new Set(rest.map((p) => p.face)).size).toBe(4);
+    // the Windows mark's four colours, in its order: red and green above, blue and yellow below
+    expect(rest.map((p) => p.face)).toEqual(['rgb(242, 80, 34)', 'rgb(127, 186, 0)', 'rgb(0, 164, 239)', 'rgb(255, 185, 0)']);
     for (const p of rest) { expect(p.wall).not.toBe('none'); expect(p.bar).not.toBe('none'); expect(p.turn).not.toBe(0); expect(p.moved).toBeGreaterThan(3); expect(p.seen).toBe('1'); }
     expect(new Set(rest.map((p) => Math.sign(p.turn))).size).toBe(2);
     // two by two
