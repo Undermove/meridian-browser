@@ -246,7 +246,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .lost{display:grid;gap:20px}
 .tx .lost li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 20px;padding:26px 30px 28px;border:0;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22);transform:rotate(-1.1deg)}
 .tx .lost li:nth-child(even){transform:rotate(.9deg)}
-.tx .lost b{position:relative;justify-self:start;font:900 64px/.9 var(--disp);font-stretch:74%;text-transform:uppercase}
+.tx .lost b{position:relative;justify-self:start;white-space:nowrap;font:900 64px/.9 var(--disp);font-stretch:74%;text-transform:uppercase}
 .tx .lost b::after{content:"";position:absolute;left:-5%;right:-5%;top:46%;height:.15em;border-radius:99px;background:#fff;transform:rotate(-2deg);transform-origin:0 50%}
 .tx .lost em{font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding:8px 12px;border:2px solid currentColor;border-radius:99px}
 .tx .lost span{grid-column:1/-1;font-size:17.5px;color:color-mix(in srgb,var(--bg) 30%,#fff)}
@@ -320,6 +320,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
 /* on the dark card the usual ground of code, a tint of the ink, would not show */
+.tx .slip code{white-space:nowrap}
 .tx .steps code{white-space:nowrap;background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
 /* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
@@ -451,7 +452,8 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   .tx .timeline .end~li::before{background:repeating-linear-gradient(180deg,var(--ink) 0 12px,transparent 12px 24px)}
   .tx .paths li{padding:20px 20px 24px;border-radius:24px}
   .tx .lost li{grid-template-columns:minmax(0,1fr);padding:22px 22px 24px;border-radius:24px}
-  .tx .lost b{font-size:46px}
+  /* small enough for a name of two short words on one line: the stroke goes through one line */
+  .tx .lost b{font-size:min(46px,9.2vw);white-space:nowrap}
   .tx .lost em{justify-self:start}
   .cta{display:flex}
   .cta .ct{flex:1}
@@ -492,19 +494,28 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     <p class="lede">Easels live in your Arc account, so after December 22 you can't open them, and no other browser imports them.<br>Exporting takes a minute.</p>
   </div>
 </section>
-<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:125;--g:300">Export all</span> <span class="l" style="--w:66;--g:900">Easels at once</span></h2><div class="tx"><ol>
-  <li>In Arc, open your <b>Library</b>, then select <b>Easels</b>.</li>
-  <li>Select <b>Export All Easels</b>.</li>
-  <li>Choose where to save the file, then select <b>Export</b>.</li>
-</ol>
-<p>Arc saves a ZIP file named <i>Arc Easels</i> with the date and time of the export. Inside, every Easel you made is a web page, plus a page to browse them all in any browser. Keep the ZIP somewhere outside Arc, such as a cloud drive.</p></div></div></section>
-<section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">What the export</span> <span class="l" style="--w:82;--g:900">leaves out</span></h2><div class="tx"><ul>
-  <li>Easels <b>other people shared with you</b>. Only Easels you created are in the ZIP. If someone shared one you care about, ask them to export it, or save it as an image (below).</li>
-  <li><b>Who you shared your Easels with.</b></li>
+<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:125;--g:300">Export all</span> <span class="l" style="--w:66;--g:900">Easels at once</span></h2><div class="tx"><ul class="paths">
+  <li><b>In Arc</b><span class="path"><kbd>Library</kbd> › <kbd>Easels</kbd> › <kbd>Export All Easels</kbd> › <kbd>Export</kbd></span></li>
+</ul>
+<p>Before the last step, Arc asks where to save the file.</p>
+<p class="slip"><b>What you get</b>A ZIP file named <code>Arc Easels</code> with the date and time of the export. Inside, every Easel you made is a web page, plus a page to browse them all in any browser.</p>
+<p class="slip"><b>Keep it outside Arc</b>Put the ZIP somewhere like a cloud drive.</p></div></div></section>
+<section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">What the export</span> <span class="l" style="--w:82;--g:900">leaves out</span></h2><div class="tx"><ul class="lost">
+  <li><b>Others' Easels</b><em>Ask their owner</em><span>Only Easels you created are in the ZIP. If someone shared one you care about, ask them to export it, or save it as an image, as shown below.</span></li>
+  <li><b>Your share list</b><em>Not saved</em><span>The ZIP doesn't record who you shared your Easels with.</span></li>
 </ul></div></div></section>
-<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:89;--g:300">Save one Easel</span> <span class="l" style="--w:75;--g:900">as an image</span></h2><div class="tx"><p>Open the Easel, select the <b>Share</b> icon in the bottom-right corner, then <b>Share Via…</b> to save it as a PNG.</p></div></div></section>
-<section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:900">Why now</span></h2><div class="tx"><p>Arc's help center says Easels are stored with your Arc account, so you won't be able to get to them after the sunset, and they don't come over to Dia either. Arc accounts are deactivated on December 22, 2026.</p>
-<p>The rest of what to save is in <a href="../back-up-arc/">the full Arc backup checklist</a>, including <a href="../save-arc-boosts/">your Boosts</a>, which Arc can't export at all.</p></div></div></section>
+<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:89;--g:300">Save one Easel</span> <span class="l" style="--w:75;--g:900">as an image</span></h2><div class="tx"><ul class="paths">
+  <li><b>In the Easel</b><span class="path"><kbd>Share</kbd> › <kbd>Share Via…</kbd></span></li>
+</ul>
+<p>The <b>Share</b> icon is in the Easel's bottom-right corner.</p>
+<p><b>Share Via…</b> saves the Easel as a PNG.</p></div></div></section>
+<section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:900">Why now</span></h2><div class="tx"><p>Arc's help center says Easels are stored with your Arc account. After the sunset you won't be able to get to them.</p>
+<p class="slip"><b>Not in Dia either</b>Easels don't come over to Dia.</p>
+<p>Arc accounts are deactivated on December 22, 2026.</p>
+<ul class="links">
+  <li><a href="../back-up-arc/">The full Arc backup checklist</a></li>
+  <li><a href="../save-arc-boosts/">Save your Boosts, which Arc can't export</a></li>
+</ul></div></div></section>
 <section class="space s0 band">
   <div class="in">
     <p>Meridian brings your Arc sidebar over in one click.</p>

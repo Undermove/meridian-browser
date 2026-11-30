@@ -938,3 +938,48 @@ for (const [path, says, costs] of [
     expect(Math.min(...rows) / Math.max(...rows)).toBeGreaterThan(0.55);
   });
 }
+
+// The Easels guide (docs/export-arc-easels/, and its Russian twin).
+test('the Easels guide: the export as a path of keys, what it leaves out as struck-out cards, the ways on as cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/export-arc-easels/index.html');
+  const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
+  // the export: one row of keys, the last one lit, then what you get
+  await expect(by(/^Export all/).locator('.path kbd')).toHaveText(['Library', 'Easels', 'Export All Easels', 'Export']);
+  expect(await by(/^Export all/).locator('.path kbd').evaluateAll((ks) => new Set(ks.map((k) => Math.round(k.getBoundingClientRect().top))).size)).toBe(1);
+  await expect(by(/^Export all/).locator('.slip b')).toHaveText(['What you get', 'Keep it outside Arc']);
+  await expect(by(/^Export all/).locator('code')).toHaveText('Arc Easels');
+  // what is left out: a card each, the name struck out, with what to do about it
+  const lost = by(/^What the export/).locator('.lost > li');
+  expect(await lost.evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em').textContent]))).toEqual([['Others\' Easels', 'Ask their owner'], ['Your share list', 'Not saved']]);
+  expect(await lost.evaluateAll((ls) => ls.every((l) => { const c = l.getBoundingClientRect(), b = l.querySelector('b').getBoundingClientRect(); return b.left >= c.left && b.right <= c.right && getComputedStyle(l.querySelector('b'), '::after').content !== 'none'; }))).toBe(true);
+  // a name is one line, so the stroke goes through it and not between two lines
+  const oneLine = (pg) => pg.locator('.lost > li b').evaluateAll((bs) => bs.map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }));
+  expect(await oneLine(page)).toEqual([1, 1]);
+  // one Easel as an image
+  await expect(by(/^Save one/).locator('.path kbd')).toHaveText(['Share', 'Share Via…']);
+  await expect(by(/^Save one/).locator('.tx > p')).toHaveText(['The Share icon is in the Easel\'s bottom-right corner.', 'Share Via… saves the Easel as a PNG.']);
+  // why now
+  await expect(by(/^Why now/).locator('.tx > p:not(.slip)')).toHaveText(['Arc\'s help center says Easels are stored with your Arc account. After the sunset you won\'t be able to get to them.', 'Arc accounts are deactivated on December 22, 2026.']);
+  await expect(by(/^Why now/).locator('.slip b')).toHaveText('Not in Dia either');
+  expect(await by(/^Why now/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The full Arc backup checklist', '../back-up-arc/'], ['Save your Boosts, which Arc can\'t export', '../save-arc-boosts/']]);
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+});
+
+test('the Russian Easels guide has the same parts, and they fit a phone in both languages', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/ru/export-arc-easels/index.html');
+  expect(await page.locator('.path').evaluateAll((ps) => ps.map((p) => [...p.querySelectorAll('kbd')].map((k) => k.textContent)))).toEqual([['Library', 'Easels', 'Export All Easels', 'Export'], ['Share', 'Share Via…']]);
+  await expect(page.locator('.lost > li b')).toHaveText(['Чужие Easels', 'Ваш список']);
+  await expect(page.locator('.slip')).toHaveCount(3);
+  expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../arc-shutdown/', '../save-arc-boosts/']);
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+  for (const path of ['docs/export-arc-easels/index.html', 'docs/ru/export-arc-easels/index.html']) {
+    const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await phone.locator('.lost > li b').evaluateAll((bs) => bs.map((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; }))).toEqual([1, 1]);
+    // and stays inside its card
+    expect(await phone.locator('.lost > li').evaluateAll((ls) => ls.every((l) => l.querySelector('b').getBoundingClientRect().right <= l.getBoundingClientRect().right - 12))).toBe(true);
+    expect(await phone.evaluate(() => [...document.querySelectorAll('.lost li, .lost b, .lost em, .slip, .slip b, .links a, .paths li, .paths kbd')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
+  }
+});

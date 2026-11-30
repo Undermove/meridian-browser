@@ -244,7 +244,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .lost{display:grid;gap:20px}
 .tx .lost li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 20px;padding:26px 30px 28px;border:0;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22);transform:rotate(-1.1deg)}
 .tx .lost li:nth-child(even){transform:rotate(.9deg)}
-.tx .lost b{position:relative;justify-self:start;font:900 64px/.9 var(--disp);font-stretch:74%;text-transform:uppercase}
+.tx .lost b{position:relative;justify-self:start;white-space:nowrap;font:900 64px/.9 var(--disp);font-stretch:74%;text-transform:uppercase}
 .tx .lost b::after{content:"";position:absolute;left:-5%;right:-5%;top:46%;height:.15em;border-radius:99px;background:#fff;transform:rotate(-2deg);transform-origin:0 50%}
 .tx .lost em{font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding:8px 12px;border:2px solid currentColor;border-radius:99px}
 .tx .lost span{grid-column:1/-1;font-size:17.5px;color:color-mix(in srgb,var(--bg) 30%,#fff)}
@@ -318,6 +318,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
 /* on the dark card the usual ground of code, a tint of the ink, would not show */
+.tx .slip code{white-space:nowrap}
 .tx .steps code{white-space:nowrap;background:color-mix(in srgb,var(--bg) 16%,transparent)}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
 /* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
@@ -449,7 +450,8 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   .tx .timeline .end~li::before{background:repeating-linear-gradient(180deg,var(--ink) 0 12px,transparent 12px 24px)}
   .tx .paths li{padding:20px 20px 24px;border-radius:24px}
   .tx .lost li{grid-template-columns:minmax(0,1fr);padding:22px 22px 24px;border-radius:24px}
-  .tx .lost b{font-size:46px}
+  /* small enough for a name of two short words on one line: the stroke goes through one line */
+  .tx .lost b{font-size:min(46px,9.2vw);white-space:nowrap}
   .tx .lost em{justify-self:start}
   .cta{display:flex}
   .cta .ct{flex:1}
