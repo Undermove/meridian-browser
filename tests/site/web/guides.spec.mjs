@@ -772,6 +772,11 @@ test('the short checklist is one card of steps, each with a number key that goes
   expect([rest[0].struck, rest[0].dim, rest[0].on]).toEqual(['none', 1, false]);
   // the tick is a drawing of its own, not a letter, in the card's colour: there, but shrunk to nothing until its step is ticked
   expect(rest[0].tick).toEqual({ size: 0, drawn: true, ink: rest[0].ink });
+  // the rows are set apart by a gap, with no rule between them: the rounded ground a row gets under the
+  // pointer would run into a straight line
+  const rows = await steps.evaluateAll((ls) => ls.map((l) => { const r = l.querySelector('label').getBoundingClientRect(), s = getComputedStyle(l); return { top: r.top, bottom: r.bottom, rule: s.borderTopWidth, round: parseFloat(getComputedStyle(l.querySelector('label')).borderRadius) }; }));
+  for (let i = 1; i < rows.length; i++) { expect(rows[i].rule).toBe('0px'); expect(rows[i].top - rows[i - 1].bottom).toBeGreaterThanOrEqual(4); }
+  expect(rows[0].round).toBeGreaterThan(10);
   // ticked with the pointer anywhere on the row: the key goes down, lights up and shows a tick; the step is struck out
   await steps.nth(0).locator('span').click();
   await expect.poll(async () => { const k = await key(0); return [k.on, k.shows, spin(k.turn), k.y > rest[0].y, k.face !== rest[0].face, k.struck, k.dim < 0.7, k.tick.size]; }).toEqual([true, '""', 0, true, true, 'line-through', true, 100]);

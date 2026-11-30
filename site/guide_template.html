@@ -247,12 +247,12 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .os{white-space:nowrap}
 .tx .os svg{height:.86em;width:auto;margin-right:.26em;vertical-align:-.07em;fill:currentColor}
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
-   </label></li>. One dark card. Each step's number is a loose key; ticked, it goes down, lights
+   </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
+   rounded ground under the pointer would run into it). Each step's number is a loose key; ticked, it goes down, lights
    up and a drawn tick springs onto it, and the step is struck out. Nothing is saved: a reload clears the ticks. */
-.tx .steps{counter-reset:n;display:grid;padding:12px;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22)}
+.tx .steps{counter-reset:n;display:grid;gap:6px;padding:12px;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22)}
 .tx .steps>li{counter-increment:n;padding:0;border:0}
 .tx .steps>li::before{content:none}
-.tx .steps>li+li{border-top:2px solid color-mix(in srgb,var(--bg) 14%,transparent)}
 .tx .steps label{position:relative;display:flex;align-items:center;gap:18px;padding:15px 16px;border-radius:20px;cursor:pointer;transition:background .15s}
 .tx .steps label:hover{background:color-mix(in srgb,var(--bg) 9%,transparent)}
 /* out of sight, still a checkbox to the keyboard and to readers */
