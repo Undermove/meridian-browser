@@ -268,8 +268,8 @@ for (const [path, lines] of [
   ['docs/ru/export-arc-easels/index.html', ['Easels живут в аккаунте Arc, и после 22 декабря их не открыть.', 'Другие браузеры их не импортируют, а выгрузка занимает минуту.']],
   ['docs/windows/index.html', ['Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.', 'It imports your Arc spaces, tabs and logins.']],
   ['docs/ru/windows/index.html', ['Meridian работает на Windows 10 и 11, с сайдбаром, знакомым по Arc.', 'Он импортирует ваши спейсы, вкладки и логины из Arc.']],
-  ['docs/import-from-arc/index.html', ['Meridian reads Arc\'s data on your computer and rebuilds your sidebar.', 'Same spaces, pinned tabs and folders, and you stay signed in to your sites.']],
-  ['docs/ru/import-from-arc/index.html', ['Meridian читает данные Arc на вашем компьютере и заново собирает сайдбар.', 'Те же спейсы, закреплённые вкладки и папки, а входы на сайты сохраняются.']],
+  ['docs/import-from-arc/index.html', ['Meridian rebuilds your Arc sidebar from the data already on your computer.', 'Spaces, pinned tabs and folders come over as they were, and you stay signed in.']],
+  ['docs/ru/import-from-arc/index.html', ['Meridian заново собирает ваш сайдбар из данных Arc на компьютере.', 'Спейсы, вкладки и папки переезжают как были, и вы остаётесь в аккаунтах.']],
   ['docs/ru/save-arc-boosts/index.html', ['Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.', 'Если вы писали свои, вот как их сохранить.']],
 ]) {
   test(`${path}: the lede sets each sentence on a line of its own`, async ({ page }) => {
@@ -1145,66 +1145,51 @@ test('the developers guide\'s title: browser your agent will love', async ({ pag
   }
 });
 
-test('the import guide\'s hero shows the move: Arc\'s sidebar, one big key, and the sidebar rebuilt', async ({ page, open }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html']) {
-    await page.goto(path);
-    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
-    const fig = page.locator('.arc .fig.move');
-    await expect(fig).toHaveAttribute('aria-hidden', 'true');
-    const m = await fig.evaluate((f) => {
-      const turn = (el) => { const t = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(t.b, t.a) * 180 / Math.PI); };
-      const part = (sel) => { const el = f.querySelector(sel), s = getComputedStyle(el), r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, border: s.borderTopStyle, face: s.backgroundColor, wall: s.boxShadow, seen: parseFloat(s.opacity), turn: turn(el) }; };
-      const dots = getComputedStyle(f.querySelector('.new i'));
-      return { old: part('.old'), arrow: part('b'), fresh: part('.new'), rows: [f.querySelectorAll('.old i').length, f.querySelectorAll('.new i').length], dots: [dots.backgroundColor, dots.boxShadow], key: [getComputedStyle(f.querySelector('b')).backgroundColor, /^url\("data:image\/svg/.test(getComputedStyle(f.querySelector('b'), '::before').maskImage || getComputedStyle(f.querySelector('b'), '::before').webkitMaskImage), f.querySelector('b').getBoundingClientRect().width / f.getBoundingClientRect().width] };
-    });
-    // left to right: what was, the way over, what is
-    expect(m.old.x).toBeLessThan(m.arrow.x); expect(m.arrow.x).toBeLessThan(m.fresh.x);
-    expect(m.rows).toEqual([5, 5]);
-    // the old one lies flat and dull; the new one is bright, on a wall, its spaces in colour
-    expect(m.old.wall).toBe('none');
-    expect(['rgba(0, 0, 0, 0)', 'rgb(255, 243, 226)']).not.toContain(m.old.face);
-    expect([m.fresh.border, m.fresh.face, m.fresh.seen]).toEqual(['none', 'rgb(255, 243, 226)', 1]);
-    expect(m.fresh.wall).not.toBe('none');
-    expect(m.dots[0]).toBe('rgb(255, 63, 142)');
-    expect(m.dots[1]).toMatch(/rgb\(32, 56, 255\).*rgb\(0, 205, 180\)/);
-    // between them the one click: a big yellow key with a pointer on it
-    expect(m.key.slice(0, 2)).toEqual(['rgb(255, 212, 31)', true]);
-    expect(m.key[2]).toBeGreaterThan(0.14);
-    // the whole thing is big: near half the arc wide
-    expect((await fig.boundingBox()).width / (await page.locator('.arc').boundingBox()).width).toBeGreaterThan(0.42);
-    // loose, turned against each other
-    expect(Math.sign(m.old.turn)).toBe(-Math.sign(m.fresh.turn));
-    // inside the arc, clear of the title; nothing else on the arc
-    const box = await fig.boundingBox(), title = await page.locator('h1.fit').boundingBox(), arc = await page.locator('.arc').boundingBox();
-    expect(box.y).toBeGreaterThan(arc.y + 40);
-    expect(box.y + box.height * 1.08).toBeLessThan(title.y);
-    expect(Math.abs(box.x + box.width / 2 - (arc.x + arc.width / 2))).toBeLessThan(2);
-    await expect(page.locator('.pin')).toHaveCount(0);
-    // under the pointer the new sidebar stands up straight
-    await fig.hover();
-    await expect.poll(() => fig.locator('.new').evaluate((el) => { const t = new DOMMatrix(getComputedStyle(el).transform); return Math.round(Math.atan2(t.b, t.a) * 180 / Math.PI); })).toBe(0);
+test('the import guide\'s hero: what comes over rides along the arc, from Arc to Meridian', async ({ page, open }) => {
+  const WORDS = { 'docs/import-from-arc/index.html': ['Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History'], 'docs/ru/import-from-arc/index.html': ['Спейсы', 'Вкладки', 'Папки', 'Логины', 'Пароли', 'История'] };
+  // where each tile is: its centre, and how far that is from the middle of the arc's base, in arc widths
+  const tiles = (pg) => pg.locator('.fig.ride .car').evaluateAll((cs) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom; return cs.map((c) => { const r = c.querySelector('span').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return { text: c.textContent, end: c.classList.contains('end'), x: (x - cx) / a.width, r: Math.hypot(x - cx, y - by) / a.width, face: getComputedStyle(c.querySelector('span')).backgroundColor, wall: getComputedStyle(c.querySelector('span')).boxShadow }; }); });
+  for (const [path, words] of Object.entries(WORDS)) {
+    // without motion the tiles stand still, spread along the rail in order
+    const calm = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await expect(calm.locator('.fig.ride')).toHaveAttribute('aria-hidden', 'true');
+    const t = await tiles(calm);
+    expect(t.map((c) => c.text)).toEqual(['Arc', ...words, 'Meridian']);
+    for (let i = 1; i < t.length; i++) expect(t[i].x).toBeGreaterThan(t[i - 1].x + 0.05);
+    // every one of them sits on the rail: the arc's radius is 520 of its 1100
+    for (const c of t) { expect(Math.abs(c.r - 520 / 1100)).toBeLessThan(0.012); expect(c.wall).not.toBe('none'); }
+    // the two ends: where it leaves from is dull, where it arrives is the yellow one
+    expect(t[0].end && t.at(-1).end).toBe(true);
+    expect(t.at(-1).face).toBe('rgb(255, 212, 31)');
+    expect(t[0].face).not.toBe(t.at(-1).face);
+    expect(t[0].face).not.toBe('rgb(255, 243, 226)');
+    // each system by its icon, in the link to the download
+    expect(await calm.locator('.tx .os').evaluateAll((os) => os.map((o) => [o.textContent, !!o.querySelector('svg[aria-hidden="true"]'), o.closest('a')?.getAttribute('href')]))).toEqual([['macOS', true, '../#install'], ['Windows', true, '../#install']].map((r) => path.includes('/ru/') ? [r[0], r[1], '../../#install'] : r));
+    // nothing parked inside the arc, no dates, no day ticks
+    await expect(calm.locator('.fig.move, .pin')).toHaveCount(0);
+    await expect(calm.locator('.arc .ticks')).toBeHidden();
   }
-  // its rows come over one by one, from the left, while the line is drawn
+  // with motion they travel left to right, one after another, for ever
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/import-from-arc/index.html');
-  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.pause(); a.currentTime = 0; }));
-  const rows = await page.locator('.fig.move .new i').evaluateAll((is) => is.map((i) => { const s = getComputedStyle(i); return [s.opacity, new DOMMatrix(s.transform).e < -20, parseFloat(s.animationDelay)]; }));
-  for (const r of rows) expect(r.slice(0, 2)).toEqual(['0', true]);
-  for (let i = 1; i < rows.length; i++) expect(rows[i][2]).toBeGreaterThan(rows[i - 1][2]);
-  // press the key and the rows go back; let go and they come over again
-  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
-  const state = () => page.locator('.fig.move .new i').evaluateAll((is) => is.map((i) => getComputedStyle(i).opacity === '0'));
-  const key = await page.locator('.fig.move b').boundingBox();
-  await page.mouse.move(key.x + key.width / 2, key.y + key.height / 2);
-  expect(await state()).toEqual(Array(5).fill(false));
-  await page.mouse.down();
-  await expect.poll(state).toEqual(Array(5).fill(true));
-  expect(await page.locator('.fig.move b').evaluate((b) => new DOMMatrix(getComputedStyle(b).transform).f)).toBeGreaterThan(3);
-  await page.mouse.up();
-  await expect.poll(state).toEqual(Array(5).fill(false));
-  // on a phone it stays inside the arc
-  const phone = await open('docs/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
-  const b = await phone.locator('.fig.move').boundingBox(), arc = await phone.locator('.arc').boundingBox();
-  expect(b.x).toBeGreaterThan(arc.x); expect(b.x + b.width).toBeLessThan(arc.x + arc.width); expect(b.y + b.height * 1.1).toBeLessThanOrEqual(arc.y + arc.height);
-  expect(await phone.locator('.fig.move .new i').evaluateAll((is) => is.every((i) => getComputedStyle(i).opacity !== '0'))).toBe(true);
+  const run = await page.locator('.fig.ride .car:not(.end)').evaluateAll((cs) => cs.map((c) => { const s = getComputedStyle(c); return [s.animationName, s.animationIterationCount, s.animationTimingFunction, parseFloat(s.animationDelay)]; }));
+  expect(run.map((r) => r.slice(0, 3))).toEqual(Array(6).fill(['ride', 'infinite', 'linear']));
+  expect(new Set(run.map((r) => r[3])).size).toBe(6);
+  const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
+  const [one, two] = [await at(3000), await at(4000)];
+  expect(two[0].x).toBeGreaterThan(one[0].x + 0.02);
+  // still on the rail on the way
+  for (const c of two) expect(Math.abs(c.r - 520 / 1100)).toBeLessThan(0.012);
+  // they leave from under the Arc tile and go in under the Meridian one
+  const ends = (await tiles(page)).filter((c) => c.end);
+  const start = await at(0);
+  expect(Math.abs(start[0].x - ends[0].x)).toBeLessThan(0.01);
+  expect(await page.locator('.fig.ride .car:not(.end)').first().evaluate((c) => getComputedStyle(c).opacity)).toBe('0');
+  // under the pointer the belt stops, to be read
+  await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => a.play()));
+  await page.locator('.fig.ride .to span').hover();
+  expect(await page.locator('.fig.ride .car:not(.end)').first().evaluate((c) => getComputedStyle(c).animationPlayState)).toBe('paused');
+  // on a phone nothing runs off the side
+  const phone = await open('docs/ru/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  expect(await phone.locator('.fig.ride span').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
 });

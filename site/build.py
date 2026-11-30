@@ -408,21 +408,28 @@ def icon(name):
           f'<path d="{shape}"/></svg>')
 
 
-# A drawing inside the hero's arc, by the name a guide's header gives as `figure`. The template
-# styles each by its class.
+# A drawing in the hero, by the name a guide's header gives as `figure`. The template styles each
+# by its class.
 FIGURES = {
-  # four window panes
+  # four window panes, inside the arc
   'panes': '<i></i><i></i><i></i><i></i>',
-  # Arc's sidebar, the one key to press, the sidebar rebuilt: each five rows (spaces, pinned, three tabs)
-  'move': ('<span class="sb old">' + '<i></i>' * 5 + '</span><b></b>'
-           '<span class="sb new">' + '<i></i>' * 5 + '</span>'),
+}
+# What rides along the arc from Arc to Meridian (the `ride` figure), in each language.
+RIDE = {
+  'en': ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History'),
+  'ru': ('Спейсы', 'Вкладки', 'Папки', 'Логины', 'Пароли', 'История'),
 }
 
 
-def figure(name):
+def figure(name, lang='en'):
   if not name:
     return ''
-  return f'<div class="fig {name}" aria-hidden="true">{FIGURES[name]}</div>'
+  if name == 'ride':
+    cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE[lang]))
+    inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
+  else:
+    inner = FIGURES[name]
+  return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'
 
 
 def read_guide(path):
@@ -486,7 +493,7 @@ def build_guide(slug, lang, template, guides, docs):
     'space': space,
     'arc': arc(meta.get('arc', [])),
     'strike': strike(meta.get('arc', [])),
-    'figure': figure(meta.get('figure')),
+    'figure': figure(meta.get('figure'), lang),
     'sections': body,
     'sources': sources,
     'related': related,

@@ -135,8 +135,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .pin:hover b:first-child{border-radius:.54em 0 0 .54em}
 .pin:hover b:last-child{border-radius:0 .54em .54em 0}
 .pin:hover b:only-child{border-radius:.54em}
-/* A drawing inside the arc, above the title (build.py puts it there when a guide names one). It is
-   sized by the arc's width, and its parts by its own (cqw). */
+/* A drawing in the hero (build.py puts it there when a guide names one): inside the arc, above the
+   title, unless its own rules say otherwise. Its parts are sized by its width (cqw). */
 .fig{position:absolute;left:50%;top:22%;width:17%;aspect-ratio:1;margin-left:-8.5%;container-type:inline-size}
 /* Four window panes in the Windows mark's colours and order, with a sidebar drawn in. They lie loose, turned against each
    other, and square up into one window under the pointer. They fly in from the corners while the
@@ -150,33 +150,24 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .panes i:nth-child(4){--c:#FFB900;--loose:translate(11%,9%) rotate(-6deg);--from:translate(150%,120%) rotate(-45deg);--n:3}
 .panes:hover i{transform:none}
 @keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
-/* The move, in one click: Arc's sidebar lying flat and dull, a big yellow key with a pointer on
-   it, and the sidebar rebuilt, bright and on a wall. A sidebar's rows: its spaces as dots, pinned
-   tabs as tiles, three tabs. As the line is drawn the key goes down by itself and the rows hop
-   over it into the new sidebar, one by one. Arc's own rows stay: the import copies. Hold the key
-   and the rows go back; let go and they come over again (taking `animation` away and giving it
-   back starts it anew: no script). Much wider than tall: that is the room above the title. */
-.fig.move{top:20%;width:46%;margin-left:-23%;aspect-ratio:2.55;display:flex;align-items:center;justify-content:center;gap:9cqw;color:var(--ink)}
-.move .sb{flex:none;box-sizing:border-box;display:flex;flex-direction:column;gap:3.3cqw;width:25cqw;height:37cqw;padding:4.2cqw 3.8cqw;border-radius:5cqw;--d1:currentColor;--d2:currentColor;--d3:currentColor;transition:transform .4s cubic-bezier(.3,1.8,.5,1)}
-.move .sb i{flex:none;height:2.9cqw;border-radius:2cqw;background:currentColor}
-.move .sb i:first-child{width:2.9cqw;border-radius:50%;background:var(--d1);box-shadow:4.6cqw 0 0 var(--d2),9.2cqw 0 0 var(--d3)}
-.move .sb i:nth-child(2){width:4.8cqw;height:4.8cqw;border-radius:1.4cqw;box-shadow:6.3cqw 0 0 currentColor,12.6cqw 0 0 currentColor}
-.move .sb i:nth-child(4){width:70%}
-.move .sb i:nth-child(5){width:86%}
-.move .old{background:color-mix(in srgb,var(--ink) 20%,var(--bg));color:color-mix(in srgb,var(--ink) 50%,var(--bg));transform:rotate(-5deg);animation:pop .5s ease-out calc(var(--wait) + var(--dur)*.3) both}
-.move .new{background:#FFF3E2;box-shadow:0 .7cqw 0 rgba(255,255,255,.7) inset,0 2.6cqw 0 color-mix(in srgb,#FFF3E2 55%,var(--ink)),0 6cqw 5cqw -2cqw rgba(0,0,0,.32);transform:rotate(4deg);--d1:#FF3F8E;--d2:#2038FF;--d3:#00CDB4;--go:calc(var(--wait) + var(--dur)*.55);animation:pop .55s cubic-bezier(.3,1.5,.5,1) calc(var(--wait) + var(--dur)*.4) both,thump .4s ease-out calc(var(--go) + .75s)}
-.move .new i{--n:0;animation:row .55s cubic-bezier(.3,.8,.3,1) calc(var(--go) + .12s + var(--n)*.1s) both}
-.move .new i:nth-child(2){--n:1}.move .new i:nth-child(3){--n:2;background:var(--bg)}.move .new i:nth-child(4){--n:3;opacity:.3}.move .new i:nth-child(5){--n:4;opacity:.3}
-.move b{position:relative;flex:none;width:15cqw;height:15cqw;border-radius:4.4cqw;background:#FFD41F;--up:0 .9cqw 0 rgba(255,255,255,.55) inset,0 3.2cqw 0 #A88600,0 7cqw 5cqw -2cqw rgba(0,0,0,.35);--down:0 .9cqw 0 rgba(255,255,255,.55) inset,0 .6cqw 0 #A88600,0 2cqw 2cqw -1cqw rgba(0,0,0,.35);box-shadow:var(--up);transform:rotate(-6deg);cursor:pointer;animation:pop .45s cubic-bezier(.3,1.7,.5,1) calc(var(--wait) + var(--dur)*.36) both,press .42s ease-in-out var(--go)}
-.move b::before{content:"";position:absolute;inset:22%;background:#3A0611;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.2 3.3l13.9 8.3-6 1.5 3.6 6.6-2.7 1.5-3.6-6.6-4.4 4.3z' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.2 3.3l13.9 8.3-6 1.5 3.6 6.6-2.7 1.5-3.6-6.6-4.4 4.3z' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
-.move:hover .new{transform:translateY(-1.6cqw)}
-.move b:active{transform:translateY(2.6cqw) rotate(-6deg);box-shadow:var(--down)}
-.move:has(b:active) .new{animation:none}
-.move:has(b:active) .new i{animation:none;opacity:0;transform:translate(-49cqw)}
-@keyframes pop{from{opacity:0;transform:scale(.4)}}
-@keyframes press{45%{transform:translateY(2.6cqw) rotate(-6deg);box-shadow:var(--down)}}
-@keyframes row{from{opacity:0;transform:translate(-49cqw) scale(.9)}15%{opacity:1}55%{transform:translate(-22cqw,-10cqw) scale(1.2)}}
-@keyframes thump{40%{transform:rotate(4deg) scale(1.07)}}
+/* The arc as the way over. A dull "Arc" tile stands at its left, a yellow "Meridian" one at its
+   right, and between them tiles ride the rail from one to the other, for ever: what the import
+   brings. A tile hangs at the end of an arm as long as the arc's radius (520 of the box's 550
+   high) that turns about the middle of the arc's base, so it stays on the rail at any width.
+   Without motion the tiles stand spread along the rail. Under the pointer the belt stops. */
+.fig.ride{inset:0;width:auto;margin:0;aspect-ratio:auto;animation:ticks .6s ease-out calc(var(--wait) + var(--dur)*.85) both}
+.ride .car{position:absolute;left:50%;bottom:0;width:0;height:94.55%;transform-origin:50% 100%;transform:rotate(calc(-50deg + var(--n)*20deg));animation:ride 15s linear calc(var(--n)*-2.5s) infinite}
+.ride .car span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);padding:.5em .7em .45em;border-radius:.5em;white-space:nowrap;background:var(--ink);color:var(--bg);font:900 max(2.1cqw,9px)/1 var(--disp);font-stretch:80%;text-transform:uppercase;box-shadow:0 .1em 0 rgba(255,255,255,.3) inset,0 .28em 0 color-mix(in srgb,var(--ink) 55%,var(--bg))}
+.ride .car:nth-child(odd) span{background:#FFF3E2;color:var(--ink);box-shadow:0 .1em 0 rgba(255,255,255,.6) inset,0 .28em 0 color-mix(in srgb,#FFF3E2 52%,var(--ink))}
+/* the two ends stand still, over the tiles that leave and arrive (72deg: above the feet's fade) */
+.ride .end{z-index:2;animation:none}
+.ride .from{transform:rotate(-72deg)}
+.ride .to{transform:rotate(72deg)}
+.ride .end span{font-size:max(2.7cqw,11px);font-stretch:100%}
+.ride .car.from span{background:color-mix(in srgb,var(--ink) 30%,var(--bg));color:var(--ink);box-shadow:0 .28em 0 color-mix(in srgb,var(--ink) 48%,var(--bg))}
+.ride .car.to span{background:#FFD41F;color:#3A0611;box-shadow:0 .1em 0 rgba(255,255,255,.5) inset,0 .28em 0 #A88600}
+.ride:hover .car{animation-play-state:paused}
+@keyframes ride{from{transform:rotate(-72deg);opacity:0}6%{opacity:1}94%{opacity:1}to{transform:rotate(72deg);opacity:0}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state
