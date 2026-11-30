@@ -874,6 +874,16 @@ test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the co
   await steps.nth(1).locator('span').first().click();
   expect(await steps.evaluateAll((ls) => ls.map((l) => l.querySelector('input').checked))).toEqual([false, true, false]);
   await expect(by(/^2\./).locator('.slip b')).toHaveText('Made with Zap?');
+  // 3: a thought a paragraph, and what the backup really is
+  await expect(by(/^3\./).locator('.tx > p:not(.slip)')).toHaveText(['Arc can share a Boost as a link, but Arc serves those links.', 'Use one to send a Boost to a friend today. Don\'t count on it as a backup for next year.']);
+  expect(await by(/^3\./).locator('.slip').evaluate((p) => [p.querySelector('b').textContent, p.lastChild.textContent])).toEqual(['The real backup', 'The text files you saved in step 2.']);
+  // 4: a card per way, a sentence a line
+  const lines = (loc) => loc.evaluateAll((els) => els.map((el) => el.innerText.split('\n')));
+  expect(await lines(by(/^4\./).locator('.paths > li > span'))).toEqual([
+    ['CSS goes into a style extension, such as Stylus.', 'JavaScript goes into a userscript manager, such as Violentmonkey.'],
+    ['Meridian has Boosts too.', 'Its import reads your Arc Boosts from Arc\'s files on your computer, while Arc is still installed.'],
+  ]);
+  expect((await by(/^4\./).locator('.slip').innerText()).split('\n').slice(1)).toEqual(['Keep your copy from step 2, whatever browser you pick.', 'Don\'t bet your favorite Boost on anyone\'s import.']);
   // 4: a card per way, a warning, and two cards on
   await expect(by(/^4\./).locator('.paths > li > b')).toHaveText(['Any Chromium browser', 'Meridian']);
   await expect(by(/^4\./).locator('.slip b')).toHaveText('Keep your own copy');
