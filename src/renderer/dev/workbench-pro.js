@@ -554,7 +554,7 @@ function renderSideTabs() {
 
 function renderPanel() {
   // A reload while a row's «⋯» menu is open waits until it closes (the menu stays under the pointer).
-  if (PRO.pluginMenu?.isConnected && PRO.activePanel === 'customize') { PRO.renderPending = true; return; }
+  if ((PRO.pluginMenu?.isConnected || PRO.renaming) && PRO.activePanel === 'customize') { PRO.renderPending = true; return; }
   PRO.renderPending = false;
   try { PRO.panelCleanup?.(); } catch {}
   PRO.panelCleanup = null;
@@ -1682,6 +1682,43 @@ function exampleRow(ex) {
   return row;
 }
 
+async function openPluginCode(file) {
+  const st = PRO.custom || {};
+  if (S.project?.root !== st.root) { await setProject(await wb.customOpen()); openPanel('customize'); }
+  openFile(`plugins/${file}`, { focus: true });
+}
+
+function renamePlugin(row, file) {
+  const nameEl = row.querySelector('.pname');
+  if (!nameEl) return;
+  const input = h('input', 'plugin-rename');
+  input.type = 'text';
+  input.value = pluginName(file);
+  input.maxLength = 80;
+  input.setAttribute('aria-label', 'Plugin name');
+  nameEl.replaceWith(input);
+  PRO.renaming = true;
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    PRO.renaming = false;
+    const value = input.value.trim();
+    if (save && value && value !== pluginName(file)) {
+      PRO.custom.names = { ...(PRO.custom.names || {}), [file]: value };
+      try { await wb.customRenamePlugin(file, value); } catch (err) { toast(cleanErr(err)); }
+    }
+    if (PRO.activePanel === 'customize') renderPanel();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
 function closePluginMenu() {
   PRO.pluginMenu?.remove();
   PRO.pluginMenu = null;
@@ -1702,6 +1739,12 @@ function openPluginMenu(row, change, anchor) {
   const shown = PRO.showCode?.has(change.key);
   item(shown ? 'Hide what it changes' : 'Show what it changes', 'show', () => showChangeCode(change.key, !shown));
   item('Undo this change', 'undo', () => { row.classList.add('leaving'); setTimeout(() => undoChange(change), 180); });
+  // A plugin also keeps what its menu had before: Rename, Open its code.
+  if (change.kind === 'plugin') {
+    menu.appendChild(h('hr'));
+    item('Rename', 'rename', () => renamePlugin(row, change.file));
+    item('Open its code', 'code', () => openPluginCode(change.file));
+  }
   row.appendChild(menu);
   anchor.classList.add('open');
   PRO.pluginMenu = menu;

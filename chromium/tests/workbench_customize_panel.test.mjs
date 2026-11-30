@@ -1,6 +1,6 @@
 // The Customize panel: three looks in a row (Familiar, Calm, Minimal; «As it was» takes them off),
 // «Your changes» as one list (Meridian's «Review my changes» only offered as an example under it, added
-// with one click; switch, «Undo this change» with Return; a signed style of user.css is its own row,
+// with one click; switch, rename, «Undo this change» with Return; a signed style of user.css is its own row,
 // switched off live and undone from its file), and under it «Write yourself a plugin»: the request goes to Claude Code (a stand-in here),
 // its row builds itself in the list and turns into the plugin it wrote. File names only under
 // "Advanced". settings.json moves the tab bars to the left as real vertical lists.
@@ -154,15 +154,27 @@ test('the Customize panel: reversible looks; every change in one list to switch 
     await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .sw')`);
     await wb.waitFor(`!PRO.custom.disabled.includes('run-tests.js') && PRO.plugins.get('run-tests.js')?.status === 'active'`, 10000);
 
+    // Rename: «⋯» → Rename (after the two new items, as before), typed, Return; the code stays.
+    const named = fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8');
+    await openMenu(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#side-body .plugin-menu-item')].map((b) => b.textContent)`), ['Show what it changes', 'Undo this change', 'Rename', 'Open its code']);
+    await click(wb, `${panel}.querySelector('.plugin-menu-item.rename')`);
+    await wb.waitFor(`document.activeElement?.classList.contains('plugin-rename')`);
+    await wb.cdp.send('Input.insertText', { text: 'Tests, please' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`PRO.custom.names?.['run-tests.js'] === 'Tests, please' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Tests, please'`, 10000);
+    assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), named);
+
     // Undo this change: «⋯» → the plugin goes; Return in its toast brings it back and it runs again
     // (same bytes, same approval).
     const code = fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8');
     await openMenu(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
     await click(wb, `${panel}.querySelector('.plugin-menu-item.undo')`);
-    await wb.waitFor(`!${panel}.querySelector('.prow[data-file="run-tests.js"]') && [...document.querySelectorAll('#toasts .toast-action')].some((t) => /Undone: Run tests\s*Return/.test(t.textContent))`, 10000);
+    await wb.waitFor(`!${panel}.querySelector('.prow[data-file="run-tests.js"]') && [...document.querySelectorAll('#toasts .toast-action')].some((t) => /Undone: Tests, please\s*Return/.test(t.textContent))`, 10000);
     assert.equal(fs.existsSync(path.join(customRoot, 'plugins', 'run-tests.js')), false);
     await click(wb, `[...document.querySelectorAll('#toasts .toast-action')].find((t) => /Undone/.test(t.textContent)).querySelector('button')`);
-    await wb.waitFor(`PRO.plugins.get('run-tests.js')?.status === 'active' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Run tests'`, 15000);
+    await wb.waitFor(`PRO.plugins.get('run-tests.js')?.status === 'active' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Tests, please'`, 15000);
     assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), code);
     // Our own changes don't ask «Undo?» again.
     await sleep(1500);

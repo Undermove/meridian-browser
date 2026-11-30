@@ -159,7 +159,7 @@ test('Customize: three looks in a row, the plugin list and its field; looks appl
   } finally { await browser.close(); }
 });
 
-test('Customize: a plugin is undone with Return, switched; a written one builds itself in the list', { skip: !chromium && 'no Playwright' }, async (t) => {
+test('Customize: a plugin is renamed, undone with Return, switched; a written one builds itself in the list', { skip: !chromium && 'no Playwright' }, async (t) => {
   let browser;
   try { browser = await chromium.launch(); } catch { t.skip('no Playwright Chromium'); return; }
   try {
@@ -169,7 +169,21 @@ test('Customize: a plugin is undone with Return, switched; a written one builds 
     const more = p.locator('.prow[data-file="checklist.js"] .more');
     assert.equal(await more.evaluate((e) => getComputedStyle(e).opacity), '1');
     await more.click();
-    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll('.plugin-menu-item')].map((b) => b.textContent)`), ['Show what it changes', 'Undo this change']);
+    assert.deepEqual(await p.evaluate(`[...document.querySelectorAll('.plugin-menu-item')].map((b) => b.textContent)`), ['Show what it changes', 'Undo this change', 'Rename', 'Open its code']);
+    // Rename in place, as before.
+    await p.click('.plugin-menu-item.rename');
+    await p.fill('.plugin-rename', 'My checklist');
+    await p.keyboard.press('Enter');
+    await p.waitForFunction(() => document.querySelector('.prow[data-file="checklist.js"] .pname')?.textContent === 'My checklist');
+    assert.deepEqual(await p.evaluate(`calls.find((c) => c[0] === 'customRenamePlugin')`), ['customRenamePlugin', 'checklist.js', 'My checklist']);
+    // Esc keeps the name.
+    await p.click('.prow[data-file="deploy.js"] .more');
+    await p.click('.plugin-menu-item.rename');
+    await p.fill('.plugin-rename', 'Nope');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(`document.querySelector('.prow[data-file="deploy.js"] .pname').textContent`), 'Deploy');
+    // Esc closes the menu.
+    await p.click('.prow[data-file="deploy.js"] .more');
     await p.keyboard.press('Escape');
     assert.equal(await p.evaluate(`!!document.querySelector('.plugin-menu')`), false);
     // The switch.

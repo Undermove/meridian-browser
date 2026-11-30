@@ -215,6 +215,12 @@ test('«Show what it changes» and «Undo this change» with Return, for a style
   try {
     const { ctx, p, errors } = await open(browser);
     const menu = async (key, item) => { await p.click(`.prow[data-key="${key}"] .more`); await p.click(`.plugin-menu-item.${item}`); };
+    // A style's or a setting's menu has the two items; a plugin's keeps Rename and Open its code after them.
+    const items = async (key) => { await p.click(`.prow[data-key="${key}"] .more`); const t = await p.evaluate(`[...document.querySelectorAll('.plugin-menu-item')].map((b) => b.textContent)`); await p.keyboard.press('Escape'); return t; };
+    assert.deepEqual(await items('style:context-pills'), ['Show what it changes', 'Undo this change']);
+    assert.deepEqual(await items('setting:terminal-font'), ['Show what it changes', 'Undo this change']);
+    assert.deepEqual(await items('style:*'), ['Show what it changes', 'Undo this change']);
+    assert.deepEqual(await items('checklist.js'), ['Show what it changes', 'Undo this change', 'Rename', 'Open its code']);
     // Show: the block's CSS under its row; the plugin's code, read from main; Hide.
     await menu('style:context-pills', 'show');
     assert.equal(await p.evaluate(`document.querySelector('.prow[data-key="style:context-pills"] .pcode').textContent`), '#topbar { outline: 4px solid rgb(4, 5, 6); }');
