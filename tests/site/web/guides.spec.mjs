@@ -1358,7 +1358,7 @@ test('the developers guide has a preview of the browser to try: the real Workben
     ['docs/developers/index.html', { wait: 'Claude Code is waiting for your answer.', allow: 'Allowed. Claude Code ran npm test in the Workbench.', deny: 'Denied. npm test didn\'t run.', always: 'Allowed, and Claude Code won\'t ask about npm test again.', again: 'Ask again' }],
   ]) {
     await page.goto(path);
-    const demo = page.locator('figure.demo');
+    const demo = page.locator('figure.demo:not(.ins)');
     await demo.scrollIntoViewIfNeeded();
     await expect(demo).toHaveAttribute('aria-label', /Claude Code/);
     const seen = (sel) => demo.locator(sel).evaluateAll((els) => els.filter((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0' && r.width > 0; }).map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
@@ -1447,7 +1447,7 @@ test('the developers guide has a preview of the browser to try: the real Workben
   expect(await page.locator('figure.demo script').count()).toBe(0);
   // on a phone: no sidebar, the Workbench's terminal with the card on it, readable and inside the screen
   const phone = await open('docs/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
-  const d = phone.locator('figure.demo');
+  const d = phone.locator('figure.demo:not(.ins)');
   await d.scrollIntoViewIfNeeded();
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(d.locator('.side')).toBeHidden();
