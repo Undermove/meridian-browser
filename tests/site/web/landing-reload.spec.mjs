@@ -81,19 +81,33 @@ test('reloaded in Download, the page comes back under the deck and is never scro
 });
 
 // The deck is built once the fonts are in, so the headlines on the cards have their sizes. Until then the
-// page would stand at the top for all to see: it is hidden as soon as its script runs.
-function slowFonts() {
-  Object.defineProperty(document, 'fonts', { value: { ready: new Promise((r) => setTimeout(r, 900)), addEventListener() {} } });
+// page would stand at the top for all to see: it is hidden from its first frame. The fonts come in when
+// the test says so (after the page has been drawn a few times), not after a fixed time: a slow machine
+// may take longer than any such time just to parse the page.
+function heldFonts() {
+  let release;
+  const ready = new Promise((r) => { release = r; });
+  window.__fontsIn = () => release();
+  Object.defineProperty(document, 'fonts', { value: { ready, addEventListener() {} } });
 }
 test('while the fonts load, nothing of the page is shown at the top', async ({ open }) => {
-  const page = await load(open, { init: [watch, slowFonts] });
+  const page = await open(URL, { viewport: BIG, init: [watch, heldFonts] });
+  await page.evaluate(() => window.__fontsIn());
+  await landed(page).catch(() => {});
   const y = await park(page, '#install', 180);
   await page.reload();
+  // the page is all there and has been drawn, the fonts still not in
+  await page.waitForFunction(() => document.readyState === 'complete' && window.__frames.length >= 3);
+  expect(await page.evaluate(() => !!document.querySelector('.deck'))).toBe(false);
+  await page.evaluate(() => window.__fontsIn());
   await settled(page);
   expect(await page.evaluate(() => Math.round(scrollY))).toBe(y);
   const fs = await frames(page);
-  const waiting = fs.filter((f) => !f.deck && f.y === 0);
-  expect(waiting.length).toBeGreaterThan(1);
+  // Every frame before the deck is dealt (the fonts still loading), wherever the page stands then: a
+  // slow machine may already have it scrolled back down, or draw only a frame or two in the wait.
+  const dealt = fs.findIndex((f) => f.deck);
+  expect(dealt).toBeGreaterThan(0);
+  const waiting = fs.slice(0, dealt);
   for (const f of waiting) expect(f.page).toBe(0);
 });
 
