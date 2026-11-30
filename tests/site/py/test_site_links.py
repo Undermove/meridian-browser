@@ -20,8 +20,9 @@ from conftest import ROOT
 
 BASE = 'https://meridianbrowser.app/'
 DOCS = ROOT / 'docs'
-# docs/ pages the build does not write. demo/plain.html is noindex, so the sitemap leaves it out.
-HAND_WRITTEN_HTML = {'privacy.html', 'demo/plain.html'}
+# docs/ pages the build does not write. demo/plain.html and ru/index.html (the old Russian home page, now a
+# redirect to the English one so its address keeps working) are noindex, so the sitemap leaves them out.
+HAND_WRITTEN_HTML = {'privacy.html', 'demo/plain.html', 'ru/index.html'}
 EXTERNAL = ('http:', 'https:', 'mailto:', 'data:', 'javascript:', 'tel:')
 
 
@@ -225,7 +226,10 @@ def test_install_fragment_links_reach_the_home_page(site):
 
 def test_nothing_links_to_the_removed_russian_home_page(site):
   assert ru_home_links(site) == []
-  assert site.file('ru/index.html') is None
+  # Its address stays: a noindex page that sends people (and search engines) to the English one.
+  stub = DOCS / 'ru' / 'index.html'
+  assert site.page('ru/index.html').noindex
+  assert '<meta http-equiv="refresh" content="0; url=../">' in stub.read_text()
 
 
 def test_canonical_hreflang_and_og_url_map_to_the_pages(site):
@@ -357,7 +361,7 @@ def test_red_a_broken_copy_of_the_real_build(built, tmp_path):
   (copy / 'sitemap.xml').write_text((copy / 'sitemap.xml').read_text().replace(
     f'<url><loc>{BASE}windows/</loc></url>', ''))
   s = Site(copy, DOCS)
-  assert 'ru/changelog.html: href="./#install"' in broken_links(s)
+  # docs/ru/index.html (the redirect) is there, so the link isn't broken: ru_home_links still catches it.
   assert 'ru/windows/index.html: src="../icon.png"' in broken_links(s)
   assert ru_home_links(s) == ['ru/changelog.html: href="./#install"']
   assert 'changelog.html: href="./#install" (no id "install" in index.html)' in missing_fragments(s)
