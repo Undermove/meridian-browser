@@ -1438,7 +1438,25 @@ test('the developers guide has a preview of the browser to try: the real window,
     await demo.locator('.card .btns label', { hasText: 'Open' }).click();
     expect(await seen('.v.wb .tb .proj')).toEqual(['my-app']);
     expect(await seen('.v.wb .addr')).toEqual(['http://localhost:3000']);
-    expect(await seen('.v.wb .files span')).toEqual(['app.js', 'app.test.js', 'package.json']);
+    expect(await seen('.v.wb .files label')).toEqual(['app.js', 'app.test.js', 'package.json']);
+    // the files open in the editor above the terminal: one is open to begin with, a click opens another
+    const editor = async () => [await seen('.ed .name span'), (await seen('.ed pre')).map((t) => t.slice(0, 22)), await demo.locator('.files label').evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)'))];
+    expect(await editor()).toEqual([['app.js'], ['export function add(a,'], [true, false, false]]);
+    await demo.locator('.files label', { hasText: 'app.test.js' }).click();
+    expect(await editor()).toEqual([['app.test.js'], ["import { add } from '."], [false, true, false]]);
+    await demo.locator('.files label', { hasText: 'package.json' }).click();
+    expect((await editor())[0]).toEqual(['package.json']);
+    expect(await demo.locator('.ed pre').evaluateAll((ps) => ps.every((p) => getComputedStyle(p).counterIncrement !== undefined && p.querySelectorAll('span').length >= 3))).toBe(true);
+    // the launchers in the toolbar say which agent each starts
+    expect(await demo.locator('.tb .ag').evaluateAll((as) => as.map((a) => a.getAttribute('title')))).toEqual(['Claude Code', 'Codex', 'Gemini CLI']);
+    // Mission Control opens over the window: the agent is listed, waiting for you
+    const mission = async () => (await seen('.mcw')).length ? { pills: await seen('.mcw .pill'), row: await seen('.mcw .agent b'), status: await demo.locator('.mcw .status').first().evaluate((el) => getComputedStyle(el, '::after').content), detail: await seen('.mcw dd') } : null;
+    expect(await mission()).toBe(null);
+    // (from the agents button at the sidebar's foot: the card lies over the toolbar's end while it waits)
+    await demo.locator('.side .mc').click();
+    expect(await mission()).toEqual({ pills: ['0 working', '1 waiting for you'], row: ['Run the tests'], status: '"Waiting for you"', detail: ['On this Mac', 'Personal', 'my-app'] });
+    await demo.locator('.mcw .close').click();
+    expect(await mission()).toBe(null);
     expect(await seen('.term p')).toEqual(['› Run the tests', 'Claude Code wants to run npm test']);
     expect(await seen('.side .url span')).toEqual(['Workbench']);
     expect(await seen('.card')).toHaveLength(1);
@@ -1447,7 +1465,17 @@ test('the developers guide has a preview of the browser to try: the real window,
     await demo.locator('.card .btns label', { hasText: /^Allow$/ }).click();
     await expect.poll(() => seen('.card')).toHaveLength(0);
     expect(await seen('.side .badge')).toEqual([]);
-    await expect.poll(() => seen('.term p')).toEqual(['› Run the tests', 'Claude Code wants to run npm test', '$ npm test✓ All tests passed']);
+    // the run takes a moment: the command, a sign that it is running, then the result
+    expect(await demo.locator('.r.allow .run').evaluate((el) => getComputedStyle(el, '::after').content)).toBe('"running…"');
+    expect(await seen('.r.allow .res')).toEqual([]);
+    await expect.poll(() => seen('.r.allow .res')).toEqual(['✓ All tests passed']);
+    expect(await seen('.term p')).toEqual(['› Run the tests', 'Claude Code wants to run npm test', '$ npm test✓ All tests passed']);
+    // and in Mission Control the agent is at work again, nothing waiting
+    await demo.locator('.tb .mcb').click();
+    expect(await mission()).toMatchObject({ pills: ['1 working', '0 waiting for you'], status: '"Thinking"' });
+    // "Open terminal" there closes it
+    await demo.locator('.mcw .open').click();
+    expect(await mission()).toBe(null);
     expect(await seen('.say .s')).toEqual([says.allow]);
     // back on the new tab page (its tab in the sidebar), ask again and say no
     await demo.locator('.side .tab', { hasText: 'New tab' }).click();
@@ -1470,7 +1498,7 @@ test('the developers guide has a preview of the browser to try: the real window,
     await demo.locator('input[name="ask"]').first().focus();
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => seen('.card')).toHaveLength(0);
-    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length > 0]))).toEqual([...Array(4).fill(['radio', 'ask', true]), ...Array(2).fill(['radio', 'view', true])]);
+    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length > 0]))).toEqual([...Array(4).fill(['radio', 'ask', true]), ...Array(2).fill(['radio', 'view', true]), ...Array(3).fill(['radio', 'file', true]), ['checkbox', 'mc', true]]);
   }
   // no script runs it
   expect(errors).toEqual([]);
