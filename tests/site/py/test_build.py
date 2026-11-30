@@ -540,13 +540,14 @@ def test_script_entry_point(tmp_path, monkeypatch, capsys):
 
 def test_build_guide_puts_a_part_in_place_of_its_mark(build, site, tmp_path):
   (site / 'parts').mkdir()
-  (site / 'parts' / 'demo-x.html').write_text('<figure class="demo">hi</figure>\n', encoding='utf-8')
+  (site / 'parts' / 'demo-x.html').write_text('<figure class="demo">hi<span lang="en"> there</span><span lang="ru"> там</span></figure>\n', encoding='utf-8')
   (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
                                                     '<h2>One</h2>\n<p>a</p>\n<!--part:demo-x-->\n'), encoding='utf-8')
   template = (site / 'guide_template.html').read_text(encoding='utf-8')
   build.build_guide('beta', 'en', template, GUIDES, str(tmp_path / 'out'))
   page = (tmp_path / 'out' / 'beta' / 'index.html').read_text(encoding='utf-8')
-  assert '<p>a</p>\n<figure class="demo">hi</figure></div>' in page and '<!--part' not in page
+  # a part holds both languages, as the changelog does: the page keeps its own
+  assert '<p>a</p>\n<figure class="demo">hi there</figure></div>' in page and '<!--part' not in page and 'там' not in page
 
 
 def test_build_guide_a_part_that_is_not_there_fails_the_build(build, site, tmp_path):

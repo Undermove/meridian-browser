@@ -375,78 +375,132 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .levels+.feats{margin-top:34px}
 .tx .feats+.ask{margin-top:48px}
 .tx img+h2,.tx .slip+img,.tx .feats+img{margin-top:36px}
-/* A preview of the browser to try (site/parts/agent-ask.html): the window, with its sidebar, a page
-   and an agent's terminal beside it, and the card an agent's question comes in. The answers are
-   four radio buttons, one checked (the first: still waiting), and the rules below show what
-   follows each. No script. The window's own colours are the app's, not the section's. */
-.demo{container-type:inline-size;margin:36px 0 0;--line:rgba(42,40,64,.12)}
+/* A preview of the browser to try (site/parts/agent-ask.html), drawn after the app: the window with
+   its sidebar (toolbar, address field, space, Today, tabs, foot), the new tab page or the
+   Workbench in it, and the card an agent's question comes in, over the page's corner. Two groups
+   of radio buttons hold its state, and the rules below show what follows: `ask` is the answer
+   (the first: still waiting), `view` the tab that is open. No script. Its colours and its face
+   are the app's, not the section's. Sizes are in cqw, so it is one drawing at any width; under
+   620px wide it drops the sidebar and sets its type in px. The words under the window are ours. */
+.demo{container-type:inline-size;margin:36px 0 0;--k:#1D1C22;--mut:rgba(29,28,34,.56);--line:rgba(29,28,34,.1);--acc:#8E8EDB}
 .demo input{position:absolute;width:1px;height:1px;opacity:0}
-.demo .win{position:relative;display:grid;grid-template-columns:23% 1fr;gap:1.1cqw;padding:1.1cqw;border-radius:2.4cqw;background:#CFCBEA;color:#2A2840;font:500 clamp(11px,1.4cqw,17px)/1.3 var(--text);box-shadow:8px 8px 0 rgba(0,0,0,.2);text-align:left}
-.demo .side{display:flex;flex-direction:column;gap:.5cqw;padding:.6cqw .3cqw}
-.demo .bar{display:flex;gap:.7cqw;justify-content:flex-end;padding:.5cqw .6cqw 1cqw}
-.demo .bar i{width:1.2cqw;height:1.2cqw;border-radius:.35cqw;background:rgba(42,40,64,.3)}
-.demo .url{padding:.8cqw 1cqw;border-radius:.9cqw;background:rgba(255,255,255,.55);color:rgba(42,40,64,.7)}
-.demo .sp{margin-top:1cqw;padding:0 1cqw;font-size:.82em;letter-spacing:.08em;text-transform:uppercase;color:rgba(42,40,64,.55)}
-.demo .tab{display:flex;align-items:center;gap:.8cqw;padding:.85cqw 1cqw;border-radius:.9cqw;white-space:nowrap}
-.demo .tab.on{background:#fff}
-.demo .fav{flex:none;width:1.3cqw;height:1.3cqw;border-radius:50%;background:#7B7FD9}
-.demo .fav.wb{border-radius:.35cqw;background:#3FA98A}
-.demo .dot{flex:none;width:.95cqw;height:.95cqw;margin:0 .18cqw;border-radius:50%;background:#F0A020;animation:wait 1.1s ease-in-out infinite alternate}
-.demo .st{margin-left:auto;font-style:normal;font-size:.8em;color:rgba(42,40,64,.6)}
-.demo .st::after{content:"Waiting for you"}
-.demo .page{position:relative;display:grid;grid-template-columns:1.25fr 1fr;min-height:36cqw;border-radius:1.5cqw;overflow:hidden;background:#fff}
-.demo .app{display:grid;align-content:start;gap:1.2cqw;padding:3cqw 2.6cqw}
-.demo .app b{height:2.6cqw;width:52%;border-radius:.7cqw;background:#2A2840}
-.demo .app i{height:6cqw;border-radius:1cqw;background:#EFEEF7}
-.demo .app i:last-child{width:70%}
-/* its lines stand at the foot, as a terminal's do, clear of the card over its top */
-.demo .term{display:flex;flex-direction:column;justify-content:flex-end;padding:2.4cqw 2cqw;background:#1E1D2B;color:#D8D6EC;font:500 .92em/1.6 var(--mono)}
-.demo .term p{margin:0 0 .5em}
-.demo .term .you{color:#fff}
-.demo .term .q{color:#F0C36A}
-.demo .term code{padding:0;background:none;font:inherit;color:#fff}
-.demo .r{display:none}
-.demo .r.allow span,.demo .r.always span{color:#7BE0A6}
-.demo .r.deny span{color:#FF8A8A}
-.demo .r small{color:#A9A7C4}
-.demo .card{position:absolute;right:1.4cqw;top:1.4cqw;width:min(31cqw,100% - 2.8cqw);display:grid;gap:.9cqw;padding:1.5cqw;border-radius:1.3cqw;background:#fff;box-shadow:0 .2cqw .6cqw rgba(30,29,43,.14),0 1.2cqw 3cqw rgba(30,29,43,.22);transition:opacity .2s,transform .25s cubic-bezier(.3,1.5,.5,1),visibility .2s}
-.demo .who{display:flex;align-items:center;gap:.9cqw;font-weight:700}
-.demo .who b{display:grid;place-items:center;flex:none;width:2.6cqw;height:2.6cqw;border-radius:.7cqw;background:#D97757;color:#fff;font-size:.9em}
-.demo .who small{display:block;font-weight:500;font-size:.84em;color:rgba(42,40,64,.6)}
-.demo .card strong{font-weight:700}
-.demo .card code{padding:.2cqw .4cqw;background:none;font:500 .95em var(--mono);color:#2A2840}
-.demo .btns{display:flex;flex-wrap:wrap;gap:.6cqw}
 .demo label{cursor:pointer;-webkit-user-select:none;user-select:none}
-.demo .btns label{padding:.7cqw 1.1cqw;border-radius:.8cqw;border:1px solid var(--line);font-weight:600;transition:transform .1s,background .15s}
-.demo .btns label:first-child{background:#7B7FD9;border-color:#7B7FD9;color:#fff}
+.demo svg{flex:none;width:1.25em;height:1.25em}
+.demo .win{display:grid;grid-template-columns:22.5% 1fr;gap:.6cqw;padding:.7cqw;border-radius:1.5cqw;background:linear-gradient(160deg,#C9C7E8,#D2D0EC);color:var(--k);font:500 clamp(10px,1.22cqw,16px)/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;box-shadow:8px 8px 0 rgba(0,0,0,.2);text-align:left}
+.demo .side{display:flex;flex-direction:column;gap:.35cqw;padding:.5cqw .3cqw .2cqw;color:rgba(29,28,34,.78)}
+.demo .bar{display:flex;align-items:center;gap:1.3cqw;padding:.5cqw 1cqw .9cqw 37%;color:rgba(29,28,34,.62)}
+.demo .bar i{flex:1}
+.demo .bar svg:last-child{color:var(--k)}
+.demo .url{padding:.85cqw 1.1cqw;border-radius:.8cqw;background:rgba(255,255,255,.55);color:var(--mut)}
+.demo .sp{margin:1.3cqw 0 .6cqw;padding:0 1cqw;font-weight:600;color:var(--mut)}
+.demo .today{display:flex;align-items:center;gap:.8cqw;padding:.4cqw .8cqw;font-size:.78em;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.demo .today::after{content:"";width:42%;border-top:1px solid rgba(29,28,34,.16)}
+.demo .row{display:flex;align-items:center;gap:.9cqw;padding:.85cqw 1cqw;border-radius:.8cqw;white-space:nowrap}
+.demo .add{color:var(--mut)}
+.demo .ic{flex:none;width:1.5cqw;height:1.5cqw;border-radius:.4cqw}
+.demo .ic.wb{background:#6F6BD8}
+.demo .ic.nt{border-radius:50%;background:conic-gradient(#3b3a45 0 33%,#8a8996 0 66%,#5a5966 0)}
+.demo .foot{display:flex;align-items:center;gap:1.4cqw;margin-top:auto;padding:1cqw 1cqw .5cqw;color:rgba(29,28,34,.7)}
+.demo .mc{position:relative;display:flex}
+.demo .badge{position:absolute;right:-.7cqw;top:-.7cqw;display:grid;place-items:center;min-width:1.25cqw;height:1.25cqw;border-radius:99px;background:#D9A12B;color:#fff;font-size:.68em;font-weight:700}
+.demo .dots{flex:1;height:.9cqw;background:radial-gradient(circle .32cqw at calc(50% - 1cqw) 50%,rgba(111,107,216,.4) 98%,transparent),radial-gradient(circle .42cqw at calc(50% + 1cqw) 50%,#7B78DA 98%,transparent)}
+.demo .page{position:relative;height:41cqw;border-radius:.9cqw;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(29,28,34,.05)}
+.demo .v{display:none;height:100%}
+/* the new tab page */
+.demo .new{flex-direction:column;align-items:center;gap:1.5cqw;padding:6.4cqw 3cqw 0}
+.demo h3{margin:0;font:700 2.5em/1 inherit;letter-spacing:-.03em;text-transform:none}
+.demo .search{display:flex;align-items:center;gap:1cqw;width:62%;margin-top:.6cqw;padding:1.25cqw 1.5cqw;border-radius:1.6cqw;border:1px solid var(--line);box-shadow:0 .5cqw 1.6cqw rgba(29,28,34,.08);color:var(--mut);font-size:1.12em}
+.demo .search svg{color:var(--acc)}
+.demo .search kbd:first-of-type{margin-left:auto}
+.demo kbd{padding:.1em .5em;border:0;border-radius:.4em;background:#EDEDF1;box-shadow:0 1px 0 rgba(29,28,34,.2);color:var(--mut);font:600 .78em inherit;font-family:inherit}
+.demo .chips{display:flex;gap:.8cqw;margin-top:.9cqw}
+.demo .chips>*{display:flex;align-items:center;gap:.7cqw;padding:.65cqw .9cqw;border-radius:.8cqw;border:1px solid var(--line);background:#F6F6F9;font-weight:600}
+.demo .chips label:hover{background:#ECECF4}
+.demo .what{align-self:stretch;margin-top:2.6cqw;font-weight:700;font-size:1.1em}
+.demo .cards{align-self:stretch;display:grid;grid-template-columns:repeat(4,1fr);gap:1.3cqw}
+.demo .cards i{height:16cqw;border-radius:1.2cqw 1.2cqw 0 0;border:1px solid var(--line);border-bottom:0;background:linear-gradient(#EEEDF9 0 38%,#fff 0)}
+.demo .cards i:nth-child(2){background:linear-gradient(#F3E6F8 0 38%,#fff 0)}
+.demo .cards i:nth-child(3){background:linear-gradient(#E2EDFB 0 38%,#fff 0)}
+.demo .cards i:nth-child(4){background:linear-gradient(#E0F3EB 0 38%,#fff 0)}
+/* the Workbench */
+.demo .wb{flex-direction:column;background:#F3F3F6}
+.demo .tb{display:flex;align-items:center;gap:1.1cqw;padding:.9cqw 1.3cqw;border-bottom:1px solid var(--line);background:#fff;white-space:nowrap;color:var(--mut)}
+.demo .tb span{display:flex;align-items:center;gap:.5cqw}
+.demo .proj{font-weight:700;color:var(--k)}
+.demo .proj svg{color:var(--acc)}
+.demo .ag{display:grid;place-items:center;width:1.7cqw;height:1.7cqw;border-radius:.45cqw;background:#A9A8B4;color:#fff;font:700 .7em inherit;font-style:normal}
+.demo .ag.c{background:#D97757}
+.demo .addr{flex:1;padding:.5cqw .9cqw;border-radius:.7cqw;border:1px solid var(--line);background:#F6F6F9;color:var(--k);overflow:hidden}
+.demo .br{font-weight:700;color:var(--k)}
+.demo .cols{flex:1;display:grid;grid-template-columns:24% 1fr}
+.demo .files{display:flex;flex-direction:column;gap:.9cqw;padding:1.2cqw 1.3cqw}
+.demo .files small{font-size:.78em;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)}
+.demo .files span{display:flex;align-items:center;gap:.6cqw}
+.demo .files svg{color:var(--mut)}
+/* its lines stand at the foot, as a terminal's do, clear of the card over its top */
+.demo .term{display:flex;flex-direction:column;justify-content:flex-end;padding:1.6cqw 1.8cqw;border-left:1px solid var(--line);background:#fff;font:500 .95em/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.demo .term p{margin:0 0 .45em}
+.demo .term .q{color:#A66A00}
+.demo .term code{padding:0;background:none;font:inherit;color:var(--k)}
+.demo .r{display:none}
+.demo .r.allow span,.demo .r.always span{color:#1F8A55}
+.demo .r.deny span{color:#C8372D}
+.demo .r small{color:var(--mut)}
+/* the card */
+.demo .card{position:absolute;right:.8cqw;top:.8cqw;width:min(27.5cqw,100% - 1.6cqw);display:grid;gap:.75cqw;padding:1.2cqw 1.5cqw 1.4cqw;border-radius:1.2cqw;background:#fff;box-shadow:0 0 0 1px rgba(29,28,34,.06),0 .8cqw 2.4cqw rgba(29,28,34,.18);transition:opacity .2s,transform .25s cubic-bezier(.3,1.5,.5,1),visibility .2s}
+.demo .who{display:flex;align-items:center;gap:.9cqw;font-weight:700}
+.demo .who b{display:grid;place-items:center;flex:none;width:2.3cqw;height:2.3cqw;border-radius:.6cqw;background:#D97757;color:#fff;font-size:.85em}
+.demo .who small{display:block;font-weight:500;font-size:.9em;color:var(--mut)}
+.demo .x{margin-left:auto;color:var(--mut);font-size:.8em}
+.demo .card strong{font-weight:700}
+.demo .card code{padding:.3cqw .9cqw;background:none;font:500 .95em ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--k)}
+.demo .btns{display:flex;gap:.5cqw;white-space:nowrap}
+.demo .btns label{padding:.55cqw .8cqw;border-radius:.7cqw;border:1px solid var(--line);font-weight:700;transition:transform .1s,background .15s}
+.demo .btns label:first-child{background:var(--acc);border-color:var(--acc);color:#fff}
+.demo .btns label:last-child{margin-left:auto;border-color:transparent}
 .demo .btns label:hover{transform:translateY(-1px)}
 .demo .btns label:active{transform:translateY(1px)}
-.demo .again{display:none;position:absolute;right:1.4cqw;top:1.4cqw;padding:.7cqw 1.1cqw;border-radius:.8cqw;background:#fff;border:1px solid var(--line);font-weight:600;box-shadow:0 .4cqw 1.2cqw rgba(30,29,43,.18)}
-/* the label of the answer the keyboard is on shows it */
-.demo:has(#ask-allow:focus-visible) label[for="ask-allow"],.demo:has(#ask-deny:focus-visible) label[for="ask-deny"],.demo:has(#ask-always:focus-visible) label[for="ask-always"],.demo:has(#ask-wait:focus-visible) :is(.card,.again){outline:3px solid #2A2840;outline-offset:2px}
-/* answered: the card goes and "Ask again" takes its place */
-.demo:not(:has(#ask-wait:checked)) .card{opacity:0;visibility:hidden;transform:translateY(-1.2cqw) scale(.96)}
-.demo:not(:has(#ask-wait:checked)) .again{display:block}
-.demo:not(:has(#ask-wait:checked)) .dot{animation:none;background:#3FA98A}
-.demo:not(:has(#ask-wait:checked)) .st::after{content:"Done"}
+/* our words under the window: what happened, the two views, and a way to start over */
+.demo .say{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:22px;color:var(--ink);font:500 17px/1.3 var(--text)}
+.demo .s{display:none;flex:1 1 260px}
+.demo .say label{padding:8px 13px;border-radius:11px;border:2px solid currentColor;font:600 14.5px/1 var(--text)}
+.demo .views{display:flex;gap:8px}
+.demo .again{visibility:hidden;background:var(--ink);border-color:var(--ink)!important;color:var(--bg)}
+/* which view is open */
+.demo:has(#view-new:checked) .v.new,.demo:has(#view-wb:checked) .v.wb{display:flex}
+.demo:has(#view-new:checked) .t-new,.demo:has(#view-wb:checked) .t-wb{background:#F8F8FC;box-shadow:0 1px 2px rgba(29,28,34,.12);color:var(--k)}
+.demo:has(#view-new:checked) .u-wb,.demo:has(#view-wb:checked) .u-new{display:none}
+.demo:has(#view-new:checked) .views label[for="view-new"],.demo:has(#view-wb:checked) .views label[for="view-wb"]{background:var(--ink);color:var(--bg)}
+/* which answer was given */
+.demo:has(#ask-wait:checked) .s.wait,.demo:has(#ask-allow:checked) .s.allow,.demo:has(#ask-deny:checked) .s.deny,.demo:has(#ask-always:checked) .s.always{display:block}
 .demo:has(#ask-allow:checked) .r.allow,.demo:has(#ask-deny:checked) .r.deny,.demo:has(#ask-always:checked) .r.always{display:block;animation:said .35s ease-out both}
-.demo:has(#ask-deny:checked) .dot{background:#9A98B5}
-.demo:has(#ask-deny:checked) .st::after{content:"Stopped"}
-@keyframes wait{to{opacity:.35}}
+.demo:not(:has(#ask-wait:checked)) .card{opacity:0;visibility:hidden;transform:translateY(-1cqw) scale(.97)}
+.demo:not(:has(#ask-wait:checked)) .badge{display:none}
+.demo:not(:has(#ask-wait:checked)) .again{visibility:visible}
+/* the label of the button the keyboard is on shows it */
+.demo:has(#ask-allow:focus-visible) label[for="ask-allow"],.demo:has(#ask-deny:focus-visible) label[for="ask-deny"],.demo:has(#ask-always:focus-visible) label[for="ask-always"],.demo:has(#ask-wait:focus-visible) :is(.card,.again),.demo:has(#view-new:focus-visible) .views label[for="view-new"],.demo:has(#view-wb:focus-visible) .views label[for="view-wb"]{outline:3px solid currentColor;outline-offset:2px}
 @keyframes said{from{opacity:0;transform:translateY(.5em)}}
-/* narrow: the page and the terminal, one under the other, and the card in the flow */
 @container (max-width:620px){
-  .demo .win{grid-template-columns:1fr;padding:8px;border-radius:18px;font-size:13px}
+  .demo .win{grid-template-columns:1fr;padding:6px;border-radius:16px;font-size:12.5px}
   .demo .side{display:none}
-  .demo .page{grid-template-columns:1fr;border-radius:12px}
-  .demo .app{display:none}
-  .demo .term{order:2;padding:16px;min-height:150px}
-  .demo .card{position:static;width:auto;margin:10px;gap:8px;padding:14px;border-radius:12px}
-  .demo .who b{width:28px;height:28px}
-  .demo .btns{gap:8px}
-  .demo .btns label{padding:10px 14px;border-radius:10px}
-  .demo .again{position:static;margin:10px;padding:10px 14px;border-radius:10px;width:fit-content}
-  .demo:not(:has(#ask-wait:checked)) .card{display:none}
+  .demo .page{height:340px;border-radius:11px}
+  .demo .new{gap:12px;padding:150px 14px 0}
+  .demo h3{font-size:1.9em}
+  .demo .search{width:100%;padding:10px 12px;border-radius:14px;gap:8px}
+  .demo .chips{flex-wrap:wrap;justify-content:center;gap:6px}
+  .demo .chips>*{padding:6px 8px;border-radius:8px;gap:5px}
+  .demo .what,.demo .cards,.demo .ag,.demo .br,.demo .mcb{display:none}
+  .demo .tb{gap:8px;padding:9px 10px}
+  .demo .tb span{gap:4px}
+  .demo .cols{grid-template-columns:1fr}
+  .demo .files{display:none}
+  .demo .term{padding:150px 12px 12px;border:0}
+  .demo .card{right:6px;top:6px;width:calc(100% - 12px);gap:7px;padding:11px 12px 12px;border-radius:11px}
+  .demo .who{gap:8px}
+  .demo .who b{width:26px;height:26px;border-radius:7px}
+  .demo .btns{gap:6px;flex-wrap:wrap}
+  .demo .btns label{padding:9px 11px;border-radius:9px}
+  .demo .say{font-size:15.5px}
 }
 /* A checklist to tick off: <ol class="steps"><li><label><input type="checkbox"><span>…</span>
    </label></li>. One dark card, its rows set apart by a gap (no rule: a row's
