@@ -1,6 +1,7 @@
-// The Customize panel: three looks in a row (Familiar, Calm, Minimal; «As it was» takes them off), the
-// plugins as a list (Meridian's «Review my changes» only offered as an example under it, added with one
-// click; switch, rename, delete with Undo), and under it «Write yourself a plugin»: the request goes to Claude Code (a stand-in here),
+// The Customize panel: three looks in a row (Familiar, Calm, Minimal; «As it was» takes them off),
+// «Your changes» as one list (Meridian's «Review my changes» only offered as an example under it, added
+// with one click; switch, rename, «Undo this change» with Return; a signed style of user.css is its own row,
+// switched off live and undone from its file), and under it «Write yourself a plugin»: the request goes to Claude Code (a stand-in here),
 // its row builds itself in the list and turns into the plugin it wrote. File names only under
 // "Advanced". settings.json moves the tab bars to the left as real vertical lists.
 import { test } from 'node:test';
@@ -15,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A stand-in Claude Code that echoes each line typed into it; asked for a tests button, it writes one
 // into plugins/ of the folder it runs in (the customization folder), as Claude Code would.
 const FAKE_CLAUDE = `#!/usr/bin/python3
-import os, sys, time
+import os, re, sys, time
 print('READY', flush=True)
 for line in sys.stdin:
   print('GOT ' + line.strip(), flush=True)
@@ -24,6 +25,13 @@ for line in sys.stdin:
     with open(os.path.join('plugins', 'run-tests.js'), 'w') as f:
       f.write("workbenchPlugin({ id: 'run-tests', name: 'Run tests' }, (api) => { api.toolbar.add({ id: 'run', label: 'Tests', onClick: () => api.terminal.run('npm test') }); });\\n")
     print('Added plugins/run-tests.js', flush=True)
+  elif 'status bar blue' in line:
+    # A style, not a plugin: signed with the name the request asks for, as AGENTS.md says.
+    name = re.search(r'with the name "([^"]+)"', line).group(1)
+    time.sleep(1.5)
+    with open('user.css', 'a') as f:
+      f.write('/* @change id="status-blue" name="%s" by="claude" at="2026-11-30T12:00" */\\n#statusbar { background: rgb(0, 0, 200); }\\n/* @end */\\n' % name)
+    print('Styled the status bar', flush=True)
 `;
 
 async function click(wb, expr) {
@@ -35,12 +43,20 @@ async function click(wb, expr) {
 const termText = `(() => { const t = S.activeTerm; if (!t) return ''; const b = t.xterm.buffer.active; return [...Array(b.length).keys()].map((k) => b.getLine(k)?.translateToString(true)).join('\\n'); })()`;
 const panel = `document.querySelector('#side-body .panel')`;
 const rows = `[...document.querySelectorAll('#side-body .panel .plugin-list .prow:not(.building)')]`;
+// «⋯» on a row, until its menu is open (a reload of the list can land between press and release).
+async function openMenu(wb, row) {
+  for (let i = 0; i < 4; i++) {
+    await click(wb, `${row}.querySelector('.more')`);
+    try { await wb.waitFor(`!!document.querySelector('#side-body .plugin-menu')`, 1500); return; } catch {}
+  }
+  throw new Error(`no menu for ${row}`);
+}
 async function hover(wb, expr) {
   const p = await wb.eval(`(() => { const e = ${expr}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
 }
 
-test('the Customize panel: reversible looks; a plugin list to switch, rename and delete with Undo; a plugin written right there', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('the Customize panel: reversible looks; every change in one list to switch and undo; a plugin written right there', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-cp-')));
   // A git repository with one uncommitted file: the built-in Review button shows only then.
   const { execFileSync } = await import('node:child_process');
@@ -138,38 +154,82 @@ test('the Customize panel: reversible looks; a plugin list to switch, rename and
     await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .sw')`);
     await wb.waitFor(`!PRO.custom.disabled.includes('run-tests.js') && PRO.plugins.get('run-tests.js')?.status === 'active'`, 10000);
 
-    // Rename: «…» → Rename, typed, Return; the code stays as it was.
-    const code = fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8');
-    await hover(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
-    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .more')`);
+    // Rename: «⋯» → Rename (after the two new items, as before), typed, Return; the code stays.
+    const named = fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8');
+    await openMenu(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#side-body .plugin-menu-item')].map((b) => b.textContent)`), ['Show what it changes', 'Undo this change', 'Rename', 'Open its code']);
     await click(wb, `${panel}.querySelector('.plugin-menu-item.rename')`);
     await wb.waitFor(`document.activeElement?.classList.contains('plugin-rename')`);
     await wb.cdp.send('Input.insertText', { text: 'Tests, please' });
     await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await wb.waitFor(`PRO.custom.names?.['run-tests.js'] === 'Tests, please' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Tests, please'`, 10000);
-    assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), code);
+    assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), named);
 
-    // Delete, then Undo in its toast: the file comes back and runs again (same bytes, same approval).
-    await hover(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
-    await click(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"] .more')`);
-    await click(wb, `${panel}.querySelector('.plugin-menu-item.delete')`);
-    await wb.waitFor(`!${panel}.querySelector('.prow[data-file="run-tests.js"]') && [...document.querySelectorAll('#toasts .toast-action')].some((t) => /Deleted “Tests, please”/.test(t.textContent))`, 10000);
+    // Undo this change: «⋯» → the plugin goes; Return in its toast brings it back and it runs again
+    // (same bytes, same approval).
+    const code = fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8');
+    await openMenu(wb, `${panel}.querySelector('.prow[data-file="run-tests.js"]')`);
+    await click(wb, `${panel}.querySelector('.plugin-menu-item.undo')`);
+    await wb.waitFor(`!${panel}.querySelector('.prow[data-file="run-tests.js"]') && [...document.querySelectorAll('#toasts .toast-action')].some((t) => /Undone: Tests, please\s*Return/.test(t.textContent))`, 10000);
     assert.equal(fs.existsSync(path.join(customRoot, 'plugins', 'run-tests.js')), false);
-    await click(wb, `[...document.querySelectorAll('#toasts .toast-action')].find((t) => /Deleted/.test(t.textContent)).querySelector('button')`);
+    await click(wb, `[...document.querySelectorAll('#toasts .toast-action')].find((t) => /Undone/.test(t.textContent)).querySelector('button')`);
     await wb.waitFor(`PRO.plugins.get('run-tests.js')?.status === 'active' && ${panel}.querySelector('.prow[data-file="run-tests.js"] .pname')?.textContent === 'Tests, please'`, 15000);
     assert.equal(fs.readFileSync(path.join(customRoot, 'plugins', 'run-tests.js'), 'utf8'), code);
     // Our own changes don't ask «Undo?» again.
     await sleep(1500);
     assert.ok(!(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].some((t) => /Customization changed|Removed/.test(t.textContent))`)));
 
-    // The same session gets the next request.
+    // A signed style written into user.css (as an agent would): a card says so, its row is in the
+    // list, its switch takes the style off at once and back on; Undo takes the block out of the file
+    // and Return puts it back.
+    const cssFile = path.join(customRoot, 'user.css');
+    const cssBefore = fs.readFileSync(cssFile, 'utf8');
+    const block = '/* @change id="blue-status" name="Blue status bar" by="claude" at="2026-11-30T11:29" */\n#statusbar { outline: 3px solid rgb(1, 2, 3); }\n/* @end */\n';
+    // (after this page's own Undo and Return above have gone quiet)
+    await wb.waitFor(`Date.now() > (PRO.quietUntil || 0) + 300`, 10000);
+    fs.writeFileSync(cssFile, cssBefore + block);
+    await wb.waitFor(`document.querySelector('#notice .cc-name')?.textContent === 'Blue status bar' && !document.querySelector('#notice').hidden`, 15000);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#notice button')].map((b) => b.textContent)`), ['Keep', 'Undo', 'Show in Customize']);
+    await click(wb, `[...document.querySelectorAll('#notice button')].find((b) => b.textContent === 'Show in Customize')`);
+    const blueRow = `${panel}.querySelector('.prow[data-key="style:blue-status"]')`;
+    await wb.waitFor(`${blueRow}?.querySelector('.pkind')?.textContent === 'Style'`, 10000);
+    const outline = `getComputedStyle(document.querySelector('#statusbar')).outlineColor`;
+    await wb.waitFor(`${outline} === 'rgb(1, 2, 3)'`, 10000);
+    await click(wb, `${blueRow}.querySelector('.sw')`);
+    await wb.waitFor(`${outline} !== 'rgb(1, 2, 3)' && PRO.custom.disabled.includes('style:blue-status')`, 10000);
+    assert.equal(fs.readFileSync(cssFile, 'utf8'), cssBefore + block, 'switching off leaves the file as it is');
+    await click(wb, `${blueRow}.querySelector('.sw')`);
+    await wb.waitFor(`${outline} === 'rgb(1, 2, 3)' && !PRO.custom.disabled.includes('style:blue-status')`, 10000);
+    await openMenu(wb, blueRow);
+    await click(wb, `${panel}.querySelector('.plugin-menu-item.undo')`);
+    await wb.waitFor(`!${panel}.querySelector('.prow[data-key="style:blue-status"]') && ${outline} !== 'rgb(1, 2, 3)'`, 10000);
+    assert.equal(fs.readFileSync(cssFile, 'utf8'), cssBefore);
+    await click(wb, `[...document.querySelectorAll('#toasts .toast-action')].find((t) => /Undone: Blue status bar/.test(t.textContent)).querySelector('button')`);
+    await wb.waitFor(`!!${blueRow} && ${outline} === 'rgb(1, 2, 3)'`, 10000);
+    assert.equal(fs.readFileSync(cssFile, 'utf8'), cssBefore + block);
+    await sleep(1500);
+    assert.ok(await wb.eval(`document.querySelector('#notice').hidden || !document.querySelector('#notice .cc-name')`), 'no card for our own Undo and Return');
+
+    // The same session gets the next request. Claude makes it a style, not a plugin: the request asked
+    // for a signed block named after it, so the building row turns into that style's row.
     await click(wb, `${panel}.querySelector('.plugin-write input')`);
     await wb.cdp.send('Input.insertText', { text: 'Make the status bar blue' });
     await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
     await wb.waitFor(`${termText}.includes('GOT Make the status bar blue')`, 20000);
     assert.equal(await wb.eval(`S.terms.filter((t) => t.kind === 'claude').length`), 1);
+    assert.match((await wb.eval(termText)).replace(/\n/g, ''), /sign this change with the name "Make the status bar blue"/);
+    const styleRow = `${panel}.querySelector('.prow[data-key="style:status-blue"]')`;
+    await wb.waitFor(`!${panel}.querySelector('.prow.building') && ${styleRow}?.querySelector('.pname').textContent === 'Make the status bar blue' && ${styleRow}.querySelector('.pkind').textContent === 'Style'`, 20000);
+    assert.match(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].map((t) => t.textContent).join('|')`), /Added “Make the status bar blue”\s*Undo/);
+    await wb.waitFor(`getComputedStyle(document.querySelector('#statusbar')).backgroundColor === 'rgb(0, 0, 200)'`, 10000);
+    // A field whose request Claude doesn't answer: the row can be stopped.
+    await click(wb, `${panel}.querySelector('.plugin-write input')`);
+    await wb.cdp.send('Input.insertText', { text: 'Something else' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`!!${panel}.querySelector('.prow.building')`, 10000);
     await click(wb, `${panel}.querySelector('.prow.building .stop')`);
     await wb.waitFor(`!${panel}.querySelector('.prow.building')`);
 

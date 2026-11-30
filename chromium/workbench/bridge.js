@@ -199,6 +199,8 @@
     customRenamePlugin: (file, name) => invoke('customRenamePlugin', str(file), str(name)),
     customDeletePlugin: (file) => invoke('customDeletePlugin', str(file)),
     customAddExample: (file) => invoke('customAddExample', str(file)),
+    customPluginCode: (file) => invoke('customPluginCode', str(file)),
+    customWriteFile: (rel, text) => invoke('customWriteFile', str(rel), str(text)),
     customOpen: () => invoke('customOpen'),
     customApprovePlugins: () => invoke('customApprovePlugins'),
     customReveal: () => invoke('customReveal'),

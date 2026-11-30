@@ -70,7 +70,7 @@ async function setPreset(id, { quiet = false } = {}) {
   const before = activePreset();
   store('preset', PRESETS[id] ? id : '');
   const prev = PRO.settings;
-  PRO.settings = effectiveSettings(PRO.custom?.safeMode ? null : PRO.custom?.settings);
+  PRO.settings = effectiveSettings(PRO.custom?.safeMode ? null : activeSettings(PRO.custom));
   applySettings(prev);
   // Familiar shows the files in the left pane (it may have been on Changes or Chats).
   if (activePreset() === 'familiar' && before !== 'familiar') $('#view-files')?.click();
@@ -188,25 +188,24 @@ async function reloadCustom({ quiet = false } = {}) {
   PRO.custom = st;
   noticeCustomChange(st);
   const prev = PRO.settings;
-  PRO.settings = effectiveSettings(st.safeMode ? null : st.settings);
+  PRO.settings = effectiveSettings(st.safeMode ? null : activeSettings(st));
   applySettings(prev);
-  // user.css: swap the <link> (cache-busted by mtime)
-  let link = $('#user-css');
-  if (st.safeMode || st.unavailable) link?.remove();
-  else {
-    if (!link) { link = document.createElement('link'); link.id = 'user-css'; link.rel = 'stylesheet'; document.head.appendChild(link); }
-    const href = `/custom/user.css?v=${Math.round(st.cssMtime)}`;
-    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
-  }
-  const sig = JSON.stringify([st.safeMode, st.disabled, (st.plugins || []).map((p) => [p.file, p.mtimeMs, p.sha256, p.approved])]);
+  // user.css: the <link> (cache-busted by mtime), or its text without the blocks that are off.
+  applyUserCss(st);
+  // (Only the plugins' switches reload plugins; a style's or a setting's doesn't.)
+  const sig = JSON.stringify([st.safeMode, (st.disabled || []).filter((k) => /\.js$/.test(k)), (st.plugins || []).map((p) => [p.file, p.mtimeMs, p.sha256, p.approved])]);
   if (sig !== PRO.pluginSig) {
     const hadPlugins = PRO.plugins.size > 0;
     PRO.pluginSig = sig;
     await loadPlugins();
-    if (!quiet && (hadPlugins || PRO.plugins.size)) toast(st.safeMode ? 'Safe Mode: customizations are off' : `Plugins reloaded (${[...PRO.plugins.values()].filter((p) => p.status === 'active').length} active)`);
+    if (!quiet && Date.now() >= (PRO.quietUntil || 0) && (hadPlugins || PRO.plugins.size)) toast(st.safeMode ? 'Safe Mode: customizations are off' : `Plugins reloaded (${[...PRO.plugins.values()].filter((p) => p.status === 'active').length} active)`);
   }
   renderCustomStatus();
-  if (PRO.activePanel === 'customize') renderPanel();
+  // Drawn again only when something it shows changed (a reload that changes nothing, like the one
+  // after a switch, leaves the rows under the pointer as they are).
+  const view = customView(st);
+  if (PRO.activePanel === 'customize' && view !== PRO.customView) renderPanel();
+  PRO.customView = view;
   const pending = st.safeMode || st.unavailable ? [] : (st.plugins || []).filter((p) => !p.approved && !(st.disabled || []).includes(p.file));
   if (pending.length) {
     notice('plugins-pending', `${pending.length === 1 ? `Plugin ${pending[0].file} is` : `${pending.length} plugins are`} waiting for your approval before ${pending.length === 1 ? 'it runs' : 'they run'}.`, [
@@ -554,6 +553,9 @@ function renderSideTabs() {
 }
 
 function renderPanel() {
+  // A reload while a row's «⋯» menu is open waits until it closes (the menu stays under the pointer).
+  if ((PRO.pluginMenu?.isConnected || PRO.renaming) && PRO.activePanel === 'customize') { PRO.renderPending = true; return; }
+  PRO.renderPending = false;
   try { PRO.panelCleanup?.(); } catch {}
   PRO.panelCleanup = null;
   const body = $('#side-body');
@@ -595,20 +597,22 @@ const fmtTime = (ms) => { const d = new Date(ms); return `${d.toLocaleDateString
 
 // ======================================================================== notice bar
 
-function notice(key, text, actions = []) {
+function notice(key, text, actions = [], { icon: ic = 'shield', closable = true } = {}) {
   const bar = $('#notice');
   PRO.noticeKey = key;
   bar.replaceChildren();
   bar.className = '';
   const msg = h('span', 'msg', text);
   bar.append(h('span', 'ic-slot', ''), msg);
-  bar.firstChild.dataset.icon = 'shield';
+  bar.firstChild.dataset.icon = ic;
   for (const a of actions) bar.appendChild(btn(a.label, a.accent ? 'accent' : '', () => { if (!a.keep) hideNotice(key); a.run(); }));
-  const x = h('button', 'icon-btn small');
-  x.title = 'Dismiss';
-  x.innerHTML = icon('x', 12);
-  x.addEventListener('click', () => { hideNotice(key); try { localStorage.setItem('wb.dismiss.' + key, '1'); } catch {} });
-  bar.appendChild(x);
+  if (closable) {
+    const x = h('button', 'icon-btn small');
+    x.title = 'Dismiss';
+    x.innerHTML = icon('x', 12);
+    x.addEventListener('click', () => { hideNotice(key); try { localStorage.setItem('wb.dismiss.' + key, '1'); } catch {} });
+    bar.appendChild(x);
+  }
   bar.hidden = false;
   iconize(bar);
 }
@@ -1226,9 +1230,221 @@ function typeRequest(t, text, { enter = true } = {}) {
   setTimeout(tick, 150);
 }
 
-// ---------------------------------------------------------------- the plugin list
+// ---------------------------------------------------------------- your changes
 
-// What the list calls a plugin: the person's name for it, else the plugin's own, else its file.
+// Every customization is a row of Customize › Your changes, with a switch and «Undo this change»:
+// - a plugin (plugins/<file>.js), its row keyed by the file;
+// - a signed block of user.css, keyed "style:<id>":
+//     /* @change id="context-pills" name="Context pills: a filling gauge" by="claude" at="2026-11-30T11:29" */
+//     …
+//     /* @end */
+// - a signed change of settings.json, keyed "setting:<id>": an entry of its "_changes" list,
+//     { "id": "terminal-font", "name": "Terminal font 13 px", "by": "claude", "at": "…", "keys": ["terminal.fontSize"] };
+// - what isn't signed: one row for the rest of user.css ("style:*"), one for the settings no change
+//   names that differ from the defaults ("setting:*").
+// A row that is off is left out here, live (its CSS not applied, its settings back to the defaults,
+// its plugin not run); the files stay as they are. Which rows are off is kept with the plugins'
+// (main's "disabledPlugins", st.disabled).
+const CHANGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+const KIND_LABEL = { plugin: 'Plugin', style: 'Style', setting: 'Setting' };
+const OWN_STYLES = 'Your own styles (user.css)';
+const OWN_SETTINGS = 'Your own settings (settings.json)';
+
+// The key="value" pairs of a signature (the first of each wins).
+function changeAttrs(text) {
+  const out = {};
+  for (const m of String(text || '').matchAll(/([A-Za-z]+)\s*=\s*"([^"\n]*)"/g)) if (!(m[1] in out)) out[m[1]] = m[2];
+  return out;
+}
+const slugId = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'change';
+function uniqueId(raw, name, seen) {
+  let id = CHANGE_ID.test(raw || '') ? raw : slugId(raw || name);
+  for (let n = 2; seen.has(id); n++) id = `${CHANGE_ID.test(raw || '') ? raw : slugId(raw || name)}-${n}`;
+  seen.add(id);
+  return id;
+}
+
+// user.css as segments in order: { key: 'style:<id>', id, name, by, at, text, body } for a signed block,
+// { key: 'style:*', text } for what is around them. A signature without its «@end» (or with another
+// signature before it) or without a name isn't a block: its text stays with the person's own styles.
+function parseUserCss(css) {
+  const text = typeof css === 'string' ? css : '';
+  const segs = [];
+  const seen = new Set();
+  const START = /\/\*\s*@change\b([\s\S]*?)\*\//g;
+  const END = /\/\*\s*@end\s*\*\//g;
+  let pos = 0;
+  let m;
+  const own = (to) => { if (to > pos) segs.push({ key: 'style:*', text: text.slice(pos, to) }); };
+  while ((m = START.exec(text))) {
+    const attrs = changeAttrs(m[1]);
+    const name = (attrs.name || '').trim();
+    END.lastIndex = START.lastIndex;
+    const end = END.exec(text);
+    START.lastIndex = m.index + m[0].length;
+    const nextStart = new RegExp(START.source, 'g');
+    nextStart.lastIndex = START.lastIndex;
+    const next = nextStart.exec(text);
+    if (!name || !end || (next && next.index < end.index)) continue;
+    let stop = end.index + end[0].length;
+    if (text[stop] === '\r') stop++;
+    if (text[stop] === '\n') stop++;
+    own(m.index);
+    const id = uniqueId(attrs.id, name, seen);
+    segs.push({ key: `style:${id}`, id, name: name.slice(0, 120), by: attrs.by || '', at: attrs.at || '', text: text.slice(m.index, stop), body: text.slice(m.index + m[0].length, end.index).trim() });
+    pos = stop;
+    START.lastIndex = stop;
+  }
+  own(text.length);
+  return segs;
+}
+
+// CSS without comments, and how many rules it has (blocks at the top level).
+const cssBare = (t) => String(t || '').replace(/\/\*[\s\S]*?(\*\/|$)/g, '').trim();
+function cssRules(t) {
+  let depth = 0, rules = 0;
+  for (const ch of cssBare(t)) {
+    if (ch === '{') depth++;
+    else if (ch === '}' && depth > 0 && --depth === 0) rules++;
+  }
+  return rules;
+}
+
+// settings.json paths ('terminal.fontSize'): read, set, delete, the leaves of an object.
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const SETTING_KEY = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){0,5}$/;
+function getPath(o, key) { let v = o; for (const k of key.split('.')) { if (!isObj(v) || !(k in v)) return undefined; v = v[k]; } return v; }
+function setPath(o, key, value) {
+  const parts = key.split('.');
+  let v = o;
+  for (const k of parts.slice(0, -1)) { if (!isObj(v[k])) v[k] = {}; v = v[k]; }
+  v[parts.at(-1)] = value;
+}
+function deletePath(o, key) {
+  const parts = key.split('.');
+  const chain = [o];
+  for (const k of parts.slice(0, -1)) { const next = chain.at(-1)[k]; if (!isObj(next)) return; chain.push(next); }
+  delete chain.at(-1)[parts.at(-1)];
+  for (let i = chain.length - 1; i > 0; i--) if (!Object.keys(chain[i]).length) delete chain[i - 1][parts[i - 1]];
+}
+function leafPaths(o, prefix = '') {
+  const out = [];
+  for (const [k, v] of Object.entries(o || {})) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (isObj(v) && Object.keys(v).length) out.push(...leafPaths(v, key));
+    else out.push(key);
+  }
+  return out;
+}
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+
+// settings.json's signed changes and the person's own settings (those no change names that differ
+// from the defaults).
+function parseSettingsChanges(raw) {
+  const s = isObj(raw) ? raw : {};
+  const changes = [];
+  const seen = new Set();
+  for (const c of Array.isArray(s._changes) ? s._changes : []) {
+    if (!isObj(c)) continue;
+    const name = typeof c.name === 'string' ? c.name.trim() : '';
+    const keys = Array.isArray(c.keys) ? [...new Set(c.keys.filter((k) => typeof k === 'string' && SETTING_KEY.test(k) && k.split('.')[0] !== '_changes'))] : [];
+    if (!name || !keys.length) continue;
+    const id = uniqueId(typeof c.id === 'string' ? c.id : '', name, seen);
+    changes.push({ key: `setting:${id}`, id, rawId: c.id, name: name.slice(0, 120), by: typeof c.by === 'string' ? c.by : '', at: typeof c.at === 'string' ? c.at : '', keys });
+  }
+  const claimed = (key) => changes.some((c) => c.keys.some((k) => key === k || key.startsWith(k + '.')));
+  const rest = { ...s };
+  delete rest._changes;
+  const own = leafPaths(rest).filter((k) => !claimed(k) && JSON.stringify(getPath(rest, k)) !== JSON.stringify(getPath(DEFAULTS, k)));
+  return { changes, own };
+}
+
+// settings.json as the Workbench uses it: without "_changes", without what the rows that are off set.
+function activeSettings(st) {
+  const raw = st?.settings;
+  if (!isObj(raw)) return raw ?? null;
+  const off = new Set(st.disabled || []);
+  const { changes, own } = parseSettingsChanges(raw);
+  const out = clone(raw);
+  delete out._changes;
+  const kept = new Set(changes.filter((c) => !off.has(c.key)).flatMap((c) => c.keys));
+  for (const c of changes) if (off.has(c.key)) for (const k of c.keys) if (!kept.has(k)) deletePath(out, k);
+  if (off.has('setting:*')) for (const k of own) deletePath(out, k);
+  return out;
+}
+
+// user.css: the file itself (a <link>, so its url()s resolve as before) while every row of it is on;
+// its text without the rows that are off otherwise.
+function applyUserCss(st) {
+  let link = $('#user-css');
+  let style = $('#user-css-text');
+  if (!st || st.safeMode || st.unavailable) { link?.remove(); style?.remove(); return; }
+  const off = new Set(st.disabled || []);
+  const segs = typeof st.css === 'string' ? parseUserCss(st.css) : [];
+  if (!segs.some((s) => off.has(s.key))) {
+    style?.remove();
+    if (!link) { link = document.createElement('link'); link.id = 'user-css'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+    const href = `/custom/user.css?v=${Math.round(st.cssMtime)}`;
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    return;
+  }
+  link?.remove();
+  if (!style) { style = document.createElement('style'); style.id = 'user-css-text'; document.head.appendChild(style); }
+  style.textContent = segs.filter((s) => !off.has(s.key)).map((s) => s.text).join('');
+}
+
+// "who · when": Claude (or another agent by name), You; today's time, else the day.
+function changeWho(by) {
+  const b = String(by || '').trim();
+  if (!b) return '';
+  if (/^(you|user|me)$/i.test(b)) return 'You';
+  return (b[0].toUpperCase() + b.slice(1)).slice(0, 24);
+}
+function changeWhen(at) {
+  const d = typeof at === 'number' ? new Date(at) : /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?/.test(String(at || '')) ? new Date(String(at).replace(' ', 'T')) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return `today ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+const whoWhen = (...parts) => parts.filter(Boolean).join(' · ');
+
+// Every row of «Your changes», in order: plugins (Meridian's own first), styles, settings, then the
+// person's own styles and settings.
+function customChanges(st) {
+  st = st || {};
+  const off = new Set(st.disabled || []);
+  const rows = [];
+  const plugins = [...(st.plugins || [])].sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin));
+  for (const p of plugins) {
+    const sign = changeAttrs(p.sign);
+    const who = changeWho(sign.by) || (p.builtin ? 'Meridian example' : '');
+    rows.push({ kind: 'plugin', key: p.file, file: p.file, plugin: p, name: pluginName(p.file), sub: whoWhen(who, changeWhen(sign.at) || changeWhen(p.mtimeMs)), off: off.has(p.file) });
+  }
+  const segs = parseUserCss(st.css);
+  for (const s of segs) if (s.id) rows.push({ kind: 'style', key: s.key, name: s.name, sub: whoWhen(changeWho(s.by), changeWhen(s.at)), code: s.body, off: off.has(s.key) });
+  const settings = st.settingsError || !isObj(st.settings) ? { changes: [], own: [] } : parseSettingsChanges(st.settings);
+  for (const c of settings.changes) {
+    const shown = {};
+    for (const k of c.keys) { const v = getPath(st.settings, k); if (v !== undefined) setPath(shown, k, v); }
+    rows.push({ kind: 'setting', key: c.key, name: c.name, sub: whoWhen(changeWho(c.by), changeWhen(c.at)), code: JSON.stringify(shown, null, 2), off: off.has(c.key) });
+  }
+  const ownCss = segs.filter((s) => !s.id).map((s) => s.text).join('');
+  if (cssBare(ownCss)) {
+    const n = cssRules(ownCss);
+    rows.push({ kind: 'style', key: 'style:*', name: OWN_STYLES, sub: whoWhen('You', n ? `${n} rule${n === 1 ? '' : 's'}` : ''), code: ownCss.trim(), off: off.has('style:*') });
+  }
+  if (settings.own.length) {
+    const shown = {};
+    for (const k of settings.own) setPath(shown, k, getPath(st.settings, k));
+    const n = settings.own.length;
+    rows.push({ kind: 'setting', key: 'setting:*', name: OWN_SETTINGS, sub: whoWhen('You', `${n} setting${n === 1 ? '' : 's'}`), code: JSON.stringify(shown, null, 2), off: off.has('setting:*') });
+  }
+  return rows;
+}
+
+// What the list calls a plugin: the person's name for it, else the plugin's own, else its signature's,
+// else its file.
 function pluginName(file) {
   const own = PRO.custom?.names?.[file];
   if (own) return own;
@@ -1236,6 +1452,8 @@ function pluginName(file) {
   const stem = file.replace(/\.js$/, '');
   if (rec?.name && rec.name !== stem) { PRO.knownNames.set(file, rec.name); return rec.name; }
   if (PRO.knownNames.has(file)) return PRO.knownNames.get(file);
+  const signed = changeAttrs((PRO.custom?.plugins || []).find((p) => p.file === file)?.sign).name?.trim();
+  if (signed) return signed.slice(0, 120);
   const words = stem.replace(/[-_.]+/g, ' ').trim();
   return words ? words[0].toUpperCase() + words.slice(1) : stem;
 }
@@ -1243,22 +1461,32 @@ function pluginName(file) {
 // Changes this page made itself (undo, delete, toggles) don't ask «Undo?» again.
 function quietCustom(ms = 4000) { PRO.quietUntil = Date.now() + ms; }
 
+// The keys of the signed rows (and plugins) in a state, to see which one is new.
+const signedKeys = (st) => new Set(customChanges(st).filter((r) => r.kind === 'plugin' || !r.key.endsWith(':*')).map((r) => r.key));
+
 // Called by reloadCustom with the new state: the row that is building turns into the plugin Claude
-// wrote, and any other change to the folder gets a small «Undo».
+// wrote; a new signed change (Claude changed a style, a setting, added a plugin) gets a card with
+// Keep · Undo · Show in Customize; any other change to the folder gets a small «Undo».
 function noticeCustomChange(st) {
   const snaps = st.snapshots || [];
   const newest = snaps[0]?.id || '';
   const files = new Set((st.plugins || []).map((p) => p.file));
+  const keys = signedKeys(st);
   const prevNewest = PRO.lastSnap;
   const prevFiles = PRO.lastFiles;
+  const prevKeys = PRO.lastKeys;
   PRO.lastSnap = newest;
   PRO.lastFiles = files;
+  PRO.lastKeys = keys;
   if (prevNewest === undefined || newest === prevNewest) return;
   const before = snaps[1] || null;
   const b = PRO.building;
+  const fresh = prevKeys ? [...keys].filter((k) => !prevKeys.has(k) && !files.has(k)) : [];
   if (b) {
     const added = [...files].find((f) => !b.before.has(f));
     if (added) { finishBuilding({ file: added, undoTo: b.snap }); return; }
+    // A style or a setting instead of a plugin: the building row turns into its row.
+    if (fresh.length) { finishBuilding({ key: fresh.at(-1) }); return; }
     // Something else changed (a look, a style): wait until it has been quiet for a moment.
     b.changed = true;
     clearTimeout(b.settle);
@@ -1268,8 +1496,37 @@ function noticeCustomChange(st) {
   if (Date.now() < (PRO.quietUntil || 0) || Date.now() - (PRO.lastCustomSave || 0) < 2500) return;
   const gone = prevFiles ? [...prevFiles].filter((f) => !files.has(f)) : [];
   const added = prevFiles ? [...files].filter((f) => !prevFiles.has(f)) : [];
-  const text = added.length === 1 ? `Added “${pluginName(added[0])}”` : gone.length === 1 ? `Removed “${PRO.knownNames.get(gone[0]) || gone[0].replace(/\.js$/, '')}”` : 'Customization changed';
+  if (fresh.length) { changeCard(fresh.at(-1)); return; }
+  if (added.length === 1 && !gone.length) { changeCard(added[0]); return; }
+  const text = gone.length === 1 ? `Removed “${PRO.knownNames.get(gone[0]) || gone[0].replace(/\.js$/, '')}”` : 'Customization changed';
   if (before) toastAction(text, 'Undo', () => undoCustom(before.id));
+}
+
+// The card for a change that just arrived: «Style Context pills: a filling gauge», Keep · Undo · Show in Customize.
+function changeCard(key) {
+  const row = customChanges(PRO.custom).find((r) => r.key === key);
+  if (!row) return;
+  notice('custom-change', '', [
+    { label: 'Keep', accent: true, run: () => {} },
+    { label: 'Undo', run: () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); } },
+    { label: 'Show in Customize', run: () => showInCustomize(key) },
+  ], { icon: 'settings', closable: false });
+  const msg = $('#notice .msg');
+  msg.classList.add('change-card');
+  msg.append(kindChip(row.kind), h('b', 'cc-name', row.name), h('span', 'cc-note', 'added to Customize. Turn it off or undo it there any time.'));
+}
+
+function showInCustomize(key) {
+  openPanel('customize');
+  PRO.arrived = key;
+  setTimeout(() => { if (PRO.arrived === key) PRO.arrived = null; }, 1800);
+  renderPanel();
+  [...document.querySelectorAll('#side-body .prow')].find((r) => r.dataset.key === key)?.scrollIntoView({ block: 'nearest' });
+}
+
+function kindChip(kind) {
+  const c = h('span', `pkind ${kind}`, KIND_LABEL[kind] || kind);
+  return c;
 }
 
 async function undoCustom(id) {
@@ -1277,13 +1534,26 @@ async function undoCustom(id) {
   try { await wb.customRestore(id); } catch (err) { toast(cleanErr(err), 5000); }
 }
 
+// The name a change written from the field gets: the request itself, short, on one line.
+function requestName(request) {
+  const t = String(request || '').replace(/["\\\s]+/g, ' ').trim().slice(0, 60).trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : 'My change';
+}
+
+// What the field sends: the request, and that whatever it becomes is signed with that name, so it is a
+// row of Your changes (a plugin, a style block or a settings entry). One line: Return sends it.
+function signedRequest(request) {
+  const name = requestName(request);
+  return `${String(request).replace(/\s+/g, ' ').trim()} — (Meridian: sign this change with the name "${name}" as AGENTS.md says: a plugin starts with // @change name="${name}" by="claude" at="<now>"; a style goes in its own user.css block /* @change id="<short-id>" name="${name}" by="claude" at="<now>" */ … /* @end */; a setting is recorded in settings.json "_changes" with "name": "${name}" and the keys it set.)`;
+}
+
 async function startBuilding(request) {
   const st = PRO.custom || {};
   PRO.building = { request, since: Date.now(), before: new Set((st.plugins || []).map((p) => p.file)), snap: st.snapshots?.[0]?.id || '', term: null };
   const b = PRO.building;
-  if (PRO.lastSnap === undefined) { PRO.lastSnap = b.snap; PRO.lastFiles = b.before; }
+  if (PRO.lastSnap === undefined) { PRO.lastSnap = b.snap; PRO.lastFiles = b.before; PRO.lastKeys = signedKeys(st); }
   if (PRO.activePanel === 'customize') renderPanel();
-  const t = await askToCustomize(request);
+  const t = await askToCustomize(signedRequest(request));
   if (PRO.building !== b) return;
   if (!t) { finishBuilding({ failed: true }); return; }
   b.term = t;
@@ -1294,7 +1564,7 @@ async function startBuilding(request) {
   }, 1000);
 }
 
-function finishBuilding({ file, undoTo, failed } = {}) {
+function finishBuilding({ file, key, undoTo, failed } = {}) {
   const b = PRO.building;
   if (!b) return;
   clearInterval(b.watch);
@@ -1304,6 +1574,11 @@ function finishBuilding({ file, undoTo, failed } = {}) {
     PRO.arrived = file;
     setTimeout(() => { if (PRO.arrived === file) PRO.arrived = null; }, 1800);
     toastAction(`Added “${pluginName(file)}”`, 'Undo', () => deletePlugin(file, { quiet: true }));
+  } else if (key) {
+    const row = customChanges(PRO.custom).find((r) => r.key === key);
+    PRO.arrived = key;
+    setTimeout(() => { if (PRO.arrived === key) PRO.arrived = null; }, 1800);
+    if (row) toastAction(`Added “${row.name}”`, 'Undo', () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); });
   } else if (!failed && undoTo) {
     toastAction('Done', 'Undo', () => undoCustom(undoTo));
   } else if (failed) {
@@ -1318,7 +1593,75 @@ async function deletePlugin(file, { quiet = false } = {}) {
   quietCustom();
   let res;
   try { res = await wb.customDeletePlugin(file); } catch (err) { toast(cleanErr(err), 5000); return; }
-  if (!quiet && res?.snapshot) toastAction(`Deleted “${name}”`, 'Undo', () => undoCustom(res.snapshot), 6000);
+  if (!quiet && res?.snapshot) toastAction(`Undone: ${name}`, 'Return', () => undoCustom(res.snapshot), 6000);
+}
+
+// Writes user.css or settings.json with one change taken out (or put back); the folder's watcher
+// reloads the state.
+async function writeCustom(rel, text) {
+  quietCustom();
+  try { await wb.customWriteFile(rel, text); return true; } catch (err) { toast(cleanErr(err), 5000); return false; }
+}
+
+const settingsText = (o) => JSON.stringify(o, null, 2) + '\n';
+
+// «Undo this change»: the change goes from its file completely; the toast's «Return» puts it back.
+async function undoChange(row) {
+  hideNotice('custom-change');
+  if (row.kind === 'plugin') { await deletePlugin(row.file); return; }
+  const st = PRO.custom || {};
+  if (row.kind === 'style') {
+    const before = typeof st.css === 'string' ? st.css : '';
+    const segs = parseUserCss(before);
+    const removed = segs.filter((s) => s.key === row.key).map((s) => s.text).join('');
+    const after = segs.filter((s) => s.key !== row.key).map((s) => s.text).join('');
+    if (!(await writeCustom('user.css', after))) return;
+    if (PRO.custom) PRO.custom.css = after;
+    toastAction(`Undone: ${row.name}`, 'Return', () => {
+      const now = typeof PRO.custom?.css === 'string' ? PRO.custom.css : '';
+      const back = now === after ? before : row.key === 'style:*' ? removed + now : now + (now && !now.endsWith('\n') ? '\n' : '') + removed;
+      writeCustom('user.css', back);
+    }, 6000);
+    return;
+  }
+  const raw = isObj(st.settings) ? clone(st.settings) : null;
+  if (!raw) return;
+  const { changes, own } = parseSettingsChanges(raw);
+  const change = changes.find((c) => c.key === row.key);
+  const keys = row.key === 'setting:*' ? own : change ? change.keys.filter((k) => !changes.some((o) => o !== change && o.keys.includes(k))) : [];
+  const values = keys.map((k) => [k, clone(getPath(raw, k))]);
+  const list = Array.isArray(raw._changes) ? raw._changes : [];
+  const at = change ? list.findIndex((c) => isObj(c) && c.name?.trim() === change.name && (c.id === change.rawId)) : -1;
+  const entry = at >= 0 ? clone(list[at]) : null;
+  const after = clone(raw);
+  for (const [k] of values) deletePath(after, k);
+  if (at >= 0) { after._changes.splice(at, 1); if (!after._changes.length) delete after._changes; }
+  if (!(await writeCustom('settings.json', settingsText(after)))) return;
+  toastAction(`Undone: ${row.name}`, 'Return', () => {
+    const now = isObj(PRO.custom?.settings) ? clone(PRO.custom.settings) : {};
+    for (const [k, v] of values) if (v !== undefined) setPath(now, k, v);
+    if (entry && !(Array.isArray(now._changes) && now._changes.some((c) => isObj(c) && c.id === entry.id && c.name === entry.name))) {
+      now._changes = Array.isArray(now._changes) ? now._changes : [];
+      now._changes.splice(Math.min(at, now._changes.length), 0, entry);
+    }
+    writeCustom('settings.json', settingsText(now));
+  }, 6000);
+}
+
+// What the Customize panel shows of a state.
+const customView = (st) => JSON.stringify([customChanges(st).map(({ plugin, ...r }) => [r, plugin?.approved, PRO.plugins.get(r.key)?.status]), st.safeMode, st.unavailable, st.settingsError, st.examples, st.root, activePreset(), !!PRO.building]);
+
+// A row switched: at once here (the rest stays as it is), then kept by main.
+function toggleChange(row, on) {
+  const st = PRO.custom;
+  if (!st) return;
+  st.disabled = (st.disabled || []).filter((k) => k !== row.key).concat(on ? [] : [row.key]);
+  PRO.customView = customView(st); // the switch already shows it
+  if (row.kind === 'plugin') quietCustom(2000);
+  else if (row.kind === 'style') applyUserCss(st);
+  else { const prev = PRO.settings; PRO.settings = effectiveSettings(st.safeMode ? null : activeSettings(st)); applySettings(prev); }
+  toast(`${on ? 'On' : 'Off'}: ${row.name}`);
+  wb.customTogglePlugin(row.key, on).catch((err) => toast(cleanErr(err)));
 }
 
 function exampleRow(ex) {
@@ -1345,9 +1688,45 @@ async function openPluginCode(file) {
   openFile(`plugins/${file}`, { focus: true });
 }
 
-function closePluginMenu() { PRO.pluginMenu?.remove(); PRO.pluginMenu = null; }
+function renamePlugin(row, file) {
+  const nameEl = row.querySelector('.pname');
+  if (!nameEl) return;
+  const input = h('input', 'plugin-rename');
+  input.type = 'text';
+  input.value = pluginName(file);
+  input.maxLength = 80;
+  input.setAttribute('aria-label', 'Plugin name');
+  nameEl.replaceWith(input);
+  PRO.renaming = true;
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    PRO.renaming = false;
+    const value = input.value.trim();
+    if (save && value && value !== pluginName(file)) {
+      PRO.custom.names = { ...(PRO.custom.names || {}), [file]: value };
+      try { await wb.customRenamePlugin(file, value); } catch (err) { toast(cleanErr(err)); }
+    }
+    if (PRO.activePanel === 'customize') renderPanel();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
 
-function openPluginMenu(row, file, anchor) {
+function closePluginMenu() {
+  PRO.pluginMenu?.remove();
+  PRO.pluginMenu = null;
+  if (PRO.renderPending) setTimeout(() => { if (PRO.renderPending && !PRO.pluginMenu) renderPanel(); });
+}
+
+// «⋯»: Show what it changes (the code or the settings, under the row), Undo this change.
+function openPluginMenu(row, change, anchor) {
   closePluginMenu();
   const menu = h('div', 'plugin-menu');
   menu.setAttribute('role', 'menu');
@@ -1357,10 +1736,15 @@ function openPluginMenu(row, file, anchor) {
     b.addEventListener('click', (e) => { e.stopPropagation(); closePluginMenu(); run(); });
     menu.appendChild(b);
   };
-  item('Rename', 'rename', () => renamePlugin(row, file));
-  item('Open its code', 'code', () => openPluginCode(file));
-  menu.appendChild(h('hr'));
-  item('Delete', 'delete', () => { row.classList.add('leaving'); setTimeout(() => deletePlugin(file), 180); });
+  const shown = PRO.showCode?.has(change.key);
+  item(shown ? 'Hide what it changes' : 'Show what it changes', 'show', () => showChangeCode(change.key, !shown));
+  item('Undo this change', 'undo', () => { row.classList.add('leaving'); setTimeout(() => undoChange(change), 180); });
+  // A plugin also keeps what its menu had before: Rename, Open its code.
+  if (change.kind === 'plugin') {
+    menu.appendChild(h('hr'));
+    item('Rename', 'rename', () => renamePlugin(row, change.file));
+    item('Open its code', 'code', () => openPluginCode(change.file));
+  }
   row.appendChild(menu);
   anchor.classList.add('open');
   PRO.pluginMenu = menu;
@@ -1376,63 +1760,61 @@ function openPluginMenu(row, file, anchor) {
   menu.querySelector('button')?.focus();
 }
 
-function renamePlugin(row, file) {
-  const nameEl = row.querySelector('.pname');
-  if (!nameEl) return;
-  const input = h('input', 'plugin-rename');
-  input.type = 'text';
-  input.value = pluginName(file);
-  input.maxLength = 80;
-  input.setAttribute('aria-label', 'Plugin name');
-  nameEl.replaceWith(input);
-  input.focus();
-  input.select();
-  let done = false;
-  const finish = async (save) => {
-    if (done) return;
-    done = true;
-    const value = input.value.trim();
-    if (save && value && value !== pluginName(file)) {
-      PRO.custom.names = { ...(PRO.custom.names || {}), [file]: value };
-      try { await wb.customRenamePlugin(file, value); } catch (err) { toast(cleanErr(err)); }
-    }
-    if (PRO.activePanel === 'customize') renderPanel();
-  };
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
-  });
-  input.addEventListener('blur', () => finish(true));
+function showChangeCode(key, on) {
+  PRO.showCode = PRO.showCode || new Set();
+  if (on) PRO.showCode.add(key); else PRO.showCode.delete(key);
+  if (PRO.activePanel === 'customize') renderPanel();
 }
 
-function pluginRow(p, st) {
-  const rec = PRO.plugins.get(p.file);
-  const off = (st.disabled || []).includes(p.file);
+// A plugin's code, read once per version (by its hash).
+async function pluginCode(p) {
+  PRO.codeCache = PRO.codeCache || new Map();
+  const id = `${p.file}:${p.sha256 || p.mtimeMs}`;
+  if (PRO.codeCache.has(id)) return PRO.codeCache.get(id);
+  let text;
+  try { text = String(await wb.customPluginCode(p.file)); } catch (err) { text = cleanErr(err); }
+  PRO.codeCache.set(id, text);
+  return text;
+}
+
+// One row: the switch, the name with its kind and «who · when» under it, «⋯»; the code under it when shown.
+function changeRow(c, st) {
+  const p = c.plugin;
+  const rec = p ? PRO.plugins.get(p.file) : null;
+  const off = c.off;
   const status = st.safeMode ? 'safe' : off ? 'off' : rec?.status || 'loading';
-  const row = h('div', `prow${off || st.safeMode ? ' off' : ''}${PRO.arrived === p.file ? ' arrived' : ''}`);
-  row.dataset.file = p.file;
+  const row = h('div', `prow${off || st.safeMode ? ' off' : ''}${PRO.arrived === c.key ? ' arrived' : ''}`);
+  row.dataset.key = c.key;
+  row.dataset.kind = c.kind;
+  if (p) row.dataset.file = p.file;
   const sw = h('button', `sw${off ? '' : ' on'}`);
   sw.setAttribute('role', 'switch');
   sw.setAttribute('aria-checked', String(!off));
   sw.disabled = !!st.safeMode;
   sw.title = off ? 'Off — click to turn on' : 'On — click to turn off';
+  sw.setAttribute('aria-label', c.name);
   sw.addEventListener('click', () => {
     const on = sw.getAttribute('aria-checked') !== 'true';
     sw.classList.toggle('on', on);
     sw.setAttribute('aria-checked', String(on));
+    sw.title = on ? 'On — click to turn off' : 'Off — click to turn on';
     row.classList.toggle('off', !on);
-    wb.customTogglePlugin(p.file, on).catch((err) => toast(cleanErr(err)));
+    toggleChange(c, on);
   });
-  const name = h('span', 'pname', pluginName(p.file));
-  sw.setAttribute('aria-label', name.textContent);
-  row.append(sw, name);
-  if ((status === 'error' || status === 'inactive') && !off) {
+  const mid = h('div', 'pmid');
+  const name = h('span', 'pname', c.name);
+  const sub = h('div', 'psub');
+  sub.append(kindChip(c.kind));
+  if (c.sub) sub.append(h('span', 'pwho', c.sub));
+  mid.append(name, sub);
+  row.append(sw, mid);
+  if (p && (status === 'error' || status === 'inactive') && !off) {
     const dot = h('span', 'perr-dot');
     dot.title = rec?.error || 'This plugin didn’t register anything';
     name.title = dot.title;
     row.appendChild(dot);
   }
-  if (!p.approved && !off && !st.safeMode) {
+  if (p && !p.approved && !off && !st.safeMode) {
     const allow = h('button', 'allow', 'Allow…');
     allow.title = 'New or changed code: Meridian asks you once before it runs';
     allow.addEventListener('click', approvePlugins);
@@ -1440,10 +1822,15 @@ function pluginRow(p, st) {
   }
   const more = h('button', 'more');
   more.title = 'More';
-  more.setAttribute('aria-label', `More for ${name.textContent}`);
+  more.setAttribute('aria-label', `More for ${c.name}`);
   more.innerHTML = icon('more', 16);
-  more.addEventListener('click', (e) => { e.stopPropagation(); if (more.classList.contains('open')) closePluginMenu(); else openPluginMenu(row, p.file, more); });
+  more.addEventListener('click', (e) => { e.stopPropagation(); if (more.classList.contains('open')) closePluginMenu(); else openPluginMenu(row, c, more); });
   row.appendChild(more);
+  if (PRO.showCode?.has(c.key)) {
+    const code = h('pre', 'pcode', p ? 'Loading…' : c.code || '');
+    if (p) pluginCode(p).then((t) => { code.textContent = t; });
+    row.appendChild(code);
+  }
   return row;
 }
 
@@ -1528,13 +1915,12 @@ function renderCustomizePanel(el) {
   }
   if (st.settingsError) el.appendChild(h('p', 'warn-box', `The settings file has a mistake (${st.settingsError}), so the defaults are used. Ask the AI to fix it.`));
 
-  // 2. The plugins, one line each, and under them: write yourself one.
+  // 2. Your changes: every plugin, style and setting, one row each; under them, write yourself one.
   const pl = h('div', 'custom-plugins');
-  pl.appendChild(h('h3', '', 'Plugins'));
-  if (st.safeMode) pl.appendChild(h('p', 'muted small', 'Safe Mode is on: plugins don’t run.'));
+  pl.appendChild(h('h3', '', 'Your changes'));
+  if (st.safeMode) pl.appendChild(h('p', 'muted small', 'Safe Mode is on: none of your changes apply.'));
   const list = h('div', 'plugin-list');
-  const plugins = [...(st.plugins || [])].sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin));
-  for (const p of plugins) list.appendChild(pluginRow(p, st));
+  for (const c of customChanges(st)) list.appendChild(changeRow(c, st));
   if (PRO.building) list.appendChild(buildingRow(PRO.building));
   pl.appendChild(list);
   // Meridian's examples: never on by themselves, one click adds one (Undo in its toast).

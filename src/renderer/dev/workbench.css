@@ -343,6 +343,10 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 #notice { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font-size: 12.5px; background: color-mix(in srgb, var(--space) 10%, var(--surface)); border-bottom: 1px solid var(--border); }
 #notice .ic-slot { color: var(--space); flex: none; }
 #notice .msg { flex: 1; min-width: 0; }
+/* A change Claude just made: its kind, its name, Keep · Undo · Show in Customize. */
+#notice .msg.change-card { display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
+#notice .change-card .cc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; flex: none; max-width: 60%; }
+#notice .change-card .cc-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
 
 #side-pane { width: var(--side-w); flex: none; display: flex; flex-direction: column; background: var(--surface-2); min-width: 0; border-left: 1px solid var(--border); }
 #side-pane .pane-head { padding: 0 6px; gap: 2px; border-bottom: 1px solid var(--border); }
@@ -665,12 +669,13 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 @media (prefers-reduced-motion: reduce) { #img-viewer { animation: none; } .term-thumb { transition: none; } }
 
 /* ------------------------------------------------------------ Customize panel */
-/* The plugin list: one line each; the switch, the name, «…» on hover. */
+/* Your changes: one row each (plugin, style, setting); the switch, the name with its kind and
+   «who · when» under it, «⋯»; what it changes under the row when shown. */
 .custom-plugins { margin-top: 20px; }
 .custom-plugins > h3 { display: block; margin-bottom: 4px; }
 .custom-plugins > p { margin: 2px 0 6px; }
 .plugin-list { display: flex; flex-direction: column; }
-.prow { position: relative; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 4px 0 6px; margin: 0 -6px; border-radius: 8px; transition: background 0.15s, opacity 0.18s, height 0.18s; }
+.prow { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; min-height: 40px; padding: 3px 4px 3px 6px; margin: 0 -6px; border-radius: 8px; box-sizing: border-box; transition: background 0.15s, opacity 0.18s; }
 .prow:hover { background: var(--row-hover); }
 .prow .sw { flex: none; position: relative; width: 26px; height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; transition: background 0.2s; }
 .prow .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.4, 1); }
@@ -678,15 +683,22 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 .prow .sw.on::after { transform: translateX(10px); }
 .prow .sw:disabled { opacity: 0.5; cursor: default; }
 .prow .sw:focus-visible, .prow .more:focus-visible, .prow .allow:focus-visible { outline: 2px solid var(--space); outline-offset: 2px; }
-.prow .pname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow .pmid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.prow .pname { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .prow.off .pname { color: var(--text-muted); }
+.prow .psub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--text-muted); }
+.prow .pwho { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkind { flex: none; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; line-height: 1; padding: 2px 6px; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); }
+.pkind.plugin { background: color-mix(in srgb, var(--space) 16%, transparent); color: color-mix(in srgb, var(--space) 70%, var(--text)); }
+.pkind.style { background: color-mix(in srgb, #3a8dde 16%, transparent); color: color-mix(in srgb, #3a8dde 75%, var(--text)); }
+.pkind.setting { background: color-mix(in srgb, #c9822b 18%, transparent); color: color-mix(in srgb, #c9822b 80%, var(--text)); }
+.prow .pcode { flex: 1 0 100%; box-sizing: border-box; margin: 4px 0 3px; max-height: 220px; overflow: auto; padding: 7px 9px; border-radius: 7px; background: var(--surface-2); color: var(--text-muted); font: 11px/1.5 var(--mono); white-space: pre; }
 .prow .perr-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
 .prow .allow { flex: none; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11.5px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--space) 22%, transparent); cursor: pointer; }
 .prow .allow:hover { background: color-mix(in srgb, var(--space) 32%, transparent); }
-.prow .more { flex: none; width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--text-muted); opacity: 0; cursor: pointer; transition: opacity 0.12s; }
-.prow:hover .more, .prow .more.open, .prow .more:focus-visible { opacity: 1; }
+.prow .more { flex: none; width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--text-muted); cursor: pointer; }
 .prow .more:hover, .prow .more.open { background: var(--surface-3); color: var(--text); }
-.prow.leaving { opacity: 0; height: 0; overflow: hidden; }
+.prow.leaving { opacity: 0; }
 .pexample { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 4px 0 6px; margin: 0 -6px; color: var(--text-muted); }
 .pexample .ptag { flex: none; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
 .pexample .pname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -699,13 +711,14 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 .prow.arrived .sw { animation: sw-arrive 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
 @keyframes sw-arrive { from { transform: scale(0.6); opacity: 0; } }
 .plugin-rename { flex: 1; min-width: 0; height: 24px; padding: 0 7px; margin-left: -7px; border-radius: 6px; border: 1px solid var(--space); box-shadow: 0 0 0 3px color-mix(in srgb, var(--space) 22%, transparent); background: var(--surface); outline: none; user-select: text; }
-.plugin-menu { position: absolute; right: 2px; top: 30px; z-index: 20; min-width: 148px; padding: 4px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.plugin-menu { position: absolute; right: 2px; top: 36px; z-index: 20; min-width: 148px; padding: 4px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; }
 .plugin-menu-item { height: 26px; padding: 0 10px; border-radius: 6px; text-align: left; font-size: 12.5px; cursor: pointer; }
 .plugin-menu-item:hover, .plugin-menu-item:focus-visible { background: var(--row-hover); outline: none; }
-.plugin-menu-item.delete { color: var(--danger); }
+.plugin-menu-item.undo { color: var(--danger); }
 .plugin-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 /* The row Claude is writing: dots in the switch's place, a light passing through the words. */
 .prow.building { animation: prow-in 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.prow.building .pname { flex: 1; }
 @keyframes prow-in { from { opacity: 0; transform: translateY(-4px); height: 0; } }
 .prow.building .bpill { flex: none; position: relative; width: 26px; height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--space) 22%, transparent); }
 .prow.building .bpill i { position: absolute; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--space); opacity: 0.3; animation: bdot 1.2s ease-in-out infinite; }
