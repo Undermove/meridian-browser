@@ -296,7 +296,9 @@ test('the arc is a rail: a face with a highlight on a side wall, day ticks insid
       };
     });
     // drawn back to front: the wall, the face, its highlight, the ticks, the glint
-    expect(m.order).toEqual(['wall', 'line', 'shine', 'ticks', 'glint']);
+    expect(m.order).toEqual(['wall', 'line', 'shine', 'lane', 'ticks', 'glint']);
+    // (the lane's lights are for the ride only)
+    await expect(page.locator('.arc .lane')).toBeHidden();
     expect(m.drop).toBeGreaterThan(5);
     expect(m.drop).toBeLessThan(20);
     expect(m.wall).not.toBe(m.face);
@@ -1188,8 +1190,11 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   // both ends answer every launch and arrival (one every 2.5s), and Meridian throws a ring
   const ends0 = await page.locator('.fig.ride .end span').evaluateAll((ss) => ss.map((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration, getComputedStyle(el, '::after').animationName]));
   expect(ends0).toEqual([['kick', '2.5s', 'none'], ['gulp', '2.5s', 'halo']]);
-  // lights run along the rail, the way the tiles go
-  expect(await page.locator('.arc .shine').evaluate((el) => { const c = getComputedStyle(el); return [c.animationName, c.animationIterationCount]; })).toEqual(['flow', 'infinite']);
+  // lights run along the middle of the rail, the way the tiles go: a path of their own, the rail's own line,
+  // and not there until the rail has been drawn
+  const lane = await page.locator('.arc .lane').evaluate((el) => { const c = getComputedStyle(el), line = document.querySelector('.arc .line'); return { mid: el.getAttribute('d') === line.getAttribute('d') && !el.getAttribute('transform'), anim: c.animationName, waits: parseFloat(c.animationDelay) >= parseFloat(getComputedStyle(line).animationDelay) + parseFloat(getComputedStyle(line).animationDuration), thin: parseFloat(c.strokeWidth) < parseFloat(getComputedStyle(line).strokeWidth) / 4 }; });
+  expect(lane).toEqual({ mid: true, anim: 'ticks, flow', waits: true, thin: true });
+  expect(await page.locator('.arc .shine').evaluate((el) => getComputedStyle(el).animationName)).toBe('draw');
   const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
   const [one, two] = [await at(3000), await at(4000)];
   expect(two[0].x).toBeGreaterThan(one[0].x + 0.02);
