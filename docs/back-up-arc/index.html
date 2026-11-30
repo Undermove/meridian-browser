@@ -150,24 +150,37 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .panes i:nth-child(4){--c:#FFB900;--loose:translate(11%,9%) rotate(-6deg);--from:translate(150%,120%) rotate(-45deg);--n:3}
 .panes:hover i{transform:none}
 @keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
-/* The arc as the way over. A dull "Arc" tile stands at its left, a yellow "Meridian" one at its
-   right, and between them tiles ride the rail from one to the other, for ever: what the import
-   brings. A tile hangs at the end of an arm as long as the arc's radius (520 of the box's 550
-   high) that turns about the middle of the arc's base, so it stays on the rail at any width.
-   Without motion the tiles stand spread along the rail. Under the pointer the belt stops. */
+/* The arc as the way over. A dull "Arc" tile stands at its left, a big yellow "Meridian" one at
+   its right, and between them tiles ride the rail from one to the other, for ever: what the
+   import brings, a colour each. A tile hangs at the end of an arm as long as the arc's radius
+   (520 of the box's 550 high) that turns about the middle of the arc's base, so it stays on the
+   rail at any width. The arm only turns (`ride`): quick out of Arc, steady across, quick into
+   Meridian. The tile on it does the rest (`burst`, in step with it): it comes out small, swells
+   and settles, and shrinks into Meridian. One leaves and one arrives every 2.5s (15s for six),
+   and both ends answer on that beat: Arc kicks, Meridian gulps and throws a ring. Lights run
+   along the rail the same way. Without motion the tiles stand spread along the rail. Under the
+   pointer everything stops, to be read. */
 .fig.ride{inset:0;width:auto;margin:0;aspect-ratio:auto;animation:ticks .6s ease-out calc(var(--wait) + var(--dur)*.85) both}
 .ride .car{position:absolute;left:50%;bottom:0;width:0;height:94.55%;transform-origin:50% 100%;transform:rotate(calc(-50deg + var(--n)*20deg));animation:ride 15s linear calc(var(--n)*-2.5s) infinite}
-.ride .car span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);padding:.5em .7em .45em;border-radius:.5em;white-space:nowrap;background:var(--ink);color:var(--bg);font:900 max(2.1cqw,9px)/1 var(--disp);font-stretch:80%;text-transform:uppercase;box-shadow:0 .1em 0 rgba(255,255,255,.3) inset,0 .28em 0 color-mix(in srgb,var(--ink) 55%,var(--bg))}
-.ride .car:nth-child(odd) span{background:#FFF3E2;color:var(--ink);box-shadow:0 .1em 0 rgba(255,255,255,.6) inset,0 .28em 0 color-mix(in srgb,#FFF3E2 52%,var(--ink))}
+.ride .car span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);padding:.52em .72em .46em;border-radius:.5em;white-space:nowrap;background:var(--c);color:var(--k);font:900 max(2.4cqw,9px)/1 var(--disp);font-stretch:80%;text-transform:uppercase;box-shadow:0 .12em 0 rgba(255,255,255,.4) inset,0 .3em 0 color-mix(in srgb,var(--c) 56%,#000),0 .8em .7em -.3em rgba(0,0,0,.4);animation:burst 15s linear calc(var(--n)*-2.5s) infinite,sway 1.7s ease-in-out calc(var(--n)*-.4s) infinite alternate}
+.ride .car:nth-child(2){--c:#FF3F8E;--k:#3B0413}.ride .car:nth-child(3){--c:#FFF3E2;--k:#1B0A03}.ride .car:nth-child(4){--c:#2038FF;--k:#FFF2D4}.ride .car:nth-child(5){--c:#C9F02E;--k:#0E3A24}.ride .car:nth-child(6){--c:#00CDB4;--k:#06192B}.ride .car:nth-child(7){--c:#3A0611;--k:#FFB59C}
 /* the two ends stand still, over the tiles that leave and arrive (72deg: above the feet's fade) */
 .ride .end{z-index:2;animation:none}
 .ride .from{transform:rotate(-72deg)}
 .ride .to{transform:rotate(72deg)}
-.ride .end span{font-size:max(2.7cqw,11px);font-stretch:100%}
-.ride .car.from span{background:color-mix(in srgb,var(--ink) 30%,var(--bg));color:var(--ink);box-shadow:0 .28em 0 color-mix(in srgb,var(--ink) 48%,var(--bg))}
-.ride .car.to span{background:#FFD41F;color:#3A0611;box-shadow:0 .1em 0 rgba(255,255,255,.5) inset,0 .28em 0 #A88600}
-.ride:hover .car{animation-play-state:paused}
-@keyframes ride{from{transform:rotate(-72deg);opacity:0}6%{opacity:1}94%{opacity:1}to{transform:rotate(72deg);opacity:0}}
+.ride .end span{font-size:max(3.1cqw,11px);font-stretch:100%;rotate:none}
+.ride .car.from span{--c:color-mix(in srgb,var(--ink) 30%,var(--bg));--k:var(--ink);animation:kick 2.5s cubic-bezier(.2,.8,.3,1) infinite}
+.ride .car.to span{--c:#FFD41F;--k:#3A0611;animation:gulp 2.5s cubic-bezier(.2,.8,.3,1) infinite}
+.ride .car.to span::after{content:"";position:absolute;inset:-.2em;border-radius:.7em;border:.16em solid #FFD41F;opacity:0;animation:halo 2.5s ease-out infinite}
+.arc:has(.ride) .shine{stroke-dasharray:1.1 3.9;opacity:.5;animation:flow 1.1s linear infinite}
+.ride:hover .car,.ride:hover .car span,.ride:hover .car span::after{animation-play-state:paused}
+@keyframes ride{from{transform:rotate(-72deg);opacity:0}2%{opacity:1}7%{transform:rotate(-52deg)}93%{transform:rotate(52deg)}98%{opacity:1}to{transform:rotate(72deg);opacity:0}}
+@keyframes burst{from{transform:translate(-50%,-50%) scale(.2)}4%{transform:translate(-50%,-50%) scale(1.3)}8%{transform:translate(-50%,-50%) scale(1)}93%{transform:translate(-50%,-50%) scale(1)}97%{transform:translate(-50%,-50%) scale(1.15)}to{transform:translate(-50%,-50%) scale(.2)}}
+@keyframes sway{from{rotate:-3deg}to{rotate:3deg}}
+@keyframes kick{from{transform:translate(-50%,-50%) scale(1.14,.9)}22%{transform:translate(-50%,-50%)}}
+@keyframes gulp{from{transform:translate(-50%,-50%) scale(1.2)}30%{transform:translate(-50%,-50%)}}
+@keyframes halo{from{opacity:.9;transform:scale(1)}55%{opacity:0;transform:scale(1.5,1.9)}to{opacity:0}}
+@keyframes flow{from{stroke-dashoffset:5}to{stroke-dashoffset:0}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state

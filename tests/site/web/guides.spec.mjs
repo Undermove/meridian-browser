@@ -1150,6 +1150,7 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   // where each tile is: its centre, and how far that is from the middle of the arc's base, in arc widths
   const tiles = (pg) => pg.locator('.fig.ride .car').evaluateAll((cs) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom; return cs.map((c) => { const r = c.querySelector('span').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return { text: c.textContent, end: c.classList.contains('end'), x: (x - cx) / a.width, r: Math.hypot(x - cx, y - by) / a.width, face: getComputedStyle(c.querySelector('span')).backgroundColor, wall: getComputedStyle(c.querySelector('span')).boxShadow }; }); });
   for (const [path, words] of Object.entries(WORDS)) {
+    // (and nothing on the page moves by itself)
     // without motion the tiles stand still, spread along the rail in order
     const calm = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     await expect(calm.locator('.fig.ride')).toHaveAttribute('aria-hidden', 'true');
@@ -1170,6 +1171,7 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
     // nothing parked inside the arc, no dates, no day ticks
     await expect(calm.locator('.fig.move, .pin')).toHaveCount(0);
     await expect(calm.locator('.arc .ticks')).toBeHidden();
+    expect(await calm.evaluate(() => document.getAnimations().filter((x) => x.timeline === document.timeline && x.playState === 'running').length)).toBe(0);
   }
   // with motion they travel left to right, one after another, for ever
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1177,6 +1179,17 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   const run = await page.locator('.fig.ride .car:not(.end)').evaluateAll((cs) => cs.map((c) => { const s = getComputedStyle(c); return [s.animationName, s.animationIterationCount, s.animationTimingFunction, parseFloat(s.animationDelay)]; }));
   expect(run.map((r) => r.slice(0, 3))).toEqual(Array(6).fill(['ride', 'infinite', 'linear']));
   expect(new Set(run.map((r) => r[3])).size).toBe(6);
+  // a colour each, and bigger than a date on the rail would be
+  const cars = await page.locator('.fig.ride .car:not(.end) span').evaluateAll((ss) => ss.map((el) => { const c = getComputedStyle(el); return [c.backgroundColor, parseFloat(c.fontSize), c.animationName, c.animationDuration]; }));
+  expect(new Set(cars.map((c) => c[0])).size).toBe(6);
+  for (const c of cars) { expect(c[1]).toBeGreaterThan(24); expect(c[2]).toContain('burst'); }
+  // a tile shoots out of Arc small, swells, settles, and shrinks into Meridian: its own animation, in step with the ride
+  expect(cars[0][3]).toContain('15s');
+  // both ends answer every launch and arrival (one every 2.5s), and Meridian throws a ring
+  const ends0 = await page.locator('.fig.ride .end span').evaluateAll((ss) => ss.map((el) => [getComputedStyle(el).animationName, getComputedStyle(el).animationDuration, getComputedStyle(el, '::after').animationName]));
+  expect(ends0).toEqual([['kick', '2.5s', 'none'], ['gulp', '2.5s', 'halo']]);
+  // lights run along the rail, the way the tiles go
+  expect(await page.locator('.arc .shine').evaluate((el) => { const c = getComputedStyle(el); return [c.animationName, c.animationIterationCount]; })).toEqual(['flow', 'infinite']);
   const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
   const [one, two] = [await at(3000), await at(4000)];
   expect(two[0].x).toBeGreaterThan(one[0].x + 0.02);
@@ -1190,7 +1203,7 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   // under the pointer the belt stops, to be read
   await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => a.play()));
   await page.locator('.fig.ride .to span').hover();
-  expect(await page.locator('.fig.ride .car:not(.end)').first().evaluate((c) => getComputedStyle(c).animationPlayState)).toBe('paused');
+  expect(await page.locator('.fig.ride .car:not(.end), .fig.ride .car span').evaluateAll((cs) => [...new Set(cs.flatMap((c) => getComputedStyle(c).animationPlayState.split(', ')))])).toEqual(['paused']);
   // on a phone nothing runs off the side
   const phone = await open('docs/ru/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.locator('.fig.ride span').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
