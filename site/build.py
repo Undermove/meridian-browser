@@ -474,6 +474,10 @@ def build_guide(slug, lang, template, guides, docs):
   # there, and the template's section for it is dropped.
   cta = re.search(r'<!--cta-->(.*?)<!--/cta-->', template, re.S)
   assert cta, slug
+  # `<!--part:name-->` in a guide's body: the contents of site/parts/name.html, for a piece that
+  # every language's version shows alike
+  body = re.sub(r'<!--part:([\w-]+)-->',
+                lambda m: open(os.path.join(SITE, 'parts', m.group(1) + '.html'), encoding='utf-8').read().strip(), body)
   body, sources, placed = sections(body, cta.group(1))
   alternates_html = ''
   switch = ''

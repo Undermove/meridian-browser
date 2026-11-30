@@ -536,3 +536,22 @@ def test_script_entry_point(tmp_path, monkeypatch, capsys):
   runpy.run_path(str(ROOT / 'site' / 'build.py'), run_name='__main__')
   assert capsys.readouterr().out.splitlines()[-1] == BASE + 'privacy.html'
   assert (docs / 'sitemap.xml').is_file()
+
+
+def test_build_guide_puts_a_part_in_place_of_its_mark(build, site, tmp_path):
+  (site / 'parts').mkdir()
+  (site / 'parts' / 'demo-x.html').write_text('<figure class="demo">hi</figure>\n', encoding='utf-8')
+  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
+                                                    '<h2>One</h2>\n<p>a</p>\n<!--part:demo-x-->\n'), encoding='utf-8')
+  template = (site / 'guide_template.html').read_text(encoding='utf-8')
+  build.build_guide('beta', 'en', template, GUIDES, str(tmp_path / 'out'))
+  page = (tmp_path / 'out' / 'beta' / 'index.html').read_text(encoding='utf-8')
+  assert '<p>a</p>\n<figure class="demo">hi</figure></div>' in page and '<!--part' not in page
+
+
+def test_build_guide_a_part_that_is_not_there_fails_the_build(build, site, tmp_path):
+  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
+                                                    '<p>a</p>\n<!--part:nope-->\n'), encoding='utf-8')
+  template = (site / 'guide_template.html').read_text(encoding='utf-8')
+  with pytest.raises(FileNotFoundError):
+    build.build_guide('beta', 'en', template, GUIDES, str(tmp_path / 'out'))

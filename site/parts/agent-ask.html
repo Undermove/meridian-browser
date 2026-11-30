@@ -1,0 +1,31 @@
+<figure class="demo" aria-label="A preview to try: Claude Code asks Meridian to run npm test">
+  <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always">
+  <div class="win">
+    <div class="side">
+      <div class="bar"><i></i><i></i><i></i></div>
+      <div class="url">localhost:3000</div>
+      <div class="sp">My app</div>
+      <div class="tab on"><i class="fav"></i>localhost:3000</div>
+      <div class="tab"><i class="fav wb"></i>Workbench</div>
+      <div class="sp">Agents</div>
+      <div class="tab ag"><i class="dot"></i>Claude Code<em class="st"></em></div>
+    </div>
+    <div class="page">
+      <div class="app"><b></b><i></i><i></i><i></i></div>
+      <div class="term">
+        <p class="you">› Run the tests</p>
+        <p class="q">Claude Code wants to run <code>npm test</code></p>
+        <p class="r allow">$ npm test<br><span>✓ All tests passed</span></p>
+        <p class="r deny"><span>✗ Not run: you said no</span></p>
+        <p class="r always">$ npm test<br><span>✓ All tests passed</span><br><small>npm test won't ask again</small></p>
+      </div>
+      <div class="card">
+        <div class="who"><b>C</b><span>Claude Code<small>My app · localhost:3000</small></span></div>
+        <strong>Run a command</strong>
+        <code>npm test</code>
+        <div class="btns"><label for="ask-allow">Allow</label><label for="ask-deny">Deny</label><label for="ask-always">Always allow</label></div>
+      </div>
+      <label class="again" for="ask-wait">Ask again</label>
+    </div>
+  </div>
+</figure>

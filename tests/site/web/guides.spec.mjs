@@ -1375,7 +1375,8 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   for (const c of m) { expect(c.meter).toBe(true); expect(c.wall).not.toBe('none'); expect(c.oneLine).toBe(true); }
   await expect(by(/^Permission/)).toHaveClass(/\bwide\b/);
   await expect(by(/^Permission/).locator('.slip b')).toHaveText(['JavaScript', 'No way in from the web', 'Pages can\'t give orders']);
-  await expect(by(/^Permission/).locator('img')).toHaveAttribute('src', '../changelog-images/agent-ask.png');
+  // (the picture of the card is now a preview to try: see the test below)
+  await expect(by(/^Permission/).locator('img')).toHaveCount(0);
   await expect(page.locator('main table')).toHaveCount(0);
   // the Workbench: its keys per system, a card a feature
   expect(await by(/^The Workbench/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('kbd').textContent]))).toEqual([['macOS', '⇧⌘E'], ['Windows', 'Ctrl+Shift+E']]);
@@ -1391,4 +1392,62 @@ test('the developers guide: tools as tiles and the way to connect, permission le
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(await phone.evaluate(() => [...document.querySelectorAll('.levels li, .levels b, .feats li, .slip, .slip b, .paths li, .paths kbd, .moves li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
   }
+});
+
+test('the developers guide has a preview of the browser to try: an agent asks, and the answer plays out', async ({ page, open }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
+    await page.goto(path);
+    const demo = page.locator('figure.demo');
+    await demo.scrollIntoViewIfNeeded();
+    await expect(demo).toHaveAttribute('aria-label', /Claude Code/);
+    const state = () => demo.evaluate((d) => {
+      const seen = (sel) => { const el = d.querySelector(sel), s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0'; };
+      return { card: seen('.card'), again: seen('.again'), ran: seen('.r.allow'), denied: seen('.r.deny'), always: seen('.r.always'), status: getComputedStyle(d.querySelector('.st'), '::after').content, dot: getComputedStyle(d.querySelector('.ag .dot')).backgroundColor };
+    });
+    // the browser: a sidebar with the tabs and the agent, a page, the agent's terminal beside it
+    await expect(demo.locator('.side .tab')).toHaveText(['localhost:3000', 'Workbench', 'Claude Code']);
+    await expect(demo.locator('.term .you')).toHaveText('› Run the tests');
+    // it starts with the agent waiting: the card is up, nothing has run
+    const start = await state();
+    expect(start).toMatchObject({ card: true, again: false, ran: false, denied: false, always: false, status: '"Waiting for you"' });
+    await expect(demo.locator('.card code')).toHaveText('npm test');
+    // the card does not lie over what the agent says
+    expect(await demo.evaluate((d) => d.querySelector('.card').getBoundingClientRect().bottom < d.querySelector('.term .you').getBoundingClientRect().top)).toBe(true);
+    await expect(demo.locator('.card label')).toHaveText(['Allow', 'Deny', 'Always allow']);
+    // Allow: the card goes, the command runs, the agent is done
+    await demo.locator('.card label', { hasText: /^Allow$/ }).click();
+    await expect.poll(state).toMatchObject({ card: false, again: true, ran: true, denied: false, always: false, status: '"Done"' });
+    expect((await state()).dot).not.toBe(start.dot);
+    // ask again, and say no: nothing runs
+    await demo.locator('.again').click();
+    await expect.poll(state).toMatchObject({ card: true, again: false, ran: false });
+    await demo.locator('.card label', { hasText: 'Deny' }).click();
+    await expect.poll(state).toMatchObject({ card: false, ran: false, denied: true, status: '"Stopped"' });
+    // always allow: it runs, and says it will not ask again
+    await demo.locator('.again').click();
+    await demo.locator('.card label', { hasText: 'Always allow' }).click();
+    await expect.poll(state).toMatchObject({ card: false, always: true, denied: false, status: '"Done"' });
+    await expect(demo.locator('.r.always')).toContainText('won\'t ask again');
+    // by keyboard too: the answers are one group of radio buttons
+    await demo.locator('.again').click();
+    await demo.locator('input').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(state).toMatchObject({ card: false, ran: true });
+    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length]))).toEqual(Array(4).fill(['radio', 'ask', 1]));
+  }
+  // no script runs it
+  expect(errors).toEqual([]);
+  expect(await page.locator('figure.demo script').count()).toBe(0);
+  // on a phone it is the page and the card, readable, inside the screen; the buttons are big enough to tap
+  const phone = await open('docs/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const d = phone.locator('figure.demo');
+  await d.scrollIntoViewIfNeeded();
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await d.locator('.card, .card label, .term').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
+  expect(await d.locator('.card label').evaluateAll((ls) => ls.map((l) => [l.getBoundingClientRect().height >= 36, parseFloat(getComputedStyle(l).fontSize) >= 12]))).toEqual(Array(3).fill([true, true]));
+  await d.locator('.card label', { hasText: 'Deny' }).tap();
+  await expect(d.locator('.r.deny')).toBeVisible();
 });

@@ -10,6 +10,7 @@ To build and preview it at http://localhost:8000/, run `npm run serve` (`site/se
 - `pages/privacy.html` becomes `docs/privacy.html`, English only.
 - `nav/nav.html` and `nav/nav.css` are the header of every page. The build puts them in place of a page's two marks: `/*nav*/` in its style sheet and `<!--nav-->` in its body. It fills in the way back to the landing page, the words in the page's language and a link to the page in the other language. Change the header there, never in one page. The header takes its colours from `--ink` and `--bg`. It floats with no ground while the page's script keeps `kin` on `<html>` (the landing page's scrolling mode; the guides set it on the same media query); without it, it is a band.
 - `guides/<slug>.html`: English guides, each starting with a JSON comment (title, description, h1…). Each becomes `docs/<slug>/index.html` in `guide_template.html`. A Russian version in `guides/ru/<slug>.html` becomes `docs/ru/<slug>/index.html`, and the two link to each other.
+- `parts/<name>.html` is a piece every language's version of a guide shows alike, put in where the guide's body says `<!--part:name-->`. `agent-ask` is a preview of the browser to try: an agent's question and what follows each answer, done with radio buttons and styles in the template, no script.
 - `docs/sitemap.xml` lists all of them.
 
 ### What a guide can set
