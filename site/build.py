@@ -282,10 +282,16 @@ def stretch(text, bold, alone):
   return max(66 if bold else 50, min(150, round(room / max(len(text), 1))))
 
 
+# A letter of a title set in braces, `l{o}ve`, is shown as a beating heart with three cursors on it.
+# The template draws a cursor with the two pseudo-elements of each span: an element of its own,
+# set apart from the line, would read as a break in the word.
+HEART = '<i class="heart"><span><span><span>\\1</span></span></span></i>'
+
+
 def fit(tag, lines, anchor=''):
   # a space between the lines: read as text, the heading is still one sentence
-  spans = ' '.join(f'<span class="l" style="--w:{stretch(t, bold, len(lines) == 1)};--g:{900 if bold else 300}">{t}</span>'
-                  for t, bold in lines)
+  spans = ' '.join(f'<span class="l" style="--w:{stretch(re.sub(r"[{}]", "", t), bold, len(lines) == 1)};--g:{900 if bold else 300}">'
+                   + re.sub(r'\{(.)\}', HEART, t) + '</span>' for t, bold in lines)
   return f'<{tag} class="fit"{anchor and f" id=\"{anchor}\""}>{spans}</{tag}>'
 
 
@@ -427,11 +433,6 @@ def figure(name, lang='en'):
   if name == 'ride':
     cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE[lang]))
     inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
-  elif name == 'fans':
-    # four little agents on the arc, each with three hearts. --a: where one sits when nothing moves;
-    # --n: its turn in the round
-    inner = ''.join(f'<div class="bot" style="--a:{a}deg;--n:{n}"><span></span><b></b><b></b><b></b></div>'
-                    for n, a in enumerate((-54, -26, 26, 54)))
   else:
     inner = FIGURES[name]
   return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'

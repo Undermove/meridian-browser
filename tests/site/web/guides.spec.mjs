@@ -1142,7 +1142,7 @@ test('the Russian Windows guide has the same parts, and both fit a phone', async
 });
 
 test('the developers guide\'s title: browser your agent will love', async ({ page }) => {
-  for (const [path, h1, title] of [['docs/developers/index.html', 'Browser your agent will love', 'A browser your AI coding agent will love | Meridian'], ['docs/ru/developers/index.html', 'Браузер, который полюбит ваш агент', null]]) {
+  for (const [path, h1, title] of [['docs/developers/index.html', 'Browser your agent will love', 'A browser your AI coding agent will love | Meridian'], ['docs/ru/developers/index.html', 'Этот браузер ваш агент полюбит', null]]) {
     await page.goto(path);
     expect((await page.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(h1.toLowerCase());
     if (title) await expect(page).toHaveTitle(title);
@@ -1298,63 +1298,55 @@ test('a feature card\'s title is one line inside its card, at any width, in both
   }
 });
 
-test('the developers guide\'s hero: four little agents play on the arc, in love', async ({ page, open }) => {
-  const R = 520 / 1100;
-  const bots = (pg) => pg.locator('.fig.fans .bot').evaluateAll((bs) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom; return bs.map((b) => { const f = b.querySelector('span'), h = b.querySelector('b'), s = getComputedStyle(f), r = f.getBoundingClientRect(), hr = h.getBoundingClientRect(), eyes = getComputedStyle(f, '::before'), mouth = getComputedStyle(f, '::after'); const x = r.left + r.width / 2, y = r.top + r.height / 2; return { x: (x - cx) / a.width, r: Math.hypot(x - cx, y - by) / a.width, w: r.width / a.width, face: s.backgroundColor, wall: s.boxShadow, bob: s.animationName, eyes: [eyes.content !== 'none', eyes.boxShadow !== 'none', eyes.animationName], mouth: mouth.content !== 'none', heart: { up: Math.hypot(hr.left + hr.width / 2 - cx, hr.top + hr.height / 2 - by) / a.width, anim: getComputedStyle(h).animationName, seen: getComputedStyle(h).opacity, mask: /^url\("data:image\/svg/.test(getComputedStyle(h).maskImage || getComputedStyle(h).webkitMaskImage), delay: getComputedStyle(h).animationDelay } }; }); });
-  for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
-    // without motion: they sit there, each with its heart over its head
+test('the developers guide\'s hero: the O of LOVE is a beating heart, with agents\' cursors gathered on it', async ({ page, open }) => {
+  const look = (pg) => pg.locator('h1 .heart').evaluate((h) => {
+    const s = getComputedStyle(h), shape = getComputedStyle(h, '::before'), r = h.getBoundingClientRect(), line = h.closest('.l').getBoundingClientRect();
+    return {
+      letter: h.textContent, ink: s.color, red: shape.backgroundColor, mask: /^url\("data:image\/svg/.test(shape.maskImage || shape.webkitMaskImage), beat: shape.animationName, every: shape.animationDuration,
+      inLine: r.left >= line.left && r.right <= line.right, w: r.width / parseFloat(s.fontSize),
+      // a cursor is drawn by a span's two pseudo-elements: nothing of it is in the text
+      cursors: [...h.querySelectorAll('span')].map((c) => { const tag = getComputedStyle(c, '::after'), arrow = getComputedStyle(c, '::before'); return { name: tag.content.split(' / ')[0], face: tag.backgroundColor, arrow: /^url\("data:image\/svg/.test(arrow.maskImage || arrow.webkitMaskImage), same: arrow.backgroundColor === tag.backgroundColor, drift: [arrow.animationName, tag.animationName, arrow.animationDuration], tipX: parseFloat(arrow.left) / r.width, tipY: parseFloat(arrow.top) / r.height }; }),
+    };
+  });
+  for (const [path, names] of [['docs/developers/index.html', ['"Codex"', '"Claude Code"', '"Your agent"']], ['docs/ru/developers/index.html', ['"Codex"', '"Claude Code"', '"Ваш агент"']]]) {
     const calm = await open(path, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-    await expect(calm.locator('.fig.fans')).toHaveAttribute('aria-hidden', 'true');
-    const b = await bots(calm);
-    expect(b).toHaveLength(4);
-    for (let i = 1; i < 4; i++) expect(b[i].x).toBeGreaterThan(b[i - 1].x + 0.1);
-    // two on each side, a colour each, a face each: two eyes and a smile
-    expect(b.map((c) => Math.sign(c.x))).toEqual([-1, -1, 1, 1]);
-    expect(new Set(b.map((c) => c.face)).size).toBe(4);
-    for (const c of b) {
-      // sitting on the rail: its middle a little outside the line, not far off it
-      expect(c.r).toBeGreaterThan(R + 0.01); expect(c.r).toBeLessThan(R + 0.07);
-      expect(c.w).toBeGreaterThan(0.05);
-      expect(c.wall).not.toBe('none');
-      expect(c.eyes.slice(0, 2)).toEqual([true, true]); expect(c.mouth).toBe(true);
-      expect(c.heart.up).toBeGreaterThan(c.r + 0.03);
-      expect([c.heart.seen, c.heart.mask]).toEqual(['1', true]);
-    }
+    const h = await look(calm);
+    // the letter is still there to be read; what is seen is a red heart in its place, in the line
+    expect(h.letter).toMatch(/^[oо]$/i);
+    expect([h.ink, h.mask, h.inLine]).toEqual(['rgba(0, 0, 0, 0)', true, true]);
+    // it stands as a letter does: from the capitals' top to the baseline, as wide as the letter. Where those
+    // lie in the letter's box depends on the face, and the faces are not loaded here (no network in tests):
+    // what can be checked is that each language has its own measured insets
+    const fit = await calm.locator('h1 .heart').evaluate((el) => { const box = el.getBoundingClientRect(), s = getComputedStyle(el, '::before'); return { top: parseFloat(s.top) / box.height, foot: parseFloat(s.bottom) / box.height, wide: parseFloat(s.width) / box.width, stretched: /preserveAspectRatio='none'/.test(decodeURIComponent(s.maskImage || s.webkitMaskImage)) && /100% 100%/.test(s.maskSize || s.webkitMaskSize) }; });
+    expect([fit.top, fit.foot].map((v) => Math.round(v * 1000) / 10)).toEqual(path.includes('/ru/') ? [17.6, 20.8] : [10.5, 23.1]);
+    expect(fit.stretched).toBe(true);
+    expect(fit.wide).toBeGreaterThan(0.98); expect(fit.wide).toBeLessThan(1.12);
+    expect(h.red).toBe('rgb(255, 77, 109)');
+    expect(h.w).toBeGreaterThan(0.4);
+    // three cursors, each an arrow and a name tag of one colour, a colour each, their tips on the heart
+    expect(h.cursors.map((c) => c.name)).toEqual(names);
+    expect(new Set(h.cursors.map((c) => c.face)).size).toBe(3);
+    for (const c of h.cursors) { expect([c.arrow, c.same]).toEqual([true, true]); expect(c.tipX).toBeGreaterThan(-0.6); expect(c.tipX).toBeLessThan(1.2); expect(c.tipY).toBeGreaterThan(0.3); expect(c.tipY).toBeLessThan(1.1); }
+    // the title still reads as words
+    expect((await calm.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(path.includes('/ru/') ? 'этот браузер ваш агент полюбит' : 'browser your agent will love');
     expect(await calm.evaluate(() => document.getAnimations().filter((x) => x.timeline === document.timeline && x.playState === 'running').length)).toBe(0);
-    await expect(calm.locator('.pin, .fig.agent')).toHaveCount(0);
-    await expect(calm.locator('.arc .ticks')).toBeHidden();
+    await expect(calm.locator('.fig, .pin')).toHaveCount(0);
   }
-  // with motion the arc is their playground: each goes round for ever, 3s after the one before
+  // with motion the heart beats, the cursors drift, each at its own pace, and the arc glows on the beat
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/developers/index.html');
-  const run = await page.locator('.fig.fans .bot').evaluateAll((bs) => bs.map((b) => { const c = getComputedStyle(b), f = getComputedStyle(b.querySelector('span')); return [c.animationName, c.animationDuration, c.animationIterationCount, parseFloat(c.animationDelay), f.animationName, getComputedStyle(b.querySelector('span'), '::before').animationName, getComputedStyle(b.querySelector('span'), '::after').animationName, getComputedStyle(b.querySelector('b')).animationName]; }));
-  expect(run.map((r) => r.slice(0, 3))).toEqual(Array(4).fill(['round', '12s', 'infinite']));
-  expect(run.map((r) => Math.abs(r[3]))).toEqual([0, 3, 6, 9]);
-  expect(run.map((r) => r.slice(4))).toEqual(Array(4).fill(['mood, hop', 'blink', 'yell', 'puff']));
-  // the first one, through its round (all its animations frozen at one moment)
-  const at = async (share) => { await page.evaluate((t) => document.getAnimations().filter((a) => ['round', 'mood', 'hop', 'yell', 'puff'].includes(a.animationName)).forEach((a) => { a.pause(); a.currentTime = a.animationName === 'hop' ? 0 : t; }), 12000 * share); return page.locator('.fig.fans .bot').first().evaluate((b) => { const a = document.querySelector('.arc').getBoundingClientRect(), cx = a.left + a.width / 2, by = a.bottom, f = b.querySelector('span'), r = f.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, m = new DOMMatrix(getComputedStyle(b).transform); return { deg: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI), r: Math.hypot(x - cx, y - by) / a.width, seen: getComputedStyle(b).opacity, mouth: parseFloat(getComputedStyle(f, '::after').height), hearts: [...b.querySelectorAll('b')].map((h) => parseFloat(getComputedStyle(h).opacity)), lean: parseFloat(getComputedStyle(f).rotate) || 0 }; }); };
-  // it hops up the left side at a steady pace, held nearly upright against the slope
-  const [c1, c2, c3] = [await at(0.1), await at(0.3), await at(0.5)];
-  expect(c1.deg).toBeLessThan(-45); expect(c3.deg).toBeLessThan(0);
-  expect(Math.abs((c2.deg - c1.deg) - (c3.deg - c2.deg))).toBeLessThanOrEqual(2);
-  expect(c1.lean).toBeGreaterThan(20);
-  expect([c2.seen, c2.mouth < 14, Math.max(...c2.hearts)]).toEqual(['1', true, 0]);
-  // at the top it stops and jumps for joy: off the rail, mouth open, three hearts out
-  const top = await at(0.625);
-  expect(top.deg).toBe(0);
-  expect(top.r).toBeGreaterThan(c2.r + 0.02);
-  expect(top.mouth).toBeGreaterThan(c2.mouth * 1.6);
-  const out = await at(0.66);
-  expect(out.hearts.every((h) => h > 0.8)).toBe(true);
-  // then it slides down the right side, faster than it climbed, leaning back
-  const [s1, s2] = [await at(0.7), await at(0.82)];
-  expect(s2.deg).toBeGreaterThan(30);
-  expect(s2.deg - s1.deg).toBeGreaterThan((c2.deg - c1.deg) * 0.6 * 1.6);
-  expect(s2.lean).toBeLessThan(-15);
-  // and is gone at the foot, to start again
-  expect((await at(0.95)).seen).toBe('0');
-  // on a phone they stay inside the page
+  const live = await look(page);
+  expect([live.beat, live.every]).toEqual(['beat', '1.3s']);
+  expect(live.cursors.map((c) => c.drift.slice(0, 2))).toEqual(Array(3).fill(['drift', 'drift']));
+  expect(new Set(live.cursors.map((c) => c.drift[2])).size).toBe(3);
+  expect(await page.locator('.arc .line').evaluate((el) => getComputedStyle(el).animationName)).toContain('pulse');
+  // a beat: the heart swells and comes back
+  const size = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'beat').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return page.locator('h1 .heart').evaluate((h) => new DOMMatrix(getComputedStyle(h, '::before').transform).a); };
+  expect(await size(1300 * 0.12)).toBeGreaterThan((await size(1300 * 0.6)) * 1.1);
+  // the lines are still fitted to the title's width, heart and all
+  checkFit(await settled(page));
+  // on a phone the cursors stay inside the page
   const phone = await open('docs/ru/developers/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
-  expect(await phone.locator('.fig.fans span, .fig.fans b').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await phone.locator('h1 .heart span').evaluateAll((cs) => cs.every((c) => { const t = getComputedStyle(c, '::after'), r = c.getBoundingClientRect(), left = r.left + parseFloat(t.left), w = parseFloat(t.width) + 2 * parseFloat(t.paddingLeft); return left >= 0 && left + w <= innerWidth; }))).toBe(true);
 });

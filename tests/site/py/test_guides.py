@@ -190,8 +190,9 @@ def test_figure_ride_names_what_comes_over_in_the_page_s_language(build):
   assert '<span>Спейсы</span>' in ru and '<span>Arc</span>' in ru and 'Spaces' not in ru
 
 
-def test_figure_fans_is_four_little_agents_each_with_three_hearts(build):
-  out = build.figure('fans')
-  assert out.startswith('<div class="fig fans" aria-hidden="true"><div class="bot" style="--a:-54deg;--n:0"><span></span><b></b><b></b><b></b></div>')
-  assert out.count('<b></b>') == 12
-  assert re.findall(r'--a:(-?\d+)deg;--n:(\d)', out) == [('-54', '0'), ('-26', '1'), ('26', '2'), ('54', '3')]
+def test_fit_a_letter_in_braces_is_the_heart_and_does_not_count_twice(build):
+  out = build.fit('h1', [('will l{o}ve', True)])
+  # the letter stays in the text, in three spans one in another: the template hangs a cursor on each
+  assert '>will l<i class="heart"><span><span><span>o</span></span></span></i>ve</span>' in out
+  # the line is as wide as its nine letters
+  assert f'--w:{build.stretch("will love", True, True)};' in out

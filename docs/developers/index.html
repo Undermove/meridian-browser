@@ -184,33 +184,37 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 @keyframes kick{from{transform:translate(-50%,-50%) scale(1.24,.8)}14%{transform:translate(-50%,-50%) scale(.95,1.06)}26%{transform:translate(-50%,-50%)}84%{transform:translate(-50%,-50%)}97%{transform:translate(-50%,-50%) scale(.86,1.16)}to{transform:translate(-50%,-50%) scale(1.24,.8)}}
 @keyframes gulp{from{transform:translate(-50%,-50%) scale(1.3,.78);filter:brightness(1.35)}12%{transform:translate(-50%,-50%) scale(.93,1.12)}24%{transform:translate(-50%,-50%) scale(1.04,.97);filter:none}34%{transform:translate(-50%,-50%)}88%{transform:translate(-50%,-50%)}to{transform:translate(-50%,-50%) scale(1.06,1.1)}}
 @keyframes flow{from{stroke-dashoffset:5}to{stroke-dashoffset:0}}
-/* Four little agents play on the arc, in love with it: a rounded face a colour each, two eyes
-   that blink and a smile. A face is on an arm that turns about the middle of the arc's base (as
-   the ride's tiles do), its foot on the rail's outer edge. Each goes round in 12s, 3s after the
-   one before, and four animations of that length keep step (the shares below are of the 12s):
-   - `round`, the arm: up the left side at a steady pace to 58%, a stop at the top till 66%,
-     then down the right side, gathering speed, gone by 84%;
-   - `mood`, the face: held nearly upright on the way up; at the top it crouches and jumps; on
-     the way down it leans back, stretched;
-   - `yell`, the mouth: open from the jump to the foot;
-   - `puff`, three hearts: out over the head at the jump, left behind on the way down.
-   `hop` is the little steps of the climb. Without motion they sit two a side, a heart each. */
-.fig.fans{inset:0;width:auto;margin:0;aspect-ratio:auto;animation:ticks .6s ease-out calc(var(--wait) + var(--dur)*.85) both}
-.fans .bot{position:absolute;left:50%;bottom:0;width:0;height:94.55%;transform-origin:50% 100%;transform:rotate(var(--a));animation:round 12s linear calc(var(--n)*-3s) infinite}
-/* 7.4 wide, 6.4 tall; its foot 1.1 above the rail's middle, on its edge */
-.fans .bot span{position:absolute;left:-3.7cqw;top:-7.5cqw;width:7.4cqw;height:6.4cqw;border-radius:2.2cqw;background:var(--c);box-shadow:0 .5cqw 0 rgba(255,255,255,.5) inset,0 -.7cqw 0 color-mix(in srgb,var(--c) 62%,#000) inset,0 1.2cqw 1cqw -.4cqw rgba(0,0,0,.45);transform-origin:50% 100%;rotate:calc(var(--a)*-.6);animation:mood 12s linear calc(var(--n)*-3s) infinite,hop .3s ease-out infinite alternate}
-.fans .bot span::before{content:"";position:absolute;left:23%;top:30%;width:1cqw;height:1.5cqw;border-radius:50%;background:#1B0A03;box-shadow:3cqw 0 0 #1B0A03;animation:blink 3.4s calc(var(--n)*-.9s) infinite}
-.fans .bot span::after{content:"";position:absolute;left:50%;top:58%;width:2.2cqw;height:1.1cqw;margin-left:-1.1cqw;border-radius:0 0 2cqw 2cqw;background:#1B0A03;animation:yell 12s linear calc(var(--n)*-3s) infinite}
-.fans .bot b{position:absolute;left:-1.5cqw;top:-11.6cqw;width:3cqw;height:3cqw;background:#FF4D6D;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21.5C4.5 16 2 12.4 2 8.6A5.3 5.3 0 0 1 12 6a5.3 5.3 0 0 1 10 2.6c0 3.8-2.5 7.4-10 12.9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21.5C4.5 16 2 12.4 2 8.6A5.3 5.3 0 0 1 12 6a5.3 5.3 0 0 1 10 2.6c0 3.8-2.5 7.4-10 12.9z'/%3E%3C/svg%3E") center/contain no-repeat;--dx:0cqw;animation:puff 12s linear calc(var(--n)*-3s) infinite}
-.fans .bot b:nth-of-type(2){--dx:-4cqw;width:2.2cqw;height:2.2cqw;opacity:0}
-.fans .bot b:nth-of-type(3){--dx:4cqw;width:2.4cqw;height:2.4cqw;opacity:0}
-.fans .bot:nth-child(1){--c:#FF3F8E}.fans .bot:nth-child(2){--c:#FFF3E2}.fans .bot:nth-child(3){--c:#00CDB4}.fans .bot:nth-child(4){--c:#FFD41F}
-@keyframes round{from{transform:rotate(-62deg);opacity:0}3%{opacity:1}58%{transform:rotate(0deg)}66%{transform:rotate(0deg);animation-timing-function:cubic-bezier(.4,0,1,.75)}80%{opacity:1}84%{transform:rotate(62deg);opacity:0}to{transform:rotate(62deg);opacity:0}}
-@keyframes mood{from{rotate:38deg;transform:none}58%{rotate:0deg;transform:none}60%{transform:scale(1.16,.8)}62.5%{transform:translateY(-4.6cqw) scale(.92,1.12)}65%{transform:scale(1.12,.86)}66%{rotate:0deg;transform:none}70%{rotate:-24deg;transform:scale(1.14,.88)}to{rotate:-24deg;transform:scale(1.14,.88)}}
-@keyframes hop{to{translate:0 -1cqw}}
-@keyframes yell{from{height:1.1cqw}59%{height:1.1cqw;border-radius:0 0 2cqw 2cqw}62%{height:2.3cqw;border-radius:.9cqw .9cqw 2cqw 2cqw}to{height:2.3cqw;border-radius:.9cqw .9cqw 2cqw 2cqw}}
-@keyframes puff{from{opacity:0;transform:translateY(2.4cqw) scale(.2)}60%{opacity:0;transform:translateY(2.4cqw) scale(.2)}64%{opacity:1;transform:translate(var(--dx),-1.4cqw) scale(1.25)}72%{opacity:1}84%{opacity:0;transform:translate(calc(var(--dx) - 9cqw),-4cqw) scale(.8)}to{opacity:0;transform:translate(calc(var(--dx) - 9cqw),-4cqw) scale(.8)}}
-@keyframes blink{0%,90%,100%{transform:none}95%{transform:scaleY(.1)}}
+/* A letter of the title as a beating heart (build.py: `l{o}ve`). The letter is there, unseen,
+   so the line keeps its width and its words; a red heart is drawn over it. Three cursors with
+   name tags hang about it, as in a file several hands are in: an arrow and a tag of one colour
+   each, drifting at their own pace. The first hangs to the left, its arrow turned. The arc
+   glows on the beat. */
+/* (inline, not a box of its own: a box would read as a break in the word) */
+.heart{position:relative;font-style:normal;color:transparent}
+/* The heart stands as a letter does: from the capitals' top to the baseline, a touch over the
+   top as round letters are, and as wide as its letter. The insets are where those lie in the
+   letter's box, measured for each face (Anybody; Roboto Flex for Russian). Its shape is two round lobes
+   and straight sides that leave them at a tangent (no corner where they meet), stretched to fill
+   that box. */
+.heart::before{content:"";position:absolute;z-index:0;inset:10.5% -3% 23.1%;background:#FF4D6D;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;transform-origin:50% 70%;animation:beat 1.3s ease-out infinite}
+html[lang="ru"] .heart::before{inset:17.6% -3% 20.8%}
+.heart span{position:relative}
+.heart span::before,.heart span::after{position:absolute;font-size:max(.17em,13px);animation:drift var(--t) ease-in-out infinite alternate}
+.heart span::before{content:"";left:var(--x);top:var(--y);width:1.15em;height:1.15em;background:var(--c);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 1.5l19 8.6-8.2 2.6-2.8 8.3z' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 1.5l19 8.6-8.2 2.6-2.8 8.3z' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.heart span::after{left:calc(var(--x) + 1em);top:calc(var(--y) + 1.05em);padding:.42em .7em;border-radius:.7em;white-space:nowrap;background:var(--c);color:var(--k);font:700 .66em/1 var(--text);font-size:max(.112em,8.6px);font-stretch:100%;letter-spacing:0;text-transform:none;box-shadow:0 .2em .3em rgba(0,0,0,.35)}
+/* (the second `content` gives readers nothing to say, where that is understood) */
+.heart>span{--x:10%;--y:62%;--c:#00CDB4;--k:#06192B;--t:2.3s}
+.heart>span::before{left:calc(var(--x) - 1.15em);transform:scaleX(-1)}
+.heart>span::after{content:"Codex";content:"Codex" / "";left:auto;right:calc(100% - var(--x) + 1.5em)}
+.heart>span>span{--x:42%;--y:88%;--c:#FFF3E2;--k:#1B0A03;--t:3.1s}
+.heart>span>span::after{content:"Claude Code";content:"Claude Code" / ""}
+.heart>span>span>span{--x:86%;--y:38%;--c:#FFD41F;--k:#3A0611;--t:2.7s}
+.heart>span>span>span::after{content:"Your agent";content:"Your agent" / ""}
+html[lang="ru"] .heart>span>span>span::after{content:"Ваш агент";content:"Ваш агент" / ""}
+.arch:has(.heart) .arc .line{animation:draw var(--dur) cubic-bezier(.37,0,.63,1) var(--wait) both,pulse 1.3s ease-out calc(var(--wait) + var(--dur)) infinite}
+@keyframes beat{from{transform:scale(1)}12%{transform:scale(1.14)}24%{transform:scale(1.02)}36%{transform:scale(1.09)}55%{transform:scale(1)}to{transform:scale(1)}}
+@keyframes drift{to{translate:.5em .4em}}
+@keyframes pulse{12%{filter:brightness(1.22)}55%{filter:none}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state
@@ -593,10 +597,10 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
       <div class="arc">
         <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="lane" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg><i class="trail" aria-hidden="true"></i>
         
-        <div class="fig fans" aria-hidden="true"><div class="bot" style="--a:-54deg;--n:0"><span></span><b></b><b></b><b></b></div><div class="bot" style="--a:-26deg;--n:1"><span></span><b></b><b></b><b></b></div><div class="bot" style="--a:26deg;--n:2"><span></span><b></b><b></b><b></b></div><div class="bot" style="--a:54deg;--n:3"><span></span><b></b><b></b><b></b></div></div>
+        
       </div>
       <div class="tt">
-        <h1 class="fit"><span class="l" style="--w:117;--g:900">Browser</span> <span class="l" style="--w:125;--g:300">your agent</span> <span class="l" style="--w:91;--g:900">will love</span></h1>
+        <h1 class="fit"><span class="l" style="--w:117;--g:900">Browser</span> <span class="l" style="--w:125;--g:300">your agent</span> <span class="l" style="--w:91;--g:900">will l<i class="heart"><span><span><span>o</span></span></span></i>ve</span></h1>
       </div>
     </div>
     <p class="lede">Claude Code, Codex and other MCP clients can read and drive Meridian.<br>You decide their access. The Workbench puts them beside the page they work on.</p>
