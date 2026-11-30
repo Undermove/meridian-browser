@@ -1121,3 +1121,11 @@ test('the Russian Windows guide has the same parts, and both fit a phone', async
     expect(await phone.evaluate(() => [...document.querySelectorAll('.feats li, .feats kbd, .feats b, .slip, .slip b, .links a, .paths li, .paths kbd, .steps')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
   }
 });
+
+test('the developers guide\'s title: a browser your agents will love', async ({ page }) => {
+  for (const [path, h1, title] of [['docs/developers/index.html', 'A browser your AI coding agents will love', 'A browser your AI coding agents will love | Meridian'], ['docs/ru/developers/index.html', 'Браузер, который полюбят ваши ИИ-агенты', null]]) {
+    await page.goto(path);
+    expect((await page.locator('h1').innerText()).replace(/\s+/g, ' ').toLowerCase()).toBe(h1.toLowerCase());
+    if (title) await expect(page).toHaveTitle(title);
+  }
+});
