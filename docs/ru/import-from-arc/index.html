@@ -301,7 +301,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .lost b{position:relative;justify-self:start;white-space:nowrap;font:900 64px/.9 var(--disp);font-stretch:74%;text-transform:uppercase}
 .tx .lost b::after{content:"";position:absolute;left:-5%;right:-5%;top:46%;height:.15em;border-radius:99px;background:#fff;transform:rotate(-2deg);transform-origin:0 50%}
 .tx .lost em{font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding:8px 12px;border:2px solid currentColor;border-radius:99px}
-.tx .lost span{grid-column:1/-1;font-size:17.5px;color:color-mix(in srgb,var(--bg) 30%,#fff)}
+.tx .lost span{grid-column:1/-1;font-size:17.5px;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
 .tx .lost+p,.tx .paths+p{margin-top:36px}
 .tx .gone{display:flex;flex-wrap:wrap;gap:8px}
 .tx .gone li{padding:6px 14px;border:2px solid currentColor;border-radius:99px;font:600 15.5px/1.3 var(--text);text-decoration:line-through;text-decoration-thickness:2px}
@@ -322,7 +322,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .paths{display:grid;gap:16px}
 .tx .paths li{container-type:inline-size;display:grid;gap:16px;padding:24px 28px 28px;border:0;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22)}
 .tx .paths b{font:800 30px/1 var(--disp);font-stretch:115%}
-.tx .paths span{font-size:17.5px;color:color-mix(in srgb,var(--bg) 30%,#fff)}
+/* the section's own colour, a touch toward the card's: it reads on a dark card and on a light one */
+.tx .paths span{font-size:17.5px;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
 /* The keys are sized to their card (a letter 2.45% of its width), so the longest path, four keys
    of 49 letters, fits one row. Below 12.5px they stop shrinking and the row wraps: that is under
    a window about 1160px wide, where the text column gets too narrow. */
@@ -565,29 +566,38 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     <p class="lede">Meridian заново собирает ваш сайдбар из данных Arc на компьютере.<br>Спейсы, вкладки и папки переезжают как были, и вы остаётесь в аккаунтах.</p>
   </div>
 </section>
-<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:300">Как</span> <span class="l" style="--w:66;--g:900">импортировать</span></h2><div class="tx"><ol>
-  <li>Установите Meridian (<a href="../../#install"><span class="os"><svg viewBox="2 0 20 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>macOS</span></a> или <a href="../../#install"><span class="os"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z"/></svg>Windows</span></a>).</li>
-  <li>При первом запуске приветственный тур предложит <b>Import from Arc</b>. Позже эта кнопка есть в настройках.</li>
-  <li>На Mac разрешите запрос связки ключей. Так Meridian сможет прочитать ключ, которым Arc шифрует логины. На Windows <b>сначала закройте Arc</b>: пока он открыт, он блокирует файлы с логинами.</li>
+<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:300">Как</span> <span class="l" style="--w:66;--g:900">импортировать</span></h2><div class="tx"><ol class="steps">
+  <li><label><input type="checkbox"><span><b>Установите Meridian.</b><br>Для <a href="../../#install"><span class="os"><svg viewBox="2 0 20 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>macOS</span></a> или <a href="../../#install"><span class="os"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z"/></svg>Windows</span></a>.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Выберите Import from Arc.</b><br>Его предлагает приветственный тур при первом запуске Meridian. Позже эта кнопка есть в настройках.</span></label></li>
 </ol>
-<p>Ничего не покидает ваш компьютер, а сам Arc не меняется. Вы можете пользоваться им, пока он не перестанет работать <a href="../arc-shutdown/">22 декабря</a>.</p></div></div></section>
-<section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:77;--g:900">Что переносится</span></h2><div class="tx"><ul>
-  <li><b>Спейсы</b> с цветами, иконками и названиями. Каждый профиль Arc становится профилем Meridian, поэтому рабочий спейс сохраняет свои куки и логины.</li>
-  <li><b>Закреплённые вкладки и папки</b> в том же порядке. Сплит-вью и Easels из Arc переносятся как папки с их вкладками.</li>
-  <li><b>Избранное</b> и открытые вкладки <b>Today</b> каждого спейса.</li>
-  <li><b>Логины</b>: куки Arc копируются в соответствующие профили, поэтому на сайтах, где вы были залогинены, вход сохраняется.</li>
-  <li><b>Сохранённые пароли и карты</b>, данные форм и адреса.</li>
-  <li><b>История</b>, архив Arc и разрешения сайтов.</li>
-  <li><b>Boosts</b> и правила Air Traffic Control.</li>
-  <li><b>Расширения</b> из Chrome Web Store, которые заново устанавливаются в нужный профиль (на macOS).</li>
-</ul></div></div></section>
-<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:300">Что не</span> <span class="l" style="--w:75;--g:900">переносится</span></h2><div class="tx"><ul>
-  <li>На Windows расширения Arc пока не переносятся. Установите их заново из Chrome Web Store.</li>
-  <li>Содержимое Easel (рисунки, текст, снимки) остаётся в Arc. Переносятся только ссылки, в виде папки.</li>
-  <li>Arc Sync и ваш аккаунт Arc: у Meridian пока нет своего аккаунта и синхронизации. Импортируйте данные на каждом компьютере.</li>
+<ul class="paths">
+  <li><b>На Mac</b><span>Разрешите запрос связки ключей.<br>Так Meridian сможет прочитать ключ, которым Arc шифрует логины.</span></li>
+  <li><b>На Windows</b><span>Сначала закройте Arc.<br>Пока он открыт, он блокирует файлы с логинами.</span></li>
 </ul>
-
-<div class="note">Переезжаете из Google Chrome? <b>File › Import from Chrome…</b> переносит каждый профиль Chrome как спейс: закладки становятся закреплёнными вкладками и папками, а ещё приезжают открытые вкладки, входы на сайты, пароли, история и расширения. На Windows Chrome привязывает входы к себе, поэтому на сайтах придётся войти ещё раз. Пароли всё равно переносятся.</div></div></div></section>
+<p class="slip"><b>Arc не меняется</b>Ничего не покидает ваш компьютер.<br>Вы можете пользоваться Arc, пока он не перестанет работать <a href="../arc-shutdown/">22 декабря</a>.</p></div></div></section>
+<section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:77;--g:900">Что переносится</span></h2><div class="tx"><ul class="feats">
+  <li><b>Спейсы</b><span>С цветами, иконками и названиями. Каждый профиль Arc становится профилем Meridian, поэтому рабочий спейс сохраняет свои куки и логины.</span></li>
+  <li><b>Закреплённые вкладки и папки</b><span>В том же порядке. Сплит-вью и Easels из Arc переносятся как папки с их вкладками.</span></li>
+  <li><b>Избранное и Today</b><span>Избранное и открытые вкладки Today каждого спейса.</span></li>
+  <li><b>Логины</b><span>Куки Arc копируются в соответствующие профили, поэтому на сайтах, где вы были залогинены, вход сохраняется.</span></li>
+  <li><b>Пароли и карты</b><span>Сохранённые пароли и карты, данные форм и адреса.</span></li>
+  <li><b>История</b><span>А ещё архив Arc и разрешения сайтов.</span></li>
+  <li><b>Boosts</b><span>И правила Air Traffic Control.</span></li>
+  <li><b>Расширения</b><span>Из Chrome Web Store, заново устанавливаются в нужный профиль. На macOS.</span></li>
+</ul></div></div></section>
+<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:300">Что не</span> <span class="l" style="--w:75;--g:900">переносится</span></h2><div class="tx"><ul class="lost">
+  <li><b>Расширения</b><em>На Windows пока нет</em><span>На Windows расширения Arc пока не переносятся. Установите их заново из Chrome Web Store.</span></li>
+  <li><b>Внутри Easel</b><em>Остаётся в Arc</em><span>Рисунки, текст и снимки из Easel остаются в Arc. Переносятся только ссылки, в виде папки.</span></li>
+  <li><b>Arc Sync</b><em>Импорт на каждом компьютере</em><span>То же с аккаунтом Arc: у Meridian пока нет своего аккаунта и синхронизации.</span></li>
+</ul></div></div></section>
+<section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:114;--g:300">Переезжаете</span> <span class="l" style="--w:82;--g:900">из Chrome?</span></h2><div class="tx"><ul class="paths">
+  <li><b>В Meridian</b><span class="path"><kbd>File</kbd> › <kbd>Import from Chrome…</kbd></span></li>
+</ul>
+<p>Каждый профиль Chrome переносится как спейс, закладки становятся закреплёнными вкладками и папками. Приезжают:</p>
+<ul class="moves">
+  <li>Закладки</li><li>Открытые вкладки</li><li>Входы на сайты</li><li>Пароли</li><li>История</li><li>Расширения</li>
+</ul>
+<p class="slip"><b>На Windows</b>Chrome привязывает входы к себе, поэтому на сайтах придётся войти ещё раз.<br>Пароли всё равно переносятся.</p></div></div></section>
 <section class="space s0 band">
   <div class="in">
     <p>Meridian переносит ваш сайдбар из Arc в один клик.</p>

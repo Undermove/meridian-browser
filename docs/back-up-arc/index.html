@@ -299,7 +299,7 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .lost b{position:relative;justify-self:start;white-space:nowrap;font:900 64px/.9 var(--disp);font-stretch:74%;text-transform:uppercase}
 .tx .lost b::after{content:"";position:absolute;left:-5%;right:-5%;top:46%;height:.15em;border-radius:99px;background:#fff;transform:rotate(-2deg);transform-origin:0 50%}
 .tx .lost em{font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;padding:8px 12px;border:2px solid currentColor;border-radius:99px}
-.tx .lost span{grid-column:1/-1;font-size:17.5px;color:color-mix(in srgb,var(--bg) 30%,#fff)}
+.tx .lost span{grid-column:1/-1;font-size:17.5px;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
 .tx .lost+p,.tx .paths+p{margin-top:36px}
 .tx .gone{display:flex;flex-wrap:wrap;gap:8px}
 .tx .gone li{padding:6px 14px;border:2px solid currentColor;border-radius:99px;font:600 15.5px/1.3 var(--text);text-decoration:line-through;text-decoration-thickness:2px}
@@ -320,7 +320,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .paths{display:grid;gap:16px}
 .tx .paths li{container-type:inline-size;display:grid;gap:16px;padding:24px 28px 28px;border:0;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22)}
 .tx .paths b{font:800 30px/1 var(--disp);font-stretch:115%}
-.tx .paths span{font-size:17.5px;color:color-mix(in srgb,var(--bg) 30%,#fff)}
+/* the section's own colour, a touch toward the card's: it reads on a dark card and on a light one */
+.tx .paths span{font-size:17.5px;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
 /* The keys are sized to their card (a letter 2.45% of its width), so the longest path, four keys
    of 49 letters, fits one row. Below 12.5px they stop shrinking and the row wraps: that is under
    a window about 1160px wide, where the text column gets too narrow. */

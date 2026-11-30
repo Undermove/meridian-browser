@@ -1214,3 +1214,44 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   const phone = await open('docs/ru/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.locator('.fig.ride span').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
 });
+
+// The import guide's body (docs/import-from-arc/, and its Russian twin).
+test('the import guide: steps to tick, a card per system, what comes over as cards, what does not struck out, Chrome apart', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/import-from-arc/index.html');
+  const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
+  const lines = (loc) => loc.evaluateAll((els) => els.map((el) => el.innerText.split('\n')));
+  // how: two steps, what to do and then where
+  expect(await lines(by(/^How to/).locator('.steps > li span:not(.os)'))).toEqual([['Install Meridian.', 'For macOS or Windows.'], ['Choose Import from Arc.', 'The welcome tour offers it the first time Meridian starts. Later, it\'s in Settings.']]);
+  // then the one thing each system asks for
+  expect(await by(/^How to/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('span').innerText.split('\n')]))).toEqual([['On a Mac', ['Allow the keychain prompt.', 'It lets Meridian read the key Arc encrypts its logins with.']], ['On Windows', ['Quit Arc first.', 'While it\'s open, Arc locks the files that hold your logins.']]]);
+  await expect(by(/^How to/).locator('.slip b')).toHaveText('Arc isn\'t changed');
+  // the cards' words can be read on their card, whatever the section's colours (here the card is the light one)
+  const contrast = (loc) => loc.evaluate((el) => {
+    const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const probe = document.createElement('canvas').getContext('2d'); const rgb = (c) => { probe.fillStyle = c; probe.fillRect(0, 0, 1, 1); return 'rgb(' + [...probe.getImageData(0, 0, 1, 1).data].slice(0, 3).join(',') + ')'; };
+    const [a, b] = [lum(rgb(getComputedStyle(el).color)), lum(rgb(getComputedStyle(el.closest('li')).backgroundColor))];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+  expect(await contrast(by(/^How to/).locator('.paths > li > span').first())).toBeGreaterThan(4.5);
+  expect(await contrast(by(/^What doesn/).locator('.lost > li > span').first())).toBeGreaterThan(4.5);
+  await expect(by(/^How to/).locator('.slip a')).toHaveAttribute('href', '../arc-shutdown/');
+  // what comes over: a card each
+  await expect(by(/^What comes/).locator('.feats > li b')).toHaveText(['Spaces', 'Pinned tabs and folders', 'Favorites and Today', 'Logins', 'Passwords and cards', 'History', 'Boosts', 'Extensions']);
+  // what does not: struck out, each on one line, with what to do
+  expect(await by(/^What doesn/).locator('.lost > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em').textContent]))).toEqual([['Extensions', 'On Windows, not yet'], ['Easel contents', 'Stay in Arc'], ['Arc Sync', 'Import on each computer']]);
+  // Chrome has a section of its own: the way in as keys
+  await expect(by(/^Coming from/).locator('.path kbd')).toHaveText(['File', 'Import from Chrome…']);
+  await expect(by(/^Coming from/).locator('.moves > li')).toHaveText(['Bookmarks', 'Open tabs', 'Sign-ins', 'Passwords', 'History', 'Extensions']);
+  await expect(by(/^Coming from/).locator('.slip b')).toHaveText('On Windows');
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class]), main .note').count()).toBe(0);
+  // the Russian page has the same parts, and both fit a phone
+  await page.goto('docs/ru/import-from-arc/index.html');
+  expect(await page.evaluate(() => ['.steps > li', '.paths > li', '.feats > li', '.lost > li', '.moves > li', '.slip'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([2, 3, 8, 3, 6, 2]);
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class]), main .note').count()).toBe(0);
+  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html']) {
+    const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    expect(await phone.evaluate(() => [...document.querySelectorAll('.steps, .paths li, .paths kbd, .feats li, .lost li, .lost b, .lost em, .slip, .slip b, .moves li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
+    expect(await phone.locator('.lost > li b').evaluateAll((bs) => bs.every((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; }))).toBe(true);
+  }
+});
