@@ -72,6 +72,8 @@ test('the Customize panel: reversible looks; a plugin list to switch, rename and
     await wb.waitFor(`PRO.plugins.get('review-my-changes.js')?.status === 'active'`, 15000);
     await wb.waitFor(`${rows}.map((r) => r.querySelector('.pname').textContent).join() === 'Review my changes' && !${panel}.querySelector('.pexample')`, 10000);
     assert.match(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].map((t) => t.textContent).join('|')`), /Added “Review my changes”\s*Undo/);
+    // (its toast goes before the looks' own toasts are read below)
+    await wb.waitFor(`![...document.querySelectorAll('#toasts .toast-action')].some((t) => /Added “Review my changes”/.test(t.textContent))`, 15000);
     // Its button in the top bar says what it does and how many changes there are.
     const review = await wb.waitFor(`(() => { const b = [...document.querySelectorAll('#plugin-toolbar .plugin-btn')].find((x) => /Review changes|Проверить изменения/.test(x.textContent)); return b ? { text: b.textContent, title: b.title } : null; })()`, 15000);
     assert.match(review.text, /\(1\)/);
