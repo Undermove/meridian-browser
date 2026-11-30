@@ -221,9 +221,18 @@ async function openWorkbench(b, project) {
 }
 
 // A real mouse click inside the Workbench page.
-async function click(wb, sel) {
+async function click(wb, sel, { steady = false } = {}) {
   // (Scrolled into sight first, as a person would: a chip may sit past the edge of its row.)
-  const r = await wb.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = el.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+  const where = `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return null; el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = el.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
+  let r = await wb.waitFor(where);
+  // steady: where it stays put. A row that renders a moment later («Сайт для примеров» above the
+  // starters) moves the chips down, and a click at the old spot would land beside them.
+  for (let i = 0; steady && i < 20; i++) {
+    await sleep(150);
+    const again = await wb.waitFor(where);
+    if (again.x === r.x && again.y === r.y) break;
+    r = again;
+  }
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await wb.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
   }
@@ -862,9 +871,10 @@ args = sys.argv
 cwd = os.getcwd()
 settings = json.load(open(args[args.index('--settings') + 1]))
 tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
-tpath = os.path.join(tdir, 's1.jsonl')
+sid = 's%d' % os.getpid()  # each task its own session, as Claude Code's (Studio keeps tasks by session id)
+tpath = os.path.join(tdir, sid + '.jsonl')
 def ev(event, **f):
-    return json.dumps(dict(hook_event_name=event, session_id='s1', transcript_path=tpath, cwd=cwd, **f))
+    return json.dumps(dict(hook_event_name=event, session_id=sid, transcript_path=tpath, cwd=cwd, **f))
 def hook(event, **f):
     for e in settings['hooks'].get(event, []):
         for h in e['hooks']:
@@ -872,7 +882,7 @@ def hook(event, **f):
             subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
 def line(kind, content):
     with open(tpath, 'a') as f:
-        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': 's1', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
+        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': sid, 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
 open(tpath, 'w').close()
 hook('SessionStart', model='claude-opus-5-5', source='startup')
 print('READY', flush=True)
@@ -912,7 +922,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     wb = await openWorkbench(b, s.project);
     await wb.waitFor(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length === 3`);
     // Restyle: «Which site?» with the open tab as a choice; picking it runs the task.
-    await click(wb, '#st-chips .st-chip[data-starter=\"restyle\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"restyle\"]', { steady: true });
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     assert.match(await wb.eval(`document.querySelector('.st-starter-q').innerText`), /Which site\?/);
     assert.equal(await wb.eval(`document.querySelector('.st-starter [data-sv]').dataset.sv`), site);
@@ -927,7 +937,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     // The board: «What is the board about?» — a few words, then the page it makes opens beside Studio.
     await newTask(wb);
     fs.rmSync(path.join(s.project, '.prompt'));
-    await click(wb, '#st-chips .st-chip[data-starter=\"board\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"board\"]', { steady: true });
     await wb.waitFor(`!!document.querySelector('.st-starter-in')`);
     await wb.eval(`(() => { document.querySelector('.st-starter-in').value = 'Nordic coffee shops'; return true; })()`);
     await click(wb, '.st-starter [data-sgo]');
@@ -945,7 +955,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
       await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
       for (let i = 0; i < 40 && !(await b.tabs()).some((t) => t.url === site); i++) await sleep(250);
     }
-    await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]');
+    await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]', { steady: true });
     await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
     await click(wb, '.st-starter [data-sv]');
     await wb.waitFor(`(stTask(stCurrent())?.pins || []).length === 2`, 20000);
@@ -1386,7 +1396,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
       const siteW = await example.eval('window.innerWidth');
       if (Math.abs(siteW - studioW) >= Math.max(studioW, siteW) * 0.2) console.log('# split: ' + JSON.stringify(await b.eval(`(() => { const cr = app.$.contentRegion; return { ratio: getComputedStyle(cr).getPropertyValue('--split-ratio'), tabs: [...app.$.tabstrip.tabs_.values()].filter((t) => t.split).map((t) => [t.url, JSON.stringify(t.split)]) }; })()`).catch((e) => e.message)));
       assert.ok(Math.abs(siteW - studioW) < Math.max(studioW, siteW) * 0.2, `about half each: site ${siteW} vs Studio ${studioW}`);
-      assert.ok(siteW > 380 * 1.3, `the site is no narrow strip (${siteW})`);
+      assert.ok(siteW > W * 0.35, `the site is no narrow strip (${siteW} of ${W})`); // (1280: 494 = half of what the sidebar leaves)
       assert.ok(studioW >= 300, `Studio ${studioW} keeps its chat`);
       assert.equal(await wb.eval(`!!document.querySelector('#st-result .st-r-site, #st-result .st-chrome')`), false, 'no empty browser frame beside a site');
       await shot('demo-system');
