@@ -1197,12 +1197,14 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   expect(lane).toEqual({ mid: true, anim: 'ticks, flow', waits: true, thin: true });
   // the dashes are the rail's only line here: no solid highlight along its edge
   await expect(page.locator('.arc .shine')).toBeHidden();
-  const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
+  // (the arm's turn and the tile's own hop, frozen together: a hop left running would be caught mid-air)
+  const at = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => ['ride', 'burst'].includes(a.animationName)).forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
   const both = async (ms) => { await page.evaluate((t) => document.getAnimations().filter((a) => ['ride', 'burst'].includes(a.animationName)).forEach((a) => { a.pause(); a.currentTime = t; }), ms); return (await tiles(page)).filter((c) => !c.end); };
   const [one, two] = [await at(3000), await at(4000)];
   expect(two[0].x).toBeGreaterThan(one[0].x + 0.02);
-  // still on the rail on the way
-  for (const c of two) expect(Math.abs(c.r - 520 / 1100)).toBeLessThan(0.012);
+  // still on the rail on the way (the first four are mid-ride then; the fifth is leaping for Meridian)
+  for (const c of two.slice(0, 4)) expect(Math.abs(c.r - 520 / 1100)).toBeLessThan(0.012);
+  expect(two[4].r).toBeGreaterThan(520 / 1100 + 0.012);
   // a tile does not slide out: Arc spits it out in a hop off the rail, and it lands flattened
   const R = 520 / 1100;
   const shape = () => page.locator('.fig.ride .car:not(.end) span').first().evaluate((el) => { const m = new DOMMatrix(getComputedStyle(el).transform); return [Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)]; });
@@ -1221,7 +1223,7 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   expect(Math.abs(start[0].x - ends[0].x)).toBeLessThan(0.01);
   expect(await page.locator('.fig.ride .car:not(.end)').first().evaluate((c) => getComputedStyle(c).opacity)).toBe('0');
   // under the pointer it keeps going: nothing stops
-  await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => a.play()));
+  await page.evaluate(() => document.getAnimations().filter((a) => ['ride', 'burst'].includes(a.animationName)).forEach((a) => a.play()));
   await page.locator('.fig.ride .to span').hover();
   expect(await page.locator('.fig.ride .car:not(.end), .fig.ride .car span').evaluateAll((cs) => [...new Set(cs.flatMap((c) => getComputedStyle(c).animationPlayState.split(', ')))])).toEqual(['running']);
   // on a phone nothing runs off the side
