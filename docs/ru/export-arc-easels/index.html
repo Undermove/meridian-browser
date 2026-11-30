@@ -160,8 +160,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
    Meridian. The tile on it does the rest (`burst`, in step with it): it comes out small, swells
    and settles, and shrinks into Meridian. One leaves and one arrives every 2.5s (15s for six),
    and both ends answer on that beat: Arc kicks, Meridian gulps and throws a ring. Lights run
-   down the middle of the rail the same way. Without motion the tiles stand spread along the rail. Under the
-   pointer everything stops, to be read. */
+   down the middle of the rail the same way. Without motion the tiles stand spread along the rail. */
 .fig.ride{inset:0;width:auto;margin:0;aspect-ratio:auto;animation:ticks .6s ease-out calc(var(--wait) + var(--dur)*.85) both}
 .ride .car{position:absolute;left:50%;bottom:0;width:0;height:94.55%;transform-origin:50% 100%;transform:rotate(calc(-50deg + var(--n)*20deg));animation:ride 15s linear calc(var(--n)*-2.5s) infinite}
 .ride .car span{position:absolute;left:0;top:0;transform:translate(-50%,-50%);padding:.52em .72em .46em;border-radius:.5em;white-space:nowrap;background:var(--c);color:var(--k);font:900 max(2.4cqw,9px)/1 var(--disp);font-stretch:80%;text-transform:uppercase;box-shadow:0 .12em 0 rgba(255,255,255,.4) inset,0 .3em 0 color-mix(in srgb,var(--c) 56%,#000),0 .8em .7em -.3em rgba(0,0,0,.4);animation:burst 15s linear calc(var(--n)*-2.5s) infinite,sway 1.7s ease-in-out calc(var(--n)*-.4s) infinite alternate}
@@ -179,7 +178,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 /* with the lane, the rail's edge highlight would be a second line: it is left out */
 .arc:has(.ride) .shine{display:none}
 .arc:has(.ride) .lane{display:inline;stroke-dasharray:1.1 3.9;opacity:.5;animation:ticks .5s ease-out calc(var(--wait) + var(--dur)) both,flow 1.1s linear infinite}
-.ride:hover .car,.ride:hover .car span,.ride:hover .car span::after{animation-play-state:paused}
 @keyframes ride{from{transform:rotate(-72deg);opacity:0}2%{opacity:1}7%{transform:rotate(-52deg)}93%{transform:rotate(52deg)}98%{opacity:1}to{transform:rotate(72deg);opacity:0}}
 @keyframes burst{from{transform:translate(-50%,-50%) scale(.2)}4%{transform:translate(-50%,-50%) scale(1.3)}8%{transform:translate(-50%,-50%) scale(1)}93%{transform:translate(-50%,-50%) scale(1)}97%{transform:translate(-50%,-50%) scale(1.15)}to{transform:translate(-50%,-50%) scale(.2)}}
 @keyframes sway{from{rotate:-3deg}to{rotate:3deg}}

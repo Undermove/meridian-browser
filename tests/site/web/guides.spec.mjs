@@ -1206,10 +1206,10 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
   const start = await at(0);
   expect(Math.abs(start[0].x - ends[0].x)).toBeLessThan(0.01);
   expect(await page.locator('.fig.ride .car:not(.end)').first().evaluate((c) => getComputedStyle(c).opacity)).toBe('0');
-  // under the pointer the belt stops, to be read
+  // under the pointer it keeps going: nothing stops
   await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === 'ride').forEach((a) => a.play()));
   await page.locator('.fig.ride .to span').hover();
-  expect(await page.locator('.fig.ride .car:not(.end), .fig.ride .car span').evaluateAll((cs) => [...new Set(cs.flatMap((c) => getComputedStyle(c).animationPlayState.split(', ')))])).toEqual(['paused']);
+  expect(await page.locator('.fig.ride .car:not(.end), .fig.ride .car span').evaluateAll((cs) => [...new Set(cs.flatMap((c) => getComputedStyle(c).animationPlayState.split(', ')))])).toEqual(['running']);
   // on a phone nothing runs off the side
   const phone = await open('docs/ru/import-from-arc/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.locator('.fig.ride span').evaluateAll((ss) => ss.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
