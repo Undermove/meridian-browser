@@ -1075,7 +1075,8 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   expect(await by(/^What you get/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The Workbench and the MCP server', '../developers/']]);
   await expect(by(/^What you get/).locator('.ask')).toHaveText('Use AI coding agents?');
   // importing: two steps, what comes over, what does not, where to read on
-  await expect(by(/^Importing/).locator('.steps > li')).toHaveText(['Quit Arc.', 'Choose Import from Arc.']);
+  // each step: what to do, then why or where, on a line of its own
+  expect(await by(/^Importing/).locator('.steps > li span').evaluateAll((ss) => ss.map((s) => s.innerText.split('\n')))).toEqual([['Quit Arc first.', 'While it\'s open, Arc locks the files that hold your logins.'], ['Choose Import from Arc.', 'The welcome tour offers it the first time Meridian starts. Later, it\'s in Settings.']]);
   await expect(by(/^Importing/).locator('.moves > li')).toHaveText(['Spaces', 'Pinned tabs', 'Folders', 'Favorites', 'Logins', 'Passwords', 'History']);
   await expect(by(/^Importing/).locator('.slip')).toHaveText('Not yet: extensionsArc\'s extensions don\'t come over on Windows yet. Install them again from the Chrome Web Store.');
   expect(await by(/^Importing/).locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/']);
