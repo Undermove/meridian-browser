@@ -950,6 +950,8 @@ test('the Easels guide: the export as a path of keys, what it leaves out as stru
   await expect(by(/^Export all/).locator('.path kbd')).toHaveText(['Library', 'Easels', 'Export All Easels', 'Export']);
   expect(await by(/^Export all/).locator('.path kbd').evaluateAll((ks) => new Set(ks.map((k) => Math.round(k.getBoundingClientRect().top))).size)).toBe(1);
   await expect(by(/^Export all/).locator('.slip b')).toHaveText(['What you get', 'Keep it outside Arc']);
+  // the keys, then the slips: no line of plain words between them
+  await expect(by(/^Export all/).locator('.tx > p:not(.slip)')).toHaveCount(0);
   await expect(by(/^Export all/).locator('code')).toHaveText('Arc Easels');
   // what is left out: a card each, the name struck out, with what to do about it
   const lost = by(/^What the export/).locator('.lost > li');
