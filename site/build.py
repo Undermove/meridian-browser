@@ -433,12 +433,6 @@ def figure(name, lang='en'):
   if name == 'ride':
     cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE[lang]))
     inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
-  elif name == 'hearts':
-    # little hearts that rise inside the arc: where each starts (--x), its size (--s), how long it
-    # takes (--d) and how far along it is at the start (--t)
-    spots = ((6, 3.2, 7), (14, 2.2, 9), (21, 4.4, 8), (29, 2.6, 11), (36, 3.4, 7.5), (43, 2, 10), (50, 4, 9),
-             (57, 2.4, 8.5), (64, 3.6, 10.5), (71, 2.2, 7), (78, 4.2, 9.5), (85, 2.8, 8), (92, 3.4, 11), (97, 2, 9))
-    inner = ''.join(f'<i style="--x:{x}%;--s:{s};--d:{d}s;--t:-{i * 1.7 % d:.1f}s"></i>' for i, (x, s, d) in enumerate(spots))
   else:
     inner = FIGURES[name]
   return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'

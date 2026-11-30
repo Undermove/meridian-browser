@@ -213,14 +213,6 @@ html[lang="ru"] .heart>span>span>span::after{content:"Ваш агент";content
 @keyframes beat{from{transform:scale(1)}12%{transform:scale(1.14)}24%{transform:scale(1.02)}36%{transform:scale(1.09)}55%{transform:scale(1)}to{transform:scale(1)}}
 @keyframes drift{to{translate:.5em .4em}}
 @keyframes pulse{12%{filter:brightness(1.22)}55%{filter:none}}
-/* Little hearts keep rising inside the arc, behind the title: from its foot to under the rail,
-   each with its own place, size and pace (build.py). They are cut to the arc's inside: a half
-   round box, in from the rail and its wall (11% down, 4.8% in at the sides). With no motion none shows. */
-.fig.hearts{inset:11% 4.8% 0;width:auto;margin:0;aspect-ratio:auto;border-radius:50% 50% 0 0/100% 100% 0 0;overflow:hidden;pointer-events:none;animation:ticks .8s ease-out calc(var(--wait) + var(--dur)) both}
-.hearts i{position:absolute;left:var(--x);bottom:0;width:calc(var(--s)*1cqw);aspect-ratio:24/22;margin-left:calc(var(--s)*-.5cqw);background:#FF4D6D;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;opacity:0;animation:soar var(--d) linear var(--t) infinite}
-.hearts i:nth-child(3n){background:#FF8FA3}
-.hearts i:nth-child(4n+1){background:#FFF3E2}
-@keyframes soar{from{transform:translateY(40%) rotate(-14deg) scale(.5);opacity:0}10%{opacity:.95}75%{opacity:.75}to{transform:translate(3cqw,-48cqw) rotate(16deg) scale(1.1);opacity:0}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state
