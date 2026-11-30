@@ -404,6 +404,20 @@ def icon(name):
           f'<path d="{shape}"/></svg>')
 
 
+# A drawing inside the hero's arc, by the name a guide's header gives as `figure`. The template
+# styles each by its class.
+FIGURES = {
+  # four window panes
+  'panes': '<i></i><i></i><i></i><i></i>',
+}
+
+
+def figure(name):
+  if not name:
+    return ''
+  return f'<div class="fig {name}" aria-hidden="true">{FIGURES[name]}</div>'
+
+
 def read_guide(path):
   text = open(path, encoding='utf-8').read()
   m = re.match(r'\s*<!--(.*?)-->\s*', text, re.S)
@@ -465,6 +479,7 @@ def build_guide(slug, lang, template, guides, docs):
     'space': space,
     'arc': arc(meta.get('arc', [])),
     'strike': strike(meta.get('arc', [])),
+    'figure': figure(meta.get('figure')),
     'sections': body,
     'sources': sources,
     'related': related,

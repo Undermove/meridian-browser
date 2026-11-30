@@ -160,3 +160,16 @@ def test_strike_is_where_and_when_the_date_that_matters_hits(build):
 def test_strike_without_such_a_date_is_nothing(build):
   assert build.strike(['a', '~b', '-c']) == ''
   assert build.strike([]) == ''
+
+
+def test_figure_is_a_drawing_hidden_from_readers(build):
+  assert build.figure('panes') == '<div class="fig panes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'
+
+
+def test_figure_without_a_name_is_nothing(build):
+  assert build.figure(None) == ''
+
+
+def test_figure_unknown_name_fails_the_build(build):
+  with pytest.raises(KeyError):
+    build.figure('nope')

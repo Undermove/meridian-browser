@@ -139,6 +139,21 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .pin:hover b:first-child{border-radius:.54em 0 0 .54em}
 .pin:hover b:last-child{border-radius:0 .54em .54em 0}
 .pin:hover b:only-child{border-radius:.54em}
+/* A drawing inside the arc, above the title (build.py puts it there when a guide names one). It is
+   sized by the arc's width, and its parts by its own (cqw). */
+.fig{position:absolute;left:50%;top:27%;width:15%;aspect-ratio:1;margin-left:-7.5%;container-type:inline-size}
+/* Four window panes, a colour each, with a sidebar drawn in. They lie loose, turned against each
+   other, and square up into one window under the pointer. They fly in from the corners while the
+   line is drawn. */
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:7%}
+.panes i{position:relative;border-radius:20%;background:var(--c);box-shadow:0 2.4cqw 0 rgba(255,255,255,.4) inset,0 6cqw 0 color-mix(in srgb,var(--c) 56%,#000),0 12cqw 10cqw -5cqw rgba(0,0,0,.28);transform:var(--loose);transition:transform .4s cubic-bezier(.3,1.8,.5,1);animation:pane .65s cubic-bezier(.3,1.5,.5,1) calc(var(--wait) + var(--dur)*.42 + var(--n)*.1s) both}
+.panes i::before{content:"";position:absolute;left:13%;top:15%;bottom:15%;width:21%;border-radius:5cqw;background:rgba(0,0,0,.2)}
+.panes i:nth-child(1){--c:#FF3F8E;--loose:translate(-9%,-8%) rotate(-9deg);--from:translate(-140%,-120%) rotate(-50deg);--n:0}
+.panes i:nth-child(2){--c:#2038FF;--loose:translate(9%,-11%) rotate(7deg);--from:translate(140%,-130%) rotate(45deg);--n:1}
+.panes i:nth-child(3){--c:#00CDB4;--loose:translate(-8%,7%) rotate(5deg);--from:translate(-150%,110%) rotate(40deg);--n:2}
+.panes i:nth-child(4){--c:#FFF3E2;--loose:translate(11%,9%) rotate(-6deg);--from:translate(150%,120%) rotate(-45deg);--n:3}
+.panes:hover i{transform:none}
+@keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
 /* The entrance: the line draws itself from the left foot to the right, a bright head leading it.
    Each label lands as the line reaches it (--t, from build.py), the one that matters with a hit of its own.
    The title's lines rise once the line is over the top. `both` keeps every part in its end state
@@ -488,6 +503,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
       <div class="arc">
         <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg><i class="trail" aria-hidden="true"></i>
         <ol class="pins"><li class="pin hot" style="left:86.21%;top:39.22%;--r:50deg;--t:0.69"><i>Dec</i> <b>22</b></li></ol>
+        
       </div>
       <div class="tt">
         <h1 class="fit"><span class="l" style="--w:114;--g:300">How to save</span> <span class="l" style="--w:66;--g:900">your Arc Boosts</span> <span class="l" style="--w:69;--g:300">before December 22</span></h1>

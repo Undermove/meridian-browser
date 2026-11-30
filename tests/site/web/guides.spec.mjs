@@ -1011,3 +1011,53 @@ test('the Windows guide\'s arc carries what it is about: both Windows versions a
     expect(await page.locator('.pin').evaluateAll((ps, t) => ps.every((p) => { const r = p.getBoundingClientRect(); return r.bottom < t.y || r.right < t.x || r.left > t.x + t.width; }), title)).toBe(true);
   }
 });
+
+test('the Windows guide\'s hero holds four loose window panes that click into one window under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ['docs/windows/index.html', 'docs/ru/windows/index.html']) {
+    await page.goto(path);
+    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+    const fig = page.locator('.arc .fig.panes');
+    await expect(fig).toHaveAttribute('aria-hidden', 'true');
+    const look = () => fig.locator('i').evaluateAll((ps) => ps.map((p) => { const s = getComputedStyle(p), m = new DOMMatrix(s.transform), r = p.getBoundingClientRect(); return { face: s.backgroundColor, wall: s.boxShadow, turn: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI), moved: Math.round(Math.hypot(m.e, m.f)), bar: getComputedStyle(p, '::before').content, x: r.left + r.width / 2, y: r.top + r.height / 2, seen: s.opacity }; }));
+    const rest = await look();
+    expect(rest).toHaveLength(4);
+    // a colour each, on a wall, with a sidebar drawn in; loose: turned both ways and pushed apart
+    expect(new Set(rest.map((p) => p.face)).size).toBe(4);
+    for (const p of rest) { expect(p.wall).not.toBe('none'); expect(p.bar).not.toBe('none'); expect(p.turn).not.toBe(0); expect(p.moved).toBeGreaterThan(3); expect(p.seen).toBe('1'); }
+    expect(new Set(rest.map((p) => Math.sign(p.turn))).size).toBe(2);
+    // two by two
+    expect(rest[0].x).toBeLessThan(rest[1].x); expect(rest[2].x).toBeLessThan(rest[3].x); expect(rest[0].y).toBeLessThan(rest[2].y);
+    // inside the arc, under the label on its top and clear of the title
+    const box = await fig.boundingBox(), title = await page.locator('h1.fit').boundingBox(), arc = await page.locator('.arc').boundingBox();
+    const top = await page.locator('.pin').nth(1).boundingBox();
+    expect(box.y).toBeGreaterThan(top.y + top.height);
+    expect(box.y + box.height * 1.15).toBeLessThan(title.y);
+    expect(Math.abs(box.x + box.width / 2 - (arc.x + arc.width / 2))).toBeLessThan(2);
+    expect(box.width).toBeGreaterThan(120);
+    // under the pointer they square up into one window
+    await fig.hover();
+    await expect.poll(async () => (await look()).map((p) => [p.turn, p.moved])).toEqual(Array(4).fill([0, 0]));
+  }
+  // a guide that names no figure has none
+  await page.goto(PAGE);
+  await expect(page.locator('.fig')).toHaveCount(0);
+});
+
+test('the panes fly in as the arc is drawn, are simply there without motion, and fit a phone', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/windows/index.html');
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => { a.pause(); a.currentTime = 0; }));
+  const state = () => page.locator('.fig.panes i').evaluateAll((ps) => ps.map((p) => { const s = getComputedStyle(p); return [s.opacity, s.animationName, parseFloat(s.animationDelay)]; }));
+  const start = await state();
+  expect(start.map((p) => p.slice(0, 2))).toEqual(Array(4).fill(['0', 'pane']));
+  // one after another, while the line is being drawn
+  for (let i = 1; i < 4; i++) expect(start[i][2]).toBeGreaterThan(start[i - 1][2]);
+  expect(start[3][2]).toBeLessThan(1.65);
+  const calm = await open('docs/windows/index.html', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  expect(await calm.locator('.fig.panes i').evaluateAll((ps) => ps.map((p) => getComputedStyle(p).opacity))).toEqual(['1', '1', '1', '1']);
+  const phone = await open('docs/windows/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const b = await phone.locator('.fig.panes').boundingBox(), arc = await phone.locator('.arc').boundingBox();
+  expect(b.x).toBeGreaterThan(arc.x); expect(b.y).toBeGreaterThan(arc.y); expect(b.y + b.height * 1.2).toBeLessThanOrEqual(arc.y + arc.height);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
