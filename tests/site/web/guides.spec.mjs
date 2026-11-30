@@ -1374,7 +1374,15 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(m.map((c) => c.n)).toEqual([0, 1, 2, 3]);
   for (const c of m) { expect(c.meter).toBe(true); expect(c.wall).not.toBe('none'); expect(c.oneLine).toBe(true); }
   await expect(by(/^Permission/)).toHaveClass(/\bwide\b/);
-  await expect(by(/^Permission/).locator('.slip b')).toHaveText(['JavaScript', 'No way in from the web', 'Pages can\'t give orders']);
+  // three safeguards, a card each, side by side: a short name, then short sentences
+  const guards = by(/^Permission/).locator('.feats > li');
+  expect(await guards.evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('span').innerText.split('\n')]))).toEqual([
+    ['JavaScript is off', ['Agents can\'t run JavaScript in pages until you turn it on.', 'It\'s a separate switch.']],
+    ['Local only', ['Agents connect over a local socket (a named pipe on Windows), with a random name and token on every start.', 'There\'s no TCP port, so websites can\'t reach it.']],
+    ['Pages can\'t give orders', ['Page text reaches models marked as untrusted.', 'Models are told never to follow instructions found in pages.']],
+  ]);
+  expect(new Set(await guards.evaluateAll((ls) => ls.map((l) => Math.round(l.getBoundingClientRect().top / 30)))).size).toBe(1);
+  await expect(by(/^Permission/).locator('.slip')).toHaveCount(0);
   // (the picture of the card is now a preview to try: see the test below)
   await expect(by(/^Permission/).locator('img')).toHaveCount(0);
   await expect(page.locator('main table')).toHaveCount(0);
@@ -1386,7 +1394,7 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(await page.locator('main .tx > ol:not(.steps):not(.levels), main .tx > ul:not([class])').count()).toBe(0);
   // the Russian page has the same parts, and both fit a phone
   await page.goto('docs/ru/developers/index.html');
-  expect(await page.evaluate(() => ['.moves > li', '.path kbd', '.levels > li', '.slip', '.paths > li', '.feats > li', 'table'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([8, 5, 4, 5, 3, 6, 0]);
+  expect(await page.evaluate(() => ['.moves > li', '.path kbd', '.levels > li', '.slip', '.paths > li', '.feats > li', 'table'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([8, 5, 4, 2, 3, 9, 0]);
   for (const path of ['docs/developers/index.html', 'docs/ru/developers/index.html']) {
     const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

@@ -29,9 +29,11 @@
   <li><b>Ask before acting</b><span>Everything, but every navigation, click, keystroke or tab change waits for your OK.</span></li>
   <li><b>Full control</b><span>Acts without asking, for agents you trust.</span></li>
 </ol>
-<p class="slip"><b>JavaScript</b>Running JavaScript in pages is a separate switch, off by default.</p>
-<p class="slip"><b>No way in from the web</b>Clients connect over a local socket (a named pipe on Windows) with a random name and token, new on every start.<br>There's no TCP port, so websites can't reach it.</p>
-<p class="slip"><b>Pages can't give orders</b>Page text given to models is marked as untrusted, and models are told never to follow instructions found in pages.</p>
+<ul class="feats">
+  <li><b>JavaScript is off</b><span>Agents can't run JavaScript in pages until you turn it on.<br>It's a separate switch.</span></li>
+  <li><b>Local only</b><span>Agents connect over a local socket (a named pipe on Windows), with a random name and token on every start.<br>There's no TCP port, so websites can't reach it.</span></li>
+  <li><b>Pages can't give orders</b><span>Page text reaches models marked as untrusted.<br>Models are told never to follow instructions found in pages.</span></li>
+</ul>
 <p class="ask">Try it: answer the agent</p>
 <!--part:agent-ask-->
 

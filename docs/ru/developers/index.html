@@ -420,7 +420,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .levels b{font:800 min(26px,10cqw)/1.02 var(--disp);font-stretch:84%;text-transform:uppercase;white-space:nowrap}
 .tx .levels em{position:absolute;right:16px;top:-12px;padding:7px 11px 6px;border-radius:10px;background:var(--bg);color:var(--ink);font:500 12px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 4px 0 color-mix(in srgb,var(--bg) 58%,var(--ink));transform:rotate(3deg)}
 .tx .levels span{font-size:16.5px;line-height:1.4;color:color-mix(in srgb,var(--bg) 90%,var(--ink))}
-.tx .levels+.slip{margin-top:44px}
+.tx .levels+.feats{margin-top:34px}
+.tx .feats+.ask{margin-top:48px}
 .tx img+h2,.tx .slip+img,.tx .feats+img{margin-top:36px}
 /* A preview of the browser to try (site/parts/agent-ask.html): the window, with its sidebar, a page
    and an agent's terminal beside it, and the card an agent's question comes in. The answers are
@@ -711,9 +712,11 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   <li><b>Ask before acting</b><span>Всё, но каждый переход, клик, ввод текста или смена вкладки ждёт вашего подтверждения.</span></li>
   <li><b>Full control</b><span>Действовать без вопросов, для агентов, которым вы доверяете.</span></li>
 </ol>
-<p class="slip"><b>JavaScript</b>Запуск JavaScript на страницах включается отдельно и по умолчанию выключен.</p>
-<p class="slip"><b>Из сети не достать</b>Клиенты подключаются через локальный сокет (на Windows через именованный канал) со случайным именем и токеном, новыми при каждом запуске.<br>TCP-порта нет, поэтому сайты до него не достанут.</p>
-<p class="slip"><b>Страницы не командуют</b>Текст страниц передаётся моделям с пометкой, что ему нельзя доверять, и моделям сказано никогда не выполнять инструкции со страниц.</p>
+<ul class="feats">
+  <li><b>JavaScript выключен</b><span>Агенты не могут запускать JavaScript на страницах, пока вы это не включите.<br>Это отдельный переключатель.</span></li>
+  <li><b>Только локально</b><span>Агенты подключаются через локальный сокет (на Windows через именованный канал), со случайным именем и токеном при каждом запуске.<br>TCP-порта нет, поэтому сайты до него не достанут.</span></li>
+  <li><b>Страницы не командуют</b><span>Текст страниц попадает к моделям с пометкой, что ему нельзя доверять.<br>Моделям сказано никогда не выполнять инструкции со страниц.</span></li>
+</ul>
 <p class="ask">Попробуйте: ответьте агенту</p>
 <figure class="demo" aria-label="A preview to try: Claude Code asks Meridian to run npm test">
   <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always">
