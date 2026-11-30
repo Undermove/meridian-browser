@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Mon, 30 Nov 2026 12:49:49 +0400
+Subject: [PATCH] Meridian: a page navigating under the autofill popup no
+ longer crashes the browser
+
+WebContentsImpl::CreateDisallowCustomCursorScope null-checked the page's
+view but not its cursor manager. A child-frame view without a root view
+(Meridian's page views) has none, so autofill's CustomCursorSuppressor,
+which re-applies on every navigation commit, dereferenced null (SIGSEGV
+at 0x40 on CrBrowserMain) when a login form was submitted with the
+suggestions open. No cursor manager now means an empty scope.
+
+Test: WebContentsImplTest.DisallowCustomCursorScopeWithoutCursorManager.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/web_contents/web_contents_impl.cc |  5 +++
+ .../web_contents_impl_unittest.cc             | 34 +++++++++++++++++++
+ 2 files changed, 39 insertions(+)
+
+diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+index 861b89ba9b..1e1e9ce533 100644
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -13462,7 +13462,12 @@ base::ScopedClosureRunner WebContentsImpl::CreateDisallowCustomCursorScope(
+     return base::ScopedClosureRunner();
+   }
+ 
++  // Not every view has a cursor manager: a child-frame view without a root
++  // view (Meridian's page views) returns null. Nothing to suppress then.
+   auto* cursor_manager = render_widget_host_base->GetCursorManager();
++  if (!cursor_manager) {
++    return base::ScopedClosureRunner();
++  }
+   return cursor_manager->CreateDisallowCustomCursorScope(max_dimension_dips);
+ }
+ 
+diff --git a/content/browser/web_contents/web_contents_impl_unittest.cc b/content/browser/web_contents/web_contents_impl_unittest.cc
+index 6bd631ef6a..fcee4b9099 100644
+--- a/content/browser/web_contents/web_contents_impl_unittest.cc
++++ b/content/browser/web_contents/web_contents_impl_unittest.cc
+@@ -495,6 +495,40 @@ TEST_F(WebContentsImplTest, ShouldDoLearningUsesUserBrowserContext) {
+   EXPECT_FALSE(contents()->ShouldDoLearning());
+ }
+ 
++namespace {
++
++// A page view with no cursor manager, as a child-frame view without a root
++// view has (Meridian's page views).
++class NoCursorManagerView : public TestRenderWidgetHostView {
++ public:
++  explicit NoCursorManagerView(RenderWidgetHost* host)
++      : TestRenderWidgetHostView(host) {}
++  input::CursorManager* GetCursorManager() override { return nullptr; }
++};
++
++}  // namespace
++
++// Autofill's popup suppresses custom cursors when the page navigates under it
++// (a login form submitted). With no cursor manager that was a null deref
++// (SIGSEGV at 0x40 in CursorManager::CreateDisallowCustomCursorScope); now the
++// scope is empty and running it is harmless.
++TEST_F(WebContentsImplTest, DisallowCustomCursorScopeWithoutCursorManager) {
++  RenderWidgetHostImpl* widget = main_test_rfh()->GetRenderWidgetHost();
++  RenderWidgetHostViewBase* original = widget->GetView();
++  ASSERT_TRUE(original);
++  // The constructor makes it the widget's view.
++  auto view = std::make_unique<NoCursorManagerView>(widget);
++  ASSERT_EQ(view.get(), widget->GetView());
++
++  base::ScopedClosureRunner scope =
++      contents()->CreateDisallowCustomCursorScope(/*max_dimension_dips=*/24);
++  EXPECT_FALSE(scope);
++  scope.RunAndReset();
++
++  widget->SetView(original);
++  view.reset();
++}
++
+ TEST_F(WebContentsImplTest, SetMainFrameMimeType) {
+   ASSERT_TRUE(controller().IsInitialNavigation());
+   std::string mime = "text/html";

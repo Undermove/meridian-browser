@@ -15,6 +15,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// A value written into code the page runs: JSON with <, >, / and the JS line separators escaped, so
+// nothing in it can close a script or break out of its string (CodeQL js/bad-code-sanitization).
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -302,7 +306,7 @@ test('typed while a question waits: not queued, stays in the box, «answer first
 const MODE_CC = (start) => `(() => {
   const order = ['ask', 'edits', 'plan', 'auto'];
   const foot = { ask: '  ? for shortcuts', edits: '  ⏵⏵ accept edits on (shift+tab to cycle)', plan: '  ⏸ plan mode on (shift+tab to cycle)', auto: '  ⏵⏵ auto mode on (shift+tab to cycle)' };
-  window.__mode = ${JSON.stringify(start)};
+  window.__mode = ${js(start)};
   window.__draw = () => { window.__screen = ['⏺ Готово: notes.md', '', '╭────╮', '│ >  │', '╰────╯', foot[window.__mode], ...Array(45).fill('')]; };
   window.__draw();
   wb.ptyWrite = (id, s) => {

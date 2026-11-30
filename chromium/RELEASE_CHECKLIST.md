@@ -7,12 +7,16 @@ an empty Resume once a space used another Claude account; the Mac's Keychain car
 test that wrote into the owner's real `~/.claude-personal/.claude.json`. A release goes out only
 when every box below is ticked, on the build that ships.
 
-`chromium/tools/quality_gate.sh [<log dir>]` runs 1–5 in order (`MERIDIAN_APP=<binary>` for the
+`chromium/tools/quality_gate.sh [<log dir>]` runs 0–5 in order (`MERIDIAN_APP=<binary>` for the
 packaged app). Run it when no build or other test run is going on (`pgrep -f autoninja`,
 `pgrep -f 'node --test'`): the suite takes one browser at a time.
 
 ## The gate
 
+0. **No open code-scanning alert** — `gh api "repos/Undermove/meridian-browser/code-scanning/alerts?state=open"`
+   is empty (the gate lists any that are open). Fix each one in code, or, when a person has checked
+   it is a false positive, dismiss it on GitHub with the reason. A gate that can't read the alerts
+   (`gh` not signed in) is red too.
 1. **Mac-only words** — `node chromium/tools/lint_platform_words.mjs`: no Keychain, "your Mac",
    ⌘, Finder, "Applications folder", System Settings… in shared UI that isn't behind a Mac check.
    Fix it (`isMac`, `BUILDFLAG(IS_MAC)`, `keyText()`), or, when a person has checked that Windows

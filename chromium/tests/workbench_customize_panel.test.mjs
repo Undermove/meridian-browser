@@ -1,6 +1,6 @@
 // The Customize panel: three looks in a row (Familiar, Calm, Minimal; «As it was» takes them off), the
-// plugins as a list (Meridian's own «Review my changes» from the start; switch, rename, delete with
-// Undo), and under it «Write yourself a plugin»: the request goes to Claude Code (a stand-in here),
+// plugins as a list (Meridian's «Review my changes» only offered as an example under it, added with one
+// click; switch, rename, delete with Undo), and under it «Write yourself a plugin»: the request goes to Claude Code (a stand-in here),
 // its row builds itself in the list and turns into the plugin it wrote. File names only under
 // "Advanced". settings.json moves the tab bars to the left as real vertical lists.
 import { test } from 'node:test';
@@ -61,10 +61,19 @@ test('the Customize panel: reversible looks; a plugin list to switch, rename and
     await click(wb, `document.querySelector('#btn-customize')`);
     await wb.waitFor(`!!${panel}?.querySelector('.custom-looks')`);
 
-    // The first screen: three looks, the plugins (Meridian's own one, on and running), the field.
+    // The first screen: three looks, no plugins yet (nothing put in by itself), Meridian's example
+    // offered under the list, the field.
     assert.deepEqual(await wb.eval(`[...${panel}.querySelectorAll('.custom-looks .look')].map((l) => l.dataset.preset)`), ['familiar', 'calm', 'minimal']);
+    await wb.waitFor(`!!${panel}.querySelector('.pexample[data-file="review-my-changes.js"]')`);
+    assert.equal(await wb.eval(`${rows}.length`), 0);
+    assert.equal(await wb.eval(`[...document.querySelectorAll('#plugin-toolbar .plugin-btn')].length`), 0, 'no Review button nobody asked for');
+    // Add: in the list, on and running, with Undo in its toast.
+    await click(wb, `${panel}.querySelector('.pexample[data-file="review-my-changes.js"] .add')`);
     await wb.waitFor(`PRO.plugins.get('review-my-changes.js')?.status === 'active'`, 15000);
-    await wb.waitFor(`${rows}.map((r) => r.querySelector('.pname').textContent).join() === 'Review my changes'`);
+    await wb.waitFor(`${rows}.map((r) => r.querySelector('.pname').textContent).join() === 'Review my changes' && !${panel}.querySelector('.pexample')`, 10000);
+    assert.match(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].map((t) => t.textContent).join('|')`), /Added “Review my changes”\s*Undo/);
+    // (its toast goes before the looks' own toasts are read below)
+    await wb.waitFor(`![...document.querySelectorAll('#toasts .toast-action')].some((t) => /Added “Review my changes”/.test(t.textContent))`, 15000);
     // Its button in the top bar says what it does and how many changes there are.
     const review = await wb.waitFor(`(() => { const b = [...document.querySelectorAll('#plugin-toolbar .plugin-btn')].find((x) => /Review changes|Проверить изменения/.test(x.textContent)); return b ? { text: b.textContent, title: b.title } : null; })()`, 15000);
     assert.match(review.text, /\(1\)/);

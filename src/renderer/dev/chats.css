@@ -65,6 +65,7 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
 .chats-ended > summary:hover { background: var(--row-hover); color: var(--text); }
 
 .chat-row { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr); column-gap: 8px; align-items: start; min-width: 0; padding: 7px 8px 7px 6px; border-radius: var(--r-md, 8px); cursor: default; }
+.chat-row.no-status { grid-template-columns: 18px minmax(0, 1fr); }
 .chat-row:hover { background: var(--row-hover); }
 .chat-row.active { background: var(--row-active); }
 .chat-row .chat-status { display: flex; align-items: center; justify-content: center; height: 18px; }

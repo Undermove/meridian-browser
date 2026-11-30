@@ -14,6 +14,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// A value written into code the page runs: JSON with <, >, / and the JS line separators escaped, so
+// nothing in it can close a script or break out of its string (CodeQL js/bad-code-sanitization).
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -68,7 +72,7 @@ async function studio(page, prompt) {
   await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
   for (let i = 0; i < 50 && !(await page.evaluate(`typeof stBuild === 'function' && document.readyState === 'complete'`)); i++) await sleep(100);
   await page.evaluate(`(() => {
-    S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: ${JSON.stringify(prompt)} });
+    S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: ${js(prompt)} });
     ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
     ST.current = 'a'; stRender(); return true; })()`);
 }
@@ -82,10 +86,10 @@ const shot = (id, s, name) => {
   return [a(`a${id}`, [{ type: 'tool_use', id, name: 'mcp__meridian__screenshot', input: name ? { name } : {} }], ts),
     u(`r${id}`, [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } }] }], ts)];
 };
-const feed = (page, lines) => page.evaluate(`(() => { const t = S.terms[0]; const k = stTask(t); StudioTranscript.feed(k.model, ${JSON.stringify(lines.map(L).join('\n') + '\n')}, { root: '/tmp/task' }); stOnModel(t, k); stRender(); return true; })()`);
+const feed = (page, lines) => page.evaluate(`(() => { const t = S.terms[0]; const k = stTask(t); StudioTranscript.feed(k.model, ${js(lines.map(L).join('\n') + '\n')}, { root: '/tmp/task' }); stOnModel(t, k); stRender(); return true; })()`);
 const pane = (page) => page.evaluate(`(() => { const p = document.querySelector('#st-result'); return { kind: p.querySelector('[data-pane]')?.dataset.pane || '', wipe: !!p.querySelector('.st-wipe'), imgs: p.querySelectorAll('img').length, frame: !!p.querySelector('.st-chrome, .st-r-site'), text: p.innerText.trim(), shown: getComputedStyle(p).display !== 'none' }; })()`);
 const fileNames = (page) => page.evaluate(`[...document.querySelectorAll('.st-fc[data-kind="shot"] .st-fn')].map((e) => e.textContent)`);
-const click = (page, sel) => page.evaluate(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return 'none'; b.click(); return 'ok'; })()`);
+const click = (page, sel) => page.evaluate(`(() => { const b = document.querySelector(${js(sel)}); if (!b) return 'none'; b.click(); return 'ok'; })()`);
 
 test('(a) a prototype Claude runs: the live app beside Studio, the pane only its switch — two screens are never «Было / Стало»', { skip: !chrome && 'no Chromium headless shell' }, async () => {
   const page = await open();

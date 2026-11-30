@@ -10,6 +10,10 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// A value written into code the page runs: JSON with <, >, / and the JS line separators escaped, so
+// nothing in it can close a script or break out of its string (CodeQL js/bad-code-sanitization).
+const js = (v) => JSON.stringify(v).replace(/[<>/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,7 +62,7 @@ async function open(lang = 'ru') {
 }
 
 const SETUP = (lang) => `(() => {
-  ST.on = true; ST.lang = ${JSON.stringify(lang)}; ST.view = 'studio'; ST.persona = 'designer';
+  ST.on = true; ST.lang = ${js(lang)}; ST.view = 'studio'; ST.persona = 'designer';
   stBuild(); ST.el.hidden = false; document.body.classList.add('studio-on', 'studio-view');
   ST.offered = true; stRender(); return true;
 })()`;
@@ -68,8 +72,8 @@ async function until(page, cond, ms = 8000, what = cond) {
   for (let i = 0; i < ms / 100; i++) { if (await page.evaluate(cond)) return; await sleep(100); }
   throw new Error(`timed out: ${what}\n${await page.evaluate(`JSON.stringify({ step: ST.tour?.step, coach: ST_COACH.sel, notes: (stTourK()?.notes || []).map((n) => n.k + ':' + (n.html || n.text || n.steps?.join('/') || '').slice(0, 60)), toasts })`)}`);
 }
-const click = (sel) => `(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return 'none'; if (b.disabled) return 'disabled'; b.click(); return 'ok'; })()`;
-const coachOn = (sel) => `ST_COACH.sel === ${JSON.stringify(sel)} && !!document.querySelector(${JSON.stringify(sel)})?.classList.contains('st-coach')`;
+const click = (sel) => `(() => { const b = document.querySelector(${js(sel)}); if (!b) return 'none'; if (b.disabled) return 'disabled'; b.click(); return 'ok'; })()`;
+const coachOn = (sel) => `ST_COACH.sel === ${js(sel)} && !!document.querySelector(${js(sel)})?.classList.contains('st-coach')`;
 const lastNote = `(() => { const n = (stTourK()?.notes || []).filter((x) => x.k === 'c').pop(); return n ? n.html : ''; })()`;
 
 const chrome = findChrome();
@@ -87,7 +91,7 @@ for (const lang of ['ru', 'en']) {
       await until(page, `ST.tour?.step === 'site' && !!document.querySelector('#st-feed [data-note-act="tour-site"]')`);
       const picks = await page.evaluate(`[...document.querySelectorAll('#st-feed [data-note-act="tour-site"]')].map((b) => b.textContent.trim())`);
       assert.equal(picks[0], lang === 'ru' ? 'Википедия' : 'Wikipedia');
-      assert.ok(picks.includes('news.example.org'), 'an open tab is offered');
+      assert.ok(picks.some((p) => p === 'news.example.org'), 'an open tab is offered');
       assert.ok(await page.evaluate(`!!document.querySelector('#st-tour-url')`), 'an address field');
       // 1 site → the tools first (no AI)
       await page.evaluate(click('#st-feed [data-note-act="tour-site"]'));
@@ -378,7 +382,7 @@ test('beside Studio follows the task (Figma → the app it runs), the app card s
       ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
       ST.current = 'a'; stRender(); return true; })()`);
     const L = (o) => JSON.stringify(o);
-    const feed = (lines) => page.evaluate(`(() => { const t = S.terms[0]; const k = stTask(t); StudioTranscript.feed(k.model, ${JSON.stringify(lines.map(L).join('\n') + '\n')}, { root: '/tmp/task' }); stOnModel(t, k); stRender(); return true; })()`);
+    const feed = (lines) => page.evaluate(`(() => { const t = S.terms[0]; const k = stTask(t); StudioTranscript.feed(k.model, ${js(lines.map(L).join('\n') + '\n')}, { root: '/tmp/task' }); stOnModel(t, k); stRender(); return true; })()`);
     const u = (uuid, content) => ({ type: 'user', uuid, sessionId: 's', timestamp: '2026-11-30T00:00:00Z', message: { role: 'user', content } });
     const a = (uuid, content) => ({ type: 'assistant', uuid, sessionId: 's', timestamp: '2026-11-30T00:00:01Z', message: { role: 'assistant', model: 'claude-sonnet-4-5', content } });
     const sites = () => page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-site').map((c) => c.url)`);
@@ -436,7 +440,7 @@ test('no Remix in Studio: not in the dock, not in the examples; words like «в 
     assert.ok(!shelf.includes('remix') && !shelf.includes('app'), JSON.stringify(shelf));
     assert.doesNotMatch(await page.evaluate(`document.querySelector('#studio').innerText`), /Ремикс|Remix|Мобильное приложение из сайта/);
     for (const t of ['сделай Википедию в стиле YouTube', 'сделай ремикс', 'смешай github.com и Spotify', 'сделай мобильное приложение из википедии', 'проверь контраст', 'Открой мою Figma']) {
-      assert.equal(await page.evaluate(`stWords(${JSON.stringify(t)})`), false, t);
+      assert.equal(await page.evaluate(`stWords(${js(t)})`), false, t);
     }
     assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
     // A task with a site: the dock has no Remix and no App.

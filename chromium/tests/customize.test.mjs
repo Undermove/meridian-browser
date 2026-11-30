@@ -40,9 +40,16 @@ test('Workbench customizations: approved plugins, Safe Mode, revert; hubs from t
       assert.ok(fs.existsSync(path.join(root, f)), f);
     }
     assert.ok(st.snapshots.some((s) => s.reason === 'initial'));
-    // Meridian's own plugin is there from the start, approved (it runs without asking) and marked.
+    // Meridian's example plugin is only offered: nothing in plugins/ until the person adds it.
+    assert.deepEqual(st.plugins, [], 'no plugin put in by itself');
+    assert.ok(!fs.existsSync(path.join(root, 'plugins', 'review-my-changes.js')));
+    assert.deepEqual(st.examples, [{ file: 'review-my-changes.js', name: 'Review my changes' }]);
+    // Added on request: approved (it runs without asking) and marked; no longer offered.
+    assert.equal(await call(`window.workbench.customAddExample('review-my-changes.js')`), true);
+    st = await call('window.workbench.customState()');
     const builtin = st.plugins.find((p) => p.file === 'review-my-changes.js');
-    assert.ok(builtin && builtin.approved && builtin.builtin, 'the built-in plugin, approved');
+    assert.ok(builtin && builtin.approved && builtin.builtin, 'the example, approved');
+    assert.deepEqual(st.examples, []);
     await wb.waitFor(`PRO.plugins.get('review-my-changes.js')?.status === 'active'`, 15000);
     const initial = st.snapshots.find((s) => s.reason === 'initial').id;
 
