@@ -1164,6 +1164,8 @@ test('the import guide\'s hero: what comes over rides along the arc, from Arc to
     expect(t[0].face).not.toBe(t.at(-1).face);
     expect(t[0].face).not.toBe('rgb(255, 243, 226)');
     // each system by its icon, in the link to the download
+    // a link each: the word between them is not underlined
+    expect(await calm.locator('.tx .os').evaluateAll((os) => os.map((o) => o.closest('a').textContent))).toEqual(['macOS', 'Windows']);
     expect(await calm.locator('.tx .os').evaluateAll((os) => os.map((o) => [o.textContent, !!o.querySelector('svg[aria-hidden="true"]'), o.closest('a')?.getAttribute('href')]))).toEqual([['macOS', true, '../#install'], ['Windows', true, '../#install']].map((r) => path.includes('/ru/') ? [r[0], r[1], '../../#install'] : r));
     // nothing parked inside the arc, no dates, no day ticks
     await expect(calm.locator('.fig.move, .pin')).toHaveCount(0);
