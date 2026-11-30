@@ -743,11 +743,11 @@ const spin = (t) => { const [a, b] = t === 'none' ? [1, 0] : t.slice(7).split(',
 test('the short checklist is one card of steps, each with a number key that goes down into a tick', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(BACKUP);
-  const steps = page.locator('.steps > li');
+  const steps = page.locator('.steps').first().locator('> li');
   await expect(steps).toHaveCount(6);
   await expect(steps.first()).toHaveText('Export your spaces and tabs from Arc\'s settings.');
-  await page.locator('.steps').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const card = await page.locator('.steps').evaluate((el) => { const s = getComputedStyle(el), sec = getComputedStyle(el.closest('.space')); return { face: s.backgroundColor, wall: s.boxShadow, ink: sec.color }; });
+  await page.locator('.steps').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const card = await page.locator('.steps').first().evaluate((el) => { const s = getComputedStyle(el), sec = getComputedStyle(el.closest('.space')); return { face: s.backgroundColor, wall: s.boxShadow, ink: sec.color }; });
   expect(card.face).toBe(card.ink);
   expect(card.wall).not.toBe('none');
   const key = (i) => steps.nth(i).locator('label').evaluate((l) => { const k = getComputedStyle(l, '::before'), t = getComputedStyle(l.querySelector('span')); return { shows: k.content, turn: k.transform, y: new DOMMatrix(k.transform).f, face: k.backgroundColor, wall: k.boxShadow, struck: t.textDecorationLine, dim: parseFloat(t.opacity), on: l.querySelector('input').checked, tick: (() => { const a = getComputedStyle(l, '::after'), m = new DOMMatrix(a.transform); return { size: Math.round(Math.hypot(m.a, m.b) * 100), drawn: /^url\("data:image\/svg\+xml/.test(a.maskImage || a.webkitMaskImage), ink: a.backgroundColor }; })(), ink: getComputedStyle(l.closest('.steps')).backgroundColor, old: getComputedStyle(l.parentElement, '::before').content }; });
@@ -796,6 +796,14 @@ test('the backup steps: things to keep in mind as slips with a tag, onward links
   expect(await cards(3)).toEqual([['Step by step: how to save your Arc Boosts', '../save-arc-boosts/']]);
   expect(await cards(6)).toEqual([['The full timeline: what happens on December 22', '../arc-shutdown/']]);
   for (const n of [2, 3, 6]) expect(await by(n).locator('.tx > p a').count()).toBe(0);
+  // short paragraphs, a thought each
+  const words = async (n) => by(n).locator('.tx > p:not(.slip)').allTextContents();
+  expect(await words(2)).toEqual(['Easels live in your Arc account, so they stop opening when Arc shuts down.', 'Arc\'s Easel export saves all of them as one ZIP. Do it before December 22.']);
+  expect(await words(3)).toEqual(['Arc can\'t export Boosts. If you wrote your own, open each one and copy its code into a file.', 'Some browsers can read Boosts straight from Arc on your computer, and Meridian\'s import is one of them. Check what your next browser does before you count on it.']);
+  expect(await words(4)).toEqual(['Your logins aren\'t in the export file. Your next browser has to read them from Arc on your computer, so move them while Arc is still installed.', 'Check what that browser imports before you rely on it.', 'Meridian\'s import copies:']);
+  // 6: what to go through is a list to tick off, as at the top
+  expect(await words(6)).toEqual(['Open your new browser next to Arc and go through:', 'Do this well before December 22, so there\'s time to fix anything that\'s missing.']);
+  await expect(by(6).locator('.steps > li')).toHaveText(['Your spaces', 'Your most-used logins', 'Any folder you\'d hate to lose']);
   // 4: what the import copies, a tile each, a promise, and two ways on
   await expect(by(4).locator('.moves > li')).toHaveText(['Logins', 'Saved passwords', 'Cards', 'History', 'Boosts', 'Your sidebar']);
   await expect(by(4).locator('.slip b')).toHaveText('Stays on your computer');
