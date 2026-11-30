@@ -1082,9 +1082,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   expect(await by(/^Importing/).locator('.links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/']);
   // install: the download is a card, SmartScreen's way through is keys
   const get = by(/^Install/).locator('.links a').first();
-  // said in words; the file's name is a small line under them, as it is spelled
-  expect((await get.innerText()).split('\n').filter(Boolean)).toEqual(['DOWNLOAD MERIDIAN FOR WINDOWS', 'Meridian-win.exe']);
-  expect(await get.locator('small').evaluate((el) => { const s = getComputedStyle(el); return [s.textTransform, s.fontFamily.includes('DM Mono'), parseFloat(s.fontSize) < 16]; })).toEqual(['none', true, true]);
+  await expect(get).toHaveText('Download Meridian for Windows');
   // every section's two columns start on one line: the heading's top and the first thing beside it
   const tops = await page.locator('main > .space:not(.wide):not(.hero)').evaluateAll((ss) => ss.filter((s) => s.querySelector('h2') && getComputedStyle(s.querySelector('.in')).gridTemplateColumns.split(' ').length === 2).map((s) => { const first = s.querySelector('.tx > :first-child'); return [s.querySelector('h2').textContent.slice(0, 12), Math.round(first.getBoundingClientRect().top - parseFloat(getComputedStyle(first).rotate === 'none' ? 0 : 0) - s.querySelector('h2').getBoundingClientRect().top)]; }));
   expect(tops.length).toBeGreaterThan(3);
