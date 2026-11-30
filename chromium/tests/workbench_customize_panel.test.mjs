@@ -10,28 +10,33 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, realGit, standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in Claude Code that echoes each line typed into it; asked for a tests button, it writes one
 // into plugins/ of the folder it runs in (the customization folder), as Claude Code would.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import os, re, sys, time
-print('READY', flush=True)
-for line in sys.stdin:
-  print('GOT ' + line.strip(), flush=True)
-  if 'runs the tests' in line:
-    time.sleep(1.5)
-    with open(os.path.join('plugins', 'run-tests.js'), 'w') as f:
-      f.write("workbenchPlugin({ id: 'run-tests', name: 'Run tests' }, (api) => { api.toolbar.add({ id: 'run', label: 'Tests', onClick: () => api.terminal.run('npm test') }); });\\n")
-    print('Added plugins/run-tests.js', flush=True)
-  elif 'status bar blue' in line:
-    # A style, not a plugin: signed with the name the request asks for, as AGENTS.md says.
-    name = re.search(r'with the name "([^"]+)"', line).group(1)
-    time.sleep(1.5)
-    with open('user.css', 'a') as f:
-      f.write('/* @change id="status-blue" name="%s" by="claude" at="2026-11-30T12:00" */\\n#statusbar { background: rgb(0, 0, 200); }\\n/* @end */\\n' % name)
-    print('Styled the status bar', flush=True)
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path');
+${READ_LINES}
+const say = (s) => process.stdout.write(s + '\\n');
+say('READY');
+readLines((line) => {
+  if (!line.trim()) return;
+  say('GOT ' + line.trim());
+  if (line.includes('runs the tests')) {
+    setTimeout(() => {
+      fs.writeFileSync(path.join('plugins', 'run-tests.js'), "workbenchPlugin({ id: 'run-tests', name: 'Run tests' }, (api) => { api.toolbar.add({ id: 'run', label: 'Tests', onClick: () => api.terminal.run('npm test') }); });\\n");
+      say('Added plugins/run-tests.js');
+    }, 1500);
+  } else if (line.includes('status bar blue')) {
+    // A style, not a plugin: signed with the name the request asks for, as AGENTS.md says.
+    const name = line.match(/with the name "([^"]+)"/)[1];
+    setTimeout(() => {
+      fs.appendFileSync('user.css', '/* @change id="status-blue" name="' + name + '" by="claude" at="2026-11-30T12:00" */\\n#statusbar { background: rgb(0, 0, 200); }\\n/* @end */\\n');
+      say('Styled the status bar');
+    }, 1500);
+  }
+});
 `;
 
 async function click(wb, expr) {
@@ -56,7 +61,7 @@ async function hover(wb, expr) {
   await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
 }
 
-test('the Customize panel: reversible looks; every change in one list to switch and undo; a plugin written right there', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('the Customize panel: reversible looks; every change in one list to switch and undo; a plugin written right there', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-cp-')));
   // A git repository with one uncommitted file: the built-in Review button shows only then.
   const { execFileSync } = await import('node:child_process');
@@ -64,7 +69,8 @@ test('the Customize panel: reversible looks; every change in one list to switch 
   fs.writeFileSync(path.join(project, 'index.html'), '<h1>hi</h1>\n');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
+  realGit(bin);
   let b, wb;
   try {
     b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-dialog-answer=Run this plugin'] });
