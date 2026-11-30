@@ -223,3 +223,35 @@ test('Customize: a plugin is renamed, deleted with Undo, switched; a written one
     await ctx.close();
   } finally { await browser.close(); }
 });
+
+test("Customize: Meridian's example plugin is offered under the list, never on by itself; Add puts it in with Undo", { skip: !chromium && 'no Playwright' }, async (t) => {
+  let browser;
+  try { browser = await chromium.launch(); } catch { t.skip('no Playwright Chromium'); return; }
+  try {
+    const { ctx, p, errors } = await open(browser, { viewport: { width: 1280, height: 900 } });
+    await p.evaluate(`(() => {
+      PRO.custom = { ...PRO.custom, disabled: [], plugins: [{ file: 'checklist.js', approved: true }], examples: [{ file: 'review-my-changes.js', name: 'Review my changes' }] };
+      renderPanel();
+    })()`);
+    const ex = await p.evaluate(`(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+      const panel = document.querySelector('#side-body .panel');
+      const row = panel.querySelector('.pexample');
+      return { text: row.innerText.replace(/\\s+/g, ' ').trim(), row: box(row), panel: box(panel), list: box(panel.querySelector('.plugin-list')), field: box(panel.querySelector('.plugin-write')),
+        rows: [...panel.querySelectorAll('.plugin-list .prow')].map((r) => r.dataset.file) };
+    })()`);
+    assert.deepEqual(ex.rows, ['checklist.js'], 'the example is not one of the plugins');
+    assert.match(ex.text, /Example\s*Review my changes\s*Add/i);
+    assert.ok(ex.row.b - ex.row.t <= 34 && ex.row.l >= ex.panel.l - 0.5 && ex.row.r <= ex.panel.r + 0.5, 'one line inside the panel');
+    assert.ok(ex.row.t >= ex.list.b - 0.5 && ex.field.t >= ex.row.b - 0.5, 'between the list and the field');
+    await p.click('.pexample[data-file="review-my-changes.js"] .add');
+    await p.waitForFunction(() => calls.some((c) => c[0] === 'customAddExample'));
+    assert.deepEqual(await p.evaluate(`calls.find((c) => c[0] === 'customAddExample')`), ['customAddExample', 'review-my-changes.js']);
+    await p.waitForFunction(() => /Added “Review my changes”\s*Undo/.test(document.querySelector('#toasts .toast-action')?.textContent || ''));
+    await p.click('#toasts .toast-action button');
+    await p.waitForFunction(() => calls.some((c) => c[0] === 'customDeletePlugin' && c[1] === 'review-my-changes.js'));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await browser.close(); }
+});
+

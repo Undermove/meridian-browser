@@ -1317,6 +1317,24 @@ async function deletePlugin(file, { quiet = false } = {}) {
   if (!quiet && res?.snapshot) toastAction(`Deleted “${name}”`, 'Undo', () => undoCustom(res.snapshot), 6000);
 }
 
+function exampleRow(ex) {
+  const row = h('div', 'pexample');
+  row.dataset.file = ex.file;
+  const add = h('button', 'add', 'Add');
+  add.title = `Add the example plugin “${ex.name}”`;
+  add.addEventListener('click', async () => {
+    add.disabled = true;
+    PRO.knownNames.set(ex.file, ex.name);
+    quietCustom();
+    try { await wb.customAddExample(ex.file); } catch (err) { add.disabled = false; toast(cleanErr(err), 5000); return; }
+    PRO.arrived = ex.file;
+    setTimeout(() => { if (PRO.arrived === ex.file) PRO.arrived = null; }, 1800);
+    toastAction(`Added “${ex.name}”`, 'Undo', () => deletePlugin(ex.file, { quiet: true }));
+  });
+  row.append(h('span', 'ptag', 'Example'), h('span', 'pname', ex.name), add);
+  return row;
+}
+
 async function openPluginCode(file) {
   const st = PRO.custom || {};
   if (S.project?.root !== st.root) { await setProject(await wb.customOpen()); openPanel('customize'); }
@@ -1515,6 +1533,8 @@ function renderCustomizePanel(el) {
   for (const p of plugins) list.appendChild(pluginRow(p, st));
   if (PRO.building) list.appendChild(buildingRow(PRO.building));
   pl.appendChild(list);
+  // Meridian's examples: never on by themselves, one click adds one (Undo in its toast).
+  for (const ex of st.examples || []) pl.appendChild(exampleRow(ex));
   pl.appendChild(pluginWriteField());
   el.appendChild(pl);
 

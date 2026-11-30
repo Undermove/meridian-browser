@@ -198,6 +198,7 @@
     customRestore: (id) => invoke('customRestore', str(id)),
     customRenamePlugin: (file, name) => invoke('customRenamePlugin', str(file), str(name)),
     customDeletePlugin: (file) => invoke('customDeletePlugin', str(file)),
+    customAddExample: (file) => invoke('customAddExample', str(file)),
     customOpen: () => invoke('customOpen'),
     customApprovePlugins: () => invoke('customApprovePlugins'),
     customReveal: () => invoke('customReveal'),
