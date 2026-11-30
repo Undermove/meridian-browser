@@ -911,3 +911,20 @@ test('on a phone the Boosts guide\'s cards stay inside the page', async ({ open 
     expect(await page.evaluate(() => [...document.querySelectorAll('.quote, .quote b, .quote p, .steps, .slip, .slip b, .links a, .paths li, .paths kbd')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
   }
 });
+
+// The download section a guide gets when its body does not place the button itself.
+for (const [path, says, costs] of [
+  ['docs/save-arc-boosts/index.html', 'Meridian brings your Arc sidebar over in one click.', 'Free and open source · macOS and Windows'],
+  ['docs/ru/save-arc-boosts/index.html', 'Meridian переносит ваш сайдбар из Arc в один клик.', 'Бесплатно, с открытым кодом · macOS и Windows'],
+]) {
+  test(`${path}: the download section says what Meridian does; what it costs is on the button, once`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    await expect(page.locator('.band p')).toHaveText(says);
+    await expect(page.locator('.band .cta small')).toHaveText(costs);
+    // two even lines, no word left alone on the last
+    const rows = await page.locator('.band p').evaluate((p) => { const r = document.createRange(); r.selectNodeContents(p); const by = {}; for (const x of r.getClientRects()) by[Math.round(x.top)] = (by[Math.round(x.top)] || 0) + x.width; return Object.values(by); });
+    expect(rows.length).toBeLessThanOrEqual(2);
+    expect(Math.min(...rows) / Math.max(...rows)).toBeGreaterThan(0.55);
+  });
+}
