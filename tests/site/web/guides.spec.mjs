@@ -1066,7 +1066,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
   // what you get: a card a feature, two to a row, in two tones, each on a wall and turned a little
   const feats = by(/^What you get/).locator('.feats > li');
-  await expect(feats.locator('b')).toHaveText(['Spaces', 'Pinned tabs and folders', 'Command bar', 'Split view', 'Built on Chromium', 'Updates itself']);
+  await expect(feats.locator('b')).toHaveText(['Spaces', 'Pinned tabs', 'Command bar', 'Split view', 'Built on Chromium', 'Updates itself']);
   const m = await feats.evaluateAll((ls) => ls.map((l) => { const s = getComputedStyle(l), r = l.getBoundingClientRect(), t = new DOMMatrix(s.transform); return { top: Math.round(r.top / 20), left: Math.round(r.left), face: s.backgroundColor, wall: s.boxShadow, turn: Math.sign(Math.atan2(t.b, t.a)), keys: [...l.querySelectorAll('kbd')].map((k) => k.textContent) }; }));
   expect(new Set(m.map((c) => c.left)).size).toBe(2);
   expect(m[0].top).toBe(m[1].top);
@@ -1256,9 +1256,15 @@ test('the import guide: steps to tick, a card per system, what comes over as car
   expect(await contrast(by(/^What doesn/).locator('.lost > li > span').first())).toBeGreaterThan(4.5);
   await expect(by(/^How to/).locator('.slip a')).toHaveAttribute('href', '../arc-shutdown/');
   // what comes over: a card each
-  await expect(by(/^What comes/).locator('.feats > li b')).toHaveText(['Spaces', 'Pinned tabs and folders', 'Favorites and Today', 'Logins', 'Passwords and cards', 'History', 'Boosts', 'Extensions']);
+  await expect(by(/^What comes/).locator('.feats > li b')).toHaveText(['Spaces', 'Pinned tabs', 'Favorites', 'Logins', 'Passwords', 'History', 'Boosts', 'Extensions']);
+  // each card's title starts with an icon of its own, in the title's colour and about its height
+  const icons = await by(/^What comes/).locator('.feats > li b').evaluateAll((bs) => bs.map((b) => { const i = getComputedStyle(b, '::before'), s = getComputedStyle(b); return { mask: i.maskImage || i.webkitMaskImage, same: i.backgroundColor === s.color, w: parseFloat(i.width) / parseFloat(s.fontSize), gap: parseFloat(i.marginRight) }; }));
+  expect(new Set(icons.map((i) => i.mask)).size).toBe(8);
+  for (const i of icons) { expect(i.mask).toMatch(/^url\("data:image\/svg\+xml/); expect(i.same).toBe(true); expect(i.w).toBeGreaterThan(0.85); expect(i.w).toBeLessThan(1.2); expect(i.gap).toBeGreaterThan(4); }
   // what does not: struck out, each on one line, with what to do
-  expect(await by(/^What doesn/).locator('.lost > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em').textContent]))).toEqual([['Extensions', 'Windows: reinstall'], ['Easel contents', 'Links only'], ['Arc Sync', 'Import on each computer']]);
+  await expect(by(/^What doesn/).locator('.lost > li b')).toHaveText(['Extensions', 'Easel contents', 'Arc Sync']);
+  // no tag beside a name: the card's first line says it
+  await expect(page.locator('main .lost em')).toHaveCount(0);
   expect(await lines(by(/^What doesn/).locator('.lost > li > span'))).toEqual([['They don\'t come over on Windows yet.', 'Reinstall them from the Chrome Web Store.'], ['Only an Easel\'s links come over, as a folder.', 'Its drawings, text and captures stay in Arc.'], ['Meridian has no account or sync yet.', 'Run the import on each computer you use.']]);
   // Chrome has a section of its own: the way in as keys
   await expect(by(/^Coming from/).locator('.path kbd')).toHaveText(['File', 'Import from Chrome…']);
@@ -1269,10 +1275,23 @@ test('the import guide: steps to tick, a card per system, what comes over as car
   // the Russian page has the same parts, and both fit a phone
   await page.goto('docs/ru/import-from-arc/index.html');
   expect(await page.evaluate(() => ['.steps > li', '.paths > li', '.feats > li', '.lost > li', '.moves > li', '.slip'].map((s) => document.querySelectorAll('main ' + s).length))).toEqual([2, 3, 8, 3, 6, 2]);
+  expect(await page.locator('.feats > li b').evaluateAll((bs) => new Set(bs.map((b) => getComputedStyle(b, '::before').maskImage)).size)).toBe(8);
   expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class]), main .note').count()).toBe(0);
   for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html']) {
     const phone = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
     expect(await phone.evaluate(() => [...document.querySelectorAll('.steps, .paths li, .paths kbd, .feats li, .lost li, .lost b, .lost em, .slip, .slip b, .moves li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
     expect(await phone.locator('.lost > li b').evaluateAll((bs) => bs.every((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; }))).toBe(true);
+  }
+});
+
+test('a feature card\'s title is one line inside its card, at any width, in both languages', async ({ page }) => {
+  for (const path of ['docs/import-from-arc/index.html', 'docs/ru/import-from-arc/index.html', 'docs/windows/index.html', 'docs/ru/windows/index.html']) {
+    for (const width of [1440, 1100, 800, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const bad = await page.locator('.feats > li').evaluateAll((ls) => ls.filter((l) => { const b = l.querySelector('b'), r = document.createRange(); r.selectNodeContents(b); const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top / 6))).size; return lines !== 1 || b.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.4 || b.scrollWidth > l.clientWidth - 30; }).map((l) => l.querySelector('b').textContent));
+      expect(bad, `${path} at ${width}`).toEqual([]);
+      expect(await page.locator('.feats > li b').first().evaluate((b) => parseFloat(getComputedStyle(b).fontSize))).toBeGreaterThanOrEqual(17);
+    }
   }
 });

@@ -352,9 +352,21 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
    <span class="keys"><kbd>Ctrl+T</kbd></span></li>. Two to a row, in two tones, each on a wall and
    turned a little. The keys sit at the card's foot, so they line up along a row. */
 .tx .feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:22px 16px}
-.tx .feats li{display:flex;flex-direction:column;gap:10px;padding:22px 22px 24px;border:0;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 8px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));transform:rotate(-1deg)}
+.tx .feats li{container-type:inline-size;display:flex;flex-direction:column;gap:10px;padding:22px 22px 24px;border:0;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 8px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));transform:rotate(-1deg)}
 .tx .feats li:nth-child(even){--face:color-mix(in srgb,var(--bg) 72%,#fff);background:var(--face);color:var(--ink);box-shadow:0 2px 0 rgba(255,255,255,.55) inset,0 8px 0 color-mix(in srgb,var(--face) 58%,var(--ink));transform:rotate(.8deg)}
-.tx .feats b{font:800 24px/1.02 var(--disp);font-stretch:88%;text-transform:uppercase}
+/* a title is one line: short words, and letters that shrink with a narrow card (9% of its width) */
+.tx .feats b{font:800 min(24px,9cqw)/1.02 var(--disp);font-stretch:88%;text-transform:uppercase;white-space:nowrap}
+/* An icon before a card's title: <li class="i-key">. One filled path each, used as a mask, so it
+   takes the title's colour. */
+.tx .feats li[class^="i-"] b::before{content:"";display:inline-block;width:1em;height:1em;margin-right:.36em;vertical-align:-.12em;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.tx .feats .i-spaces{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M5.2 8.2a3.8 3.8 0 1 0 0 7.600a3.8 3.8 0 0 0 0-7.600zM13.5 3.5a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM17.3 12.500a4.2 4.2 0 1 0 0 8.400a4.2 4.2 0 0 0 0-8.400z'/%3E%3C/svg%3E")}
+.tx .feats .i-pin{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M8 2.500h8l-1.2 7.2 4 4.100h-5.500V21.500h-2.600v-7.700H5.200l4-4.100z'/%3E%3C/svg%3E")}
+.tx .feats .i-star{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2.200l3 6.3 6.8.9-5 4.8 1.3 6.800L12 17.700l-6.1 3.3 1.3-6.8-5-4.8 6.8-.900z'/%3E%3C/svg%3E")}
+.tx .feats .i-key{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M8 6.500a5.5 5.5 0 1 0 5.2 7.300H15v2.700h2.800v-2.700H21V10.200h-7.800A5.5 5.5 0 0 0 8 6.500zM7.5 10.200a1.8 1.8 0 1 1 0 3.600a1.8 1.8 0 0 1 0-3.600z'/%3E%3C/svg%3E")}
+.tx .feats .i-card{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M2.5 5h19v4h-19zM2.5 11.500h19V19h-19zM5.5 14.500h5v2h-5z'/%3E%3C/svg%3E")}
+.tx .feats .i-clock{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2.500a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19zM10.8 6.500h2.400v5l3.6 2.1-1.2 2.1-4.8-2.800z'/%3E%3C/svg%3E")}
+.tx .feats .i-bolt{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M13.5 2L4.5 13.500h6L9.2 22 19.5 9.800h-6.300z'/%3E%3C/svg%3E")}
+.tx .feats .i-puzzle{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3.5 8h4.600a2.6 2.6 0 1 1 4.3 0H17v4.600a2.6 2.6 0 1 1 0 4.300V21H3.500z'/%3E%3C/svg%3E")}
 .tx .feats span{font-size:16.5px;line-height:1.4}
 .tx .feats .keys{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:8px;font:500 13px/1 var(--mono)}
 .tx .feats kbd{padding:.62em .7em;border:0;border-radius:10px;font:500 13.5px/1 var(--mono);white-space:nowrap;background:color-mix(in srgb,currentColor 16%,transparent);box-shadow:0 3px 0 color-mix(in srgb,currentColor 34%,transparent)}
@@ -565,7 +577,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 </section>
 <section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:78;--g:300">Что вы получаете</span> <span class="l" style="--w:82;--g:900">на Windows</span></h2><div class="tx"><ul class="feats">
   <li><b>Спейсы</b><span>У каждого свой цвет, иконка и профиль, поэтому рабочие и личные логины не смешиваются.</span><span class="keys"><kbd>Alt+1…9</kbd> или <kbd>Ctrl+Alt+←/→</kbd></span></li>
-  <li><b>Закреплённые вкладки и папки</b><span>А ещё избранное и список Today, который архивируется сам.</span></li>
+  <li><b>Закреплённое</b><span>Закреплённые вкладки и папки, а ещё избранное и список Today, который архивируется сам.</span></li>
   <li><b>Командная строка</b><span>Открытые вкладки, история, архив и веб в одном списке.</span><span class="keys"><kbd>Ctrl+T</kbd></span></li>
   <li><b>Сплит-вью</b><span>А ещё Peek, Boosts и маленькое окно (Little window).</span><span class="keys"><kbd>Ctrl+Shift+=</kbd></span></li>
   <li><b>На базе Chromium</b><span>Сайты, вход через Google, ключи доступа и расширения из Chrome Web Store работают как в Chrome.</span></li>
