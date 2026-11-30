@@ -12,86 +12,96 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in Claude Code: one session per run (Alpha, Beta, Gamma…), its hooks fired on commands
 // typed into its terminal (no AI anywhere): `prompt` starts a turn running a command, `perm` asks to
 // run `dotnet test`, an empty line answers it and ends the turn, `stop` ends the turn.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys, uuid
-args = sys.argv
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-here = os.path.dirname(os.path.abspath(__file__))
-counter = os.path.join(here, 'count')
-n = int(open(counter).read()) if os.path.exists(counter) else 0
-open(counter, 'w').write(str(n + 1))
-name = ['Alpha', 'Beta', 'Gamma', 'Delta'][n % 4]
-sid = str(uuid.uuid4())
-transcript = os.path.join(here, sid + '.jsonl')
-env = dict(os.environ, HOME=os.path.join(here, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-def hook(event, **fields):
-    for entry in settings['hooks'].get(event, []):
-        for h in entry['hooks']:
-            data = json.dumps(dict(hook_event_name=event, session_id=sid, cwd=cwd, **fields))
-            if event == 'PermissionRequest':
-                p = subprocess.Popen(h['command'], shell=True, stdin=subprocess.PIPE, text=True, stdout=subprocess.DEVNULL, env=env)
-                p.stdin.write(data); p.stdin.close()
-            else:
-                subprocess.run(h['command'], shell=True, input=data, text=True, env=env)
-def status():
-    st = {'session_id': sid, 'session_name': name, 'transcript_path': transcript,
-      'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'}, 'workspace': {'project_dir': cwd, 'current_dir': cwd},
-      'context_window': {'context_window_size': 200000, 'used_percentage': 12 + n * 30, 'current_usage': {'input_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 28000, 'output_tokens': 1}}}
-    subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(st), text=True, capture_output=True, env=env)
-def answer(text):
-    with open(transcript, 'a') as f:
-        f.write(json.dumps({'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': text}]}}) + '\\n')
-hook('SessionStart', model='claude-opus-5-5', source='startup')
-status()
-print('READY ' + name, flush=True)
-for line in sys.stdin:
-    cmd = line.strip()
-    open(os.path.join(here, 'input-' + name + '.log'), 'a').write(cmd + '\\n')
-    if cmd == 'prompt':
-        hook('UserPromptSubmit')
-        hook('PreToolUse', tool_name='Bash', tool_use_id='t1', tool_input={'command': 'npm run e2e'})
-    elif cmd == 'perm':
-        hook('UserPromptSubmit')
-        hook('PreToolUse', tool_name='Bash', tool_use_id='t2', tool_input={'command': 'dotnet test'})
-        hook('PermissionRequest', tool_name='Bash', tool_use_id='t2', tool_input={'command': 'dotnet test'})
-    elif cmd == 'stop':
-        hook('PostToolUse', tool_name='Bash', tool_use_id='t1', tool_input={})
-        answer('Push schedule updated, e2e green.')
-        hook('Stop')
-    elif cmd == 'pr':
-        hook('UserPromptSubmit')
-        hook('PreToolUse', tool_name='Bash', tool_use_id='t3', tool_input={'command': 'gh pr create'})
-        hook('PostToolUse', tool_name='Bash', tool_use_id='t3', tool_input={'command': 'gh pr create'})
-        answer('Opened https://github.com/acme/app/pull/77 for review.')
-        hook('Stop')
-    elif cmd == 'fail':
-        hook('UserPromptSubmit')
-        hook('PreToolUse', tool_name='Bash', tool_use_id='t4', tool_input={'command': 'npm test'})
-        hook('PostToolUseFailure', tool_name='Bash', tool_use_id='t4', tool_input={'command': 'npm test'})
-        answer('The tests fail.')
-        hook('Stop')
-    elif cmd == 'write':
-        hook('UserPromptSubmit')
-        f = {'file_path': os.path.join(cwd, 'notes.md'), 'content': 'x'}
-        hook('PreToolUse', tool_name='Write', tool_use_id='t5', tool_input=f)
-        open(f['file_path'], 'w').write('notes')
-        hook('PostToolUse', tool_name='Write', tool_use_id='t5', tool_input=f)
-        answer('Wrote the notes.')
-        hook('Stop')
-    elif cmd == '':
-        hook('PostToolUse', tool_name='Bash', tool_use_id='t2', tool_input={})
-        answer('Tests pass.')
-        hook('Stop')
-    status()
-    print('OK ' + cmd, flush=True)
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { execSync, spawn } = require('child_process');
+${READ_LINES}
+const args = process.argv;
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const here = __dirname;
+const counter = path.join(here, 'count');
+const n = fs.existsSync(counter) ? parseInt(fs.readFileSync(counter, 'utf8'), 10) : 0;
+fs.writeFileSync(counter, String(n + 1));
+const name = ['Alpha', 'Beta', 'Gamma', 'Delta'][n % 4];
+const sid = crypto.randomUUID();
+const transcript = path.join(here, sid + '.jsonl');
+const env = { ...process.env, HOME: path.join(here, 'home') };
+delete env.CLAUDE_CONFIG_DIR;
+const say = (s) => process.stdout.write(s + '\\n');
+function hook(event, fields = {}) {
+  for (const entry of settings.hooks[event] || []) {
+    for (const h of entry.hooks) {
+      const data = JSON.stringify({ hook_event_name: event, session_id: sid, cwd, ...fields });
+      if (event === 'PermissionRequest') {
+        const p = spawn(h.command, { shell: true, stdio: ['pipe', 'ignore', 'inherit'], env });
+        p.stdin.end(data);
+      } else {
+        try { execSync(h.command, { input: data, stdio: ['pipe', 'inherit', 'inherit'], env }); } catch {}
+      }
+    }
+  }
+}
+function status() {
+  const st = { session_id: sid, session_name: name, transcript_path: transcript,
+    model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, workspace: { project_dir: cwd, current_dir: cwd },
+    context_window: { context_window_size: 200000, used_percentage: 12 + n * 30, current_usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 28000, output_tokens: 1 } } };
+  try { execSync(settings.statusLine.command, { input: JSON.stringify(st), stdio: 'pipe', env }); } catch {}
+}
+function answer(text) {
+  fs.appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } }) + '\\n');
+}
+hook('SessionStart', { model: 'claude-opus-5-5', source: 'startup' });
+status();
+say('READY ' + name);
+readLines((line) => {
+  const cmd = line.trim();
+  fs.appendFileSync(path.join(here, 'input-' + name + '.log'), cmd + '\\n');
+  if (cmd === 'prompt') {
+    hook('UserPromptSubmit');
+    hook('PreToolUse', { tool_name: 'Bash', tool_use_id: 't1', tool_input: { command: 'npm run e2e' } });
+  } else if (cmd === 'perm') {
+    hook('UserPromptSubmit');
+    hook('PreToolUse', { tool_name: 'Bash', tool_use_id: 't2', tool_input: { command: 'dotnet test' } });
+    hook('PermissionRequest', { tool_name: 'Bash', tool_use_id: 't2', tool_input: { command: 'dotnet test' } });
+  } else if (cmd === 'stop') {
+    hook('PostToolUse', { tool_name: 'Bash', tool_use_id: 't1', tool_input: {} });
+    answer('Push schedule updated, e2e green.');
+    hook('Stop');
+  } else if (cmd === 'pr') {
+    hook('UserPromptSubmit');
+    hook('PreToolUse', { tool_name: 'Bash', tool_use_id: 't3', tool_input: { command: 'gh pr create' } });
+    hook('PostToolUse', { tool_name: 'Bash', tool_use_id: 't3', tool_input: { command: 'gh pr create' } });
+    answer('Opened https://github.com/acme/app/pull/77 for review.');
+    hook('Stop');
+  } else if (cmd === 'fail') {
+    hook('UserPromptSubmit');
+    hook('PreToolUse', { tool_name: 'Bash', tool_use_id: 't4', tool_input: { command: 'npm test' } });
+    hook('PostToolUseFailure', { tool_name: 'Bash', tool_use_id: 't4', tool_input: { command: 'npm test' } });
+    answer('The tests fail.');
+    hook('Stop');
+  } else if (cmd === 'write') {
+    hook('UserPromptSubmit');
+    const f = { file_path: path.join(cwd, 'notes.md'), content: 'x' };
+    hook('PreToolUse', { tool_name: 'Write', tool_use_id: 't5', tool_input: f });
+    fs.writeFileSync(f.file_path, 'notes');
+    hook('PostToolUse', { tool_name: 'Write', tool_use_id: 't5', tool_input: f });
+    answer('Wrote the notes.');
+    hook('Stop');
+  } else if (cmd === '') {
+    hook('PostToolUse', { tool_name: 'Bash', tool_use_id: 't2', tool_input: {} });
+    answer('Tests pass.');
+    hook('Stop');
+  }
+  status();
+  say('OK ' + cmd);
+});
 `;
 
 const shots = process.env.MERIDIAN_SHOTS;
@@ -122,7 +132,7 @@ function setup() {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-chats-')));
   const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-')));
   fs.mkdirSync(path.join(bin, 'home'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   return { project, bin };
 }
 
@@ -151,7 +161,7 @@ const badge = `${wbRow}?.shadowRoot.querySelector('.wb-badge')`;
 const badgeText = `(() => { const b = ${badge}; return b ? b.dataset.kind + ':' + b.textContent.trim() : 'none'; })()`;
 const visibleTabs = `[...document.querySelectorAll('#term-tab-list .ttab')].filter((t) => getComputedStyle(t).display !== 'none').length`;
 
-test('Chats list off (the default): the Workbench looks and works as before, and tells Meridian nothing', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('Chats list off (the default): the Workbench looks and works as before, and tells Meridian nothing', async () => {
   const { project, bin } = setup();
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   let wb;
@@ -186,7 +196,7 @@ test('Chats list off (the default): the Workbench looks and works as before, and
   }
 });
 
-test('Chats list on: sessions with their status from hooks, done-unseen clears when shown, one mark in the sidebar, a click opens the one that needs you', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('Chats list on: sessions with their status from hooks, done-unseen clears when shown, one mark in the sidebar, a click opens the one that needs you', async () => {
   const { project, bin } = setup();
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   let wb;
@@ -318,7 +328,7 @@ test('Chats list on: sessions with their status from hooks, done-unseen clears w
   }
 });
 
-test('Chats list: a session renamed in the list is renamed everywhere; Claude Code gets /rename only once its turn is over', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('Chats list: a session renamed in the list is renamed everywhere; Claude Code gets /rename only once its turn is over', async () => {
   const { project, bin } = setup();
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   const typed = (who) => { try { return fs.readFileSync(path.join(bin, `input-${who}.log`), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
@@ -369,7 +379,7 @@ test('Chats list: a session renamed in the list is renamed everywhere; Claude Co
   }
 });
 
-test('Chats list: what each finished session wants — a PR, an error, a result — as icons; the sidebar shows the top one', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('Chats list: what each finished session wants — a PR, an error, a result — as icons; the sidebar shows the top one', async () => {
   const { project, bin } = setup();
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   let wb;

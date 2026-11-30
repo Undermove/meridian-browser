@@ -54,6 +54,29 @@ function windowsLauncher() {
   return launcher;
 }
 
+// With --meridian-agents-path, Meridian's PATH on Windows is that folder and System32 only (on macOS it
+// keeps /usr/bin), so git isn't found there. This puts a git.cmd into `dir` that runs the real git.
+export function realGit(dir) {
+  if (!WINDOWS) return;
+  const git = execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/).find(Boolean);
+  fs.writeFileSync(path.join(dir, 'git.cmd'), `@"${git}" %*\r\n`);
+}
+
+// Reads a stand-in's terminal input line by line, on every platform: on Windows the console is put in raw
+// mode (Enter arrives as \r), and bracketed-paste markers are dropped. Inlined into stand-ins as source.
+export const READ_LINES = `function readLines(onLine) {
+  if (process.platform === 'win32' && process.stdin.isTTY) process.stdin.setRawMode(true);
+  let buf = '', cr = false;
+  process.stdin.on('data', (d) => {
+    for (const ch of d.toString('utf8').replace(/\\x1b\\[20[01]~/g, '')) {
+      if (ch === '\\n' && cr) { cr = false; continue; }
+      cr = ch === '\\r';
+      if (ch === '\\r' || ch === '\\n') { const line = buf; buf = ''; onLine(line); } else buf += ch;
+    }
+  });
+}
+`;
+
 // Writes the stand-in `name` into `dir`; returns the path to run it by.
 export function standIn(dir, name, js) {
   if (!WINDOWS) {
