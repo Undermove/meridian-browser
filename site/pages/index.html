@@ -2799,7 +2799,7 @@ html.dk-fly body>:not(.deck){opacity:0!important}
     [...h.children].forEach((l) => l.setAttribute('aria-hidden', 'true'));
   });
   $$('.l[data-k]').forEach((l) => {
-    l.innerHTML = [...l.textContent].map((ch) => `<span class="c">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+    l.replaceChildren(...[...l.textContent].map((ch) => Object.assign(document.createElement('span'), { className: 'c', textContent: ch === ' ' ? '\u00a0' : ch })));
   });
   const letters = $$('.c');
   let lpos = [];

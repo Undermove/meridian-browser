@@ -36,7 +36,7 @@ export const PAGES = [
 // Inline scripts of a page: [start, end) offsets of each body in the file.
 export function inlineScripts(html) {
   const out = [];
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/g;
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
   for (let m; (m = re.exec(html));) {
     if (/\bsrc=|type="application\/ld\+json"/.test(m[1]) || !m[2].trim()) continue;
     const start = m.index + m[0].indexOf('>') + 1;

@@ -458,7 +458,7 @@ html.kin{scroll-behavior:smooth}
   const fits = $$('.fit');
   const LH = 0.86; // keep equal to .fit .l line-height
   $$('.l[data-k]').forEach((l) => {
-    l.innerHTML = [...l.textContent].map((ch) => `<span class="c">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
+    l.replaceChildren(...[...l.textContent].map((ch) => Object.assign(document.createElement('span'), { className: 'c', textContent: ch === ' ' ? '\u00a0' : ch })));
   });
   const letters = $$('.c');
   let lpos = [];

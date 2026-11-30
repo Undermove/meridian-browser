@@ -966,13 +966,13 @@ html.split .split-pane{transform:none;visibility:visible;transition-delay:0s}
     { t: 'Toggle split view', k: 'two pages side by side', hint: 'Action', fv: icon('split'), run: () => split(!root.classList.contains('split')) },
     ...panes.map((p, i) => ({ t: 'Switch to space: ' + p.dataset.name, k: 'spaces', hint: 'Space', fv: `<span class="fv" style="background:${getComputedStyle(p).getPropertyValue('--accent')}"></span>`, run: () => setSpace(i, true) })),
   ];
-  let shown = [], sel = 0, cmdFrom;
+  let shown = [], sel = 0, cmdFrom; const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   function render() {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     shown = items.filter((it) => words.every((w) => (it.t + ' ' + it.k).toLowerCase().includes(w)));
     sel = Math.min(sel, Math.max(0, shown.length - 1));
     list.innerHTML = shown.length
-      ? shown.map((it, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === sel}">${it.fv}<span class="t">${it.t}</span><small>${it.hint}</small></li>`).join('')
+      ? shown.map((it, i) => `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="${i === sel}">${it.fv}<span class="t">${esc(it.t)}</span><small>${esc(it.hint)}</small></li>`).join('')
       : '<li class="none" role="option" aria-disabled="true">Nothing here by that name.</li>';
     input.setAttribute('aria-activedescendant', shown.length ? 'opt-' + sel : '');
     const cur = list.children[sel]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });

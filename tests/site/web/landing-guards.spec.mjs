@@ -16,7 +16,7 @@ test.describe.configure({ timeout: 90000 });
 // A wide page (kinetic mode) with `css` in force before the first frame of the scroll connection, which
 // reads once which scenes are pinned. `errors` collects uncaught errors.
 async function wide(open, { css = '', init = [], before } = {}) {
-  const style = `addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(css)} })));`;
+  const style = `addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(css).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)} })));`;
   const page = await open(null, { viewport: BIG, init: [style, ...[].concat(init)] });
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
