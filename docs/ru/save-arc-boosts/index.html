@@ -316,6 +316,19 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
+/* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
+   </blockquote>. A dark card on a wall, turned a little; the answer in the poster face, the
+   question a tag stuck over the top edge. */
+.tx .quote{position:relative;margin:14px 0 0;padding:38px 30px 26px;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22);transform:rotate(-1deg)}
+.tx .quote b{position:absolute;left:22px;top:-15px;padding:9px 14px 8px;border-radius:12px;background:var(--bg);color:var(--ink);font:500 13px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;box-shadow:0 5px 0 color-mix(in srgb,var(--bg) 58%,var(--ink));transform:rotate(-3deg)}
+.tx .quote p{font:900 clamp(30px,3.6vw,50px)/.94 var(--disp);font-stretch:76%;text-transform:uppercase;text-wrap:balance}
+.tx .quote p::before{content:"“"}
+.tx .quote p::after{content:"”"}
+html[lang="ru"] .tx .quote p::before{content:"«"}
+html[lang="ru"] .tx .quote p::after{content:"»"}
+.tx .quote cite{display:block;margin-top:18px;font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
+.tx .quote+p{margin-top:34px}
+.tx .slip+.slip{margin-top:30px}
 /* A thing to keep in mind: <p class="slip"><b>tag</b>words</p>, a paler slip turned a little, its
    tag stuck over the top edge. */
 .tx .slip{position:relative;color:var(--ink);margin-top:36px;padding:28px 24px 20px;border-radius:22px;background:color-mix(in srgb,var(--bg) 72%,#fff);box-shadow:0 2px 0 rgba(255,255,255,.55) inset,6px 6px 0 rgba(0,0,0,.16);font-size:17.5px;transform:rotate(-.6deg)}
@@ -472,20 +485,35 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     <p class="lede">Arc не умеет экспортировать Boosts, а после 22 декабря их не открыть.<br>Если вы писали свои, вот как их сохранить.</p>
   </div>
 </section>
-<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:77;--g:900">Что говорит Arc</span></h2><div class="tx"><p>В справке Arc на вопрос «Можно ли сохранить Boosts?» прямо написано: нет, Boosts из Arc экспортировать нельзя, и после закрытия Arc 22 декабря 2026 года до них будет не добраться. Поэтому сохранить Boost можно только одним способом: скопировать его самому, пока Arc работает.</p></div></div></section>
-<section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:89;--g:300">1. Найдите все</span> <span class="l" style="--w:75;--g:900">свои Boosts</span></h2><div class="tx"><p>В Arc нажмите <kbd>⌘T</kbd> и напишите <b>View Boosts</b>. Откроется список Boosts на этом компьютере. Пройдитесь по нему и решите, какие жалко потерять. Boosts, где вы просто поменяли цвета или шрифт, легко сделать заново. Сохранять стоит те, где есть ваш CSS или JavaScript.</p></div></div></section>
-<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:96;--g:300">2. Скопируйте</span> <span class="l" style="--w:114;--g:300">код каждого</span> <span class="l" style="--w:68;--g:900">своего Boost</span></h2><div class="tx"><ol>
-  <li>Откройте сайт, для которого сделан Boost, и откройте этот Boost в редакторе Boosts.</li>
-  <li>Скопируйте содержимое частей <b>CSS</b> и <b>JavaScript</b> в обычный текстовый файл. Назовите его по сайту, например <i>github.com.css</i> и <i>github.com.js</i>.</li>
-  <li>Храните файлы вне Arc: в облаке, в заметках или на диске с бэкапами.</li>
-</ol>
-<p>Если Boost сделан через Zap, запишите, что вы убрали со страницы, или сделайте скриншот сайта с Boost и без него, чтобы потом убрать то же самое снова.</p></div></div></section>
-<section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">3. Не надейтесь</span> <span class="l" style="--w:91;--g:900">на ссылки</span></h2><div class="tx"><p>Arc умеет делиться Boost ссылкой (<kbd>⌘T</kbd>, потом <b>Share Boost</b>). Но эти ссылки обслуживает сам Arc, так что это способ отправить Boost другу сегодня, а не бэкап на следующий год. Текстовые файлы из шага 2 надёжнее.</p></div></div></section>
-<section class="space s1"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:300">4. Как</span> <span class="l" style="--w:78;--g:300">пользоваться ими</span> <span class="l" style="--w:137;--g:900">дальше</span></h2><div class="tx"><ul>
-  <li><b>В любом браузере на Chromium</b>: CSS положите в расширение для стилей, например Stylus, а JavaScript в менеджер пользовательских скриптов, например Violentmonkey.</li>
-  <li><b>В Meridian</b> тоже есть Boosts, и <a href="../import-from-arc/">его импорт</a> читает ваши Boosts из файлов Arc на компьютере, пока Arc установлен. Но свою копию из шага 2 всё равно сохраните: какой бы браузер вы ни выбрали, не стоит доверять любимый Boost одному импорту.</li>
+<section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:77;--g:900">Что говорит Arc</span></h2><div class="tx"><blockquote class="quote"><b>Можно ли сохранить Boosts?</b><p>Нет. Boosts из Arc экспортировать нельзя</p><cite>Справка Arc</cite></blockquote>
+<p>Там же сказано, что после закрытия Arc 22 декабря 2026 года до них будет не добраться.</p>
+<p>Поэтому сохранить Boost можно только одним способом: скопировать его самому, пока Arc работает.</p></div></div></section>
+<section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:89;--g:300">1. Найдите все</span> <span class="l" style="--w:75;--g:900">свои Boosts</span></h2><div class="tx"><ul class="paths">
+  <li><b>В Arc</b><span class="path"><kbd>⌘T</kbd> › <kbd>View Boosts</kbd></span></li>
 </ul>
-<p>Что ещё сохранить до закрытия Arc, смотрите в <a href="../arc-shutdown/">гайде про 22 декабря</a>.</p></div></div></section>
+<p>Откроется список Boosts на этом компьютере. Пройдитесь по нему и решите, какие жалко потерять.</p>
+<p class="slip"><b>Легко сделать заново</b>Boosts, где вы просто поменяли цвета или шрифт.</p>
+<p class="slip"><b>Стоит сохранить</b>Те, где есть ваш CSS или JavaScript.</p></div></div></section>
+<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:96;--g:300">2. Скопируйте</span> <span class="l" style="--w:114;--g:300">код каждого</span> <span class="l" style="--w:68;--g:900">своего Boost</span></h2><div class="tx"><ol class="steps">
+  <li><label><input type="checkbox"><span>Откройте сайт, для которого сделан Boost, и откройте этот Boost в редакторе Boosts.</span></label></li>
+  <li><label><input type="checkbox"><span>Скопируйте содержимое частей <b>CSS</b> и <b>JavaScript</b> в обычный текстовый файл. Назовите его по сайту, например <i>github.com.css</i> и <i>github.com.js</i>.</span></label></li>
+  <li><label><input type="checkbox"><span>Храните файлы вне Arc: в облаке, в заметках или на диске с бэкапами.</span></label></li>
+</ol>
+<p class="slip"><b>Сделано через Zap?</b>Запишите, что вы убрали со страницы, или сделайте скриншот сайта с Boost и без него, чтобы потом убрать то же самое снова.</p></div></div></section>
+<section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">3. Не надейтесь</span> <span class="l" style="--w:91;--g:900">на ссылки</span></h2><div class="tx"><ul class="paths">
+  <li><b>Поделиться Boost</b><span class="path"><kbd>⌘T</kbd> › <kbd>Share Boost</kbd></span></li>
+</ul>
+<p>Arc умеет делиться Boost ссылкой, но эти ссылки обслуживает сам Arc. Это способ отправить Boost другу сегодня, а не бэкап на следующий год.</p>
+<p class="slip"><b>Ваш бэкап</b>Текстовые файлы из шага 2 надёжнее.</p></div></div></section>
+<section class="space s1"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:300">4. Как</span> <span class="l" style="--w:78;--g:300">пользоваться ими</span> <span class="l" style="--w:137;--g:900">дальше</span></h2><div class="tx"><ul class="paths">
+  <li><b>Любой браузер на Chromium</b><span>CSS положите в расширение для стилей, например Stylus, а JavaScript в менеджер пользовательских скриптов, например Violentmonkey.</span></li>
+  <li><b>Meridian</b><span>В нём тоже есть Boosts, и его импорт читает ваши Boosts из файлов Arc на компьютере, пока Arc установлен.</span></li>
+</ul>
+<p class="slip"><b>Своя копия нужна всё равно</b>Копию из шага 2 сохраните в любом случае: какой бы браузер вы ни выбрали, не стоит доверять любимый Boost одному импорту.</p>
+<ul class="links">
+  <li><a href="../import-from-arc/">Что переносит импорт Meridian</a></li>
+  <li><a href="../arc-shutdown/">Что ещё сохранить до 22 декабря</a></li>
+</ul></div></div></section>
 <section class="space s0 band">
   <div class="in">
     <p>Meridian бесплатный, с открытым кодом, для macOS и Windows. Ваш сайдбар из Arc переезжает в один клик.</p>

@@ -316,6 +316,19 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .steps label:has(:focus-visible)::before{outline:3px solid var(--bg);outline-offset:3px}
 .tx .steps span{transition:opacity .2s}
 .tx .steps label:has(:checked) span{opacity:.5;text-decoration:line-through;text-decoration-thickness:2px}
+/* Someone's own words: <blockquote class="quote"><b>the question</b><p>the answer</p><cite>who</cite>
+   </blockquote>. A dark card on a wall, turned a little; the answer in the poster face, the
+   question a tag stuck over the top edge. */
+.tx .quote{position:relative;margin:14px 0 0;padding:38px 30px 26px;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.22);transform:rotate(-1deg)}
+.tx .quote b{position:absolute;left:22px;top:-15px;padding:9px 14px 8px;border-radius:12px;background:var(--bg);color:var(--ink);font:500 13px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;box-shadow:0 5px 0 color-mix(in srgb,var(--bg) 58%,var(--ink));transform:rotate(-3deg)}
+.tx .quote p{font:900 clamp(30px,3.6vw,50px)/.94 var(--disp);font-stretch:76%;text-transform:uppercase;text-wrap:balance}
+.tx .quote p::before{content:"“"}
+.tx .quote p::after{content:"”"}
+html[lang="ru"] .tx .quote p::before{content:"«"}
+html[lang="ru"] .tx .quote p::after{content:"»"}
+.tx .quote cite{display:block;margin-top:18px;font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
+.tx .quote+p{margin-top:34px}
+.tx .slip+.slip{margin-top:30px}
 /* A thing to keep in mind: <p class="slip"><b>tag</b>words</p>, a paler slip turned a little, its
    tag stuck over the top edge. */
 .tx .slip{position:relative;color:var(--ink);margin-top:36px;padding:28px 24px 20px;border-radius:22px;background:color-mix(in srgb,var(--bg) 72%,#fff);box-shadow:0 2px 0 rgba(255,255,255,.55) inset,6px 6px 0 rgba(0,0,0,.16);font-size:17.5px;transform:rotate(-.6deg)}

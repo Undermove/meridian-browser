@@ -832,3 +832,59 @@ test('on a phone the backup guide\'s checklist, notes and cards stay inside the 
   const out = await page.evaluate(() => [...document.querySelectorAll('.steps, .steps label, .slip, .slip b, .links a')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length);
   expect(out).toBe(0);
 });
+
+// The Boosts guide (docs/save-arc-boosts/, and its Russian twin).
+test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the copying as steps to tick, the ways on as cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/save-arc-boosts/index.html');
+  const sections = page.locator('main > .space');
+  const by = (re) => sections.filter({ has: page.locator('h2', { hasText: re }) });
+  // what Arc says: the question as a tag, the answer in the poster face on a dark card on a wall
+  const quote = await by(/^What Arc says/).locator('.quote').evaluate((q) => {
+    const s = getComputedStyle(q), sec = getComputedStyle(q.closest('.space')), a = getComputedStyle(q.querySelector('p')), t = q.querySelector('b').getBoundingClientRect(), r = q.getBoundingClientRect();
+    return { ask: q.querySelector('b').textContent, answer: q.querySelector('p').textContent, by: q.querySelector('cite').textContent, face: s.backgroundColor, ink: sec.color, wall: s.boxShadow, size: parseFloat(a.fontSize), caps: a.textTransform, over: [t.top < r.top, t.bottom > r.top], tag: q.tagName };
+  });
+  expect(quote).toMatchObject({ tag: 'BLOCKQUOTE', ask: 'Can I save my Boosts?', answer: 'No. Boosts can\'t be exported from Arc', by: 'Arc Help Center', caps: 'uppercase', over: [true, true] });
+  expect(quote.face).toBe(quote.ink);
+  expect(quote.wall).not.toBe('none');
+  expect(quote.size).toBeGreaterThan(34);
+  await expect(by(/^What Arc says/).locator('.tx > p')).toHaveText(['Arc adds that you won\'t be able to get to them after it is sunset on December 22, 2026.', 'So the only way to keep a Boost is to copy it out yourself while Arc still works.']);
+  // 1 and 3: the shortcut as keys, the last one lit
+  for (const [re, keys] of [[/^1\./, ['⌘T', 'View Boosts']], [/^3\./, ['⌘T', 'Share Boost']]]) {
+    await expect(by(re).locator('.path kbd')).toHaveText(keys);
+    expect(await by(re).locator('.path kbd').evaluateAll((ks) => new Set(ks.map((k) => Math.round(k.getBoundingClientRect().top))).size)).toBe(1);
+  }
+  await expect(by(/^1\./).locator('.slip b')).toHaveText(['Quick to remake', 'Worth saving']);
+  // 2: three steps to tick off, and what to do about Zap
+  const steps = by(/^2\./).locator('.steps > li');
+  await expect(steps).toHaveCount(3);
+  await steps.nth(1).locator('span').first().click();
+  expect(await steps.evaluateAll((ls) => ls.map((l) => l.querySelector('input').checked))).toEqual([false, true, false]);
+  await expect(by(/^2\./).locator('.slip b')).toHaveText('Made with Zap?');
+  // 4: a card per way, a warning, and two cards on
+  await expect(by(/^4\./).locator('.paths > li > b')).toHaveText(['Any Chromium browser', 'Meridian']);
+  await expect(by(/^4\./).locator('.slip b')).toHaveText('Keep your own copy');
+  expect(await by(/^4\./).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['What Meridian\'s import brings over', '../import-from-arc/'], ['The full Arc backup checklist', '../back-up-arc/']]);
+  // no plain ruled lists are left
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+});
+
+test('the Russian Boosts guide has the same parts', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/ru/save-arc-boosts/index.html');
+  await expect(page.locator('.quote b')).toHaveText('Можно ли сохранить Boosts?');
+  await expect(page.locator('.quote p')).toHaveText('Нет. Boosts из Arc экспортировать нельзя');
+  expect(await page.locator('.path').evaluateAll((ps) => ps.map((p) => [...p.querySelectorAll('kbd')].map((k) => k.textContent)))).toEqual([['⌘T', 'View Boosts'], ['⌘T', 'Share Boost']]);
+  await expect(page.locator('.steps > li')).toHaveCount(3);
+  await expect(page.locator('.slip')).toHaveCount(5);
+  expect(await page.locator('main .links a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../arc-shutdown/']);
+  expect(await page.locator('main .tx > ol:not(.steps), main .tx > ul:not([class])').count()).toBe(0);
+});
+
+test('on a phone the Boosts guide\'s cards stay inside the page', async ({ open }) => {
+  for (const path of ['docs/save-arc-boosts/index.html', 'docs/ru/save-arc-boosts/index.html']) {
+    const page = await open(path, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => [...document.querySelectorAll('.quote, .quote b, .quote p, .steps, .slip, .slip b, .links a, .paths li, .paths kbd')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length)).toBe(0);
+  }
+});
