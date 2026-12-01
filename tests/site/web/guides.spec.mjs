@@ -1338,7 +1338,7 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(await by(/^Your agent/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, ...[...l.querySelectorAll('.path')].map((p) => p.textContent.trim())]))).toEqual([['To open the Workbench', 'macOS ⇧⌘E', 'Windows Ctrl+Shift+E']]);
   // what it is made of: a tile each, not a sentence with brackets
   await expect(by(/^Your agent/).locator('.moves > li')).toHaveText(['File tree', 'Monaco editor', 'Git', 'Real terminals']);
-  expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:'], ['One click starts an agent: Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more.', 'Split the view to keep your app on localhost beside it.']]);
+  expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:']]);
   await expect(by(/^Your agent/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
   expect(await by(/^Your agent/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
   // an icon before each card's title, in the title's colour
