@@ -840,8 +840,15 @@ td:first-child a::after{content:"↗";display:inline-block;margin-left:.3em;font
 td:first-child a:hover::after{opacity:1;transform:translate(2px,-2px)}
 td:first-child small{display:block;margin:5px 0 0 2em;font:500 12.5px/1.3 var(--text);opacity:.75;white-space:normal}
 td small{opacity:.8}
-/* an answer per system, with slashes between: the cell's lines break at the slashes only */
-td .sys{white-space:nowrap}
+/* a note under a chip (a licence, a paid plan) is a small line of its own */
+td>.yes+small{display:block;margin-top:7px;font-size:13px;line-height:1.35}
+/* A cell that answers per system: <dl class="sys"><dt>Mac</dt><dd>…</dd>…</dl>. The names stand
+   in a column, as small as the headings, each beside its own answer. */
+.sys{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:8px 12px;margin:0}
+.sys dt{font:500 11.5px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;opacity:.72}
+.sys dd{margin:0;white-space:nowrap}
+.sys .yes,.sys .ns{font-size:.9em}
+.no{font-style:normal;opacity:.6}
 .yes{display:inline-flex;align-items:center;gap:.35em;margin-right:.2em;padding:.2em .72em .22em .56em;border-radius:99px;background:var(--on);color:var(--face);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 3px 0 color-mix(in srgb,var(--on) 60%,#000);font-weight:700;white-space:nowrap}
 .yes::before{content:"✓";font-size:.85em}
 .ns{display:inline-block;padding:.12em .62em .14em;border:1.5px dashed currentColor;border-radius:99px;font-style:normal;white-space:nowrap;opacity:.6}

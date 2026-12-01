@@ -602,19 +602,22 @@ test('moving over: a tile for each thing that comes along, then the download and
 });
 
 for (const [path, lang, heads] of [
-  ['docs/arc-alternatives/index.html', 'English', [['Browser', 'Engine', 'Mac / Windows / Linux', 'iOS / Android', 'Open source', 'Arc import', 'Price'], ['Browser', 'Spaces', 'Pinned tabs', 'Folders', 'Split view']]],
+  ['docs/arc-alternatives/index.html', 'English', [['Browser', 'Engine', 'Desktop', 'Mobile', 'Open source', 'Arc import', 'Price'], ['Browser', 'Spaces', 'Pinned tabs', 'Folders', 'Split view']]],
 ]) {
   test(`the comparison holds both tables, the basics and then spaces and pinned tabs, and when to pick another browser (${lang})`, async ({ page }) => {
     await page.goto(path);
     const tables = page.locator('table');
     expect(await tables.evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll('th')].map((th) => th.textContent)))).toEqual(heads);
     for (const t of await tables.all()) await expect(t.locator('td.us')).toHaveText('Meridian');
-    // a cell per system, in the heading's order: three on the desk, two in the pocket
-    const systems = await tables.first().locator('tr').evaluateAll((rs) => rs.slice(1).map((r) => [3, 4].map((c) => r.cells[c - 1].textContent.split(' / ').length)));
-    expect(systems).toEqual(Array(6).fill([3, 2]));
-    // an answer never breaks inside itself: a cell's lines end at its slashes
+    // each system is named beside its own answer: the names in one column, the answers in the next, a system a line
     await page.setViewportSize({ width: 1440, height: 900 });
-    expect(await tables.first().locator('td .sys').evaluateAll((ss) => [ss.length, ss.every((x) => x.getClientRects().length === 1)])).toEqual([30, true]);
+    const systems = await tables.first().locator('tr').evaluateAll((rs) => rs.slice(1).map((r) => [2, 3].map((c) => { const dl = r.cells[c].querySelector('dl.sys'), ts = [...dl.querySelectorAll('dt')], ds = [...dl.querySelectorAll('dd')], box = (e) => e.getBoundingClientRect(); return { names: ts.map((t) => t.textContent), column: new Set(ts.map((t) => Math.round(box(t).left))).size === 1 && new Set(ds.map((d) => Math.round(box(d).left))).size === 1, beside: ts.every((t, n) => box(t).right < box(ds[n]).left && box(t).bottom > box(ds[n]).top && box(t).top < box(ds[n]).bottom), lines: ds.every((d, n) => d.textContent.trim() && (!n || box(d).top >= box(ds[n - 1]).bottom)), small: parseFloat(getComputedStyle(ts[0]).fontSize) < parseFloat(getComputedStyle(ds[0]).fontSize) }; })));
+    for (const [desk, pocket] of systems) {
+      expect(desk).toEqual({ names: ['Mac', 'Windows', 'Linux'], column: true, beside: true, lines: true, small: true });
+      expect(pocket).toEqual({ names: ['iOS', 'Android'], column: true, beside: true, lines: true, small: true });
+    }
+    // a note under a chip (a licence, a paid plan) is a small line of its own
+    expect(await tables.first().locator('td > .yes + small').evaluateAll((ns) => [ns.length, ns.every((n) => n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom && parseFloat(getComputedStyle(n).fontSize) < 15)])).toEqual([6, true]);
     // on a phone the wide table scrolls sideways and keeps its rows short
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await tables.first().evaluate((t) => [t.parentElement.scrollWidth > t.parentElement.clientWidth, Math.max(...[...t.rows].map((r) => r.getBoundingClientRect().height)) < 260, document.documentElement.scrollWidth <= 390])).toEqual([true, true, true]);
@@ -1574,11 +1577,11 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
     expect(await t.locator('.ns').first().evaluate((n) => getComputedStyle(n).borderTopStyle)).toBe('dashed');
   }
   // every cell still says what it said
-  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'Yes / Yes / Not stated', 'Not stated / Not stated', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'Free paid plans $10 and $100 a month']);
-  expect(await page.locator('table').nth(1).locator('tr').nth(4).locator('td').allTextContents()).toEqual(['Crest', 'Yes with Sub-Spaces', 'Yes', 'Yes', '2 to 4 pages']);
+  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'MacYesWindowsYesLinuxNot stated', 'iOSNot statedAndroidNot stated', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'FreePaid plans: $10 and $100 a month']);
+  expect(await page.locator('table').nth(1).locator('tr').nth(4).locator('td').allTextContents()).toEqual(['Crest', 'Yes with Sub-Spaces', 'Yes', 'Yes', 'Yes 2 to 4 pages']);
   // the notes, when another one is the better pick, and where ours fits: a card each
   await expect(by(/^Notes/).locator('.feats > li b')).toHaveText(['Zen', 'Crest', 'Ardia', 'Dia', 'Meridian']);
-  await expect(by(/^Where another/).locator('.tx > p')).toHaveText('If you want:');
+  await expect(page.getByText('If you want')).toHaveCount(0);
   await expect(by(/^Where another/).locator('.feats > li b')).toHaveText(['Firefox\'s engine', 'Linux', 'Synced tabs', 'It on your iPhone', 'The official route', 'No AI at all', 'A very small app']);
   await expect(by(/^Where Meridian/).locator('.feats > li b')).toHaveText(['Boosts to come across', 'Arc\'s small features', 'Arc import on Windows', 'AI coding agents']);
   expect(await by(/^Where Meridian/).locator('.feats a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../windows/', '../developers/']);
