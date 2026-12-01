@@ -24,8 +24,14 @@
 <style>
 *,*::before,*::after{box-sizing:border-box}
 /* Anybody, Instrument Sans and DM Mono have no Cyrillic: the Russian pages load Roboto Flex too (build.py swaps the font link). DM Mono still sets their Latin labels. */
-html{-webkit-text-size-adjust:100%;overflow-x:clip;scroll-padding-top:86px;--disp:"Anybody","Arial Narrow",sans-serif;--text:"Instrument Sans",ui-sans-serif,sans-serif;--mono:"DM Mono",ui-monospace,monospace}
-html[lang="ru"]{--disp:"Roboto Flex","Arial Narrow",sans-serif;--text:"Roboto Flex",ui-sans-serif,sans-serif;--mono:"DM Mono","Roboto Flex",ui-monospace,monospace}
+/* The display face's fallback, for when the web fonts don't arrive: a narrow face where there is one, and where there
+   isn't (Linux often has no Arial Narrow) a plain sans drawn smaller, about as wide as Arial Narrow, so a title that fits
+   its card in the display face still fits. Its ascent and descent are put back to Arial's (they are scaled down with the
+   rest), so its lines stand as tall as Arial Narrow's. */
+@font-face{font-family:"Squeezed Fallback";font-weight:100 599;size-adjust:82%;ascent-override:110.4%;descent-override:25.9%;line-gap-override:4%;src:local("Liberation Sans"),local("LiberationSans"),local("Arial"),local("ArialMT"),local("Helvetica"),local("DejaVu Sans"),local("DejaVuSans"),local("FreeSans")}
+@font-face{font-family:"Squeezed Fallback";font-weight:600 1000;size-adjust:82%;ascent-override:110.4%;descent-override:25.9%;line-gap-override:4%;src:local("Liberation Sans Bold"),local("LiberationSans-Bold"),local("Arial Bold"),local("Arial-BoldMT"),local("Helvetica Bold"),local("Helvetica-Bold"),local("DejaVu Sans Bold"),local("DejaVuSans-Bold"),local("FreeSans Bold"),local("FreeSansBold")}
+html{-webkit-text-size-adjust:100%;overflow-x:clip;scroll-padding-top:86px;--disp:"Anybody","Arial Narrow","Liberation Sans Narrow","Squeezed Fallback",sans-serif;--text:"Instrument Sans",ui-sans-serif,sans-serif;--mono:"DM Mono",ui-monospace,monospace}
+html[lang="ru"]{--disp:"Roboto Flex","Arial Narrow","Liberation Sans Narrow","Squeezed Fallback",sans-serif;--text:"Roboto Flex",ui-sans-serif,sans-serif;--mono:"DM Mono","Roboto Flex",ui-monospace,monospace}
 body{margin:0;overflow-x:clip;background:#FFF0D9;color:#1B0A03;font:500 19px/1.55 var(--text);-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:3px}
@@ -1043,9 +1049,10 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
         <div class="fig lanes" aria-hidden="true"><svg viewBox="0 0 1100 550" fill="none"><g style="--n:0"><path class="w" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/><path class="run" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/><path class="hit" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/></g><g style="--n:1"><path class="w" pathLength="100" d="M42.5 550a507.5 507.5 0 0 1 1015 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M42.5 550a507.5 507.5 0 0 1 1015 0"/><path class="run" pathLength="100" d="M42.5 550a507.5 507.5 0 0 1 1015 0"/><path class="hit" d="M42.5 550a507.5 507.5 0 0 1 1015 0"/></g><g style="--n:2"><path class="w" pathLength="100" d="M63.5 550a486.5 486.5 0 0 1 973 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M63.5 550a486.5 486.5 0 0 1 973 0"/><path class="run" pathLength="100" d="M63.5 550a486.5 486.5 0 0 1 973 0"/><path class="hit" d="M63.5 550a486.5 486.5 0 0 1 973 0"/></g><g style="--n:3"><path class="w" pathLength="100" d="M84.5 550a465.5 465.5 0 0 1 931 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M84.5 550a465.5 465.5 0 0 1 931 0"/><path class="run" pathLength="100" d="M84.5 550a465.5 465.5 0 0 1 931 0"/><path class="hit" d="M84.5 550a465.5 465.5 0 0 1 931 0"/></g><g style="--n:4"><path class="w" pathLength="100" d="M105.5 550a444.5 444.5 0 0 1 889 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M105.5 550a444.5 444.5 0 0 1 889 0"/><path class="run" pathLength="100" d="M105.5 550a444.5 444.5 0 0 1 889 0"/><path class="hit" d="M105.5 550a444.5 444.5 0 0 1 889 0"/></g><g style="--n:5"><path class="w" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="hit" d="M126.5 550a423.5 423.5 0 0 1 847 0"/></g></svg><ul><li><span><b><i><em><img src="../icon.png" alt="" width="96" height="96">Meridian</em></i><i><em><img src="../browsers/zen.svg" alt="" width="96" height="96">Zen</em></i><i><em><img src="../browsers/dia.png" alt="" width="96" height="96">Dia</em></i><i><em><img src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</em></i><i><em><img src="../browsers/crest.png" alt="" width="96" height="96">Crest</em></i><i><em><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</em></i></b></span></li></ul><script>
 {
   const fig = document.querySelector('.fig.lanes'), ul = fig.querySelector('ul');
-  let at = 0, to = 0, busy = 0;
-  const glide = () => {
-    at += (to - at) * 0.4;
+  let at = 0, to = 0, busy = 0, then = 0;
+  const glide = (now) => {
+    at += (to - at) * (1 - 0.6 ** (Math.max(0, now - then) / 16.7));
+    then = now;
     if (Math.abs(to - at) < 0.05) at = to;
     ul.style.setProperty('--a', `${at}deg`);
     busy = at === to ? 0 : requestAnimationFrame(glide);
@@ -1055,7 +1062,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
     to = Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI;
     if (getComputedStyle(fig).getPropertyValue('--arm') === '0') at = to;
-    if (!busy) glide();
+    if (!busy) { then = performance.now() - 16.7; glide(then + 16.7); }
   });
 }
 </script></div>
