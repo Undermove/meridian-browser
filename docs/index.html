@@ -55,28 +55,53 @@ ul{padding:0;list-style:none}
 @keyframes drift{from{transform:translate3d(-6vmax,-3vmax,0) scale(1)}to{transform:translate3d(12vmax,9vmax,0) scale(1.18)}}
 .grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.32;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .6 -.14'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 
-/* The bar has no background of its own, so it takes the colours of the space under it: the script
-   puts that space's class on it. Without the script's scrolling mode it stays at the top of the page. */
-.nav{position:absolute;z-index:60;top:22px;left:28px;right:28px;display:flex;align-items:center;gap:26px;color:var(--ink);font:700 16px/1 "Instrument Sans",sans-serif;transition:color .5s}
-.kin .nav{position:fixed}
-.nav a{text-decoration:none;display:inline-flex;align-items:center;height:48px}
+/* The header of every page (build.py puts it in place of the nav marks). It takes its two colours,
+   --ink and --bg, from the class on it or from the page. While the page's script keeps html.kin set
+   it floats with no ground of its own, over the space under it. Without that it is a band: the page
+   scrolls under it. */
+.nav{--d:"Anybody","Arial Narrow",sans-serif;--t:"Instrument Sans",ui-sans-serif,sans-serif;position:fixed;z-index:60;top:22px;left:28px;right:28px;display:flex;align-items:center;gap:26px;color:var(--ink);font:700 16px/1 var(--t);transition:color .5s}
+/* Anybody and Instrument Sans have no Cyrillic */
+html[lang="ru"] .nav{--d:"Roboto Flex","Arial Narrow",sans-serif;--t:"Roboto Flex",ui-sans-serif,sans-serif}
+html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--bg);transition:color .5s,background .35s}
+.nav a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;height:48px}
 /* the mark stands on the wordmark's baseline and is as tall as its capitals */
-.nav .brand{gap:.42em;margin-right:auto;align-items:baseline;font:800 20px/48px "Anybody",sans-serif;font-stretch:140%}
+.nav .brand{gap:.42em;margin-right:auto;align-items:baseline;font:800 20px/48px var(--d);font-stretch:140%}
 .nav .brand svg{height:.72em;width:auto}
 .nav nav{display:flex;align-items:center;gap:24px}
 .nav nav a{opacity:.85;transition:opacity .2s}
 .nav nav a:hover{opacity:1}
-.nav :focus-visible{outline-color:currentColor;outline-offset:4px;border-radius:8px}
+.nav :focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:8px}
 /* the download: two loose parts that click together, like the hero button */
 /* its 6px side wall hangs below the face: lifted by half of that, the whole button centres on the links */
 .nav .go{position:relative;top:-3px}
-.nav .go i,.nav .go b{display:grid;place-items:center;height:46px;background:var(--ink);color:var(--bg);box-shadow:0 6px 0 color-mix(in srgb,var(--ink) 62%,var(--bg));transition:transform .3s cubic-bezier(.3,1.7,.5,1),border-radius .3s,background .5s,color .5s,box-shadow .12s}
+.nav .go i,.nav .go b{display:grid;place-items:center;height:46px;background:var(--ink);color:var(--bg);box-shadow:0 6px 0 color-mix(in srgb,var(--ink) 62%,var(--bg));font-style:normal;transition:transform .3s cubic-bezier(.3,1.7,.5,1),border-radius .3s,background .5s,color .5s,box-shadow .12s}
 .nav .go i{width:46px;border-radius:14px;transform:translate(-5px,-5px) rotate(-8deg)}
 .nav .go i svg{width:20px;height:20px}
-.nav .go b{padding:0 18px 0 14px;border-radius:14px;font:800 15px/1 "Anybody",sans-serif;font-stretch:105%;transform:translate(4px,3px) rotate(1.5deg)}
+.nav .go b{padding:0 18px 0 14px;border-radius:14px;font:800 15px/1 var(--d);font-stretch:105%;transform:translate(4px,3px) rotate(1.5deg)}
 .nav .go:hover i,.nav .go:focus-visible i{transform:none;border-radius:14px 0 0 14px}
 .nav .go:hover b,.nav .go:focus-visible b{transform:none;border-radius:0 14px 14px 0}
 .nav .go:active i,.nav .go:active b{transform:translateY(6px);box-shadow:0 0 0 transparent}
+/* a link to the other language is one more than the landing page has: the outside links make room */
+@media (max-width:900px){
+  .nav nav:has(.lang-link) .x{display:none}
+}
+@media (max-width:480px){
+  .nav .x,.nav .ni{display:none}
+  /* one link beside the brand: the other language, where there is one */
+  .nav nav:has(.lang-link) a:not(.lang-link){display:none}
+  .nav{left:16px;right:16px;top:14px;gap:6px;font-size:15px}
+  html:not(.kin) .nav{padding:8px 16px 6px}
+  .nav nav a{padding:0 10px;opacity:1}
+  .nav .brand{font-size:18px}
+  /* the bar's button: one flat pill. Its two loose parts are a pointer's toy. */
+  .nav .go{top:0;gap:7px;box-sizing:border-box;height:40px;padding:0 14px;border-radius:14px;background:var(--ink);color:var(--bg);transition:background .5s,color .5s,opacity .12s}
+  .nav .go:active{opacity:.8}
+  .nav .go i,.nav .go b,.nav .go:hover i,.nav .go:hover b,.nav .go:focus-visible i,.nav .go:focus-visible b,.nav .go:active i,.nav .go:active b{width:auto;height:auto;padding:0;border-radius:0;background:none;color:inherit;box-shadow:none;transform:none;font:700 15px/1 var(--t)}
+  .nav .go i svg{width:15px;height:15px}
+  /* off the landing page the pill is the arrow alone: "Download" is wider than the landing page's
+     "Get it", and would push the bar off a narrow phone */
+  .nav .far b{display:none}
+}
 
 
 /* ---------- spaces (base = flat, stacked colour blocks) ---------- */
@@ -927,15 +952,6 @@ html.dk-fly body>:not(.deck){opacity:0!important}
 
 @media (max-width:480px){
   body{font-size:17px}
-  .nav .x,.nav .ni{display:none}
-  .nav{left:16px;right:16px;top:14px;gap:6px;font-size:15px}
-  .nav nav a{padding:0 10px;opacity:1}
-  .nav .brand{font-size:18px}
-  /* the bar's button: one flat pill. Its two loose parts are a pointer's toy. */
-  .nav .go{top:0;gap:7px;height:40px;padding:0 14px;border-radius:14px;background:var(--ink);color:var(--bg);transition:background .5s,color .5s,opacity .12s}
-  .nav .go:active{opacity:.8}
-  .nav .go i,.nav .go b,.nav .go:hover i,.nav .go:hover b,.nav .go:focus-visible i,.nav .go:focus-visible b,.nav .go:active i,.nav .go:active b{width:auto;height:auto;padding:0;border-radius:0;background:none;color:inherit;box-shadow:none;transform:none;font:700 15px/1 "Instrument Sans",sans-serif}
-  .nav .go i svg{width:15px;height:15px}
   .hero{padding-bottom:36px}
   .feat{padding:60px 16px 48px}
   .in{gap:22px}
@@ -1265,9 +1281,9 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
     </div>
     <footer>
       <div class="mentions">
-    <div class="fl"><span class="label">Guides</span><ul><li><a href="arc-shutdown/">Arc shuts down on December 22</a></li><li><a href="back-up-arc/">Back up Arc</a></li><li><a href="import-from-arc/">Move from Arc in one click</a></li><li><a href="windows/">Arc alternative for Windows</a></li><li><a href="vertical-tabs-windows/">Vertical tabs on Windows</a></li><li><a href="developers/">A browser for AI coding agents</a></li><li><a href="arc-alternatives/">Arc alternatives compared</a></li><li><a href="arc-alternatives-spaces/">Alternatives with spaces</a></li></ul></div>
+    <div class="fl"><span class="label">Guides</span><ul><li><a href="arc-shutdown/">Arc shuts down on December 22</a></li><li><a href="back-up-arc/">Back up Arc</a></li><li><a href="import-from-arc/">Move from Arc in one click</a></li><li><a href="windows/">Arc alternative for Windows</a></li><li><a href="developers/">A browser for AI coding agents</a></li><li><a href="arc-alternatives/">Arc alternatives compared</a></li></ul></div>
     <div class="fl"><span class="label">Featured in</span><ul><li><a href="https://piunikaweb.com/2026/11/18/roundup-of-every-arc-browser-alternative-we-know/">PiunikaWeb</a></li><li><a href="https://www.opensourcealternatives.to/item/meridian-browser">Open Source Alternatives</a></li></ul></div>
-    <div class="fl"><span class="label">Read more, by the author</span><ul><li><a href="https://habr.com/ru/articles/1109084/" hreflang="ru">Habr (in Russian)</a></li></ul></div>
+    
   </div>
   <p>Made with care. Not affiliated with The Browser Company; "Arc" is their trademark.</p>
   <ul class="fnav"><li><a href="https://github.com/Undermove/meridian-browser">GitHub</a></li><li><a href="https://github.com/Undermove/meridian-browser/releases">Releases</a></li><li><a href="privacy.html">Privacy</a></li><li><a href="https://github.com/Undermove/meridian-browser/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a></li><li><a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></li></ul>
@@ -2948,7 +2964,13 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
   }
   function frame() {
     raf = 0;
-    if (!kin) return;
+    if (!kin) {
+      // flat: the bar takes the colours of the section under its middle, the last one that starts above it
+      // (none does when the page is pulled down past its top: the first one then)
+      const mid = navBar.getBoundingClientRect().bottom / 2 + scrollY;
+      navBar.className = 'nav s' + Math.max(0, tops.findLastIndex((t) => t <= mid));
+      return;
+    }
     const y = scrollY, p = [1];
     for (let i = 1; i < N; i++) p[i] = clamp((y + vh - tops[i]) / vh);
     const cur = POSE[0].slice();

@@ -1,36 +1,56 @@
 <!--{
-  "nav": "Save your Arc Boosts",
+  "nav": "Rescue your Arc Boosts",
   "order": 1.6,
   "title": "How to save your Arc Boosts before December 22",
   "description": "Arc can't export Boosts, and they're gone after December 22, 2026. How to find every Boost you made, copy its code and keep using it in another browser.",
   "og_image": "screenshot.jpg",
   "h1": "How to save your Arc Boosts before December 22",
-  "lede": "Arc has no export for Boosts, and after December 22 you won't be able to open them. If you wrote your own, here's how to keep them.",
-  "updated": "Based on Arc's help center and release notes as checked on November 24, 2026."
+  "lede": "Arc can't export Boosts, and after December 22 you can't open them.<br>If you wrote your own, here's how to keep them.",
+  "updated": "Based on Arc's help center and release notes as checked on November 24, 2026.",
+  "space": "s5",
+  "icon": "bolt",
+  "arc": ["!Dec 22"],
+  "h1_lines": ["How to save", "*your Arc Boosts", "before December 22"]
 }-->
 <h2>What Arc says</h2>
-<p>Arc's own help page answers "Can I save my Boosts?" with: "No. Boosts can't be exported from Arc", and adds that you won't be able to get to them after Arc is sunset on December 22, 2026. So the only way to keep a Boost is to copy it out yourself while Arc still works.</p>
+<blockquote class="quote"><b>Can I save my Boosts?</b><p>No. Boosts can't be exported from Arc</p><cite>Arc Help Center</cite></blockquote>
+<p>Arc adds that you won't be able to get to them after it is sunset on December 22, 2026.</p>
+<p>So the only way to keep a Boost is to copy it out yourself while Arc still works.</p>
 
 <h2>1. Find all your Boosts</h2>
-<p>In Arc, press <kbd>⌘T</kbd> and type <b>View Boosts</b>. That lists the Boosts on this computer. Go through the list and decide which ones you'd miss. Boosts you only turned on for colors or fonts are quick to remake; the ones with your own CSS or JavaScript are the ones to save.</p>
+<ul class="paths">
+  <li><b>In Arc</b><span class="path"><kbd>⌘T</kbd> › <kbd>View Boosts</kbd></span></li>
+</ul>
+<p>That lists the Boosts on this computer. Go through the list and decide which ones you'd miss.</p>
+<p class="slip"><b>Quick to remake</b>Boosts you only turned on for colors or fonts.</p>
+<p class="slip"><b>Worth saving</b>The ones with your own CSS or JavaScript.</p>
 
 <h2>2. Copy the code of each Boost you wrote</h2>
-<ol>
-  <li>Open the site the Boost is for, then open the Boost in Arc's Boosts editor.</li>
-  <li>Copy what's in the <b>CSS</b> and <b>JavaScript</b> parts into a plain text file. Name it after the site, for example <i>github.com.css</i> and <i>github.com.js</i>.</li>
-  <li>Keep the files outside Arc: a cloud drive, a notes app or a backup disk.</li>
+<ol class="steps">
+  <li><label><input type="checkbox"><span><b>Open the Boost.</b><br>Go to its site, then open it in Arc's Boosts editor.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Copy its code.</b><br>Paste the CSS and the JavaScript into plain text files named after the site: <code>github.com.css</code> and <code>github.com.js</code>.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Store the files outside Arc.</b><br>A cloud drive, a notes app or a backup disk will do.</span></label></li>
 </ol>
-<p>For Boosts you made with Zap, write down what you removed (or take a screenshot of the site with and without the Boost), so you can zap the same things again.</p>
+<p class="slip"><b>Made with Zap?</b>Write down what you removed, or take a screenshot of the site with and without the Boost, so you can zap the same things again.</p>
 
 <h2>3. Don't rely on share links</h2>
-<p>Arc can share a Boost as a link (<kbd>⌘T</kbd>, then <b>Share Boost</b>). Those links are served by Arc, so treat them as a way to send a Boost to a friend today, not as a backup for next year. Keep the text files from step 2.</p>
+<ul class="paths">
+  <li><b>Sharing a Boost</b><span class="path"><kbd>⌘T</kbd> › <kbd>Share Boost</kbd></span></li>
+</ul>
+<p>Arc can share a Boost as a link, but Arc serves those links.</p>
+<p>Use one to send a Boost to a friend today. Don't count on it as a backup for next year.</p>
+<p class="slip"><b>The real backup</b>The text files holding your Boosts' code.</p>
 
 <h2>4. Use them in your next browser</h2>
-<ul>
-  <li><b>Any Chromium browser</b>: put the CSS into a style extension such as Stylus, and the JavaScript into a userscript manager such as Violentmonkey.</li>
-  <li><b>Meridian</b> has Boosts too, and <a href="../import-from-arc/">its import</a> reads your Arc Boosts from Arc's files on your computer while Arc is still installed. Even so, keep your own copy from step 2: whatever browser you pick, don't bet your favorite Boost on anyone's import.</li>
+<ul class="paths">
+  <li><b>Any Chromium browser</b><span>CSS goes into a style extension, such as Stylus.<br>JavaScript goes into a userscript manager, such as Violentmonkey.</span></li>
+  <li><b>Meridian</b><span>Meridian has Boosts too.<br>Its import reads your Arc Boosts from Arc's files on your computer, while Arc is still installed.</span></li>
 </ul>
-<p>The rest of what to save before the sunset is in <a href="../back-up-arc/">the full Arc backup checklist</a>.</p>
+<p class="slip"><b>Keep your own copy</b>Keep those text files, whatever browser you pick.<br>They're a spare copy you can always go back to.</p>
+<ul class="links">
+  <li><a href="../import-from-arc/">What Meridian's import brings over</a></li>
+  <li><a href="../back-up-arc/">The full Arc backup checklist</a></li>
+</ul>
 
 <h2>Sources</h2>
 <ul class="sources">

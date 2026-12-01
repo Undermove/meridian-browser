@@ -1,0 +1,44 @@
+<figure class="demo" aria-label="Claude Code">
+  <input type="radio" name="ask" id="ask-wait" aria-label="Waiting for your answer" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
+  <div class="win">
+    <div class="side">
+      <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0l-6-6m6 6l-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/></svg></div>
+      <div class="url"><span>Workbench</span></div>
+      <div class="sp">Personal</div>
+      <div class="today">Today</div>
+      <div class="row add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New Tab</div>
+      <div class="row tab"><i class="ic wb"></i>my-app</div>
+      <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><label class="mc" for="mc-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/></svg><b class="badge">1</b></label><i class="dots"></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></div>
+    </div>
+    <div class="page">
+      <div class="v wb">
+        <div class="tb"><span class="proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.5l2 2.5h7.5a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>my-app</span><i class="ag c" title="Claude Code">C</i><i class="ag" title="Codex">X</i><i class="ag" title="Gemini CLI">G</i><span class="addr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg>http://localhost:3000</span><span class="br"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 8v8M17 10c0 4-10 2-10 6"/></svg>main</span><label class="mcb" for="mc-open">Mission Control</label></div>
+        <div class="cols">
+          <div class="files"><small>Files</small><label for="f-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4V20.5H7zM14 3.5v4h4"/></svg>app.js</label><label for="f-test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4V20.5H7zM14 3.5v4h4"/></svg>app.test.js</label><label for="f-pkg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4V20.5H7zM14 3.5v4h4"/></svg>package.json</label></div>
+          <div class="main"><div class="ed"><div class="name"><span class="n-app">app.js</span><span class="n-test">app.test.js</span><span class="n-pkg">package.json</span></div><pre class="c-app"><span>export function add(a, b) {</span><span>  return a + b;</span><span>}</span></pre><pre class="c-test"><span>import { add } from './app.js';</span><span>test('adds', () =&gt; {</span><span>  expect(add(2, 3)).toBe(5);</span><span>});</span></pre><pre class="c-pkg"><span>{</span><span>  "name": "my-app",</span><span>  "scripts": { "test": "node --test" }</span><span>}</span></pre></div>
+          <div class="term">
+            <p class="you">› Run the tests</p>
+            <p class="q">Claude Code wants to run <code>npm test</code></p>
+            <p class="r allow">$ npm test<i class="run"></i><br><span class="res">✓ All tests passed</span></p>
+            <p class="r deny"><span>✗ Denied</span></p>
+            <p class="r always">$ npm test<i class="run"></i><br><span class="res">✓ All tests passed</span><br><small class="res">npm test won't ask again</small></p>
+          </div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="who"><b>C</b><span>Claude Code<small>Personal · my-app</small></span><i class="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></i></div>
+        <strong>Run a command</strong>
+        <code>npm test</code>
+        <div class="btns"><label for="ask-allow">Allow</label><label for="ask-deny">Deny</label><label for="ask-always">Always allow</label><span>Open</span></div>
+      </div>
+    </div>
+    <div class="mcw"><div class="mcp">
+      <div class="mh"><b>Mission Control</b><span class="pill a">0 working</span><span class="pill a hot">1 waiting for you</span><span class="pill b hot">1 working</span><span class="pill b">0 waiting for you</span><kbd>⇧⌘M</kbd><label class="close" for="mc-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></label></div>
+      <div class="mtabs"><span class="on">All spaces <i>1</i></span><span>Personal <i>1</i></span></div>
+      <div class="mbody">
+        <div class="list"><small>Personal · 1 agent</small><div class="agent"><i class="av">C</i><span><b>Run the tests</b><em>Claude Code · Local · my-app</em><span class="status"></span></span></div></div>
+        <div class="det"><strong>Run the tests</strong><em>Claude Code</em><span class="status"></span><dl><dt>Runs</dt><dd>On this Mac</dd><dt>Space</dt><dd>Personal</dd><dt>Project</dt><dd>my-app</dd></dl><label class="open" for="mc-open">Open terminal</label></div>
+      </div>
+    </div></div>
+  </div>
+</figure>

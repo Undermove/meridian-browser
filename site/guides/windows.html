@@ -1,33 +1,72 @@
 <!--{
-  "nav": "Arc alternative for Windows",
+  "nav": "Miss Arc on Windows?",
   "order": 3,
   "title": "Arc alternative for Windows with Arc import | Meridian",
-  "description": "Meridian for Windows 10 and 11: Arc's sidebar, spaces, pinned tabs and split view, with one-click import from Arc. Free and open source.",
+  "description": "Meridian for Windows 10 and 11: Arc's sidebar with vertical tabs, spaces, pinned tabs and split view, and one-click import from Arc. Free and open source.",
   "og_image": "screenshot.jpg",
   "h1": "An Arc alternative for Windows",
-  "lede": "Meridian runs on Windows 10 and 11 with the sidebar you know from Arc, and it imports your Arc spaces, tabs and logins.",
-  "updated": "Updated November 20, 2026, for Meridian 0.6.13."
+  "lede": "Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.<br>It imports your Arc spaces, tabs and logins.",
+  "figure": "panes",
+  "updated": "Updated November 20, 2026.",
+  "space": "s4",
+  "icon": "windows",
+  "h1_lines": ["An Arc alternative", "*for Windows"]
 }-->
 <h2>What you get on Windows</h2>
-<ul>
-  <li><b>Spaces</b> with their own color, icon and profile, so work and personal logins stay apart. <code>Alt+1…9</code> or <code>Ctrl+Alt+←/→</code> switch between them.</li>
-  <li><b>Pinned tabs and folders</b>, <b>Favorites</b>, and a <b>Today</b> list that archives itself.</li>
-  <li><b>Command bar</b> (<code>Ctrl+T</code>): open tabs, history, the archive and the web in one list.</li>
-  <li><b>Split view</b> (<code>Ctrl+Shift+=</code>), Peek, Boosts and the Little window.</li>
-  <li><b>Built on Chromium</b>: sites, Google sign-in, passkeys and Chrome Web Store extensions work as in Chrome.</li>
-  <li><b>Updates itself</b>: it checks every 20 minutes, shows what's new and restarts with your tabs.</li>
-  <li>The <a href="../developers/">Workbench and the MCP server</a> for AI coding agents.</li>
+<ul class="feats">
+  <li><b>Spaces</b><span>Each has its own color, icon and profile, so work and personal logins stay apart.</span><span class="keys"><kbd>Alt+1…9</kbd> or <kbd>Ctrl+Alt+←/→</kbd></span></li>
+  <li><b>Pinned tabs</b><span>And folders, plus Favorites, and a Today list that archives itself.</span><span class="keys"><kbd>Ctrl+S</kbd> hides the sidebar</span></li>
+  <li><b>Command bar</b><span>Open tabs, history, the archive and the web in one list.</span><span class="keys"><kbd>Ctrl+T</kbd></span></li>
+  <li><b>Split view</b><span>And Peek, Boosts and the Little window.</span><span class="keys"><kbd>Ctrl+Shift+=</kbd></span></li>
+  <li><b>Built on Chromium</b><span>Sites, Google sign-in, passkeys and Chrome Web Store extensions work as in Chrome.</span></li>
+  <li><b>Updates itself</b><span>It checks every 20 minutes, shows what's new and restarts with your tabs.</span></li>
+</ul>
+<p class="ask">Use AI coding agents?</p>
+<ul class="links">
+  <li><a href="../developers/">The Workbench and the MCP server</a></li>
 </ul>
 
 <h2>Importing from Arc on Windows</h2>
-<p>Quit Arc first, then choose <b>Import from Arc</b>. Spaces, pinned tabs, folders, favorites, logins, passwords and history come over. Arc's extensions don't come over on Windows yet; install them again from the Chrome Web Store. <a href="../import-from-arc/">Everything the import covers</a>.</p>
-
-<p>Only after vertical tabs? <a href="../vertical-tabs-windows/">Here are your options on Windows</a>.</p>
+<ol class="steps">
+  <li><label><input type="checkbox"><span><b>Quit Arc first.</b><br>While it's open, Arc locks the files that hold your logins.</span></label></li>
+  <li><label><input type="checkbox"><span><b>Choose Import from Arc.</b><br>The welcome tour offers it the first time Meridian starts. Later, it's in Settings.</span></label></li>
+</ol>
+<p>These come over:</p>
+<ul class="moves">
+  <li>Spaces</li><li>Pinned tabs</li><li>Folders</li><li>Favorites</li><li>Logins</li><li>Passwords</li><li>History</li>
+</ul>
+<p class="slip"><b>Not yet: extensions</b>Arc's extensions don't come over on Windows yet. Install them again from the Chrome Web Store.</p>
+<ul class="links">
+  <li><a href="../import-from-arc/">Everything the import covers</a></li>
+</ul>
 
 <h2>Install</h2>
-<ol>
-  <li>Download <a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe">Meridian-win.exe</a> (Windows 10 and 11, x64).</li>
-  <li>If SmartScreen says "Windows protected your PC", click <b>More info › Run anyway</b>. Meridian isn't signed with a paid Microsoft certificate yet. Every release has signed checksums (<code>SHA256SUMS-win.txt</code>) to check the download.</li>
-</ol>
+<ul class="links">
+  <li><a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe">Download Meridian for Windows</a></li>
+</ul>
+<p>Runs on Windows 10 and 11, on x64 processors. Windows on ARM isn't supported.</p>
+<p>Windows may warn you: "Windows protected your PC". That's SmartScreen. Meridian isn't signed with a paid Microsoft certificate yet.</p>
+<ul class="paths">
+  <li><b>To get past SmartScreen</b><span class="path"><kbd>More info</kbd> › <kbd>Run anyway</kbd></span></li>
+</ul>
+<p class="slip"><b>Check the download</b>Every release comes with signed checksums, in <code>SHA256SUMS-win.txt</code>.</p>
+<p class="slip"><b>Honest note</b>The Windows build has had less hands-on testing than the Mac one.<br>If something breaks, please <a href="https://github.com/Undermove/meridian-browser/issues">report it</a>.</p>
 
-<div class="note warn"><b>Honest note:</b> the Windows build has had less hands-on testing than the Mac one. If something breaks, please <a href="https://github.com/Undermove/meridian-browser/issues">report it</a>. Windows on ARM isn't supported.</div>
+<h2>Only after|*vertical tabs? {#vertical-tabs}</h2>
+<p>You may not need a new browser: Microsoft Edge has vertical tabs built in.</p>
+<ul class="paths">
+  <li><b>In Microsoft Edge</b><span class="path"><kbd>Search tabs</kbd> › <kbd>Turn on Vertical Tabs</kbd></span></li>
+</ul>
+<p><b>Search tabs</b> is the icon in the window's top-left corner.</p>
+<p>Or press <code>Ctrl+Shift+,</code> instead.</p>
+<p class="slip"><b>Edge or Meridian?</b>Only want your tabs down the side? Edge is all you need.<br>Want spaces, pinned tabs and folders too? That's Meridian.</p>
+<p class="ask">Looking at other options?</p>
+<ul class="links">
+  <li><a href="../arc-alternatives/">Arc alternatives compared</a></li>
+</ul>
+
+<h2>Sources</h2>
+<ul class="sources">
+  <li>Microsoft: <a href="https://explore.microsoft.com/en-us/edge/features/vertical-tabs">Vertical tabs in Microsoft Edge</a></li>
+  <li>Meridian: <a href="https://github.com/Undermove/meridian-browser">github.com/Undermove/meridian-browser</a></li>
+</ul>

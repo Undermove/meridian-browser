@@ -23,8 +23,8 @@ const EXCLUSIONS = path.join(ROOT, 'tests/site/web/coverage-exclusions.json');
 export const PAGES = [
   'docs/index.html',
   'docs/changelog.html',
-  'docs/ru/changelog.html',
-  'site/pages/changelog.html',
+  'docs/arc-shutdown/index.html',
+  'docs/arc-alternatives/index.html',
   'site/lab/index.html',
   'site/lab/01-prime-meridian.html',
   'site/lab/02-the-window.html',

@@ -1,41 +1,79 @@
 <!--{
-  "nav": "Сравнение альтернатив Arc",
   "order": 5,
-  "title": "Альтернативы Arc: Zen, Dia, Ardia, Crest, Yab и Meridian",
-  "description": "Сравнение браузеров, на которые переходят с Arc, по фактам: движок, Mac и Windows, открытый код, импорт из Arc и цена, с источниками.",
+  "title": "Альтернативы Arc в сравнении: Zen, Dia, Ardia, Crest, Yab",
+  "description": "Сравнение браузеров, на которые уходят с Arc, по проверенным фактам: движок, платформы, открытый код, импорт из Arc, цена, спейсы, закреплённые вкладки и сплит-вью, и когда лучше выбрать другой. С источниками.",
   "og_image": "screenshot.jpg",
-  "h1": "Альтернативы Arc: сравнение",
-  "lede": "Шесть браузеров, на которые переходят с Arc, в сравнении по фактам. Каждая ячейка взята с сайта, из документации или репозитория самого продукта.",
-  "updated": "Проверено 20 ноября 2026 года. Продукты быстро меняются: если ячейка устарела, пожалуйста, откройте issue на GitHub."
+  "h1": "Жизнь после Arc",
+  "lede": "Шесть браузеров, на которые уходят с Arc, бок о бок.<br>Без оценок, только то, что каждый пишет о себе сам.",
+  "updated": "Каждая ячейка заново проверена 1 декабря 2026 года. Продукты быстро меняются: если ячейка устарела, пожалуйста, откройте issue на GitHub.",
+  "space": "s8",
+  "icon": "table",
+  "figure": "lanes",
+  "h1_lines": ["*Жизнь", "после Arc"]
 }-->
-<p>Meridian делаем мы, учитывайте это при чтении. Мы старались быть честными: никаких оценок, только факты, которые каждый продукт сообщает о себе. Если продукт об этом не говорит, в ячейке написано <i>не указано</i>.</p>
+<p class="slip"><b>Кто пишет</b>Meridian делаем мы, учитывайте это при чтении.<br>Мы старались быть честными: никаких оценок, только факты, которые каждый продукт сообщает о себе. Если продукт об этом молчит, в ячейке написано <i>не указано</i>.</p>
 
 <div class="tablewrap"><table>
-  <tr><th>Браузер</th><th>Движок</th><th>Mac / Windows</th><th>Открытый код</th><th>Импорт из Arc</th><th>Цена</th></tr>
-  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Firefox</td><td>Да / Да (ещё Linux; бета)</td><td>Да, MPL-2.0</td><td>Пока не встроен (команда говорит, что планирует)</td><td>Бесплатно</td></tr>
-  <tr><td><a href="https://www.diabrowser.com/">Dia</a><br><small>от The Browser Company</small></td><td>Chromium</td><td>Да / Да</td><td>Не указано</td><td>Спейсы (как профили), избранное, закреплённые вкладки, папки, закладки, история, пароли, расширения, открытые вкладки</td><td>Бесплатно; платные планы $10 и $100 в месяц</td></tr>
-  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td>Chromium</td><td>Да (Apple silicon) / Ночные сборки</td><td>Да, GPL-3.0</td><td>Спейсы (как профили), закреплённые вкладки, папки, избранное, открытые вкладки; закладки, история, пароли и куки в первом профиле. Без Boosts и Easels</td><td>Бесплатно</td></tr>
-  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td>По умолчанию Chromium, по желанию WebKit</td><td>Да (Apple silicon, macOS 26.1+) / Не указано</td><td>Да, MPL-2.0</td><td>Спейсы; остальное не указано</td><td>Бесплатно</td></tr>
-  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a><br><small>Yet Another Browser</small></td><td>WebKit</td><td>Да (macOS 15.4+) / Не указано</td><td>Не указано</td><td>Спейсы, закреплённые вкладки, папки</td><td>Бесплатно; ИИ работает по вашему плану Claude или ChatGPT</td></tr>
-  <tr><td class="us">Meridian</td><td>Chromium</td><td>Да (Apple silicon) / Да (Windows 10 и 11)</td><td>Да, MIT</td><td>Спейсы с цветами, закреплённые вкладки, папки, избранное, открытые вкладки, логины, пароли и карты, история, Boosts, правила Air Traffic Control, расширения (Mac)</td><td>Бесплатно</td></tr>
+  <tr><th>Браузер</th><th>Движок</th><th>Компьютер</th><th>Телефон</th><th>Открытый код</th><th>Импорт из Arc</th><th>Бесплатно</th></tr>
+  <tr><td><a href="https://zen-browser.app/"><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Zen</a></td><td>Firefox</td><td><dl class="sys"><dt>Mac</dt><dd><b class="yes">Да</b></dd><dt>Windows</dt><dd><b class="yes">Да</b></dd><dt>Linux</dt><dd><b class="yes">Да</b></dd></dl></td><td><dl class="sys"><dt>iOS</dt><dd><i class="no">Нет</i></dd><dt>Android</dt><dd><i class="no">Нет</i></dd></dl></td><td><span class="pair"><b class="yes">Да</b><small>MPL-2.0</small></span></td><td><span class="tags"><i>Спейсы</i><i>Профили</i></span><small>С версии 1.24b.</small></td><td><b class="yes">Да</b></td></tr>
+  <tr><td><a href="https://www.diabrowser.com/"><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96">Dia</a><br><small>от создателей Arc</small></td><td>Chromium</td><td><dl class="sys"><dt>Mac</dt><dd><b class="yes">Да</b> <small>Apple silicon</small></dd><dt>Windows</dt><dd><b class="yes">Да</b> <small>11</small></dd><dt>Linux</dt><dd><i class="ns">Не указано</i></dd></dl></td><td><dl class="sys"><dt>iOS</dt><dd><i class="ns">Не указано</i></dd><dt>Android</dt><dd><i class="ns">Не указано</i></dd></dl></td><td><i class="ns">Не указано</i></td><td><span class="tags"><i>Спейсы</i><i>Закреплённые вкладки</i><i>Папки</i><i>GitHub Live Folders</i><i>Избранное</i><i>Открытые вкладки</i><i>Закладки</i><i>История</i><i>Пароли</i><i>Куки</i><i>Расширения</i></span><small>Спейсы становятся профилями. Без Boosts и Easels.</small></td><td><b class="yes">Да</b><small>Планы за $10<br>и $100 в месяц</small></td></tr>
+  <tr><td><a href="https://ardia.dev/"><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</a></td><td>Chromium, для части сайтов WebKit</td><td><dl class="sys"><dt>Mac</dt><dd><b class="yes">Да</b> <small>Apple silicon</small></dd><dt>Windows</dt><dd>Ночная сборка</dd><dt>Linux</dt><dd>Ночная сборка</dd></dl></td><td><dl class="sys"><dt>iOS</dt><dd>TestFlight</dd><dt>Android</dt><dd>Файл APK</dd></dl></td><td><span class="pair"><b class="yes">Да</b><small>GPL-3.0</small></span></td><td><span class="tags"><i>Спейсы</i><i>Закреплённые вкладки</i><i>Папки</i><i>Избранное</i><i>Открытые вкладки</i><i>Архив вкладок</i><i>Сплит-вью</i><i>Закладки</i><i>История</i><i>Пароли</i><i>Куки</i><i>Темы</i><i>Правила Air Traffic Control</i></span></td><td><b class="yes">Да</b></td></tr>
+  <tr><td><a href="https://crestbrowser.com/"><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96">Crest</a></td><td>Chromium, по желанию WebKit</td><td><dl class="sys"><dt>Mac</dt><dd><b class="yes">Да</b> <small>macOS 15+</small></dd><dt>Windows</dt><dd>В разработке</dd><dt>Linux</dt><dd>В разработке</dd></dl></td><td><dl class="sys"><dt>iOS</dt><dd><b class="yes">Да</b> <small>iOS 26.1+</small></dd><dt>Android</dt><dd><i class="ns">Не указано</i></dd></dl></td><td><span class="pair"><b class="yes">Да</b><small>MPL-2.0</small></span></td><td><span class="tags"><i>Спейсы</i><i>Папки</i><i>Вкладки</i><i>Сплит-вью</i><i>Пароли</i><i>Расширения</i></span><small>Спейсы каждого профиля приезжают одной группой Sub-Spaces, с цветами и иконками. Импорт работает на Mac.</small></td><td><b class="yes">Да</b></td></tr>
+  <tr><td><a href="https://yetanotherbrowser.com/"><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96">Yab</a><br><small>Yet Another Browser</small></td><td>WebKit, по желанию Chromium</td><td><dl class="sys"><dt>Mac</dt><dd><b class="yes">Да</b> <small>macOS 15.4+</small></dd><dt>Windows</dt><dd><i class="no">Нет</i></dd><dt>Linux</dt><dd><i class="ns">Не указано</i></dd></dl></td><td><dl class="sys"><dt>iOS</dt><dd>Бета для iPhone</dd><dt>Android</dt><dd>Альфа</dd></dl></td><td><span class="pair"><b class="yes">Да</b><small>Apache-2.0</small></span></td><td><span class="tags"><i>Спейсы</i><i>Закреплённые вкладки</i><i>Папки</i><i>Избранное</i><i>Открытые вкладки</i><i>Сплит-вью</i><i>Закладки</i><i>История</i><i>Входы на сайты</i><i>Пароли</i><i>Карты</i><i>Расширения</i></span><small>Easels не переносятся.</small></td><td><b class="yes">Да</b><small>ИИ по подписке<br>Claude или ChatGPT</small></td></tr>
+  <tr class="us"><td class="us"><img class="logo" src="../icon.png" alt="" width="96" height="96">Meridian</td><td>Chromium</td><td><dl class="sys"><dt>Mac</dt><dd><b class="yes">Да</b> <small>Apple silicon</small></dd><dt>Windows</dt><dd><b class="yes">Да</b> <small>10 и 11</small></dd><dt>Linux</dt><dd><i class="no">Нет</i></dd></dl></td><td><dl class="sys"><dt>iOS</dt><dd><i class="no">Нет</i></dd><dt>Android</dt><dd><i class="no">Нет</i></dd></dl></td><td><span class="pair"><b class="yes">Да</b><small>MIT</small></span></td><td><span class="tags"><i>Спейсы</i><i>Закреплённые вкладки</i><i>Папки</i><i>Избранное</i><i>Открытые вкладки</i><i>История</i><i>Логины</i><i>Пароли</i><i>Карты</i><i>Расширения</i><i>Boosts</i><i>Правила Air Traffic Control</i></span><small>Спейсы сохраняют цвета. Расширения только на Mac.</small></td><td><b class="yes">Да</b></td></tr>
 </table></div>
 
 <h2>Примечания</h2>
-<ul>
-  <li><b>Zen</b> называет себя бетой, его сборки предварительные. Для переноса данных Arc в него есть сторонние скрипты.</li>
-  <li><b>Crest</b> в раннем доступе. Доступность на Windows не указана.</li>
-  <li><b>Ardia</b> пишет «пока только Mac», но предлагает и ночные сборки для Windows и Linux, с неподписанным установщиком для Windows.</li>
-  <li><b>Dia</b>: официальный путь The Browser Company для ухода с Arc. В справке Arc перечислены функции Arc, которых в Dia нет: Air Traffic Control, Boosts, Easels, Little Arc, Peek, TypeTravel и Instant Links.</li>
-  <li><b>Meridian</b>: есть Peek, Boosts, маленькое окно и Air Traffic Control, а ещё <a href="../developers/">рабочее место для ИИ-агентов</a>. Сборку для Windows тестировали меньше, чем для Mac, сборок для Linux и Mac на Intel нет.</li>
+<ul class="feats">
+  <li><b><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Zen</b><span>Называет себя бетой. Импорт из Arc появился в версии 1.24b, 29 октября. Версию для телефона делать не планируют.</span></li>
+  <li><b><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96">Crest</b><span>В раннем доступе. Приложения для iPhone и iPad работают на WebKit. Версии для Windows и Linux на ранней стадии разработки, поставить их пока нельзя.</span></li>
+  <li><b><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</b><span>Сборки для Windows и Linux ночные, установщик для Windows пока не подписан. Импорт из Arc кладёт первый спейс в текущий профиль, а из каждого следующего делает новый.</span></li>
+  <li><b><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96">Dia</b><span>Официальный путь The Browser Company для ухода с Arc. В справке Arc перечислены функции Arc, которых в Dia нет: Air Traffic Control, Boosts, Easels, Little Arc, Peek, TypeTravel и Instant Links.</span></li>
+  <li><b><img class="logo" src="../icon.png" alt="" width="96" height="96">Meridian</b><span>Нет сборок для Linux и Mac на Intel.</span></li>
 </ul>
-<p>Скоро уходите с Arc? Прочитайте, <a href="../arc-shutdown/">что будет 22 декабря</a>.</p>
+
+<h2>Спейсы и|*закреплённые|*вкладки</h2>
+<p>Если вы сидели в Arc ради спейсов и закреплённых вкладок, вот как с ними у каждого.</p>
+<div class="tablewrap"><table>
+  <tr><th>Браузер</th><th>Спейсы</th><th>Закреплённые вкладки</th><th>Папки</th><th>Сплит-вью</th></tr>
+  <tr><td><a href="https://zen-browser.app/"><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Zen</a></td><td><b class="yes">Да</b> называются Workspaces</td><td><b class="yes">Да</b> плюс Essentials</td><td><b class="yes">Да</b></td><td><b class="yes">Да</b> до 4 страниц</td></tr>
+  <tr><td><a href="https://www.diabrowser.com/"><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96">Dia</a></td><td>Вместо них профили. Спейсы Arc импортируются как профили.</td><td><b class="yes">Да</b></td><td>Как группы закреплённых вкладок, без вложенности</td><td><b class="yes">Да</b></td></tr>
+  <tr><td><a href="https://ardia.dev/"><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</a></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b> вложенные</td><td><b class="yes">Да</b> до 3 страниц</td></tr>
+  <tr><td><a href="https://crestbrowser.com/"><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96">Crest</a></td><td><b class="yes">Да</b> с Sub-Spaces</td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b> от 2 до 4 страниц</td></tr>
+  <tr><td><a href="https://yetanotherbrowser.com/"><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96">Yab</a></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td></tr>
+  <tr class="us"><td class="us"><img class="logo" src="../icon.png" alt="" width="96" height="96">Meridian</td><td><b class="yes">Да</b> у каждого свой профиль</td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td><td><b class="yes">Да</b></td></tr>
+</table></div>
+
+<h2>Когда лучше|*другой браузер</h2>
+<ul class="feats">
+  <li><b><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Движок Firefox</b><span>Из всех здесь на Firefox сделан только Zen.</span></li>
+  <li><b><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96"><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Linux</b><span>Zen или ночные сборки Ardia. У Meridian сборки для Linux нет.</span></li>
+  <li><b><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96"><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96"><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96"><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96">Синхронизация</b><dl class="who"><dt>Zen</dt><dd>По желанию, через аккаунт Mozilla</dd><dt>Dia</dt><dd>Со сквозным шифрованием</dd><dt>Crest</dt><dd>По желанию, через iCloud</dd><dt>Yab</dt><dd>По словам Yab, шифруется ещё на вашем Mac</dd><dt>Meridian</dt><dd>Синхронизации пока нет</dd></dl></li>
+  <li><b><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96"><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96"><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">На телефоне</b><dl class="who"><dt>Crest</dt><dd>App Store: iPhone, iPad</dd><dt>Yab</dt><dd>Бета для iPhone, альфа для Android</dd><dt>Ardia</dt><dd>TestFlight и APK для Android</dd><dt>Meridian</dt><dd>Только компьютер</dd></dl></li>
+  <li><b><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96">Официальный путь</b><span>От The Browser Company это Dia. Большинство новых пользователей на Mac получают его ИИ в платных планах, после 14 дней пробного периода. На Windows и у прежних пользователей всё пока остаётся как было.</span></li>
+  <li><b><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Без встроенного ИИ</b><span>В браузере Ardia для компьютера ИИ нет. Можно подключить своего агента.</span></li>
+  <li><b><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96">Движок самого Mac</b><span>Yab работает на WebKit, который уже есть в вашем Mac. На Apple silicon вместо него можно включить Chromium.</span></li>
+</ul>
+
+<h2>Где тут Meridian</h2>
+<ul class="feats">
+  <li class="i-bolt"><b>Boosts переезжают</b><span>Как и правила Air Traffic Control, которые срабатывают по адресу ссылки, вместе со спейсами, вкладками, папками, логинами и историей. <a class="next" href="../import-from-arc/">Что именно переносится</a></span></li>
+  <li class="i-star"><b>Мелочи из Arc</b><span>Peek, Boosts, маленькое окно и Air Traffic Control здесь есть.</span></li>
+  <li class="i-box"><b>Импорт на Windows</b><span>Импорт из Arc работает и там, кроме расширений, пока. Нашу <a href="../windows/">версию для Windows</a> тестировали меньше, чем для Mac, так что шероховатости возможны.</span></li>
+  <li class="i-ask"><b>ИИ-агенты для кода</b><span>Они могут работать <a href="../developers/">в вашем браузере</a>. По желанию, по умолчанию выключено.</span></li>
+</ul>
+<p class="ask">Скоро уходите с Arc?</p>
+<ul class="links">
+  <li><a href="../arc-shutdown/">Что будет 22 декабря</a></li>
+  <li><a href="../back-up-arc/">Бэкап данных Arc (на английском)</a></li>
+</ul>
 
 <h2>Источники</h2>
 <ul class="sources">
-  <li>Zen: <a href="https://zen-browser.app/">zen-browser.app</a>, <a href="https://github.com/zen-browser/desktop">github.com/zen-browser/desktop</a>, <a href="https://github.com/zen-browser/desktop/discussions/8967">обсуждение импорта из Arc</a></li>
-  <li>Dia: <a href="https://www.diabrowser.com/plans">планы</a>, <a href="https://www.diabrowser.com/changelog">ченджлог</a>, <a href="https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia">Move from Arc to Dia</a>, <a href="https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions">Arc Sunset FAQ</a></li>
-  <li>Ardia: <a href="https://ardia.dev/">ardia.dev</a>, <a href="https://ardia.dev/arc/">ardia.dev/arc</a>, <a href="https://github.com/ardia-browser/ardia">github.com/ardia-browser/ardia</a></li>
-  <li>Crest: <a href="https://crestbrowser.com/">crestbrowser.com</a>, <a href="https://github.com/pauljoda/Crest">github.com/pauljoda/Crest</a></li>
-  <li>Yab: <a href="https://yetanotherbrowser.com/">yetanotherbrowser.com</a></li>
+  <li>Zen: <a href="https://zen-browser.app/">zen-browser.app</a>, <a href="https://github.com/zen-browser/desktop">github.com/zen-browser/desktop</a>, <a href="https://github.com/zen-browser/desktop/releases/tag/1.24b">заметки к выпуску 1.24b</a>, <a href="https://docs.zen-browser.app/faq">FAQ</a>, <a href="https://docs.zen-browser.app/user-manual/split-view">Split View</a>, <a href="https://github.com/zen-browser/desktop/releases/tag/1.22b">заметки к выпуску 1.22b</a></li>
+  <li>Dia: <a href="https://www.diabrowser.com/">diabrowser.com</a>, <a href="https://www.diabrowser.com/plans">планы</a>, <a href="https://www.diabrowser.com/changelog">ченджлог</a>, <a href="https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia">Move from Arc to Dia</a>, <a href="https://resources.arc.net/hc/en-us/articles/44413577819159-Arc-Sunset-Frequently-Asked-Questions">Arc Sunset FAQ</a></li>
+  <li>Ardia: <a href="https://ardia.dev/">ardia.dev</a>, <a href="https://ardia.dev/arc/">ardia.dev/arc</a>, <a href="https://ardia.dev/downloads/">загрузки</a>, <a href="https://github.com/ardia-browser/ardia">github.com/ardia-browser/ardia</a></li>
+  <li>Crest: <a href="https://crestbrowser.com/">crestbrowser.com</a>, <a href="https://crestbrowser.com/guides/move-to-crest/">Move to Crest</a>, <a href="https://github.com/crest-browser/Crest">github.com/crest-browser/Crest</a></li>
+  <li>Yab: <a href="https://yetanotherbrowser.com/">yetanotherbrowser.com</a>, <a href="https://yetanotherbrowser.com/switch/arc">Move from Arc to Yab</a>, <a href="https://yetanotherbrowser.com/changelog/0.48.0">ченджлог 0.48</a>, <a href="https://github.com/yetanotherbrowser/yab">github.com/yetanotherbrowser/yab</a></li>
   <li>Meridian: <a href="https://github.com/Undermove/meridian-browser">github.com/Undermove/meridian-browser</a></li>
 </ul>
