@@ -868,8 +868,9 @@ td>.yes+small{white-space:nowrap}
 .sys dd{margin:0;white-space:nowrap}
 .sys .yes,.sys .ns{font-size:.9em}
 .no{font-style:normal;opacity:.6}
-.yes{display:inline-flex;align-items:center;gap:.35em;margin-right:.2em;padding:.2em .72em .22em .56em;border-radius:99px;background:var(--on);color:var(--face);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 3px 0 color-mix(in srgb,var(--on) 60%,#000);font-weight:700;white-space:nowrap}
-.yes::before{content:"✓";font-size:.85em}
+.yes{display:inline-flex;align-items:center;gap:.28em;margin-right:.2em;padding:.2em .72em .22em .5em;border-radius:99px;background:var(--on);color:var(--face);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 3px 0 color-mix(in srgb,var(--on) 60%,#000);font-weight:700;white-space:nowrap}
+/* the checklist's tick (.steps label::after): keep the two drawings the same */
+.yes::before{content:"";flex:none;width:.95em;height:.95em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 12.8l4.6 4.6 9-10.4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 12.8l4.6 4.6 9-10.4'/%3E%3C/svg%3E") center/contain no-repeat}
 .ns{display:inline-block;padding:.12em .62em .14em;border:1.5px dashed currentColor;border-radius:99px;font-style:normal;white-space:nowrap;opacity:.6}
 tr.us{--face:var(--bg);--on:var(--ink);--wall:color-mix(in srgb,var(--bg) 58%,#000)}
 tr.us td{color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 6px 0 var(--wall)}
