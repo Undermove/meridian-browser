@@ -12,32 +12,18 @@
 <link rel="canonical" href="https://meridianbrowser.app/changelog.html">
 <meta property="og:locale" content="en_US">
 <link rel="icon" href="icon.png">
-<!-- the bar's faces -->
+<!-- the site's faces -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Roboto+Flex:wdth,wght@25..151,100..1000&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=DM+Mono:wght@400;500&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg: #fbfaff; --text: #1b1a24; --muted: #625f73; --faint: #8d8a9e; --card: #ffffff; --line: rgba(27, 26, 36, 0.09);
-    --c1: #9aa0f0; --c2: #7f73d9; --c3: #e48aa5; --ink: #4b40b8; --ok: #2f9e5b; --fix: #c2410c;
-    --shadow: 0 1px 2px rgba(40, 30, 90, 0.06), 0 12px 32px -12px rgba(60, 40, 140, 0.18);
-    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, Ubuntu, sans-serif;
-    color-scheme: light dark;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #121119; --text: #eeedf5; --muted: #a9a6ba; --faint: #7d7a8e; --card: #1c1a26; --line: rgba(255, 255, 255, 0.08); --ink: #b3abff; --fix: #fb923c;
-      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 12px 32px -12px rgba(0,0,0,0.6); }
-  }
+  /* the band of the header takes --bg and --ink from here: the night of the hero */
+  :root { --bg: #120E22; --ink: #FFF0D9; --night: #120E22; --cream: #FFF0D9; --hot: #FF5B1F;
+    --disp: "Anybody", "Arial Narrow", sans-serif; --text: "Instrument Sans", ui-sans-serif, system-ui, sans-serif; --mono: "DM Mono", ui-monospace, monospace; }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-  a { color: var(--ink); }
-  .wrap { width: min(800px, 100% - 32px); margin: 0 auto; }
-  .glow { position: absolute; inset: -200px 0 auto; height: 700px; pointer-events: none; z-index: 0;
-    background: radial-gradient(40% 50% at 25% 30%, color-mix(in srgb, var(--c1) 40%, transparent), transparent 70%),
-                radial-gradient(35% 45% at 80% 20%, color-mix(in srgb, var(--c3) 32%, transparent), transparent 70%);
-    filter: blur(20px); opacity: 0.7; }
-  header, main, footer { position: relative; z-index: 1; }
+  html { -webkit-text-size-adjust: 100%; overflow-x: clip; scroll-padding-top: 96px; }
+  body { margin: 0; background: var(--night); color: var(--cream); font: 17px/1.55 var(--text); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
   /* The header of every page (build.py puts it in place of the nav marks). It takes its two colours,
    --ink and --bg, from the class on it or from the page. While the page's script keeps html.kin set
    it floats with no ground of its own, over the space under it. Without that it is a band: the page
@@ -78,72 +64,175 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .nav .far b{display:none}
 }
   /* the page starts below the bar, a band 66px tall here */
-  header.wrap { padding-top: 68px; }
-  html { scroll-padding-top: 76px; }
+  header.hero { padding-top: 66px; }
 
-  .hero { padding: 40px 0 8px; }
-  h1 { font-size: clamp(34px, 5.4vw, 52px); line-height: 1.06; letter-spacing: -0.035em; margin: 0 0 12px; }
-  h1 .grad { background: linear-gradient(100deg, var(--c2), var(--c3)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lede { color: var(--muted); font-size: 18px; margin: 0 0 8px; max-width: 52ch; }
+  /* the colour worlds of the guides */
+  .s0{--bg:#FF5B1F;--ink:#1B0A03;--g1:#FF9A1F;--g2:#FF2E63}
+  .s1{--bg:#C9F02E;--ink:#0E3A24;--g1:#F6FF6B;--g2:#5FE08A}
+  .s2{--bg:#FF3F8E;--ink:#3B0413;--g1:#FF8A5C;--g2:#FF9AC6}
+  .s3{--bg:#2038FF;--ink:#FFF2D4;--g1:#0B1ED6;--g2:#4D7DFF}
+  .s4{--bg:#FFD41F;--ink:#062C2E;--g1:#FFF27A;--g2:#FFA91F}
+  .s5{--bg:#00CDB4;--ink:#06192B;--g1:#7DFFE2;--g2:#00A3CC}
+  .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
+  /* grain over every world, as on the landing page */
+  .grain::after, .line::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: overlay; border-radius: inherit;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
-  .release { padding: 40px 0 8px; border-bottom: 1px solid var(--line); }
-  .release:last-of-type { border-bottom: 0; }
-  .rhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
-  .rhead h2 { margin: 0; font-size: 28px; letter-spacing: -0.03em; }
-  .rhead h2 a { color: inherit; text-decoration: none; }
-  .rhead h2 a:hover::after { content: " #"; color: var(--faint); }
-  .date { color: var(--faint); font-size: 14px; }
-  .tag { font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 999px; color: var(--ink); background: color-mix(in srgb, var(--c2) 14%, var(--card)); }
-  .summary { color: var(--muted); margin: 4px 0 20px; font-size: 17px; max-width: 70ch; }
+  /* ── the hero: a night poster ── */
+  .hero { position: relative; overflow: hidden; isolation: isolate;
+    background: radial-gradient(60% 70% at 85% 30%, rgba(255, 91, 31, .35), transparent 70%), radial-gradient(50% 60% at 10% 100%, rgba(32, 56, 255, .45), transparent 70%), var(--night); }
+  .hero .in { width: min(1240px, 100% - 48px); margin: 0 auto; padding: 56px 0 120px; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 40px; align-items: center; }
+  h1 { margin: 0; font-family: var(--disp); text-transform: uppercase; line-height: .82; letter-spacing: -.01em; }
+  h1 span { display: block; }
+  h1 .thin { font-weight: 200; font-stretch: 150%; font-size: clamp(54px, 8.4vw, 132px); }
+  h1 .fat { font-weight: 900; font-stretch: 62%; font-size: clamp(150px, 23vw, 360px); line-height: .78; color: var(--hot);
+    text-shadow: .025em .025em 0 #FF2E63, .05em .05em 0 #2038FF; }
+  .jump { margin: 40px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 10px 8px; align-items: center; }
+  .jump::before { content: "Jump to"; font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; opacity: .6; margin-right: 6px; }
+  .jump a { display: grid; place-items: center; min-width: 54px; height: 42px; padding: 0 12px; border-radius: 12px; text-decoration: none;
+    font: 800 17px/1 var(--disp); font-stretch: 110%; background: var(--bg); color: var(--ink); box-shadow: 0 5px 0 color-mix(in srgb, var(--bg) 55%, #000);
+    transition: transform .25s cubic-bezier(.3, 1.7, .5, 1), box-shadow .1s; }
+  .jump a:hover { transform: translateY(-3px) rotate(-4deg); }
+  .jump a:active { transform: translateY(5px); box-shadow: 0 0 0 transparent; }
 
-  /* A release's changes as short items: a bold lead phrase, then one sentence. */
-  .items { list-style: none; margin: 14px 0 22px; padding: 0; display: grid; gap: 12px; max-width: 72ch; }
-  .items li { position: relative; padding-left: 22px; color: var(--muted); }
-  .items li::before { content: ""; position: absolute; left: 3px; top: 0.6em; width: 8px; height: 8px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--c2), var(--c3)); }
-  .items b { color: var(--text); font-weight: 650; }
-  .items.fixed { gap: 6px; }
-  .items.fixed li::before { width: 6px; height: 6px; left: 4px; top: 0.68em; background: var(--fix); }
+  /* the three newest releases, fanned like slabs */
+  .tickets { position: relative; height: 520px; perspective: 1600px; }
+  .tickets a { position: absolute; left: 8%; right: 4%; display: block; padding: 26px 28px 30px; border-radius: 26px; text-decoration: none; background: var(--bg); color: var(--ink);
+    box-shadow: 0 10px 0 color-mix(in srgb, var(--bg) 55%, #000), 0 40px 60px -20px rgba(0, 0, 0, .6);
+    transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
+  .tickets a:nth-child(1) { top: 0; z-index: 3; transform: rotateX(18deg) rotateZ(-6deg) translateZ(60px); }
+  .tickets a:nth-child(2) { top: 165px; z-index: 2; transform: rotateX(18deg) rotateZ(3deg) translate(-6%, 0) translateZ(30px); }
+  .tickets a:nth-child(3) { top: 330px; z-index: 1; transform: rotateX(18deg) rotateZ(-2deg) translate(4%, 0); }
+  .tickets a:hover, .tickets a:focus-visible { transform: rotateX(0) rotateZ(0) translateZ(120px); z-index: 4; }
+  .tickets b { display: block; font: 900 64px/.9 var(--disp); font-stretch: 70%; letter-spacing: -.01em; }
+  .tickets small { position: absolute; top: 26px; right: 28px; font: 500 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .tickets span { display: block; margin-top: 10px; font-size: 16px; line-height: 1.4; max-width: 34ch; }
+  .tickets i { position: absolute; top: -14px; left: 22px; padding: 6px 12px; border-radius: 8px; transform: rotate(-4deg); font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; font-style: normal; background: var(--cream); color: var(--night); }
 
-  /* The release the browser opened (#vX), or the newest one, as a card. */
-  .release { scroll-margin-top: 20px; }
-  .release:target, main:not(:has(.release:target)) .release:first-of-type {
-    margin: 36px -32px 8px; padding: 28px 32px 8px; border: 1px solid var(--line); border-radius: 20px;
-    background: var(--card); box-shadow: var(--shadow); }
-  .release:target .summary, main:not(:has(.release:target)) .release:first-of-type .summary { color: var(--text); font-size: 18px; }
-  .release:target .rhead h2 { font-size: 32px; }
-  .release:target .rhead::before { content: "What's new in Meridian"; flex-basis: 100%; margin-bottom: -6px;
-    font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink); }
+  /* the words of the releases, on a band that runs */
+  /* the band clips the tilted ticker, or the page would scroll sideways */
+  .band { position: relative; z-index: 2; margin: -100px 0 -40px; padding: 40px 0; overflow: hidden; pointer-events: none; }
+  .ticker { margin: 0 -40px; transform: rotate(-2.2deg); background: var(--cream); color: var(--night); overflow: hidden; white-space: nowrap; padding: 18px 0 14px; box-shadow: 0 14px 0 rgba(0, 0, 0, .25); }
+  .ticker div { display: inline-flex; animation: run 40s linear infinite; }
+  .ticker span { font: 900 clamp(36px, 5.4vw, 76px)/1 var(--disp); font-stretch: 135%; text-transform: uppercase; padding-right: .5em; display: inline-flex; align-items: center; gap: .5em; }
+  .ticker span::after { content: ""; width: .32em; height: .32em; border-radius: 50%; background: var(--d, var(--hot)); }
+  .ticker span:nth-child(3n+2)::after { --d: #2038FF; }
+  .ticker span:nth-child(3n)::after { --d: #C9F02E; }
+  @keyframes run { to { transform: translateX(-50%); } }
 
-  .feature { display: grid; gap: 16px; margin: 0 0 28px; }
-  .feature.pic { grid-template-columns: minmax(0, 1fr); }
-  .feature h3 { margin: 0 0 4px; font-size: 19px; letter-spacing: -0.015em; }
-  .feature p { margin: 0 0 6px; color: var(--muted); }
-  .feature ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
-  .feature li { margin: 3px 0; }
-  .shot { margin: 4px 0 0; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--card); }
+  /* ── a world for each minor line ── */
+  main { position: relative; }
+  .line { position: relative; isolation: isolate; margin-top: -56px; border-radius: 56px 56px 0 0; color: var(--ink); padding: 140px 0 120px;
+    background: radial-gradient(70% 60% at 0% 0%, var(--g1), transparent 70%), radial-gradient(60% 50% at 100% 100%, var(--g2), transparent 70%), var(--bg); }
+  .line:first-child { margin-top: 40px; padding-top: 120px; }
+  .line > * { position: relative; z-index: 1; }
+  /* clip, not hidden: hidden would make a scroll box and stop .side sticking */
+  .line { overflow-x: clip; }
+  .line { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; padding-inline: max(24px, (100% - 1240px) / 2); }
+  .side { align-self: start; position: sticky; top: 96px; }
+  .ln { margin: 0; font: 900 clamp(150px, 21vw, 320px)/.8 var(--disp); font-stretch: 58%; letter-spacing: .03em;
+    -webkit-text-stroke: 0; text-shadow: .035em .035em 0 color-mix(in srgb, var(--bg) 60%, var(--ink)); }
+  .lnote { margin: 18px 0 0; font: 500 13px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; opacity: .8; }
+
+  /* a release: a slab on a side wall */
+  /* a slab is lighter than its world; on the dark worlds it leans to the world's ink */
+  .line { --card: color-mix(in srgb, var(--bg) 72%, #fff); }
+  .line.s3, .line.s8 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
+  .rels { display: grid; gap: 34px; align-content: start; }
+  .release { position: relative; padding: 30px 34px 26px; border-radius: 28px; scroll-margin-top: 110px;
+    background: var(--card); box-shadow: 0 8px 0 color-mix(in srgb, var(--bg) 62%, #000);
+    --mut: color-mix(in srgb, var(--ink) 80%, var(--bg)); }
+  .rhead { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 6px; }
+  .rhead h2 { margin: 0; font: 900 56px/.9 var(--disp); font-stretch: 72%; letter-spacing: -.01em; }
+  .rhead h2 a { text-decoration: none; }
+  .rhead h2 a:hover::after { content: "#"; margin-left: .1em; opacity: .4; }
+  .date { font: 500 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mut); }
+  .tag { position: absolute; top: -16px; right: 28px; padding: 8px 14px 7px; border-radius: 10px; transform: rotate(4deg);
+    font: 800 15px/1 var(--disp); font-stretch: 120%; text-transform: uppercase; background: var(--hot); color: #1B0A03; box-shadow: 0 5px 0 #A3300A; }
+  .summary { margin: 10px 0 18px; font-size: 19px; line-height: 1.45; max-width: 60ch; }
+  .rhead + .summary:last-child { margin-bottom: 6px; color: var(--mut); font-size: 17px; }
+
+  .items, .feature ul, ul.list { list-style: none; }
+  .feature li, ul.list li { position: relative; padding-left: 24px; }
+  .feature li::before, ul.list li::before { content: ""; position: absolute; left: 3px; top: .55em; width: 8px; height: 8px; border-radius: 3px; background: var(--ink); transform: rotate(45deg); }
+  .items { margin: 18px 0 10px; padding: 0; display: grid; gap: 14px; }
+  .items li { position: relative; padding-left: 30px; color: var(--mut); }
+  .items li::before { content: ""; position: absolute; left: 2px; top: .42em; width: 12px; height: 12px; border-radius: 4px; background: var(--ink); transform: rotate(45deg); }
+  .items b { color: var(--ink); font-weight: 700; }
+  h4 { display: flex; align-items: center; gap: 12px; margin: 26px 0 0; font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--mut); }
+  h4::after { content: ""; flex: 1; border-top: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent); }
+  h4 + .items { gap: 8px; font-size: 15.5px; }
+  /* a fix is a small tick */
+  h4 + .items li::before { width: 6px; height: 11px; border-radius: 0; background: none; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; top: .3em; left: 5px; }
+
+  .feature { margin: 16px 0 6px; }
+  .feature h3 { margin: 0 0 4px; font: 800 19px/1.15 var(--disp); font-stretch: 105%; }
+  .feature p { margin: 0 0 6px; color: var(--mut); }
+  .feature ul, ul.list { margin: 8px 0 0; padding-left: 0; color: var(--mut); }
+  .feature li, ul.list li { margin: 3px 0; }
+  .shot { margin: 14px 0 6px; border-radius: 18px; overflow: hidden; border: 3px solid var(--ink); box-shadow: 0 8px 0 var(--ink); transform: rotate(-.6deg); transition: transform .4s cubic-bezier(.3, 1.5, .5, 1); background: var(--ink); }
+  .shot:hover { transform: none; }
   .shot img { display: block; width: 100%; height: auto; }
-  figcaption { font-size: 13.5px; color: var(--faint); padding: 8px 12px; }
+  figcaption { font: 500 12.5px/1.4 var(--mono); padding: 10px 14px; color: var(--bg); }
+  .dl { margin: 18px 0 4px; font-size: 15px; color: var(--mut); }
+  kbd { font: 500 .82em var(--mono); padding: .1em .45em; border-radius: 6px; border: 1.5px solid currentColor; }
 
-  h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
-  ul.list { margin: 0; padding-left: 20px; }
-  ul.list li { margin: 4px 0; }
-  ul.list.fixed li::marker { color: var(--fix); }
-  .dl { margin: 18px 0 0; font-size: 14px; color: var(--faint); }
+  /* The release the browser opened (#vX), or the newest one: turned over and lifted out. */
+  .release:target, main:not(:has(.release:target)) .line:first-child .release:first-child {
+    background: var(--ink); color: var(--bg); --mut: color-mix(in srgb, var(--bg) 78%, var(--ink)); box-shadow: 0 12px 0 color-mix(in srgb, var(--ink) 55%, #000), 0 50px 80px -30px rgba(0, 0, 0, .55);
+    transform: rotate(-.8deg); padding-top: 46px; }
+  :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) :is(.items b, .feature h3) { color: var(--bg); }
+  .release:target li::before, main:not(:has(.release:target)) .line:first-child .release:first-child li::before { background: var(--bg); }
+  .release:target h4 + .items li::before, main:not(:has(.release:target)) .line:first-child .release:first-child h4 + .items li::before { background: none; border-color: var(--bg); }
+  :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) h4::after { border-color: color-mix(in srgb, var(--bg) 30%, transparent); }
+  :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) .rhead h2 { font-size: 88px; }
+  :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) .rhead::before { content: "What's new in Meridian"; position: absolute; top: 20px; left: 34px;
+    font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--mut); }
 
-  footer { padding: 56px 0 40px; text-align: center; color: var(--faint); font-size: 14px; }
-  footer a { color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .release { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+      .ln { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) { .ticker div { animation: none; } }
+  @keyframes rise { from { translate: 0 60px; rotate: 2deg; opacity: .2; } }
+  @keyframes grow { from { scale: .7; translate: -6% 0; opacity: .3; } }
+
+  footer { position: relative; margin-top: -56px; border-radius: 56px 56px 0 0; padding: 110px 24px 56px; text-align: center; background: var(--night); color: color-mix(in srgb, var(--cream) 70%, var(--night)); font-size: 15px; }
+  footer .big { margin: 0 0 18px; font: 900 clamp(48px, 9vw, 120px)/.9 var(--disp); font-stretch: 130%; text-transform: uppercase; color: var(--cream); }
+  footer .big a { text-decoration: none; }
+  footer .big em { font-style: normal; color: var(--hot); }
+
+  @media (max-width: 900px) {
+    .hero .in { grid-template-columns: minmax(0, 1fr); padding-bottom: 110px; }
+    .tickets { height: 430px; max-width: 520px; }
+    .line { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 110px; }
+    .side { position: static; display: flex; align-items: flex-end; gap: 18px; }
+    .ln { font-size: 150px; }
+    .lnote { margin: 0 0 10px; }
+  }
   @media (max-width: 560px) {
-    .rhead h2, .release:target .rhead h2 { font-size: 24px; }
-    .release { padding-top: 32px; }
-    .release:target, main:not(:has(.release:target)) .release:first-of-type { margin-inline: -8px; padding: 22px 18px 6px; border-radius: 16px; }
-    .release:target .summary, main:not(:has(.release:target)) .release:first-of-type .summary { font-size: 17px; }
+    .hero .in { width: calc(100% - 32px); padding-top: 40px; }
+    .tickets { height: 470px; }
+    .tickets a { left: 2%; right: 2%; padding: 22px 20px 24px; }
+    .tickets a:nth-child(2) { top: 150px; } .tickets a:nth-child(3) { top: 300px; }
+    .tickets b { font-size: 52px; }
+    .line { padding-inline: 16px; border-radius: 36px 36px 0 0; margin-top: -36px; padding-bottom: 90px; }
+    .ln { font-size: 120px; }
+    .release { padding: 24px 20px 20px; border-radius: 22px; }
+    .rhead h2 { font-size: 46px; }
+    :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) { padding-top: 42px; transform: none; }
+    :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) .rhead h2 { font-size: 64px; }
+    :is(.release:target, main:not(:has(.release:target)) .line:first-child .release:first-child) .rhead::before { left: 20px; }
+    .summary { font-size: 17.5px; }
+    .tag { right: 18px; }
+    footer { border-radius: 36px 36px 0 0; margin-top: -36px; }
   }
 </style>
 <script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
-<div class="glow" aria-hidden="true"></div>
 <header class="nav">
   <a class="brand" href="./"><svg viewBox="2.9 7.4 18.2 10.7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 16.5a7.5 7.5 0 0 1 15 0"/><circle cx="12" cy="16.5" r=".9" fill="currentColor"/></svg>Meridian</a>
   <nav aria-label="Main">
@@ -154,14 +243,28 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   </nav>
   <a class="go far" id="nav-go" href="./#install"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></i><b>Download</b></a>
 </header>
-<header class="wrap">
-  <div class="hero">
-    <h1>What's <span class="grad">new</span></h1>
-    <p class="lede">Every Meridian release, newest first. Meridian updates itself: it says what's new before it restarts.</p>
+<header class="hero grain">
+  <div class="in">
+    <div>
+      <h1><span class="thin">What's</span> <span class="fat">new</span></h1>
+      <ul class="jump">
+        <li><a class="s0" href="#line-1-5">1.5</a></li><li><a class="s3" href="#line-1-4">1.4</a></li><li><a class="s2" href="#line-1-3">1.3</a></li><li><a class="s4" href="#line-1-2">1.2</a></li><li><a class="s5" href="#line-1-1">1.1</a></li><li><a class="s1" href="#line-1-0">1.0</a></li><li><a class="s8" href="#line-0-6">0.6</a></li>
+      </ul>
+    </div>
+    <div class="tickets">
+      <a class="s0" href="#v1.5.4"><i>Latest</i><b>1.5.4</b><small>Nov 30</small><span>Two crash fixes, Pi in Ask, and a tidier Workbench.</span></a>
+      <a class="s2" href="#v1.5.3"><b>1.5.3</b><small>Nov 30</small><span>Studio for designers and managers, agents with their own marks.</span></a>
+      <a class="s4" href="#v1.5.2"><b>1.5.2</b><small>Nov 26</small><span>Claude connects on the first run.</span></a>
+    </div>
   </div>
 </header>
+<div class="band" aria-hidden="true"><div class="ticker"><div><span>Spaces</span><span>Studio</span><span>Boost</span><span>Ask</span><span>Workbench</span><span>Split view</span><span>Peek</span><span>Spaces</span><span>Studio</span><span>Boost</span><span>Ask</span><span>Workbench</span><span>Split view</span><span>Peek</span></div></div></div>
 
-<main class="wrap">
+<main>
+
+<div class="line s0" id="line-1-5">
+  <div class="side"><p class="ln">1.5</p><p class="lnote">5 releases<br>Nov 26 – Nov 30, 2026</p></div>
+  <div class="rels">
 
 <section class="release" id="v1.5.4">
   <div class="rhead"><h2><a href="#v1.5.4">1.5.4</a></h2><span class="date">November 30, 2026</span><span class="tag">Latest</span></div>
@@ -169,7 +272,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <ul class="items">
     <li><b>Pi in Ask.</b> Pi answers Ask under «Other agents» with the providers you set up in it, and OpenCode 2 answers on its own (macOS; thanks to aatumaykin).</li>
     <li><b>The Workbench top bar always fits.</b> Review changes and Open site shrink to an icon with a count, then fold into «…»; the Studio / Workbench switch never covers anything.</li>
-    <li><b>Previous / next chat</b> with ⌥⇧↑ / ⌥⇧↓ (Alt+Shift+↑/↓) in the Chats list, even from the terminal.</li>
+    <li><b>Previous / next chat</b> with <kbd>⌥⇧↑</kbd> / <kbd>⌥⇧↓</kbd> (Alt+Shift+↑/↓) in the Chats list, even from the terminal.</li>
     <li><b>«Review my changes» waits to be added</b> in Customize › Plugins instead of switching itself on.</li>
     <li><b>Sharper site icons</b> on pinned tiles.</li>
   </ul>
@@ -240,15 +343,36 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   </ul>
 </section>
 
+  </div>
+</div>
+
+<div class="line s3" id="line-1-4">
+  <div class="side"><p class="ln">1.4</p><p class="lnote">1 release<br>Nov 26, 2026</p></div>
+  <div class="rels">
+
 <section class="release" id="v1.4.0">
   <div class="rhead"><h2><a href="#v1.4.0">1.4</a></h2><span class="date">November 26, 2026</span></div>
   <p class="summary">Meridian moves to Chromium 159, the current Chrome stable, with its security fixes. We recommend updating. AI accounts per space: if you have more than one Claude, Codex, Copilot or Gemini account, choose which one each space uses (right-click a space › AI Accounts); Meridian never handles your sign-in itself. Settings › AI is shorter.</p>
 </section>
 
+  </div>
+</div>
+
+<div class="line s2" id="line-1-3">
+  <div class="side"><p class="ln">1.3</p><p class="lnote">1 release<br>Nov 25, 2026</p></div>
+  <div class="rels">
+
 <section class="release" id="v1.3.0">
   <div class="rhead"><h2><a href="#v1.3.0">1.3</a></h2><span class="date">November 25, 2026</span></div>
   <p class="summary">Workbench agents keep working when you close the Workbench tab or restart Meridian, and come back with the same session, mode and model. Customize the Workbench with examples to click, Designer mode and Minimal presets, and tabs on the left. Fewer questions about secret files. Agents upload through a site’s own button, press keys reliably and work only in the spaces you choose. Live folders from a feed or a GitHub search; a sleeping tab shows a moon.</p>
 </section>
+
+  </div>
+</div>
+
+<div class="line s4" id="line-1-2">
+  <div class="side"><p class="ln">1.2</p><p class="lnote">2 releases<br>Nov 25, 2026</p></div>
+  <div class="rels">
 
 <section class="release" id="v1.2.1">
   <div class="rhead"><h2><a href="#v1.2.1">1.2.1</a></h2><span class="date">November 25, 2026</span></div>
@@ -260,10 +384,24 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <p class="summary">Move in from Brave, Edge, Vivaldi, Opera, Firefox and Safari. The first run explains each macOS question before it appears and moves Meridian into Applications by itself. Send a report in one click, seeing exactly what's in it. ⌘T answers instantly: calculator, currency, time in other cities, translate, commands by name, site search with Tab or !bangs. Select several tabs at once, put a tab to sleep, Reader view, back up your spaces. Context Insights for Codex, OpenCode, Qwen, Gemini and Copilot. Fixes a crash when moving in from Chrome and similar browsers.</p>
 </section>
 
+  </div>
+</div>
+
+<div class="line s5" id="line-1-1">
+  <div class="side"><p class="ln">1.1</p><p class="lnote">1 release<br>Nov 25, 2026</p></div>
+  <div class="rels">
+
 <section class="release" id="v1.1.0">
   <div class="rhead"><h2><a href="#v1.1.0">1.1</a></h2><span class="date">November 25, 2026</span></div>
   <p class="summary">Try it with Claude: Meridian finds Claude on your computer, sets it up in one click and gives you ready-made things to try: give any site a new look, collect design trends from Pinterest into a moodboard, get a senior designer’s critique, tidy your tabs, or ask what else Meridian can do. Connect Cursor, VS Code, Windsurf, Copilot CLI, Gemini CLI, Qwen Code, Goose, Amp and Factory Droid in one click. Moving in from Arc comes first on the first run.</p>
 </section>
+
+  </div>
+</div>
+
+<div class="line s1" id="line-1-0">
+  <div class="side"><p class="ln">1.0</p><p class="lnote">2 releases<br>Nov 24, 2026</p></div>
+  <div class="rels">
 
 <section class="release" id="v1.0.1">
   <div class="rhead"><h2><a href="#v1.0.1">1.0.1</a></h2><span class="date">November 24, 2026</span></div>
@@ -274,6 +412,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="rhead"><h2><a href="#v1.0.0">1.0</a></h2><span class="date">November 24, 2026</span></div>
   <p class="summary">Meridian is now signed by Apple and notarized: macOS opens it with no warnings. After updating, macOS asks for access to “Meridian Safe Storage”: press Always Allow, so you stay signed in to your sites and it doesn’t ask again. Coming from 0.6.29 or earlier? Download 1.0 from this site, your data stays.</p>
 </section>
+
+  </div>
+</div>
+
+<div class="line s8" id="line-0-6">
+  <div class="side"><p class="ln">0.6</p><p class="lnote">31 releases<br>Nov 15 – Nov 24, 2026</p></div>
+  <div class="rels">
 
 <section class="release" id="v0.6.30">
   <div class="rhead"><h2><a href="#v0.6.30">0.6.30</a></h2><span class="date">November 24, 2026</span></div>
@@ -772,9 +917,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <p class="dl">Older versions are on <a href="https://github.com/Undermove/meridian-browser/releases">GitHub</a>.</p>
 </section>
 
+  </div>
+</div>
+
 </main>
 
-<footer class="wrap">
+<footer>
+  <p class="big"><a href="./#install">Get <em>Meridian</em></a></p>
   <p><a href="./">Meridian</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
 </footer>
 

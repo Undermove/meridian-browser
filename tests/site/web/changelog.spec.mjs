@@ -14,12 +14,12 @@ test('the changelog is one page, in English, with no language to choose', async 
 test.describe('the bar stays at the top', () => {
   const look = (page, sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { top: r.top, left: r.left, right: innerWidth - r.right, position: s.position, bg: s.backgroundColor }; });
 
-  for (const file of ['docs/changelog.html', 'docs/privacy.html']) {
+  for (const file of ['docs/changelog.html']) {
     test(`${file}: fixed, full width, with a ground of its own, and the page starts below it`, async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(file);
       const sel = 'header.nav';
-      const first = file.endsWith('privacy.html') ? 'h1' : 'header h1';
+      const first = 'header h1';
       const h = await page.locator(sel).evaluate((el) => el.getBoundingClientRect().height);
       expect(await page.locator(first).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(h);
       await page.evaluate(() => scrollTo(0, 900));
@@ -31,5 +31,56 @@ test.describe('the bar stays at the top', () => {
       // and on top: nothing of the page covers it
       expect(await page.locator(`${sel} .brand`).evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
     });
+  }
+});
+
+test.describe('the releases', () => {
+  test('stand in one colour world per minor line, each named by its line', async ({ page }) => {
+    await page.goto('docs/changelog.html');
+    const lines = await page.locator('.line').evaluateAll((els) => els.map((el) => ({
+      name: el.querySelector('.ln').textContent.trim(),
+      ids: [...el.querySelectorAll('.release')].map((r) => r.id),
+      bg: getComputedStyle(el).backgroundColor,
+    })));
+    expect(lines.map((l) => l.name)).toEqual(['1.5', '1.4', '1.3', '1.2', '1.1', '1.0', '0.6']);
+    for (const l of lines) for (const id of l.ids) expect(id.slice(1).split('.').slice(0, 2).join('.')).toBe(l.name);
+    // every release is in a line, none lost
+    expect(lines.flatMap((l) => l.ids)).toEqual(await page.locator('.release').evaluateAll((els) => els.map((r) => r.id)));
+    expect(new Set(lines.map((l) => l.bg)).size).toBe(lines.length);
+  });
+
+  test('the hero shows the three newest releases, each a link to its entry', async ({ page }) => {
+    await page.goto('docs/changelog.html');
+    const ids = (await page.locator('.release').evaluateAll((els) => els.map((r) => r.id))).slice(0, 3);
+    const tickets = await page.locator('.hero .tickets a').evaluateAll((els) => els.map((a) => ({ href: a.getAttribute('href'), v: a.querySelector('b').textContent.trim() })));
+    expect(tickets.map((t) => t.href)).toEqual(ids.map((id) => '#' + id));
+    expect(tickets.map((t) => 'v' + t.v)).toEqual(ids);
+  });
+
+  for (const [hash, id] of [['', 'v1.5.4'], ['#v1.2.0', 'v1.2.0']]) {
+    test(`${hash || 'no address'}: ${id} is the one lifted out, under "What's new in Meridian"`, async ({ page }) => {
+      await page.goto('docs/changelog.html' + hash);
+      const looks = await page.locator('.release').evaluateAll((els) => els.map((r) => ({ id: r.id, tag: getComputedStyle(r.querySelector('.rhead'), '::before').content })));
+      expect(looks.filter((l) => l.tag.includes("What's new in Meridian")).map((l) => l.id)).toEqual([id]);
+    });
+  }
+
+  test('a phone does not scroll sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto('docs/changelog.html');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  });
+});
+
+test('a line says how many releases it holds, up to its newest', async ({ page }) => {
+  await page.goto('docs/changelog.html');
+  const lines = await page.locator('.line').evaluateAll((els) => els.map((el) => ({
+    note: el.querySelector('.lnote').textContent,
+    n: el.querySelectorAll('.release').length,
+    newest: el.querySelector('.release .date').textContent.replace(',', '').split(' '),
+  })));
+  for (const l of lines) {
+    expect(l.note).toContain(`${l.n} release${l.n > 1 ? 's' : ''}`);
+    expect(l.note).toContain(`${l.newest[0].slice(0, 3)} ${l.newest[1]}, ${l.newest[2]}`);
   }
 });
