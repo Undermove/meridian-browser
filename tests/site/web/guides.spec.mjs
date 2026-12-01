@@ -1338,7 +1338,7 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(await by(/^Your agent/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, ...[...l.querySelectorAll('.path')].map((p) => p.textContent.trim())]))).toEqual([['To open the Workbench', 'macOS ⇧⌘E', 'Windows Ctrl+Shift+E']]);
   // what it is made of: a tile each, not a sentence with brackets
   await expect(by(/^Your agent/).locator('.moves > li')).toHaveText(['File tree', 'Monaco editor', 'Git', 'Real terminals']);
-  expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:'], ['Start Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more with one click.', 'Put the Workbench in split view, next to your app on localhost.']]);
+  expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:'], ['One click starts an agent: Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more.', 'Split the view to keep your app on localhost beside it.']]);
   await expect(by(/^Your agent/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
   expect(await by(/^Your agent/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
   // an icon before each card's title, in the title's colour
@@ -1346,6 +1346,9 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(new Set(marks.map((i) => i.mask)).size).toBe(6);
   for (const i of marks) { expect(i.mask).toMatch(/^url\("data:image\/svg\+xml/); expect(i.same).toBe(true); expect(i.w).toBeGreaterThan(0.85); expect(i.oneLine).toBe(true); }
   await expect(by(/^Your agent/).locator('.slip b')).toHaveText('This session only');
+  // short sentences, a line each
+  expect(await by(/^Your agent/).locator('.slip').evaluate((p) => p.innerText.split('\n').slice(1))).toEqual(['An agent you start here gets the browser tools for that session only.', 'Your global configs stay untouched.']);
+  expect(await by(/^Your agent/).locator('.feats > li').evaluateAll((ls) => ls.map((l) => l.querySelector('span').innerText.split('\n')))).toEqual([['Each Claude Code tab shows how full its context is.', 'Click it to see where the tokens went, and your 5-hour and weekly limits.'], ['Claude Code tabs return after a restart or an update.', 'They keep their names and permission mode.'], ['Every agent in every space.', 'See what each one is doing and which one is waiting for you.'], ['When an agent needs a decision, a card finds you wherever you are.', 'No need to watch the terminal.'], ['API keys reach agents only as environment variables.', 'Meridian asks before Claude Code reads a .env or a key file.'], ['With Docker or OrbStack, the agent sees your project and nothing else.']]);
   // (the picture of Context Insights is now a mockup to try: see the test below)
   await expect(page.locator('main img')).toHaveCount(0);
   expect(await page.locator('main .tx > ol:not(.steps):not(.levels), main .tx > ul:not([class])').count()).toBe(0);
