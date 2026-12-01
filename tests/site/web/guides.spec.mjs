@@ -616,6 +616,16 @@ for (const [path, lang, heads] of [
       expect(desk).toEqual({ names: ['Mac', 'Windows', 'Linux'], column: true, beside: true, lines: true, small: true });
       expect(pocket).toEqual({ names: ['iOS', 'Android'], column: true, beside: true, lines: true, small: true });
     }
+    // on a desktop the whole table is in view: nothing to scroll sideways for
+    expect(await tables.first().evaluate((t) => t.parentElement.scrollWidth <= t.parentElement.clientWidth)).toBe(true);
+    // and a browser's name stays clear of the next cell's words
+    expect(await tables.first().locator('tr').evaluateAll((rs) => rs.slice(1).map((r) => { const a = document.createRange(), b = document.createRange(); a.selectNodeContents(r.cells[0]); b.selectNodeContents(r.cells[1]); return b.getBoundingClientRect().left - a.getBoundingClientRect().right > 8; }))).toEqual(Array(6).fill(true));
+    // what an import brings is a tag a thing, in one order down the column, with a small note under them
+    const order = ['Spaces', 'Pinned tabs', 'Folders', 'Favorites', 'Open tabs', 'Bookmarks', 'History', 'Logins', 'Passwords', 'Cards', 'Cookies', 'Extensions', 'Boosts', 'Air Traffic Control rules'];
+    const brought = await tables.first().locator('tr').evaluateAll((rs) => rs.slice(1).map((r) => { const c = r.cells[5], ts = [...c.querySelectorAll('.tags i')], note = c.querySelector('small'); return { tags: ts.map((t) => t.textContent), whole: ts.every((t) => t.getClientRects().length === 1 && getComputedStyle(t).backgroundColor !== 'rgba(0, 0, 0, 0)' && t.getBoundingClientRect().right <= c.getBoundingClientRect().right), note: note ? [note.textContent.length > 10, !ts.length || note.getBoundingClientRect().top >= Math.max(...ts.map((t) => t.getBoundingClientRect().bottom)), parseFloat(getComputedStyle(note).fontSize) < 15] : null }; }));
+    expect(brought.map((b) => b.tags.length)).toEqual([0, 9, 9, 1, 3, 12]);
+    for (const b of brought) { expect(b.whole).toBe(true); expect(b.tags).toEqual(order.filter((o) => b.tags.includes(o))); }
+    expect(brought.map((b) => b.note)).toEqual([[true, true, true], [true, true, true], [true, true, true], [true, true, true], null, [true, true, true]]);
     // a note under a chip (a licence, a paid plan) is a small line of its own
     expect(await tables.first().locator('td > .yes + small').evaluateAll((ns) => [ns.length, ns.every((n) => n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom && parseFloat(getComputedStyle(n).fontSize) < 15)])).toEqual([6, true]);
     // on a phone the wide table scrolls sideways and keeps its rows short
@@ -1577,13 +1587,23 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
     expect(await t.locator('.ns').first().evaluate((n) => getComputedStyle(n).borderTopStyle)).toBe('dashed');
   }
   // every cell still says what it said
-  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'MacYesWindowsYesLinuxNot stated', 'iOSNot statedAndroidNot stated', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'FreePaid plans: $10 and $100 a month']);
+  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'MacYesWindowsYesLinuxNot stated', 'iOSNot statedAndroidNot stated', 'Not stated', 'SpacesPinned tabsFoldersFavoritesOpen tabsBookmarksHistoryPasswordsExtensionsSpaces become profiles.', 'FreePaid plans: $10 and $100 a month']);
   expect(await page.locator('table').nth(1).locator('tr').nth(4).locator('td').allTextContents()).toEqual(['Crest', 'Yes with Sub-Spaces', 'Yes', 'Yes', 'Yes 2 to 4 pages']);
   // the notes, when another one is the better pick, and where ours fits: a card each
   await expect(by(/^Notes/).locator('.feats > li b')).toHaveText(['Zen', 'Crest', 'Ardia', 'Dia', 'Meridian']);
   await expect(page.getByText('If you want')).toHaveCount(0);
-  await expect(by(/^Where another/).locator('.feats > li b')).toHaveText(['Firefox\'s engine', 'Linux', 'Synced tabs', 'It on your iPhone', 'The official route', 'No AI at all', 'A very small app']);
-  await expect(by(/^Where Meridian/).locator('.feats > li b')).toHaveText(['Boosts to come across', 'Arc\'s small features', 'Arc import on Windows', 'AI coding agents']);
+  await expect(by(/^Where another/).locator('.feats > li b')).toHaveText(['Firefox\'s engine', 'Linux', 'Synced tabs', 'On your phone', 'The official route', 'No AI at all', 'A very small app']);
+  // where several browsers each have their own answer, the card says them a line a browser: the name, then its answer
+  const who = await by(/^Where another/).locator('.feats dl.who').evaluateAll((ls) => ls.map((l) => { const ts = [...l.querySelectorAll('dt')], ds = [...l.querySelectorAll('dd')], box = (e) => e.getBoundingClientRect(); return { card: l.closest('li').querySelector('b').textContent, names: ts.map((t) => t.textContent), beside: ts.every((t, n) => box(t).right < box(ds[n]).left && box(t).top < box(ds[n]).bottom && box(t).bottom > box(ds[n]).top), lines: ds.every((d, n) => d.textContent.trim() && (!n || box(d).top >= box(ds[n - 1]).bottom)), column: Math.max(...ds.map((d) => box(d).left)) - Math.min(...ds.map((d) => box(d).left)) < 3, bold: ts.every((t) => +getComputedStyle(t).fontWeight >= 700), inside: ds.every((d) => box(d).right <= box(l.closest('li')).right) }; }));
+  expect(who).toEqual([
+    { card: 'Synced tabs', names: ['Dia', 'Crest', 'Yab', 'Meridian'], beside: true, lines: true, column: true, bold: true, inside: true },
+    { card: 'On your phone', names: ['Crest', 'Yab', 'Ardia', 'Meridian'], beside: true, lines: true, column: true, bold: true, inside: true },
+  ]);
+  await expect(by(/^Where Meridian/).locator('.feats > li b')).toHaveText(['Boosts come across', 'Arc\'s small features', 'Import on Windows', 'AI coding agents']);
+  // each of ours has a drawing of its own before the title, in the title's colour
+  const drawn = await by(/^Where Meridian/).locator('.feats > li').evaluateAll((ls) => ls.map((l) => { const b = l.querySelector('b'), i = getComputedStyle(b, '::before'); return [l.className, /^url\("data:image\/svg/.test(i.maskImage || i.webkitMaskImage), i.backgroundColor === getComputedStyle(b).color, parseFloat(i.width) > 15]; }));
+  expect(drawn).toEqual(['i-bolt', 'i-star', 'i-box', 'i-ask'].map((c) => [c, true, true, true]));
+  expect(new Set(await by(/^Where Meridian/).locator('.feats > li b').evaluateAll((bs) => bs.map((b) => getComputedStyle(b, '::before').maskImage || getComputedStyle(b, '::before').webkitMaskImage))).size).toBe(4);
   expect(await by(/^Where Meridian/).locator('.feats a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../windows/', '../developers/']);
   await expect(by(/^Where Meridian/).locator('.ask')).toHaveText('Leaving Arc soon?');
   expect(await by(/^Where Meridian/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['What happens on December 22', '../arc-shutdown/'], ['Back up your Arc data', '../back-up-arc/']]);
@@ -1602,7 +1622,7 @@ test('the comparison guide\'s cards carry the icons of the browsers they are abo
   const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
   const logos = (re) => by(re).locator('.feats > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, [...l.querySelectorAll('b img.logo')].map((i) => i.getAttribute('src').match(/([\w-]+)\.\w+$/)[1])]));
   expect(await logos(/^Notes/)).toEqual([['Zen', ['zen']], ['Crest', ['crest']], ['Ardia', ['ardia']], ['Dia', ['dia']], ['Meridian', ['icon']]]);
-  expect(await logos(/^Where another/)).toEqual([['Firefox\'s engine', ['zen']], ['Linux', ['zen', 'ardia']], ['Synced tabs', ['dia', 'crest', 'yab']], ['It on your iPhone', ['crest', 'yab', 'ardia']], ['The official route', ['dia']], ['No AI at all', ['ardia']], ['A very small app', ['yab']]]);
+  expect(await logos(/^Where another/)).toEqual([['Firefox\'s engine', ['zen']], ['Linux', ['zen', 'ardia']], ['Synced tabs', ['dia', 'crest', 'yab']], ['On your phone', ['crest', 'yab', 'ardia']], ['The official route', ['dia']], ['No AI at all', ['ardia']], ['A very small app', ['yab']]]);
   // each is there, as tall as the title's letters, to its left on its line, and says nothing to a screen reader
   const imgs = await page.locator('.feats b img.logo').evaluateAll((is) => Promise.all(is.map(async (i) => { await i.decode(); const r = i.getBoundingClientRect(), b = i.closest('b'), s = parseFloat(getComputedStyle(b).fontSize), range = document.createRange(); range.selectNodeContents(b.lastChild); const t = range.getBoundingClientRect(); return { loaded: i.naturalWidth > 0, alt: i.getAttribute('alt'), size: i.offsetWidth / s, square: i.offsetWidth === i.offsetHeight, left: r.right <= t.left + 1, line: r.top < t.bottom && r.bottom > t.top, round: parseFloat(getComputedStyle(i).borderRadius) > 2, wall: getComputedStyle(i).boxShadow }; })));
   expect(imgs).toHaveLength(17);
