@@ -1656,12 +1656,21 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
     const [x, y] = on(deg, lane);
     await page.mouse.move(x, y);
     // (it glides there along the bend and springs up: wait for it to settle)
-    await expect.poll(async () => (await shown()).map((s) => [s.name, Math.hypot(s.x - x, s.y - y) < arc.width * 0.06, s.over, s.mid, s.icon, s.fits, s.colour, s.bead]), `${name} at ${deg}`).toEqual([[name, true, true, true, true, true, lanes[lane].face, '1']]);
+    // the bead is under the pointer itself, at any angle: nothing snaps it to a step
+    await expect.poll(async () => (await shown()).map((s) => [s.name, Math.hypot(s.x - x, s.y - y) < 4, s.over, s.mid, s.icon, s.fits, s.colour, s.bead]), `${name} at ${deg}`).toEqual([[name, true, true, true, true, true, lanes[lane].face, '1']]);
     // the lane pointed at stays whole and the others step back
     expect(await fig.locator('g .f').evaluateAll((fs) => fs.map((f) => parseFloat(getComputedStyle(f).opacity) < 1))).toEqual(lanes.map((_, n) => n !== lane));
   }
-  // the name moves along the bend, not in a jump: its angle is a property that can be eased
-  expect(await fig.locator('ul').evaluate((el) => [getComputedStyle(el).transitionProperty, parseFloat(getComputedStyle(el).transitionDuration) > 0.1, CSS.registerProperty && getComputedStyle(el).getPropertyValue('--a')])).toEqual(['--a, --ln, --lf, --tc', true, '45deg']);
+  // the name moves along the bend with the pointer: its angle is a property, eased a little so it trails
+  const angle = () => fig.locator('ul').evaluate((el) => Math.round(parseFloat(getComputedStyle(el).getPropertyValue('--a')) * 10) / 10);
+  expect(await fig.locator('ul').evaluate((el) => [getComputedStyle(el).transitionProperty, parseFloat(getComputedStyle(el).transitionDuration) > 0.05])).toEqual(['--a, --ln, --lf, --tc', true]);
+  expect(await angle()).toBe(43);
+  // along a lane it follows every move, however small
+  const [bx] = on(43, 4), [cx, cy] = on(44.3, 4);
+  await page.mouse.move(cx, cy);
+  await expect.poll(async () => (await shown()).map((s) => Math.round(s.x - bx))).toEqual([Math.round(cx - bx)]);
+  expect(Math.round(cx - bx)).toBeGreaterThan(5);
+  expect(await angle()).toBe(44.3);
   // From lane to lane the tile stays up: nothing fades or springs up a second time. The tile
   // itself goes over: its lane, a quick lead for it to lean after, and its colour all ease.
   // (transitionrun, not a look at what runs now: the lead is over in 140 ms)
@@ -1670,16 +1679,19 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   await page.mouse.move(...on(43, 1));
   await expect.poll(async () => (await shown()).map((s) => [s.name, s.fits, s.colour])).toEqual([['Zen', true, lanes[1].face]]);
   // (the rows' widths ease too: the plate grows or shrinks to the new name)
-  expect(await ran()).toEqual(['i grid-template-columns', 'ul --lf', 'ul --ln', 'ul --tc']);
+  expect(await ran()).toEqual(['i grid-template-columns', 'ul --a', 'ul --lf', 'ul --ln', 'ul --tc']);
   expect(await fig.locator('ul').evaluate((el) => getComputedStyle(el).transitionDuration.split(', ').map(parseFloat).every((d) => d > 0.1))).toBe(true);
   // off the lanes it goes, where it stood
   await page.mouse.move(arc.x + arc.width / 2, arc.y + arc.height * 0.6);
-  expect(await fig.locator('ul').evaluate((el) => ['--a', '--ln'].map((p) => getComputedStyle(el).getPropertyValue(p)))).toEqual(['45deg', '1']);
   await expect.poll(shown).toEqual([]);
+  // (nothing is put back later, so nothing can be late: a tile coming up is never where it last stood)
+  expect(await fig.locator('ul').evaluate((el) => [el.dataset.n, getComputedStyle(el).getPropertyValue('--ln'), getComputedStyle(el).transitionDelay.split(', ').every((d) => parseFloat(d) === 0)])).toEqual(['1', '1', true]);
+  expect(await angle()).toBe(43);
   // onto a lane from nowhere it is there at once, on that lane with that name: no way over to see
   await ran();
   await page.mouse.move(...on(-25, 3));
-  expect(await fig.locator('ul').evaluate((el) => ['--ln', '--lf', '--a'].map((p) => getComputedStyle(el).getPropertyValue(p)))).toEqual(['3', '3', '-25deg']);
+  expect(await fig.locator('ul').evaluate((el) => ['--ln', '--lf'].map((p) => getComputedStyle(el).getPropertyValue(p)))).toEqual(['3', '3']);
+  expect(await angle()).toBe(-25);
   await expect.poll(async () => (await shown()).map((s) => [s.name, s.fits, s.colour])).toEqual([['Ardia', true, lanes[3].face]]);
   expect((await ran()).filter((r) => !/^(span|img|li::before|li::after) (opacity|transform|scale)$/.test(r))).toEqual([]);
   await page.mouse.move(arc.x + arc.width / 2, arc.y + arc.height * 0.6);

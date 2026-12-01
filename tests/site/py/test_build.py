@@ -376,19 +376,21 @@ def test_main_a_guides_tile_takes_its_own_name_when_the_guide_gives_one(build, s
   assert '<li><a class="tile s6" href="../beta/">Catchy &amp; short</a></li>' in (tmp_path / 'out' / 'alpha' / 'index.html').read_text(encoding='utf-8')
 
 
-def test_figure_lanes_is_a_lane_per_browser_with_pieces_to_point_at_and_their_names(build):
+def test_figure_lanes_is_a_lane_per_browser_to_point_at_and_one_tile_of_names(build):
   fig = build.figure('lanes')
-  assert fig.startswith('<div class="fig lanes" aria-hidden="true"><svg viewBox="0 0 1100 550" fill="none">') and fig.endswith('</ul></div>')
+  assert fig.startswith('<div class="fig lanes" aria-hidden="true"><svg viewBox="0 0 1100 550" fill="none">') and fig.endswith('</script></div>')
   # six lanes, the outer one where the arc's rail is, each a wall, a face and a light
   assert fig.count('<g style="--n:') == 6
   assert '<g style="--n:0"><path class="w" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0" transform="translate(0 6)"/>' in fig
   assert '<path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/>' in fig
-  # eighteen pieces over each lane, from foot to foot, each starting where the last one ends
-  assert fig.count('class="hit ') == 108
-  assert '<path class="hit h0" d="M21.5 550.0A528.5 528.5 0 0 1 29.5 458.2"/><path class="hit h1" d="M29.5 458.2A528.5 528.5 0 0 1 53.4 369.2"/>' in fig
-  assert '<path class="hit h17" d="M967.1 476.5A423.5 423.5 0 0 1 973.5 550.0"/></g></svg>' in fig
+  # over each lane an unseen path the pointer can be on, from foot to foot
+  assert fig.count('class="hit"') == 6
+  assert '<path class="hit" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/></g><g style="--n:1">' in fig
+  assert '<path class="hit" d="M126.5 550a423.5 423.5 0 0 1 847 0"/></g></svg>' in fig
   # one tile for all the names: a window with a row a browser, its own icon and then its name
   assert fig.split('<ul>')[1].startswith('<li><span><b><i><em><img src="../icon.png" alt="" width="96" height="96">Meridian</em></i>'
                                          '<i><em><img src="../browsers/zen.svg" alt="" width="96" height="96">Zen</em></i>')
-  assert fig.endswith('<i><em><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</em></i></b></span></li></ul></div>')
+  assert '<i><em><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</em></i></b></span></li></ul><script>' in fig
+  # its script says where the pointer is: the lane under it and its angle about the arc's centre
+  assert "addEventListener('pointermove'" in fig and 'ul.dataset.n = ' in fig and "ul.style.setProperty('--a'" in fig
   assert fig.count('<li>') == 1 and fig.count('<i><em>') == 6

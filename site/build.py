@@ -283,29 +283,31 @@ RIDE = ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History')
 # Each with its own icon, from the guide's folder.
 LANES = (('Meridian', '../icon.png'), ('Zen', '../browsers/zen.svg'), ('Dia', '../browsers/dia.png'),
          ('Ardia', '../browsers/ardia.png'), ('Crest', '../browsers/crest.png'), ('Yab', '../browsers/yab.png'))
-# How many pieces a lane is cut into for the pointer, foot to foot. The template has a rule a piece.
-PIECES = 18
+# The lanes' script: the tile's angle (--a) is the pointer's own, about the arc's centre (where the
+# list is), and data-n is the lane under it. Both stay as they are when the pointer goes.
+LANES_JS = '''<script>
+for (const hit of document.querySelectorAll('.fig.lanes .hit')) hit.addEventListener('pointermove', (e) => {
+  const lane = hit.parentNode, ul = document.querySelector('.fig.lanes ul'), o = ul.getBoundingClientRect();
+  ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
+  ul.style.setProperty('--a', `${Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI}deg`);
+});
+</script>'''
 
 
 def lanes():
   """The arc as a track's bend, a lane per browser: the outer lane lies where the arc's rail is
   (its outer edge at radius 537), each lane 17 wide and 4 from the next, so the innermost stays
   clear of the title. Each is a wall, a face and a light that runs along it. Over each lane lie
-  unseen pieces, 10 degrees each: the one under the pointer says where the lane's name shows
-  (the template's .h0 to .h17). The names are rows of one tile's window: the template rolls the
-  pointed lane's row into it."""
+  an unseen path for the pointer. The names are rows of one tile's window: the script says which
+  lane and what angle the pointer is at, and the template puts the tile there."""
   out = ''
-  step = 180 / PIECES
   for i in range(len(LANES)):
     r = 528.5 - 21 * i
     d = f'M{550 - r:g} 550a{r:g} {r:g} 0 0 1 {2 * r:g} 0'
-    at = lambda deg: f'{550 + r * math.sin(math.radians(deg)):.1f} {550 - r * math.cos(math.radians(deg)):.1f}'
-    hits = ''.join(f'<path class="hit h{j}" d="M{at(-90 + step * j)}A{r:g} {r:g} 0 0 1 {at(-90 + step * (j + 1))}"/>'
-                   for j in range(PIECES))
     out += (f'<g style="--n:{i}"><path class="w" pathLength="100" d="{d}" transform="translate(0 6)"/>'
-            f'<path class="f" pathLength="100" d="{d}"/><path class="run" pathLength="100" d="{d}"/>{hits}</g>')
+            f'<path class="f" pathLength="100" d="{d}"/><path class="run" pathLength="100" d="{d}"/><path class="hit" d="{d}"/></g>')
   names = ''.join(f'<i><em><img src="{src}" alt="" width="96" height="96">{n}</em></i>' for n, src in LANES)
-  return f'<svg viewBox="0 0 1100 550" fill="none">{out}</svg><ul><li><span><b>{names}</b></span></li></ul>'
+  return f'<svg viewBox="0 0 1100 550" fill="none">{out}</svg><ul><li><span><b>{names}</b></span></li></ul>{LANES_JS}'
 
 
 def figure(name):
