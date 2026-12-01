@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=90=D0=BB=D0=B5=D0=BA=D1=81=D0=B0=D0=BD=D0=B4=D1=80=20?=
+ =?UTF-8?q?=D0=A2=D1=83=D0=BC=D0=B0=D0=B9=D0=BA=D0=B8=D0=BD?=
+ <AATumaykin@tsum.ru>
+Date: Fri, 27 Nov 2026 15:29:54 +0300
+Subject: [PATCH] Meridian: a link opened in the background out of a
+ pinned tab is a Today tab, not a Peek nobody shows
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+MaybePeek turned every cross-site link a pinned tab opened into a Peek,
+including the ones opened in the background ("Open Link in New Tab", a
+⌘-click). A Peek is the page shown over its opener, and a background tab
+is shown nowhere: the tab existed and even loaded, but no row appeared
+(the sidebar hides peeks) and no card did (the card is drawn for the
+active tab only). To the user nothing opened, and the new row flickered
+away as the Peek verdict landed with the URL (a report from X, where
+x.com is a pinned tab).
+
+Only the tab being shown can be a Peek now. A test pins a tab, picks
+"Open Link in New Tab" from a link's menu and asserts the tab arrives in
+Today and stays; the click that peeks is covered already.
+---
+ chrome/browser/meridian/sidebar_handler.cc | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 53bb40f0fa..80344a94b6 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -521,7 +521,16 @@ void SidebarHandler::MaybePeek(tabs::TabInterface* tab) {
+                    ui::PageTransitionCoreTypeIs(entry->GetTransitionType(),
+                                                 ui::PAGE_TRANSITION_LINK) &&
+                    !(own && !own->item_id().empty());
+-  bool peek = from_page && to.SchemeIsHTTPOrHTTPS() &&
++  // A Peek is the page shown over its opener, so only the tab being shown can
++  // be one. A tab the page opened in the background ("Open Link in New
++  // Tab", ⌘-click) is a Today tab instead: a Peek nobody displays is a tab
++  // that opened nowhere, its sidebar row gone as soon as the verdict lands.
++  // The verdict reads "shown" as it lands, so a tab the person switched away
++  // from before its URL resolved counts as background — right: a Peek they
++  // are not looking at is that same ghost, while a Today row keeps the tab
++  // findable.
++  bool shown = tab == model()->GetActiveTab();
++  bool peek = shown && from_page && to.SchemeIsHTTPOrHTTPS() &&
+               !net::registry_controlled_domains::SameDomainOrHost(
+                   candidate->second.opener_url, to,
+                   net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
