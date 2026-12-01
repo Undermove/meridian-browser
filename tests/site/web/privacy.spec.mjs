@@ -19,7 +19,12 @@ test('the privacy page is a poster under the arc, a colour world a part, its poi
   const cards = (re) => parts.filter({ has: page.locator('h2', { hasText: re }) }).locator('.feats > li');
   await expect(cards(/What stays/).locator('b')).toHaveText(['Your browsing', 'Cookies and keys', 'The Arc import']);
   await expect(cards(/What goes/).locator('b')).toHaveText(['The sites you visit', 'Filter lists', 'Downloads', 'An update check']);
-  await expect(cards(/AI features/).locator('b')).toHaveText(['When you ask', 'The welcome tour', 'Agents']);
+  // (four, so the cards fill their rows; the first says which AI it can be)
+  await expect(cards(/AI features/).locator('b')).toHaveText(['Your own AI', 'When you ask', 'The welcome tour', 'Agents']);
+  await expect(cards(/AI features/).nth(0)).toContainText('never leaves your computer');
+  await expect(cards(/AI features/).nth(1)).toContainText('keeps no copy anywhere else');
+  await expect(cards(/AI features/).nth(2)).toContainText('Nothing changes until you confirm.');
+  await expect(cards(/AI features/).nth(3)).toContainText('Settings → AI');
   expect(await page.locator('main .feats > li b').evaluateAll((bs) => bs.every((b) => /^url\("data:image\/svg/.test(getComputedStyle(b, '::before').maskImage || getComputedStyle(b, '::before').webkitMaskImage)))).toBe(true);
   // the words that matter are still the policy's own
   await expect(cards(/What stays/).nth(2)).toContainText('Nothing is uploaded.');
