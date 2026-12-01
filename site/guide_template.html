@@ -103,17 +103,13 @@ h1,h2,h3,p,ul,ol{margin:0}
 @keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
 /* The arc as a track's bend, a lane per browser (build.py's lanes), in place of the one rail. The
    lanes set off one after another and arrive together; then a light runs each lane, all six
-   abreast. A lane's name shows as a tile over the piece of it under the pointer: the piece
-   (.h0 to .h8, 20 degrees each) gives the angle, the lane (--n) the radius, as shares of the
-   arc's width. No script. */
+   abreast. A lane's name shows on a tile over the piece of it under the pointer: the piece
+   (.h0 to .h17, 10 degrees each) gives the angle, the lane the radius, as shares of the arc's
+   width. No script. */
 .arc:has(.lanes)>svg,.arc:has(.lanes)>.trail{display:none}
 .fig.lanes{inset:0;width:auto;margin:0;aspect-ratio:auto}
-.lanes :is(g,li):nth-child(1){--c:var(--ink)}
-.lanes :is(g,li):nth-child(2){--c:#FFD41F}
-.lanes :is(g,li):nth-child(3){--c:#FF7A2F}
-.lanes :is(g,li):nth-child(4){--c:#FF4F9A}
-.lanes :is(g,li):nth-child(5){--c:#FFF3E2}
-.lanes :is(g,li):nth-child(6){--c:#1FD6C0}
+.lanes{--c0:var(--ink);--c1:#FFD41F;--c2:#FF7A2F;--c3:#FF4F9A;--c4:#FFF3E2;--c5:#1FD6C0}
+.lanes g:nth-child(1){--c:var(--c0)}.lanes g:nth-child(2){--c:var(--c1)}.lanes g:nth-child(3){--c:var(--c2)}.lanes g:nth-child(4){--c:var(--c3)}.lanes g:nth-child(5){--c:var(--c4)}.lanes g:nth-child(6){--c:var(--c5)}
 .lanes path{stroke-width:17;stroke-linecap:round;stroke-dasharray:100;animation:draw calc(var(--dur) - var(--n)*.11s) cubic-bezier(.37,0,.63,1) calc(var(--wait) + var(--n)*.11s) both}
 .lanes .f{stroke:var(--c);transition:filter .15s}
 .lanes .w{stroke:color-mix(in srgb,var(--c) 50%,#000)}
@@ -125,29 +121,58 @@ h1,h2,h3,p,ul,ol{margin:0}
 .lanes .f,.lanes .w{transition:stroke-width .3s cubic-bezier(.3,1.8,.5,1),opacity .2s,filter .2s}
 .lanes:has(.hit:hover) g:not(:hover) :is(.f,.w,.run){opacity:.5}
 .lanes g:hover .f{stroke-width:20;filter:brightness(1.1) saturate(1.15)}
-/* The angle is a registered property, so it can move: the name glides along the bend from piece
-   to piece. Off the lanes the angle holds for a second (the name fades where it stood) and only
-   then goes back. */
+/* Where the tile stands is registered properties, so it can move: the angle (--a, from the
+   piece), the lane (--k) and the colour (--tc). Along a lane the tile glides; from lane to lane
+   it goes over on a spring, without going down. --kf goes to the new lane fast and --k after it:
+   their difference (--d) is only there on the way, and the tile leans and stretches by it.
+   --on is 0 for the first moment on the lanes and the moves take time only once it is 1, so onto
+   the lanes from nowhere the tile is in place at once and only springs up. An animation sets
+   --on and a style query reads it: a transition's length can't come from a property that is
+   transitioned (it is read from the style without transitions) or animated (not allowed in it).
+   Without style queries the tile goes over at once.
+   Off the lanes all of it holds for a second (the tile fades where it stood). */
 @property --a{syntax:"<angle>";inherits:true;initial-value:0deg}
-.lanes{transition:--a 0s 1s}
-.lanes:has(.hit:hover){transition:--a .22s cubic-bezier(.2,.8,.3,1)}
-.lanes:has(.h0:hover){--a:-85deg}.lanes:has(.h1:hover){--a:-75deg}.lanes:has(.h2:hover){--a:-65deg}.lanes:has(.h3:hover){--a:-55deg}.lanes:has(.h4:hover){--a:-45deg}.lanes:has(.h5:hover){--a:-35deg}.lanes:has(.h6:hover){--a:-25deg}.lanes:has(.h7:hover){--a:-15deg}.lanes:has(.h8:hover){--a:-5deg}.lanes:has(.h9:hover){--a:5deg}.lanes:has(.h10:hover){--a:15deg}.lanes:has(.h11:hover){--a:25deg}.lanes:has(.h12:hover){--a:35deg}.lanes:has(.h13:hover){--a:45deg}.lanes:has(.h14:hover){--a:55deg}.lanes:has(.h15:hover){--a:65deg}.lanes:has(.h16:hover){--a:75deg}.lanes:has(.h17:hover){--a:85deg}
-/* A name is a point on its lane (a bead, with a ring going out from it) and a tile standing over
-   it: the browser's icon, then its name. The tile springs up out of the bead, a moment after the
-   pointer lands, so a first glide to the place isn't seen; the icon spins in after it. */
-.lanes ul{position:absolute;left:50%;top:100%;width:0;height:0;margin:0;padding:0;list-style:none;pointer-events:none;font:900 max(2.2cqw,13px)/1 var(--disp)}
-.lanes li{position:absolute;left:0;top:0;width:0;height:0;transform:rotate(var(--a)) translateY(calc(var(--n)*1.909cqw - 48.045cqw)) rotate(calc(var(--a)*-1))}
+@property --k{syntax:"<number>";inherits:true;initial-value:0}
+@property --kf{syntax:"<number>";inherits:true;initial-value:0}
+@property --tc{syntax:"<color>";inherits:true;initial-value:#fff}
+@property --on{syntax:"<number>";inherits:true;initial-value:0}
+.lanes ul{transition:--a 0s 1s,--k 0s 1s,--kf 0s 1s,--tc 0s 1s}
+.lanes:has(.hit:hover){animation:arm 0s .2s both}
+@keyframes arm{to{--on:1}}
+.lanes:has(.hit:hover) ul{transition:--a 0s,--k 0s,--kf 0s,--tc 0s}
+@container style(--on:1){.lanes:has(.hit:hover) ul{transition:--a .22s cubic-bezier(.2,.8,.3,1),--k .6s cubic-bezier(.3,1.5,.45,1),--kf .14s ease-out,--tc .35s}}
+.lanes:has(g:nth-child(1):hover) ul{--k:0;--kf:0;--tc:var(--c0)}.lanes:has(g:nth-child(2):hover) ul{--k:1;--kf:1;--tc:var(--c1)}.lanes:has(g:nth-child(3):hover) ul{--k:2;--kf:2;--tc:var(--c2)}.lanes:has(g:nth-child(4):hover) ul{--k:3;--kf:3;--tc:var(--c3)}.lanes:has(g:nth-child(5):hover) ul{--k:4;--kf:4;--tc:var(--c4)}.lanes:has(g:nth-child(6):hover) ul{--k:5;--kf:5;--tc:var(--c5)}
+.lanes:has(.h0:hover) ul{--a:-85deg}.lanes:has(.h1:hover) ul{--a:-75deg}.lanes:has(.h2:hover) ul{--a:-65deg}.lanes:has(.h3:hover) ul{--a:-55deg}.lanes:has(.h4:hover) ul{--a:-45deg}.lanes:has(.h5:hover) ul{--a:-35deg}.lanes:has(.h6:hover) ul{--a:-25deg}.lanes:has(.h7:hover) ul{--a:-15deg}.lanes:has(.h8:hover) ul{--a:-5deg}.lanes:has(.h9:hover) ul{--a:5deg}.lanes:has(.h10:hover) ul{--a:15deg}.lanes:has(.h11:hover) ul{--a:25deg}.lanes:has(.h12:hover) ul{--a:35deg}.lanes:has(.h13:hover) ul{--a:45deg}.lanes:has(.h14:hover) ul{--a:55deg}.lanes:has(.h15:hover) ul{--a:65deg}.lanes:has(.h16:hover) ul{--a:75deg}.lanes:has(.h17:hover) ul{--a:85deg}
+/* The tile is a point on the lane (a bead, with a ring going out from it) and a plate standing
+   over it. The plate springs up out of the bead, a moment after the pointer lands; the icons
+   spin in after it. */
+.lanes ul{position:absolute;left:50%;top:100%;width:0;height:0;margin:0;padding:0;list-style:none;pointer-events:none;font:900 max(2.2cqw,13px)/1 var(--disp);--d:clamp(-1,var(--kf) - var(--k),1);--v:max(var(--d),-1*var(--d))}
+.lanes li{position:absolute;left:0;top:0;width:0;height:0;transform:rotate(var(--a)) translateY(calc(var(--k)*1.909cqw - 48.045cqw)) rotate(calc(var(--a)*-1))}
 .lanes li::before,.lanes li::after{content:"";position:absolute;left:-.3em;top:-.3em;width:.6em;height:.6em;border-radius:50%;opacity:0;transition:opacity .12s,scale .3s cubic-bezier(.3,1.9,.5,1);scale:0}
 .lanes li::before{background:#fff;box-shadow:0 0 0 .14em #0B2A1A,0 .2em .4em rgba(0,0,0,.4)}
 .lanes li::after{box-shadow:0 0 0 .1em #fff}
-.lanes span{position:absolute;left:0;bottom:.95em;display:flex;width:max-content;align-items:center;gap:.42em;padding:.38em .7em .34em .42em;border-radius:.56em;background:var(--c);color:#0B2A1A;font-stretch:84%;text-transform:uppercase;white-space:nowrap;box-shadow:0 .1em 0 rgba(255,255,255,.5) inset,0 .28em 0 color-mix(in srgb,var(--c) 54%,#000),0 1em 1em -.3em rgba(0,0,0,.55);translate:-50% 0;transform-origin:50% calc(100% + .9em);transform:scale(.2) rotate(-14deg);opacity:0;transition:opacity .1s,transform .14s ease-in}
+/* rotate and scale are the lean and the stretch on the way over; transform is the spring up */
+.lanes span{position:absolute;left:0;bottom:.95em;display:block;width:max-content;border-radius:.56em;background:var(--tc);color:#0B2A1A;font-stretch:84%;text-transform:uppercase;white-space:nowrap;box-shadow:0 .1em 0 rgba(255,255,255,.5) inset,0 .28em 0 color-mix(in srgb,var(--tc) 54%,#000),0 1em 1em -.3em rgba(0,0,0,.55);translate:-50% 0;transform-origin:50% calc(100% + .9em);rotate:calc(var(--d)*16deg);scale:calc(1 - var(--v)*.08) calc(1 + var(--v)*.16);filter:brightness(calc(1 + var(--v)*.3));transform:scale(.2) rotate(-14deg);opacity:0;transition:opacity .1s,transform .14s ease-in}
 /* the tile's tail, down to the bead */
-.lanes span::after{content:"";position:absolute;left:50%;bottom:-.52em;width:.62em;height:.62em;margin-left:-.31em;border-radius:.12em;background:color-mix(in srgb,var(--c) 54%,#000);rotate:45deg;z-index:-1}
-.lanes span img{width:1.36em;height:1.36em;border-radius:.34em;box-shadow:0 0 0 1.5px rgba(255,255,255,.4),0 .1em 0 rgba(0,0,0,.25);transform:rotate(-120deg) scale(.3);transition:transform .14s}
-:is(.lanes:has(g:nth-child(1):hover) li:nth-child(1),.lanes:has(g:nth-child(2):hover) li:nth-child(2),.lanes:has(g:nth-child(3):hover) li:nth-child(3),.lanes:has(g:nth-child(4):hover) li:nth-child(4),.lanes:has(g:nth-child(5):hover) li:nth-child(5),.lanes:has(g:nth-child(6):hover) li:nth-child(6))::before{opacity:1;scale:1;transition-delay:.1s}
-:is(.lanes:has(g:nth-child(1):hover) li:nth-child(1),.lanes:has(g:nth-child(2):hover) li:nth-child(2),.lanes:has(g:nth-child(3):hover) li:nth-child(3),.lanes:has(g:nth-child(4):hover) li:nth-child(4),.lanes:has(g:nth-child(5):hover) li:nth-child(5),.lanes:has(g:nth-child(6):hover) li:nth-child(6))::after{opacity:1;scale:1;animation:ring 1.3s ease-out .25s infinite}
-:is(.lanes:has(g:nth-child(1):hover) li:nth-child(1),.lanes:has(g:nth-child(2):hover) li:nth-child(2),.lanes:has(g:nth-child(3):hover) li:nth-child(3),.lanes:has(g:nth-child(4):hover) li:nth-child(4),.lanes:has(g:nth-child(5):hover) li:nth-child(5),.lanes:has(g:nth-child(6):hover) li:nth-child(6)) span{opacity:1;transform:none;transition:opacity .12s .1s,transform .5s cubic-bezier(.25,1.9,.4,1) .1s}
-:is(.lanes:has(g:nth-child(1):hover) li:nth-child(1),.lanes:has(g:nth-child(2):hover) li:nth-child(2),.lanes:has(g:nth-child(3):hover) li:nth-child(3),.lanes:has(g:nth-child(4):hover) li:nth-child(4),.lanes:has(g:nth-child(5):hover) li:nth-child(5),.lanes:has(g:nth-child(6):hover) li:nth-child(6)) img{transform:none;transition:transform .6s cubic-bezier(.25,1.7,.4,1) .2s}
+.lanes span::after{content:"";position:absolute;left:50%;bottom:-.52em;width:.62em;height:.62em;margin-left:-.31em;border-radius:.12em;background:color-mix(in srgb,var(--tc) 54%,#000);rotate:45deg;z-index:-1}
+/* The plate's window is one row high and the rows roll through it with --k, as a counter's
+   digits do, blurred by their speed. A row is a grid of one column, 0fr wide, and the pointed
+   lane's is 1fr: the plate is as wide as that name, and the widths can ease. The new row opens
+   before the old one shuts, so the plate never pinches in between. The others' words hang out
+   of their rows and show as they roll by. */
+.lanes b{display:block;height:2.08em;padding:0 .7em 0 .42em;border-radius:inherit;overflow:hidden}
+.lanes i{display:grid;grid-template-columns:0fr;height:2.08em;transform:translateY(calc(var(--k)*-100%))}
+/* off the lanes the open row holds while the tile fades */
+.lanes:not(:has(.hit:hover)) i{transition:grid-template-columns 0s .25s}
+.lanes:has(g:nth-child(1):hover) i:nth-child(1),.lanes:has(g:nth-child(2):hover) i:nth-child(2),.lanes:has(g:nth-child(3):hover) i:nth-child(3),.lanes:has(g:nth-child(4):hover) i:nth-child(4),.lanes:has(g:nth-child(5):hover) i:nth-child(5),.lanes:has(g:nth-child(6):hover) i:nth-child(6){grid-template-columns:1fr}
+@container style(--on:1){.lanes:has(.hit:hover) i{transition:grid-template-columns .3s cubic-bezier(.4,0,.2,1) .14s}
+:is(.lanes:has(g:nth-child(1):hover) i:nth-child(1),.lanes:has(g:nth-child(2):hover) i:nth-child(2),.lanes:has(g:nth-child(3):hover) i:nth-child(3),.lanes:has(g:nth-child(4):hover) i:nth-child(4),.lanes:has(g:nth-child(5):hover) i:nth-child(5),.lanes:has(g:nth-child(6):hover) i:nth-child(6)){transition:grid-template-columns .16s cubic-bezier(.2,.8,.3,1)}}
+.lanes em{display:flex;min-width:0;align-items:center;gap:.42em;padding-top:.04em;font-style:normal;filter:blur(calc(var(--v)*.07em))}
+.lanes em img{flex:none;max-width:none;width:1.36em;height:1.36em;border-radius:.34em;box-shadow:0 0 0 1.5px rgba(255,255,255,.4),0 .1em 0 rgba(0,0,0,.25);transform:rotate(-120deg) scale(.3);transition:transform .14s}
+.lanes:has(.hit:hover) li::before{opacity:1;scale:1;transition-delay:.1s}
+.lanes:has(.hit:hover) li::after{opacity:1;scale:1;animation:ring 1.3s ease-out .25s infinite}
+.lanes:has(.hit:hover) span{opacity:1;transform:none;transition:opacity .12s .1s,transform .5s cubic-bezier(.25,1.9,.4,1) .1s}
+.lanes:has(.hit:hover) img{transform:none;transition:transform .6s cubic-bezier(.25,1.7,.4,1) .2s}
 @keyframes ring{from{transform:none;opacity:.9}to{transform:scale(3.4);opacity:0}}
 /* The arc as the way over. A dull "Arc" tile stands at its left, a big yellow "Meridian" one at
    its right, and between them tiles ride the rail from one to the other, for ever: what the

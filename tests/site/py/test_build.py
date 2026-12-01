@@ -387,7 +387,8 @@ def test_figure_lanes_is_a_lane_per_browser_with_pieces_to_point_at_and_their_na
   assert fig.count('class="hit ') == 108
   assert '<path class="hit h0" d="M21.5 550.0A528.5 528.5 0 0 1 29.5 458.2"/><path class="hit h1" d="M29.5 458.2A528.5 528.5 0 0 1 53.4 369.2"/>' in fig
   assert '<path class="hit h17" d="M967.1 476.5A423.5 423.5 0 0 1 973.5 550.0"/></g></svg>' in fig
-  # the names, each after its browser's own icon
-  assert fig.split('<ul>')[1].startswith('<li style="--n:0"><span><img src="../icon.png" alt="" width="96" height="96">Meridian</span></li>'
-                                         '<li style="--n:1"><span><img src="../browsers/zen.svg" alt="" width="96" height="96">Zen</span></li>')
-  assert fig.endswith('<li style="--n:5"><span><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</span></li></ul></div>')
+  # one tile for all the names: a window with a row a browser, its own icon and then its name
+  assert fig.split('<ul>')[1].startswith('<li><span><b><i><em><img src="../icon.png" alt="" width="96" height="96">Meridian</em></i>'
+                                         '<i><em><img src="../browsers/zen.svg" alt="" width="96" height="96">Zen</em></i>')
+  assert fig.endswith('<i><em><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</em></i></b></span></li></ul></div>')
+  assert fig.count('<li>') == 1 and fig.count('<i><em>') == 6

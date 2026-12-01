@@ -292,7 +292,8 @@ def lanes():
   (its outer edge at radius 537), each lane 17 wide and 4 from the next, so the innermost stays
   clear of the title. Each is a wall, a face and a light that runs along it. Over each lane lie
   unseen pieces, 10 degrees each: the one under the pointer says where the lane's name shows
-  (the template's .h0 to .h17)."""
+  (the template's .h0 to .h17). The names are rows of one tile's window: the template rolls the
+  pointed lane's row into it."""
   out = ''
   step = 180 / PIECES
   for i in range(len(LANES)):
@@ -303,9 +304,8 @@ def lanes():
                    for j in range(PIECES))
     out += (f'<g style="--n:{i}"><path class="w" pathLength="100" d="{d}" transform="translate(0 6)"/>'
             f'<path class="f" pathLength="100" d="{d}"/><path class="run" pathLength="100" d="{d}"/>{hits}</g>')
-  names = ''.join(f'<li style="--n:{i}"><span><img src="{src}" alt="" width="96" height="96">{n}</span></li>'
-                  for i, (n, src) in enumerate(LANES))
-  return f'<svg viewBox="0 0 1100 550" fill="none">{out}</svg><ul>{names}</ul>'
+  names = ''.join(f'<i><em><img src="{src}" alt="" width="96" height="96">{n}</em></i>' for n, src in LANES)
+  return f'<svg viewBox="0 0 1100 550" fill="none">{out}</svg><ul><li><span><b>{names}</b></span></li></ul>'
 
 
 def figure(name):
