@@ -72,17 +72,25 @@ test.describe('the releases', () => {
   });
 });
 
-test('a line says how many releases it holds, up to its newest', async ({ page }) => {
+test('a line\'s side holds its number and nothing written under it', async ({ page }) => {
   await page.goto('docs/changelog.html');
-  const lines = await page.locator('.line').evaluateAll((els) => els.map((el) => ({
-    note: el.querySelector('.lnote').textContent,
-    n: el.querySelectorAll('.release').length,
-    newest: el.querySelector('.release .date').textContent.replace(',', '').split(' '),
-  })));
-  for (const l of lines) {
-    expect(l.note).toContain(`${l.n} release${l.n > 1 ? 's' : ''}`);
-    expect(l.note).toContain(`${l.newest[0].slice(0, 3)} ${l.newest[1]}, ${l.newest[2]}`);
+  await expect(page.locator('.lnote')).toHaveCount(0);
+  expect(await page.locator('.side').evaluateAll((els) => els.map((el) => el.textContent.replace(/[\d.\s]/g, '')))).toEqual(Array(7).fill(''));
+});
+
+test('a line\'s number is full size by the time it sticks, and stays so down the line', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('docs/changelog.html');
+  const line = page.locator('[id="line-0-6"]');
+  const look = () => line.locator('.ln').evaluate((el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { top: Math.round(r.top), width: Math.round(r.width), scale: s.scale, opacity: s.opacity }; });
+  const seen = [];
+  // from just stuck to deep in the line
+  for (const part of [.02, .2, .5, .8]) {
+    await line.evaluate((el, part) => scrollTo({ top: el.getBoundingClientRect().top + scrollY + el.offsetHeight * part, behavior: 'instant' }), part);
+    await expect.poll(async () => (await look()).top).toBe(96);
+    seen.push(await look());
   }
+  for (const s of seen) expect(s).toEqual({ ...seen[0], scale: '1', opacity: '1' });
 });
 
 test.describe('the poster is alive', () => {
@@ -132,7 +140,11 @@ test.describe('the poster is alive', () => {
   test('a click in the rail goes to that release', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('docs/changelog.html');
-    await page.locator('[id="line-0-6"]').scrollIntoViewIfNeeded();
+    // deep in the line, its number stuck and full size above the keys
+    await page.locator('[id="v0.6.9"]').evaluate((el) => scrollTo({ top: el.getBoundingClientRect().top + scrollY, behavior: 'instant' }));
+    await expect.poll(() => page.locator('[id="line-0-6"] .ln').evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(96);
+    // no key is under the number's letters
+    expect(await page.locator('[id="line-0-6"] .rail a').evaluateAll((els) => els.filter((a) => { const r = a.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + 3) !== a; }).map((a) => a.textContent))).toEqual([]);
     await page.locator('.rail a[href="#v0.6.28"]').click();
     await expect(page.locator('[id="v0.6.28"]')).toBeInViewport();
     await expect(page).toHaveURL(/#v0\.6\.28$/);
