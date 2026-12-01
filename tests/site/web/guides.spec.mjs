@@ -1528,13 +1528,13 @@ test('the developers guide has a mockup of Context Insights: the Workbench with 
   expect(await d.locator('.ci .leg em').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11.5);
 });
 
-test('the comparison guide\'s title: life after Arc, six browsers head to head; its page title keeps the words people search for', async ({ page }) => {
+test('the comparison guide\'s title is life after Arc; its page title keeps the words people search for', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/arc-alternatives/index.html');
-  expect(await page.locator('h1 .l').evaluateAll((ls) => ls.map((l) => [l.textContent, getComputedStyle(l).fontWeight >= 700]))).toEqual([['Life after Arc:', true], ['six browsers', false], ['head to head', true]]);
+  expect(await page.locator('h1 .l').evaluateAll((ls) => ls.map((l) => [l.textContent, getComputedStyle(l).fontWeight >= 700]))).toEqual([['Life', true], ['after Arc', false]]);
   await expect(page).toHaveTitle('Arc alternatives compared: Zen, Dia, Ardia, Crest, Yab');
-  await expect(page.locator('.hero .lede')).toHaveText('Six browsers people leave Arc for, compared on facts from their own sites and docs.');
-  // its three lines are fitted to one width
+  await expect(page.locator('.hero .lede')).toHaveText('Six browsers people leave Arc for, head to head.No ratings, only what each one says about itself.');
+  // its lines are fitted to one width
   const h1 = (await settled(page)).find((h) => h.tag === 'H1');
   for (const l of h1.lines) expect(near(l.w, h1.lines[0].w)).toBe(true);
 });
@@ -1574,7 +1574,7 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
   expect(await phone.locator('.tablewrap').evaluateAll((ws) => ws.every((w) => w.scrollWidth > w.clientWidth && w.getBoundingClientRect().right <= innerWidth))).toBe(true);
 });
 
-test('the comparison guide\'s hero: the arc is six lanes, one a browser, that arrive together; the names are tiles inside it, clear of the title', async ({ page, open }) => {
+test('the comparison guide\'s hero: the arc is six lanes, one a browser, that arrive together; a lane pointed at shows its name', async ({ page, open }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('docs/arc-alternatives/index.html');
   const fig = page.locator('.arc .fig.lanes');
@@ -1595,19 +1595,28 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   expect(new Set(lanes.map((l) => JSON.stringify(l.lap))).size).toBe(1);
   expect(lanes[0].lap[0]).toBe('lap');
   expect(lanes[0].lap[3]).toBe(Infinity);
-  // the names: a tile each, in its lane's colour: ours, then the table's rows in their order
-  const names = fig.locator('li:not(.br)');
+  // no name shows until a lane is pointed at
+  const names = fig.locator('li');
   await expect(names).toHaveText(['Meridian', 'Zen', 'Dia', 'Ardia', 'Crest', 'Yab']);
+  // (ours, then the table's rows in their order)
   expect(await page.locator('main table').first().locator('tr td:first-child').evaluateAll((cs) => cs.map((c) => (c.querySelector('a') ?? c.firstChild).textContent.trim()))).toEqual(['Zen', 'Dia', 'Ardia', 'Crest', 'Yab', 'Meridian']);
   expect(await names.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor))).toEqual(lanes.map((l) => l.face));
-  // inside the bend and over the title, at a wide window and a narrow one
-  for (const width of [1440, 1024]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto('docs/arc-alternatives/index.html');
-    await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
-    const where = await page.evaluate(() => { const arc = document.querySelector('.arc').getBoundingClientRect(), h = document.querySelector('h1.fit').getBoundingClientRect(), cx = arc.left + arc.width / 2, by = arc.bottom, inner = arc.width * 415 / 1100; return [...document.querySelectorAll('.lanes li:not(.br)')].map((l) => { const r = l.getBoundingClientRect(); return { over: r.bottom <= h.top + 2, inside: [[r.left, r.top], [r.right, r.top]].every(([x, y]) => Math.hypot(x - cx, y - by) < inner) }; }); });
-    for (const w of where) expect(w, `at ${width}`).toEqual({ over: true, inside: true });
+  const shown = () => names.evaluateAll((ls) => ls.filter((l) => getComputedStyle(l).opacity === '1').map((l) => { const r = l.getBoundingClientRect(); return [l.textContent, r.left + r.width / 2, r.bottom]; }));
+  await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
+  expect(await shown()).toEqual([]);
+  // the pointer on a lane: that lane's name, as a tile just over that part of it
+  const arc = await page.locator('.arc').boundingBox();
+  const on = (deg, lane) => { const r = arc.width * (528.5 - 21 * lane) / 1100, t = deg * Math.PI / 180; return [arc.x + arc.width / 2 + r * Math.sin(t), arc.y + arc.height - r * Math.cos(t)]; };
+  for (const [deg, lane, name] of [[-35, 2, 'Dia'], [0, 0, 'Meridian'], [62, 5, 'Yab'], [-70, 3, 'Ardia'], [25, 1, 'Zen'], [40, 4, 'Crest']]) {
+    const [x, y] = on(deg, lane);
+    await page.mouse.move(x, y);
+    await expect.poll(async () => (await shown()).map((s) => s[0]), `${name} at ${deg}`).toEqual([name]);
+    const [, tx, ty] = (await shown())[0];
+    expect(Math.hypot(tx - x, ty - y), `${name} at ${deg}`).toBeLessThan(arc.width * 0.19);
   }
+  // off the lanes it goes
+  await page.mouse.move(arc.x + arc.width / 2, arc.y + arc.height * 0.6);
+  await expect.poll(shown).toEqual([]);
   // with reduced motion the lanes are whole and no light runs
   const still = await open('docs/arc-alternatives/index.html', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   expect(await still.locator('.lanes .f').evaluateAll((ps) => ps.map((p) => parseFloat(getComputedStyle(p).strokeDashoffset)))).toEqual([0, 0, 0, 0, 0, 0]);
@@ -1615,5 +1624,4 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   // on a phone it stays inside the page
   const phone = await open('docs/arc-alternatives/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  expect(await phone.locator('.lanes li:not(.br)').evaluateAll((ls) => ls.every((l) => { const r = l.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
 });

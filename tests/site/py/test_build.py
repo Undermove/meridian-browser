@@ -376,13 +376,16 @@ def test_main_a_guides_tile_takes_its_own_name_when_the_guide_gives_one(build, s
   assert '<li><a class="tile s6" href="../beta/">Catchy &amp; short</a></li>' in (tmp_path / 'out' / 'alpha' / 'index.html').read_text(encoding='utf-8')
 
 
-def test_figure_lanes_is_a_lane_per_browser_inside_the_arc_and_their_names(build):
+def test_figure_lanes_is_a_lane_per_browser_with_pieces_to_point_at_and_their_names(build):
   fig = build.figure('lanes')
   assert fig.startswith('<div class="fig lanes" aria-hidden="true"><svg viewBox="0 0 1100 550" fill="none">') and fig.endswith('</ul></div>')
   # six lanes, the outer one where the arc's rail is, each a wall, a face and a light
   assert fig.count('<g style="--n:') == 6
   assert '<g style="--n:0"><path class="w" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0" transform="translate(0 6)"/>' in fig
-  assert '<path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/></g>' in fig
-  # the names, two over four
-  assert fig.split('<ul>')[1] == ('<li style="--n:0">Meridian</li><li style="--n:1">Zen</li><li class="br"></li><li style="--n:2">Dia</li>'
+  assert '<path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/>' in fig
+  # nine pieces over each lane, from foot to foot, each starting where the last one ends
+  assert fig.count('class="hit ') == 54
+  assert '<path class="hit h0" d="M21.5 550.0A528.5 528.5 0 0 1 53.4 369.2"/><path class="hit h1" d="M53.4 369.2A528.5 528.5 0 0 1 145.1 210.3"/>' in fig
+  assert '<path class="hit h8" d="M948.0 405.2A423.5 423.5 0 0 1 973.5 550.0"/></g></svg>' in fig
+  assert fig.split('<ul>')[1] == ('<li style="--n:0">Meridian</li><li style="--n:1">Zen</li><li style="--n:2">Dia</li>'
                                    '<li style="--n:3">Ardia</li><li style="--n:4">Crest</li><li style="--n:5">Yab</li></ul></div>')
