@@ -73,11 +73,11 @@ def make_site(tmp_path):
   (site / 'guide_template.html').write_text((ROOT / 'site' / 'guide_template.html').read_text(encoding='utf-8'),
                                             encoding='utf-8')
   # Above the default 99, so `order` and name order disagree.
-  full = {'nav': 'Alpha', 'order': 100, 'title': 'A & B', 'description': 'Say "hi"', 'og_image': 'a.png',
+  full = {'order': 100, 'title': 'A & B', 'description': 'Say "hi"', 'og_image': 'a.png',
           'h1': 'Alpha', 'lede': 'Lede', 'updated': 'Today'}
   (site / 'guides' / 'alpha.html').write_text(guide(full), encoding='utf-8')
   # No og_image, lede, updated or order: the defaults apply.
-  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta', 'space': 's4', 'icon': 'box'}),
+  (site / 'guides' / 'beta.html').write_text(guide({'title': 'Beta', 'description': 'd', 'h1': 'Beta', 'space': 's4', 'icon': 'box'}),
                                              encoding='utf-8')
   (site / 'guides' / 'notes.txt').write_text('not a guide', encoding='utf-8')
   return site
@@ -242,7 +242,7 @@ def test_build_guide_defaults(build, site, tmp_path):
 
 
 def test_build_guide_arc_title_lines_sources_and_a_marked_download(build, site, tmp_path):
-  meta = {'nav': 'Delta', 'title': 'Delta', 'description': 'd', 'h1': 'Delta one two',
+  meta = {'title': 'Delta', 'description': 'd', 'h1': 'Delta one two',
           'h1_lines': ['*Delta', 'one two'], 'arc': ['Dec 15', '!Dec 22']}
   body = '<h2>Move</h2>\n<p>x</p>\n<!--cta-->\n<h2>Sources</h2>\n<ul class="sources"><li>s</li></ul>\n'
   (site / 'guides' / 'delta.html').write_text(guide(meta, body), encoding='utf-8')
@@ -316,7 +316,7 @@ def test_script_entry_point(tmp_path, monkeypatch, capsys):
 def test_build_guide_puts_a_part_in_place_of_its_mark(build, site, tmp_path):
   (site / 'parts').mkdir()
   (site / 'parts' / 'demo-x.html').write_text('<figure class="demo">hi</figure>\n', encoding='utf-8')
-  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
+  (site / 'guides' / 'beta.html').write_text(guide({'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
                                                     '<h2>One</h2>\n<p>a</p>\n<!--part:demo-x-->\n'), encoding='utf-8')
   template = (site / 'guide_template.html').read_text(encoding='utf-8')
   build.build_guide('beta', template, GUIDES, str(tmp_path / 'out'))
@@ -325,7 +325,7 @@ def test_build_guide_puts_a_part_in_place_of_its_mark(build, site, tmp_path):
 
 
 def test_build_guide_a_part_that_is_not_there_fails_the_build(build, site, tmp_path):
-  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
+  (site / 'guides' / 'beta.html').write_text(guide({'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
                                                     '<p>a</p>\n<!--part:nope-->\n'), encoding='utf-8')
   template = (site / 'guide_template.html').read_text(encoding='utf-8')
   with pytest.raises(FileNotFoundError):
@@ -353,10 +353,17 @@ def test_chords_leaves_a_single_key_or_a_menu_item_alone(build):
 def test_build_guide_draws_the_shortcuts_of_the_body_but_not_of_a_part(build, site, tmp_path):
   (site / 'parts').mkdir()
   (site / 'parts' / 'demo-x.html').write_text('<figure class="demo"><kbd>⇧⌘M</kbd></figure>\n', encoding='utf-8')
-  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
+  (site / 'guides' / 'beta.html').write_text(guide({'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
                                                     '<h2>One</h2>\n<p><kbd>⌘T</kbd></p>\n<!--part:demo-x-->\n'), encoding='utf-8')
   template = (site / 'guide_template.html').read_text(encoding='utf-8')
   build.build_guide('beta', template, GUIDES, str(tmp_path / 'out'))
   page = (tmp_path / 'out' / 'beta' / 'index.html').read_text(encoding='utf-8')
   assert '<p><kbd class="chord"><kbd class="m" title="command">⌘</kbd><kbd>T</kbd></kbd></p>' in page
   assert '<figure class="demo"><kbd>⇧⌘M</kbd></figure>' in page
+
+
+def test_main_a_guides_tile_carries_the_title_on_its_page(build, site, tmp_path):
+  (site / 'guides' / 'beta.html').write_text(guide({'title': 'Beta', 'description': 'd', 'h1': 'How to <b>', 'h1_lines': ['How', '*to <b>']}),
+                                             encoding='utf-8')
+  build.main(['--out', str(tmp_path / 'out')])
+  assert '<li><a class="tile s6" href="../beta/">How to &lt;b&gt;</a></li>' in (tmp_path / 'out' / 'alpha' / 'index.html').read_text(encoding='utf-8')
