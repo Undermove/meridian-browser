@@ -1512,3 +1512,13 @@ test('the developers guide has a mockup of Context Insights: the Workbench with 
   expect(await d.locator('.ci, .ci .lim, .ci .leg > div, .atab').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
   expect(await d.locator('.ci .leg em').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11.5);
 });
+
+test('the comparison guide\'s title: life after Arc, six browsers compared; its page title keeps the words people search for', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/arc-alternatives/index.html');
+  expect(await page.locator('h1 .l').evaluateAll((ls) => ls.map((l) => [l.textContent, getComputedStyle(l).fontWeight >= 700]))).toEqual([['Life after Arc:', true], ['six browsers,', false], ['compared', true]]);
+  await expect(page).toHaveTitle('Arc alternatives compared: Zen, Dia, Ardia, Crest, Yab');
+  // its three lines are fitted to one width
+  const h1 = (await settled(page)).find((h) => h.tag === 'H1');
+  for (const l of h1.lines) expect(near(l.w, h1.lines[0].w)).toBe(true);
+});
