@@ -139,6 +139,27 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .panes i:nth-child(4){--c:#FFB900;--loose:translate(11%,9%) rotate(-6deg);--from:translate(150%,120%) rotate(-45deg);--n:3}
 .panes:hover i{transform:none}
 @keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
+/* The arc as a track's bend, a lane per browser (build.py's lanes), in place of the one rail. The
+   lanes set off one after another and arrive together; then a light runs each lane, all six
+   abreast. The names are loose tiles inside the bend, over the title, each in its lane's colour. */
+.arc:has(.lanes)>svg,.arc:has(.lanes)>.trail{display:none}
+.fig.lanes{inset:0;width:auto;margin:0;aspect-ratio:auto}
+.lanes :is(g,li):nth-child(1){--c:var(--ink)}
+.lanes g:nth-child(2),.lanes li:nth-child(2){--c:#FFD41F}
+.lanes g:nth-child(3),.lanes li:nth-child(4){--c:#FF7A2F}
+.lanes g:nth-child(4),.lanes li:nth-child(5){--c:#FF4F9A}
+.lanes g:nth-child(5),.lanes li:nth-child(6){--c:#FFF3E2}
+.lanes g:nth-child(6),.lanes li:nth-child(7){--c:#1FD6C0}
+.lanes path{stroke-width:17;stroke-linecap:round;stroke-dasharray:100;animation:draw calc(var(--dur) - var(--n)*.11s) cubic-bezier(.37,0,.63,1) calc(var(--wait) + var(--n)*.11s) both}
+.lanes .f{stroke:var(--c)}
+.lanes .w{stroke:color-mix(in srgb,var(--c) 50%,#000)}
+.lanes .run{stroke:#fff;stroke-width:9;stroke-dasharray:2.5 200;stroke-dashoffset:2.5;opacity:.75;animation:lap 5s cubic-bezier(.45,0,.3,1) calc(var(--wait) + var(--dur) + .5s) infinite}
+@keyframes lap{from{stroke-dashoffset:2.5}42%,to{stroke-dashoffset:-100}}
+.lanes ul{position:absolute;left:50%;top:28%;width:50%;margin:0 0 0 -25%;padding:0;list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:.75cqw 1cqw}
+.lanes li{padding:.5em .68em .44em;border-radius:.5em;background:var(--c);color:#0B2A1A;font:900 max(1.95cqw,9px)/1 var(--disp);font-stretch:84%;text-transform:uppercase;white-space:nowrap;box-shadow:0 .1em 0 rgba(255,255,255,.45) inset,0 .3em 0 color-mix(in srgb,var(--c) 54%,#000),0 .8em .7em -.3em rgba(0,0,0,.4);rotate:var(--turn,-4deg);animation:pane .6s cubic-bezier(.3,1.5,.5,1) calc(var(--wait) + var(--dur)*.75 + var(--n)*.07s) both;--from:translateY(-140%) rotate(-14deg)}
+.lanes li:nth-child(even){--turn:3.5deg}
+.lanes li:nth-child(3n){--turn:-1.5deg}
+.lanes .br{flex-basis:100%;height:0;padding:0;box-shadow:none;background:none;animation:none}
 /* The arc as the way over. A dull "Arc" tile stands at its left, a big yellow "Meridian" one at
    its right, and between them tiles ride the rail from one to the other, for ever: what the
    import brings, a colour each. A tile hangs at the end of an arm as long as the arc's radius
@@ -845,7 +866,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important}
-  .arc .glint{display:none}
+  .arc .glint,.lanes .run{display:none}
 }
 </style>
 <script data-goatcounter="https://meridianbrowser.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>

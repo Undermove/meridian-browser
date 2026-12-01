@@ -1573,3 +1573,47 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await phone.locator('.tablewrap').evaluateAll((ws) => ws.every((w) => w.scrollWidth > w.clientWidth && w.getBoundingClientRect().right <= innerWidth))).toBe(true);
 });
+
+test('the comparison guide\'s hero: the arc is six lanes, one a browser, that arrive together; the names are tiles inside it, clear of the title', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/arc-alternatives/index.html');
+  const fig = page.locator('.arc .fig.lanes');
+  await expect(fig).toHaveAttribute('aria-hidden', 'true');
+  // the lanes stand in for the one rail
+  await expect(page.locator('.arc > svg')).toBeHidden();
+  const lanes = await fig.locator('g').evaluateAll((gs) => gs.map((g) => { const f = getComputedStyle(g.querySelector('.f')), w = getComputedStyle(g.querySelector('.w')), a = g.querySelector('.f').getAnimations()[0].effect.getComputedTiming(), run = g.querySelector('.run').getAnimations()[0]; return { face: f.stroke, wall: w.stroke, ends: Math.round(a.delay + a.duration), starts: Math.round(a.delay), lap: [run.animationName, run.effect.getComputedTiming().delay, run.effect.getComputedTiming().duration, run.effect.getComputedTiming().iterations] }; }));
+  expect(lanes).toHaveLength(6);
+  expect(new Set(lanes.map((l) => l.face)).size).toBe(6);
+  for (const l of lanes) expect(l.wall).not.toBe(l.face);
+  // the outer lane is the arc's own colour, the title's
+  expect(lanes[0].face).toBe(await page.locator('h1.fit').evaluate((h) => getComputedStyle(h).color));
+  // they set off one after another and arrive together
+  expect(lanes.map((l) => l.starts)).toEqual([...lanes.map((l) => l.starts)].sort((a, b) => a - b));
+  expect(new Set(lanes.map((l) => l.starts)).size).toBe(6);
+  expect(new Set(lanes.map((l) => l.ends)).size).toBe(1);
+  // then a light runs each lane, all six abreast, for ever
+  expect(new Set(lanes.map((l) => JSON.stringify(l.lap))).size).toBe(1);
+  expect(lanes[0].lap[0]).toBe('lap');
+  expect(lanes[0].lap[3]).toBe(Infinity);
+  // the names: a tile each, in its lane's colour: ours, then the table's rows in their order
+  const names = fig.locator('li:not(.br)');
+  await expect(names).toHaveText(['Meridian', 'Zen', 'Dia', 'Ardia', 'Crest', 'Yab']);
+  expect(await page.locator('main table').first().locator('tr td:first-child').evaluateAll((cs) => cs.map((c) => (c.querySelector('a') ?? c.firstChild).textContent.trim()))).toEqual(['Zen', 'Dia', 'Ardia', 'Crest', 'Yab', 'Meridian']);
+  expect(await names.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor))).toEqual(lanes.map((l) => l.face));
+  // inside the bend and over the title, at a wide window and a narrow one
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('docs/arc-alternatives/index.html');
+    await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
+    const where = await page.evaluate(() => { const arc = document.querySelector('.arc').getBoundingClientRect(), h = document.querySelector('h1.fit').getBoundingClientRect(), cx = arc.left + arc.width / 2, by = arc.bottom, inner = arc.width * 415 / 1100; return [...document.querySelectorAll('.lanes li:not(.br)')].map((l) => { const r = l.getBoundingClientRect(); return { over: r.bottom <= h.top + 2, inside: [[r.left, r.top], [r.right, r.top]].every(([x, y]) => Math.hypot(x - cx, y - by) < inner) }; }); });
+    for (const w of where) expect(w, `at ${width}`).toEqual({ over: true, inside: true });
+  }
+  // with reduced motion the lanes are whole and no light runs
+  const still = await open('docs/arc-alternatives/index.html', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  expect(await still.locator('.lanes .f').evaluateAll((ps) => ps.map((p) => parseFloat(getComputedStyle(p).strokeDashoffset)))).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(await still.locator('.lanes .run').evaluateAll((ps) => ps.every((p) => p.getAnimations().length === 0 && getComputedStyle(p).display === 'none'))).toBe(true);
+  // on a phone it stays inside the page
+  const phone = await open('docs/arc-alternatives/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await phone.locator('.lanes li:not(.br)').evaluateAll((ls) => ls.every((l) => { const r = l.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
+});

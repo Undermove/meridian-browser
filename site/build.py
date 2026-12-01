@@ -279,12 +279,33 @@ FIGURES = {
 RIDE = ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History')
 
 
+# The browsers the comparison sets side by side (the `lanes` figure): ours, then its table's rows.
+LANES = ('Meridian', 'Zen', 'Dia', 'Ardia', 'Crest', 'Yab')
+
+
+def lanes():
+  """The arc as a track's bend, a lane per browser: the outer lane lies where the arc's rail is
+  (its outer edge at radius 537), each lane 17 wide and 4 from the next, so the innermost stays
+  clear of the title. Each is a wall, a face and a light that runs along it."""
+  out = ''
+  for i in range(len(LANES)):
+    r = 528.5 - 21 * i
+    d = f'M{550 - r:g} 550a{r:g} {r:g} 0 0 1 {2 * r:g} 0'
+    out += (f'<g style="--n:{i}"><path class="w" pathLength="100" d="{d}" transform="translate(0 6)"/>'
+            f'<path class="f" pathLength="100" d="{d}"/><path class="run" pathLength="100" d="{d}"/></g>')
+  names = [f'<li style="--n:{i}">{n}</li>' for i, n in enumerate(LANES)]
+  names.insert(2, '<li class="br"></li>')
+  return f'<svg viewBox="0 0 1100 550" fill="none">{out}</svg><ul>{"".join(names)}</ul>'
+
+
 def figure(name):
   if not name:
     return ''
   if name == 'ride':
     cars = ''.join(f'<div class="car" style="--n:{i}"><span>{w}</span></div>' for i, w in enumerate(RIDE))
     inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
+  elif name == 'lanes':
+    inner = lanes()
   else:
     inner = FIGURES[name]
   return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'

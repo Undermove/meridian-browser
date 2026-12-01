@@ -374,3 +374,15 @@ def test_main_a_guides_tile_takes_its_own_name_when_the_guide_gives_one(build, s
                                              encoding='utf-8')
   build.main(['--out', str(tmp_path / 'out')])
   assert '<li><a class="tile s6" href="../beta/">Catchy &amp; short</a></li>' in (tmp_path / 'out' / 'alpha' / 'index.html').read_text(encoding='utf-8')
+
+
+def test_figure_lanes_is_a_lane_per_browser_inside_the_arc_and_their_names(build):
+  fig = build.figure('lanes')
+  assert fig.startswith('<div class="fig lanes" aria-hidden="true"><svg viewBox="0 0 1100 550" fill="none">') and fig.endswith('</ul></div>')
+  # six lanes, the outer one where the arc's rail is, each a wall, a face and a light
+  assert fig.count('<g style="--n:') == 6
+  assert '<g style="--n:0"><path class="w" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0" transform="translate(0 6)"/>' in fig
+  assert '<path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/></g>' in fig
+  # the names, two over four
+  assert fig.split('<ul>')[1] == ('<li style="--n:0">Meridian</li><li style="--n:1">Zen</li><li class="br"></li><li style="--n:2">Dia</li>'
+                                   '<li style="--n:3">Ardia</li><li style="--n:4">Crest</li><li style="--n:5">Yab</li></ul></div>')
