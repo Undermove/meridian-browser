@@ -1626,23 +1626,31 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   await expect(names).toHaveText(['Meridian', 'Zen', 'Dia', 'Ardia', 'Crest', 'Yab']);
   // (ours, then the table's rows in their order)
   expect(await page.locator('main table').first().locator('tr td:first-child').evaluateAll((cs) => cs.map((c) => [...(c.querySelector('a') ?? c).childNodes].find((n) => n.nodeType === 3).textContent.trim()))).toEqual(['Zen', 'Dia', 'Ardia', 'Crest', 'Yab', 'Meridian']);
-  expect(await names.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor))).toEqual(lanes.map((l) => l.face));
-  const shown = () => names.evaluateAll((ls) => ls.filter((l) => getComputedStyle(l).opacity === '1').map((l) => { const r = l.getBoundingClientRect(); return [l.textContent, r.left + r.width / 2, r.bottom]; }));
+  // each is a tile in its lane's colour: the browser's own icon, then its name
+  expect(await names.locator('span').evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor))).toEqual(lanes.map((l) => l.face));
+  expect(await names.locator('img').evaluateAll((is) => Promise.all(is.map(async (i) => { await i.decode(); return [i.getAttribute('src').match(/([\w-]+)\.\w+$/)[1], i.alt, i.naturalWidth > 0]; })))).toEqual(['icon', 'zen', 'dia', 'ardia', 'crest', 'yab'].map((n) => [n, '', true]));
+  // where a name stands (its bead, on the lane) and whether its tile is up
+  const shown = () => names.evaluateAll((ls) => ls.filter((l) => getComputedStyle(l.querySelector('span')).opacity === '1').map((l) => { const r = l.getBoundingClientRect(), t = l.querySelector('span').getBoundingClientRect(), i = l.querySelector('img').getBoundingClientRect(); return { name: l.textContent, x: r.left, y: r.top, over: t.bottom <= r.top, mid: Math.abs(t.left + t.width / 2 - r.left) < 3, icon: i.left >= t.left && i.right < t.left + t.width / 2, bead: getComputedStyle(l, '::before').opacity }; }));
   await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
   expect(await shown()).toEqual([]);
-  // the pointer on a lane: that lane's name, as a tile just over that part of it
+  // the pointer on a lane: that lane's name, its bead on the lane near the pointer, its tile over the bead
   const arc = await page.locator('.arc').boundingBox();
   const on = (deg, lane) => { const r = arc.width * (528.5 - 21 * lane) / 1100, t = deg * Math.PI / 180; return [arc.x + arc.width / 2 + r * Math.sin(t), arc.y + arc.height - r * Math.cos(t)]; };
-  for (const [deg, lane, name] of [[-35, 2, 'Dia'], [0, 0, 'Meridian'], [62, 5, 'Yab'], [-70, 3, 'Ardia'], [25, 1, 'Zen'], [40, 4, 'Crest']]) {
+  for (const [deg, lane, name] of [[-35, 2, 'Dia'], [0, 0, 'Meridian'], [62, 5, 'Yab'], [-70, 3, 'Ardia'], [25, 1, 'Zen'], [43, 4, 'Crest']]) {
     const [x, y] = on(deg, lane);
     await page.mouse.move(x, y);
-    await expect.poll(async () => (await shown()).map((s) => s[0]), `${name} at ${deg}`).toEqual([name]);
-    const [, tx, ty] = (await shown())[0];
-    expect(Math.hypot(tx - x, ty - y), `${name} at ${deg}`).toBeLessThan(arc.width * 0.19);
+    // (it glides there along the bend and springs up: wait for it to settle)
+    await expect.poll(async () => (await shown()).map((s) => [s.name, Math.hypot(s.x - x, s.y - y) < arc.width * 0.06, s.over, s.mid, s.icon, s.bead]), `${name} at ${deg}`).toEqual([[name, true, true, true, true, '1']]);
+    // the lane pointed at stays whole and the others step back
+    expect(await fig.locator('g .f').evaluateAll((fs) => fs.map((f) => parseFloat(getComputedStyle(f).opacity) < 1))).toEqual(lanes.map((_, n) => n !== lane));
   }
-  // off the lanes it goes
+  // the name moves along the bend, not in a jump: its angle is a property that can be eased
+  expect(await fig.evaluate((el) => [getComputedStyle(el).transitionProperty, parseFloat(getComputedStyle(el).transitionDuration) > 0.1, CSS.registerProperty && getComputedStyle(el).getPropertyValue('--a')])).toEqual(['--a', true, '45deg']);
+  // off the lanes it goes, where it stood
   await page.mouse.move(arc.x + arc.width / 2, arc.y + arc.height * 0.6);
   await expect.poll(shown).toEqual([]);
+  expect(await fig.evaluate((el) => getComputedStyle(el).getPropertyValue('--a'))).toBe('45deg');
+  expect(await fig.locator('g .f').evaluateAll((fs) => fs.every((f) => getComputedStyle(f).opacity === '1'))).toBe(true);
   // with reduced motion the lanes are whole and no light runs
   const still = await open('docs/arc-alternatives/index.html', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   expect(await still.locator('.lanes .f').evaluateAll((ps) => ps.map((p) => parseFloat(getComputedStyle(p).strokeDashoffset)))).toEqual([0, 0, 0, 0, 0, 0]);

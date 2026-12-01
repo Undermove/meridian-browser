@@ -383,9 +383,11 @@ def test_figure_lanes_is_a_lane_per_browser_with_pieces_to_point_at_and_their_na
   assert fig.count('<g style="--n:') == 6
   assert '<g style="--n:0"><path class="w" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0" transform="translate(0 6)"/>' in fig
   assert '<path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/>' in fig
-  # nine pieces over each lane, from foot to foot, each starting where the last one ends
-  assert fig.count('class="hit ') == 54
-  assert '<path class="hit h0" d="M21.5 550.0A528.5 528.5 0 0 1 53.4 369.2"/><path class="hit h1" d="M53.4 369.2A528.5 528.5 0 0 1 145.1 210.3"/>' in fig
-  assert '<path class="hit h8" d="M948.0 405.2A423.5 423.5 0 0 1 973.5 550.0"/></g></svg>' in fig
-  assert fig.split('<ul>')[1] == ('<li style="--n:0">Meridian</li><li style="--n:1">Zen</li><li style="--n:2">Dia</li>'
-                                   '<li style="--n:3">Ardia</li><li style="--n:4">Crest</li><li style="--n:5">Yab</li></ul></div>')
+  # eighteen pieces over each lane, from foot to foot, each starting where the last one ends
+  assert fig.count('class="hit ') == 108
+  assert '<path class="hit h0" d="M21.5 550.0A528.5 528.5 0 0 1 29.5 458.2"/><path class="hit h1" d="M29.5 458.2A528.5 528.5 0 0 1 53.4 369.2"/>' in fig
+  assert '<path class="hit h17" d="M967.1 476.5A423.5 423.5 0 0 1 973.5 550.0"/></g></svg>' in fig
+  # the names, each after its browser's own icon
+  assert fig.split('<ul>')[1].startswith('<li style="--n:0"><span><img src="../icon.png" alt="" width="96" height="96">Meridian</span></li>'
+                                         '<li style="--n:1"><span><img src="../browsers/zen.svg" alt="" width="96" height="96">Zen</span></li>')
+  assert fig.endswith('<li style="--n:5"><span><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</span></li></ul></div>')
