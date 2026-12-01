@@ -30,9 +30,9 @@
   <li><b>Full control</b><span>Acts without asking, for agents you trust.</span></li>
 </ol>
 <ul class="feats">
-  <li><b>JavaScript is off</b><span>Agents can't run JavaScript in pages until you turn it on.<br>It's a separate switch.</span></li>
-  <li><b>Local only</b><span>Agents connect over a local socket (a named pipe on Windows), with a random name and token on every start.<br>There's no TCP port, so websites can't reach it.</span></li>
-  <li><b>Pages can't give orders</b><span>Page text reaches models marked as untrusted.<br>Models are told never to follow instructions found in pages.</span></li>
+  <li><b>JavaScript stays off</b><span>Running JavaScript in a page has its own switch.<br>It's off until you turn it on.</span></li>
+  <li><b>Local only</b><span>Agents connect through a local socket (a named pipe on Windows).<br>Its name and token change on every launch.<br>No TCP port is open, so websites can't reach it.</span></li>
+  <li><b>Pages can't give orders</b><span>Agents get page text labelled as untrusted.<br>They're told never to follow instructions found in it.</span></li>
 </ul>
 <p class="ask">Try it: answer the agent</p>
 <!--part:agent-ask-->

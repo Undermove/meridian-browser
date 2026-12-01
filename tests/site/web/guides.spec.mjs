@@ -1305,14 +1305,14 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   await page.goto('docs/developers/index.html');
   const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
   // the server: what an agent gets, how to connect it, and that it works out of sight
-  await expect(by(/^An MCP/).locator('.moves > li')).toHaveText(['Tabs and spaces', 'Reading pages', 'Clicking and typing', 'Screenshots', 'Split view', 'Boosts', 'Translation', 'Page dialogs']);
+  await expect(by(/^MCP server/).locator('.moves > li')).toHaveText(['Tabs and spaces', 'Reading pages', 'Clicking and typing', 'Screenshots', 'Split view', 'Boosts', 'Translation', 'Page dialogs']);
   // a cream tile has dark words, whatever the section's ink (here the ink is cream too)
-  expect(await by(/^An MCP/).locator('.moves > li').nth(1).evaluate((l) => { const s = getComputedStyle(l); return [s.backgroundColor, s.color]; })).toEqual(['rgb(255, 243, 226)', 'rgb(27, 10, 3)']);
-  await expect(by(/^An MCP/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client can work with:');
+  expect(await by(/^MCP server/).locator('.moves > li').nth(1).evaluate((l) => { const s = getComputedStyle(l); return [s.backgroundColor, s.color]; })).toEqual(['rgb(255, 243, 226)', 'rgb(27, 10, 3)']);
+  await expect(by(/^MCP server/).locator('.tx > p').first()).toHaveText('Claude Code, Claude Desktop, Codex or any MCP client can work with:');
   // (no count of tools there: the tiles under it are kinds of work, not tools)
-  expect(await by(/^An MCP/).locator('.tx').innerText()).not.toMatch(/\d+ (browser )?tools/);
-  await expect(by(/^An MCP/).locator('.path kbd')).toHaveText(['Settings', 'AI', 'Connect']);
-  await expect(by(/^An MCP/).locator('.slip b')).toHaveText('Works out of sight');
+  expect(await by(/^MCP server/).locator('.tx').innerText()).not.toMatch(/\d+ (browser )?tools/);
+  await expect(by(/^MCP server/).locator('.path kbd')).toHaveText(['Settings', 'AI', 'Connect']);
+  await expect(by(/^MCP server/).locator('.slip b')).toHaveText('Works out of sight');
   // the levels: four cards in a row, from nothing to everything, a meter on each filling up
   const levels = by(/^Permission/).locator('.levels > li');
   expect(await levels.evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('em')?.textContent ?? '']))).toEqual([['Off', 'Default'], ['Read only', ''], ['Ask before acting', ''], ['Full control', '']]);
@@ -1325,9 +1325,9 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   // three safeguards, a card each, side by side: a short name, then short sentences
   const guards = by(/^Permission/).locator('.feats > li');
   expect(await guards.evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, l.querySelector('span').innerText.split('\n')]))).toEqual([
-    ['JavaScript is off', ['Agents can\'t run JavaScript in pages until you turn it on.', 'It\'s a separate switch.']],
-    ['Local only', ['Agents connect over a local socket (a named pipe on Windows), with a random name and token on every start.', 'There\'s no TCP port, so websites can\'t reach it.']],
-    ['Pages can\'t give orders', ['Page text reaches models marked as untrusted.', 'Models are told never to follow instructions found in pages.']],
+    ['JavaScript stays off', ['Running JavaScript in a page has its own switch.', 'It\'s off until you turn it on.']],
+    ['Local only', ['Agents connect through a local socket (a named pipe on Windows).', 'Its name and token change on every launch.', 'No TCP port is open, so websites can\'t reach it.']],
+    ['Pages can\'t give orders', ['Agents get page text labelled as untrusted.', 'They\'re told never to follow instructions found in it.']],
   ]);
   expect(new Set(await guards.evaluateAll((ls) => ls.map((l) => Math.round(l.getBoundingClientRect().top / 30)))).size).toBe(1);
   await expect(by(/^Permission/).locator('.slip')).toHaveCount(0);
