@@ -169,7 +169,9 @@ h1,h2,h3,p,ul,ol{margin:0}
 @property --arm{syntax:"<number>";inherits:true;initial-value:0}
 .lanes:has(.hit:hover){animation:arm 0s .2s both}
 @keyframes arm{to{--arm:1}}
-@container style(--arm:1){.lanes:has(.hit:hover) ul{transition:--a .14s cubic-bezier(.2,.8,.3,1),--ln .6s cubic-bezier(.3,1.5,.45,1),--lf .14s ease-out,--tc .35s}}
+/* Short, so a tile swept over several lanes is on the last one as the pointer gets there; the
+   lane's spring just overshoots. (A long spring starts again at every lane and never arrives.) */
+@container style(--arm:1){.lanes:has(.hit:hover) ul{transition:--a .12s cubic-bezier(.2,.8,.3,1),--ln .24s cubic-bezier(.25,1.45,.4,1),--lf .11s ease-out,--tc .14s}}
 .lanes ul[data-n="0"]{--ln:0;--lf:0;--tc:var(--c0)}.lanes ul[data-n="1"]{--ln:1;--lf:1;--tc:var(--c1)}.lanes ul[data-n="2"]{--ln:2;--lf:2;--tc:var(--c2)}.lanes ul[data-n="3"]{--ln:3;--lf:3;--tc:var(--c3)}.lanes ul[data-n="4"]{--ln:4;--lf:4;--tc:var(--c4)}.lanes ul[data-n="5"]{--ln:5;--lf:5;--tc:var(--c5)}
 /* The tile is a point on the lane (a bead, with a ring going out from it) and a plate standing
    over it. The plate springs up out of the bead, a moment after the pointer lands; the icons
@@ -180,20 +182,20 @@ h1,h2,h3,p,ul,ol{margin:0}
 .lanes li::before{background:#fff;box-shadow:0 0 0 .14em #0B2A1A,0 .2em .4em rgba(0,0,0,.4)}
 .lanes li::after{box-shadow:0 0 0 .1em #fff}
 /* rotate and scale are the lean and the stretch on the way over; transform is the spring up */
-.lanes span{position:absolute;left:0;bottom:.95em;display:block;width:max-content;border-radius:.56em;background:var(--tc);color:#0B2A1A;font-stretch:84%;text-transform:uppercase;white-space:nowrap;box-shadow:0 .1em 0 rgba(255,255,255,.5) inset,0 .28em 0 color-mix(in srgb,var(--tc) 54%,#000),0 1em 1em -.3em rgba(0,0,0,.55);translate:-50% 0;transform-origin:50% calc(100% + .9em);rotate:calc(var(--d)*16deg);scale:calc(1 - var(--v)*.08) calc(1 + var(--v)*.16);filter:brightness(calc(1 + var(--v)*.3));transform:scale(.2) rotate(-14deg);opacity:0;transition:opacity .1s,transform .14s ease-in}
+.lanes span{position:absolute;left:0;bottom:.95em;display:block;width:max-content;border-radius:.56em;background:var(--tc);color:#0B2A1A;font-stretch:84%;text-transform:uppercase;white-space:nowrap;box-shadow:0 .1em 0 rgba(255,255,255,.5) inset,0 .28em 0 color-mix(in srgb,var(--tc) 54%,#000),0 1em 1em -.3em rgba(0,0,0,.55);translate:-50% 0;transform-origin:50% calc(100% + .9em);rotate:calc(var(--d)*16deg);scale:calc(1 - var(--v)*.08) calc(1 + var(--v)*.16);transform:scale(.2) rotate(-14deg);opacity:0;transition:opacity .1s,transform .14s ease-in}
 /* the tile's tail, down to the bead */
 .lanes span::after{content:"";position:absolute;left:50%;bottom:-.52em;width:.62em;height:.62em;margin-left:-.31em;border-radius:.12em;background:color-mix(in srgb,var(--tc) 54%,#000);rotate:45deg;z-index:-1}
 /* The plate's window is one row high and the rows roll through it with --ln, as a counter's
-   digits do, blurred by their speed. A row is a grid of one column, 0fr wide, and the pointed
+   digits do. A row is a grid of one column, 0fr wide, and the pointed
    lane's is 1fr: the plate is as wide as that name, and the widths can ease. The new row opens
    before the old one shuts, so the plate never pinches in between. The others' words hang out
    of their rows and show as they roll by. */
 .lanes b{display:block;height:2.08em;padding:0 .7em 0 .42em;border-radius:inherit;overflow:hidden}
 .lanes i{display:grid;grid-template-columns:0fr;height:2.08em;transform:translateY(calc(var(--ln)*-100%))}
 .lanes ul[data-n="0"] i:nth-child(1),.lanes ul[data-n="1"] i:nth-child(2),.lanes ul[data-n="2"] i:nth-child(3),.lanes ul[data-n="3"] i:nth-child(4),.lanes ul[data-n="4"] i:nth-child(5),.lanes ul[data-n="5"] i:nth-child(6){grid-template-columns:1fr}
-@container style(--arm:1){.lanes:has(.hit:hover) i{transition:grid-template-columns .3s cubic-bezier(.4,0,.2,1) .14s}
-:is(.lanes ul[data-n="0"] i:nth-child(1),.lanes ul[data-n="1"] i:nth-child(2),.lanes ul[data-n="2"] i:nth-child(3),.lanes ul[data-n="3"] i:nth-child(4),.lanes ul[data-n="4"] i:nth-child(5),.lanes ul[data-n="5"] i:nth-child(6)){transition:grid-template-columns .16s cubic-bezier(.2,.8,.3,1)}}
-.lanes em{display:flex;min-width:0;align-items:center;gap:.42em;padding-top:.04em;font-style:normal;filter:blur(calc(var(--v)*.07em))}
+@container style(--arm:1){.lanes:has(.hit:hover) i{transition:grid-template-columns .14s cubic-bezier(.4,0,.2,1) .08s}
+:is(.lanes ul[data-n="0"] i:nth-child(1),.lanes ul[data-n="1"] i:nth-child(2),.lanes ul[data-n="2"] i:nth-child(3),.lanes ul[data-n="3"] i:nth-child(4),.lanes ul[data-n="4"] i:nth-child(5),.lanes ul[data-n="5"] i:nth-child(6)){transition:grid-template-columns .1s cubic-bezier(.2,.8,.3,1)}}
+.lanes em{display:flex;min-width:0;align-items:center;gap:.42em;padding-top:.04em;font-style:normal}
 .lanes em img{flex:none;max-width:none;width:1.36em;height:1.36em;border-radius:.34em;box-shadow:0 0 0 1.5px rgba(255,255,255,.4),0 .1em 0 rgba(0,0,0,.25);transform:rotate(-120deg) scale(.3);transition:transform .14s}
 .lanes:has(.hit:hover) li::before{opacity:1;scale:1;transition-delay:.1s}
 .lanes:has(.hit:hover) li::after{opacity:1;scale:1;animation:ring 1.3s ease-out .25s infinite}
