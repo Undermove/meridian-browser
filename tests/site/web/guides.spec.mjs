@@ -250,6 +250,7 @@ test('the backup guide\'s lede sets each sentence on a line of its own', async (
 });
 
 for (const [path, lines] of [
+  ['docs/arc-alternatives/index.html', ["Six browsers people leave Arc for, compared on facts from their own sites and docs.", "We also say when another one suits you better than ours."]],
   ['docs/save-arc-boosts/index.html', ['Arc can\'t export Boosts, and after December 22 you can\'t open them.', 'If you wrote your own, here\'s how to keep them.']],
   ['docs/export-arc-easels/index.html', ['Easels live in your Arc account, and after December 22 they won\'t open.', 'No other browser imports them, but exporting takes a minute.']],
   ['docs/windows/index.html', ['Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.', 'It imports your Arc spaces, tabs and logins.']],
