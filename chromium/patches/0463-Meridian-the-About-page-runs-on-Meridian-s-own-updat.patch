@@ -1,0 +1,324 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=D0=90=D0=BB=D0=B5=D0=BA=D1=81=D0=B0=D0=BD=D0=B4=D1=80=20?=
+ =?UTF-8?q?=D0=A2=D1=83=D0=BC=D0=B0=D0=B9=D0=BA=D0=B8=D0=BD?=
+ <AATumaykin@tsum.ru>
+Date: Thu, 26 Nov 2026 13:48:32 +0300
+Subject: [PATCH] Meridian: the About page runs on Meridian's own updater
+ and version
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+chrome://settings/help talked to Chromium's updater service, which no
+Meridian build ships, so the page ended on "An error occurred while
+checking for updates: 0 (error code 0)" — and the version line was the
+Chromium base ("159.0.8154.34 (Developer Build) (arm64)") instead of
+Meridian's release number.
+
+The page now runs on meridian::Updater (the one the sidebar reports):
+its states map onto the page's (a staged update is NEARLY_UPDATED, so
+the page's Relaunch button appears — BrowserLifetimeHandler::HandleRelaunch
+installs a staged update before a plain relaunch), and the version line
+is update::kVersion. Regression-tested by
+chromium/tests/about_page.test.mjs.
+---
+ chrome/browser/ui/webui/help/BUILD.gn         |   7 +-
+ .../ui/webui/help/version_updater_mac.mm      | 177 +++++++-----------
+ chrome/browser/ui/webui/settings/BUILD.gn     |   1 +
+ .../settings/browser_lifetime_handler.cc      |   7 +
+ .../settings_localized_strings_provider.cc    |   8 +-
+ 5 files changed, 86 insertions(+), 114 deletions(-)
+
+diff --git a/chrome/browser/ui/webui/help/BUILD.gn b/chrome/browser/ui/webui/help/BUILD.gn
+index 45aa60407f..5de1f23e73 100644
+--- a/chrome/browser/ui/webui/help/BUILD.gn
++++ b/chrome/browser/ui/webui/help/BUILD.gn
+@@ -42,12 +42,7 @@ source_set("help") {
+   if (is_mac) {
+     sources = [ "version_updater_mac.mm" ]
+     deps += [
+-      "//base:i18n",
+-      "//chrome/app:branded_strings",
+-      "//chrome/app:generated_resources_grit",
+-      "//chrome/browser/updater",
+-      "//chrome/updater:browser_sources",
+-      "//ui/base",
++      "//chrome/browser/meridian",
+     ]
+     frameworks = [ "Foundation.framework" ]
+   }
+diff --git a/chrome/browser/ui/webui/help/version_updater_mac.mm b/chrome/browser/ui/webui/help/version_updater_mac.mm
+index 57648956fa..704ba6fc51 100644
+--- a/chrome/browser/ui/webui/help/version_updater_mac.mm
++++ b/chrome/browser/ui/webui/help/version_updater_mac.mm
+@@ -4,129 +4,94 @@
+ 
+ #include "chrome/browser/ui/webui/help/version_updater.h"
+ 
+-#import <Foundation/Foundation.h>
+-
+-#include <algorithm>
+ #include <memory>
+ #include <string>
+ #include <utility>
+ 
+-#include "base/apple/foundation_util.h"
+-#include "base/functional/bind.h"
+-#include "base/functional/callback.h"
+-#include "base/functional/callback_helpers.h"
+-#include "base/logging.h"
+-#include "base/mac/authorization_util.h"
+ #include "base/memory/ptr_util.h"
+-#include "base/memory/scoped_refptr.h"
+-#include "base/strings/stringprintf.h"
+ #include "base/strings/utf_string_conversions.h"
+-#include "base/task/task_traits.h"
+-#include "base/task/thread_pool.h"
+-#include "base/version.h"
+-#include "chrome/browser/updater/updater.h"
+-#include "chrome/browser/upgrade_detector/upgrade_detector.h"
+-#include "chrome/grit/generated_resources.h"
+-#include "chrome/updater/constants.h"
+-#include "chrome/updater/update_service.h"
+-#include "chrome/updater/updater_scope.h"
+-#include "ui/base/l10n/l10n_util.h"
+-#include "ui/base/l10n/l10n_util_mac.h"
++#include "chrome/browser/meridian/updater.h"
+ 
++// Meridian has no Chromium updater service to talk to (updater::EnsureUpdater,
++// which the stock implementation calls, fails with "error 0" in every Meridian
++// build), so the About page is backed by Meridian's own updater instead:
++// chrome/browser/meridian/updater.cc, which asks GitHub for the latest
++// release. Its "Restart to update" is the page's Relaunch button
++// (BrowserLifetimeHandler::HandleRelaunch calls Updater::Install).
+ namespace {
+ 
+-int GetDownloadProgress(int64_t downloaded_bytes, int64_t total_bytes) {
+-  if (downloaded_bytes < 0 || total_bytes <= 0) {
+-    return -1;
+-  }
+-  return 100 * std::clamp(static_cast<double>(downloaded_bytes) / total_bytes,
+-                          0.0, 1.0);
+-}
+-
+-void UpdateStatus(VersionUpdater::StatusCallback status_callback,
+-                  const updater::UpdateService::UpdateState& update_state) {
+-  VersionUpdater::Status status = VersionUpdater::Status::CHECKING;
+-  int progress = 0;
+-  std::string version;
+-  std::u16string err_message;
+-
+-  switch (update_state.state) {
+-    case updater::UpdateService::UpdateState::State::kCheckingForUpdates:
+-      [[fallthrough]];
+-    case updater::UpdateService::UpdateState::State::kUpdateAvailable:
+-      status = VersionUpdater::Status::CHECKING;
+-      break;
+-    case updater::UpdateService::UpdateState::State::kDownloading:
+-      progress = GetDownloadProgress(update_state.downloaded_bytes,
+-                                     update_state.total_bytes);
+-      [[fallthrough]];
+-    case updater::UpdateService::UpdateState::State::kDecompressing:
+-      [[fallthrough]];
+-    case updater::UpdateService::UpdateState::State::kPatching:
+-      [[fallthrough]];
+-    case updater::UpdateService::UpdateState::State::kInstalling:
+-      status = VersionUpdater::Status::UPDATING;
+-      break;
+-    case updater::UpdateService::UpdateState::State::kUpdated:
+-      status = VersionUpdater::Status::NEARLY_UPDATED;
+-      break;
+-    case updater::UpdateService::UpdateState::State::kNoUpdate:
+-      status = UpgradeDetector::GetInstance()->is_upgrade_available()
+-                   ? VersionUpdater::Status::NEARLY_UPDATED
+-                   : VersionUpdater::Status::UPDATED;
+-      break;
+-    case updater::UpdateService::UpdateState::State::kUpdateError:
+-      switch (update_state.error_code) {
+-        case updater::GOOPDATE_E_APP_UPDATE_DISABLED_BY_POLICY:
+-          status = VersionUpdater::Status::DISABLED_BY_ADMIN;
+-          err_message =
+-              l10n_util::GetStringUTF16(IDS_UPGRADE_DISABLED_BY_POLICY);
+-          break;
+-        case updater::GOOPDATE_E_APP_UPDATE_DISABLED_BY_POLICY_MANUAL:
+-          status = VersionUpdater::Status::DISABLED_BY_ADMIN;
+-          err_message =
+-              l10n_util::GetStringUTF16(IDS_UPGRADE_DISABLED_BY_POLICY_MANUAL);
+-          break;
+-        default:
+-          status = VersionUpdater::Status::FAILED;
+-          err_message = l10n_util::GetStringFUTF16(
+-              IDS_ABOUT_BOX_ERROR_DURING_UPDATE_CHECK,
+-              l10n_util::GetStringFUTF16(IDS_ABOUT_BOX_GOOGLE_UPDATE_ERROR,
+-                                         base::UTF8ToUTF16(base::StringPrintf(
+-                                             "%d", update_state.error_code)),
+-                                         base::UTF8ToUTF16(base::StringPrintf(
+-                                             "%d", update_state.extra_code1))));
+-          break;
+-      }
+-      break;
+-    case updater::UpdateService::UpdateState::State::kNotStarted:
+-      [[fallthrough]];
+-    case updater::UpdateService::UpdateState::State::kUnknown:
+-      return;
+-  }
+-
+-  status_callback.Run(status, progress, false, false, version, 0, err_message);
+-}
+-
+-// macOS implementation of version update functionality, used by the WebUI
+-// About/Help page.
+-class VersionUpdaterMac : public VersionUpdater {
++class VersionUpdaterMac : public VersionUpdater,
++                          public meridian::Updater::Observer {
+  public:
+-  VersionUpdaterMac() = default;
++  VersionUpdaterMac() { meridian::Updater::Get().AddObserver(this); }
++
+   VersionUpdaterMac(const VersionUpdaterMac&) = delete;
+   VersionUpdaterMac& operator=(const VersionUpdaterMac&) = delete;
+-  ~VersionUpdaterMac() override = default;
++
++  ~VersionUpdaterMac() override {
++    meridian::Updater::Get().RemoveObserver(this);
++  }
+ 
+   // VersionUpdater implementation.
++
+   void CheckForUpdate(StatusCallback status_callback,
+                       PromoteCallback promote_callback) override {
+-    updater::EnsureUpdater(
+-        base::TaskPriority::USER_VISIBLE,
+-        base::BindOnce(promote_callback, PromotionState::PROMOTE_ENABLED),
+-        base::BindOnce(&updater::CheckForUpdate,
+-                       base::BindRepeating(&UpdateStatus, status_callback)));
++    status_callback_ = std::move(status_callback);
++    // What the updater already knows (a background check may have staged an
++    // update), then a check now: "Check for updates" in Settings.
++    OnUpdateStateChanged();
++    meridian::Updater::Get().CheckNow();
++  }
++
++  void PromoteUpdater() override {}
++
++ private:
++  // meridian::Updater::Observer.
++  void OnUpdateStateChanged() override {
++    if (status_callback_.is_null()) {
++      return;
++    }
++    meridian::mojom::UpdateStatePtr state =
++        meridian::Updater::Get().State();
++
++    VersionUpdater::Status status = VersionUpdater::CHECKING;
++    int progress = 0;
++    std::u16string message;
++    switch (state->status) {
++      case meridian::mojom::UpdateStatus::kChecking:
++      case meridian::mojom::UpdateStatus::kIdle:
++        // Idle: the check this page asked for is on its way.
++        break;
++      case meridian::mojom::UpdateStatus::kUpToDate:
++        status = VersionUpdater::UPDATED;
++        break;
++      case meridian::mojom::UpdateStatus::kDownloading:
++        status = VersionUpdater::UPDATING;
++        progress = static_cast<int>(state->progress * 100);
++        break;
++      case meridian::mojom::UpdateStatus::kReady:
++        status = VersionUpdater::NEARLY_UPDATED;
++        break;
++      case meridian::mojom::UpdateStatus::kAvailable:
++        // A newer release exists, but this copy can't swap itself (it runs
++        // from a disk image, say): the message, not an error — that's why
++        // this isn't Status::FAILED, which would draw the error icon.
++        status = VersionUpdater::FAILED_DOWNLOAD;
++        message = base::UTF8ToUTF16(
++            "Meridian " + state->version +
++            " is available. This copy can’t update itself; get the new one "
++            "from the releases page.");
++        break;
++      case meridian::mojom::UpdateStatus::kFailed:
++        status = VersionUpdater::FAILED;
++        message = base::UTF8ToUTF16(state->error);
++        break;
++    }
++    status_callback_.Run(status, progress, false, false, state->version, 0,
++                         message);
+   }
+-  void PromoteUpdater() override { updater::SetUpSystemUpdater(); }
++
++  StatusCallback status_callback_;
+ };
+ 
+ }  // namespace
+diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
+index 9b02231934..41c92b02ac 100644
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -245,6 +245,7 @@ source_set("impl") {
+     "//chrome/browser/lifetime",
+     "//chrome/browser/media",
+     "//chrome/browser/media/prefs",
++    "//chrome/browser/meridian",
+     "//chrome/browser/metrics",
+     "//chrome/browser/metrics/critical_user_journeys",
+     "//chrome/browser/net",
+diff --git a/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc b/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc
+index d7a133cff0..d0be643dc1 100644
+--- a/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc
++++ b/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc
+@@ -9,6 +9,7 @@
+ #include "build/build_config.h"
+ #include "chrome/browser/enterprise/browser_management/management_service_factory.h"
+ #include "chrome/browser/lifetime/application_lifetime.h"
++#include "chrome/browser/meridian/updater.h"
+ #include "chrome/grit/branded_strings.h"
+ #include "components/policy/core/common/management/management_service.h"
+ 
+@@ -102,6 +103,12 @@ void BrowserLifetimeHandler::HandleRestart(const base::ListValue& args) {
+ }
+ 
+ void BrowserLifetimeHandler::HandleRelaunch(const base::ListValue& args) {
++  // The About page's Relaunch button: with a Meridian update staged, a
++  // restart installs it (Updater::Install quits like ⌘Q and the swap script
++  // opens the new version); with none staged it returns false.
++  if (meridian::Updater::Get().Install()) {
++    return;
++  }
+   chrome::AttemptRelaunch();
+ }
+ 
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+index f7eca2dda7..9f7ee933c1 100644
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/glic/public/glic_feature.h"
+ #include "chrome/browser/glic/public/glic_provider_spec.h"
+ #include "chrome/browser/indigo/resources/grit/indigo_strings.h"
++#include "chrome/browser/meridian/update_check.h"
+ #include "chrome/browser/net/system_network_context_manager.h"
+ #include "chrome/browser/obsolete_system/obsolete_system.h"
+ #include "chrome/browser/performance_manager/public/user_tuning/battery_saver_mode_manager.h"
+@@ -67,7 +68,6 @@
+ #include "chrome/browser/ui/webui/settings/reset_settings_handler.h"
+ #include "chrome/browser/ui/webui/settings/settings_utils.h"
+ #include "chrome/browser/ui/webui/settings/shared_settings_localized_strings_provider.h"
+-#include "chrome/browser/ui/webui/version/version_ui.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_features.h"
+ #include "chrome/common/chrome_switches.h"
+@@ -363,7 +363,11 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+       l10n_util::GetStringUTF16(IDS_SETTINGS_UPGRADE_UP_TO_DATE));
+ #endif
+ 
+-  std::u16string browser_version = VersionUI::GetAnnotatedVersionStringForUi();
++  // The About page shows Meridian's own release number (update_check.h),
++  // not the Chromium base it is built on (version_info, which comes with the
++  // "Developer Build" annotation as well).
++  std::u16string browser_version =
++      base::UTF8ToUTF16(std::string(meridian::update::kVersion));
+ 
+   html_source->AddString("aboutBrowserVersion", browser_version);
+   html_source->AddString(
