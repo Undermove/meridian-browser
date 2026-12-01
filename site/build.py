@@ -290,6 +290,27 @@ def figure(name):
   return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'
 
 
+MODIFIERS = {'⇧': 'shift', '⌘': 'command', '⌥': 'option', '⌃': 'control'}
+
+
+def chord(m):
+  text = m.group(1)
+  mac = re.fullmatch(f'([{"".join(MODIFIERS)}]+)(.+)', text)
+  if mac:
+    keys = ''.join(f'<kbd class="m" title="{MODIFIERS[c]}">{c}</kbd>' for c in mac.group(1)) + f'<kbd>{mac.group(2)}</kbd>'
+  else:
+    parts = re.split(r'\+(?=.)', text)
+    if len(parts) < 2:
+      return m.group(0)
+    keys = '<i>+</i>'.join(f'<kbd>{p}</kbd>' for p in parts)
+  return f'<kbd class="chord">{keys}</kbd>'
+
+
+# A shortcut becomes a key per press, nested in its <kbd>. The text stays the same, pluses and all.
+def chords(body):
+  return re.sub(r'<kbd>([^<]+)</kbd>', chord, body)
+
+
 def read_guide(path):
   text = open(path, encoding='utf-8').read()
   m = re.match(r'\s*<!--(.*?)-->\s*', text, re.S)
@@ -312,6 +333,8 @@ def build_guide(slug, template, guides, docs):
   assert cta, slug
   # `<!--part:name-->` in a guide's body: the contents of site/parts/name.html, a piece kept in a
   # file of its own
+  # (before the parts go in: a preview draws its own keys)
+  body = chords(body)
   body = re.sub(r'<!--part:([\w-]+)-->',
                 lambda m: open(os.path.join(SITE, 'parts', m.group(1) + '.html'), encoding='utf-8').read().strip(), body)
   body, sources, placed = sections(body, cta.group(1))

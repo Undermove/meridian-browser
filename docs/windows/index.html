@@ -354,6 +354,27 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 }
 @keyframes key{from{opacity:0;transform:translateY(-18px) scale(.85)}}
 
+/* A shortcut is a key per press (build.py's chords): keycaps on walls, sized by --u. The pluses
+   stay in the text and aren't drawn. A modifier is named under its sign, as on a Mac's keyboard:
+   the name is its title. The :nth-child(n) and :last-child lift these over the path's own keys. */
+.tx kbd.chord,.tx .feats kbd.chord,.tx .path kbd.chord:last-child{--u:14px;--cap:var(--ink);--on:var(--bg);display:inline-flex;gap:calc(var(--u)*.4);padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:var(--u);line-height:1;vertical-align:middle;white-space:nowrap}
+.tx .path kbd.chord:last-child{--u:var(--k);--cap:var(--bg);--on:var(--ink)}
+.tx .feats kbd.chord{--u:13.5px;--cap:var(--bg);--on:var(--ink)}
+.tx .feats li:nth-child(even) kbd.chord{--cap:var(--ink);--on:var(--face)}
+.tx .chord i{font-size:0;margin-left:calc(var(--u)*-.4)}
+.tx kbd.chord kbd:nth-child(n){--wall:color-mix(in srgb,var(--cap) 56%,var(--on));--up:0 1px 0 rgba(255,255,255,.4) inset,0 calc(var(--u)*.36) 0 var(--wall);--down:0 1px 0 rgba(255,255,255,.4) inset,0 calc(var(--u)*.1) 0 var(--wall);display:grid;place-items:center;box-sizing:border-box;min-width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);padding:0 calc(var(--u)*.75);border:0;border-radius:calc(var(--u)*.62);background:linear-gradient(color-mix(in srgb,var(--cap) 86%,#fff),var(--cap) 70%);color:var(--on);font:700 var(--u)/1 var(--mono);box-shadow:var(--up)}
+.tx kbd.chord .m:nth-child(n){grid-template-rows:1fr auto;place-items:end;min-width:calc(var(--u)*3.9);padding:calc(var(--u)*.34) calc(var(--u)*.44) calc(var(--u)*.4);font:500 calc(var(--u)*1.3)/1 system-ui,-apple-system,"Segoe UI Symbol",sans-serif}
+.tx kbd.chord .m::after{content:attr(title);font:600 calc(var(--u)*.56)/1 var(--text);letter-spacing:.01em}
+/* The keys go down in the order to press them: the modifiers hold, the last key taps. */
+@media (prefers-reduced-motion:no-preference){
+  .tx kbd.chord kbd:nth-child(n){animation:hold 3.6s ease-in-out infinite;animation-timeline:auto;animation-range:normal}
+  .tx kbd.chord kbd:nth-of-type(2){animation-delay:.14s}
+  .tx kbd.chord kbd:nth-of-type(3){animation-delay:.28s}
+  .tx kbd.chord kbd:nth-child(n):last-child{animation-name:tap;animation-delay:0s}
+}
+@keyframes hold{0%,4%,46%,100%{transform:none;box-shadow:var(--up)}9%,40%{transform:translateY(calc(var(--u)*.26));box-shadow:var(--down)}}
+@keyframes tap{0%,22%,36%,100%{transform:none;box-shadow:var(--up)}26%,31%{transform:translateY(calc(var(--u)*.26));box-shadow:var(--down)}}
+
 /* What comes along: a loose handful of tiles, in two tones, each on its side wall. */
 .tx .moves{display:flex;flex-wrap:wrap;gap:16px 10px;padding:8px 0 12px}
 .tx .moves li{padding:13px 16px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 6px 0 color-mix(in srgb,var(--ink) 55%,var(--bg));font:800 18px/1 var(--disp);transform:rotate(-2deg)}
@@ -859,10 +880,10 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   </div>
 </section>
 <section class="space s3"><div class="in"><h2 class="fit"><span class="l" style="--w:83;--g:300">What you get on</span> <span class="l" style="--w:117;--g:900">Windows</span></h2><div class="tx"><ul class="feats">
-  <li><b>Spaces</b><span>Each has its own color, icon and profile, so work and personal logins stay apart.</span><span class="keys"><kbd>Alt+1…9</kbd> or <kbd>Ctrl+Alt+←/→</kbd></span></li>
-  <li><b>Pinned tabs</b><span>And folders, plus Favorites, and a Today list that archives itself.</span><span class="keys"><kbd>Ctrl+S</kbd> hides the sidebar</span></li>
-  <li><b>Command bar</b><span>Open tabs, history, the archive and the web in one list.</span><span class="keys"><kbd>Ctrl+T</kbd></span></li>
-  <li><b>Split view</b><span>And Peek, Boosts and the Little window.</span><span class="keys"><kbd>Ctrl+Shift+=</kbd></span></li>
+  <li><b>Spaces</b><span>Each has its own color, icon and profile, so work and personal logins stay apart.</span><span class="keys"><kbd class="chord"><kbd>Alt</kbd><i>+</i><kbd>1…9</kbd></kbd> or <kbd class="chord"><kbd>Ctrl</kbd><i>+</i><kbd>Alt</kbd><i>+</i><kbd>←/→</kbd></kbd></span></li>
+  <li><b>Pinned tabs</b><span>And folders, plus Favorites, and a Today list that archives itself.</span><span class="keys"><kbd class="chord"><kbd>Ctrl</kbd><i>+</i><kbd>S</kbd></kbd> hides the sidebar</span></li>
+  <li><b>Command bar</b><span>Open tabs, history, the archive and the web in one list.</span><span class="keys"><kbd class="chord"><kbd>Ctrl</kbd><i>+</i><kbd>T</kbd></kbd></span></li>
+  <li><b>Split view</b><span>And Peek, Boosts and the Little window.</span><span class="keys"><kbd class="chord"><kbd>Ctrl</kbd><i>+</i><kbd>Shift</kbd><i>+</i><kbd>=</kbd></kbd></span></li>
   <li><b>Built on Chromium</b><span>Sites, Google sign-in, passkeys and Chrome Web Store extensions work as in Chrome.</span></li>
   <li><b>Updates itself</b><span>It checks every 20 minutes, shows what's new and restarts with your tabs.</span></li>
 </ul>

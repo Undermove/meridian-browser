@@ -330,3 +330,33 @@ def test_build_guide_a_part_that_is_not_there_fails_the_build(build, site, tmp_p
   template = (site / 'guide_template.html').read_text(encoding='utf-8')
   with pytest.raises(FileNotFoundError):
     build.build_guide('beta', template, GUIDES, str(tmp_path / 'out'))
+
+
+def test_chords_a_mac_shortcut_is_a_key_per_press_with_the_modifiers_named(build):
+  assert build.chords('<kbd>⇧⌘E</kbd>') == ('<kbd class="chord"><kbd class="m" title="shift">⇧</kbd>'
+                                            '<kbd class="m" title="command">⌘</kbd><kbd>E</kbd></kbd>')
+  assert build.chords('a <kbd>⌥⌃T</kbd> b') == ('a <kbd class="chord"><kbd class="m" title="option">⌥</kbd>'
+                                                '<kbd class="m" title="control">⌃</kbd><kbd>T</kbd></kbd> b')
+
+
+def test_chords_a_windows_shortcut_splits_at_its_pluses_and_keeps_them_in_the_text(build):
+  assert build.chords('<kbd>Ctrl+Shift+=</kbd>') == ('<kbd class="chord"><kbd>Ctrl</kbd><i>+</i><kbd>Shift</kbd>'
+                                                     '<i>+</i><kbd>=</kbd></kbd>')
+  assert build.chords('<kbd>Ctrl++</kbd>') == '<kbd class="chord"><kbd>Ctrl</kbd><i>+</i><kbd>+</kbd></kbd>'
+
+
+def test_chords_leaves_a_single_key_or_a_menu_item_alone(build):
+  for one in ('<kbd>Settings…</kbd>', '<kbd>Export Data</kbd>', '<kbd>⌘</kbd>', '<kbd>+</kbd>'):
+    assert build.chords(one) == one
+
+
+def test_build_guide_draws_the_shortcuts_of_the_body_but_not_of_a_part(build, site, tmp_path):
+  (site / 'parts').mkdir()
+  (site / 'parts' / 'demo-x.html').write_text('<figure class="demo"><kbd>⇧⌘M</kbd></figure>\n', encoding='utf-8')
+  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Beta', 'title': 'Beta', 'description': 'd', 'h1': 'Beta'},
+                                                    '<h2>One</h2>\n<p><kbd>⌘T</kbd></p>\n<!--part:demo-x-->\n'), encoding='utf-8')
+  template = (site / 'guide_template.html').read_text(encoding='utf-8')
+  build.build_guide('beta', template, GUIDES, str(tmp_path / 'out'))
+  page = (tmp_path / 'out' / 'beta' / 'index.html').read_text(encoding='utf-8')
+  assert '<p><kbd class="chord"><kbd class="m" title="command">⌘</kbd><kbd>T</kbd></kbd></p>' in page
+  assert '<figure class="demo"><kbd>⇧⌘M</kbd></figure>' in page

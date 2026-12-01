@@ -35,6 +35,7 @@ In the body:
 - `<p class="slip"><b>tag</b>words</p>` is a slip for a thing to keep in mind, its tag stuck over the top edge.
 - `<ul class="paths">` shows where to click, a card per system: `<li><b>macOS</b><span class="path"><kbd>Arc</kbd> › <kbd>Settings…</kbd></span></li>`. The last `<kbd>` is the one to press. A card can hold a plain `<span>` instead of a path.
 - `<ul class="moves">` is a loose handful of tiles (what comes along). `<ul class="links">` sets each link as a card the full row wide, with an arrow key; a `<p class="ask">` before it is a small tag stuck over the first card's corner.
+- `<kbd>⇧⌘E</kbd>` or `<kbd>Ctrl+Shift+E</kbd>`: the build draws a shortcut as a key per press (`chords` in `build.py`), and the keys go down in order. Write it as one `<kbd>`; a menu item or a single key stays as it is. A part's own keys aren't touched.
 - `<span class="os"><svg …/>macOS</span>` keeps a system's icon and its name on one line, the icon in the text's colour.
 - `<a class="next" href="…">` after a sentence puts the link on a line of its own. Leave out the full stop after it.
 - The list with `class="sources"`, and its heading, move to the closing section, next to the header's `updated` note.

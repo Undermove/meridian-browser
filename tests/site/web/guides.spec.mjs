@@ -95,7 +95,7 @@ test('the headings are fitted again when the window changes', async ({ page }) =
 test('the dates sit on the arc, in order from left to right', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(PAGE);
-  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((x) => x.finish()));
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect.getComputedTiming().iterations !== Infinity).forEach((x) => x.finish()));
   const { pins, arc } = await page.evaluate(() => {
     const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, top: r.top, w: r.width, h: r.height }; };
     return { pins: [...document.querySelectorAll('.pin')].map((p) => ({ text: p.textContent, ...box(p) })), arc: box(document.querySelector('.arc')) };
@@ -219,7 +219,7 @@ test('the arc draws itself from the left, and each date lands as the line reache
   await at(impact + 45);
   expect(await lights()).toBeLessThan(0.5);
   // let it run out: the whole line, every date at full size, the title shown
-  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
   const end = await entrance(page);
   expect(end.offset).toBe(0);
   for (const p of end.pins) expect(Math.abs(p.scale - 1)).toBeLessThan(0.001);
@@ -350,7 +350,7 @@ test('on a phone the timeline is one column and stays inside the page', async ({
 test('a date is two loose tiles, month and day, that click together under the pointer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(PAGE);
-  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+  await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
   const pin = page.locator('.pin').nth(2);
   await expect(pin.locator('i')).toHaveText('Dec');
   await expect(pin.locator('b')).toHaveText('15');
@@ -862,8 +862,8 @@ test('the Boosts guide: Arc\'s answer as a quote card, shortcuts as keys, the co
   await expect(by(/^What Arc says/).locator('.tx > p')).toHaveText(['Arc adds that you won\'t be able to get to them after it is sunset on December 22, 2026.', 'So the only way to keep a Boost is to copy it out yourself while Arc still works.']);
   // 1 and 3: the shortcut as keys, the last one lit
   for (const [re, keys] of [[/^1\./, ['⌘T', 'View Boosts']], [/^3\./, ['⌘T', 'Share Boost']]]) {
-    await expect(by(re).locator('.path kbd')).toHaveText(keys);
-    expect(await by(re).locator('.path kbd').evaluateAll((ks) => new Set(ks.map((k) => Math.round(k.getBoundingClientRect().top))).size)).toBe(1);
+    await expect(by(re).locator('.path > kbd')).toHaveText(keys);
+    expect(await by(re).locator('.path > kbd').evaluateAll((ks) => new Set(ks.map((k) => Math.round(k.getBoundingClientRect().top))).size)).toBe(1);
   }
   await expect(by(/^1\./).locator('.slip b')).toHaveText(['Quick to remake', 'Worth saving']);
   // 2: three steps to tick off, and what to do about Zap
@@ -972,7 +972,7 @@ test('the Windows guide\'s hero holds four loose window panes that click into on
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const path of ['docs/windows/index.html']) {
     await page.goto(path);
-    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
+    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
     const fig = page.locator('.arc .fig.panes');
     await expect(fig).toHaveAttribute('aria-hidden', 'true');
     const look = () => fig.locator('i').evaluateAll((ps) => ps.map((p) => { const s = getComputedStyle(p), m = new DOMMatrix(s.transform), r = p.getBoundingClientRect(); return { face: s.backgroundColor, wall: s.boxShadow, turn: Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI), moved: Math.round(Math.hypot(m.e, m.f)), bar: getComputedStyle(p, '::before').content, x: r.left + r.width / 2, y: r.top + r.height / 2, seen: s.opacity }; }));
@@ -1029,7 +1029,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   // what you get: a card a feature, two to a row, in two tones, each on a wall and turned a little
   const feats = by(/^What you get/).locator('.feats > li');
   await expect(feats.locator('b')).toHaveText(['Spaces', 'Pinned tabs', 'Command bar', 'Split view', 'Built on Chromium', 'Updates itself']);
-  const m = await feats.evaluateAll((ls) => ls.map((l) => { const s = getComputedStyle(l), r = l.getBoundingClientRect(), t = new DOMMatrix(s.transform); return { top: Math.round(r.top / 20), left: Math.round(r.left), face: s.backgroundColor, wall: s.boxShadow, turn: Math.sign(Math.atan2(t.b, t.a)), keys: [...l.querySelectorAll('kbd')].map((k) => k.textContent) }; }));
+  const m = await feats.evaluateAll((ls) => ls.map((l) => { const s = getComputedStyle(l), r = l.getBoundingClientRect(), t = new DOMMatrix(s.transform); return { top: Math.round(r.top / 20), left: Math.round(r.left), face: s.backgroundColor, wall: s.boxShadow, turn: Math.sign(Math.atan2(t.b, t.a)), keys: [...l.querySelectorAll('.keys > kbd')].map((k) => k.textContent) }; }));
   expect(new Set(m.map((c) => c.left)).size).toBe(2);
   expect(m[0].top).toBe(m[1].top);
   expect(new Set(m.map((c) => c.face)).size).toBe(2);
@@ -1037,7 +1037,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   for (const c of m) expect(c.wall).not.toBe('none');
   expect(m.map((c) => c.keys)).toEqual([['Alt+1…9', 'Ctrl+Alt+←/→'], ['Ctrl+S'], ['Ctrl+T'], ['Ctrl+Shift+='], [], []]);
   // a key is a key: on its own wall, never broken over two lines
-  expect(await feats.locator('kbd').first().evaluate((k) => { const s = getComputedStyle(k); return [s.boxShadow !== 'none', s.whiteSpace]; })).toEqual([true, 'nowrap']);
+  expect(await feats.locator('.chord kbd').first().evaluate((k) => { const s = getComputedStyle(k); return [s.boxShadow !== 'none', s.whiteSpace]; })).toEqual([true, 'nowrap']);
   expect(await by(/^What you get/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['The Workbench and the MCP server', '../developers/']]);
   await expect(by(/^What you get/).locator('.ask')).toHaveText('Use AI coding agents?');
   // importing: two steps, what comes over, what does not, where to read on
@@ -1340,7 +1340,17 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   await expect(by(/^Your agent/).locator('.moves > li')).toHaveText(['File tree', 'Monaco editor', 'Git', 'Real terminals']);
   expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:']]);
   await expect(by(/^Your agent/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
-  expect(await by(/^Your agent/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
+  expect(await by(/^Your agent/).locator('.feats .keys > kbd').allTextContents()).toEqual(['⇧⌘M']);
+  // a shortcut is a key per press, each on its wall; the text is still the shortcut as typed
+  const chords = await by(/^Your agent/).locator('kbd.chord').evaluateAll((cs) => cs.map((c) => { const ks = [...c.querySelectorAll('kbd')]; return { text: c.textContent, keys: ks.map((k) => k.textContent), named: ks.map((k) => getComputedStyle(k, '::after').content), walls: ks.every((k) => getComputedStyle(k).boxShadow !== 'none'), row: new Set(ks.map((k) => Math.round(k.getBoundingClientRect().bottom))).size, square: ks.at(-1).getBoundingClientRect().width / ks.at(-1).getBoundingClientRect().height, plus: [...c.querySelectorAll('i')].every((i) => i.getBoundingClientRect().width === 0) }; }));
+  expect(chords.map((c) => [c.text, c.keys, c.named])).toEqual([
+    ['⇧⌘E', ['⇧', '⌘', 'E'], ['"shift"', '"command"', 'none']],
+    ['Ctrl+Shift+E', ['Ctrl', 'Shift', 'E'], ['none', 'none', 'none']],
+    ['⇧⌘M', ['⇧', '⌘', 'M'], ['"shift"', '"command"', 'none']],
+  ]);
+  for (const c of chords) { expect(c.walls).toBe(true); expect(c.square).toBeCloseTo(1, 1); expect(c.plus).toBe(true); }
+  // the keys go down in the order to press them, and the last one taps
+  expect(await by(/^Your agent/).locator('kbd.chord').first().locator('kbd').evaluateAll((ks) => ks.map((k) => { const a = k.getAnimations()[0]; return [a.animationName, a.effect.getComputedTiming().delay, a.effect.getComputedTiming().iterations]; }))).toEqual([['hold', 0, Infinity], ['hold', 140, Infinity], ['tap', 0, Infinity]]);
   // an icon before each card's title, in the title's colour
   const marks = await by(/^Your agent/).locator('.feats > li b').evaluateAll((bs) => bs.map((b) => { const i = getComputedStyle(b, '::before'), s = getComputedStyle(b); return { mask: i.maskImage || i.webkitMaskImage, same: i.backgroundColor === s.color, w: parseFloat(i.width) / parseFloat(s.fontSize), oneLine: b.getBoundingClientRect().height < parseFloat(s.fontSize) * 1.5 }; }));
   expect(new Set(marks.map((i) => i.mask)).size).toBe(6);
