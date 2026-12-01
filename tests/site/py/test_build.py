@@ -298,8 +298,10 @@ def test_the_privacy_page_is_a_guide_at_the_root(build, site, tmp_path):
 
 def test_figure_shield_is_what_never_gets_in_set_round_the_arc(build):
   fig = build.figure('shield')
-  assert fig.startswith('<div class="fig shield" aria-hidden="true"><div style="--n:0;--a:-42deg"><i><span>Telemetry</span></i></div>')
-  assert fig.count('<i><span>') == 5 and '--n:4;--a:42deg' in fig and '--n:2;--a:0deg' in fig
+  # a glow on the arc for each, where it hits; then the tiles on their spokes
+  assert fig.startswith('<div class="fig shield" aria-hidden="true"><b style="--n:0;--a:-42deg"></b><b style="--n:1;--a:-21deg"></b>')
+  assert fig.count('<b style=') == 5 and '</b><div style="--n:0;--a:-42deg"><i><span>Telemetry</span></i></div>' in fig
+  assert fig.count('<i><span>') == 5 and '<div style="--n:4;--a:42deg">' in fig and '<div style="--n:2;--a:0deg">' in fig
 
 
 def test_main_defaults_to_docs(build, site, tmp_path, monkeypatch, capsys):

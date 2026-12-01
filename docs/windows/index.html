@@ -139,20 +139,36 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .panes i:nth-child(4){--c:#FFB900;--loose:translate(11%,9%) rotate(-6deg);--from:translate(150%,120%) rotate(-45deg);--n:3}
 .panes:hover i{transform:none}
 @keyframes pane{from{opacity:0;transform:var(--from) scale(.3)}35%{opacity:1}}
-/* What never gets in (build.py's SHIELD): a name a tile, each flying at the arc from outside along
-   its own spoke (--a), hitting it and bouncing off, one after another (--n). The spoke is turned,
-   the <i> on it moves, and the tile on that is turned back upright. At rest (no motion) the
-   tiles stand off the arc, struck out. */
+/* What never gets in (build.py's SHIELD): a name a tile, each on a spoke of its own (--a), one
+   after another (--n). A tile comes in fast from far outside with a streak behind it and hits
+   the arc: it is flattened and flashes, sparks fly, a glow runs out along the arc both ways from
+   the place (a <b> each, the arc's band cut out of a wedge that widens: --sw), and the tile goes
+   off spinning, struck out. The spoke is turned, the <i> on it moves, and the tile on that is
+   turned back upright. All of a tile's animations share one clock: 5s, the hit at 18% (.9s).
+   The arc gives a little at each hit: one a second, as the tiles set off a second apart.
+   At rest (no motion) the tiles stand off the arc, struck out. */
+@property --sw{syntax:"<angle>";inherits:false;initial-value:0deg}
 .fig.shield{inset:0;width:auto;margin:0;aspect-ratio:auto;pointer-events:none;font:900 max(1.9cqw,11px)/1 var(--disp)}
-.shield div{position:absolute;left:50%;top:100%;width:0;height:0;transform:rotate(var(--a))}
-/* 51.4: the arc's outer edge (48.8 of its width) and half a tile */
+.shield div{position:absolute;left:50%;top:100%;width:0;height:0;transform:rotate(var(--a));--side:1}
+.shield div:nth-of-type(even){--side:-1}
+/* 51.2: the arc's outer edge (48.8 of its width) and half a tile */
 .shield i{position:absolute;left:0;top:0;transform:translateY(-54.6cqw);animation:fend 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
 .shield span{position:absolute;left:0;top:0;padding:.42em .7em .38em;border-radius:.56em;background:var(--ink);color:var(--bg);font-style:normal;font-stretch:84%;text-transform:uppercase;text-decoration:line-through;text-decoration-thickness:.14em;white-space:nowrap;box-shadow:0 .28em 0 color-mix(in srgb,var(--ink) 54%,#000),0 1em 1em -.3em rgba(0,0,0,.35);transform:translate(-50%,-50%) rotate(calc(var(--a)*-1));animation:fendspin 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
-/* where it hits, a ring goes out along the arc's edge */
-.shield div::after{content:"";position:absolute;left:-1.1em;top:-1.1em;width:2.2em;height:2.2em;border-radius:50%;box-shadow:0 0 0 .22em var(--ink);translate:0 -49.6cqw;opacity:0;animation:fendhit 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
-@keyframes fend{from{transform:translateY(-61cqw);opacity:0;animation-timing-function:cubic-bezier(.5,0,.9,.5)}8%{opacity:1}30%{transform:translateY(-51.4cqw) scale(1.12,.8);opacity:1;animation-timing-function:cubic-bezier(.1,.6,.3,1)}34%{transform:translateY(-52.6cqw) scale(.94,1.08)}62%{opacity:1}70%,to{transform:translateY(-58cqw);opacity:0}}
-@keyframes fendspin{from,30%{rotate:0deg;text-decoration-color:transparent}34%{text-decoration-color:currentColor}70%,to{rotate:calc(var(--a)*.6 + 14deg);text-decoration-color:currentColor}}
-@keyframes fendhit{from,29%{scale:.2;opacity:0}30%{scale:.3;opacity:.9}46%,to{scale:1.9;opacity:0}}
+/* the streak: behind the tile, out along the spoke */
+.shield i::before{content:"";position:absolute;left:-.2em;bottom:.5em;width:.4em;height:11cqw;border-radius:1em;background:linear-gradient(to top,var(--ink),transparent);transform-origin:50% 100%;opacity:0;animation:fendtrail 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
+/* where it hits: sparks, and a ring going out */
+.shield div::before,.shield div::after{content:"";position:absolute;border-radius:50%;translate:0 -49.6cqw;opacity:0}
+.shield div::before{left:-5cqw;top:-5cqw;width:10cqw;height:10cqw;background:repeating-conic-gradient(var(--ink) 0 5deg,transparent 0 30deg);-webkit-mask:radial-gradient(transparent 34%,#000 36% 62%,transparent 66%);mask:radial-gradient(transparent 34%,#000 36% 62%,transparent 66%);animation:fendburst 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
+.shield div::after{left:-1.1em;top:-1.1em;width:2.2em;height:2.2em;box-shadow:0 0 0 .22em var(--ink);animation:fendhit 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
+.shield b{position:absolute;inset:0;opacity:0;background:conic-gradient(from calc(var(--a) - var(--sw)) at 50% 100%,transparent,#fff var(--sw),transparent calc(var(--sw)*2));-webkit-mask:radial-gradient(100% 200% at 50% 100%,transparent 45.6%,#000 45.8% 48.8%,transparent 49%);mask:radial-gradient(100% 200% at 50% 100%,transparent 45.6%,#000 45.8% 48.8%,transparent 49%);animation:fendwave 5s calc(var(--wait) + var(--dur) + var(--n)*1s) infinite both}
+.arc:has(.shield)>svg{transform-origin:50% 100%;animation:fendthump 1s calc(var(--wait) + var(--dur) + .9s) infinite}
+@keyframes fend{from{transform:translateY(-92cqw) scale(1);opacity:0;animation-timing-function:cubic-bezier(.6,0,.95,.6)}3%{opacity:1}16.5%{transform:translateY(-54cqw) scale(.94,1.14);animation-timing-function:linear}18%{transform:translateY(-51.2cqw) scale(1.28,.58);opacity:1;animation-timing-function:cubic-bezier(.1,.7,.3,1)}22%{transform:translateY(-53.6cqw) scale(.92,1.12)}27%{transform:translateY(-55cqw) scale(1);opacity:1;animation-timing-function:cubic-bezier(.3,0,.8,.6)}48%{opacity:1}58%,to{transform:translate(calc(var(--side)*7cqw),-70cqw) scale(1);opacity:0}}
+@keyframes fendspin{from,17.9%{rotate:0deg;scale:1;background-color:var(--ink);text-decoration-color:transparent}18%{background-color:#fff;text-decoration-color:currentColor}19.5%{background-color:#fff}27%{rotate:calc(var(--side)*-9deg);background-color:var(--ink)}58%,to{rotate:calc(var(--side)*250deg);scale:.6;text-decoration-color:currentColor}}
+@keyframes fendtrail{from{opacity:0;scale:1 .2}5%{opacity:.75}17%{opacity:.75;scale:1 1}19%,to{opacity:0;scale:1 0}}
+@keyframes fendburst{from,17.9%{scale:.15;rotate:0deg;opacity:0}18%{scale:.25;opacity:1}30%,to{scale:1.25;rotate:18deg;opacity:0}}
+@keyframes fendhit{from,17.9%{scale:.2;opacity:0}18%{scale:.3;opacity:.9}34%,to{scale:2.4;opacity:0}}
+@keyframes fendwave{from,17.9%{--sw:1deg;opacity:0}18%{--sw:2deg;opacity:.95;animation-timing-function:cubic-bezier(.1,.6,.3,1)}36%,to{--sw:38deg;opacity:0}}
+@keyframes fendthump{from{scale:1}7%{scale:.991 .984}32%,to{scale:1}}
 /* The arc as a track's bend, a lane per browser (build.py's lanes), in place of the one rail. The
    lanes set off one after another and arrive together; then a light runs each lane, all six
    abreast. A lane's name shows on a tile over the point of it under the pointer: the figure's

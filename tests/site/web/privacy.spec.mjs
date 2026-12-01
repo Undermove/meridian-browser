@@ -52,19 +52,34 @@ test('what never gets in flies at the arc and bounces off, one after another', a
   for (const s of shots) expect(s).toMatchObject({ back: true, every: 5000, on: Infinity });
   expect(new Set(shots.map((s) => s.delay)).size).toBe(5);
   expect(shots.map((s) => s.delay)).toEqual([...shots.map((s) => s.delay)].sort((a, b) => a - b));
-  // At the hit a tile touches the arc's outer edge from outside, and never gets inside it.
+  // At the hit a tile touches the arc's outer edge from outside, and never gets inside it. It
+  // comes from far off, fast, a streak behind it; hit, it goes off spinning and is gone.
   const arc = await page.locator('.arc').boundingBox();
-  const reach = (at) => fig.locator('div').first().evaluate((d, at) => { const a = d.querySelector('i').getAnimations().find((x) => x.animationName === 'fend'); a.pause(); a.currentTime = a.effect.getComputedTiming().delay + at; const r = d.querySelector('span').getBoundingClientRect(), o = d.getBoundingClientRect(); return { far: Math.hypot(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top), seen: getComputedStyle(d.querySelector('i')).opacity }; }, at);
+  const reach = (at) => fig.locator('div').first().evaluate((d, at) => { for (const a of [...d.getAnimations({ subtree: true }), ...document.querySelector('.shield b').getAnimations()]) { a.pause(); a.currentTime = a.effect.getComputedTiming().delay + at; } const i = d.querySelector('i'), s = d.querySelector('span'), r = s.getBoundingClientRect(), o = d.getBoundingClientRect(), b = getComputedStyle(document.querySelector('.shield b')); return { far: Math.hypot(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top), seen: +getComputedStyle(i).opacity, streak: +getComputedStyle(i, '::before').opacity, burst: +getComputedStyle(d, '::before').opacity, glow: +b.opacity, spread: parseFloat(b.getPropertyValue('--sw')), turned: getComputedStyle(s).rotate, struck: getComputedStyle(s).textDecorationColor !== 'rgba(0, 0, 0, 0)' }; }, at);
   const edge = arc.width * 537 / 1100;
-  const hit = await reach(1500), off = await reach(3000);
-  expect(hit.seen).toBe('1');
+  const coming = await reach(600), hit = await reach(900), after = await reach(1100), off = await reach(2000), gone = await reach(3200);
+  expect(coming.far).toBeGreaterThan(edge + arc.width * 0.12);
+  expect(coming).toMatchObject({ seen: 1, burst: 0, glow: 0, struck: false });
+  expect(coming.streak).toBeGreaterThan(0.4);
+  expect(hit.seen).toBe(1);
   expect(hit.far).toBeGreaterThan(edge);
   expect(hit.far).toBeLessThan(edge + arc.width * 0.04);
-  expect(off.far).toBeGreaterThan(hit.far + arc.width * 0.02);
+  // the hit: sparks at the place, and a glow that runs out along the arc both ways from it
+  expect(after.streak).toBe(0);
+  expect(after.burst).toBeGreaterThan(0.2);
+  expect(after.glow).toBeGreaterThan(0.2);
+  expect(after.spread).toBeGreaterThan(hit.spread + 3);
+  expect(after.struck).toBe(true);
+  expect(off.far).toBeGreaterThan(hit.far + arc.width * 0.03);
+  expect(off.turned).not.toBe('0deg');
+  expect(gone).toMatchObject({ seen: 0, burst: 0, glow: 0 });
+  // each glow is on the arc at its own tile's spoke, and the arc gives a little at every hit, one a second
+  expect(await fig.locator('b').evaluateAll((bs) => bs.map((b) => [parseFloat(getComputedStyle(b).getPropertyValue('--a')), /radial-gradient/.test(getComputedStyle(b).maskImage || getComputedStyle(b).webkitMaskImage), b.getAnimations()[0].effect.getComputedTiming().delay]))).toEqual(shots.map((s) => [s.turn, true, s.delay]));
+  expect(await page.locator('.arc > svg').evaluate((svg) => { const a = svg.getAnimations().find((x) => x.animationName === 'fendthump'), t = a.effect.getComputedTiming(); return [t.duration, t.iterations, t.delay]; })).toEqual([1000, Infinity, shots[0].delay + 900]);
   // with reduced motion they stand off the arc, struck out, clear of the bar and of the title
   const still = await open(PAGE, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-  const rest = await still.evaluate(() => { const nav = document.querySelector('header.nav').getBoundingClientRect(), o = document.querySelector('.shield div').getBoundingClientRect(), w = document.querySelector('.arc').getBoundingClientRect().width; return [...document.querySelectorAll('.shield span')].map((s) => { const r = s.getBoundingClientRect(); return { below: r.top >= nav.bottom || r.right < nav.left || r.left > nav.right, outside: Math.hypot(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top) > w * 537 / 1100, struck: /line-through/.test(getComputedStyle(s).textDecorationLine), moving: s.getAnimations().length + s.parentElement.getAnimations().length }; }); });
-  expect(rest).toEqual(Array(5).fill({ below: true, outside: true, struck: true, moving: 0 }));
+  const rest = await still.evaluate(() => { const nav = document.querySelector('header.nav').getBoundingClientRect(), o = document.querySelector('.shield div').getBoundingClientRect(), w = document.querySelector('.arc').getBoundingClientRect().width; return [...document.querySelectorAll('.shield span')].map((s) => { const r = s.getBoundingClientRect(); return { below: r.top >= nav.bottom || r.right < nav.left || r.left > nav.right, outside: Math.hypot(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top) > w * 537 / 1100, struck: /line-through/.test(getComputedStyle(s).textDecorationLine), moving: s.getAnimations().length + s.parentElement.getAnimations().length, extras: +getComputedStyle(s.parentElement, '::before').opacity + +getComputedStyle(s.closest('div'), '::before').opacity + +getComputedStyle(document.querySelector('.shield b')).opacity }; }); });
+  expect(rest).toEqual(Array(5).fill({ below: true, outside: true, struck: true, moving: 0, extras: 0 }));
   // on a phone nothing runs off the side
   const phone = await open(PAGE, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

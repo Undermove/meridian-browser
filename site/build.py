@@ -322,9 +322,10 @@ def figure(name):
   elif name == 'lanes':
     inner = lanes()
   elif name == 'shield':
-    # spread over the top of the arc, 21 degrees apart
-    inner = ''.join(f'<div style="--n:{i};--a:{21 * i - 21 * (len(SHIELD) - 1) // 2}deg"><i><span>{w}</span></i></div>'
-                    for i, w in enumerate(SHIELD))
+    # spread over the top of the arc, 21 degrees apart: a glow on the arc for each, then the tiles
+    at = [f'--n:{i};--a:{21 * i - 21 * (len(SHIELD) - 1) // 2}deg' for i in range(len(SHIELD))]
+    inner = ''.join(f'<b style="{a}"></b>' for a in at)
+    inner += ''.join(f'<div style="{a}"><i><span>{w}</span></i></div>' for a, w in zip(at, SHIELD))
   else:
     inner = FIGURES[name]
   return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'
