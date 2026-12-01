@@ -626,8 +626,13 @@ for (const [path, lang, heads] of [
     expect(brought.map((b) => b.tags.length)).toEqual([0, 9, 9, 1, 3, 12]);
     for (const b of brought) { expect(b.whole).toBe(true); expect(b.tags).toEqual(order.filter((o) => b.tags.includes(o))); }
     expect(brought.map((b) => b.note)).toEqual([[true, true, true], [true, true, true], [true, true, true], [true, true, true], null, [true, true, true]]);
-    // a note under a chip (a licence, a paid plan) is a small line of its own
-    expect(await tables.first().locator('td > .yes + small').evaluateAll((ns) => [ns.length, ns.every((n) => n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom && parseFloat(getComputedStyle(n).fontSize) < 15)])).toEqual([6, true]);
+    // a licence is a small line centred under its chip
+    const lines = (n) => { const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; };
+    expect(await tables.first().locator('.pair').evaluateAll((ps) => ps.map((p) => { const c = p.querySelector('.yes').getBoundingClientRect(), n = p.querySelector('small').getBoundingClientRect(); return [p.querySelector('small').textContent, Math.abs(c.left + c.width / 2 - n.left - n.width / 2) < 1.5, n.top >= c.bottom, n.width < c.width]; }))).toEqual(['MPL-2.0', 'GPL-3.0', 'MPL-2.0', 'MIT'].map((l) => [l, true, true, true]));
+    // a note under a price is small and two lines at most
+    expect(await tables.first().locator('td > .yes + small').evaluateAll((ns, src) => { const lines = new Function(`return ${src}`)(); return ns.map((n) => [n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom, parseFloat(getComputedStyle(n).fontSize) < 15, lines(n) <= 2]); }, lines.toString())).toEqual([[true, true, true], [true, true, true]]);
+    // a line under a browser's name is one line, from its icon's edge
+    expect(await tables.first().locator('td:first-child small').evaluateAll((ns) => ns.map((n) => { const i = n.parentElement.querySelector('img').getBoundingClientRect(), q = document.createRange(); q.selectNodeContents(n); return [Math.abs(q.getBoundingClientRect().left - i.left) < 2, q.getBoundingClientRect().top >= i.bottom, new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size]; }))).toEqual([[true, true, 1], [true, true, 1]]);
     // on a phone the wide table scrolls sideways and keeps its rows short
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await tables.first().evaluate((t) => [t.parentElement.scrollWidth > t.parentElement.clientWidth, Math.max(...[...t.rows].map((r) => r.getBoundingClientRect().height)) < 260, document.documentElement.scrollWidth <= 390])).toEqual([true, true, true]);
@@ -1587,7 +1592,7 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
     expect(await t.locator('.ns').first().evaluate((n) => getComputedStyle(n).borderTopStyle)).toBe('dashed');
   }
   // every cell still says what it said
-  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'MacYesWindowsYesLinuxNot stated', 'iOSNot statedAndroidNot stated', 'Not stated', 'SpacesPinned tabsFoldersFavoritesOpen tabsBookmarksHistoryPasswordsExtensionsSpaces become profiles.', 'FreePaid plans: $10 and $100 a month']);
+  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby Arc\'s makers', 'Chromium', 'MacYesWindowsYesLinuxNot stated', 'iOSNot statedAndroidNot stated', 'Not stated', 'SpacesPinned tabsFoldersFavoritesOpen tabsBookmarksHistoryPasswordsExtensionsSpaces become profiles.', 'FreePaid plans at $10and $100 a month']);
   expect(await page.locator('table').nth(1).locator('tr').nth(4).locator('td').allTextContents()).toEqual(['Crest', 'Yes with Sub-Spaces', 'Yes', 'Yes', 'Yes 2 to 4 pages']);
   // the notes, when another one is the better pick, and where ours fits: a card each
   await expect(by(/^Notes/).locator('.feats > li b')).toHaveText(['Zen', 'Crest', 'Ardia', 'Dia', 'Meridian']);

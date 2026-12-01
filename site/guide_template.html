@@ -793,7 +793,7 @@ table{border-collapse:separate;border-spacing:0 8px;width:100%;min-width:700px;f
 table:has(th:nth-child(7)){min-width:1200px}
 /* tighter cells, so seven columns fit a desktop; the name's cell keeps room after it */
 table:has(th:nth-child(7)) :is(th,td){padding-left:12px;padding-right:12px}
-table:has(th:nth-child(7)) td:first-child{padding-right:26px}
+table:has(th:nth-child(7)) td:first-child{padding-right:20px}
 th,td{text-align:left;padding:15px 16px;vertical-align:top}
 th{padding-top:14px;padding-bottom:4px;font:500 12px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.72}
 tr{--face:color-mix(in srgb,var(--bg) 8%,var(--ink));--on:var(--bg);--wall:color-mix(in srgb,var(--bg) 24%,var(--ink))}
@@ -808,13 +808,20 @@ tr:hover img.logo{transform:rotate(-8deg) scale(1.14)}
 td:first-child a{color:inherit;text-decoration:none}
 td:first-child a::after{content:"↗";display:inline-block;margin-left:.3em;font:700 .72em/1 var(--text);opacity:.45;transition:transform .15s,opacity .15s}
 td:first-child a:hover::after{opacity:1;transform:translate(2px,-2px)}
-td:first-child small{display:block;margin:5px 0 0 2em;font:500 12.5px/1.3 var(--text);opacity:.75;white-space:normal}
+/* one line, from the icon's edge: under the name it would widen the column past a desktop's width */
+td:first-child small{display:block;margin:8px 0 0;font:500 12px/1.3 var(--text);opacity:.75;white-space:nowrap}
 td small{opacity:.8}
 /* a note under a chip (a licence, a paid plan) is a small line of its own */
 td>:is(.yes,.no,.tags)+small{display:block;margin-top:7px;font-size:13px;line-height:1.35}
+/* a price's note breaks where its <br> says */
+td>.yes+small{white-space:nowrap}
+/* a chip with a word centred under it (a licence): <span class="pair"><b class="yes">Yes</b><small>MIT</small></span> */
+.pair{display:inline-flex;flex-direction:column;align-items:center;gap:6px}
+.pair .yes{margin-right:0}
+.pair small{font-size:13px;line-height:1.2}
 /* a list of things as tags: <span class="tags"><i>Spaces</i><i>Folders</i></span>. Keep one order down a column.
-   270px wide at least: three tags to a line, or the row grows tall. */
-.tags{display:flex;flex-wrap:wrap;gap:5px;min-width:270px}
+   228px wide at least: three tags to a line, or the row grows tall. */
+.tags{display:flex;flex-wrap:wrap;gap:5px;min-width:228px}
 .tags i{padding:.16em .58em .2em;border-radius:8px;background:color-mix(in srgb,currentColor 13%,transparent);font-size:14px;font-style:normal;white-space:nowrap}
 /* A cell that answers per system: <dl class="sys"><dt>Mac</dt><dd>…</dd>…</dl>. The names stand
    in a column, as small as the headings, each beside its own answer. */
