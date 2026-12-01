@@ -602,13 +602,22 @@ test('moving over: a tile for each thing that comes along, then the download and
 });
 
 for (const [path, lang, heads] of [
-  ['docs/arc-alternatives/index.html', 'English', [['Browser', 'Engine', 'Mac / Windows', 'Open source', 'Arc import', 'Price'], ['Browser', 'Spaces', 'Pinned tabs', 'Folders', 'Split view']]],
+  ['docs/arc-alternatives/index.html', 'English', [['Browser', 'Engine', 'Mac / Windows / Linux', 'iOS / Android', 'Open source', 'Arc import', 'Price'], ['Browser', 'Spaces', 'Pinned tabs', 'Folders', 'Split view']]],
 ]) {
   test(`the comparison holds both tables, the basics and then spaces and pinned tabs, and when to pick another browser (${lang})`, async ({ page }) => {
     await page.goto(path);
     const tables = page.locator('table');
     expect(await tables.evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll('th')].map((th) => th.textContent)))).toEqual(heads);
     for (const t of await tables.all()) await expect(t.locator('td.us')).toHaveText('Meridian');
+    // a cell per system, in the heading's order: three on the desk, two in the pocket
+    const systems = await tables.first().locator('tr').evaluateAll((rs) => rs.slice(1).map((r) => [3, 4].map((c) => r.cells[c - 1].textContent.split(' / ').length)));
+    expect(systems).toEqual(Array(6).fill([3, 2]));
+    // an answer never breaks inside itself: a cell's lines end at its slashes
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect(await tables.first().locator('td .sys').evaluateAll((ss) => [ss.length, ss.every((x) => x.getClientRects().length === 1)])).toEqual([30, true]);
+    // on a phone the wide table scrolls sideways and keeps its rows short
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await tables.first().evaluate((t) => [t.parentElement.scrollWidth > t.parentElement.clientWidth, Math.max(...[...t.rows].map((r) => r.getBoundingClientRect().height)) < 260, document.documentElement.scrollWidth <= 390])).toEqual([true, true, true]);
     // the advice from the spaces guide came along: one list for other browsers, one for Meridian
     await expect(page.locator('.tx > ul:not(.sources) > li > b').filter({ hasText: 'Linux' })).toHaveCount(1);
     await expect(page.locator('a[href*="arc-alternatives-spaces"]')).toHaveCount(0);
@@ -1565,7 +1574,7 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
     expect(await t.locator('.ns').first().evaluate((n) => getComputedStyle(n).borderTopStyle)).toBe('dashed');
   }
   // every cell still says what it said
-  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'Yes / Yes', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'Free paid plans $10 and $100 a month']);
+  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'Yes / Yes / Not stated', 'Not stated / Not stated', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'Free paid plans $10 and $100 a month']);
   expect(await page.locator('table').nth(1).locator('tr').nth(4).locator('td').allTextContents()).toEqual(['Crest', 'Yes with Sub-Spaces', 'Yes', 'Yes', '2 to 4 pages']);
   // the notes, when another one is the better pick, and where ours fits: a card each
   await expect(by(/^Notes/).locator('.feats > li b')).toHaveText(['Zen', 'Crest', 'Ardia', 'Dia', 'Meridian']);
