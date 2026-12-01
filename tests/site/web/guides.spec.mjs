@@ -1696,7 +1696,7 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   }
   // the name moves along the bend with the pointer: its angle is a property, eased a little so it trails
   const angle = () => fig.locator('ul').evaluate((el) => Math.round(parseFloat(getComputedStyle(el).getPropertyValue('--a')) * 10) / 10);
-  expect(await fig.locator('ul').evaluate((el) => [getComputedStyle(el).transitionProperty, parseFloat(getComputedStyle(el).transitionDuration) > 0.05])).toEqual(['--a, --ln, --lf, --tc', true]);
+  expect(await fig.locator('ul').evaluate((el) => [getComputedStyle(el).transitionProperty, parseFloat(getComputedStyle(el).transitionDuration) > 0.05])).toEqual(['--ln, --lf, --tc', true]);
   expect(await angle()).toBe(43);
   // along a lane it follows every move, however small
   const [bx] = on(43, 4), [cx, cy] = on(44.3, 4);
@@ -1712,7 +1712,7 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   await page.mouse.move(...on(43, 1));
   await expect.poll(async () => (await shown()).map((s) => [s.name, s.fits, s.colour])).toEqual([['Zen', true, lanes[1].face]]);
   // (the rows' widths ease too: the plate grows or shrinks to the new name)
-  expect(await ran()).toEqual(['i grid-template-columns', 'ul --a', 'ul --lf', 'ul --ln', 'ul --tc']);
+  expect(await ran()).toEqual(['i grid-template-columns', 'ul --lf', 'ul --ln', 'ul --tc']);
   expect(await fig.locator('ul').evaluate((el) => getComputedStyle(el).transitionDuration.split(', ').map(parseFloat).every((d) => d > 0.1))).toBe(true);
   // off the lanes it goes, where it stood
   await page.mouse.move(arc.x + arc.width / 2, arc.y + arc.height * 0.6);

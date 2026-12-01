@@ -190,7 +190,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .lanes:has(.hit:hover) g:not(:hover) :is(.f,.w,.run){opacity:.5}
 .lanes g:hover .f{stroke-width:20;filter:brightness(1.1) saturate(1.15)}
 /* Where the tile stands is registered properties, so it can move: the angle (--a), the lane
-   (--ln) and the colour (--tc). Along a lane the tile trails the pointer; from lane to lane it
+   (--ln) and the colour (--tc). Along a lane the tile trails the pointer (the script eases --a
+   itself: see LANES_JS in build.py for why it is no transition); from lane to lane it
    goes over on a spring, without going down. --lf goes to the new lane fast and --ln after it:
    their difference (--d) is only there on the way, and the tile leans and stretches by it.
    --arm is 0 for the first moment on the lanes and the moves take time only once it is 1, so
@@ -209,7 +210,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 @keyframes arm{to{--arm:1}}
 /* Short, so a tile swept over several lanes is on the last one as the pointer gets there; the
    lane's spring just overshoots. (A long spring starts again at every lane and never arrives.) */
-@container style(--arm:1){.lanes:has(.hit:hover) ul{transition:--a .12s cubic-bezier(.2,.8,.3,1),--ln .24s cubic-bezier(.25,1.45,.4,1),--lf .11s ease-out,--tc .14s}}
+@container style(--arm:1){.lanes:has(.hit:hover) ul{transition:--ln .24s cubic-bezier(.25,1.45,.4,1),--lf .11s ease-out,--tc .14s}}
 .lanes ul[data-n="0"]{--ln:0;--lf:0;--tc:var(--c0)}.lanes ul[data-n="1"]{--ln:1;--lf:1;--tc:var(--c1)}.lanes ul[data-n="2"]{--ln:2;--lf:2;--tc:var(--c2)}.lanes ul[data-n="3"]{--ln:3;--lf:3;--tc:var(--c3)}.lanes ul[data-n="4"]{--ln:4;--lf:4;--tc:var(--c4)}.lanes ul[data-n="5"]{--ln:5;--lf:5;--tc:var(--c5)}
 /* The tile is a point on the lane (a bead, with a ring going out from it) and a plate standing
    over it. The plate springs up out of the bead, a moment after the pointer lands; the icons
@@ -1021,11 +1022,23 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
         <svg viewBox="0 0 1100 550" fill="none" aria-hidden="true"><path class="wall" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" transform="translate(0 11)" stroke-width="34" stroke-linecap="round"/><path class="line" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="currentColor" stroke-width="34" stroke-linecap="round"/><path class="shine" pathLength="100" d="M20 550a530 530 0 0 1 1060 0" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path class="lane" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path class="ticks" pathLength="120" d="M84 550a466 466 0 0 1 932 0" stroke="currentColor" stroke-width="15"/><path class="glint" pathLength="100" d="M30 550a520 520 0 0 1 1040 0" stroke="#fff" stroke-width="34" stroke-linecap="round"/></svg><i class="trail" aria-hidden="true"></i>
         
         <div class="fig lanes" aria-hidden="true"><svg viewBox="0 0 1100 550" fill="none"><g style="--n:0"><path class="w" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/><path class="run" pathLength="100" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/><path class="hit" d="M21.5 550a528.5 528.5 0 0 1 1057 0"/></g><g style="--n:1"><path class="w" pathLength="100" d="M42.5 550a507.5 507.5 0 0 1 1015 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M42.5 550a507.5 507.5 0 0 1 1015 0"/><path class="run" pathLength="100" d="M42.5 550a507.5 507.5 0 0 1 1015 0"/><path class="hit" d="M42.5 550a507.5 507.5 0 0 1 1015 0"/></g><g style="--n:2"><path class="w" pathLength="100" d="M63.5 550a486.5 486.5 0 0 1 973 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M63.5 550a486.5 486.5 0 0 1 973 0"/><path class="run" pathLength="100" d="M63.5 550a486.5 486.5 0 0 1 973 0"/><path class="hit" d="M63.5 550a486.5 486.5 0 0 1 973 0"/></g><g style="--n:3"><path class="w" pathLength="100" d="M84.5 550a465.5 465.5 0 0 1 931 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M84.5 550a465.5 465.5 0 0 1 931 0"/><path class="run" pathLength="100" d="M84.5 550a465.5 465.5 0 0 1 931 0"/><path class="hit" d="M84.5 550a465.5 465.5 0 0 1 931 0"/></g><g style="--n:4"><path class="w" pathLength="100" d="M105.5 550a444.5 444.5 0 0 1 889 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M105.5 550a444.5 444.5 0 0 1 889 0"/><path class="run" pathLength="100" d="M105.5 550a444.5 444.5 0 0 1 889 0"/><path class="hit" d="M105.5 550a444.5 444.5 0 0 1 889 0"/></g><g style="--n:5"><path class="w" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0" transform="translate(0 6)"/><path class="f" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="run" pathLength="100" d="M126.5 550a423.5 423.5 0 0 1 847 0"/><path class="hit" d="M126.5 550a423.5 423.5 0 0 1 847 0"/></g></svg><ul><li><span><b><i><em><img src="../icon.png" alt="" width="96" height="96">Meridian</em></i><i><em><img src="../browsers/zen.svg" alt="" width="96" height="96">Zen</em></i><i><em><img src="../browsers/dia.png" alt="" width="96" height="96">Dia</em></i><i><em><img src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</em></i><i><em><img src="../browsers/crest.png" alt="" width="96" height="96">Crest</em></i><i><em><img src="../browsers/yab.png" alt="" width="96" height="96">Yab</em></i></b></span></li></ul><script>
-for (const hit of document.querySelectorAll('.fig.lanes .hit')) hit.addEventListener('pointermove', (e) => {
-  const lane = hit.parentNode, ul = document.querySelector('.fig.lanes ul'), o = ul.getBoundingClientRect();
-  ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
-  ul.style.setProperty('--a', `${Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI}deg`);
-});
+{
+  const fig = document.querySelector('.fig.lanes'), ul = fig.querySelector('ul');
+  let at = 0, to = 0, busy = 0;
+  const glide = () => {
+    at += (to - at) * 0.4;
+    if (Math.abs(to - at) < 0.05) at = to;
+    ul.style.setProperty('--a', `${at}deg`);
+    busy = at === to ? 0 : requestAnimationFrame(glide);
+  };
+  for (const hit of fig.querySelectorAll('.hit')) hit.addEventListener('pointermove', (e) => {
+    const lane = hit.parentNode, o = ul.getBoundingClientRect();
+    ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
+    to = Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI;
+    if (getComputedStyle(fig).getPropertyValue('--arm') === '0') at = to;
+    if (!busy) glide();
+  });
+}
 </script></div>
       </div>
       <div class="tt">

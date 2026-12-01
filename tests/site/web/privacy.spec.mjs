@@ -12,7 +12,8 @@ test('the privacy page is a poster under the arc, a colour world a part, its poi
   // (two lines, inside the arc)
   expect(await page.evaluate(() => { const h = document.querySelector('h1.fit').getBoundingClientRect(), a = document.querySelector('.arc').getBoundingClientRect(); return h.left > a.left && h.right < a.right && h.bottom <= a.bottom + 2; })).toBe(true);
   // the first words say what there is none of
-  await expect(page.locator('.hero .lede, .hero p').first()).toContainText('no Meridian account, no Meridian server and no telemetry');
+  await expect(page.locator('.hero .lede, .hero p').first()).toContainText('No Meridian account. No Meridian server. No telemetry.');
+  await expect(page.locator('.hero .lede, .hero p').first()).toContainText('It doesn\'t collect, send or sell any of your data.');
   // every part of the policy is there, each in a colour of its own
   const parts = page.locator('main > .space:not(.hero):has(> .in > .tx)').filter({ has: page.locator('h2.fit') });
   await expect(parts.locator('h2.fit')).toHaveText([/What stays on\s*your computer/i, /What goes over\s*the network/i, /This website/i, /AI features/i, /Children/i, /Questions/i]);

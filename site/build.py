@@ -286,14 +286,30 @@ RIDE = ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History')
 # Each with its own icon, from the guide's folder.
 LANES = (('Meridian', '../icon.png'), ('Zen', '../browsers/zen.svg'), ('Dia', '../browsers/dia.png'),
          ('Ardia', '../browsers/ardia.png'), ('Crest', '../browsers/crest.png'), ('Yab', '../browsers/yab.png'))
-# The lanes' script: the tile's angle (--a) is the pointer's own, about the arc's centre (where the
-# list is), and data-n is the lane under it. Both stay as they are when the pointer goes.
+# The lanes' script: data-n is the lane under the pointer and the tile's angle (--a) goes to the
+# pointer's own, about the arc's centre (where the list is). Both stay when the pointer goes.
+# The angle is eased here, a frame at a time, and not by a transition of --a: a transition starts
+# again at every move of the pointer, and where that holds it back the tile stands still until the
+# pointer rests. While the template's --arm is 0 (the tile just coming up, or no motion wanted)
+# the angle is the pointer's at once.
 LANES_JS = '''<script>
-for (const hit of document.querySelectorAll('.fig.lanes .hit')) hit.addEventListener('pointermove', (e) => {
-  const lane = hit.parentNode, ul = document.querySelector('.fig.lanes ul'), o = ul.getBoundingClientRect();
-  ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
-  ul.style.setProperty('--a', `${Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI}deg`);
-});
+{
+  const fig = document.querySelector('.fig.lanes'), ul = fig.querySelector('ul');
+  let at = 0, to = 0, busy = 0;
+  const glide = () => {
+    at += (to - at) * 0.4;
+    if (Math.abs(to - at) < 0.05) at = to;
+    ul.style.setProperty('--a', `${at}deg`);
+    busy = at === to ? 0 : requestAnimationFrame(glide);
+  };
+  for (const hit of fig.querySelectorAll('.hit')) hit.addEventListener('pointermove', (e) => {
+    const lane = hit.parentNode, o = ul.getBoundingClientRect();
+    ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
+    to = Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI;
+    if (getComputedStyle(fig).getPropertyValue('--arm') === '0') at = to;
+    if (!busy) glide();
+  });
+}
 </script>'''
 
 
