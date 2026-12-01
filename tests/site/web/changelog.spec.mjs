@@ -45,6 +45,24 @@ test.describe('the releases', () => {
     expect(tickets.map((t) => 'v' + t.v)).toEqual(ids);
   });
 
+  test('the hero\'s slabs lie level in a tidy stack, none over another, and only the newest is loud', async ({ page }) => {
+    for (const size of [{ width: 1280, height: 800 }, { width: 375, height: 800 }]) {
+      await page.setViewportSize(size);
+      await page.goto('docs/changelog.html');
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => !(a.timeline instanceof ViewTimeline) && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
+      const slabs = await page.locator('.hero .tickets a').evaluateAll((els) => els.map((a) => { const r = a.getBoundingClientRect(), s = getComputedStyle(a); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, turn: s.transform, bg: s.backgroundColor }; }));
+      for (const s of slabs) expect(s.turn).toBe('none');
+      for (let i = 1; i < slabs.length; i++) {
+        expect(slabs[i].top).toBeGreaterThanOrEqual(slabs[i - 1].bottom);
+        expect([slabs[i].left, slabs[i].right]).toEqual([slabs[0].left, slabs[0].right]);
+      }
+      expect(slabs[1].bg).toBe(slabs[2].bg);
+      expect(slabs[0].bg).not.toBe(slabs[1].bg);
+      // and the stack ends above the ticker
+      expect(slabs.at(-1).bottom).toBeLessThanOrEqual(await page.locator('.ticker').evaluate((el) => el.getBoundingClientRect().top + 40));
+    }
+  });
+
   for (const [hash, id] of [['', 'v1.5.4'], ['#v1.2.0', 'v1.2.0']]) {
     test(`${hash || 'no address'}: ${id} is the one lifted out, under "What's new in Meridian"`, async ({ page }) => {
       await page.goto('docs/changelog.html' + hash);
