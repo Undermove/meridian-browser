@@ -8,7 +8,9 @@ test('the privacy page is a poster under the arc, a colour world a part, its poi
   await page.goto(PAGE);
   await expect(page).toHaveTitle('Meridian — Privacy');
   expect(await page.locator('link[rel=canonical]').getAttribute('href')).toBe('https://meridianbrowser.app/privacy.html');
-  await expect(page.locator('h1.fit')).toHaveText(/Privacy\s*your data stays/i);
+  await expect(page.locator('h1.fit')).toHaveText(/Privacy\s*yours stays yours/i);
+  // (two lines, inside the arc)
+  expect(await page.evaluate(() => { const h = document.querySelector('h1.fit').getBoundingClientRect(), a = document.querySelector('.arc').getBoundingClientRect(); return h.left > a.left && h.right < a.right && h.bottom <= a.bottom + 2; })).toBe(true);
   // the first words say what there is none of
   await expect(page.locator('.hero .lede, .hero p').first()).toContainText('no Meridian account, no Meridian server and no telemetry');
   // every part of the policy is there, each in a colour of its own
