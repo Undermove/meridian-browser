@@ -1,0 +1,247 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Tue, 1 Dec 2026 16:55:32 +0400
+Subject: [PATCH] Meridian: favorite tiles show the page's largest icon
+
+A site whose favicon is only 16 px (Gmail, for one) looked soft on its
+favorite tile, drawn at 20 px. Many such sites declare a bigger icon
+too (apple-touch-icon, or an icon link with sizes), which Chromium on a
+desktop never fetches. While a favorite's tab is open the sidebar asks
+once per page (FetchLargeIcon): the largest declared icon of at least
+64 px is downloaded from the page itself (never Google's favicon server)
+and kept with the page's favicon as its touch icon; the tile then shows
+it through chrome://favicon2 with "meridianLarge=1" (which also looks at
+touch icons), also after a restart. Pages without one keep their
+favicon. The tile stays 20 px; rows are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  5 ++
+ chrome/browser/meridian/sidebar_handler.cc    | 81 +++++++++++++++++++
+ chrome/browser/meridian/sidebar_handler.h     |  2 +
+ .../resources/webui_browser/meridian/fav.ts   |  2 +-
+ .../webui_browser/meridian/sidebar.ts         | 33 +++++++-
+ chrome/browser/ui/webui/favicon_source.cc     | 13 ++-
+ 6 files changed, 132 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 2ffb7e616e..c5bf7f5678 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -1053,6 +1053,11 @@ interface SidebarHandler {
+   ShareTabInstead(tabs_api.mojom.NodeId tab_id);
+   // Whether Chromium would let the share move to this tab.
+   CanShareTabInstead(tabs_api.mojom.NodeId tab_id) => (bool can);
++  // A favorite tile's sharp icon: the page's largest declared icon (an
++  // apple-touch-icon, or an icon link with sizes) is downloaded and kept with
++  // the page's favicon, where chrome://favicon2 finds it with
++  // "meridianLarge=1". `stored` when one of at least 64 px was found.
++  FetchLargeIcon(tabs_api.mojom.NodeId tab_id) => (bool stored);
+ 
+   // The mini player: what plays (or was paused) in another tab, if anything,
+   // and its buttons: "play", "pause", "next", "previous" or "pip".
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 80344a94b6..fc2d736994 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -173,6 +173,11 @@
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/gfx/codec/png_codec.h"
++#include "ui/gfx/image/image.h"
++#include "third_party/blink/public/mojom/favicon/favicon_url.mojom.h"
++#include "components/favicon_base/favicon_types.h"
++#include "components/favicon/core/favicon_service.h"
++#include "chrome/browser/favicon/favicon_service_factory.h"
+ #include "ui/compositor/compositor.h"
+ #include "ui/compositor/layer.h"
+ #include "components/viz/common/frame_sinks/copy_output_result.h"
+@@ -811,6 +816,82 @@ void SidebarHandler::CanShareTabInstead(const tabs_api::NodeId& tab_id,
+                           TabSharingUIViews::CanShareInstead(tab->GetContents()));
+ }
+ 
++void SidebarHandler::FetchLargeIcon(const tabs_api::NodeId& tab_id,
++                                    FetchLargeIconCallback callback) {
++  tabs::TabInterface* tab = TabFor(tab_id);
++  content::WebContents* contents = tab ? tab->GetContents() : nullptr;
++  const GURL page = contents ? contents->GetLastCommittedURL() : GURL();
++  favicon::FaviconService* favicons =
++      contents && page.SchemeIsHTTPOrHTTPS()
++              && !contents->GetBrowserContext()->IsOffTheRecord()
++          ? FaviconServiceFactory::GetForProfile(
++                Profile::FromBrowserContext(contents->GetBrowserContext()),
++                ServiceAccessType::EXPLICIT_ACCESS)
++          : nullptr;
++  if (!favicons) {
++    return std::move(callback).Run(false);
++  }
++  // The page's own icon links: an apple-touch-icon (180 px by convention when
++  // it says no size) or an icon whose sizes say it is big. Never Google's
++  // favicon server; nothing but what the page declares.
++  GURL best;
++  favicon_base::IconType best_type = favicon_base::IconType::kTouchIcon;
++  int best_size = 0;
++  for (const blink::mojom::FaviconURLPtr& c : contents->GetFaviconURLs()) {
++    if (!c->icon_url.SchemeIsHTTPOrHTTPS() && !c->icon_url.SchemeIs("data")) {
++      continue;
++    }
++    const bool touch =
++        c->icon_type == blink::mojom::FaviconIconType::kTouchIcon ||
++        c->icon_type == blink::mojom::FaviconIconType::kTouchPrecomposedIcon;
++    int size = touch ? 180 : 0;
++    for (const gfx::Size& s : c->icon_sizes) {
++      size = std::max(size, std::min(s.width(), s.height()));
++    }
++    if (size > best_size) {
++      best_size = size;
++      best = c->icon_url;
++      best_type = touch && c->icon_type ==
++                               blink::mojom::FaviconIconType::kTouchPrecomposedIcon
++                      ? favicon_base::IconType::kTouchPrecomposedIcon
++                      : favicon_base::IconType::kTouchIcon;
++    }
++  }
++  if (best_size < 64) {
++    return std::move(callback).Run(false);
++  }
++  contents->DownloadImage(
++      best, /*is_favicon=*/true, /*preferred_size=*/gfx::Size(),
++      /*max_bitmap_size=*/256, /*bypass_cache=*/false,
++      base::BindOnce(
++          [](base::WeakPtr<Profile> profile, GURL page,
++             favicon_base::IconType type, FetchLargeIconCallback callback,
++             int id, int status, const GURL& icon,
++             const std::vector<SkBitmap>& bitmaps,
++             const std::vector<gfx::Size>& sizes) {
++            const SkBitmap* largest = nullptr;
++            for (const SkBitmap& b : bitmaps) {
++              if (!largest || b.width() > largest->width()) {
++                largest = &b;
++              }
++            }
++            favicon::FaviconService* favicons =
++                profile ? FaviconServiceFactory::GetForProfile(
++                              profile.get(), ServiceAccessType::EXPLICIT_ACCESS)
++                        : nullptr;
++            if (!largest || largest->width() < 64 ||
++                largest->height() < 64 || !favicons) {
++              return std::move(callback).Run(false);
++            }
++            favicons->SetFavicons({page}, icon, type,
++                                  gfx::Image::CreateFrom1xBitmap(*largest));
++            std::move(callback).Run(true);
++          },
++          Profile::FromBrowserContext(contents->GetBrowserContext())
++              ->GetWeakPtr(),
++          page, best_type, std::move(callback)));
++}
++
+ void SidebarHandler::CallTabs(CallTabsCallback callback) {
+   std::vector<tabs_api::NodeId> ids;
+   for (content::WebContents* contents : TabSharingUIViews::Capturers()) {
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 39836b6288..4ffadb0f1e 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -406,6 +406,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void AnswerAiAccountsHint(const std::string& answer,
+                             AnswerAiAccountsHintCallback callback) override;
+   void ShareTabInstead(const tabs_api::NodeId& tab_id) override;
++  void FetchLargeIcon(const tabs_api::NodeId& tab_id,
++                      FetchLargeIconCallback callback) override;
+   void CanShareTabInstead(const tabs_api::NodeId& tab_id,
+                           CanShareTabInsteadCallback callback) override;
+   void CallTabs(CallTabsCallback callback) override;
+diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
+index bf44e1a4c0..c67fe979e0 100644
+--- a/chrome/browser/resources/webui_browser/meridian/fav.ts
++++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
+@@ -66,7 +66,7 @@ export class MeridianFavElement extends CrLitElement {
+     super.willUpdate(changed);
+     if (this.item && this.host) {
+       this.tab_ = this.host.liveTab(this.item.id);
+-      this.favicon_ = this.host.faviconFor(this.item, this.tab_, 32);
++      this.favicon_ = this.host.tileIconFor(this.item, this.tab_);
+     }
+     const alerts = this.tab_?.alertStates || [];
+     this.audio_ = alerts.includes(TabAlertState.kAudioMuting) ? 'muted' :
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index f74ee3b634..b0266264e4 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -608,11 +608,12 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   // `size` is the icon's drawn size in DIPs as favicon2 takes it (rows 16,
+   // favorite tiles 32), so a tile isn't a 16 px icon blown up.
+-  faviconFor(item: Item|null, tab: Tab|null, size: number = 16): string {
++  faviconFor(item: Item|null, tab: Tab|null, size: number = 16,
++             pageUrl: string = ''): string {
+     if (tab && tab.favicon.dataUrl) {
+       return tab.favicon.dataUrl;
+     }
+-    const url = tab ? tab.url : item ? item.url : '';
++    const url = pageUrl || (tab ? tab.url : item ? item.url : '');
+     const again = this.iconsRev_ ? `&v=${this.iconsRev_}` : '';
+     // Kept where the space's profile keeps it.
+     const profile = this.activeSpace()?.profileId;
+@@ -624,6 +625,34 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   // Sites' icons came (Arc's, with the rest of its data): the rows ask again.
+   private iconsRev_ = 0;
++
++  // Favorite tiles: the page's largest declared icon (an apple-touch-icon),
++  // fetched once per page while its tab is open and kept with its favicon;
++  // a site that only has a small favicon keeps that one.
++  private largeIcons_: Map<string, number> = new Map();
++  private largeAsked_: Set<string> = new Set();
++
++  tileIconFor(item: Item|null, tab: Tab|null): string {
++    const url = tab ? tab.url : item ? item.url : '';
++    if (tab && tab.favicon.dataUrl && url && !this.largeAsked_.has(url)) {
++      this.largeAsked_.add(url);
++      this.handler_.fetchLargeIcon(tab.id).then(({stored}) => {
++        if (!stored) {
++          return;
++        }
++        this.largeIcons_.set(url, Date.now());
++        for (const f of this.shadowRoot.querySelectorAll('meridian-fav')) {
++          f.requestUpdate();
++        }
++      });
++    }
++    const large = this.largeIcons_.get(url);
++    if (tab && tab.favicon.dataUrl && !large) {
++      return tab.favicon.dataUrl;
++    }
++    return this.faviconFor(item, null, 32, url) + '&meridianLarge=1' +
++        (large ? `&l=${large}` : '');
++  }
+   // AI subscriptions side by side (ai/account_prefs.h), for the space menu.
+   private aiAccounts_: AiAccounts|null = null;
+   private loadAiAccounts_ = () => {
+diff --git a/chrome/browser/ui/webui/favicon_source.cc b/chrome/browser/ui/webui/favicon_source.cc
+index cc2a84cf07..fb968be35e 100644
+--- a/chrome/browser/ui/webui/favicon_source.cc
++++ b/chrome/browser/ui/webui/favicon_source.cc
+@@ -213,8 +213,19 @@ void FaviconSource::StartDataRequest(
+       base::UmaHistogramBoolean(kDefaultResponseHistogramName, false);
+       // Request from local storage only.
+       const bool fallback_to_host = true;
++      // Meridian: a favorite tile ("meridianLarge=1") takes the page's
++      // largest icon, an apple-touch-icon the sidebar kept for it
++      // (SidebarHandler::FetchLargeIcon), when there is one.
++      std::string large;
++      const favicon_base::IconTypeSet types =
++          net::GetValueForKeyInQuery(url, "meridianLarge", &large) &&
++                  large == "1"
++              ? favicon_base::IconTypeSet{favicon_base::IconType::kFavicon,
++                                          favicon_base::IconType::kTouchIcon,
++                                          favicon_base::IconType::kTouchPrecomposedIcon}
++              : favicon_base::IconTypeSet{favicon_base::IconType::kFavicon};
+       favicon_service->GetRawFaviconForPageURL(
+-          page_url, {favicon_base::IconType::kFavicon}, desired_size_in_pixel,
++          page_url, types, desired_size_in_pixel,
+           fallback_to_host,
+           base::BindOnce(&FaviconSource::OnFaviconDataAvailable,
+                          base::Unretained(this), std::move(callback), parsed,
