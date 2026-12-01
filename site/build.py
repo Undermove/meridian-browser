@@ -381,7 +381,7 @@ def main(argv=None):
   for p in sorted(p for p in os.listdir(guides_dir) if p.endswith('.html')):
     slug = os.path.splitext(p)[0]
     meta, _ = read_guide(os.path.join(guides_dir, p))
-    guides.append({'slug': slug, 'nav': meta['h1'], 'order': meta.get('order', 99),
+    guides.append({'slug': slug, 'nav': meta.get('nav', meta['h1']), 'order': meta.get('order', 99),
                    'space': meta.get('space', HERO), 'icon': meta.get('icon')})
   guides.sort(key=lambda g: g['order'])
   for g in guides:

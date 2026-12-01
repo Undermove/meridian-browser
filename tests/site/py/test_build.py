@@ -367,3 +367,10 @@ def test_main_a_guides_tile_carries_the_title_on_its_page(build, site, tmp_path)
                                              encoding='utf-8')
   build.main(['--out', str(tmp_path / 'out')])
   assert '<li><a class="tile s6" href="../beta/">How to &lt;b&gt;</a></li>' in (tmp_path / 'out' / 'alpha' / 'index.html').read_text(encoding='utf-8')
+
+
+def test_main_a_guides_tile_takes_its_own_name_when_the_guide_gives_one(build, site, tmp_path):
+  (site / 'guides' / 'beta.html').write_text(guide({'nav': 'Catchy & short', 'title': 'Beta', 'description': 'd', 'h1': 'How to beta'}),
+                                             encoding='utf-8')
+  build.main(['--out', str(tmp_path / 'out')])
+  assert '<li><a class="tile s6" href="../beta/">Catchy &amp; short</a></li>' in (tmp_path / 'out' / 'alpha' / 'index.html').read_text(encoding='utf-8')
