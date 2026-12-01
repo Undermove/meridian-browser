@@ -12,7 +12,7 @@ const PAGES = [
   ['docs/privacy.html', './'],
 ];
 // pages made of colour spaces float the bar where the landing page does; plain pages keep the band
-const SPACES = (path) => !/changelog|privacy/.test(path);
+const SPACES = (path) => !/changelog/.test(path);
 
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const CALM = { ...WIDE, reducedMotion: 'reduce' };
@@ -125,7 +125,7 @@ test('the bar changes its look with the window, as the landing page\'s does', as
 });
 
 test('a plain page keeps the band, and the page starts below it', async ({ open }) => {
-  for (const [path, first] of [['docs/changelog.html', 'header h1'], ['docs/privacy.html', 'h1']]) {
+  for (const [path, first] of [['docs/changelog.html', 'header h1']]) {
     const page = await open(path, WIDE);
     const l = await settle(page);
     expect(l.bar).toMatchObject({ position: 'fixed', top: 0, left: 0, right: 0, ground: 'own' });

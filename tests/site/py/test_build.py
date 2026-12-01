@@ -45,20 +45,6 @@ CHANGELOG = '''<!doctype html>
 '''
 
 
-PRIVACY = '''<!doctype html>
-<html lang="en">
-<head>
-<title>Privacy</title>
-<link rel="canonical" href="https://meridianbrowser.app/privacy.html">
-</head>
-<body>
-<!--nav-->
-<h1>Privacy</h1>
-</body>
-</html>
-'''
-
-
 def guide(meta, body='<p>Body</p>\n'):
   return '<!--' + json.dumps(meta) + '-->\n' + body
 
@@ -69,7 +55,9 @@ def make_site(tmp_path):
   (site / 'guides').mkdir(parents=True)
   (site / 'pages' / 'index.html').write_text(INDEX, encoding='utf-8')
   (site / 'pages' / 'changelog.html').write_text(CHANGELOG, encoding='utf-8')
-  (site / 'pages' / 'privacy.html').write_text(PRIVACY, encoding='utf-8')
+  # the privacy page is written as a guide, and built at the site's root
+  (site / 'pages' / 'privacy.html').write_text(guide({'title': 'Privacy', 'description': 'd', 'h1': 'Privacy', 'space': 's5', 'figure': 'shield'},
+                                                     '<p>Body</p>\n<a href="./">home</a>\n'), encoding='utf-8')
   (site / 'guide_template.html').write_text((ROOT / 'site' / 'guide_template.html').read_text(encoding='utf-8'),
                                             encoding='utf-8')
   # Above the default 99, so `order` and name order disagree.
@@ -289,6 +277,29 @@ def test_main_out(build, site, tmp_path, capsys):
   # each guide's tile has that guide's colour and icon (beta sets both, alpha takes the default and has none)
   assert f'<li><a class="tile s4" href="../beta/">{build.icon("box")}Beta</a></li>' in alpha
   assert '<li><a class="tile s6" href="../alpha/">Alpha</a></li>' in (docs / 'beta' / 'index.html').read_text(encoding='utf-8')
+
+
+def test_the_privacy_page_is_a_guide_at_the_root(build, site, tmp_path):
+  docs = tmp_path / 'out'
+  build.main(['--out', str(docs)])
+  page = (docs / 'privacy.html').read_text(encoding='utf-8')
+  assert f'<link rel="canonical" href="{BASE}privacy.html">' in page
+  # the guides' design, in its own colour, with its figure
+  assert '<section class="space hero s5">' in page and '<div class="fig shield" aria-hidden="true">' in page
+  # every way up from a guide's folder is a way across here: the icon, the home page, the other guides
+  assert '"../' not in page
+  assert 'href="./icon.png"' in page and '<a href="./privacy.html">Privacy</a>' in page
+  assert f'<li><a class="tile s4" href="./beta/">{build.icon("box")}Beta</a></li>' in page
+  assert '<a class="tile s6" href="./alpha/">Alpha</a>' in page
+  # it is no guide: the guides have no tile for it
+  assert 'privacy/' not in (docs / 'alpha' / 'index.html').read_text(encoding='utf-8')
+  assert not (docs / 'privacy').exists()
+
+
+def test_figure_shield_is_what_never_gets_in_set_round_the_arc(build):
+  fig = build.figure('shield')
+  assert fig.startswith('<div class="fig shield" aria-hidden="true"><div style="--n:0;--a:-42deg"><i><span>Telemetry</span></i></div>')
+  assert fig.count('<i><span>') == 5 and '--n:4;--a:42deg' in fig and '--n:2;--a:0deg' in fig
 
 
 def test_main_defaults_to_docs(build, site, tmp_path, monkeypatch, capsys):

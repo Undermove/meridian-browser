@@ -275,6 +275,9 @@ FIGURES = {
   # four window panes, inside the arc
   'panes': '<i></i><i></i><i></i><i></i>',
 }
+# What never gets in (the `shield` figure): each flies at the arc and bounces off. Only what the
+# privacy page itself says there is none of.
+SHIELD = ('Telemetry', 'Accounts', 'Our servers', 'Data sales', 'Tracking')
 # What rides along the arc from Arc to Meridian (the `ride` figure).
 RIDE = ('Spaces', 'Pinned tabs', 'Folders', 'Logins', 'Passwords', 'History')
 
@@ -318,6 +321,10 @@ def figure(name):
     inner = f'<div class="car end from"><span>Arc</span></div>{cars}<div class="car end to"><span>Meridian</span></div>'
   elif name == 'lanes':
     inner = lanes()
+  elif name == 'shield':
+    # spread over the top of the arc, 21 degrees apart
+    inner = ''.join(f'<div style="--n:{i};--a:{21 * i - 21 * (len(SHIELD) - 1) // 2}deg"><i><span>{w}</span></i></div>'
+                    for i, w in enumerate(SHIELD))
   else:
     inner = FIGURES[name]
   return f'<div class="fig {name}" aria-hidden="true">{inner}</div>'
@@ -354,12 +361,16 @@ def guide_url(slug):
   return f'{BASE}{slug}/'
 
 
-def build_guide(slug, template, guides, docs):
-  meta, body = read_guide(os.path.join(SITE, 'guides', slug + '.html'))
-  url = guide_url(slug)
-  related = '\n'.join(f'<li><a class="tile {g.get("space", HERO)}" href="../{g["slug"]}/">{icon(g.get("icon"))}'
+def build_guide(slug, template, guides, docs, root=False):
+  """A guide, site/guides/<slug>.html, as docs/<slug>/index.html. With `root`, a page of the site's
+  root written as a guide (the privacy page): site/pages/<slug>.html as docs/<slug>.html, where
+  the template's ways up (../) are ways across (./). It is no guide and gets no tile."""
+  folder, up = ('pages', './') if root else ('guides', '../')
+  meta, body = read_guide(os.path.join(SITE, folder, slug + '.html'))
+  url = url_of(slug) if root else guide_url(slug)
+  related = '\n'.join(f'<li><a class="tile {g.get("space", HERO)}" href="{up}{g["slug"]}/">{icon(g.get("icon"))}'
                       f'{html.escape(g["nav"])}</a></li>' for g in guides if g['slug'] != slug)
-  space = {g['slug']: g.get('space', HERO) for g in guides}.get(slug, HERO)
+  space = {g['slug']: g.get('space', HERO) for g in guides}.get(slug, meta.get('space', HERO))
   # The template's download button, between its marks. A body that marks a place for it gets it
   # there, and the template's section for it is dropped.
   cta = re.search(r'<!--cta-->(.*?)<!--/cta-->', template, re.S)
@@ -371,7 +382,7 @@ def build_guide(slug, template, guides, docs):
   body = re.sub(r'<!--part:([\w-]+)-->',
                 lambda m: open(os.path.join(SITE, 'parts', m.group(1) + '.html'), encoding='utf-8').read().strip(), body)
   body, sources, placed = sections(body, cta.group(1))
-  page = with_nav(template, '../', '{{space}}')
+  page = with_nav(template, up, '{{space}}').replace('"../', f'"{up}')
   if placed:
     page = re.sub(r'<!--band-->.*?<!--/band-->\n', '', page, flags=re.S)
   page = re.sub(r'<!--/?(?:band|cta)-->', '', page)
@@ -394,7 +405,7 @@ def build_guide(slug, template, guides, docs):
   for k, v in values.items():
     page = page.replace('{{' + k + '}}', v)
   assert '{{' not in page, slug
-  out = os.path.join(docs, slug, 'index.html')
+  out = os.path.join(docs, slug + '.html' if root else os.path.join(slug, 'index.html'))
   os.makedirs(os.path.dirname(out), exist_ok=True)
   open(out, 'w', encoding='utf-8').write(page)
   return url
@@ -419,7 +430,7 @@ def main(argv=None):
   guides.sort(key=lambda g: g['order'])
   for g in guides:
     urls.append(build_guide(g['slug'], template, guides, docs))
-  urls += build_page('privacy', docs)
+  urls.append(build_guide('privacy', template, guides, docs, root=True))
   sitemap = ['<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
   sitemap += [f'  <url><loc>{u}</loc></url>' for u in urls]
