@@ -770,23 +770,36 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 }
 @keyframes over{from{opacity:0;transform:translateX(-90px) rotate(-14deg)}}
 
-.tablewrap{overflow-x:auto;border-radius:26px;background:var(--ink);color:var(--bg);box-shadow:8px 8px 0 rgba(0,0,0,.2)}
-table{border-collapse:collapse;width:100%;min-width:640px;font-size:16px}
-th,td{text-align:left;padding:13px 18px;vertical-align:top;border-bottom:1px solid color-mix(in srgb,var(--bg) 28%,transparent)}
-th{font:500 12.5px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
-tr:last-child td{border-bottom:0}
-/* A comparison: the first cell of a row, the product's name, is set big. Our own row (tr.us) is in
-   the section's colours turned round, and its name says it is ours. An answer that is a plain yes
-   is a ticked chip (.yes); what a product does not say is dimmed (.ns). */
-td:first-child{font:800 19px/1.2 var(--disp);font-stretch:95%}
-td:first-child small{display:block;margin-top:4px;font:500 12.5px/1.3 var(--text);opacity:.75}
+/* A comparison. Each row is a slab of its own on the card: a row can't be rounded, so its end
+   cells are, and each cell carries its piece of the wall. A row's colours are --face and --on;
+   our own row (tr.us) has the section's colours turned round and a tag stuck over its corner.
+   A product's name is set big, after its own icon. An answer that is a plain yes is a solid
+   ticked chip (.yes); what a product does not say is a dashed outline (.ns). The names stay at
+   the card's left edge when the table is scrolled sideways. */
+.tablewrap{overflow-x:auto;padding:4px 10px 12px;border-radius:30px;background:var(--ink);color:var(--bg);box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 10px 0 color-mix(in srgb,var(--ink) 58%,var(--bg))}
+table{border-collapse:separate;border-spacing:0 8px;width:100%;min-width:700px;font-size:16px}
+th,td{text-align:left;padding:15px 16px;vertical-align:top}
+th{padding-top:14px;padding-bottom:4px;font:500 12px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.72}
+tr{--face:color-mix(in srgb,var(--bg) 8%,var(--ink));--on:var(--bg);--wall:color-mix(in srgb,var(--bg) 24%,var(--ink))}
+td{background:var(--face);box-shadow:0 4px 0 var(--wall);transition:background .15s}
+tr:not(.us):hover{--face:color-mix(in srgb,var(--bg) 15%,var(--ink))}
+td:first-child,th:first-child{position:sticky;left:0;z-index:1}
+th:first-child{background:var(--ink);opacity:1;color:color-mix(in srgb,var(--bg) 72%,var(--ink))}
+td:first-child{border-radius:18px 0 0 18px;font:800 21px/1.2 var(--disp);font-stretch:95%;white-space:nowrap}
+td:last-child{border-radius:0 18px 18px 0}
+td img.logo{display:inline-block;width:1.5em;height:1.5em;margin:-.3em .5em -.3em 0;border-radius:.36em;vertical-align:-.28em;box-shadow:0 0 0 1.5px rgba(255,255,255,.3),0 .12em 0 rgba(0,0,0,.25);transition:transform .25s cubic-bezier(.3,1.8,.5,1)}
+tr:hover img.logo{transform:rotate(-8deg) scale(1.14)}
+td:first-child a{color:inherit;text-decoration:none}
+td:first-child a::after{content:"↗";display:inline-block;margin-left:.3em;font:700 .72em/1 var(--text);opacity:.45;transition:transform .15s,opacity .15s}
+td:first-child a:hover::after{opacity:1;transform:translate(2px,-2px)}
+td:first-child small{display:block;margin:5px 0 0 2em;font:500 12.5px/1.3 var(--text);opacity:.75;white-space:normal}
 td small{opacity:.8}
-tr:not(.us):hover td{background:color-mix(in srgb,var(--bg) 9%,transparent)}
-.yes{display:inline-flex;align-items:center;gap:.35em;padding:.1em .6em .12em .5em;border-radius:99px;background:color-mix(in srgb,currentColor 18%,transparent);font-weight:700;white-space:nowrap}
+.yes{display:inline-flex;align-items:center;gap:.35em;margin-right:.2em;padding:.2em .72em .22em .56em;border-radius:99px;background:var(--on);color:var(--face);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 3px 0 color-mix(in srgb,var(--on) 60%,#000);font-weight:700;white-space:nowrap}
 .yes::before{content:"✓";font-size:.85em}
-.ns{font-style:normal;opacity:.55}
-tr.us td{background:var(--bg);color:var(--ink)}
-td.us::after{content:"ours";display:block;width:fit-content;margin-top:6px;padding:4px 8px 3px;border-radius:8px;background:var(--ink);color:var(--bg);font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.ns{display:inline-block;padding:.12em .62em .14em;border:1.5px dashed currentColor;border-radius:99px;font-style:normal;white-space:nowrap;opacity:.6}
+tr.us{--face:var(--bg);--on:var(--ink);--wall:color-mix(in srgb,var(--bg) 58%,#000)}
+tr.us td{color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 6px 0 var(--wall)}
+td.us::after{content:"ours";position:absolute;left:14px;top:-10px;padding:4px 8px 3px;border-radius:8px;background:var(--ink);color:var(--bg);box-shadow:0 2px 0 rgba(0,0,0,.25);font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;transform:rotate(-4deg)}
 .tx .slip+.tablewrap,.tx p+.tablewrap{margin-top:30px}
 .tx .feats a{color:inherit}
 
@@ -913,12 +926,12 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 
 <div class="tablewrap"><table>
   <tr><th>Browser</th><th>Engine</th><th>Mac / Windows</th><th>Open source</th><th>Arc import</th><th>Price</th></tr>
-  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Firefox</td><td>Yes / Yes (also Linux; in beta)</td><td><b class="yes">Yes</b> MPL-2.0</td><td>Not built in yet (the team says it's planned)</td><td><b class="yes">Free</b></td></tr>
-  <tr><td><a href="https://www.diabrowser.com/">Dia</a><br><small>by The Browser Company</small></td><td>Chromium</td><td>Yes / Yes</td><td><i class="ns">Not stated</i></td><td>Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs</td><td><b class="yes">Free</b> <small>paid plans $10 and $100 a month</small></td></tr>
-  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td>Chromium</td><td>Yes (Apple silicon) / Nightly builds</td><td><b class="yes">Yes</b> GPL-3.0</td><td>Spaces (as profiles), pinned tabs, folders, favorites, open tabs; bookmarks, history, passwords and cookies in the first profile. No Boosts or Easels</td><td><b class="yes">Free</b></td></tr>
-  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td>Chromium by default, WebKit optional</td><td>Yes (Apple silicon, macOS 26.1+) / Not stated</td><td><b class="yes">Yes</b> MPL-2.0</td><td>Spaces; anything else not stated</td><td><b class="yes">Free</b></td></tr>
-  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a><br><small>Yet Another Browser</small></td><td>WebKit</td><td>Yes (macOS 15.4+) / Not stated</td><td><i class="ns">Not stated</i></td><td>Spaces, pinned tabs, folders</td><td><b class="yes">Free</b> <small>AI uses your own Claude or ChatGPT plan</small></td></tr>
-  <tr class="us"><td class="us">Meridian</td><td>Chromium</td><td>Yes (Apple silicon) / Yes (Windows 10 and 11)</td><td><b class="yes">Yes</b> MIT</td><td>Spaces with colors, pinned tabs, folders, favorites, open tabs, logins, passwords and cards, history, Boosts, Air Traffic Control rules, extensions (Mac)</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://zen-browser.app/"><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Zen</a></td><td>Firefox</td><td>Yes / Yes (also Linux; in beta)</td><td><b class="yes">Yes</b> MPL-2.0</td><td>Not built in yet (the team says it's planned)</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://www.diabrowser.com/"><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96">Dia</a><br><small>by The Browser Company</small></td><td>Chromium</td><td>Yes / Yes</td><td><i class="ns">Not stated</i></td><td>Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs</td><td><b class="yes">Free</b> <small>paid plans $10 and $100 a month</small></td></tr>
+  <tr><td><a href="https://ardia.dev/"><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</a></td><td>Chromium</td><td>Yes (Apple silicon) / Nightly builds</td><td><b class="yes">Yes</b> GPL-3.0</td><td>Spaces (as profiles), pinned tabs, folders, favorites, open tabs; bookmarks, history, passwords and cookies in the first profile. No Boosts or Easels</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://crestbrowser.com/"><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96">Crest</a></td><td>Chromium by default, WebKit optional</td><td>Yes (Apple silicon, macOS 26.1+) / Not stated</td><td><b class="yes">Yes</b> MPL-2.0</td><td>Spaces; anything else not stated</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://yetanotherbrowser.com/"><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96">Yab</a><br><small>Yet Another Browser</small></td><td>WebKit</td><td>Yes (macOS 15.4+) / Not stated</td><td><i class="ns">Not stated</i></td><td>Spaces, pinned tabs, folders</td><td><b class="yes">Free</b> <small>AI uses your own Claude or ChatGPT plan</small></td></tr>
+  <tr class="us"><td class="us"><img class="logo" src="../icon.png" alt="" width="96" height="96">Meridian</td><td>Chromium</td><td>Yes (Apple silicon) / Yes (Windows 10 and 11)</td><td><b class="yes">Yes</b> MIT</td><td>Spaces with colors, pinned tabs, folders, favorites, open tabs, logins, passwords and cards, history, Boosts, Air Traffic Control rules, extensions (Mac)</td><td><b class="yes">Free</b></td></tr>
 </table></div></div></div></section>
 <section class="space s2"><div class="in"><h2 class="fit"><span class="l" style="--w:150;--g:900">Notes</span></h2><div class="tx"><ul class="feats">
   <li><b><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Zen</b><span>Calls itself beta, and its builds are pre-release. Third-party scripts exist to move Arc data into it.</span></li>
@@ -930,12 +943,12 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <section class="space s4 wide"><div class="in"><h2 class="fit"><span class="l" style="--w:125;--g:300">Spaces and</span> <span class="l" style="--w:75;--g:900">pinned tabs</span></h2><div class="tx"><p>If spaces and pinned tabs are why you used Arc, this is how each one keeps them.</p>
 <div class="tablewrap"><table>
   <tr><th>Browser</th><th>Spaces</th><th>Pinned tabs</th><th>Folders</th><th>Split view</th></tr>
-  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Workspaces</td><td><i class="ns">Not stated</i></td><td><i class="ns">Not stated</i></td><td><b class="yes">Yes</b></td></tr>
-  <tr><td><a href="https://www.diabrowser.com/">Dia</a></td><td>Profiles; Arc spaces import as profiles</td><td>Imported from Arc</td><td>Imported from Arc</td><td><b class="yes">Yes</b></td></tr>
-  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b> nested</td><td>Up to 3 pages</td></tr>
-  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td><b class="yes">Yes</b> with Sub-Spaces</td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td>2 to 4 pages</td></tr>
-  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td></tr>
-  <tr class="us"><td class="us">Meridian</td><td><b class="yes">Yes</b> each with its own profile</td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td></tr>
+  <tr><td><a href="https://zen-browser.app/"><img class="logo" src="../browsers/zen.svg" alt="" width="96" height="96">Zen</a></td><td>Workspaces</td><td><i class="ns">Not stated</i></td><td><i class="ns">Not stated</i></td><td><b class="yes">Yes</b></td></tr>
+  <tr><td><a href="https://www.diabrowser.com/"><img class="logo" src="../browsers/dia.png" alt="" width="96" height="96">Dia</a></td><td>Profiles; Arc spaces import as profiles</td><td>Imported from Arc</td><td>Imported from Arc</td><td><b class="yes">Yes</b></td></tr>
+  <tr><td><a href="https://ardia.dev/"><img class="logo" src="../browsers/ardia.png" alt="" width="96" height="96">Ardia</a></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b> nested</td><td>Up to 3 pages</td></tr>
+  <tr><td><a href="https://crestbrowser.com/"><img class="logo" src="../browsers/crest.png" alt="" width="96" height="96">Crest</a></td><td><b class="yes">Yes</b> with Sub-Spaces</td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td>2 to 4 pages</td></tr>
+  <tr><td><a href="https://yetanotherbrowser.com/"><img class="logo" src="../browsers/yab.png" alt="" width="96" height="96">Yab</a></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td></tr>
+  <tr class="us"><td class="us"><img class="logo" src="../icon.png" alt="" width="96" height="96">Meridian</td><td><b class="yes">Yes</b> each with its own profile</td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td></tr>
 </table></div></div></div></section>
 <section class="space s5"><div class="in"><h2 class="fit"><span class="l" style="--w:96;--g:300">Where another</span> <span class="l" style="--w:89;--g:300">browser is the</span> <span class="l" style="--w:75;--g:900">better pick</span></h2><div class="tx"><p>If you want:</p>
 <ul class="feats">

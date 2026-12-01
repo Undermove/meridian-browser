@@ -1555,6 +1555,14 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
     expect(await t.locator('tr').nth(1).locator('td').first().evaluate((td) => parseFloat(getComputedStyle(td).fontSize))).toBeGreaterThan(18);
     expect(await t.locator('.yes').first().evaluate((y) => [getComputedStyle(y, '::before').content, getComputedStyle(y).backgroundColor !== 'rgba(0, 0, 0, 0)'])).toEqual(['"✓"', true]);
     expect(await t.locator('.ns').first().evaluate((n) => [n.textContent, parseFloat(getComputedStyle(n).opacity) < 0.7])).toEqual(['Not stated', true]);
+    // each row is a slab of its own, with rounded ends and a gap to the next; the browser's own icon stands before its name
+    const slabs = await t.locator('tr').evaluateAll((rs) => rs.slice(1).map((r, n, all) => { const a = getComputedStyle(r.cells[0]), z = getComputedStyle(r.cells[r.cells.length - 1]), i = r.cells[0].querySelector('img.logo'), name = [...(r.cells[0].querySelector('a') ?? r.cells[0]).childNodes].find((c) => c.nodeType === 3), range = document.createRange(); range.selectNodeContents(name); return { ends: [parseFloat(a.borderTopLeftRadius), parseFloat(a.borderBottomLeftRadius), parseFloat(z.borderTopRightRadius), parseFloat(z.borderBottomRightRadius)], face: a.backgroundColor, wall: a.boxShadow, logo: i.getAttribute('src').match(/([\w-]+)\.\w+$/)[1], alt: i.alt, before: i.getBoundingClientRect().right <= range.getBoundingClientRect().left, loaded: i.complete && i.naturalWidth > 0, gap: n ? r.cells[0].getBoundingClientRect().top - all[n - 1].cells[0].getBoundingClientRect().bottom : 9 }; }));
+    expect(slabs.map((s) => s.logo)).toEqual(['zen', 'dia', 'ardia', 'crest', 'yab', 'icon']);
+    for (const s of slabs) { for (const e of s.ends) expect(e).toBeGreaterThanOrEqual(14); expect(s.face).not.toBe('rgba(0, 0, 0, 0)'); expect(s.wall).not.toBe('none'); expect(s).toMatchObject({ alt: '', before: true, loaded: true }); expect(s.gap).toBeGreaterThan(4); }
+    // a yes is a solid chip on a wall, in its row's colours turned round; "not stated" is a dashed outline
+    expect(await t.locator('tr').nth(3).locator('.yes').first().evaluate((y) => { const s = getComputedStyle(y), td = getComputedStyle(y.closest('td')); return [s.color === td.backgroundColor, s.backgroundColor !== td.backgroundColor, s.boxShadow !== 'none']; })).toEqual([true, true, true]);
+    expect(await t.locator('tr.us .yes').first().evaluate((y) => { const s = getComputedStyle(y), td = getComputedStyle(y.closest('td')); return [s.color === td.backgroundColor, s.boxShadow !== 'none']; })).toEqual([true, true]);
+    expect(await t.locator('.ns').first().evaluate((n) => getComputedStyle(n).borderTopStyle)).toBe('dashed');
   }
   // every cell still says what it said
   expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'Yes / Yes', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'Free paid plans $10 and $100 a month']);
@@ -1572,6 +1580,8 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
   const phone = await open('docs/arc-alternatives/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await phone.locator('.tablewrap').evaluateAll((ws) => ws.every((w) => w.scrollWidth > w.clientWidth && w.getBoundingClientRect().right <= innerWidth))).toBe(true);
+  // scrolled sideways, the names stay at the card's left edge
+  expect(await phone.locator('.tablewrap').first().evaluate((w) => { w.scrollLeft = 260; const c = w.querySelector('tr:nth-child(3) td'), r = c.getBoundingClientRect(), o = w.getBoundingClientRect(); return [w.scrollLeft > 200, Math.round(r.left - o.left) <= 12, getComputedStyle(c).backgroundColor !== 'rgba(0, 0, 0, 0)']; })).toEqual([true, true, true]);
 });
 
 test('the comparison guide\'s cards carry the icons of the browsers they are about, before the title', async ({ page }) => {
@@ -1615,7 +1625,7 @@ test('the comparison guide\'s hero: the arc is six lanes, one a browser, that ar
   const names = fig.locator('li');
   await expect(names).toHaveText(['Meridian', 'Zen', 'Dia', 'Ardia', 'Crest', 'Yab']);
   // (ours, then the table's rows in their order)
-  expect(await page.locator('main table').first().locator('tr td:first-child').evaluateAll((cs) => cs.map((c) => (c.querySelector('a') ?? c.firstChild).textContent.trim()))).toEqual(['Zen', 'Dia', 'Ardia', 'Crest', 'Yab', 'Meridian']);
+  expect(await page.locator('main table').first().locator('tr td:first-child').evaluateAll((cs) => cs.map((c) => [...(c.querySelector('a') ?? c).childNodes].find((n) => n.nodeType === 3).textContent.trim()))).toEqual(['Zen', 'Dia', 'Ardia', 'Crest', 'Yab', 'Meridian']);
   expect(await names.evaluateAll((ls) => ls.map((l) => getComputedStyle(l).backgroundColor))).toEqual(lanes.map((l) => l.face));
   const shown = () => names.evaluateAll((ls) => ls.filter((l) => getComputedStyle(l).opacity === '1').map((l) => { const r = l.getBoundingClientRect(); return [l.textContent, r.left + r.width / 2, r.bottom]; }));
   await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).forEach((a) => a.finish()));
