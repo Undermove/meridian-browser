@@ -493,11 +493,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .demo .btns span{margin-left:auto;border-color:transparent;color:var(--mut)}
 .demo .btns label:hover{transform:translateY(-1px)}
 .demo .btns label:active{transform:translateY(1px)}
-/* our words under the window: what happened, the two views, and a way to start over */
+/* our words under the window */
 .demo .say{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:22px;color:var(--ink);font:500 17px/1.3 var(--text)}
-.demo .s{display:none;flex:1 1 260px}
-.demo .say label{padding:8px 13px;border-radius:11px;border:2px solid currentColor;font:600 14.5px/1 var(--text)}
-.demo .again{visibility:hidden;background:var(--ink);border-color:var(--ink)!important;color:var(--bg)}
 /* which file is open */
 .demo:has(#f-app:checked) :is(.n-app,.c-app),.demo:has(#f-test:checked) :is(.n-test,.c-test),.demo:has(#f-pkg:checked) :is(.n-pkg,.c-pkg){display:block}
 .demo:has(#f-app:checked) label[for="f-app"],.demo:has(#f-test:checked) label[for="f-test"],.demo:has(#f-pkg:checked) label[for="f-pkg"]{background:rgba(29,28,34,.08);font-weight:600}
@@ -508,13 +505,11 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .demo:not(:has(#ask-wait:checked)) .status::before{background:#5B8DEF}
 .demo:not(:has(#ask-wait:checked)) .status::after{content:"Thinking"}
 /* which answer was given */
-.demo:has(#ask-wait:checked) .s.wait,.demo:has(#ask-allow:checked) .s.allow,.demo:has(#ask-deny:checked) .s.deny,.demo:has(#ask-always:checked) .s.always{display:block}
 .demo:has(#ask-allow:checked) .r.allow,.demo:has(#ask-deny:checked) .r.deny,.demo:has(#ask-always:checked) .r.always{display:block;animation:said .35s ease-out both}
 .demo:not(:has(#ask-wait:checked)) .card{opacity:0;visibility:hidden;transform:translateY(-1cqw) scale(.97)}
 .demo:not(:has(#ask-wait:checked)) .badge{display:none}
-.demo:not(:has(#ask-wait:checked)) .again{visibility:visible}
 /* the label of the button the keyboard is on shows it */
-.demo:has(#ask-allow:focus-visible) label[for="ask-allow"],.demo:has(#ask-deny:focus-visible) label[for="ask-deny"],.demo:has(#ask-always:focus-visible) label[for="ask-always"],.demo:has(#ask-wait:focus-visible) :is(.card,.again),.demo:has(#f-app:focus-visible) label[for="f-app"],.demo:has(#f-test:focus-visible) label[for="f-test"],.demo:has(#f-pkg:focus-visible) label[for="f-pkg"],.demo:has(#mc-open:focus-visible) :is(.mcb,.mc){outline:3px solid currentColor;outline-offset:2px}
+.demo:has(#ask-allow:focus-visible) label[for="ask-allow"],.demo:has(#ask-deny:focus-visible) label[for="ask-deny"],.demo:has(#ask-always:focus-visible) label[for="ask-always"],.demo:has(#ask-wait:focus-visible) .card,.demo:has(#f-app:focus-visible) label[for="f-app"],.demo:has(#f-test:focus-visible) label[for="f-test"],.demo:has(#f-pkg:focus-visible) label[for="f-pkg"],.demo:has(#mc-open:focus-visible) :is(.mcb,.mc){outline:3px solid currentColor;outline-offset:2px}
 @keyframes said{from{opacity:0;transform:translateY(.5em)}}
 @keyframes gone{to{font-size:0;opacity:0}}
 @container (max-width:620px){

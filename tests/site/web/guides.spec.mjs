@@ -1354,8 +1354,8 @@ test('the developers guide has a preview of the browser to try: the real Workben
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
-  for (const [path, says] of [
-    ['docs/developers/index.html', { wait: 'Claude Code is waiting for your answer.', allow: 'Allowed. Claude Code ran npm test in the Workbench.', deny: 'Denied. npm test didn\'t run.', always: 'Allowed, and Claude Code won\'t ask about npm test again.', again: 'Ask again' }],
+  for (const path of [
+    'docs/developers/index.html',
   ]) {
     await page.goto(path);
     const demo = page.locator('figure.demo:not(.ins)');
@@ -1380,7 +1380,8 @@ test('the developers guide has a preview of the browser to try: the real Workben
     // (Open would bring you here: it is drawn, and does nothing)
     await expect(demo.locator('.card .btns label')).toHaveText(['Allow', 'Deny', 'Always allow']);
     expect(await seen('.side .badge')).toEqual(['1']);
-    expect(await seen('.say .s')).toEqual([says.wait]);
+    // nothing under the window: the window says what happened
+    await expect(demo.locator('.say, .again')).toHaveCount(0);
     expect(await demo.evaluate((d) => { const c = d.querySelector('.card').getBoundingClientRect(), p = d.querySelector('.page').getBoundingClientRect(); return c.right <= p.right && c.top >= p.top && c.left > p.left + p.width / 2; })).toBe(true);
     // the Workbench: its toolbar, its files, the agent waiting in its terminal
     expect(await seen('.v.wb .tb .proj')).toEqual(['my-app']);
@@ -1421,26 +1422,20 @@ test('the developers guide has a preview of the browser to try: the real Workben
     // "Open terminal" there closes it
     await demo.locator('.mcw .open').click();
     expect(await mission()).toBe(null);
-    expect(await seen('.say .s')).toEqual([says.allow]);
-    // ask again and say no
-    await demo.locator('.say .again').click();
-    await expect.poll(() => seen('.card')).toHaveLength(1);
-    await demo.locator('.card .btns label', { hasText: 'Deny' }).click();
-    expect(await seen('.say .s')).toEqual([says.deny]);
+    // by keyboard: the answers are one group of radio buttons, the files another
+    await demo.locator('#ask-allow').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(demo.locator('#ask-deny')).toBeChecked();
     // (the new line fades in: wait for it)
     await expect.poll(() => seen('.term p')).toEqual(['› Run the tests', 'Claude Code wants to run npm test', '✗ Denied']);
     // always allow
-    await demo.locator('.say .again').click();
-    await demo.locator('.card .btns label', { hasText: 'Always allow' }).click();
-    expect(await seen('.say .s')).toEqual([says.always]);
-    await expect.poll(async () => (await seen('.term p')).at(-1)).toContain('won\'t ask again');
-    await expect(demo.locator('.say .again')).toHaveText(says.again);
-    // by keyboard: the answers are one group of radio buttons, the files another
-    await demo.locator('.say .again').click();
-    await demo.locator('input[name="ask"]').first().focus();
     await page.keyboard.press('ArrowRight');
-    await expect.poll(() => seen('.card')).toHaveLength(0);
-    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length > 0]))).toEqual([...Array(4).fill(['radio', 'ask', true]), ...Array(3).fill(['radio', 'file', true]), ['checkbox', 'mc', true]]);
+    await expect(demo.locator('#ask-always')).toBeChecked();
+    await expect.poll(async () => (await seen('.term p')).at(-1)).toContain('won\'t ask again');
+    // and round to the question again
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => seen('.card')).toHaveLength(1);
+    expect(await demo.locator('input').evaluateAll((is) => is.map((i) => [i.type, i.name, i.labels.length > 0 || !!i.ariaLabel]))).toEqual([...Array(4).fill(['radio', 'ask', true]), ...Array(3).fill(['radio', 'file', true]), ['checkbox', 'mc', true]]);
   }
   // no script runs it
   expect(errors).toEqual([]);
@@ -1451,7 +1446,7 @@ test('the developers guide has a preview of the browser to try: the real Workben
   await d.scrollIntoViewIfNeeded();
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(d.locator('.side')).toBeHidden();
-  expect(await d.locator('.card, .card .btns label, .say').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
+  expect(await d.locator('.card, .card .btns label').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))).toBe(true);
   expect(await d.locator('.card .btns label').evaluateAll((ls) => ls.every((l) => l.getBoundingClientRect().height >= 34 && parseFloat(getComputedStyle(l).fontSize) >= 12))).toBe(true);
   await d.locator('.card .btns label', { hasText: 'Deny' }).tap();
   await expect(d.locator('.term .r.deny')).toBeVisible();

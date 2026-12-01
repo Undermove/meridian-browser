@@ -1,5 +1,5 @@
 <figure class="demo" aria-label="Claude Code">
-  <input type="radio" name="ask" id="ask-wait" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
+  <input type="radio" name="ask" id="ask-wait" aria-label="Waiting for your answer" checked><input type="radio" name="ask" id="ask-allow"><input type="radio" name="ask" id="ask-deny"><input type="radio" name="ask" id="ask-always"><input type="radio" name="file" id="f-app" checked><input type="radio" name="file" id="f-test"><input type="radio" name="file" id="f-pkg"><input type="checkbox" name="mc" id="mc-open">
   <div class="win">
     <div class="side">
       <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m0 0l-6-6m6 6l-6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/></svg></div>
@@ -41,8 +41,4 @@
       </div>
     </div></div>
   </div>
-  <figcaption class="say">
-    <span class="s wait">Claude Code is waiting for your answer.</span><span class="s allow">Allowed. Claude Code ran npm test in the Workbench.</span><span class="s deny">Denied. npm test didn't run.</span><span class="s always">Allowed, and Claude Code won't ask about npm test again.</span>
-    <label class="again" for="ask-wait">Ask again</label>
-  </figcaption>
 </figure>
