@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { launch, SB, itemEl } from './harness.mjs';
 
 const today = (n) => `${SB}.querySelectorAll('meridian-tab-row').length === ${n}`;
@@ -49,9 +52,46 @@ test('a link out of a pinned tab opens in Peek; Open as Tab moves it to Today; C
     await b.click(`${CR}.shadowRoot.querySelector('#peekBar button[data-action="expand"]')`);
     await b.waitFor(`!${CR}.hasAttribute('peek')`);
     await b.waitFor(today(1));
+    // The row lands in Today before the page's title does (the title event
+    // trails the insert): wait for it to settle, then read it.
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row')[0].tab.title === 'Other site'`);
     assert.equal((await b.tabs())[0].title, 'Other site');
     ws.close();
   } finally { await b.close(); site.close(); }
+});
+
+// "Open Link in New Tab" (the page's context menu) out of a pinned tab is a background tab in
+// Today, not a Peek: a Peek is the page shown over its opener, and a background tab is shown
+// nowhere. Before the fix it became a Peek nobody displayed — no row, no overlay — while its
+// row flickered away in the sidebar (a user's report from X, where x.com is pinned, 27.11.2026).
+test('Open Link in New Tab out of a pinned tab makes a Today tab, not a hidden Peek', async () => {
+  const site = await twoSites();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-peekbg-'));
+  const pick = path.join(dir, 'pick');
+  fs.writeFileSync(pick, '50100');  // IDC_CONTENT_CONTEXT_OPENLINKNEWTAB
+  const b = await launch([site.url], { args: [`--meridian-test-context-menu-command=@${pick}`] });
+  try {
+    await b.waitFor(today(1));
+    await b.menu(`${SB}.querySelector('meridian-tab-row')`, 'Pin Tab');
+    await b.waitFor(`!!${itemEl('App')}`);
+    // A real right click on the link in the pinned page, and the menu item picked.
+    const page = await b.page(site.url);
+    await page.waitFor(`!!document.getElementById('out')`);
+    const r = await page.eval(`(() => { const e = document.getElementById('out').getBoundingClientRect(); return { x: e.x + e.width / 2, y: e.y + e.height / 2 }; })()`);
+    for (const [type, button] of [['mouseMoved', 'none'], ['mousePressed', 'right'], ['mouseReleased', 'right']]) {
+      await page.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button, clickCount: 1 });
+    }
+    page.close();
+    // A Today tab with the other site's page, which stays (not a Peek ghost: no row, no card).
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((row) => row.tab.title === 'Other site')`);
+    await b.waitFor(`[...app.$.tabstrip.tabs_.values()].find((t) => t.title === 'Other site')?.url.endsWith('/other')`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));  // the peek verdict arrives with the URL
+    assert.equal((await b.tabs()).filter((t) => t.title === 'Other site').length, 1, 'still a Today tab');
+    assert.equal(await b.eval(`${CR}.hasAttribute('peek')`), false, 'no Peek card');
+    assert.equal(await b.eval(`app.peeks_.length`), 0, 'not marked as a Peek');
+    // The pinned tab stays the one shown; the new tab is a background tab, like Chrome's.
+    assert.equal(await b.eval(`${itemEl('App')}.shadowRoot.querySelector('.row.active') !== null`), true);
+  } finally { await b.close(); site.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a ⇧-clicked link opens in Peek over the page, not in a new window (Arc)', async () => {
