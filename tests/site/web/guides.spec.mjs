@@ -626,9 +626,9 @@ for (const [path, lang, heads] of [
     expect(brought.map((b) => b.tags.length)).toEqual([2, 11, 12, 6, 12, 12]);
     for (const b of brought) { expect(b.whole).toBe(true); expect(b.tags).toEqual(order.filter((o) => b.tags.includes(o))); }
     expect(brought.map((b) => b.note)).toEqual(Array(6).fill([true, true, true]));
-    // a licence is a small line centred under its chip
+    // a licence is a small line under its chip, starting at the chip's left edge
     const lines = (n) => { const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; };
-    expect(await tables.first().locator('.pair').evaluateAll((ps) => ps.map((p) => { const c = p.querySelector('.yes').getBoundingClientRect(), n = p.querySelector('small').getBoundingClientRect(); return [p.querySelector('small').textContent, Math.abs(c.left + c.width / 2 - n.left - n.width / 2) < 1.5, n.top >= c.bottom, n.width < c.width]; }))).toEqual(['MPL-2.0', 'GPL-3.0', 'MPL-2.0', 'Apache-2.0', 'MIT'].map((l) => [l, true, true, true]));
+    expect(await tables.first().locator('.pair').evaluateAll((ps) => ps.map((p) => { const c = p.querySelector('.yes').getBoundingClientRect(), n = p.querySelector('small').getBoundingClientRect(); return [p.querySelector('small').textContent, Math.abs(c.left - n.left) < 1.5, n.top >= c.bottom, n.width < c.width]; }))).toEqual(['MPL-2.0', 'GPL-3.0', 'MPL-2.0', 'Apache-2.0', 'MIT'].map((l) => [l, true, true, true]));
     // a note under a price is small and two lines at most
     expect(await tables.first().locator('td > .yes + small').evaluateAll((ns, src) => { const lines = new Function(`return ${src}`)(); return ns.map((n) => [n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom, parseFloat(getComputedStyle(n).fontSize) < 15, lines(n) <= 2]); }, lines.toString())).toEqual([[true, true, true], [true, true, true]]);
     // a line under a browser's name is one line, from its icon's edge

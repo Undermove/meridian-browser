@@ -867,8 +867,8 @@ td small{opacity:.8}
 td>:is(.yes,.no,.tags)+small{display:block;margin-top:7px;font-size:13px;line-height:1.35}
 /* a price's note breaks where its <br> says */
 td>.yes+small{white-space:nowrap}
-/* a chip with a word centred under it (a licence): <span class="pair"><b class="yes">Yes</b><small>MIT</small></span> */
-.pair{display:inline-flex;flex-direction:column;align-items:center;gap:6px}
+/* a chip with a word under it, from the chip's left edge (a licence): <span class="pair"><b class="yes">Yes</b><small>MIT</small></span> */
+.pair{display:inline-flex;flex-direction:column;align-items:flex-start;gap:6px}
 .pair .yes{margin-right:0}
 .pair small{font-size:13px;line-height:1.2}
 /* a list of things as tags: <span class="tags"><i>Spaces</i><i>Folders</i></span>. Keep one order down a column.
