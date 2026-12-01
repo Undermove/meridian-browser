@@ -84,3 +84,91 @@ test('a line says how many releases it holds, up to its newest', async ({ page }
     expect(l.note).toContain(`${l.newest[0].slice(0, 3)} ${l.newest[1]}, ${l.newest[2]}`);
   }
 });
+
+test.describe('the poster is alive', () => {
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const utc = (text) => { const [m, d, y] = text.replace(',', '').split(' '); return Date.UTC(+y, MONTHS.indexOf(m), +d); };
+
+  test('the title is still read as two words', async ({ page }) => {
+    await page.goto('docs/changelog.html');
+    await expect(page.getByRole('heading', { level: 1, name: "What's new", exact: true })).toBeVisible();
+    await expect(page.locator('h1 .fat i')).toHaveText(['n', 'e', 'w']);
+  });
+
+  test('the hero counts the releases and the days they took', async ({ page }) => {
+    await page.goto('docs/changelog.html');
+    const dates = await page.locator('.release .date').allTextContents();
+    const days = (utc(dates[0]) - utc(dates.at(-1))) / 864e5 + 1;
+    await expect(page.locator('.hero .tally')).toHaveText(`${dates.length} releases in ${days} days`);
+  });
+
+  test('a line with several releases lists them under its number, each a link', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('docs/changelog.html');
+    const lines = await page.locator('.line').evaluateAll((els) => els.map((el) => ({
+      ids: [...el.querySelectorAll('.release')].map((r) => r.id),
+      rail: [...el.querySelectorAll('.side .rail a')].map((a) => ({ href: a.getAttribute('href'), text: a.textContent })),
+      shown: el.querySelector('.side .rail').getClientRects().length > 0,
+    })));
+    for (const l of lines) {
+      expect(l.rail).toEqual(l.ids.map((id) => ({ href: '#' + id, text: id.slice(1) })));
+      expect(l.shown).toBe(l.ids.length > 1);
+    }
+  });
+
+  test('the rail marks the release being read, one at a time', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('docs/changelog.html');
+    const current = () => page.locator('.rail a[aria-current]').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+    expect(await current()).toEqual([]);
+    for (const id of ['v1.5.2', 'v0.6.9', 'v1.5.3']) {
+      await page.locator(`[id="${id}"]`).evaluate((el) => scrollTo({ top: el.getBoundingClientRect().top + scrollY - innerHeight * .2, behavior: 'instant' }));
+      await expect.poll(current).toEqual(['#' + id]);
+    }
+    // the marked one is in view beside its entry
+    await expect(page.locator('.rail a[aria-current]')).toBeInViewport();
+  });
+
+  test('a click in the rail goes to that release', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('docs/changelog.html');
+    await page.locator('[id="line-0-6"]').scrollIntoViewIfNeeded();
+    await page.locator('.rail a[href="#v0.6.28"]').click();
+    await expect(page.locator('[id="v0.6.28"]')).toBeInViewport();
+    await expect(page).toHaveURL(/#v0\.6\.28$/);
+  });
+
+  test('the slabs lean after the pointer', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('docs/changelog.html');
+    const lean = () => page.locator('.hero').evaluate((el) => [el.style.getPropertyValue('--px'), el.style.getPropertyValue('--py')].map(Number));
+    const flat = await page.locator('.tickets').evaluate((el) => getComputedStyle(el).transform);
+    await page.mouse.move(1200, 150);
+    let [x, y] = await lean();
+    expect(x).toBeGreaterThan(.3);
+    expect(y).toBeLessThan(0);
+    await expect.poll(() => page.locator('.tickets').evaluate((el) => getComputedStyle(el).transform)).not.toBe(flat);
+    await page.mouse.move(80, 600);
+    [x, y] = await lean();
+    expect(x).toBeLessThan(-.3);
+    expect(y).toBeGreaterThan(0);
+  });
+
+  test('with reduced motion nothing follows the pointer', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('docs/changelog.html');
+    await page.mouse.move(1200, 150);
+    expect(await page.locator('.hero').evaluate((el) => el.style.getPropertyValue('--px'))).toBe('');
+    // and the page is all there: nothing waits for an animation to show
+    for (const sel of ['h1 .fat i', '.tickets a', '.hero .tally']) {
+      for (const o of await page.locator(sel).evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity))) expect(o).toBe('1');
+    }
+  });
+
+  test('a phone has no rail', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto('docs/changelog.html');
+    for (const shown of await page.locator('.rail').evaluateAll((els) => els.map((el) => el.getClientRects().length > 0))) expect(shown).toBe(false);
+  });
+});

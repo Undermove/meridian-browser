@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { check, loadRaw, exclusions, inlineScripts } from '../web/coverage.mjs';
+import { check, loadRaw, exclusions, inlineScripts, PAGES } from '../web/coverage.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const CLI = path.join(ROOT, 'tests/site/web/coverage.mjs');
@@ -134,7 +134,7 @@ test('cli: no data fails every page with exit 1', () => {
   const r = cli([]);
   assert.equal(r.status, 1, r.stderr);
   const rows = r.stdout.split('\n').filter((l) => l.includes('%'));
-  assert.equal(rows.length, 9);
+  assert.equal(rows.length, PAGES.length);
   assert.ok(rows.every((l) => l.startsWith('  0.00%')), r.stdout);
 });
 

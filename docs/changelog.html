@@ -81,9 +81,26 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   /* ── the hero: a night poster ── */
   .hero { position: relative; overflow: hidden; isolation: isolate;
     background: radial-gradient(60% 70% at 85% 30%, rgba(255, 91, 31, .35), transparent 70%), radial-gradient(50% 60% at 10% 100%, rgba(32, 56, 255, .45), transparent 70%), var(--night); }
-  .hero .in { width: min(1240px, 100% - 48px); margin: 0 auto; padding: 56px 0 120px; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 40px; align-items: center; }
+  .hero .in { position: relative; width: min(1240px, 100% - 48px); margin: 0 auto; padding: 56px 0 120px; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 40px; align-items: center; perspective: 1600px; }
+  /* the script sets --px and --py, the pointer's place in the hero from -.5 to .5 */
+  .arcs { position: absolute; z-index: -1; right: -8%; bottom: -12%; width: min(1100px, 92vw); height: auto; overflow: visible; fill: none; stroke-linecap: round;
+    translate: calc(var(--px, 0) * -34px) calc(var(--py, 0) * -22px); transition: translate .6s cubic-bezier(.2, .8, .3, 1); }
+  .arcs path { stroke: var(--cream); stroke-width: 2; opacity: .16; stroke-dasharray: 1; stroke-dashoffset: 0; }
+  .arcs path:nth-child(2) { stroke: var(--hot); stroke-width: 10; opacity: .9; }
+  .arcs path:nth-child(4) { stroke: #FF3F8E; stroke-width: 6; opacity: .8; }
+  .arcs path:nth-child(6) { stroke: #2038FF; stroke-width: 14; opacity: .9; }
+  .arcs path:nth-child(8) { stroke: #C9F02E; stroke-width: 4; opacity: .75; }
   h1 { margin: 0; font-family: var(--disp); text-transform: uppercase; line-height: .82; letter-spacing: -.01em; }
-  h1 span { display: block; }
+  h1 > span { display: block; }
+  h1 .fat { position: relative; width: max-content; }
+  h1 .fat i { display: inline-block; font-style: normal; transform-origin: 50% 100%; transition: transform .35s cubic-bezier(.3, 1.9, .5, 1); }
+  h1 .fat i:hover { transform: translateY(-.05em) rotate(-3deg) scale(1.04, 1.1); }
+  h1 .fat i:nth-child(2):hover { transform: translateY(-.05em) rotate(2deg) scale(1.04, 1.1); }
+  /* how much shipped, stuck on the word */
+  .tally { position: absolute; right: -6%; bottom: 2%; margin: 0; padding: 12px 16px 11px; border-radius: 14px; rotate: -7deg; white-space: nowrap;
+    font: 500 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; background: #C9F02E; color: #0E3A24; box-shadow: 0 6px 0 #6E8A12, 0 20px 30px -10px rgba(0, 0, 0, .5); text-shadow: none; }
+  .tally:empty { display: none; }
+  .tally b { font: 900 26px/.6 var(--disp); font-stretch: 80%; letter-spacing: 0; vertical-align: -.08em; }
   h1 .thin { font-weight: 200; font-stretch: 150%; font-size: clamp(54px, 8.4vw, 132px); }
   h1 .fat { font-weight: 900; font-stretch: 62%; font-size: clamp(150px, 23vw, 360px); line-height: .78; color: var(--hot);
     text-shadow: .025em .025em 0 #FF2E63, .05em .05em 0 #2038FF; }
@@ -96,7 +113,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .jump a:active { transform: translateY(5px); box-shadow: 0 0 0 transparent; }
 
   /* the three newest releases, fanned like slabs */
-  .tickets { position: relative; height: 520px; perspective: 1600px; }
+  .tickets { position: relative; height: 520px; transform-style: preserve-3d;
+    transform: rotateY(calc(var(--px, 0) * 16deg)) rotateX(calc(var(--py, 0) * -12deg)); transition: transform .5s cubic-bezier(.2, .8, .3, 1); }
   .tickets a { position: absolute; left: 8%; right: 4%; display: block; padding: 26px 28px 30px; border-radius: 26px; text-decoration: none; background: var(--bg); color: var(--ink);
     box-shadow: 0 10px 0 color-mix(in srgb, var(--bg) 55%, #000), 0 40px 60px -20px rgba(0, 0, 0, .6);
     transform-style: preserve-3d; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
@@ -131,8 +149,16 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .line { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; padding-inline: max(24px, (100% - 1240px) / 2); }
   .side { align-self: start; position: sticky; top: 96px; }
   .ln { margin: 0; font: 900 clamp(150px, 21vw, 320px)/.8 var(--disp); font-stretch: 58%; letter-spacing: .03em;
-    -webkit-text-stroke: 0; text-shadow: .035em .035em 0 color-mix(in srgb, var(--bg) 60%, var(--ink)); }
-  .lnote { margin: 18px 0 0; font: 500 13px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; opacity: .8; }
+    text-shadow: .03em .03em 0 color-mix(in srgb, var(--bg) 55%, var(--ink)), .06em .06em 0 color-mix(in srgb, var(--bg) 78%, var(--ink)); }
+  .lnote { margin: 26px 0 0; font: 500 13px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; opacity: .8; }
+  /* the line's releases, built by the script; the one being read is a key pressed up */
+  .rail { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 7px; max-width: 340px; }
+  .rail:has(a:only-child) { display: none; }
+  .rail a { min-width: 66px; text-align: center; padding: 7px 9px 6px; border-radius: 9px; text-decoration: none; font: 500 12px/1 var(--mono); letter-spacing: .04em;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 32%, transparent); transition: transform .3s cubic-bezier(.3, 1.9, .5, 1), background .15s, color .15s, box-shadow .15s; }
+  .rail a:hover { border-color: var(--ink); transform: translateY(-2px); }
+  .rail a[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); transform: translateY(-3px) rotate(-4deg) scale(1.12); box-shadow: 0 4px 0 color-mix(in srgb, var(--ink) 55%, #000); }
+  .rail :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
   /* a release: a slab on a side wall */
   /* a slab is lighter than its world; on the dark worlds it leans to the world's ink */
@@ -142,6 +168,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .release { position: relative; padding: 30px 34px 26px; border-radius: 28px; scroll-margin-top: 110px;
     background: var(--card); box-shadow: 0 8px 0 color-mix(in srgb, var(--bg) 62%, #000);
     --mut: color-mix(in srgb, var(--ink) 80%, var(--bg)); }
+  /* hung by hand: no two quite level */
+  .release:nth-child(odd) { rotate: -.3deg; }
+  .release:nth-child(even) { rotate: .35deg; }
   .rhead { display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 6px; }
   .rhead h2 { margin: 0; font: 900 56px/.9 var(--disp); font-stretch: 72%; letter-spacing: -.01em; }
   .rhead h2 a { text-decoration: none; }
@@ -190,12 +219,24 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--mut); }
 
   @media (prefers-reduced-motion: no-preference) {
+    h1 .thin { animation: slide .7s cubic-bezier(.2, .9, .3, 1) both; }
+    h1 .fat i { animation: drop .8s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: calc(.12s + var(--i) * .09s); }
+    .tally { animation: stamp .5s cubic-bezier(.3, 1.8, .5, 1) .75s both; }
+    .jump li { animation: pop .45s cubic-bezier(.3, 1.8, .5, 1) both; animation-delay: calc(.55s + var(--i) * .05s); }
+    .tickets a { animation: deal .9s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.25s + var(--i) * .13s); }
+    .arcs path { animation: draw 1.6s cubic-bezier(.4, 0, .2, 1) both; animation-delay: calc(var(--i) * .07s); }
     @supports (animation-timeline: view()) {
       .release { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
       .ln { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
     }
   }
   @media (prefers-reduced-motion: reduce) { .ticker div { animation: none; } }
+  @keyframes slide { from { translate: -8% 0; opacity: 0; } }
+  @keyframes drop { from { translate: 0 -70%; rotate: -9deg; scale: 1 1.25; opacity: 0; } }
+  @keyframes stamp { from { scale: 2.4; rotate: 14deg; opacity: 0; } }
+  @keyframes pop { from { scale: 0; rotate: -20deg; } }
+  @keyframes deal { from { translate: 70% -60%; rotate: 24deg; opacity: 0; } }
+  @keyframes draw { from { stroke-dashoffset: 1; } }
   @keyframes rise { from { translate: 0 60px; rotate: 2deg; opacity: .2; } }
   @keyframes grow { from { scale: .7; translate: -6% 0; opacity: .3; } }
 
@@ -209,11 +250,17 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     .tickets { height: 430px; max-width: 520px; }
     .line { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 110px; }
     .side { position: static; display: flex; align-items: flex-end; gap: 18px; }
+    .rail { display: none; }
+    .arcs { right: -30%; bottom: -10%; width: 130vw; }
+    .tally { right: auto; left: 46%; bottom: -4%; }
     .ln { font-size: 150px; }
     .lnote { margin: 0 0 10px; }
   }
   @media (max-width: 560px) {
     .hero .in { width: calc(100% - 32px); padding-top: 40px; }
+    .tally { left: 38%; font-size: 11px; padding: 10px 12px 9px; }
+    .tally b { font-size: 21px; }
+    .release:nth-child(n) { rotate: none; }
     .tickets { height: 470px; }
     .tickets a { left: 2%; right: 2%; padding: 22px 20px 24px; }
     .tickets a:nth-child(2) { top: 150px; } .tickets a:nth-child(3) { top: 300px; }
@@ -245,16 +292,17 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 </header>
 <header class="hero grain">
   <div class="in">
+    <svg class="arcs" viewBox="0 0 1000 520" aria-hidden="true"><path style="--i:0" pathLength="1" d="M370 520A130 130 0 0 1 630 520"/><path style="--i:1" pathLength="1" d="M325 520A175 175 0 0 1 675 520"/><path style="--i:2" pathLength="1" d="M280 520A220 220 0 0 1 720 520"/><path style="--i:3" pathLength="1" d="M235 520A265 265 0 0 1 765 520"/><path style="--i:4" pathLength="1" d="M190 520A310 310 0 0 1 810 520"/><path style="--i:5" pathLength="1" d="M145 520A355 355 0 0 1 855 520"/><path style="--i:6" pathLength="1" d="M100 520A400 400 0 0 1 900 520"/><path style="--i:7" pathLength="1" d="M55 520A445 445 0 0 1 945 520"/><path style="--i:8" pathLength="1" d="M10 520A490 490 0 0 1 990 520"/></svg>
     <div>
-      <h1><span class="thin">What's</span> <span class="fat">new</span></h1>
+      <h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i><small class="tally"></small></span></h1>
       <ul class="jump">
-        <li><a class="s0" href="#line-1-5">1.5</a></li><li><a class="s3" href="#line-1-4">1.4</a></li><li><a class="s2" href="#line-1-3">1.3</a></li><li><a class="s4" href="#line-1-2">1.2</a></li><li><a class="s5" href="#line-1-1">1.1</a></li><li><a class="s1" href="#line-1-0">1.0</a></li><li><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:1"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:2"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:3"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:4"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:5"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:6"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" href="#v1.5.4"><i>Latest</i><b>1.5.4</b><small>Nov 30</small><span>Two crash fixes, Pi in Ask, and a tidier Workbench.</span></a>
-      <a class="s2" href="#v1.5.3"><b>1.5.3</b><small>Nov 30</small><span>Studio for designers and managers, agents with their own marks.</span></a>
-      <a class="s4" href="#v1.5.2"><b>1.5.2</b><small>Nov 26</small><span>Claude connects on the first run.</span></a>
+      <a class="s0" style="--i:0" href="#v1.5.4"><i>Latest</i><b>1.5.4</b><small>Nov 30</small><span>Two crash fixes, Pi in Ask, and a tidier Workbench.</span></a>
+      <a class="s2" style="--i:1" href="#v1.5.3"><b>1.5.3</b><small>Nov 30</small><span>Studio for designers and managers, agents with their own marks.</span></a>
+      <a class="s4" style="--i:2" href="#v1.5.2"><b>1.5.2</b><small>Nov 26</small><span>Claude connects on the first run.</span></a>
     </div>
   </div>
 </header>
@@ -926,6 +974,48 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <p class="big"><a href="./#install">Get <em>Meridian</em></a></p>
   <p><a href="./">Meridian</a> · <a href="https://github.com/Undermove/meridian-browser/releases">Releases</a> · <a href="privacy.html">Privacy</a> · <a href="https://github.com/Undermove/meridian-browser/issues">Report a problem</a></p>
 </footer>
+
+<script>
+(() => {
+  const rels = [...document.querySelectorAll('.release')];
+  const day = (r) => Date.parse(r.querySelector('.date').textContent);
+  const days = Math.round((day(rels[0]) - day(rels.at(-1))) / 864e5) + 1;
+  document.querySelector('.tally').innerHTML = `<b>${rels.length}</b> releases in <b>${days}</b> days`;
+
+  const links = new Map();
+  for (const line of document.querySelectorAll('.line')) {
+    const rail = document.createElement('nav');
+    rail.className = 'rail';
+    rail.setAttribute('aria-label', 'Releases of ' + line.querySelector('.ln').textContent);
+    for (const r of line.querySelectorAll('.release')) {
+      const a = document.createElement('a');
+      a.href = '#' + r.id;
+      a.textContent = r.id.slice(1);
+      rail.append(a);
+      links.set(r, a);
+    }
+    line.querySelector('.side').append(rail);
+  }
+  // The release being read is the one across a line 35% down the window.
+  let now;
+  const spy = new IntersectionObserver((seen) => {
+    for (const s of seen.filter((s) => s.isIntersecting)) {
+      now?.removeAttribute('aria-current');
+      now = links.get(s.target);
+      now.setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-35% 0px -65% 0px' });
+  for (const r of rels) spy.observe(r);
+
+  const hero = document.querySelector('.hero');
+  const lean = (e) => {
+    const b = hero.getBoundingClientRect();
+    hero.style.setProperty('--px', ((e.clientX - b.left) / b.width - .5).toFixed(3));
+    hero.style.setProperty('--py', ((e.clientY - b.top) / b.height - .5).toFixed(3));
+  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) hero.addEventListener('pointermove', lean);
+})();
+</script>
 
 </body>
 </html>
