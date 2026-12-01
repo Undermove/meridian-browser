@@ -24,8 +24,14 @@
 <style>
 *,*::before,*::after{box-sizing:border-box}
 /* Anybody, Instrument Sans and DM Mono have no Cyrillic: the Russian pages load Roboto Flex too (build.py swaps the font link). DM Mono still sets their Latin labels. */
-html{-webkit-text-size-adjust:100%;overflow-x:clip;scroll-padding-top:86px;--disp:"Anybody","Arial Narrow",sans-serif;--text:"Instrument Sans",ui-sans-serif,sans-serif;--mono:"DM Mono",ui-monospace,monospace}
-html[lang="ru"]{--disp:"Roboto Flex","Arial Narrow",sans-serif;--text:"Roboto Flex",ui-sans-serif,sans-serif;--mono:"DM Mono","Roboto Flex",ui-monospace,monospace}
+/* The display face's fallback, for when the web fonts don't arrive: a narrow face where there is one, and where there
+   isn't (Linux often has no Arial Narrow) a plain sans drawn smaller, about as wide as Arial Narrow, so a title that fits
+   its card in the display face still fits. Its ascent and descent are put back to Arial's (they are scaled down with the
+   rest), so its lines stand as tall as Arial Narrow's. */
+@font-face{font-family:"Squeezed Fallback";font-weight:100 599;size-adjust:82%;ascent-override:110.4%;descent-override:25.9%;line-gap-override:4%;src:local("Liberation Sans"),local("LiberationSans"),local("Arial"),local("ArialMT"),local("Helvetica"),local("DejaVu Sans"),local("DejaVuSans"),local("FreeSans")}
+@font-face{font-family:"Squeezed Fallback";font-weight:600 1000;size-adjust:82%;ascent-override:110.4%;descent-override:25.9%;line-gap-override:4%;src:local("Liberation Sans Bold"),local("LiberationSans-Bold"),local("Arial Bold"),local("Arial-BoldMT"),local("Helvetica Bold"),local("Helvetica-Bold"),local("DejaVu Sans Bold"),local("DejaVuSans-Bold"),local("FreeSans Bold"),local("FreeSansBold")}
+html{-webkit-text-size-adjust:100%;overflow-x:clip;scroll-padding-top:86px;--disp:"Anybody","Arial Narrow","Liberation Sans Narrow","Squeezed Fallback",sans-serif;--text:"Instrument Sans",ui-sans-serif,sans-serif;--mono:"DM Mono",ui-monospace,monospace}
+html[lang="ru"]{--disp:"Roboto Flex","Arial Narrow","Liberation Sans Narrow","Squeezed Fallback",sans-serif;--text:"Roboto Flex",ui-sans-serif,sans-serif;--mono:"DM Mono","Roboto Flex",ui-monospace,monospace}
 body{margin:0;overflow-x:clip;background:#FFF0D9;color:#1B0A03;font:500 19px/1.55 var(--text);-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:3px}

@@ -400,13 +400,16 @@ LANES = (('Meridian', '../icon.png'), ('Zen', '../browsers/zen.svg'), ('Dia', '.
 # The angle is eased here, a frame at a time, and not by a transition of --a: a transition starts
 # again at every move of the pointer, and where that holds it back the tile stands still until the
 # pointer rests. While the template's --arm is 0 (the tile just coming up, or no motion wanted)
-# the angle is the pointer's at once.
+# the angle is the pointer's at once. The easing goes by the clock, not by the frame: 0.4 of the
+# gap per 60th of a second, so on a slow machine (or a fast screen) the tile trails for as long as
+# anywhere else, and is in place with the lane's spring (a transition, so timed by the clock too).
 LANES_JS = '''<script>
 {
   const fig = document.querySelector('.fig.lanes'), ul = fig.querySelector('ul');
-  let at = 0, to = 0, busy = 0;
-  const glide = () => {
-    at += (to - at) * 0.4;
+  let at = 0, to = 0, busy = 0, then = 0;
+  const glide = (now) => {
+    at += (to - at) * (1 - 0.6 ** (Math.max(0, now - then) / 16.7));
+    then = now;
     if (Math.abs(to - at) < 0.05) at = to;
     ul.style.setProperty('--a', `${at}deg`);
     busy = at === to ? 0 : requestAnimationFrame(glide);
@@ -416,7 +419,7 @@ LANES_JS = '''<script>
     ul.dataset.n = [...lane.parentNode.children].indexOf(lane);
     to = Math.atan2(e.clientX - o.left, o.top - e.clientY) * 180 / Math.PI;
     if (getComputedStyle(fig).getPropertyValue('--arm') === '0') at = to;
-    if (!busy) glide();
+    if (!busy) { then = performance.now() - 16.7; glide(then + 16.7); }
   });
 }
 </script>'''
