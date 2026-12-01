@@ -384,6 +384,11 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .feats .i-clock{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2.500a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19zM10.8 6.500h2.400v5l3.6 2.1-1.2 2.1-4.8-2.800z'/%3E%3C/svg%3E")}
 .tx .feats .i-bolt{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M13.5 2L4.5 13.500h6L9.2 22 19.5 9.800h-6.300z'/%3E%3C/svg%3E")}
 .tx .feats .i-puzzle{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3.5 8h4.600a2.6 2.6 0 1 1 4.3 0H17v4.600a2.6 2.6 0 1 1 0 4.300V21H3.500z'/%3E%3C/svg%3E")}
+.tx .feats .i-pie{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M11 3.500a9 9 0 1 0 9.500 9.500H11zM13.500 2.500v8h8a8 8 0 0 0-8-8z'/%3E%3C/svg%3E")}
+.tx .feats .i-back{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10 4L3 10.500l7 6.500v-4.200h4.500a3 3 0 0 1 0 6H9v2.700h5.500a5.700 5.700 0 0 0 0-11.400H10z'/%3E%3C/svg%3E")}
+.tx .feats .i-target{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2.500a9.500 9.500 0 1 0 0 19a9.500 9.500 0 0 0 0-19zM12 6a6 6 0 1 1 0 12a6 6 0 0 1 0-12zM12 9.300a2.700 2.700 0 1 0 0 5.400a2.700 2.700 0 0 0 0-5.400z'/%3E%3C/svg%3E")}
+.tx .feats .i-ask{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M4.500 4h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5.500 7.500h9v2.200h-9zM5.500 13.500h5.500v3.500h-5.500zM13 13.500h5.500v3.500H13z'/%3E%3C/svg%3E")}
+.tx .feats .i-box{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 4.500h18v4.500H3zM4.500 11h15v9.500h-15zM9.500 13.500h5v2.200h-5z'/%3E%3C/svg%3E")}
 .tx .feats span{font-size:16.5px;line-height:1.4}
 .tx .feats .keys{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:8px;font:500 13px/1 var(--mono)}
 .tx .feats kbd{padding:.62em .7em;border:0;border-radius:10px;font:500 13.5px/1 var(--mono);white-space:nowrap;background:color-mix(in srgb,currentColor 16%,transparent);box-shadow:0 3px 0 color-mix(in srgb,currentColor 34%,transparent)}
@@ -918,7 +923,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     </div></div>
   </div>
 </figure></div></div></section>
-<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:114;--g:300">Your agent,</span> <span class="l" style="--w:139;--g:300">your app,</span> <span class="l" style="--w:82;--g:900">one window</span></h2><div class="tx"><p>The Workbench is a browser tab to code in. It has:</p>
+<section class="space s4"><div class="in"><h2 class="fit"><span class="l" style="--w:125;--g:300">Your agent</span> <span class="l" style="--w:104;--g:300">and your app</span> <span class="l" style="--w:66;--g:900">in one window</span></h2><div class="tx"><p>The Workbench is a browser tab to code in. It has:</p>
 <ul class="moves">
   <li>File tree</li><li>Monaco editor</li><li>Git</li><li>Real terminals</li>
 </ul>
@@ -928,12 +933,12 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
 <p>Start Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more with one click.<br>Put the Workbench in split view, next to your app on localhost.</p>
 <p class="slip"><b>This session only</b>Agents started there get the browser tools for that session only.<br>Your global configs aren't touched.</p>
 <ul class="feats">
-  <li><b>Context Insights</b><span>Each Claude Code tab shows how full its context is. One click explains where the tokens went and shows your 5-hour and weekly limits.</span></li>
-  <li><b>Tabs come back</b><span>Claude Code tabs return after a restart or an update, with their names and permission mode.</span></li>
-  <li><b>Mission Control</b><span>Every agent in every space, what it's doing, and which one waits for you.</span><span class="keys"><kbd>⇧⌘M</kbd></span></li>
-  <li><b>Decision cards</b><span>When an agent needs a decision, a card shows up wherever you are, so you don't have to watch the terminal.</span></li>
-  <li><b>Secrets vault</b><span>API keys reach agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</span></li>
-  <li><b>Sandboxed agents</b><span>With Docker or OrbStack, the agent sees only your project.</span></li>
+  <li class="i-pie"><b>Context Insights</b><span>Each Claude Code tab shows how full its context is. One click explains where the tokens went and shows your 5-hour and weekly limits.</span></li>
+  <li class="i-back"><b>Tabs come back</b><span>Claude Code tabs return after a restart or an update, with their names and permission mode.</span></li>
+  <li class="i-target"><b>Mission Control</b><span>Every agent in every space, what it's doing, and which one waits for you.</span><span class="keys"><kbd>⇧⌘M</kbd></span></li>
+  <li class="i-ask"><b>Decision cards</b><span>When an agent needs a decision, a card shows up wherever you are, so you don't have to watch the terminal.</span></li>
+  <li class="i-key"><b>Secrets vault</b><span>API keys reach agents only as environment variables, and Meridian asks before Claude Code reads a <code>.env</code> or a key file.</span></li>
+  <li class="i-box"><b>Sandboxed agents</b><span>With Docker or OrbStack, the agent sees only your project.</span></li>
 </ul>
 <figure class="demo ins" aria-label="A mockup to try: Context Insights in the Workbench">
   <input type="checkbox" name="ci" id="ci-open" checked>

@@ -1341,6 +1341,10 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:'], ['Start Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more with one click.', 'Put the Workbench in split view, next to your app on localhost.']]);
   await expect(by(/^Your agent/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
   expect(await by(/^Your agent/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
+  // an icon before each card's title, in the title's colour
+  const marks = await by(/^Your agent/).locator('.feats > li b').evaluateAll((bs) => bs.map((b) => { const i = getComputedStyle(b, '::before'), s = getComputedStyle(b); return { mask: i.maskImage || i.webkitMaskImage, same: i.backgroundColor === s.color, w: parseFloat(i.width) / parseFloat(s.fontSize), oneLine: b.getBoundingClientRect().height < parseFloat(s.fontSize) * 1.5 }; }));
+  expect(new Set(marks.map((i) => i.mask)).size).toBe(6);
+  for (const i of marks) { expect(i.mask).toMatch(/^url\("data:image\/svg\+xml/); expect(i.same).toBe(true); expect(i.w).toBeGreaterThan(0.85); expect(i.oneLine).toBe(true); }
   await expect(by(/^Your agent/).locator('.slip b')).toHaveText('This session only');
   // (the picture of Context Insights is now a mockup to try: see the test below)
   await expect(page.locator('main img')).toHaveCount(0);
