@@ -5,65 +5,70 @@
   "description": "A fact-checked comparison of browsers people move to from Arc: engine, platforms, open source, Arc import, price, spaces, pinned tabs and split view, and when another one is the better pick, with sources.",
   "og_image": "screenshot.jpg",
   "h1": "Life after Arc: six browsers head to head",
-  "lede": "Six browsers people leave Arc for, compared on facts from their own sites and docs.<br>We also say when another one suits you better than ours.",
+  "lede": "Six browsers people leave Arc for, compared on facts from their own sites and docs.",
   "updated": "Checked on November 20, 2026; spaces, pinned tabs, folders and split view on November 22. Products change fast: if a cell is out of date, please open an issue on GitHub.",
   "space": "s8",
   "icon": "table",
   "h1_lines": ["*Life after Arc:", "six browsers", "*head to head"]
 }-->
-<p>We make Meridian, so read this with that in mind. We tried to be fair: no ratings, only facts each product states about itself. Where a product doesn't say, the cell says <i>not stated</i>.</p>
+<p class="slip"><b>Who's writing</b>We make Meridian, so read this with that in mind.<br>We tried to be fair: no ratings, only facts each product states about itself. Where a product doesn't say, the cell says <i>not stated</i>.</p>
 
 <div class="tablewrap"><table>
   <tr><th>Browser</th><th>Engine</th><th>Mac / Windows</th><th>Open source</th><th>Arc import</th><th>Price</th></tr>
-  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Firefox</td><td>Yes / Yes (also Linux; in beta)</td><td>Yes, MPL-2.0</td><td>Not built in yet (the team says it's planned)</td><td>Free</td></tr>
-  <tr><td><a href="https://www.diabrowser.com/">Dia</a><br><small>by The Browser Company</small></td><td>Chromium</td><td>Yes / Yes</td><td>Not stated</td><td>Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs</td><td>Free; paid plans $10 and $100 a month</td></tr>
-  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td>Chromium</td><td>Yes (Apple silicon) / Nightly builds</td><td>Yes, GPL-3.0</td><td>Spaces (as profiles), pinned tabs, folders, favorites, open tabs; bookmarks, history, passwords and cookies in the first profile. No Boosts or Easels</td><td>Free</td></tr>
-  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td>Chromium by default, WebKit optional</td><td>Yes (Apple silicon, macOS 26.1+) / Not stated</td><td>Yes, MPL-2.0</td><td>Spaces; anything else not stated</td><td>Free</td></tr>
-  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a><br><small>Yet Another Browser</small></td><td>WebKit</td><td>Yes (macOS 15.4+) / Not stated</td><td>Not stated</td><td>Spaces, pinned tabs, folders</td><td>Free; AI uses your own Claude or ChatGPT plan</td></tr>
-  <tr><td class="us">Meridian</td><td>Chromium</td><td>Yes (Apple silicon) / Yes (Windows 10 and 11)</td><td>Yes, MIT</td><td>Spaces with colors, pinned tabs, folders, favorites, open tabs, logins, passwords and cards, history, Boosts, Air Traffic Control rules, extensions (Mac)</td><td>Free</td></tr>
+  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Firefox</td><td>Yes / Yes (also Linux; in beta)</td><td><b class="yes">Yes</b> MPL-2.0</td><td>Not built in yet (the team says it's planned)</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://www.diabrowser.com/">Dia</a><br><small>by The Browser Company</small></td><td>Chromium</td><td>Yes / Yes</td><td><i class="ns">Not stated</i></td><td>Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs</td><td><b class="yes">Free</b> <small>paid plans $10 and $100 a month</small></td></tr>
+  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td>Chromium</td><td>Yes (Apple silicon) / Nightly builds</td><td><b class="yes">Yes</b> GPL-3.0</td><td>Spaces (as profiles), pinned tabs, folders, favorites, open tabs; bookmarks, history, passwords and cookies in the first profile. No Boosts or Easels</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td>Chromium by default, WebKit optional</td><td>Yes (Apple silicon, macOS 26.1+) / Not stated</td><td><b class="yes">Yes</b> MPL-2.0</td><td>Spaces; anything else not stated</td><td><b class="yes">Free</b></td></tr>
+  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a><br><small>Yet Another Browser</small></td><td>WebKit</td><td>Yes (macOS 15.4+) / Not stated</td><td><i class="ns">Not stated</i></td><td>Spaces, pinned tabs, folders</td><td><b class="yes">Free</b> <small>AI uses your own Claude or ChatGPT plan</small></td></tr>
+  <tr class="us"><td class="us">Meridian</td><td>Chromium</td><td>Yes (Apple silicon) / Yes (Windows 10 and 11)</td><td><b class="yes">Yes</b> MIT</td><td>Spaces with colors, pinned tabs, folders, favorites, open tabs, logins, passwords and cards, history, Boosts, Air Traffic Control rules, extensions (Mac)</td><td><b class="yes">Free</b></td></tr>
 </table></div>
 
 <h2>Notes</h2>
-<ul>
-  <li><b>Zen</b> calls itself beta, and its builds are pre-release. Third-party scripts exist to move Arc data into it.</li>
-  <li><b>Crest</b> is in early access. Its Windows availability isn't stated.</li>
-  <li><b>Ardia</b> says "Mac only for now" but also offers Windows and Linux nightly builds, with an unsigned Windows installer.</li>
-  <li><b>Dia</b>: The Browser Company's official route away from Arc. Arc's help center lists Arc features that Dia doesn't have: Air Traffic Control, Boosts, Easels, Little Arc, Peek, TypeTravel and Instant Links.</li>
-  <li><b>Meridian</b> has no Linux or Intel Mac build.</li>
+<ul class="feats">
+  <li><b>Zen</b><span>Calls itself beta, and its builds are pre-release. Third-party scripts exist to move Arc data into it.</span></li>
+  <li><b>Crest</b><span>In early access. Its Windows availability isn't stated.</span></li>
+  <li><b>Ardia</b><span>Says "Mac only for now" but also offers Windows and Linux nightly builds, with an unsigned Windows installer.</span></li>
+  <li><b>Dia</b><span>The Browser Company's official route away from Arc. Arc's help center lists Arc features that Dia doesn't have: Air Traffic Control, Boosts, Easels, Little Arc, Peek, TypeTravel and Instant Links.</span></li>
+  <li><b>Meridian</b><span>No Linux or Intel Mac build.</span></li>
 </ul>
 
 <h2>Spaces and pinned tabs</h2>
 <p>If spaces and pinned tabs are why you used Arc, this is how each one keeps them.</p>
 <div class="tablewrap"><table>
   <tr><th>Browser</th><th>Spaces</th><th>Pinned tabs</th><th>Folders</th><th>Split view</th></tr>
-  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Workspaces</td><td>Not stated</td><td>Not stated</td><td>Yes</td></tr>
-  <tr><td><a href="https://www.diabrowser.com/">Dia</a></td><td>Profiles; Arc spaces import as profiles</td><td>Imported from Arc</td><td>Imported from Arc</td><td>Yes</td></tr>
-  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td>Yes</td><td>Yes</td><td>Yes, nested</td><td>Up to 3 pages</td></tr>
-  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td>Yes, with Sub-Spaces</td><td>Yes</td><td>Yes</td><td>2 to 4 pages</td></tr>
-  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-  <tr><td class="us">Meridian</td><td>Yes, each with its own profile</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+  <tr><td><a href="https://zen-browser.app/">Zen</a></td><td>Workspaces</td><td><i class="ns">Not stated</i></td><td><i class="ns">Not stated</i></td><td><b class="yes">Yes</b></td></tr>
+  <tr><td><a href="https://www.diabrowser.com/">Dia</a></td><td>Profiles; Arc spaces import as profiles</td><td>Imported from Arc</td><td>Imported from Arc</td><td><b class="yes">Yes</b></td></tr>
+  <tr><td><a href="https://ardia.dev/">Ardia</a></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b> nested</td><td>Up to 3 pages</td></tr>
+  <tr><td><a href="https://crestbrowser.com/">Crest</a></td><td><b class="yes">Yes</b> with Sub-Spaces</td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td>2 to 4 pages</td></tr>
+  <tr><td><a href="https://yetanotherbrowser.com/">Yab</a></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td></tr>
+  <tr class="us"><td class="us">Meridian</td><td><b class="yes">Yes</b> each with its own profile</td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td><td><b class="yes">Yes</b></td></tr>
 </table></div>
 
 <h2>Where another browser is the better pick</h2>
-<ul>
-  <li><b>You want Firefox's engine:</b> Zen is the one here built on Firefox.</li>
-  <li><b>You use Linux:</b> Zen, or Ardia's nightly builds. Meridian has no Linux build.</li>
-  <li><b>You want tabs synced between devices:</b> Dia offers end-to-end encrypted sync, Crest has optional iCloud sync, and Yab says its sync is sealed on your Mac before it leaves. Meridian has no sync yet.</li>
-  <li><b>You want it on your iPhone too:</b> Crest and Yab have iPhone betas, and Ardia has a TestFlight build. Crest also runs on iPad. Meridian is desktop only.</li>
-  <li><b>You want the official route from The Browser Company:</b> that's Dia, with built-in AI on its paid plans.</li>
-  <li><b>You want no AI at all:</b> Ardia says it has none, on purpose.</li>
-  <li><b>You want a very small app:</b> Yab runs on the WebKit already inside your Mac and is a 40 MB download.</li>
+<p>If you want:</p>
+<ul class="feats">
+  <li><b>Firefox's engine</b><span>Zen is the one here built on Firefox.</span></li>
+  <li><b>Linux</b><span>Zen, or Ardia's nightly builds. Meridian has no Linux build.</span></li>
+  <li><b>Synced tabs</b><span>Dia offers end-to-end encrypted sync, Crest has optional iCloud sync, and Yab says its sync is sealed on your Mac before it leaves. Meridian has no sync yet.</span></li>
+  <li><b>It on your iPhone</b><span>Crest and Yab have iPhone betas, and Ardia has a TestFlight build. Crest also runs on iPad. Meridian is desktop only.</span></li>
+  <li><b>The official route</b><span>From The Browser Company, that's Dia, with built-in AI on its paid plans.</span></li>
+  <li><b>No AI at all</b><span>Ardia says it has none, on purpose.</span></li>
+  <li><b>A very small app</b><span>Yab runs on the WebKit already inside your Mac and is a 40 MB download.</span></li>
 </ul>
 
 <h2>Where Meridian fits</h2>
-<ul>
-  <li><b>You want your Boosts and Air Traffic Control rules to come across too.</b> The import covers spaces with colors, pinned tabs, folders, favorites, open tabs, logins, passwords and cards, history, Boosts and Air Traffic Control rules. <a class="next" href="../import-from-arc/">See exactly what comes over</a></li>
-  <li><b>You miss Arc's smaller features:</b> Peek, Boosts, the Little window and Air Traffic Control are all there.</li>
-  <li><b>You're on Windows and want Arc import.</b> Our <a href="../windows/">Windows version</a> has had less testing than the Mac one, so expect some rough edges.</li>
-  <li><b>You work with AI coding agents</b> and want them <a href="../developers/">in your browser</a>. It's optional, and off by default.</li>
+<p>If you want:</p>
+<ul class="feats">
+  <li><b>Boosts to come across</b><span>And Air Traffic Control rules too. The import covers spaces with colors, pinned tabs, folders, favorites, open tabs, logins, passwords and cards, history, Boosts and Air Traffic Control rules. <a class="next" href="../import-from-arc/">See exactly what comes over</a></span></li>
+  <li><b>Arc's small features</b><span>Peek, Boosts, the Little window and Air Traffic Control are all there.</span></li>
+  <li><b>Arc import on Windows</b><span>Our <a href="../windows/">Windows version</a> has had less testing than the Mac one, so expect some rough edges.</span></li>
+  <li><b>AI coding agents</b><span>You work with them and want them <a href="../developers/">in your browser</a>. It's optional, and off by default.</span></li>
 </ul>
-
-<p>Leaving Arc soon? Read <a href="../arc-shutdown/">what happens on December 22</a> and, before you switch, <a href="../back-up-arc/">back up your Arc data</a>.</p>
+<p class="ask">Leaving Arc soon?</p>
+<ul class="links">
+  <li><a href="../arc-shutdown/">What happens on December 22</a></li>
+  <li><a href="../back-up-arc/">Back up your Arc data</a></li>
+</ul>
 
 <h2>Sources</h2>
 <ul class="sources">

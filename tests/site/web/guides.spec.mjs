@@ -250,7 +250,6 @@ test('the backup guide\'s lede sets each sentence on a line of its own', async (
 });
 
 for (const [path, lines] of [
-  ['docs/arc-alternatives/index.html', ["Six browsers people leave Arc for, compared on facts from their own sites and docs.", "We also say when another one suits you better than ours."]],
   ['docs/save-arc-boosts/index.html', ['Arc can\'t export Boosts, and after December 22 you can\'t open them.', 'If you wrote your own, here\'s how to keep them.']],
   ['docs/export-arc-easels/index.html', ['Easels live in your Arc account, and after December 22 they won\'t open.', 'No other browser imports them, but exporting takes a minute.']],
   ['docs/windows/index.html', ['Meridian runs on Windows 10 and 11, with the sidebar you know from Arc.', 'It imports your Arc spaces, tabs and logins.']],
@@ -1234,7 +1233,7 @@ test('the import guide: steps to tick, a card per system, what comes over as car
 });
 
 test('a feature card\'s title is one line inside its card, at any width, in both languages', async ({ page }) => {
-  for (const path of ['docs/import-from-arc/index.html', 'docs/windows/index.html', 'docs/developers/index.html']) {
+  for (const path of ['docs/import-from-arc/index.html', 'docs/windows/index.html', 'docs/developers/index.html', 'docs/arc-alternatives/index.html']) {
     for (const width of [1440, 1100, 800, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
@@ -1519,7 +1518,43 @@ test('the comparison guide\'s title: life after Arc, six browsers head to head; 
   await page.goto('docs/arc-alternatives/index.html');
   expect(await page.locator('h1 .l').evaluateAll((ls) => ls.map((l) => [l.textContent, getComputedStyle(l).fontWeight >= 700]))).toEqual([['Life after Arc:', true], ['six browsers', false], ['head to head', true]]);
   await expect(page).toHaveTitle('Arc alternatives compared: Zen, Dia, Ardia, Crest, Yab');
+  await expect(page.locator('.hero .lede')).toHaveText('Six browsers people leave Arc for, compared on facts from their own sites and docs.');
   // its three lines are fitted to one width
   const h1 = (await settled(page)).find((h) => h.tag === 'H1');
   for (const l of h1.lines) expect(near(l.w, h1.lines[0].w)).toBe(true);
+});
+
+test('the comparison: who is writing as a slip, tables with our row lit and answers as chips, the rest as cards', async ({ page, open }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/arc-alternatives/index.html');
+  const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
+  await expect(page.locator('main .slip b').first()).toHaveText('Who\'s writing');
+  // in both tables: our row stands out, in the section's colours turned round, and says it is ours
+  for (const t of await page.locator('table').all()) {
+    const rows = await t.locator('tr').evaluateAll((rs) => rs.slice(1).map((r) => [r.className, getComputedStyle(r.cells[0]).backgroundColor, getComputedStyle(r.cells[0]).color]));
+    expect(rows.map((r) => r[0])).toEqual(['', '', '', '', '', 'us']);
+    expect(rows[5][1]).toBe(rows[0][2]);
+    expect(rows[5][2]).not.toBe(rows[0][2]);
+    expect(await t.locator('td.us').evaluate((td) => getComputedStyle(td, '::after').content)).toBe('"ours"');
+    // a browser's name is set big; a plain yes is a ticked chip; what a product does not say is dimmed
+    expect(await t.locator('tr').nth(1).locator('td').first().evaluate((td) => parseFloat(getComputedStyle(td).fontSize))).toBeGreaterThan(18);
+    expect(await t.locator('.yes').first().evaluate((y) => [getComputedStyle(y, '::before').content, getComputedStyle(y).backgroundColor !== 'rgba(0, 0, 0, 0)'])).toEqual(['"✓"', true]);
+    expect(await t.locator('.ns').first().evaluate((n) => [n.textContent, parseFloat(getComputedStyle(n).opacity) < 0.7])).toEqual(['Not stated', true]);
+  }
+  // every cell still says what it said
+  expect(await page.locator('table').first().locator('tr').nth(2).locator('td').allTextContents()).toEqual(['Diaby The Browser Company', 'Chromium', 'Yes / Yes', 'Not stated', 'Spaces (as profiles), favorites, pinned tabs, folders, bookmarks, history, passwords, extensions, open tabs', 'Free paid plans $10 and $100 a month']);
+  expect(await page.locator('table').nth(1).locator('tr').nth(4).locator('td').allTextContents()).toEqual(['Crest', 'Yes with Sub-Spaces', 'Yes', 'Yes', '2 to 4 pages']);
+  // the notes, when another one is the better pick, and where ours fits: a card each
+  await expect(by(/^Notes/).locator('.feats > li b')).toHaveText(['Zen', 'Crest', 'Ardia', 'Dia', 'Meridian']);
+  await expect(by(/^Where another/).locator('.tx > p')).toHaveText('If you want:');
+  await expect(by(/^Where another/).locator('.feats > li b')).toHaveText(['Firefox\'s engine', 'Linux', 'Synced tabs', 'It on your iPhone', 'The official route', 'No AI at all', 'A very small app']);
+  await expect(by(/^Where Meridian/).locator('.feats > li b')).toHaveText(['Boosts to come across', 'Arc\'s small features', 'Arc import on Windows', 'AI coding agents']);
+  expect(await by(/^Where Meridian/).locator('.feats a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual(['../import-from-arc/', '../windows/', '../developers/']);
+  await expect(by(/^Where Meridian/).locator('.ask')).toHaveText('Leaving Arc soon?');
+  expect(await by(/^Where Meridian/).locator('.links a').evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute('href')]))).toEqual([['What happens on December 22', '../arc-shutdown/'], ['Back up your Arc data', '../back-up-arc/']]);
+  expect(await page.locator('main .tx > ul:not([class])').count()).toBe(0);
+  // on a phone the tables scroll inside their cards and nothing else runs off the side
+  const phone = await open('docs/arc-alternatives/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await phone.locator('.tablewrap').evaluateAll((ws) => ws.every((w) => w.scrollWidth > w.clientWidth && w.getBoundingClientRect().right <= innerWidth))).toBe(true);
 });
