@@ -151,8 +151,11 @@ test('a page that draws nothing: input says so in a warning, the screenshot give
     const pressed = await mcp.call('press_key', { tab_id, key: 'Enter' });
     assert.equal(pressed.error, null, pressed.error);
     assert.match(pressed.value.warning || '', /isn't rendering \(its window is hidden or minimized, or the screen is locked or asleep\)/);
+    // A hidden tab can still be drawn off screen for a screenshot while the display is on; when it
+    // can't (screen locked), the error says why.
     const shot = await mcp.call('screenshot', { tab_id });
-    assert.match(shot.error || '', /^couldn't capture the tab: the page isn't rendering/);
+    if (shot.error) assert.match(shot.error, /^couldn't capture the tab: the page isn't rendering/);
+    else assert.ok((shot.value?.data || '').length > 1000, 'a real image');
     // Drawing again: no warning.
     await b.eval(`app.$.tabstrip.handler_.testSetWindowVisibility('visible')`);
     await page.waitFor(`document.visibilityState === 'visible'`, 10000);
