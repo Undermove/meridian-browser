@@ -1237,7 +1237,7 @@ test('a feature card\'s title is one line inside its card, at any width, in both
     for (const width of [1440, 1100, 800, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
-      const bad = await page.locator('.feats > li').evaluateAll((ls) => ls.filter((l) => { const b = l.querySelector('b'), r = document.createRange(); r.selectNodeContents(b); const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top / 6))).size; return lines !== 1 || b.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.4 || b.scrollWidth > l.clientWidth - 30; }).map((l) => l.querySelector('b').textContent));
+      const bad = await page.locator('.feats > li').evaluateAll((ls) => ls.filter((l) => { const b = l.querySelector('b'), r = document.createRange(); r.selectNodeContents(b.lastChild); const lines = new Set([...r.getClientRects()].map((x) => Math.round(x.top / 6))).size; return lines !== 1 || b.getBoundingClientRect().height > parseFloat(getComputedStyle(b).fontSize) * 1.4 || b.scrollWidth > l.clientWidth - 30; }).map((l) => l.querySelector('b').textContent));
       expect(bad, `${path} at ${width}`).toEqual([]);
       expect(await page.locator('.feats > li b').first().evaluate((b) => parseFloat(getComputedStyle(b).fontSize))).toBeGreaterThanOrEqual(17);
     }
@@ -1572,6 +1572,22 @@ test('the comparison: who is writing as a slip, tables with our row lit and answ
   const phone = await open('docs/arc-alternatives/index.html', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await phone.locator('.tablewrap').evaluateAll((ws) => ws.every((w) => w.scrollWidth > w.clientWidth && w.getBoundingClientRect().right <= innerWidth))).toBe(true);
+});
+
+test('the comparison guide\'s cards carry the icons of the browsers they are about, before the title', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('docs/arc-alternatives/index.html');
+  const by = (re) => page.locator('main > .space').filter({ has: page.locator('h2', { hasText: re }) });
+  const logos = (re) => by(re).locator('.feats > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, [...l.querySelectorAll('b img.logo')].map((i) => i.getAttribute('src').match(/([\w-]+)\.\w+$/)[1])]));
+  expect(await logos(/^Notes/)).toEqual([['Zen', ['zen']], ['Crest', ['crest']], ['Ardia', ['ardia']], ['Dia', ['dia']], ['Meridian', ['icon']]]);
+  expect(await logos(/^Where another/)).toEqual([['Firefox\'s engine', ['zen']], ['Linux', ['zen', 'ardia']], ['Synced tabs', ['dia', 'crest', 'yab']], ['It on your iPhone', ['crest', 'yab', 'ardia']], ['The official route', ['dia']], ['No AI at all', ['ardia']], ['A very small app', ['yab']]]);
+  // each is there, as tall as the title's letters, to its left on its line, and says nothing to a screen reader
+  const imgs = await page.locator('.feats b img.logo').evaluateAll((is) => Promise.all(is.map(async (i) => { await i.decode(); const r = i.getBoundingClientRect(), b = i.closest('b'), s = parseFloat(getComputedStyle(b).fontSize), range = document.createRange(); range.selectNodeContents(b.lastChild); const t = range.getBoundingClientRect(); return { loaded: i.naturalWidth > 0, alt: i.getAttribute('alt'), size: i.offsetWidth / s, square: i.offsetWidth === i.offsetHeight, left: r.right <= t.left + 1, line: r.top < t.bottom && r.bottom > t.top, round: parseFloat(getComputedStyle(i).borderRadius) > 2, wall: getComputedStyle(i).boxShadow }; })));
+  expect(imgs).toHaveLength(17);
+  for (const i of imgs) expect(i).toMatchObject({ loaded: true, alt: '', square: true, left: true, line: true, round: true });
+  for (const i of imgs) { expect(i.size).toBeGreaterThan(1); expect(i.size).toBeLessThan(1.4); }
+  // several lie one over the next, so the title keeps its line
+  expect(await by(/^Where another/).locator('.feats > li').nth(2).locator('img.logo').evaluateAll((is) => is.map((i) => i.getBoundingClientRect()).every((r, n, rs) => n === 0 || (r.left < rs[n - 1].right && r.left > rs[n - 1].left)))).toBe(true);
 });
 
 test('the comparison guide\'s hero: the arc is six lanes, one a browser, that arrive together; a lane pointed at shows its name', async ({ page, open }) => {
