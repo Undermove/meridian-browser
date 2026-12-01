@@ -11,8 +11,6 @@ const PAGES = [
   ['docs/changelog.html', './'],
   ['docs/privacy.html', './'],
 ];
-// pages made of colour spaces float the bar where the landing page does; plain pages keep the band
-const SPACES = (path) => !/changelog/.test(path);
 
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const CALM = { ...WIDE, reducedMotion: 'reduce' };
@@ -70,8 +68,7 @@ for (const [path, up] of PAGES) {
 
   for (const [name, options] of [['wide', WIDE], ['with reduced motion', CALM], ['on a phone', PHONE]]) {
     test(`${path}: ${name}, the bar is drawn as the landing page's`, async ({ open }) => {
-      // the landing page floats its bar only in its scrolling mode; a plain page is compared with the band
-      const home = await settle(await open(HOME, SPACES(path) ? options : { ...options, reducedMotion: 'reduce' }));
+      const home = await settle(await open(HOME, options));
       const here = await settle(await open(path, options));
       expect(here.family).toBe(true);
       expect(here.bar).toEqual(home.bar);
@@ -124,13 +121,28 @@ test('the bar changes its look with the window, as the landing page\'s does', as
   await expect.poll(async () => (await look(page)).bar).toMatchObject({ top: 22, left: 28, right: 28, ground: 'none' });
 });
 
-test('a plain page keeps the band, and the page starts below it', async ({ open }) => {
-  for (const [path, first] of [['docs/changelog.html', 'header h1']]) {
-    const page = await open(path, WIDE);
-    const l = await settle(page);
-    expect(l.bar).toMatchObject({ position: 'fixed', top: 0, left: 0, right: 0, ground: 'own' });
-    expect(await page.locator(first).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(l.bar.h);
-    await page.evaluate(() => scrollTo({ top: 600, behavior: 'instant' }));
-    expect((await look(page)).bar.top).toBe(0);
+test('What\'s new floats the bar too: over the night it is cream, over the ticker dark, over a line that line\'s ink', async ({ open }) => {
+  const page = await open('docs/changelog.html', WIDE);
+  const top = await settle(page);
+  expect(top.bar).toMatchObject({ position: 'fixed', top: 22, left: 28, right: 28, ground: 'none' });
+  await expect(page.locator('html')).toHaveClass(/\bkin\b/);
+  const cream = 'rgb(255, 240, 217)', night = 'rgb(18, 14, 34)';
+  expect(top.tones).toEqual([cream, cream]);
+  // the page's first words start below the bar
+  expect(await page.locator('header h1').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(22 + top.bar.h);
+  const under = async (sel, tones) => {
+    await page.locator(sel).evaluate((el) => scrollTo({ top: el.getBoundingClientRect().top + scrollY - 20, behavior: 'instant' }));
+    await expect.poll(async () => (await look(page)).tones).toEqual(tones);
+  };
+  await under('.ticker', [night, night]);
+  for (const id of ['line-1-5', 'line-1-4', 'line-0-6']) {
+    const ink = await page.locator(`[id="${id}"]`).evaluate((el) => getComputedStyle(el).color);
+    await under(`[id="${id}"]`, [ink, ink]);
   }
+  // back at the top it is cream again
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(async () => (await look(page)).tones).toEqual([cream, cream]);
+  // a narrow window lays it flat, with a ground
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect.poll(async () => (await look(page)).bar).toMatchObject({ top: 0, left: 0, right: 0, ground: 'own' });
 });

@@ -74,6 +74,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .s4{--bg:#FFD41F;--ink:#062C2E;--g1:#FFF27A;--g2:#FFA91F}
   .s5{--bg:#00CDB4;--ink:#06192B;--g1:#7DFFE2;--g2:#00A3CC}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
+  /* the ticker's, for the bar over it */
+  .s9{--bg:#FFF0D9;--ink:#120E22}
   /* grain over every world, as on the landing page */
   .grain::after, .line::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: overlay; border-radius: inherit;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
@@ -96,11 +98,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   h1 .fat i { display: inline-block; font-style: normal; transform-origin: 50% 100%; transition: transform .35s cubic-bezier(.3, 1.9, .5, 1); }
   h1 .fat i:hover { transform: translateY(-.05em) rotate(-3deg) scale(1.04, 1.1); }
   h1 .fat i:nth-child(2):hover { transform: translateY(-.05em) rotate(2deg) scale(1.04, 1.1); }
-  /* how much shipped, stuck on the word */
-  .tally { position: absolute; right: -6%; bottom: 2%; margin: 0; padding: 12px 16px 11px; border-radius: 14px; rotate: -7deg; white-space: nowrap;
-    font: 500 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; background: #C9F02E; color: #0E3A24; box-shadow: 0 6px 0 #6E8A12, 0 20px 30px -10px rgba(0, 0, 0, .5); text-shadow: none; }
-  .tally:empty { display: none; }
-  .tally b { font: 900 26px/.6 var(--disp); font-stretch: 80%; letter-spacing: 0; vertical-align: -.08em; }
   h1 .thin { font-weight: 200; font-stretch: 150%; font-size: clamp(54px, 8.4vw, 132px); }
   h1 .fat { font-weight: 900; font-stretch: 62%; font-size: clamp(150px, 23vw, 360px); line-height: .78; color: var(--hot);
     text-shadow: .025em .025em 0 #FF2E63, .05em .05em 0 #2038FF; }
@@ -221,7 +218,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   @media (prefers-reduced-motion: no-preference) {
     h1 .thin { animation: slide .7s cubic-bezier(.2, .9, .3, 1) both; }
     h1 .fat i { animation: drop .8s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: calc(.12s + var(--i) * .09s); }
-    .tally { animation: stamp .5s cubic-bezier(.3, 1.8, .5, 1) .75s both; }
     .jump li { animation: pop .45s cubic-bezier(.3, 1.8, .5, 1) both; animation-delay: calc(.55s + var(--i) * .05s); }
     .tickets a { animation: deal .9s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.25s + var(--i) * .13s); }
     .arcs path { animation: draw 1.6s cubic-bezier(.4, 0, .2, 1) both; animation-delay: calc(var(--i) * .07s); }
@@ -235,7 +231,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   @media (prefers-reduced-motion: reduce) { .ticker div { animation: none; } }
   @keyframes slide { from { translate: -8% 0; opacity: 0; } }
   @keyframes drop { from { translate: 0 -70%; rotate: -9deg; scale: 1 1.25; opacity: 0; } }
-  @keyframes stamp { from { scale: 2.4; rotate: 14deg; opacity: 0; } }
   @keyframes pop { from { scale: 0; rotate: -20deg; } }
   @keyframes deal { from { translate: 70% -60%; rotate: 24deg; opacity: 0; } }
   @keyframes draw { from { stroke-dashoffset: 1; } }
@@ -254,13 +249,10 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     .side { position: static; display: flex; align-items: flex-end; gap: 18px; }
     .rail { display: none; }
     .arcs { right: -30%; bottom: -10%; width: 130vw; }
-    .tally { right: auto; left: 46%; bottom: -4%; }
     .ln { font-size: 150px; }
   }
   @media (max-width: 560px) {
     .hero .in { width: calc(100% - 32px); padding-top: 40px; }
-    .tally { left: 38%; font-size: 11px; padding: 10px 12px 9px; }
-    .tally b { font-size: 21px; }
     .release:nth-child(n) { rotate: none; }
     .tickets { height: 470px; }
     .tickets a { left: 2%; right: 2%; padding: 22px 20px 24px; }
@@ -295,7 +287,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="in">
     <svg class="arcs" viewBox="0 0 1000 520" aria-hidden="true"><path style="--i:0" pathLength="1" d="M370 520A130 130 0 0 1 630 520"/><path style="--i:1" pathLength="1" d="M325 520A175 175 0 0 1 675 520"/><path style="--i:2" pathLength="1" d="M280 520A220 220 0 0 1 720 520"/><path style="--i:3" pathLength="1" d="M235 520A265 265 0 0 1 765 520"/><path style="--i:4" pathLength="1" d="M190 520A310 310 0 0 1 810 520"/><path style="--i:5" pathLength="1" d="M145 520A355 355 0 0 1 855 520"/><path style="--i:6" pathLength="1" d="M100 520A400 400 0 0 1 900 520"/><path style="--i:7" pathLength="1" d="M55 520A445 445 0 0 1 945 520"/><path style="--i:8" pathLength="1" d="M10 520A490 490 0 0 1 990 520"/></svg>
     <div>
-      <h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i><small class="tally"></small></span></h1>
+      <h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i></span></h1>
       <ul class="jump">
         <li style="--i:0"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:1"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:2"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:3"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:4"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:5"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:6"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
@@ -307,7 +299,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     </div>
   </div>
 </header>
-<div class="band" aria-hidden="true"><div class="ticker"><div><span>Spaces</span><span>Studio</span><span>Boost</span><span>Ask</span><span>Workbench</span><span>Split view</span><span>Peek</span><span>Spaces</span><span>Studio</span><span>Boost</span><span>Ask</span><span>Workbench</span><span>Split view</span><span>Peek</span></div></div></div>
+<div class="band" aria-hidden="true"><div class="ticker s9"><div><span>Spaces</span><span>Studio</span><span>Boost</span><span>Ask</span><span>Workbench</span><span>Split view</span><span>Peek</span><span>Spaces</span><span>Studio</span><span>Boost</span><span>Ask</span><span>Workbench</span><span>Split view</span><span>Peek</span></div></div></div>
 
 <main>
 
@@ -979,10 +971,6 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 <script>
 (() => {
   const rels = [...document.querySelectorAll('.release')];
-  const day = (r) => Date.parse(r.querySelector('.date').textContent);
-  const days = Math.round((day(rels[0]) - day(rels.at(-1))) / 864e5) + 1;
-  document.querySelector('.tally').innerHTML = `<b>${rels.length}</b> releases in <b>${days}</b> days`;
-
   const links = new Map();
   for (const line of document.querySelectorAll('.line')) {
     const rail = document.createElement('nav');
@@ -1007,6 +995,26 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     }
   }, { rootMargin: '-35% 0px -65% 0px' });
   for (const r of rels) spy.observe(r);
+
+  // The bar floats where the landing page's does (keep the query equal to its KIN). Elsewhere the
+  // styles lay it flat along the top.
+  const wide = matchMedia('(min-width:901px) and (min-height:560px) and (prefers-reduced-motion:no-preference)');
+  const mode = () => document.documentElement.classList.toggle('kin', wide.matches);
+  mode();
+  wide.addEventListener('change', mode);
+
+  // The bar takes the colours of the world under its middle: the last one that starts above it.
+  // The hero always counts, or a page pulled down past its top would find none.
+  const nav = document.querySelector('.nav');
+  const worlds = [...document.querySelectorAll('.hero, .ticker, .line, body > footer')];
+  const tint = () => {
+    const y = nav.getBoundingClientRect().bottom / 2;
+    const under = worlds.findLast((w, i) => !i || w.getBoundingClientRect().top <= y);
+    nav.className = ('nav ' + (under.className.match(/\bs\d\b/) ?? '')).trim();
+  };
+  tint();
+  addEventListener('scroll', tint, { passive: true });
+  addEventListener('resize', tint);
 
   const hero = document.querySelector('.hero');
   const lean = (e) => {

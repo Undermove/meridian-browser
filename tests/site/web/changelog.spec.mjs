@@ -11,26 +11,14 @@ test('the changelog is one page, in English, with no language to choose', async 
   expect(errors).toEqual([]);
 });
 
-test.describe('the bar stays at the top', () => {
-  const look = (page, sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { top: r.top, left: r.left, right: innerWidth - r.right, position: s.position, bg: s.backgroundColor }; });
-
-  for (const file of ['docs/changelog.html']) {
-    test(`${file}: fixed, full width, with a ground of its own, and the page starts below it`, async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto(file);
-      const sel = 'header.nav';
-      const first = 'header h1';
-      const h = await page.locator(sel).evaluate((el) => el.getBoundingClientRect().height);
-      expect(await page.locator(first).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(h);
-      await page.evaluate(() => scrollTo(0, 900));
-      const b = await look(page, sel);
-      expect(b).toMatchObject({ top: 0, left: 0, right: 0, position: 'fixed' });
-      expect(b.bg).not.toBe('rgba(0, 0, 0, 0)');
-      // the brand is still in it
-      await expect(page.locator(`${sel} .brand`)).toBeInViewport();
-      // and on top: nothing of the page covers it
-      expect(await page.locator(`${sel} .brand`).evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
-    });
+test('the bar stays at the top, over the page, and the brand is never covered', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('docs/changelog.html');
+  for (const y of [0, 900, 5000]) {
+    await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
+    expect(await page.locator('header.nav').evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+    await expect(page.locator('header.nav .brand')).toBeInViewport();
+    expect(await page.locator('header.nav .brand').evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
   }
 });
 
@@ -94,20 +82,16 @@ test('a line\'s number is full size by the time it sticks, and stays so down the
 });
 
 test.describe('the poster is alive', () => {
-  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const utc = (text) => { const [m, d, y] = text.replace(',', '').split(' '); return Date.UTC(+y, MONTHS.indexOf(m), +d); };
-
   test('the title is still read as two words', async ({ page }) => {
     await page.goto('docs/changelog.html');
     await expect(page.getByRole('heading', { level: 1, name: "What's new", exact: true })).toBeVisible();
     await expect(page.locator('h1 .fat i')).toHaveText(['n', 'e', 'w']);
   });
 
-  test('the hero counts the releases and the days they took', async ({ page }) => {
+  test('nothing is stuck on the title', async ({ page }) => {
     await page.goto('docs/changelog.html');
-    const dates = await page.locator('.release .date').allTextContents();
-    const days = (utc(dates[0]) - utc(dates.at(-1))) / 864e5 + 1;
-    await expect(page.locator('.hero .tally')).toHaveText(`${dates.length} releases in ${days} days`);
+    await expect(page.locator('.tally')).toHaveCount(0);
+    expect(await page.locator('h1').evaluate((el) => el.textContent.replace(/\s/g, ''))).toBe("What'snew");
   });
 
   test('a line with several releases lists them under its number, each a link', async ({ page }) => {
@@ -173,7 +157,7 @@ test.describe('the poster is alive', () => {
     await page.mouse.move(1200, 150);
     expect(await page.locator('.hero').evaluate((el) => el.style.getPropertyValue('--px'))).toBe('');
     // and the page is all there: nothing waits for an animation to show
-    for (const sel of ['h1 .fat i', '.tickets a', '.hero .tally']) {
+    for (const sel of ['h1 .fat i', '.tickets a', '.jump li']) {
       for (const o of await page.locator(sel).evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity))) expect(o).toBe('1');
     }
   });
