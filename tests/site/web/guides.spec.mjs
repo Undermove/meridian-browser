@@ -1335,13 +1335,13 @@ test('the developers guide: tools as tiles and the way to connect, permission le
   await expect(by(/^Permission/).locator('img')).toHaveCount(0);
   await expect(page.locator('main table')).toHaveCount(0);
   // the Workbench: its keys per system, a card a feature
-  expect(await by(/^The Workbench/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, ...[...l.querySelectorAll('.path')].map((p) => p.textContent.trim())]))).toEqual([['To open the Workbench', 'macOS ⇧⌘E', 'Windows Ctrl+Shift+E']]);
+  expect(await by(/^Your agent/).locator('.paths > li').evaluateAll((ls) => ls.map((l) => [l.querySelector('b').textContent, ...[...l.querySelectorAll('.path')].map((p) => p.textContent.trim())]))).toEqual([['To open the Workbench', 'macOS ⇧⌘E', 'Windows Ctrl+Shift+E']]);
   // what it is made of: a tile each, not a sentence with brackets
-  await expect(by(/^The Workbench/).locator('.moves > li')).toHaveText(['File tree', 'Monaco editor', 'Git', 'Real terminals']);
-  expect(await by(/^The Workbench/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:'], ['Start Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more with one click.', 'Put the Workbench in split view, next to your app on localhost.']]);
-  await expect(by(/^The Workbench/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
-  expect(await by(/^The Workbench/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
-  await expect(by(/^The Workbench/).locator('.slip b')).toHaveText('This session only');
+  await expect(by(/^Your agent/).locator('.moves > li')).toHaveText(['File tree', 'Monaco editor', 'Git', 'Real terminals']);
+  expect(await by(/^Your agent/).locator('.tx > p:not(.slip)').evaluateAll((ps) => ps.map((p) => p.innerText.split('\n')))).toEqual([['The Workbench is a browser tab to code in. It has:'], ['Start Claude Code, Codex, Gemini CLI, Copilot, OpenCode and more with one click.', 'Put the Workbench in split view, next to your app on localhost.']]);
+  await expect(by(/^Your agent/).locator('.feats > li b')).toHaveText(['Context Insights', 'Tabs come back', 'Mission Control', 'Decision cards', 'Secrets vault', 'Sandboxed agents']);
+  expect(await by(/^Your agent/).locator('.feats kbd').allTextContents()).toEqual(['⇧⌘M']);
+  await expect(by(/^Your agent/).locator('.slip b')).toHaveText('This session only');
   // (the picture of Context Insights is now a mockup to try: see the test below)
   await expect(page.locator('main img')).toHaveCount(0);
   expect(await page.locator('main .tx > ol:not(.steps):not(.levels), main .tx > ul:not([class])').count()).toBe(0);
