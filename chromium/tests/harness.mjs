@@ -202,7 +202,9 @@ if (!process.env.MERIDIAN_KEEP_TEMP) cleanAbandoned();
 // `firstRun`: start like the very first launch (without --no-first-run). `app`: another binary
 // for this launch (an older release, to test updating from it). `env`: variables over the test
 // process's own (already without the owner's, isolation.mjs), such as a fixture's HOME.
-export async function launch(urls = [], { profile: keep, args = [], firstRun = false, app = APP, env } = {}) {
+// `realFrames`: frames as people get them (the display's vsync, occluded windows backgrounded), not
+// the timer and always-drawn windows the other tests use: for tests of what a hidden window draws.
+export async function launch(urls = [], { profile: keep, args = [], firstRun = false, app = APP, env, realFrames = false } = {}) {
   const profile = keep || fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   if (!keep) leftovers.add(profile);
   const port = 9400 + Math.floor(Math.random() * 500);
@@ -230,10 +232,10 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     // «Кто вы?» in the first-run tour only for the tests that ask for it (--meridian-test-who).
     ...(args.includes('--meridian-test-who') ? [] : ['--meridian-test-no-who']),
     // Keep drawing when the window is covered or the display sleeps (input waits for frames).
-    '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+    ...(realFrames ? [] : ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']),
     // Frames on a timer, not the display's: with the screen locked macOS stops the display link, and
     // without frames every click waited ~5 s and animations stood still.
-    '--disable-gpu-vsync', '--disable-frame-rate-limit',
+    ...(realFrames ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']),
     // No on-device model downloads (≈190 MB each into the temp folder).
     // MERIDIAN_TEST_DISABLE_FEATURES: more features to turn off, for where the tests run. On
     // Windows they can run on a desktop nobody sees, out of the person's way; there a window

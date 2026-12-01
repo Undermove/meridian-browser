@@ -3,14 +3,20 @@
 import { test, expect } from './fixtures.mjs';
 
 const HOME = 'docs/index.html';
-// [page, the way back to the site's root]
-const WORDS = { install: 'Install', faq: 'Questions', go: 'Download' };
+// [page, the way back to the site's root, its words, its link to the other language]
+const EN = { install: 'Install', faq: 'Questions', go: 'Download' };
+const RU = { install: 'Установка', faq: 'Вопросы', go: 'Скачать' };
 const PAGES = [
-  ['docs/arc-shutdown/index.html', '../'],
-  ['docs/windows/index.html', '../'],
-  ['docs/changelog.html', './'],
-  ['docs/privacy.html', './'],
+  ['docs/arc-shutdown/index.html', '../', EN, 'Русский'],
+  ['docs/ru/arc-shutdown/index.html', '../../', RU, 'English'],
+  ['docs/windows/index.html', '../', EN, 'Русский'],
+  ['docs/ru/windows/index.html', '../../', RU, 'English'],
+  ['docs/back-up-arc/index.html', '../', EN, null],
+  ['docs/changelog.html', './', EN, 'Русский'],
+  ['docs/ru/changelog.html', '../', RU, 'English'],
+  ['docs/privacy.html', './', EN, null],
 ];
+const SITE = 'https://meridianbrowser.app/';
 
 const WIDE = { viewport: { width: 1440, height: 900 } };
 const CALM = { ...WIDE, reducedMotion: 'reduce' };
@@ -48,23 +54,40 @@ async function settle(page) {
   return JSON.parse(last);
 }
 
-for (const [path, up] of PAGES) {
-  const words = WORDS;
+for (const [path, up, words, other] of PAGES) {
+  const ru = words === RU;
   test(`${path}: the bar has the landing page's parts, pointing back at it`, async ({ open }) => {
     const page = await open(path, WIDE);
     const l = await settle(page);
-    expect(l.words).toEqual(['Meridian', words.install, words.faq, 'GitHub', 'Discord', words.go]);
+    expect(l.words).toEqual(['Meridian', words.install, words.faq, 'GitHub', 'Discord', ...(other ? [other] : []), words.go]);
     expect(l.hrefs.Meridian).toBe(up);
     expect(l.hrefs[words.install]).toBe(up + '#install');
     expect(l.hrefs[words.faq]).toBe(up + '#faq');
     expect(l.hrefs[words.go]).toBe(up + '#install');
     expect(l.hrefs.GitHub).toBe('https://github.com/Undermove/meridian-browser');
     expect(l.hrefs.Discord).toBe('https://discord.gg/kuQRHfG39r');
-    // no link to another language
-    await expect(page.locator('header.nav [hreflang], header.nav .lang-link')).toHaveCount(0);
+    // the same page in the other language, where there is one
+    const twin = path.replace('docs/', SITE).replace('index.html', '');
+    if (other) expect(l.hrefs[other]).toBe(ru ? twin.replace('/ru/', '/') : twin.replace(SITE, SITE + 'ru/'));
+    await expect(page.locator('header.nav .lang-link')).toHaveCount(other ? 1 : 0);
+    if (other) await expect(page.locator('header.nav .lang-link')).toHaveAttribute('hreflang', ru ? 'en' : 'ru');
     await expect(page.locator('header.nav')).toHaveCount(1);
-    await expect(page.locator('header.nav nav')).toHaveAttribute('aria-label', 'Main');
+    await expect(page.locator('header.nav nav')).toHaveAttribute('aria-label', ru ? 'Главное' : 'Main');
   });
+
+  // Russian words have other widths and another face: the English pages are compared to the pixel
+  if (ru) {
+    test(`${path}: on a phone, the bar keeps the link to English beside the brand and nothing runs off the side`, async ({ open }) => {
+      for (const width of [390, 360, 320]) {
+        const page = await open(path, { ...PHONE, viewport: { width, height: 780 } });
+        const l = await settle(page);
+        expect(l.words).toEqual(['Meridian', 'English', 'Скачать']);
+        const sides = await page.evaluate(() => [...document.querySelectorAll('header.nav a')].filter((a) => a.offsetParent).map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(innerWidth - r.right)]; }));
+        for (const [left, right] of sides) { expect(left).toBeGreaterThanOrEqual(width < 360 ? 12 : 16); expect(right).toBeGreaterThanOrEqual(width < 360 ? 12 : 16); }
+      }
+    });
+    continue;
+  }
 
   for (const [name, options] of [['wide', WIDE], ['with reduced motion', CALM], ['on a phone', PHONE]]) {
     test(`${path}: ${name}, the bar is drawn as the landing page's`, async ({ open }) => {
@@ -80,13 +103,15 @@ for (const [path, up] of PAGES) {
         expect(here.goI).toEqual(home.goI);
         expect(here.goB).toEqual(home.goB);
         for (const word of ['Install', 'Questions', 'GitHub', 'Discord']) expect(here.links[word], word).toEqual(home.links[word]);
+        // the link to the other language is drawn as the others are
+        if (other) expect({ ...here.links[other], w: 0 }).toEqual({ ...home.links.Discord, w: 0 });
       } else {
         // a flat pill of the landing page's height. There it says "Get it"; here it is the arrow alone
         expect({ ...here.go, w: 0, left: 0 }).toEqual({ ...home.go, w: 0, left: 0 });
         expect(here.goI.turn).toBe('none');
         expect(here.goB.h).toBe(0);
-        // one link beside the brand, as on the landing page
-        expect(here.words).toEqual(['Meridian', 'Questions', 'Download']);
+        // one link beside the brand, as on the landing page: the other language if there is one
+        expect(here.words).toEqual(['Meridian', other ?? 'Questions', 'Download']);
         // nothing runs off the side, down to the narrowest phone
         for (const width of [390, 360]) {
           const page = await open(path, { ...PHONE, viewport: { width, height: 780 } });

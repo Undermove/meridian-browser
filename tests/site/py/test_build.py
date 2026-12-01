@@ -34,12 +34,15 @@ CHANGELOG = '''<!doctype html>
 <head>
 <title>What's new</title>
 <meta name="description" content="en desc">
+<meta property="og:title" content="en og">
+<meta property="og:description" content="en ogd">
 <link rel="canonical" href="https://meridianbrowser.app/changelog.html">
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=DM+Mono:wght@400;500&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
 </head>
 <body>
 <!--nav-->
-<h1>New</h1>
-<a href="windows/">w</a><a href="./">home</a><img src="changelog-images/a.png">
+<h1><span lang="en">New</span><span lang="ru">Новое</span></h1>
+<a href="windows/">w</a><a href="./">home</a><img src="changelog-images/a.png"><a href="alpha/#x">a</a><a href="#v1">v1</a>
 </body>
 </html>
 '''
@@ -68,6 +71,11 @@ def make_site(tmp_path):
   (site / 'guides' / 'beta.html').write_text(guide({'title': 'Beta', 'description': 'd', 'h1': 'Beta', 'space': 's4', 'icon': 'box'}),
                                              encoding='utf-8')
   (site / 'guides' / 'notes.txt').write_text('not a guide', encoding='utf-8')
+  # alpha has a Russian version, beta doesn't
+  (site / 'guides' / 'ru').mkdir()
+  (site / 'guides' / 'ru' / 'alpha.html').write_text(
+    guide(dict(full, nav='Альфа', title='Альфа'), '<p><a href="../">home</a><img src="../icon.png"><a href="../beta/">b</a></p>\n'),
+    encoding='utf-8')
   return site
 
 
@@ -81,10 +89,96 @@ def site(build, tmp_path, monkeypatch):
 def test_url_of(build):
   assert build.url_of('index') == BASE
   assert build.url_of('changelog') == BASE + 'changelog.html'
+  assert build.url_of('changelog', 'ru') == BASE + 'ru/changelog.html'
 
 
 def test_guide_url(build):
   assert build.guide_url('windows') == BASE + 'windows/'
+  assert build.guide_url('windows', 'ru') == BASE + 'ru/windows/'
+
+
+def test_strip_lang_no_spans(build):
+  assert build.strip_lang('<p>plain</p>', 'en') == '<p>plain</p>'
+
+
+def test_strip_lang_keeps_one_language(build):
+  text = 'a<span lang="en">E</span><span lang="ru">R</span>b'
+  assert build.strip_lang(text, 'en') == 'aEb'
+  assert build.strip_lang(text, 'ru') == 'aRb'
+
+
+def test_strip_lang_nested_spans(build):
+  text = ('<span lang="en">x<span class="k">y</span>z</span>'
+          '<span lang="ru">п<span class="k">р<span>с</span></span>т</span>.')
+  assert build.strip_lang(text, 'en') == 'x<span class="k">y</span>z.'
+  assert build.strip_lang(text, 'ru') == 'п<span class="k">р<span>с</span></span>т.'
+
+
+def test_strip_lang_nested_lang_spans_inside_a_kept_one(build):
+  text = '<span lang="en">a<span lang="ru">b</span>c<span lang="en">d</span></span>'
+  assert build.strip_lang(text, 'en') == 'acd'
+
+
+def test_strip_lang_keeps_hreflang(build):
+  text = '<a hreflang="ru" href="x">x</a><span lang="ru">r</span>'
+  assert build.strip_lang(text, 'en') == '<a hreflang="ru" href="x">x</a>'
+
+
+def test_strip_lang_unclosed(build):
+  with pytest.raises(ValueError, match='unclosed <span lang> at 2'):
+    build.strip_lang('ab<span lang="en">x<span>y</span>', 'en')
+
+
+SIBLINGS = r'^(?:changelog\.html|(?:windows|arc-shutdown)/)(?:#.*)?$'
+
+
+@pytest.mark.parametrize('value, out', [
+  # at the root: a page of the site's root is one folder up
+  ('icon.png', '../icon.png'), ('./', '../'), ('.', '../'), ('./#install', '../#install'), ('privacy.html', '../privacy.html'),
+  ('back-up-arc/', '../back-up-arc/'),
+  # what stays: the page itself, other Russian pages, and addresses that are not relative
+  ('#v1', '#v1'), ('', ''), ('changelog.html', 'changelog.html'), ('windows/#x', 'windows/#x'),
+  ('../changelog.html', '../changelog.html'), ('https://x.org/a', 'https://x.org/a'), ('mailto:a@b.c', 'mailto:a@b.c'),
+  ('data:image/png;base64,AA', 'data:image/png;base64,AA'), ('/abs.png', '/abs.png'),
+])
+def test_relocate_at_the_root(build, value, out):
+  siblings = build.re.compile(SIBLINGS)
+  assert build.relocate(f'<a href="{value}"><img src="{value}">', siblings, '') == f'<a href="{out}"><img src="{out}">'
+
+
+@pytest.mark.parametrize('value, out', [
+  # in a guide, ../ is the site's root: what is there goes one more folder up
+  ('../icon.png', '../../icon.png'), ('../', '../../'), ('../#install', '../../#install'), ('../privacy.html', '../../privacy.html'),
+  ('../back-up-arc/', '../../back-up-arc/'), ('../browsers/zen.svg', '../../browsers/zen.svg'),
+  # what stays: the Russian guides next to it, links already further up, the page's own places, the web
+  ('../windows/', '../windows/'), ('../arc-shutdown/#t', '../arc-shutdown/#t'), ('../changelog.html', '../changelog.html'),
+  ('../../windows/', '../../windows/'), ('#top', '#top'), ('https://x.org/', 'https://x.org/'),
+])
+def test_relocate_in_a_guide(build, value, out):
+  siblings = build.re.compile(SIBLINGS)
+  assert build.relocate(f'<a href="{value}">', siblings, '../') == f'<a href="{out}">'
+
+
+def test_siblings_are_the_changelog_and_the_russian_guides(build):
+  s = build.siblings(['windows', 'a.b'])
+  assert [v for v in ('changelog.html', 'changelog.html#v1', 'windows/', 'windows/#x', 'a.b/', 'axb/', 'windows', 'back-up-arc/',
+                      'changelog.htm') if s.match(v)] == ['changelog.html', 'changelog.html#v1', 'windows/', 'windows/#x', 'a.b/']
+
+
+def test_alternates(build):
+  assert build.alternates(BASE + 'a/', BASE + 'ru/a/') == (
+    f'\n<link rel="alternate" hreflang="en" href="{BASE}a/">'
+    f'\n<link rel="alternate" hreflang="ru" href="{BASE}ru/a/">'
+    f'\n<link rel="alternate" hreflang="x-default" href="{BASE}a/">')
+
+
+def test_set_meta(build):
+  text = '<meta name="description" content="old"><meta property="og:title" content="old"><meta name="description" content="2">'
+  text = build.set_meta(text, 'name', 'description', 'a "b" & c')
+  text = build.set_meta(text, 'property', 'og:title', 'T')
+  assert text == '<meta name="description" content="a &quot;b&quot; &amp; c"><meta property="og:title" content="T"><meta name="description" content="2">'
+  with pytest.raises(AssertionError, match='og:title'):
+    build.set_meta('<meta name="og:title" content="x">', 'property', 'og:title', 'y')
 
 
 def test_faq_items(build):
@@ -139,19 +233,42 @@ def test_build_page_the_home_page(build, site, tmp_path):
   assert '<header class="nav s0">\n  <a class="brand" href="#top">' in text
 
 
-def test_build_page_another_page(build, site, tmp_path):
+def test_build_page_the_changelog_in_both_languages(build, site, tmp_path):
   docs = tmp_path / 'out'
-  assert build.build_page('changelog', str(docs)) == [BASE + 'changelog.html']
-  assert sorted(p.relative_to(docs).as_posix() for p in docs.rglob('*') if p.is_file()) == ['changelog.html']
+  assert build.build_page('changelog', str(docs), ['alpha']) == [BASE + 'changelog.html', BASE + 'ru/changelog.html']
+  assert sorted(p.relative_to(docs).as_posix() for p in docs.rglob('*') if p.is_file()) == ['changelog.html', 'ru/changelog.html']
   page = (docs / 'changelog.html').read_text(encoding='utf-8')
-  assert f'<link rel="canonical" href="{BASE}changelog.html">\n<meta property="og:locale" content="en_US">\n</head>' in page
-  assert 'application/ld+json' not in page and 'hreflang' not in page
-  # the header, with the way back to the landing page
+  pair = build.alternates(BASE + 'changelog.html', BASE + 'ru/changelog.html')
+  assert f'<link rel="canonical" href="{BASE}changelog.html">{pair}\n<meta property="og:locale" content="en_US">\n' in page
+  assert 'application/ld+json' not in page and 'Новое' not in page and 'Roboto' not in page
+  # the header, with the way back to the landing page and a link to the Russian page last
   assert '<header class="nav">\n  <a class="brand" href="./">' in page
+  assert '<nav aria-label="Main">' in page
   assert '<a class="ni" href="./#install">Install</a>' in page and '<a href="./#faq">Questions</a>' in page
+  assert f'Discord</a>\n    <a class="lang-link" href="{BASE}ru/changelog.html" hreflang="ru">Русский</a>\n  </nav>' in page
   assert '<a class="go far" id="nav-go" href="./#install">' in page and '<b>Download</b>' in page
   assert '</header>\n<h1>New</h1>' in page
-  assert '<a href="windows/">w</a><a href="./">home</a><img src="changelog-images/a.png">' in page
+  assert '<a href="windows/">w</a><a href="./">home</a><img src="changelog-images/a.png"><a href="alpha/#x">a</a><a href="#v1">v1</a>' in page
+
+  ru = (docs / 'ru' / 'changelog.html').read_text(encoding='utf-8')
+  meta = build.RU_META
+  assert '<html lang="ru">' in ru and '</header>\n<h1>Новое</h1>' in ru and 'New<' not in ru
+  assert f'<link rel="canonical" href="{BASE}ru/changelog.html">{pair}\n<meta property="og:locale" content="ru_RU">\n' in ru
+  assert f'<a class="lang-link" href="{BASE}changelog.html" hreflang="en">English</a>' in ru
+  assert '<nav aria-label="Главное">\n    <a class="ni" href="../#install">Установка</a>\n    <a href="../#faq">Вопросы</a>' in ru
+  assert '<a class="brand" href="../">' in ru and '<b>Скачать</b>' in ru
+  assert f'<title>{meta["title"]}</title>' in ru and f'<meta name="description" content="{meta["description"]}">' in ru
+  assert f'<meta property="og:title" content="{meta["og_title"]}">' in ru
+  assert f'<meta property="og:description" content="{meta["og_description"]}">' in ru
+  assert 'family=Roboto+Flex' in ru and 'family=Anybody' not in ru
+  # the English pages are one folder up; the Russian guides and the page's own places stay
+  assert '<a href="../windows/">w</a><a href="../">home</a><img src="../changelog-images/a.png"><a href="alpha/#x">a</a><a href="#v1">v1</a>' in ru
+
+
+def test_build_page_a_russian_page_without_the_english_faces_asserts(build, site, tmp_path):
+  (site / 'pages' / 'changelog.html').write_text(CHANGELOG.replace('family=Anybody', 'family=Other'), encoding='utf-8')
+  with pytest.raises(AssertionError, match='changelog'):
+    build.build_page('changelog', str(tmp_path / 'out'))
 
 
 def test_with_nav_on_the_landing_page(build):
@@ -173,6 +290,16 @@ def test_with_nav_away_from_the_landing_page(build):
   assert out.startswith('<header class="nav">\n  <a class="brand" href="../">')
   assert '<nav aria-label="Main">' in out and '<a class="ni" href="../#install">Install</a>' in out
   assert '<a class="go far" id="nav-go" href="../#install">' in out and '<b>Download</b>' in out
+  assert 'lang-link' not in out
+
+
+def test_with_nav_in_russian_with_the_way_to_the_english_page(build):
+  out = build.with_nav('<!--nav-->', '../', 's2', 'ru', 'https://x/')
+  assert out.startswith('<header class="nav s2">')
+  assert '<nav aria-label="Главное">' in out and '<a class="ni" href="../#install">Установка</a>' in out
+  assert '<a href="../#faq">Вопросы</a>' in out and '<b>Скачать</b>' in out
+  assert 'Discord</a>\n    <a class="lang-link" href="https://x/" hreflang="en">English</a>\n  </nav>' in out
+  assert '{{' not in out and 'Install' not in out
 
 
 def test_with_nav_leaves_a_page_without_the_marks_alone(build):
@@ -193,9 +320,9 @@ def test_read_guide(build, tmp_path):
 
 
 GUIDES = [
-  {'slug': 'alpha', 'nav': 'Alpha', 'order': 2, 'space': 's2'},
-  {'slug': 'beta', 'nav': 'B & b', 'order': 99},
-  {'slug': 'gamma', 'nav': 'Gamma <3', 'order': 3, 'space': 's1', 'icon': 'pin'},
+  {'slug': 'alpha', 'nav': 'Alpha', 'nav_ru': 'Альфа', 'order': 2, 'space': 's2'},
+  {'slug': 'beta', 'nav': 'B & b', 'nav_ru': None, 'order': 99},
+  {'slug': 'gamma', 'nav': 'Gamma <3', 'nav_ru': 'Гамма <3', 'order': 3, 'space': 's1', 'icon': 'pin'},
 ]
 
 
@@ -207,7 +334,10 @@ def test_build_guide(build, site, tmp_path):
   assert '<title>A &amp; B</title>' in page
   assert '<meta name="description" content="Say &quot;hi&quot;">' in page
   assert f'<meta property="og:image" content="{BASE}a.png">' in page
-  assert f'<link rel="canonical" href="{BASE}alpha/">' in page and 'hreflang' not in page
+  # it has a Russian version: the two name each other, and the header links to it
+  assert f'<link rel="canonical" href="{BASE}alpha/">' + build.alternates(BASE + 'alpha/', BASE + 'ru/alpha/') in page
+  assert f'<a class="lang-link" href="{BASE}ru/alpha/" hreflang="ru">Русский</a>' in page
+  assert 'Roboto' not in page.split('</style>')[0].split('<style>')[0] and '<html lang="en">' in page
   # the header starts in the guide's own colours and leads back to the landing page
   assert '<header class="nav s2">\n  <a class="brand" href="../">' in page
   assert '<a class="go far" id="nav-go" href="../#install">' in page
@@ -224,6 +354,8 @@ def test_build_guide_defaults(build, site, tmp_path):
   assert build.build_guide('beta', template, GUIDES, str(docs)) == BASE + 'beta/'
   page = (docs / 'beta' / 'index.html').read_text(encoding='utf-8')
   assert f'<meta property="og:image" content="{BASE}screenshot.jpg">' in page
+  # no Russian version: no pair, no link to one
+  assert f'<link rel="canonical" href="{BASE}beta/">\n' in page and 'rel="alternate" hreflang' not in page and 'class="lang-link"' not in page
   assert '<p class="lede"></p>' in page and '<p class="updated mono"></p>' in page
   # GUIDES gives it no colour: the default
   assert '<section class="space hero s6">' in page
@@ -248,6 +380,65 @@ def test_build_guide_arc_title_lines_sources_and_a_marked_download(build, site, 
   assert '<!--' not in page
 
 
+def test_build_guide_in_russian(build, site, tmp_path):
+  docs = tmp_path / 'out'
+  template = (site / 'guide_template.html').read_text(encoding='utf-8')
+  assert build.build_guide('alpha', template, GUIDES, str(docs), lang='ru') == BASE + 'ru/alpha/'
+  page = (docs / 'ru' / 'alpha' / 'index.html').read_text(encoding='utf-8')
+  assert '<title>Альфа</title>' in page and f'<meta property="og:url" content="{BASE}ru/alpha/">' in page
+  assert f'<link rel="canonical" href="{BASE}ru/alpha/">' + build.alternates(BASE + 'alpha/', BASE + 'ru/alpha/') in page
+  # the header in Russian, back to the English home page, and a link to the English guide
+  assert f'<a class="lang-link" href="{BASE}alpha/" hreflang="en">English</a>' in page
+  assert '<a class="brand" href="../../">' in page and '<a class="ni" href="../../#install">Установка</a>' in page
+  # the template's own words in Russian, and the Cyrillic face
+  for en, ru in build.GUIDE_RU:
+    assert ru in page
+  assert 'Download Meridian' not in page and 'content="ru_RU"' in page and '<html lang="ru">' in page
+  assert 'family=Roboto+Flex' in page and 'family=Anybody' not in page
+  # the other Russian guides only, under their Russian names, next to it
+  assert f'<li><a class="tile s1" href="../gamma/">{build.icon("pin")}Гамма &lt;3</a></li>\n' in page
+  assert 'B &amp; b' not in page
+  # what is only in English, and the shared files, are at the site's root
+  assert '<p><a href="../../">home</a><img src="../../icon.png"><a href="../../beta/">b</a></p>' in page
+  assert '<link rel="alternate icon" href="../../icon.png">' in page and 'href="../../privacy.html"' in page
+
+
+def test_build_guide_in_russian_with_a_marked_download_and_its_own_part(build, site, tmp_path):
+  (site / 'parts' / 'ru').mkdir(parents=True)
+  (site / 'parts' / 'demo-x.html').write_text('<figure>hi</figure>\n', encoding='utf-8')
+  (site / 'parts' / 'ru' / 'demo-x.html').write_text('<figure>привет</figure>\n', encoding='utf-8')
+  (site / 'parts' / 'demo-y.html').write_text('<figure>same</figure>\n', encoding='utf-8')
+  body = '<h2>Переезд</h2>\n<p>x</p>\n<!--cta-->\n<!--part:demo-x--><!--part:demo-y-->\n'
+  (site / 'guides' / 'ru' / 'alpha.html').write_text(
+    guide({'nav': 'Альфа', 'title': 'Альфа', 'description': 'd', 'h1': 'Альфа', 'figure': 'ride'}, body), encoding='utf-8')
+  (site / 'guides' / 'alpha.html').write_text(guide({'title': 'A', 'description': 'd', 'h1': 'A'}, body), encoding='utf-8')
+  docs = tmp_path / 'out'
+  template = (site / 'guide_template.html').read_text(encoding='utf-8')
+  build.build_guide('alpha', template, GUIDES, str(docs), lang='ru')
+  build.build_guide('alpha', template, GUIDES, str(docs))
+  page = (docs / 'ru' / 'alpha' / 'index.html').read_text(encoding='utf-8')
+  # the button in the body is the Russian one, though its own section, with its Russian words, is gone
+  assert '<p>x</p>\n<a class="cta" href="../../#install">' in page and 'Скачать Meridian<small>' in page
+  assert page.count('class="cta"') == 1 and 'Download Meridian' not in page
+  # a part with a Russian version takes it; one without is the same in both
+  assert '<figure>привет</figure><figure>same</figure>' in page and 'Спейсы' in page
+  en = (docs / 'alpha' / 'index.html').read_text(encoding='utf-8')
+  assert '<figure>hi</figure><figure>same</figure>' in en and 'Spaces' in en
+
+
+def test_build_guide_in_russian_a_template_word_not_found_asserts(build, site, tmp_path):
+  template = (site / 'guide_template.html').read_text(encoding='utf-8').replace('>Privacy<', '>Policy<')
+  with pytest.raises(AssertionError, match='>Privacy<'):
+    build.build_guide('alpha', template, GUIDES, str(tmp_path / 'out'), lang='ru')
+
+
+def test_the_privacy_page_has_no_russian_version(build, site, tmp_path):
+  template = (site / 'guide_template.html').read_text(encoding='utf-8')
+  build.build_guide('privacy', template, GUIDES + [{'slug': 'privacy', 'nav': 'P', 'nav_ru': 'П'}], str(tmp_path), root=True)
+  page = (tmp_path / 'privacy.html').read_text(encoding='utf-8')
+  assert 'rel="alternate" hreflang' not in page and 'class="lang-link"' not in page
+
+
 def test_build_guide_leftover_placeholder_asserts(build, site, tmp_path):
   with pytest.raises(AssertionError, match='alpha'):
     build.build_guide('alpha', '{{title}} {{unknown}} <!--cta-->x<!--/cta-->', GUIDES, str(tmp_path / 'out'))
@@ -258,7 +449,8 @@ def test_build_guide_template_without_a_download_asserts(build, site, tmp_path):
     build.build_guide('alpha', '{{title}}', GUIDES, str(tmp_path / 'out'))
 
 
-EXPECTED = [BASE, BASE + 'changelog.html', BASE + 'beta/', BASE + 'alpha/', BASE + 'privacy.html']
+EXPECTED = [BASE, BASE + 'changelog.html', BASE + 'ru/changelog.html', BASE + 'beta/', BASE + 'alpha/', BASE + 'ru/alpha/',
+            BASE + 'privacy.html']
 
 
 def files(root):
@@ -269,7 +461,8 @@ def test_main_out(build, site, tmp_path, capsys):
   docs = tmp_path / 'out'
   build.main(['--out', str(docs)])
   assert capsys.readouterr().out == '\n'.join(EXPECTED) + '\n'
-  assert files(docs) == ['alpha/index.html', 'beta/index.html', 'changelog.html', 'index.html', 'privacy.html', 'sitemap.xml']
+  assert files(docs) == ['alpha/index.html', 'beta/index.html', 'changelog.html', 'index.html', 'privacy.html',
+                         'ru/alpha/index.html', 'ru/changelog.html', 'sitemap.xml']
   assert (docs / 'sitemap.xml').read_text() == (
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + ''.join(f'  <url><loc>{u}</loc></url>\n' for u in EXPECTED) + '</urlset>\n')
@@ -277,6 +470,11 @@ def test_main_out(build, site, tmp_path, capsys):
   # each guide's tile has that guide's colour and icon (beta sets both, alpha takes the default and has none)
   assert f'<li><a class="tile s4" href="../beta/">{build.icon("box")}Beta</a></li>' in alpha
   assert '<li><a class="tile s6" href="../alpha/">Alpha</a></li>' in (docs / 'beta' / 'index.html').read_text(encoding='utf-8')
+  # the Russian guide takes the English one's colour, and lists no guide without a Russian version
+  ru = (docs / 'ru' / 'alpha' / 'index.html').read_text(encoding='utf-8')
+  assert '<section class="space hero s6">' in ru and 'class="tile ' not in ru
+  # the Russian changelog links to the Russian guides next to it
+  assert '<a href="alpha/#x">a</a>' in (docs / 'ru' / 'changelog.html').read_text(encoding='utf-8')
 
 
 def test_the_privacy_page_is_a_guide_at_the_root(build, site, tmp_path):

@@ -1,0 +1,327 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Tue, 1 Dec 2026 02:31:14 +0400
+Subject: [PATCH] Meridian: agent tools work in a hidden window and with the
+ screen locked
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The owner, 01.12: publishing to Discord through the MCP while working in
+another app, the tab drew no frames at all: press_key Enter did nothing
+(the editor sends on the next frames), the screenshot said "couldn't
+capture the tab", and the tools answered "pressed" anyway.
+
+- While an agent works in a window (KeepAwake, released after its idle
+  time) the window's compositor ticks on Viz's timer instead of the
+  display's vsync (ui::Compositor::HoldTimerVSync: Viz is told no display,
+  so ExternalBeginFrameSourceMac uses its DelayBasedTimeSource). macOS
+  stops the display link while the screen is locked or the display
+  sleeps; the tab then got no frames however awake it was.
+- A tab the agent left alone (or never touched) is woken first and gets
+  up to 1.5 s to draw before click, hover, type_text, press_key, scroll or
+  screenshot act on it: the first Enter after a pause was lost.
+- After the action the page is asked for a frame; none within 0.6 s adds
+  a "warning" to the answer ("the page isn't rendering (its window is
+  hidden or minimized, or the screen is locked or asleep)…"), and a failed
+  screenshot says why.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 146 +++++++++++++++++-
+ chrome/browser/meridian/agent/agent_service.h |  10 ++
+ ui/compositor/compositor.cc                   |  24 ++-
+ ui/compositor/compositor.h                    |   8 +
+ 4 files changed, 185 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index a1e058d790..3e3f5518a7 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ 
+ #include <algorithm>
++#include <set>
+ #include <utility>
+ 
+ #include "base/base64.h"
+@@ -75,6 +76,8 @@
+ #include "content/public/browser/render_frame_host.h"
+ #include "content/public/browser/render_widget_host.h"
+ #include "content/public/browser/render_widget_host_view.h"
++#include "ui/compositor/compositor.h"
++#include "ui/views/widget/widget.h"
+ #include "components/javascript_dialogs/app_modal_dialog_controller.h"
+ #include "components/javascript_dialogs/app_modal_dialog_manager.h"
+ #include "components/javascript_dialogs/app_modal_dialog_queue.h"
+@@ -719,6 +722,8 @@ struct AgentService::Call {
+   Reply reply;
+   // Keeps a hidden tab drawing (input and screenshots need frames).
+   base::ScopedClosureRunner capture;
++  // Run() woke the tab and looks at its frames afterwards (once).
++  bool frames_checked = false;
+   // The document this call started on: an approval holds for it alone.
+   mutable base::WeakPtr<content::WebContents> page;
+   mutable std::optional<content::WeakDocumentPtr> document;
+@@ -982,7 +987,135 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+   Run(std::move(call));
+ }
+ 
++namespace {
++
++constexpr char kNotRendering[] =
++    "the page isn't rendering (its window is hidden or minimized, or the "
++    "screen is locked or asleep), so the action may not have taken effect. "
++    "Check the page, or try again; activate_tab helps if it keeps happening.";
++
++}  // namespace
++
++// static
++void AgentService::ProbeFrames(content::WebContents* contents,
++                               base::TimeDelta max,
++                               base::OnceCallback<void(bool)> done) {
++  if (!contents) {
++    return std::move(done).Run(true);
++  }
++  struct Probe {
++    base::OnceCallback<void(bool)> done;
++    base::WeakPtr<content::WebContents> contents;
++    content::WeakDocumentPtr document;
++    base::TimeTicks deadline;
++    void Finish(bool rendered) {
++      if (done) {
++        std::move(done).Run(rendered);
++      }
++    }
++    // Every 50 ms until frames came or time is up (no cycle: the chain
++    // stops once done).
++    static void Tick(std::shared_ptr<Probe> p) {
++      if (!p->done) {
++        return;
++      }
++      if (!p->contents ||
++          p->document.AsRenderFrameHostIfValid() !=
++              p->contents->GetPrimaryMainFrame()) {
++        return p->Finish(true);
++      }
++      if (base::TimeTicks::Now() > p->deadline) {
++        return p->Finish(false);
++      }
++      p->contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
++          u"window.__meridianFrames || 0",
++          base::BindOnce(
++              [](std::shared_ptr<Probe> p, base::Value v) {
++                if (v.is_int() && v.GetInt() > 0) {
++                  p->Finish(true);
++                }
++              },
++              p),
++          ISOLATED_WORLD_ID_CHROME_INTERNAL);
++      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++          FROM_HERE, base::BindOnce(&Probe::Tick, p), base::Milliseconds(50));
++    }
++  };
++  auto p = std::make_shared<Probe>();
++  p->done = std::move(done);
++  p->contents = contents->GetWeakPtr();
++  p->document = contents->GetPrimaryMainFrame()->GetWeakDocumentPtr();
++  p->deadline = base::TimeTicks::Now() + max;
++  contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
++      u"(() => { const w = window; w.__meridianFrames = 0; const f = () => { "
++      u"if (++w.__meridianFrames < 3) requestAnimationFrame(f); }; "
++      u"requestAnimationFrame(f); return 0; })()",
++      base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
++  Probe::Tick(p);
++}
++
+ void AgentService::Run(std::unique_ptr<Call> call) {
++  // Input and screenshots need the page to draw. A tab the agent left alone
++  // for a while (or never touched) is woken first and gets a moment to draw
++  // before the action (the first Enter after a pause was lost: the editor
++  // sends on the next frames). Afterwards a page that still draws nothing
++  // makes the answer say so, instead of a quiet success.
++  static const base::NoDestructor<std::set<std::string>> kNeedsFrames(
++      {"click", "hover", "type_text", "press_key", "scroll", "screenshot"});
++  if (!call->frames_checked && kNeedsFrames->contains(call->tool)) {
++    call->frames_checked = true;
++    tabs::TabInterface* tab = TabFor(*call);
++    content::WebContents* contents = tab ? tab->GetContents() : nullptr;
++    if (contents && contents->GetPrimaryMainFrame()->IsRenderFrameLive()) {
++      const bool was_awake = awake_.contains(tab->GetHandle().raw_value());
++      KeepAwake(tab);
++      const bool screenshot = call->tool == "screenshot";
++      call->reply = base::BindOnce(
++          [](base::WeakPtr<content::WebContents> page, bool screenshot,
++             Reply reply, base::DictValue response) {
++            const std::string* error = response.FindString("error");
++            base::DictValue* result = response.FindDict("result");
++            if (!page || (screenshot ? !error || *error != "couldn't capture the tab"
++                                     : error || !result)) {
++              return std::move(reply).Run(std::move(response));
++            }
++            ProbeFrames(
++                page.get(), base::Milliseconds(screenshot ? 400 : 600),
++                base::BindOnce(
++                    [](bool screenshot, Reply reply, base::DictValue response,
++                       bool rendered) {
++                      if (screenshot) {
++                        response.Set(
++                            "error",
++                            rendered
++                                ? std::string("couldn't capture the tab: the "
++                                              "capture returned no picture; "
++                                              "try again")
++                                : std::string("couldn't capture the tab: ") +
++                                      kNotRendering);
++                      } else if (!rendered) {
++                        response.FindDict("result")->Set(
++                            "warning", std::string("The ") + kNotRendering);
++                      }
++                      std::move(reply).Run(std::move(response));
++                    },
++                    screenshot, std::move(reply), std::move(response)));
++          },
++          contents->GetWeakPtr(), screenshot, std::move(call->reply));
++      if (!was_awake) {
++        ProbeFrames(contents, base::Milliseconds(1500),
++                    base::BindOnce(
++                        [](base::WeakPtr<AgentService> self,
++                           std::unique_ptr<Call> call, bool) {
++                          if (self) {
++                            self->Run(std::move(call));
++                          }
++                        },
++                        weak_factory_.GetWeakPtr(), std::move(call)));
++        return;
++      }
++    }
++  }
+   using Method = void (AgentService::*)(std::unique_ptr<Call>);
+   static const base::NoDestructor<std::map<std::string, Method>> methods({
+       {"list_spaces", &AgentService::ListSpaces},
+@@ -1341,7 +1474,8 @@ void AgentService::FinishScreenshot(std::unique_ptr<Call> call,
+ 
+ void AgentService::KeepAwake(tabs::TabInterface* tab) {
+   content::WebContents* contents = tab ? tab->GetContents() : nullptr;
+-  if (!contents) {
++  // (A test of what the agent is told when a page doesn't draw.)
++  if (!contents || meridian::HasTestSwitch("meridian-test-agent-no-keep-awake")) {
+     return;
+   }
+   // A background tab Chromium froze (or would throttle), or a window that is
+@@ -1388,6 +1522,16 @@ void AgentService::KeepAwake(tabs::TabInterface* tab) {
+           /*is_activity=*/false);
+     }
+   }
++#if BUILDFLAG(IS_MAC)
++  if (!awake.timer_vsync) {
++    if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(
++            contents->GetTopLevelNativeWindow())) {
++      if (ui::Compositor* compositor = widget->GetCompositor()) {
++        awake.timer_vsync = compositor->HoldTimerVSync();
++      }
++    }
++  }
++#endif
+   if (!awake.release) {
+     awake.release = std::make_unique<base::OneShotTimer>();
+   }
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 8f18e1a281..dcd6ec4ef5 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -194,10 +194,20 @@ class AgentService : public KeyedService {
+     // Viz held the tab back to a few frames a second.
+     base::WeakPtr<content::WebContents> outer;
+     base::ScopedClosureRunner outer_capture;
++    // The window's frames from a timer, not the display: macOS stops the
++    // display's vsync while the screen is locked or the display sleeps, and
++    // the tab then drew nothing at all (01.12: Enter in Discord never sent).
++    base::ScopedClosureRunner timer_vsync;
+     std::unique_ptr<base::OneShotTimer> release;
+   };
+   std::map<int32_t, Awake> awake_;
+   void KeepAwake(tabs::TabInterface* tab);
++  // Whether the page draws frames: requestAnimationFrame in an isolated
++  // world, asked again every 50 ms until `max`. A page that went to another
++  // document meanwhile counts as drawing (nothing to tell).
++  static void ProbeFrames(content::WebContents* contents,
++                          base::TimeDelta max,
++                          base::OnceCallback<void(bool)> done);
+   base::CancelableTaskTracker history_tracker_;
+   base::WeakPtrFactory<AgentService> weak_factory_{this};
+ };
+diff --git a/ui/compositor/compositor.cc b/ui/compositor/compositor.cc
+index fb3d79edb6..7ea144ff61 100644
+--- a/ui/compositor/compositor.cc
++++ b/ui/compositor/compositor.cc
+@@ -370,7 +370,7 @@ void Compositor::SetLayerTreeFrameSink(
+         gfx::SkM44ToTransform(display_color_matrix_));
+     display_private_->SetOutputIsSecure(output_is_secure_);
+ #if BUILDFLAG(IS_MAC)
+-    display_private_->SetVSyncDisplayID(display_id_);
++    display_private_->SetVSyncDisplayID(VSyncDisplayIDForViz());
+ #endif
+     if (has_vsync_params_) {
+       display_private_->SetDisplayVSyncParameters(vsync_timebase_,
+@@ -548,11 +548,31 @@ void Compositor::SetVSyncDisplayID(const int64_t display_id) {
+ 
+   display_id_ = display_id;
+ 
+-  if (display_private_) {
++  if (display_private_ && !timer_vsync_holds_) {
+     display_private_->SetVSyncDisplayID(display_id);
+   }
+ }
+ 
++int64_t Compositor::VSyncDisplayIDForViz() const {
++  return timer_vsync_holds_ ? display::kInvalidDisplayId : display_id_;
++}
++
++base::ScopedClosureRunner Compositor::HoldTimerVSync() {
++  if (timer_vsync_holds_++ == 0 && display_private_) {
++    display_private_->SetVSyncDisplayID(display::kInvalidDisplayId);
++  }
++  return base::ScopedClosureRunner(base::BindOnce(
++      [](base::WeakPtr<Compositor> self) {
++        if (!self || --self->timer_vsync_holds_ > 0) {
++          return;
++        }
++        if (self->display_private_) {
++          self->display_private_->SetVSyncDisplayID(self->display_id_);
++        }
++      },
++      weak_ptr_factory_.GetWeakPtr()));
++}
++
+ int64_t Compositor::display_id() const {
+   return display_id_;
+ }
+diff --git a/ui/compositor/compositor.h b/ui/compositor/compositor.h
+index da5894c353..8bca04b225 100644
+--- a/ui/compositor/compositor.h
++++ b/ui/compositor/compositor.h
+@@ -247,6 +247,10 @@ class COMPOSITOR_EXPORT Compositor
+   // Set the current CGDirectDisplayID and update the private client.
+   void SetVSyncDisplayID(const int64_t display_id);
+   int64_t display_id() const;
++  // Meridian: begin frames from a timer instead of the display's vsync while
++  // held. macOS stops the display link while the screen is locked or the
++  // display sleeps; an AI agent at work in the window still needs frames.
++  [[nodiscard]] base::ScopedClosureRunner HoldTimerVSync();
+ 
+   void UpdateRefreshRate(float refresh_rate);
+ #endif
+@@ -638,6 +642,10 @@ class COMPOSITOR_EXPORT Compositor
+ #if BUILDFLAG(IS_MAC)
+   // Current CGDirectDisplayID for the screen.
+   int64_t display_id_ = display::kInvalidDisplayId;
++  // Meridian: HoldTimerVSync() holders; while any, Viz is told no display (so
++  // it ticks on its timer).
++  int timer_vsync_holds_ = 0;
++  int64_t VSyncDisplayIDForViz() const;
+ #endif
+ 
+   // Current vsync refresh rate per second. Initialized to 60hz as a reasonable

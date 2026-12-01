@@ -3,6 +3,8 @@
    it floats with no ground of its own, over the space under it. Without that it is a band: the page
    scrolls under it. */
 .nav{--d:"Anybody","Arial Narrow",sans-serif;--t:"Instrument Sans",ui-sans-serif,sans-serif;position:fixed;z-index:60;top:22px;left:28px;right:28px;display:flex;align-items:center;gap:26px;color:var(--ink);font:700 16px/1 var(--t);transition:color .5s}
+/* Anybody and Instrument Sans have no Cyrillic */
+html[lang="ru"] .nav{--d:"Roboto Flex","Arial Narrow",sans-serif;--t:"Roboto Flex",ui-sans-serif,sans-serif}
 html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--bg);transition:color .5s,background .35s}
 .nav a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;height:48px}
 /* the mark stands on the wordmark's baseline and is as tall as its capitals */
@@ -22,8 +24,14 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .nav .go:hover i,.nav .go:focus-visible i{transform:none;border-radius:14px 0 0 14px}
 .nav .go:hover b,.nav .go:focus-visible b{transform:none;border-radius:0 14px 14px 0}
 .nav .go:active i,.nav .go:active b{transform:translateY(6px);box-shadow:0 0 0 transparent}
+/* a link to the other language is one more than the landing page has: the outside links make room */
+@media (max-width:900px){
+  .nav nav:has(.lang-link) .x{display:none}
+}
 @media (max-width:480px){
   .nav .x,.nav .ni{display:none}
+  /* one link beside the brand: the other language, where there is one */
+  .nav nav:has(.lang-link) a:not(.lang-link){display:none}
   .nav{left:16px;right:16px;top:14px;gap:6px;font-size:15px}
   html:not(.kin) .nav{padding:8px 16px 6px}
   .nav nav a{padding:0 10px;opacity:1}

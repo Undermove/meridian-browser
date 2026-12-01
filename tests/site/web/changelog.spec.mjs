@@ -1,14 +1,62 @@
 import { test, expect } from './fixtures.mjs';
 
-test('the changelog is one page, in English, with no language to choose', async ({ page }) => {
+const SITE = 'https://meridianbrowser.app/';
+const cyrillic = (page) => page.evaluate(() => /[\u0400-\u04FF]/.test(document.body.innerText));
+
+test('the English changelog is in English, and its header links to the Russian one', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('docs/changelog.html');
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
-  await expect(page.locator('[data-set-lang], .lang, .lang-link, [lang="ru"], link[hreflang]')).toHaveCount(0);
-  expect(await page.evaluate(() => /[\u0400-\u04FF]/.test(document.documentElement.outerHTML))).toBe(false);
+  await expect(page.locator('a.lang-link')).toHaveAttribute('href', SITE + 'ru/changelog.html');
+  await expect(page.locator('a.lang-link')).toHaveText('Русский');
+  expect(await page.locator('link[rel="alternate"][hreflang]').evaluateAll((ls) => ls.map((l) => [l.hreflang, l.href])))
+    .toEqual([['en', SITE + 'changelog.html'], ['ru', SITE + 'ru/changelog.html'], ['x-default', SITE + 'changelog.html']]);
+  // nothing else in it is Russian
+  expect(await page.evaluate(() => { const b = document.body.cloneNode(true); b.querySelector('.lang-link').remove(); return /[\u0400-\u04FF]/.test(b.innerText); })).toBe(false);
   await expect(page.locator('.release').first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('the Russian changelog is the same page in Russian, with every release', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('docs/ru/changelog.html');
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('ru');
+  await expect(page).toHaveTitle('Что нового в Meridian');
+  await expect(page.locator('a.lang-link')).toHaveAttribute('href', SITE + 'changelog.html');
+  await expect(page.locator('a.lang-link')).toHaveText('English');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', SITE + 'ru/changelog.html');
+  await expect(page.getByRole('heading', { level: 1, name: 'Что нового', exact: true })).toBeVisible();
+  await expect(page.locator('h1 .fat i')).toHaveText(['н', 'о', 'в', 'о', 'г', 'о']);
+  // the title stays in its half of the hero, clear of the newest releases
+  const [title, slabs] = await page.evaluate(() => [document.querySelector('h1 .fat').getBoundingClientRect().right, document.querySelector('.tickets').getBoundingClientRect().left]);
+  expect(title).toBeLessThan(slabs);
+  // the same releases as the English page, each with its Russian words
+  const ids = (p) => p.locator('.release').evaluateAll((els) => els.map((r) => r.id));
+  const en = await page.context().newPage();
+  await en.goto('docs/changelog.html');
+  expect(await ids(page)).toEqual(await ids(en));
+  expect(await page.locator('.release .summary').evaluateAll((ps) => ps.filter((p) => !/[\u0400-\u04FF]/.test(p.textContent)).length)).toBe(0);
+  await expect(page.locator('.hero .tickets a').first().locator('i')).toHaveText('Последняя');
+  // the rail of a line is named in Russian too
+  await expect(page.locator('.rail').first()).toHaveAttribute('aria-label', 'Релизы 1.5');
+  await expect(en.locator('.rail').first()).toHaveAttribute('aria-label', 'Releases of 1.5');
+  expect(await page.locator('.jump').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Версии"');
+  expect(await page.locator('.release').first().locator('.rhead').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Что нового в Meridian"');
+  // the page's own links stay on it; the shared files and the home page are one folder up
+  expect(await page.locator('.hero .tickets a').first().getAttribute('href')).toBe('#v1.5.5');
+  expect(await page.locator('footer a').evaluateAll((as) => as.map((a) => a.getAttribute('href')).filter((h) => !h.startsWith('http')))).toEqual(['../#install', '../', '../privacy.html']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+  expect(errors).toEqual([]);
+});
+
+test('the Russian changelog does not scroll sideways on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('docs/ru/changelog.html');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  expect(await cyrillic(page)).toBe(true);
 });
 
 test('the bar stays at the top, over the page, and the brand is never covered', async ({ page }) => {
@@ -63,7 +111,7 @@ test.describe('the releases', () => {
     }
   });
 
-  for (const [hash, id] of [['', 'v1.5.4'], ['#v1.2.0', 'v1.2.0']]) {
+  for (const [hash, id] of [['', 'v1.5.5'], ['#v1.2.0', 'v1.2.0']]) {
     test(`${hash || 'no address'}: ${id} is the one lifted out, under "What's new in Meridian"`, async ({ page }) => {
       await page.goto('docs/changelog.html' + hash);
       const looks = await page.locator('.release').evaluateAll((els) => els.map((r) => ({ id: r.id, tag: getComputedStyle(r.querySelector('.rhead'), '::before').content })));

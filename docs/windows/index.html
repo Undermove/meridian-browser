@@ -13,6 +13,9 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://meridianbrowser.app/windows/">
+<link rel="alternate" hreflang="en" href="https://meridianbrowser.app/windows/">
+<link rel="alternate" hreflang="ru" href="https://meridianbrowser.app/ru/windows/">
+<link rel="alternate" hreflang="x-default" href="https://meridianbrowser.app/windows/">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="../icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,7 +23,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=DM+Mono:wght@400;500&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box}
+/* Anybody, Instrument Sans and DM Mono have no Cyrillic: the Russian pages load Roboto Flex too (build.py swaps the font link). DM Mono still sets their Latin labels. */
 html{-webkit-text-size-adjust:100%;overflow-x:clip;scroll-padding-top:86px;--disp:"Anybody","Arial Narrow",sans-serif;--text:"Instrument Sans",ui-sans-serif,sans-serif;--mono:"DM Mono",ui-monospace,monospace}
+html[lang="ru"]{--disp:"Roboto Flex","Arial Narrow",sans-serif;--text:"Roboto Flex",ui-sans-serif,sans-serif;--mono:"DM Mono","Roboto Flex",ui-monospace,monospace}
 body{margin:0;overflow-x:clip;background:#FFF0D9;color:#1B0A03;font:500 19px/1.55 var(--text);-webkit-font-smoothing:antialiased}
 img{max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:3px}
@@ -45,6 +50,8 @@ h1,h2,h3,p,ul,ol{margin:0}
    it floats with no ground of its own, over the space under it. Without that it is a band: the page
    scrolls under it. */
 .nav{--d:"Anybody","Arial Narrow",sans-serif;--t:"Instrument Sans",ui-sans-serif,sans-serif;position:fixed;z-index:60;top:22px;left:28px;right:28px;display:flex;align-items:center;gap:26px;color:var(--ink);font:700 16px/1 var(--t);transition:color .5s}
+/* Anybody and Instrument Sans have no Cyrillic */
+html[lang="ru"] .nav{--d:"Roboto Flex","Arial Narrow",sans-serif;--t:"Roboto Flex",ui-sans-serif,sans-serif}
 html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--bg);transition:color .5s,background .35s}
 .nav a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;height:48px}
 /* the mark stands on the wordmark's baseline and is as tall as its capitals */
@@ -64,8 +71,14 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .nav .go:hover i,.nav .go:focus-visible i{transform:none;border-radius:14px 0 0 14px}
 .nav .go:hover b,.nav .go:focus-visible b{transform:none;border-radius:0 14px 14px 0}
 .nav .go:active i,.nav .go:active b{transform:translateY(6px);box-shadow:0 0 0 transparent}
+/* a link to the other language is one more than the landing page has: the outside links make room */
+@media (max-width:900px){
+  .nav nav:has(.lang-link) .x{display:none}
+}
 @media (max-width:480px){
   .nav .x,.nav .ni{display:none}
+  /* one link beside the brand: the other language, where there is one */
+  .nav nav:has(.lang-link) a:not(.lang-link){display:none}
   .nav{left:16px;right:16px;top:14px;gap:6px;font-size:15px}
   html:not(.kin) .nav{padding:8px 16px 6px}
   .nav nav a{padding:0 10px;opacity:1}
@@ -286,6 +299,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
    and straight sides that leave them at a tangent (no corner where they meet), stretched to fill
    that box. */
 .heart::before{content:"";position:absolute;z-index:0;inset:10.5% -3% 23.1%;background:#FF4D6D;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22' preserveAspectRatio='none'%3E%3Cpath d='M12 22L1.48 9.95A6 6 0 1 1 12 6A6 6 0 1 1 22.52 9.95z'/%3E%3C/svg%3E") center/100% 100% no-repeat;transform-origin:50% 70%;animation:beat 1.3s ease-out infinite}
+html[lang="ru"] .heart::before{inset:17.6% -3% 20.8%}
 .heart span{position:relative}
 .heart span::before,.heart span::after{position:absolute;font-size:max(.17em,13px);animation:drift var(--t) ease-in-out infinite alternate}
 .heart span::before{content:"";left:var(--x);top:var(--y);width:1.15em;height:1.15em;background:var(--c);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 1.5l19 8.6-8.2 2.6-2.8 8.3z' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 1.5l19 8.6-8.2 2.6-2.8 8.3z' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
@@ -298,6 +312,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 .heart>span>span::after{content:"Claude Code";content:"Claude Code" / ""}
 .heart>span>span>span{--x:86%;--y:38%;--c:#FFD41F;--k:#3A0611;--t:2.7s}
 .heart>span>span>span::after{content:"Your agent";content:"Your agent" / ""}
+html[lang="ru"] .heart>span>span>span::after{content:"Ваш агент";content:"Ваш агент" / ""}
 .arch:has(.heart) .arc .line{animation:draw var(--dur) cubic-bezier(.37,0,.63,1) var(--wait) both,pulse 1.3s ease-out calc(var(--wait) + var(--dur)) infinite}
 @keyframes beat{from{transform:scale(1)}12%{transform:scale(1.14)}24%{transform:scale(1.02)}36%{transform:scale(1.09)}55%{transform:scale(1)}to{transform:scale(1)}}
 @keyframes drift{to{translate:.5em .4em}}
@@ -813,6 +828,8 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 .tx .quote p{font:900 clamp(30px,3.6vw,50px)/.94 var(--disp);font-stretch:76%;text-transform:uppercase;text-wrap:balance}
 .tx .quote p::before{content:"“"}
 .tx .quote p::after{content:"”"}
+html[lang="ru"] .tx .quote p::before{content:"«"}
+html[lang="ru"] .tx .quote p::after{content:"»"}
 .tx .quote cite{display:block;margin-top:18px;font:500 12.5px/1 var(--mono);font-style:normal;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
 .tx .quote+p{margin-top:34px}
 .tx .slip+.slip{margin-top:30px}
@@ -908,6 +925,7 @@ td>.yes+small{white-space:nowrap}
 tr.us{--face:var(--bg);--on:var(--ink);--wall:color-mix(in srgb,var(--bg) 58%,#000)}
 tr.us td{color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 6px 0 var(--wall)}
 td.us::after{content:"ours";position:absolute;left:14px;top:-10px;padding:4px 8px 3px;border-radius:8px;background:var(--ink);color:var(--bg);box-shadow:0 2px 0 rgba(0,0,0,.25);font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;transform:rotate(-4deg)}
+html[lang="ru"] td.us::after{content:"наш"}
 .tx .slip+.tablewrap,.tx p+.tablewrap{margin-top:30px}
 .tx .feats a{color:inherit}
 
@@ -1010,6 +1028,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
     <a href="../#faq">Questions</a>
     <a class="x" href="https://github.com/Undermove/meridian-browser">GitHub</a>
     <a class="x" href="https://discord.gg/kuQRHfG39r">Discord</a>
+    <a class="lang-link" href="https://meridianbrowser.app/ru/windows/" hreflang="ru">Русский</a>
   </nav>
   <a class="go far" id="nav-go" href="../#install"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg></i><b>Download</b></a>
 </header>
