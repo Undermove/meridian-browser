@@ -252,7 +252,8 @@ test('Studio: a task in plain words, a permission card answered with a button, f
     assert.match(info.home, /Meridian Studio$/);
     delete info.home;
     delete info.beta;  // (a Beta build says so)
-    assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer', lang: info.lang });
+    // Designer tools in ordinary tabs: off until Settings turns them on (a fresh profile).
+    assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer', lang: info.lang, designerTools: false });
     assert.match(info.lang, /^(en|ru)$/, 'Studio speaks the browser UI\'s language');
     assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
     assert.equal(await wb.eval(`document.querySelector('#st-switch-dock .st-switch button.on').dataset.view`), 'studio');
@@ -1067,6 +1068,7 @@ test('«Попробуйте»: every demo by a real click — on the page besid
       await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
       const text = await wb.eval(`document.querySelector('#st-feed').innerText`);
       assert.match(text, keys, `${id}: its gesture is told`);
+      assert.match(text, /Настройках › Designer tools/, `${id}: and where the tools are turned on (off in a fresh profile)`);
       assert.doesNotMatch(text, /не запустился/, `${id}: ran`);
       const site = await wb.eval(`window.workbench.studioPoint('site')`);
       assert.equal(site.url, shop, `${id}: the page beside Studio`);

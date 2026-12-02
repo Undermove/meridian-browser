@@ -3098,7 +3098,8 @@ function stDemoEnd() {
 
 function stDemoFinish(run, d) {
   stDemoSay(run, { kind: 'say', who: 'tools', text: d.after });
-  stDemoSay(run, { kind: 'keys', text: d.keys });
+  // Designer tools off (managers, everyday browsing): how to have them in ordinary tabs.
+  stDemoSay(run, { kind: 'keys', text: ST.info?.designerTools === false ? `${STW().demos.keysOff} ${d.keys}` : d.keys });
   stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
 }
 

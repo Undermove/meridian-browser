@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 02:03:14 +0400
+Subject: [PATCH] Meridian: Studio knows whether designer tools are on
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+studioInfo().designerTools: off for managers and everyday browsing
+until turned on in Settings, so Studio's tour and tool demos say how to
+have them in ordinary tabs (⇧⌘X, ⌥ for the loupe) instead of a key that
+does nothing.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/studio.cc | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 90fd562b42..f1f3a04523 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -166,6 +166,9 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     const std::string chosen =
+         MainProfileFor(profile_)->GetPrefs()->GetString(prefs::kStudioPersona);
+     info.Set("chosen", !chosen.empty());
++    // Designer tools (⇧⌘X, ⌥ for the lens) on: off for managers and everyday
++    // browsing until turned on in Settings; Studio's words say so.
++    info.Set("designerTools", toolkit::Enabled(profile_));
+     std::string forced = TestSwitchValue("meridian-test-persona");
+     // "Кто вы?" shows until the person picks (tests that name a persona skip
+     // it).
