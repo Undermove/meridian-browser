@@ -839,6 +839,14 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
    model menu open it comes up above the dock, so the menu is never drawn under the dock's pill. */
 #studio .st-composer:has(.st-mode-menu) { z-index: 7; }
 .st-mode-sp { display: inline-block; width: 13px; flex: none; }
+/* Who works: the agent's mark beside its name; Claude Code's models under it, indented. */
+.st-who-mark { display: inline-flex; width: 14px; height: 14px; flex: none; border-radius: 3px; overflow: hidden; }
+.st-who-mark:empty { display: none; }
+.st-who-mark svg { width: 14px; height: 14px; }
+#studio .st-who-btn { gap: 6px; max-width: 260px; }
+#studio .st-who-menu { max-height: min(70vh, 460px); overflow: auto; }
+#studio .st-who-menu .st-who-sub { padding-left: 30px; }
+.st-who-note { padding: 6px 8px 4px 29px; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); }
 #st-form.drop { box-shadow: 0 0 0 2px var(--st-acc), var(--e1); }
 
 /* The Studio | Workbench switch: one element, fixed at the top bar's right edge in both modes (same box,

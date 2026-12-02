@@ -1,5 +1,5 @@
-/* Meridian Studio — the Workbench's Claude Code sessions as a chat, for people who don't use a
- * terminal (designers, managers). A second view of the same page and the same terminals: the
+/* Meridian Studio — the Workbench's agent sessions (Claude Code, or whichever coding agent the
+ * person has: studio-agents.js) as a chat, for people who don't use a terminal (designers, managers). A second view of the same page and the same terminals: the
  * "Студия | Workbench" switch shows one or the other, the session goes on underneath.
  *
  *   task list (each Claude Code terminal) | chat: steps in plain words, questions as cards, files |
@@ -28,7 +28,9 @@ const ST = {
   el: null,
   sending: false,
 };
-const STW = () => StudioWords.T[ST.lang];
+// (Its words name the agent of the task in sight, or the one a new task starts with: «Claude» is
+// «OpenCode» for an OpenCode task.)
+const STW = () => StudioAgents.words(StudioWords.T[ST.lang], stWhoKind());
 // ⌘/⌥/Finder on a Mac, Ctrl/Alt/«папке» elsewhere (studio-words.js keeps tokens).
 const isMac = typeof wb !== 'undefined' && wb.platform === 'darwin';
 // Remix in Studio (the dock's Remix and App, its examples, the tour's part, words that start it):
@@ -47,10 +49,29 @@ function stTask(t) {
   return k;
 }
 
-// Studio's tasks: every Claude Code session open in the Workbench (started in Studio, or reopened
-// there with Resume), so a session picked up again is never missing from Studio.
-const stTerms = () => (typeof S !== 'undefined' ? S.terms.filter((t) => t.kind === 'claude' && !t.closed && !ST.gone?.has(t.id)) : []);
+// Studio's tasks: every agent session open in the Workbench (started in Studio, or reopened there
+// with Resume), so a session picked up again is never missing from Studio.
+const stTerms = () => (typeof S !== 'undefined' ? S.terms.filter((t) => StudioAgents.isAgent(t.kind) && !t.closed && !ST.gone?.has(t.id)) : []);
 const stCurrent = () => stTerms().find((t) => t.id === ST.current) || null;
+const stIsClaude = (t) => !!t && t.kind === 'claude';
+
+// ---------------------------------------------------------------- who works: the agent and its model
+
+// The agents Studio can start (installed, as the Workbench found them; signed in or can't tell, as
+// ⌘J checks it), and who a new task starts with: the one picked last, else Claude Code, else the
+// first there is (only OpenCode on this computer: OpenCode).
+const ST_AGENT_KEY = 'meridian.studio.agent';
+const stAgents = () => StudioAgents.available(typeof S !== 'undefined' ? S.info?.agents : null, typeof S !== 'undefined' ? S.signIns : null);
+function stAgentForNew() {
+  let saved = '';
+  try { saved = localStorage.getItem(ST_AGENT_KEY) || ''; } catch {}
+  return StudioAgents.pick(stAgents(), ST.agent || saved) || 'claude';
+}
+// The agent the words speak of: the task's, or the next task's.
+function stWhoKind() {
+  const t = typeof S !== 'undefined' ? S.terms?.find((x) => x.id === ST.current && StudioAgents.isAgent(x.kind)) : null;
+  return t?.kind || (typeof S !== 'undefined' && S.info?.agents ? stAgentForNew() : 'claude');
+}
 const stReduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------------------------------------------------------------- status (shared with the chats list)
@@ -62,6 +83,8 @@ function stStatus(t) {
   // A question on screen is the task waiting for the person, whatever else says otherwise: the row's
   // dot and the card always agree.
   if (!t.exited && ST.mission[t.id]?.asks?.length) return 'needs';
+  // An agent without Claude Code's hooks: what its screen shows (a turn running, a question).
+  if (!StudioAgents.AGENTS[t.kind]?.hooks) return stScreenStatus(t);
   // Stopped with ■: Claude Code fires no Stop hook on an interrupt, so the hooks would say «working»
   // forever. Idle until a new hook event (stInterrupted).
   if (stInterrupted(t)) return 'idle';
@@ -77,6 +100,23 @@ function stStatus(t) {
   if (t.exited) return 'idle';
   if (m?.asks?.length || m?.status === 'waiting') return 'needs';
   if (m && ['thinking', 'tool', 'starting'].includes(m.status)) return m.status === 'starting' && !k?.model.turns.length ? 'idle' : 'work';
+  if (k && !k.seen) return 'done';
+  return 'idle';
+}
+
+// From the screen of an agent that doesn't report to Mission Control: working while its «esc to
+// interrupt» (or its own words for it) shows, waiting when it shows a numbered question, done when a
+// turn ended while the person looked elsewhere.
+function stScreenStatus(t) {
+  const k = ST.tasks.get(t.id);
+  if (t.exited) return 'idle';
+  if (stInterrupted(t)) return 'idle';
+  const busy = stScreenBusy(t);
+  if (busy) { if (k) k.wasBusy = Date.now(); return 'work'; }
+  const ask = k?.model.turns.length || k?.sentAt ? stScreenAsk(t) : null;
+  if (ask && ask.question && ask.options.length >= 2) return 'needs';
+  // Sent and not yet running on its screen: working (its first seconds).
+  if (k?.sentAt && (!k.wasBusy || k.wasBusy < k.sentAt) && Date.now() - k.sentAt < 4000) return 'work';
   if (k && !k.seen) return 'done';
   return 'idle';
 }
@@ -103,7 +143,8 @@ function stInterrupted(t) {
 
 // Claude Code's screen while a turn runs: «… esc to interrupt» under the spinner. Gone (it reads
 // «Interrupted», the prompt is back): stopped.
-const stScreenBusy = (t) => /esc to interrupt/i.test(stScreen(t, 14));
+const stScreenBusy = (t) => StudioAgents.busy(t.kind, stScreen(t, 14));
+const stStopKey = (t) => StudioAgents.AGENTS[t.kind]?.stop || '\x1b';
 const ST_ESC_AGAIN_MS = 150;
 
 // ■: Esc to Claude Code, and the task idle here at once (no live line, the send button back, no
@@ -111,7 +152,7 @@ const ST_ESC_AGAIN_MS = 150;
 // Claude Code does with its own queue.
 function stInterrupt(t) {
   const k = stTask(t);
-  wb.ptyWrite(t.id, '\x1b');
+  wb.ptyWrite(t.id, stStopKey(t));
   k.interrupted = { sig: stHookSig(t), at: Date.now() };
   k.stuck = false;
   const input = $('#st-input');
@@ -135,7 +176,7 @@ async function stConfirmInterrupt(t, k, mine) {
   const confirm = () => { mine.sig = stHookSig(t); mine.confirmed = true; };
   await wait(ST_ESC_AGAIN_MS);
   if (!still()) return;
-  if (stScreenBusy(t)) wb.ptyWrite(t.id, '\x1b');
+  if (stScreenBusy(t)) wb.ptyWrite(t.id, stStopKey(t));
   for (let i = 0; i < 20; i++) {
     await wait(150);
     if (!still()) return;
@@ -481,7 +522,12 @@ function stBuild() {
   });
   document.addEventListener('pointerdown', (e) => { if (ST.modeMenu && !e.target.closest('#st-mode')) { ST.modeMenu = false; stRender(); } });
   $('#st-model', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-llm-open]')) { ST.llmMenu = !ST.llmMenu; stRender(); return; }
+    if (e.target.closest('[data-llm-open]')) { ST.llmMenu = !ST.llmMenu; ST.whoMore = false; stRender(); return; }
+    if (e.target.closest('[data-who-more]')) { ST.whoMore = !ST.whoMore; stRender(); return; }
+    const install = e.target.closest('[data-who-install]');
+    if (install) { ST.llmMenu = false; stShow('workbench'); if (typeof installAgent === 'function') installAgent(install.dataset.whoInstall); return; }
+    const agent = e.target.closest('[data-agent]');
+    if (agent) { stSetAgent(agent.dataset.agent); return; }
     const pick = e.target.closest('[data-llm]');
     if (pick) stSetLlm(stCurrent(), pick.dataset.llm);
   });
@@ -780,7 +826,7 @@ function stPastNote() {
     const k = ST.tasks.get(t.id);
     const name = t.custom || (k?.loaded ? stTitle(t) : '') || e?.name || '';
     if (e && e.name === name && e.taskDir === (t.taskDir || '') && Date.now() - (e.at || 0) < 60_000) continue;
-    all[t.sessionId] = { name, taskDir: t.taskDir || '', at: Date.now() };
+    all[t.sessionId] = { name, taskDir: t.taskDir || '', at: Date.now(), kind: t.kind };
     changed = true;
   }
   if (changed) stPastSave(all);
@@ -788,7 +834,8 @@ function stPastNote() {
 async function stPastList() {
   const open = new Set(stTerms().map((t) => t.sessionId).filter(Boolean));
   const all = stPastLoad();
-  const out = Object.entries(all).map(([id, e]) => ({ id, name: e.name || '', taskDir: e.taskDir || '', at: e.at || 0 }));
+  // (Picked up again with its own agent: Claude Code and Codex can resume a session by its id.)
+  const out = Object.entries(all).filter(([, e]) => !e.kind || e.kind === 'claude' || e.kind === 'codex').map(([id, e]) => ({ id, name: e.name || '', taskDir: e.taskDir || '', at: e.at || 0, kind: e.kind || 'claude' }));
   // Claude Code's own sessions of this folder (ones from before Studio kept a list, too).
   try {
     const data = await wb.claudeAccountSessions();
@@ -833,7 +880,7 @@ async function stPastOpen(e) {
   const open = stTerms().find((t) => t.sessionId === e.id);
   let t = open;
   if (!t) {
-    t = await launch('claude', { resumeId: e.id, studio: true, taskDir: e.taskDir || '', name: e.name || '' });
+    t = await launch(e.kind || 'claude', { resumeId: e.id, studio: true, taskDir: e.taskDir || '', name: e.name || '' });
     if (!t) { toast(STW().notStarted); return; }
     if (e.name && !t.custom) t.custom = e.name;
     if (typeof syncTermMeta === 'function') syncTermMeta(t);
@@ -898,6 +945,7 @@ function stRenderFeed(t) {
   const parts = [];
   if (k.demoNote) parts.push(`<div class="st-note st-demo-note" data-key="demo">${stCursorIcon()}<span>${esc(k.demoNote)}</span></div>`);
   if (!t.studio && m.turns.length) parts.push(`<div class="st-note" data-key="note">${icon('info', 12)}<span>${esc(w.startedInWorkbench)}</span></div>`);
+  if (k.format === '' && m.turns.length) parts.push(`<div class="st-note" data-key="screen">${icon('info', 12)}<span>${esc(w.who.screenNote)}</span></div>`);
   // The last turns only (a long session renders fast); earlier ones on scroll-up or a click.
   const shown = k.shownTurns || ST_TURNS;
   const from = Math.max(0, m.turns.length - shown);
@@ -917,7 +965,7 @@ function stRenderFeed(t) {
     const said = turn.prompt && k.said?.get(stKey(stClean(turn.prompt)));
     const chip = turn.prompt && k.saidChip?.get(stKey(stClean(turn.prompt)));
     if (turn.prompt && said !== '') {
-      const edit = idle && !said ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
+      const edit = idle && !said && stIsClaude(t) ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
       parts.push(`<div class="st-msg-user${edit ? ' editable' : ''}" data-key="u${ti}">${esc(said || stShownPrompt(stClean(turn.prompt)))}${chip ? stChipHtml(chip) : ''}${edit}</div>`);
       if (k.rewindError?.at === ti) parts.push(`<div class="st-note st-edit-failed" data-key="ef${ti}" role="alert">${icon('info', 12)}<span>${esc(k.rewindError.text)}</span></div>`);
       if (k.editing === ti) {
@@ -1760,7 +1808,7 @@ async function stOnFeedClick(e) {
         return;
       }
       await stWhenReady(t);
-      stType(t, text);
+      stType(t, StudioAgents.withIntro(t.studioIntro, text));
     } else {
       // «No»: that Claude Code never started work; it goes, the message stays in the box.
       if (typeof killTerm === 'function') await killTerm(t, { quiet: true }); else wb.ptyWrite(t.id, '\x1b');
@@ -1843,8 +1891,12 @@ async function stSubmit() {
       // (Named as the task is: a starter's or a demo's name, else the message.)
       if (!again) { try { taskDir = (await wb.studioTaskFolder(ST.nextName || text)) || ''; } catch {} }
       if (again && typeof killTerm === 'function') await killTerm(again, { quiet: true });
-      t = await launch('claude', { studio: true, taskDir });
+      // Whoever the switcher says (Claude Code: the model picked before the task began, by its flag).
+      const kind = stAgentForNew();
+      const model = kind === 'claude' && ST.nextLlm && ST.nextLlm !== 'sonnet' ? ST.nextLlm : '';
+      t = await launch(kind, { studio: true, taskDir, ...(model ? { model } : {}) });
       if (!t) { toast(STW().notStarted); return; }
+      if (model) stTask(t).llmPick = model;
       // Named after what the person asked, from the start (never «Untitled»).
       t.custom = StudioWords.taskName(ST.nextName || text);
       ST.nextName = '';
@@ -1883,19 +1935,13 @@ async function stSubmit() {
         return;
       }
       if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
-      // The model picked before the task began (not Studio's default): set first.
-      if (ST.nextLlm && ST.nextLlm !== 'sonnet') {
-        stTask(t).llmPick = ST.nextLlm;
-        wb.ptyWrite(t.id, `/model ${ST.nextLlm}`);
-        await stSleep(150);
-        wb.ptyWrite(t.id, '\r');
-        await stSleep(900);
-      }
       ST.nextLlm = '';
-      stType(t, text);
+      // Studio's rules, for an agent that only gets them with its first message.
+      const first = StudioAgents.withIntro(t.studioIntro, text);
+      stType(t, first);
       stTask(t).seen = true;
-      stTask(t).firstText = text;
-      stEnsureDelivered(t, text);
+      stTask(t).firstText = first;
+      stEnsureDelivered(t, first);
       stRender();
       return;
     }
@@ -1990,15 +2036,14 @@ function stScreenAskHtml(t, k) {
     <div class="st-ask-btns"><button class="st-btn pri" data-sa="allow">${esc(w.cc.screenAllow)}</button><button class="st-btn" data-sa="deny">${esc(w.cc.screenDeny)}</button><button class="st-btn ghost" data-sa="term">${esc(w.cc.screenTerm)}</button></div></div>`;
 }
 // Claude Code's first question in a new folder: whether to trust it.
-const stTrustAsked = (t) => /Do you trust the files in this folder|trust this folder|Is this a project you/i.test(stScreen(t, 30));
+const stTrustAsked = (t) => StudioAgents.trustAsked(stScreen(t, 30));
 
 // Claude Code's trust question, answered «yes» the way a person would: its options are a list, and
 // 2.1.332 puts «No, exit» first and focused (Enter alone exits). Read which line has the pointer,
 // move down to «Yes, I trust this folder», then Enter. Never Enter blind.
 function stTrustFocus(t) {
-  const rows = stScreen(t, 30).split('\n').filter((l) => /^\s*[❯›>▶]\s*\S/.test(l));
-  const at = rows.pop() || '';
-  return /\bYes\b/i.test(at) ? 'yes' : /\bNo\b/i.test(at) ? 'no' : '';
+  const rows = stScreen(t, 30).split('\n').filter((l) => /^\s*[❯›>▶●]\s*\S/.test(l));
+  return StudioAgents.trustFocus(rows.pop() || '');
 }
 async function stTrustYes(t) {
   for (let i = 0; i < 6 && !t.exited; i++) {
@@ -2017,6 +2062,7 @@ async function stTrustYes(t) {
 // Claude Code is ready for a message once its session has started (Mission Control saw it), or
 // when it asks about the folder first.
 async function stWhenReady(t) {
+  if (!StudioAgents.AGENTS[t.kind]?.hooks) return stWhenScreenReady(t);
   for (let i = 0; i < 100; i++) {
     const m = ST.mission[t.id];
     if (m && m.status && m.status !== 'starting') break;
@@ -2027,8 +2073,38 @@ async function stWhenReady(t) {
   await new Promise((r) => setTimeout(r, 350));
 }
 
+// Another agent is ready once its screen has drawn and stays still for a moment (it reports nothing
+// to Mission Control before its first turn), or asks about the folder; at most ~15 s.
+async function stWhenScreenReady(t) {
+  let last = '', same = 0;
+  for (let i = 0; i < 100 && !t.exited; i++) {
+    const screen = stScreen(t, 30);
+    if (stTrustAsked(t)) return;
+    same = screen.trim() && screen === last ? same + 1 : 0;
+    last = screen;
+    if (same >= 5) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  await new Promise((r) => setTimeout(r, 250));
+}
+
+// The chat of an agent without a record: the person's messages (as typed, Studio's rules left out)
+// and, under the last, what the agent's screen says since.
+function stScreenFeed(t, k) {
+  const turn = k.model.turns[k.model.turns.length - 1];
+  if (!turn) return false;
+  const text = StudioAgents.screenAnswer(stScreen(t, 80), turn.prompt);
+  if (!text || turn.items[0]?.text === text) return false;
+  turn.items = [{ type: 'text', text, at: turn.items[0]?.at || Date.now() }];
+  return true;
+}
+
 // What the person wrote, into the session as if pasted, then Enter.
 function stType(t, text) {
+  if (StudioAgents.AGENTS[t.kind]?.record === '') {
+    const prompt = StudioTranscript.promptText({ content: text });
+    if (prompt) stTask(t).model.turns.push({ prompt, at: Date.now(), items: [] });
+  }
   wb.ptyWrite(t.id, `\x1b[200~${text.replace(/\x1b/g, '')}\x1b[201~`);
   setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
   const k = stTask(t);
@@ -2044,7 +2120,8 @@ function stType(t, text) {
 // a card that says so, with «Отправить ещё раз» and the terminal.
 async function stEnsureDelivered(t, text) {
   const k = stTask(t);
-  const got = () => k.model.turns.length > 0 || ['thinking', 'tool', 'waiting'].includes(ST.mission[t.id]?.status) || !!ST.mission[t.id]?.asks?.length;
+  const got = () => k.model.turns.length > 0 || ['thinking', 'tool', 'waiting'].includes(ST.mission[t.id]?.status) || !!ST.mission[t.id]?.asks?.length
+    || (!StudioAgents.AGENTS[t.kind]?.hooks && (stScreenBusy(t) || !!k.wasBusy));
   const probe = String(text).replace(/\s+/g, ' ').trim().slice(0, 20);
   for (let round = 0; round < 3; round++) {
     for (let i = 0; i < 40; i++) {
@@ -2774,12 +2851,20 @@ function stAutoResult(t, k) {
 // the person scrolls up to them (stReadOlder). Never the whole file at once.
 async function stRead(t, k) {
   if (k.reading) return;
+  // An agent with no record here: its screen is the chat.
+  if (StudioAgents.AGENTS[t.kind]?.record === '') {
+    k.format = '';
+    k.loaded = true;
+    if (stScreenFeed(t, k)) stOnModel(t, k);
+    return;
+  }
   k.reading = true;
   try {
     if (!k.loaded) {
       const tail = await wb.studioTranscript(t.id, 0, 'tail');
       if (tail) {
-        StudioTranscript.feed(k.model, tail.text, { root: S.project?.root || '' });
+        k.format = tail.format ?? 'claude';
+        StudioTranscript.feed(k.model, tail.text, { root: S.project?.root || '', format: k.format });
         k.start = tail.start || 0;
         k.offset = tail.next;
         k.loaded = true;
@@ -2789,8 +2874,10 @@ async function stRead(t, k) {
     for (let i = 0; i < 4; i++) {
       const chunk = await wb.studioTranscript(t.id, k.offset);
       if (!chunk) break;
+      k.format = chunk.format ?? k.format ?? 'claude';
+      // (OpenCode's record comes whole each time it changed: read again from the start.)
       if (chunk.reset) { k.model = StudioTranscript.newModel(); k.thumbs.clear(); }
-      const changed = StudioTranscript.feed(k.model, chunk.text, { root: S.project?.root || '' });
+      const changed = StudioTranscript.feed(k.model, chunk.text, { root: S.project?.root || '', format: k.format });
 
       k.offset = chunk.next;
       k.loaded = true;
@@ -2807,7 +2894,7 @@ async function stReadOlder(t, k) {
     const page = await wb.studioTranscript(t.id, k.start, 'before');
     if (!page) return false;
     const older = StudioTranscript.newModel();
-    StudioTranscript.feed(older, page.text, { root: S.project?.root || '' });
+    StudioTranscript.feed(older, page.text, { root: S.project?.root || '', format: k.format || 'claude' });
     StudioTranscript.prepend(k.model, older);
     k.start = page.start || 0;
     return true;
@@ -3264,7 +3351,7 @@ function stRenderMode(t) {
   const w = STW();
   const box = $('#st-mode');
   if (!box) return;
-  const on = !!t && !t.exited && !!stTask(t).model.turns.length;
+  const on = stIsClaude(t) && !t.exited && !!stTask(t).model.turns.length;
   box.hidden = !on;
   if (!on) { box.innerHTML = ''; box.dataset.html = ''; return; }
   const mode = stModeOf(t);
@@ -3275,8 +3362,10 @@ function stRenderMode(t) {
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 
-// The model, as in Claude Desktop: Opus / Sonnet / Haiku with a tick at the current one. The current
-// one is the model that answered last; a new task shows the picked one (Sonnet: Studio's default).
+// Who works: the agent and, for Claude Code, its model (Opus / Sonnet / Haiku, as in Claude Desktop)
+// — one button under the box. The current model is the one that answered last; a new task shows the
+// picked one (Sonnet: Studio's default). Another agent in a running task starts a new task with it
+// (a conversation doesn't move between agents). The agents to install are under «Ещё…».
 const ST_LLMS = ['opus', 'sonnet', 'haiku'];
 const stLlmOf = (id) => ST_LLMS.find((x) => String(id || '').includes(x)) || '';
 function stLlmNow(t) {
@@ -3287,6 +3376,7 @@ async function stSetLlm(t, want) {
   ST.llmMenu = false;
   if (!ST_LLMS.includes(want)) return stRender();
   if (!t || t.exited) { ST.nextLlm = want; return stRender(); }
+  if (!stIsClaude(t)) return stRender();
   const k = stTask(t);
   if (stStatus(t) === 'work' || stStatus(t) === 'needs') { toast(STW().cc.modelLater); k.llmWant = want; return stRender(); }
   k.llmPick = want;
@@ -3294,6 +3384,22 @@ async function stSetLlm(t, want) {
   setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
   stRender();
 }
+function stSetAgent(kind) {
+  ST.llmMenu = false;
+  ST.whoMore = false;
+  if (!StudioAgents.isAgent(kind)) return stRender();
+  ST.agent = kind;
+  try { localStorage.setItem(ST_AGENT_KEY, kind); } catch {}
+  const t = stCurrent();
+  if (t && !t.exited && t.kind !== kind) {
+    // A new task with it; the message in the box stays.
+    ST.current = '';
+    ST.chosen = true;
+    toast(STW().who.newTask(StudioAgents.label(kind)));
+  }
+  stRender();
+}
+const stMarkHtml = (kind) => `<span class="st-who-mark">${typeof agentLogoSvg === 'function' ? agentLogoSvg(kind, 14) : ''}</span>`;
 function stRenderLlm(t) {
   const w = STW();
   const box = $('#st-model');
@@ -3301,9 +3407,32 @@ function stRenderLlm(t) {
   const k = t && stTask(t);
   // A switch asked for while Claude worked: now that it's done.
   if (k?.llmWant && stStatus(t) !== 'work' && stStatus(t) !== 'needs') { const x = k.llmWant; k.llmWant = ''; stSetLlm(t, x); }
-  const now = stLlmNow(t);
-  const menu = ST.llmMenu ? `<div class="st-tmenu st-mode-menu" role="menu">${ST_LLMS.map((x) => `<button role="menuitemradio" aria-checked="${x === now}" data-llm="${x}">${x === now ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.models[x])}</b><small>${esc(w.cc.modelHints[x])}</small></span></button>`).join('')}</div>` : '';
-  const html = `<button type="button" class="st-mode-btn" data-llm-open title="${esc(w.cc.modelTitle)}" aria-haspopup="menu" aria-expanded="${!!ST.llmMenu}">${esc(w.cc.models[now])}${icon('chevronDown', 11)}</button>${menu}`;
+  const kind = t && !t.exited ? t.kind : stAgentForNew();
+  const now = stLlmNow(t && !t.exited ? t : null);
+  // Another agent's model, as it said (gpt-5.5-codex), when its record says.
+  const other = kind !== 'claude' && k?.model.llm ? String(k.model.llm).split('/').pop().slice(0, 28) : '';
+  const name = kind === 'claude' ? `${StudioAgents.shortName(kind)} · ${w.cc.models[now]}` : `${StudioAgents.label(kind)}${other ? ` · ${other}` : ''}`;
+  // (The task's own agent is always in it, also before the Workbench said what is installed.)
+  const found = stAgents();
+  const list = found.some((a) => a.id === kind) ? found : [{ id: kind, label: StudioAgents.label(kind), signedIn: null }, ...found];
+  let menu = '';
+  if (ST.llmMenu) {
+    const rows = [];
+    for (const a of list) {
+      const on = a.id === kind;
+      const hint = t && !t.exited && a.id !== t.kind ? w.who.newTaskHint : a.signedIn === false ? w.who.signIn : a.id !== 'claude' ? w.who.own : '';
+      rows.push(`<button role="menuitemradio" aria-checked="${on}" data-agent="${esc(a.id)}">${on ? icon('check', 13) : '<i class="st-mode-sp"></i>'}${stMarkHtml(a.id)}<span><b>${esc(a.label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`);
+      if (on && a.id === 'claude') for (const x of ST_LLMS) rows.push(`<button class="st-who-sub" role="menuitemradio" aria-checked="${x === now}" data-llm="${x}">${x === now ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.models[x])}</b><small>${esc(w.cc.modelHints[x])}</small></span></button>`);
+    }
+    rows.push(`<button data-who-more aria-expanded="${!!ST.whoMore}"><i class="st-mode-sp"></i><span><b>${esc(w.who.more)}</b></span></button>`);
+    if (ST.whoMore) {
+      const have = new Set(list.map((a) => a.id));
+      for (const id of StudioAgents.ORDER.filter((x) => !have.has(x))) rows.push(`<button data-who-install="${esc(id)}"><i class="st-mode-sp"></i>${stMarkHtml(id)}<span><b>${esc(StudioAgents.label(id))}</b><small>${esc(w.who.install)}</small></span></button>`);
+      rows.push(`<div class="st-who-note">${esc(w.who.note)}</div>`);
+    }
+    menu = `<div class="st-tmenu st-mode-menu st-who-menu" role="menu" aria-label="${esc(w.who.title)}">${rows.join('')}</div>`;
+  }
+  const html = `<button type="button" class="st-mode-btn st-who-btn" data-llm-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.llmMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 

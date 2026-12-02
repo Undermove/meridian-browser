@@ -93,6 +93,14 @@
         needSite: 'Сначала откройте сайт рядом: напишите, какой, например «открой Википедию».',
       },
       // Claude Code's own controls, as buttons (its keys and menus driven in its terminal).
+      // Who works: the agent (and Claude Code's model). The agents' names are filled in (studio-agents.js).
+      who: {
+        title: 'Кто работает над задачей', more: 'Ещё…', own: 'модель — как настроено в нём самом',
+        signIn: 'нужно войти — откроется окно агента', newTaskHint: 'начнёт новую задачу',
+        newTask: (n) => `Новая задача — ${n}`, install: 'установить — откроется Workbench',
+        note: 'Модель у агентов кроме Claude Code — из их собственных настроек. Задача, начатая с одним агентом, продолжается с ним.',
+        screenNote: 'Ответ — как на экране агента: свой журнал он на этом компьютере не ведёт.',
+      },
       cc: {
         edit: 'Изменить', editTitle: 'Вернуться к этому сообщению и изменить его',
         editQ: 'Вернуться к этому сообщению?', editWhat: 'Всё, что Claude сделал после него, отменится: шаги, ответы и изменения файлов.',
@@ -333,6 +341,13 @@
         target: { site: 'Site', mobile: 'Mobile app' }, appWish: 'Make a mobile app out of this site: screens, bottom tabs, tappable cards.',
         you: (name) => `Mix with ${name}`, opened: (h) => `Opened ${h} beside Studio.`,
         needSite: 'Open a site beside Studio first: say which, like “open Wikipedia”.',
+      },
+      who: {
+        title: 'Who works on the task', more: 'More…', own: 'its model as set up in it',
+        signIn: 'needs signing in — the agent’s window opens', newTaskHint: 'starts a new task',
+        newTask: (n) => `New task — ${n}`, install: 'install — the Workbench opens',
+        note: 'Agents other than Claude Code use the model set up in them. A task started with one agent goes on with it.',
+        screenNote: 'The answer as the agent’s screen shows it: it keeps no record on this computer.',
       },
       cc: {
         edit: 'Edit', editTitle: 'Go back to this message and change it',

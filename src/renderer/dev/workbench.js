@@ -1386,7 +1386,7 @@ function mountTerm(info) {
   return t;
 }
 
-async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '' } = {}) {
+async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '' } = {}) {
   if (!S.project) { toast('Open a project first'); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
@@ -1403,7 +1403,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // Size the pty right from the start so TUIs (Claude Code, Codex) draw correctly.
     const host = $('#term-host');
     const dims = estimateDims(host);
-    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}) } : {}) });
+    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}) });
   } catch (err) {
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);
     if (/not installed/i.test(err.message)) refreshInfo();
@@ -1412,6 +1412,8 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   const t = mountTerm(info);
   // Started from Studio (studio.js): its chat, with Studio's rules.
   if (studio) { t.studio = true; if (taskDir) t.taskDir = taskDir; syncTermMeta(t); }
+  // Studio's rules for an agent that gets them only with its first message (agents.cc).
+  if (studio && typeof info.studioIntro === 'string') t.studioIntro = info.studioIntro;
   if (resumeId) {
     t.sessionId = resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
     // Picked up under another account than the space's, where its history is.

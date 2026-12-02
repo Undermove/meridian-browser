@@ -161,6 +161,8 @@
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
       ...(opts?.studio === true ? { studio: true } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
+      // Studio's switcher: the model the agent starts with (checked again in C++: IsAgentModelName).
+      ...(opts?.studio === true && typeof opts?.model === 'string' && /^[A-Za-z0-9._:\/@\[\]-]{1,100}$/.test(opts.model) && !opts.model.startsWith('-') ? { model: opts.model } : {}),
     }),
     ptyList: () => invoke('ptyList'),
     // Whether the installed agents that can tell are signed in: { claude: true|false|null, … }.
