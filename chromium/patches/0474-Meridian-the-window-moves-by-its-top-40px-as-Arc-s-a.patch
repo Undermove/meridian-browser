@@ -1,0 +1,657 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 21:23:48 +0400
+Subject: [PATCH 474/475] Meridian: the window moves by its top ~40px as Arc's,
+ and a click there is still the page's
+
+1.5.7's 20px strip was still too thin next to Arc. The window now moves by a
+band as tall as the traffic lights' row (40px: the title bar height Meridian
+asks for, the lights in its middle), across the whole width, with the
+sidebar shown or hidden:
+- the gap above the page and the sidebar's top around its buttons are plain
+  title bar (app-region: drag);
+- the page's own top in the band is the smart part (macOS): the press is
+  held back; if the mouse moves more than 3pt while held the window drags
+  (-performWindowDragWithEvent:), otherwise the page gets the down and the up
+  on release, so a site's header buttons and links keep working. A double
+  click there does the title bar's action. The WebUI reports which part of
+  the window is the page's (SidebarHandler::SetPageGrab): not the sidebar or
+  the floating sidebar, none in a Little Window or in full screen.
+Traffic lights and Meridian's controls in the band keep their own behaviour.
+
+Windows: unchanged from 1.5.7 (the gap and the page's top 12px; SetPageGrab
+is a no-op there).
+
+Tests: testWindowHit says "grab" and the band's height; testWindowPress sends
+a real down / drag / up through -[NSWindow sendEvent:] and counts the window
+drag it would start instead of doing it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  18 +-
+ chrome/browser/meridian/sidebar_handler.cc    |  15 ++
+ chrome/browser/meridian/sidebar_handler.h     |   9 +
+ .../browser/meridian/sidebar_handler_mac.mm   |  89 ++++++++-
+ .../browser/resources/webui_browser/app.css   |  39 +++-
+ chrome/browser/resources/webui_browser/app.ts |  74 ++++++++
+ .../app_shim/native_widget_mac_nswindow.h     |  22 +++
+ .../app_shim/native_widget_mac_nswindow.mm    | 172 ++++++++++++++++--
+ 8 files changed, 415 insertions(+), 23 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index b09c3ac991..074988ef6a 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -771,6 +771,13 @@ interface SidebarHandler {
+   // macOS: hides the window's traffic lights while the sidebar is hidden (they
+   // come back with it), like Arc.
+   SetWindowControlsVisible(bool visible);
++  // macOS: the part of the window whose top moves it as Arc's does (DIP from
++  // the window's top left; empty: none): the page and the strips beside it.
++  // Only the band as tall as the traffic lights' row counts there. A press
++  // that moves while held drags the window, a click reaches the page, a
++  // double click is the title bar's. Windows and Linux: nothing (their top
++  // bar is the window's).
++  SetPageGrab(int32 x, int32 y, int32 width, int32 height);
+   // Tests only (--meridian-test-keys, with a temp profile): a key press as a
+   // real macOS event in this window, going through AppKit, the menus and the
+   // pages the way a person's does. `modifiers`: NSEventModifierFlags.
+@@ -790,9 +797,16 @@ interface SidebarHandler {
+   TestFloatingWindows() => (array<string> windows);
+   // Tests (--meridian-test-keys): what this window does with a press at
+   // (x, y), DIP from its top left: "drag" (it moves the window: on macOS,
+-  // AppKit's hit test finds no view there) or "page" (the views get it),
+-  // then " nc=<views' non-client hit test>".
++  // AppKit's hit test finds no view there), "grab" (macOS: the page grab,
++  // SetPageGrab: a drag moves the window, a click is the page's) or "page"
++  // (the views get it), then " nc=<views' non-client hit test>" and, on
++  // macOS, " band=<the grab band's height>".
+   TestWindowHit(int32 x, int32 y) => (string what);
++  // Tests (--meridian-test-keys, macOS): a press at (x, y) as real mouse
++  // events through AppKit: down, a move by (dx, dy) while held when not
++  // (0, 0), up. "window" if it started a window drag (counted, not done:
++  // macOS would follow the real mouse), "page" if not. Empty elsewhere.
++  TestWindowPress(int32 x, int32 y, int32 dx, int32 dy) => (string what);
+   // Tests (--meridian-test-keys): a double click at (x, y) as two real mouse
+   // events through AppKit; the window's frame before and after
+   // ("x,y,w,h", "min" when in the Dock). Not on Windows and Linux.
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 77ffebc627..d881c0211a 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -5317,6 +5317,13 @@ void SidebarHandler::ResetItemToHome(const std::string& item_id) {
+ #if !BUILDFLAG(IS_MAC)
+ void SidebarHandler::SetWindowControlsVisible(bool visible) {}
+ 
++// Windows and Linux: the window moves by its top bar (and the strip over the
++// page, app-region: drag), as in 1.5.7.
++void SidebarHandler::SetPageGrab(int32_t x,
++                                 int32_t y,
++                                 int32_t width,
++                                 int32_t height) {}
++
+ void SidebarHandler::IsPointerOverWindowControls(
+     IsPointerOverWindowControlsCallback callback) {
+   std::move(callback).Run(false);
+@@ -5357,6 +5364,14 @@ void SidebarHandler::TestWindowDoubleClick(
+   std::move(callback).Run(std::string(), std::string());
+ }
+ 
++void SidebarHandler::TestWindowPress(int32_t x,
++                                     int32_t y,
++                                     int32_t dx,
++                                     int32_t dy,
++                                     TestWindowPressCallback callback) {
++  std::move(callback).Run(std::string());
++}
++
+ // Windows and Linux: the document picture-in-picture windows (a video's is
+ // not a browser window), each "PictureInPicture onTop=0|1 top=<hit test 12px
+ // under the top edge, mid-width> page=<hit test 40% down>". Spaces of the
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 0225713540..3d6f0040b1 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -200,6 +200,10 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void StopImprove() override;
+   void PeekBoostChange(const std::string& selector, bool hidden) override;
+   void SetWindowControlsVisible(bool visible) override;
++  void SetPageGrab(int32_t x,
++                   int32_t y,
++                   int32_t width,
++                   int32_t height) override;
+   void TestCommand(int32_t command_id) override;
+   void TestWindowState(TestWindowStateCallback callback) override;
+   void TestFloatingWindows(TestFloatingWindowsCallback callback) override;
+@@ -209,6 +213,11 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void TestWindowDoubleClick(int32_t x,
+                              int32_t y,
+                              TestWindowDoubleClickCallback callback) override;
++  void TestWindowPress(int32_t x,
++                       int32_t y,
++                       int32_t dx,
++                       int32_t dy,
++                       TestWindowPressCallback callback) override;
+   void TestFloatingWindowShot(TestFloatingWindowShotCallback callback) override;
+   void SwitchKeyboardLayout(const std::string& language) override;
+   void CopyLink() override;
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index 2c94e6fd20..b970e82a5d 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -5,6 +5,10 @@
+ #include <AppKit/AppKit.h>
+ #include <Carbon/Carbon.h>
+ 
++#include <algorithm>
++#include <cmath>
++#include <cstdlib>
++
+ #include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ 
+@@ -32,6 +36,16 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/stringprintf.h"
+ 
++// The browser window's page grab (NativeWidgetMacNSWindow, remote_cocoa):
++// declared here, asked for with -respondsToSelector:.
++@interface NSWindow (MeridianPageGrab)
++@property(nonatomic) NSRect meridianPageGrab;
++@property(nonatomic) BOOL meridianFakeWindowDragForTesting;
++@property(nonatomic, readonly) int meridianWindowDragsForTesting;
++- (CGFloat)meridianGrabBandHeight;
++- (BOOL)meridianIsPageGrabAt:(NSPoint)locationInWindow;
++@end
++
+ namespace meridian {
+ 
+ namespace {
+@@ -283,6 +297,21 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {
+   }
+ }
+ 
++void SidebarHandler::SetPageGrab(int32_t x,
++                                 int32_t y,
++                                 int32_t width,
++                                 int32_t height) {
++  NSWindow* window =
++      browser_ && browser_->GetWindow()
++          ? browser_->GetWindow()->GetNativeWindow().GetNativeNSWindow()
++          : nil;
++  if (![window respondsToSelector:@selector(setMeridianPageGrab:)]) {
++    return;
++  }
++  window.meridianPageGrab =
++      width > 0 && height > 0 ? NSMakeRect(x, y, width, height) : NSZeroRect;
++}
++
+ void SidebarHandler::IsPointerOverWindowControls(
+     IsPointerOverWindowControlsCallback callback) {
+   NSWindow* window =
+@@ -430,11 +459,63 @@ void SidebarHandler::TestWindowHit(int32_t x,
+   // the frame view takes it, and that drags the window (and a double click
+   // does the title bar's action).
+   NSView* content = window.contentView;
+-  NSView* hit = [content hitTest:[content convertPoint:WindowPoint(window, x, y)
+-                                                toView:content.superview]];
++  const NSPoint at = WindowPoint(window, x, y);
++  NSView* hit =
++      [content hitTest:[content convertPoint:at toView:content.superview]];
++  const bool grab = [window respondsToSelector:@selector(meridianIsPageGrabAt:)] &&
++                    [window meridianIsPageGrabAt:at];
++  std::string what = !hit ? "drag" : grab ? "grab" : "page";
++  what += " nc=" +
++          base::NumberToString(widget->GetNonClientComponent(gfx::Point(x, y)));
++  if ([window respondsToSelector:@selector(meridianGrabBandHeight)]) {
++    what += " band=" + base::NumberToString(static_cast<int>(
++                           std::lround([window meridianGrabBandHeight])));
++  }
++  std::move(callback).Run(what);
++}
++
++void SidebarHandler::TestWindowPress(int32_t x,
++                                     int32_t y,
++                                     int32_t dx,
++                                     int32_t dy,
++                                     TestWindowPressCallback callback) {
++  NSWindow* window = TestWindowOf(browser_);
++  if (!window || window.windowNumber <= 0 ||
++      ![window respondsToSelector:@selector(meridianWindowDragsForTesting)]) {
++    std::move(callback).Run(std::string());
++    return;
++  }
++  const int before = window.meridianWindowDragsForTesting;
++  window.meridianFakeWindowDragForTesting = YES;
++  auto event = [&](NSEventType type, int at_x, int at_y) {
++    return [NSEvent mouseEventWithType:type
++                              location:WindowPoint(window, at_x, at_y)
++                         modifierFlags:0
++                             timestamp:NSProcessInfo.processInfo.systemUptime
++                          windowNumber:window.windowNumber
++                               context:nil
++                           eventNumber:0
++                            clickCount:1
++                              pressure:type == NSEventTypeLeftMouseUp ? 0.0
++                                                                      : 1.0];
++  };
++  @try {
++    // A person's press: down, the mouse moving while held (in small steps,
++    // as the mouse reports it), up where it ended.
++    [window sendEvent:event(NSEventTypeLeftMouseDown, x, y)];
++    const int steps = std::max(std::abs(dx), std::abs(dy));
++    for (int i = 1; i <= steps; ++i) {
++      [window sendEvent:event(NSEventTypeLeftMouseDragged, x + dx * i / steps,
++                              y + dy * i / steps)];
++    }
++    [window sendEvent:event(NSEventTypeLeftMouseUp, x + dx, y + dy)];
++  } @catch (NSException* e) {
++    LOG(ERROR) << "Meridian testWindowPress: "
++               << base::SysNSStringToUTF8(e.reason);
++  }
++  window.meridianFakeWindowDragForTesting = NO;
+   std::move(callback).Run(
+-      std::string(hit ? "page" : "drag") + " nc=" +
+-      base::NumberToString(widget->GetNonClientComponent(gfx::Point(x, y))));
++      window.meridianWindowDragsForTesting > before ? "window" : "page");
+ }
+ 
+ void SidebarHandler::TestWindowDoubleClick(
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 0663578a8c..99237703ad 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -350,23 +350,50 @@ meridian-sidebar {
+   padding: var(--meridian-gap) var(--meridian-gap) var(--meridian-gap) 0;
+ }
+ 
+-/* The window moves by the top of the page, as Arc's does: a title bar
+- * nobody sees, there with the sidebar shown or hidden (⌘S). It is the gap
+- * above the page and the page's own top 12px (about 20px in all), so it is
+- * easy to grab; a click there moves the window instead of reaching the page.
+- * A double click does what the title bar's does (System Settings › Desktop &
+- * Dock). */
++/* The window moves by its top, as Arc's does: a title bar nobody sees, as
++ * tall as the traffic lights' row, there with the sidebar shown or hidden
++ * (⌘S). The gap above the page is all title bar. On macOS the page's own top
++ * is too, the smart way: a press that moves drags the window, a click still
++ * reaches the page (app.ts reports the page's part, SetPageGrab, and
++ * native_widget_mac_nswindow.mm tells the two apart). A double click does
++ * what the title bar's does (System Settings › Desktop & Dock). */
+ #main::before {
+   content: '';
+   position: absolute;
+   top: 0;
+   left: 0;
+   right: 0;
++  height: var(--meridian-gap);
++  app-region: drag;
++  -webkit-app-region: drag;
++}
++
++/* Windows (as 1.5.7): no smart part; the gap and the page's top 12px. */
++:host([os-win]) #main::before {
+   height: calc(var(--meridian-gap) + 12px);
++}
++
++/* The sidebar's top, as tall as the traffic lights' row, around its buttons
++ * (they stay no-drag: they come later in the page and win). It takes no
++ * pointer: only the window's hit test sees it. */
++#sidebar::before {
++  content: '';
++  position: absolute;
++  top: 0;
++  left: 0;
++  right: 0;
++  height: 40px;
++  pointer-events: none;
+   app-region: drag;
+   -webkit-app-region: drag;
+ }
+ 
++:host([os-win]) #sidebar::before,
++:host([fullscreen-mode='browser']) #sidebar::before,
++:host([fullscreen-mode='tab']) #sidebar::before {
++  display: none;
++}
++
+ content-region {
+   border-radius: var(--meridian-radius);
+   overflow: hidden;
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 722c06c796..dcb6c5397b 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -639,6 +639,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+ 
+   protected override firstUpdated() {
+     this.setSidebarWidth_(readSidebarWidth());
++    this.watchPageGrab_();
+     browserProxyFactory.getInstance()
+         .callbackRouter.setFocusToLocationBar.addListener(
+             this.setFocusToLocationBar.bind(this));
+@@ -693,6 +694,79 @@ export class WebuiBrowserAppElement extends CrLitElement {
+           this.little_ || !this.sidebarHidden_ || this.sidebarPeek_ ||
+           this.fullscreenMode_ === 'browser');
+     }
++    if (changed.has('sidebarHidden_' as keyof WebuiBrowserAppElement) ||
++        changed.has('sidebarPeek_' as keyof WebuiBrowserAppElement) ||
++        changed.has('sidebarRight_' as keyof WebuiBrowserAppElement) ||
++        changed.has('little_' as keyof WebuiBrowserAppElement) ||
++        changed.has('fullscreenMode_' as keyof WebuiBrowserAppElement)) {
++      this.schedulePageGrab_();
++    }
++  }
++
++  // macOS: the window moves by the top of the page as Arc's does, the smart
++  // way (a press that moves drags the window, a click is the page's). The
++  // window gets the part of it that is the page's and the strips beside it:
++  // not the sidebar (its top is a plain drag area around its buttons, app.css)
++  // nor the floating one over the page. None in a Little Window (its bar is
++  // the title bar) or in full screen. The window keeps only its top band,
++  // as tall as the traffic lights' row.
++  private pageGrabSent_ = '';
++  private pageGrabFrame_ = 0;
++  private pageGrabObserver_: ResizeObserver|null = null;
++
++  private watchPageGrab_() {
++    if (isWindows || this.pageGrabObserver_) {
++      return;
++    }
++    this.pageGrabObserver_ =
++        new ResizeObserver(() => this.schedulePageGrab_());
++    this.pageGrabObserver_.observe(this.$.contentRegion);
++    this.pageGrabObserver_.observe(this);
++    // The floating sidebar slides in and out.
++    this.shadowRoot.getElementById('sidebar')!.addEventListener(
++        'transitionend', () => this.schedulePageGrab_());
++    this.schedulePageGrab_();
++  }
++
++  private schedulePageGrab_() {
++    if (isWindows || this.pageGrabFrame_) {
++      return;
++    }
++    this.pageGrabFrame_ = requestAnimationFrame(() => {
++      this.pageGrabFrame_ = 0;
++      this.sendPageGrab_();
++    });
++  }
++
++  private sendPageGrab_() {
++    let rect = [0, 0, 0, 0];
++    if (!this.little_ && !this.fullscreenMode_) {
++      const page = this.$.contentRegion.getBoundingClientRect();
++      const sidebar =
++          this.shadowRoot.getElementById('sidebar')!.getBoundingClientRect();
++      let left = 0;
++      let right = window.innerWidth;
++      if (!this.sidebarHidden_ || this.sidebarPeek_) {
++        if (this.sidebarRight_) {
++          right = Math.min(right, sidebar.left);
++        } else {
++          left = Math.max(left, sidebar.right);
++        }
++      }
++      if (page.bottom > 0 && right > left) {
++        rect = [
++          Math.round(left), 0, Math.round(right - left),
++          Math.round(page.bottom),
++        ];
++      }
++    }
++    const key = rect.join(',');
++    if (key === this.pageGrabSent_) {
++      return;
++    }
++    this.pageGrabSent_ = key;
++    sidebarProxyFactory.getInstance().handler.setPageGrab(
++        rect[0]!, rect[1]!, rect[2]!, rect[3]!);
+   }
+ 
+   protected onSidebarToggleClick_() {
+diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
+index db34eeac4b..4e2dafb607 100644
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
+@@ -138,6 +138,28 @@ REMOTE_COCOA_APP_SHIM_EXPORT
+ @property(nonatomic, weak)
+     NSWindow<CommandDispatchingWindow>* commandDispatchParentOverride;
+ 
++// Meridian: the part of the window whose top moves the window as Arc's does
++// (DIP, from the content's top left; empty: none). Only its top band counts,
++// as tall as the traffic lights' row (-meridianGrabBandHeight). A press there
++// that moves past a few points while held drags the window; a click without
++// moving reaches the page (its down and up are held back until then); a
++// double click does the title bar's action. Points where the views already
++// drag the window (app-region: drag) or where the traffic lights are keep
++// their own behaviour. Not in full screen.
++@property(nonatomic) NSRect meridianPageGrab;
++
++// The band's height: from the window's top to the bottom of the traffic
++// lights' row (the buttons with as much room under them as above).
++- (CGFloat)meridianGrabBandHeight;
++
++// Whether a press at `locationInWindow` would be the page grab's.
++- (BOOL)meridianIsPageGrabAt:(NSPoint)locationInWindow;
++
++// Tests: the window drag a grab would start is counted and not done (macOS
++// would follow the person's real mouse).
++@property(nonatomic) BOOL meridianFakeWindowDragForTesting;
++@property(nonatomic, readonly) int meridianWindowDragsForTesting;
++
+ @end
+ 
+ #endif  // COMPONENTS_REMOTE_COCOA_APP_SHIM_NATIVE_WIDGET_MAC_NSWINDOW_H_
+diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
+index a1256ab4c5..3c74940be0 100644
+--- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
++++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
+@@ -230,6 +230,13 @@ struct NSEdgeAndCornerThicknesses {
+   BOOL _miniaturizationInProgress;
+   BOOL _inSetFrameFromAdjustment;
+   std::unique_ptr<NativeWidgetMacNSWindowHeadlessInfo> _headless_info;
++  // Meridian's page grab (-meridianPageGrab): the press held back until it
++  // turns out a click or a drag; a double click's, or a window drag's, rest of
++  // the press (theirs, not the page's).
++  NSEvent* __strong _meridianHeldDown;
++  BOOL _meridianTitleBarClick;
++  BOOL _meridianWindowDragging;
++  BOOL _meridianReplaying;
+ }
+ @synthesize bridgedNativeWidgetId = _bridgedNativeWidgetId;
+ @synthesize bridge = _bridge;
+@@ -240,6 +247,10 @@ struct NSEdgeAndCornerThicknesses {
+ @synthesize childWindowRemovedHandler = _childWindowRemovedHandler;
+ @synthesize childWindowKeyChangedHandler = _childWindowKeyChangedHandler;
+ @synthesize commandDispatchParentOverride = _commandDispatchParentOverride;
++@synthesize meridianPageGrab = _meridianPageGrab;
++@synthesize meridianFakeWindowDragForTesting =
++    _meridianFakeWindowDragForTesting;
++@synthesize meridianWindowDragsForTesting = _meridianWindowDragsForTesting;
+ 
+ - (instancetype)initWithContentRect:(NSRect)contentRect
+                           styleMask:(NSUInteger)windowStyle
+@@ -721,6 +732,151 @@ struct NSEdgeAndCornerThicknesses {
+   return [super hasKeyAppearance];
+ }
+ 
++// What a double click on the title bar does (System Settings › Desktop & Dock
++// › "Double-click a window's title bar to").
++- (void)meridianTitleBarDoubleClickAction {
++  NSString* action = [[NSUserDefaults standardUserDefaults]
++      stringForKey:@"AppleActionOnDoubleClick"];
++  if ([action isEqualToString:@"Fill"] &&
++      [self respondsToSelector:@selector(_zoomFill:)]) {
++    [self _zoomFill:nil];
++  } else if (!action || [action isEqualToString:@"Maximize"]) {
++    [self performZoom:nil];
++  } else if ([action isEqualToString:@"Minimize"]) {
++    [self performMiniaturize:nil];
++  }
++  // "None" or unrecognized value => do nothing.
++}
++
++// Meridian: the page grab (-meridianPageGrab), as Arc's top of the page.
++
++- (CGFloat)meridianGrabBandHeight {
++  // 40: the title bar's height Meridian asks for, the lights in its middle
++  // (webui_browser_window_mac.mm).
++  NSButton* close = [self standardWindowButton:NSWindowCloseButton];
++  if (!close || !close.superview) {
++    return 40;
++  }
++  const NSRect in_window = [close convertRect:close.bounds toView:nil];
++  const CGFloat height = NSHeight(self.frame);
++  const CGFloat above = height - NSMaxY(in_window);
++  const CGFloat bottom = height - NSMinY(in_window);
++  if (above < 0 || bottom <= 0 || bottom > 100) {
++    return 40;
++  }
++  return bottom + above;
++}
++
++- (BOOL)meridianIsPageGrabAt:(NSPoint)locationInWindow {
++  if (NSIsEmptyRect(_meridianPageGrab) ||
++      (self.styleMask & NSWindowStyleMaskFullScreen)) {
++    return NO;
++  }
++  NSView* content = self.contentView;
++  NSView* frame = content.superview;
++  if (!content || !frame) {
++    return NO;
++  }
++  const NSPoint in_content = [content convertPoint:locationInWindow
++                                          fromView:nil];
++  const CGFloat y = NSHeight(content.frame) - in_content.y;
++  if (y < 0 || y >= [self meridianGrabBandHeight] ||
++      y < NSMinY(_meridianPageGrab) || y >= NSMaxY(_meridianPageGrab) ||
++      in_content.x < NSMinX(_meridianPageGrab) ||
++      in_content.x >= NSMaxX(_meridianPageGrab)) {
++    return NO;
++  }
++  // The traffic lights (the frame's), and where the views already drag the
++  // window (no view takes the press there): as they are.
++  NSView* hit =
++      [frame hitTest:[frame convertPoint:locationInWindow fromView:nil]];
++  return hit && [hit isDescendantOf:content];
++}
++
++- (void)meridianStartWindowDrag:(NSEvent*)event {
++  if (_meridianFakeWindowDragForTesting) {
++    ++_meridianWindowDragsForTesting;
++    return;
++  }
++  // As a press on the title bar: the window comes forward as it moves (not
++  // with ⌘, which moves a window behind the others where it is).
++  if (!(event.modifierFlags & NSEventModifierFlagCommand) &&
++      !self.isKeyWindow && self.canBecomeKeyWindow) {
++    [self makeKeyAndOrderFront:nil];
++  }
++  [self performWindowDragWithEvent:event];
++}
++
++// YES when the event was the grab's (and is not for the rest of sendEvent:).
++- (BOOL)meridianPageGrabEvent:(NSEvent*)event {
++  if (_meridianReplaying) {
++    return NO;
++  }
++  switch (event.type) {
++    case NSEventTypeLeftMouseDown: {
++      _meridianHeldDown = nil;
++      _meridianTitleBarClick = NO;
++      _meridianWindowDragging = NO;
++      // ⌃-click is the right click: the page's menu.
++      if ((event.modifierFlags & NSEventModifierFlagControl) ||
++          ![self meridianIsPageGrabAt:event.locationInWindow]) {
++        return NO;
++      }
++      if (event.clickCount >= 2) {
++        // The second press of a double click: the title bar's, on its up.
++        _meridianTitleBarClick = YES;
++        return YES;
++      }
++      _meridianHeldDown = event;
++      return YES;
++    }
++    case NSEventTypeLeftMouseDragged: {
++      if (_meridianTitleBarClick || _meridianWindowDragging) {
++        return YES;
++      }
++      if (!_meridianHeldDown) {
++        return NO;
++      }
++      // Past ~3pt held: a drag, the window's. Less: still maybe a click.
++      const NSPoint from = _meridianHeldDown.locationInWindow;
++      const NSPoint to = event.locationInWindow;
++      const CGFloat dx = to.x - from.x;
++      const CGFloat dy = to.y - from.y;
++      if (dx * dx + dy * dy > 3 * 3) {
++        _meridianHeldDown = nil;
++        _meridianWindowDragging = YES;
++        [self meridianStartWindowDrag:event];
++      }
++      return YES;
++    }
++    case NSEventTypeLeftMouseUp: {
++      if (_meridianTitleBarClick) {
++        _meridianTitleBarClick = NO;
++        if (event.clickCount == 2) {
++          [self meridianTitleBarDoubleClickAction];
++        }
++        return YES;
++      }
++      if (_meridianWindowDragging) {
++        _meridianWindowDragging = NO;
++        return YES;
++      }
++      if (!_meridianHeldDown) {
++        return NO;
++      }
++      // A click: the page gets its press, then its release.
++      NSEvent* down = _meridianHeldDown;
++      _meridianHeldDown = nil;
++      base::AutoReset<BOOL> replaying(&_meridianReplaying, YES);
++      [self sendEvent:down];
++      [self sendEvent:event];
++      return YES;
++    }
++    default:
++      return NO;
++  }
++}
++
+ // Override sendEvent to intercept window drag events and allow key events to be
+ // forwarded to a toolkit-views menu while it is active, and while still
+ // allowing any native subview to retain firstResponder status.
+@@ -735,6 +891,10 @@ struct NSEdgeAndCornerThicknesses {
+     return;
+   }
+ 
++  if ([self meridianPageGrabEvent:event]) {
++    return;
++  }
++
+   NSEventType type = [event type];
+ 
+   // Handle double-click on custom draggable regions outside the native
+@@ -751,17 +911,7 @@ struct NSEdgeAndCornerThicknesses {
+         NSPointInRect(event.locationInWindow, self.contentLayoutRect) &&
+         [[self contentView] hitTest:event.locationInWindow] == nil;
+     if (hitCustomDraggableArea) {
+-      NSString* action = [[NSUserDefaults standardUserDefaults]
+-          stringForKey:@"AppleActionOnDoubleClick"];
+-      if ([action isEqualToString:@"Fill"] &&
+-          [self respondsToSelector:@selector(_zoomFill:)]) {
+-        [self _zoomFill:nil];
+-      } else if (!action || [action isEqualToString:@"Maximize"]) {
+-        [self performZoom:nil];
+-      } else if ([action isEqualToString:@"Minimize"]) {
+-        [self performMiniaturize:nil];
+-      }
+-      // "None" or unrecognized value => do nothing.
++      [self meridianTitleBarDoubleClickAction];
+       return;
+     }
+   }
