@@ -1,7 +1,8 @@
 // Moving in from other browsers (fake folders in each browser's own format, never the real ones):
-// Brave, Edge, Vivaldi and Opera keep their profiles as Chrome does, so each profile becomes a
+// Brave, Edge, Vivaldi, Opera and Yandex Browser keep their profiles as Chrome does, so each profile becomes a
 // space with its bookmarks, the tabs it had open and its sign-ins; macOS asks about the browser's
 // own "<Name> Safe Storage" keychain item. Opera keeps its one profile right in its folder.
+// Yandex Browser's passwords are under a key of its own: the import says so and offers a file.
 // Firefox (profiles.ini, places.sqlite) and Safari (Bookmarks.plist, History.db) bring bookmarks
 // and history only, and say so. The first run and Import from Another Browser list every browser
 // found here to pick from.
@@ -261,6 +262,64 @@ test('Opera keeps its profile in its own folder; Vivaldi as Chrome: both counted
     assert.equal((await b.eval(`${H}.importArc('vivaldi')`)).ok, true);
     await b.waitFor(`app.$.tabstrip.state_.spaces.some((s) => s.name === 'Vivaldi')`, 15000);
   } finally { await b.close(); s.server.close(); fs.rmSync(opera, { recursive: true, force: true }); fs.rmSync(vivaldi, { recursive: true, force: true }); }
+});
+
+// Yandex Browser, as on a Mac (~/Library/Application Support/Yandex/YandexBrowser) and Windows
+// (%LOCALAPPDATA%\\Yandex\\YandexBrowser\\User Data): Chromium's profiles, open tabs, cookies and
+// history; its passwords ("Ya Passman Data") stay where they are, and the last step says why.
+test('Yandex Browser: a space per profile, open tabs, bookmarks, sign-ins; its passwords honestly left behind', async () => {
+  const s = await serve();
+  const session = await sessionWith([s.url('/open-ya')]);
+  const ya = fakeChromium('yandex', [
+    { name: 'Personal', bar: [bookmark('Почта', s.url('/mail')), folder('Работа', [bookmark('Трекер', s.url('/tracker'))])] },
+    { name: 'Work', bar: [bookmark('Docs', s.url('/docs'))] },
+  ]);
+  session(path.join(ya, 'Default'));
+  writeCookies(path.join(ya, 'Default'), 'yandex-pass', [{ host: '127.0.0.1', name: 'sid', value: 'ya-in', port: s.port }]);
+  writeHistory(path.join(ya, 'Default'), [{ url: 'https://example.com/ya-read', title: 'Ya read' }]);
+  // Its own password store: not Chromium's "Login Data".
+  fs.writeFileSync(path.join(ya, 'Default', 'Ya Passman Data'), 'not readable by anyone else');
+  s.hits.length = 0;
+  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`, '--meridian-yandex-safe-storage=yandex-pass', '--lang=en-US'] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    // Found, and in the app menu.
+    assert.deepEqual((await b.eval(`${H}.findImportSources()`)).kinds, ['yandex']);
+    await b.eval(`app.$.tabstrip.openAppMenu(10, 10)`);
+    await b.waitFor(`!!app.$.tabstrip.menu_`);
+    assert.ok((await b.eval(`app.$.tabstrip.menu_.entries.map((e) => e.label)`)).includes('Import from Yandex Browser…'));
+    await b.key('Escape');
+    await b.eval(`app.$.onboarding.show('yandex')`);
+    await b.waitFor(`app.$.onboarding.open && ${OB}.querySelector('h2')?.textContent.includes('Bring everything from Yandex Browser')`);
+    assert.deepEqual(await stats(b), ['2 profiles', '1 open tab', '3 bookmarks']);
+    assert.equal(await b.eval(`!!${OB}.getElementById('limited')`), false);
+    await b.click(`${OB}.getElementById('next')`);
+    if (process.platform === 'darwin') {
+      await b.waitFor(`!!${OB}.querySelector('.confirm')`);
+      const mock = `${OB}.querySelector('.confirm meridian-mac-ask').shadowRoot`;
+      assert.match(await b.eval(`${mock}.querySelector('.title').textContent`), /“Yandex Safe Storage”/);
+      await b.click(`${OB}.getElementById('confirmContinue')`);
+    } else {
+      assert.equal(await b.eval(`!!${OB}.querySelector('.confirm')`), false, 'no Mac dialog');
+    }
+    await b.waitFor(`app.$.tabstrip.state_.spaces.map((s) => s.name).join() === 'Personal,Work'`, 15000);
+    assert.deepEqual((await b.pinned()).filter((p) => p.depth === 0).map((p) => [p.title, p.folder]), [['Почта', false], ['Работа', true]]);
+    const st = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.equal(st.spaces.find((x) => x.name === 'Work').profileId, 'Meridian Profile Yandex 1');
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url === ${JSON.stringify(s.url('/open-ya'))})`, 10000);
+    assert.deepEqual(s.hits.filter((h) => h.startsWith('/open')), []);
+    // Signed in (its cookie came over), history too, and the passwords said as they are.
+    const said = `[...${OB}.querySelectorAll('.whisper')].map((e) => e.textContent.replace(/\\s+/g, ' ')).join(' ')`;
+    await b.waitFor(`(${said}).includes('locks its passwords')`, 15000, said);
+    const words = await b.eval(said);
+    assert.match(words, /still signed in/);
+    assert.match(words, /Yandex Browser locks its passwords with a key of its own, so Meridian can’t read them\. If Yandex Browser can save them to a file, you can import that file here\./);
+    // The file way: Meridian's password import.
+    await b.click(`${OB}.getElementById('passwordsFile')`);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url.startsWith('chrome://password-manager/settings'))`, 10000);
+    await b.eval(`app.$.tabstrip.openUrl(${JSON.stringify(s.url('/check'))})`);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'page /check cookie:sid=ya-in')`, 10000);
+  } finally { await b.close(); s.server.close(); fs.rmSync(ya, { recursive: true, force: true }); }
 });
 
 test('Firefox: bookmarks and history only, and the step says so; no keychain question', async () => {

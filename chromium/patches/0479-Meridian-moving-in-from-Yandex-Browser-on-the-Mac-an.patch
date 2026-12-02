@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 02:03:25 +0400
+Subject: [PATCH] Meridian: moving in from Yandex Browser, on the Mac and on
+ Windows
+
+Yandex Browser keeps its profiles as Chrome does (Mac: Application
+Support/Yandex/YandexBrowser; Windows: %LOCALAPPDATA%\Yandex\YandexBrowser\
+User Data): a space per profile, bookmarks as pinned tabs, its open tabs,
+its sign-ins (cookies, under "Yandex Safe Storage" on the Mac), history and
+the rest. Its passwords are in "Ya Passman Data" under a key of its own
+that no other browser can read: the last step says so and offers Import
+passwords from a file. Agent CLIs' sandbox keeps its folders out too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/process_runner.cc          |  3 +++
+ chrome/browser/meridian/arc_import_unittest.cc        |  3 ++-
+ chrome/browser/meridian/import_source.cc              |  7 +++++++
+ chrome/browser/meridian/import_source.h               |  4 ++--
+ chrome/browser/meridian/sidebar.mojom                 |  2 +-
+ .../resources/webui_browser/meridian/command_bar.ts   |  4 ++--
+ .../webui_browser/meridian/import_sources.ts          |  1 +
+ .../resources/webui_browser/meridian/onboarding.ts    | 11 +++++++++++
+ 8 files changed, 29 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
+index c1bdc5ee4b..89bbe8b5d1 100644
+--- a/chrome/browser/meridian/ai/process_runner.cc
++++ b/chrome/browser/meridian/ai/process_runner.cc
+@@ -327,6 +327,7 @@ std::vector<base::FilePath> SensitivePaths(const base::FilePath& home) {
+       "Library/Application Support/BraveSoftware",
+       "Library/Application Support/Microsoft Edge",
+       "Library/Application Support/Vivaldi",
++      "Library/Application Support/Yandex",
+       "Library/Application Support/com.operasoftware.Opera",
+       "Library/Application Support/com.operasoftware.OperaGX",
+       "Library/Application Support/Firefox",
+@@ -343,6 +344,7 @@ std::vector<base::FilePath> SensitivePaths(const base::FilePath& home) {
+       ".config/BraveSoftware",
+       ".config/microsoft-edge",
+       ".config/vivaldi",
++      ".config/yandex-browser",
+       ".config/opera",
+       ".local/share/keyrings",
+       "AppData/Local/Google/Chrome/User Data",
+@@ -350,6 +352,7 @@ std::vector<base::FilePath> SensitivePaths(const base::FilePath& home) {
+       "AppData/Local/BraveSoftware",
+       "AppData/Local/Microsoft/Edge/User Data",
+       "AppData/Local/Vivaldi/User Data",
++      "AppData/Local/Yandex/YandexBrowser/User Data",
+       "AppData/Roaming/Opera Software",
+       "AppData/Roaming/Mozilla/Firefox",
+       "AppData/Local/Microsoft/Credentials",
+diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
+index 11da63005b..1fa96a36ab 100644
+--- a/chrome/browser/meridian/arc_import_unittest.cc
++++ b/chrome/browser/meridian/arc_import_unittest.cc
+@@ -269,6 +269,7 @@ TEST(ImportSourceTest, EachBrowserItsOwn) {
+       {"vivaldi", "Vivaldi Safe Storage", "Vivaldi",
+        "Meridian Profile Vivaldi "},
+       {"opera", "Opera Safe Storage", "Opera", "Meridian Profile Opera "},
++      {"yandex", "Yandex Safe Storage", "Yandex", "Meridian Profile Yandex "},
+   };
+   for (const auto& c : kCases) {
+     ImportSource s = ImportSourceFor(c.kind);
+@@ -284,7 +285,7 @@ TEST(ImportSourceTest, EachBrowserItsOwn) {
+   EXPECT_TRUE(ImportSourceFor("firefox").keychain_service.empty());
+   EXPECT_EQ(ImportSourceFor("nonsense").kind, "arc");
+   EXPECT_EQ(ImportKinds().front(), "arc");
+-  EXPECT_EQ(ImportKinds().size(), 8u);
++  EXPECT_EQ(ImportKinds().size(), 9u);
+   EXPECT_EQ(ImportedPref("chrome"), "meridian.chrome_imported");
+   EXPECT_EQ(DataImportedAtPref("chrome"), "meridian.chrome_data_imported_at");
+   EXPECT_EQ(DataImportedAtPref("arc"), "meridian.arc_data_imported_at");
+diff --git a/chrome/browser/meridian/import_source.cc b/chrome/browser/meridian/import_source.cc
+index 10e3185666..4419278d6e 100644
+--- a/chrome/browser/meridian/import_source.cc
++++ b/chrome/browser/meridian/import_source.cc
+@@ -76,6 +76,13 @@ constexpr Known kKnown[] = {
+     {"opera", "Opera", "Opera", ImportSource::Format::kChromium, "Opera",
+      "Opera", "com.operasoftware.Opera", "Opera Software\\Opera Stable", true,
+      ".config/opera", true},
++    // Yandex Browser: Chromium's profiles, cookies and keychain item ("Yandex
++    // Safe Storage"); its passwords are in "Ya Passman Data" under a key of
++    // its own, which no other browser can read (the import says so).
++    {"yandex", "Yandex Browser", "Yandex", ImportSource::Format::kChromium,
++     "Yandex", "Yandex", "Yandex/YandexBrowser",
++     "Yandex\\YandexBrowser\\User Data", false, ".config/yandex-browser",
++     false},
+     {"firefox", "Firefox", "Firefox", ImportSource::Format::kFirefox, "", "",
+      "Firefox", "Mozilla\\Firefox", true, ".mozilla/firefox", false},
+     // Safari keeps its files in ~/Library/Safari (macOS only).
+diff --git a/chrome/browser/meridian/import_source.h b/chrome/browser/meridian/import_source.h
+index 41cf660a5b..810b260833 100644
+--- a/chrome/browser/meridian/import_source.h
++++ b/chrome/browser/meridian/import_source.h
+@@ -27,8 +27,8 @@ struct ImportSource {
+ 
+   enum class Format { kChromium, kFirefox, kSafari };
+ 
+-  // "arc", "chrome", "brave", "edge", "vivaldi", "opera", "firefox" or
+-  // "safari".
++  // "arc", "chrome", "brave", "edge", "vivaldi", "opera", "yandex",
++  // "firefox" or "safari".
+   std::string kind;
+   // For people: "Arc", "Google Chrome".
+   std::string name;
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index b4709f2ea8..2492558822 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -872,7 +872,7 @@ interface SidebarHandler {
+   SetLittleSpace(string space_id);
+ 
+   // Moving in from another browser: `source` is "arc", or "chrome", "brave",
+-  // "edge", "vivaldi", "opera" (a space per profile, bookmarks as pinned
++  // "edge", "vivaldi", "opera", "yandex" (a space per profile, bookmarks as pinned
+   // tabs, its open tabs), or "firefox", "safari" (bookmarks and history
+   // only). Its sidebar on this computer (null if there is none).
+   // The browsers on this computer Meridian can move in from (their folders
+diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+index b6dc19e3b8..f490586598 100644
+--- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+@@ -120,8 +120,8 @@ export const FEATURES: CommandBarFeature[] = [
+    icon: 'restore', words: ['arc', 'move in']},
+   {id: 'import-other', name: 'Import from Another Browser', hint: '',
+    keys: '', icon: 'restore',
+-   words: ['chrome', 'brave', 'edge', 'vivaldi', 'opera', 'firefox', 'safari',
+-           'bookmarks', 'move in']},
++   words: ['chrome', 'brave', 'edge', 'vivaldi', 'opera', 'yandex', 'яндекс',
++           'firefox', 'safari', 'bookmarks', 'move in']},
+   {id: 'report', name: 'Send a report…',
+    hint: 'Tell the developer what went wrong', keys: '', icon: 'info',
+    words: ['bug', 'report', 'feedback', 'problem', 'error', 'issue',
+diff --git a/chrome/browser/resources/webui_browser/meridian/import_sources.ts b/chrome/browser/resources/webui_browser/meridian/import_sources.ts
+index 2a20be524d..d7104ce0a2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/import_sources.ts
++++ b/chrome/browser/resources/webui_browser/meridian/import_sources.ts
+@@ -20,6 +20,7 @@ export const IMPORT_SOURCES: Record<string, ImportSourceInfo> = {
+   edge: {name: 'Edge', keychain: 'Microsoft Edge', limited: false},
+   vivaldi: {name: 'Vivaldi', keychain: 'Vivaldi', limited: false},
+   opera: {name: 'Opera', keychain: 'Opera', limited: false},
++  yandex: {name: 'Yandex Browser', keychain: 'Yandex', limited: false},
+   firefox: {name: 'Firefox', keychain: '', limited: true},
+   safari: {name: 'Safari', keychain: '', limited: true},
+ };
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 2c03a09999..f33b80b6e5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -1047,6 +1047,17 @@ export class MeridianOnboardingElement extends CrLitElement {
+                          .join(' ');
+       }
+     }
++    // Yandex Browser keeps its passwords under a key of its own: nothing
++    // to read them with. Said as it is, with the file way (if it gives one).
++    if (ok && this.source_ === 'yandex') {
++      this.note_ = [
++        this.note_,
++        'Yandex Browser locks its passwords with a key of its own, so ' +
++            'Meridian can’t read them. If Yandex Browser can save them to a ' +
++            'file, you can import that file here.',
++      ].filter(x => x).join(' ');
++      this.passwordsFile_ = true;
++    }
+     this.advance_();
+   }
+ 
