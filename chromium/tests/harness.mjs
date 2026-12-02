@@ -211,7 +211,7 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
   // Never the real Arc, Chrome or any other browser: an empty folder unless a test gives its own.
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-empty-'));
   leftovers.add(empty);
-  for (const sw of ['arc', 'chrome', 'brave', 'edge', 'vivaldi', 'opera', 'firefox', 'safari'].map((k) => `--meridian-${k}-dir`)) {
+  for (const sw of ['arc', 'chrome', 'brave', 'edge', 'vivaldi', 'opera', 'yandex', 'firefox', 'safari'].map((k) => `--meridian-${k}-dir`)) {
     if (!args.some((a) => a.startsWith(sw + '='))) args = [...args, `${sw}=${empty}`];
   }
   // No cookie banner list from the internet: an empty one unless a test gives its own.
