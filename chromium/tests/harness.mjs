@@ -486,6 +486,9 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     },
   };
   watchInvariants(b);
+  // The page answers before its sidebar has connected to the browser (seen on Windows: the first
+  // handler_ call threw). Tests start once it has; a page without one is left to the test.
+  try { await b.waitFor('!!globalThis.app?.$?.tabstrip?.handler_', 15000); } catch {}
   return b;
 }
 

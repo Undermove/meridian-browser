@@ -371,13 +371,16 @@ test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar n
       await sleep(250);
       const list = (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && t.url.startsWith(url));
       for (const t of list) {
-        const info = await evalIn(t.webSocketDebuggerUrl, `JSON.stringify({ ua: navigator.userAgent, touch: navigator.maxTouchPoints, w: innerWidth })`);
+        const info = await evalIn(t.webSocketDebuggerUrl, `JSON.stringify({ ua: navigator.userAgent, touch: navigator.maxTouchPoints, w: innerWidth, sw: screen.width, page: document.documentElement.scrollWidth })`);
         if (info && /iPhone/.test(JSON.parse(info).ua)) { phone = JSON.parse(info); break; }
       }
     }
     assert.ok(phone, 'a phone tab with an iPhone user agent');
     assert.equal(phone.touch, 5, 'touch is emulated');
-    assert.equal(phone.w, 393, 'the iPhone 16 Pro viewport');
+    assert.equal(phone.sw, 393, 'the iPhone 16 Pro screen');
+    // The page's nav is 460px wide (420 + padding): on Windows a phone lays the page out that
+    // wide (as a phone does with a page wider than its screen); on the Mac at the screen's width.
+    assert.ok(phone.w === 393 || phone.w === phone.page, `the iPhone 16 Pro viewport (${phone.w}, page ${phone.page})`);
     const panel = await inToolkit(page, '.dock .dpi');
     assert.ok(panel, 'the phone panel is up');
     assert.deepEqual(await callOn(page, panel, `function () { return [...this.children].map((e) => e.dataset.ph || e.className || e.tagName); }`),

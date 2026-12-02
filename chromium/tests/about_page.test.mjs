@@ -107,7 +107,9 @@ async function release({ tag = 'v9.9.9' } = {}) {
   return { dir, s, feed: `http://127.0.0.1:${s.address().port}/feed` };
 }
 
-test('About page: Meridian’s version and its updater’s word, not Chromium’s', async () => {
+// On Windows the page keeps Chromium's updater block («disabled»); update_win.test.mjs covers
+// Meridian's updater there.
+test('About page: Meridian’s version and its updater’s word, not Chromium’s', { skip: process.platform === 'win32' && 'the Windows page keeps Chromium’s updater block' }, async () => {
   const rel = await oldRelease();
   const b = await launch(['about:blank'], { args: [`--meridian-update-feed=${rel.feed}`] });
   try {

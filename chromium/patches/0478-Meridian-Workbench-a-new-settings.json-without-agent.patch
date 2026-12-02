@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 01:53:36 +0400
+Subject: [PATCH] Meridian: Workbench: a new settings.json without
+ agents.autoContinue
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+1.5.6 took the setting out of the Workbench, but a new customizations
+folder still got it, and «Your changes» listed «settings.json · 1
+setting» on a fresh profile. Gone from the file and from AGENTS.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/customizations_texts.h | 8 --------
+ 1 file changed, 8 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
+index 0d06b42c9b..c96159c714 100644
+--- a/chrome/browser/meridian/workbench/customizations_texts.h
++++ b/chrome/browser/meridian/workbench/customizations_texts.h
+@@ -110,9 +110,6 @@ with data you didn't write.
+   "ui": {
+     "accent": "",
+     "look": "default"
+-  },
+-  "agents": {
+-    "autoContinue": false
+   }
+ }
+ ```
+@@ -125,8 +122,6 @@ with data you didn't write.
+   bars; don't rebuild them with CSS.
+ - `ui.accent`: hex colour to override the space colour (`"#d97757"`), empty = follow the space.
+ - `ui.look`: `"default"` or `"soft"` (light, warm colours and rounder corners).
+-- `agents.autoContinue`: after Meridian restarts, agent sessions come back resumed and wait with a
+-  "Restored — continue?" bar; `true` sends "continue" to each one by itself.
+ 
+ The Customize panel's looks (Familiar, Calm, Minimal) are laid over this file without
+ changing it; «As it was» there takes them off.
+@@ -267,9 +262,6 @@ inline constexpr char kDefaultSettings[] = R"meridian({
+   "ui": {
+     "accent": "",
+     "look": "default"
+-  },
+-  "agents": {
+-    "autoContinue": false
+   }
+ }
+ )meridian";

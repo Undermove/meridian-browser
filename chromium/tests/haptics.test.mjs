@@ -68,7 +68,8 @@ test('the browser UI: a known pattern taps once, an unknown one never, two at on
 
 test('«Кто вы?»: choosing a role taps (generic)', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-haptics-studio-'));
-  const b = await launch(['about:blank'], { args: ['--meridian-test-haptics', '--meridian-studio', '--lang=en-US', `--meridian-test-studio-home=${home}`, '--meridian-no-notify'] });
+  // «Кто вы?» is in the tour only for tests that ask for it (the harness leaves it out otherwise).
+  const b = await launch(['about:blank'], { args: ['--meridian-test-haptics', '--meridian-test-who', '--meridian-studio', '--lang=en-US', `--meridian-test-studio-home=${home}`, '--meridian-no-notify'] });
   try {
     await b.waitFor(`!!app?.$?.onboarding?.show`, 15000);
     await b.eval(`app.$.onboarding.show('tour').then(() => true)`);

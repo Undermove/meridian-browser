@@ -1353,8 +1353,15 @@ function parseSettingsChanges(raw) {
   const claimed = (key) => changes.some((c) => c.keys.some((k) => key === k || key.startsWith(k + '.')));
   const rest = { ...s };
   delete rest._changes;
-  const own = leafPaths(rest).filter((k) => !claimed(k) && JSON.stringify(getPath(rest, k)) !== JSON.stringify(getPath(DEFAULTS, k)));
+  const own = leafPaths(rest).filter((k) => !claimed(k) && !retiredDefault(rest, k) && JSON.stringify(getPath(rest, k)) !== JSON.stringify(getPath(DEFAULTS, k)));
   return { changes, own };
+}
+
+// Settings Meridian itself once wrote into a new settings.json and no longer has (1.5.6 removed
+// agents.autoContinue): left at that value, they are nobody's change.
+const RETIRED_DEFAULTS = { 'agents.autoContinue': false };
+function retiredDefault(s, key) {
+  return Object.hasOwn(RETIRED_DEFAULTS, key) && getPath(s, key) === RETIRED_DEFAULTS[key];
 }
 
 // settings.json as the Workbench uses it: without "_changes", without what the rows that are off set.
