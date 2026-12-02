@@ -248,13 +248,15 @@ test('the Customize panel: reversible looks; every change in one list to switch 
     await sleep(300);
     const geo = await wb.eval(`(() => {
       const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
-      const tabs = [...document.querySelectorAll('.wb-term-tab')].map((e) => e.getBoundingClientRect());
-      return { bar: r('.wb-term-tabs'), host: r('#term-host'), ebar: r('.wb-editor-tabs'), ehost: r('#editor-host'), tabs: tabs.map((t) => ({ x: t.x, y: t.y })) };
+      const tabs = [...document.querySelectorAll('.wb-term-tab')].map((e) => e.getBoundingClientRect()).filter((t) => t.width > 0);
+      return { bar: r('.wb-term-tabs'), host: r('#term-host'), ebar: r('.wb-editor-tabs'), ehost: r('#editor-host'), tabs: tabs.map((t) => ({ x: t.x, y: t.y, w: t.width })) };
     })()`);
     assert.ok(geo.bar.w > 120 && geo.bar.w < 260 && geo.bar.h > 60, `the terminal tab bar is a column: ${JSON.stringify(geo.bar)}`);
     assert.ok(geo.host.x >= geo.bar.x + geo.bar.w - 1, 'the terminals are to its right');
-    assert.equal(geo.tabs.length, 2);
-    assert.ok(geo.tabs[1].y > geo.tabs[0].y && Math.abs(geo.tabs[1].x - geo.tabs[0].x) < 2, 'the tabs are stacked');
+    // With Chats (always on since 1.5.6) the list shows the active terminal; the rest are in Chats.
+    assert.ok(geo.tabs.length >= 1, 'a tab in the column');
+    for (const t of geo.tabs) assert.ok(t.x >= geo.bar.x - 1 && t.x + t.w <= geo.bar.x + geo.bar.w + 1, `the tab is in the column: ${JSON.stringify(geo)}`);
+    for (let i = 1; i < geo.tabs.length; i++) assert.ok(geo.tabs[i].y > geo.tabs[i - 1].y && Math.abs(geo.tabs[i].x - geo.tabs[i - 1].x) < 2, `the tabs are stacked: ${JSON.stringify(geo.tabs)}`);
     assert.ok(geo.ehost.x >= geo.ebar.x + geo.ebar.w - 1 && geo.ebar.w > 120, 'the editor tab bar is on the left too');
     // And back.
     fs.writeFileSync(settingsFile, settingsBefore);
