@@ -74,6 +74,26 @@ Not there yet outside macOS:
 - on Windows, a CLI that npm installed as a `.cmd` wrapper isn't found (only `.exe` programs are
   started), and tests that need a symlink to a file skip that part without Developer Mode.
 
+## Releasing
+
+A release is made from `main` as a GitHub **draft**: `package.sh` (notarized `.dmg`, `.zip`, deltas
+and signed `SHA256SUMS.txt`), `tools/verify_release.mjs`, then the draft with the Mac assets (and the
+Windows ones, `package_win.sh` + `tools/sign_win_sums.sh`). The gate before it is
+`RELEASE_CHECKLIST.md` (`tools/quality_gate.sh`).
+
+Publishing the draft (the step that reaches every installed Meridian) has one more check, run right
+before it:
+
+```sh
+chromium/tools/check_open_alerts.sh && gh release edit v<version> --draft=false
+```
+
+`check_open_alerts.sh` refuses (exits 1 and lists them) while any **code-scanning**, **Dependabot**
+or **secret-scanning** alert is open on the repository (`gh api …/alerts?state=open`), and when it
+can't read them. Scorecard's summary alert (#7) closes by itself with the alerts it sums up. Fix the
+alerts first; a false positive is dismissed on GitHub by a person, with the reason. Then publish,
+`tools/bump_cask.sh <version>`, the site's appcast and the Discord announcement.
+
 ## Status
 
 - [x] Stock Chromium build; Google sign-in passes

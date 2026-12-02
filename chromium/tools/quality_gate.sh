@@ -1,6 +1,7 @@
 #!/bin/bash
 # The release gate (chromium/RELEASE_CHECKLIST.md), in the order it is worth failing:
-#   0. no open code-scanning alert on GitHub (gh api …/code-scanning/alerts?state=open)
+#   0. no open security alert on GitHub: code scanning, Dependabot, secret scanning
+#      (tools/check_open_alerts.sh, also run right before a draft is published)
 #   1. Mac-only words Windows would show (lint)
 #   2. the newcomer journey on every "real computer" (journey.test.mjs)
 #   2b. the release with no feature switches and a fresh profile: every finished feature on
@@ -28,17 +29,10 @@ tests=(--test --test-force-exit --test-concurrency=1 --test-timeout=180000 --tes
 all=(./*.test.mjs)  # a glob comes sorted
 half=$(( (${#all[@]} + 1) / 2 ))
 
-# Any open code-scanning alert (CodeQL and the rest) stops the release; one that can't be read too.
-code_scanning() {
-  local repo="${MERIDIAN_GH_REPO:-Undermove/meridian-browser}" open
-  open="$(gh api --paginate "repos/$repo/code-scanning/alerts?state=open&per_page=100" \
-    --jq '.[] | "#\(.number) \(.rule.id) \(.most_recent_instance.location.path):\(.most_recent_instance.location.start_line)"')" \
-    || { echo "couldn't read $repo's code-scanning alerts (gh auth status?)"; return 1; }
-  if [ -n "$open" ]; then echo "open code-scanning alerts:"; echo "$open"; return 1; fi
-  echo "no open code-scanning alerts"
-}
+# Any open security alert (code scanning, Dependabot, secret scanning) stops the release; alerts
+# that can't be read too.
 
-step code-scanning code_scanning
+step alerts "$HERE/tools/check_open_alerts.sh"
 step lint node "$HERE/tools/lint_platform_words.mjs"
 step journey env MERIDIAN_QG_OUT="$LOGS/journey" node "${tests[@]}" ./journey.test.mjs
 step no-flags node "${tests[@]}" ./release_no_flags.test.mjs

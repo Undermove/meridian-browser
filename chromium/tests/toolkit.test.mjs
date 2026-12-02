@@ -1,7 +1,10 @@
-// The designer toolkit (on in every build since 1.5.6, no flag, no setting): a portable page script in
-// an isolated world (chrome/browser/meridian/toolkit/). ⌘⇧X opens its dock, a lens click copies the
+// The designer toolkit (in every build, no flag): a portable page script in an isolated world
+// (chrome/browser/meridian/toolkit/). Since 1.5.7 one Settings switch, «Designer tools»: untouched it is
+// on for the developer and designer personas («Кто вы?») and off for everyone else; the tests below
+// that use the tools switch it on as a person would. ⌘⇧X opens its dock, a lens click copies the
 // colour through the browser's clipboard, the page menu has its items, stress text lengthens and
-// restores the page's text.
+// restores the page's text. ⌥ shows the lens only while the tools are open; the first lens comes with
+// a hint, once per profile.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -66,6 +69,9 @@ async function clickIn(page, selector) {
   }
   return true;
 }
+// Settings › «Designer tools», as the switch saves it.
+const H = 'app.$.tabstrip.handler_';
+const designerTools = (b, on = true) => b.eval(`${H}.getSettings().then(({settings}) => ${H}.setSettings({...settings, designerTools: ${on}})).then(() => true)`);
 const rect = (page, sel) => page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
 test('toolkit on: dock, lens click copies the colour, menu items, stress text restores', async () => {
@@ -77,6 +83,7 @@ test('toolkit on: dock, lens click copies the colour, menu items, stress text re
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
+    await designerTools(b);
     await sleep(500);  // DOMContentLoaded injection
     // ⌘⇧X: the dock (a top-layer host element; its UI is in a closed shadow root).
     await key(page, 'X', 'KeyX', MAC ? 4 | 8 : 2 | 8, 88);
@@ -142,6 +149,7 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
+    await designerTools(b);
     await sleep(600);
     const host = () => page.eval(`!!document.querySelector('meridian-toolkit')`);
     // Where the page sits in the window: the content region of the browser's own page.
@@ -162,15 +170,27 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
     await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
     await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
     await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
-    // ⌥ held (the page never gets the key): moving over the page shows the lens; letting go hides it.
+    // ⌥ held (the page never gets the key): with the tools closed, moving over the page shows nothing.
     // First Esc closes the address bar's edit popup ⌘L opened: while it is open the page gets no
     // mouse at all (as for a person — the popup is over the page until it closes).
     await b.shortcut(53, '\u001b', 0);
     await sleep(300);
     for (let i = 0; i < 8; i++) { await mouse('mouseMoved', win.x + i * 3, win.y, { modifiers: 1 }); await sleep(60); }
-    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 3000);
+    await sleep(400);
+    assert.equal(await host(), false, 'no lens while the tools are closed');
     await mouse('mouseMoved', win.x + 30, win.y);
-    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 3000);
+    // Open (⇧⌘X): ⌥ held while moving shows the lens; letting go of ⌥ hides it, the dock stays.
+    await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+    const lensUp = async () => !!(await inToolkit(page, '.loupe'));
+    for (let i = 0; i < 8; i++) { await mouse('mouseMoved', win.x + i * 3, win.y, { modifiers: 1 }); await sleep(60); }
+    for (let i = 0; i < 30 && !(await lensUp()); i++) await sleep(100);
+    assert.ok(await lensUp(), 'the lens while the tools are open');
+    await mouse('mouseMoved', win.x + 30, win.y);
+    for (let i = 0; i < 30 && (await lensUp()); i++) await sleep(100);
+    assert.equal(await lensUp(), false, 'let go of ⌥: the lens goes');
+    await b.shortcut(7, 'x', (1 << 20) | (1 << 17));
+    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
     // The lens button by the address (shown because the toolkit is on).
     assert.equal(await b.eval(`!app.shadowRoot.getElementById('designerToolsButton').hidden`), true, 'the lens button shows');
     await b.click(`app.shadowRoot.getElementById('designerToolsButton')`);
@@ -196,6 +216,110 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
   }
 });
 
+// Settings › «Designer tools» (1.5.7): untouched it follows «Кто вы?» (developer, designer: on; manager,
+// everyday, nobody picked yet: off); switched by hand, it stays as set whatever is picked later. Off:
+// no ⇧⌘X, no lens button, no page menu items. ⌥ alone never shows the lens with the tools closed; the
+// first lens comes with a hint (what it is, how it goes, where to switch it off), once per profile.
+test('Designer tools: off for a fresh profile, on for a designer, a hand-set switch wins; ⌥ only while open; the first lens has a hint once', { skip: !MAC && 'real NSEvents are Mac-only' }, async () => {
+  const { server, url } = await serve();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-toolkit-switch-'));
+  const pick = path.join(dir, 'pick');
+  const b = await launch([url], { args: ['--meridian-test-keys', '--meridian-test-who', '--lang=en-US', `--meridian-test-context-menu-command=@${pick}`] });
+  try {
+    const page = await b.page(url);
+    await page.waitFor(`document.readyState === 'complete'`);
+    await sleep(600);
+    const on = () => b.eval(`${H}.getSettings().then(({settings}) => settings.designerTools)`);
+    const button = () => b.eval(`!app.shadowRoot.getElementById('designerToolsButton').hidden`);
+    const host = () => page.eval(`!!document.querySelector('meridian-toolkit')`);
+    const shiftCmdX = () => b.eval(`${H}.testKeyPress(7, 'X', ${(1 << 17) | (1 << 20)})`);
+    const btn = await rect(page, '#btn');
+
+    // A fresh profile, nobody picked: off. ⇧⌘X does nothing, no button, no page menu items.
+    assert.equal(await on(), false, 'off with no persona');
+    assert.equal(await button(), false, 'no lens button');
+    await shiftCmdX();
+    await sleep(1200);
+    assert.equal(await host(), false, '⇧⌘X does nothing');
+    const ids = await menuIds(page, pick, btn.x, btn.y);
+    for (const id of [IDS.lens, IDS.shot, IDS.images]) assert.equal(ids.includes(id), false, `no toolkit item ${id}`);
+    await page.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+
+    // A designer (picked later in «Кто вы?»): on, the button shows.
+    await b.eval(`${H}.setStudioPersona('designer', false), true`);
+    await b.waitFor(`!app.shadowRoot.getElementById('designerToolsButton').hidden`, 5000);
+    assert.equal(await on(), true, 'on for a designer');
+    // Switched off by hand: a developer picked afterwards leaves it off.
+    await designerTools(b, false);
+    await b.waitFor(`app.shadowRoot.getElementById('designerToolsButton').hidden`, 5000);
+    await b.eval(`${H}.setStudioPersona('developer', false), true`);
+    await sleep(500);
+    assert.equal(await on(), false, 'the hand-set switch wins');
+    // The switch in Settings › General.
+    await b.eval(`app.$.tabstrip.runCommand(13, 0)`);
+    const ST = 'app.$.settings.shadowRoot';
+    await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="general"]')`);
+    await b.click(`${ST}.querySelector('[data-id="general"]')`);
+    await b.waitFor(`!!${ST}.getElementById('designerTools')`);
+    assert.equal(await b.eval(`${ST}.getElementById('designerTools').closest('.row').querySelector('.row-label').textContent.trim()`), 'Designer tools');
+    await b.click(`${ST}.getElementById('designerTools')`);
+    await b.waitFor(`!app.shadowRoot.getElementById('designerToolsButton').hidden`, 5000);
+    assert.equal(await on(), true, 'switched on in Settings');
+    await b.eval(`app.$.settings.hide(), true`);
+
+    // ⌥ held with the tools closed: nothing at all.
+    await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: btn.x, y: btn.y, button: 'none' });
+    await page.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Alt', code: 'AltLeft', modifiers: 1, windowsVirtualKeyCode: 18 });
+    await sleep(600);
+    await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: btn.x + 4, y: btn.y, button: 'none', modifiers: 1 });
+    await sleep(300);
+    assert.equal(await host(), false, 'no lens with the tools closed');
+    await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 });
+    // ⌥⌥ (the latch) with the tools closed: nothing either.
+    for (let i = 0; i < 2; i++) await key(page, 'Alt', 'AltLeft', 0, 18);
+    await sleep(400);
+    assert.equal(await host(), false, '⌥⌥ does nothing with the tools closed');
+
+    // Open: ⌥ held shows the lens, with the hint the first time.
+    await shiftCmdX();
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+    await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: btn.x, y: btn.y, button: 'none' });
+    await page.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Alt', code: 'AltLeft', modifiers: 1, windowsVirtualKeyCode: 18 });
+    let hint = null;
+    for (let i = 0; i < 40 && !hint; i++) { await sleep(100); hint = await inToolkit(page, '.lhint'); }
+    assert.ok(await inToolkit(page, '.loupe'), 'the lens while open');
+    assert.ok(hint, 'the first lens has its hint');
+    const words = await callOn(page, hint, 'function () { return this.textContent; }');
+    assert.match(words, /Designer's lens/);
+    assert.match(words, /sizes and spacing/i);
+    assert.match(words, /Release ⌥/);
+    assert.match(words, /⇧⌘X/);
+    assert.match(words, /Settings › Designer tools/);
+    await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 });
+    // Closed and opened again (and in a new page): the lens comes without the hint.
+    await shiftCmdX();
+    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
+    await page.eval('location.reload(), true');
+    await page.waitFor(`document.readyState === 'complete'`);
+    await sleep(600);
+    await shiftCmdX();
+    await page.waitFor(`!!document.querySelector('meridian-toolkit')`, 5000);
+    await key(page, 'l', 'KeyL', 0, 76);
+    for (let i = 0; i < 20 && !(await inToolkit(page, '.loupe')); i++) await sleep(100);
+    await sleep(800);
+    assert.equal(await inToolkit(page, '.lhint'), null, 'the hint shows once per profile');
+
+    // Off again in Settings: the open tools close in the page, ⇧⌘X does nothing.
+    await designerTools(b, false);
+    await page.waitFor(`!document.querySelector('meridian-toolkit')`, 5000);
+    await shiftCmdX();
+    await sleep(1000);
+    assert.equal(await host(), false, '⇧⌘X does nothing once switched off');
+  } finally {
+    await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // (The page's picture and the phone in sight need new frames: not while the screen is locked.)
 test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar never); the phone opens beside', { skip: NEEDS_FRAMES }, async () => {
   const { server, url } = await serve();
@@ -203,6 +327,7 @@ test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar n
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
+    await designerTools(b);
     // A sticky header (magenta), a bar fixed at the bottom (cyan), a page of ~15 screens. Their
     // styles are in a sheet, so anything inline afterwards is the toolkit's.
     await page.eval(`(() => {

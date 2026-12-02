@@ -1,0 +1,701 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 16:57:21 +0400
+Subject: [PATCH 472/473] =?UTF-8?q?Meridian:=20=C2=ABDesigner=20tools?=
+ =?UTF-8?q?=C2=BB=20in=20Settings;=20=E2=8C=A5=20shows=20the=20lens=20only?=
+ =?UTF-8?q?=20while=20they=20are=20open?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Holding ⌥ on any page showed the designer's lens, toolkit open or not: a
+common key that surprised people who never asked for the tools. Now ⌥ (held)
+and ⌥⌥ (the latch) work only while the tools are open (⇧⌘X or the lens button
+by the address). The first lens of a profile comes with a short hint beside
+it: what it is (sizes and spacing), how it goes away (release ⌥ or Esc;
+⇧⌘X closes the tools) and where to switch them off; once per profile, across
+tabs (the browser keeps the mark).
+
+One switch, Settings › General › «Designer tools» (pref
+meridian.designer_tools in the main profile). Untouched it follows «Кто вы?»:
+on for developers and designers, off for managers, everyday and nobody picked
+yet; a later pick of designer or developer turns it on unless it was switched
+by hand. Off: ⇧⌘X is the page's again, no lens button, no page menu items,
+open tools close in every tab of the window. Studio's own demos use the
+toolkit either way.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/prefs.cc              |  1 +
+ chrome/browser/meridian/prefs.h               |  5 ++
+ chrome/browser/meridian/sidebar.mojom         |  6 +++
+ chrome/browser/meridian/sidebar_handler.cc    | 28 ++++++++++-
+ chrome/browser/meridian/sidebar_handler.h     |  5 ++
+ .../browser/meridian/toolkit/toolkit_core.js  | 46 +++++++++++++----
+ .../browser/meridian/toolkit/toolkit_menu.h   | 10 ++++
+ .../meridian/toolkit/toolkit_meridian.js      |  5 ++
+ .../meridian/toolkit/toolkit_tab_helper.cc    | 49 +++++++++++++++++++
+ .../meridian/toolkit/toolkit_tab_helper.h     |  4 ++
+ chrome/browser/meridian/workbench/studio.h    |  7 +++
+ .../browser/meridian/workbench/studio_core.cc |  7 +++
+ .../meridian/workbench/studio_unittest.cc     | 17 +++++++
+ .../render_view_context_menu.cc               |  6 ++-
+ .../resources/webui_browser/app.html.ts       |  3 +-
+ chrome/browser/resources/webui_browser/app.ts |  7 +++
+ .../webui_browser/meridian/settings.html.ts   | 14 ++++++
+ .../webui_browser/meridian/settings.ts        |  4 ++
+ .../webui_browser/meridian/settings_index.ts  |  2 +
+ .../webui_browser/meridian/sidebar.ts         |  1 +
+ .../browser/ui/browser_command_controller.cc  |  6 +++
+ 21 files changed, 220 insertions(+), 13 deletions(-)
+
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 08946636cc..6f58e658d1 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -68,6 +68,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(kStudioPersonaOffered, false);
+   registry->RegisterBooleanPref(kHideCookieBanners, true);
+   registry->RegisterDictionaryPref(kToolkitStore);
++  registry->RegisterStringPref(kDesignerTools, std::string());
+ }
+ 
+ }  // namespace meridian::prefs
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index b5f8af9998..25ce824303 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -140,6 +140,11 @@ inline constexpr char kHideCookieBanners[] = "meridian.hide_cookie_banners";
+ // The toolkit's own store: {brand, prefs} the page keeps (copy format, last
+ // bug target, the brand's colours/fonts).
+ inline constexpr char kToolkitStore[] = "meridian.toolkit.store";
++// Settings › «Designer tools» (the toolkit's ⇧⌘X, its lens button, its page
++// menu items, ⌥ for the lens while it is open): "" when never set by hand,
++// then on for the developer and designer personas («Кто вы?») only; "on" or
++// "off" once switched in Settings. In the main profile.
++inline constexpr char kDesignerTools[] = "meridian.designer_tools";
+ 
+ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
+ 
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 244f2fa488..b09c3ac991 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -153,6 +153,8 @@ struct SidebarState {
+   bool little;
+   // A Little window's space: the profile its page is in, picked in its bar.
+   string little_space_id;
++  // Settings › «Designer tools» is on: the lens button shows by the address.
++  bool designer_tools;
+ };
+ 
+ // What an Arc import would bring, shown before anything is imported.
+@@ -401,6 +403,10 @@ struct Settings {
+   bool mission_notify;
+   // Workbench: «Recent projects» from the person's other tools.
+   bool workbench_recent_projects;
++  // «Designer tools» (the toolkit: ⇧⌘X, the lens button, the page menu's
++  // items, ⌥ for the lens while open). Untouched it follows «Кто вы?»
++  // (developer, designer: on); a change here is kept from then on.
++  bool designer_tools;
+   // The member card at the top of Settings: the name on it (empty: the
+   // person's name from the system), and when this profile began.
+   string member_name;
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 5de3d5f2b1..77ffebc627 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -349,6 +349,12 @@ SidebarHandler::SidebarHandler(
+     prefs_.Add(pref, base::BindRepeating(&SidebarHandler::ScheduleNotify,
+                                          base::Unretained(this)));
+   }
++  main_prefs_.Init(MainProfileFor(browser->GetProfile())->GetPrefs());
++  for (const char* pref : {prefs::kDesignerTools, prefs::kStudioPersona}) {
++    main_prefs_.Add(pref,
++                    base::BindRepeating(&SidebarHandler::OnDesignerToolsChanged,
++                                        base::Unretained(this)));
++  }
+   prefs_.Add(prefs::kArchiveAfterHours,
+              base::BindRepeating(&SidebarHandler::StartArchiveTimer,
+                                  base::Unretained(this)));
+@@ -1224,7 +1230,17 @@ void SidebarHandler::CopyLink() {
+ void SidebarHandler::ToggleDesignerTools(
+     ToggleDesignerToolsCallback callback) {
+   tabs::TabInterface* tab = browser_->GetActiveTabInterface();
+-  std::move(callback).Run(tab && toolkit::Toggle(tab->GetContents()));
++  std::move(callback).Run(tab && toolkit::Enabled(browser_->GetProfile()) &&
++                          toolkit::Toggle(tab->GetContents()));
++}
++
++void SidebarHandler::OnDesignerToolsChanged() {
++  ScheduleNotify();
++  const bool on = toolkit::Enabled(browser_->GetProfile());
++  TabStripModel* tabs = model();
++  for (int i = 0; tabs && i < tabs->count(); ++i) {
++    toolkit::SetEnabled(tabs->GetWebContentsAt(i), on);
++  }
+ }
+ 
+ // static
+@@ -1244,6 +1260,9 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+   // browser: the key reaches it wherever the keyboard is (the page, the
+   // address bar, the sidebar), unlike a key the page listens for.
+   if (id == IDC_MERIDIAN_TOOLKIT) {
++    if (!toolkit::Enabled(browser->GetProfile())) {
++      return true;
++    }
+     if (tabs::TabInterface* tab = browser->GetActiveTabInterface()) {
+       toolkit::Toggle(tab->GetContents());
+     }
+@@ -3536,6 +3555,7 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+   }
+   settings->ai_provider = prefs->GetString(prefs::kAiProvider);
+   settings->mission_notify = prefs->GetBoolean(prefs::kMissionNotify);
++  settings->designer_tools = toolkit::Enabled(browser_->GetProfile());
+   settings->workbench_recent_projects =
+       main_prefs->GetBoolean(prefs::kWorkbenchRecentProjects);
+   settings->member_name = prefs->GetString(prefs::kMemberName);
+@@ -3660,6 +3680,11 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+   prefs->SetBoolean(prefs::kMissionNotify, settings->mission_notify);
+   agent_prefs->SetBoolean(prefs::kWorkbenchRecentProjects,
+                           settings->workbench_recent_projects);
++  // Only a change is kept: untouched, it keeps following «Кто вы?».
++  if (settings->designer_tools != toolkit::Enabled(browser_->GetProfile())) {
++    agent_prefs->SetString(prefs::kDesignerTools,
++                           settings->designer_tools ? "on" : "off");
++  }
+   {
+     std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
+         settings->member_name, base::TRIM_ALL));
+@@ -4093,6 +4118,7 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+   state->little_space_id = LittleSpaceOf(browser_);
+   state->sidebar_right =
+       browser_->GetProfile()->GetPrefs()->GetBoolean(prefs::kSidebarRight);
++  state->designer_tools = toolkit::Enabled(browser_->GetProfile());
+   state->off_the_record = browser_->GetProfile()->IsOffTheRecord();
+   // Tests open the tour with --meridian-onboarding; --no-first-run (what
+   // automation passes) keeps it closed. Only the first profile has it: the
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 1a1fb91235..0225713540 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -540,6 +540,9 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void MaybeShowWhatsNew();
+   // Coalesces notifications into one OnStateChanged per task.
+   void ScheduleNotify();
++  // Settings › «Designer tools» or «Кто вы?» changed: the lens button and
++  // this window's pages follow.
++  void OnDesignerToolsChanged();
+   void Notify();
+   tabs::TabInterface* TabFor(const tabs_api::NodeId& id);
+   tabs::TabInterface* LiveTabOf(const std::string& item_id);
+@@ -618,6 +621,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   std::map<std::string, tabs::TabHandle> last_active_;
+   bool notify_pending_ = false;
+   PrefChangeRegistrar prefs_;
++  // The main profile's: «Designer tools» and the persona live there.
++  PrefChangeRegistrar main_prefs_;
+ 
+   mojo::Remote<mojom::SidebarPage> page_;
+   mojo::Receiver<mojom::SidebarHandler> receiver_;
+diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
+index d4739ad37d..f143bccaa3 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_core.js
++++ b/chrome/browser/meridian/toolkit/toolkit_core.js
+@@ -242,6 +242,8 @@ button { font: inherit; color: inherit; }
+ .ck svg { width: 10px; height: 10px; } .ck path { stroke-dasharray: 20; stroke-dashoffset: 20; animation: draw 200ms 60ms var(--ease-out) forwards; }
+ @keyframes draw { to { stroke-dashoffset: 0; } }
+ /* full card (Space) */
++.lhint { position: absolute; max-width: 280px; padding: 10px 12px; border-radius: var(--r-lg); background: var(--m-hud); color: var(--m-hud-2); backdrop-filter: blur(24px) saturate(1.6); box-shadow: var(--e3); font-size: 12px; line-height: 1.45; white-space: normal; animation: tick 120ms both; }
++.lhint b { display: block; color: var(--m-hud-text); font-weight: 600; margin-bottom: 2px; }
+ .hud { position: absolute; width: 300px; background: var(--m-hud); color: var(--m-hud-text); border-radius: var(--r-lg); box-shadow: var(--e4); backdrop-filter: blur(24px) saturate(1.6); overflow: hidden; animation: tick 120ms both; }
+ .hud .hh { display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px; }
+ .hud .tag { font: 600 11px/1 ui-monospace, "SF Mono", Menlo, monospace; color: #b8b9f5; }
+@@ -1102,7 +1104,7 @@ function create(adapter = {}) {
+     if (x) { if (S.mode === x.id) { exitModes(); return; } exitModes(); S.mode = x.id; mount(); showDock(); setDockOn(x.id);
+       x.run({ panel: html => S.mode === x.id ? dockPanel(html) : null, toast, exit: () => { if (S.mode === x.id) exitModes(); } }); }
+   }
+-  function setMode(m) { exitModes(); S.mode = m; mount(); setDockOn(m); if (m === 'lens') { refreshSnap(); lensMove(S.mouse.x, S.mouse.y); } }
++  function setMode(m) { exitModes(); S.mode = m; mount(); setDockOn(m); if (m === 'lens') { refreshSnap(); lensMove(S.mouse.x, S.mouse.y); lensHint(); } }
+   function exitModes(keepStress) {
+     if (S.mode === 'lens' || S.peek) hideLens();
+     if (S.mode === 'contrast') { clear('con'); loupeEl?.remove(); loupeEl = null; capEl?.remove(); capEl = null; if (S.vision && S.vision !== 'none') vision('none'); }
+@@ -1122,7 +1124,29 @@ function create(adapter = {}) {
+     // (Closing the tools takes the hint with them: deactivate() removes it.)
+     root.querySelector('.toast')?.classList.add('hint');
+   }
+-  function deactivate() { exitModes(); root.querySelectorAll('.toast.hint').forEach(t => t.remove()); root.querySelector('.editor')?.remove(); dock?.remove(); dock = null; drawer?.remove(); drawer = null; S.active = false; unmountIfIdle(); }
++  // The first time the lens shows for a person (once per profile): what it is, how it goes away now
++  // and where the tools are switched off — next to where it appeared.
++  let lensHintAsked = false;
++  async function lensHint() {
++    if (lensHintAsked) return; lensHintAsked = true;
++    const peek = S.peek;
++    try {
++      const first = A.once ? await A.once('lensHint') : await (async () => { if (await store.get('lensHint')) return false; await store.set('lensHint', 1); return true; })();
++      if (!first) return;
++    } catch { return; }
++    if (!S.active) return;
++    const sx = K.mod === '⌘' ? '⇧⌘X' : 'Ctrl+Shift+X';
++    const away = peek ? T(`Отпустите ${K.alt}, чтобы убрать её`, `Release ${K.alt} to hide it`) : T('Esc убирает её', 'Esc hides it');
++    root.querySelector('.lhint')?.remove();
++    const n = add(`<b>${T('Лупа дизайнера', "Designer's lens")}</b>${T('Размеры и отступы того, что под курсором.', "Sizes and spacing of what's under the cursor.")} ${away}; ${T(`${sx} закрывает инструменты.`, `${sx} closes the tools.`)} ${T('Выключить их можно в Settings › Designer tools.', 'Turn them off in Settings › Designer tools.')}`, 'lhint');
++    const lo = loupeEl?.getBoundingClientRect(), x = S.mouse.x, y = S.mouse.y;
++    const r = lo && lo.width ? lo : { left: x - 92, right: x + 92, top: y - 92, bottom: y + 92 };
++    const w = n.offsetWidth, h = n.offsetHeight;
++    const nx = r.right + 12 + w < innerWidth - 8 ? r.right + 12 : Math.max(8, r.left - 12 - w);
++    place(n, nx, clamp(r.top, 8, innerHeight - h - 8));
++    setTimeout(() => { n.remove(); unmountIfIdle(); }, 9000);
++  }
++  function deactivate() { exitModes(); root.querySelectorAll('.toast.hint, .lhint').forEach(t => t.remove()); root.querySelector('.editor')?.remove(); dock?.remove(); dock = null; drawer?.remove(); drawer = null; S.active = false; unmountIfIdle(); }
+ 
+   // ---------- capture: marching ants → shutter → card
+   const BUG_TARGETS = { slack: 'Slack', jira: 'Jira', time: 'Time', kaiten: 'Kaiten', linear: 'Linear', md: 'Markdown' };
+@@ -1523,9 +1547,11 @@ function create(adapter = {}) {
+     // ⌥ held while the pointer moves: the same peek as the key, even when the keyboard is in the
+     // sidebar or the address bar and the page never got the key.
+     const altOnly = e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
+-    if (altOnly && !S.mode && !S.peek && !isEditable(document.activeElement)) {
++    // Only while the tools are open (⇧⌘X, the lens button): ⌥ alone is too common a key to show the
++    // lens on any page.
++    if (altOnly && S.active && !S.mode && !S.peek && !isEditable(document.activeElement)) {
+       const now = performance.now(); if (!altPtr) altPtr = now;
+-      if (now - altPtr > 180) { S.peek = true; S.peekPtr = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); }
++      if (now - altPtr > 180) { S.peek = true; S.peekPtr = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); lensHint(); }
+     } else if (!altOnly) {
+       altPtr = 0;
+       if (S.peek && S.peekPtr && !e.altKey) { S.peekPtr = false; if (S.sel) { S.peek = false; S.mode = 'lens'; activate(); setDockOn('lens'); } else { hideLens(); S.peek = false; unmountIfIdle(); } }
+@@ -1557,17 +1583,19 @@ function create(adapter = {}) {
+     snap = null; clearTimeout(scrollT); scrollT = setTimeout(() => { if (S.mode === 'lens' || S.mode === 'contrast' || S.peek) refreshSnap(); if (S.mode === 'stress') renderStress(); if (S.mode === 'contrast') renderContrast(); if (S.mode === 'brandcheck') brandCheck(); }, 160);
+   }, { capture: true, passive: true });
+ 
+-  // ⌥ held = peek, ⌥⌥ = latch (the Figma/xScope habit); Ctrl+Alt on Windows/Linux
++  // ⌥ held = peek, ⌥⌥ = latch (the Figma/xScope habit); Ctrl+Alt on Windows/Linux. Both only while the
++  // tools are open.
+   let altDown = 0, altClean = false, altTimer = 0, lastAltUp = 0;
+   const isAltKey = e => e.key === 'Alt' || e.key === 'AltGraph';
+   addEventListener('keydown', e => {
+     if (untrusted(e)) return;
+     const editable = isEditable(document.activeElement) || isEditable(e.target) || isEditable(e.composedPath()[0]);
+-    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'Digit2' && !editable && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); fullPage(); return; }
+-    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyX' && !editable) { e.preventDefault(); e.stopImmediatePropagation(); S.active ? deactivate() : activate(); return; }
++    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'Digit2' && !editable && !e.altKey && A.enabled !== false) { e.preventDefault(); e.stopImmediatePropagation(); fullPage(); return; }
++    // (Settings › Designer tools off: the key is the page's, though open tools — Studio's — still close.)
++    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.code === 'KeyX' && !editable && (A.enabled !== false || S.active)) { e.preventDefault(); e.stopImmediatePropagation(); S.active ? deactivate() : activate(); return; }
+     if (isAltKey(e) && !e.repeat) {
+       altClean = !e.metaKey && !e.shiftKey && (K.mod === '⌘' ? !e.ctrlKey : true); altDown = performance.now();
+-      if (altClean && !editable && !S.mode) altTimer = setTimeout(() => { if (!altClean || S.peek) return; S.peek = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); lensMove(S.mouse.x, S.mouse.y); }, 180);
++      if (altClean && !editable && !S.mode && S.active) altTimer = setTimeout(() => { if (!altClean || S.peek || !S.active) return; S.peek = true; mount(); refreshSnap().then(() => S.peek && lensMove(S.mouse.x, S.mouse.y)); lensMove(S.mouse.x, S.mouse.y); lensHint(); }, 180);
+       return;
+     }
+     if (!isAltKey(e)) { altClean = false; clearTimeout(altTimer); }
+@@ -1595,7 +1623,7 @@ function create(adapter = {}) {
+     clearTimeout(altTimer); const now = performance.now(), quick = now - altDown < 250;
+     S.peekPtr = false;
+     if (S.peek) { if (S.sel) { S.peek = false; S.mode = 'lens'; activate(); setDockOn('lens'); } else { hideLens(); S.peek = false; unmountIfIdle(); } }
+-    if (altClean && quick) { if (now - lastAltUp < 350) { lastAltUp = 0; activate(); setMode('lens'); return; } lastAltUp = now; }
++    if (altClean && quick && S.active) { if (now - lastAltUp < 350) { lastAltUp = 0; setMode('lens'); return; } lastAltUp = now; }
+   }, true);
+   addEventListener('blur', () => { clearTimeout(altTimer); if (S.peek && !S.sel) { hideLens(); S.peek = false; unmountIfIdle(); } });
+   addEventListener('resize', () => { if (S.mode === 'contrast') renderContrast(); });
+diff --git a/chrome/browser/meridian/toolkit/toolkit_menu.h b/chrome/browser/meridian/toolkit/toolkit_menu.h
+index 0981da19a4..3b5e62a1ab 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_menu.h
++++ b/chrome/browser/meridian/toolkit/toolkit_menu.h
+@@ -7,6 +7,8 @@
+ 
+ #include <string>
+ 
++class Profile;
++
+ namespace content {
+ class WebContents;
+ }
+@@ -15,6 +17,14 @@ class WebContents;
+ // :model, which the menu depends on; defined in toolkit_tab_helper.cc).
+ namespace meridian::toolkit {
+ 
++// Settings › «Designer tools» for `profile` (its main profile's pref and
++// «Кто вы?»): ⇧⌘X, the lens button by the address and the page menu's items
++// are there only while it is on. Studio's own demos use the toolkit either way.
++bool Enabled(Profile* profile);
++// Tells the page in `contents` (if it has the toolkit) that the switch is now
++// `on`: off closes its dock and stops ⇧⌘X there.
++void SetEnabled(content::WebContents* contents, bool on);
++
+ // The page in `contents` has the toolkit: a context menu item at (x, y)
+ // (DIP of the main frame's view) runs `kind` ("lens", "shot", "png", "imgs").
+ // False when the tab has no toolkit (not a web page).
+diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+index b9675a8726..7f54e5ecfd 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
++++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
+@@ -38,6 +38,8 @@
+   const store = cfg.store || {};
+   let active = false;
+   const adapter = {
++    // Settings › Designer tools (setEnabled below follows the switch).
++    enabled: cfg.enabled !== false,
+     platform: cfg.platform,
+     lang,
+     trustedOnly: true,  // the page can't drive the toolkit with synthetic events
+@@ -80,6 +82,8 @@
+     // A light trackpad tap (macOS): the lens landing on a new element, a colour picked. No
+     // answer to wait for; the browser drops taps closer than 80 ms.
+     haptic(p) { out.push({id: 0, op: 'haptic', args: {p}}); },
++    // A first-time hint: true once per profile, across tabs.
++    async once(key) { return !!(await call('once', {key})); },
+     store: {
+       async get(key) { return store[key]; },
+       async set(key, value) { store[key] = value; call('store', {key, value}); },
+@@ -154,5 +158,6 @@
+     // address).
+     ctx(kind, x, y) { if (kind === 'toggle') tk.toggle(); else if (kind === 'open') tk.activate(); else tk.contextAction(kind, x, y); },
+     toggle() { tk.toggle(); },
++    setEnabled(on) { adapter.enabled = !!on; if (!on) tk.deactivate(); },
+   };
+ })();
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index 6dd68f80f0..3a0fb55a6e 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/meridian/tab_data.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_cdp.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_embed.h"
++#include "chrome/browser/meridian/workbench/studio.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+@@ -100,6 +101,15 @@ constexpr char16_t kTake[] =
+ 
+ }  // namespace
+ 
++bool Enabled(Profile* profile) {
++  if (!profile) {
++    return false;
++  }
++  const PrefService* prefs = MainProfileFor(profile)->GetPrefs();
++  return workbench::DesignerToolsOn(prefs->GetString(prefs::kDesignerTools),
++                                    prefs->GetString(prefs::kStudioPersona));
++}
++
+ ToolkitTabHelper::ToolkitTabHelper(content::WebContents* contents)
+     : content::WebContentsObserver(contents),
+       content::WebContentsUserData<ToolkitTabHelper>(*contents) {}
+@@ -127,6 +137,8 @@ void ToolkitTabHelper::Inject() {
+   config.Set("store",
+              MainProfileFor(profile)->GetPrefs()->GetDict(prefs::kToolkitStore)
+                  .Clone());
++  // Settings › «Designer tools»: off, the page's own ⇧⌘X and ⌥⌥ do nothing.
++  config.Set("enabled", Enabled(profile));
+ #if BUILDFLAG(IS_MAC)
+   config.Set("platform", "mac");
+ #else
+@@ -215,6 +227,8 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
+         Capture(id, *args);
+       } else if (*name == "store") {
+         Store(*args);
++      } else if (*name == "once") {
++        Once(id, *args);
+       } else if (*name == "phone") {
+         Phone(id, *args);
+       } else if (*name == "qr") {
+@@ -334,6 +348,34 @@ void ToolkitTabHelper::Store(const base::DictValue& args) {
+   update->Set(*key, value->Clone());
+ }
+ 
++void ToolkitTabHelper::Once(int id, const base::DictValue& args) {
++  // A first-time hint, once per profile whatever the tab: the store the page
++  // got when it loaded can be older than another tab's showing.
++  const std::string* key = args.FindString("key");
++  if (!key || *key != "lensHint") {
++    Answer(id, base::Value(false));
++    return;
++  }
++  Profile* profile =
++      Profile::FromBrowserContext(web_contents()->GetBrowserContext());
++  ScopedDictPrefUpdate update(MainProfileFor(profile)->GetPrefs(),
++                              prefs::kToolkitStore);
++  const bool first = !update->Find(*key);
++  if (first) {
++    update->Set(*key, 1);
++  }
++  Answer(id, base::Value(first));
++}
++
++void ToolkitTabHelper::SetEnabled(bool on) {
++  if (!Injectable()) {
++    return;
++  }
++  Run(std::string("window.__meridianToolkit && "
++                  "window.__meridianToolkit.setEnabled(") +
++      (on ? "true" : "false") + ");");
++}
++
+ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+   if (!Injectable()) {
+     return;
+@@ -645,6 +687,13 @@ bool PhoneOf(content::WebContents* contents,
+   return true;
+ }
+ 
++void SetEnabled(content::WebContents* contents, bool on) {
++  if (ToolkitTabHelper* helper =
++          contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr) {
++    helper->SetEnabled(on);
++  }
++}
++
+ bool HasToolkit(content::WebContents* contents) {
+   ToolkitTabHelper* helper =
+       contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr;
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index fe5beed4a2..2f1ea0534b 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -54,6 +54,8 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // The page split again beside `partner` (Studio) after its phone closed.
+   void Resplit(tabs::TabHandle partner, double share);
+   bool Injectable() const;
++  // Settings › «Designer tools» switched: tells the page.
++  void SetEnabled(bool on);
+   // What this tab emulates as the phone (nullopt: not a phone).
+   const std::optional<base::DictValue>& phone_spec() const {
+     return phone_spec_;
+@@ -76,6 +78,8 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   void Copy(int id, const base::DictValue& args);
+   void Capture(int id, const base::DictValue& args);
+   void Store(const base::DictValue& args);
++  // Whether a first-time hint ("lensHint") is due: true once per profile.
++  void Once(int id, const base::DictValue& args);
+   double Zoom() const;
+   // «Телефон рядом»: this tab's page again in a split, emulated as a phone.
+   void Phone(int id, const base::DictValue& args);
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index ecf8b0188e..cbf055ee84 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -54,6 +54,13 @@ std::string StudioDefaultModel(std::string_view claude_json,
+                                std::string_view settings_json);
+ bool IsStudioPersona(std::string_view persona);
+ 
++// Settings › «Designer tools»: `choice` is the pref meridian.designer_tools
++// ("on", "off", or "" when never switched by hand), `persona` the pick in
++// «Кто вы?». Untouched, it is on for developers and designers and off for
++// everyone else (managers, everyday, no pick yet); a later pick of designer or
++// developer turns it on, unless it was switched by hand.
++bool DesignerToolsOn(std::string_view choice, std::string_view persona);
++
+ // A page file Studio may open next to itself: .html, .htm or .pdf.
+ bool IsStudioPageFile(std::string_view path);
+ 
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index a8e196f55b..b41a5d4c65 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -250,6 +250,13 @@ bool IsStudioPersona(std::string_view persona) {
+          persona == "manager" || persona == "everyday";
+ }
+ 
++bool DesignerToolsOn(std::string_view choice, std::string_view persona) {
++  if (choice == "on" || choice == "off") {
++    return choice == "on";
++  }
++  return persona == "developer" || persona == "designer";
++}
++
+ std::string StudioRouteFor(std::string_view persona) {
+   if (persona == "designer" || persona == "manager") {
+     return "studio";
+diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
+index eb3b2b6b9f..422ab13426 100644
+--- a/chrome/browser/meridian/workbench/studio_unittest.cc
++++ b/chrome/browser/meridian/workbench/studio_unittest.cc
+@@ -114,6 +114,23 @@ TEST(StudioTest, ThePersonaDecidesWhatOpensAfterTheTour) {
+   EXPECT_FALSE(IsStudioPersona(""));
+ }
+ 
++TEST(StudioTest, DesignerToolsFollowThePersonaUntilSwitchedByHand) {
++  // Untouched: developers and designers have them, nobody else.
++  EXPECT_TRUE(DesignerToolsOn("", "developer"));
++  EXPECT_TRUE(DesignerToolsOn("", "designer"));
++  EXPECT_FALSE(DesignerToolsOn("", "manager"));
++  EXPECT_FALSE(DesignerToolsOn("", "everyday"));
++  EXPECT_FALSE(DesignerToolsOn("", ""));
++  // Switched in Settings: that, whatever the persona (picked before or after).
++  EXPECT_FALSE(DesignerToolsOn("off", "designer"));
++  EXPECT_FALSE(DesignerToolsOn("off", "developer"));
++  EXPECT_TRUE(DesignerToolsOn("on", "manager"));
++  EXPECT_TRUE(DesignerToolsOn("on", ""));
++  // Anything else stored counts as never switched.
++  EXPECT_TRUE(DesignerToolsOn("maybe", "designer"));
++  EXPECT_FALSE(DesignerToolsOn("maybe", "everyday"));
++}
++
+ TEST(StudioTest, OnlyPageFilesOpenFromDisk) {
+   EXPECT_TRUE(IsStudioPageFile("/tmp/x/test-site.html"));
+   EXPECT_TRUE(IsStudioPageFile("/Users/d/Brand/Report.PDF"));
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index ffc6db6711..222d2439a7 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -3562,11 +3562,13 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+   menu_model_.AddItemWithStringId(IDC_MERIDIAN_ASK_PAGE, IDS_MERIDIAN_ASK_PAGE);
+ }
+ 
+-// Meridian: the designer toolkit's items (a web page in a tab):
++// Meridian: the designer toolkit's items (Settings › «Designer tools» on, a
++// web page in a tab):
+ // the lens on this element, it as a bug-ready shot, the image as PNG (WebP,
+ // AVIF…), every image under the cursor (CSS backgrounds, srcset's largest).
+ void RenderViewContextMenu::AppendMeridianToolkitItems(bool separate_first) {
+-  if (!tabs::TabInterface::MaybeGetFromContents(embedder_web_contents_) ||
++  if (!meridian::toolkit::Enabled(GetProfile()) ||
++      !tabs::TabInterface::MaybeGetFromContents(embedder_web_contents_) ||
+       !meridian::toolkit::HasToolkit(embedder_web_contents_) ||
+       !(params_.page_url.SchemeIsHTTPOrHTTPS() ||
+         params_.page_url.SchemeIsFile()) ||
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 0a50418598..d6395ce777 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -97,7 +97,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+           title="${tr('Инструменты дизайнера', 'Designer tools')}${
+               keyText(' · ⇧⌘X')}"
+           aria-label="${tr('Инструменты дизайнера', 'Designer tools')}"
+-          ?hidden="${!this.showLocationIconButton_}"
++          ?hidden="${!this.showLocationIconButton_ || !this.designerTools_}"
+           @click="${this.onDesignerToolsClick_}">
+         ${icon('lens', 15)}
+       </button>
+@@ -148,6 +148,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-onboarding="${this.onMeridianOnboarding_}"
+         @meridian-show-settings="${this.onMeridianShowSettings_}"
+         @meridian-sidebar-side="${this.onMeridianSidebarSide_}"
++        @meridian-designer-tools="${this.onMeridianDesignerTools_}"
+         @meridian-edit-theme="${this.onMeridianEditTheme_}"
+         @meridian-private="${this.onMeridianPrivate_}"
+         @meridian-ask="${this.onMeridianAsk_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 2888bb12c5..722c06c796 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -196,6 +196,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       siteControlX_: {state: true, type: Number},
+       siteControlY_: {state: true, type: Number},
+       linkCopied_: {state: true, type: Boolean},
++      designerTools_: {state: true, type: Boolean},
+       tabStripInset_: {state: true, type: Number},
+       urlHost_: {state: true, type: String},
+       statusText_: {state: true, type: String},
+@@ -237,6 +238,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor siteControlX_: number = 0;
+   protected accessor siteControlY_: number = 0;
+   protected accessor linkCopied_: boolean = false;
++  // Settings › «Designer tools» is on: its lens button shows by the address.
++  protected accessor designerTools_: boolean = false;
+   protected accessor commandBarTabs_: CommandBarTab[] = [];
+   protected accessor tabStripInset_: number =
+       loadTimeData.valueExists('tabStripInset') ?
+@@ -1149,6 +1152,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.sidebarRight_ = e.detail;
+   }
+ 
++  protected onMeridianDesignerTools_(e: CustomEvent<boolean>) {
++    this.designerTools_ = e.detail;
++  }
++
+   protected onMeridianLittleChanged_(e: CustomEvent<boolean>) {
+     this.little_ = e.detail;
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index 54f8550554..a91b7cd549 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -216,6 +216,20 @@ export function getHtml(this: MeridianSettingsElement) {
+                 <button class="btn" data-page="search"
+                     @click="${this.onBrowserSettingsClick_}">Change…</button>
+               </div>
++              <div class="row">
++                <div class="row-text">
++                  <div class="row-label">Designer tools</div>
++                  <div class="row-desc">Measure, check and capture any page:
++                    ${keyText('⇧⌘X')} or the lens button by the address opens
++                    them; while they are open, hold ${keyText('⌥')} for the lens
++                    (sizes and spacing).</div>
++                </div>
++                <label class="switch"><input type="checkbox"
++                    id="designerTools"
++                    .checked="${this.settings_.designerTools}"
++                    @change="${this.onDesignerToolsChange_}"><span></span>
++                </label>
++              </div>
+             </div>
+           </div>
+           <div class="group">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index f54c3c9095..c5014fc877 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -1807,6 +1807,10 @@ export class MeridianSettingsElement extends CrLitElement {
+   }
+ 
+ 
++  protected onDesignerToolsChange_(e: Event) {
++    this.save_({designerTools: (e.target as HTMLInputElement).checked});
++  }
++
+   protected onRecentProjectsChange_(e: Event) {
+     this.save_({workbenchRecentProjects: (e.target as HTMLInputElement).checked});
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+index 051b2dac6f..64092607a7 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+@@ -86,6 +86,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
+          'Default browser', ['make default', 'open links']),
+   option('search-engine', 'general', 'General', 'Search Engine',
+          'Search engine', ['google', 'duckduckgo', 'bing', 'search']),
++  option('designer-tools', 'general', 'General', 'Designer Tools',
++         'Designer tools', ['toolkit', 'lens', 'measure', 'spacing', 'design']),
+   option('archive-after', 'general', 'General', 'Archive Today Tabs After',
+          'Archive Today tabs after', ['auto archive', 'close old tabs']),
+   option('sleep-after', 'general', 'General', 'Put Tabs to Sleep After',
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index dadcd95464..efaa50ab24 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -520,6 +520,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+                 {spaces: state.spaces, id: state.littleSpaceId});
+     }
+     this.fire('meridian-sidebar-side', state.sidebarRight);
++    this.fire('meridian-designer-tools', state.designerTools);
+     this.fire('meridian-private', state.offTheRecord);
+     // First start of this profile: the welcome tour, once per window.
+     if (state.onboarding && !this.onboardingShown_) {
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index e534a79353..c0a63d503e 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/meridian/commands.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
++#include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "chrome/browser/ui/browser_command_controller.h"
+ 
+ #include <stddef.h>
+@@ -665,6 +666,11 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+ }
+ 
+ bool BrowserCommandController::IsCommandEnabled(int id) const {
++  // ⇧⌘X belongs to the page while Settings › «Designer tools» is off.
++  if (id == IDC_MERIDIAN_TOOLKIT) {
++    return browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
++           meridian::toolkit::Enabled(browser_->GetProfile());
++  }
+   if (IsMeridianCommand(id)) {
+     return browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
+   }

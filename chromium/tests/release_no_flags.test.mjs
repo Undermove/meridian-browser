@@ -2,8 +2,11 @@
 // switch at all and a fresh profile, and every finished feature is there and works. A designer demo
 // of 1.5.5 failed because ⇧⌘X did nothing: the designer toolkit was on only in Meridian Beta or with
 // --enable-meridian-toolkit, and every test passed that switch. Rule since 1.5.6: no finished
-// feature behind a flag, a beta-only path, a "preview" label or a Settings switch; Settings keeps one
-// switch of that kind, the Workbench's Safe Mode. The release gate runs this file on its own
+// feature behind a flag, a beta-only path, a "preview" label or a Settings switch; Settings keeps two
+// switches of that kind: the Workbench's Safe Mode and, since 1.5.7, «Designer tools» (the owner's
+// call: ⌥ for the lens surprised people who never asked for it). Untouched, «Designer tools» follows
+// «Кто вы?»: on for developers and designers, off for a fresh profile; here it is turned on in
+// Settings, as a person would, and ⇧⌘X must then work. The release gate runs this file on its own
 // (tools/quality_gate.sh, step "no-flags").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +23,7 @@ const H = 'app.$.tabstrip.handler_';
 // its isolation switches: a temp profile, no real Arc/Chrome data, keys as NSEvents).
 const FEATURE_SWITCHES = /^--(enable-meridian-|meridian-studio|meridian-toolkit|meridian-beta|meridian-test-persona)/;
 
-test(`no-flags release (${path.basename(path.dirname(path.dirname(path.dirname(APP)))) || APP}): toolkit ⇧⌘X, Studio, Chats list, link previews, Tidy, other agents, Continue after restart — all on, no switches`, async () => {
+test(`no-flags release (${path.basename(path.dirname(path.dirname(path.dirname(APP)))) || APP}): toolkit ⇧⌘X (its one Settings switch on), Studio, Chats list, link previews, Tidy, other agents, Continue after restart — all on, no flags`, async () => {
   const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' });
     res.end('<title>Plain page</title><body><h1>A page</h1><p>Some text.</p>');
@@ -35,9 +38,13 @@ test(`no-flags release (${path.basename(path.dirname(path.dirname(path.dirname(A
     assert.equal(fs.readdirSync(profile).includes('Default') && fs.existsSync(path.join(profile, 'Default', 'Preferences')) ?
       !/"(toolkit|studio)":\{"enabled":true/.test(fs.readFileSync(path.join(profile, 'Default', 'Preferences'), 'utf8')) : true, true, 'nothing turned on in the profile');
 
-    // 1. The designer toolkit: ⇧⌘X as the person presses it (a real key event through the window).
+    // 1. The designer toolkit: off for a fresh profile (nobody picked in «Кто вы?»), on with the
+    //    Settings switch; then ⇧⌘X as the person presses it (a real key event through the window).
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
+    assert.equal(await b.eval(`${H}.getSettings().then(({settings}) => settings.designerTools)`), false, 'Designer tools: off for a fresh profile');
+    await b.eval(`${H}.getSettings().then(({settings}) => ${H}.setSettings({...settings, designerTools: true})).then(() => true)`);
+    await b.waitFor(`!app.shadowRoot.getElementById('designerToolsButton').hidden`, 5000);
     await new Promise((r) => setTimeout(r, 500));
     if (MAC) await b.eval(`${H}.testKeyPress(7, 'X', ${(1 << 17) | (1 << 20)})`);  // kVK_ANSI_X, ⇧⌘
     else await b.eval(`app.$.tabstrip.toggleDesignerTools()`);
@@ -50,7 +57,7 @@ test(`no-flags release (${path.basename(path.dirname(path.dirname(path.dirname(A
     await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
     await b.click(`${ST}.querySelector('[data-id="ai"]')`);
     await b.waitFor(`!!${ST}.getElementById('workbenchGroup')`);
-    for (const id of ['otherAgents', 'aiTidy', 'aiLinkPreview', 'studioEnabled']) {
+    for (const id of ['otherAgents', 'aiTidy', 'aiLinkPreview', 'studioEnabled', 'toolkitEnabled']) {
       assert.equal(await b.eval(`!!${ST}.getElementById(${JSON.stringify(id)})`), false, `no "${id}" switch`);
     }
     assert.doesNotMatch(await b.eval(`${ST}.textContent`), /\(preview\)|\bbeta\b|превью/i, 'no preview/beta labels in Settings');
