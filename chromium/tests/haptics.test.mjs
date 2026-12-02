@@ -16,6 +16,9 @@ import { launch, SB } from './harness.mjs';
 const MAC = process.platform === 'darwin';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TAPS = `app.$.tabstrip.handler_.testHaptics().then((r) => r.patterns)`;
+// Settings › «Designer tools» on (off for a fresh profile with nobody picked in «Кто вы?»).
+const H = 'app.$.tabstrip.handler_';
+const designerTools = (b) => b.eval(`${H}.getSettings().then(({settings}) => ${H}.setSettings({...settings, designerTools: true})).then(() => true)`);
 const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Зерно</title>
 <style>body{margin:0;font:14px -apple-system,sans-serif;background:#f6eee3;color:#2d2433}
 .bt{display:inline-flex;align-items:center;height:40px;padding:0 18px;border-radius:20px;background:#5b3fa8;color:#fff;font-weight:600}</style>
@@ -90,10 +93,11 @@ test('«Кто вы?»: choosing a role taps (generic)', async () => {
 test('the designer lens: a new element under it taps (alignment), the same one doesn\'t; a colour picked taps (levelChange)', async () => {
   const { server, url } = await serve();
   const saved = MAC ? execFileSync('pbpaste') : null;  // the lens click copies the colour; the person's clipboard comes back
-  const b = await launch([url], { args: ['--enable-meridian-toolkit', '--meridian-test-haptics'] });
+  const b = await launch([url], { args: ['--meridian-test-haptics'] });
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
+    await designerTools(b);
     await sleep(500);  // DOMContentLoaded injection
     await key(page, 'X', 'KeyX', MAC ? 4 | 8 : 2 | 8, 88);
     await page.waitFor(`!!document.querySelector('meridian-toolkit')`);
@@ -157,10 +161,11 @@ test('Studio\'s wipe: the Workbench bridge taps (alignment); unknown names don\'
 
 test('a website can\'t reach the taps: no chrome.send, no Workbench bridge, no toolkit queue in its world', async () => {
   const { server, url } = await serve();
-  const b = await launch([url], { args: ['--enable-meridian-toolkit', '--meridian-test-haptics'] });
+  const b = await launch([url], { args: ['--meridian-test-haptics'] });
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
+    await designerTools(b);
     await sleep(500);
     await key(page, 'X', 'KeyX', MAC ? 4 | 8 : 2 | 8, 88);  // the toolkit is up in its own world
     await page.waitFor(`!!document.querySelector('meridian-toolkit')`);
