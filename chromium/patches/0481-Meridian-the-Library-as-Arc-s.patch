@@ -1,0 +1,2594 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 02:24:38 +0400
+Subject: [PATCH] Meridian: the Library, as Arc's
+
+The whole window from the Library button by Downloads (and the command
+bar): Media, Downloads, Easels, Spaces, Boosts and Archived Tabs, each with
+a search, newest first in groups by day and the picked one on the right.
+Downloads are every finished one Chromium keeps (its download history,
+loaded when the Library asks), with a preview of pictures, a filter by
+kind, Open, Show in Finder/folder, Copy link and Remove from list (the file
+stays). Spaces as cards with their pinned tabs (a click opens it in its
+space), the theme and New Space; Boosts with a switch and Edit Boost;
+archived tabs reopen with a click. Easels: Meridian has none, and says
+that Arc's came over as folders of links. Back to tabs and Esc return.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/downloads_tracker.cc  | 179 +++-
+ chrome/browser/meridian/downloads_tracker.h   |   9 +
+ chrome/browser/meridian/sidebar.mojom         |  27 +
+ chrome/browser/meridian/sidebar_handler.cc    |  15 +
+ chrome/browser/meridian/sidebar_handler.h     |   5 +
+ .../browser/resources/webui_browser/BUILD.gn  |   4 +
+ .../resources/webui_browser/app.html.ts       |   5 +
+ chrome/browser/resources/webui_browser/app.ts |  17 +
+ .../webui_browser/meridian/command_bar.ts     |   5 +
+ .../webui_browser/meridian/library.css        | 940 ++++++++++++++++++
+ .../webui_browser/meridian/library.html.ts    | 362 +++++++
+ .../webui_browser/meridian/library.ts         | 646 ++++++++++++
+ .../webui_browser/meridian/library_util.ts    | 114 +++
+ .../webui_browser/meridian/sidebar.html.ts    |   4 +
+ .../webui_browser/meridian/sidebar.ts         |   5 +
+ 15 files changed, 2334 insertions(+), 3 deletions(-)
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/library.css
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/library.html.ts
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/library.ts
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/library_util.ts
+
+diff --git a/chrome/browser/meridian/downloads_tracker.cc b/chrome/browser/meridian/downloads_tracker.cc
+index 3547dd7147..89701a4e02 100644
+--- a/chrome/browser/meridian/downloads_tracker.cc
++++ b/chrome/browser/meridian/downloads_tracker.cc
+@@ -5,8 +5,19 @@
+ #include "chrome/browser/meridian/downloads_tracker.h"
+ 
+ #include <algorithm>
++#include <optional>
+ 
++#include "chrome/browser/download/download_core_service.h"
++#include "chrome/browser/download/download_core_service_factory.h"
++#include "base/base64.h"
++#include "base/functional/bind.h"
++#include "base/files/file_util.h"
++#include "base/path_service.h"
+ #include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
++#include "base/task/thread_pool.h"
++#include "build/build_config.h"
++#include "net/base/mime_util.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
+ #include "chrome/browser/platform_util.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -62,6 +73,51 @@ std::string DangerOf(download::DownloadItem* item) {
+   }
+ }
+ 
++// What a finished file is, for the Library's filters.
++std::string KindOf(const std::string& mime, const base::FilePath& path) {
++  std::string type = mime;
++  if (type.empty() || type == "application/octet-stream") {
++    std::string guessed;
++    if (net::GetMimeTypeFromFile(path, &guessed)) {
++      type = guessed;
++    }
++  }
++  if (type.starts_with("image/")) {
++    return "image";
++  }
++  if (type.starts_with("video/")) {
++    return "video";
++  }
++  if (type == "application/pdf" || type.starts_with("text/") ||
++      type.find("document") != std::string::npos ||
++      type.find("msword") != std::string::npos ||
++      type.find("spreadsheet") != std::string::npos ||
++      type.find("presentation") != std::string::npos ||
++      type.find("ms-excel") != std::string::npos ||
++      type.find("ms-powerpoint") != std::string::npos ||
++      type == "application/rtf" || type == "application/epub+zip") {
++    return "doc";
++  }
++  return "other";
++}
++
++// "~/Downloads" on a Mac and Linux; the full path on Windows.
++std::string FolderAsPeopleReadIt(const base::FilePath& file) {
++  base::FilePath dir = file.DirName();
++#if BUILDFLAG(IS_POSIX)
++  base::FilePath home;
++  base::FilePath tilde(FILE_PATH_LITERAL("~"));
++  if (base::PathService::Get(base::DIR_HOME, &home) &&
++      home.AppendRelativePath(dir, &tilde)) {
++    return tilde.AsUTF8Unsafe();
++  }
++#endif
++  return dir.AsUTF8Unsafe();
++}
++
++// Pictures up to this size are shown; bigger ones as their kind.
++constexpr int64_t kMaxPreviewBytes = 12 * 1024 * 1024;
++
+ }  // namespace
+ 
+ DownloadsTracker::DownloadsTracker(Profile* profile,
+@@ -173,6 +229,117 @@ void DownloadsTracker::Act(const std::string& id, const std::string& action) {
+   }
+ }
+ 
++std::vector<mojom::LibraryDownloadPtr> DownloadsTracker::Library() {
++  // Past runs' downloads load from history only when something asks (the
++  // downloads page does the same); they arrive as created items, and
++  // OnDownloadCreated tells the sidebar.
++  if (DownloadCoreService* service =
++          DownloadCoreServiceFactory::GetForBrowserContext(profile_)) {
++    service->InitializeHistory(
++        DownloadCoreService::DownloadHistoryLoadTrigger::kDownloadsPage);
++  }
++  std::vector<download::DownloadItem*> items;
++  for (const auto& notifier : notifiers_) {
++    content::DownloadManager* manager = notifier->GetManager();
++    if (!manager) {
++      continue;
++    }
++    content::DownloadManager::DownloadVector all;
++    manager->GetAllDownloads(&all);
++    for (download::DownloadItem* item : all) {
++      if (item->GetState() == download::DownloadItem::COMPLETE &&
++          !item->IsTransient() && !item->GetTargetFilePath().empty() &&
++          std::ranges::find(items, item) == items.end()) {
++        items.push_back(item);
++      }
++    }
++  }
++  std::ranges::sort(items, [](download::DownloadItem* a,
++                              download::DownloadItem* b) {
++    return a->GetEndTime() > b->GetEndTime();
++  });
++  constexpr size_t kLibraryMax = 500;
++  if (items.size() > kLibraryMax) {
++    items.resize(kLibraryMax);
++  }
++  std::vector<mojom::LibraryDownloadPtr> out;
++  for (download::DownloadItem* item : items) {
++    auto d = mojom::LibraryDownload::New();
++    const base::FilePath& path = item->GetTargetFilePath();
++    d->id = item->GetGuid();
++    d->name = item->GetFileNameToReportUser().AsUTF8Unsafe();
++    if (d->name.empty()) {
++      d->name = path.BaseName().AsUTF8Unsafe();
++    }
++    const GURL& url = item->GetURL();
++    if (url.SchemeIsHTTPOrHTTPS()) {
++      d->url = url.spec();
++      std::string host = url.GetHost();
++      d->host = host.starts_with("www.") ? host.substr(4) : host;
++    }
++    d->mime = item->GetMimeType();
++    d->kind = KindOf(d->mime, path);
++    d->bytes = std::max<int64_t>(0, item->GetReceivedBytes());
++    d->ended_at = item->GetEndTime().InMillisecondsFSinceUnixEpoch();
++    d->folder = FolderAsPeopleReadIt(path);
++    d->exists = !item->GetFileExternallyRemoved();
++    out.push_back(std::move(d));
++  }
++  return out;
++}
++
++void DownloadsTracker::ActOnFinished(const std::string& id,
++                                     const std::string& action) {
++  download::DownloadItem* item = Find(id);
++  if (!item || item->GetState() != download::DownloadItem::COMPLETE) {
++    return;
++  }
++  if (action == "forget") {
++    item->Remove();
++    changed_.Run();
++  } else if (action == "open" || action == "reveal") {
++    Act(id, action);
++  }
++}
++
++void DownloadsTracker::Preview(const std::string& id,
++                               base::OnceCallback<void(const std::string&)> done) {
++  download::DownloadItem* item = Find(id);
++  if (!item || item->GetState() != download::DownloadItem::COMPLETE ||
++      item->GetFileExternallyRemoved() ||
++      KindOf(item->GetMimeType(), item->GetTargetFilePath()) != "image") {
++    std::move(done).Run(std::string());
++    return;
++  }
++  std::string mime = item->GetMimeType();
++  base::FilePath path = item->GetTargetFilePath();
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(
++          [](base::FilePath path, std::string mime) -> std::string {
++            std::optional<int64_t> size = base::GetFileSize(path);
++            if (!size || *size <= 0 || *size > kMaxPreviewBytes) {
++              return std::string();
++            }
++            if (!mime.starts_with("image/") &&
++                !net::GetMimeTypeFromFile(path, &mime)) {
++              return std::string();
++            }
++            // Pictures only: never a page or a script as a picture.
++            if (!mime.starts_with("image/") || mime == "image/svg+xml") {
++              return std::string();
++            }
++            std::string bytes;
++            if (!base::ReadFileToString(path, &bytes)) {
++              return std::string();
++            }
++            return base::StrCat(
++                {"data:", mime, ";base64,", base::Base64Encode(bytes)});
++          },
++          std::move(path), std::move(mime)),
++      std::move(done));
++}
++
+ void DownloadsTracker::Clear() {
+   std::erase_if(ids_, [&](const std::string& id) {
+     download::DownloadItem* item = Find(id);
+@@ -183,9 +350,15 @@ void DownloadsTracker::Clear() {
+ 
+ void DownloadsTracker::OnDownloadCreated(content::DownloadManager* manager,
+                                          download::DownloadItem* item) {
+-  // This session's only (not the history Chromium loads at startup).
+-  if (item->IsTransient() ||
+-      item->GetState() != download::DownloadItem::IN_PROGRESS) {
++  if (item->IsTransient()) {
++    return;
++  }
++  // The popover lists this session's only; one from history (loaded when the
++  // Library asks) is for the Library, which hears about it the same way.
++  if (item->GetState() != download::DownloadItem::IN_PROGRESS) {
++    if (item->GetState() == download::DownloadItem::COMPLETE) {
++      changed_.Run();
++    }
+     return;
+   }
+   ids_.insert(ids_.begin(), item->GetGuid());
+diff --git a/chrome/browser/meridian/downloads_tracker.h b/chrome/browser/meridian/downloads_tracker.h
+index 9b4a349bf4..2dc32f29a3 100644
+--- a/chrome/browser/meridian/downloads_tracker.h
++++ b/chrome/browser/meridian/downloads_tracker.h
+@@ -40,6 +40,15 @@ class DownloadsTracker : public download::AllDownloadItemNotifier::Observer {
+   void Act(const std::string& id, const std::string& action);
+   // Forgets the finished ones (the files stay).
+   void Clear();
++
++  // The Library's Downloads and Media: every finished download Chromium
++  // keeps (not only this session's), newest first.
++  std::vector<mojom::LibraryDownloadPtr> Library();
++  // "open", "reveal", or "forget" (off the lists; the file stays).
++  void ActOnFinished(const std::string& id, const std::string& action);
++  // An image download as a data: URL (empty: not an image, gone, too big).
++  void Preview(const std::string& id,
++               base::OnceCallback<void(const std::string&)> done);
+   bool AnyInProgress();
+ 
+   // download::AllDownloadItemNotifier::Observer:
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 2492558822..1ece9379f4 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -55,6 +55,26 @@ struct Download {
+   string danger;
+ };
+ 
++// A finished download as the Library shows it (Downloads, Media): every one
++// Chromium keeps, not only this session's.
++struct LibraryDownload {
++  string id;
++  string name;
++  // Where it came from (empty if not a web address) and that site.
++  string url;
++  string host;
++  string mime;
++  // "image", "video", "doc" or "other".
++  string kind;
++  double bytes;
++  // Milliseconds since the epoch.
++  double ended_at;
++  // Its folder as people read it ("~/Downloads" on a Mac).
++  string folder;
++  // Still where it was saved.
++  bool exists;
++};
++
+ // Meridian's updater (updater.h).
+ enum UpdateStatus {
+   kIdle,
+@@ -687,6 +707,13 @@ interface SidebarHandler {
+   // "reveal", "open", "cancel", "keep" or "discard".
+   DownloadAction(string id, string action);
+   ClearDownloads();
++  // The Library (Downloads, Media): finished downloads, newest first.
++  GetLibraryDownloads() => (array<LibraryDownload> downloads);
++  // "open", "reveal", or "forget" (off the list; the file stays).
++  LibraryDownloadAction(string id, string action);
++  // An image download as a data: URL; empty for anything else, a file that
++  // is gone or a very big one.
++  GetDownloadPreview(string id) => (string data_url);
+ 
+   // Updates.
+   GetUpdateState() => (UpdateState state);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index b0ce8cedf0..9f3fe00536 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -4425,6 +4425,21 @@ void SidebarHandler::ClearDownloads() {
+   downloads_->Clear();
+ }
+ 
++void SidebarHandler::GetLibraryDownloads(
++    GetLibraryDownloadsCallback callback) {
++  std::move(callback).Run(downloads_->Library());
++}
++
++void SidebarHandler::LibraryDownloadAction(const std::string& id,
++                                           const std::string& action) {
++  downloads_->ActOnFinished(id, action);
++}
++
++void SidebarHandler::GetDownloadPreview(const std::string& id,
++                                        GetDownloadPreviewCallback callback) {
++  downloads_->Preview(id, std::move(callback));
++}
++
+ void SidebarHandler::GetUpdateState(GetUpdateStateCallback callback) {
+   std::move(callback).Run(Updater::Get().State());
+ }
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 546a90d3c1..91b3d563ff 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -133,6 +133,11 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void DownloadAction(const std::string& id,
+                       const std::string& action) override;
+   void ClearDownloads() override;
++  void GetLibraryDownloads(GetLibraryDownloadsCallback callback) override;
++  void LibraryDownloadAction(const std::string& id,
++                             const std::string& action) override;
++  void GetDownloadPreview(const std::string& id,
++                          GetDownloadPreviewCallback callback) override;
+   void GetUpdateState(GetUpdateStateCallback callback) override;
+   void CheckForUpdates() override;
+   void InstallUpdate(InstallUpdateCallback callback) override;
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 56a06a82c9..20f4088c8c 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -49,6 +49,9 @@ build_webui("build") {
+     "meridian/archive.html.ts",
+     "meridian/passwords.html.ts",
+     "meridian/passwords.ts",
++    "meridian/library.html.ts",
++    "meridian/library.ts",
++    "meridian/library_util.ts",
+     "meridian/ask.html.ts",
+     "meridian/ask.ts",
+     "meridian/tidy.html.ts",
+@@ -154,6 +157,7 @@ build_webui("build") {
+     "meridian/agent.css",
+     "meridian/archive.css",
+     "meridian/passwords.css",
++    "meridian/library.css",
+     "meridian/ask.css",
+     "meridian/tidy.css",
+     "meridian/menu.css",
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 65e4c85bd4..ce38ce0c69 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -147,6 +147,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-split-preview="${this.onMeridianSplitPreview_}"
+         @meridian-tab-shared="${this.onMeridianTabShared_}"
+         @meridian-show-archive="${this.onMeridianShowArchive_}"
++        @meridian-show-library="${this.onMeridianShowLibrary_}"
+         @meridian-peeks-changed="${this.onMeridianPeeksChanged_}"
+         @meridian-status="${this.onMeridianStatus_}"
+         @meridian-little-changed="${this.onMeridianLittleChanged_}"
+@@ -197,6 +198,10 @@ export function getHtml(this: WebuiBrowserAppElement) {
+       @meridian-report="${this.onMeridianReport_}">
+   </meridian-command-bar>
+   <meridian-archive id="archive"></meridian-archive>
++  <meridian-library id="library"
++      @meridian-open-url="${this.onMeridianOpenUrl_}"
++      @meridian-home-action="${this.onMeridianHomeAction_}"
++      @site-control-action="${this.onSiteControlAction_}"></meridian-library>
+   <meridian-passwords id="passwords"
+       @meridian-password-key="${this.onMeridianPasswordKey_}"
+       @meridian-show-settings="${this.onPasswordsMeridianShowSettings_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 5309e9eed4..772a1436d0 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -12,6 +12,9 @@ import './meridian/sidebar.js';
+ import './webview.js';
+ import './meridian/archive.js';
+ import './meridian/passwords.js';
++import './meridian/library.js';
++import type {MeridianLibraryElement} from './meridian/library.js';
++import type {LibrarySection} from './meridian/library_util.js';
+ import type {MeridianPasswordsElement} from './meridian/passwords.js';
+ import './meridian/command_bar.js';
+ import './meridian/onboarding.js';
+@@ -142,6 +145,7 @@ export interface WebuiBrowserAppElement {
+   $: {
+     archive: MeridianArchiveElement,
+     passwords: MeridianPasswordsElement,
++    library: MeridianLibraryElement,
+     tidy: MeridianTidyElement,
+     chat: MeridianChatElement,
+     mission: MeridianMissionElement,
+@@ -1365,6 +1369,16 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.$.tabstrip.openInMeridian();
+   }
+ 
++  // The Library (library.ts): from the sidebar's corner and the command bar.
++  protected onMeridianShowLibrary_(e: CustomEvent<LibrarySection>) {
++    this.showLibrary_(e.detail || 'media');
++  }
++
++  private showLibrary_(section: LibrarySection) {
++    this.closeSiteControl_();
++    this.$.library.show(section);
++  }
++
+   protected onMeridianShowArchive_() {
+     this.closeSiteControl_();
+     this.$.archive.show();
+@@ -1665,6 +1679,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       case 'passwords':
+         this.$.settings.show(this.$.tabstrip.spaces(), 'passwords');
+         break;
++      case 'library':
++        this.showLibrary_('media');
++        break;
+       case 'import-arc':
+         run(Command.kImportArc);
+         break;
+diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+index f490586598..9faca7a49b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+@@ -147,6 +147,11 @@ export const FEATURES: CommandBarFeature[] = [
+    keys: '', icon: 'book',
+    words: ['reader mode', 'reading mode', 'reader view', 'article',
+            'distill', 'read']},
++  {id: 'library', name: 'Library',
++   hint: 'Media, downloads, spaces, Boosts, archived tabs', keys: '',
++   icon: 'library',
++   words: ['downloads', 'media', 'files', 'archive', 'boosts', 'easels',
++           'библиотека']},
+ ];
+ 
+ // Shown to developers only.
+diff --git a/chrome/browser/resources/webui_browser/meridian/library.css b/chrome/browser/resources/webui_browser/meridian/library.css
+new file mode 100644
+index 0000000000..e054dbfc66
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/library.css
+@@ -0,0 +1,940 @@
++/* Copyright 2026 The Meridian Authors
++ * Use of this source code is governed by a BSD-style license that can be
++ * found in the LICENSE file. */
++
++/* #css_wrapper_metadata_start
++ * #type=style-lit
++ * #scheme=relative
++ * #css_wrapper_metadata_end */
++
++/* The Library (meridian-mockups/library.html): the whole window, the
++ * sidebar's place taken by its sections, the page's by the section. */
++
++:host {
++  --primary: color-mix(in oklab, var(--meridian-space) 78%, #141420);
++  position: fixed;
++  inset: 0;
++  z-index: 58;
++  display: none;
++  color: var(--meridian-text);
++  font: 13px/1.3 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui,
++      sans-serif;
++  background:
++    linear-gradient(160deg,
++      color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6),
++      color-mix(in srgb, var(--meridian-space2) calc(var(--meridian-tint) * 0.8),
++          #f3f3f6));
++  user-select: none;
++}
++
++@media (prefers-color-scheme: dark) {
++  :host {
++    background:
++      linear-gradient(160deg,
++        color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a),
++        color-mix(in srgb, var(--meridian-space2)
++            calc(var(--meridian-tint) * 0.8), #16161a));
++  }
++}
++
++:host([open]) {
++  display: flex;
++  animation: in 0.16s ease;
++}
++
++@keyframes in {
++  from { opacity: 0; }
++}
++
++button,
++input {
++  font: inherit;
++  color: inherit;
++}
++
++button {
++  border: 0;
++  background: none;
++  padding: 0;
++  cursor: pointer;
++  text-align: left;
++}
++
++button:disabled {
++  opacity: 0.45;
++  cursor: default;
++}
++
++.grow {
++  flex: 1;
++}
++
++.muted {
++  color: var(--meridian-text-muted);
++  font-weight: 400;
++}
++
++/* ---- the sidebar's place */
++
++#nav {
++  width: var(--meridian-sidebar-w);
++  flex: none;
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  padding: 46px 8px 8px 10px;
++  box-sizing: border-box;
++}
++
++.lib-title {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  height: 34px;
++  padding: 0 8px 0 10px;
++  margin-bottom: 6px;
++  font-weight: 650;
++  font-size: 14px;
++}
++
++.lib-icon {
++  display: inline-flex;
++  color: var(--meridian-text-muted);
++}
++
++.row {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  height: 34px;
++  padding: 0 8px 0 10px;
++  border-radius: 8px;
++  width: 100%;
++  box-sizing: border-box;
++}
++
++.row:hover {
++  background: var(--meridian-row-hover);
++}
++
++.row.active {
++  background: var(--meridian-row-active);
++  box-shadow: var(--meridian-row-shadow);
++}
++
++.row .title {
++  flex: 1;
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.row .ic {
++  display: inline-flex;
++  width: 18px;
++  justify-content: center;
++  opacity: 0.8;
++}
++
++.row .count {
++  font-size: 12px;
++  color: var(--meridian-text-muted);
++  padding-right: 6px;
++}
++
++#navBottom {
++  display: flex;
++  align-items: center;
++  height: 36px;
++}
++
++.lib-back {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  height: 28px;
++  padding: 0 10px 0 6px;
++  border-radius: 7px;
++  color: var(--meridian-text-muted);
++  font-weight: 500;
++}
++
++.lib-back:hover {
++  background: var(--meridian-row-hover);
++  color: var(--meridian-text);
++}
++
++/* ---- the page's place */
++
++#main {
++  flex: 1;
++  min-width: 0;
++  display: flex;
++  flex-direction: column;
++  margin: var(--meridian-gap) var(--meridian-gap) var(--meridian-gap) 0;
++  border-radius: var(--meridian-radius);
++  background: var(--meridian-surface);
++  box-shadow: 0 0 0 0.5px var(--meridian-border),
++      0 2px 10px rgba(0, 0, 0, 0.06);
++  overflow: hidden;
++}
++
++.lib-head {
++  flex: none;
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  padding: 16px 20px 12px;
++}
++
++.lib-head h2 {
++  margin: 0;
++  font-size: 17px;
++  font-weight: 650;
++  flex: 1;
++}
++
++.search {
++  display: flex;
++  align-items: center;
++  gap: 7px;
++  width: 260px;
++  height: 30px;
++  padding: 0 10px;
++  border-radius: 8px;
++  background: var(--meridian-surface-2);
++  color: var(--meridian-text-muted);
++  box-sizing: border-box;
++}
++
++.search input {
++  flex: 1;
++  min-width: 0;
++  border: 0;
++  outline: 0;
++  background: transparent;
++  color: var(--meridian-text);
++}
++
++.search input::placeholder {
++  color: var(--meridian-text-muted);
++}
++
++.btn {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  height: 30px;
++  padding: 0 12px;
++  border-radius: 8px;
++  background: var(--meridian-surface);
++  box-shadow: 0 0 0 0.5px var(--meridian-border),
++      0 1px 2px rgba(0, 0, 0, 0.06);
++  font-weight: 500;
++  white-space: nowrap;
++}
++
++.btn:hover:not(:disabled) {
++  background: var(--meridian-surface-2);
++}
++
++.btn.primary {
++  background: var(--primary);
++  color: #fff;
++  box-shadow: none;
++}
++
++.btn.primary:hover:not(:disabled) {
++  background: color-mix(in oklab, var(--meridian-space) 70%, #141420);
++}
++
++.icon-btn {
++  display: inline-grid;
++  place-items: center;
++  width: 28px;
++  height: 28px;
++  border-radius: 7px;
++  color: var(--meridian-text-muted);
++  flex: none;
++}
++
++.icon-btn:hover {
++  background: var(--meridian-surface-2);
++  color: var(--meridian-text);
++}
++
++.segmented {
++  display: inline-flex;
++  padding: 2px;
++  border-radius: 8px;
++  background: var(--meridian-surface-2);
++  margin-right: 8px;
++}
++
++.seg {
++  height: 24px;
++  padding: 0 10px;
++  border-radius: 6px;
++  font-size: 12px;
++  font-weight: 500;
++  color: var(--meridian-text-muted);
++}
++
++.seg.on {
++  background: var(--meridian-surface);
++  color: var(--meridian-text);
++  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
++}
++
++.lib-split {
++  flex: 1;
++  min-height: 0;
++  display: flex;
++  border-top: 1px solid var(--meridian-border);
++}
++
++.lib-list {
++  flex: 1;
++  min-width: 0;
++  overflow-y: auto;
++  padding: 6px 12px 24px;
++}
++
++.lib-list.narrow {
++  flex: none;
++  width: min(520px, 55%);
++  box-sizing: border-box;
++}
++
++.lib-preview {
++  flex: 1;
++  min-width: 0;
++  border-left: 1px solid var(--meridian-border);
++  background: var(--meridian-surface-2);
++  padding: 24px;
++  overflow-y: auto;
++  display: flex;
++  flex-direction: column;
++}
++
++.lib-full {
++  flex: 1;
++  min-height: 0;
++  overflow: auto;
++  padding: 4px 20px 24px;
++  border-top: 1px solid var(--meridian-border);
++}
++
++.group-h {
++  margin: 14px 8px 6px;
++  font-size: 11px;
++  font-weight: 600;
++  text-transform: uppercase;
++  letter-spacing: 0.04em;
++  color: var(--meridian-text-muted);
++}
++
++.item {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  min-height: 52px;
++  padding: 6px 6px 6px 8px;
++  border-radius: 8px;
++  width: 100%;
++  box-sizing: border-box;
++}
++
++.item:hover {
++  background: color-mix(in srgb, var(--meridian-text) 4%, transparent);
++}
++
++.item.sel {
++  background: color-mix(in oklab, var(--meridian-space) 16%,
++      var(--meridian-surface));
++}
++
++.item.missing .i-name {
++  color: var(--meridian-text-muted);
++  text-decoration: line-through;
++}
++
++.i-text {
++  flex: 1;
++  min-width: 0;
++}
++
++.i-name {
++  font-weight: 500;
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.i-sub,
++.i-url {
++  color: var(--meridian-text-muted);
++  font-size: 12px;
++  margin-top: 2px;
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.i-more {
++  opacity: 0;
++}
++
++.item:hover .i-more,
++.item.sel .i-more {
++  opacity: 1;
++}
++
++.i-time {
++  color: var(--meridian-text-muted);
++  font-size: 12px;
++  flex: none;
++}
++
++.thumb {
++  width: 40px;
++  height: 40px;
++  border-radius: 7px;
++  flex: none;
++  overflow: hidden;
++  display: grid;
++  place-items: center;
++  font: 700 9px/1 system-ui;
++  color: #fff;
++  background: linear-gradient(160deg, #9aa3b5, #6b7385);
++}
++
++.thumb img,
++.art img,
++.pv-art img {
++  width: 100%;
++  height: 100%;
++  object-fit: cover;
++  display: block;
++}
++
++.kind-doc {
++  background: linear-gradient(160deg, #ef6b6b, #c43d3d);
++}
++
++.kind-image {
++  background: linear-gradient(160deg, #7cc6ff, #3a86ff);
++}
++
++.kind-video {
++  background: linear-gradient(160deg, #3d3f52, #17181f);
++}
++
++.empty {
++  padding: 40px 10px;
++  text-align: center;
++  color: var(--meridian-text-muted);
++}
++
++.pv-art {
++  border-radius: 10px;
++  overflow: hidden;
++  box-shadow: 0 0 0 0.5px var(--meridian-border),
++      0 8px 24px rgba(0, 0, 0, 0.08);
++  background: var(--meridian-surface);
++  flex: none;
++}
++
++.pv-art.wide {
++  width: 100%;
++  aspect-ratio: 16 / 10;
++  display: grid;
++  place-items: center;
++}
++
++.pv-art.wide img {
++  object-fit: contain;
++}
++
++.pv-art.file {
++  width: 180px;
++  height: 220px;
++  margin: 0 auto;
++  display: grid;
++  place-items: center;
++  background: linear-gradient(160deg, #9aa3b5, #6b7385);
++}
++
++.big-type {
++  font: 700 22px/1 system-ui;
++  color: #fff;
++  letter-spacing: 0.02em;
++}
++
++.pv-name {
++  font-size: 15px;
++  font-weight: 650;
++  margin: 18px 0 4px;
++  word-break: break-all;
++}
++
++.pv-sub {
++  color: var(--meridian-text-muted);
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  flex-wrap: wrap;
++}
++
++.pv-sub.url {
++  word-break: break-all;
++}
++
++.pv-meta {
++  display: grid;
++  grid-template-columns: 120px 1fr;
++  gap: 7px 10px;
++  margin: 16px 0 18px;
++  font-size: 12.5px;
++}
++
++.pv-meta dt {
++  color: var(--meridian-text-muted);
++}
++
++.pv-meta dd {
++  margin: 0;
++  overflow-wrap: anywhere;
++}
++
++.pv-meta dd.url {
++  user-select: text;
++}
++
++.pv-acts {
++  display: flex;
++  gap: 8px;
++  align-items: center;
++  margin-top: 16px;
++  flex-wrap: wrap;
++}
++
++.pv-empty {
++  margin: auto;
++  text-align: center;
++  color: var(--meridian-text-muted);
++  line-height: 1.5;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  gap: 10px;
++}
++
++.pv-empty > svg {
++  opacity: 0.5;
++}
++
++.pv-empty.easels {
++  margin-top: 80px;
++  max-width: 360px;
++  margin-inline: auto;
++}
++
++.pv-empty.easels b {
++  color: var(--meridian-text);
++}
++
++.pv-hint {
++  margin-top: 12px;
++  font-size: 12px;
++  color: var(--meridian-text-muted);
++}
++
++/* ---- Media */
++
++.media-grid {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
++  gap: 14px 12px;
++  padding: 10px 6px;
++}
++
++.tile .art {
++  position: relative;
++  aspect-ratio: 4 / 3;
++  border-radius: 9px;
++  overflow: hidden;
++  box-shadow: 0 0 0 0.5px var(--meridian-border);
++  display: grid;
++  place-items: center;
++}
++
++.tile.sel .art {
++  box-shadow: 0 0 0 2.5px var(--meridian-space);
++}
++
++.tile:hover .art {
++  filter: brightness(1.04);
++}
++
++.tile .badge {
++  position: absolute;
++  left: 6px;
++  bottom: 6px;
++  display: inline-flex;
++  align-items: center;
++  gap: 3px;
++  padding: 2px 6px 2px 4px;
++  border-radius: 5px;
++  background: rgba(0, 0, 0, 0.6);
++  color: #fff;
++  font: 600 10px/1.2 system-ui;
++}
++
++.tile .site {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  margin-top: 6px;
++  font-size: 12px;
++  color: var(--meridian-text-muted);
++  white-space: nowrap;
++  overflow: hidden;
++}
++
++.tile .site span {
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++/* ---- Spaces */
++
++.spaces-wrap {
++  display: flex;
++  flex: 1;
++  min-height: 0;
++  border-top: 1px solid var(--meridian-border);
++}
++
++.spaces-wrap .lib-full {
++  border-top: 0;
++}
++
++.spaces-wrap .lib-preview {
++  flex: none;
++  width: 280px;
++}
++
++.spaces-row {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 12px;
++  align-items: flex-start;
++  padding: 14px 0 20px;
++}
++
++.scard {
++  width: 200px;
++  flex: none;
++  border-radius: 12px;
++  padding: 8px 6px;
++  box-sizing: border-box;
++  background: linear-gradient(160deg,
++      color-mix(in srgb, var(--c) 30%, var(--meridian-surface)),
++      color-mix(in srgb, var(--c) 18%, var(--meridian-surface)));
++  box-shadow: 0 0 0 0.5px var(--meridian-border);
++}
++
++.s-head {
++  display: flex;
++  align-items: center;
++  gap: 4px;
++  height: 30px;
++  padding: 0 2px;
++}
++
++.s-name {
++  flex: 1;
++  min-width: 0;
++  display: flex;
++  align-items: center;
++  gap: 7px;
++  height: 28px;
++  padding: 0 6px;
++  border-radius: 7px;
++  font-weight: 650;
++  font-size: 13.5px;
++}
++
++.s-name:hover {
++  background: color-mix(in srgb, var(--meridian-surface) 55%, transparent);
++}
++
++.s-name span:last-child {
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.s-dot {
++  width: 9px;
++  height: 9px;
++  border-radius: 50%;
++  background: var(--c);
++  flex: none;
++}
++
++.s-prof {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  margin: 2px 8px 8px;
++  font-size: 11.5px;
++  color: var(--meridian-text-muted);
++}
++
++.s-prof b {
++  font-weight: 500;
++  color: var(--meridian-text);
++}
++
++.s-none {
++  padding: 6px 8px;
++  font-size: 12px;
++  color: var(--meridian-text-muted);
++}
++
++.scard .row {
++  height: 32px;
++  font-size: 13px;
++  gap: 8px;
++  padding-left: calc(8px + var(--depth, 0) * 14px);
++}
++
++.scard .row:hover,
++.scard .row.hov {
++  background: color-mix(in srgb, var(--meridian-surface) 70%, transparent);
++}
++
++.scard .row.folder .title {
++  font-weight: 650;
++}
++
++.scard .row .chev {
++  display: inline-flex;
++  color: var(--meridian-text-muted);
++  transition: transform 0.12s;
++}
++
++.scard .row.closed .chev {
++  transform: rotate(-90deg);
++}
++
++.scard .row .n {
++  color: var(--meridian-text-muted);
++  font-size: 11.5px;
++}
++
++.addspace {
++  width: 200px;
++  height: 64px;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 8px;
++  border-radius: 12px;
++  border: 1.5px dashed
++      color-mix(in srgb, var(--meridian-text) 22%, transparent);
++  color: var(--meridian-text-muted);
++  font-weight: 500;
++}
++
++.addspace:hover {
++  background: var(--meridian-surface-2);
++  color: var(--meridian-text);
++}
++
++.page-card {
++  position: relative;
++  aspect-ratio: 4 / 3;
++  border-radius: 10px;
++  display: grid;
++  place-items: center;
++  background: var(--meridian-surface);
++  box-shadow: 0 0 0 0.5px var(--meridian-border),
++      0 8px 24px rgba(0, 0, 0, 0.08);
++  flex: none;
++}
++
++.page-card.off {
++  filter: grayscale(0.6);
++  opacity: 0.75;
++}
++
++.pc-bolt {
++  position: absolute;
++  right: 10px;
++  top: 10px;
++  color: var(--primary);
++}
++
++/* ---- Boosts */
++
++.bic {
++  position: relative;
++  width: 32px;
++  height: 32px;
++  border-radius: 8px;
++  display: grid;
++  place-items: center;
++  background: var(--meridian-surface-2);
++  flex: none;
++}
++
++.bic .bolt {
++  position: absolute;
++  right: -3px;
++  bottom: -3px;
++  width: 16px;
++  height: 16px;
++  border-radius: 50%;
++  display: grid;
++  place-items: center;
++  background: var(--primary);
++  color: #fff;
++}
++
++.item.offrow .i-name,
++.item.offrow .bic {
++  opacity: 0.55;
++}
++
++.switch {
++  position: relative;
++  width: 34px;
++  height: 20px;
++  flex: none;
++  cursor: pointer;
++}
++
++.switch input {
++  position: absolute;
++  inset: 0;
++  margin: 0;
++  opacity: 0;
++  z-index: 1;
++  cursor: pointer;
++}
++
++.switch span {
++  position: absolute;
++  inset: 0;
++  border-radius: 10px;
++  background: color-mix(in srgb, var(--meridian-text) 22%, transparent);
++  transition: background 0.15s;
++}
++
++.switch span::after {
++  content: '';
++  position: absolute;
++  top: 2px;
++  left: 2px;
++  width: 16px;
++  height: 16px;
++  border-radius: 50%;
++  background: #fff;
++  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
++  transition: transform 0.15s;
++}
++
++.switch input:checked + span {
++  background: var(--primary);
++}
++
++.switch input:checked + span::after {
++  transform: translateX(14px);
++}
++
++/* ---- Archived Tabs */
++
++.arch-list {
++  max-width: 820px;
++}
++
++.item.arch {
++  min-height: 46px;
++}
++
++.sdot {
++  width: 8px;
++  height: 8px;
++  border-radius: 50%;
++  background: var(--c);
++  flex: none;
++}
++
++.reopen {
++  display: inline-grid;
++  place-items: center;
++  width: 28px;
++  height: 28px;
++  border-radius: 7px;
++  color: var(--meridian-text-muted);
++  opacity: 0;
++}
++
++.item.arch:hover .reopen {
++  opacity: 1;
++}
++
++/* ---- menus, toast */
++
++#menuBackdrop {
++  position: fixed;
++  inset: 0;
++}
++
++#menu {
++  position: fixed;
++  min-width: 190px;
++  padding: 5px;
++  border-radius: 10px;
++  background: var(--meridian-surface);
++  box-shadow: 0 0 0 0.5px var(--meridian-border),
++      0 10px 30px rgba(0, 0, 0, 0.18);
++  z-index: 2;
++}
++
++.m-row {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  width: 100%;
++  height: 30px;
++  padding: 0 10px;
++  border-radius: 6px;
++  box-sizing: border-box;
++  white-space: nowrap;
++}
++
++.m-row:hover {
++  background: var(--meridian-surface-2);
++}
++
++.m-check {
++  display: inline-flex;
++  width: 14px;
++}
++
++#toast {
++  position: fixed;
++  left: 50%;
++  bottom: 24px;
++  transform: translateX(-50%);
++  padding: 9px 14px;
++  border-radius: 10px;
++  background: #1d1d22;
++  color: #fff;
++  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
++  z-index: 3;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/library.html.ts b/chrome/browser/resources/webui_browser/meridian/library.html.ts
+new file mode 100644
+index 0000000000..00a8f3aa09
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/library.html.ts
+@@ -0,0 +1,362 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {icon} from './icons.js';
++import {tr} from './improve_words.js';
++import type {MeridianLibraryElement} from './library.js';
++
++export function getHtml(this: MeridianLibraryElement) {
++  return html`<!--_html_template_start_-->
++<div id="nav">
++  <div class="lib-title">
++    <span class="lib-icon">${icon('library', 17)}</span>
++    <span>${tr('Библиотека', 'Library')}</span>
++  </div>
++  ${this.sections_().map(s => html`
++    <button class="row ${s === this.section_ ? 'active' : ''}"
++        data-section="${s}" @click="${this.onSectionClick_}">
++      <span class="ic">${icon(this.sectionIcon_(s), 17)}</span>
++      <span class="title">${this.sectionName_(s)}</span>
++      <span class="count">${this.count_(s) || ''}</span>
++    </button>`)}
++  <div class="grow"></div>
++  <div id="navBottom">
++    <button id="back" class="lib-back" @click="${this.onBackClick_}">
++      ${icon('arrowLeft', 16)}<span>${tr('Назад к вкладкам',
++                                         'Back to tabs')}</span>
++    </button>
++  </div>
++</div>
++<div id="main">
++  <div class="lib-head">
++    <h2>${this.sectionName_(this.section_)}</h2>
++    ${this.section_ === 'media' ? html`
++      <div class="segmented">
++        ${(['all', 'image', 'video'] as const).map(f => html`
++          <button class="seg ${this.mediaFilter_ === f ? 'on' : ''}"
++              data-filter="${f}" @click="${this.onMediaFilterClick_}">${
++              this.kindName_(f)}</button>`)}
++      </div>` : ''}
++    <label class="search">${icon('search', 15)}
++      <input id="search" spellcheck="false"
++          placeholder="${tr('Поиск', 'Search')}"
++          @input="${this.onSearchInput_}">
++    </label>
++    ${this.section_ === 'downloads' || this.section_ === 'archived' ? html`
++      <button id="filter" class="btn" @click="${this.onFilterClick_}">
++        ${icon('filter', 14)} ${tr('Фильтр', 'Filter')}${
++            this.filterName_() ? html`<span class="muted">· ${
++                this.filterName_()}</span>` : ''}
++      </button>` : ''}
++  </div>
++
++  ${this.section_ === 'downloads' ? html`
++    <div class="lib-split">
++      <div class="lib-list narrow" id="list">
++        ${this.downloadGroups_().map(g => html`
++          <div class="group-h">${g.label}</div>
++          ${g.items.map(d => html`
++            <div class="item ${d.id === this.picked_['downloads'] ? 'sel' : ''}
++                ${d.exists ? '' : 'missing'}"
++                data-id="${d.id}" @click="${this.onPickClick_}"
++                @dblclick="${this.onOpenFileDblclick_}">
++              <div class="thumb kind-${d.kind}">${
++                  this.previews_[d.id] ? html`<img src="${this.previews_[d.id]}"
++                      alt="">` : html`<span>${this.typeOf_(d.name)}</span>`}</div>
++              <div class="i-text">
++                <div class="i-name">${d.name}</div>
++                <div class="i-sub">${this.fromText_(d)}</div>
++              </div>
++              <button class="icon-btn i-more" data-id="${d.id}"
++                  title="${tr('Ещё', 'More')}"
++                  @click="${this.onDownloadMoreClick_}">${icon('more', 16)}
++              </button>
++            </div>`)}`)}
++        ${!this.visibleDownloads_().length ? html`
++          <div class="empty">${this.downloads_.length ?
++              tr('Ничего не нашлось', 'Nothing found') :
++              tr('Здесь будут файлы, которые вы скачаете.',
++                 'Files you download show up here.')}</div>` : ''}
++      </div>
++      <div class="lib-preview" id="preview">
++        ${this.pickedDownload_() ? html`
++          <div class="pv-art ${this.previews_[this.pickedDownload_()!.id] ?
++              'wide' : 'file'}">${
++              this.previews_[this.pickedDownload_()!.id] ? html`
++                <img src="${this.previews_[this.pickedDownload_()!.id]}"
++                    alt="">` : html`<span class="big-type">${
++                this.typeOf_(this.pickedDownload_()!.name)}</span>`}</div>
++          <div class="pv-name">${this.pickedDownload_()!.name}</div>
++          <div class="pv-sub">${this.pickedDownload_()!.url ? html`<img
++              src="${this.favicon_(this.pickedDownload_()!.url)}" width="14"
++              height="14" alt="">` : ''} ${
++              this.fromText_(this.pickedDownload_()!)}</div>
++          <dl class="pv-meta">
++            <dt>${tr('Размер', 'Size')}</dt>
++            <dd>${this.sizeText_(this.pickedDownload_()!.bytes)}</dd>
++            <dt>${tr('Скачан', 'Downloaded')}</dt>
++            <dd>${this.whenText_(this.pickedDownload_()!.endedAt)}</dd>
++            ${this.pickedDownload_()!.url ? html`
++              <dt>${tr('Откуда', 'Downloaded from')}</dt>
++              <dd class="url">${this.pickedDownload_()!.url}</dd>` : ''}
++            <dt>${tr('Где лежит', 'Saved to')}</dt>
++            <dd>${this.pickedDownload_()!.exists ?
++                this.pickedDownload_()!.folder :
++                tr('Файла там больше нет', 'The file isn’t there any more')}
++            </dd>
++          </dl>
++          <div class="pv-acts">
++            <button id="openFile" class="btn primary"
++                data-id="${this.pickedDownload_()!.id}"
++                ?disabled="${!this.pickedDownload_()!.exists}"
++                @click="${this.onOpenFileClick_}">${tr('Открыть',
++                                                       'Open')}</button>
++            <button id="reveal" class="btn"
++                data-id="${this.pickedDownload_()!.id}"
++                ?disabled="${!this.pickedDownload_()!.exists}"
++                @click="${this.onRevealClick_}">${icon('reveal', 14)} ${
++                this.revealName_()}</button>
++            <button class="icon-btn" data-id="${this.pickedDownload_()!.id}"
++                title="${tr('Ещё', 'More')}"
++                @click="${this.onDownloadMoreClick_}">${icon('more', 16)}
++            </button>
++          </div>` : html`
++          <div class="pv-empty">${icon('file', 34)}<div>${
++              tr('Выберите файл, чтобы увидеть его здесь',
++                 'Pick a file to see it here')}</div></div>`}
++      </div>
++    </div>` : ''}
++
++  ${this.section_ === 'media' ? html`
++    <div class="lib-split">
++      <div class="lib-list" id="list">
++        ${this.visibleMedia_().length ? html`
++          <div class="media-grid">
++            ${this.visibleMedia_().map(d => html`
++              <div class="tile ${d.id === this.picked_['media'] ? 'sel' : ''}"
++                  data-id="${d.id}" @click="${this.onPickClick_}"
++                  @dblclick="${this.onOpenFileDblclick_}">
++                <div class="art kind-${d.kind}">${this.previews_[d.id] ?
++                    html`<img src="${this.previews_[d.id]}" alt="">` :
++                    html`<span class="big-type">${this.typeOf_(d.name)}</span>`}
++                  ${d.kind === 'video' ? html`<span class="badge">${
++                      icon('playFilled', 10)} ${this.typeOf_(d.name)}</span>` : ''}
++                </div>
++                <div class="site">${d.url ? html`<img src="${this.favicon_(d.url)}"
++                    width="14" height="14" alt="">` : ''}<span>${
++                    d.host || d.name}</span></div>
++              </div>`)}
++          </div>` : html`
++          <div class="empty">${this.count_('media') ?
++              tr('Ничего не нашлось', 'Nothing found') :
++              tr('Здесь будут картинки и видео, которые вы скачаете.',
++                 'Pictures and videos you download show up here.')}</div>`}
++      </div>
++      <div class="lib-preview" id="preview">
++        ${this.pickedDownload_() ? html`
++          <div class="pv-art wide">${
++              this.previews_[this.pickedDownload_()!.id] ? html`
++                <img src="${this.previews_[this.pickedDownload_()!.id]}"
++                    alt="">` : html`<span class="big-type">${
++                this.typeOf_(this.pickedDownload_()!.name)}</span>`}</div>
++          <div class="pv-name">${this.pickedDownload_()!.name}</div>
++          <div class="pv-sub">${this.fromText_(this.pickedDownload_()!)} ·
++            ${this.sizeText_(this.pickedDownload_()!.bytes)}</div>
++          <div class="pv-acts">
++            <button id="openFile" class="btn primary"
++                data-id="${this.pickedDownload_()!.id}"
++                ?disabled="${!this.pickedDownload_()!.exists}"
++                @click="${this.onOpenFileClick_}">${tr('Открыть',
++                                                       'Open')}</button>
++            ${this.pickedDownload_()!.url ? html`
++              <button id="openPage" class="btn"
++                  data-url="${this.pickedDownload_()!.url}"
++                  @click="${this.onOpenPageClick_}">${icon('external', 14)} ${
++                  this.pickedDownload_()!.host}</button>` : ''}
++            <button class="btn" data-id="${this.pickedDownload_()!.id}"
++                ?disabled="${!this.pickedDownload_()!.exists}"
++                @click="${this.onRevealClick_}">${icon('reveal', 14)}</button>
++          </div>` : ''}
++      </div>
++    </div>` : ''}
++
++  ${this.section_ === 'easels' ? html`
++    <div class="lib-full">
++      <div class="pv-empty easels">
++        ${icon('palette', 34)}
++        <div><b>${tr('В Meridian нет холстов', 'Meridian has no Easels')}</b></div>
++        <div>${tr('Холсты из Arc переехали папками со ссылками — в своих ' +
++                      'пространствах.',
++                  'Easels from Arc came over as folders of links, in ' +
++                      'their spaces.')}</div>
++      </div>
++    </div>` : ''}
++
++  ${this.section_ === 'spaces' ? html`
++    <div class="spaces-wrap">
++      <div class="lib-full">
++        <div class="spaces-row">
++          ${this.spaces_().map(s => html`
++            <div class="scard" style="--c:${s.color}" data-space="${s.id}">
++              <div class="s-head">
++                <button class="s-name" data-space="${s.id}"
++                    title="${tr('Перейти в пространство', 'Go to this space')}"
++                    @click="${this.onSpaceOpenClick_}">
++                  <span class="s-dot"></span><span>${s.name}</span></button>
++                <button class="icon-btn s-theme" data-space="${s.id}"
++                    title="${tr('Сменить тему', 'Change Theme')}"
++                    @click="${this.onSpaceThemeClick_}">${icon('palette', 15)}
++                </button>
++              </div>
++              <div class="s-prof">${icon('user', 12)} ${
++                  tr('Профиль', 'Profile')}: <b>${this.profileName_(s)}</b></div>
++              ${this.spaceRows_(s).map(r => html`
++                <button class="row ${r.item.isFolder ? 'folder' : ''}
++                    ${r.item.isFolder && !r.item.open ? 'closed' : ''}
++                    ${this.hover_?.id === r.item.id ? 'hov' : ''}"
++                    style="--depth:${r.depth}" data-id="${r.item.id}"
++                    data-space="${s.id}" data-folder="${r.item.isFolder}"
++                    data-open="${r.item.open}"
++                    @mouseenter="${this.onSpaceRowMouseenter_}"
++                    @click="${this.onSpaceRowClick_}">
++                  ${r.item.isFolder ? html`
++                    <span class="chev">${icon('chevronDown', 13)}</span>
++                    ${icon('folder', 15)}` : html`<img
++                      src="${this.favicon_(r.item.url)}" width="16" height="16"
++                      alt="">`}
++                  <span class="title">${r.item.title ||
++                      this.urlText_(r.item.url)}</span>
++                  ${r.item.isFolder ? html`<span class="n">${
++                      r.item.children.length}</span>` : ''}
++                </button>`)}
++              ${!this.spaceRows_(s).length ? html`
++                <div class="s-none">${tr('Закреплённых вкладок нет',
++                                         'No pinned tabs')}</div>` : ''}
++            </div>`)}
++          <button id="newSpace" class="addspace" @click="${this.onNewSpaceClick_}">
++            ${icon('plus', 20)}<span>${tr('Новое пространство',
++                                          'New Space')}</span></button>
++        </div>
++      </div>
++      <div class="lib-preview" id="preview">
++        ${this.hover_ ? html`
++          <div class="page-card">
++            <img src="${this.favicon_(this.hover_.url, 64)}" width="48"
++                height="48" alt="">
++          </div>
++          <div class="pv-name">${this.hover_.title ||
++              this.urlText_(this.hover_.url)}</div>
++          <div class="pv-sub url">${this.urlText_(this.hover_.url)}</div>
++          <div class="pv-hint">${tr('Нажмите — откроется в своём пространстве',
++                                    'Click to open it in its space')}</div>` :
++          html`<div class="pv-empty">${icon('monitor', 34)}<div>${
++              tr('Наведите на вкладку, чтобы увидеть её',
++                 'Hover a tab to see it here')}</div></div>`}
++      </div>
++    </div>` : ''}
++
++  ${this.section_ === 'boosts' ? html`
++    <div class="lib-split">
++      <div class="lib-list narrow" id="list">
++        ${this.visibleBoosts_().map(b => html`
++          <div class="item boost ${b.enabled ? '' : 'offrow'}
++              ${b.id === this.picked_['boosts'] ? 'sel' : ''}"
++              data-id="${b.id}" @click="${this.onPickClick_}">
++            <span class="bic">${b.host !== '*' ? html`<img
++                src="${this.favicon_(`https://${b.host}/`, 32)}" width="20"
++                height="20" alt="">` : html`${icon('globe', 18)}`}<span class="bolt">${icon('bolt', 10)}</span>
++            </span>
++            <div class="i-text">
++              <div class="i-name">${b.name || b.host}</div>
++              <div class="i-sub">${b.host === '*' ?
++                  tr('Все сайты', 'Every site') : b.host}</div>
++            </div>
++            <label class="switch" title="${b.enabled ? tr('Выключить', 'Turn off') :
++                                                       tr('Включить', 'Turn on')}"
++                @click="${this.onSwitchClick_}">
++              <input type="checkbox" data-id="${b.id}" .checked="${b.enabled}"
++                  @change="${this.onBoostToggleChange_}"><span></span>
++            </label>
++          </div>`)}
++        ${!this.visibleBoosts_().length ? html`
++          <div class="empty">${this.boosts_.length ?
++              tr('Ничего не нашлось', 'Nothing found') :
++              tr('Здесь будут бусты — сайты по-вашему.',
++                 'Your Boosts — sites your way — show up here.')}</div>` : ''}
++      </div>
++      <div class="lib-preview" id="preview">
++        ${this.pickedBoost_() ? html`
++          <div class="page-card ${this.pickedBoost_()!.enabled ? '' : 'off'}">
++            ${this.pickedBoost_()!.host !== '*' ? html`<img
++                src="${this.favicon_(`https://${this.pickedBoost_()!.host}/`, 64)}"
++                width="48" height="48" alt="">` : html`${icon('globe', 48)}`}
++            <span class="pc-bolt">${icon('bolt', 14)}</span>
++          </div>
++          <div class="pv-name">${this.pickedBoost_()!.name ||
++              this.pickedBoost_()!.host}</div>
++          <div class="pv-sub">${this.pickedBoost_()!.host === '*' ?
++              tr('Все сайты', 'Every site') : this.pickedBoost_()!.host} ·
++            ${this.pickedBoost_()!.enabled ? tr('включён', 'on') :
++                                             tr('выключен', 'off')}</div>
++          <div class="pv-acts">
++            <button id="editBoost" class="btn primary"
++                @click="${this.onEditBoostClick_}">${icon('wand', 14)} ${
++                tr('Изменить буст', 'Edit Boost')}</button>
++          </div>` : ''}
++      </div>
++    </div>` : ''}
++
++  ${this.section_ === 'archived' ? html`
++    <div class="lib-full" id="list">
++      <div class="arch-list">
++        ${this.archiveGroups_().map(g => html`
++          <div class="group-h">${g.label}</div>
++          ${g.items.map(a => html`
++            <button class="item arch" data-id="${a.id}"
++                title="${tr('Открыть снова', 'Reopen')}"
++                @click="${this.onReopenClick_}">
++              <img src="${this.favicon_(a.url, 32)}" width="18" height="18"
++                  alt="">
++              <div class="i-text">
++                <div class="i-name">${a.title || this.urlText_(a.url)}</div>
++                <div class="i-url">${this.urlText_(a.url)}</div>
++              </div>
++              <span class="sdot" style="--c:${this.spaceColor_(a.spaceId)}"
++                  title="${this.spaceName_(a.spaceId)}"></span>
++              <span class="i-time">${this.timeText_(a.archivedAt)}</span>
++              <span class="reopen">${icon('restore', 15)}</span>
++            </button>`)}`)}
++        ${!this.visibleArchive_().length ? html`
++          <div class="empty">${this.archive_.length ?
++              tr('Ничего не нашлось', 'Nothing found') :
++              tr('Здесь будут закрытые вкладки.',
++                 'Tabs you close show up here.')}</div>` : ''}
++      </div>
++    </div>` : ''}
++</div>
++
++${this.menu_ ? html`
++  <div id="menuBackdrop" @mousedown="${this.onMenuBackdropMousedown_}"></div>
++  <div id="menu" role="menu" style="${this.menuStyle_()}">
++    ${this.menu_.kind === 'filter' ? html`
++      ${this.filterOptions_().map(o => html`
++        <button class="m-row ${o.on ? 'on' : ''}" role="menuitem"
++            data-id="${o.id}" @click="${this.onFilterOptionClick_}">
++          <span class="m-check">${o.on ? icon('check', 14) : ''}</span>${
++              o.label}</button>`)}` : html`
++      <button id="menuReveal" class="m-row" role="menuitem"
++          @click="${this.onRevealClick_}">${icon('reveal', 14)} ${
++          this.revealName_()}</button>
++      <button id="menuCopy" class="m-row" role="menuitem"
++          @click="${this.onCopyLinkClick_}">${icon('link', 14)} ${
++          tr('Скопировать ссылку', 'Copy link')}</button>
++      <button id="menuForget" class="m-row" role="menuitem"
++          @click="${this.onForgetClick_}">${icon('x', 14)} ${
++          tr('Убрать из списка', 'Remove from list')}</button>`}
++  </div>` : ''}
++${this.toast_ ? html`<div id="toast" role="status">${this.toast_}</div>` : ''}
++<!--_html_template_end_-->`;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/library.ts b/chrome/browser/resources/webui_browser/meridian/library.ts
+new file mode 100644
+index 0000000000..bd13da6fd9
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/library.ts
+@@ -0,0 +1,646 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// The Library, as Arc's (the approved mockup, meridian-mockups/library.html):
++// the whole window, the sidebar turned into the Library's sections — Media,
++// Downloads, Easels, Spaces, Boosts, Archived Tabs — each with a search, the
++// newest first in groups by day, and what is picked shown on the right.
++// "Back to tabs" (or Esc) returns to the window.
++
++import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {browserProxyFactory} from '../sidebar.mojom-webui.js';
++import type {ArchivedTab, Boost, Item, LibraryDownload, SidebarHandlerInterface, SidebarState, Space} from '../sidebar.mojom-webui.js';
++
++import type {IconName} from './icons.js';
++import {tr} from './improve_words.js';
++import {isMac} from './keys.js';
++import {getCss} from './library.css.js';
++import {getHtml} from './library.html.js';
++import {dayLabel, favicon, groupByDay, LIBRARY_SECTIONS, sizeText, typeOf, urlText} from './library_util.js';
++import type {DayGroup, DownloadFilter, LibrarySection, MediaFilter, SpaceRow} from './library_util.js';
++
++export class MeridianLibraryElement extends CrLitElement {
++  static get is() {
++    return 'meridian-library';
++  }
++
++  static override get styles() {
++    return getCss();
++  }
++
++  override render() {
++    return getHtml.bind(this)();
++  }
++
++  static override get properties() {
++    return {
++      open: {type: Boolean, reflect: true},
++      section_: {state: true, type: String},
++      query_: {state: true, type: Object},
++      downloads_: {state: true, type: Array},
++      boosts_: {state: true, type: Array},
++      archive_: {state: true, type: Array},
++      state_: {state: true, type: Object},
++      previews_: {state: true, type: Object},
++      picked_: {state: true, type: Object},
++      hover_: {state: true, type: Object},
++      downloadFilter_: {state: true, type: String},
++      mediaFilter_: {state: true, type: String},
++      archiveSpace_: {state: true, type: String},
++      menu_: {state: true, type: Object},
++      toast_: {state: true, type: String},
++    };
++  }
++
++  accessor open: boolean = false;
++  protected accessor section_: LibrarySection = 'downloads';
++  protected accessor query_: Partial<Record<LibrarySection, string>> = {};
++  protected accessor downloads_: LibraryDownload[] = [];
++  protected accessor boosts_: Boost[] = [];
++  protected accessor archive_: ArchivedTab[] = [];
++  protected accessor state_: SidebarState|null = null;
++  // Pictures of image downloads, by id ('' while none).
++  protected accessor previews_: Record<string, string> = {};
++  // What is picked in each section (a download's, a boost's id).
++  protected accessor picked_: Partial<Record<LibrarySection, string>> = {};
++  protected accessor hover_: Item|null = null;
++  protected accessor downloadFilter_: DownloadFilter = 'all';
++  protected accessor mediaFilter_: MediaFilter = 'all';
++  // '' : every space.
++  protected accessor archiveSpace_: string = '';
++  // An open menu: what it is for, and where.
++  protected accessor menu_:
++      {kind: 'filter'|'download', id: string, x: number, y: number}|null =
++          null;
++  protected accessor toast_: string = '';
++
++  private readonly handler_: SidebarHandlerInterface =
++      browserProxyFactory.getInstance().handler;
++  private listeners_: number[] = [];
++  private toastTimer_ = 0;
++
++  override connectedCallback() {
++    super.connectedCallback();
++    const router = browserProxyFactory.getInstance().callbackRouter;
++    this.listeners_ = [
++      router.onDownloads.addListener(
++          () => this.open && this.loadDownloads_()),
++      router.onArchiveChanged.addListener(
++          () => this.open && this.loadArchive_()),
++    ];
++    document.addEventListener('keydown', this.onKeydown_, true);
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback();
++    const router = browserProxyFactory.getInstance().callbackRouter;
++    for (const id of this.listeners_) {
++      router.removeListener(id);
++    }
++    this.listeners_ = [];
++    document.removeEventListener('keydown', this.onKeydown_, true);
++  }
++
++  async show(section: LibrarySection = 'media') {
++    this.section_ = section;
++    this.menu_ = null;
++    this.hover_ = null;
++    this.open = true;
++    await Promise.all([
++      this.loadDownloads_(),
++      this.loadBoosts_(),
++      this.loadArchive_(),
++      this.loadState_(),
++    ]);
++    this.pickFirst_();
++    await this.updateComplete;
++    this.shadowRoot.querySelector<HTMLInputElement>('#search')?.focus();
++  }
++
++  hide() {
++    if (!this.open) {
++      return;
++    }
++    this.open = false;
++    this.menu_ = null;
++    this.fire('meridian-library-closed');
++  }
++
++  private async loadDownloads_() {
++    const {downloads} = await this.handler_.getLibraryDownloads();
++    this.downloads_ = downloads;
++    for (const d of downloads.filter(x => x.kind === 'image' && x.exists)
++             .slice(0, 60)) {
++      if (!(d.id in this.previews_)) {
++        this.previews_ = {...this.previews_, [d.id]: ''};
++        this.handler_.getDownloadPreview(d.id).then(({dataUrl}) => {
++          this.previews_ = {...this.previews_, [d.id]: dataUrl};
++        });
++      }
++    }
++  }
++
++  private async loadBoosts_() {
++    this.boosts_ = (await this.handler_.getBoosts()).boosts;
++  }
++
++  private async loadArchive_() {
++    this.archive_ = (await this.handler_.searchArchive('')).tabs;
++  }
++
++  private async loadState_() {
++    this.state_ = (await this.handler_.getState()).state;
++  }
++
++  // The first item of each list picked, so the right side shows something.
++  private pickFirst_() {
++    const picked = {...this.picked_};
++    const first = (s: LibrarySection, id: string|undefined) => {
++      if (!picked[s] && id) {
++        picked[s] = id;
++      }
++    };
++    first('downloads', this.visibleDownloads_()[0]?.id);
++    first('media', this.visibleMedia_()[0]?.id);
++    first('boosts', this.visibleBoosts_()[0]?.id);
++    this.picked_ = picked;
++  }
++
++  // ---- what each section lists
++
++  protected queryOf_(s: LibrarySection = this.section_): string {
++    return (this.query_[s] || '').trim().toLowerCase();
++  }
++
++  private matches_(q: string, ...texts: string[]): boolean {
++    return !q || texts.some(t => t.toLowerCase().includes(q));
++  }
++
++  protected visibleDownloads_(): LibraryDownload[] {
++    const q = this.queryOf_('downloads');
++    const f = this.downloadFilter_;
++    return this.downloads_.filter(
++        d => (f === 'all' || d.kind === f) &&
++            this.matches_(q, d.name, d.host, d.url));
++  }
++
++  protected downloadGroups_(): Array<DayGroup<LibraryDownload>> {
++    return groupByDay(this.visibleDownloads_(), d => d.endedAt);
++  }
++
++  protected visibleMedia_(): LibraryDownload[] {
++    const q = this.queryOf_('media');
++    const f = this.mediaFilter_;
++    return this.downloads_.filter(
++        d => (d.kind === 'image' || d.kind === 'video') &&
++            (f === 'all' || d.kind === f) &&
++            this.matches_(q, d.name, d.host));
++  }
++
++  protected visibleBoosts_(): Boost[] {
++    const q = this.queryOf_('boosts');
++    return this.boosts_.filter(b => this.matches_(q, b.name, b.host));
++  }
++
++  protected visibleArchive_(): ArchivedTab[] {
++    const q = this.queryOf_('archived');
++    return this.archive_.filter(
++        a => (!this.archiveSpace_ || a.spaceId === this.archiveSpace_) &&
++            this.matches_(q, a.title, a.url));
++  }
++
++  protected archiveGroups_(): Array<DayGroup<ArchivedTab>> {
++    return groupByDay(this.visibleArchive_(), a => a.archivedAt);
++  }
++
++  protected spaces_(): Space[] {
++    return this.state_?.spaces || [];
++  }
++
++  protected spaceRows_(space: Space): SpaceRow[] {
++    const q = this.queryOf_('spaces');
++    const out: SpaceRow[] = [];
++    const walk = (items: Item[], depth: number) => {
++      for (const item of items) {
++        if (item.isFolder) {
++          const kids: SpaceRow[] = [];
++          const before = out.length;
++          out.push({item, depth});
++          if (item.open || q) {
++            walk(item.children, depth + 1);
++          }
++          kids.push(...out.slice(before + 1));
++          if (q && !kids.length && !this.matches_(q, item.title)) {
++            out.length = before;
++          }
++        } else if (this.matches_(q, item.title, item.url)) {
++          out.push({item, depth});
++        }
++      }
++    };
++    walk(space.pinned, 0);
++    return out;
++  }
++
++  protected profileName_(space: Space): string {
++    const id = space.profileId || '';
++    const profile = this.state_?.profiles.find(p => p.id === id);
++    return profile?.name || tr('Основной', 'Main');
++  }
++
++  protected count_(s: LibrarySection): number {
++    switch (s) {
++      case 'media':
++        return this.downloads_.filter(
++            d => d.kind === 'image' || d.kind === 'video').length;
++      case 'downloads':
++        return this.downloads_.length;
++      case 'easels':
++        return 0;
++      case 'spaces':
++        return this.spaces_().length;
++      case 'boosts':
++        return this.boosts_.length;
++      case 'archived':
++        return this.archive_.length;
++    }
++  }
++
++  protected sectionName_(s: LibrarySection): string {
++    return {
++      media: tr('Медиа', 'Media'),
++      downloads: tr('Загрузки', 'Downloads'),
++      easels: tr('Холсты', 'Easels'),
++      spaces: tr('Пространства', 'Spaces'),
++      boosts: tr('Бусты', 'Boosts'),
++      archived: tr('Архив вкладок', 'Archived Tabs'),
++    }[s];
++  }
++
++  protected sectionIcon_(s: LibrarySection): IconName {
++    return ({
++      media: 'image',
++      downloads: 'download',
++      easels: 'palette',
++      spaces: 'grid',
++      boosts: 'bolt',
++      archived: 'archive',
++    } as const)[s];
++  }
++
++  protected menuStyle_(): string {
++    const m = this.menu_;
++    if (!m) {
++      return '';
++    }
++    // Under what opened it, its right edge at the opener's.
++    return `right:${Math.max(8, window.innerWidth - m.x)}px;top:${m.y}px`;
++  }
++
++  // The switch toggles; the row isn't picked by it.
++  protected onSwitchClick_(e: Event) {
++    e.stopPropagation();
++  }
++
++  protected filterName_(): string {
++    if (this.section_ === 'archived') {
++      return this.spaces_().find(s => s.id === this.archiveSpace_)?.name || '';
++    }
++    return this.downloadFilter_ === 'all' ?
++        '' :
++        this.kindName_(this.downloadFilter_);
++  }
++
++  protected kindName_(kind: string): string {
++    const names: Record<string, string> = {
++      all: tr('Все', 'All'),
++      doc: tr('Документы', 'Documents'),
++      image: tr('Картинки', 'Images'),
++      video: tr('Видео', 'Videos'),
++      other: tr('Другое', 'Other'),
++    };
++    return names[kind] || kind;
++  }
++
++  protected filterOptions_(): Array<{id: string, label: string, on: boolean}> {
++    if (this.section_ === 'archived') {
++      return [
++        {id: '', label: tr('Все пространства', 'All spaces'),
++         on: !this.archiveSpace_},
++        ...this.spaces_().map(s => ({id: s.id, label: s.name,
++                                     on: s.id === this.archiveSpace_})),
++      ];
++    }
++    return (['all', 'doc', 'image', 'video', 'other'] as DownloadFilter[])
++        .map(k => ({id: k, label: this.kindName_(k),
++                    on: k === this.downloadFilter_}));
++  }
++
++  protected pickedDownload_(): LibraryDownload|null {
++    const id = this.picked_[this.section_];
++    return this.downloads_.find(d => d.id === id) || null;
++  }
++
++  protected pickedBoost_(): Boost|null {
++    return this.boosts_.find(b => b.id === this.picked_['boosts']) || null;
++  }
++
++  protected spaceColor_(spaceId: string): string {
++    return this.spaces_().find(s => s.id === spaceId)?.color || '#999';
++  }
++
++  protected spaceName_(spaceId: string): string {
++    return this.spaces_().find(s => s.id === spaceId)?.name || '';
++  }
++
++  protected timeText_(ms: number): string {
++    return new Date(ms).toLocaleTimeString(
++        undefined, {hour: '2-digit', minute: '2-digit'});
++  }
++
++  protected whenText_(ms: number): string {
++    return `${dayLabel(ms)}, ${this.timeText_(ms)}`;
++  }
++
++  protected fromText_(d: LibraryDownload): string {
++    const type = typeOf(d.name);
++    return d.host ? tr(`${type} с ${d.host}`, `${type} from ${d.host}`) : type;
++  }
++
++  protected urlText_(url: string): string {
++    return urlText(url);
++  }
++
++  protected favicon_(url: string, size = 16): string {
++    return favicon(url, size);
++  }
++
++  protected sizeText_(bytes: number): string {
++    return sizeText(bytes);
++  }
++
++  protected typeOf_(name: string): string {
++    return typeOf(name);
++  }
++
++  protected sections_(): LibrarySection[] {
++    return LIBRARY_SECTIONS;
++  }
++
++  protected revealName_(): string {
++    return isMac ? tr('Показать в Finder', 'Show in Finder') :
++                   tr('Показать в папке', 'Show in folder');
++  }
++
++  // ---- events
++
++  private onKeydown_ = (e: KeyboardEvent) => {
++    if (!this.open || e.key !== 'Escape') {
++      return;
++    }
++    e.preventDefault();
++    e.stopPropagation();
++    if (this.menu_) {
++      this.menu_ = null;
++    } else {
++      this.hide();
++    }
++  };
++
++  protected onSectionClick_(e: Event) {
++    const s = (e.currentTarget as HTMLElement).dataset['section'] as
++        LibrarySection;
++    this.section_ = s;
++    this.menu_ = null;
++    this.hover_ = null;
++    this.pickFirst_();
++    this.updateComplete.then(() => {
++      const search = this.shadowRoot.querySelector<HTMLInputElement>('#search');
++      if (search) {
++        search.value = this.query_[s] || '';
++      }
++    });
++  }
++
++  protected onBackClick_() {
++    this.hide();
++  }
++
++  protected onSearchInput_(e: Event) {
++    this.query_ = {
++      ...this.query_,
++      [this.section_]: (e.target as HTMLInputElement).value,
++    };
++  }
++
++  protected onFilterClick_(e: Event) {
++    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
++    this.menu_ = this.menu_?.kind === 'filter' ?
++        null :
++        {kind: 'filter', id: '', x: r.right, y: r.bottom + 4};
++  }
++
++  protected onFilterOptionClick_(e: Event) {
++    const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
++    if (this.section_ === 'archived') {
++      this.archiveSpace_ = id;
++    } else {
++      this.downloadFilter_ = id as DownloadFilter;
++    }
++    this.menu_ = null;
++  }
++
++  protected onMenuBackdropMousedown_() {
++    this.menu_ = null;
++  }
++
++  protected onMediaFilterClick_(e: Event) {
++    this.mediaFilter_ =
++        (e.currentTarget as HTMLElement).dataset['filter'] as MediaFilter;
++  }
++
++  protected onPickClick_(e: Event) {
++    const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
++    this.picked_ = {...this.picked_, [this.section_]: id};
++  }
++
++  protected onDownloadMoreClick_(e: Event) {
++    e.stopPropagation();
++    const el = e.currentTarget as HTMLElement;
++    const id = el.dataset['id'] || '';
++    const r = el.getBoundingClientRect();
++    this.picked_ = {...this.picked_, [this.section_]: id};
++    this.menu_ = {kind: 'download', id, x: r.right, y: r.bottom + 4};
++  }
++
++  protected onOpenFileDblclick_(e: Event) {
++    this.onOpenFileClick_(e);
++  }
++
++  protected onOpenFileClick_(e: Event) {
++    const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
++    this.handler_.libraryDownloadAction(id, 'open');
++  }
++
++  protected onRevealClick_(e: Event) {
++    const id = (e.currentTarget as HTMLElement).dataset['id'] ||
++        this.menu_?.id || '';
++    this.menu_ = null;
++    this.handler_.libraryDownloadAction(id, 'reveal');
++  }
++
++  protected async onCopyLinkClick_() {
++    const d = this.downloads_.find(x => x.id === this.menu_?.id);
++    this.menu_ = null;
++    if (!d?.url) {
++      return;
++    }
++    await navigator.clipboard.writeText(d.url).catch(() => {});
++    this.toast_ = tr('Ссылка скопирована', 'Link copied');
++    this.toastSoon_();
++  }
++
++  protected onForgetClick_() {
++    const id = this.menu_?.id || '';
++    const d = this.downloads_.find(x => x.id === id);
++    this.menu_ = null;
++    if (!d) {
++      return;
++    }
++    this.handler_.libraryDownloadAction(id, 'forget');
++    this.downloads_ = this.downloads_.filter(x => x.id !== id);
++    this.picked_ = {...this.picked_, [this.section_]: ''};
++    this.pickFirst_();
++    this.toast_ = tr(`«${d.name}» убран из списка, файл на месте`,
++                     `Removed “${d.name}” from the list; the file stays`);
++    this.toastSoon_();
++  }
++
++  protected onOpenPageClick_(e: Event) {
++    const url = (e.currentTarget as HTMLElement).dataset['url'] || '';
++    if (url) {
++      this.fire('meridian-open-url', url);
++      this.hide();
++    }
++  }
++
++  protected onBoostToggleChange_(e: Event) {
++    e.stopPropagation();
++    const input = e.target as HTMLInputElement;
++    const boost = this.boosts_.find(b => b.id === input.dataset['id']);
++    if (!boost) {
++      return;
++    }
++    const next = {...boost, enabled: input.checked};
++    this.boosts_ = this.boosts_.map(b => b.id === boost.id ? next : b);
++    this.handler_.setBoost(next);
++  }
++
++  // The editor works on the site in the current tab: on another site, the
++  // Boost's site opens first and the editor once the tab is on it.
++  protected async onEditBoostClick_() {
++    const boost = this.pickedBoost_();
++    if (!boost) {
++      return;
++    }
++    this.hide();
++    const onIt = async () => boost.host === '*' ||
++        (await this.handler_.getBoost()).state.host === boost.host;
++    if (!await onIt()) {
++      this.fire('meridian-open-url', `https://${boost.host}/`);
++      for (let i = 0; i < 50 && !await onIt(); i++) {
++        await new Promise(r => setTimeout(r, 100));
++      }
++    }
++    // (The site control's "boost:<id>" opens that Boost in the editor.)
++    this.fire('site-control-action', `boost:${boost.id}`);
++  }
++
++  protected onReopenClick_(e: Event) {
++    const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
++    this.handler_.restoreArchived(id);
++    this.hide();
++  }
++
++  protected onSpaceRowMouseenter_(e: Event) {
++    const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
++    const find = (items: Item[]): Item|null => {
++      for (const i of items) {
++        if (i.id === id) {
++          return i;
++        }
++        const k = find(i.children);
++        if (k) {
++          return k;
++        }
++      }
++      return null;
++    };
++    for (const s of this.spaces_()) {
++      const item = find(s.pinned);
++      if (item && !item.isFolder) {
++        this.hover_ = item;
++        return;
++      }
++    }
++  }
++
++  protected onSpaceRowClick_(e: Event) {
++    const el = e.currentTarget as HTMLElement;
++    const id = el.dataset['id'] || '';
++    const space = el.dataset['space'] || '';
++    if (el.dataset['folder'] === 'true') {
++      const open = el.dataset['open'] !== 'true';
++      this.handler_.setFolderOpen(id, open);
++      this.state_ = this.state_ && {
++        ...this.state_,
++        spaces: this.state_.spaces.map(
++            s => ({...s, pinned: this.withFolderOpen_(s.pinned, id, open)})),
++      };
++      return;
++    }
++    this.handler_.activateSpace(space);
++    this.handler_.openItem(id);
++    this.hide();
++  }
++
++  private withFolderOpen_(items: Item[], id: string, open: boolean): Item[] {
++    return items.map(
++        i => i.id === id ? {...i, open} :
++                           {...i, children: this.withFolderOpen_(
++                                      i.children, id, open)});
++  }
++
++  protected onSpaceThemeClick_(e: Event) {
++    const space = (e.currentTarget as HTMLElement).dataset['space'] || '';
++    this.handler_.activateSpace(space);
++    this.hide();
++    this.fire('meridian-home-action', 'edit-theme');
++  }
++
++  protected onSpaceOpenClick_(e: Event) {
++    const space = (e.currentTarget as HTMLElement).dataset['space'] || '';
++    this.handler_.activateSpace(space);
++    this.hide();
++  }
++
++  protected onNewSpaceClick_() {
++    this.hide();
++    this.fire('meridian-home-action', 'new-space');
++  }
++
++  private toastSoon_() {
++    clearTimeout(this.toastTimer_);
++    this.toastTimer_ = setTimeout(() => this.toast_ = '', 2600);
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'meridian-library': MeridianLibraryElement;
++  }
++}
++
++customElements.define(MeridianLibraryElement.is, MeridianLibraryElement);
+diff --git a/chrome/browser/resources/webui_browser/meridian/library_util.ts b/chrome/browser/resources/webui_browser/meridian/library_util.ts
+new file mode 100644
+index 0000000000..0861de857b
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/library_util.ts
+@@ -0,0 +1,114 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// The Library's words for days, sizes and files (library.ts).
++
++import type {Item} from '../sidebar.mojom-webui.js';
++
++import {tr} from './improve_words.js';
++
++export type LibrarySection =
++    'media'|'downloads'|'easels'|'spaces'|'boosts'|'archived';
++
++export const LIBRARY_SECTIONS: LibrarySection[] =
++    ['media', 'downloads', 'easels', 'spaces', 'boosts', 'archived'];
++
++export type DownloadFilter = 'all'|'doc'|'image'|'video'|'other';
++export type MediaFilter = 'all'|'image'|'video';
++
++export interface DayGroup<T> {
++  label: string;
++  items: T[];
++}
++
++// A pinned row of a space card, with its place in the tree.
++export interface SpaceRow {
++  item: Item;
++  depth: number;
++}
++
++const DAY = 24 * 60 * 60 * 1000;
++
++function startOfDay(ms: number): number {
++  const d = new Date(ms);
++  d.setHours(0, 0, 0, 0);
++  return d.getTime();
++}
++
++// "Today", "Yesterday", "3 days ago" (this week), else the date.
++export function dayLabel(ms: number, now = Date.now()): string {
++  const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
++  if (days <= 0) {
++    return tr('Сегодня', 'Today');
++  }
++  if (days === 1) {
++    return tr('Вчера', 'Yesterday');
++  }
++  if (days < 7) {
++    return tr(`${days} ${days < 5 ? 'дня' : 'дней'} назад`,
++              `${days} days ago`);
++  }
++  return new Date(ms).toLocaleDateString(undefined, {
++    day: 'numeric',
++    month: 'long',
++    year: new Date(ms).getFullYear() === new Date(now).getFullYear() ?
++        undefined :
++        'numeric',
++  });
++}
++
++export function groupByDay<T>(items: T[], at: (t: T) => number): Array<DayGroup<T>> {
++  const out: Array<DayGroup<T>> = [];
++  for (const item of items) {
++    const label = dayLabel(at(item));
++    const last = out[out.length - 1];
++    if (last && last.label === label) {
++      last.items.push(item);
++    } else {
++      out.push({label, items: [item]});
++    }
++  }
++  return out;
++}
++
++export function sizeText(bytes: number): string {
++  if (bytes < 1024) {
++    return tr(`${bytes} Б`, `${bytes} B`);
++  }
++  const units = isRu() ? ['КБ', 'МБ', 'ГБ'] : ['KB', 'MB', 'GB'];
++  let n = bytes / 1024;
++  let i = 0;
++  while (n >= 1024 && i < units.length - 1) {
++    n /= 1024;
++    i++;
++  }
++  return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
++}
++
++function isRu(): boolean {
++  return tr('ru', 'en') === 'ru';
++}
++
++// "PDF", "PNG": what the file is, from its name.
++export function typeOf(name: string): string {
++  const dot = name.lastIndexOf('.');
++  return dot > 0 && name.length - dot <= 6 ? name.slice(dot + 1).toUpperCase() :
++                                              tr('Файл', 'File');
++}
++
++export function favicon(url: string, size = 16): string {
++  return `chrome://favicon2/?size=${size}&scaleFactor=2x` +
++      `&allowGoogleServerFallback=0&pageUrl=${encodeURIComponent(url)}`;
++}
++
++export function urlText(url: string): string {
++  try {
++    const u = new URL(url);
++    return (u.host.replace(/^www\./, '') + u.pathname + u.search)
++        .replace(/\/$/, '');
++  } catch {
++    return url;
++  }
++}
++
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 1f3c71c102..3fec3a844c 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -5,6 +5,7 @@
+ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
++import {tr} from './improve_words.js';
+ import {downloadStatus} from './sidebar.js';
+ import type {MeridianSidebarElement} from './sidebar.js';
+ import {isMac, keyText} from './keys.js';
+@@ -188,6 +189,9 @@ ${this.nowPlaying_ ? html`
+         </circle>
+       </svg>` : ''}
+   </button>
++  <!-- Arc's Library: media, downloads, spaces, Boosts, archived tabs. -->
++  <button id="libraryButton" class="icon-btn" title="${tr('Библиотека', 'Library')}"
++      @click="${this.onLibraryClick_}">${icon('library', 16)}</button>
+   <slot name="bottom-start"></slot>
+   <!-- Workbench and Mission Control live in the + menu; Mission Control
+        shows here too while agents run. -->
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index efaa50ab24..2df915f6a2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1638,6 +1638,11 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.fire('meridian-mission', '');
+   }
+ 
++  protected onLibraryClick_() {
++    this.downloadsOpen_ = false;
++    this.fire('meridian-show-library', 'media');
++  }
++
+   protected onDownloadsClick_() {
+     this.downloadsOpen_ = !this.downloadsOpen_;
+   }
