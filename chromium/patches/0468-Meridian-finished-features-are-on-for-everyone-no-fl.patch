@@ -1,0 +1,1185 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 13:11:07 +0400
+Subject: [PATCH] Meridian: finished features are on for everyone, no flags or
+ switches
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The designer toolkit (⇧⌘X, the lens button, its page menu items) was off
+unless the pref meridian.toolkit.enabled, --enable-meridian-toolkit or a
+Beta build; Studio the same (meridian.studio.enabled,
+--enable-meridian-studio, Beta). Link previews and "other agents" (Codex,
+Cursor…) were Settings switches, off by default; Tidy Today a switch, on.
+All are on now, always: the gates, their prefs and the Settings rows are
+gone (a profile that turned one off before gets it back). «Кто вы?» is
+asked in the tour and in Settings for everyone. Studio's info no longer
+says "beta". Remix stays out (taken out of the product on purpose).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/ai_service.cc      |  8 +--
+ chrome/browser/meridian/ai/providers.cc       |  6 +-
+ chrome/browser/meridian/ai/providers.h        | 11 ++--
+ .../browser/meridian/ai/providers_unittest.cc | 38 +++++-------
+ chrome/browser/meridian/prefs.cc              |  5 --
+ chrome/browser/meridian/prefs.h               | 13 -----
+ chrome/browser/meridian/report.cc             |  2 -
+ chrome/browser/meridian/report.h              |  3 +-
+ chrome/browser/meridian/sidebar.mojom         | 15 +----
+ chrome/browser/meridian/sidebar_handler.cc    | 22 -------
+ chrome/browser/meridian/sidebar_handler.h     |  1 -
+ .../meridian/sidebar_handler_report.cc        |  1 -
+ .../meridian/sidebar_handler_studio.cc        | 26 ++-------
+ chrome/browser/meridian/status_bubble.cc      |  3 +-
+ .../browser/meridian/toolkit/toolkit_menu.h   |  8 +--
+ .../meridian/toolkit/toolkit_tab_helper.cc    | 30 ++--------
+ .../meridian/toolkit/toolkit_tab_helper.h     |  4 +-
+ chrome/browser/meridian/workbench/studio.cc   | 31 +---------
+ chrome/browser/meridian/workbench/studio.h    |  4 +-
+ .../meridian/workbench/workbench_handler.cc   | 21 +++----
+ .../render_view_context_menu.cc               |  5 +-
+ .../resources/webui_browser/app.html.ts       |  2 +-
+ chrome/browser/resources/webui_browser/app.ts |  6 --
+ .../resources/webui_browser/meridian/remix.ts | 11 ----
+ .../webui_browser/meridian/settings.html.ts   | 58 -------------------
+ .../webui_browser/meridian/settings.ts        | 27 ---------
+ .../webui_browser/meridian/settings_index.ts  |  4 --
+ .../webui_browser/meridian/sidebar.ts         |  7 +--
+ .../webui_browser/meridian/site_control.ts    |  6 +-
+ .../browser/ui/browser_command_controller.cc  |  6 --
+ 30 files changed, 58 insertions(+), 326 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
+index 2e5eb3572e..b0cd32e5a7 100644
+--- a/chrome/browser/meridian/ai/ai_service.cc
++++ b/chrome/browser/meridian/ai/ai_service.cc
+@@ -933,8 +933,7 @@ std::string AiService::CurrentProvider() const {
+       PicksLocalAgents() ? local_->Found() : std::nullopt;
+   return ai::PickProvider(prefs->GetString(prefs::kAiProvider), HasKey(),
+                           local_->CloudKeyIds(),
+-                          found.value_or(std::vector<ai::Detected>()),
+-                          prefs->GetBoolean(prefs::kAiOtherAgents));
++                          found.value_or(std::vector<ai::Detected>()));
+ }
+ 
+ void AiService::WhenDetected(base::OnceClosure done) {
+@@ -965,11 +964,8 @@ std::string AiService::SignedOutProvider() const {
+   if (!found) {
+     return std::string();
+   }
+-  const bool other_agents =
+-      profile_->GetPrefs()->GetBoolean(prefs::kAiOtherAgents);
+   for (const ai::Provider& p : ai::Providers()) {
+-    if (p.kind != ai::Kind::kCli ||
+-        (p.policy == ai::Policy::kOptIn && !other_agents)) {
++    if (p.kind != ai::Kind::kCli) {
+       continue;
+     }
+     for (const ai::Detected& d : *found) {
+diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
+index 5152f0d708..62335d5446 100644
+--- a/chrome/browser/meridian/ai/providers.cc
++++ b/chrome/browser/meridian/ai/providers.cc
+@@ -593,8 +593,7 @@ std::optional<bool> PiAuth(const std::string& out, std::string*) {
+ std::string PickProvider(const std::string& chosen,
+                          bool has_key,
+                          const std::vector<std::string>& cloud_keys,
+-                         const std::vector<Detected>& found,
+-                         bool other_agents) {
++                         const std::vector<Detected>& found) {
+   if (chosen == "api" || (!chosen.empty() && FindProvider(chosen))) {
+     return chosen;
+   }
+@@ -605,8 +604,7 @@ std::string PickProvider(const std::string& chosen,
+     return cloud_keys.front();
+   }
+   for (const Provider& p : Providers()) {
+-    if (p.kind != Kind::kCli ||
+-        (p.policy == Policy::kOptIn && !other_agents)) {
++    if (p.kind != Kind::kCli) {
+       continue;
+     }
+     for (const Detected& d : found) {
+diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
+index 403eb5443d..5f695b31de 100644
+--- a/chrome/browser/meridian/ai/providers.h
++++ b/chrome/browser/meridian/ai/providers.h
+@@ -22,9 +22,8 @@ namespace meridian::ai {
+ //  - kDefault: local model servers (Ollama, LM Studio) and cloud models on the
+ //    person's own API key (OpenAI, Gemini, OpenRouter, xAI, Mistral,
+ //    DeepSeek, Groq).
+-//  - kOptIn: shown only after the person turns on "Other agents" in
+-//    Settings > AI, labelled as running under their own account and that
+-//    provider's terms.
++//  - kOptIn: coding-agent CLIs, labelled as running under the person's own
++//    account and that provider's terms.
+ // Claude Code and Gemini CLI aren't here on purpose: Anthropic and Google
+ // don't allow third-party apps to run their features on a consumer
+ // subscription login.
+@@ -86,13 +85,11 @@ struct Detected {
+ // Settings > AI ("api" or a known provider id); else ("Automatic") Claude on
+ // the key ("api"), the first saved cloud key, then the first coding agent
+ // (a CLI) found on this computer that can answer, in Providers() order
+-// (Claude Code first), the opt-in ones only with "Other agents" on. Local
+-// model servers only when picked. "" when nothing is set up.
++// (Claude Code first). Local model servers only when picked. "" when nothing is set up.
+ std::string PickProvider(const std::string& chosen,
+                          bool has_key,
+                          const std::vector<std::string>& cloud_keys,
+-                         const std::vector<Detected>& found,
+-                         bool other_agents);
++                         const std::vector<Detected>& found);
+ 
+ // One CLI run.
+ struct CommandSpec {
+diff --git a/chrome/browser/meridian/ai/providers_unittest.cc b/chrome/browser/meridian/ai/providers_unittest.cc
+index 8119b98623..188bc7a719 100644
+--- a/chrome/browser/meridian/ai/providers_unittest.cc
++++ b/chrome/browser/meridian/ai/providers_unittest.cc
+@@ -484,60 +484,54 @@ TEST(ProvidersTest, FriendlyErrors) {
+ 
+ TEST(ProvidersTest, PickProviderChosenWins) {
+   std::vector<Detected> found = {{"claude-code", true, true, false}};
+-  EXPECT_EQ(PickProvider("codex", false, {}, found, false), "codex");
+-  EXPECT_EQ(PickProvider("api", false, {}, found, false), "api");
+-  EXPECT_EQ(PickProvider("ollama", true, {"openai"}, found, false), "ollama");
++  EXPECT_EQ(PickProvider("codex", false, {}, found), "codex");
++  EXPECT_EQ(PickProvider("api", false, {}, found), "api");
++  EXPECT_EQ(PickProvider("ollama", true, {"openai"}, found), "ollama");
+   // One that isn't known any more: Automatic.
+-  EXPECT_EQ(PickProvider("gone", false, {}, found, false), "claude-code");
++  EXPECT_EQ(PickProvider("gone", false, {}, found), "claude-code");
+ }
+ 
+ TEST(ProvidersTest, PickProviderAutomaticKeysFirst) {
+   std::vector<Detected> found = {{"claude-code", true, true, false}};
+-  EXPECT_EQ(PickProvider("", true, {"openai"}, found, false), "api");
+-  EXPECT_EQ(PickProvider("", false, {"openai", "gemini"}, found, false),
++  EXPECT_EQ(PickProvider("", true, {"openai"}, found), "api");
++  EXPECT_EQ(PickProvider("", false, {"openai", "gemini"}, found),
+             "openai");
+ }
+ 
+ TEST(ProvidersTest, PickProviderAutomaticFallsBackToAnAgentHere) {
+   // Nothing found yet, or nothing installed: nothing set up.
+-  EXPECT_EQ(PickProvider("", false, {}, {}, false), "");
+-  EXPECT_EQ(PickProvider("", false, {}, {{"claude-code", false, {}, false}},
+-                         false),
++  EXPECT_EQ(PickProvider("", false, {}, {}), "");
++  EXPECT_EQ(PickProvider("", false, {}, {{"claude-code", false, {}, false}}),
+             "");
+   // Claude Code first, whatever order the list is in.
+   std::vector<Detected> both = {{"codex", true, true, false},
+                                 {"claude-code", true, true, false}};
+-  EXPECT_EQ(PickProvider("", false, {}, both, true), "claude-code");
++  EXPECT_EQ(PickProvider("", false, {}, both), "claude-code");
+   // Signed out or unable to answer here: the next one.
+   EXPECT_EQ(PickProvider("", false, {},
+                          {{"claude-code", true, false, false},
+-                          {"codex", true, true, false}},
+-                         true),
++                          {"codex", true, true, false}}),
+             "codex");
+   EXPECT_EQ(PickProvider("", false, {},
+                          {{"claude-code", true, {}, true},
+-                          {"qwen", true, {}, false}},
+-                         true),
++                          {"qwen", true, {}, false}}),
+             "qwen");
+   // A local model server answers only when picked.
+   EXPECT_EQ(PickProvider("", false, {},
+                          {{"ollama", true, {}, false},
+-                          {"lmstudio", true, {}, false}},
+-                         true),
++                          {"lmstudio", true, {}, false}}),
+             "");
+   // Can't tell whether it's signed in: it may answer.
+-  EXPECT_EQ(PickProvider("", false, {}, {{"claude-code", true, {}, false}},
+-                         false),
++  EXPECT_EQ(PickProvider("", false, {}, {{"claude-code", true, {}, false}}),
+             "claude-code");
+ }
+ 
+-TEST(ProvidersTest, PickProviderOptInAgentsOnlyWithOtherAgents) {
++TEST(ProvidersTest, PickProviderOtherAgentsAnswerToo) {
+   std::vector<Detected> codex = {{"codex", true, true, false}};
+-  EXPECT_EQ(PickProvider("", false, {}, codex, false), "");
+-  EXPECT_EQ(PickProvider("", false, {}, codex, true), "codex");
++  EXPECT_EQ(PickProvider("", false, {}, codex), "codex");
+   // Claude Code still before it.
+   codex.push_back({"claude-code", true, true, false});
+-  EXPECT_EQ(PickProvider("", false, {}, codex, true), "claude-code");
++  EXPECT_EQ(PickProvider("", false, {}, codex), "claude-code");
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index ddbc33254d..08946636cc 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -40,10 +40,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterStringPref(kAiCustomBase, std::string());
+   registry->RegisterDictionaryPref(kAiModels);
+   registry->RegisterListPref(kAiTextOnly);
+-  registry->RegisterBooleanPref(kAiOtherAgents, false);
+   registry->RegisterListPref(kExplainedSystemAsks);
+-  registry->RegisterBooleanPref(kAiTidy, true);
+-  registry->RegisterBooleanPref(kAiLinkPreview, false);
+   registry->RegisterBooleanPref(kMissionNotify, true);
+   registry->RegisterStringPref(kMemberName, std::string());
+   registry->RegisterBooleanPref(kMissionNotifyIntro, false);
+@@ -65,13 +62,11 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterIntegerPref(kSleepAfterMinutes, 0);
+   registry->RegisterBooleanPref(kSleepNeverMigrated, false);
+   registry->RegisterBooleanPref(kCleanLinks, true);
+-  registry->RegisterBooleanPref(kStudioEnabled, false);
+   registry->RegisterDoublePref(kStudioSplitRatio, 0.0);
+   registry->RegisterStringPref(kStudioPersona, std::string());
+   registry->RegisterBooleanPref(kStudioFigma, false);
+   registry->RegisterBooleanPref(kStudioPersonaOffered, false);
+   registry->RegisterBooleanPref(kHideCookieBanners, true);
+-  registry->RegisterBooleanPref(kToolkitEnabled, false);
+   registry->RegisterDictionaryPref(kToolkitStore);
+ }
+ 
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 4205a1c40a..b5f8af9998 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -79,24 +79,17 @@ inline constexpr char kAiModels[] = "meridian.ai_models";
+ // "<provider id>|<model>" of agent CLIs whose provider refused a request with
+ // an image in it: their runs are text only from then on (ai::Turn).
+ inline constexpr char kAiTextOnly[] = "meridian.ai_text_only";
+-// Tidy Today is offered (needs the Claude key).
+-inline constexpr char kAiTidy[] = "meridian.ai_tidy";
+-// Holding Shift over a link shows a summary of the page (needs the Claude
+-// key).
+-inline constexpr char kAiLinkPreview[] = "meridian.ai_link_preview";
+ // The name on the member card in Settings (empty: the system's).
+ inline constexpr char kMemberName[] = "meridian.member_name";
+ // A notification when an agent waits for the person (Mission Control).
+ inline constexpr char kMissionNotify[] = "meridian.mission_notify";
+ // The person was told that macOS will ask once about notifications.
+ inline constexpr char kMissionNotifyIntro[] = "meridian.mission_notify_intro";
+-// "Other agents" (Codex, Cursor…) are offered.
+ // The Meridian profiles Arc's extensions were added to (once each: one taken
+ // out later isn't added again). In the main profile.
+ inline constexpr char kArcExtensionsAdded[] = "meridian.arc_extensions_added";
+ // Whether the sidebar came from Arc (its extensions follow).
+ inline constexpr char kArcImported[] = "meridian.arc_imported";
+-inline constexpr char kAiOtherAgents[] = "meridian.ai_other_agents";
+ // The macOS questions Meridian's own sheet explained already ("camera",
+ // "microphone", …; system_asks.h): each only once.
+ inline constexpr char kExplainedSystemAsks[] = "meridian.explained_system_asks";
+@@ -131,9 +124,6 @@ inline constexpr char kSleepAfterMinutes[] = "meridian.sleep_after_minutes";
+ inline constexpr char kSleepNeverMigrated[] = "meridian.sleep_never_migrated";
+ // Links copied without tracking parameters (utm_*, fbclid…).
+ inline constexpr char kCleanLinks[] = "meridian.clean_links";
+-// Studio (the Workbench as a chat, for designers and managers): off until
+-// turned on.
+-inline constexpr char kStudioEnabled[] = "meridian.studio.enabled";
+ // The share of the window Studio keeps when a site opens beside it (the
+ // split's start ratio, as the person last dragged it); 0 = not set yet.
+ inline constexpr char kStudioSplitRatio[] = "meridian.studio.split_ratio";
+@@ -147,9 +137,6 @@ inline constexpr char kStudioPersonaOffered[] =
+     "meridian.studio.persona_offered";
+ // Cookie notices hidden (EasyList Cookie List's element hiding rules).
+ inline constexpr char kHideCookieBanners[] = "meridian.hide_cookie_banners";
+-// The designer toolkit (lens, site system, capture as a bug, stress text,
+-// contrast, brand check): off until turned on.
+-inline constexpr char kToolkitEnabled[] = "meridian.toolkit.enabled";
+ // The toolkit's own store: {brand, prefs} the page keeps (copy format, last
+ // bug target, the brand's colours/fonts).
+ inline constexpr char kToolkitStore[] = "meridian.toolkit.store";
+diff --git a/chrome/browser/meridian/report.cc b/chrome/browser/meridian/report.cc
+index be9cb5730c..6aa59d3da6 100644
+--- a/chrome/browser/meridian/report.cc
++++ b/chrome/browser/meridian/report.cc
+@@ -325,7 +325,6 @@ Facts::Facts(const Facts&) = default;
+ Facts::~Facts() = default;
+ 
+ std::string Details(const Facts& f, const Private& p) {
+-  auto yes = [](bool b) { return b ? "Yes" : "No"; };
+   std::string md;
+   md += "## Meridian\n";
+   md += "- Version: Meridian " + f.version + " (Chromium " +
+@@ -336,7 +335,6 @@ std::string Details(const Facts& f, const Private& p) {
+   md += "- Ask and Chat answer with: " + f.ai_answers + "\n";
+   md += "- Agent access: " + f.agent_access + "\n";
+   md += "- Sending to AIs on the internet: " + f.ai_consent + "\n";
+-  md += "- Other agents offered: " + std::string(yes(f.other_agents)) + "\n";
+ 
+   md += "\n## AIs Meridian can use\n";
+   std::vector<std::string> missing;
+diff --git a/chrome/browser/meridian/report.h b/chrome/browser/meridian/report.h
+index 4f892953c0..99a1e4f6f4 100644
+--- a/chrome/browser/meridian/report.h
++++ b/chrome/browser/meridian/report.h
+@@ -89,11 +89,10 @@ struct Facts {
+   // "arm64", "x86_64".
+   std::string arch;
+   // Settings > AI: who answers ("Automatic (Claude Code)"), agent access,
+-  // sending to AIs on the internet, "other agents" offered.
++  // sending to AIs on the internet.
+   std::string ai_answers;
+   std::string agent_access;
+   std::string ai_consent;
+-  bool other_agents = false;
+   std::vector<Ai> ais;
+   std::vector<Agent> agents;
+   std::vector<std::string> agents_seen;
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index c5bf7f5678..b2f0d787f0 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -397,18 +397,10 @@ struct Settings {
+   string chromium_version;
+   // Who answers Ask and ⌘J: "" (automatic), "api" (Claude) or a provider id.
+   string ai_provider;
+-  // "Other agents" (Codex, Cursor…) are offered.
+-  bool ai_other_agents;
+-  // Claude features: Tidy Today, and summaries of links under Shift.
+-  bool ai_tidy;
+-  bool ai_link_preview;
+   // Mission Control: a notification when an agent waits.
+   bool mission_notify;
+   // Workbench: «Recent projects» from the person's other tools.
+   bool workbench_recent_projects;
+-  // Studio (a workspace for changing sites with an agent) is on: picked in
+-  // «Кто вы?» (designer or manager) or switched on here.
+-  bool studio_enabled;
+   // The member card at the top of Settings: the name on it (empty: the
+   // person's name from the system), and when this profile began.
+   string member_name;
+@@ -1073,10 +1065,9 @@ interface SidebarHandler {
+   // link button by the address).
+   CopyLink();
+ 
+-  // The designer toolkit (lens, site system, capture as a bug…): whether it
+-  // is on (its button by the address shows), and its dock in the active tab
+-  // (the button, as ⇧⌘X). False when the tab can't have it (not a web page).
+-  DesignerToolsEnabled() => (bool enabled);
++  // The designer toolkit (lens, site system, capture as a bug…): its dock in
++  // the active tab (the button by the address, as ⇧⌘X). False when the tab
++  // can't have it (not a web page).
+   ToggleDesignerTools() => (bool done);
+ 
+   // The command bar's "Little Window": a new one (⌥⌘N).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index fc2d736994..4281c4b6a4 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1220,11 +1220,6 @@ void SidebarHandler::CopyLink() {
+   CopyActiveLink(browser_);
+ }
+ 
+-void SidebarHandler::DesignerToolsEnabled(
+-    DesignerToolsEnabledCallback callback) {
+-  std::move(callback).Run(toolkit::Enabled(browser_->GetProfile()));
+-}
+-
+ void SidebarHandler::ToggleDesignerTools(
+     ToggleDesignerToolsCallback callback) {
+   tabs::TabInterface* tab = browser_->GetActiveTabInterface();
+@@ -2276,11 +2271,6 @@ void SidebarHandler::TidyToday(std::vector<mojom::TidyTabPtr> tabs,
+     std::move(callback).Run({}, {}, "AI isn’t available in a private window.");
+     return;
+   }
+-  if (!browser_->GetProfile()->GetPrefs()->GetBoolean(prefs::kAiTidy)) {
+-    std::move(callback).Run({}, {},
+-                            "Tidy Today is off. Turn it on in Settings > AI.");
+-    return;
+-  }
+   std::vector<ai::TidyTab> list;
+   for (const mojom::TidyTabPtr& t : tabs) {
+     list.push_back({t->id, t->title, t->url});
+@@ -3544,13 +3534,9 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+     }
+   }
+   settings->ai_provider = prefs->GetString(prefs::kAiProvider);
+-  settings->ai_other_agents = prefs->GetBoolean(prefs::kAiOtherAgents);
+-  settings->ai_tidy = prefs->GetBoolean(prefs::kAiTidy);
+-  settings->ai_link_preview = prefs->GetBoolean(prefs::kAiLinkPreview);
+   settings->mission_notify = prefs->GetBoolean(prefs::kMissionNotify);
+   settings->workbench_recent_projects =
+       main_prefs->GetBoolean(prefs::kWorkbenchRecentProjects);
+-  settings->studio_enabled = workbench::StudioEnabled(browser_->GetProfile());
+   settings->member_name = prefs->GetString(prefs::kMemberName);
+   settings->member_default_name = SystemUserFullName();
+   settings->member_since = browser_->GetProfile()
+@@ -3670,17 +3656,9 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+   if (provider.empty() || provider == "api" || ai::FindProvider(provider)) {
+     prefs->SetString(prefs::kAiProvider, provider);
+   }
+-  prefs->SetBoolean(prefs::kAiOtherAgents, settings->ai_other_agents);
+-  prefs->SetBoolean(prefs::kAiTidy, settings->ai_tidy);
+-  prefs->SetBoolean(prefs::kAiLinkPreview, settings->ai_link_preview);
+   prefs->SetBoolean(prefs::kMissionNotify, settings->mission_notify);
+   agent_prefs->SetBoolean(prefs::kWorkbenchRecentProjects,
+                           settings->workbench_recent_projects);
+-  // Only a change is kept: on the beta (or with the switch) it stays on.
+-  if (settings->studio_enabled !=
+-      workbench::StudioEnabled(browser_->GetProfile())) {
+-    agent_prefs->SetBoolean(prefs::kStudioEnabled, settings->studio_enabled);
+-  }
+   {
+     std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
+         settings->member_name, base::TRIM_ALL));
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 4ffadb0f1e..97848119e1 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -206,7 +206,6 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void TestFloatingWindowShot(TestFloatingWindowShotCallback callback) override;
+   void SwitchKeyboardLayout(const std::string& language) override;
+   void CopyLink() override;
+-  void DesignerToolsEnabled(DesignerToolsEnabledCallback callback) override;
+   void ToggleDesignerTools(ToggleDesignerToolsCallback callback) override;
+   void TestKeyPress(uint16_t key_code,
+                     const std::string& characters,
+diff --git a/chrome/browser/meridian/sidebar_handler_report.cc b/chrome/browser/meridian/sidebar_handler_report.cc
+index a333bd8a22..a3861deede 100644
+--- a/chrome/browser/meridian/sidebar_handler_report.cc
++++ b/chrome/browser/meridian/sidebar_handler_report.cc
+@@ -230,7 +230,6 @@ void SidebarHandler::GetReport(GetReportCallback callback) {
+     facts.agent_access += ", JavaScript allowed";
+   }
+   facts.ai_consent = ConsentName(prefs->GetString(prefs::kAiConsent));
+-  facts.other_agents = prefs->GetBoolean(prefs::kAiOtherAgents);
+   facts.update = UpdateText(Updater::Get().State());
+   facts.agents_seen = report::AgentsSeen();
+   facts.errors = report::RecentErrors();
+diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
+index a8341088e1..d53b1fa0f0 100644
+--- a/chrome/browser/meridian/sidebar_handler_studio.cc
++++ b/chrome/browser/meridian/sidebar_handler_studio.cc
+@@ -28,16 +28,10 @@ namespace meridian {
+ 
+ namespace {
+ 
+-// «Кто вы?» is asked in the first-run tour of a new profile even while Studio
+-// is off: a designer or a manager picked there turns it on. A profile that
+-// went through the tour before (an update) sees nothing new until Studio is
+-// switched on in Settings.
++// «Кто вы?»: in the first-run tour, and in Settings afterwards. (Tests of the
++// rest of the tour leave it out of the tour.)
+ bool StudioPersonaAsked(Profile* profile) {
+-  if (workbench::StudioEnabled(profile)) {
+-    return true;
+-  }
+-  // (Tests of the rest of the tour leave the question out.)
+-  return !profile->GetPrefs()->GetBoolean(prefs::kOnboarded) &&
++  return profile->GetPrefs()->GetBoolean(prefs::kOnboarded) ||
+          !HasTestSwitch("meridian-test-no-who");
+ }
+ 
+@@ -76,18 +70,10 @@ void SidebarHandler::SetStudioPersona(const std::string& persona, bool route) {
+   if (!StudioPersonaAsked(profile) || !workbench::IsStudioPersona(persona)) {
+     return;
+   }
+-  const bool first_run = !profile->GetPrefs()->GetBoolean(prefs::kOnboarded);
+   PrefService* prefs = MainProfileFor(profile)->GetPrefs();
+   prefs->SetString(prefs::kStudioPersona, persona);
+   prefs->SetBoolean(prefs::kStudioPersonaOffered, true);
+   const std::string where = workbench::StudioRouteFor(persona);
+-  // Designers and managers get Studio. In the first-run tour another pick
+-  // (after going back) takes it away again; later only Settings does.
+-  if (where == "studio") {
+-    prefs->SetBoolean(prefs::kStudioEnabled, true);
+-  } else if (first_run) {
+-    prefs->SetBoolean(prefs::kStudioEnabled, false);
+-  }
+   if (!route || where.empty()) {
+     return;
+   }
+@@ -105,10 +91,8 @@ void SidebarHandler::SetStudioPersona(const std::string& persona, bool route) {
+ 
+ void SidebarHandler::SetStudioPersonaOffered() {
+   Profile* profile = browser_->GetProfile();
+-  if (workbench::StudioEnabled(profile)) {
+-    MainProfileFor(profile)->GetPrefs()->SetBoolean(
+-        prefs::kStudioPersonaOffered, true);
+-  }
++  MainProfileFor(profile)->GetPrefs()->SetBoolean(
++      prefs::kStudioPersonaOffered, true);
+ }
+ 
+ void SidebarHandler::StudioRemixState(const std::string& state,
+diff --git a/chrome/browser/meridian/status_bubble.cc b/chrome/browser/meridian/status_bubble.cc
+index c1f45fb0b5..41dc799824 100644
+--- a/chrome/browser/meridian/status_bubble.cc
++++ b/chrome/browser/meridian/status_bubble.cc
+@@ -80,8 +80,7 @@ void StatusBubble::Show() {
+ 
+ bool StatusBubble::PreviewsOn() const {
+   Profile* profile = browser_->GetProfile();
+-  if (profile->IsOffTheRecord() ||
+-      !profile->GetPrefs()->GetBoolean(prefs::kAiLinkPreview)) {
++  if (profile->IsOffTheRecord()) {
+     return false;
+   }
+   AiService* ai = AiServiceFactory::GetForProfile(profile);
+diff --git a/chrome/browser/meridian/toolkit/toolkit_menu.h b/chrome/browser/meridian/toolkit/toolkit_menu.h
+index cb212678fc..0981da19a4 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_menu.h
++++ b/chrome/browser/meridian/toolkit/toolkit_menu.h
+@@ -7,8 +7,6 @@
+ 
+ #include <string>
+ 
+-class Profile;
+-
+ namespace content {
+ class WebContents;
+ }
+@@ -17,13 +15,9 @@ class WebContents;
+ // :model, which the menu depends on; defined in toolkit_tab_helper.cc).
+ namespace meridian::toolkit {
+ 
+-// The toolkit's flag: the pref meridian.toolkit.enabled of the main profile,
+-// --enable-meridian-toolkit, or the test switch --meridian-test-meridian-toolkit.
+-bool Enabled(Profile* profile);
+-
+ // The page in `contents` has the toolkit: a context menu item at (x, y)
+ // (DIP of the main frame's view) runs `kind` ("lens", "shot", "png", "imgs").
+-// False when the tab has no toolkit (flag off, not a web page).
++// False when the tab has no toolkit (not a web page).
+ bool HasToolkit(content::WebContents* contents);
+ // ⇧⌘X and the lens button by the address: the dock in `contents` on or off.
+ bool Toggle(content::WebContents* contents);
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+index db7ce5892f..6dd68f80f0 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
+@@ -10,7 +10,6 @@
+ #include <vector>
+ 
+ #include "base/base64.h"
+-#include "base/command_line.h"
+ #include "base/functional/bind.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/time/time.h"
+@@ -20,12 +19,10 @@
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/haptics.h"
+-#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/tab_data.h"
+-#include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_cdp.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_embed.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -103,31 +100,12 @@ constexpr char16_t kTake[] =
+ 
+ }  // namespace
+ 
+-bool Enabled(Profile* profile) {
+-  if (IsBeta()) {
+-    return true;
+-  }
+-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+-          "enable-meridian-toolkit") ||
+-      HasTestSwitch("meridian-toolkit")) {
+-    return true;
+-  }
+-  return profile &&
+-         MainProfileFor(profile)->GetPrefs()->GetBoolean(
+-             prefs::kToolkitEnabled);
+-}
+-
+ ToolkitTabHelper::ToolkitTabHelper(content::WebContents* contents)
+     : content::WebContentsObserver(contents),
+       content::WebContentsUserData<ToolkitTabHelper>(*contents) {}
+ 
+ ToolkitTabHelper::~ToolkitTabHelper() = default;
+ 
+-bool ToolkitTabHelper::On() const {
+-  return Enabled(
+-      Profile::FromBrowserContext(web_contents()->GetBrowserContext()));
+-}
+-
+ bool ToolkitTabHelper::Injectable() const {
+   const GURL& url = web_contents()->GetLastCommittedURL();
+   return url.SchemeIsHTTPOrHTTPS() || url.SchemeIsFile();
+@@ -140,7 +118,7 @@ void ToolkitTabHelper::Run(const std::string& script) {
+ }
+ 
+ void ToolkitTabHelper::Inject() {
+-  if (!On() || !Injectable()) {
++  if (!Injectable()) {
+     return;
+   }
+   Profile* profile =
+@@ -185,7 +163,7 @@ void ToolkitTabHelper::Schedule(bool busy) {
+   const bool shown =
+       web_contents()->GetVisibility() == content::Visibility::VISIBLE ||
+       (tab && tab->GetSplit().has_value());
+-  if (!On() || !Injectable() || !shown) {
++  if (!Injectable() || !shown) {
+     timer_.Stop();
+     return;
+   }
+@@ -357,7 +335,7 @@ void ToolkitTabHelper::Store(const base::DictValue& args) {
+ }
+ 
+ void ToolkitTabHelper::ContextAction(const std::string& kind, int x, int y) {
+-  if (!On() || !Injectable()) {
++  if (!Injectable()) {
+     return;
+   }
+   const double zoom = Zoom();
+@@ -670,7 +648,7 @@ bool PhoneOf(content::WebContents* contents,
+ bool HasToolkit(content::WebContents* contents) {
+   ToolkitTabHelper* helper =
+       contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr;
+-  return helper && helper->On() && helper->Injectable();
++  return helper && helper->Injectable();
+ }
+ 
+ bool ContextAction(content::WebContents* contents,
+diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+index 18fbeb0a5e..fe5beed4a2 100644
+--- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
++++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
+@@ -24,13 +24,12 @@ namespace meridian::toolkit {
+ 
+ class CdpSession;
+ 
+-// The designer toolkit (behind a flag, off): the lens, the site's system,
++// The designer toolkit (on for every web page): the lens, the site's system,
+ // capture as a bug, images under the cursor, stress text, contrast, brand
+ // check. One portable page script (toolkit_core.js) plus Meridian's adapter
+ // (toolkit_meridian.js), both in an isolated world of the tab's main frame.
+ // The page asks the browser through a queue this helper polls: the clipboard
+ // (text, HTML, PNG), real pixels of the tab, the toolkit's store.
+-// Enabled(): toolkit_menu.h.
+ 
+ 
+ class ToolkitTabHelper : public content::WebContentsObserver,
+@@ -44,7 +43,6 @@ class ToolkitTabHelper : public content::WebContentsObserver,
+   // view (DIP): "lens", "shot", "png", "imgs", "color".
+   void ContextAction(const std::string& kind, int x, int y);
+ 
+-  bool On() const;
+   // This tab as the phone (device metrics, touch, UA, media, network).
+   void ApplyPhone(base::DictValue spec);
+   // Closes the phone this page opened (the page back in its split).
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 130e9d3b6b..d716b81d95 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -8,7 +8,6 @@
+ #include <utility>
+ #include <vector>
+ 
+-#include "base/command_line.h"
+ #include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+ #include "base/json/string_escape.h"
+@@ -17,7 +16,6 @@
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/browser_process.h"
+-#include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/boosts/boost_service.h"
+ #include "chrome/browser/meridian/boosts/boost_service_factory.h"
+ #include "chrome/browser/meridian/mission/mission_control.h"
+@@ -44,19 +42,6 @@
+ 
+ namespace meridian::workbench {
+ 
+-bool StudioEnabled(Profile* profile) {
+-  if (IsBeta()) {
+-    return true;
+-  }
+-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+-          "enable-meridian-studio") ||
+-      HasTestSwitch("meridian-studio")) {
+-    return true;
+-  }
+-  return profile &&
+-         MainProfileFor(profile)->GetPrefs()->GetBoolean(prefs::kStudioEnabled);
+-}
+-
+ StudioPoint* WorkbenchHandler::studio_point() {
+   if (!studio_point_) {
+     studio_point_ = std::make_unique<StudioPoint>(base::BindRepeating(
+@@ -77,16 +62,9 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     return i < params.size() && params[i].is_string() ? params[i].GetString()
+                                                       : std::string();
+   };
+-  const bool on = StudioEnabled(profile_);
+   if (method == "studioInfo") {
+     base::DictValue info;
+-    info.Set("enabled", on);
+-    if (IsBeta()) {
+-      info.Set("beta", true);
+-    }
+-    if (!on) {
+-      return std::move(reply).Run(base::Value(std::move(info)));
+-    }
++    info.Set("enabled", true);
+     info.Set("figma", MainProfileFor(profile_)->GetPrefs()->GetBoolean(
+                           prefs::kStudioFigma));
+     // One language with the browser's own UI (never Russian inside English).
+@@ -124,9 +102,6 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+             std::move(reply), std::move(info)));
+     return;
+   }
+-  if (!on) {
+-    return std::move(reply).Run(base::unexpected("Studio is off."));
+-  }
+   if (method == "studioFigmaState") {
+     // Connected in Studio, and whether the Figma app's server answers now.
+     const bool figma_on = MainProfileFor(profile_)->GetPrefs()->GetBoolean(
+@@ -565,7 +540,7 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+       // back in Studio's split, never a second example tab).
+       // Answers whether a phone was closed (the page comes back a moment
+       // later, once its tab is gone).
+-      content::WebContents* site = on ? studio_point()->site() : nullptr;
++      content::WebContents* site = studio_point()->site();
+       toolkit::ToolkitTabHelper* tk =
+           site ? toolkit::ToolkitTabHelper::FromWebContents(site) : nullptr;
+       const bool had = tk && tk->ClosePhone();
+@@ -587,7 +562,7 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+       for (const char* t : kTools) {
+         allowed = allowed || name == t;
+       }
+-      content::WebContents* site = on ? studio_point()->site() : nullptr;
++      content::WebContents* site = studio_point()->site();
+       if (!allowed || !site) {
+         return std::move(reply).Run(base::Value(false));
+       }
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index 26b068cc9a..ecf8b0188e 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -20,9 +20,7 @@ namespace meridian::workbench {
+ 
+ // Studio: the Workbench's Claude Code sessions shown as a chat for people who
+ // don't use a terminal (designers, managers). The same page, the same
+-// terminals; only another view. Off unless `meridian.studio.enabled` (main
+-// profile) or --enable-meridian-studio; off, nothing of it runs.
+-bool StudioEnabled(Profile* profile);
++// terminals; only another view, on for everyone.
+ 
+ // What a session started from Studio is told on top of Claude Code's own
+ // prompt (--append-system-prompt): keep the person's originals, say what it
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index cf171cbed5..c162143ec0 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -3064,9 +3064,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   const bool resume_remote = !resume_id.empty() && kind == "claude" &&
+                              opts.FindBool("resumeRemote").value_or(false);
+   // Started from Studio: Claude Code gets Studio's rules (studio.h).
+-  const bool studio = kind == "claude" &&
+-                      opts.FindBool("studio").value_or(false) &&
+-                      StudioEnabled(profile_);
++  const bool studio =
++      kind == "claude" && opts.FindBool("studio").value_or(false);
+   // A Studio task runs in its own folder in Studio's home (studioTaskFolder).
+   std::string task_dir;
+   if (const std::string* dir = opts.FindString("taskDir");
+@@ -3102,7 +3101,6 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   bridge.secret_names = secret_names;
+   // Studio's tasks read Figma when the person connected it.
+   if (kind == "claude" && opts.FindBool("studio").value_or(false) &&
+-      StudioEnabled(profile_) &&
+       MainProfileFor(profile_)->GetPrefs()->GetBoolean(prefs::kStudioFigma)) {
+     bridge.figma_url = kStudioFigmaMcpUrl;
+   }
+@@ -4311,13 +4309,11 @@ void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {
+     counts.Set("sessions", std::move(sessions));
+   }
+   // Studio: each terminal's status, questions and recent steps.
+-  if (StudioEnabled(profile_)) {
+-    std::set<std::string> ids;
+-    for (const auto& [id, term] : terms_) {
+-      ids.insert(id);
+-    }
+-    counts.Set("studio", StudioTerms(snapshot, self, ids));
++  std::set<std::string> ids;
++  for (const auto& [id, term] : terms_) {
++    ids.insert(id);
+   }
++  counts.Set("studio", StudioTerms(snapshot, self, ids));
+   Emit("wb:command", base::Value(std::move(counts)));
+ }
+ 
+@@ -4490,7 +4486,7 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+     // Studio's first-run tour: Remix on the site Studio opened beside it
+     // (that tab in front first), the person's mood as the wish.
+     content::WebContents* site =
+-        StudioEnabled(profile_) ? studio_point()->site() : nullptr;
++        studio_point()->site();
+     tabs::TabInterface* self_tab =
+         tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
+     BrowserWindowInterface* window =
+@@ -4518,7 +4514,6 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+   // Studio's result may also be a page file the task wrote (an .html or a
+   // .pdf on this computer), opened like a site.
+   const bool studio_file = *type == "studio-site" && target.SchemeIsFile() &&
+-                           StudioEnabled(profile_) &&
+                            IsStudioPageFile(target.path());
+   if (!target.SchemeIsHTTPOrHTTPS() && !studio_file) {
+     return;
+@@ -4531,7 +4526,7 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+     return;
+   }
+   // Studio's result: the same, and Studio remembers the tab (point and say).
+-  const bool studio_site = *type == "studio-site" && StudioEnabled(profile_);
++  const bool studio_site = *type == "studio-site";
+   // Not a link from the (pinned) Studio tab: that would open as a Peek card
+   // over Studio instead of beside it.
+   NavigateParams params(browser, target,
+diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+index 4aea2b9d0f..ffc6db6711 100644
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -3562,12 +3562,11 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+   menu_model_.AddItemWithStringId(IDC_MERIDIAN_ASK_PAGE, IDS_MERIDIAN_ASK_PAGE);
+ }
+ 
+-// Meridian: the designer toolkit's items (its flag on, a web page in a tab):
++// Meridian: the designer toolkit's items (a web page in a tab):
+ // the lens on this element, it as a bug-ready shot, the image as PNG (WebP,
+ // AVIF…), every image under the cursor (CSS backgrounds, srcset's largest).
+ void RenderViewContextMenu::AppendMeridianToolkitItems(bool separate_first) {
+-  if (!meridian::toolkit::Enabled(GetProfile()) ||
+-      !tabs::TabInterface::MaybeGetFromContents(embedder_web_contents_) ||
++  if (!tabs::TabInterface::MaybeGetFromContents(embedder_web_contents_) ||
+       !meridian::toolkit::HasToolkit(embedder_web_contents_) ||
+       !(params_.page_url.SchemeIsHTTPOrHTTPS() ||
+         params_.page_url.SchemeIsFile()) ||
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 70562de1f0..0a50418598 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -97,7 +97,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+           title="${tr('Инструменты дизайнера', 'Designer tools')}${
+               keyText(' · ⇧⌘X')}"
+           aria-label="${tr('Инструменты дизайнера', 'Designer tools')}"
+-          ?hidden="${!this.showLocationIconButton_ || !this.designerTools_}"
++          ?hidden="${!this.showLocationIconButton_}"
+           @click="${this.onDesignerToolsClick_}">
+         ${icon('lens', 15)}
+       </button>
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index f02eaf0bf3..2888bb12c5 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -196,7 +196,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       siteControlX_: {state: true, type: Number},
+       siteControlY_: {state: true, type: Number},
+       linkCopied_: {state: true, type: Boolean},
+-      designerTools_: {state: true, type: Boolean},
+       tabStripInset_: {state: true, type: Number},
+       urlHost_: {state: true, type: String},
+       statusText_: {state: true, type: String},
+@@ -238,8 +237,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor siteControlX_: number = 0;
+   protected accessor siteControlY_: number = 0;
+   protected accessor linkCopied_: boolean = false;
+-  // The designer toolkit is on: its lens button shows by the address.
+-  protected accessor designerTools_: boolean = false;
+   protected accessor commandBarTabs_: CommandBarTab[] = [];
+   protected accessor tabStripInset_: number =
+       loadTimeData.valueExists('tabStripInset') ?
+@@ -638,9 +635,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   }
+ 
+   protected override firstUpdated() {
+-    this.$.tabstrip.designerToolsEnabled()
+-        .then((on: boolean) => this.designerTools_ = on)
+-        .catch(() => {});
+     this.setSidebarWidth_(readSidebarWidth());
+     browserProxyFactory.getInstance()
+         .callbackRouter.setFocusToLocationBar.addListener(
+diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
+index e80da04a32..5f9d6e6187 100644
+--- a/chrome/browser/resources/webui_browser/meridian/remix.ts
++++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
+@@ -16,17 +16,6 @@ const FLAG_KEY = 'meridian.remix';
+ // The beta integrator flips this once the Remix test is green.
+ const DEFAULT_ON = false;
+ 
+-// Studio on (picked in «Кто вы?» or switched on in Settings). Since 1.5.3
+-// Remix no longer comes with Studio: it is out of the release (off unless
+-// the flag), its code kept for a later one.
+-let studioOn = false;
+-export function setRemixWithStudio(on: boolean) {
+-  studioOn = on;
+-}
+-export function studioIsOn(): boolean {
+-  return studioOn;
+-}
+-
+ export function remixEnabled(): boolean {
+   try {
+     const value = localStorage.getItem(FLAG_KEY);
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index fe516deba0..54f8550554 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -640,18 +640,6 @@ export function getHtml(this: MeridianSettingsElement) {
+                       API key below, or install one from More AI tools.</div>
+                   </div>
+                 </div>` : ''}
+-              <div class="row">
+-                <div class="row-text">
+-                  <div class="row-label">Add another agent</div>
+-                  <div class="row-desc">Copilot, Codex, Cursor, OpenCode, Pi,
+-                    Qwen Code, Amp, Goose, Droid. The ones on this computer are
+-                    already above. They use your own account in that app and
+-                    follow that company’s rules.</div>
+-                </div>
+-                <label class="switch"><input type="checkbox" id="otherAgents"
+-                    .checked="${this.otherAgents_}"
+-                    @change="${this.onOtherAgentsChange_}"><span></span></label>
+-              </div>
+             </div>
+             <p class="note" id="aiMessage">${this.accountMessage_ ||
+                 this.aiMessage_}</p>
+@@ -738,38 +726,6 @@ export function getHtml(this: MeridianSettingsElement) {
+             <p class="note" id="keyMessage">${this.keyMessage_ ||
+                 'Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, Mistral, DeepSeek or Groq: Meridian recognises the key, checks it with that company and only then saves it, encrypted. Pages never see it. You pay that company for what you use.'}</p>
+           </div>
+-          <div class="group">
+-            <h2>AI features</h2>
+-            <div class="card">
+-              <div class="row">
+-                <div class="row-text">
+-                  <div class="row-label">Tidy Today</div>
+-                  <div class="row-desc">Your AI suggests folders and shorter
+-                    titles for your Today tabs (Tidy on the Today line). You
+-                    see a preview and choose what to apply.</div>
+-                </div>
+-                <label class="switch"><input type="checkbox" id="aiTidy"
+-                    .checked="${this.settings_.aiTidy}"
+-                    @change="${this.onTidyChange_}"><span></span></label>
+-              </div>
+-              <div class="row">
+-                <div class="row-text">
+-                  <div class="row-label">Link previews</div>
+-                  <div class="row-desc">Hold ${keyText('⇧')} over a link to see a short
+-                    summary of the page. Meridian loads the public page in the
+-                    background without your cookies or logins and sends its
+-                    text to your AI. Links to this computer or your local
+-                    network are skipped. Never in private windows.</div>
+-                </div>
+-                <label class="switch"><input type="checkbox" id="aiLinkPreview"
+-                    .checked="${this.settings_.aiLinkPreview}"
+-                    @change="${this.onLinkPreviewChange_}"><span></span></label>
+-              </div>
+-            </div>
+-            <p class="note" id="aiFeaturesNote">${this.aiLabel_ ?
+-                `These use ${this.aiLabel_}, as Ask does. Page text and tab titles are sent as untrusted content.` :
+-                'Install Claude Code or connect an AI above to use these.'}</p>
+-          </div>
+           <div class="group">
+             <h2>Mission Control</h2>
+             <div class="card">
+@@ -923,20 +879,6 @@ export function getHtml(this: MeridianSettingsElement) {
+           <div class="group" id="workbenchGroup">
+             <h2>Workbench</h2>
+             <div class="card">
+-              <div class="row">
+-                <div class="row-text">
+-                  <div class="row-label">Studio</div>
+-                  <div class="row-desc">Change a site by talking to Claude:
+-                    the chat next to the page, Remix and the designer's
+-                    tools. It opens from the switch at the top of the
+-                    Workbench.</div>
+-                </div>
+-                <label class="switch"><input type="checkbox"
+-                    id="studioEnabled"
+-                    .checked="${this.settings_.studioEnabled}"
+-                    @change="${this.onStudioEnabledChange_}"><span></span>
+-                </label>
+-              </div>
+               <div class="row">
+                 <div class="row-text">
+                   <div class="row-label">Show recent projects</div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index b9ce6c4311..f54c3c9095 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -305,7 +305,6 @@ export class MeridianSettingsElement extends CrLitElement {
+       connecting_: {state: true, type: Object},
+       connectResult_: {state: true, type: String},
+       hasAiKey_: {state: true, type: Boolean},
+-      aiLabel_: {state: true, type: String},
+       keyMessage_: {state: true, type: String},
+       providers_: {state: true, type: Array},
+       allowedAi_: {state: true, type: Array},
+@@ -316,7 +315,6 @@ export class MeridianSettingsElement extends CrLitElement {
+       customBase_: {state: true, type: String},
+       claudeRow_: {state: true, type: Object},
+       autoOn_: {state: true, type: Boolean},
+-      otherAgents_: {state: true, type: Boolean},
+       setup_: {state: true, type: Object},
+       aiMessage_: {state: true, type: String},
+       moreRows_: {state: true, type: Array},
+@@ -374,8 +372,6 @@ export class MeridianSettingsElement extends CrLitElement {
+   protected accessor connecting_: AgentCli|null = null;
+   protected accessor connectResult_: string = '';
+   protected accessor hasAiKey_: boolean = false;
+-  // Who answers Ask, Tidy and link previews now ("" when nothing does).
+-  protected accessor aiLabel_: string = '';
+   protected accessor keyMessage_: string = '';
+   // Who answers (Settings > AI > Your AI).
+   protected accessor providers_: AiProvider[] = [];
+@@ -390,7 +386,6 @@ export class MeridianSettingsElement extends CrLitElement {
+   protected accessor customBase_: string = '';
+   protected accessor claudeRow_: AiRow|null = null;
+   protected accessor autoOn_: boolean = true;
+-  protected accessor otherAgents_: boolean = false;
+   protected accessor setup_: SetupRequest|null = null;
+   protected accessor aiMessage_: string = '';
+   // AI tools not on this computer ("More AI tools", folded), and the one
+@@ -697,7 +692,6 @@ export class MeridianSettingsElement extends CrLitElement {
+     this.loadAccounts_();
+     const {providers} = await this.handler_.getAiProviders(fresh);
+     this.providers_ = providers;
+-    this.handler_.getAiStatus().then(({label}) => this.aiLabel_ = label);
+     for (const p of providers) {
+       // Cloud providers list their models on the key; pi lists the models of
+       // the providers set up in it.
+@@ -950,7 +944,6 @@ export class MeridianSettingsElement extends CrLitElement {
+         this.memberLabel_ :
+         SECTION_LABELS[this.section_];
+     const chosen = this.settings_?.aiProvider || '';
+-    this.otherAgents_ = !!this.settings_?.aiOtherAgents;
+     this.autoOn_ = chosen === '';
+     // Only what's on this computer or connected; the rest is folded under
+     // "More AI tools".
+@@ -1714,15 +1707,6 @@ export class MeridianSettingsElement extends CrLitElement {
+         a => a.id !== (e.currentTarget as HTMLElement).dataset['id']);
+   }
+ 
+-  protected onOtherAgentsChange_(e: Event) {
+-    const on = (e.target as HTMLInputElement).checked;
+-    const chosen = this.settings_?.aiProvider || '';
+-    const picked = this.providers_.find(p => p.id === chosen);
+-    this.save_({
+-      aiOtherAgents: on,
+-      ...(!on && picked?.optIn && !picked.installed ? {aiProvider: ''} : {}),
+-    });
+-  }
+ 
+   protected onModelChange_(e: Event) {
+     const select = e.target as HTMLSelectElement;
+@@ -1822,11 +1806,6 @@ export class MeridianSettingsElement extends CrLitElement {
+     }, 4000);
+   }
+ 
+-  protected async onStudioEnabledChange_(e: Event) {
+-    this.save_({studioEnabled: (e.target as HTMLInputElement).checked});
+-    // «Who you are» shows with Studio on.
+-    await this.loadStudioPersona_();
+-  }
+ 
+   protected onRecentProjectsChange_(e: Event) {
+     this.save_({workbenchRecentProjects: (e.target as HTMLInputElement).checked});
+@@ -1836,13 +1815,7 @@ export class MeridianSettingsElement extends CrLitElement {
+     this.save_({missionNotify: (e.target as HTMLInputElement).checked});
+   }
+ 
+-  protected onTidyChange_(e: Event) {
+-    this.save_({aiTidy: (e.target as HTMLInputElement).checked});
+-  }
+ 
+-  protected onLinkPreviewChange_(e: Event) {
+-    this.save_({aiLinkPreview: (e.target as HTMLInputElement).checked});
+-  }
+ 
+   protected onAdblockChange_(e: Event) {
+     this.save_({adblock: (e.target as HTMLInputElement).checked});
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+index d9f3d22860..051b2dac6f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+@@ -63,10 +63,6 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
+           'local model']),
+   option('ai-keys', 'ai', 'AI', 'API Keys', 'API keys',
+          ['anthropic key', 'openai key', 'token']),
+-  option('ai-tidy', 'ai', 'AI', 'Tidy Today', 'Tidy Today',
+-         ['group tabs', 'sort tabs']),
+-  option('ai-previews', 'ai', 'AI', 'Link Previews', 'Link previews',
+-         ['summaries', 'hover']),
+   option('ai-notify', 'ai', 'AI', 'Agent Notifications',
+          'Notify me when an agent', ['mission control', 'notify']),
+   option('ai-access', 'ai', 'AI', 'What Agents May Do', 'What agents may do',
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index b0266264e4..dadcd95464 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1070,12 +1070,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.handler_.copyLink();
+   }
+ 
+-  // The designer toolkit: on or off for this profile, and its dock in the
+-  // active tab.
+-  async designerToolsEnabled(): Promise<boolean> {
+-    return (await this.handler_.designerToolsEnabled()).enabled;
+-  }
+-
++  // The designer toolkit's dock in the active tab.
+   toggleDesignerTools() {
+     this.handler_.toggleDesignerTools();
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+index 128f609704..fb05d7d716 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+@@ -18,7 +18,7 @@ import type {IconName} from './icons.js';
+ import {tr} from './improve_words.js';
+ import {getCss} from './site_control.css.js';
+ import {getHtml} from './site_control.html.js';
+-import {remixEnabled, remixFor, remixHintSeen, remixHintShown, setRemixWithStudio} from './remix.js';
++import {remixEnabled, remixFor, remixHintSeen, remixHintShown} from './remix.js';
+ 
+ // A permission row as the template draws it.
+ export interface SiteRow {
+@@ -325,9 +325,7 @@ export class MeridianSiteControlElement extends CrLitElement {
+   // ------------------------------------------------------------- Boost
+ 
+   private async loadBoost_() {
+-    const [{state}, {settings}] = await Promise.all(
+-        [this.handler_.getBoost(), this.handler_.getSettings()]);
+-    setRemixWithStudio(settings.studioEnabled);
++    const {state} = await this.handler_.getBoost();
+     this.boosts_ = state.boosts;
+     this.boostHost_ = state.host;
+     this.remixRow_ = remixEnabled() && !!state.host;
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 1a40178a90..e534a79353 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -4,7 +4,6 @@
+ 
+ #include "chrome/browser/meridian/commands.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+-#include "chrome/browser/meridian/toolkit/toolkit_menu.h"
+ #include "chrome/browser/ui/browser_command_controller.h"
+ 
+ #include <stddef.h>
+@@ -666,11 +665,6 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+ }
+ 
+ bool BrowserCommandController::IsCommandEnabled(int id) const {
+-  // ⇧⌘X belongs to the page unless the designer toolkit is on.
+-  if (id == IDC_MERIDIAN_TOOLKIT) {
+-    return browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
+-           meridian::toolkit::Enabled(browser_->GetProfile());
+-  }
+   if (IsMeridianCommand(id)) {
+     return browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
+   }

@@ -1,7 +1,7 @@
-// The designer toolkit (behind meridian.toolkit.enabled / --enable-meridian-toolkit, off by default):
-// a portable page script in an isolated world (chrome/browser/meridian/toolkit/). Off: nothing of it
-// in pages or menus. On: ⌘⇧X opens its dock, a lens click copies the colour through the browser's
-// clipboard, the page menu has its items, stress text lengthens and restores the page's text.
+// The designer toolkit (on in every build since 1.5.6, no flag, no setting): a portable page script in
+// an isolated world (chrome/browser/meridian/toolkit/). ⌘⇧X opens its dock, a lens click copies the
+// colour through the browser's clipboard, the page menu has its items, stress text lengthens and
+// restores the page's text.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, APP, NEEDS_FRAMES } from './harness.mjs';
+import { launch, NEEDS_FRAMES } from './harness.mjs';
 
 const MAC = process.platform === 'darwin';
 const IDS = { lens: 39730, shot: 39731, png: 39732, images: 39733 };  // IDC_MERIDIAN_TOOLKIT_*
@@ -68,29 +68,12 @@ async function clickIn(page, selector) {
 }
 const rect = (page, sel) => page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
-test('toolkit off: no host element, no menu items', async () => {
-  const { server, url } = await serve();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-toolkit-off-'));
-  const pick = path.join(dir, 'pick');
-  const b = await launch([url], { args: ['--meridian-test-keys', `--meridian-test-context-menu-command=@${pick}`] });
-  try {
-    const page = await b.page(url);
-    await page.waitFor(`document.readyState === 'complete'`);
-    await key(page, 'X', 'KeyX', MAC ? 4 | 8 : 2 | 8, 88);  // ⌘⇧X / Ctrl+Shift+X
-    await sleep(800);
-    assert.equal(await page.eval(`!!document.querySelector('meridian-toolkit')`), false, 'no toolkit in the page');
-    const ids = await menuIds(page, pick);
-    for (const id of Object.values(IDS)) assert.ok(!ids.includes(id), `no toolkit item ${id}: ${ids.join(', ')}`);
-    page.close();
-  } finally { await b.close(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
 test('toolkit on: dock, lens click copies the colour, menu items, stress text restores', async () => {
   const { server, url } = await serve();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-toolkit-on-'));
   const pick = path.join(dir, 'pick');
   const saved = MAC ? execFileSync('pbpaste') : null;  // the person's clipboard comes back afterwards
-  const b = await launch([url], { args: ['--enable-meridian-toolkit', `--meridian-test-context-menu-command=@${pick}`] });
+  const b = await launch([url], { args: [`--meridian-test-context-menu-command=@${pick}`] });
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);
@@ -144,9 +127,8 @@ test('toolkit on: dock, lens click copies the colour, menu items, stress text re
   }
 });
 
-// The path a person takes, not the test's shortcuts: no --enable-meridian-toolkit (the pref is on in
-// the profile, as Settings would set it, or the app is Meridian Beta where it is on by itself), keys
-// as real NSEvents through the browser window (b.shortcut), the mouse through the window too (the
+// The path a person takes, not the test's shortcuts: a fresh profile and no switch, keys as real
+// NSEvents through the browser window (b.shortcut), the mouse through the window too (the
 // page isn't the keyboard's focus: the address bar is). The owner's beta3 did nothing on exactly
 // this path while the tests above (keys typed into the page over DevTools) were green.
 test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens button, the menu acts where clicked', { skip: !MAC && 'real NSEvents are Mac-only' }, async () => {
@@ -154,9 +136,6 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-toolkit-real-'));
   const profile = path.join(dir, 'profile');
   fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
-  if (!/Meridian Beta\.app/.test(APP)) {
-    fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { toolkit: { enabled: true } } }));
-  }
   const pick = path.join(dir, 'pick');
   const saved = execFileSync('pbpaste');
   const b = await launch([url], { profile, args: ['--meridian-test-keys', `--meridian-test-context-menu-command=@${pick}`] });
@@ -220,7 +199,7 @@ test('the real path: ⇧⌘X from the window, ⌥ held while moving, the lens bu
 // (The page's picture and the phone in sight need new frames: not while the screen is locked.)
 test('toolkit on: ⌘⇧2 takes the whole page (sticky header once, bottom bar never); the phone opens beside', { skip: NEEDS_FRAMES }, async () => {
   const { server, url } = await serve();
-  const b = await launch([url], { args: ['--enable-meridian-toolkit'] });
+  const b = await launch([url], { args: [] });
   try {
     const page = await b.page(url);
     await page.waitFor(`document.readyState === 'complete'`);

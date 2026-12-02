@@ -3,6 +3,8 @@
 #   0. no open code-scanning alert on GitHub (gh api …/code-scanning/alerts?state=open)
 #   1. Mac-only words Windows would show (lint)
 #   2. the newcomer journey on every "real computer" (journey.test.mjs)
+#   2b. the release with no feature switches and a fresh profile: every finished feature on
+#       (release_no_flags.test.mjs; with MERIDIAN_APP, the packaged app itself)
 #   3. the onboarding tests alone
 #   4. the full suite in two halves (one browser at a time)
 #   5. crash reports of the test build written meanwhile
@@ -39,6 +41,7 @@ code_scanning() {
 step code-scanning code_scanning
 step lint node "$HERE/tools/lint_platform_words.mjs"
 step journey env MERIDIAN_QG_OUT="$LOGS/journey" node "${tests[@]}" ./journey.test.mjs
+step no-flags node "${tests[@]}" ./release_no_flags.test.mjs
 step onboarding node "${tests[@]}" ./onboarding.test.mjs ./onboard_claude.test.mjs ./platform_words.test.mjs
 step suite-1 node "${tests[@]}" "${all[@]:0:$half}"
 step suite-2 node "${tests[@]}" "${all[@]:$half}"

@@ -12,7 +12,7 @@ import { serveSites } from './fixtures/remix/sites.mjs';
 const SC = 'app.$.siteControl.shadowRoot';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('release: no entry point into Remix, Studio on or off', async () => {
+test('release: no entry point into Remix, with Studio on', async () => {
   const s = await serveSites();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.mkdirSync(path.join(profile, 'Default'));
@@ -22,9 +22,8 @@ test('release: no entry point into Remix, Studio on or off', async () => {
     const page = await b.page(s.dodo);
     await page.waitFor(`document.readyState === 'complete'`);
     assert.equal(await b.eval(`(() => { try { return localStorage.getItem('meridian.remix'); } catch { return null; } })()`), null, 'no flag set');
-    for (const studio of [false, true]) {
-      await b.eval(`app.$.tabstrip.handler_.getSettings().then(({settings}) => app.$.tabstrip.handler_.setSettings({...settings, studioEnabled: ${studio}}))`).catch(() => {});
-      await sleep(400);
+    // Studio is on in every build (1.5.6): once is the whole case.
+    for (const studio of [true]) {
       // The site's controls on the site's tab: Boosts and the rest, no «Ремикс».
       const row = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.url.startsWith(${JSON.stringify(s.dodo)}))`;
       await b.waitFor(`!!${row}`, 15000);

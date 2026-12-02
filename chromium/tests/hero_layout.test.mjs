@@ -60,7 +60,7 @@ const POP = `(() => {
 const SIZES = [[1024, 640], [1280, 800], [1440, 900], [1728, 1117], ['full'], [900, 700]];
 
 test('«Кто вы сегодня?» fits every window: one row of stickers, scaled; no scroll, no cut heads, nothing under the button, the preview never over the words, text ≥ 12 px', async () => {
-  const b = await launch(['about:blank'], { args: ['--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { args: ['--meridian-test-who', '--lang=en-US'] });
   try {
     await b.waitFor(`!!app?.$?.onboarding?.show`, 15000);
     await b.eval(`app.$.onboarding.show('tour').then(() => true)`);

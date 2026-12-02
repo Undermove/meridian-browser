@@ -114,9 +114,11 @@ test('other AIs: Ollama, a cloud key with a model picker, and Codex (sessions, S
   };
   try {
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
-    // Nothing set up yet: the panel says so.
+    // Nothing picked yet: Codex, signed in on this computer, answers by itself (coding agents are
+    // offered to everyone since 1.5.6, no "Other agents" switch).
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`!!${AK}.getElementById('addKey')`);
+    await b.waitFor(`${AK}.getElementById('who')?.textContent.includes('Codex')`, 15000);
+    assert.equal(await b.eval(`!!${AK}.getElementById('addKey')`), false);
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
 
     // Ollama is running with a model: Ready. Picking it makes it answer.
@@ -232,7 +234,6 @@ if (args[0] === '--version') {
     await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
     await b.click(`${ST}.querySelector('[data-id="ai"]')`);
     await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-    await b.click(`${ST}.getElementById('otherAgents')`);
     await b.waitFor(`${ST}.getElementById('ai-opencode')?.textContent.includes('Ready')`, 15000);
     await b.eval(`${ST}.getElementById('ai-opencode').click()`);
     await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
@@ -303,7 +304,6 @@ else {
     await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
     await b.click(`${ST}.querySelector('[data-id="ai"]')`);
     await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-    await b.click(`${ST}.getElementById('otherAgents')`);
     await b.waitFor(`${ST}.getElementById('ai-opencode')?.textContent.includes('Ready')`, 15000);
     await b.eval(`${ST}.getElementById('ai-opencode').click()`);
     await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
@@ -393,7 +393,6 @@ else {
   await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
   await b.click(`${ST}.querySelector('[data-id="ai"]')`);
   await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-  await b.click(`${ST}.getElementById('otherAgents')`);
   await b.waitFor(`${ST}.getElementById('ai-opencode')?.textContent.includes('Ready')`, 15000);
   await b.eval(`${ST}.getElementById('ai-opencode').click()`);
   await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
@@ -517,7 +516,6 @@ test('agent CLIs where they can’t run: “macOS only for now”, can’t be pi
     await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
     await b.click(`${ST}.querySelector('[data-id="ai"]')`);
     await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-    await b.click(`${ST}.getElementById('otherAgents')`);
     // Codex, found on this computer, has its row: it says so and can't be picked.
     await b.waitFor(`${ST}.getElementById('ai-codex')?.textContent.includes('macOS only for now')`, 15000);
     assert.equal(await b.eval(`${ST}.getElementById('ai-codex').hasAttribute('disabled')`), true, 'codex can\'t be picked');
@@ -584,7 +582,6 @@ if (args[0] === '--version') {
     await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
     await b.click(`${ST}.querySelector('[data-id="ai"]')`);
     await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-    await b.click(`${ST}.getElementById('otherAgents')`);
     await b.waitFor(`${ST}.getElementById('ai-opencode')?.textContent.includes('Ready')`, 15000);
     await b.eval(`${ST}.getElementById('ai-opencode').click()`);
     await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
@@ -661,7 +658,6 @@ if (args[0] === '--list-models') {
     await b.waitFor(`app.$.settings.open && !!${ST}.querySelector('[data-id="ai"]')`);
     await b.click(`${ST}.querySelector('[data-id="ai"]')`);
     await b.waitFor(`!!${ST}.getElementById('aiRows')`);
-    await b.click(`${ST}.getElementById('otherAgents')`);
     // Ready once `pi --list-models` names a model; they are what the picker offers.
     await b.waitFor(`${ST}.getElementById('ai-pi')?.textContent.includes('Ready')`, 15000);
     await b.waitFor(`${ST}.querySelector('select.model[data-id="pi"]')?.options.length === 3`);

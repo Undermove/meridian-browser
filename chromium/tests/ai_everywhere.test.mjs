@@ -67,11 +67,11 @@ async function site() {
   return { server, base: `http://127.0.0.1:${server.address().port}` };
 }
 
-// A profile with link previews on (they are off by default).
+// A profile of its own (link previews are on for everyone since 1.5.6).
 function profileWithPreviews() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.mkdirSync(path.join(profile, 'Default'));
-  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { ai_link_preview: true } }));
+  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: {} }));
   return profile;
 }
 
@@ -141,11 +141,6 @@ test('Claude Code signed in, no API key: Tidy proposes a plan that applies, and 
       .map((f) => fs.readFileSync(path.join(log, f), 'utf8')).find((t) => t.includes('<untrusted_page_content'));
     assert.match(pageRun, /<untrusted_page_content url="http:\/\/127\.0\.0\.1:\d+\/article" title="Khachapuri Guide">\nHow to bake it/);
 
-    // Settings › AI › AI features names who answers, not an API key.
-    await b.eval('app.$.tabstrip.runCommand(13, 0)');
-    await b.waitFor(`app.$.settings.open && !!app.$.settings.shadowRoot.querySelector('[data-id="ai"]')`);
-    await b.click(`app.$.settings.shadowRoot.querySelector('[data-id="ai"]')`);
-    await b.waitFor(`app.$.settings.shadowRoot.getElementById('aiFeaturesNote')?.textContent.includes('These use Claude Code')`, 15000);
   } finally {
     await b.close(); s.server.close();
     fs.rmSync(bin, { recursive: true, force: true }); fs.rmSync(profile, { recursive: true, force: true });
