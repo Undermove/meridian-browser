@@ -13,8 +13,9 @@ packaged app). Run it when no build or other test run is going on (`pgrep -f aut
 
 ## The gate
 
-0. **No open code-scanning alert** — `gh api "repos/Undermove/meridian-browser/code-scanning/alerts?state=open"`
-   is empty (the gate lists any that are open). Fix each one in code, or, when a person has checked
+0. **No open security alert** — `chromium/tools/check_open_alerts.sh`: no open code-scanning,
+   Dependabot or secret-scanning alert (`gh api …/alerts?state=open`; the gate lists any that are
+   open). It runs again right before the draft is published (README.md, «Releasing»). Fix each one in code, or, when a person has checked
    it is a false positive, dismiss it on GitHub with the reason. A gate that can't read the alerts
    (`gh` not signed in) is red too.
 1. **Mac-only words** — `node chromium/tools/lint_platform_words.mjs`: no Keychain, "your Mac",
