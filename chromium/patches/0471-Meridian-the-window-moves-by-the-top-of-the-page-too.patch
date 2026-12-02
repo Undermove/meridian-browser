@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 16:57:19 +0400
+Subject: [PATCH 471/473] Meridian: the window moves by the top of the page
+ too, as Arc's (about 20px)
+
+The 8px gap above the page (0470) was too thin to grab. The drag zone is now
+the gap plus the page's own top 12px, about 20px in all, with the sidebar
+shown or hidden: a press there moves the window and a double click does the
+title bar's action; the page's top 12px give their clicks to it, as in Arc.
+In full screen (a tab's or the window's) the window can't move, so the page
+keeps its top.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/app.css | 18 +++++++++++-------
+ 1 file changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 47394c5a2c..0663578a8c 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -350,17 +350,19 @@ meridian-sidebar {
+   padding: var(--meridian-gap) var(--meridian-gap) var(--meridian-gap) 0;
+ }
+ 
+-/* The empty strip over the page moves the window, as Arc's does: a title bar
+- * nobody sees, there with the sidebar shown or hidden (⌘S). It covers the
+- * gap above the page only, so the page keeps every click. A double click
+- * does what the title bar's does (System Settings › Desktop & Dock). */
++/* The window moves by the top of the page, as Arc's does: a title bar
++ * nobody sees, there with the sidebar shown or hidden (⌘S). It is the gap
++ * above the page and the page's own top 12px (about 20px in all), so it is
++ * easy to grab; a click there moves the window instead of reaching the page.
++ * A double click does what the title bar's does (System Settings › Desktop &
++ * Dock). */
+ #main::before {
+   content: '';
+   position: absolute;
+   top: 0;
+   left: 0;
+   right: 0;
+-  height: var(--meridian-gap);
++  height: calc(var(--meridian-gap) + 12px);
+   app-region: drag;
+   -webkit-app-region: drag;
+ }
+@@ -974,11 +976,13 @@ cr-icon-button[hidden] {
+ }
+ 
+ /* Tab full screen (a video): only the page, whatever the sidebar's place or
+- * state; the left edge doesn't bring the sidebar over it. Last, to win. */
++ * state; the left edge doesn't bring the sidebar over it. Last, to win. A
++ * window in full screen doesn't move, so its page keeps its top too. */
+ :host([fullscreen-mode='tab']) #sidebar,
+ :host([fullscreen-mode='tab']) #edgeHotzone,
+ :host([fullscreen-mode='tab']) #peekShield,
+-:host([fullscreen-mode='tab']) #main::before {
++:host([fullscreen-mode='tab']) #main::before,
++:host([fullscreen-mode='browser']) #main::before {
+   display: none;
+ }
+ 

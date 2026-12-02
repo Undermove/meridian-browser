@@ -1,9 +1,9 @@
-// The window moves by the empty strip above the page, as Arc's does: a title bar nobody sees, with the
-// sidebar hidden (⌘S) and shown. A person who hid the sidebar could only move the window by the
-// little gap by the Spaces. Asked the way AppKit asks on a mouse down (-[NSView hitTest:] on the
-// window's content view: no view there = the frame view takes the press = the window moves), not by
-// reading CSS. A press just under the strip still reaches the page, and a double click on the strip
-// does what the title bar's does (System Settings › Desktop & Dock › "Double-click a window's title
+// The window moves by the top of the page, as Arc's does: a title bar nobody sees, with the sidebar
+// hidden (⌘S) and shown. It is the gap above the page plus the page's own top 12px (~20px in all):
+// the gap alone (8px) was too thin to grab. Asked the way AppKit asks on a mouse down
+// (-[NSView hitTest:] on the window's content view: no view there = the frame view takes the press =
+// the window moves), not by reading CSS. A press under the zone still reaches the page, and a double
+// click in the zone (10px into the page) does what the title bar's does (System Settings › Desktop & Dock › "Double-click a window's title
 // bar to"). macOS only: Windows has its own title bar row.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ function titleBarAction() {
   try { return execFileSync('defaults', ['read', '-g', 'AppleActionOnDoubleClick'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'Maximize'; }
 }
 
-test('the strip above the page drags the window (sidebar hidden and shown); the page keeps the click below it; a double click acts as the title bar', { skip: !MAC && 'macOS: the window has no title bar row of its own' }, async () => {
+test('the gap and the page\'s top ~12px drag the window (sidebar hidden and shown); the page keeps the click below; a double click there acts as the title bar', { skip: !MAC && 'macOS: the window has no title bar row of its own' }, async () => {
   // A page whose very top is a button: any press the strip took from it would show.
   const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -45,29 +45,31 @@ test('the strip above the page drags the window (sidebar hidden and shown); the 
       const mid = r.left + r.width / 2;
       const where = hidden ? 'sidebar hidden' : 'sidebar shown';
       assert.ok(r.top >= 6, `a strip above the page (${where}): ${r.top}px`);
-      // The strip: its middle and a few px under the window's edge move the window.
-      for (const y of [3, Math.floor(r.top / 2), Math.floor(r.top) - 1]) {
+      // The gap and the page's top: a few px under the window's edge, the gap's middle, and 3 and
+      // 10px into the page move the window.
+      for (const y of [3, Math.floor(r.top / 2), Math.floor(r.top) - 1, Math.floor(r.top) + 3, Math.floor(r.top) + 10]) {
         assert.match(await hit(mid, y), /^drag /, `y=${y} drags the window (${where})`);
       }
-      // Right under it, the page: the press is the page's, and a click lands on its button.
-      assert.match(await hit(mid, r.top + 3), /^page /, `y=${r.top + 3} is the page's (${where})`);
+      // Under the zone, the page: the press is the page's, and a click lands on its button.
+      assert.match(await hit(mid, r.top + 16), /^page /, `y=${r.top + 16} is the page's (${where})`);
       const before = await page.eval('window.clicks || 0');
       for (const type of ['mousePressed', 'mouseReleased']) {
-        await page.cdp.send('Input.dispatchMouseEvent', { type, x: r.width / 2, y: 2, button: 'left', clickCount: 1 });
+        await page.cdp.send('Input.dispatchMouseEvent', { type, x: r.width / 2, y: 20, button: 'left', clickCount: 1 });
       }
       await page.waitFor(`(window.clicks || 0) === ${before + 1}`, 3000);
     }
 
-    // A double click on the strip: the title bar's action, through AppKit (sidebar still hidden).
+    // A double click 10px into the page: the title bar's action, through AppKit (sidebar still hidden).
     const action = titleBarAction();
     const r = await card();
+    const dy = Math.round(r.top + 10);
     if (action !== 'Minimize') {
-      const { before, after } = await b.eval(`${H}.testWindowDoubleClick(${Math.round(r.left + r.width / 2)}, 3)`);
+      const { before, after } = await b.eval(`${H}.testWindowDoubleClick(${Math.round(r.left + r.width / 2)}, ${dy})`);
       assert.ok(before && after, 'the window answered');
       if (action === 'None') assert.equal(after, before, 'nothing, as the title bar');
       else assert.notEqual(after, before, `the window zooms, as a title bar double click does (${before} → ${after})`);
       // Back as it was (zoom toggles).
-      if (after !== before) await b.eval(`${H}.testWindowDoubleClick(${Math.round(r.left + r.width / 2)}, 3)`);
+      if (after !== before) await b.eval(`${H}.testWindowDoubleClick(${Math.round(r.left + r.width / 2)}, ${dy})`);
     }
   } finally {
     await b.close();
