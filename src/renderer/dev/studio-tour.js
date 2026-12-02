@@ -735,7 +735,9 @@ function stTourEndSoon() {
   if (ST_REMIX && !ST.tour.rxOffered) { ST.tour.rxOffered = true; return stTourRxOffer(); }
   ST.tour.step = 'done';
   ST_COACH.hide();
-  stTourSay(ST_REMIX ? w.end : w.endFigma, { acts: [{ t: w.finish, a: 'tour-end', pri: true }] });
+  // Designer tools off (managers): how to turn them on for ordinary tabs.
+  const end = ST.info?.designerTools === false ? w.endOff : ST_REMIX ? w.end : w.endFigma;
+  stTourSay(end, { acts: [{ t: w.finish, a: 'tour-end', pri: true }] });
 }
 function stTourSkip() {
   const s = ST.tour?.step;
