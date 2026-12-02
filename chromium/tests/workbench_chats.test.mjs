@@ -1,11 +1,10 @@
-// The Workbench's Chats list (a preview, off by default: Customize › Advanced › "Chats list (preview)").
-// On: the left pane switches "Chats | Files | Changes"; Chats lists the agent sessions (the terminals'
+// The Workbench's Chats list (on for everyone since 1.5.6, no switch, no «preview»).
+// The left pane switches "Chats | Files | Changes"; Chats lists the agent sessions (the terminals'
 // tabs, in their order, never reordered); each row says what the session is doing, from Claude Code's
 // own hooks only: needs you (a permission prompt), working (a turn runs), done (a turn ended while
 // another session was on screen — until it's shown), idle. The strip over the terminal shows only the
 // session on screen, with the same mark. The Workbench's row in the sidebar wears one mark for them
 // all (orange + count > blue + count > spinner); a click on it while one needs you opens that one.
-// Off: the Workbench is exactly as before.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -161,55 +160,19 @@ const badge = `${wbRow}?.shadowRoot.querySelector('.wb-badge')`;
 const badgeText = `(() => { const b = ${badge}; return b ? b.dataset.kind + ':' + b.textContent.trim() : 'none'; })()`;
 const visibleTabs = `[...document.querySelectorAll('#term-tab-list .ttab')].filter((t) => getComputedStyle(t).display !== 'none').length`;
 
-test('Chats list off (the default): the Workbench looks and works as before, and tells Meridian nothing', async () => {
+test('Chats list: sessions with their status from hooks, done-unseen clears when shown, one mark in the sidebar, a click opens the one that needs you', async () => {
   const { project, bin } = setup();
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   let wb;
   try {
     wb = await openWorkbench(b);
-    const a = await startSession(wb, 'Alpha');
-    await startSession(wb, 'Beta');
-    await type(wb, a, 'perm');
-    const state = () => b.eval('app.$.tabstrip.handler_.getMissionState().then(({snapshotJson}) => JSON.parse(snapshotJson))');
-    for (let i = 0; i < 75 && !(await state()).nodes.some((n) => n.status === 'waiting'); i++) await sleep(200);
-    const s = await state();
-    assert.ok(s.nodes.some((n) => n.status === 'waiting'), 'the stand-in asked');
-    // Nothing of the list anywhere: no Chats view, the same two-way switch, every tab in the strip.
-    assert.equal(await wb.eval(`document.querySelector('#view-chats, #chats-view, #chats-tools')`), null);
-    assert.equal(await wb.eval(`document.body.dataset.chats ?? null`), null);
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#left-views .left-view')].map((b) => b.id)`), ['view-files', 'view-scm']);
-    assert.equal(await wb.eval(`document.querySelector('#view-files').classList.contains('on')`), true);
-    assert.equal(await wb.eval(visibleTabs), 2);
-    assert.equal(await wb.eval(`document.querySelectorAll('.ss-mark, .ss-kind').length`), 0);
-    // Meridian lists no Workbench as showing chats, and the sidebar's Workbench row has no mark.
-    assert.deepEqual(s.chats, []);
-    assert.equal(await b.eval(badgeText), 'none');
-    // The switch is there, off.
-    await wb.eval(`openPanel('customize')`);
-    await wb.waitFor(`!!document.querySelector('.chats-list input')`);
-    assert.equal(await wb.eval(`document.querySelector('.chats-list input').checked`), false);
-    await shot(wb, 'chats-off-light.png');
-  } finally {
-    wb?.close();
-    await b.close();
-    for (const d of [project, bin]) fs.rmSync(d, { recursive: true, force: true });
-  }
-});
-
-test('Chats list on: sessions with their status from hooks, done-unseen clears when shown, one mark in the sidebar, a click opens the one that needs you', async () => {
-  const { project, bin } = setup();
-  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
-  let wb;
-  try {
-    wb = await openWorkbench(b);
-    // Turned on in Customize › Advanced, with a real click.
-    await wb.eval(`openPanel('customize')`);
-    await wb.waitFor(`!!document.querySelector('.chats-list input')`);
-    await wb.eval(`(() => { const more = document.querySelector('details.custom-more'); if (more) more.open = true; document.querySelector('details.advanced').open = true; document.querySelector('.chats-list input').scrollIntoView({ block: 'center' }); return true; })()`);
-    await click(wb, `document.querySelector('.chats-list input')`);
+    // On from the start (1.5.6): no switch anywhere, no «preview».
     await wb.waitFor(`document.body.dataset.chats === 'on' && !!document.querySelector('#view-chats.on')`);
     assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#left-views .left-view')].map((b) => b.id)`), ['view-chats', 'view-files', 'view-scm']);
-    assert.equal(await wb.eval(`localStorage.getItem('wb.chatsList')`), '1');
+    await wb.eval(`openPanel('customize')`);
+    await wb.waitFor(`!!document.querySelector('details.advanced')`);
+    assert.equal(await wb.eval(`!!document.querySelector('.switch-row.chats-list, details.advanced .chats-list')`), false, 'no Chats list switch');
+    assert.doesNotMatch(await wb.eval(`document.body.innerText`), /\(preview\)/i);
     await wb.eval(`(() => { document.querySelector('#side-close').click(); return true; })()`);
 
     const a = await startSession(wb, 'Alpha');
@@ -309,18 +272,6 @@ test('Chats list on: sessions with their status from hooks, done-unseen clears w
     await click(wb, `document.querySelector('#view-chats')`);
     await wb.waitFor(`getComputedStyle(document.querySelector('#tree')).display === 'none' && getComputedStyle(document.querySelector('#chats-view')).display !== 'none'`);
 
-    // Off again: the old Workbench, and Meridian stops counting.
-    await type(wb, c, 'perm');
-    await b.waitFor(`${badgeText} === 'permission:1'`);
-    await wb.eval(`openPanel('customize')`);
-    await wb.waitFor(`!!document.querySelector('.chats-list input')`);
-    await wb.eval(`(() => { const more = document.querySelector('details.custom-more'); if (more) more.open = true; document.querySelector('details.advanced').open = true; document.querySelector('.chats-list input').scrollIntoView({ block: 'center' }); return true; })()`);
-    await click(wb, `document.querySelector('.chats-list input')`);
-    await wb.waitFor(`!document.body.dataset.chats && !document.querySelector('#view-chats')`);
-    assert.equal(await wb.eval(visibleTabs), 3);
-    assert.equal(await wb.eval(`document.querySelectorAll('.ss-mark, .ss-kind').length`), 0);
-    assert.equal(await wb.eval(`document.querySelector('#view-files').classList.contains('on')`), true);
-    await b.waitFor(`${badgeText} === 'none'`);
   } finally {
     wb?.close();
     await b.close();
@@ -335,7 +286,7 @@ test('Chats list: a session renamed in the list is renamed everywhere; Claude Co
   let wb;
   try {
     wb = await openWorkbench(b);
-    await wb.eval(`(() => { localStorage.setItem('wb.chatsList', '1'); chatsStart(); return true; })()`);
+    await wb.eval(`(() => { chatsStart(); return true; })()`);
     const a = await startSession(wb, 'Alpha');
     await startSession(wb, 'Beta');
     await type(wb, a, 'prompt');
@@ -385,7 +336,7 @@ test('Chats list: what each finished session wants — a PR, an error, a result 
   let wb;
   try {
     wb = await openWorkbench(b);
-    await wb.eval(`(() => { localStorage.setItem('wb.chatsList', '1'); chatsStart(); return true; })()`);
+    await wb.eval(`(() => { chatsStart(); return true; })()`);
     const a = await startSession(wb, 'Alpha');
     const bb = await startSession(wb, 'Beta');
     const c = await startSession(wb, 'Gamma');

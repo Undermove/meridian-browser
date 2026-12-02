@@ -86,7 +86,6 @@ test('Beta: Studio and the chats list are on without any switch', { skip }, asyn
     await wb.waitFor('!!S.project', 15000);
     const info = await wb.eval('window.workbench.studioInfo()');
     assert.equal(info.enabled, true);
-    assert.equal(info.beta, true);
     await wb.waitFor(`document.body.dataset.chats === 'on' && !!document.querySelector('#view-chats')`, 15000);
   } finally {
     await b.close();

@@ -1,6 +1,4 @@
 /* Meridian Workbench — Chats: the agent sessions as a list in the left pane ("Chats | Files | Changes").
- * A preview, off unless turned on (Customize › Advanced › "Chats list (preview)"); while off this file
- * changes nothing on the page and tells Meridian nothing.
  *
  * The list is the terminals (the same sessions as the tabs over the terminal), in their order, never
  * reordered by status. Each row: the status mark, the agent, the name, how long it has been in that
@@ -8,15 +6,7 @@
  * the terminal then shows just that one's tab. The states come from SessionStatus (session-status.js):
  * hooks only, nothing guessed.
  */
-const CHATS = { on: false, open: true, timer: 0, dom: null, beta: false, renaming: null, renameTimer: 0 };
-
-// Meridian Beta: on unless turned off here (wb.studioInfo().beta).
-function chatsEnabled() { const v = load('chatsList'); return v === '1' || (v === null && CHATS.beta === true); }
-
-function chatsSetEnabled(on) {
-  store('chatsList', on ? '1' : '');
-  if (on) chatsStart(); else chatsStop();
-}
+const CHATS = { on: false, open: true, timer: 0, dom: null, renaming: null, renameTimer: 0 };
 
 function chatsStart() {
   if (CHATS.on) return;
@@ -83,31 +73,6 @@ function chatsStart() {
   CHATS.dom = { btn, view, list, ended, summary, endedList, onFiles, unsub, onVis, folds, roomy };
   chatsOpen(load('chatsView') !== 'files');
   chatsRefresh();
-}
-
-function chatsStop() {
-  if (!CHATS.on) return;
-  CHATS.on = false;
-  const d = CHATS.dom;
-  CHATS.dom = null;
-  clearInterval(CHATS.timer);
-  clearTimeout(CHATS.renameTimer);
-  CHATS_RENAMES.clear();
-  d.unsub();
-  d.folds.disconnect();
-  document.removeEventListener('visibilitychange', d.onVis);
-  document.removeEventListener('keydown', chatsStepKeys, true);
-  window.removeEventListener('focus', d.onVis);
-  $('#view-files').removeEventListener('click', d.onFiles);
-  $('#view-scm').removeEventListener('click', d.onFiles);
-  d.btn.remove(); d.view.remove();
-  delete document.body.dataset.chats;
-  if (d.roomy && !Number(load('treeW'))) document.documentElement.style.removeProperty('--tree-w');
-  delete $('#tree-pane').dataset.left;
-  // Back to what the Files | Changes switch says.
-  $('#view-files').classList.toggle('on', !(typeof SCM !== 'undefined' && SCM.open));
-  SessionStatus.report({ on: false });
-  renderTermTabs();
 }
 
 function chatsOpen(open) {
@@ -370,12 +335,7 @@ function chatsFlushRenames() {
   if (CHATS_RENAMES.size) CHATS.renameTimer = setTimeout(chatsFlushRenames, 1000);
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
-  if (chatsEnabled()) return chatsStart();
-  if (load('chatsList') !== null || typeof wb?.studioInfo !== 'function') return;
-  try { CHATS.beta = (await wb.studioInfo())?.beta === true; } catch { return; }
-  if (chatsEnabled()) chatsStart();
-});
+document.addEventListener('DOMContentLoaded', () => chatsStart());
 
 // Studio went out of sight: the list says what is on screen again.
 addEventListener('studio-hidden', () => chatsReport());

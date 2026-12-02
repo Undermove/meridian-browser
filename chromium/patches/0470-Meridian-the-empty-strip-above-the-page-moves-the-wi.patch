@@ -1,0 +1,255 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 13:11:12 +0400
+Subject: [PATCH] Meridian: the empty strip above the page moves the window, as
+ Arc's
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+With the sidebar hidden (⌘S) the window could only be moved by the little
+gap by the Spaces. The gap above the page is now a title bar nobody sees,
+with the sidebar shown or hidden: a drag there moves the window, a double
+click does what the title bar's does (zoom, minimize or nothing, as set in
+System Settings). It covers the gap only, so the page keeps every click.
+Tests get testWindowHit (what AppKit's hit test says at a point: drag or
+page) and testWindowDoubleClick (two real mouse events through AppKit).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  9 ++
+ chrome/browser/meridian/sidebar_handler.cc    | 25 +++++
+ chrome/browser/meridian/sidebar_handler.h     |  6 ++
+ .../browser/meridian/sidebar_handler_mac.mm   | 92 +++++++++++++++++++
+ .../browser/resources/webui_browser/app.css   | 20 ++++
+ 5 files changed, 152 insertions(+)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index b2f0d787f0..244f2fa488 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -782,6 +782,15 @@ interface SidebarHandler {
+   // picture), each "Class allSpaces=0|1 fullScreenSpaces=0|1 top=<hit test
+   // 12px under the top edge, mid-width> page=<hit test 40% down>".
+   TestFloatingWindows() => (array<string> windows);
++  // Tests (--meridian-test-keys): what this window does with a press at
++  // (x, y), DIP from its top left: "drag" (it moves the window: on macOS,
++  // AppKit's hit test finds no view there) or "page" (the views get it),
++  // then " nc=<views' non-client hit test>".
++  TestWindowHit(int32 x, int32 y) => (string what);
++  // Tests (--meridian-test-keys): a double click at (x, y) as two real mouse
++  // events through AppKit; the window's frame before and after
++  // ("x,y,w,h", "min" when in the Dock). Not on Windows and Linux.
++  TestWindowDoubleClick(int32 x, int32 y) => (string before, string after);
+   // Tests (--meridian-test-keys): a picture of the first document
+   // picture-in-picture window, frame and page (PNG, base64; empty if none).
+   TestFloatingWindowShot() => (string png_base64);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 4281c4b6a4..5de3d5f2b1 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -103,6 +103,7 @@
+ #include "chrome/browser/shell_integration.h"
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "chrome/common/webui_url_constants.h"
++#include "ui/base/hit_test.h"
+ #include "ui/base/clipboard/scoped_clipboard_writer.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/report.h"
+@@ -5306,6 +5307,30 @@ void SidebarHandler::TestBackgroundState(
+   std::move(callback).Run(false, 0, 0, 0, 0);
+ }
+ 
++void SidebarHandler::TestWindowHit(int32_t x,
++                                   int32_t y,
++                                   TestWindowHitCallback callback) {
++  views::Widget* widget =
++      HasTestSwitch("meridian-test-keys") && browser_
++          ? views::Widget::GetWidgetForNativeWindow(
++                browser_->GetWindow()->GetNativeWindow())
++          : nullptr;
++  if (!widget) {
++    std::move(callback).Run(std::string());
++    return;
++  }
++  const int nc = widget->GetNonClientComponent(gfx::Point(x, y));
++  std::move(callback).Run(std::string(nc == HTCAPTION ? "drag" : "page") +
++                          " nc=" + base::NumberToString(nc));
++}
++
++void SidebarHandler::TestWindowDoubleClick(
++    int32_t x,
++    int32_t y,
++    TestWindowDoubleClickCallback callback) {
++  std::move(callback).Run(std::string(), std::string());
++}
++
+ // Windows and Linux: the document picture-in-picture windows (a video's is
+ // not a browser window), each "PictureInPicture onTop=0|1 top=<hit test 12px
+ // under the top edge, mid-width> page=<hit test 40% down>". Spaces of the
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 97848119e1..1a1fb91235 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -203,6 +203,12 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void TestCommand(int32_t command_id) override;
+   void TestWindowState(TestWindowStateCallback callback) override;
+   void TestFloatingWindows(TestFloatingWindowsCallback callback) override;
++  void TestWindowHit(int32_t x,
++                     int32_t y,
++                     TestWindowHitCallback callback) override;
++  void TestWindowDoubleClick(int32_t x,
++                             int32_t y,
++                             TestWindowDoubleClickCallback callback) override;
+   void TestFloatingWindowShot(TestFloatingWindowShotCallback callback) override;
+   void SwitchKeyboardLayout(const std::string& language) override;
+   void CopyLink() override;
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index d13e5e0106..2c94e6fd20 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -30,6 +30,7 @@
+ #include "ui/gfx/native_ui_types.h"
+ #include "ui/views/widget/widget.h"
+ #include "base/strings/string_number_conversions.h"
++#include "base/strings/stringprintf.h"
+ 
+ namespace meridian {
+ 
+@@ -381,6 +382,97 @@ void SidebarHandler::TestFloatingWindows(
+   std::move(callback).Run(std::move(out));
+ }
+ 
++namespace {
++
++// This browser's NSWindow, for the tests' helpers below (nil without
++// --meridian-test-keys).
++NSWindow* TestWindowOf(BrowserWindowInterface* browser) {
++  if (!HasTestSwitch("meridian-test-keys") || !browser) {
++    return nil;
++  }
++  ui::BaseWindow* base_window = browser->GetWindow();
++  return base_window ? base_window->GetNativeWindow().GetNativeNSWindow()
++                     : nil;
++}
++
++// (x, y) from the top left of the window's content, in the window's own
++// coordinates (AppKit's: from the bottom left).
++NSPoint WindowPoint(NSWindow* window, int x, int y) {
++  return NSMakePoint(x, NSHeight(window.contentView.frame) - y);
++}
++
++std::string FrameText(NSWindow* window) {
++  if (window.miniaturized) {
++    return "min";
++  }
++  const NSRect f = window.frame;
++  return base::StringPrintf("%d,%d,%d,%d", static_cast<int>(f.origin.x),
++                            static_cast<int>(f.origin.y),
++                            static_cast<int>(f.size.width),
++                            static_cast<int>(f.size.height));
++}
++
++}  // namespace
++
++void SidebarHandler::TestWindowHit(int32_t x,
++                                   int32_t y,
++                                   TestWindowHitCallback callback) {
++  NSWindow* window = TestWindowOf(browser_);
++  views::Widget* widget =
++      window ? views::Widget::GetWidgetForNativeWindow(
++                   gfx::NativeWindow(window))
++             : nullptr;
++  if (!widget) {
++    std::move(callback).Run(std::string());
++    return;
++  }
++  // What -[NSWindow sendEvent:] asks for a mouse down: no view there means
++  // the frame view takes it, and that drags the window (and a double click
++  // does the title bar's action).
++  NSView* content = window.contentView;
++  NSView* hit = [content hitTest:[content convertPoint:WindowPoint(window, x, y)
++                                                toView:content.superview]];
++  std::move(callback).Run(
++      std::string(hit ? "page" : "drag") + " nc=" +
++      base::NumberToString(widget->GetNonClientComponent(gfx::Point(x, y))));
++}
++
++void SidebarHandler::TestWindowDoubleClick(
++    int32_t x,
++    int32_t y,
++    TestWindowDoubleClickCallback callback) {
++  NSWindow* window = TestWindowOf(browser_);
++  if (!window || window.windowNumber <= 0) {
++    std::move(callback).Run(std::string(), std::string());
++    return;
++  }
++  const std::string before = FrameText(window);
++  const NSPoint at = WindowPoint(window, x, y);
++  @try {
++    // The second click's down and up, as AppKit gets them from the mouse.
++    // The action (zoom, minimize) is on the up, as the title bar's.
++    for (NSEventType type : {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp}) {
++      [window sendEvent:[NSEvent mouseEventWithType:type
++                                           location:at
++                                      modifierFlags:0
++                                          timestamp:NSProcessInfo.processInfo
++                                                        .systemUptime
++                                       windowNumber:window.windowNumber
++                                            context:nil
++                                        eventNumber:0
++                                         clickCount:2
++                                           pressure:type ==
++                                                            NSEventTypeLeftMouseDown
++                                                        ? 1.0
++                                                        : 0.0]];
++    }
++  } @catch (NSException* e) {
++    LOG(ERROR) << "Meridian testWindowDoubleClick: "
++               << base::SysNSStringToUTF8(e.reason);
++  }
++  std::move(callback).Run(before, FrameText(window));
++}
++
+ void SidebarHandler::SwitchKeyboardLayout(const std::string& language) {
+   // Test browsers leave the person's keyboard alone.
+   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 8cb16831e1..47394c5a2c 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -350,6 +350,21 @@ meridian-sidebar {
+   padding: var(--meridian-gap) var(--meridian-gap) var(--meridian-gap) 0;
+ }
+ 
++/* The empty strip over the page moves the window, as Arc's does: a title bar
++ * nobody sees, there with the sidebar shown or hidden (⌘S). It covers the
++ * gap above the page only, so the page keeps every click. A double click
++ * does what the title bar's does (System Settings › Desktop & Dock). */
++#main::before {
++  content: '';
++  position: absolute;
++  top: 0;
++  left: 0;
++  right: 0;
++  height: var(--meridian-gap);
++  app-region: drag;
++  -webkit-app-region: drag;
++}
++
+ content-region {
+   border-radius: var(--meridian-radius);
+   overflow: hidden;
+@@ -755,6 +770,11 @@ cr-icon-button[hidden] {
+   padding: 0 var(--meridian-gap) var(--meridian-gap);
+ }
+ 
++/* The Little window moves by its bar. */
++:host([little]) #main::before {
++  display: none;
++}
++
+ /* Sidebar on the right (Settings > General). The traffic lights stay top
+  * left, so the page leaves them a strip; the window drags by it. */
+ :host([sidebar-right]) #rootContainer {

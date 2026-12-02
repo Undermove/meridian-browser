@@ -33,7 +33,6 @@ const DEFAULTS = {
   terminal: { fontSize: 12.5, fontFamily: '', lineHeight: 1.15, scrollSpeed: 1 },
   layout: { treeWidth: 240, terminalHeight: '38%', sidePanelWidth: 320, showTree: true, showStatusBar: true, terminalTabs: 'top', editorTabs: 'top' },
   ui: { accent: '', look: 'default' },
-  agents: { autoContinue: false },
 };
 
 // The Workbench's looks, from the top of Customize. Kept apart from the person's own settings (in this
@@ -114,7 +113,7 @@ function sanitizeSettings(raw) {
   const num = (v, min, max, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d);
   const font = (v) => (typeof v === 'string' && v.length <= 200 && !/[;{}<>\\]/.test(v) ? v : '');
   const pick = (v, list, d) => (list.includes(v) ? v : d);
-  const e = r.editor || {}, t = r.terminal || {}, l = r.layout || {}, u = r.ui || {}, a = r.agents || {};
+  const e = r.editor || {}, t = r.terminal || {}, l = r.layout || {}, u = r.ui || {};
   return {
     editor: {
       fontSize: num(e.fontSize, 8, 40, DEFAULTS.editor.fontSize), fontFamily: font(e.fontFamily), lineHeight: num(e.lineHeight, 0, 80, DEFAULTS.editor.lineHeight),
@@ -132,7 +131,6 @@ function sanitizeSettings(raw) {
       editorTabs: pick(l.editorTabs, ['top', 'left'], 'top'),
     },
     ui: { accent: typeof u.accent === 'string' && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(u.accent) ? u.accent : '', look: pick(u.look, ['default', 'soft', 'minimal'], 'default') },
-    agents: { autoContinue: a.autoContinue === true },
   };
 }
 
@@ -1945,29 +1943,6 @@ function renderCustomizePanel(el) {
   txt.append(h('b', '', 'Safe Mode'), h('span', 'muted small', ' — start without plugins, user.css and settings.json. Use it if an add-on breaks the Workbench.'));
   safe.append(cb, txt);
   adv.appendChild(safe);
-  // After a restart, agents come back waiting for a "continue"; this sends it by itself.
-  const ac = h('label', 'switch-row auto-continue');
-  const acb = h('input');
-  acb.type = 'checkbox';
-  acb.checked = autoContinue();
-  acb.disabled = PRO.settings?.agents?.autoContinue === true;
-  acb.addEventListener('change', () => store('autoContinue', acb.checked ? '1' : ''));
-  const act = h('span');
-  act.append(h('b', '', 'Continue agents after a restart'), h('span', 'muted small', ' — when Meridian restarts, agent sessions come back where they were and wait. With this on, each one is told “continue” by itself.'));
-  ac.append(acb, act);
-  adv.appendChild(ac);
-  // A preview: the sessions as a list in the left pane, with what each is doing.
-  if (typeof chatsSetEnabled === 'function') {
-    const cl = h('label', 'switch-row chats-list');
-    const clb = h('input');
-    clb.type = 'checkbox';
-    clb.checked = chatsEnabled();
-    clb.addEventListener('change', () => chatsSetEnabled(clb.checked));
-    const clt = h('span');
-    clt.append(h('b', '', 'Chats list (preview)'), h('span', 'muted small', ' — agent sessions as a list next to Files and Changes, each saying whether it needs you, works or has finished.'));
-    cl.append(clb, clt);
-    adv.appendChild(cl);
-  }
   if (st.safeMode) adv.open = true;
   el.appendChild(adv);
 }

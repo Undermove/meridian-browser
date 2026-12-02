@@ -1,6 +1,5 @@
-// Studio: the Workbench's Claude Code session as a chat for designers, behind a flag that is off by
-// default. Off, the Workbench is as it was (no Studio, its calls refused, Claude Code started as
-// before). On: a task typed in Studio reaches the same Claude Code terminal (with Studio's rules),
+// Studio: the Workbench's Claude Code session as a chat for designers, in every build since 1.5.6
+// (no flag, no setting; these tests pass no switch for it). A task typed in Studio reaches the same Claude Code terminal (with Studio's rules),
 // its steps show in plain words, its permission question is a card answered with a button, only
 // the files it created or changed get cards, and «Студия | Workbench» shows the same session.
 // A stand-in Claude Code: nothing reaches a real AI.
@@ -240,36 +239,10 @@ async function click(wb, sel, { steady = false } = {}) {
 
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
 
-test('Studio off (the default): the Workbench is as before, Studio\'s calls are refused, Claude Code starts as before', async () => {
-  const s = await setup();
-  const b = await launch(['about:blank'], { profile: s.profile, args: s.args });
-  let wb;
-  try {
-    wb = await openWorkbench(b, s.project);
-    await sleep(500);
-    assert.equal(await wb.eval(`!!document.querySelector('#studio, .st-switch')`), false);
-    assert.equal(await wb.eval('document.body.classList.contains("studio-on")'), false);
-    assert.deepEqual(await wb.eval('window.workbench.studioInfo()'), { enabled: false });
-    for (const call of [`studioTranscript('t1', 0)`, `studioAnswer('x', 'allow')`, `studioBoost('get', 'example.com')`]) {
-      assert.equal(await wb.eval(`window.workbench.${call}.then(() => 'ok', (e) => e.message)`), 'Studio is off.');
-    }
-    // Even asked for, Studio's rules don't reach Claude Code.
-    await wb.eval(`launch('claude', { studio: true }).then((t) => !!t)`);
-    for (let i = 0; i < 100 && !fs.existsSync(path.join(s.project, '.argv')); i++) await sleep(100);
-    const argv = JSON.parse(fs.readFileSync(path.join(s.project, '.argv'), 'utf8'));
-    assert.ok(!argv.includes('--append-system-prompt'), argv.join(' '));
-    assert.ok(argv.includes('--settings'));
-  } finally {
-    wb?.close();
-    await b.close();
-    cleanup(s.project, s.bin, s.profile);
-  }
-});
-
-test('Studio on: a task in plain words, a permission card answered with a button, file cards, the same session in the Workbench', async () => {
+test('Studio: a task in plain words, a permission card answered with a button, file cards, the same session in the Workbench', async () => {
   const s = await setup();
   fs.writeFileSync(path.join(s.project, '.ask-trust'), '');
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -351,7 +324,7 @@ test('Studio on: a task in plain words, a permission card answered with a button
 
 test('Studio\'s Boost: what a site had is kept, Before/After switches it, Undo puts it back', async () => {
   const s = await setup();
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -382,7 +355,7 @@ test('Point and say: Studio\'s site tab gets the overlay; a click there names th
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/`;
   const s = await setup();
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb, site;
   try {
     wb = await openWorkbench(b, s.project);
@@ -486,7 +459,7 @@ async function startTask(wb, text) {
 
 test('The result: a page file the task wrote opens next to Studio by itself; the file has its card', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup(FAKE_SITE);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb, site;
   try {
     wb = await openWorkbench(b, s.project);
@@ -512,7 +485,7 @@ test('The result: a link in the last answer opens next to Studio (http and https
   const s = await setup(FAKE_SITE);
   // The answer ends with a link (the task wrote a page file too, which opens first).
   fs.writeFileSync(path.join(s.project, '.site-url'), url);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb, site;
   try {
     wb = await openWorkbench(b, s.project);
@@ -541,7 +514,7 @@ test('The result: a link in the last answer opens next to Studio (http and https
 test('A 50 MB session opens at its end in under 300 ms, renders 30 turns, pages back on scroll; old pictures are no file cards', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup(FAKE_SITE);
   fs.writeFileSync(path.join(s.project, '.big'), '');
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -578,7 +551,7 @@ test('A 50 MB session opens at its end in under 300 ms, renders 30 turns, pages 
 
 test('Layout: nothing clipped or overlapping at three widths; the splitter drags, keys move it, a double click resets it', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup(FAKE_SITE);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -626,10 +599,10 @@ test('Layout: nothing clipped or overlapping at three widths; the splitter drags
   }
 });
 
-test('«Кто вы?» is part of the first-run tour (Studio on), the pick is kept and opens Studio pinned; Settings changes it; the Workbench never asks', async () => {
+test('«Кто вы?» is part of the first-run tour, the pick is kept and opens Studio pinned; Settings changes it; the Workbench never asks', async () => {
   const s = await setup();
   const args = s.args.filter((a) => !a.startsWith('--meridian-test-persona'));
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...args, '--meridian-test-who', '--lang=en-US'] });
   try {
     // The tour: hello, then the heroes (once the window's UI is up).
     await b.waitFor(`!!app?.$?.onboarding?.show`, 15000);
@@ -667,7 +640,7 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
   fs.mkdirSync(home);
   fs.writeFileSync(path.join(home, '.ask-trust'), '');
   const args = s.args.filter((a) => !a.startsWith('--meridian-test-project'));
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...args, '--meridian-studio', '--lang=en-US', `--meridian-test-studio-home=${home}`] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...args, '--lang=en-US', `--meridian-test-studio-home=${home}`] });
   let wb;
   try {
     wb = await openWorkbench(b);
@@ -754,7 +727,7 @@ while True:
 
 test('A question Claude asks: its text and options on a card; the pick reaches Claude Code as the answer', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup(FAKE_QUESTION);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -792,7 +765,7 @@ test('The result beside the Workbench, again and again: never a crash, always be
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = (p) => `http://127.0.0.1:${server.address().port}/${p}`;
   const s = await setup();
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb;
   const pages = [];
   try {
@@ -837,7 +810,7 @@ test('The result beside the Workbench, again and again: never a crash, always be
 test('Folder question: «No» then again is still one task; «Allow» lets Claude Code go on', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup();
   fs.writeFileSync(path.join(s.project, '.ask-trust'), '');
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -915,7 +888,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const site = `http://127.0.0.1:${server.address().port}/`;
   const s = await setup(FAKE_STARTER);
-  const b = await launch(['about:blank', site], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=en-US'] });
+  const b = await launch(['about:blank', site], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb;
   const pages = [];
   try {
@@ -980,7 +953,7 @@ test('Tour → Remix: «studio-remix» opens Remix on the site Studio opened, th
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const site = `http://127.0.0.1:${server.address().port}/`;
   const s = await setup();
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=ru-RU'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
   let wb, page;
   try {
     // Remix is out of 1.5.3 (behind the flag): its code is still checked here with the flag on.
@@ -1064,7 +1037,7 @@ test('«Попробуйте»: every demo by a real click — on the page besid
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const shop = `http://127.0.0.1:${server.address().port}/batumi`;
   const s = await setup(FAKE_DEMO_POINT);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
   let wb;
   const pages = [];
   const shots = process.env.MERIDIAN_DEMO_SHOTS;
@@ -1278,7 +1251,7 @@ while True:
 
 test('Claude Code’s controls in Studio: «Изменить» rewinds to that message (conversation and code) and gives its text back; the mode menu sets plan / accept edits by ⇧Tab', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup(FAKE_CC_KEYS);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--lang=ru-RU'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
@@ -1360,7 +1333,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const other = `http://127.0.0.1:${server.address().port}/`;
     const s = await setup(FAKE_DEMO_POINT);
-    const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU', `--window-size=${W},900`] });
+    const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU', `--window-size=${W},900`] });
     let wb;
     const pages = [];
     const shots = process.env.MERIDIAN_DEMO_SHOTS;
@@ -1489,7 +1462,7 @@ test('The phone, open and closed four times, then its page closed mid-poll: no c
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const beside = `http://127.0.0.1:${server.address().port}/`;
   const s = await setup(FAKE_DEMO_POINT);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--meridian-studio', '--enable-meridian-toolkit', '--lang=ru-RU'] });
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
   let wb;
   try {
     wb = await openWorkbench(b);

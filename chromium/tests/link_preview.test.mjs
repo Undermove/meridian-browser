@@ -40,7 +40,7 @@ test('link previews: Shift over a link, no cookies, no local addresses, cached',
   const port = site.address().port;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.mkdirSync(path.join(profile, 'Default'));
-  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { ai_link_preview: true } }));
+  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: {} }));
   const b = await launch([`http://127.0.0.1:${port}/`], { profile, args: [`--meridian-ai-base-url=http://127.0.0.1:${api.address().port}`, `--meridian-preview-allow-hosts=127.0.0.1:${port}`] });
   const card = `app.shadowRoot.getElementById('linkPreview')`;
   const bubble = `app.shadowRoot.getElementById('statusBubble')`;

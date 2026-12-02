@@ -31,7 +31,6 @@ const DEFAULT_SETTINGS = {
   terminal: { fontSize: 12.5, fontFamily: '', lineHeight: 1.15 },
   layout: { treeWidth: 240, terminalHeight: '38%', sidePanelWidth: 320, showTree: true, showStatusBar: true, terminalTabs: 'top', editorTabs: 'top' },
   ui: { accent: '', look: 'default' },
-  agents: { autoContinue: false },
 };
 
 const USER_CSS = `/* Workbench user styles — loaded after the built-in styles, hot-reloaded on save.
@@ -121,8 +120,6 @@ ${JSON.stringify(DEFAULT_SETTINGS, null, 2)}
   bars; don't rebuild them with CSS.
 - \`ui.accent\`: hex colour to override the space colour (\`"#d97757"\`), empty = follow the space.
 - \`ui.look\`: \`"default"\` or \`"soft"\` (light, warm colours and rounder corners).
-- \`agents.autoContinue\`: after Meridian restarts, agent sessions come back resumed and wait with a
-  "Restored — continue?" bar; \`true\` sends "continue" to each one by itself.
 
 The Customize panel's looks (Familiar, Calm, Minimal) are laid over this file without
 changing it; «As it was» there takes them off.

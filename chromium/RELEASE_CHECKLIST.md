@@ -38,6 +38,11 @@ packaged app). Run it when no build or other test run is going on (`pgrep -f aut
    the npm machine is where `.cmd`-only installs show up). `todo` lines name the branch whose
    feature they wait for (`PENDING` at the top of `journey.test.mjs`): take the line out when that
    branch is merged, so they count.
+2b. **No flags** — `node --test release_no_flags.test.mjs` against the build being released
+   (`MERIDIAN_APP=…`): started with no feature switch and a fresh profile, ⇧⌘X opens the designer
+   toolkit, Studio and the Chats list are there, Settings has no feature switches and no
+   "preview"/"beta" labels, the Workbench's Customize › Advanced has Safe Mode as its only switch.
+   A finished feature is never behind a flag, a beta-only path, a label or a Settings switch.
 3. **Onboarding alone** — `node --test onboarding.test.mjs onboard_claude.test.mjs
    platform_words.test.mjs` on its own, not only inside the full run (a leftover state from an
    earlier file must not be what makes it pass).

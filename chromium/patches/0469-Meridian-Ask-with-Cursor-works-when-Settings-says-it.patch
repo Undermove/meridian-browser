@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 13:11:09 +0400
+Subject: [PATCH] Meridian: Ask with Cursor works when Settings says it is
+ signed in
+
+Cursor's CLI keeps its sign-in in the macOS login keychain and reads it
+with /usr/bin/security, which opens ~/Library/Keychains/login.keychain-db
+itself. Settings asks `cursor-agent status` outside Ask's sandbox ("Ready");
+Ask ran Cursor inside it, where all of ~/Library/Keychains was shut, so
+every question got "Cursor isn't signed in". Cursor's run may now open that
+one file (and SQLite's files beside it); the folder and every other
+keychain stay shut, and each item's access list still applies.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/local_agents.cc | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
+index c4753396bf..7becf5900d 100644
+--- a/chrome/browser/meridian/ai/local_agents.cc
++++ b/chrome/browser/meridian/ai/local_agents.cc
+@@ -257,6 +257,21 @@ std::vector<base::FilePath> CliOwnFolders(
+       out.push_back(home.AppendASCII(path));
+     }
+   }
++#if BUILDFLAG(IS_MAC)
++  // Cursor's CLI keeps its sign-in in the login keychain (it runs
++  // /usr/bin/security, which opens the keychain's file itself): without it
++  // the run says "not signed in" while `cursor-agent status`, run outside the
++  // sandbox for Settings, says signed in. Only that file (and SQLite's files
++  // beside it) opens; the rest of ~/Library/Keychains stays shut. The items
++  // in it are encrypted, and each one's access list still decides who may
++  // read it.
++  if (id == "cursor") {
++    for (const char* suffix : {"", "-journal", "-wal", "-shm"}) {
++      out.push_back(home.AppendASCII(std::string("Library/Keychains/") +
++                                     "login.keychain-db" + suffix));
++    }
++  }
++#endif
+   if (auto it = env.find("CODEX_HOME");
+       id == "codex" && it != env.end() && !it->second.empty()) {
+     out.push_back(base::FilePath::FromUTF8Unsafe(it->second));

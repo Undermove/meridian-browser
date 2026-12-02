@@ -1,8 +1,8 @@
 // Agents in the Workbench keep going: closing the Workbench's tab leaves them running (the reopened
 // Workbench shows the same terminal, with what it printed meanwhile), and after the browser restarts
 // each agent tab opens again resumed by its session id, with the same flags (bypass only when the
-// person chose it, the model, Remote Control) — and waits with "Restored — continue?" instead of
-// sending anything by itself.
+// person chose it, the model, Remote Control) — and is told "continue" once, by itself (1.5.6: no
+// switch for it, it just works).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -173,7 +173,7 @@ test('closing the Workbench tab leaves its agent running; the reopened Workbench
   }
 });
 
-test('after a restart Claude Code and Codex come back resumed with the same flags, and wait for "Continue"', { skip: process.platform === 'win32' && 'stand-ins are Python scripts' }, async () => {
+test('after a restart Claude Code and Codex come back resumed with the same flags, and go on by themselves', { skip: process.platform === 'win32' && 'stand-ins are Python scripts' }, async () => {
   const { project, bin, profile, args } = setup();
   let b, wb;
   try {
@@ -224,17 +224,11 @@ test('after a restart Claude Code and Codex come back resumed with the same flag
     assert.ok(codex.includes('-c'), 'Codex still reports to Mission Control');
     assert.equal(fs.readFileSync(path.join(project, '.sessions'), 'utf8'), '1', 'no new Claude Code session was started');
 
-    // Both wait: a bar on each, nothing typed into them.
-    await wb.waitFor(`S.terms.every((t) => !!t.el.querySelector('.restored-bar'))`, 5000);
-    await sleep(1500);
-    assert.ok(!(await wb.eval(termText(0))).includes('GOT continue'), 'nothing is sent by itself');
-    assert.match(await wb.eval(`S.terms[0].el.querySelector('.restored-bar .msg').textContent`), /Restored — continue\?/);
-    // "Continue" sends "continue" to that one only.
-    await wb.eval(`(activateTerm(S.terms[0]), true)`);
-    await click(wb, `S.terms[0].el.querySelector('.restored-bar [data-a="continue"]')`);
-    await wb.waitFor(`${termText(0)}.includes('GOT continue')`, 10000);
-    assert.equal(await wb.eval(`!!S.terms[0].el.querySelector('.restored-bar')`), false);
-    assert.ok(!(await wb.eval(termText(1))).includes('GOT continue'), 'the other one still waits');
+    // Both go on where they were: each is told "continue" once, by itself, no bar to click.
+    await wb.waitFor(`${termText(0)}.includes('GOT continue') && ${termText(1)}.includes('GOT continue')`, 15000);
+    assert.equal(await wb.eval(`!!document.querySelector('.restored-bar')`), false);
+    await sleep(1000);
+    assert.equal((await wb.eval(termText(0))).split('GOT continue').length - 1, 1, 'told once');
   } finally {
     try { wb?.close(); } catch {}
     await b?.close();
@@ -242,7 +236,7 @@ test('after a restart Claude Code and Codex come back resumed with the same flag
   }
 });
 
-test('with "continue by itself" on, a restored agent is told "continue" without a click', { skip: process.platform === 'win32' && 'stand-ins are Python scripts' }, async () => {
+test('continue after a restart needs no switch: Customize has none, a fresh profile goes on by itself', { skip: process.platform === 'win32' && 'stand-ins are Python scripts' }, async () => {
   const { project, bin, profile, args } = setup();
   let b, wb;
   try {
@@ -251,12 +245,9 @@ test('with "continue by itself" on, a restored agent is told "continue" without 
     await openProject(wb);
     await wb.eval(`launch('claude').then((t) => !!t)`);
     await wb.waitFor(`S.terms[0]?.sessionId === 's1'`, 15000);
-    // The switch in Customize › Advanced.
     await wb.eval(`(openPanel('customize'), true)`);
     await wb.waitFor(`!!document.querySelector('#side-body details.advanced')`);
-    await wb.eval(`(document.querySelector('#side-body details.advanced').open = true, true)`);
-    await click(wb, `document.querySelector('#side-body .auto-continue input')`);
-    await wb.waitFor(`localStorage.getItem('wb.autoContinue') === '1'`);
+    assert.equal(await wb.eval(`!!document.querySelector('#side-body .auto-continue')`), false, 'no switch');
     await sleep(1500);
     wb.close();
     await b.quit();
@@ -265,7 +256,6 @@ test('with "continue by itself" on, a restored agent is told "continue" without 
     await openProject(wb);
     await wb.waitFor(`${termText(0)}.includes('RESUMED s1')`, 20000);
     await wb.waitFor(`${termText(0)}.includes('GOT continue')`, 15000);
-    assert.equal(await wb.eval(`!!document.querySelector('.restored-bar')`), false);
     // Not in bypass: the person never chose it.
     assert.ok(!argvOf(project, 'claude', 2).includes('bypassPermissions'));
   } finally {

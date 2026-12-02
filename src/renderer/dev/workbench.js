@@ -1365,7 +1365,6 @@ function mountTerm(info) {
     if (t.exited) { if (data === '\r') restartTerm(t); return; }
     wb.ptyWrite(t.id, data);
     noteTyped(t, data);
-    if (t.restoredBar && data.length === 1 && data >= ' ') hideRestoredBar(t);
   });
   xterm.attachCustomKeyEventHandler((e) => {
     if (e.type === 'keydown' && (IS_MAC ? e.metaKey : e.ctrlKey && e.shiftKey) && e.key.toLowerCase() === 'k') { xterm.clear(); return false; }
@@ -1429,7 +1428,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   if (t.guard && kind !== 'shell') t.xterm.writeln('\x1b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\x1b[0m');
   if (info.browserTools && kind !== 'shell') t.xterm.writeln(`\x1b[2mMeridian browser tools are connected for this session (access: ${ACCESS_LABEL[S.info?.agentAccess] || 'off'} — change it in Settings → AI).\x1b[0m`);
   activateTerm(t);
-  if (restored) showRestoredBar(t);
+  if (restored) continueAfterRestart(t);
   return t;
 }
 
@@ -1527,7 +1526,7 @@ function saveTermName(t, name) {
   try { sessionStorage.setItem('termNames', JSON.stringify(all)); } catch {}
   syncTermMeta(t);
   if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
-  if (typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats preview)
+  if (typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats list)
 }
 
 // A name given by hand, else the session's name (Claude Code's status line), else the terminal's title.
@@ -1645,7 +1644,7 @@ function renderTermTabs() {
   $('#term-empty').hidden = S.terms.length > 0;
   renderTermStart();
   sendMissionNames();
-  if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); // the Chats list (a preview, off by default)
+  if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); // the Chats list
 }
 
 // ---------------------------------------------------------------- a terminal's settings
@@ -2142,54 +2141,12 @@ async function restoreClaudeSessions(root) {
   saveClaudeSessions();
 }
 
-// A session reopened after a restart waits for the person: "Restored — continue?". Never sends the
-// last prompt again; "Continue" types "continue". agents.autoContinue (settings) or "Always" here
-// does that by itself.
-function autoContinue() {
-  return (typeof PRO !== 'undefined' && PRO.settings?.agents?.autoContinue === true) || load('autoContinue') === '1';
-}
-function continueAgent(t) {
-  hideRestoredBar(t);
+// A session reopened after a restart goes on where it was: it is told "continue" by itself (never the last
+// prompt again).
+function continueAfterRestart(t) {
+  t.xterm.writeln('\x1b[2mRestored after Meridian restarted — continuing.\x1b[0m');
   if (typeof typeRequest === 'function') typeRequest(t, 'continue');
   else { wb.ptyWrite(t.id, 'continue'); setTimeout(() => wb.ptyWrite(t.id, '\r'), 150); }
-}
-function showRestoredBar(t) {
-  if (autoContinue()) {
-    t.xterm.writeln('\x1b[2mRestored after Meridian restarted — continuing (turn this off in Customize › Advanced).\x1b[0m');
-    continueAgent(t);
-    return;
-  }
-  const bar = document.createElement('div');
-  bar.className = 'restored-bar';
-  const msg = document.createElement('span');
-  msg.className = 'msg';
-  msg.textContent = `Restored — continue?${t.permissionMode === 'bypassPermissions' ? ' (bypass, as before)' : ''}`;
-  msg.title = 'Meridian restarted and reopened this session where it was. Nothing was sent to it.';
-  const auto = document.createElement('label');
-  auto.className = 'auto small';
-  auto.title = 'Continue restored sessions by themselves from now on';
-  const cb = document.createElement('input');
-  cb.type = 'checkbox';
-  cb.addEventListener('change', () => store('autoContinue', cb.checked ? '1' : ''));
-  auto.append(cb, document.createTextNode('Always'));
-  const go = document.createElement('button');
-  go.className = 'btn small accent';
-  go.dataset.a = 'continue';
-  go.textContent = 'Continue';
-  go.addEventListener('click', () => continueAgent(t));
-  const x = document.createElement('button');
-  x.className = 'icon-btn small';
-  x.dataset.a = 'dismiss';
-  x.title = 'Dismiss';
-  x.innerHTML = icon('x', 12);
-  x.addEventListener('click', () => { hideRestoredBar(t); t.xterm.focus(); });
-  bar.append(msg, auto, go, x);
-  t.el.appendChild(bar);
-  t.restoredBar = bar;
-}
-function hideRestoredBar(t) {
-  t.restoredBar?.remove();
-  t.restoredBar = null;
 }
 
 function initTerminals() {

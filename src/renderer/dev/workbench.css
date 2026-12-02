@@ -846,10 +846,6 @@ body[data-look="soft"] #side-pane .switch-row, body[data-look="soft"] .panel .pr
 body[data-look="soft"][data-term-tabs="left"] .ttab, body[data-look="soft"][data-editor-tabs="left"] .etab { border-radius: 8px; margin: 1px 6px; }
 
 /* ------------------------------------------------------------ a restored agent: "continue?" */
-.restored-bar { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--space) 45%, var(--border)); box-shadow: var(--shadow); font-size: 12px; }
-.restored-bar .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.restored-bar .auto { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); white-space: nowrap; }
-.restored-bar .auto input { margin: 0; }
 
 /* The space's AI account a terminal runs as, and the Insights filter by account. */
 .ci-accounts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }

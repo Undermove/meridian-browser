@@ -143,16 +143,7 @@ def sidebar_mac(t):
                       '    return;\n  }\n')
 edit('chrome/browser/meridian/sidebar_handler_mac.mm', sidebar_mac)
 
-# Studio (when it is in the tree): on in the beta; the page learns it is the beta.
-studio = os.path.join(M, 'workbench/studio.cc')
-if os.path.exists(studio):
-    def st(t):
-        t = add_include(t, 'chrome/browser/meridian/beta.h')
-        t = guard_body(t, 'bool StudioEnabled(',
-                       '  if (IsBeta()) {\n    return true;\n  }\n')
-        return once(t, '    info.Set("enabled", on);\n',
-                    '    info.Set("enabled", on);\n    if (IsBeta()) {\n      info.Set("beta", true);\n    }\n')
-    edit('chrome/browser/meridian/workbench/studio.cc', st)
+# Studio, the designer toolkit and the Chats list are on in every build since 1.5.6: no glue.
 
 # The browser's WebUI (sidebar, Boost editor…) learns it is the beta: loadTimeData 'meridianBeta'.
 def webui(t):
@@ -176,11 +167,4 @@ if os.path.exists(remix):
                     "       loadTimeData.getBoolean('meridianBeta'));\n}")
     edit('chrome/browser/resources/webui_browser/meridian/remix.ts', rx)
 
-# Designer toolkit (when it is in the tree): on in the beta.
-tk = os.path.join(M, 'toolkit/toolkit_tab_helper.cc')
-if os.path.exists(tk):
-    def tkf(t):
-        t = add_include(t, 'chrome/browser/meridian/beta.h')
-        return guard_body(t, 'bool Enabled(Profile* profile', '  if (IsBeta()) {\n    return true;\n  }\n')
-    edit('chrome/browser/meridian/toolkit/toolkit_tab_helper.cc', tkf)
 print('glue applied')
