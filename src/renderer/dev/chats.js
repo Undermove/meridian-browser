@@ -62,7 +62,7 @@ function chatsStart() {
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('focus', onVis);
   CHATS.timer = setInterval(() => chatsRender(), 30000);
-  // ⌥⇧↑ / ⌥⇧↓ (Alt+Shift elsewhere): the previous / next chat, from anywhere but the code editor.
+  // ⌥↑ / ⌥↓ (and ⌥⇧↑ / ⌥⇧↓): the previous / next chat, from anywhere but the code editor.
   document.addEventListener('keydown', chatsStepKeys, true);
   // The terminal folded away or shown again.
   const folds = new MutationObserver(() => chatsReport());
@@ -231,13 +231,13 @@ function chatsRow(t) {
 
 // ---------------------------------------------------------------- previous / next chat
 
-// Not ⌥↑/⌥↓: Claude Code uses those itself (meta+up/down: its diff file list, agent groups), and the
-// terminal must keep getting them. Not ⌥⌘↑/⌥⌘↓ (Ctrl+Alt): the browser keeps those for the previous /
-// next tab whatever the page does, so the page never sees them. ⌥⇧↑/⌥⇧↓ (Alt+Shift), as in Slack,
-// go nowhere in a terminal; the code editor keeps them (copy the line up/down).
+// ⌥↑/⌥↓ (Alt+↑/↓), as in Slack, Telegram and Time, also from the terminal: the list takes them before
+// the terminal does (Claude Code's own ⌥↑/⌥↓ give way; the owner's call). ⌥⇧↑/⌥⇧↓ do the same, as
+// before. Not ⌥⌘↑/⌥⌘↓ (Ctrl+Alt): the browser keeps those for the previous / next tab whatever the
+// page does. The code editor keeps them all (move / copy the line up or down), and so does a rename.
 function chatsStepKeys(e) {
   if (!CHATS.on || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-  if (!(e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey)) return;
+  if (!(e.altKey && !e.metaKey && !e.ctrlKey)) return;
   if (e.target?.closest?.('.monaco-editor, .chat-rename')) return;
   e.preventDefault();
   e.stopPropagation();

@@ -237,7 +237,7 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
   }
 });
 
-test("Chats list: no empty room before the agent's icon without a mark; ⌥⇧↑/⌥⇧↓ go to the previous/next chat, also from the terminal", async (t) => {
+test("Chats list: no empty room before the agent's icon without a mark; ⌥↑/⌥↓ (and ⌥⇧↑/⌥⇧↓) go to the previous/next chat, also from the terminal", async (t) => {
   let browser;
   try { browser = chromium && await chromium.launch({ headless: true }); } catch {}
   if (!browser) { t.skip('Playwright Chromium is not installed'); return; }
@@ -264,21 +264,27 @@ test("Chats list: no empty room before the agent's icon without a mark; ⌥⇧�
     });
     const active = () => p.evaluate(() => S.activeTerm.id);
     assert.equal(await active(), '2');
-    await p.keyboard.press('Alt+Shift+ArrowDown');
+    // ⌥↑/⌥↓ alone, as in Slack, Telegram and Time.
+    await p.keyboard.press('Alt+ArrowDown');
     assert.equal(await active(), '3');
-    await p.keyboard.press('Alt+Shift+ArrowUp');
-    await p.keyboard.press('Alt+Shift+ArrowUp');
+    await p.keyboard.press('Alt+ArrowUp');
+    await p.keyboard.press('Alt+ArrowUp');
     assert.equal(await active(), '1');
     // At the top it stays.
+    await p.keyboard.press('Alt+ArrowUp');
+    assert.equal(await active(), '1');
+    // ⌥⇧↑/⌥⇧↓ still work.
+    await p.keyboard.press('Alt+Shift+ArrowDown');
+    assert.equal(await active(), '2');
     await p.keyboard.press('Alt+Shift+ArrowUp');
     assert.equal(await active(), '1');
     assert.deepEqual(await p.evaluate(() => window.__typed.filter((k) => k.startsWith('Arrow'))), [], 'the terminal never got them');
-    // ⌥↑/⌥↓ alone stay the terminal's (Claude Code uses them).
-    await p.keyboard.press('Alt+ArrowDown');
+    // Plain ↑/↓ stay the terminal's.
+    await p.keyboard.press('ArrowDown');
     assert.equal(await active(), '1');
     assert.deepEqual(await p.evaluate(() => window.__typed.filter((k) => k.startsWith('Arrow'))), ['ArrowDown']);
     // Down to the last running chat; the ended one only while «Ended» is open.
-    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+Shift+ArrowDown');
+    for (let i = 0; i < 6; i++) await p.keyboard.press('Alt+ArrowDown');
     assert.equal(await active(), '5');
     await p.evaluate(() => { document.querySelector('details.chats-ended').open = true; });
     await p.keyboard.press('Alt+Shift+ArrowDown');
@@ -298,9 +304,17 @@ test("Chats list: no empty room before the agent's icon without a mark; ⌥⇧�
       }, id);
       assert.ok(seen, `row ${id} in view`);
     }
-    // Off: the keys do nothing.
-    await p.evaluate(() => chatsStop());
-    await p.keyboard.press('Alt+Shift+ArrowUp');
+    // The code editor keeps ⌥↑/⌥↓ (move the line).
+    await p.evaluate(() => {
+      const ed = document.createElement('div'); ed.className = 'monaco-editor';
+      const ta = document.createElement('textarea'); ed.appendChild(ta); document.body.appendChild(ed); ta.focus();
+    });
+    await p.keyboard.press('Alt+ArrowUp');
+    assert.equal(await active(), '6');
+    await p.evaluate(() => document.querySelector('.monaco-editor').remove());
+    // Before the list is up (CHATS.on false): the keys do nothing. (The list has no switch since 1.5.6.)
+    await p.evaluate(() => { CHATS.on = false; });
+    await p.keyboard.press('Alt+ArrowUp');
     assert.equal(await active(), '6');
     assert.deepEqual(p.errors, []);
     await p.close();

@@ -162,7 +162,7 @@ const visibleTabs = `[...document.querySelectorAll('#term-tab-list .ttab')].filt
 
 test('Chats list: sessions with their status from hooks, done-unseen clears when shown, one mark in the sidebar, a click opens the one that needs you', async () => {
   const { project, bin } = setup();
-  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
+  const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-keys'] });
   let wb;
   try {
     wb = await openWorkbench(b);
@@ -265,6 +265,20 @@ test('Chats list: sessions with their status from hooks, done-unseen clears when
     await sleep(500);
     assert.equal(await rowState(wb, bb), 'idle');
     assert.equal(await b.eval(badgeText), 'none');
+
+    // ⌥↓/⌥↑ (and ⌥⇧↑) step through the chats as in Slack, Telegram and Time: real key presses through
+    // AppKit and the browser (nothing there may keep them from the page), the terminal focused.
+    if (process.platform === 'darwin') {
+      const OPT = 1 << 19, SHIFT = 1 << 17;
+      const key = (code, ch, mods) => b.eval(`app.$.tabstrip.handler_.testKeyPress(${code}, '${ch}', ${mods})`);
+      await wb.eval(`(() => { document.querySelector('#term-area .xterm-helper-textarea')?.focus(); return true; })()`);
+      await key(125, '\\uF701', OPT);  // ⌥↓
+      await wb.waitFor(`S.activeTerm?.id === ${JSON.stringify(c)}`);
+      await key(126, '\\uF700', OPT);  // ⌥↑
+      await wb.waitFor(`S.activeTerm?.id === ${JSON.stringify(bb)}`);
+      await key(126, '\\uF700', OPT | SHIFT);  // ⌥⇧↑
+      await wb.waitFor(`S.activeTerm?.id === ${JSON.stringify(a)}`);
+    }
 
     // Files and Changes still switch; Chats comes back.
     await click(wb, `document.querySelector('#view-files')`);
