@@ -1,0 +1,1071 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Wed, 2 Dec 2026 13:11:31 +0400
+Subject: [PATCH] Meridian: Studio works through any agent the person has
+
+Studio started tasks only with Claude Code (studio && kind == "claude").
+Now a Studio task runs with any agent the Workbench starts: Studio's rules
+reach each by its own means (Claude Code --append-system-prompt, Codex
+developer_instructions, an instructions file for OpenCode and Copilot, the
+first message for the rest), Meridian's MCP server reaches Gemini and Qwen
+Code through their system settings file and Cursor through the task
+folder's .cursor/mcp.json, the model picked in Studio's switcher goes to
+--model, and the chat is read from each agent's own record (Codex, Gemini,
+Qwen, Copilot JSONL; OpenCode's SQLite database).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../workbench/agent_insights_unittest.cc      |  46 +++++
+ chrome/browser/meridian/workbench/agents.cc   | 195 +++++++++++++++---
+ chrome/browser/meridian/workbench/agents.h    |  35 +++-
+ .../meridian/workbench/agents_unittest.cc     | 142 +++++++++++++
+ chrome/browser/meridian/workbench/studio.cc   | 102 ++++++++-
+ chrome/browser/meridian/workbench/studio.h    |  14 ++
+ .../browser/meridian/workbench/studio_core.cc | 115 +++++++++++
+ .../meridian/workbench/workbench_handler.cc   |  45 ++--
+ .../meridian/workbench/workbench_handler.h    |  12 ++
+ 9 files changed, 657 insertions(+), 49 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+index 2f9963e1cf..5a5f9fb280 100644
+--- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
++++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+@@ -20,7 +20,9 @@
+ #include "base/strings/string_split.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/stringprintf.h"
++#include "base/json/json_reader.h"
+ #include "chrome/browser/meridian/workbench/context_insights.h"
++#include "chrome/browser/meridian/workbench/studio.h"
+ #include "sql/database.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+@@ -533,5 +535,49 @@ TEST(AgentInsightsTest, WhichAgentsHaveInsights) {
+   EXPECT_EQ(InsightsUnavailableReason("claude"), "");
+ }
+ 
++// Studio's chat of an OpenCode task: the session's text and tool parts as
++// lines, read again only when something changed.
++TEST(AgentInsightsTest, StudioReadsAnOpenCodeSession) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath db = dir.GetPath().AppendASCII("opencode.db");
++  MakeOpenCodeDb(db);
++  base::DictValue first =
++      ReadOpenCodeTranscript(db, "ses_df07b488fffe3rYjjLr4sRVdkQ", 0);
++  EXPECT_TRUE(first.FindBool("reset").value_or(false));
++  const std::string text = *first.FindString("text");
++  std::vector<std::string> lines = base::SplitString(
++      text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++  ASSERT_GE(lines.size(), 2u);
++  std::optional<base::Value> v = base::JSONReader::Read(lines[0], 0);
++  ASSERT_TRUE(v && v->is_dict());
++  EXPECT_EQ(*v->GetDict().FindString("role"), "user");
++  EXPECT_EQ(*v->GetDict().FindStringByDottedPath("part.type"), "text");
++  bool tool = false;
++  for (const std::string& line : lines) {
++    std::optional<base::Value> l = base::JSONReader::Read(line, 0);
++    const std::string* type =
++        l ? l->GetDict().FindStringByDottedPath("part.type") : nullptr;
++    // Only what the chat shows: no step markers.
++    ASSERT_TRUE(type && (*type == "text" || *type == "tool")) << line;
++    tool = tool || *type == "tool";
++  }
++  EXPECT_TRUE(tool);
++  // Nothing changed: nothing again.
++  const double next = first.FindDouble("next").value_or(0);
++  base::DictValue again = ReadOpenCodeTranscript(
++      db, "ses_df07b488fffe3rYjjLr4sRVdkQ", static_cast<int64_t>(next));
++  EXPECT_EQ(*again.FindString("text"), "");
++  EXPECT_FALSE(again.FindBool("reset").value_or(true));
++  // Another session, or no database: empty.
++  EXPECT_EQ(*ReadOpenCodeTranscript(db, "ses_none", 0).FindString("text"), "");
++  EXPECT_EQ(*ReadOpenCodeTranscript(dir.GetPath().AppendASCII("no.db"),
++                                    "ses_df07b488fffe3rYjjLr4sRVdkQ", 0)
++                 .FindString("text"),
++            "");
++  EXPECT_EQ(StudioTranscriptFormat(AgentFormat::kOpenCode), "opencode");
++  EXPECT_EQ(StudioTranscriptFormat(AgentFormat::kCodex), "codex");
++}
++
+ }  // namespace
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index 68fbad6569..9719ac6cd8 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -58,7 +58,7 @@ const std::vector<Agent>& Agents() {
+           {"codex", "Codex", "codex", "npm install -g @openai/codex",
+            "https://github.com/openai/codex#quickstart", true, false},
+           {"gemini", "Gemini", "gemini", "npm install -g @google/gemini-cli",
+-           "https://github.com/google-gemini/gemini-cli#-installation", false,
++           "https://github.com/google-gemini/gemini-cli#-installation", true,
+            false},
+           {"copilot", "Copilot", "copilot", "npm install -g @github/copilot",
+            "https://github.com/github/copilot-cli#installation", true, true},
+@@ -70,7 +70,7 @@ const std::vector<Agent>& Agents() {
+            "https://cursor.com/cli", false, true},
+           {"qwen", "Qwen Code", "qwen",
+            "npm install -g @qwen-code/qwen-code@latest",
+-           "https://github.com/QwenLM/qwen-code#installation", false, true},
++           "https://github.com/QwenLM/qwen-code#installation", true, true},
+           {"amp", "Amp", "amp", "npm install -g @sourcegraph/amp",
+            "https://ampcode.com/manual", false, true},
+           {"goose", "Goose", "goose", "brew install block-goose-cli",
+@@ -221,6 +221,21 @@ void AddShellStartup(LaunchSpec& spec, const McpBridge& bridge) {
+ 
+ }  // namespace
+ 
++bool StudioIntroInMessage(const std::string& kind) {
++  return kind != "claude" && kind != "codex" && kind != "opencode" &&
++         kind != "copilot";
++}
++
++bool IsAgentModelName(std::string_view model) {
++  if (model.empty() || model.size() > 100 || model.front() == '-') {
++    return false;
++  }
++  return std::ranges::all_of(model, [](char c) {
++    return base::IsAsciiAlphaNumeric(c) || c == '.' || c == '_' || c == '-' ||
++           c == ':' || c == '/' || c == '@' || c == '[' || c == ']';
++  });
++}
++
+ std::string FindExecutable(const std::string& name,
+                            const std::string& search_path) {
+   return ai::FindProgram(name, search_path);
+@@ -378,16 +393,23 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+   spec.title = agent->label;
+   spec.argv = {bin};
+   base::FilePath dir;
+-  auto private_file = [&](const std::string& prefix,
+-                          const base::DictValue& content)
+-      -> std::optional<base::FilePath> {
++  // This session's private temp folder, removed when the terminal ends.
++  auto private_dir = [&] {
+     if (dir.empty()) {
+       if (!base::CreateNewTempDirectory(FILE_PATH_LITERAL("meridian-mcp-"), &dir)) {
+-        return std::nullopt;
++        return false;
+       }
+       MakePrivate(dir, 0700);
+       spec.cleanup.push_back(dir);
+     }
++    return true;
++  };
++  auto private_file = [&](const std::string& prefix,
++                          const base::DictValue& content)
++      -> std::optional<base::FilePath> {
++    if (!private_dir()) {
++      return std::nullopt;
++    }
+     base::FilePath file = dir.AppendUTF8(
+         prefix + "-" + base::HexEncodeLower(base::RandBytesAsVector(4)) +
+         ".json");
+@@ -399,13 +421,15 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+     MakePrivate(file, 0600);
+     return file;
+   };
++  // What Claude Code is told on top of its prompt: the vault's note and
++  // Studio's rules, in one --append-system-prompt.
++  std::vector<std::string> claude_appends;
+   if (!bridge.secret_names.empty()) {
+     std::string names = base::JoinString(bridge.secret_names, ", ");
+     spec.env["MERIDIAN_VAULT_SECRETS"] =
+         base::JoinString(bridge.secret_names, ",");
+     if (kind == "claude") {
+-      spec.argv.push_back("--append-system-prompt");
+-      spec.argv.push_back(
++      claude_appends.push_back(
+           "Meridian Workbench: this project's secrets live in Meridian's "
+           "encrypted vault and are already set as environment variables in "
+           "this session: " +
+@@ -423,6 +447,57 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+           "variables.");
+     }
+   }
++  // The model picked in Studio, by the agent's own flag.
++  if (!bridge.model.empty() && IsAgentModelName(bridge.model) &&
++      (kind == "claude" || kind == "codex" || kind == "gemini" ||
++       kind == "qwen" || kind == "copilot" || kind == "opencode" ||
++       kind == "cursor")) {
++    spec.argv.push_back("--model");
++    spec.argv.push_back(bridge.model);
++  }
++  // Studio's rules, by the agent's own means (the others: in the first
++  // message, StudioIntroInMessage).
++  const std::string& rules = bridge.studio_rules;
++  std::optional<base::FilePath> rules_file;
++  auto write_rules = [&](const std::string& name) -> std::optional<base::FilePath> {
++    if (!private_dir()) {
++      return std::nullopt;
++    }
++    base::FilePath sub = dir.AppendUTF8(
++        "studio-" + base::HexEncodeLower(base::RandBytesAsVector(4)));
++    if (!base::CreateDirectory(sub)) {
++      return std::nullopt;
++    }
++    MakePrivate(sub, 0700);
++    base::FilePath file = sub.AppendUTF8(name);
++    if (!base::WriteFile(file, rules)) {
++      return std::nullopt;
++    }
++    MakePrivate(file, 0600);
++    return file;
++  };
++  if (!rules.empty()) {
++    if (kind == "claude") {
++      claude_appends.push_back(rules);
++    } else if (kind == "codex") {
++      spec.argv.push_back("-c");
++      spec.argv.push_back("developer_instructions=" + Toml(rules));
++    } else if (kind == "opencode") {
++      // OPENCODE_CONFIG's "instructions" (below).
++      rules_file = write_rules("studio.md");
++    } else if (kind == "copilot") {
++      // Copilot reads AGENTS.md in the folders this variable lists, besides
++      // the project's.
++      if (std::optional<base::FilePath> file = write_rules("AGENTS.md")) {
++        spec.env["COPILOT_CUSTOM_INSTRUCTIONS_DIRS"] =
++            file->DirName().AsUTF8Unsafe();
++      }
++    }
++  }
++  if (!claude_appends.empty()) {
++    spec.argv.push_back("--append-system-prompt");
++    spec.argv.push_back(base::JoinString(claude_appends, "\n\n"));
++  }
+   if (kind == "claude" && bridge.claude_settings) {
+     if (std::optional<base::FilePath> file =
+             private_file("settings", *bridge.claude_settings)) {
+@@ -438,13 +513,19 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+   for (const std::string& a : bridge.args) {
+     bridge_args.Append(a);
+   }
+-  if (agent->mcp) {
++  // Meridian's server the way most agents write one ({command, args}).
++  auto meridian_server = [&] {
++    return base::DictValue()
++        .Set("command", bridge.command)
++        .Set("args", bridge_args.Clone());
++  };
++  const bool cursor_in_studio =
++      kind == "cursor" && !bridge.studio_task_dir.empty();
++  if (agent->mcp || cursor_in_studio) {
+     spec.browser_tools = true;
+     if (kind == "claude") {
+-      base::DictValue servers = base::DictValue().Set(
+-          "meridian", base::DictValue()
+-                          .Set("command", bridge.command)
+-                          .Set("args", bridge_args.Clone()));
++      base::DictValue servers =
++          base::DictValue().Set("meridian", meridian_server());
+       if (!bridge.figma_url.empty()) {
+         servers.Set("figma", base::DictValue()
+                                  .Set("type", "http")
+@@ -466,18 +547,24 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+                        {"-c", "mcp_servers.meridian.command=" +
+                                   Toml(bridge.command),
+                         "-c", "mcp_servers.meridian.args=[" + args + "]"});
++      if (!bridge.figma_url.empty()) {
++        spec.argv.insert(spec.argv.end(),
++                         {"-c", "mcp_servers.figma.url=" +
++                                    Toml(bridge.figma_url)});
++      }
+     } else if (kind == "copilot") {
++      base::DictValue servers = base::DictValue().Set(
++          "meridian", meridian_server()
++                          .Set("type", "local")
++                          .Set("tools", base::ListValue().Append("*")));
++      if (!bridge.figma_url.empty()) {
++        servers.Set("figma", base::DictValue()
++                                 .Set("type", "http")
++                                 .Set("url", bridge.figma_url)
++                                 .Set("tools", base::ListValue().Append("*")));
++      }
+       std::optional<base::FilePath> file = private_file(
+-          "mcp",
+-          base::DictValue().Set(
+-              "mcpServers",
+-              base::DictValue().Set(
+-                  "meridian",
+-                  base::DictValue()
+-                      .Set("type", "local")
+-                      .Set("command", bridge.command)
+-                      .Set("args", bridge_args.Clone())
+-                      .Set("tools", base::ListValue().Append("*")))));
++          "mcp", base::DictValue().Set("mcpServers", std::move(servers)));
+       if (file) {
+         spec.argv.push_back("--additional-mcp-config");
+         spec.argv.push_back("@" + file->AsUTF8Unsafe());
+@@ -488,18 +575,66 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+       for (const std::string& a : bridge.args) {
+         command.Append(a);
+       }
+-      std::optional<base::FilePath> file = private_file(
+-          "opencode",
++      base::DictValue servers = base::DictValue().Set(
++          "meridian", base::DictValue()
++                          .Set("type", "local")
++                          .Set("command", std::move(command))
++                          .Set("enabled", true));
++      if (!bridge.figma_url.empty()) {
++        servers.Set("figma", base::DictValue()
++                                 .Set("type", "remote")
++                                 .Set("url", bridge.figma_url)
++                                 .Set("enabled", true));
++      }
++      base::DictValue config =
+           base::DictValue()
+               .Set("$schema", "https://opencode.ai/config.json")
+-              .Set("mcp", base::DictValue().Set(
+-                              "meridian", base::DictValue()
+-                                              .Set("type", "local")
+-                                              .Set("command", std::move(command))
+-                                              .Set("enabled", true))));
++              .Set("mcp", std::move(servers));
++      if (rules_file) {
++        config.Set("instructions",
++                   base::ListValue().Append(rules_file->AsUTF8Unsafe()));
++      }
++      std::optional<base::FilePath> file = private_file("opencode", config);
+       if (file) {
+         spec.env["OPENCODE_CONFIG"] = file->AsUTF8Unsafe();
+       }
++    } else if (kind == "gemini" || kind == "qwen") {
++      // Their system defaults (the lowest of their settings files, which
++      // the person's own settings override): only this session's.
++      base::DictValue servers =
++          base::DictValue().Set("meridian", meridian_server());
++      if (!bridge.figma_url.empty()) {
++        servers.Set("figma",
++                    base::DictValue().Set("httpUrl", bridge.figma_url));
++      }
++      std::optional<base::FilePath> file = private_file(
++          kind, base::DictValue().Set("mcpServers", std::move(servers)));
++      if (file) {
++        spec.env[kind == "gemini" ? "GEMINI_CLI_SYSTEM_DEFAULTS_PATH"
++                                  : "QWEN_CODE_SYSTEM_DEFAULTS_PATH"] =
++            file->AsUTF8Unsafe();
++      }
++    } else if (cursor_in_studio) {
++      // A folder Studio made for the task (never the person's own): its
++      // .cursor/mcp.json, and the servers in it approved for the session.
++      base::DictValue servers =
++          base::DictValue().Set("meridian", meridian_server());
++      if (!bridge.figma_url.empty()) {
++        servers.Set("figma", base::DictValue().Set("url", bridge.figma_url));
++      }
++      const base::FilePath folder =
++          bridge.studio_task_dir.AppendASCII(".cursor");
++      if (base::CreateDirectory(folder) &&
++          base::WriteFile(
++              folder.AppendASCII("mcp.json"),
++              base::WriteJsonWithOptions(
++                  base::DictValue().Set("mcpServers", std::move(servers)),
++                  base::JSONWriter::OPTIONS_PRETTY_PRINT)
++                  .value_or("{}"))) {
++        spec.argv.push_back("--approve-mcps");
++      } else {
++        spec.browser_tools = false;
++      }
+     }
+   } else {
+     spec.notes.push_back(std::string(agent->label) +
+diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
+index 87ff316f59..5733917ca2 100644
+--- a/chrome/browser/meridian/workbench/agents.h
++++ b/chrome/browser/meridian/workbench/agents.h
+@@ -8,6 +8,7 @@
+ #include <map>
+ #include <optional>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "base/files/file_path.h"
+@@ -18,10 +19,11 @@ namespace meridian::workbench {
+ 
+ // Coding agents and the shell, as the Workbench starts them.
+ //
+-// When Claude Code, Codex, Copilot or OpenCode is started from the
+-// Workbench, Meridian's MCP server is wired in for that one session through
+-// command-line flags or a private temp file; the person's global CLI configs
+-// are never touched. The browser still enforces the agent access level from
++// When Claude Code, Codex, Copilot, OpenCode, Gemini or Qwen Code is started
++// from the Workbench, Meridian's MCP server is wired in for that one session
++// through command-line flags, environment variables or a private temp file;
++// the person's global CLI configs are never touched. (Cursor reads servers
++// only from a project's folder: it gets them in Studio's own task folders.) The browser still enforces the agent access level from
+ // Settings > AI on every tool call.
+ 
+ // {claude: {id, label, installed, path, install, mcp, extra}, …}
+@@ -49,10 +51,33 @@ struct McpBridge {
+   // told, so it reads them instead of hunting for the blanked .env values.
+   std::vector<std::string> secret_names;
+   // Studio: the Figma desktop app's own MCP server (read-only design
+-  // context) for Claude Code, when the person connected Figma ("": none).
++  // context), when the person connected Figma ("": none).
+   std::string figma_url;
++  // Studio (studio.h): what a session started from Studio is told on top of
++  // its agent's own prompt, by that agent's own means: Claude Code's
++  // --append-system-prompt, Codex's developer_instructions, an instructions
++  // file for OpenCode and Copilot. The others get it with their first message
++  // (StudioIntroInMessage). "": not a Studio session.
++  std::string studio_rules;
++  // Studio: the model picked in Studio's switcher (IsAgentModelName), "" =
++  // the agent's own.
++  std::string model;
++  // Studio: the task's own folder in Studio's home (empty: the person's own
++  // folder). Cursor reads MCP servers only from a project's
++  // .cursor/mcp.json, so Studio writes one there, in its own folders only.
++  base::FilePath studio_task_dir;
+ };
+ 
++// Agents with no way to add to their prompt for one session: Studio puts its
++// rules in front of the task's first message instead (and its transcript
++// reader leaves them out of the chat).
++bool StudioIntroInMessage(const std::string& kind);
++
++// A model name an agent may be started with: letters, digits and . _ - : / @
++// [ ], at most 100 characters ("sonnet", "gpt-5.5-codex",
++// "anthropic/claude-sonnet-4-5").
++bool IsAgentModelName(std::string_view model);
++
+ // A terminal kind that runs agent <id>'s install command ("install:gemini").
+ inline constexpr char kInstallPrefix[] = "install:";
+ 
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index 5911b30c52..abd91a943b 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/meridian/workbench/agents.h"
+ 
++#include <algorithm>
++
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_reader.h"
+@@ -178,7 +180,147 @@ TEST(WorkbenchAgentsTest, TabsRunTheNewestCopyWhateverThePathsOrder) {
+   EXPECT_FALSE(plain->env.contains("PATH"));
+   EXPECT_FALSE(plain->env.contains("ZDOTDIR"));
+ }
++// Studio works through any agent: each gets Meridian's tools and Studio's
++// rules for the one session by its own means, and the model picked in
++// Studio; nothing in the person's own configs.
++TEST(WorkbenchAgentsTest, StudioRulesAndToolsReachEveryAgent) {
++  OnlyTestFolders only;
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath root = base::MakeAbsoluteFilePath(temp.GetPath());
++  base::ScopedEnvironmentVariableOverride home("HOME", root.value());
++  const base::FilePath bin = root.AppendASCII("bin");
++  for (const char* name : {"claude", "codex", "opencode", "copilot", "gemini",
++                           "qwen", "cursor-agent", "amp"}) {
++    StandIn(bin, name, "1.0.0");
++  }
++  const base::FilePath task = root.AppendASCII("Studio/Две картинки");
++  ASSERT_TRUE(base::CreateDirectory(task));
++  McpBridge bridge{"/M/Meridian", {"--mcp-bridge", "--user-data-dir=/u"}};
++  bridge.studio_rules = "STUDIO RULES";
++  bridge.model = "gpt-5.5";
++  bridge.studio_task_dir = task;
++  auto spec = [&](const char* kind) {
++    base::expected<LaunchSpec, std::string> s =
++        MakeLaunchSpec(kind, bin.value(), "/bin/zsh", bridge);
++    EXPECT_TRUE(s.has_value()) << kind;
++    return std::move(s).value_or(LaunchSpec());
++  };
++  auto has = [](const LaunchSpec& s, const std::string& a,
++                const std::string& b) {
++    for (size_t i = 0; i + 1 < s.argv.size(); ++i) {
++      if (s.argv[i] == a && s.argv[i + 1] == b) {
++        return true;
++      }
++    }
++    return false;
++  };
++  auto read = [](const std::string& path) {
++    std::string text;
++    EXPECT_TRUE(base::ReadFileToString(base::FilePath::FromUTF8Unsafe(path),
++                                       &text))
++        << path;
++    return text;
++  };
++  std::vector<base::FilePath> cleanup;
++
++  // Claude Code: its own flag, once, together with the vault's note.
++  bridge.secret_names = {"API_KEY"};
++  LaunchSpec claude = spec("claude");
++  bridge.secret_names.clear();
++  EXPECT_TRUE(has(claude, "--model", "gpt-5.5"));
++  EXPECT_EQ(std::ranges::count(claude.argv, "--append-system-prompt"), 1);
++  auto append = std::ranges::find(claude.argv, "--append-system-prompt");
++  ASSERT_NE(append, claude.argv.end());
++  EXPECT_NE((append + 1)->find("API_KEY"), std::string::npos);
++  EXPECT_NE((append + 1)->find("STUDIO RULES"), std::string::npos);
++  EXPECT_EQ(claude.argv[claude.argv.size() - 2], "--mcp-config");
++  cleanup.insert(cleanup.end(), claude.cleanup.begin(), claude.cleanup.end());
++
++  // Codex: developer_instructions for this run.
++  LaunchSpec codex = spec("codex");
++  EXPECT_TRUE(has(codex, "-c", "developer_instructions=\"STUDIO RULES\""));
++  EXPECT_TRUE(has(codex, "--model", "gpt-5.5"));
++  EXPECT_TRUE(has(codex, "-c", "mcp_servers.meridian.command=\"/M/Meridian\""));
++
++  // OpenCode: an instructions file in its private config.
++  LaunchSpec opencode = spec("opencode");
++  cleanup.insert(cleanup.end(), opencode.cleanup.begin(),
++                 opencode.cleanup.end());
++  std::optional<base::Value> oc =
++      base::JSONReader::Read(read(opencode.env["OPENCODE_CONFIG"]), 0);
++  ASSERT_TRUE(oc && oc->is_dict());
++  const base::ListValue* instructions = oc->GetDict().FindList("instructions");
++  ASSERT_TRUE(instructions && instructions->size() == 1u);
++  EXPECT_EQ(read((*instructions)[0].GetString()), "STUDIO RULES");
++  EXPECT_TRUE(oc->GetDict().FindDictByDottedPath("mcp.meridian"));
++
++  // Copilot: AGENTS.md in a folder of its own, named by its variable.
++  LaunchSpec copilot = spec("copilot");
++  cleanup.insert(cleanup.end(), copilot.cleanup.begin(), copilot.cleanup.end());
++  ASSERT_TRUE(copilot.env.contains("COPILOT_CUSTOM_INSTRUCTIONS_DIRS"));
++  EXPECT_EQ(read(copilot.env["COPILOT_CUSTOM_INSTRUCTIONS_DIRS"] +
++                 "/AGENTS.md"),
++            "STUDIO RULES");
++
++  // Gemini and Qwen Code: the tools through their system defaults; the
++  // rules come with the first message.
++  for (const char* kind : {"gemini", "qwen"}) {
++    LaunchSpec s = spec(kind);
++    cleanup.insert(cleanup.end(), s.cleanup.begin(), s.cleanup.end());
++    const std::string var = std::string(kind) == "gemini"
++                                ? "GEMINI_CLI_SYSTEM_DEFAULTS_PATH"
++                                : "QWEN_CODE_SYSTEM_DEFAULTS_PATH";
++    ASSERT_TRUE(s.env.contains(var)) << kind;
++    std::optional<base::Value> v = base::JSONReader::Read(read(s.env[var]), 0);
++    ASSERT_TRUE(v && v->is_dict());
++    EXPECT_EQ(*v->GetDict().FindStringByDottedPath("mcpServers.meridian.command"),
++              "/M/Meridian");
++    EXPECT_TRUE(s.browser_tools);
++    EXPECT_TRUE(StudioIntroInMessage(kind));
++  }
++
++  // Cursor: in Studio's own task folder, its project MCP file.
++  LaunchSpec cursor = spec("cursor");
++  EXPECT_TRUE(cursor.browser_tools);
++  EXPECT_NE(std::ranges::find(cursor.argv, "--approve-mcps"), cursor.argv.end());
++  EXPECT_NE(read(task.AppendASCII(".cursor/mcp.json").value())
++                .find("/M/Meridian"),
++            std::string::npos);
++  // In the person's own folder: nothing written there.
++  bridge.studio_task_dir = base::FilePath();
++  EXPECT_FALSE(spec("cursor").browser_tools);
++  // Amp: no tools, no model flag; the rules with the first message.
++  LaunchSpec amp = spec("amp");
++  EXPECT_EQ(std::ranges::find(amp.argv, "--model"), amp.argv.end());
++  EXPECT_TRUE(StudioIntroInMessage("amp"));
++  EXPECT_FALSE(StudioIntroInMessage("claude"));
++  EXPECT_FALSE(StudioIntroInMessage("codex"));
++
++  // Not a Studio session: none of it.
++  LaunchSpec plain = MakeLaunchSpec("codex", bin.value(), "/bin/zsh",
++                                    {"/M/Meridian", {"--mcp-bridge"}})
++                         .value();
++  for (const std::string& a : plain.argv) {
++    EXPECT_EQ(a.find("developer_instructions"), std::string::npos);
++  }
++  for (const base::FilePath& p : cleanup) {
++    base::DeletePathRecursively(p);
++  }
++}
+ #endif  // BUILDFLAG(IS_POSIX)
+ 
++TEST(WorkbenchAgentsTest, ModelNamesAreNamesOnly) {
++  EXPECT_TRUE(IsAgentModelName("sonnet"));
++  EXPECT_TRUE(IsAgentModelName("gpt-5.5-codex"));
++  EXPECT_TRUE(IsAgentModelName("anthropic/claude-sonnet-4-5"));
++  EXPECT_TRUE(IsAgentModelName("claude-opus-4[1m]"));
++  EXPECT_FALSE(IsAgentModelName(""));
++  EXPECT_FALSE(IsAgentModelName("--dangerously-skip-permissions"));
++  EXPECT_FALSE(IsAgentModelName("a b"));
++  EXPECT_FALSE(IsAgentModelName("x;rm"));
++  EXPECT_FALSE(IsAgentModelName(std::string(101, 'a')));
++}
++
+ }  // namespace
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index d716b81d95..90fd562b42 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -9,6 +9,7 @@
+ #include <vector>
+ 
+ #include "base/files/file_util.h"
++#include "base/path_service.h"
+ #include "base/functional/bind.h"
+ #include "base/json/string_escape.h"
+ #include "base/strings/string_util.h"
+@@ -25,6 +26,7 @@
+ #include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/studio_point.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/meridian/workbench/workbench_source.h"
+@@ -55,6 +57,92 @@ StudioPoint* WorkbenchHandler::studio_point() {
+   return studio_point_.get();
+ }
+ 
++void WorkbenchHandler::StudioAgentTranscript(const std::string& term_id,
++                                             int64_t offset,
++                                             const std::string& mode,
++                                             Reply reply) {
++  const Term& term = terms_.at(term_id);
++  const std::optional<AgentFormat> format = InsightsFormatOf(term.kind);
++  if (!format) {
++    // Cursor, Amp, Goose, Droid: nothing on this computer to read.
++    return std::move(reply).Run(base::Value(base::DictValue()
++                                                .Set("format", "")
++                                                .Set("size", 0)
++                                                .Set("next", 0)
++                                                .Set("text", "")
++                                                .Set("reset", false)));
++  }
++  // The next terminal of the same agent in the same folder took over then.
++  base::Time until;
++  for (const auto& [id, other] : terms_) {
++    if (id != term_id && other.kind == term.kind && other.cwd == term.cwd &&
++        other.account_env == term.account_env && !other.started.is_null() &&
++        other.started > term.started &&
++        (until.is_null() || other.started < until)) {
++      until = other.started;
++    }
++  }
++  const bool hermetic = HasTestSwitch("meridian-agent-home");
++  const base::FilePath home =
++      hermetic ? TestSwitchPath("meridian-agent-home") : base::GetHomeDir();
++  std::optional<AgentSession> known;
++  if (auto it = studio_sessions_.find(term_id); it != studio_sessions_.end()) {
++    known = it->second;
++  }
++  const base::FilePath cwd = base::FilePath::FromUTF8Unsafe(
++      term.cwd.empty() ? term.root : term.cwd);
++  files_->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce(
++          [](AgentFormat format, std::optional<AgentSession> known,
++             base::FilePath home, bool hermetic, base::FilePath cwd,
++             base::Time since, base::Time until,
++             std::map<std::string, std::string> account_env, int64_t offset,
++             std::string mode) {
++            std::optional<AgentSession> session =
++                known ? known
++                      : FindAgentSession(format, home, hermetic, cwd, since,
++                                         until, account_env);
++            base::DictValue out;
++            if (!session) {
++              out = base::DictValue()
++                        .Set("size", 0)
++                        .Set("next", 0)
++                        .Set("text", "")
++                        .Set("reset", false);
++            } else if (format == AgentFormat::kOpenCode) {
++              out = mode.empty() || mode == "tail"
++                        ? ReadOpenCodeTranscript(session->path,
++                                                 session->session_id,
++                                                 mode == "tail" ? 0 : offset)
++                        : base::DictValue()
++                              .Set("start", 0)
++                              .Set("text", "");
++            } else {
++              constexpr int64_t kPage = 2 * 1024 * 1024;
++              out = mode == "tail"     ? ReadTranscriptTail(session->path, kPage)
++                    : mode == "before" ? ReadTranscriptBefore(session->path,
++                                                              offset, kPage)
++                                       : ReadTranscriptChunk(session->path,
++                                                             offset);
++            }
++            out.Set("format", StudioTranscriptFormat(format));
++            return std::make_pair(std::move(session), std::move(out));
++          },
++          *format, std::move(known), home, hermetic, cwd, term.started, until,
++          term.account_env, offset, mode),
++      base::BindOnce(
++          [](base::WeakPtr<WorkbenchHandler> self, std::string term_id,
++             Reply reply,
++             std::pair<std::optional<AgentSession>, base::DictValue> read) {
++            if (self && read.first && self->terms_.contains(term_id)) {
++              self->studio_sessions_[term_id] = *read.first;
++            }
++            std::move(reply).Run(base::Value(std::move(read.second)));
++          },
++          weak_factory_.GetWeakPtr(), term_id, std::move(reply)));
++}
++
+ void WorkbenchHandler::DispatchStudio(const std::string& method,
+                                       const base::ListValue& params,
+                                       Reply reply) {
+@@ -230,10 +318,10 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+   if (method == "studioTranscript") {
+     // Only a terminal of this page, and only its own session's transcript.
+     const std::string term = str(0);
+-    if (!terms_.contains(term) || !mission) {
++    auto found = terms_.find(term);
++    if (found == terms_.end()) {
+       return std::move(reply).Run(base::unexpected("No such terminal."));
+     }
+-    const std::string path = mission->TranscriptOf(self, term);
+     const int64_t offset =
+         params.size() > 1 && params[1].is_double()
+             ? static_cast<int64_t>(params[1].GetDouble())
+@@ -242,6 +330,15 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+     // "tail": a long session opens at its end; "before": an older page (up
+     // to `offset`); else on from `offset`.
+     const std::string mode = str(2);
++    // Another agent: its own record ("format" says which; none: Studio shows
++    // its screen).
++    if (found->second.kind != "claude") {
++      return StudioAgentTranscript(term, offset, mode, std::move(reply));
++    }
++    if (!mission) {
++      return std::move(reply).Run(base::unexpected("No such terminal."));
++    }
++    const std::string path = mission->TranscriptOf(self, term);
+     if (path.empty()) {
+       return std::move(reply).Run(base::Value(base::DictValue()
+                                                   .Set("size", 0)
+@@ -265,6 +362,7 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+             base::FilePath::FromUTF8Unsafe(path), offset, mode),
+         base::BindOnce(
+             [](Reply reply, base::DictValue chunk) {
++              chunk.Set("format", "claude");
+               std::move(reply).Run(base::Value(std::move(chunk)));
+             },
+             std::move(reply)));
+diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
+index cbf055ee84..abd93520e6 100644
+--- a/chrome/browser/meridian/workbench/studio.h
++++ b/chrome/browser/meridian/workbench/studio.h
+@@ -13,6 +13,7 @@
+ #include "base/files/file_path.h"
+ #include "base/time/time.h"
+ #include "base/values.h"
++#include "chrome/browser/meridian/workbench/context_insights.h"
+ 
+ class Profile;
+ 
+@@ -80,6 +81,19 @@ base::DictValue ReadTranscriptBefore(const base::FilePath& path,
+                                      int64_t end,
+                                      int64_t max);
+ 
++// The name Studio's transcript reader knows an agent's record by ("codex",
++// "opencode"…; studio-transcript.js).
++std::string StudioTranscriptFormat(AgentFormat format);
++
++// OpenCode keeps a session in its database, rows changed in place: the whole
++// session as transcript lines, {id, role, model, at, part} for each text and
++// tool part in order, with `reset` (start over). `next` (and `size`) say what
++// was read; when it is still `seen`, nothing changed and `text` is empty.
++// Blocking.
++base::DictValue ReadOpenCodeTranscript(const base::FilePath& db,
++                                       const std::string& session_id,
++                                       int64_t seen);
++
+ // Where Studio's tasks live when the person picked no folder of their own:
+ // ~/Documents/Meridian Studio (a test may point it elsewhere). Studio never
+ // asks for a folder: it opens this one.
+diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
+index b41a5d4c65..abf280b57d 100644
+--- a/chrome/browser/meridian/workbench/studio_core.cc
++++ b/chrome/browser/meridian/workbench/studio_core.cc
+@@ -14,6 +14,7 @@
+ #include "base/files/file.h"
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
+ #include "base/path_service.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/third_party/icu/icu_utf.h"
+@@ -22,6 +23,8 @@
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/meridian/workbench/studio.h"
++#include "sql/database.h"
++#include "sql/statement.h"
+ 
+ #include "build/build_config.h"
+ 
+@@ -418,4 +421,116 @@ bool IsStudioTaskFolder(std::string_view name) {
+          name != ".." && base::IsStringUTF8(name);
+ }
+ 
++std::string StudioTranscriptFormat(AgentFormat format) {
++  switch (format) {
++    case AgentFormat::kClaude:
++      return "claude";
++    case AgentFormat::kCodex:
++      return "codex";
++    case AgentFormat::kQwen:
++      return "qwen";
++    case AgentFormat::kGemini:
++      return "gemini";
++    case AgentFormat::kCopilot:
++      return "copilot";
++    case AgentFormat::kOpenCode:
++      return "opencode";
++  }
++  return std::string();
++}
++
++base::DictValue ReadOpenCodeTranscript(const base::FilePath& db_path,
++                                       const std::string& session_id,
++                                       int64_t seen) {
++  base::DictValue out = base::DictValue()
++                            .Set("size", 0)
++                            .Set("next", 0)
++                            .Set("text", "")
++                            .Set("reset", false);
++  sql::Database db(sql::DatabaseOptions()
++                       .set_read_only(true)
++                       .set_exclusive_locking(false)
++                       .set_mmap_enabled(false),
++                   sql::Database::Tag("FirefoxImporter"));
++  if (!db.Open(db_path) || !db.DoesTableExist("part") ||
++      !db.DoesTableExist("message")) {
++    return out;
++  }
++  // What changed is told by the newest change and the number of rows.
++  int64_t stamp = 0;
++  {
++    sql::Statement s(db.GetUniqueStatement(
++        "SELECT COALESCE(MAX(time_updated), 0), COUNT(*) FROM part "
++        "WHERE session_id = ?"));
++    s.BindString(0, session_id);
++    if (s.Step()) {
++      stamp = s.ColumnInt64(0) * 1000 + s.ColumnInt64(1) % 1000;
++    }
++  }
++  out.Set("size", static_cast<double>(stamp));
++  out.Set("next", static_cast<double>(stamp));
++  if (stamp == 0 || stamp == seen) {
++    return out;
++  }
++  struct Message {
++    std::string role;
++    std::string model;
++  };
++  std::map<std::string, Message> messages;
++  {
++    sql::Statement s(db.GetUniqueStatement(
++        "SELECT id, data FROM message WHERE session_id = ?"));
++    s.BindString(0, session_id);
++    while (s.Step()) {
++      std::optional<base::Value> v =
++          base::JSONReader::Read(s.ColumnString(1), 0);
++      if (!v || !v->is_dict()) {
++        continue;
++      }
++      Message m;
++      if (const std::string* role = v->GetDict().FindString("role")) {
++        m.role = *role;
++      }
++      const std::string* provider = v->GetDict().FindString("providerID");
++      const std::string* model = v->GetDict().FindString("modelID");
++      if (provider && model) {
++        m.model = *provider + "/" + *model;
++      }
++      messages[s.ColumnString(0)] = std::move(m);
++    }
++  }
++  std::string text;
++  sql::Statement s(db.GetUniqueStatement(
++      "SELECT message_id, time_created, data, id FROM part "
++      "WHERE session_id = ? ORDER BY time_created, id"));
++  s.BindString(0, session_id);
++  constexpr size_t kMax = 16 * 1024 * 1024;
++  while (s.Step() && text.size() < kMax) {
++    std::optional<base::Value> v = base::JSONReader::Read(s.ColumnString(2), 0);
++    if (!v || !v->is_dict()) {
++      continue;
++    }
++    const std::string* type = v->GetDict().FindString("type");
++    // The chat needs what was said and what was done.
++    if (!type || (*type != "text" && *type != "tool")) {
++      continue;
++    }
++    const Message& m = messages[s.ColumnString(0)];
++    std::optional<std::string> line = base::WriteJson(
++        base::DictValue()
++            .Set("id", s.ColumnString(3))
++            .Set("role", m.role)
++            .Set("model", m.model)
++            .Set("at", static_cast<double>(s.ColumnInt64(1)))
++            .Set("part", std::move(*v).TakeDict()));
++    if (line) {
++      text += *line;
++      text += '\n';
++    }
++  }
++  out.Set("text", std::move(text));
++  out.Set("reset", true);
++  return out;
++}
++
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index c162143ec0..3f10fd7e80 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1274,6 +1274,7 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+       }
+     }
+     agent_readers_.erase(it->first);
++    studio_sessions_.erase(it->first);
+     terms_.erase(it);
+     files_->PostTask(FROM_HERE, base::BindOnce(
+                                     [](std::vector<base::FilePath> paths) {
+@@ -3063,9 +3064,11 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   }
+   const bool resume_remote = !resume_id.empty() && kind == "claude" &&
+                              opts.FindBool("resumeRemote").value_or(false);
+-  // Started from Studio: Claude Code gets Studio's rules (studio.h).
+-  const bool studio =
+-      kind == "claude" && opts.FindBool("studio").value_or(false);
++  // Started from Studio: any agent (not a shell), with Studio's rules
++  // (studio.h) by its own means (agents.h McpBridge::studio_rules).
++  const bool studio = kind != "shell" && !kind.ends_with("-shell") &&
++                      !std::string_view(kind).starts_with(kInstallPrefix) &&
++                      opts.FindBool("studio").value_or(false);
+   // A Studio task runs in its own folder in Studio's home (studioTaskFolder).
+   std::string task_dir;
+   if (const std::string* dir = opts.FindString("taskDir");
+@@ -3100,10 +3103,23 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   McpBridge bridge;
+   bridge.secret_names = secret_names;
+   // Studio's tasks read Figma when the person connected it.
+-  if (kind == "claude" && opts.FindBool("studio").value_or(false) &&
++  if (studio &&
+       MainProfileFor(profile_)->GetPrefs()->GetBoolean(prefs::kStudioFigma)) {
+     bridge.figma_url = kStudioFigmaMcpUrl;
+   }
++  if (studio) {
++    bridge.studio_rules = StudioRules();
++    // The model picked in Studio's switcher (else the agent's own; Claude
++    // Code on Pro: StudioDefaultModel below).
++    if (const std::string* model = opts.FindString("model");
++        model && IsAgentModelName(*model)) {
++      bridge.model = *model;
++    }
++    if (!task_dir.empty()) {
++      bridge.studio_task_dir =
++          project_->root().Append(base::FilePath::FromUTF8Unsafe(task_dir));
++    }
++  }
+   bridge.command = base::CommandLine::ForCurrentProcess()->GetProgram().AsUTF8Unsafe();
+   bridge.args = {"--mcp-bridge",
+                  "--user-data-dir=" + profile_->GetPath().DirName().AsUTF8Unsafe()};
+@@ -3237,7 +3253,9 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             // A new Studio task on Claude Pro: Sonnet, so the plan's limits
+             // last (a model the person picked in Claude Code stays).
+             if (spec.has_value() && studio && kind == "claude" && !resume &&
+-                resume_id.empty() && !spec->argv.empty()) {
++                resume_id.empty() && !spec->argv.empty() &&
++                std::ranges::find(spec->argv, "--model") ==
++                    spec->argv.end()) {
+               std::string dir = studio_config_dir.value_or(
+                   env.contains("CLAUDE_CONFIG_DIR") ? env["CLAUDE_CONFIG_DIR"]
+                                                     : std::string());
+@@ -3264,11 +3282,6 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+                 spec->argv.insert(spec->argv.begin() + 1, "--model");
+               }
+             }
+-            if (spec.has_value() && studio && !spec->argv.empty()) {
+-              spec->argv.insert(spec->argv.begin() + 1, StudioRules());
+-              spec->argv.insert(spec->argv.begin() + 1,
+-                                "--append-system-prompt");
+-            }
+             return {std::move(spec), env};
+           },
+           kind, std::move(bridge), resume, std::move(resume_id),
+@@ -3281,7 +3294,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+              std::vector<std::string> secret_names, std::string guard_token,
+              std::string mission_kind, bool in_shell,
+              std::map<std::string, std::string> account_env,
+-             std::string account, std::string task_dir, Reply reply,
++             std::string account, std::string task_dir,
++             std::string studio_intro, Reply reply,
+              std::pair<base::expected<LaunchSpec, std::string>,
+                        std::map<std::string, std::string>> made) {
+             mission::MissionControl* mission =
+@@ -3367,6 +3381,7 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             term.in_shell = in_shell;
+             term.account = account;
+             term.account_env = account_env;
++            term.cwd = run.cwd;
+             if (mission && !registration.node_id.empty()) {
+               mission->AttachTerminal(registration.node_id, id);
+             }
+@@ -3377,6 +3392,10 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             }
+             info.Set("notes", std::move(notes));
+             info.Set("browserTools", spec->browser_tools);
++            // Studio: rules this agent can only get in its first message.
++            if (!studio_intro.empty()) {
++              info.Set("studioIntro", studio_intro);
++            }
+             self->terms_[id] = std::move(term);
+             self->AttachSink(id);
+             self->KeepInHost(id);
+@@ -3386,7 +3405,9 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           std::move(registration), std::move(secrets), std::move(secret_names),
+           guard_token, shell_claude ? std::string("claude") : kind,
+           shell_claude, std::move(account_env), std::move(account),
+-          std::move(task_dir), std::move(reply)));
++          std::move(task_dir),
++          studio && StudioIntroInMessage(kind) ? StudioRules() : std::string(),
++          std::move(reply)));
+ }
+ 
+ void WorkbenchHandler::AgentInsights(const std::string& term_id,
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index b0189dc869..ececab3dd7 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -23,6 +23,7 @@
+ #include "base/time/time.h"
+ #include "base/values.h"
+ #include "chrome/browser/meridian/mission/mission_control.h"
++#include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/guard_server.h"
+ #include "chrome/browser/meridian/workbench/project_fs.h"
+ #include "chrome/browser/meridian/workbench/term_host.h"
+@@ -118,6 +119,9 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+     // name, its agent's session), kept with it while its tab is closed.
+     scoped_refptr<TermSink> sink;
+     std::string root;
++    // The folder it started in (a Studio task's own, inside `root`): its
++    // agent's session is found by it.
++    std::string cwd;
+     base::DictValue meta;
+     // The space's AI account it runs as (ai/account_prefs.h): its name ("" =
+     // the default) and the variables that say so, for Context Insights.
+@@ -136,6 +140,14 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   void DispatchStudio(const std::string& method,
+                       const base::ListValue& params,
+                       Reply reply);
++  // Studio's chat of an agent other than Claude Code: its own record
++  // (agent_insights.h FindAgentSession), read like a Claude transcript.
++  void StudioAgentTranscript(const std::string& term_id,
++                             int64_t offset,
++                             const std::string& mode,
++                             Reply reply);
++  // The sessions found for it, by terminal id.
++  std::map<std::string, AgentSession> studio_sessions_;
+ 
+   void Info(Reply reply);
+   void OpenProject(base::FilePath dir, Reply reply);

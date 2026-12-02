@@ -1,5 +1,6 @@
-/* Meridian Studio — reads a Claude Code session's transcript (JSONL, one event per line) into what
- * the Studio chat shows: turns (the person's message, then Claude's text and steps in order), the
+/* Meridian Studio — reads an agent session's record (Claude Code's transcript, JSONL, one event per
+ * line; the other agents' own records go through an adapter into the same events) into what the
+ * Studio chat shows: turns (the person's message, then Claude's text and steps in order), the
  * files the session created or changed, the pictures it took, and the plan it is following.
  * Pure: no DOM, no `window.workbench`; unknown or broken lines are skipped. Node tests require it.
  */
@@ -25,6 +26,8 @@
       text = c.filter((b) => b?.type === 'text').map((b) => b.text || '').join('\n');
     }
     text = String(text).trim();
+    // Studio's rules in front of an agent's first message (studio-agents.js): not the person's words.
+    text = text.replace(/^<meridian-studio>[\s\S]*?<\/meridian-studio>\s*/, '').trim();
     if (!text) return '';
     if (/^<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|system-reminder|bash-input|bash-stdout|user-memory-input)/.test(text)) return '';
     if (/^Caveat: The messages below were generated/.test(text)) return '';
@@ -66,27 +69,49 @@
   }
 
   // Adds the lines of `text` (whole lines) to the model `m`; returns true if anything changed.
-  function feed(m, text, { root: rootDir = '' } = {}) {
+  // `format`: whose record it is ("claude", the default, or an adapter's: "codex", "opencode"…).
+  function feed(m, text, { root: rootDir = '', format = 'claude' } = {}) {
     let changed = false;
+    const adapt = format && format !== 'claude' ? ADAPTERS[format] : null;
+    if (format && format !== 'claude' && !adapt) return false;
+    if (adapt && !m.adapt) m.adapt = { calls: new Map(), cwd: '' };
     for (const line of String(text || '').split('\n')) {
       if (!line.trim()) continue;
-      let ev;
-      try { ev = JSON.parse(line); } catch { continue; }
-      if (!ev || typeof ev !== 'object') continue;
-      if (ev.isSidechain) continue; // a helper's own work: its parent's step says it
-      if (ev.uuid) { if (m.seen.has(ev.uuid)) continue; m.seen.add(ev.uuid); }
+      let raw;
+      try { raw = JSON.parse(line); } catch { continue; }
+      if (!raw || typeof raw !== 'object') continue;
+      for (const ev of adapt ? adapt(raw, m.adapt) : [raw]) if (feedEvent(m, ev, rootDir)) changed = true;
+    }
+    return changed;
+  }
+
+  // One event (Claude Code's shape) into the model; true if anything changed.
+  function feedEvent(m, ev, rootDir) {
+    let changed = false;
+    {
+      if (!ev || typeof ev !== 'object') return false;
+      if (ev.isSidechain) return false; // a helper's own work: its parent's step says it
+      if (ev.uuid) { if (m.seen.has(ev.uuid)) return false; m.seen.add(ev.uuid); }
       if (typeof ev.sessionId === 'string' && ev.sessionId) m.sessionId = ev.sessionId;
-      if (ev.type === 'summary' && typeof ev.summary === 'string') { m.title = ev.summary; changed = true; continue; }
-      if (ev.type === 'custom-title' && typeof ev.customTitle === 'string') { m.title = ev.customTitle; changed = true; continue; }
+      if (ev.type === 'summary' && typeof ev.summary === 'string') { m.title = ev.summary; return true; }
+      if (ev.type === 'custom-title' && typeof ev.customTitle === 'string') { m.title = ev.customTitle; return true; }
+      // The model another agent answered with (an adapter's): what the switcher says.
+      // Gemini went back to a message of the person's: it and what followed are gone.
+      if (ev.type === 'meridian-rewind') {
+        const i = m.turns.findIndex((t) => t.uuid && t.uuid === ev.to);
+        if (i < 0) return false;
+        m.turns.splice(i);
+        return true;
+      }
+      if (ev.type === 'meridian-llm' && typeof ev.model === 'string') { const was = m.llm; m.llm = ev.model; return was !== m.llm; }
       const at = Date.parse(ev.timestamp || '') || 0;
       const msg = ev.message;
       if (ev.type === 'user' && msg) {
-        if (ev.isMeta) continue;
+        if (ev.isMeta) return false;
         const prompt = promptText(msg);
         if (prompt) {
-          m.turns.push({ prompt, at, items: [] });
-          changed = true;
-          continue;
+          m.turns.push({ prompt, at, items: [], uuid: ev.uuid || '' });
+          return true;
         }
         if (Array.isArray(msg.content)) {
           for (const b of msg.content) {
@@ -118,7 +143,7 @@
             changed = true;
           }
         }
-        continue;
+        return changed;
       }
       // The model that answered (claude-sonnet-…): what the model picker says.
       if (ev.type === 'assistant' && msg && typeof msg.model === 'string' && /^claude-/.test(msg.model)) m.llm = msg.model;
@@ -155,6 +180,187 @@
     }
     return changed;
   }
+
+  // ---------------------------------------------------------------- the other agents' records
+  // Each adapter turns one line of an agent's own record into Claude Code's events (user / assistant
+  // messages, tool_use and tool_result blocks), its tools named as Claude's where they do the same
+  // (a shell command is Bash, a new file Write, a changed one Edit, the plan TodoWrite) so the chat,
+  // the files and the plain words work alike. `st` is the adapter's own state for the session.
+
+  const iso = (t) => (typeof t === 'number' ? new Date(t).toISOString() : String(t || ''));
+  const U = (uuid, at, text) => ({ type: 'user', uuid, timestamp: iso(at), message: { role: 'user', content: String(text || '') } });
+  const A = (uuid, at, blocks) => ({ type: 'assistant', uuid, timestamp: iso(at), message: { role: 'assistant', content: blocks } });
+  const R = (uuid, at, id, out, error) => ({ type: 'user', uuid, timestamp: iso(at), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: typeof out === 'string' ? out : JSON.stringify(out ?? ''), is_error: !!error }] } });
+  const LLM = (model) => ({ type: 'meridian-llm', model: String(model || '') });
+
+  // A path as the agent wrote it, absolute (relative ones are in the folder it works in).
+  function abs(p, st) {
+    if (typeof p !== 'string' || !p) return '';
+    if (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p)) return p;
+    return st.cwd ? `${st.cwd.replace(/\/+$/, '')}/${p.replace(/^\.\//, '')}` : '';
+  }
+
+  // The files an apply_patch (Codex) adds or changes: the first, and whether it is new.
+  function patchFile(patch) {
+    const m = /\*\*\* (Add|Update) File: (.+)/.exec(String(patch || ''));
+    return m ? { path: m[2].trim(), created: m[1] === 'Add' } : null;
+  }
+
+  // An agent's tool as Claude's: {name, input}.
+  function asClaudeTool(name, args, st) {
+    const a = args && typeof args === 'object' ? args : {};
+    const n = String(name || '');
+    const file = abs(a.file_path || a.filePath || a.absolute_path || a.path || '', st);
+    const cmd = Array.isArray(a.command) ? a.command.join(' ') : a.command ?? a.cmd;
+    // Meridian's browser tools, however the agent prefixes them (meridian__x, meridian_x, mcp__meridian__x).
+    const mcp = /^(?:mcp__)?(meridian|figma)(?:__|_|\.)(.+)$/i.exec(n);
+    if (mcp) return { name: `mcp__${mcp[1].toLowerCase()}__${mcp[2]}`, input: a };
+    if (/^(exec_command|shell|local_shell|bash|run_shell_command|shell_command|run_terminal_cmd)$/i.test(n)) return { name: 'Bash', input: { command: String(cmd ?? ''), description: a.description || '' } };
+    if (/^(apply_patch)$/i.test(n)) {
+      const f = patchFile(typeof args === 'string' ? args : a.input || a.patch);
+      return f ? { name: f.created ? 'Write' : 'Edit', input: { file_path: abs(f.path, st) } } : { name: 'Edit', input: {} };
+    }
+    if (/^(write_file|write|create|create_file)$/i.test(n)) return { name: 'Write', input: { file_path: file } };
+    if (/^(replace|edit|edit_file|str_replace|str_replace_editor|multiedit|patch)$/i.test(n)) return { name: 'Edit', input: { file_path: file } };
+    if (/^(read_file|read|view|read_many_files)$/i.test(n)) return { name: 'Read', input: { file_path: file } };
+    if (/^(web_fetch|webfetch|fetch)$/i.test(n)) return { name: 'WebFetch', input: { url: a.url || (String(a.prompt || '').match(/https?:\/\/\S+/) || [''])[0] } };
+    if (/^(google_web_search|web_search|websearch)$/i.test(n)) return { name: 'WebSearch', input: { query: a.query || '' } };
+    if (/^(update_plan|write_todos|todo_write|todowrite|update_todo)$/i.test(n)) {
+      const list = Array.isArray(a.plan) ? a.plan : Array.isArray(a.todos) ? a.todos : [];
+      return { name: 'TodoWrite', input: { todos: list.map((t) => ({ content: String(t?.step || t?.content || t?.description || ''), status: t?.status === 'cancelled' ? 'completed' : String(t?.status || 'pending') })).filter((t) => t.content) } };
+    }
+    if (/^(glob|list_directory|ls|grep|search_file_content|find)$/i.test(n)) return { name: /grep|search/i.test(n) ? 'Grep' : 'Glob', input: { pattern: a.pattern || a.path || '' } };
+    return { name: n, input: a };
+  }
+
+  function step(st, uuid, at, id, name, args) {
+    const t = asClaudeTool(name, args, st);
+    return A(uuid, at, [{ type: 'tool_use', id, name: t.name, input: t.input }]);
+  }
+
+  // The person's words, not what the agent puts in front of them (its environment, its AGENTS.md).
+  const NOT_THE_PERSON = /^\s*(<environment_context>|<user_instructions>|<permissions instructions>|<developer|# AGENTS\.md instructions|<INSTRUCTIONS>)/;
+
+  const ADAPTERS = {
+    // Codex: rollout-*.jsonl, {type: session_meta | turn_context | response_item | event_msg, payload}.
+    codex(e, st) {
+      const p = e.payload && typeof e.payload === 'object' ? e.payload : {};
+      const at = e.timestamp;
+      const id = `${e.timestamp || ''}|${e.ordinal ?? ''}|${p.id || p.call_id || ''}|${p.type || e.type}`;
+      if (e.type === 'session_meta') { st.cwd = String(p.cwd || ''); return [{ type: 'meta', sessionId: String(p.id || p.session_id || '') }]; }
+      if (e.type === 'turn_context') return p.model ? [LLM(p.model)] : [];
+      if (e.type !== 'response_item') return [];
+      if (p.type === 'message' && Array.isArray(p.content)) {
+        const text = p.content.filter((c) => c?.type === 'input_text' || c?.type === 'output_text' || c?.type === 'text').map((c) => c.text || '').join('\n');
+        if (p.role === 'user') return text.trim() && !NOT_THE_PERSON.test(text) ? [U(id, at, text)] : [];
+        if (p.role === 'assistant') return text.trim() ? [A(id, at, [{ type: 'text', text }])] : [];
+        return [];
+      }
+      if (p.type === 'function_call' || p.type === 'custom_tool_call' || p.type === 'local_shell_call') {
+        let args = p.arguments ?? p.input ?? p.action;
+        if (typeof args === 'string' && p.type === 'function_call') { try { args = JSON.parse(args); } catch {} }
+        const name = p.type === 'local_shell_call' ? 'local_shell' : p.name;
+        return [step(st, id, at, String(p.call_id || p.id), name, args)];
+      }
+      if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
+        const out = typeof p.output === 'string' ? p.output : p.output?.content ?? p.output;
+        const failed = /^Process exited with code [1-9]|\bexited with code [1-9]|^error:/im.test(String(out || '').slice(0, 400));
+        return [R(id, at, String(p.call_id), out, failed)];
+      }
+      return [];
+    },
+    // Gemini CLI (and Qwen Code before its own format): session-*.jsonl, a header, then messages that
+    // may be written again with the same id as their tools finish.
+    gemini(e, st) {
+      if (e.kind && e.sessionId && !e.type) return [{ type: 'meta', sessionId: e.sessionId }];
+      if (typeof e.$rewindTo === 'string') return [{ type: 'meridian-rewind', to: `${e.$rewindTo}|u` }];
+      if (!e.id || !e.type) return [];
+      const at = e.timestamp;
+      if (e.type === 'user') {
+        const text = Array.isArray(e.content) ? e.content.map((c) => c?.text || '').join('\n') : String(e.content || '');
+        return text.trim() ? [U(`${e.id}|u`, at, text)] : [];
+      }
+      if (e.type !== 'gemini') return [];
+      const out = [];
+      if (e.model) out.push(LLM(e.model));
+      for (const c of Array.isArray(e.toolCalls) ? e.toolCalls : []) {
+        if (!c?.id) continue;
+        out.push(step(st, `${e.id}|t|${c.id}`, c.timestamp || at, `${e.id}:${c.id}`, c.name, c.args));
+        if (c.status === 'success' || c.status === 'error' || c.status === 'cancelled') {
+          const r = Array.isArray(c.result) ? c.result.map((x) => x?.functionResponse?.response?.output ?? x?.functionResponse?.response?.error ?? '').join('\n') : c.resultDisplay;
+          out.push(R(`${e.id}|r|${c.id}`, at, `${e.id}:${c.id}`, r || '', c.status !== 'success'));
+        }
+      }
+      const text = typeof e.content === 'string' ? e.content : Array.isArray(e.content) ? e.content.map((c) => c?.text || '').join('\n') : '';
+      if (text.trim()) out.push(A(`${e.id}|text`, at, [{ type: 'text', text }]));
+      return out;
+    },
+    // Qwen Code: chats/*.jsonl, {type: user | assistant | tool_result, message: {parts}}.
+    qwen(e, st) {
+      if (typeof e.cwd === 'string' && e.cwd) st.cwd = e.cwd;
+      const parts = Array.isArray(e.message?.parts) ? e.message.parts : [];
+      const at = e.timestamp;
+      const id = String(e.uuid || '');
+      if (!id) return [];
+      if (e.type === 'user') {
+        const text = parts.map((x) => x?.text || '').join('\n');
+        return text.trim() ? [U(id, at, text)] : [];
+      }
+      if (e.type === 'assistant') {
+        const out = e.model ? [LLM(e.model)] : [];
+        parts.forEach((x, i) => {
+          if (x?.functionCall) out.push(step(st, `${id}|${i}`, at, String(x.functionCall.id || `${id}|${i}`), x.functionCall.name, x.functionCall.args));
+          else if (x?.text && !x.thought && String(x.text).trim()) out.push(A(`${id}|${i}`, at, [{ type: 'text', text: x.text }]));
+        });
+        return out;
+      }
+      if (e.type === 'tool_result') {
+        return parts.filter((x) => x?.functionResponse).map((x, i) => R(`${id}|${i}`, at, String(x.functionResponse.id), x.functionResponse.response?.output ?? x.functionResponse.response?.error ?? '', e.toolCallResult?.status && e.toolCallResult.status !== 'success'));
+      }
+      return [];
+    },
+    // Copilot CLI: session-state/<id>/events.jsonl, {type, data}.
+    copilot(e, st) {
+      const d = e.data && typeof e.data === 'object' ? e.data : {};
+      const at = e.timestamp;
+      const id = String(e.id || '');
+      if (e.type === 'session.start') { st.cwd = String(d.context?.cwd || ''); return d.selectedModel ? [LLM(d.selectedModel)] : []; }
+      if (e.type === 'user.message') return String(d.content || '').trim() ? [U(id, at, d.content)] : [];
+      if (e.type === 'assistant.message') {
+        const text = typeof d.content === 'string' ? d.content : '';
+        return text.trim() ? [A(id, at, [{ type: 'text', text }])] : [];
+      }
+      if (e.type === 'tool.execution_start') return [step(st, id, at, String(d.toolCallId), d.toolName, d.arguments)];
+      if (e.type === 'tool.execution_complete') return [R(id, at, String(d.toolCallId), d.result?.content ?? d.error ?? '', d.success === false)];
+      if (e.type === 'session.model_change' && d.newModel) return [LLM(d.newModel)];
+      return [];
+    },
+    // OpenCode: Meridian reads its database (studio_core.cc ReadOpenCodeTranscript) into
+    // {id, role, model, at, part} lines; the whole session each time something changed.
+    opencode(e, st) {
+      const p = e.part && typeof e.part === 'object' ? e.part : {};
+      const at = e.at;
+      const id = String(e.id || '');
+      if (!id) return [];
+      if (p.type === 'text') {
+        if (p.synthetic) return [];
+        let text = String(p.text || '');
+        if (e.role === 'user') {
+          // `opencode run` quotes the message.
+          const t = text.trim();
+          return t ? [U(id, at, t.length > 1 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1) : t)] : [];
+        }
+        return text.trim() ? [...(e.model ? [LLM(e.model)] : []), A(id, at, [{ type: 'text', text }])] : [];
+      }
+      if (p.type === 'tool' && p.callID) {
+        const state = p.state || {};
+        const out = [step(st, `${id}|use`, at, String(p.callID), p.tool, state.input)];
+        if (state.status === 'completed' || state.status === 'error') out.push(R(`${id}|done`, at, String(p.callID), state.output ?? state.error ?? '', state.status === 'error'));
+        return out;
+      }
+      return [];
+    },
+  };
 
   // Where the plan is: "step 2 of 3" and what is being done now.
   function planProgress(plan) {
@@ -249,7 +455,9 @@
     return before && after ? { before, after } : null;
   }
 
-  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter };
+  // The records Studio can read besides Claude Code's.
+  const FORMATS = ['claude', ...Object.keys(ADAPTERS)];
+  const api = { newModel, feed, prepend, planProgress, sitesOf, placeIn, linksOf, promptText, inside, beforeAfter, FORMATS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StudioTranscript = api;
 })(typeof window !== 'undefined' ? window : globalThis);
