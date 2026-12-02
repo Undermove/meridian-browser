@@ -91,7 +91,7 @@ test('Bubbles: a second download from the same page asks first', async () => {
   }
 });
 
-test('Bubbles: a submitted password is offered for saving, and Save stores it', async () => {
+test('Bubbles: a submitted password is offered for saving (Meridian\'s bubble), and Save stores it', async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   fs.mkdirSync(path.join(profile, 'Default'));
   // No leak check first (it asks Google, which the offer waits for).
@@ -108,10 +108,11 @@ test('Bubbles: a submitted password is offered for saving, and Save stores it', 
     await type('p', 'correct-horse-7');
     await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await waitBubble('PasswordSaveUpdateView');
-    await bubbles('accept');
-    for (let i = 0; i < 30 && (await bubbles()).length; i++) await sleep(100);
+    // Meridian's "Save password?" (passwords.test.mjs), not Chromium's bubble.
+    await b.waitFor(`app.$.passwords.shadowRoot.querySelector('#bubble')`, 15000);
     assert.deepEqual(await bubbles(), []);
+    await b.click(`app.$.passwords.shadowRoot.querySelector('#save')`);
+    await b.waitFor(`!app.$.passwords.shadowRoot.querySelector('#bubble')`);
     // Saved: the password manager has it for this site.
     await b.eval(`app.$.tabstrip.openUrl('chrome://password-manager/passwords')`);
     const pm = await b.page('chrome://password-manager');
@@ -159,9 +160,9 @@ test('Bubbles in a space of another profile: a permission prompt, and a password
     await type('p', 'staple-battery-9');
     await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-    await waitBubble('PasswordSaveUpdateView', 15000);
-    await bubbles('accept');
-    for (let i = 0; i < 30 && (await bubbles()).length; i++) await sleep(100);
+    await b.waitFor(`app.$.passwords.shadowRoot.querySelector('#bubble')`, 15000);
+    await b.click(`app.$.passwords.shadowRoot.querySelector('#save')`);
+    await b.waitFor(`!app.$.passwords.shadowRoot.querySelector('#bubble')`);
     page.close();
 
     // The password manager of each profile, opened from its own space.
