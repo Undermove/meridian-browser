@@ -1,0 +1,274 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 15:25:55 +0400
+Subject: [PATCH 487/487] =?UTF-8?q?Meridian:=20importing=20sign-ins=20with?=
+ =?UTF-8?q?=20=C2=ABNever=20save=C2=BB=20rows=20no=20longer=20crashes?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Chrome keeps «Never save» (blacklisted_by_user) rows with the username typed
+then; PasswordStore::AddLogins CHECKs that a blocked form has no username or
+password, so the import aborted the browser right after the keychain's Allow.
+Such rows now keep only their site, as Chromium's own; they are told apart
+from saved sign-ins when deduplicating and aren't counted as passwords.
+Shared by the Arc, Chrome, Brave, Edge, Yandex… imports.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              | 13 ++++
+ chrome/browser/meridian/arc_login_rows.cc     | 29 ++++++++
+ chrome/browser/meridian/arc_login_rows.h      | 31 +++++++++
+ .../meridian/arc_login_rows_unittest.cc       | 67 +++++++++++++++++++
+ chrome/browser/meridian/arc_logins.cc         | 15 +++--
+ 5 files changed, 151 insertions(+), 4 deletions(-)
+ create mode 100644 chrome/browser/meridian/arc_login_rows.cc
+ create mode 100644 chrome/browser/meridian/arc_login_rows.h
+ create mode 100644 chrome/browser/meridian/arc_login_rows_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 530a328458..6ebdbda04f 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -165,6 +165,15 @@ source_set("model") {
+ }
+ 
+ # The command bar's currency rates, read and merged (no browser deps).
++# How another browser's sign-ins are made what Chromium's store takes.
++source_set("arc_login_rows") {
++  sources = [
++    "arc_login_rows.cc",
++    "arc_login_rows.h",
++  ]
++  deps = [ "//components/password_manager/core/browser/password_store:password_store_interface" ]
++}
++
+ source_set("currency_parse") {
+   sources = [
+     "currency_parse.cc",
+@@ -553,6 +562,7 @@ source_set("meridian") {
+   }
+   public_deps = [
+     ":commands",
++    ":arc_login_rows",
+     ":currency_parse",
+     ":agent_cli",
+     ":haptics",
+@@ -667,6 +677,7 @@ import("//testing/test.gni")
+ test("meridian_unittests") {
+   sources = [
+     "arc_import_unittest.cc",
++    "arc_login_rows_unittest.cc",
+     "archive_service_unittest.cc",
+     "boosts/boost_improve_unittest.cc",
+     "boosts/boost_service_unittest.cc",
+@@ -715,6 +726,7 @@ test("meridian_unittests") {
+     ":commands",
+     ":agent_socket_path",
+     ":ai_providers",
++    ":arc_login_rows",
+     ":currency_parse",
+     ":guard_hook",
+     ":haptics",
+@@ -725,6 +737,7 @@ test("meridian_unittests") {
+     ":self_install",
+     ":workbench_core",
+     "//base/test:run_all_unittests",
++    "//components/password_manager/core/browser/password_store:password_store_interface",
+     "//base/test:test_support",
+     "//components/sessions",
+     "//net",
+diff --git a/chrome/browser/meridian/arc_login_rows.cc b/chrome/browser/meridian/arc_login_rows.cc
+new file mode 100644
+index 0000000000..c1dbad0959
+--- /dev/null
++++ b/chrome/browser/meridian/arc_login_rows.cc
+@@ -0,0 +1,29 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/arc_login_rows.h"
++
++#include "components/password_manager/core/browser/password_store/stored_credential.h"
++
++namespace meridian {
++
++void NormalizeImportedLogin(password_manager::StoredCredential& form) {
++  if (!form.blocked_by_user) {
++    return;
++  }
++  // As Chromium's own blocklist entries: the origin and realm, nothing typed.
++  form.username_value.clear();
++  form.username_element.clear();
++  form.password_value.clear();
++  form.password_element.clear();
++  form.submit_element.clear();
++  form.times_used_in_html_form = 0;
++}
++
++ImportedLoginKey ImportedLoginKeyOf(
++    const password_manager::StoredCredential& form) {
++  return {form.signon_realm, form.username_value, form.blocked_by_user};
++}
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/arc_login_rows.h b/chrome/browser/meridian/arc_login_rows.h
+new file mode 100644
+index 0000000000..5eb33233e7
+--- /dev/null
++++ b/chrome/browser/meridian/arc_login_rows.h
+@@ -0,0 +1,31 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_ARC_LOGIN_ROWS_H_
++#define CHROME_BROWSER_MERIDIAN_ARC_LOGIN_ROWS_H_
++
++#include <string>
++#include <tuple>
++
++namespace password_manager {
++struct StoredCredential;
++}
++
++namespace meridian {
++
++// A sign-in read from another browser's "Login Data", made what Chromium's
++// own store takes. A «Never save» row (blacklisted_by_user) is the site only:
++// Chrome keeps such rows with a username, and PasswordStore::AddLogins
++// CHECKs that a blocked form has no username or password (the crash after
++// the keychain's Allow, 1.5.4–1.5.10).
++void NormalizeImportedLogin(password_manager::StoredCredential& form);
++
++// What makes two imported sign-ins the same for "already saved here":
++// the site, the username, and whether it is a «Never save».
++using ImportedLoginKey = std::tuple<std::string, std::u16string, bool>;
++ImportedLoginKey ImportedLoginKeyOf(const password_manager::StoredCredential& form);
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_ARC_LOGIN_ROWS_H_
+diff --git a/chrome/browser/meridian/arc_login_rows_unittest.cc b/chrome/browser/meridian/arc_login_rows_unittest.cc
+new file mode 100644
+index 0000000000..0b589c81a4
+--- /dev/null
++++ b/chrome/browser/meridian/arc_login_rows_unittest.cc
+@@ -0,0 +1,67 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/arc_login_rows.h"
++
++#include "components/password_manager/core/browser/password_store/stored_credential.h"
++#include "testing/gtest/include/gtest/gtest.h"
++#include "url/gurl.h"
++
++namespace meridian {
++namespace {
++
++using password_manager::StoredCredential;
++
++StoredCredential Row(bool blocked) {
++  StoredCredential f;
++  f.url = GURL("https://bank.example.com/login");
++  f.signon_realm = "https://bank.example.com/";
++  f.username_element = u"user";
++  f.username_value = u"ada";
++  f.password_element = u"pass";
++  f.blocked_by_user = blocked;
++  if (!blocked) {
++    f.password_value = password_manager::PasswordString(std::u16string(u"x"));
++  }
++  return f;
++}
++
++// Chrome keeps «Never save» rows with the username typed then; Chromium's
++// store CHECKs a blocked form has none (password_store.cc), so it is dropped.
++TEST(ArcLoginRows, NeverSaveRowKeepsOnlyTheSite) {
++  StoredCredential f = Row(/*blocked=*/true);
++  NormalizeImportedLogin(f);
++  EXPECT_TRUE(f.blocked_by_user);
++  EXPECT_TRUE(f.username_value.empty());
++  EXPECT_TRUE(f.password_value.empty());
++  EXPECT_TRUE(f.username_element.empty());
++  EXPECT_TRUE(f.password_element.empty());
++  EXPECT_EQ(f.signon_realm, "https://bank.example.com/");
++  EXPECT_EQ(f.url, GURL("https://bank.example.com/login"));
++  // What PasswordStore::AddLogins CHECKs.
++  EXPECT_TRUE(!f.blocked_by_user ||
++              (f.username_value.empty() && f.password_value.empty()));
++}
++
++TEST(ArcLoginRows, SavedSignInIsLeftAlone) {
++  StoredCredential f = Row(/*blocked=*/false);
++  NormalizeImportedLogin(f);
++  EXPECT_EQ(f.username_value, u"ada");
++  EXPECT_FALSE(f.password_value.empty());
++  EXPECT_EQ(f.username_element, u"user");
++}
++
++// A «Never save» for a site and a saved sign-in there with no username are
++// different rows: neither hides the other.
++TEST(ArcLoginRows, NeverSaveAndAnEmptyUsernameAreDifferent) {
++  StoredCredential blocked = Row(true);
++  NormalizeImportedLogin(blocked);
++  StoredCredential saved = Row(false);
++  saved.username_value.clear();
++  EXPECT_NE(ImportedLoginKeyOf(blocked), ImportedLoginKeyOf(saved));
++  EXPECT_EQ(ImportedLoginKeyOf(saved), ImportedLoginKeyOf(saved));
++}
++
++}  // namespace
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
+index e6c51155e5..af0ab625a0 100644
+--- a/chrome/browser/meridian/arc_logins.cc
++++ b/chrome/browser/meridian/arc_logins.cc
+@@ -31,6 +31,7 @@
+ #include "chrome/browser/autofill/personal_data_manager_factory.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/arc_import.h"
++#include "chrome/browser/meridian/arc_login_rows.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/password_manager/factories/profile_password_store_factory.h"
+@@ -408,6 +409,9 @@ bool ReadPasswords(const base::FilePath& db_file,
+       OPENSSL_cleanse(value->data(), value->size());
+       c.password_value = password_manager::PasswordString(std::move(password));
+     }
++    // A «Never save» keeps only its site (Chrome keeps the username there,
++    // which PasswordStore::AddLogins CHECKs against).
++    NormalizeImportedLogin(c);
+     if (!seen.insert({c.signon_realm, c.url, c.username_element,
+                       c.username_value, c.password_element})
+              .second) {
+@@ -671,18 +675,21 @@ class PasswordAdder : public password_manager::PasswordStoreConsumer {
+       Done();
+       return;
+     }
+-    std::set<std::pair<std::string, std::u16string>> have;
++    std::set<ImportedLoginKey> have;
+     for (const StoredCredential& c : *results) {
+-      have.insert({c.signon_realm, c.username_value});
++      have.insert(ImportedLoginKeyOf(c));
+     }
+     std::vector<StoredCredential> add;
++    size_t saved = 0;  // «Never save» rows come too, but aren't passwords
+     for (StoredCredential& c : passwords_) {
+-      if (have.insert({c.signon_realm, c.username_value}).second) {
++      NormalizeImportedLogin(c);
++      if (have.insert(ImportedLoginKeyOf(c)).second) {
++        saved += !c.blocked_by_user;
+         add.push_back(std::move(c));
+       }
+     }
+     passwords_.clear();
+-    writer_->AddedPasswords(add.size());
++    writer_->AddedPasswords(saved);
+     if (add.empty()) {
+       Done();
+       return;

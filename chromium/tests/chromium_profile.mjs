@@ -69,12 +69,13 @@ export function writePasswords(dir, password, rows) {
   const now = BigInt(Date.now()) * 1000n + 11644473600000000n;
   const insert = db.prepare(`INSERT INTO logins(origin_url, action_url, username_element, username_value, password_element,
     password_value, submit_element, signon_realm, date_created, blacklisted_by_user, scheme, times_used, federation_url)
-    VALUES (?, ?, 'user', ?, 'pass', ?, '', ?, ?, 0, 0, 1, ?)`);
+    VALUES (?, ?, 'user', ?, 'pass', ?, '', ?, ?, ?, 0, 1, ?)`);
   for (const r of rows) {
     const c = crypto.createCipheriv('aes-128-cbc', key, Buffer.alloc(16, 0x20));
     const enc = Buffer.concat([Buffer.from('v10'), c.update(Buffer.from(r.password)), c.final()]);
     const origin = new URL(r.url).origin;
-    insert.run(r.url, r.url, r.username, enc, `${origin}/`, now, r.federation || '');
+    // blocked: a «Never save» row, as Chrome keeps it: the username typed then, no password.
+    insert.run(r.url, r.url, r.username, r.blocked ? Buffer.alloc(0) : enc, `${origin}/`, now, r.blocked ? 1 : 0, r.federation || '');
   }
   db.close();
 }
