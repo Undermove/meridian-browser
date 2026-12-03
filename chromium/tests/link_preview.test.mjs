@@ -1,5 +1,7 @@
-// Link previews: Shift over a link shows Claude's summary of the page, loaded without cookies;
-// links to this computer are refused; summaries are cached.
+// Link previews: Shift held alone over a link shows Claude's summary of the page, loaded without
+// cookies; links to this computer are refused; summaries are cached. Only Shift alone counts (real
+// key events): not a capital typed in a field with the pointer over a link, not Shift right after
+// typing, not ⌘⇧; and a page with no text shows no card at all.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,10 +21,16 @@ test('link previews: Shift over a link, no cookies, no local addresses, cached',
       res.writeHead(200, { 'content-type': 'text/html' });
       return res.end('<title>Khachapuri Guide</title><meta name="description" content="How to bake it"><p>Cheese, egg, dough.</p>');
     }
+    if (req.url === '/blank') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end('<title></title><body></body>');
+    }
     res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'session=secret; Path=/' });
     res.end(`<title>Links</title><body style="margin:0">
       <a id="a" href="/article" style="position:absolute;left:40px;top:40px;font-size:40px">Article</a>
-      <a id="l" href="http://localhost:${site.address().port}/x" style="position:absolute;left:40px;top:200px;font-size:40px">Local</a>`);
+      <a id="l" href="http://localhost:${site.address().port}/x" style="position:absolute;left:40px;top:200px;font-size:40px">Local</a>
+      <a id="e" href="/blank" style="position:absolute;left:40px;top:360px;font-size:40px">Blank</a>
+      <input id="field" style="position:absolute;left:400px;top:40px;width:300px;font-size:20px">`);
   });
   const asked = [];
   const api = http.createServer((req, res) => {
@@ -57,6 +65,29 @@ test('link previews: Shift over a link, no cookies, no local addresses, cached',
     await new Promise((r) => ws.onopen = r);
     let id = 0;
     const move = (x, y, shift = false) => ws.send(JSON.stringify({ id: ++id, method: 'Input.dispatchMouseEvent', params: { type: 'mouseMoved', x, y, modifiers: shift ? 8 : 0 } }));
+    // Real key events, as the keyboard sends them (CDP modifiers: Alt 1, Ctrl 2, Meta 4, Shift 8).
+    const KEYS = { Shift: ['ShiftLeft', 16, 8], Meta: ['MetaLeft', 91, 4], A: ['KeyA', 65, 0], x: ['KeyX', 88, 0] };
+    let mods = 0;
+    const send = (method, params) => new Promise((r) => { const n = ++id; const on = (m) => { if (JSON.parse(m.data).id === n) { ws.removeEventListener('message', on); r(); } }; ws.addEventListener('message', on); ws.send(JSON.stringify({ id: n, method, params })); });
+    const down = async (k) => {
+      const [code, vk, bit] = KEYS[k];
+      mods |= bit;
+      const text = bit ? undefined : ((mods & 8) ? k.toUpperCase() : k.toLowerCase());
+      await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: text || k, code, windowsVirtualKeyCode: vk, modifiers: mods, ...(text ? { text } : {}) });
+    };
+    const up = async (k) => {
+      const [code, vk, bit] = KEYS[k];
+      mods &= ~bit;
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers: mods });
+    };
+    // Shift held alone for a while (Arc's gesture), then let go.
+    const holdShift = async (ms = 800) => { await down('Shift'); await sleep(ms); await up('Shift'); };
+    // No card shows (watched for a while, as one would pop up).
+    const noCard = async (why, ms = 1800) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) {
+        if (await b.eval(`!!${card}`)) assert.fail(`a card showed: ${why}`);
+      }
+    };
     const hover = async (x, y, text) => {
       for (let i = 0; i < 20 && !(await b.eval(`${bubble}.textContent.includes(${JSON.stringify(text)})`)); i++) { move(x + i, y); await sleep(250); }
       await b.waitFor(`${bubble}.textContent.includes(${JSON.stringify(text)})`);
@@ -66,8 +97,35 @@ test('link previews: Shift over a link, no cookies, no local addresses, cached',
     await hover(60, 60, '/article');
     await sleep(500);
     assert.equal(await b.eval(`!!${card}`), false);
-    // With Shift: the card, with the page's title and Claude's summary.
-    move(62, 62, true);
+    // A quick Shift (a capital's) does nothing.
+    await down('Shift'); await sleep(150); await up('Shift');
+    await noCard('a short Shift', 1000);
+    // ⌘⇧ held (a shortcut), either order: nothing.
+    await down('Meta'); await sleep(1100); await down('Shift'); await sleep(900); await up('Shift'); await up('Meta');
+    await noCard('⌘⇧');
+    await sleep(1100);
+    await down('Shift'); await sleep(100); await down('Meta'); await sleep(900); await up('Meta'); await sleep(600); await up('Shift');
+    await noCard('⇧⌘ (Shift first)');
+    // Shift right after another key (typing): nothing.
+    await sleep(1100);
+    await down('x'); await up('x');
+    await holdShift();
+    await noCard('Shift just after a key');
+    // Typing a capital in a field, the pointer still over the link: nothing, even held long.
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: 550, y: 55, button: 'left', clickCount: 1 });
+    await hover(60, 60, '/article');
+    await sleep(1100);
+    await down('Shift'); await sleep(120); await down('A'); await up('A'); await sleep(700); await up('Shift');
+    await noCard('a capital typed in a field');
+    await sleep(1100);
+    await holdShift();
+    await noCard('Shift held in a field');
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: 900, y: 600, button: 'left', clickCount: 1 });
+    await hover(60, 60, '/article');  // the click moved the pointer off the link
+    await sleep(1100);
+
+    // Shift alone, held: the card, with the page's title and Claude's summary.
+    await holdShift();
     await b.waitFor(`${card}?.textContent.includes('A page about Khachapuri Guide.')`);
     assert.match(await b.eval(`${card}.querySelector('.lp-title').textContent`), /Khachapuri Guide/);
     const preview = hits.find((h) => h.url === '/article');
@@ -82,7 +140,7 @@ test('link previews: Shift over a link, no cookies, no local addresses, cached',
 
     // A link to this computer: refused, nothing fetched.
     await hover(60, 220, 'localhost');
-    move(62, 222, true);
+    await holdShift();
     await b.waitFor(`${card}?.querySelector('.lp-error')?.textContent.includes('this computer')`);
     assert.ok(!hits.some((h) => h.url === '/x'));
     move(600, 500);
@@ -91,10 +149,24 @@ test('link previews: Shift over a link, no cookies, no local addresses, cached',
     // The article again: from the cache.
     const before = hits.length + asked.length;
     await hover(60, 60, '/article');
-    move(62, 62, true);
+    await holdShift();
     await b.waitFor(`${card}?.textContent.includes('A page about Khachapuri Guide.')`);
     assert.equal(hits.length + asked.length, before);
+    move(600, 500);
+    await b.waitFor(`!${card}`);
+
+    // A page with no text: no card at all (no "no text to summarize" error), the AI not asked.
+    const askedBefore = asked.length;
+    await hover(60, 380, '/blank');
+    await holdShift();
+    await noCard('a page with no text', 2500);
+    assert.ok(hits.some((h) => h.url === '/blank'), 'the page was looked at');
+    assert.equal(asked.length, askedBefore);
+
     // Open: a new tab with the link.
+    await hover(60, 60, '/article');
+    await holdShift();
+    await b.waitFor(`${card}?.textContent.includes('A page about Khachapuri Guide.')`);
     await b.click(`${card}.querySelector('#linkPreviewOpen')`);
     await b.waitFor(`!${card}`);
   } finally {
