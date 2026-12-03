@@ -1,5 +1,6 @@
-// The Downloads popover: a download shows up with its progress, can be cancelled, and once done is
-// opened from the list or shown in Finder; Clear forgets the finished ones; ⇧⌘J toggles it; and
+// The Downloads popover (hovering the sidebar's corner, or ⇧⌘J): a download shows up with its
+// progress, can be cancelled, and once done is opened from the list or shown in Finder; Clear
+// forgets the finished ones; ⇧⌘J toggles it; and
 // closing what would cancel a download asks first (answered by a test switch).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,7 +52,8 @@ test('Downloads: progress, cancel, done, Clear; ⇧⌘J toggles the popover', as
   const b = await launch([url], { profile });
   try {
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'Files')`);
-    // The downloads sit in the sidebar's bottom-left corner, like Arc's (no Chrome menu there).
+    // The downloads sit in the sidebar's bottom-left corner, like Arc's (no Chrome menu there):
+    // hovered, the Library's button shows them; a click opens the Library (library.test.mjs).
     assert.equal(await b.eval(`${SB}.getElementById('bottom').firstElementChild.id`), 'downloadsButton');
     assert.equal(await b.eval(`app.shadowRoot.getElementById('appMenuButton').hidden`), true);
     // ⇧⌘J opens the empty popover.
@@ -65,7 +67,8 @@ test('Downloads: progress, cancel, done, Clear; ⇧⌘J toggles the popover', as
     const page = await b.page(url);
     await page.eval(`document.getElementById('b').click()`);
     await b.waitFor(`!!${SB}.getElementById('downloadsButton')?.querySelector('.ring')`, 15000);
-    await b.click(`${SB}.getElementById('downloadsButton')`);
+    // Hovering the corner (the Library's button) shows the latest downloads.
+    await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await b.point(`${SB}.getElementById('downloadsButton')`)) });
     await b.waitFor(`!${SB}.getElementById('downloads').hidden`);
     await b.waitFor(`(${rows}).some((r) => r.name === 'big.bin' && r.state === 'progressing' && r.status.endsWith('of 10 MB'))`, 15000);
 
