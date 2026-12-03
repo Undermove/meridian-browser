@@ -1,0 +1,293 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 14:13:38 +0400
+Subject: [PATCH 486/486] Meridian: link previews on Shift alone, not while
+ typing
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Previews popped up by themselves while typing capitals with the pointer over
+a link (a messenger's web app), and on ⌘⇧ shortcuts. Now only Shift alone
+counts: pressed with no other key or modifier (⌘, ⌥, ⌃ down at the press or
+during the hold cancels it until Shift is pressed again on its own), held
+half a second over a link, not while the focus is in a text field and not
+within a second of any other key. Shift is read from the page's key events,
+no longer from the modifiers of mouse moves.
+
+A page with nothing to summarize shows no card at all (it said "That page
+has no text to summarize." in red); "loading" shows only for an answer that
+takes a moment, so such a page never flashes one.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/ai_service.cc      |   3 +-
+ chrome/browser/meridian/ai/ai_service.h       |   2 +
+ chrome/browser/meridian/status_bubble.cc      | 113 ++++++++++++++++--
+ chrome/browser/meridian/status_bubble.h       |  21 +++-
+ chrome/browser/resources/webui_browser/app.ts |   7 ++
+ 5 files changed, 131 insertions(+), 15 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
+index b0cd32e5a7..581007ee87 100644
+--- a/chrome/browser/meridian/ai/ai_service.cc
++++ b/chrome/browser/meridian/ai/ai_service.cc
+@@ -821,7 +821,8 @@ void AiService::PreviewLink(const GURL& url,
+               self->FinishPreview(
+                   url, {.title = page.title,
+                         .host = std::string(final_url.host()),
+-                        .error = "That page has no text to summarize."});
++                        .error = "That page has no text to summarize.",
++                        .nothing_to_summarize = true});
+               return;
+             }
+             self->SummarizePage(url, page.title,
+diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
+index a5541261cf..318f6fa2a7 100644
+--- a/chrome/browser/meridian/ai/ai_service.h
++++ b/chrome/browser/meridian/ai/ai_service.h
+@@ -168,6 +168,8 @@ class AiService : public KeyedService {
+     std::string summary;
+     std::string host;
+     std::string error;
++    // The page has no text (error says so): nothing is shown for it.
++    bool nothing_to_summarize = false;
+   };
+   void PreviewLink(const GURL& url,
+                    const std::string& space_id,
+diff --git a/chrome/browser/meridian/status_bubble.cc b/chrome/browser/meridian/status_bubble.cc
+index 41dc799824..ca67656364 100644
+--- a/chrome/browser/meridian/status_bubble.cc
++++ b/chrome/browser/meridian/status_bubble.cc
+@@ -19,6 +19,18 @@
+ #include "content/public/browser/render_process_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/blink/public/common/input/web_input_event.h"
++#include "third_party/blink/public/common/input/web_keyboard_event.h"
++#include "ui/events/keycodes/keyboard_codes.h"
++
++namespace {
++// How long Shift is held alone before a preview: a capital letter's Shift is
++// far shorter, and comes with its letter.
++constexpr base::TimeDelta kShiftHold = base::Milliseconds(500);
++// After any other key, Shift doesn't count for this long (typing).
++constexpr base::TimeDelta kAfterTyping = base::Seconds(1);
++// "Loading" shows only for an answer slower than this.
++constexpr base::TimeDelta kStartDelay = base::Milliseconds(400);
++}  // namespace
+ 
+ namespace meridian {
+ 
+@@ -106,7 +118,8 @@ void StatusBubble::Watch() {
+   host->AddInputEventObserver(this);
+   watched_process_ = host->GetProcess()->GetDeprecatedID();
+   watched_routing_ = host->GetRoutingID();
+-  shift_ = false;
++  shift_down_ = armed_ = false;
++  arm_timer_.Stop();
+ }
+ 
+ void StatusBubble::StopWatching() {
+@@ -120,24 +133,84 @@ void StatusBubble::StopWatching() {
+ void StatusBubble::OnInputEvent(const content::RenderWidgetHost& host,
+                                 const blink::WebInputEvent& event,
+                                 InputEventSource source) {
+-  bool shift = event.GetModifiers() & blink::WebInputEvent::kShiftKey;
+-  if (shift == shift_) {
++  if (!blink::WebInputEvent::IsKeyboardEventType(event.GetType())) {
+     return;
+   }
+-  shift_ = shift;
+-  if (shift) {
+-    MaybePreview();
++  const auto& key = static_cast<const blink::WebKeyboardEvent&>(event);
++  const bool shift = key.windows_key_code == ui::VKEY_SHIFT ||
++                     key.windows_key_code == ui::VKEY_LSHIFT ||
++                     key.windows_key_code == ui::VKEY_RSHIFT;
++  switch (event.GetType()) {
++    case blink::WebInputEvent::Type::kRawKeyDown:
++    case blink::WebInputEvent::Type::kKeyDown:
++      if (!shift) {
++        // Any other key: typing (or a shortcut), not a preview.
++        last_other_key_ = base::TimeTicks::Now();
++        arm_timer_.Stop();
++        armed_ = false;
++      } else if (!shift_down_) {  // (not its repeats)
++        shift_down_ = true;
++        armed_ = false;
++        // ⌘⇧, ⌥⇧, ⌃⇧ (a shortcut): not alone. A modifier pressed after
++        // Shift is "any other key" above; either way Shift must be released
++        // and pressed again on its own.
++        const int others = blink::WebInputEvent::kControlKey |
++                           blink::WebInputEvent::kAltKey |
++                           blink::WebInputEvent::kMetaKey;
++        if (!(event.GetModifiers() & others) && !Typing()) {
++          arm_timer_.Start(FROM_HERE, kShiftHold,
++                           base::BindOnce(&StatusBubble::Arm,
++                                          base::Unretained(this)));
++        }
++      }
++      break;
++    case blink::WebInputEvent::Type::kKeyUp:
++      if (shift) {
++        shift_down_ = armed_ = false;
++        arm_timer_.Stop();
++      }
++      break;
++    default:
++      break;
+   }
+ }
+ 
+-void StatusBubble::MaybePreview() {
+-  if (!shift_ || !hovered_.SchemeIsHTTPOrHTTPS() || hovered_ == previewed_ ||
+-      !PreviewsOn()) {
++bool StatusBubble::Typing() const {
++  if (!last_other_key_.is_null() &&
++      base::TimeTicks::Now() - last_other_key_ < kAfterTyping) {
++    return true;
++  }
++  tabs::TabInterface* tab = browser_->GetActiveTabInterface();
++  return tab && tab->GetContents()->IsFocusedElementEditable();
++}
++
++void StatusBubble::Arm() {
++  if (!shift_down_ || Typing()) {
+     return;
+   }
+-  previewed_ = hovered_;
++  armed_ = true;
++  MaybePreview();
++}
++
++void StatusBubble::ShowStart() {
++  if (start_shown_ || !previewed_.is_valid()) {
++    return;
++  }
++  start_shown_ = true;
+   SidebarHandler::ShowLinkPreview(browser_, "start", previewed_.spec(), "",
+                                   "", std::string(previewed_.host()), "");
++}
++
++void StatusBubble::MaybePreview() {
++  if (!armed_ || !hovered_.SchemeIsHTTPOrHTTPS() || hovered_ == previewed_ ||
++      !PreviewsOn() || Typing()) {
++    return;
++  }
++  previewed_ = hovered_;
++  start_shown_ = false;
++  start_timer_.Start(FROM_HERE, kStartDelay,
++                     base::BindOnce(&StatusBubble::ShowStart,
++                                    base::Unretained(this)));
+   // The tab's space: its AI account, as Ask uses it.
+   std::string space_id;
+   if (tabs::TabInterface* tab = browser_->GetActiveTabInterface()) {
+@@ -154,6 +227,18 @@ void StatusBubble::MaybePreview() {
+                 if (!self || url != self->previewed_) {
+                   return;
+                 }
++                self->start_timer_.Stop();
++                if (preview.nothing_to_summarize) {
++                  // Nothing to say: no card (one still loading goes at once).
++                  if (self->start_shown_) {
++                    SidebarHandler::ShowLinkPreview(self->browser_, "none",
++                                                    url.spec(), "", "", "",
++                                                    "");
++                  }
++                  self->start_shown_ = false;
++                  return;
++                }
++                self->ShowStart();
+                 SidebarHandler::ShowLinkPreview(
+                     self->browser_, preview.error.empty() ? "result" : "error",
+                     url.spec(), preview.title, preview.summary, preview.host,
+@@ -163,11 +248,15 @@ void StatusBubble::MaybePreview() {
+ }
+ 
+ void StatusBubble::Leave() {
++  start_timer_.Stop();
+   if (previewed_.is_valid()) {
+-    SidebarHandler::ShowLinkPreview(browser_, "leave", previewed_.spec(), "",
+-                                    "", "", "");
++    if (start_shown_) {
++      SidebarHandler::ShowLinkPreview(browser_, "leave", previewed_.spec(), "",
++                                      "", "", "");
++    }
+     previewed_ = GURL();
+   }
++  start_shown_ = false;
+ }
+ 
+ }  // namespace meridian
+diff --git a/chrome/browser/meridian/status_bubble.h b/chrome/browser/meridian/status_bubble.h
+index 8101e64e2f..a22d3eb2e6 100644
+--- a/chrome/browser/meridian/status_bubble.h
++++ b/chrome/browser/meridian/status_bubble.h
+@@ -9,6 +9,8 @@
+ 
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
++#include "base/time/time.h"
++#include "base/timer/timer.h"
+ #include "chrome/browser/ui/status_bubble.h"
+ #include "content/public/browser/render_widget_host.h"
+ #include "url/gurl.h"
+@@ -21,7 +23,10 @@ namespace meridian {
+ // Meridian UI (the WebUI browser has no views status bubble).
+ //
+ // Also link previews (Settings > AI): holding Shift over a link shows a short
+-// summary of its page. Shift comes from the active page's input events.
++// summary of its page. Shift comes from the active page's key events, and
++// only Shift alone counts: pressed with no other key, held kShiftHold, not in
++// a text field and not just after typing (capitals typed with the pointer over
++// a link opened previews). A page with nothing to summarize shows nothing.
+ class StatusBubble : public ::StatusBubble,
+                      public content::RenderWidgetHost::InputEventObserver {
+  public:
+@@ -48,6 +53,10 @@ class StatusBubble : public ::StatusBubble,
+   void StopWatching();
+   void MaybePreview();
+   void Leave();
++  // Shift held alone long enough: previews may show.
++  void Arm();
++  bool Typing() const;
++  void ShowStart();
+ 
+   raw_ptr<BrowserWindowInterface> browser_;
+   std::u16string status_;
+@@ -56,7 +65,15 @@ class StatusBubble : public ::StatusBubble,
+   // Link previews.
+   GURL hovered_;
+   GURL previewed_;
+-  bool shift_ = false;
++  // Shift is down (pressed alone so far); armed_ once held kShiftHold.
++  bool shift_down_ = false;
++  bool armed_ = false;
++  base::TimeTicks last_other_key_;
++  base::OneShotTimer arm_timer_;
++  // The card shows "loading" only if the answer takes a moment, so a page
++  // with nothing to summarize never flashes one.
++  base::OneShotTimer start_timer_;
++  bool start_shown_ = false;
+   // The page whose input is watched (looked up again, never kept).
+   int watched_process_ = -1;
+   int watched_routing_ = -1;
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index ea558f0f94..ba9c287299 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -1026,6 +1026,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   // From a space's menu (that space) or Settings (the active one).
+   protected onMeridianLinkPreview_(e: CustomEvent<LinkPreview>) {
+     const p = e.detail;
++    // "none": the page had nothing to summarize; no card at all.
++    if (p.phase === 'none') {
++      if (this.preview_?.url === p.url && !this.previewHover_) {
++        this.preview_ = null;
++      }
++      return;
++    }
+     if (p.phase === 'leave') {
+       if (this.preview_?.url === p.url) {
+         this.hidePreviewSoon_();
