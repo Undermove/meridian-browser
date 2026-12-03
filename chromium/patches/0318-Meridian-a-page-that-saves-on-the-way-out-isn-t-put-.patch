@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 15:09:02 +0400
-Subject: [PATCH] Meridian: a page that saves on the way out isn't put to sleep
- (Discord stays signed in)
+Subject: [PATCH 318/484] Meridian: a page that saves on the way out isn't put
+ to sleep (Discord stays signed in)
 
 Discord takes its sign-in out of localStorage while it is open and writes it
 back in beforeunload. Auto-sleep (and Put to Sleep) is Chromium's discard,
@@ -55,6 +55,3 @@ index 07c319f196..9dbabd163a 100644
        'media': 'Not put to sleep: it is playing sound or video',
        'capture': 'Not put to sleep: it uses the camera, microphone or a screen share',
        'workbench': 'Not put to sleep: the Workbench runs agent sessions',
--- 
-2.52.0.windows.1
-

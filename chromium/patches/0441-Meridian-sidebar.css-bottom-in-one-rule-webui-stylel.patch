@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 00:55:13 +0400
-Subject: [PATCH] Meridian: sidebar.css #bottom in one rule (webui stylelint)
+Subject: [PATCH 441/484] Meridian: sidebar.css #bottom in one rule (webui
+ stylelint)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 12:46:11 +0400
-Subject: [PATCH 141/297] Meridian: Arc's own shortcuts work in pages that take
+Subject: [PATCH 141/484] Meridian: Arc's own shortcuts work in pages that take
  every key
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 19 insertions(+)
 
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 219a29c2ee..d86bde5827 100644
+index 02e2e81293..6a6319bc72 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -436,6 +436,25 @@ constexpr int kReservedCommandIds[] = {
@@ -45,6 +45,6 @@ index 219a29c2ee..d86bde5827 100644
 +    IDC_MERIDIAN_MISSION,
 +    IDC_MERIDIAN_COPY_MARKDOWN,
 +    IDC_MERIDIAN_LITTLE_WINDOW,
- #if BUILDFLAG(IS_ANDROID)
-     // On Android, pane navigation (F6 / Shift+F6) is also reserved so web
-     // pages cannot trap keyboard focus.
+ };
+ 
+ std::vector<AcceleratorMapping>* GetAcceleratorsPointer() {

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 14:41:52 +0400
-Subject: [PATCH] Meridian: Resume finds a project's Claude Code sessions under
- every account
+Subject: [PATCH 324/484] Meridian: Resume finds a project's Claude Code
+ sessions under every account
 
 Claude Code keeps its sessions per config folder. Once the owner's Work
 space ran ~/.claude, Resume (Claude Code's own list) was empty there:
@@ -375,6 +375,3 @@ index 2d07347e2f..bed44f4751 100644
    base::CallbackListSubscription custom_subscription_;
    base::ScopedObservation<mission::MissionControl,
                            mission::MissionControl::Observer>
--- 
-2.36.1
-

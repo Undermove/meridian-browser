@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 17:03:34 +0400
-Subject: [PATCH] Meridian: tabs no longer fall asleep on a timer unless
- Settings say so
+Subject: [PATCH 332/484] Meridian: tabs no longer fall asleep on a timer
+ unless Settings say so
 
 Auto-sleep (discarding background tabs after an hour unused) broke work
 apps on wake: a messenger reloaded into its "open the app" landing page,
@@ -78,10 +78,10 @@ index 6c45d04859..d1e0a7bb0b 100644
    // Copy Link and ⇧⌘C leave out tracking parameters (utm_*, fbclid…).
    bool clean_links;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1346f23bdb..151ab007b0 100644
+index eb52addd95..2ee6a54b5d 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
-@@ -334,6 +334,7 @@ SidebarHandler::SidebarHandler(
+@@ -341,6 +341,7 @@ SidebarHandler::SidebarHandler(
    prefs_.Add(prefs::kArchiveAfterHours,
               base::BindRepeating(&SidebarHandler::StartArchiveTimer,
                                   base::Unretained(this)));
@@ -89,7 +89,7 @@ index 1346f23bdb..151ab007b0 100644
    StartSleepTimer();
    prefs_.Add(prefs::kSleepAfterMinutes,
               base::BindRepeating(&SidebarHandler::StartSleepTimer,
-@@ -1242,7 +1243,26 @@ void SidebarHandler::StartArchiveTimer() {
+@@ -1249,7 +1250,26 @@ void SidebarHandler::StartArchiveTimer() {
                         &SidebarHandler::ArchiveStaleTabs);
  }
  
@@ -116,7 +116,7 @@ index 1346f23bdb..151ab007b0 100644
    const base::CommandLine* cl = base::CommandLine::ForCurrentProcess();
    int seconds = 0;
    if (base::StringToInt(cl->GetSwitchValueASCII("meridian-sleep-after-seconds"),
-@@ -1250,9 +1270,7 @@ base::TimeDelta SidebarHandler::SleepAfter() {
+@@ -1257,9 +1277,7 @@ base::TimeDelta SidebarHandler::SleepAfter() {
        seconds > 0) {
      return base::Seconds(seconds);
    }
@@ -127,7 +127,7 @@ index 1346f23bdb..151ab007b0 100644
  }
  
  void SidebarHandler::StartSleepTimer() {
-@@ -3310,7 +3328,9 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+@@ -3317,7 +3335,9 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
      prefs->SetInteger(prefs::kArchiveAfterHours, hours);
    }
    const int sleep = settings->sleep_after_minutes;

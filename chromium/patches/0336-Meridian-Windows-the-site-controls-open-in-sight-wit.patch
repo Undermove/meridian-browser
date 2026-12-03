@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 18:17:19 +0400
-Subject: [PATCH] Meridian: Windows: the site controls open in sight with the
- sidebar hidden
+Subject: [PATCH 336/484] Meridian: Windows: the site controls open in sight
+ with the sidebar hidden
 
 On Windows the URL pill and its site-controls button live in the top bar,
 but the site controls stayed inside the sidebar. With the sidebar hidden
@@ -45,6 +45,3 @@ index ca1ce9a641..c630f9c1a2 100644
        this.sidebarPeek_ = false;
      }, 450);
      this.peekCloseTimer_ = timer;
--- 
-2.52.0.windows.1
-

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 11:01:09 +0400
-Subject: [PATCH] Meridian: the site controls' sliders sit centred in their
- square
+Subject: [PATCH 369/484] Meridian: the site controls' sliders sit centred in
+ their square
 
 The sliders at the end of the URL pill are a cr-button; their glyph sat on
 the baseline of cr-button's 20px text line, 2.5px above the middle of the

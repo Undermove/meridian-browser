@@ -1,8 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:39:06 +0400
-Subject: [PATCH] Meridian: Windows: Sign in to Claude runs in the command
- prompt as it reads it, and Claude Code's own install folder is looked in
+Subject: [PATCH 316/484] Meridian: Windows: Sign in to Claude runs in the
+ command prompt as it reads it, and Claude Code's own install folder is looked
+ in
 
 "Sign in to Claude" and an account's sign-in open a command prompt
 (OpenInTerminal) with the command written for a POSIX shell:
@@ -132,6 +133,3 @@ index c06a93f248..043349e71e 100644
    // A test sees its stand-ins only, never the computer's real CLIs.
    if (TestSwitchesAllowed()) {
      return out;
--- 
-2.52.0.windows.1
-

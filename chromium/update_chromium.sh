@@ -35,7 +35,7 @@ OLD_VER="$(cat "$HERE/CHROMIUM_VERSION")"
 [ -z "$(git -C "$SRC" status --porcelain --untracked-files=no --ignore-submodules=all)" ] || { echo "Chromium's src has uncommitted changes" >&2; exit 1; }
 [ "$(git -C "$SRC" rev-parse --abbrev-ref HEAD)" = meridian ] || { echo "src isn't on the meridian branch" >&2; exit 1; }
 
-say "Fetching branch $BRANCH…"
+say "Fetching branch ${BRANCH}…"
 git -C "$SRC" fetch -q origin "+refs/branch-heads/$BRANCH:refs/remotes/branch-heads/$BRANCH"
 NEW_REV="$(git -C "$SRC" rev-parse "branch-heads/$BRANCH")"
 NEW_VER="$(git -C "$SRC" show "$NEW_REV:chrome/VERSION" | sed -n 's/^.*=//p' | paste -sd. -)"

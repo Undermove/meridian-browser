@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 22:14:02 +0400
-Subject: [PATCH] Meridian: a text-only MCP bridge for models that take no
- images; results compact and capped
+Subject: [PATCH 350/484] Meridian: a text-only MCP bridge for models that take
+ no images; results compact and capped
 
 An agent on an OpenAI-compatible provider (OpenCode with a corporate
 model) failed every turn after a screenshot with HTTP 400 "Failed to read

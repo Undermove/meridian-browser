@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 21:04:10 +0400
-Subject: [PATCH 045/297] Meridian: shortcuts and menu commands work again; no
+Subject: [PATCH 045/484] Meridian: shortcuts and menu commands work again; no
  rubber band; greeting font
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -161,7 +161,7 @@ index ee0269e0ba..2ffc113027 100644
      * {
        font-family: system-ui;
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index f074c958b0..092f068799 100644
+index 894876ec16..850ee826ec 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -357,6 +357,19 @@ constexpr int kReservedCommandIds[] = {
@@ -181,9 +181,9 @@ index f074c958b0..092f068799 100644
 +    IDC_MERIDIAN_SPACE_1 + 6,
 +    IDC_MERIDIAN_SPACE_1 + 7,
 +    IDC_MERIDIAN_SPACE_9,
- #if BUILDFLAG(IS_ANDROID)
-     // On Android, pane navigation (F6 / Shift+F6) is also reserved so web
-     // pages cannot trap keyboard focus.
+ };
+ 
+ std::vector<AcceleratorMapping>* GetAcceleratorsPointer() {
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
 index 759c363a37..e0bdd82e72 100644
 --- a/chrome/browser/ui/browser_command_controller.cc

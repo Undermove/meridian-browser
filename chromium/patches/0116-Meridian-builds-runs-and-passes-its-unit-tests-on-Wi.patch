@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 12:24:35 +0400
-Subject: [PATCH 116/297] Meridian: builds, runs and passes its unit tests on
+Subject: [PATCH 116/484] Meridian: builds, runs and passes its unit tests on
  Windows
 
 Meridian's own code was written against POSIX. What that meant on Windows,
@@ -134,10 +134,10 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/browser/meridian/workbench/terminal_win.cc
 
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 44426d7df5..555fbb251a 100644
+index a7e8b523d6..88f840b9be 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -306,6 +306,7 @@ if (!is_android && !is_mac) {
+@@ -311,6 +311,7 @@ if (!is_android && !is_mac) {
          # On Linux, link the dependencies (libraries) that make up actual
          # Chromium functionality directly into the executable.
          ":dependencies",
@@ -145,7 +145,7 @@ index 44426d7df5..555fbb251a 100644
          "//chrome/app:chrome_crash_reporter_client",
          "//chrome/browser:chrome_content_browser_client",
          "//chrome/browser:chrome_process_singleton",
-@@ -441,6 +442,7 @@ if (is_win) {
+@@ -446,6 +447,7 @@ if (is_win) {
        ":chrome_dll_manifest",
        ":chrome_dll_version",
        ":dependencies",
@@ -153,7 +153,7 @@ index 44426d7df5..555fbb251a 100644
        "//chrome/app:chrome_dll_resources",
        "//chrome/app:command_ids",
        "//chrome/app/theme:chrome_unscaled_resources",
-@@ -1340,9 +1342,7 @@ if (is_win) {
+@@ -1354,9 +1356,7 @@ if (is_win) {
      ]
  
      deps = [

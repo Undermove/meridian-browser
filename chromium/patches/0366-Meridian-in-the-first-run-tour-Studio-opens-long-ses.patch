@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 09:39:06 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2?=
- =?UTF-8?q?=D1=8B=3F=C2=BB=20in=20the=20first-run=20tour;=20Studio=20opens?=
- =?UTF-8?q?=20long=20sessions=20at=20their=20end=20and=20shows=20what=20th?=
- =?UTF-8?q?e=20task=20made?=
+Subject: [PATCH 366/484] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+ =?UTF-8?q?=D0=B2=D1=8B=3F=C2=BB=20in=20the=20first-run=20tour;=20Studio?=
+ =?UTF-8?q?=20opens=20long=20sessions=20at=20their=20end=20and=20shows=20w?=
+ =?UTF-8?q?hat=20the=20task=20made?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

@@ -1,9 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Thu, 26 Nov 2026 11:35:08 +0400
-Subject: [PATCH 3/4] =?UTF-8?q?Meridian:=20a=20space's=20AI=20account=20ca?=
- =?UTF-8?q?n=20be=20picked=20in=20Settings=20=E2=80=BA=20AI,=20and=20~/.cl?=
- =?UTF-8?q?aude=20isn't=20a=20second=20"Default"?=
+Subject: [PATCH 311/484] =?UTF-8?q?Meridian:=20a=20space's=20AI=20account?=
+ =?UTF-8?q?=20can=20be=20picked=20in=20Settings=20=E2=80=BA=20AI,=20and=20?=
+ =?UTF-8?q?~/.claude=20isn't=20a=20second=20"Default"?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

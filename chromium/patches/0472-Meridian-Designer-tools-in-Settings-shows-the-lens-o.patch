@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 16:57:21 +0400
-Subject: [PATCH 472/473] =?UTF-8?q?Meridian:=20=C2=ABDesigner=20tools?=
+Subject: [PATCH 472/484] =?UTF-8?q?Meridian:=20=C2=ABDesigner=20tools?=
  =?UTF-8?q?=C2=BB=20in=20Settings;=20=E2=8C=A5=20shows=20the=20lens=20only?=
  =?UTF-8?q?=20while=20they=20are=20open?=
 MIME-Version: 1.0
@@ -538,10 +538,10 @@ index eb3b2b6b9f..422ab13426 100644
    EXPECT_TRUE(IsStudioPageFile("/tmp/x/test-site.html"));
    EXPECT_TRUE(IsStudioPageFile("/Users/d/Brand/Report.PDF"));
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index ffc6db6711..222d2439a7 100644
+index ae36f04907..a597fab137 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -3562,11 +3562,13 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+@@ -3590,11 +3590,13 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
    menu_model_.AddItemWithStringId(IDC_MERIDIAN_ASK_PAGE, IDS_MERIDIAN_ASK_PAGE);
  }
  

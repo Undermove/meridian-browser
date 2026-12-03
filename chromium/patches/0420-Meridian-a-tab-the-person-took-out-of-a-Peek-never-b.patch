@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:44:02 +0400
-Subject: [PATCH] Meridian: a tab the person took out of a Peek never becomes
- one again
+Subject: [PATCH 420/484] Meridian: a tab the person took out of a Peek never
+ becomes one again
 
 Once a Peek is opened as a tab (or moved to a space) it is the person's:
 inserted again (another window, a restore) it is no Peek candidate, and an

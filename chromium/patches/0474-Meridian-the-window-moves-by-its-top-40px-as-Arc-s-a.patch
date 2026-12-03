@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 21:23:48 +0400
-Subject: [PATCH 474/475] Meridian: the window moves by its top ~40px as Arc's,
+Subject: [PATCH 474/484] Meridian: the window moves by its top ~40px as Arc's,
  and a click there is still the page's
 
 1.5.7's 20px strip was still too thin next to Arc. The window now moves by a
@@ -412,10 +412,10 @@ index 722c06c796..dcb6c5397b 100644
  
    protected onSidebarToggleClick_() {
 diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
-index db34eeac4b..4e2dafb607 100644
+index 174ebd93d0..8bd260f32e 100644
 --- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
 +++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
-@@ -138,6 +138,28 @@ REMOTE_COCOA_APP_SHIM_EXPORT
+@@ -148,6 +148,28 @@ REMOTE_COCOA_APP_SHIM_EXPORT
  @property(nonatomic, weak)
      NSWindow<CommandDispatchingWindow>* commandDispatchParentOverride;
  
@@ -443,9 +443,9 @@ index db34eeac4b..4e2dafb607 100644
 +
  @end
  
- #endif  // COMPONENTS_REMOTE_COCOA_APP_SHIM_NATIVE_WIDGET_MAC_NSWINDOW_H_
+ namespace remote_cocoa {
 diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
-index a1256ab4c5..3c74940be0 100644
+index 3676d824d9..c3727d4d11 100644
 --- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
 +++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
 @@ -230,6 +230,13 @@ struct NSEdgeAndCornerThicknesses {
@@ -473,7 +473,7 @@ index a1256ab4c5..3c74940be0 100644
  
  - (instancetype)initWithContentRect:(NSRect)contentRect
                            styleMask:(NSUInteger)windowStyle
-@@ -721,6 +732,151 @@ struct NSEdgeAndCornerThicknesses {
+@@ -739,6 +750,151 @@ struct NSEdgeAndCornerThicknesses {
    return [super hasKeyAppearance];
  }
  
@@ -625,7 +625,7 @@ index a1256ab4c5..3c74940be0 100644
  // Override sendEvent to intercept window drag events and allow key events to be
  // forwarded to a toolkit-views menu while it is active, and while still
  // allowing any native subview to retain firstResponder status.
-@@ -735,6 +891,10 @@ struct NSEdgeAndCornerThicknesses {
+@@ -753,6 +909,10 @@ struct NSEdgeAndCornerThicknesses {
      return;
    }
  
@@ -636,7 +636,7 @@ index a1256ab4c5..3c74940be0 100644
    NSEventType type = [event type];
  
    // Handle double-click on custom draggable regions outside the native
-@@ -751,17 +911,7 @@ struct NSEdgeAndCornerThicknesses {
+@@ -769,17 +929,7 @@ struct NSEdgeAndCornerThicknesses {
          NSPointInRect(event.locationInWindow, self.contentLayoutRect) &&
          [[self contentView] hitTest:event.locationInWindow] == nil;
      if (hitCustomDraggableArea) {

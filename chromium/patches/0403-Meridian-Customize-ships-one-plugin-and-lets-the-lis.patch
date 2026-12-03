@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 13:38:36 +0400
-Subject: [PATCH] Meridian: Customize ships one plugin and lets the list rename
- and delete
+Subject: [PATCH 403/484] Meridian: Customize ships one plugin and lets the
+ list rename and delete
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

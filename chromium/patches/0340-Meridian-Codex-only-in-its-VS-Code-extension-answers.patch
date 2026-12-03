@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 19:31:03 +0400
-Subject: [PATCH] Meridian: Codex only in its VS Code extension answers Ask and
- Improve with AI with the extension's own codex
+Subject: [PATCH 340/484] Meridian: Codex only in its VS Code extension answers
+ Ask and Improve with AI with the extension's own codex
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -150,6 +150,3 @@ index 22feb73925..58a43c4f09 100644
      };
    }
  
--- 
-2.52.0.windows.1
-

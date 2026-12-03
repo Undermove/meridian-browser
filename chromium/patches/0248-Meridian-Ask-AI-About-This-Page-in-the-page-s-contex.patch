@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 19:33:38 +0400
-Subject: [PATCH 248/297] Meridian: Ask AI About This Page in the page's
+Subject: [PATCH 248/484] Meridian: Ask AI About This Page in the page's
  context menu
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -69,10 +69,10 @@ index bfec765409..4cd169079a 100644
          command = mojom::Command::kChat;
          break;
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 381d236026..9501047c80 100644
+index 70d13eabe6..f365fcaa9e 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -1721,6 +1721,10 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
+@@ -1728,6 +1728,10 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
  }
  
  void RenderViewContextMenu::RecordUsedItem(int id) {
@@ -83,7 +83,7 @@ index 381d236026..9501047c80 100644
    // Log general ID.
  
    int enum_id =
-@@ -1836,6 +1840,9 @@ void RenderViewContextMenu::RecordUsedItem(int id) {
+@@ -1843,6 +1847,9 @@ void RenderViewContextMenu::RecordUsedItem(int id) {
  }
  
  void RenderViewContextMenu::RecordShownItem(int id, bool is_submenu) {
@@ -93,16 +93,16 @@ index 381d236026..9501047c80 100644
    // The "RenderViewContextMenu.Shown" histogram is not recorded for submenus.
    if (is_submenu) {
      return;
-@@ -2677,6 +2684,8 @@ void RenderViewContextMenu::AppendPageItems() {
+@@ -2687,6 +2694,8 @@ void RenderViewContextMenu::AppendPageItems() {
      menu_model_.AddItemWithStringId(IDC_RELOAD, IDS_CONTENT_CONTEXT_RELOAD);
      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
  
 +    AppendMeridianAskItem();
 +
-     // Save as & Print
-     menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
-                                     IDS_CONTENT_CONTEXT_SAVEPAGEAS);
-@@ -2746,6 +2755,7 @@ void RenderViewContextMenu::AppendPageItems() {
+     if (!glic_search_above_save_and_print) {
+       // Save as & Print
+       menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
+@@ -2770,6 +2779,7 @@ void RenderViewContextMenu::AppendPageItems() {
    menu_model_.AddItemWithStringId(IDC_FORWARD, IDS_CONTENT_CONTEXT_FORWARD);
    menu_model_.AddItemWithStringId(IDC_RELOAD, IDS_CONTENT_CONTEXT_RELOAD);
    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
@@ -110,7 +110,7 @@ index 381d236026..9501047c80 100644
    if (!glic_below_search) {
      MaybeAppendOpenGlicItem();
    }
-@@ -3526,6 +3536,17 @@ void RenderViewContextMenu::AppendLiveCaptionItem() {
+@@ -3554,6 +3564,17 @@ void RenderViewContextMenu::AppendLiveCaptionItem() {
    }
  }
  
@@ -128,7 +128,7 @@ index 381d236026..9501047c80 100644
  // Menu delegate functions -----------------------------------------------------
  
  bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
-@@ -3640,6 +3661,9 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+@@ -3668,6 +3689,9 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
      case IDC_LIVE_CAPTION:
        return true;
  
@@ -138,7 +138,7 @@ index 381d236026..9501047c80 100644
      case IDC_VIEW_SOURCE:
      case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE:
        return IsViewSourceEnabled();
-@@ -4303,6 +4327,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4331,6 +4355,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        ExecLiveCaption();
        break;
  

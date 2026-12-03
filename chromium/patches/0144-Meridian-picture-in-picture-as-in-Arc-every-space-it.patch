@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 12:46:19 +0400
-Subject: [PATCH 144/297] Meridian: picture in picture as in Arc: every space,
+Subject: [PATCH 144/484] Meridian: picture in picture as in Arc: every space,
  its links, its header
 
 - Both kinds of picture-in-picture window show on full screen spaces too
@@ -138,10 +138,10 @@ index a5740b8a73..242364810d 100644
    // Show the new window. As a side effect, this also first closes any
    // pre-existing PictureInPictureWindowController's window (if any).
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 7adac63f29..85497d6a7c 100644
+index 809a33405b..d89f5f98ac 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -55,6 +55,8 @@
+@@ -56,6 +56,8 @@
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/frame/contents_web_view.h"
  #include "chrome/browser/ui/views/status_bubble_views.h"
@@ -150,7 +150,7 @@ index 7adac63f29..85497d6a7c 100644
  #include "chrome/browser/ui/web_applications/app_browser_controller.h"
  #include "chrome/browser/web_applications/web_app_provider.h"
  #include "chrome/browser/web_applications/web_app_registrar.h"
-@@ -1034,6 +1036,13 @@ void BrowserWebContentsDelegate::DraggableRegionsChanged(
+@@ -1035,6 +1037,13 @@ void BrowserWebContentsDelegate::DraggableRegionsChanged(
    if (app_browser_controller_) {
      app_browser_controller_->DraggableRegionsChanged(regions, contents);
    }
@@ -245,7 +245,7 @@ index 39f1b1c431..2b4fcd5fdc 100644
  };
  
 diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
-index 73fdb23369..5c9a679884 100644
+index e999573295..ef3847407e 100644
 --- a/chrome/browser/ui/views/frame/browser_widget.cc
 +++ b/chrome/browser/ui/views/frame/browser_widget.cc
 @@ -228,6 +228,12 @@ void BrowserWidget::InitBrowserWidget() {

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 15:39:41 +0400
-Subject: [PATCH] Meridian: Boost colours under a Windows contrast theme: the
- pad has its rim and field, and the page takes the colour
+Subject: [PATCH 319/484] Meridian: Boost colours under a Windows contrast
+ theme: the pad has its rim and field, and the page takes the colour
 
 With a Windows contrast theme (forced colours) the Boost pad lost its rim of
 hues and its dotted field (forced colours drop background images), so the
@@ -72,6 +72,3 @@ index 5ac25d03d4..c35a242ef3 100644
  .pad {
    position: relative;
    aspect-ratio: 1 / 0.92;
--- 
-2.52.0.windows.1
-

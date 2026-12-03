@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Thu, 26 Nov 2026 11:35:08 +0400
-Subject: [PATCH 4/4] Meridian: a Workbench shell keeps the space's AI account
- over the person's .zshrc
+Subject: [PATCH 312/484] Meridian: a Workbench shell keeps the space's AI
+ account over the person's .zshrc
 
 A shell tab runs zsh -l, whose startup files ran after Meridian set
 the account: a .zshrc exporting CLAUDE_CONFIG_DIR put it back, and a

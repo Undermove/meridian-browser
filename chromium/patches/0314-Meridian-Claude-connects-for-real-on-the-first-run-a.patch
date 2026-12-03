@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:42:14 +0400
-Subject: [PATCH] Meridian: Claude connects for real on the first run, and
- every AI state is told right
+Subject: [PATCH 314/484] Meridian: Claude connects for real on the first run,
+ and every AI state is told right
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

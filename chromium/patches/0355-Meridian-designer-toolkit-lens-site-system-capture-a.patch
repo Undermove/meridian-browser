@@ -1,10 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 00:08:32 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20designer=20toolkit=20=E2=80=94=20le?=
- =?UTF-8?q?ns,=20site=20system,=20capture=20as=20a=20bug,=20images=20as=20?=
- =?UTF-8?q?PNG,=20stress=20text,=20contrast,=20brand=20check=20(behind=20a?=
- =?UTF-8?q?=20flag,=20off)?=
+Subject: [PATCH 355/484] =?UTF-8?q?Meridian:=20designer=20toolkit=20?=
+ =?UTF-8?q?=E2=80=94=20lens,=20site=20system,=20capture=20as=20a=20bug,=20?=
+ =?UTF-8?q?images=20as=20PNG,=20stress=20text,=20contrast,=20brand=20check?=
+ =?UTF-8?q?=20(behind=20a=20flag,=20off)?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -2038,7 +2038,7 @@ index 0000000000..f9d479df28
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_TOOLKIT_TOOLKIT_TAB_HELPER_H_
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 500506b1a9..76016d1bbb 100644
+index f66b5448f5..241a2bc586 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 @@ -82,6 +82,7 @@
@@ -2049,7 +2049,7 @@ index 500506b1a9..76016d1bbb 100644
  #include "chrome/browser/media/router/media_router_feature.h"
  #include "chrome/browser/navigation_predictor/navigation_predictor_features.h"
  #include "chrome/browser/navigation_predictor/navigation_predictor_keyed_service.h"
-@@ -1724,7 +1725,8 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
+@@ -1731,7 +1732,8 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
  
  void RenderViewContextMenu::RecordUsedItem(int id) {
    // Meridian's own item has no place in Chromium's histograms.
@@ -2059,7 +2059,7 @@ index 500506b1a9..76016d1bbb 100644
      return;
    }
    // Log general ID.
-@@ -1842,7 +1844,8 @@ void RenderViewContextMenu::RecordUsedItem(int id) {
+@@ -1849,7 +1851,8 @@ void RenderViewContextMenu::RecordUsedItem(int id) {
  }
  
  void RenderViewContextMenu::RecordShownItem(int id, bool is_submenu) {
@@ -2069,7 +2069,7 @@ index 500506b1a9..76016d1bbb 100644
      return;
    }
    // The "RenderViewContextMenu.Shown" histogram is not recorded for submenus.
-@@ -2388,6 +2391,7 @@ void RenderViewContextMenu::AppendOpenInWebAppLinkItems() {
+@@ -2395,6 +2398,7 @@ void RenderViewContextMenu::AppendOpenInWebAppLinkItems() {
  }
  
  void RenderViewContextMenu::AppendImageItems() {
@@ -2077,15 +2077,15 @@ index 500506b1a9..76016d1bbb 100644
    if (!params_.has_image_contents) {
      menu_model_.AddItemWithStringId(IDC_CONTENT_CONTEXT_LOAD_IMAGE,
                                      IDS_CONTENT_CONTEXT_LOAD_IMAGE);
-@@ -2687,6 +2691,7 @@ void RenderViewContextMenu::AppendPageItems() {
+@@ -2697,6 +2701,7 @@ void RenderViewContextMenu::AppendPageItems() {
      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
  
      AppendMeridianAskItem();
 +    AppendMeridianToolkitItems();
  
-     // Save as & Print
-     menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
-@@ -2758,6 +2763,7 @@ void RenderViewContextMenu::AppendPageItems() {
+     if (!glic_search_above_save_and_print) {
+       // Save as & Print
+@@ -2782,6 +2787,7 @@ void RenderViewContextMenu::AppendPageItems() {
    menu_model_.AddItemWithStringId(IDC_RELOAD, IDS_CONTENT_CONTEXT_RELOAD);
    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
    AppendMeridianAskItem();
@@ -2093,7 +2093,7 @@ index 500506b1a9..76016d1bbb 100644
    if (!glic_below_search) {
      MaybeAppendOpenGlicItem();
    }
-@@ -3549,6 +3555,44 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+@@ -3577,6 +3583,44 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
    menu_model_.AddItemWithStringId(IDC_MERIDIAN_ASK_PAGE, IDS_MERIDIAN_ASK_PAGE);
  }
  
@@ -2138,7 +2138,7 @@ index 500506b1a9..76016d1bbb 100644
  // Menu delegate functions -----------------------------------------------------
  
  bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
-@@ -3666,6 +3710,12 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+@@ -3694,6 +3738,12 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
      case IDC_MERIDIAN_ASK_PAGE:
        return GetBrowser() != nullptr;
  
@@ -2151,7 +2151,7 @@ index 500506b1a9..76016d1bbb 100644
      case IDC_VIEW_SOURCE:
      case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE:
        return IsViewSourceEnabled();
-@@ -4340,6 +4390,13 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4368,6 +4418,13 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        }
        break;
  

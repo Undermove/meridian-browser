@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 14:27:23 +0400
-Subject: [PATCH] Meridian: AI subscriptions by the person's names, with a
- picker per space and New spaces
+Subject: [PATCH 322/484] Meridian: AI subscriptions by the person's names,
+ with a picker per space and New spaces
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -2071,6 +2071,3 @@ index 89d1f8035a..336dc9e2ee 100644
                              .then(this.loadAiAccounts_),
          });
        }
--- 
-2.36.1
-

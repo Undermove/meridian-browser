@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 14:35:32 +0400
-Subject: [PATCH] Meridian: Connect writes the config files itself, so an
- editor extension alone connects
+Subject: [PATCH 323/484] Meridian: Connect writes the config files itself, so
+ an editor extension alone connects
 
 Someone with only VS Code and its GitHub Copilot or Codex extension, and no
 `code`, `codex` or `copilot` on the PATH, couldn't connect: Connect ran
@@ -818,6 +818,3 @@ index 1917a0950a..22feb73925 100644
    protected onConnectMenuClick_(e: Event) {
      const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
      this.connectMenu_ = this.connectMenu_ === id ? '' : id;
--- 
-2.36.1
-

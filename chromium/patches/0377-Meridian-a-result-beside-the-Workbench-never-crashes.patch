@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 13:54:07 +0400
-Subject: [PATCH] Meridian: a result beside the Workbench never crashes the
- browser
+Subject: [PATCH 377/484] Meridian: a result beside the Workbench never crashes
+ the browser
 
 Studio's result (and the Workbench's preview) opened as a new split even
 when the Workbench tab was in one already (a page file, then a link):

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 18:14:22 +0400
-Subject: [PATCH] Meridian: the grain shows on a light window too, as on a
- Retina Mac in Arc
+Subject: [PATCH 343/484] Meridian: the grain shows on a light window too, as
+ on a Retina Mac in Arc
 
 The grain was a flat mid grey with a noisy alpha, so its strength was the
 distance between the window's colour and that grey (sRGB ~188 in the

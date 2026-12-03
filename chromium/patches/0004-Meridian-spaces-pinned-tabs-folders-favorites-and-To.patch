@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 12:24:58 +0400
-Subject: [PATCH 004/297] Meridian: spaces, pinned tabs, folders, favorites and
+Subject: [PATCH 004/484] Meridian: spaces, pinned tabs, folders, favorites and
  Today (SidebarService + sidebar UI)
 
 ---
@@ -3735,7 +3735,7 @@ index 0000000000..c1ecb2f627
 +
 +customElements.define(MeridianTabRowElement.is, MeridianTabRowElement);
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 9469400d33..596b92a4fd 100644
+index 8efc130eb6..f72090747f 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
 @@ -493,6 +493,7 @@ if (!is_android) {

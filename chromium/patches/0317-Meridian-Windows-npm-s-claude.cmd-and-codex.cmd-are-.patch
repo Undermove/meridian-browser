@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:50:19 +0400
-Subject: [PATCH] Meridian: Windows: npm's claude.cmd and codex.cmd are found
- and run, and an account's variables reach the CLI
+Subject: [PATCH 317/484] Meridian: Windows: npm's claude.cmd and codex.cmd are
+ found and run, and an account's variables reach the CLI
 
 Claude Code and Codex installed with npm on Windows are claude.cmd and
 codex.cmd in %APPDATA%\npm (no .exe): Meridian looked for .exe only, so
@@ -364,6 +364,3 @@ index d01fadc6d2..5d4c878687 100644
    std::wstring environment = EnvironmentBlock(spec.env);
    std::wstring cwd = base::UTF8ToWide(spec.cwd);
    // The folder may be gone: the shell then starts where Meridian is.
--- 
-2.52.0.windows.1
-

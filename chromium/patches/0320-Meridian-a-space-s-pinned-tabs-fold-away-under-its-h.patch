@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:10:17 +0400
-Subject: [PATCH] Meridian: a space's pinned tabs fold away under its header,
- like Arc
+Subject: [PATCH 320/484] Meridian: a space's pinned tabs fold away under its
+ header, like Arc
 
 Clicking the space's name (or Enter/Space on it, or its menu) collapses
 the pinned section; the chevron turns and Today stays. The active pinned
@@ -272,6 +272,3 @@ index 9dbabd163a..89d1f8035a 100644
        {
          label: 'Colour',
          icon: 'grid',
--- 
-2.36.1
-
