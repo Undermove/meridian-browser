@@ -19,4 +19,4 @@ media_use_openh264 = false
 # "https://<key>@o<org>.ingest.<region>.sentry.io/<project>" (Sentry: Project Settings > Client
 # Keys (DSN)). Empty: Meridian never asks about a crash and never sends one. Not a secret: every
 # copy of Meridian carries it.
-meridian_sentry_dsn = ""
+meridian_sentry_dsn = "https://8d70c0fca65cf6ce77c7945c45f7c92f@o4512538578059264.ingest.de.sentry.io/4512538588086352"
