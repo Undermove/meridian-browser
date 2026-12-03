@@ -77,8 +77,9 @@ Not there yet outside macOS:
 ## Releasing
 
 A release is made from `main` as a GitHub **draft**: `package.sh` (notarized `.dmg`, `.zip`, deltas
-and signed `SHA256SUMS.txt`), `tools/verify_release.mjs`, then the draft with the Mac assets (and the
-Windows ones, `package_win.sh` + `tools/sign_win_sums.sh`). The gate before it is
+and signed `SHA256SUMS.txt`), `tools/upload_symbols.sh` (the build's symbols to Sentry, below),
+`tools/verify_release.mjs`, then the draft with the Mac assets (and the Windows ones,
+`package_win.sh` + `tools/upload_symbols.sh` + `tools/sign_win_sums.sh`). The gate before it is
 `RELEASE_CHECKLIST.md` (`tools/quality_gate.sh`).
 
 Publishing the draft (the step that reaches every installed Meridian) has one more check, run right
@@ -93,6 +94,25 @@ or **secret-scanning** alert is open on the repository (`gh api …/alerts?state
 can't read them. Scorecard's summary alert (#7) closes by itself with the alerts it sums up. Fix the
 alerts first; a false positive is dismissed on GitHub by a person, with the reason. Then publish,
 `tools/bump_cask.sh <version>`, the site's appcast and the Discord announcement.
+
+## Crash reports
+
+Crashpad, in every Chromium, writes a minidump when a Meridian process crashes, into the profile
+folder's `Crashpad` database. It uploads nothing by itself. On the next start, for each crash of the
+browser process, Meridian asks once: «Meridian неожиданно закрылся. Отправить отчёт разработчикам?».
+«Отправить» uploads that crash's dump to Sentry's minidump endpoint with Meridian's version, the
+Chromium version and the system; the dump's annotations other than the product, version, platform
+and process type are blanked first, and so is every stream a crash isn't read from
+(`chrome/browser/meridian/crash_dump.h`). «Не отправлять» sends nothing. There is no setting for it.
+
+- The Sentry project: `meridian_sentry_dsn` in `args.gn`. Empty, nothing is ever asked or sent.
+  Test profiles never use it (`--meridian-test-sentry-dsn` points them at a fake server).
+- Symbols: `tools/upload_symbols.sh` after packaging uploads dSYMs (macOS) or PDBs (Windows) with
+  `sentry-cli`, organization and project from `sentry.properties`, the token from
+  `~/.config/meridian/sentry-token` (an Organization Token: Sentry > Settings > Developer Settings >
+  Organization Tokens). No token file: skipped, and it says so. With `symbol_level = 0` the dSYMs
+  carry function names, not line numbers, and Windows makes no PDBs: `symbol_level = 1` (a full
+  rebuild) gives both.
 
 ## Status
 
