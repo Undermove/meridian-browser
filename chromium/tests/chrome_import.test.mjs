@@ -203,7 +203,12 @@ test('Chrome’s extensions, saved passwords and history come over too', async (
   const extDir = path.join(chrome, 'Default', 'Extensions', ext.id, '1.0_0');
   fs.mkdirSync(extDir, { recursive: true });
   fs.writeFileSync(path.join(extDir, 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'Mark Chromy', version: '1.0' }));
-  writePasswords(path.join(chrome, 'Default'), 'test-pass', [{ url: 'https://accounts.example.com/login', username: 'ada', password: 'hunter2' }]);
+  writePasswords(path.join(chrome, 'Default'), 'test-pass', [
+    { url: 'https://accounts.example.com/login', username: 'ada', password: 'hunter2' },
+    // «Never save» on a site, with the username Chrome keeps for it: this crashed the
+    // browser right after the keychain's Allow (PasswordStore CHECKs blocked rows are empty).
+    { url: 'https://bank.example.com/login', username: 'ada', password: '', blocked: true },
+  ]);
   writeHistory(path.join(chrome, 'Default'), [{ url: 'https://example.com/read-later', title: 'Read later' }]);
   const b = await launch(['about:blank'], { args: [`--meridian-chrome-dir=${chrome}`, '--meridian-chrome-safe-storage=test-pass', `--apps-gallery-update-url=${web.url}`, '--meridian-test-unsigned-store', '--meridian-test-no-external-extensions'] });
   try {
@@ -212,7 +217,9 @@ test('Chrome’s extensions, saved passwords and history come over too', async (
     // Passwords, then history.
     const pw = await b.eval(`${H}.importArcPasswords('chrome')`);
     assert.equal(pw.error, '');
-    assert.equal(pw.imported, 1);
+    assert.equal(pw.imported, 1, 'a «Never save» is no password');
+    await sleep(1500);  // the store has written them: the browser is still here
+    assert.equal(await b.eval('1 + 1'), 2);
     const { result } = await b.eval(`${H}.importArcData('chrome')`);
     assert.equal(result.error, '');
     assert.ok(result.history >= 1, `history: ${JSON.stringify(result)}`);
