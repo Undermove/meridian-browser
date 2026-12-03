@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 20:08:41 +0400
-Subject: [PATCH] Meridian: Tidy and link previews answer through the AI that
- answers Ask
+Subject: [PATCH 342/484] Meridian: Tidy and link previews answer through the
+ AI that answers Ask
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

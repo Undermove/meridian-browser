@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 17:01:03 +0400
-Subject: [PATCH] Meridian: a sleeping tab looks like any other tab, as in
- Arc
+Subject: [PATCH 331/484] Meridian: a sleeping tab looks like any other tab, as
+ in Arc
 
 A tab put to sleep (by hand or on its own) no longer shows a moon, a
 dimmed favicon or an "Asleep" tooltip in the sidebar: Today rows, pinned
@@ -39,10 +39,10 @@ index 35fb19e7be..6c45d04859 100644
  };
  
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ddc75c991e..1346f23bdb 100644
+index 71a84fcb71..eb52addd95 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
-@@ -480,7 +480,7 @@ void SidebarHandler::OnTabChangedAt(tabs::TabInterface* tab,
+@@ -487,7 +487,7 @@ void SidebarHandler::OnTabChangedAt(tabs::TabInterface* tab,
    if (!peek_candidates_.empty()) {
      MaybePeek(tab);
    }
@@ -51,7 +51,7 @@ index ddc75c991e..1346f23bdb 100644
    if (IsAsleep(tab) != asleep_.contains(tab->GetHandle().raw_value())) {
      ScheduleNotify();
    }
-@@ -583,7 +583,7 @@ void SidebarHandler::PutTabToSleep(const tabs_api::NodeId& tab_id,
+@@ -590,7 +590,7 @@ void SidebarHandler::PutTabToSleep(const tabs_api::NodeId& tab_id,
        tab->GetContents());
    const bool slept =
        unit->DiscardTab(::mojom::LifecycleUnitDiscardReason::EXTERNAL);

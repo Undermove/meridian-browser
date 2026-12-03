@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 12:33:46 +0400
-Subject: [PATCH 005/297] =?UTF-8?q?Meridian:=20command=20bar=20(=E2=8C=98T?=
+Subject: [PATCH 005/484] =?UTF-8?q?Meridian:=20command=20bar=20(=E2=8C=98T?=
  =?UTF-8?q?,=20=E2=8C=98L,=20New=20Tab,=20URL=20pill)=20around=20the=20omn?=
  =?UTF-8?q?ibox?=
 MIME-Version: 1.0
@@ -703,7 +703,7 @@ index 18f4f8cfa8..ffcbf2a15e 100644
    accessor searchboxChromeRefreshTheming: boolean =
        loadTimeData.getBoolean('searchboxCr23Theming');
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 596b92a4fd..005f132636 100644
+index f72090747f..902a75abc7 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
 @@ -690,6 +690,7 @@ if (!is_android) {

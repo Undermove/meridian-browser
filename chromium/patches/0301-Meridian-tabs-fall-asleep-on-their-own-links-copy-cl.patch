@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 01:42:55 +0400
-Subject: [PATCH] Meridian: tabs fall asleep on their own, links copy clean,
- cookie banners hidden
+Subject: [PATCH 301/484] Meridian: tabs fall asleep on their own, links copy
+ clean, cookie banners hidden
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -1388,7 +1388,7 @@ index 691b776eb8..d2c9dc2060 100644
        "//chrome/app:generated_resources",
        "//chrome/browser:browser_features",
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 9501047c80..500506b1a9 100644
+index f365fcaa9e..f66b5448f5 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 @@ -80,6 +80,8 @@
@@ -1400,7 +1400,7 @@ index 9501047c80..500506b1a9 100644
  #include "chrome/browser/media/router/media_router_feature.h"
  #include "chrome/browser/navigation_predictor/navigation_predictor_features.h"
  #include "chrome/browser/navigation_predictor/navigation_predictor_keyed_service.h"
-@@ -4099,7 +4101,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4127,7 +4129,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        break;
  
      case IDC_CONTENT_CONTEXT_COPYLINKLOCATION:

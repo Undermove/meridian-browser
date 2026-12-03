@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:07 +0400
-Subject: [PATCH] Meridian: finished features are on for everyone, no flags or
- switches
+Subject: [PATCH 468/484] Meridian: finished features are on for everyone, no
+ flags or switches
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -840,10 +840,10 @@ index cf171cbed5..c162143ec0 100644
    // over Studio instead of beside it.
    NavigateParams params(browser, target,
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 4aea2b9d0f..ffc6db6711 100644
+index 039def56f2..ae36f04907 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -3562,12 +3562,11 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+@@ -3590,12 +3590,11 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
    menu_model_.AddItemWithStringId(IDC_MERIDIAN_ASK_PAGE, IDS_MERIDIAN_ASK_PAGE);
  }
  

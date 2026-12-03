@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 23:13:57 +0400
-Subject: [PATCH 073/297] Meridian: profiles per space the Arc way, one window
+Subject: [PATCH 073/484] Meridian: profiles per space the Arc way, one window
  for every profile
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -1784,7 +1784,7 @@ index e634ae6fb0..89d1e8189e 100644
        Profile::FromBrowserContext(web_contents->GetBrowserContext()));
  }
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 005f132636..3ced827d39 100644
+index 902a75abc7..5110a3c735 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
 @@ -548,6 +548,7 @@ if (!is_android) {

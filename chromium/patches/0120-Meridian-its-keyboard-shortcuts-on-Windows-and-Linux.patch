@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 14:53:50 +0400
-Subject: [PATCH 120/297] Meridian: its keyboard shortcuts on Windows and
+Subject: [PATCH 120/484] Meridian: its keyboard shortcuts on Windows and
  Linux, written as they are there
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -681,7 +681,7 @@ index bb313cb258..42c58e7877 100644
          action: () => this.onWorkbenchClick_(),
        },
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index d7da8fb216..219a29c2ee 100644
+index 10563bdb63..02e2e81293 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -53,7 +53,10 @@ constexpr AcceleratorMapping kAcceleratorMap[] = {

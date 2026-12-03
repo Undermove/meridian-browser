@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 11:49:00 +0400
-Subject: [PATCH 091/297] =?UTF-8?q?=E2=8C=98=E2=8C=A5=E2=86=91/=E2=86=93?=
+Subject: [PATCH 091/484] =?UTF-8?q?=E2=8C=98=E2=8C=A5=E2=86=91/=E2=86=93?=
  =?UTF-8?q?=20beat=20the=20page;=20the=20sidebar=20follows=20a=20pinned=20?=
  =?UTF-8?q?tab=20into=20its=20folder?=
 MIME-Version: 1.0
@@ -79,7 +79,7 @@ index ad09561783..3d04359d7f 100644
    }
  
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 092f068799..71a0f80e26 100644
+index 850ee826ec..04f604f9e4 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -357,10 +357,12 @@ constexpr int kReservedCommandIds[] = {

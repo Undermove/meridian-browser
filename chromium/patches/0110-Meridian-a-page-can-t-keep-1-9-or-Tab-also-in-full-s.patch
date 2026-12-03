@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 11 Nov 2026 14:13:40 +0400
-Subject: [PATCH 110/297] =?UTF-8?q?Meridian:=20a=20page=20can't=20keep=20?=
+Subject: [PATCH 110/484] =?UTF-8?q?Meridian:=20a=20page=20can't=20keep=20?=
  =?UTF-8?q?=E2=8C=981-9=20or=20=E2=8C=83Tab,=20also=20in=20full=20screen?=
  =?UTF-8?q?=20(a=20video=20player's=20keys)?=
 MIME-Version: 1.0
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 34 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 71a0f80e26..d7da8fb216 100644
+index 04f604f9e4..10563bdb63 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -358,7 +358,17 @@ constexpr int kReservedCommandIds[] = {

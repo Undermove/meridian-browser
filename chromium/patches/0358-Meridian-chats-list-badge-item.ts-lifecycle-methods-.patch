@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 02:30:47 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20chats=20list=20badge=20=E2=80=94=20?=
- =?UTF-8?q?item.ts=20lifecycle=20methods=20in=20lint=20order?=
+Subject: [PATCH 358/484] =?UTF-8?q?Meridian:=20chats=20list=20badge=20?=
+ =?UTF-8?q?=E2=80=94=20item.ts=20lifecycle=20methods=20in=20lint=20order?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

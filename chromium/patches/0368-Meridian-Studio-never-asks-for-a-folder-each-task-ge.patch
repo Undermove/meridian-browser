@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 11:07:21 +0400
-Subject: [PATCH] Meridian: Studio never asks for a folder; each task gets its
- own
+Subject: [PATCH 368/484] Meridian: Studio never asks for a folder; each task
+ gets its own
 
 Studio opens ~/Documents/Meridian Studio by itself (studioHome); a new task
 gets "<its words>, <date>" there (studioTaskFolder) and Claude Code starts

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 21:21:32 +0400
-Subject: [PATCH 183/297] Meridian: agents see and answer the page's own
+Subject: [PATCH 183/484] Meridian: agents see and answer the page's own
  dialogs (handle_dialog)
 
 list_tabs shows pending_dialog {type, message, buttons} for a tab whose page
@@ -372,10 +372,10 @@ index a80844c151..f9ff1a4f18 100644
    "name": "translate_page",
    "access": "read",
 diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.cc b/components/javascript_dialogs/tab_modal_dialog_manager.cc
-index bffeb732ae..d76f09e57e 100644
+index a2a9830baf..9536c2a719 100644
 --- a/components/javascript_dialogs/tab_modal_dialog_manager.cc
 +++ b/components/javascript_dialogs/tab_modal_dialog_manager.cc
-@@ -173,6 +173,8 @@ void TabModalDialogManager::RunJavaScriptDialog(
+@@ -177,6 +177,8 @@ void TabModalDialogManager::RunJavaScriptDialog(
    dialog_title_ = title;
    dialog_callback_ = std::move(callback);
    dialog_type_ = dialog_type;
@@ -384,7 +384,7 @@ index bffeb732ae..d76f09e57e 100644
    if (make_pending) {
      DCHECK(!dialog_);
      pending_dialog_ = base::BindOnce(
-@@ -229,13 +231,24 @@ void TabModalDialogManager::RunBeforeUnloadDialog(
+@@ -233,13 +235,24 @@ void TabModalDialogManager::RunBeforeUnloadDialog(
        std::move(callback));
  }
  
@@ -411,7 +411,7 @@ index bffeb732ae..d76f09e57e 100644
    }
  
 diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.h b/components/javascript_dialogs/tab_modal_dialog_manager.h
-index 0931c0c66f..eccc322ca5 100644
+index f588de09f3..699e266afc 100644
 --- a/components/javascript_dialogs/tab_modal_dialog_manager.h
 +++ b/components/javascript_dialogs/tab_modal_dialog_manager.h
 @@ -6,6 +6,8 @@
@@ -423,9 +423,9 @@ index 0931c0c66f..eccc322ca5 100644
  
  #include "base/functional/callback_forward.h"
  #include "base/memory/sanitized_object.h"
-@@ -104,6 +106,15 @@ class TabModalDialogManager
-   void BrowserActiveStateChanged();
+@@ -105,6 +107,15 @@ class TabModalDialogManager
    void CloseDialogWithReason(DismissalCause reason);
+   bool HasDialogOrPendingDialog() const;
  
 +  // Meridian: the dialog this tab shows or waits to show (an agent answers
 +  // it with HandleJavaScriptDialog), if any.
@@ -439,7 +439,7 @@ index 0931c0c66f..eccc322ca5 100644
    void SetDialogShownCallbackForTesting(base::OnceClosure callback);
    bool IsShowingDialogForTesting() const;
    const std::u16string& GetDialogTitleForTesting() const {
-@@ -194,6 +205,9 @@ class TabModalDialogManager
+@@ -195,6 +206,9 @@ class TabModalDialogManager
    // |pending_dialog_| is non-null.
    content::JavaScriptDialogType dialog_type_ =
        content::JavaScriptDialogType::JAVASCRIPT_DIALOG_TYPE_ALERT;

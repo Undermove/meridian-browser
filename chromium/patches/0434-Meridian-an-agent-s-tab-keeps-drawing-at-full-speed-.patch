@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:20:50 +0400
-Subject: [PATCH] Meridian: an agent's tab keeps drawing at full speed in a
- covered or minimized window
+Subject: [PATCH 434/484] Meridian: an agent's tab keeps drawing at full speed
+ in a covered or minimized window
 
 The tab on the screen of its window is drawn inside the window's own page
 (webui_browser). A covered window hid that page, so it stopped drawing the

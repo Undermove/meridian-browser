@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:28:16 +0400
-Subject: [PATCH] Meridian: the designer tools' button words via tr() (webui
- lint: no variables in a template file)
+Subject: [PATCH 436/484] Meridian: the designer tools' button words via tr()
+ (webui lint: no variables in a template file)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1

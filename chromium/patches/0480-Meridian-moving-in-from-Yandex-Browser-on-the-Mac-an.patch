@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 02:03:25 +0400
-Subject: [PATCH] Meridian: moving in from Yandex Browser, on the Mac and on
- Windows
+Subject: [PATCH 480/484] Meridian: moving in from Yandex Browser, on the Mac
+ and on Windows
 
 Yandex Browser keeps its profiles as Chrome does (Mac: Application
 Support/Yandex/YandexBrowser; Windows: %LOCALAPPDATA%\Yandex\YandexBrowser\

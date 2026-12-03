@@ -1,9 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 22:27:21 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20Remix=20from=20Studio=20stays=20on?=
- =?UTF-8?q?=20the=20site=20beside=20it;=20Studio=20hears=20=C2=ABthe=20che?=
- =?UTF-8?q?ck=20turned=20it=20down=C2=BB=20and=20can=20show=20it=20anyway?=
+Subject: [PATCH 431/484] =?UTF-8?q?Meridian:=20Remix=20from=20Studio=20sta?=
+ =?UTF-8?q?ys=20on=20the=20site=20beside=20it;=20Studio=20hears=20=C2=ABth?=
+ =?UTF-8?q?e=20check=20turned=20it=20down=C2=BB=20and=20can=20show=20it=20?=
+ =?UTF-8?q?anyway?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

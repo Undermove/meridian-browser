@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 16:02:14 +0400
-Subject: [PATCH 295/297] Meridian: AI subscriptions per space: accounts of
+Subject: [PATCH 295/484] Meridian: AI subscriptions per space: accounts of
  Claude Code, Codex, Copilot CLI and Gemini CLI
 
 Each account is a config folder of the CLI, set by its own variable

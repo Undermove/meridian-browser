@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 05:55:41 +0400
-Subject: [PATCH] Meridian: the designer toolkit's menu items with text
+Subject: [PATCH 363/484] Meridian: the designer toolkit's menu items with text
  selected or on a link too
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -22,10 +22,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 14 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 76016d1bbb..4aea2b9d0f 100644
+index 241a2bc586..039def56f2 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -1500,6 +1500,13 @@ void RenderViewContextMenu::InitMenu() {
+@@ -1507,6 +1507,13 @@ void RenderViewContextMenu::InitMenu() {
      AppendSaveToMemoryBanksItem();
    }
  
@@ -39,7 +39,7 @@ index 76016d1bbb..4aea2b9d0f 100644
    if (!use_simplified_menu_for_text_selection && !media_image &&
        !(features::IsMenuSimplificationEnabled() && editable) &&
        content_type_->SupportsGroup(ContextMenuContentType::ITEM_GROUP_PRINT)) {
-@@ -3558,14 +3565,18 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+@@ -3586,14 +3593,18 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
  // Meridian: the designer toolkit's items (its flag on, a web page in a tab):
  // the lens on this element, it as a bug-ready shot, the image as PNG (WebP,
  // AVIF…), every image under the cursor (CSS backgrounds, srcset's largest).

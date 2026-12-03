@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 17:48:55 +0400
-Subject: [PATCH 013/297] Meridian: Little window for links from other apps;
+Subject: [PATCH 013/484] Meridian: Little window for links from other apps;
  hide the peeking sidebar when the pointer reaches the page
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/little_window.h
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 668ab11f76..9b7a115ba4 100644
+index 5386c5281d..d9f2affdcd 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
 @@ -1816,6 +1816,7 @@ source_set("core") {

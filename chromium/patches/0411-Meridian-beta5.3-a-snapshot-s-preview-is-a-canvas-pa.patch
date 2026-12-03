@@ -1,9 +1,9 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:23:26 +0400
-Subject: [PATCH] Meridian beta5.3: a snapshot's preview is a canvas (pages
- whose CSP refuses blob: images showed it broken); the bug card never covers
- the block it shows
+Subject: [PATCH 411/484] Meridian beta5.3: a snapshot's preview is a canvas
+ (pages whose CSP refuses blob: images showed it broken); the bug card never
+ covers the block it shows
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 13:56:27 +0400
-Subject: [PATCH 170/297] Meridian: no crash where Lens, reading mode and other
+Subject: [PATCH 170/484] Meridian: no crash where Lens, reading mode and other
  Chromium features reach for Chrome's window
 
 Lens's overlay (a user's crash: OverlayBaseController::ShowOverlay CHECKed
@@ -167,7 +167,7 @@ index 66af63af26..4e3aa6e8df 100644
                bwi))
            .SetActionId(actions::kActionPaste)
 diff --git a/chrome/browser/ui/lens/overlay_base_controller.cc b/chrome/browser/ui/lens/overlay_base_controller.cc
-index 9eaafbc555..e421fb99e2 100644
+index 194572bf11..146b0c45a6 100644
 --- a/chrome/browser/ui/lens/overlay_base_controller.cc
 +++ b/chrome/browser/ui/lens/overlay_base_controller.cc
 @@ -708,7 +708,15 @@ void OverlayBaseController::ShowOverlay() {
@@ -187,7 +187,7 @@ index 9eaafbc555..e421fb99e2 100644
  
    NotifyIsOverlayShowing(true);
    // If the view already exists, we just need to reshow it.
-@@ -777,10 +785,12 @@ void OverlayBaseController::HideOverlay(bool /*entering_background*/) {
+@@ -783,10 +791,12 @@ void OverlayBaseController::HideOverlay(bool /*entering_background*/) {
    auto* contents_web_view =
        BrowserElementsViews::From(tab_->GetBrowserWindowInterface())
            ->RetrieveView(kActiveContentsWebViewRetrievalId);
@@ -204,7 +204,7 @@ index 9eaafbc555..e421fb99e2 100644
    }
  
    // Hide the overlay view, but keep the web view attached to the overlay view
-@@ -853,8 +863,10 @@ void OverlayBaseController::CloseUI() {
+@@ -859,8 +869,10 @@ void OverlayBaseController::CloseUI() {
    auto* contents_web_view =
        BrowserElementsViews::From(tab_->GetBrowserWindowInterface())
            ->RetrieveView(kActiveContentsWebViewRetrievalId);

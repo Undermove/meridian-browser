@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 19:51:01 +0400
-Subject: [PATCH 173/297] Meridian: crash sweep fixes, Workbench icon, context
+Subject: [PATCH 173/484] Meridian: crash sweep fixes, Workbench icon, context
  menu test hook
 
 Offers, side panel titles, reading mode in a background tab and the share
@@ -182,10 +182,10 @@ index f5e96d7bb5..636b5b8fe3 100644
        anchor, contents, image,
        Profile::FromBrowserContext(contents->GetBrowserContext()));
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
-index 2fb02166c1..c4e75a1699 100644
+index c71d470642..1a56e2bbc1 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
-@@ -103,15 +103,22 @@ void ChromeWebContentsViewDelegateViews::ShowMenu(
+@@ -104,15 +104,22 @@ void ChromeWebContentsViewDelegateViews::ShowMenu(
  
    // Meridian's tests: the item a person would pick (by its command id), with
    // no native menu to click.
@@ -217,10 +217,10 @@ index 2fb02166c1..c4e75a1699 100644
  
    context_menu_->Show();
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-index e4499dd566..9ba6552502 100644
+index 8d567423c3..4fd16674b8 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-@@ -235,15 +235,22 @@ void ChromeWebContentsViewDelegateViewsMac::ShowMenu(
+@@ -236,15 +236,22 @@ void ChromeWebContentsViewDelegateViewsMac::ShowMenu(
  
    // Meridian's tests: the item a person would pick (by its command id), with
    // no native menu to click.
