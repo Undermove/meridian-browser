@@ -15,3 +15,8 @@ dcheck_always_on = false
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 media_use_openh264 = false
+# Crash reports (chrome/browser/meridian/crash_reports.h): the DSN of Meridian's Sentry project,
+# "https://<key>@o<org>.ingest.<region>.sentry.io/<project>" (Sentry: Project Settings > Client
+# Keys (DSN)). Empty: Meridian never asks about a crash and never sends one. Not a secret: every
+# copy of Meridian carries it.
+meridian_sentry_dsn = ""

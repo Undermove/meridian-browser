@@ -1,0 +1,1591 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 15:25:26 +0400
+Subject: [PATCH] Meridian: crash reports go to Sentry only when the person
+ says Send
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/chrome_crash_reporter_client.cc    |  12 +
+ chrome/browser/meridian/BUILD.gn              |  31 ++
+ chrome/browser/meridian/crash_dump.cc         | 357 ++++++++++++++++++
+ chrome/browser/meridian/crash_dump.h          |  58 +++
+ .../browser/meridian/crash_dump_unittest.cc   | 271 +++++++++++++
+ chrome/browser/meridian/crash_reports.cc      | 227 +++++++++++
+ chrome/browser/meridian/crash_reports.h       |  47 +++
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   4 +
+ chrome/browser/meridian/sidebar.mojom         |   5 +
+ chrome/browser/meridian/sidebar_handler.cc    |  36 ++
+ chrome/browser/meridian/sidebar_handler.h     |   3 +
+ .../browser/resources/webui_browser/BUILD.gn  |   3 +
+ .../resources/webui_browser/app.html.ts       |   1 +
+ chrome/browser/resources/webui_browser/app.ts |   3 +
+ .../webui_browser/meridian/crash_ask.css      |  87 +++++
+ .../webui_browser/meridian/crash_ask.html.ts  |  25 ++
+ .../webui_browser/meridian/crash_ask.ts       | 147 ++++++++
+ components/crash/core/app/crashpad.cc         |   5 +-
+ 19 files changed, 1322 insertions(+), 1 deletion(-)
+ create mode 100644 chrome/browser/meridian/crash_dump.cc
+ create mode 100644 chrome/browser/meridian/crash_dump.h
+ create mode 100644 chrome/browser/meridian/crash_dump_unittest.cc
+ create mode 100644 chrome/browser/meridian/crash_reports.cc
+ create mode 100644 chrome/browser/meridian/crash_reports.h
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/crash_ask.css
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/crash_ask.ts
+
+diff --git a/chrome/app/chrome_crash_reporter_client.cc b/chrome/app/chrome_crash_reporter_client.cc
+index a009f9777f..a04c221ed3 100644
+--- a/chrome/app/chrome_crash_reporter_client.cc
++++ b/chrome/app/chrome_crash_reporter_client.cc
+@@ -133,6 +133,18 @@ bool ChromeCrashReporterClient::GetShouldDumpLargerDumps() {
+ 
+ bool ChromeCrashReporterClient::GetCrashDumpLocation(
+     base::FilePath* crash_dir) {
++#if BUILDFLAG(IS_MAC)
++  // Meridian: crash reports stay with the profile folder Meridian runs on
++  // (--user-data-dir), as they do on Windows. A test browser's crashes then
++  // stay in its temp profile, and the person's Meridian never finds them (nor
++  // a test build the person's). The user data folder is known by now
++  // (ChromeMainDelegate initializes it before Crashpad).
++  base::FilePath user_data;
++  if (base::PathService::Get(chrome::DIR_USER_DATA, &user_data)) {
++    *crash_dir = user_data.Append(FILE_PATH_LITERAL("Crashpad"));
++    return true;
++  }
++#endif
+   return base::PathService::Get(chrome::DIR_CRASH_DUMPS, crash_dir);
+ }
+ 
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 6ebdbda04f..bf30256d1a 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -2,10 +2,34 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/buildflag_header.gni")
+ import("//mojo/public/tools/bindings/mojom.gni")
+ 
+ assert(!is_android)
+ 
++declare_args() {
++  # Meridian's Sentry project for crash reports (crash_reports.h), its DSN:
++  # "https://<key>@o<org>.ingest.<region>.sentry.io/<project>". Empty: Meridian
++  # never asks about a crash and never sends one. Set in chromium/args.gn.
++  meridian_sentry_dsn = ""
++}
++
++buildflag_header("crash_buildflags") {
++  header = "crash_buildflags.h"
++  flags = [ "MERIDIAN_SENTRY_DSN=\"$meridian_sentry_dsn\"" ]
++}
++
++# Crash reports without browser deps: the DSN's endpoint, reading and
++# scrubbing a minidump, the upload's body (crash_dump.h).
++source_set("crash_dump") {
++  sources = [
++    "crash_dump.cc",
++    "crash_dump.h",
++  ]
++  public_deps = [ "//base" ]
++  deps = [ "//url" ]
++}
++
+ mojom("mojo_bindings") {
+   sources = [ "sidebar.mojom" ]
+   public_deps = [
+@@ -433,6 +457,8 @@ source_set("helper_modes") {
+ 
+ source_set("meridian") {
+   sources = [
++    "crash_reports.cc",
++    "crash_reports.h",
+     "boosts/boost_improver.cc",
+     "boosts/boost_improver.h",
+     "boosts/boost_service_factory.cc",
+@@ -579,7 +605,10 @@ source_set("meridian") {
+   ]
+   deps = [
+     ":agent_socket_path",
++    ":crash_buildflags",
++    ":crash_dump",
+     "//chrome/common/meridian:mojo_bindings",
++    "//components/crash/core/app",
+     "//chrome/app:command_ids",
+     "//chrome/browser:shell_integration",
+     "//components/constrained_window",
+@@ -685,6 +714,7 @@ test("meridian_unittests") {
+     "clean_url_unittest.cc",
+     "commands_unittest.cc",
+     "cookie_list_unittest.cc",
++    "crash_dump_unittest.cc",
+     "currency_parse_unittest.cc",
+     "haptics_unittest.cc",
+     "report_unittest.cc",
+@@ -727,6 +757,7 @@ test("meridian_unittests") {
+     ":agent_socket_path",
+     ":ai_providers",
+     ":arc_login_rows",
++    ":crash_dump",
+     ":currency_parse",
+     ":guard_hook",
+     ":haptics",
+diff --git a/chrome/browser/meridian/crash_dump.cc b/chrome/browser/meridian/crash_dump.cc
+new file mode 100644
+index 0000000000..ebcce2b0d6
+--- /dev/null
++++ b/chrome/browser/meridian/crash_dump.cc
+@@ -0,0 +1,357 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/crash_dump.h"
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <algorithm>
++#include <array>
++#include <cstring>
++
++#include "base/memory/raw_ref.h"
++#include "base/strings/string_util.h"
++#include "url/gurl.h"
++#include "url/url_constants.h"
++
++namespace meridian::crash_dump {
++
++namespace {
++
++// Minidump stream types (minidump_extensions.h, Microsoft's MINIDUMP_STREAM_TYPE).
++constexpr uint32_t kUnusedStream = 0;
++constexpr uint32_t kExceptionStream = 6;
++constexpr uint32_t kHandleDataStream = 12;
++constexpr uint32_t kCrashpadInfoStream = 0x43500001;
++// The streams a crash is read from; every other one goes.
++constexpr std::array<uint32_t, 11> kKeptStreams = {
++    3,   // ThreadListStream
++    4,   // ModuleListStream
++    5,   // MemoryListStream
++    6,   // ExceptionStream
++    7,   // SystemInfoStream
++    9,   // Memory64ListStream
++    14,  // UnloadedModuleListStream
++    15,  // MiscInfoStream
++    16,  // MemoryInfoListStream
++    17,  // ThreadInfoListStream
++    24,  // ThreadNamesStream
++};
++
++// Exception codes of dumps written without a crash: Crashpad's simulated
++// exception on the Mac ('CPsx', kMachExceptionSimulated), DumpWithoutCrash on
++// Windows (0x517a7ed), and a dump of another process on Windows
++// (kTriggeredExceptionCode).
++constexpr std::array<uint32_t, 3> kSimulatedCodes = {0x43507378, 0x0517a7ed,
++                                                     0x0cca11ed};
++
++constexpr std::array<std::string_view, 6> kKeptAnnotations = {
++    "prod", "ver", "plat", "channel", "ptype", "osarch"};
++
++constexpr size_t kMaxCount = 4096;
++
++// Bounds-checked little-endian access to the dump.
++class Dump {
++ public:
++  explicit Dump(std::string& bytes) : bytes_(bytes) {}
++
++  bool Has(uint64_t offset, uint64_t size) const {
++    return offset <= bytes_->size() && size <= bytes_->size() - offset;
++  }
++  bool U32(uint64_t offset, uint32_t* out) const {
++    if (!Has(offset, 4)) {
++      return false;
++    }
++    uint32_t value = 0;
++    for (int i = 3; i >= 0; --i) {
++      value = value << 8 | static_cast<uint8_t>((*bytes_)[offset + i]);
++    }
++    *out = value;
++    return true;
++  }
++  void SetU32(uint64_t offset, uint32_t value) {
++    if (!Has(offset, 4)) {
++      return;
++    }
++    for (int i = 0; i < 4; ++i) {
++      (*bytes_)[offset + i] = static_cast<char>((value >> (8 * i)) & 0xff);
++    }
++  }
++  void Zero(uint64_t offset, uint64_t size) {
++    if (Has(offset, size)) {
++      std::fill_n(bytes_->begin() + offset, size, '\0');
++    }
++  }
++  // A MinidumpUTF8String or MinidumpByteArray: a 32-bit length, the bytes.
++  bool Bytes(uint32_t rva, std::string_view* out) const {
++    uint32_t length = 0;
++    if (!U32(rva, &length) || !Has(uint64_t{rva} + 4, length)) {
++      return false;
++    }
++    *out = std::string_view(*bytes_).substr(rva + 4, length);
++    return true;
++  }
++  // Blanks one: no bytes left, length 0 (a UTF-8 string keeps its NUL).
++  void BlankBytes(uint32_t rva) {
++    uint32_t length = 0;
++    if (U32(rva, &length) && Has(uint64_t{rva} + 4, length)) {
++      Zero(uint64_t{rva} + 4, length);
++      SetU32(rva, 0);
++    }
++  }
++  // A MINIDUMP_STRING (UTF-16, length in bytes).
++  void BlankUtf16(uint32_t rva) { BlankBytes(rva); }
++
++ private:
++  const raw_ref<std::string> bytes_;
++};
++
++// A MinidumpSimpleStringDictionary at `rva`: values of keys not kept go.
++void ScrubSimpleDictionary(Dump& dump, uint32_t rva, uint32_t size) {
++  uint32_t count = 0;
++  if (!size || !dump.U32(rva, &count) || count > kMaxCount) {
++    return;
++  }
++  for (uint32_t i = 0; i < count; ++i) {
++    const uint64_t entry = uint64_t{rva} + 4 + uint64_t{i} * 8;
++    uint32_t key_rva = 0, value_rva = 0;
++    if (!dump.U32(entry, &key_rva) || !dump.U32(entry + 4, &value_rva)) {
++      return;
++    }
++    std::string_view key;
++    if (!dump.Bytes(key_rva, &key) || !KeptAnnotation(key)) {
++      dump.BlankBytes(value_rva);
++    }
++  }
++}
++
++// A MinidumpRVAList of strings (a module's list annotations): all go.
++void ScrubStringList(Dump& dump, uint32_t rva, uint32_t size) {
++  uint32_t count = 0;
++  if (!size || !dump.U32(rva, &count) || count > kMaxCount) {
++    return;
++  }
++  for (uint32_t i = 0; i < count; ++i) {
++    uint32_t string_rva = 0;
++    if (!dump.U32(uint64_t{rva} + 4 + uint64_t{i} * 4, &string_rva)) {
++      return;
++    }
++    dump.BlankBytes(string_rva);
++  }
++}
++
++// A MinidumpAnnotationList (crash keys): values of names not kept go.
++void ScrubAnnotations(Dump& dump,
++                      uint32_t rva,
++                      uint32_t size,
++                      DumpInfo* info) {
++  uint32_t count = 0;
++  if (!size || !dump.U32(rva, &count) || count > kMaxCount) {
++    return;
++  }
++  for (uint32_t i = 0; i < count; ++i) {
++    const uint64_t entry = uint64_t{rva} + 4 + uint64_t{i} * 12;
++    uint32_t name_rva = 0, value_rva = 0;
++    if (!dump.U32(entry, &name_rva) || !dump.U32(entry + 8, &value_rva)) {
++      return;
++    }
++    std::string_view name;
++    if (!dump.Bytes(name_rva, &name) || !KeptAnnotation(name)) {
++      dump.BlankBytes(value_rva);
++      continue;
++    }
++    std::string_view value;
++    if (name == "ptype" && dump.Bytes(value_rva, &value)) {
++      info->browser = value == "browser";
++    }
++  }
++}
++
++// MinidumpCrashpadInfo: version, report id (16), client id (16), the
++// process's simple annotations, the modules' Crashpad info.
++void ScrubCrashpadInfo(Dump& dump, uint32_t rva, DumpInfo* info) {
++  if (!dump.Has(rva, 52)) {
++    return;
++  }
++  // The client id names this install across reports.
++  dump.Zero(uint64_t{rva} + 20, 16);
++  uint32_t size = 0, at = 0;
++  if (dump.U32(uint64_t{rva} + 36, &size) &&
++      dump.U32(uint64_t{rva} + 40, &at)) {
++    ScrubSimpleDictionary(dump, at, size);
++  }
++  uint32_t list_size = 0, list = 0, count = 0;
++  if (!dump.U32(uint64_t{rva} + 44, &list_size) ||
++      !dump.U32(uint64_t{rva} + 48, &list) || !list_size ||
++      !dump.U32(list, &count) || count > kMaxCount) {
++    return;
++  }
++  for (uint32_t i = 0; i < count; ++i) {
++    // MinidumpModuleCrashpadInfoLink: module index, location.
++    const uint64_t link = uint64_t{list} + 4 + uint64_t{i} * 12;
++    uint32_t module_size = 0, module = 0;
++    if (!dump.U32(link + 4, &module_size) || !dump.U32(link + 8, &module) ||
++        !dump.Has(module, 28)) {
++      return;
++    }
++    // MinidumpModuleCrashpadInfo: version, list annotations, simple
++    // annotations, annotation objects (each a location).
++    uint32_t s = 0, r = 0;
++    if (dump.U32(uint64_t{module} + 4, &s) &&
++        dump.U32(uint64_t{module} + 8, &r)) {
++      ScrubStringList(dump, r, s);
++    }
++    if (dump.U32(uint64_t{module} + 12, &s) &&
++        dump.U32(uint64_t{module} + 16, &r)) {
++      ScrubSimpleDictionary(dump, r, s);
++    }
++    if (dump.U32(uint64_t{module} + 20, &s) &&
++        dump.U32(uint64_t{module} + 24, &r)) {
++      ScrubAnnotations(dump, r, s, info);
++    }
++  }
++}
++
++// MINIDUMP_HANDLE_DATA_STREAM (Windows): each handle's type and object name
++// (file paths in the profile among them) live outside the stream.
++void ScrubHandleNames(Dump& dump, uint32_t rva, uint32_t size) {
++  uint32_t header = 0, descriptor = 0, count = 0;
++  if (!dump.U32(rva, &header) || !dump.U32(uint64_t{rva} + 4, &descriptor) ||
++      !dump.U32(uint64_t{rva} + 8, &count) || descriptor < 16 ||
++      count > 1 << 20) {
++    return;
++  }
++  for (uint32_t i = 0; i < count; ++i) {
++    const uint64_t at = uint64_t{rva} + header + uint64_t{i} * descriptor;
++    if (at + descriptor > uint64_t{rva} + size) {
++      return;
++    }
++    uint32_t type_name = 0, object_name = 0;
++    if (dump.U32(at + 8, &type_name) && type_name) {
++      dump.BlankUtf16(type_name);
++    }
++    if (dump.U32(at + 12, &object_name) && object_name) {
++      dump.BlankUtf16(object_name);
++    }
++  }
++}
++
++}  // namespace
++
++std::string SentryMinidumpUrl(std::string_view dsn) {
++  const std::string trimmed(base::TrimWhitespaceASCII(dsn, base::TRIM_ALL));
++  if (trimmed.empty()) {
++    return std::string();
++  }
++  const GURL url(trimmed);
++  if (!url.is_valid() || !url.has_host() || !url.has_username()) {
++    return std::string();
++  }
++  const std::string host(url.host());
++  const bool local =
++      host == "127.0.0.1" || host == "localhost" || host == "[::1]";
++  if (!url.SchemeIs(url::kHttpsScheme) &&
++      !(url.SchemeIs(url::kHttpScheme) && local)) {
++    return std::string();
++  }
++  const std::string key(url.username());
++  if (!std::ranges::all_of(key, [](char c) {
++        return base::IsAsciiAlphaNumeric(c) || c == '-' || c == '_';
++      })) {
++    return std::string();
++  }
++  // "/<path>/<project id>": the id is the last part, digits only.
++  const std::string path(url.path());
++  const size_t slash = path.rfind('/');
++  if (slash == std::string::npos || url.has_query() || url.has_ref()) {
++    return std::string();
++  }
++  const std::string id = path.substr(slash + 1);
++  const std::string prefix = path.substr(0, slash);
++  if (id.empty() || !std::ranges::all_of(id, base::IsAsciiDigit<char>)) {
++    return std::string();
++  }
++  return std::string(url.scheme()) + "://" + host +
++         (url.has_port() ? ":" + std::string(url.port()) : std::string()) +
++         prefix +
++         "/api/" + id + "/minidump/?sentry_key=" + key;
++}
++
++bool KeptAnnotation(std::string_view name) {
++  return std::ranges::find(kKeptAnnotations, name) != kKeptAnnotations.end();
++}
++
++DumpInfo ScrubDump(std::string& bytes) {
++  DumpInfo info;
++  Dump dump(bytes);
++  // MINIDUMP_HEADER: 'MDMP', version, stream count, directory's offset.
++  uint32_t signature = 0, count = 0, directory = 0;
++  if (!dump.U32(0, &signature) || signature != 0x504d444d ||
++      !dump.U32(8, &count) || !dump.U32(12, &directory) || count > kMaxCount ||
++      !dump.Has(directory, uint64_t{count} * 12)) {
++    return info;
++  }
++  info.valid = true;
++  for (uint32_t i = 0; i < count; ++i) {
++    // MINIDUMP_DIRECTORY: type, then the location (size, offset).
++    const uint64_t entry = uint64_t{directory} + uint64_t{i} * 12;
++    uint32_t type = 0, size = 0, rva = 0;
++    dump.U32(entry, &type);
++    dump.U32(entry + 4, &size);
++    dump.U32(entry + 8, &rva);
++    if (type == kUnusedStream) {
++      continue;
++    }
++    if (type == kExceptionStream) {
++      // MINIDUMP_EXCEPTION_STREAM: thread id, alignment, then the record,
++      // whose first field is the code.
++      uint32_t code = 0;
++      if (dump.U32(uint64_t{rva} + 8, &code)) {
++        info.simulated = std::ranges::find(kSimulatedCodes, code) !=
++                         kSimulatedCodes.end();
++      }
++    }
++    if (type == kCrashpadInfoStream) {
++      ScrubCrashpadInfo(dump, rva, &info);
++      continue;
++    }
++    if (std::ranges::find(kKeptStreams, type) != kKeptStreams.end()) {
++      continue;
++    }
++    if (type == kHandleDataStream) {
++      ScrubHandleNames(dump, rva, size);
++    }
++    // Gone: its bytes, and the directory no longer lists it.
++    dump.Zero(rva, size);
++    dump.SetU32(entry, kUnusedStream);
++  }
++  return info;
++}
++
++std::string MultipartBody(
++    std::string_view boundary,
++    const std::vector<std::pair<std::string, std::string>>& fields,
++    std::string_view dump) {
++  std::string body;
++  for (const auto& [name, value] : fields) {
++    body += "--";
++    body += boundary;
++    body += "\r\nContent-Disposition: form-data; name=\"" + name +
++            "\"\r\n\r\n" + value + "\r\n";
++  }
++  body += "--";
++  body += boundary;
++  body +=
++      "\r\nContent-Disposition: form-data; name=\"upload_file_minidump\"; "
++      "filename=\"minidump.dmp\"\r\nContent-Type: application/octet-stream"
++      "\r\n\r\n";
++  body += dump;
++  body += "\r\n--";
++  body += boundary;
++  body += "--\r\n";
++  return body;
++}
++
++}  // namespace meridian::crash_dump
+diff --git a/chrome/browser/meridian/crash_dump.h b/chrome/browser/meridian/crash_dump.h
+new file mode 100644
+index 0000000000..2183ea0f41
+--- /dev/null
++++ b/chrome/browser/meridian/crash_dump.h
+@@ -0,0 +1,58 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_CRASH_DUMP_H_
++#define CHROME_BROWSER_MERIDIAN_CRASH_DUMP_H_
++
++#include <string>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++// Crash reports (crash_reports.h) without browser deps: where Sentry takes a
++// minidump, what a dump of Crashpad's is, and what of it leaves the computer.
++namespace meridian::crash_dump {
++
++// Sentry's minidump endpoint for a DSN, "https://<key>@<host>[/<path>]/<id>":
++// "https://<host>[/<path>]/api/<id>/minidump/?sentry_key=<key>". Empty for an
++// empty or malformed DSN, and then Meridian never offers a crash report and
++// never sends one. Plain http only to this computer (the tests' fake server).
++std::string SentryMinidumpUrl(std::string_view dsn);
++
++struct DumpInfo {
++  // A minidump this code could read.
++  bool valid = false;
++  // Of the browser process (Crashpad's "ptype" annotation is "browser"):
++  // Meridian itself closed. A renderer, the GPU or a helper crashing doesn't
++  // close Meridian, and isn't asked about.
++  bool browser = false;
++  // Written without a crash (base::debug::DumpWithoutCrashing and the like):
++  // Meridian went on running.
++  bool simulated = false;
++};
++
++// Crashpad's annotations that a report keeps: the product, Meridian's
++// version, the platform, the process type and the OS architecture. Every
++// other annotation (crash keys such as the command line's switches, extension
++// ids or a page's address) leaves with its value blanked.
++bool KeptAnnotation(std::string_view name);
++
++// Reads a minidump and blanks in place what a report doesn't carry: the
++// values of the annotations not kept, the install's Crashpad client id, and
++// every stream but the ones a crash is read from (threads and their stacks,
++// modules, memory, the exception, the system, the process's misc info and
++// thread names). What stays: the stacks and the memory Crashpad saved, which
++// may hold bits of what Meridian had open (the sheet says so).
++DumpInfo ScrubDump(std::string& dump);
++
++// A multipart/form-data body: `fields` in order, then the dump as
++// "upload_file_minidump", the field Sentry's minidump endpoint reads.
++std::string MultipartBody(
++    std::string_view boundary,
++    const std::vector<std::pair<std::string, std::string>>& fields,
++    std::string_view dump);
++
++}  // namespace meridian::crash_dump
++
++#endif  // CHROME_BROWSER_MERIDIAN_CRASH_DUMP_H_
+diff --git a/chrome/browser/meridian/crash_dump_unittest.cc b/chrome/browser/meridian/crash_dump_unittest.cc
+new file mode 100644
+index 0000000000..df195111c7
+--- /dev/null
++++ b/chrome/browser/meridian/crash_dump_unittest.cc
+@@ -0,0 +1,271 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/crash_dump.h"
++
++#include <stdint.h>
++
++#include <array>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::crash_dump {
++namespace {
++
++// The Sentry project's DSN as the owner gets it, and the endpoint for it.
++TEST(CrashDumpTest, SentryMinidumpUrlFromDsn) {
++  EXPECT_EQ(SentryMinidumpUrl(
++                "https://0123abcd@o4508.ingest.de.sentry.io/4508765"),
++            "https://o4508.ingest.de.sentry.io/api/4508765/minidump/"
++            "?sentry_key=0123abcd");
++  // A self-hosted Sentry under a path, an old DSN with a secret.
++  EXPECT_EQ(SentryMinidumpUrl("https://k@sentry.example.com/sub/7"),
++            "https://sentry.example.com/sub/api/7/minidump/?sentry_key=k");
++  EXPECT_EQ(SentryMinidumpUrl("https://k:secret@sentry.example.com:8443/7"),
++            "https://sentry.example.com:8443/api/7/minidump/?sentry_key=k");
++  // The tests' fake server on this computer.
++  EXPECT_EQ(SentryMinidumpUrl("http://test@127.0.0.1:9123/42"),
++            "http://127.0.0.1:9123/api/42/minidump/?sentry_key=test");
++}
++
++// No DSN in the build (args.gn `meridian_sentry_dsn = ""`, the default until
++// the owner sets one): no endpoint, so Meridian never asks and never sends.
++TEST(CrashDumpTest, EmptyDsnSendsNothing) {
++  EXPECT_EQ(SentryMinidumpUrl(""), "");
++  EXPECT_EQ(SentryMinidumpUrl("   "), "");
++}
++
++TEST(CrashDumpTest, MalformedDsnSendsNothing) {
++  EXPECT_EQ(SentryMinidumpUrl("not a dsn"), "");
++  EXPECT_EQ(SentryMinidumpUrl("https://o1.ingest.sentry.io/42"), "");  // no key
++  EXPECT_EQ(SentryMinidumpUrl("https://k@o1.ingest.sentry.io/"), "");
++  EXPECT_EQ(SentryMinidumpUrl("https://k@o1.ingest.sentry.io/abc"), "");
++  EXPECT_EQ(SentryMinidumpUrl("https://k@o1.ingest.sentry.io/42?x=1"), "");
++  // Plain http only to this computer.
++  EXPECT_EQ(SentryMinidumpUrl("http://k@o1.ingest.sentry.io/42"), "");
++  EXPECT_EQ(SentryMinidumpUrl("ftp://k@127.0.0.1/42"), "");
++  EXPECT_EQ(SentryMinidumpUrl("https://k%2F..@sentry.io/42"), "");
++}
++
++// A small minidump laid out as Crashpad writes one.
++class DumpBuilder {
++ public:
++  uint32_t Here() const { return static_cast<uint32_t>(bytes_.size()); }
++  uint32_t U32(uint32_t v) {
++    uint32_t at = Here();
++    for (int i = 0; i < 4; ++i) {
++      bytes_.push_back(static_cast<char>((v >> (8 * i)) & 0xff));
++    }
++    return at;
++  }
++  void U16(uint16_t v) {
++    bytes_.push_back(static_cast<char>(v & 0xff));
++    bytes_.push_back(static_cast<char>(v >> 8));
++  }
++  uint32_t Utf8(const std::string& s) {
++    uint32_t at = U32(static_cast<uint32_t>(s.size()));
++    bytes_ += s;
++    bytes_.push_back('\0');
++    Align();
++    return at;
++  }
++  uint32_t Raw(const std::string& s) {
++    uint32_t at = Here();
++    bytes_ += s;
++    Align();
++    return at;
++  }
++  void Align() {
++    while (bytes_.size() % 4) {
++      bytes_.push_back('\0');
++    }
++  }
++  void Patch(uint32_t at, uint32_t v) {
++    for (int i = 0; i < 4; ++i) {
++      bytes_[at + i] = static_cast<char>((v >> (8 * i)) & 0xff);
++    }
++  }
++  std::string& bytes() { return bytes_; }
++
++ private:
++  std::string bytes_;
++};
++
++constexpr char kSecretUrl[] = "https://bank.example/account?id=42";
++constexpr char kSecretPath[] = "/Users/someone/Library/Application Support";
++constexpr char kSecretList[] = "abort: profile at C:\\Users\\someone";
++constexpr char kClientId[] = "CLIENT-ID-123456";
++
++// A browser crash (or, with `code`, any exception) with Meridian's
++// annotations, crash keys holding a page's address and a profile path, and a
++// stream of another kind.
++std::string MakeDump(uint32_t code, const std::string& ptype) {
++  DumpBuilder b;
++  // Header, filled in below.
++  b.U32(0x504d444d);
++  b.U32(0xa793);
++  const uint32_t count_at = b.U32(0);
++  const uint32_t dir_at = b.U32(0);
++  for (int i = 0; i < 4; ++i) {
++    b.U32(0);
++  }
++
++  // Exception stream: thread id, alignment, code, flags, ...
++  const uint32_t exception = b.Here();
++  b.U32(1);
++  b.U32(0);
++  b.U32(code);
++  for (int i = 0; i < 40; ++i) {
++    b.U32(0);
++  }
++  const uint32_t exception_size = b.Here() - exception;
++
++  // A user stream of Chrome's (the metrics system profile).
++  const uint32_t user = b.Raw(std::string("system profile: ") + kSecretPath);
++  const uint32_t user_size = b.Here() - user;
++
++  // Process simple annotations: prod, ver, and one that's not kept.
++  const uint32_t k_prod = b.Utf8("prod"), v_prod = b.Utf8("Meridian_Mac");
++  const uint32_t k_ver = b.Utf8("ver"), v_ver = b.Utf8("159.0.8154.76");
++  const uint32_t k_url = b.Utf8("url"), v_url = b.Utf8(kSecretUrl);
++  const uint32_t simple = b.U32(3);
++  for (auto [k, v] : std::vector<std::pair<uint32_t, uint32_t>>{
++           {k_prod, v_prod}, {k_ver, v_ver}, {k_url, v_url}}) {
++    b.U32(k);
++    b.U32(v);
++  }
++  const uint32_t simple_size = b.Here() - simple;
++
++  // A module's annotations: list, objects (ptype, a switch, a page).
++  const uint32_t list_string = b.Utf8(kSecretList);
++  const uint32_t list = b.U32(1);
++  b.U32(list_string);
++  const uint32_t list_size = b.Here() - list;
++  auto bytes = [&](const std::string& s) {
++    uint32_t at = b.U32(static_cast<uint32_t>(s.size()));
++    b.Raw(s);
++    return at;
++  };
++  const uint32_t n_ptype = b.Utf8("ptype"), v_ptype = bytes(ptype);
++  const uint32_t n_switch = b.Utf8("switch-1"),
++                 v_switch = bytes(std::string("--user-data-dir=") + kSecretPath);
++  const uint32_t n_page = b.Utf8("url-chunk"), v_page = bytes(kSecretUrl);
++  const uint32_t objects = b.U32(3);
++  for (auto [n, v] : std::vector<std::pair<uint32_t, uint32_t>>{
++           {n_ptype, v_ptype}, {n_switch, v_switch}, {n_page, v_page}}) {
++    b.U32(n);
++    b.U16(1);  // kString
++    b.U16(0);
++    b.U32(v);
++  }
++  const uint32_t objects_size = b.Here() - objects;
++  const uint32_t module_info = b.U32(1);
++  b.U32(list_size);
++  b.U32(list);
++  b.U32(0);
++  b.U32(0);
++  b.U32(objects_size);
++  b.U32(objects);
++  const uint32_t module_list = b.U32(1);
++  b.U32(0);
++  b.U32(28);
++  b.U32(module_info);
++
++  // MinidumpCrashpadInfo.
++  const uint32_t crashpad = b.U32(1);
++  b.Raw("REPORT-ID-123456");
++  b.Raw(kClientId);
++  b.U32(simple_size);
++  b.U32(simple);
++  b.U32(16);
++  b.U32(module_list);
++  b.U32(0);
++  b.U32(0);
++  b.U32(0);
++  const uint32_t crashpad_size = b.Here() - crashpad;
++
++  // The directory.
++  const uint32_t dir = b.Here();
++  for (auto [type, size, rva] : std::vector<std::array<uint32_t, 3>>{
++           {6, exception_size, exception},
++           {0x4b6b0002, user_size, user},
++           {0x43500001, crashpad_size, crashpad}}) {
++    b.U32(type);
++    b.U32(size);
++    b.U32(rva);
++  }
++  b.Patch(count_at, 3);
++  b.Patch(dir_at, dir);
++  return b.bytes();
++}
++
++// What leaves the computer: the kept annotations, nothing else they held.
++TEST(CrashDumpTest, ScrubKeepsOnlyWhatAReportCarries) {
++  std::string dump = MakeDump(/*EXC_BAD_ACCESS*/ 1, "browser");
++  const size_t size = dump.size();
++  DumpInfo info = ScrubDump(dump);
++  EXPECT_TRUE(info.valid);
++  EXPECT_TRUE(info.browser);
++  EXPECT_FALSE(info.simulated);
++  EXPECT_EQ(dump.size(), size);
++  EXPECT_EQ(dump.find(kSecretUrl), std::string::npos);
++  EXPECT_EQ(dump.find(kSecretPath), std::string::npos);
++  EXPECT_EQ(dump.find(kSecretList), std::string::npos);
++  EXPECT_EQ(dump.find("bank.example"), std::string::npos);
++  EXPECT_EQ(dump.find("someone"), std::string::npos);
++  EXPECT_EQ(dump.find(kClientId), std::string::npos);
++  EXPECT_NE(dump.find("Meridian_Mac"), std::string::npos);
++  EXPECT_NE(dump.find("159.0.8154.76"), std::string::npos);
++  EXPECT_NE(dump.find("REPORT-ID-123456"), std::string::npos);
++  // The names stay (they say nothing), so a second pass finds the same.
++  EXPECT_NE(dump.find("url-chunk"), std::string::npos);
++  info = ScrubDump(dump);
++  EXPECT_TRUE(info.valid);
++  EXPECT_TRUE(info.browser);
++}
++
++TEST(CrashDumpTest, OnlyBrowserCrashesAreMeridianClosing) {
++  std::string renderer = MakeDump(1, "renderer");
++  EXPECT_FALSE(ScrubDump(renderer).browser);
++  // DumpWithoutCrashing on the Mac and on Windows: Meridian went on.
++  std::string mac = MakeDump(0x43507378, "browser");
++  EXPECT_TRUE(ScrubDump(mac).simulated);
++  std::string win = MakeDump(0x0517a7ed, "browser");
++  EXPECT_TRUE(ScrubDump(win).simulated);
++}
++
++TEST(CrashDumpTest, NotADumpIsLeftAlone) {
++  for (std::string bytes :
++       {std::string(), std::string("MDMP"), std::string(64, '\xff'),
++        std::string("not a minidump at all, just text")}) {
++    const std::string before = bytes;
++    EXPECT_FALSE(ScrubDump(bytes).valid);
++    EXPECT_EQ(bytes, before);
++  }
++  // Cut short anywhere: read as far as it goes, never past the end.
++  const std::string whole = MakeDump(1, "browser");
++  for (size_t n = 0; n < whole.size(); n += 7) {
++    std::string part = whole.substr(0, n);
++    ScrubDump(part);
++    EXPECT_EQ(part.size(), n);
++  }
++}
++
++TEST(CrashDumpTest, MultipartBodyAsSentryReadsIt) {
++  const std::string body = MultipartBody(
++      "XyZ", {{"sentry[release]", "meridian@1.5.10"}}, std::string("MD\0MP", 5));
++  EXPECT_EQ(body,
++            "--XyZ\r\nContent-Disposition: form-data; name=\"sentry[release]\""
++            "\r\n\r\nmeridian@1.5.10\r\n"
++            "--XyZ\r\nContent-Disposition: form-data; "
++            "name=\"upload_file_minidump\"; filename=\"minidump.dmp\"\r\n"
++            "Content-Type: application/octet-stream\r\n\r\n" +
++                std::string("MD\0MP", 5) + "\r\n--XyZ--\r\n");
++}
++
++}  // namespace
++}  // namespace meridian::crash_dump
+diff --git a/chrome/browser/meridian/crash_reports.cc b/chrome/browser/meridian/crash_reports.cc
+new file mode 100644
+index 0000000000..208af9f419
+--- /dev/null
++++ b/chrome/browser/meridian/crash_reports.cc
+@@ -0,0 +1,227 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/crash_reports.h"
++
++#include <stdint.h>
++
++#include <algorithm>
++#include <ctime>
++#include <memory>
++#include <optional>
++#include <utility>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/logging.h"
++#include "base/rand_util.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "base/system/sys_info.h"
++#include "base/task/thread_pool.h"
++#include "base/time/time.h"
++#include "chrome/browser/browser_process.h"
++#include "chrome/browser/meridian/crash_buildflags.h"
++#include "chrome/browser/meridian/crash_dump.h"
++#include "chrome/browser/meridian/prefs.h"
++#include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/update_check.h"
++#include "components/crash/core/app/crashpad.h"
++#include "components/prefs/pref_service.h"
++#include "components/version_info/version_info.h"
++#include "net/base/load_flags.h"
++#include "net/http/http_response_headers.h"
++#include "net/traffic_annotation/network_traffic_annotation.h"
++#include "services/network/public/cpp/resource_request.h"
++#include "services/network/public/cpp/shared_url_loader_factory.h"
++#include "services/network/public/cpp/simple_url_loader.h"
++#include "services/network/public/mojom/url_response_head.mojom.h"
++#include "url/gurl.h"
++
++namespace meridian::crash_reports {
++
++namespace {
++
++constexpr net::NetworkTrafficAnnotationTag kAnnotation =
++    net::DefineNetworkTrafficAnnotation("meridian_crash_report", R"(
++      semantics {
++        sender: "Meridian crash reports"
++        description:
++          "After Meridian crashed, sends that crash's minidump to Meridian's "
++          "Sentry project, with Meridian's version, the Chromium version and "
++          "the system. Crash keys other than the product, version, platform "
++          "and process type are blanked first."
++        trigger:
++          "On the next start Meridian asks once per crash; the person "
++          "pressed Send."
++        data: "One scrubbed minidump, the versions and the system."
++        destination: OTHER
++        destination_other: "Sentry (the DSN in the build's args.gn)."
++      }
++      policy {
++        cookies_allowed: NO
++        setting: "Asked each time; nothing is sent without Send."
++        policy_exception_justification: "Sent only on the person's request."
++      })");
++
++constexpr int kMaxAsks = 3;
++// Bigger than any dump Crashpad writes for a browser process.
++constexpr int64_t kMaxDumpBytes = 64 << 20;
++
++// Where Crashpad keeps report `id`: pending/ or completed/ on the Mac,
++// reports/ on Windows.
++std::optional<base::FilePath> DumpPath(const std::string& id) {
++  std::optional<base::FilePath> db = crash_reporter::GetCrashpadDatabasePath();
++  if (!db || id.empty() ||
++      !std::ranges::all_of(id, [](char c) {
++        return base::IsHexDigit(c) || c == '-';
++      })) {
++    return std::nullopt;
++  }
++  for (const char* dir : {"pending", "completed", "reports"}) {
++    base::FilePath path =
++        db->AppendASCII(dir).AppendASCII(id).AddExtensionASCII("dmp");
++    if (base::PathExists(path)) {
++      return path;
++    }
++  }
++  return std::nullopt;
++}
++
++// Report `id`'s dump, scrubbed; nullopt when it's gone or not a dump.
++std::optional<std::string> ReadScrubbed(const std::string& id,
++                                        crash_dump::DumpInfo* info) {
++  std::optional<base::FilePath> path = DumpPath(id);
++  std::optional<int64_t> size = path ? base::GetFileSize(*path) : std::nullopt;
++  std::string bytes;
++  if (!size || *size > kMaxDumpBytes || !base::ReadFileToString(*path, &bytes)) {
++    return std::nullopt;
++  }
++  *info = crash_dump::ScrubDump(bytes);
++  if (!info->valid) {
++    return std::nullopt;
++  }
++  return bytes;
++}
++
++std::vector<std::string> FindCrashesSince(time_t since) {
++  std::vector<crash_reporter::Report> reports;
++  crash_reporter::GetReports(&reports);  // Newest first.
++  std::vector<std::string> found;
++  for (const crash_reporter::Report& report : reports) {
++    if (report.capture_time <= since ||
++        report.state == crash_reporter::ReportUploadState::Uploaded) {
++      continue;
++    }
++    crash_dump::DumpInfo info;
++    if (!ReadScrubbed(report.local_id, &info) || !info.browser ||
++        info.simulated) {
++      continue;
++    }
++    found.push_back(report.local_id);
++    if (found.size() == kMaxAsks) {
++      break;
++    }
++  }
++  return found;
++}
++
++void Upload(std::string boundary, std::string body) {
++  const std::string url = UploadUrl();
++  if (url.empty() || body.empty()) {
++    return;
++  }
++  auto request = std::make_unique<network::ResourceRequest>();
++  request->url = GURL(url);
++  request->method = "POST";
++  request->credentials_mode = network::mojom::CredentialsMode::kOmit;
++  request->load_flags = net::LOAD_DISABLE_CACHE;
++  auto loader =
++      network::SimpleURLLoader::Create(std::move(request), kAnnotation);
++  loader->AttachStringForUpload(body,
++                                "multipart/form-data; boundary=" + boundary);
++  loader->SetRetryOptions(
++      2, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE |
++             network::SimpleURLLoader::RETRY_ON_5XX);
++  network::SimpleURLLoader* raw = loader.get();
++  raw->DownloadHeadersOnly(
++      g_browser_process->shared_url_loader_factory().get(),
++      base::BindOnce(
++          [](std::unique_ptr<network::SimpleURLLoader> loader,
++             scoped_refptr<net::HttpResponseHeaders> headers) {
++            const int code = headers ? headers->response_code() : 0;
++            if (code < 200 || code >= 300) {
++              LOG(WARNING) << "Meridian: the crash report wasn't taken ("
++                           << (code ? base::NumberToString(code)
++                                    : std::string("no answer"))
++                           << ")";
++            }
++          },
++          std::move(loader)));
++}
++
++}  // namespace
++
++std::string UploadUrl() {
++  if (TestSwitchesAllowed()) {
++    return crash_dump::SentryMinidumpUrl(
++        TestSwitchValue("meridian-test-sentry-dsn"));
++  }
++  return crash_dump::SentryMinidumpUrl(BUILDFLAG(MERIDIAN_SENTRY_DSN));
++}
++
++void FindUnasked(PrefService* prefs,
++                 base::OnceCallback<void(std::vector<std::string>)> done) {
++  if (!prefs || UploadUrl().empty()) {
++    std::move(done).Run({});
++    return;
++  }
++  const int64_t since = prefs->GetInt64(prefs::kCrashReportsCheckedUntil);
++  prefs->SetInt64(prefs::kCrashReportsCheckedUntil,
++                  base::Time::Now().ToTimeT());
++  if (since == 0) {
++    // The first start with crash reports: older crashes aren't asked about.
++    std::move(done).Run({});
++    return;
++  }
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(&FindCrashesSince, static_cast<time_t>(since)),
++      std::move(done));
++}
++
++void Send(const std::string& id) {
++  if (UploadUrl().empty()) {
++    return;
++  }
++  const std::string boundary =
++      "----MeridianCrash" + base::NumberToString(base::RandUint64());
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(
++          [](std::string id, std::string boundary) {
++            crash_dump::DumpInfo info;
++            std::optional<std::string> dump = ReadScrubbed(id, &info);
++            if (!dump) {
++              return std::string();
++            }
++            // What a report carries besides the dump: Meridian's version, the
++            // Chromium version and the system (Sentry also reads the system
++            // from the dump).
++            return crash_dump::MultipartBody(
++                boundary,
++                {{"sentry[release]",
++                  std::string("meridian@") + update::kVersion},
++                 {"sentry[tags][chromium]",
++                  std::string(version_info::GetVersionNumber())},
++                 {"sentry[tags][os]",
++                  base::SysInfo::OperatingSystemName() + " " +
++                      base::SysInfo::OperatingSystemVersion()}},
++                *dump);
++          },
++          id, boundary),
++      base::BindOnce(&Upload, boundary));
++}
++
++}  // namespace meridian::crash_reports
+diff --git a/chrome/browser/meridian/crash_reports.h b/chrome/browser/meridian/crash_reports.h
+new file mode 100644
+index 0000000000..d1630669b8
+--- /dev/null
++++ b/chrome/browser/meridian/crash_reports.h
+@@ -0,0 +1,47 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_CRASH_REPORTS_H_
++#define CHROME_BROWSER_MERIDIAN_CRASH_REPORTS_H_
++
++#include <string>
++#include <vector>
++
++#include "base/functional/callback.h"
++
++class PrefService;
++
++// Crash reports, with the person's say-so for each one.
++//
++// Crashpad (in every Chromium) writes a minidump when a Meridian process
++// crashes, into the profile folder's Crashpad database. It uploads nothing by
++// itself: its handler gets no upload URL. On the next start, for each crash
++// of Meridian itself (the browser process) since the last check, the window
++// asks once: «Meridian неожиданно закрылся. Отправить отчёт разработчикам?».
++// "Send" uploads that one dump, scrubbed (crash_dump.h), to Sentry's
++// minidump endpoint with Meridian's version, the Chromium version and the
++// system; "Don't send" sends nothing, and it's never asked about again.
++//
++// The Sentry project is a build setting: `meridian_sentry_dsn` in args.gn.
++// Empty (the default): Meridian never asks and never sends.
++namespace meridian::crash_reports {
++
++// Sentry's minidump endpoint for this build; empty when there is none. Test
++// profiles never use the build's: only --meridian-test-sentry-dsn=<dsn>, the
++// tests' fake server.
++std::string UploadUrl();
++
++// The browser crashes not asked about yet, newest first (at most three), as
++// Crashpad report ids. From now on they count as asked (`prefs`: the main
++// profile's, which remembers the last check). Nothing without an upload URL;
++// nothing on the very first start (older crashes aren't asked about).
++void FindUnasked(PrefService* prefs,
++                 base::OnceCallback<void(std::vector<std::string>)> done);
++
++// Uploads report `id`, and only it.
++void Send(const std::string& id);
++
++}  // namespace meridian::crash_reports
++
++#endif  // CHROME_BROWSER_MERIDIAN_CRASH_REPORTS_H_
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 6f58e658d1..3a50f8b634 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -41,6 +41,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterDictionaryPref(kAiModels);
+   registry->RegisterListPref(kAiTextOnly);
+   registry->RegisterListPref(kExplainedSystemAsks);
++  registry->RegisterInt64Pref(kCrashReportsCheckedUntil, 0);
+   registry->RegisterBooleanPref(kMissionNotify, true);
+   registry->RegisterStringPref(kMemberName, std::string());
+   registry->RegisterBooleanPref(kMissionNotifyIntro, false);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 25ce824303..c875ebd984 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -93,6 +93,10 @@ inline constexpr char kArcImported[] = "meridian.arc_imported";
+ // The macOS questions Meridian's own sheet explained already ("camera",
+ // "microphone", …; system_asks.h): each only once.
+ inline constexpr char kExplainedSystemAsks[] = "meridian.explained_system_asks";
++// Crash reports (crash_reports.h): the time (seconds since 1970) up to which
++// crashes were asked about; 0 before the first start that checked.
++inline constexpr char kCrashReportsCheckedUntil[] =
++    "meridian.crash_reports_checked_until";
+ // Secret files agents may read without asking (the guard's "Don't ask again
+ // for this file in this project"): [{project: root, path: relative to it}].
+ inline constexpr char kWorkbenchSecretOptOuts[] =
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 1ece9379f4..eb5b1a8366 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -670,6 +670,11 @@ interface SidebarPage {
+   // what will appear and which button to press. Answers when the person has
+   // read it (or the window closes).
+   ExplainSystemAsk(string kind) => ();
++  // After Meridian crashed, once per crash on the next start
++  // (crash_reports.h): «Meridian неожиданно закрылся. Отправить отчёт
++  // разработчикам?». `send` only for "Send"; nothing for "Don't send" or a
++  // window that closed first.
++  AskCrashReport() => (bool send);
+   // The built-in AI streams: "text" (a delta), "tool", "done" or "error".
+   OnAiEvent(string session_id, string type, string text);
+   // Mission Control (mission_control.h): its snapshot as JSON on every
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 9f3fe00536..38cd4776a6 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ 
++#include "chrome/browser/meridian/crash_reports.h"
+ #include "chrome/browser/meridian/system_asks.h"
+ 
+ #if BUILDFLAG(IS_MAC)
+@@ -4154,6 +4155,41 @@ void SidebarHandler::GetState(GetStateCallback callback) {
+   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+       FROM_HERE, base::BindOnce(&SidebarHandler::MaybeShowWhatsNew,
+                                 weak_factory_.GetWeakPtr()));
++  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE, base::BindOnce(&SidebarHandler::MaybeAskAboutCrash,
++                                weak_factory_.GetWeakPtr()));
++}
++
++// After a crash: the first window of the run asks, once per crash, whether
++// to send its report (crash_reports.h). Nothing without the build's Sentry
++// project.
++void SidebarHandler::MaybeAskAboutCrash() {
++  static bool checked = false;
++  if (checked || !HoldsSpaceTabs(browser_.get()) ||
++      browser_->GetProfile()->IsOffTheRecord()) {
++    return;
++  }
++  checked = true;
++  crash_reports::FindUnasked(
++      MainProfileFor(browser_->GetProfile())->GetPrefs(),
++      base::BindOnce(&SidebarHandler::AskAboutCrashes,
++                     weak_factory_.GetWeakPtr()));
++}
++
++void SidebarHandler::AskAboutCrashes(std::vector<std::string> ids) {
++  if (!page_.is_connected()) {
++    return;
++  }
++  // One sheet per crash, in turn (the page queues them).
++  for (const std::string& id : ids) {
++    page_->AskCrashReport(base::BindOnce(
++        [](const std::string& id, bool send) {
++          if (send) {
++            crash_reports::Send(id);
++          }
++        },
++        id));
++  }
+ }
+ 
+ // What's new: the first window after an update opens the changelog at the
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 91b3d563ff..12de55afb8 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -568,6 +568,9 @@ class SidebarHandler : public mojom::SidebarHandler,
+   // JSON for the page.
+   std::string MissionJson(base::DictValue snapshot);
+   void MaybeShowWhatsNew();
++  // The first window after a crash asks whether to send its report.
++  void MaybeAskAboutCrash();
++  void AskAboutCrashes(std::vector<std::string> ids);
+   // Coalesces notifications into one OnStateChanged per task.
+   void ScheduleNotify();
+   // Settings › «Designer tools» or «Кто вы?» changed: the lens button and
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 20f4088c8c..458a988a3a 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -114,6 +114,8 @@ build_webui("build") {
+     "meridian/mac_ask_glyphs.ts",
+     "meridian/system_ask.html.ts",
+     "meridian/system_ask.ts",
++    "meridian/crash_ask.html.ts",
++    "meridian/crash_ask.ts",
+     "meridian/showcase.html.ts",
+     "meridian/showcase.ts",
+     "meridian/try_claude.html.ts",
+@@ -180,6 +182,7 @@ build_webui("build") {
+     "meridian/allow_mock.css",
+     "meridian/mac_ask.css",
+     "meridian/system_ask.css",
++    "meridian/crash_ask.css",
+     "meridian/showcase.css",
+     "meridian/try_claude.css",
+     "meridian/report.css",
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 156e48791d..53dc9045a0 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -227,6 +227,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+       @meridian-show-settings="${this.onMeridianShowSettings_}">
+   </meridian-ai-consent>
+   <meridian-system-ask id="systemAsk"></meridian-system-ask>
++  <meridian-crash-ask id="crashAsk"></meridian-crash-ask>
+   <meridian-update-sheet id="updateSheet"
+       @meridian-open-url="${this.onMeridianOpenUrl_}">
+   </meridian-update-sheet>
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index ba9c287299..cebc5617f0 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -31,6 +31,7 @@ import './meridian/agent_asks.js';
+ import './meridian/ai_consent.js';
+ import './meridian/update_sheet.js';
+ import './meridian/system_ask.js';
++import './meridian/crash_ask.js';
+ import './meridian/site_control.js';
+ import './meridian/boost_editor.js';
+ import './meridian/remix_panel.js';
+@@ -62,6 +63,7 @@ import type {MeridianChatElement} from './meridian/chat.js';
+ import type {MeridianMissionElement, MissionSnapshot} from './meridian/mission.js';
+ import type {MeridianUpdateSheetElement} from './meridian/update_sheet.js';
+ import type {MeridianSystemAskElement} from './meridian/system_ask.js';
++import type {MeridianCrashAskElement} from './meridian/crash_ask.js';
+ import type {CommandBarTab, MeridianCommandBarElement} from './meridian/command_bar.js';
+ import type {MeridianOnboardingElement} from './meridian/onboarding.js';
+ import type {MeridianAskElement} from './meridian/ask.js';
+@@ -151,6 +153,7 @@ export interface WebuiBrowserAppElement {
+     mission: MeridianMissionElement,
+     updateSheet: MeridianUpdateSheetElement,
+     systemAsk: MeridianSystemAskElement,
++    crashAsk: MeridianCrashAskElement,
+     commandBar: MeridianCommandBarElement,
+     onboarding: MeridianOnboardingElement,
+     settings: MeridianSettingsElement,
+diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.css b/chrome/browser/resources/webui_browser/meridian/crash_ask.css
+new file mode 100644
+index 0000000000..23bb893b94
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.css
+@@ -0,0 +1,87 @@
++/* Copyright 2026 The Meridian Authors
++ * Use of this source code is governed by a BSD-style license that can be
++ * found in the LICENSE file. */
++
++/* #css_wrapper_metadata_start
++ * #type=style-lit
++ * #scheme=relative
++ * #css_wrapper_metadata_end */
++
++:host {
++  position: fixed;
++  inset: 0;
++  z-index: 72;
++  display: none;
++  color: var(--meridian-text);
++  font-size: 13px;
++}
++
++:host([open]) {
++  display: block;
++}
++
++#overlay {
++  position: absolute;
++  inset: 0;
++  display: flex;
++  justify-content: center;
++  align-items: center;
++  background: var(--meridian-overlay);
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++#card {
++  width: min(440px, 92vw);
++  max-height: 92vh;
++  overflow-y: auto;
++  box-sizing: border-box;
++  padding: 20px 22px 16px;
++  border-radius: 14px;
++  background: var(--meridian-surface);
++  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35),
++    0 0 0 0.5px var(--meridian-border);
++  outline: none;
++}
++
++#title {
++  font-size: 15px;
++  font-weight: 650;
++  line-height: 1.4;
++}
++
++#details {
++  margin: 10px 0 0;
++  font-size: 12px;
++  line-height: 1.5;
++  color: var(--meridian-text-muted);
++}
++
++footer {
++  display: flex;
++  justify-content: flex-end;
++  gap: 8px;
++  margin-top: 16px;
++}
++
++.btn {
++  height: 30px;
++  padding: 0 16px;
++  border: 0;
++  border-radius: 8px;
++  font: inherit;
++  font-weight: 600;
++  color: var(--meridian-text);
++  background: color-mix(in srgb, var(--meridian-text) 8%, transparent);
++  cursor: pointer;
++}
++
++.btn.primary {
++  color: white;
++  background: var(--meridian-space);
++}
++
++.btn:focus-visible {
++  outline: 2px solid var(--meridian-space);
++  outline-offset: 2px;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts
+new file mode 100644
+index 0000000000..aceb022224
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts
+@@ -0,0 +1,25 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import type {MeridianCrashAskElement} from './crash_ask.js';
++
++export function getHtml(this: MeridianCrashAskElement) {
++  return html`<!--_html_template_start_-->
++<div id="overlay" @keydown="${this.onKeydown_}">
++  <div id="card" role="alertdialog" aria-labelledby="title"
++      aria-describedby="details" tabindex="-1">
++    <div id="title">${this.text_.title}</div>
++    <p id="details">${this.text_.details}</p>
++    <footer>
++      <button id="dontSend" class="btn" @click="${this.onDontSendClick_}">
++        ${this.text_.dontSend}</button>
++      <button id="send" class="btn primary" @click="${this.onSendClick_}">
++        ${this.text_.send}</button>
++    </footer>
++  </div>
++</div>
++<!--_html_template_end_-->`;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.ts b/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
+new file mode 100644
+index 0000000000..bb69491798
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
+@@ -0,0 +1,147 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// After Meridian crashed, the next start asks once per crash whether to send
++// its report (crash_reports.h): «Отправить» uploads that one crash's dump,
++// «Не отправлять» (or Esc) sends nothing. The small print says what a dump
++// may hold.
++
++import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {browserProxyFactory} from '../sidebar.mojom-webui.js';
++
++import {getCss} from './crash_ask.css.js';
++import {getHtml} from './crash_ask.html.js';
++import {tr} from './improve_words.js';
++
++export interface CrashAskText {
++  title: string;
++  details: string;
++  send: string;
++  dontSend: string;
++}
++
++export function crashAskText(): CrashAskText {
++  return {
++    title: tr(
++        'Meridian неожиданно закрылся. Отправить отчёт разработчикам?',
++        'Meridian closed unexpectedly. Send a report to the developers?'),
++    details: tr(
++        'В отчёте — версия Meridian, версия Chromium, система и снимок ' +
++            'части памяти Meridian в момент сбоя. В снимке могут случайно ' +
++            'оказаться кусочки открытых страниц, даже их адреса. Историю, ' +
++            'пароли, куки и другие данные профиля Meridian к отчёту не ' +
++            'прикладывает. Отчёт уходит в Sentry, сервис отчётов о сбоях, ' +
++            'и его видит только разработчик Meridian.',
++        'The report holds Meridian’s version, the Chromium version, the ' +
++            'system, and a snapshot of part of Meridian’s memory at the ' +
++            'moment it crashed. The snapshot may by chance include bits of ' +
++            'open pages, even their addresses. Meridian doesn’t attach your ' +
++            'history, passwords, cookies or any other profile data. The ' +
++            'report goes to Sentry, a crash reporting service, and only ' +
++            'Meridian’s developer sees it.'),
++    send: tr('Отправить', 'Send'),
++    dontSend: tr('Не отправлять', 'Don’t Send'),
++  };
++}
++
++export class MeridianCrashAskElement extends CrLitElement {
++  static get is() {
++    return 'meridian-crash-ask';
++  }
++
++  static override get styles() {
++    return getCss();
++  }
++
++  override render() {
++    return getHtml.bind(this)();
++  }
++
++  static override get properties() {
++    return {
++      open: {type: Boolean, reflect: true},
++      text_: {state: true, type: Object},
++    };
++  }
++
++  accessor open: boolean = false;
++  protected accessor text_: CrashAskText = crashAskText();
++
++  // One sheet per crash, in turn, each with what its answer does.
++  private queue_: Array<(send: boolean) => void> = [];
++  private listener_: number|null = null;
++
++  override connectedCallback() {
++    super.connectedCallback();
++    const router = browserProxyFactory.getInstance().callbackRouter;
++    this.listener_ = router.askCrashReport.addListener(
++        () => new Promise<{send: boolean}>(
++            resolve => this.ask(send => resolve({send}))));
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback();
++    if (this.listener_ !== null) {
++      browserProxyFactory.getInstance().callbackRouter.removeListener(
++          this.listener_);
++      this.listener_ = null;
++    }
++  }
++
++  override willUpdate(changed: PropertyValues<this>) {
++    super.willUpdate(changed);
++    // In the browser's language at the time it shows.
++    this.text_ = crashAskText();
++  }
++
++  // Also for screenshots: the sheet, answered through `answer`.
++  ask(answer: (send: boolean) => void = () => {}) {
++    this.queue_.push(answer);
++    if (!this.open) {
++      this.next_();
++    }
++  }
++
++  private next_() {
++    if (!this.queue_.length) {
++      this.open = false;
++      return;
++    }
++    this.open = true;
++    // The sheet, not a button, takes focus: Return alone sends nothing.
++    this.updateComplete.then(
++        () => this.shadowRoot.querySelector<HTMLElement>('#card')?.focus());
++  }
++
++  private answer_(send: boolean) {
++    const answer = this.queue_.shift();
++    answer?.(send);
++    this.next_();
++  }
++
++  protected onSendClick_() {
++    this.answer_(true);
++  }
++
++  protected onDontSendClick_() {
++    this.answer_(false);
++  }
++
++  protected onKeydown_(e: KeyboardEvent) {
++    if (e.key === 'Escape') {
++      e.preventDefault();
++      this.answer_(false);
++    }
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'meridian-crash-ask': MeridianCrashAskElement;
++  }
++}
++
++customElements.define(MeridianCrashAskElement.is, MeridianCrashAskElement);
+diff --git a/components/crash/core/app/crashpad.cc b/components/crash/core/app/crashpad.cc
+index 900b474c08..5278ffb910 100644
+--- a/components/crash/core/app/crashpad.cc
++++ b/components/crash/core/app/crashpad.cc
+@@ -130,7 +130,10 @@ bool InitializeCrashpadImpl(bool initial_client,
+   // fallback. Forwarding is turned off for debug-mode builds even for the
+   // browser process, because the system's crash reporter can take a very long
+   // time to chew on symbols.
+-  if (!browser_process || is_debug_build) {
++  // Meridian: a crash on purpose (--crash-test, as the E2E tests crash the
++  // browser) leaves nothing in macOS's DiagnosticReports either.
++  if (!browser_process || is_debug_build ||
++      base::CommandLine::ForCurrentProcess()->HasSwitch("crash-test")) {
+     crashpad::CrashpadInfo::GetCrashpadInfo()
+         ->set_system_crash_reporter_forwarding(crashpad::TriState::kDisabled);
+   }
