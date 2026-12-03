@@ -1,8 +1,10 @@
-// The Library, as Arc's (the approved mockup, meridian-mockups/library.html): opened from the
-// sidebar's corner, the whole window with its sections — Media, Downloads, Easels, Spaces, Boosts,
-// Archived Tabs — each with a search, newest first in groups by day, the picked one on the right;
-// "Back to tabs" and Esc return. Downloads are every finished one Chromium keeps, not only this
-// session's; "Remove from list" leaves the file where it is.
+// The Library, as Arc's: the sidebar's own corner button opens it (hovering it first shows the
+// latest downloads), and it takes the sidebar's place only — the page stays, beside it. A rail of
+// sections (Media, Downloads, Easels, Spaces, Boosts, Archived Tabs) and a column with a search
+// ("Search Media…"), Filter on Downloads and Archived Tabs, newest first in groups by day; Spaces
+// lay their cards out wider. ← (Exit Library) and Esc return. Downloads are every finished one
+// Chromium keeps, not only this session's; "Remove from list" leaves the file where it is.
+// MERIDIAN_LIBRARY_SHOTS=<dir>: screenshots of each section there (to compare with Arc's).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -53,6 +55,17 @@ function profileWithDownloads() {
 
 const text = (b, sel) => b.eval(`(${sel})?.textContent.replace(/\\s+/g, ' ').trim()`);
 const names = (b) => b.eval(`[...${L}.querySelectorAll('#list .item .i-name')].map((e) => e.textContent.trim())`);
+const rect = (b, sel) => b.eval(`(() => { const r = (${sel}).getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })()`);
+const SHOTS = process.env.MERIDIAN_LIBRARY_SHOTS;
+async function shot(b, name) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await sleep(400);
+  await b.screenshot(path.join(SHOTS, `${name}.png`));
+}
+const hover = async (b, sel) => b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await b.point(sel)) });
+// The page's place (the active tab's webview) — it stays while the Library is open.
+const PAGE = `app.$.contentRegion.activeWebview`;
 
 async function typeSearch(b, value) {
   await b.click(`${L}.querySelector('#search')`);
@@ -60,7 +73,7 @@ async function typeSearch(b, value) {
   await b.type(value);
 }
 
-test('Library: from the corner; Media and Downloads with previews, a filter, search; Remove from list keeps the file', async () => {
+test('Library: the corner button (latest downloads on hover), in the sidebar\'s place; Media, Downloads with a filter and search; Remove from list keeps the file', async () => {
   const s = server();
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const url = (p) => `http://127.0.0.1:${s.address().port}${p}`;
@@ -74,33 +87,51 @@ test('Library: from the corner; Media and Downloads with previews, a filter, sea
     }
     await b.waitFor(`${H}.getLibraryDownloads().then((r) => r.downloads.length === 2)`, 15000);
 
-    // The Library button sits by Downloads in the sidebar's corner.
-    assert.equal(await b.eval(`${SB}.getElementById('downloadsButton').nextElementSibling.id`), 'libraryButton');
-    await b.click(`${SB}.getElementById('libraryButton')`);
-    await b.waitFor(`app.$.library.open && ${L}.querySelector('.lib-head h2')?.textContent === 'Media'`);
-    // The sections, with counts.
-    const counts = `JSON.stringify([...${L}.querySelectorAll('#nav .row')].map((r) => [r.querySelector('.title').textContent, r.querySelector('.count').textContent]))`;
-    await b.waitFor(`${counts} === ${JSON.stringify(JSON.stringify([['Media', '1'], ['Downloads', '2'], ['Easels', ''], ['Spaces', '1'], ['Boosts', ''], ['Archived Tabs', '']]))}`, 10000)
-      .catch(async () => assert.fail(`counts: ${await b.eval(counts)}`));
-    // Media: the picture, as a picture of the file.
-    await b.waitFor(`${L}.querySelector('.media-grid .tile .art img')?.src.startsWith('data:image/png;base64,')`, 10000);
-    await b.click(`${L}.querySelector('.media-grid .tile')`);
-    await b.waitFor(`${L}.querySelector('#preview .pv-name')?.textContent === 'photo.png'`);
-    await b.click(`${L}.querySelector('.seg[data-filter="video"]')`);
-    await b.waitFor(`${L}.querySelector('#list .empty')?.textContent.includes('Nothing found')`);
+    // No extra button: the sidebar's own bottom-left corner is the Library's.
+    assert.equal(await b.eval(`${SB}.getElementById('bottom').firstElementChild.id`), 'downloadsButton');
+    assert.equal(await b.eval(`!!${SB}.getElementById('libraryButton')`), false);
+    assert.equal(await b.eval(`${SB}.getElementById('downloadsButton').title`), 'Library');
+    // Hovering it first shows the latest downloads above the bottom bar…
+    await hover(b, `${SB}.getElementById('downloadsButton')`);
+    await b.waitFor(`!${SB}.getElementById('downloads').hidden`);
+    await b.waitFor(`[...${SB}.querySelectorAll('#downloads .dl-name')].map((e) => e.textContent).join() === 'notes.pdf,photo.png'`);
+    // …and moving off it puts them away.
+    await hover(b, `${SB}.getElementById('newTabButton')`);
+    await b.waitFor(`${SB}.getElementById('downloads').hidden`);
 
-    // Downloads: grouped by day, the newest first, the first one picked.
-    await b.click(`${L}.querySelector('#nav .row[data-section="downloads"]')`);
-    await b.waitFor(`${L}.querySelector('.lib-head h2')?.textContent === 'Downloads'`);
+    // A click: the Library, in the sidebar's place; the page stays beside it.
+    const pageBefore = await rect(b, `app.$.contentRegion`);
+    await b.click(`${SB}.getElementById('downloadsButton')`);
+    await b.waitFor(`app.$.library.open && app.hasAttribute('library-open')`);
+    await b.waitFor(`${SB}.getElementById('downloads').hidden`);
+    await b.point(`app.$.library`);  // once it has slid in
+    const lib = await rect(b, `app.$.library`);
+    const page = await rect(b, `app.$.contentRegion`);
+    assert.equal(lib.x, 0);
+    assert.ok(lib.w >= 380 && lib.w <= 440, `the rail and a sidebar-wide column: ${lib.w}`);
+    assert.ok(page.w > 600 && page.x >= lib.x + lib.w, `the page stays, beside it: ${JSON.stringify({ lib, page, pageBefore })}`);
+    assert.equal(await b.eval(`getComputedStyle(${SB}.getElementById('bottom')).visibility`), 'hidden');
+    // The rail: icon over label, Media picked; its search says what it searches.
+    assert.deepEqual(await b.eval(`[...${L}.querySelectorAll('#rail .sec')].map((r) => r.querySelector('.title').textContent.trim() + (r.querySelector('svg') ? '' : ' (no icon)'))`),
+      ['Media', 'Downloads', 'Easels', 'Spaces', 'Boosts', 'Archived Tabs']);
+    assert.equal(await b.eval(`${L}.querySelector('#rail .sec.active').dataset.section`), 'media');
+    assert.equal(await b.eval(`${L}.querySelector('#search').placeholder`), 'Search Media…');
+    assert.equal(await b.eval(`!!${L}.querySelector('#filter')`), false);
+    // Media: two columns, the picture as a picture of the file.
+    await b.waitFor(`${L}.querySelector('.media-grid .tile img.art')?.src.startsWith('data:image/png;base64,')`, 10000);
+    assert.equal(await b.eval(`getComputedStyle(${L}.querySelector('.media-grid')).gridTemplateColumns.split(' ').length`), 2);
+    await shot(b, 'media');
+    await typeSearch(b, 'zzz');
+    await b.waitFor(`${L}.querySelector('#list .empty')?.textContent.includes('Nothing found')`);
+    await typeSearch(b, '');
+
+    // Downloads: grouped by day, the newest first; Filter beside the search.
+    await b.click(`${L}.querySelector('#rail .sec[data-section="downloads"]')`);
+    await b.waitFor(`${L}.querySelector('#search').placeholder === 'Search Downloads…'`);
     assert.deepEqual(await b.eval(`[...${L}.querySelectorAll('#list .group-h')].map((e) => e.textContent)`), ['Today']);
     assert.deepEqual(await names(b), ['notes.pdf', 'photo.png']);
     assert.equal(await text(b, `${L}.querySelector('#list .item .i-sub')`), 'PDF from 127.0.0.1');
-    assert.equal(await text(b, `${L}.querySelector('#preview .pv-name')`), 'notes.pdf');
-    const meta = await b.eval(`[...${L}.querySelectorAll('#preview .pv-meta dt, #preview .pv-meta dd')].map((e) => e.textContent.trim())`);
-    assert.equal(meta[0], 'Size');
-    assert.equal(meta[meta.indexOf('Downloaded from') + 1], url('/notes.pdf'));
-    assert.equal(meta[meta.indexOf('Saved to') + 1], dir.startsWith(os.homedir() + path.sep) && process.platform !== 'win32' ? '~' + dir.slice(os.homedir().length) : dir);
-    // Filter: Images.
+    await shot(b, 'downloads');
     await b.click(`${L}.querySelector('#filter')`);
     await b.waitFor(`${L}.querySelector('#menu')`);
     await b.click(`[...${L}.querySelectorAll('#menu .m-row')].find((r) => r.textContent.trim() === 'Images')`);
@@ -108,43 +139,50 @@ test('Library: from the corner; Media and Downloads with previews, a filter, sea
     assert.deepEqual(await names(b), ['photo.png']);
     await b.click(`${L}.querySelector('#filter')`);
     await b.click(`[...${L}.querySelectorAll('#menu .m-row')].find((r) => r.textContent.trim() === 'All')`);
-    // Search.
+    await b.waitFor(`${L}.querySelectorAll('#list .item').length === 2`);
     await typeSearch(b, 'notes');
     await b.waitFor(`${L}.querySelectorAll('#list .item').length === 1`);
     assert.deepEqual(await names(b), ['notes.pdf']);
-    await typeSearch(b, 'zzz');
-    await b.waitFor(`${L}.querySelector('#list .empty')?.textContent.includes('Nothing found')`);
     await typeSearch(b, '');
     await b.waitFor(`${L}.querySelectorAll('#list .item').length === 2`);
-    // Remove from list: gone from the Library, the file stays.
-    await b.click(`[...${L}.querySelectorAll('#list .item')].find((r) => r.textContent.includes('notes.pdf'))`);
-    await b.click(`[...${L}.querySelectorAll('#list .item')].find((r) => r.textContent.includes('notes.pdf')).querySelector('.i-more')`);
+    // Remove from list (the row's "…"): gone from the Library, the file stays.
+    const row = `[...${L}.querySelectorAll('#list .item')].find((r) => r.textContent.includes('notes.pdf'))`;
+    await hover(b, row);
+    await b.click(`${row}.querySelector('.i-more')`);
     await b.waitFor(`${L}.querySelector('#menuForget')`);
+    assert.deepEqual(await b.eval(`[...${L}.querySelectorAll('#menu .m-row')].map((r) => r.textContent.trim())`),
+      ['Open', process.platform === 'darwin' ? 'Show in Finder' : 'Show in folder', 'Open the page', 'Copy link', 'Remove from list']);
     await b.click(`${L}.querySelector('#menuForget')`);
     await b.waitFor(`${L}.querySelectorAll('#list .item').length === 1`);
     assert.match(await text(b, `${L}.querySelector('#toast')`), /Removed “notes.pdf” from the list; the file stays/);
     assert.ok(fs.existsSync(path.join(dir, 'notes.pdf')), 'the file is still there');
-    // Esc: back to the tabs.
+    // Esc: back to the sidebar, as it was.
     await b.key('Escape');
-    await b.waitFor(`!app.$.library.open`);
+    await b.waitFor(`!app.$.library.open && !app.hasAttribute('library-open')`);
+    assert.equal(await b.eval(`getComputedStyle(${SB}.getElementById('bottom')).visibility`), 'visible');
+    assert.deepEqual(await rect(b, `app.$.contentRegion`), pageBefore);
     await b.quit();
 
     // The next run: the Library still has it (Chromium's download history, not only this run's).
     b = await launch([], { profile, args: ['--lang=en-US'] });
     await b.waitFor(`${H}.getLibraryDownloads().then((r) => r.downloads.map((d) => d.name).join() === 'photo.png')`, 15000);
-    await b.click(`${SB}.getElementById('libraryButton')`);
+    await b.click(`${SB}.getElementById('downloadsButton')`);
     await b.waitFor(`app.$.library.open`);
-    await b.click(`${L}.querySelector('#nav .row[data-section="downloads"]')`);
+    await b.click(`${L}.querySelector('#rail .sec[data-section="downloads"]')`);
     await b.waitFor(`${L}.querySelectorAll('#list .item').length === 1`);
+    // ← says "Exit Library" on hover, and returns.
+    await hover(b, `${L}.querySelector('#back')`);
+    await b.waitFor(`getComputedStyle(${L}.querySelector('#back .tip')).opacity === '1'`);
+    assert.equal(await text(b, `${L}.querySelector('#back .tip')`), 'Exit Library');
     await b.click(`${L}.querySelector('#back')`);
-    await b.waitFor(`!app.$.library.open`);
+    await b.waitFor(`!app.$.library.open && !app.hasAttribute('library-open')`);
   } finally {
     await b.close(); s.closeAllConnections(); s.close();
     for (const d of [profile, dir]) fs.rmSync(d, { recursive: true, force: true });
   }
 });
 
-test('Library: Spaces as cards (open a pinned tab in its space, New Space), Boosts switched off and on, Archived Tabs reopened, Easels said honestly', async () => {
+test('Library: Spaces as wide cards (open a pinned tab in its space, New Space), Boosts edited and switched off and on, Archived Tabs reopened, Easels said honestly', async () => {
   const s = server();
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const url = (p) => `http://127.0.0.1:${s.address().port}${p}`;
@@ -167,54 +205,71 @@ test('Library: Spaces as cards (open a pinned tab in its space, New Space), Boos
     await b.waitFor(`app.$.library.open`);
 
     // Easels: Meridian has none, and says where Arc's went.
-    await b.click(`${L}.querySelector('#nav .row[data-section="easels"]')`);
-    assert.match(await text(b, `${L}.querySelector('.pv-empty.easels')`), /Meridian has no Easels.*Easels from Arc came over as folders of links/);
+    await b.click(`${L}.querySelector('#rail .sec[data-section="easels"]')`);
+    assert.equal(await b.eval(`${L}.querySelector('#search').placeholder`), 'Search Easels…');
+    assert.match(await text(b, `${L}.querySelector('.note.easels')`), /Meridian has no Easels.*Easels from Arc came over as folders of links/);
 
-    // Spaces: a card per space with its profile; hovering a tab shows it; a click opens it in its space.
-    await b.click(`${L}.querySelector('#nav .row[data-section="spaces"]')`);
+    // Spaces: a card per space, side by side, wider than the column (the page makes room);
+    // a click on a pinned tab opens it in its space.
+    const narrow = await rect(b, `app.$.library`);
+    await b.click(`${L}.querySelector('#rail .sec[data-section="spaces"]')`);
     await b.waitFor(`${L}.querySelectorAll('.scard').length === 2`);
+    await b.waitFor(`app.$.library.getBoundingClientRect().width > ${narrow.w + 100}`);
+    await b.point(`app.$.library`);
+    const lib = await rect(b, `app.$.library`);
+    const page = await rect(b, `app.$.contentRegion`);
+    assert.ok(page.x >= lib.x + lib.w && page.w > 300, `the page beside the cards: ${JSON.stringify({ lib, page })}`);
     assert.deepEqual(await b.eval(`[...${L}.querySelectorAll('.scard .s-name')].map((e) => e.textContent.trim())`).then((n) => n.slice(1)), ['Work']);
     const profile = await b.eval(`${T}.state_.profiles.find((p) => p.id === (${T}.state_.spaces.find((x) => x.id === ${JSON.stringify(spaceId)}).profileId || ''))?.name || 'Main'`);
-    assert.equal(await text(b, `${L}.querySelectorAll('.scard')[1].querySelector('.s-prof')`), `Profile: ${profile}`);
-    const row = `[...${L}.querySelectorAll('.scard .row')].find((r) => r.textContent.includes('Tracker'))`;
-    await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await b.point(row)) });
-    await b.waitFor(`${L}.querySelector('#preview .pv-name')?.textContent === 'Tracker'`);
-    await b.click(row);
+    assert.equal(await text(b, `${L}.querySelectorAll('.scard')[1].querySelector('.s-prof')`), profile);
+    await shot(b, 'spaces');
+    await b.click(`[...${L}.querySelectorAll('.scard .row')].find((r) => r.textContent.includes('Tracker'))`);
     await b.waitFor(`!app.$.library.open && ${T}.state_.activeSpaceId === ${JSON.stringify(spaceId)}`);
-    // The pinned tab is open (its live tab).
     await b.waitFor(`(() => { const s = ${T}.state_; const item = s.spaces.find((x) => x.id === ${JSON.stringify(spaceId)}).pinned.find((i) => i.title === 'Tracker'); return s.tabs.some((t) => t.itemId === item.id); })()`, 10000);
 
-    // New Space: a new space, named right there in the sidebar.
-    await b.eval(`app.onCommandBarFeature_(new CustomEvent('x', { detail: 'library' }))`);
+    // New Space (the + after the cards): a new space, named right there in the sidebar.
+    await b.click(`${SB}.getElementById('downloadsButton')`);
     await b.waitFor(`app.$.library.open`);
-    await b.click(`${L}.querySelector('#nav .row[data-section="spaces"]')`);
+    await b.click(`${L}.querySelector('#rail .sec[data-section="spaces"]')`);
     await b.click(`${L}.querySelector('#newSpace')`);
     await b.waitFor(`!app.$.library.open && ${T}.state_.spaces.length === 3 && !!${T}.renaming_`, 10000);
     await b.key('Escape');
 
-    // Boosts: the list with a switch; off, then the editor from Edit Boost.
-    await b.eval(`app.onCommandBarFeature_(new CustomEvent('x', { detail: 'library' }))`);
+    // Boosts: icon, name and site; off from its "…" (dimmed), on again; a click edits it.
+    await b.click(`${SB}.getElementById('downloadsButton')`);
     await b.waitFor(`app.$.library.open`);
-    await b.click(`${L}.querySelector('#nav .row[data-section="boosts"]')`);
+    await b.click(`${L}.querySelector('#rail .sec[data-section="boosts"]')`);
     await b.waitFor(`${L}.querySelector('#list .item.boost')`);
+    assert.equal(await b.eval(`${L}.querySelector('#search').placeholder`), 'Search Boosts…');
     assert.equal(await text(b, `${L}.querySelector('#list .item.boost .i-name')`), 'Calm page');
-    await b.click(`${L}.querySelector('#list .item.boost .switch')`);
+    assert.equal(await text(b, `${L}.querySelector('#list .item.boost .i-sub')`), '127.0.0.1');
+    await shot(b, 'boosts');
+    const more = `${L}.querySelector('#list .item.boost .i-more')`;
+    await hover(b, `${L}.querySelector('#list .item.boost')`);
+    await b.click(more);
+    await b.click(`${L}.querySelector('#menuToggleBoost')`);
     await b.waitFor(`${H}.getBoosts().then((r) => r.boosts[0].enabled === false)`);
-    await b.waitFor(`${L}.querySelector('#preview .pv-sub')?.textContent.includes('off')`);
-    await b.click(`${L}.querySelector('#list .item.boost .switch')`);
+    await b.waitFor(`${L}.querySelector('#list .item.boost').classList.contains('off')`);
+    await b.click(`${L}.querySelector('#list .item.boost')`, { button: 'right' });
+    await b.waitFor(`${L}.querySelector('#menuToggleBoost')?.textContent.trim() === 'Turn On'`);
+    await b.click(`${L}.querySelector('#menuToggleBoost')`);
     await b.waitFor(`${H}.getBoosts().then((r) => r.boosts[0].enabled === true)`);
-    await b.click(`${L}.querySelector('#editBoost')`);
+    await b.click(`${L}.querySelector('#list .item.boost .i-text')`);
     await b.waitFor(`!app.$.library.open && app.$.boostEditor.open`, 10000)
       .catch(async (e) => assert.fail(`${e.message}: ${JSON.stringify(await b.eval(`${H}.getBoost().then((r) => ({ host: r.state.host, lib: app.$.library.open, ed: app.$.boostEditor.open, url: app.$.tabstrip.state_.tabs.map((t) => t.url) }))`))}`));
     await b.eval(`app.$.boostEditor.close(), true`);
 
-    // Archived Tabs: by day, with its space's colour; a click reopens it.
-    await b.eval(`app.onCommandBarFeature_(new CustomEvent('x', { detail: 'library' }))`);
+    // Archived Tabs: by day, icon, title and address; Filter by space; a click reopens it.
+    await b.click(`${SB}.getElementById('downloadsButton')`);
     await b.waitFor(`app.$.library.open`);
-    await b.click(`${L}.querySelector('#nav .row[data-section="archived"]')`);
+    await b.click(`${L}.querySelector('#rail .sec[data-section="archived"]')`);
     await b.waitFor(`${L}.querySelector('#list .item.arch')`);
+    assert.equal(await b.eval(`${L}.querySelector('#search').placeholder`), 'Search Archive…');
+    assert.ok(await b.eval(`!!${L}.querySelector('#filter')`));
     assert.deepEqual(await b.eval(`[...${L}.querySelectorAll('#list .group-h')].map((e) => e.textContent)`), ['Today']);
     assert.equal(await text(b, `${L}.querySelector('#list .item.arch .i-name')`), 'Page /read-later');
+    assert.equal(await text(b, `${L}.querySelector('#list .item.arch .i-sub')`), url('/read-later').replace('http://', ''));
+    await shot(b, 'archived');
     await b.click(`${L}.querySelector('#list .item.arch')`);
     await b.waitFor(`!app.$.library.open`);
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url === ${JSON.stringify(url('/read-later'))})`, 10000);
