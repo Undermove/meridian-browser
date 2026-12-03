@@ -1,0 +1,316 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 18:17:45 +0400
+Subject: [PATCH 489/489] =?UTF-8?q?Meridian:=20=E2=8C=98W=20shows=20the=20?=
+ =?UTF-8?q?tab=20below=20in=20the=20sidebar,=20as=20Arc=20does?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Closing the active tab used Chromium's choice: a tab it opened, its
+opener, then the strip's neighbour. The sidebar shows Today newest first
+and pinned tabs in their own list, so that choice landed on a pinned tab
+that opened it or on an unrelated row. The sidebar now tells the browser
+its order (favorites, pinned tabs, Today), and closing shows the open
+tab below in the same list, else the one above; the last of its list
+goes to the nearest open tab of the space's sidebar. Never another
+space's tab.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar.mojom         |  4 +
+ chrome/browser/meridian/sidebar_handler.cc    | 89 +++++++++++++++++++
+ chrome/browser/meridian/sidebar_handler.h     | 10 +++
+ .../webui_browser/meridian/sidebar.ts         | 39 ++++++++
+ chrome/browser/ui/tabs/tab_strip_model.cc     | 22 +++++
+ chrome/browser/ui/tabs/tab_strip_model.h      |  6 ++
+ 6 files changed, 170 insertions(+)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index eb5b1a8366..078d4cd161 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -756,6 +756,10 @@ interface SidebarHandler {
+   // or below `target_id`, a tab of the same space.
+   MoveTodayTab(tabs_api.mojom.NodeId tab_id, tabs_api.mojom.NodeId target_id,
+                bool above);
++  // The open tabs as the sidebar shows the active space, each list top to
++  // bottom: the favorites, the pinned tabs, Today. Closing the active tab
++  // shows its neighbour there (Arc): the one below, else the one above.
++  SetCloseOrder(array<array<tabs_api.mojom.NodeId>> lists);
+ 
+   // Pins a live tab: it becomes the live tab of a new item at `position`,
+   // named `title` (empty: the page's title).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 38cd4776a6..9f0ca4c557 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -372,6 +372,7 @@ SidebarHandler::SidebarHandler(
+   ExplainLocationAsks();
+ #endif
+   TabStripModel::SetSelectableAfterClose(&SidebarHandler::SelectableAfterClose);
++  TabStripModel::SetNextAfterClose(&SidebarHandler::NextAfterClose);
+   Updater::Get().AddObserver(this);
+   Updater::Get().Start();
+   // Meridian's own warnings and errors, for "Send a report".
+@@ -1405,6 +1406,81 @@ bool SidebarHandler::SelectableAfterClose(tabs::TabInterface* closing,
+   return !handler || handler->InActiveSpace(candidate);
+ }
+ 
++// static
++tabs::TabInterface* SidebarHandler::NextAfterClose(
++    const std::vector<tabs::TabInterface*>& closing) {
++  if (closing.empty()) {
++    return nullptr;
++  }
++  SidebarHandler* handler = For(closing.front()->GetBrowserWindowInterface());
++  return handler ? handler->NextInSidebar(closing) : nullptr;
++}
++
++tabs::TabInterface* SidebarHandler::NextInSidebar(
++    const std::vector<tabs::TabInterface*>& closing) {
++  auto is_closing = [&closing](tabs::TabInterface* tab) {
++    return std::ranges::find(closing, tab) != closing.end();
++  };
++  // Half of a split closing: the other half fills the page.
++  for (tabs::TabInterface* tab : closing) {
++    if (std::optional<split_tabs::SplitTabId> split = tab->GetSplit()) {
++      for (tabs::TabInterface* other :
++           model()->GetSplitData(*split)->ListTabs()) {
++        if (!is_closing(other)) {
++          return other;
++        }
++      }
++    }
++  }
++  auto selectable = [&](tabs::TabInterface* tab) {
++    return !is_closing(tab) &&
++           model()->GetIndexOfTab(tab) != TabStripModel::kNoTab &&
++           InActiveSpace(tab);
++  };
++  // The one below the closing rows, else the one above.
++  auto neighbour = [&](const std::vector<tabs::TabInterface*>& list)
++      -> tabs::TabInterface* {
++    int first = -1;
++    int last = -1;
++    for (int i = 0; i < static_cast<int>(list.size()); ++i) {
++      if (is_closing(list[i])) {
++        first = first < 0 ? i : first;
++        last = i;
++      }
++    }
++    if (first < 0) {
++      return nullptr;
++    }
++    for (int i = last + 1; i < static_cast<int>(list.size()); ++i) {
++      if (selectable(list[i])) {
++        return list[i];
++      }
++    }
++    for (int i = first - 1; i >= 0; --i) {
++      if (selectable(list[i])) {
++        return list[i];
++      }
++    }
++    return nullptr;
++  };
++  std::vector<tabs::TabInterface*> all;
++  for (const std::vector<tabs::TabHandle>& handles : close_order_) {
++    std::vector<tabs::TabInterface*> list;
++    for (const tabs::TabHandle& handle : handles) {
++      if (tabs::TabInterface* tab = handle.Get()) {
++        list.push_back(tab);
++      }
++    }
++    // Its own list first: Today to Today, a pinned tab to a pinned tab.
++    if (tabs::TabInterface* next = neighbour(list)) {
++      return next;
++    }
++    all.insert(all.end(), list.begin(), list.end());
++  }
++  // The last of its list: the nearest open tab of the sidebar.
++  return neighbour(all);
++}
++
+ void SidebarHandler::OnActiveTabChanged(tabs::TabInterface* tab) {
+   if (!tab) {
+     return;
+@@ -4412,6 +4488,19 @@ content::WebContents* SidebarHandler::MoveTabToSpaceImpl(
+   return tab->GetContents();
+ }
+ 
++void SidebarHandler::SetCloseOrder(
++    const std::vector<std::vector<tabs_api::NodeId>>& lists) {
++  close_order_.clear();
++  for (const std::vector<tabs_api::NodeId>& ids : lists) {
++    std::vector<tabs::TabHandle>& handles = close_order_.emplace_back();
++    for (const tabs_api::NodeId& id : ids) {
++      if (tabs::TabInterface* tab = TabFor(id)) {
++        handles.push_back(tab->GetHandle());
++      }
++    }
++  }
++}
++
+ void SidebarHandler::MoveTodayTab(const tabs_api::NodeId& tab_id,
+                                   const tabs_api::NodeId& target_id,
+                                   bool above) {
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 12de55afb8..6d5f6bffc0 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -161,6 +161,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void MoveTodayTab(const tabs_api::NodeId& tab_id,
+                     const tabs_api::NodeId& target_id,
+                     bool above) override;
++  void SetCloseOrder(
++      const std::vector<std::vector<tabs_api::NodeId>>& lists) override;
+   void PinTab(const tabs_api::NodeId& tab_id,
+               mojom::ItemPositionPtr position,
+               const std::string& title) override;
+@@ -608,6 +610,12 @@ class SidebarHandler : public mojom::SidebarHandler,
+   // tab of its space.
+   static bool SelectableAfterClose(tabs::TabInterface* closing,
+                                    tabs::TabInterface* candidate);
++  // TabStripModel::NextAfterClose: the sidebar's neighbour of the closing
++  // tab (SetCloseOrder), in its own list first, then in the whole sidebar.
++  static tabs::TabInterface* NextAfterClose(
++      const std::vector<tabs::TabInterface*>& closing);
++  tabs::TabInterface* NextInSidebar(
++      const std::vector<tabs::TabInterface*>& closing);
+   // Closes (and so archives) Today tabs not visited for ArchiveAfter().
+   void ArchiveStaleTabs();
+   bool IsTodayTab(tabs::TabInterface* tab);
+@@ -652,6 +660,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   std::map<tabs::TabHandle, PeekCandidate> peek_candidates_;
+   // Last active tab per space id.
+   std::map<std::string, tabs::TabHandle> last_active_;
++  // SetCloseOrder: the sidebar's lists of open tabs, top to bottom.
++  std::vector<std::vector<tabs::TabHandle>> close_order_;
+   bool notify_pending_ = false;
+   PrefChangeRegistrar prefs_;
+   // The main profile's: «Designer tools» and the persona live there.
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 8dbe2856a6..a262c928d6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -283,6 +283,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+   private swipe_ = {acc: 0, tracking: false, locked: false, idle: 0};
+ 
+   private order_ = new Map<NodeId, number>();
++  // What the browser was last told of the sidebar's order (setCloseOrder).
++  private closeOrderKey_ = '';
+   // During a share: the calls' tabs, and which tabs were on air when asked.
+   private callTabs_ = new Set<NodeId>();
+   private shareKey_ = '';
+@@ -1137,6 +1139,37 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return order.concat(this.todayTabs().map(tab => ({tab})));
+   }
+ 
++  // The open tabs as the sidebar shows them, for the browser to pick the
++  // neighbour of a closed tab (Arc): the favorites, the space's pinned tabs
++  // (a folded folder or pinned section only by its active tab), then Today,
++  // each list top to bottom.
++  private closeOrder_(): NodeId[][] {
++    const space = this.activeSpace();
++    if (!space || !this.state_) {
++      return [];
++    }
++    const open = (items: Item[]) =>
++        items.filter(i => !i.isFolder)
++            .map(i => this.liveTab(i.id))
++            .filter((t): t is Tab => !!t)
++            .map(t => t.id);
++    const pinned: NodeId[] = [];
++    const walk = (items: Item[], shown: boolean) => {
++      for (const item of items) {
++        if (item.isFolder) {
++          walk(item.children, shown && item.open);
++          continue;
++        }
++        const tab = this.liveTab(item.id);
++        if (tab && (shown || tab.isActive)) {
++          pinned.push(tab.id);
++        }
++      }
++    };
++    walk(space.pinned, !this.isPinnedCollapsed(space.id));
++    return [open(this.state_.favorites), pinned, this.today_.map(t => t.id)];
++  }
++
+   private activeTab_(): Tab|null {
+     for (const tab of this.tabs_.values()) {
+       if (tab.isActive) {
+@@ -2307,6 +2340,12 @@ export class MeridianSidebarElement extends CrLitElement implements
+         this.state_?.offTheRecord ? 'Private' : this.space_?.name || '';
+     this.favorites_ = this.state_?.favorites || [];
+     this.today_ = this.todayTabs();
++    const closeOrder = this.closeOrder_();
++    const closeKey = JSON.stringify(closeOrder);
++    if (closeKey !== this.closeOrderKey_) {
++      this.closeOrderKey_ = closeKey;
++      this.handler_.setCloseOrder(closeOrder);
++    }
+     // Picked tabs that left Today (closed, pinned, moved) leave the group.
+     if (this.selected_.length) {
+       const here = new Set(this.today_.map(t => t.id));
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
+index 0d252ff442..4f4db52801 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -6207,8 +6207,14 @@ void TabStripModel::GroupCloseStopped(const tab_groups::TabGroupId& group) {
+ 
+ namespace {
+ TabStripModel::SelectableAfterClose g_selectable_after_close = nullptr;
++TabStripModel::NextAfterClose g_next_after_close = nullptr;
+ }  // namespace
+ 
++// static
++void TabStripModel::SetNextAfterClose(NextAfterClose next) {
++  g_next_after_close = next;
++}
++
+ // static
+ void TabStripModel::SetSelectableAfterClose(SelectableAfterClose selectable) {
+   g_selectable_after_close = selectable;
+@@ -6247,6 +6253,22 @@ std::optional<int> TabStripModel::DetermineNewSelectedIndex(
+   const gfx::Range block_tabs =
+       gfx::Range(start_index, start_index + block_size);
+ 
++  // Meridian: the sidebar's neighbour of the block, when it has one (the
++  // strip's order, openers and groups aren't what the sidebar shows).
++  if (g_next_after_close) {
++    std::vector<tabs::TabInterface*> block;
++    for (size_t i = block_tabs.start(); i < block_tabs.end(); ++i) {
++      block.push_back(GetTabAtIndex(i));
++    }
++    if (tabs::TabInterface* next = g_next_after_close(block)) {
++      const int index = GetIndexOfTab(next);
++      if (ContainsIndex(index) && !block_tabs.Contains(gfx::Range(index)) &&
++          !IsTabCollapsed(index)) {
++        return GetTabIndexAfterClosing(index, block_tabs);
++      }
++    }
++  }
++
+   // Meridian: first only the tabs that closing this block may show (its
+   // space's).
+   tabs::TabInterface* const closing = GetTabAtIndex(start_index);
+diff --git a/chrome/browser/ui/tabs/tab_strip_model.h b/chrome/browser/ui/tabs/tab_strip_model.h
+index 8427f5df93..cad82ce9ad 100644
+--- a/chrome/browser/ui/tabs/tab_strip_model.h
++++ b/chrome/browser/ui/tabs/tab_strip_model.h
+@@ -214,6 +214,12 @@ class TabStripModel {
+   using SelectableAfterClose = bool (*)(tabs::TabInterface* closing,
+                                         tabs::TabInterface* candidate);
+   static void SetSelectableAfterClose(SelectableAfterClose selectable);
++  // Meridian: the tab closing `closing` (the active tab, or the block it is
++  // in) shows next, as the sidebar lists them (Arc: the one below in its
++  // list, else the one above); nullptr leaves it to the rules below.
++  using NextAfterClose = tabs::TabInterface* (*)(
++      const std::vector<tabs::TabInterface*>& closing);
++  static void SetNextAfterClose(NextAfterClose next);
+ 
+   TabStripModel() = delete;
+ 
