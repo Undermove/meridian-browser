@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 20:39:51 +0400
+Subject: [PATCH 491/491] Meridian: agents install into ~/.local, no root
+ needed
+
+npm install -g wrote to /usr/local/lib/node_modules, which isn't the
+person's on a Homebrew-less or installer-node Mac: Install Codex failed
+with EACCES (code 243). Every npm-based agent (Codex, Gemini, Copilot,
+Qwen, Amp, Claude Code via npm, Pi) now installs with --prefix ~/.local;
+~/.local/bin is already on agent sessions' PATH and where Meridian looks
+for agents. Windows keeps npm's own per-user prefix.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/cli_versions.h         | 15 +++++++++++++++
+ chrome/browser/meridian/ai/providers.cc           | 11 ++++++-----
+ chrome/browser/meridian/workbench/agents.cc       | 10 +++++-----
+ .../browser/meridian/workbench/agents_unittest.cc |  8 +++++---
+ 4 files changed, 31 insertions(+), 13 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/cli_versions.h b/chrome/browser/meridian/ai/cli_versions.h
+index 1678162d3b..c83421b25f 100644
+--- a/chrome/browser/meridian/ai/cli_versions.h
++++ b/chrome/browser/meridian/ai/cli_versions.h
+@@ -9,6 +9,21 @@
+ #include <string>
+ #include <vector>
+ 
++#include "build/build_config.h"
++
++// How Meridian installs an agent CLI with npm: into the person's own
++// ~/.local (the program lands in ~/.local/bin, where Claude Code's installer
++// puts `claude` and where Meridian looks for agents), never npm's global
++// folder. On a Mac that is /usr/local/lib/node_modules, which only an
++// administrator may write: `npm install -g @openai/codex` stopped there with
++// EACCES (code 243). On Windows npm's global folder is already the person's
++// own (%APPDATA%\\npm). A string literal, to go in front of the package.
++#if BUILDFLAG(IS_WIN)
++#define MERIDIAN_NPM_INSTALL "npm install -g "
++#else
++#define MERIDIAN_NPM_INSTALL "npm install -g --prefix ~/.local "
++#endif
++
+ namespace meridian::ai {
+ 
+ // One copy of a CLI on this computer.
+diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
+index 62335d5446..d9617efd91 100644
+--- a/chrome/browser/meridian/ai/providers.cc
++++ b/chrome/browser/meridian/ai/providers.cc
+@@ -15,6 +15,7 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_split.h"
+ #include "base/strings/string_util.h"
++#include "chrome/browser/meridian/ai/cli_versions.h"
+ #include "third_party/re2/src/re2/re2.h"
+ 
+ namespace meridian::ai {
+@@ -106,17 +107,17 @@ std::vector<Provider> MakeProviders() {
+   cli("claude-code", "Claude Code", "Anthropic", "claude", false,
+       "your Claude plan (Pro or Max)",
+       {{"curl -fsSL https://claude.ai/install.sh | bash", ""},
+-       {"npm install -g @anthropic-ai/claude-code", "npm"}},
++       {MERIDIAN_NPM_INSTALL "@anthropic-ai/claude-code", "npm"}},
+       "claude", "https://code.claude.com/docs");
+   p.back().policy = Policy::kDefault;
+   p.back().sandboxed = false;
+   cli("codex", "Codex", "OpenAI", "codex", true,
+       "ChatGPT Plus/Pro/Business plan, or an OpenAI API key",
+-      Brew("brew install --cask codex", "npm install -g @openai/codex"),
++      Brew("brew install --cask codex", MERIDIAN_NPM_INSTALL "@openai/codex"),
+       "codex login", "https://developers.openai.com/codex/cli");
+   cli("copilot", "GitHub Copilot", "GitHub", "copilot", false,
+       "a GitHub Copilot plan (your organization must allow Copilot CLI)",
+-      Brew("brew install copilot-cli", "npm install -g @github/copilot"),
++      Brew("brew install copilot-cli", MERIDIAN_NPM_INSTALL "@github/copilot"),
+       "copilot",
+       "https://docs.github.com/copilot/how-tos/set-up/install-copilot-cli");
+   cli("cursor", "Cursor", "Anysphere", "cursor-agent", true, "a Cursor plan",
+@@ -132,7 +133,7 @@ std::vector<Provider> MakeProviders() {
+   cli("qwen", "Qwen Code", "Alibaba", "qwen", true,
+       "a free Qwen account or an API key",
+       Brew("brew install qwen-code",
+-           "npm install -g @qwen-code/qwen-code@latest"),
++           MERIDIAN_NPM_INSTALL "@qwen-code/qwen-code@latest"),
+       "qwen", "https://github.com/QwenLM/qwen-code");
+   cli("amp", "Amp", "Sourcegraph", "amp", false, "an Amp account",
+       {{"curl -fsSL https://ampcode.com/install.sh | bash", ""}}, "amp login",
+@@ -150,7 +151,7 @@ std::vector<Provider> MakeProviders() {
+       "the providers you set up in Pi (a subscription, API keys, your own "
+       "server)",
+       {{"curl -fsSL https://pi.dev/install.sh | sh", ""},
+-       {"npm install -g --ignore-scripts @earendil-works/pi-coding-agent",
++       {MERIDIAN_NPM_INSTALL "--ignore-scripts @earendil-works/pi-coding-agent",
+         "npm"}},
+       "pi", "https://docs.pi.dev");
+ 
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index 9719ac6cd8..0054792822 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -55,12 +55,12 @@ const std::vector<Agent>& Agents() {
+       std::vector<Agent>{
+           {"claude", "Claude Code", "claude", kClaudeInstall,
+            "https://code.claude.com/docs/en/setup", true, false},
+-          {"codex", "Codex", "codex", "npm install -g @openai/codex",
++          {"codex", "Codex", "codex", MERIDIAN_NPM_INSTALL "@openai/codex",
+            "https://github.com/openai/codex#quickstart", true, false},
+-          {"gemini", "Gemini", "gemini", "npm install -g @google/gemini-cli",
++          {"gemini", "Gemini", "gemini", MERIDIAN_NPM_INSTALL "@google/gemini-cli",
+            "https://github.com/google-gemini/gemini-cli#-installation", true,
+            false},
+-          {"copilot", "Copilot", "copilot", "npm install -g @github/copilot",
++          {"copilot", "Copilot", "copilot", MERIDIAN_NPM_INSTALL "@github/copilot",
+            "https://github.com/github/copilot-cli#installation", true, true},
+           {"opencode", "OpenCode", "opencode",
+            "curl -fsSL https://opencode.ai/install | bash",
+@@ -69,9 +69,9 @@ const std::vector<Agent>& Agents() {
+            "curl https://cursor.com/install -fsS | bash",
+            "https://cursor.com/cli", false, true},
+           {"qwen", "Qwen Code", "qwen",
+-           "npm install -g @qwen-code/qwen-code@latest",
++           MERIDIAN_NPM_INSTALL "@qwen-code/qwen-code@latest",
+            "https://github.com/QwenLM/qwen-code#installation", true, true},
+-          {"amp", "Amp", "amp", "npm install -g @sourcegraph/amp",
++          {"amp", "Amp", "amp", MERIDIAN_NPM_INSTALL "@sourcegraph/amp",
+            "https://ampcode.com/manual", false, true},
+           {"goose", "Goose", "goose", "brew install block-goose-cli",
+            "https://block.github.io/goose/docs/getting-started/installation",
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index abd91a943b..0f44c83aab 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -69,7 +69,7 @@ TEST(WorkbenchAgentsTest, MissingAgentSaysHowToInstall) {
+   base::expected<LaunchSpec, std::string> spec =
+       MakeLaunchSpec("codex", "/nonexistent", "/bin/zsh", {});
+   ASSERT_FALSE(spec.has_value());
+-  EXPECT_NE(spec.error().find("npm install -g @openai/codex"),
++  EXPECT_NE(spec.error().find(MERIDIAN_NPM_INSTALL "@openai/codex"),
+             std::string::npos);
+ #if BUILDFLAG(IS_WIN)
+   EXPECT_EQ(MakeLaunchSpec("shell", "", "C:\\Windows\\System32\\cmd.exe", {})
+@@ -116,9 +116,11 @@ TEST(WorkbenchAgentsTest, InstallRunsTheListsCommandInTheShell) {
+ #if BUILDFLAG(IS_WIN)
+   EXPECT_EQ(spec->argv.back(), "npm install -g @google/gemini-cli");
+ #else
++  // Into the person's ~/.local, never npm's global folder (root's on a Mac).
+   EXPECT_EQ(spec->argv,
+-            (std::vector<std::string>{"/bin/zsh", "-c",
+-                                      "npm install -g @google/gemini-cli"}));
++            (std::vector<std::string>{
++                "/bin/zsh", "-c",
++                "npm install -g --prefix ~/.local @google/gemini-cli"}));
+ #endif
+   EXPECT_EQ(spec->title, "Installing Gemini");
+   EXPECT_FALSE(spec->browser_tools);

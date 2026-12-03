@@ -119,7 +119,8 @@ test('the Customize panel: reversible looks; every change in one list to switch 
     const settingsBefore = fs.readFileSync(settingsFile, 'utf8');
     await click(wb, `${panel}.querySelector('.look[data-preset="calm"]')`);
     await wb.waitFor(`document.body.dataset.look === 'soft' && !document.querySelector('#tree-pane').hidden && ${panel}.querySelector('.look.on')?.dataset.preset === 'calm'`);
-    assert.equal(await wb.eval('PRO.settings.editor.theme'), 'light');
+    // Calm's editor follows Meridian's light or dark, as the rest of the look does (workbench_theme).
+    assert.equal(await wb.eval('PRO.settings.editor.theme'), 'auto');
     assert.equal(await wb.eval('PRO.settings.editor.minimap'), false);
     assert.doesNotMatch(await wb.eval('PRO.settings.editor.fontFamily'), /mono/i, 'a regular (not code) font');
     assert.match(await wb.eval(`document.querySelector('#toasts .toast-action')?.textContent || ''`), /Calm applied/);

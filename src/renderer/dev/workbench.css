@@ -839,6 +839,24 @@ body[data-look="soft"] {
   --shadow: 0 10px 40px rgba(60, 50, 30, 0.14), 0 0 0 0.5px rgba(60, 50, 30, 0.1);
   color-scheme: light;
 }
+/* The same warm look in the dark: it follows Meridian's light or dark like the rest of the window
+ * (it stayed light under a dark Meridian, with the Studio | Workbench switch's dark pill behind dark
+ * words). */
+@media (prefers-color-scheme: dark) {
+  body[data-look="soft"] {
+    --text: #eceae4;
+    --text-muted: rgba(236, 234, 228, 0.58);
+    --text-faint: rgba(236, 234, 228, 0.34);
+    --surface: #23221f;
+    --surface-2: #2b2a26;
+    --surface-3: #34322d;
+    --border: rgba(255, 245, 225, 0.08);
+    --row-hover: rgba(255, 245, 225, 0.06);
+    --row-active: color-mix(in srgb, var(--space) 22%, transparent);
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 245, 225, 0.1);
+    color-scheme: dark;
+  }
+}
 body[data-look="soft"] .btn, body[data-look="soft"] .chip, body[data-look="soft"] .icon-btn { border-radius: 10px; }
 body[data-look="soft"] .ttab, body[data-look="soft"] .etab { border-right-color: transparent; border-radius: 8px 8px 0 0; }
 body[data-look="soft"] #term-area, body[data-look="soft"] #editor-area { border-radius: 12px; }

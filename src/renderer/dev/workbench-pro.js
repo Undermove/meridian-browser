@@ -47,8 +47,9 @@ const PRESETS = {
   },
   calm: {
     label: 'Calm',
-    about: 'Light and soft: a regular font in the editor, warm colours, rounded corners.',
-    settings: { editor: { fontFamily: UI_SANS, theme: 'light', minimap: false }, ui: { look: 'soft' } },
+    about: 'Soft: a regular font in the editor, warm colours, rounded corners. Light or dark, as Meridian is.',
+    // The editor follows Meridian's light or dark, as the rest of the look does.
+    settings: { editor: { fontFamily: UI_SANS, minimap: false }, ui: { look: 'soft' } },
   },
   minimal: {
     label: 'Minimal',

@@ -366,6 +366,49 @@ test('Safari: favorites bar on top, the menu as a folder, its history; no keycha
   } finally { await b.close(); s.server.close(); fs.rmSync(sf, { recursive: true, force: true }); }
 });
 
+// Safari's open tabs: its last session (LastSession.plist), in Safari's container on recent macOS
+// (and in ~/Library/Safari on older ones; the newer of the two). A private window's tabs and
+// non-web pages stay behind. Read with the same Full Disk Access as the bookmarks (feedback 03.12:
+// the open tabs didn't come at all).
+function safariSession(dir, windows, when) {
+  const win = ({ priv, tabs }) => `<dict>${priv ? '<key>IsPrivateWindow</key><true/>' : ''}<key>TabStates</key><array>${
+    tabs.map(([title, u]) => `<dict><key>TabTitle</key><string>${xml(title)}</string><key>TabURL</key><string>${xml(u)}</string></dict>`).join('')}</array></dict>`;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'LastSession.plist');
+  fs.writeFileSync(file, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>SessionVersion</key><string>1.0</string><key>SessionWindows</key><array>${windows.map(win).join('')}</array></dict></plist>`);
+  fs.utimesSync(file, when, when);
+}
+
+test('Safari: the tabs that were open come into Today, a private window’s stay behind', { skip: process.platform === 'win32' && 'Safari is macOS only' }, async () => {
+  const s = await serve();
+  const sf = fakeSafari(s.url);
+  const now = Date.now() / 1000;
+  // An old session in ~/Library/Safari, the current one in the container.
+  safariSession(sf, [{ tabs: [['Sf Stale', s.url('/sf-stale')]] }], now - 86400);
+  safariSession(path.join(sf, 'Container'), [
+    { tabs: [['Sf Open One', s.url('/sf-open-one')], ['Settings', 'about:blank'], ['Sf Open Two', s.url('/sf-open-two')]] },
+    { priv: true, tabs: [['Sf Secret', s.url('/sf-secret')]] },
+  ], now);
+  const b = await launch(['about:blank'], { args: [`--meridian-safari-dir=${sf}`, '--lang=en-US'] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval(`app.$.onboarding.show('safari')`);
+    await b.waitFor(`app.$.onboarding.open && ${OB}.querySelector('h2')?.textContent.includes('Bring everything from Safari')`);
+    assert.deepEqual(await stats(b), ['3 bookmarks', '2 open tabs', '2 pages of history']);
+    assert.match(await b.eval(`${OB}.querySelector('.whisper.top')?.textContent.replace(/\\s+/g, ' ') || ''`), /the tabs you had open go to Today/);
+    assert.match(await b.eval(`${OB}.getElementById('limited').textContent.replace(/\\s+/g, ' ')`), /Passwords and sign-ins don’t come from Safari/);
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`app.$.tabstrip.state_.spaces.map((s) => s.name).join() === 'Safari'`, 15000);
+    // In Today, waiting to be opened (not loaded behind the person's back).
+    await b.waitFor(`['/sf-open-one', '/sf-open-two'].every((p) => [...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url === ${JSON.stringify(s.url(''))} + p))`, 10000);
+    const urls = await b.eval(`[...${SB}.querySelectorAll('meridian-tab-row')].map((r) => r.tab.url)`);
+    assert.ok(!urls.some((u) => /sf-secret|sf-stale/.test(u)), urls.join());
+    assert.deepEqual(s.hits.filter((h) => h.startsWith('/sf-open')), []);
+  } finally { await b.close(); s.server.close(); fs.rmSync(sf, { recursive: true, force: true }); }
+});
+
 test('Safari’s files kept private by macOS: says how to allow Meridian, brings nothing', { skip: (process.platform === 'win32' && 'Safari is macOS only') || process.getuid?.() === 0 }, async () => {
   const s = await serve();
   const sf = fakeSafari(s.url);

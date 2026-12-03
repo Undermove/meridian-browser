@@ -1,0 +1,2011 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Thu, 3 Dec 2026 20:39:48 +0400
+Subject: [PATCH 490/491] Meridian: the welcome tour speaks the person's
+ language; Safari's open tabs come over
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Every page of the welcome tour (and the Mac asks and the showcase it
+  shows) goes through tr(): a Russian Mac saw English buttons, counts and
+  notes beside the Russian «Who are you?» page.
+- The AI's setup is asked for in the person's language («Для учёбы и
+  работы», not «Set up for учёбу и работу»), and its Claude checks speak it.
+- Names are cut in characters, never bytes (ShortenText: whole grapheme,
+  then «…»): a long Cyrillic space name ended in «�». The same for
+  profiles, imported spaces, live folders and the favicon letter.
+- «Your history and the rest came too.» once: moving in again (Back, then
+  Bring everything) starts its notes afresh.
+- Safari: the tabs open in its last session (LastSession.plist, in the
+  container or ~/Library/Safari, the newer) come into Today, read with the
+  same Full Disk Access as the bookmarks; private windows stay behind.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/chrome_import.cc      |   3 +-
+ chrome/browser/meridian/import_source.cc      |   9 +
+ chrome/browser/meridian/import_source.h       |   3 +
+ chrome/browser/meridian/live_folders.cc       |   3 +-
+ chrome/browser/meridian/other_import.cc       |  80 ++++-
+ chrome/browser/meridian/other_import.h        |  12 +-
+ chrome/browser/meridian/setup_profile.cc      |  45 +++
+ chrome/browser/meridian/setup_profile.h       |  11 +
+ .../meridian/setup_profile_unittest.cc        |  33 ++
+ chrome/browser/meridian/sidebar_handler.cc    | 154 +++++---
+ .../webui_browser/meridian/mac_ask.html.ts    |   3 +-
+ .../webui_browser/meridian/mac_ask.ts         |  31 +-
+ .../webui_browser/meridian/onboarding.css     |   9 +
+ .../webui_browser/meridian/onboarding.html.ts | 331 ++++++++++++------
+ .../webui_browser/meridian/onboarding.ts      | 288 +++++++++++----
+ .../webui_browser/meridian/showcase.html.ts   |  18 +-
+ .../webui_browser/meridian/showcase.ts        |  46 ++-
+ 17 files changed, 800 insertions(+), 279 deletions(-)
+
+diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
+index 3952aea723..ebbeb500ad 100644
+--- a/chrome/browser/meridian/chrome_import.cc
++++ b/chrome/browser/meridian/chrome_import.cc
+@@ -18,6 +18,7 @@
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/meridian/import_source.h"
++#include "chrome/browser/meridian/setup_profile.h"
+ #include "components/sessions/core/base_session_service_commands.h"
+ #include "components/sessions/core/session_command.h"
+ #include "components/sessions/core/session_id.h"
+@@ -371,7 +372,7 @@ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+         info ? info->FindStringByDottedPath(dir + ".name") : nullptr;
+     Space space;
+     space.name =
+-        name && !name->empty() ? name->substr(0, 60) : source.short_name;
++        name && !name->empty() ? ShortenText(*name, 60) : source.short_name;
+     // Chrome's and Edge's own names for an unnamed profile.
+     if (dirs.size() == 1 && (space.name.starts_with("Person ") ||
+                              space.name.starts_with("Profile "))) {
+diff --git a/chrome/browser/meridian/import_source.cc b/chrome/browser/meridian/import_source.cc
+index 4419278d6e..1bebbd3559 100644
+--- a/chrome/browser/meridian/import_source.cc
++++ b/chrome/browser/meridian/import_source.cc
+@@ -107,6 +107,10 @@ ImportSource SourceOf(const Known& k) {
+   // Tests: a fake folder, never the real one.
+   if (HasTestSwitch(s.dir_switch)) {
+     s.user_data = TestSwitchPath(s.dir_switch);
++    // Safari's sandboxed folder: a "Container" folder inside it.
++    if (s.format == ImportSource::Format::kSafari) {
++      s.safari_container = s.user_data.AppendASCII("Container");
++    }
+     return s;
+   }
+ #if BUILDFLAG(IS_WIN)
+@@ -124,6 +128,11 @@ ImportSource SourceOf(const Known& k) {
+                       ? home.AppendASCII("Library/Safari")
+                       : home.AppendASCII("Library/Application Support")
+                             .AppendASCII(k.mac);
++    // Where Safari keeps the windows it reopens (LastSession.plist).
++    if (s.format == ImportSource::Format::kSafari) {
++      s.safari_container = home.AppendASCII(
++          "Library/Containers/com.apple.Safari/Data/Library/Safari");
++    }
+   }
+ #else
+   base::FilePath home;
+diff --git a/chrome/browser/meridian/import_source.h b/chrome/browser/meridian/import_source.h
+index 810b260833..94f8b61ac4 100644
+--- a/chrome/browser/meridian/import_source.h
++++ b/chrome/browser/meridian/import_source.h
+@@ -42,6 +42,9 @@ struct ImportSource {
+   // Where Arc's own files are (its sidebar, archive, rules); empty for
+   // Chrome.
+   base::FilePath app_data;
++  // Safari's sandboxed folder, where it keeps the windows it reopens
++  // (LastSession.plist); empty for the others.
++  base::FilePath safari_container;
+   // macOS keychain item holding the cookie key's password.
+   std::string keychain_service;
+   std::string keychain_account;
+diff --git a/chrome/browser/meridian/live_folders.cc b/chrome/browser/meridian/live_folders.cc
+index fbf8cf4ba6..3def93cba2 100644
+--- a/chrome/browser/meridian/live_folders.cc
++++ b/chrome/browser/meridian/live_folders.cc
+@@ -18,6 +18,7 @@
+ #include "base/strings/string_util.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/timer/timer.h"
++#include "chrome/browser/meridian/setup_profile.h"
+ #include "chrome/browser/meridian/sidebar_service.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -142,7 +143,7 @@ std::string Text(const base::Value* el) {
+ 
+ std::string CleanTitle(const std::string& title) {
+   std::string t = base::CollapseWhitespaceASCII(title, true);
+-  return t.size() > 200 ? t.substr(0, 200) : t;
++  return ShortenText(t, 200);
+ }
+ 
+ void Finish(SidebarService* service,
+diff --git a/chrome/browser/meridian/other_import.cc b/chrome/browser/meridian/other_import.cc
+index aad9e4f541..0f0b05cd96 100644
+--- a/chrome/browser/meridian/other_import.cc
++++ b/chrome/browser/meridian/other_import.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/meridian/arc_logins.h"
+ #include "chrome/browser/meridian/chrome_import.h"
+ #include "chrome/browser/meridian/import_source.h"
++#include "chrome/browser/meridian/setup_profile.h"
+ #include "sql/database.h"
+ #include "sql/statement.h"
+ #include "url/gurl.h"
+@@ -185,6 +186,28 @@ base::FilePath SafariHistoryFile(const ImportSource& source) {
+   return source.user_data.AppendASCII("History.db");
+ }
+ 
++// The windows Safari had open, as it keeps them to reopen them
++// (LastSession.plist): the newest of its sandboxed folder's copy and the
++// older ~/Library/Safari one. Empty when there is none.
++base::FilePath SafariSessionFile(const ImportSource& source) {
++  base::FilePath newest;
++  base::Time newest_time;
++  for (const base::FilePath& dir :
++       {source.safari_container, source.user_data}) {
++    if (dir.empty()) {
++      continue;
++    }
++    base::FilePath file = dir.AppendASCII("LastSession.plist");
++    base::File::Info info;
++    if (base::GetFileInfo(file, &info) && !info.is_directory &&
++        (newest.empty() || info.last_modified > newest_time)) {
++      newest = file;
++      newest_time = info.last_modified;
++    }
++  }
++  return newest;
++}
++
+ void ConvertSafari(const base::ListValue& children,
+                    int depth,
+                    size_t& count,
+@@ -331,6 +354,46 @@ std::vector<Item> SafariBookmarks(const base::DictValue& root) {
+   return out;
+ }
+ 
++std::vector<ArcSidebar::Tab> SafariSessionTabs(const base::DictValue& root) {
++  std::vector<ArcSidebar::Tab> out;
++  const base::ListValue* windows = root.FindList("SessionWindows");
++  if (!windows) {
++    return out;
++  }
++  for (const base::Value& w : *windows) {
++    if (!w.is_dict()) {
++      continue;
++    }
++    // A private window's tabs stay private.
++    bool is_private = false;
++    for (const auto [key, value] : w.GetDict()) {
++      if (key.find("Private") != std::string::npos &&
++          ((value.is_bool() && value.GetBool()) ||
++           (value.is_double() && value.GetDouble() != 0) ||
++           (value.is_int() && value.GetInt() != 0))) {
++        is_private = true;
++      }
++    }
++    const base::ListValue* tabs = w.GetDict().FindList("TabStates");
++    if (is_private || !tabs) {
++      continue;
++    }
++    for (const base::Value& t : *tabs) {
++      if (!t.is_dict() || out.size() >= kMaxItems) {
++        continue;
++      }
++      const std::string* spec = t.GetDict().FindString("TabURL");
++      GURL url = spec ? GURL(*spec) : GURL();
++      if (!IsWebPage(url)) {
++        continue;
++      }
++      const std::string* title = t.GetDict().FindString("TabTitle");
++      out.push_back({url, title && !title->empty() ? *title : url.spec()});
++    }
++  }
++  return out;
++}
++
+ #if !BUILDFLAG(IS_MAC)
+ std::optional<base::Value> ReadPlist(const base::FilePath& file) {
+   return std::nullopt;
+@@ -350,7 +413,7 @@ std::optional<ArcSidebar> ReadFirefoxSidebar(const ImportSource& source) {
+     space.name = profiles.size() == 1 || name.empty() ||
+                          name.starts_with("default")
+                      ? source.short_name
+-                     : name.substr(0, 60);
++                     : ShortenText(name, 60);
+     space.icon = "🦊";
+     base::ScopedTempDir tmp;
+     sql::Database db(sql::Database::Tag("History"));
+@@ -361,7 +424,7 @@ std::optional<ArcSidebar> ReadFirefoxSidebar(const ImportSource& source) {
+     if (std::ranges::any_of(out.spaces, [&](const Space& s) {
+           return s.name == space.name;
+         })) {
+-      space.name = name.substr(0, 60);
++      space.name = ShortenText(name, 60);
+     }
+     out.spaces.push_back(std::move(space));
+     out.today.emplace_back();
+@@ -390,7 +453,18 @@ std::optional<ArcSidebar> ReadSafariSidebar(const ImportSource& source) {
+     space.pinned = internal::SafariBookmarks(plist->GetDict());
+   }
+   out.spaces.push_back(std::move(space));
+-  out.today.emplace_back();
++  // The tabs it had open go to Today, as a Chromium browser's do. (Read only
++  // once its own files could be: the same Full Disk Access covers them.)
++  std::vector<ArcSidebar::Tab> open;
++  if (plist) {
++    if (base::FilePath session = SafariSessionFile(source); !session.empty()) {
++      if (std::optional<base::Value> s = internal::ReadPlist(session);
++          s && s->is_dict()) {
++        open = internal::SafariSessionTabs(s->GetDict());
++      }
++    }
++  }
++  out.today.push_back(std::move(open));
+   return out;
+ }
+ 
+diff --git a/chrome/browser/meridian/other_import.h b/chrome/browser/meridian/other_import.h
+index 77eaa51bf7..925c85f33e 100644
+--- a/chrome/browser/meridian/other_import.h
++++ b/chrome/browser/meridian/other_import.h
+@@ -20,13 +20,16 @@ struct ImportSource;
+ // Moving in from Firefox and Safari, which don't keep their profiles the way
+ // Chromium browsers do. Meridian brings their bookmarks (pinned tabs and
+ // folders in a space, the toolbar's / favorites bar's on top) and their
+-// history; their open tabs, passwords and sign-ins stay where they are.
+-// Their files are only read, from private copies; blocking (file IO).
++// history, and Safari's open tabs (to Today); their passwords and sign-ins
++// stay where they are. Their files are only read, from private copies;
++// blocking (file IO).
+ 
+ // Firefox: a space per profile listed in its profiles.ini (all in Meridian's
+ // main profile), from each one's places.sqlite.
+ std::optional<ArcSidebar> ReadFirefoxSidebar(const ImportSource& source);
+-// Safari: one space, from ~/Library/Safari/Bookmarks.plist.
++// Safari: one space, from ~/Library/Safari/Bookmarks.plist, with the tabs of
++// the windows it keeps to reopen (LastSession.plist in its sandboxed folder,
++// ImportSource::safari_container, or in ~/Library/Safari) in Today.
+ std::optional<ArcSidebar> ReadSafariSidebar(const ImportSource& source);
+ 
+ // The sidebar of any browser Meridian moves in from.
+@@ -46,6 +49,9 @@ std::vector<std::pair<std::string, base::FilePath>> FirefoxProfiles(
+     const base::FilePath& root);
+ // Safari's Bookmarks.plist, as values -> pinned items.
+ std::vector<Item> SafariBookmarks(const base::DictValue& root);
++// Safari's LastSession.plist, as values -> the web pages open in its windows,
++// in order; private windows left out.
++std::vector<ArcSidebar::Tab> SafariSessionTabs(const base::DictValue& root);
+ // A property list file as values (macOS); nullopt elsewhere or unreadable.
+ std::optional<base::Value> ReadPlist(const base::FilePath& file);
+ }  // namespace internal
+diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
+index c56110aad9..d9a537e878 100644
+--- a/chrome/browser/meridian/setup_profile.cc
++++ b/chrome/browser/meridian/setup_profile.cc
+@@ -13,6 +13,7 @@
+ #include "base/files/file_enumerator.h"
+ #include "base/files/file_util.h"
+ #include "base/path_service.h"
++#include "base/i18n/break_iterator.h"
+ #include "base/i18n/case_conversion.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
+@@ -271,6 +272,50 @@ std::string SpaceNameKey(std::string_view name) {
+   return base::UTF16ToUTF8(key);
+ }
+ 
++namespace {
++
++// Where each character of `text` ends (grapheme clusters).
++std::vector<size_t> CharacterEnds(const std::u16string& text) {
++  std::vector<size_t> ends;
++  base::i18n::BreakIterator it(text, base::i18n::BreakIterator::BREAK_CHARACTER);
++  if (!it.Init()) {
++    for (size_t i = 1; i <= text.size(); ++i) {
++      ends.push_back(i);
++    }
++    return ends;
++  }
++  while (it.Advance()) {
++    ends.push_back(it.pos());
++  }
++  return ends;
++}
++
++}  // namespace
++
++std::string ShortenText(std::string_view text, size_t max_chars) {
++  const std::u16string wide = base::UTF8ToUTF16(text);
++  const std::vector<size_t> ends = CharacterEnds(wide);
++  if (ends.size() <= max_chars) {
++    return base::UTF16ToUTF8(wide);
++  }
++  if (max_chars == 0) {
++    return std::string();
++  }
++  // Room for the "…" itself.
++  std::u16string cut =
++      max_chars > 1 ? wide.substr(0, ends[max_chars - 2]) : std::u16string();
++  // "Work tools …" reads as "Work tools…".
++  base::TrimWhitespace(cut, base::TRIM_TRAILING, &cut);
++  return base::UTF16ToUTF8(cut) + "…";
++}
++
++std::string FirstCharacter(std::string_view text) {
++  const std::u16string wide = base::UTF8ToUTF16(text);
++  const std::vector<size_t> ends = CharacterEnds(wide);
++  return ends.empty() ? std::string()
++                      : base::UTF16ToUTF8(wide.substr(0, ends[0]));
++}
++
+ void LeaveOutKnownSpaces(std::vector<Space>& proposed,
+                          const std::vector<Space>& existing) {
+   std::set<std::string> taken;
+diff --git a/chrome/browser/meridian/setup_profile.h b/chrome/browser/meridian/setup_profile.h
+index 357bad8904..50220987b0 100644
+--- a/chrome/browser/meridian/setup_profile.h
++++ b/chrome/browser/meridian/setup_profile.h
+@@ -66,6 +66,17 @@ std::string SpaceNameKey(std::string_view name);
+ void LeaveOutKnownSpaces(std::vector<Space>& proposed,
+                          const std::vector<Space>& existing);
+ 
++// `text` at most `max_chars` characters long, as a person counts them (a
++// letter with its accent, an emoji with its modifiers): a longer one is cut
++// at a character, never inside one, and ends with "…" («Рабочие инструменты
++// разработчика» -> «Рабочие инструменты раз…»). Invalid UTF-8 comes back
++// valid.
++std::string ShortenText(std::string_view text, size_t max_chars);
++
++// The first character of `text` as a person sees it (a whole emoji, flags and
++// skin tones included); "" for none.
++std::string FirstCharacter(std::string_view text);
++
+ }  // namespace meridian
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_SETUP_PROFILE_H_
+diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
+index f823af63b9..fba02fa170 100644
+--- a/chrome/browser/meridian/setup_profile_unittest.cc
++++ b/chrome/browser/meridian/setup_profile_unittest.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/meridian/setup_profile.h"
+ 
++#include "base/strings/string_util.h"
++
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace meridian {
+@@ -116,4 +118,35 @@ TEST(SetupProfileTest, TheUntouchedFirstSpaceDoesNotTakeAName) {
+ }
+ 
+ }  // namespace
++// The tour's names from an AI are kept short by characters, not bytes: a
++// Cyrillic name never ends in half a letter (it showed «Рабочие инст�»).
++TEST(SetupProfileTest, ShortenTextCutsAtACharacterWithAnEllipsis) {
++  EXPECT_EQ(ShortenText("Work", 24), "Work");
++  EXPECT_EQ(ShortenText("Рабочие инструменты", 24), "Рабочие инструменты");
++  EXPECT_EQ(ShortenText("Рабочие инструменты разработчика", 24),
++            "Рабочие инструменты раз…");
++  // Exactly the limit: as it is.
++  EXPECT_EQ(ShortenText("абвгд", 5), "абвгд");
++  EXPECT_EQ(ShortenText("абвгде", 5), "абвг…");
++  // A space before the cut goes.
++  EXPECT_EQ(ShortenText("Учёба и карьера", 8), "Учёба и…");
++  // Emoji with a skin tone and a family stay whole.
++  EXPECT_EQ(ShortenText("👍🏽👍🏽👍🏽", 2), "👍🏽…");
++  EXPECT_EQ(ShortenText("👨‍👩‍👧 семья", 2), "👨‍👩‍👧…");
++  // Never invalid UTF-8, whatever came in.
++  const std::string broken = std::string("Рабочие инст") + "\xD1";
++  EXPECT_TRUE(base::IsStringUTF8(ShortenText(broken, 24)));
++  for (size_t n = 0; n < 40; ++n) {
++    EXPECT_TRUE(base::IsStringUTF8(
++        ShortenText("ИИ и разработка, учёба и карьера 🎓🛠️", n)));
++  }
++}
++
++TEST(SetupProfileTest, FirstCharacterIsWhole) {
++  EXPECT_EQ(FirstCharacter("🛠️"), "🛠️");
++  EXPECT_EQ(FirstCharacter("🇬🇪 Georgia"), "🇬🇪");
++  EXPECT_EQ(FirstCharacter("Хабр"), "Х");
++  EXPECT_EQ(FirstCharacter(""), "");
++}
++
+ }  // namespace meridian
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 9f0ca4c557..df5d9a811e 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -2773,6 +2773,23 @@ void SidebarHandler::ImportArcData(const std::string& kind,
+           std::move(callback)));
+ }
+ 
++namespace {
++
++// The language of the tour's setup: the browser's (macOS takes it from the
++// system); a test's --meridian-test-locale, since macOS ignores --lang.
++std::string SetupLocale() {
++  const std::string test = TestSwitchValue("meridian-test-locale");
++  return test.empty() ? base::i18n::GetConfiguredLocale() : test;
++}
++
++// The browser's words for the tour: Russian in a Russian browser, English
++// otherwise (one language on every screen).
++const char* Words(const char* en, const char* ru) {
++  return base::StartsWith(SetupLocale(), "ru") ? ru : en;
++}
++
++}  // namespace
++
+ void SidebarHandler::ProposeSetup(bool use_apps,
+                                   const std::string& persona,
+                                   ProposeSetupCallback callback) {
+@@ -2784,7 +2801,7 @@ void SidebarHandler::ProposeSetup(bool use_apps,
+                 use_apps ? InstalledApps() : std::vector<std::string>(),
+                 locale, persona, use_apps && StrongDevSignals());
+           },
+-          use_apps, base::i18n::GetConfiguredLocale(), persona),
++          use_apps, SetupLocale(), persona),
+       base::BindOnce(
+           [](ProposeSetupCallback callback, std::vector<Space> existing,
+              SetupProposal p) {
+@@ -2816,8 +2833,9 @@ void SidebarHandler::ApplySetup(std::vector<mojom::SpacePtr> spaces,
+   std::vector<Space> chosen;
+   for (const mojom::SpacePtr& s : spaces) {
+     Space space;
+-    space.name = s->name.substr(0, 40);
+-    space.icon = s->icon.substr(0, 16);
++    // In characters, never bytes (a Cyrillic name cut mid-letter).
++    space.name = ShortenText(s->name, 40);
++    space.icon = FirstCharacter(s->icon);
+     space.color = s->color;
+     space.color2 = s->color2;
+     chosen.push_back(std::move(space));
+@@ -2829,7 +2847,7 @@ void SidebarHandler::ApplySetup(std::vector<mojom::SpacePtr> spaces,
+   for (const mojom::ItemPtr& f : favorites) {
+     if (!f->is_folder && f->url.SchemeIsHTTPOrHTTPS()) {
+       Item item;
+-      item.title = f->title.substr(0, 200);
++      item.title = ShortenText(f->title, 200);
+       item.url = f->url;
+       links.push_back(std::move(item));
+     }
+@@ -2905,7 +2923,9 @@ namespace {
+ constexpr char kTailorSystem[] =
+     "You set up a web browser for one person. You get the names of their "
+     "spaces and the sites they use. Answer with one JSON object and nothing "
+-    "else: {\"title\": a short phrase starting with \"Set up for\", "
++    "else: {\"title\": a short phrase in the given language saying what "
++    "the setup is for (in English \"Set up for design work\", in Russian "
++    "\"Для учёбы и работы\"), "
+     "\"spaces\": up to 3 NEW spaces that group these sites, each {\"name\", "
+     "\"icon\": one emoji, \"color\": \"#rrggbb\"}, \"favorites\": up to 6 of "
+     "the sites they use most, each {\"title\", \"host\"}}. Use only hosts "
+@@ -2916,7 +2936,8 @@ constexpr char kTailorSystem[] =
+ mojom::SetupProposalPtr ParseTailored(
+     const std::string& answer,
+     const std::map<std::string, GURL>& sites,
+-    const std::vector<Space>& existing) {
++    const std::vector<Space>& existing,
++    bool russian) {
+   const size_t from = answer.find('{');
+   const size_t to = answer.rfind('}');
+   if (from == std::string::npos || to == std::string::npos || to < from) {
+@@ -2929,8 +2950,12 @@ mojom::SetupProposalPtr ParseTailored(
+   }
+   auto out = mojom::SetupProposal::New();
+   const std::string* title = json->FindString("title");
+-  out->title = title && !title->empty() ? title->substr(0, 60)
+-                                        : "Set up for the way you browse";
++  // Lengths in characters, never bytes: a Cyrillic name cut in a letter's
++  // middle showed «Рабочие инст�».
++  out->title = title && !title->empty()
++                   ? ShortenText(*title, 60)
++                   : (russian ? "Для того, как вы пользуетесь браузером"
++                              : "Set up for the way you browse");
+   out->mode = "everyday";
+   if (const base::ListValue* spaces = json->FindList("spaces")) {
+     for (const base::Value& v : *spaces) {
+@@ -2943,9 +2968,9 @@ mojom::SetupProposalPtr ParseTailored(
+         continue;
+       }
+       auto s = mojom::Space::New();
+-      s->name = name->substr(0, 24);
++      s->name = ShortenText(*name, 24);
+       const std::string* icon = v.GetDict().FindString("icon");
+-      s->icon = icon ? icon->substr(0, 8) : std::string();
++      s->icon = icon ? FirstCharacter(*icon) : std::string();
+       const std::string* color = v.GetDict().FindString("color");
+       const bool valid =
+           color && color->size() == 7 && (*color)[0] == '#' &&
+@@ -2968,7 +2993,7 @@ mojom::SetupProposalPtr ParseTailored(
+       }
+       Item item;
+       const std::string* name = v.GetDict().FindString("title");
+-      item.title = name && !name->empty() ? name->substr(0, 40) : *host;
++      item.title = name && !name->empty() ? ShortenText(*name, 40) : *host;
+       item.url = site->second;
+       out->favorites.push_back(ToMojo(item));
+     }
+@@ -3049,7 +3074,7 @@ void SidebarHandler::TailorSetup(const std::string& provider,
+   AiService::Request request;
+   request.session_id =
+       "setup-" + base::Uuid::GenerateRandomV4().AsLowercaseString();
+-  request.text = "Language: " + base::i18n::GetConfiguredLocale() +
++  request.text = "Language: " + SetupLocale() +
+                  "\nSpaces: " + names + "\nSites: " + hosts;
+   request.system = kTailorSystem;
+   request.provider = provider;
+@@ -3077,7 +3102,8 @@ void SidebarHandler::TailorSetup(const std::string& provider,
+         }
+         auto done = std::move(run->done);
+         std::move(done).Run(
+-            ok ? ParseTailored(run->answer, run->sites, run->existing)
++            ok ? ParseTailored(run->answer, run->sites, run->existing,
++                               base::StartsWith(SetupLocale(), "ru"))
+                : nullptr);
+         base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+             FROM_HERE, base::BindOnce(
+@@ -3208,10 +3234,13 @@ DesktopFacts ReadDesktopFacts(base::FilePath user_data) {
+           : base::CommandLine::ForCurrentProcess()->GetProgram().AsUTF8Unsafe();
+   if (program.find("/AppTranslocation/") != std::string::npos ||
+       base::StartsWith(program, "/Volumes/")) {
+-    f.unstable =
++    f.unstable = Words(
+         "Meridian is running from the download, not from Applications, so "
+         "Claude Desktop can’t start it later. Move Meridian to Applications, "
+-        "open it from there, and connect again.";
++        "open it from there, and connect again.",
++        "Meridian запущен из загрузки, а не из Программ, поэтому Claude "
++        "Desktop не сможет запустить его потом. Перенесите Meridian в "
++        "Программы, откройте его оттуда и подключите снова.");
+   }
+ #endif
+   return f;
+@@ -3243,20 +3272,26 @@ mojom::AiConnectionCheckPtr DesktopCheck(const DesktopFacts& f,
+   }
+   if (!f.connected) {
+     return Check("claude-desktop", kName, "failed",
+-                 "Meridian isn’t in Claude Desktop’s settings yet.", "connect",
+-                 "Connect");
++                 Words("Meridian isn’t in Claude Desktop’s settings yet.",
++                       "Meridian пока нет в настройках Claude Desktop."),
++                 "connect", Words("Connect", "Подключить"));
+   }
+   if (!f.program_there) {
+     return Check("claude-desktop", kName, "failed",
+-                 "Claude Desktop’s settings point to a Meridian that isn’t "
+-                 "there any more.",
+-                 "connect", "Connect again");
++                 Words("Claude Desktop’s settings point to a Meridian that "
++                       "isn’t there any more.",
++                       "Настройки Claude Desktop указывают на Meridian, "
++                       "которого больше нет."),
++                 "connect", Words("Connect again", "Подключить снова"));
+   }
+   // It said hello after the entry was last written: it really works.
+   if (!f.hello.is_null() &&
+       (f.config_changed.is_null() || f.hello >= f.config_changed)) {
+     return Check("claude-desktop", kName, "ok",
+-                 "Claude Desktop is connected: it started Meridian’s tools.");
++                 Words("Claude Desktop is connected: it started Meridian’s "
++                       "tools.",
++                       "Claude Desktop подключён: он запустил инструменты "
++                       "Meridian."));
+   }
+   const bool started_before =
+       TestSwitchesAllowed() ? test_needs_restart
+@@ -3264,24 +3299,33 @@ mojom::AiConnectionCheckPtr DesktopCheck(const DesktopFacts& f,
+                                   launched < f.config_changed;
+   if (started_before) {
+     return Check("claude-desktop", kName, "restart",
+-                 "Claude Desktop was open before Meridian was added, so it "
+-                 "needs a restart to load it.",
+-                 "restart-desktop", "Restart Claude");
++                 Words("Claude Desktop was open before Meridian was added, "
++                       "so it needs a restart to load it.",
++                       "Claude Desktop был открыт до того, как добавили "
++                       "Meridian, поэтому его нужно перезапустить."),
++                 "restart-desktop",
++                 Words("Restart Claude", "Перезапустить Claude"));
+   }
+   if (launched.is_null()) {
+     return Check("claude-desktop", kName, "waiting",
+-                 "Claude Desktop loads Meridian when it opens.",
+-                 "open-desktop", "Open Claude");
++                 Words("Claude Desktop loads Meridian when it opens.",
++                       "Claude Desktop подключит Meridian, когда откроется."),
++                 "open-desktop", Words("Open Claude", "Открыть Claude"));
+   }
+   if (base::Time::Now() - launched < base::Seconds(20)) {
+     return Check("claude-desktop", kName, "waiting",
+-                 "Claude Desktop is starting and loading Meridian…");
++                 Words("Claude Desktop is starting and loading Meridian…",
++                       "Claude Desktop запускается и подключает Meridian…"));
+   }
+   return Check("claude-desktop", kName, "failed",
+-               "Claude Desktop started but didn’t load Meridian. Restart it; "
+-               "if it still doesn’t show up, Claude’s Settings › Developer "
+-               "says why.",
+-               "restart-desktop", "Restart Claude");
++               Words("Claude Desktop started but didn’t load Meridian. "
++                     "Restart it; if it still doesn’t show up, Claude’s "
++                     "Settings › Developer says why.",
++                     "Claude Desktop запустился, но не подключил Meridian. "
++                     "Перезапустите его. Если не поможет, причина видна в "
++                     "настройках Claude: Settings › Developer."),
++               "restart-desktop",
++               Words("Restart Claude", "Перезапустить Claude"));
+ }
+ 
+ }  // namespace
+@@ -3327,27 +3371,43 @@ void SidebarHandler::CheckAiConnections(CheckAiConnectionsCallback callback) {
+                     if (s.needs_update) {
+                       out.push_back(Check(
+                           "claude-code", kName, "update",
+-                          "This Claude Code is too old to tell whether "
+-                          "you’re signed in.",
+-                          "update", "Update Claude Code"));
++                          Words("This Claude Code is too old to tell "
++                                "whether you’re signed in.",
++                                "Этот Claude Code слишком старый: по нему "
++                                "не понять, вошли ли вы."),
++                          "update",
++                          Words("Update Claude Code", "Обновить Claude Code")));
+                     } else if (s.signed_in == false) {
+                       out.push_back(Check(
+                           "claude-code", kName, "sign-in",
+-                          "Claude Code is installed but not signed in, so "
+-                          "Meridian’s AI features can’t use it yet.",
+-                          "sign-in", "Sign in to Claude"));
++                          Words("Claude Code is installed but not signed "
++                                "in, so Meridian’s AI features can’t use it "
++                                "yet.",
++                                "Claude Code установлен, но вы в него не "
++                                "вошли, поэтому ИИ в Meridian пока не может "
++                                "им пользоваться."),
++                          "sign-in",
++                          Words("Sign in to Claude", "Войти в Claude")));
+                     } else if (found.second == "not-connected") {
+                       out.push_back(Check(
+                           "claude-code", kName, "failed",
+-                          "Claude Code works, but can’t use this browser "
+-                          "yet.",
+-                          "connect", "Let Claude use Meridian"));
++                          Words("Claude Code works, but can’t use this "
++                                "browser yet.",
++                                "Claude Code работает, но пока не может "
++                                "пользоваться этим браузером."),
++                          "connect",
++                          Words("Let Claude use Meridian",
++                                "Разрешить Claude работать в Meridian")));
+                     } else {
+                       out.push_back(Check(
+                           "claude-code", kName, "ok",
+-                          s.signed_in ? "Claude Code is signed in and "
+-                                        "connected."
+-                                      : "Claude Code is connected."));
++                          s.signed_in
++                              ? Words("Claude Code is signed in and "
++                                      "connected.",
++                                      "Вы вошли в Claude Code, и он "
++                                      "подключён.")
++                              : Words("Claude Code is connected.",
++                                      "Claude Code подключён.")));
+                     }
+                   }
+                   std::move(callback).Run(std::move(out));
+@@ -3766,7 +3826,7 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+     std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
+         settings->member_name, base::TRIM_ALL));
+     prefs->SetString(prefs::kMemberName,
+-                     base::UTF16ToUTF8(name.substr(0, 40)));
++                     ShortenText(base::UTF16ToUTF8(name), 40));
+   }
+   // Chromium's own "Ads" site setting: blocked means filtered (per-site
+   // exceptions stay as the person set them).
+@@ -3856,7 +3916,7 @@ void SidebarHandler::OnArcRead(std::string kind,
+   // sign-in import fills).
+   for (const auto& [id, name] : arc->profile_names) {
+     if (!service_->FindProfile(id)) {
+-      service_->AddProfile(id, name.substr(0, 60));
++      service_->AddProfile(id, ShortenText(name, 60));
+     }
+   }
+   if (!arc->profile_names.empty()) {
+@@ -4650,7 +4710,7 @@ void SidebarHandler::AddProfile(const std::string& name,
+   }
+   std::string id = NewProfileId(taken);
+   std::string clean(base::TrimWhitespaceASCII(name, base::TRIM_ALL));
+-  if (!service_->AddProfile(id, clean.substr(0, 60))) {
++  if (!service_->AddProfile(id, ShortenText(clean, 60))) {
+     return std::move(callback).Run(std::string());
+   }
+   // Meridian has no profile picker: never Chromium's at startup either.
+@@ -4662,7 +4722,7 @@ void SidebarHandler::AddProfile(const std::string& name,
+ void SidebarHandler::RenameProfile(const std::string& profile_id,
+                                    const std::string& name) {
+   std::string clean(base::TrimWhitespaceASCII(name, base::TRIM_ALL));
+-  service_->RenameProfile(profile_id, clean.substr(0, 60));
++  service_->RenameProfile(profile_id, ShortenText(clean, 60));
+ }
+ 
+ void SidebarHandler::DeleteProfile(const std::string& profile_id,
+diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
+index 7c1e12f57f..3f4abbe1e6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
+@@ -4,6 +4,7 @@
+ 
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
++import {tr} from './improve_words.js';
+ import type {MeridianMacAskElement} from './mac_ask.js';
+ 
+ export function getHtml(this: MeridianMacAskElement) {
+@@ -15,7 +16,7 @@ export function getHtml(this: MeridianMacAskElement) {
+     <div class="title">${this.look_.title}</div>
+     ${this.look_.text ? html`<p>${this.look_.text}</p>` : ''}
+     ${this.look_.style === 'keychain' ? html`
+-      <div class="field"><span>Password:</span><i>••••••••</i></div>` : ''}
++      <div class="field"><span>${tr('Пароль:', 'Password:')}</span><i>••••••••</i></div>` : ''}
+   </div>
+   <div class="acts">
+     ${this.look_.buttons.map(b => html`
+diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
+index a6e003778c..3b5ec63985 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
+@@ -10,6 +10,7 @@
+ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues, TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
+ 
++import {tr} from './improve_words.js';
+ import {getCss} from './mac_ask.css.js';
+ import {macAskGlyph} from './mac_ask_glyphs.js';
+ import {getHtml} from './mac_ask.html.js';
+@@ -80,27 +81,27 @@ export function macAskLook(kind: string, app = 'Chrome'): MacAskLook {
+       };
+     // Meridian's own key (0.x to 1.x, sidebar_handler.cc): Always Allow,
+     // or macOS asks at every start.
++    // As macOS words it in the system's language (Russian or English).
+     case 'safe-storage':
+-      return {
+-        style: 'keychain',
+-        icon: 'key',
+-        title: 'Meridian wants to use your confidential information stored ' +
+-            'in “Meridian Safe Storage” in your keychain.',
+-        text: 'To allow this, enter the “login” keychain password.',
+-        buttons: ['Always Allow', 'Deny', 'Allow'],
+-        press: 'Always Allow',
+-      };
+     case 'keychain':
+-    default:
++    default: {
++      const item = kind === 'safe-storage' ? 'Meridian' : app;
++      const always = tr('Всегда разрешать', 'Always Allow');
++      const allow = tr('Разрешить', 'Allow');
+       return {
+         style: 'keychain',
+         icon: 'key',
+-        title: `Meridian wants to use your confidential information stored ` +
+-            `in “${app} Safe Storage” in your keychain.`,
+-        text: 'To allow this, enter the “login” keychain password.',
+-        buttons: ['Always Allow', 'Deny', 'Allow'],
+-        press: 'Allow',
++        title: tr(
++            'Meridian хочет использовать конфиденциальную информацию, ' +
++                `хранящуюся в «${item} Safe Storage» в связке ключей.`,
++            'Meridian wants to use your confidential information stored ' +
++                `in “${item} Safe Storage” in your keychain.`),
++        text: tr('Чтобы разрешить это, введите пароль связки ключей «login».',
++                 'To allow this, enter the “login” keychain password.'),
++        buttons: [always, tr('Запретить', 'Deny'), allow],
++        press: kind === 'safe-storage' ? always : allow,
+       };
++    }
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
+index a9bbd8211a..4d7e25aa3b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
+@@ -799,6 +799,8 @@ kbd {
+   display: flex;
+   align-items: center;
+   gap: 7px;
++  min-width: 0;
++  max-width: 100%;
+   height: 26px;
+   padding: 0 8px;
+   border-radius: 7px;
+@@ -809,6 +811,13 @@ kbd {
+   transition: opacity 0.2s, transform 0.2s;
+ }
+ 
++.pv-space .nm {
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
+ .pv-space:first-child {
+   background: rgba(255, 255, 255, 0.6);
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+index 9c8a709abc..64f9c1ffc9 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+@@ -7,6 +7,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
+ import {agentLogo} from './agent_logos.js';
+ import {icon} from './icons.js';
+ import type {MeridianOnboardingElement} from './onboarding.js';
++import {tr} from './improve_words.js';
+ import {claudeApp, isMac, keyCaps} from './keys.js';
+ 
+ export function getHtml(this: MeridianOnboardingElement) {
+@@ -16,7 +17,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+   <div class="top">
+     <div class="grow"></div>
+     <button id="skip" class="skip" ?hidden="${this.step_ === 'done'}"
+-        @click="${this.onSkipClick_}">Skip</button>
++        @click="${this.onSkipClick_}">${tr('Пропустить', 'Skip')}</button>
+   </div>
+   <div class="stage">
+     ${repeat([this.step_], s => s, () => html`
+@@ -47,38 +48,54 @@ export function getHtml(this: MeridianOnboardingElement) {
+         ${this.step_ === 'ai' ? html`
+           <div class="ai-ask">
+             <div class="ai-orb"><i></i><i></i><i></i></div>
+-            <h2>We found ${this.aiBrand_} on your computer</h2>
+-            <p class="ai-question">Set up Meridian for you?</p>
++            <h2>${tr(`На компьютере есть ${this.aiBrand_}`,
++                     `We found ${this.aiBrand_} on your computer`)}</h2>
++            <p class="ai-question">${tr('Настроить Meridian под вас?',
++                                        'Set up Meridian for you?')}</p>
+             <div class="ai-found">
+               ${this.aiFound_.map(c => html`
+                 <span>${agentLogo(c.id, 16)} ${c.name}</span>`)}
+             </div>
+             <button id="aiYes" class="btn primary big"
+                 ?disabled="${!!this.busy_}" @click="${this.onAiYesClick_}">
+-              ${this.busy_ || 'Yes, set it up'}
++              ${this.busy_ || tr('Да, настроить', 'Yes, set it up')}
+             </button>
+             <button id="aiNo" class="link" ?hidden="${!!this.busy_}"
+-                @click="${this.onAiNoClick_}">Not now</button>
+-            <p class="whisper">It will be able to control Meridian: open pages,
+-              click and type, also on sites where you are signed in.
+-              ${this.aiProvider_ ? html`To suggest your setup it gets only your
+-                space names and the sites you use, never your pages, passwords
+-                or history.` : ''}</p>
++                @click="${this.onAiNoClick_}">${tr('Не сейчас', 'Not now')}</button>
++            <p class="whisper">${tr(
++                'Он сможет управлять Meridian: открывать страницы, нажимать ' +
++                    'и печатать, в том числе на сайтах, где вы вошли в ' +
++                    'аккаунт.',
++                'It will be able to control Meridian: open pages, click and ' +
++                    'type, also on sites where you are signed in.')}
++              ${this.aiProvider_ ? tr(
++                'Чтобы предложить настройку, он получит только названия ' +
++                    'ваших пространств и сайты, которыми вы пользуетесь. ' +
++                    'Ваши страницы, пароли и историю он не получит.',
++                'To suggest your setup it gets only your space names and ' +
++                    'the sites you use, never your pages, passwords or ' +
++                    'history.') : ''}</p>
+           </div>` : ''}
+ 
+         ${this.step_ === 'signin' ? html`
+           <div class="ai-ask signin-step">
+             <div class="ai-orb"><i></i><i></i><i></i></div>
+-            <h2>Sign in to Claude Code</h2>
+-            <p class="whisper top">Claude Code is on this computer but isn’t signed
+-              in yet, so Meridian’s AI (Ask, Improve with AI) can’t use it.
+-              Sign in once with your Claude account: a Terminal window opens
+-              and your browser asks you to log in.</p>
++            <h2>${tr('Войдите в Claude Code', 'Sign in to Claude Code')}</h2>
++            <p class="whisper top">${tr(
++                'Claude Code есть на этом компьютере, но вы в него ещё не ' +
++                    'вошли, поэтому ИИ в Meridian (Ask и «Убрать лишнее») ' +
++                    'не может им пользоваться. Войдите один раз со своим ' +
++                    'аккаунтом Claude: откроется окно Терминала, а браузер ' +
++                    'попросит вас войти.',
++                'Claude Code is on this computer but isn’t signed in yet, ' +
++                    'so Meridian’s AI (Ask, Improve with AI) can’t use it. ' +
++                    'Sign in once with your Claude account: a Terminal ' +
++                    'window opens and your browser asks you to log in.')}</p>
+             <button id="signIn" class="btn primary big"
+                 ?disabled="${!!this.busy_}" @click="${this.onSignInClick_}">
+-              ${this.busy_ || 'Sign in to Claude'}</button>
++              ${this.busy_ || tr('Войти в Claude', 'Sign in to Claude')}</button>
+             <button id="signInLater" class="link"
+-                @click="${this.onSignInLaterClick_}">Later</button>
++                @click="${this.onSignInLaterClick_}">${tr('Позже', 'Later')}</button>
+             ${this.signInNote_ ? html`
+               <p id="signInNote" class="whisper">${this.signInNote_}</p>` :
+                 ''}
+@@ -87,37 +104,26 @@ export function getHtml(this: MeridianOnboardingElement) {
+         ${this.step_ === 'arc' && this.arc_ ? html`
+           ${this.sources_.length ? html`
+             <div class="sources" role="radiogroup"
+-                aria-label="Where to move in from">
++                aria-label="${tr('Откуда переехать', 'Where to move in from')}">
+               ${this.sources_.map(k => html`
+                 <button class="source ${k === this.source_ ? 'on' : ''}"
+                     role="radio" aria-checked="${k === this.source_}"
+                     data-source="${k}" @click="${this.onSourceClick_}">
+-                  From ${this.nameOf_(k)}</button>`)}
++                  ${tr(`Из ${this.nameOf_(k)}`, `From ${this.nameOf_(k)}`)}</button>`)}
+             </div>` : ''}
+-          <h2>Bring everything from ${this.sourceName_}</h2>
++          <h2>${tr(`Перенести всё из ${this.sourceName_}`,
++                   `Bring everything from ${this.sourceName_}`)}</h2>
+           ${isMac && this.arc_.needsAccess ? html`
+-            <p class="whisper top">macOS keeps ${this.sourceName_}’s
+-              bookmarks and history private. Turn on Meridian in System
+-              Settings › Privacy & Security › Full Disk Access, then open
+-              Import from Another Browser again.</p>
++            <p class="whisper top">${this.accessText_()}</p>
+             <button id="fullDisk" class="pill"
+-                @click="${this.onFullDiskClick_}">Open System Settings</button>
++                @click="${this.onFullDiskClick_}">${
++                    tr('Открыть Системные настройки',
++                       'Open System Settings')}</button>
+           ` : html`
+-          <p class="whisper top">${
+-              this.source_ === 'arc' ?
+-              'Your spaces, pinned tabs and favorites move over as they are. ' +
+-                  'Arc stays untouched.' :
+-              this.limited_ ?
+-              `Your ${this.sourceName_} bookmarks become pinned tabs in a ` +
+-                  `space, and your history comes too. ${this.sourceName_} ` +
+-                  'stays untouched.' :
+-              `Each ${this.sourceName_} profile becomes a space: its ` +
+-                  'bookmarks as pinned tabs, the tabs you had open in Today. ' +
+-                  `${this.sourceName_} stays untouched.`}</p>
++          <p class="whisper top">${this.moveText_()}</p>
+           ${this.limited_ ? html`
+-            <p class="whisper limited" id="limited">Only bookmarks and history
+-              come from ${this.sourceName_}: its open tabs, passwords and
+-              sign-ins stay there.</p>` : ''}
++            <p class="whisper limited" id="limited">${this.limitedText_()}</p>` :
++              ''}
+           <div class="arc-move">
+             <div class="arc-stats">
+               ${this.stats_.map(x => html`<b>${x}</b>`)}
+@@ -134,35 +140,52 @@ export function getHtml(this: MeridianOnboardingElement) {
+                   @click="${this.onLoginsClick_}">
+                 <span class="opt-ic">${icon('lock', 16)}</span>
+                 ${isMac ? html`
+-                <span><b>Stay signed in to your sites</b>
+-                  <em>Sign-ins, saved passwords and cards, so you don’t have
+-                    to log in everywhere again</em></span>` : html`
+-                <span><b>Saved passwords and cards too</b>
+-                  <em>And sign-ins where ${this.sourceName_} lets another
+-                    browser read them: Chrome and others lock theirs to
+-                    themselves, and then sites ask you to sign in once
+-                    more</em></span>`}
++                <span><b>${tr('Остаться в аккаунтах на сайтах',
++                              'Stay signed in to your sites')}</b>
++                  <em>${tr('Входы на сайты, сохранённые пароли и карты, ' +
++                               'чтобы не входить везде заново',
++                           'Sign-ins, saved passwords and cards, so you ' +
++                               'don’t have to log in everywhere again')}</em>
++                </span>` : html`
++                <span><b>${tr('И сохранённые пароли с картами',
++                              'Saved passwords and cards too')}</b>
++                  <em>${tr(`И входы на сайты, если ${this.sourceName_} ` +
++                               'даёт их прочитать другому браузеру. Chrome ' +
++                               'и некоторые другие держат их только для ' +
++                               'себя, и тогда сайты попросят войти ещё раз',
++                           `And sign-ins where ${this.sourceName_} lets ` +
++                               'another browser read them: Chrome and ' +
++                               'others lock theirs to themselves, and then ' +
++                               'sites ask you to sign in once more')}</em>
++                </span>`}
+                 <span class="tick">${icon('check', 13)}</span>
+               </button>` : ''}
+           </div>`}
+           ${this.canStartFresh_ ? html`
+             <button id="fresh" class="link" @click="${this.onFreshClick_}">
+-              Start fresh instead</button>` : ''}
++              ${tr('Лучше начать с чистого листа',
++                   'Start fresh instead')}</button>` : ''}
+           ${this.note_ ? html`<p class="whisper">${this.note_}</p>` : ''}
+         ` : ''}
+ 
+         ${this.step_ === 'arc' && !this.arc_ ? html`
+-          <h2>${this.anyBrowser_ ? html`No other browser on this computer` :
+-                                  html`${this.sourceName_} isn’t on this computer`}</h2>
+-          <p class="whisper">There is nothing to bring over.</p>` : ''}
++          <h2>${this.anyBrowser_ ?
++              tr('На компьютере нет других браузеров',
++                 'No other browser on this computer') :
++              tr(`${this.sourceName_} на этом компьютере нет`,
++                 `${this.sourceName_} isn’t on this computer`)}</h2>
++          <p class="whisper">${tr('Переносить нечего.',
++                                  'There is nothing to bring over.')}</p>` :
++          ''}
+ 
+         ${this.step_ === 'tailor' ? html`
+-          <h2>Let’s make it yours</h2>
++          <h2>${tr('Настроим под вас', 'Let’s make it yours')}</h2>
+           <div class="tailor">
+             <div class="consent" ?hidden="${this.thinking_}">
+               <button id="useApps" class="pill ${this.useApps_ ? 'on' : ''}"
+                   @click="${this.onUseAppsClick_}">
+-                ${icon('grid', 15)} Look at the apps I use
++                ${icon('grid', 15)} ${tr('Посмотреть, какими приложениями я пользуюсь',
++                                         'Look at the apps I use')}
+               </button>
+             </div>
+             <div class="think" ?hidden="${!this.thinking_}">
+@@ -175,18 +198,29 @@ export function getHtml(this: MeridianOnboardingElement) {
+             </div>
+           </div>
+           ${this.asksAi_() ? html`
+-            <p class="whisper">To suggest spaces and favorites that fit you,
+-              ${this.aiName_()} gets your space names and the sites you use,
+-              never your pages, passwords or history, and nothing changes
+-              until you say so.</p>` : html`
+-            <p class="whisper">Meridian suggests spaces and favorites that fit
+-              you. This happens on your computer: nothing is sent anywhere, and
+-              nothing changes until you say so.</p>`}` : ''}
++            <p class="whisper">${tr(
++                'Чтобы предложить подходящие пространства и избранное, ' +
++                    `${this.aiName_()} получит названия ваших пространств ` +
++                    'и сайты, которыми вы пользуетесь. Ваши страницы, ' +
++                    'пароли и историю он не получит, и ничего не изменится, ' +
++                    'пока вы не согласитесь.',
++                'To suggest spaces and favorites that fit you, ' +
++                    `${this.aiName_()} gets your space names and the sites ` +
++                    'you use, never your pages, passwords or history, and ' +
++                    'nothing changes until you say so.')}</p>` : html`
++            <p class="whisper">${tr(
++                'Meridian предложит пространства и избранное под вас. Всё ' +
++                    'происходит на вашем компьютере: ничего никуда не ' +
++                    'отправляется и ничего не изменится, пока вы не ' +
++                    'согласитесь.',
++                'Meridian suggests spaces and favorites that fit you. This ' +
++                    'happens on your computer: nothing is sent anywhere, ' +
++                    'and nothing changes until you say so.')}</p>`}` : ''}
+ 
+         ${this.step_ === 'preview' ? html`
+           <div class="preview-title">
+             <span class="persona">${this.persona_}</span>
+-            <h2>Here’s your Meridian</h2>
++            <h2>${tr('Вот ваш Meridian', 'Here’s your Meridian')}</h2>
+           </div>
+           <div class="pv-window">
+             <div class="pv-side">
+@@ -201,13 +235,13 @@ export function getHtml(this: MeridianOnboardingElement) {
+               <div class="pv-spaces">
+                 ${this.keptSpaces_.map(s => html`
+                   <div class="pv-space kept" style="--c:${s.color}">
+-                    <em>${s.icon || '•'}</em>${s.name}
++                    <em>${s.icon || '•'}</em><span class="nm">${s.name}</span>
+                   </div>`)}
+                 ${this.chips_.map(s => html`
+                   <button class="pv-space ${s.off ? 'off' : ''}"
+                       style="--c:${s.color}" data-index="${s.index}"
+                       @click="${this.onChipClick_}">
+-                    <em>${s.icon}</em>${s.name}
++                    <em>${s.icon}</em><span class="nm">${s.name}</span>
+                   </button>`)}
+               </div>
+               <div class="pv-rows"><i></i><i></i><i class="s"></i></div>
+@@ -219,32 +253,46 @@ export function getHtml(this: MeridianOnboardingElement) {
+ 
+         ${this.step_ === 'claude' ? html`
+           <div class="claude-step">
+-            <h2>Claude needs a quick restart</h2>
+-            <p class="whisper top">Claude closes and opens again so it can
+-              use Meridian. If something there isn’t saved, Claude asks
+-              first.</p>
+-            <p class="whisper tight">The first time Claude works in Meridian,
+-              it asks for permission. Click <b>Allow</b>:</p>
++            <h2>${tr('Claude нужно быстро перезапустить',
++                     'Claude needs a quick restart')}</h2>
++            <p class="whisper top">${tr(
++                'Claude закроется и откроется снова, чтобы работать с ' +
++                    'Meridian. Если там что-то не сохранено, Claude сначала ' +
++                    'спросит.',
++                'Claude closes and opens again so it can use Meridian. If ' +
++                    'something there isn’t saved, Claude asks first.')}</p>
++            <p class="whisper tight">${tr(
++                'Когда Claude впервые начнёт работать в Meridian, он ' +
++                    'спросит разрешение. Нажмите',
++                'The first time Claude works in Meridian, it asks for ' +
++                    'permission. Click')} <b>Allow</b>:</p>
+             <meridian-allow-mock></meridian-allow-mock>
+-            <p class="whisper small">Its words may differ a little. Meridian
+-              may ask too before Claude changes something here: Allow that as
+-              well.</p>
++            <p class="whisper small">${tr(
++                'Слова там могут немного отличаться. Meridian тоже может ' +
++                    'спросить, прежде чем Claude что-то здесь изменит: ' +
++                    'разрешите и это.',
++                'Its words may differ a little. Meridian may ask too ' +
++                    'before Claude changes something here: Allow that as ' +
++                    'well.')}</p>
+             <button id="restartClaude" class="btn primary big"
+                 ?disabled="${!!this.busy_}"
+                 @click="${this.onRestartClaudeClick_}">
+-              ${this.busy_ || 'Restart Claude'}</button>
++              ${this.busy_ || tr('Перезапустить Claude', 'Restart Claude')}</button>
+             <button id="restartLater" class="link" ?hidden="${!!this.busy_}"
+-                @click="${this.onRestartLaterClick_}">Later</button>
++                @click="${this.onRestartLaterClick_}">${tr('Позже', 'Later')}</button>
+             ${this.restartNote_ ? html`
+               <p id="restartNote" class="whisper">${this.restartNote_}</p>` :
+                 ''}
+           </div>` : ''}
+ 
+         ${this.step_ === 'try' ? html`
+-          <h2>Try it with Claude</h2>
+-          <p class="whisper top">Pick one. Meridian gets the page ready and
+-            opens Claude with your request typed in. Press Enter there, then
+-            Allow.</p>
++          <h2>${tr('Попробуйте с Claude', 'Try it with Claude')}</h2>
++          <p class="whisper top">${tr(
++              'Выберите что-нибудь. Meridian подготовит страницу и откроет ' +
++                  'Claude с уже набранной просьбой. Нажмите там Enter, а ' +
++                  'потом Allow.',
++              'Pick one. Meridian gets the page ready and opens Claude with ' +
++                  'your request typed in. Press Enter there, then Allow.')}</p>
+           <div class="showcase">
+             <meridian-showcase @meridian-showcase="${this.onMeridianShowcase_}">
+             </meridian-showcase>
+@@ -253,59 +301,82 @@ export function getHtml(this: MeridianOnboardingElement) {
+         ${this.step_ === 'default' ? html`
+           <div class="hero">
+             <div class="mark">${icon('link', 46)}</div>
+-            <h2>Open your links in Meridian?</h2>
+-            <p class="whisper">Links from Mail, Slack, Notion and other apps
+-              will open here instead of your old browser. You can change this
+-              any time.</p>
++            <h2>${tr('Открывать ссылки в Meridian?',
++                     'Open your links in Meridian?')}</h2>
++            <p class="whisper">${tr(
++                'Ссылки из Почты, Slack, Notion и других приложений будут ' +
++                    'открываться здесь, а не в старом браузере. Это можно ' +
++                    'поменять в любой момент.',
++                'Links from Mail, Slack, Notion and other apps will open ' +
++                    'here instead of your old browser. You can change this ' +
++                    'any time.')}</p>
+             <button id="useMeridian" class="btn primary big default-btn"
+                 @click="${this.onDefaultClick_}">
+-              ${icon('check', 16)} Yes, use Meridian
++              ${icon('check', 16)} ${tr('Да, открывать в Meridian',
++                                        'Yes, use Meridian')}
+             </button>
+           </div>` : ''}
+ 
+         ${this.step_ === 'done' ? html`
+           <div class="hero">
+             <div class="mark done">${icon('check', 54)}</div>
+-            <h1>You’re all set</h1>
+-            <p class="whisper">Press ${keyCaps('⌘T').map(k => html`<kbd>${k}</kbd>`)} to open a new tab
+-              or find anything you had open.</p>
++            <h1>${tr('Всё готово', 'You’re all set')}</h1>
++            <p class="whisper">${tr('Нажмите', 'Press')} ${keyCaps('⌘T').map(k => html`<kbd>${k}</kbd>`)}${
++                tr(', чтобы открыть новую вкладку или найти всё, что у вас ' +
++                       'было открыто.',
++                   ' to open a new tab or find anything you had open.')}</p>
+             ${this.note_ ? html`<p class="whisper">${this.note_}</p>` : ''}
+             ${this.passwordsFile_ ? html`
+               <button id="passwordsFile" class="pill"
+                   @click="${this.onPasswordsFileClick_}">
+-                ${icon('lock', 15)} Import passwords from a file</button>` : ''}
++                ${icon('lock', 15)} ${tr('Импортировать пароли из файла',
++                                         'Import passwords from a file')}</button>` : ''}
+             <div class="tries ${this.showGetClaude_() ? 'four' : ''}">
+               <button class="try" data-try="ask" @click="${this.onTryClick_}">
+                 <span class="try-ic">${icon('sparkles', 17)}</span>
+-                <b>Ask about a page</b><em>Get an answer from what’s open</em>
++                <b>${tr('Спросить о странице', 'Ask about a page')}</b><em>${
++                    tr('Ответ по тому, что открыто',
++                       'Get an answer from what’s open')}</em>
+               </button>
+               <button class="try" data-try="boost" @click="${this.onTryClick_}">
+                 <span class="try-ic">${icon('sliders', 17)}</span>
+-                <b>Clean up a site</b><em>Remove what distracts you</em>
++                <b>${tr('Почистить сайт', 'Clean up a site')}</b><em>${
++                    tr('Убрать то, что отвлекает',
++                       'Remove what distracts you')}</em>
+               </button>
+               <button class="try" data-try="split" @click="${this.onTryClick_}">
+                 <span class="try-ic">${icon('split', 17)}</span>
+-                <b>Two tabs side by side</b><em>Read and work at once</em>
++                <b>${tr('Две вкладки рядом', 'Two tabs side by side')}</b><em>${
++                    tr('Читать и работать одновременно',
++                       'Read and work at once')}</em>
+               </button>
+               <!-- No agent at all: Claude, as a tile of the same grid. -->
+               ${this.showGetClaude_() ? html`
+                 <button id="getClaude" class="try"
+                     @click="${this.onGetClaudeClick_}">
+                   <span class="try-ic">${icon('external', 17)}</span>
+-                  <b>Get ${claudeApp}</b>
+-                  <em>Free; Meridian sets it up for you</em>
++                  <b>${tr(`Установить ${claudeApp.replace(' for ', ' для ')}`,
++                          `Get ${claudeApp}`)}</b>
++                  <em>${tr('Бесплатно, Meridian всё настроит сам',
++                           'Free; Meridian sets it up for you')}</em>
+                 </button>` : ''}
+             </div>
+             ${this.desktopConnected_ && !this.canRestartClaude_ ? html`
+               <div class="ai-done">
+                 <span>${this.restartNote_ || (this.canRestartClaude_ ?
+-                    'Restart Claude, then ask it to do something in Meridian.' :
+-                    'Close Claude and open it again, then ask it to do ' +
+-                        'something in Meridian.')}
++                    tr('Перезапустите Claude и попросите его что-нибудь ' +
++                           'сделать в Meridian.',
++                       'Restart Claude, then ask it to do something in ' +
++                           'Meridian.') :
++                    tr('Закройте Claude, откройте снова и попросите его ' +
++                           'что-нибудь сделать в Meridian.',
++                       'Close Claude and open it again, then ask it to do ' +
++                           'something in Meridian.'))}
+                 </span>
+                 ${!this.restartNote_ && this.canRestartClaude_ ? html`
+                   <button id="restartClaude" class="btn ghost restart"
+-                      @click="${this.onRestartClick_}">Restart Claude</button>` :
++                      @click="${this.onRestartClick_}">${
++                          tr('Перезапустить Claude', 'Restart Claude')}</button>` :
+                     ''}
+               </div>` : ''}
+             ${this.restartApps_.length ? html`
+@@ -314,7 +385,8 @@ export function getHtml(this: MeridianOnboardingElement) {
+               </div>` : ''}
+             ${this.canUndo_ ? html`
+               <button id="undoSetup" class="link"
+-                  @click="${this.onUndoSetupClick_}">Undo this setup</button>` :
++                  @click="${this.onUndoSetupClick_}">${
++                      tr('Отменить эту настройку', 'Undo this setup')}</button>` :
+                 ''}
+             <!-- Last, so nothing above moves when it comes in. -->
+             ${this.checks_.length ? html`
+@@ -343,7 +415,8 @@ export function getHtml(this: MeridianOnboardingElement) {
+     <div class="dots">
+       ${this.dots_.map(d => html`
+         <button class="dot ${d.cls}" data-index="${d.index}"
+-            aria-label="Step ${d.index + 1}" @click="${this.onDotClick_}">
++            aria-label="${tr(`Шаг ${d.index + 1}`, `Step ${d.index + 1}`)}"
++            @click="${this.onDotClick_}">
+         </button>`)}
+     </div>
+     <button id="next"
+@@ -359,40 +432,66 @@ export function getHtml(this: MeridianOnboardingElement) {
+   ${isMac && this.confirmLogins_ ? html`
+     <div class="confirm" role="dialog" aria-modal="true">
+       <div class="card">
+-        <h3>Your Mac will ask for permission</h3>
+-        <p>To keep you signed in to your sites, Meridian copies
+-          ${this.sourceName_}’s sign-ins, saved passwords and cards.
+-          Your Mac will ask whether Meridian may read them: type the password
+-          you unlock your Mac with and click <b>Allow</b>. Meridian needs this
+-          only now, so there’s no need for Always Allow.</p>
++        <h3>${tr('Mac попросит разрешение',
++                 'Your Mac will ask for permission')}</h3>
++        <p>${tr(
++            'Чтобы вы остались в аккаунтах на сайтах, Meridian скопирует ' +
++                `входы, сохранённые пароли и карты из ${this.sourceName_}. ` +
++                'Mac спросит, можно ли Meridian их прочитать: введите ' +
++                'пароль, которым вы разблокируете Mac, и нажмите',
++            'To keep you signed in to your sites, Meridian copies ' +
++                `${this.sourceName_}’s sign-ins, saved passwords and ` +
++                'cards. Your Mac will ask whether Meridian may read them: ' +
++                'type the password you unlock your Mac with and click')}
++          <b>${tr('Разрешить', 'Allow')}</b>${tr(
++            '. Это нужно только сейчас, поэтому «Всегда разрешать» не нужно.',
++            '. Meridian needs this only now, so there’s no need for Always ' +
++                'Allow.')}</p>
+         <div class="mac-ask">
+           <meridian-mac-ask kind="keychain" .app="${this.keychainName_}">
+           </meridian-mac-ask>
+         </div>
+-        <p class="small">Nothing leaves your computer, and ${this.sourceName_}
+-          stays as it is. Pressed Deny? Your tabs and bookmarks still come
+-          over; bring the sign-ins later from ${this.importPath_()}.</p>
++        <p class="small">${tr(
++            `Ничего не покидает ваш компьютер, а ${this.sourceName_} ` +
++                'останется как есть. Нажали «Запретить»? Вкладки и закладки ' +
++                'всё равно перенесутся, а входы можно будет перенести ' +
++                `позже: ${this.importPath_()}.`,
++            `Nothing leaves your computer, and ${this.sourceName_} stays ` +
++                'as it is. Pressed Deny? Your tabs and bookmarks still come ' +
++                'over; bring the sign-ins later from ' +
++                `${this.importPath_()}.`)}</p>
+         <div class="card-actions">
+           <button id="confirmCancel" class="btn ghost"
+-              @click="${this.onConfirmCancelClick_}">Cancel</button>
++              @click="${this.onConfirmCancelClick_}">${
++                  tr('Отмена', 'Cancel')}</button>
+           <button id="confirmContinue" class="btn primary"
+-              @click="${this.onConfirmContinueClick_}">Continue</button>
++              @click="${this.onConfirmContinueClick_}">${
++                  tr('Продолжить', 'Continue')}</button>
+         </div>
+       </div>
+     </div>` : ''}
+   ${this.confirmRestart_ ? html`
+     <div class="confirm" role="dialog" aria-modal="true">
+       <div class="card">
+-        <h3>Restart Claude?</h3>
+-        <p>Claude will close and open again so it can use Meridian. If you have
+-          unsaved work there, Claude asks first, and nothing is forced. A first
+-          request will be waiting in Claude and on your clipboard. It only
+-          runs if you press Enter.</p>
++        <h3>${tr('Перезапустить Claude?', 'Restart Claude?')}</h3>
++        <p>${tr(
++            'Claude закроется и откроется снова, чтобы работать с ' +
++                'Meridian. Если там есть несохранённое, Claude сначала ' +
++                'спросит, ничего не закроется насильно. Первая просьба ' +
++                'будет ждать в Claude и в буфере обмена и выполнится, ' +
++                'только если вы нажмёте Enter.',
++            'Claude will close and open again so it can use Meridian. If ' +
++                'you have unsaved work there, Claude asks first, and ' +
++                'nothing is forced. A first request will be waiting in ' +
++                'Claude and on your clipboard. It only runs if you press ' +
++                'Enter.')}</p>
+         <div class="card-actions">
+           <button class="btn ghost"
+-              @click="${this.onRestartCancelClick_}">Cancel</button>
++              @click="${this.onRestartCancelClick_}">${
++                  tr('Отмена', 'Cancel')}</button>
+           <button id="restartGo" class="btn primary"
+-              @click="${this.onRestartGoClick_}">Restart</button>
++              @click="${this.onRestartGoClick_}">${
++                  tr('Перезапустить', 'Restart')}</button>
+         </div>
+       </div>
+     </div>` : ''}
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index f33b80b6e5..251a939f72 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -25,6 +25,7 @@ import './mac_ask.js';
+ import './showcase.js';
+ 
+ import {heroCta} from './hero_picker.js';
++import {improveInRussian, tr} from './improve_words.js';
+ import {IMPORT_KINDS, IMPORT_SOURCES, sourceName} from './import_sources.js';
+ import {isMac} from './keys.js';
+ import {getCss} from './onboarding.css.js';
+@@ -37,11 +38,13 @@ export type StepName = 'hello'|'hero'|'ai'|'signin'|'arc'|'tailor'|'preview'|
+ const RESTART_TO_USE =
+     new Set(['opencode', 'cursor', 'vscode', 'windsurf', 'goose']);
+ 
+-// "Cursor", "Cursor and VS Code", "Cursor, VS Code and Goose".
++// "Cursor", "Cursor and VS Code", "Cursor, VS Code and Goose" («и» in
++// Russian).
+ function namesText(names: string[]): string {
+   return names.length < 2 ?
+       names.join('') :
+-      `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
++      `${names.slice(0, -1).join(', ')} ${tr('и', 'and')} ${
++          names[names.length - 1]}`;
+ }
+ 
+ const HELLOS = [
+@@ -69,9 +72,36 @@ const FAV_COLORS: Record<string, string> = {
+   'Microsoft Teams': '#6264a7',
+ };
+ 
+-// "1 profile", "12 open tabs": a count and its word.
+-function count(n: number, one: string, many = `${one}s`): string {
+-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
++// A count and its word in the browser's language: "1 profile", "12 open
++// tabs"; «1 профиль», «3 профиля», «12 профилей». `word` is one of WORDS.
++const WORDS: Record<string, {en: [string, string], ru: [string, string, string]}> = {
++  profile: {en: ['profile', 'profiles'], ru: ['профиль', 'профиля', 'профилей']},
++  bookmark: {en: ['bookmark', 'bookmarks'], ru: ['закладка', 'закладки', 'закладок']},
++  page: {en: ['page', 'pages'], ru: ['страница', 'страницы', 'страниц']},
++  openTab: {en: ['open tab', 'open tabs'],
++            ru: ['открытая вкладка', 'открытые вкладки', 'открытых вкладок']},
++  password: {en: ['password', 'passwords'], ru: ['пароль', 'пароля', 'паролей']},
++  space: {en: ['space', 'spaces'],
++          ru: ['пространство', 'пространства', 'пространств']},
++  tab: {en: ['tab', 'tabs'], ru: ['вкладка', 'вкладки', 'вкладок']},
++  favorite: {en: ['favorite', 'favorites'],
++             ru: ['сайт в избранном', 'сайта в избранном', 'сайтов в избранном']},
++  card: {en: ['card', 'cards'], ru: ['карта', 'карты', 'карт']},
++  signIn: {en: ['sign-in', 'sign-ins'], ru: ['вход', 'входа', 'входов']},
++};
++
++export function count(n: number, word: string): string {
++  const w = WORDS[word]!;
++  if (!improveInRussian()) {
++    return `${n.toLocaleString('en-US')} ${n === 1 ? w.en[0] : w.en[1]}`;
++  }
++  const tens = n % 100;
++  const ones = n % 10;
++  const form = tens >= 11 && tens <= 14 ? 2 :
++      ones === 1                        ? 0 :
++      ones >= 2 && ones <= 4            ? 1 :
++                                          2;
++  return `${n.toLocaleString('ru-RU')} ${w.ru[form]}`;
+ }
+ 
+ // The moving-in step's counts. Chrome and the other Chromium browsers: their
+@@ -83,14 +113,17 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
+     return [
+       p.spaceCount > 1 ? count(p.spaceCount, 'profile') : '',
+       count(p.pinnedCount, 'bookmark'),
+-      p.historyCount ? count(p.historyCount, 'page', 'pages') + ' of history' :
+-                       '',
++      // Safari: the tabs that were open in it (its last session).
++      p.todayCount ? count(p.todayCount, 'openTab') : '',
++      p.historyCount ?
++          count(p.historyCount, 'page') + tr(' истории', ' of history') :
++          '',
+     ].filter(x => x);
+   }
+   if (kind !== 'arc') {
+     return [
+       count(p.spaceCount, 'profile'),
+-      p.todayCount ? count(p.todayCount, 'open tab') : '',
++      p.todayCount ? count(p.todayCount, 'openTab') : '',
+       p.pinnedCount ? count(p.pinnedCount, 'bookmark') : '',
+       p.passwordCount ? count(p.passwordCount, 'password') : '',
+     ].filter(x => x);
+@@ -224,7 +257,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+   // Derived in willUpdate() for the template.
+   protected accessor dots_: Dot[] = [];
+   protected accessor stepIndex_: number = 0;
+-  protected accessor nextLabel_: string = 'Continue';
++  protected accessor nextLabel_: string = '';
+   protected accessor arcSpaces_: SpaceChip[] = [];
+   protected accessor tiles_: FavTile[] = [];
+   protected accessor chips_: SpaceChip[] = [];
+@@ -376,7 +409,6 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.limited_ = !!IMPORT_SOURCES[kind]?.limited;
+     this.arc_ = preview;
+     this.withLogins_ = !!preview?.loginsAvailable;
+-    this.stats_ = preview ? statsOf(kind, preview) : [];
+   }
+ 
+   protected nameOf_(kind: string): string {
+@@ -387,13 +419,74 @@ export class MeridianOnboardingElement extends CrLitElement {
+   protected importPath_(): string {
+     if (!isMac) {
+       // Windows: the menu at the left of the top bar (sidebar.ts).
+-      return `the Meridian menu › Import from ${this.sourceName_}`;
++      return tr(`меню Meridian › Import from ${this.sourceName_}`,
++                `the Meridian menu › Import from ${this.sourceName_}`);
+     }
+     return this.source_ === 'arc' ?
+-        'File › Import from Arc' :
++        tr('Файл › Import from Arc', 'File › Import from Arc') :
+         `Meridian › Import from Another Browser (${this.sourceName_})`;
+   }
+ 
++  // The moving-in step's words.
++  protected accessText_(): string {
++    const n = this.sourceName_;
++    return tr(
++        `macOS не даёт другим приложениям читать закладки и историю ${n}. ` +
++            'Включите Meridian в Системных настройках › Конфиденциальность ' +
++            'и безопасность › Полный доступ к диску, а потом снова откройте ' +
++            '«Import from Another Browser…» в меню Meridian.',
++        `macOS keeps ${n}’s bookmarks and history private. Turn on ` +
++            'Meridian in System Settings › Privacy & Security › Full Disk ' +
++            'Access, then open Import from Another Browser… again.');
++  }
++
++  protected moveText_(): string {
++    const n = this.sourceName_;
++    if (this.source_ === 'arc') {
++      return tr(
++          'Ваши пространства, закреплённые вкладки и избранное переедут ' +
++              'как есть. Arc останется нетронутым.',
++          'Your spaces, pinned tabs and favorites move over as they are. ' +
++              'Arc stays untouched.');
++    }
++    if (this.limited_ && this.arc_?.todayCount) {
++      return tr(
++          `Закладки ${n} станут закреплёнными вкладками в пространстве, ` +
++              'открытые вкладки окажутся в «Сегодня», история тоже ' +
++              `переедет. ${n} останется нетронутым.`,
++          `Your ${n} bookmarks become pinned tabs in a space, the tabs you ` +
++              `had open go to Today, and your history comes too. ${n} ` +
++              'stays untouched.');
++    }
++    if (this.limited_) {
++      return tr(
++          `Закладки ${n} станут закреплёнными вкладками в пространстве, ` +
++              `история тоже переедет. ${n} останется нетронутым.`,
++          `Your ${n} bookmarks become pinned tabs in a space, and your ` +
++              `history comes too. ${n} stays untouched.`);
++    }
++    return tr(
++        `Каждый профиль ${n} станет пространством: его закладки станут ` +
++            'закреплёнными вкладками, а открытые вкладки окажутся в ' +
++            `«Сегодня». ${n} останется нетронутым.`,
++        `Each ${n} profile becomes a space: its bookmarks as pinned tabs, ` +
++            `the tabs you had open in Today. ${n} stays untouched.`);
++  }
++
++  protected limitedText_(): string {
++    const n = this.sourceName_;
++    if (this.arc_?.todayCount) {
++      return tr(
++          `Пароли и входы на сайты из ${n} не переносятся: они останутся там.`,
++          `Passwords and sign-ins don’t come from ${n}: they stay there.`);
++    }
++    return tr(
++        `Из ${n} переносятся только закладки и история: открытые вкладки, ` +
++            'пароли и входы на сайты останутся там.',
++        `Only bookmarks and history come from ${n}: its open tabs, ` +
++            'passwords and sign-ins stay there.');
++  }
++
+   // Safari: macOS's Full Disk Access, where Meridian can be allowed.
+   protected onFullDiskClick_() {
+     this.handler_.openSystemSettingsFor('full-disk');
+@@ -477,15 +570,18 @@ export class MeridianOnboardingElement extends CrLitElement {
+       hero: heroCta(this.heroPersona_),
+       ai: '',
+       signin: '',
+-      arc: this.arc_ && !this.arc_.needsAccess ? 'Bring everything' :
+-                                                 'Continue',
+-      tailor: 'Suggest a setup',
+-      preview: 'Looks great',
++      arc: this.arc_ && !this.arc_.needsAccess ?
++          tr('Перенести всё', 'Bring everything') :
++          tr('Продолжить', 'Continue'),
++      tailor: tr('Предложить настройку', 'Suggest a setup'),
++      preview: tr('Отлично', 'Looks great'),
+       claude: '',
+-      try: 'Maybe later',
+-      default: 'Not now',
+-      done: 'Start browsing',
++      try: tr('Может быть, позже', 'Maybe later'),
++      default: tr('Не сейчас', 'Not now'),
++      done: tr('Начать', 'Start browsing'),
+     }[this.step_];
++    // (Here, not when the preview is read: in the page's language.)
++    this.stats_ = this.arc_ ? statsOf(this.source_, this.arc_) : [];
+     this.canStartFresh_ = this.steps_.includes('hello');
+     this.arcSpaces_ = (this.arc_?.spaces || []).map(
+         (s, index) => ({index, name: s.name, icon: s.icon,
+@@ -495,7 +591,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.tiles_ = (p?.favorites || []).map((f, index) => ({
+                                              index,
+                                              title: f.title,
+-                                             letter: f.title.charAt(0),
++                                             // The first character, whole
++                                             // (an emoji or a letter).
++                                             letter: [...f.title][0] || '',
+                                              color: FAV_COLORS[f.title] ||
+                                                  '#8a8fe0',
+                                              off: !this.pickedFavorites_[index],
+@@ -532,16 +630,23 @@ export class MeridianOnboardingElement extends CrLitElement {
+   // The line under the preview: what stays, and that a click leaves out.
+   protected previewNote_(): string {
+     const n = this.keptSpaces_.length;
++    const kept = improveInRussian() ?
++        (n === 1 ? 'Ваше пространство останется как есть. ' :
++                   `Ваши ${count(n, 'space')} останутся как есть. `) :
++        `Your ${count(n, 'space')} ${n === 1 ? 'stays' : 'stay'} as ${
++            n === 1 ? 'it is' : 'they are'}. `;
+     if (n && this.hasOwnSpaces_() && this.chips_.length &&
+         this.chips_.every(c => c.off)) {
+-      return `Your ${count(n, 'space')} ${n === 1 ? 'stays' : 'stay'} as ${
+-                 n === 1 ? 'it is' : 'they are'}. ` +
+-          'The suggested spaces are off: click one to add it.';
++      return kept +
++          tr('Предложенные пространства выключены: нажмите на любое, ' +
++                 'чтобы добавить его.',
++             'The suggested spaces are off: click one to add it.');
+     }
+-    return n ? `Your ${count(n, 'space')} ${n === 1 ? 'stays' : 'stay'} as ${
+-                   n === 1 ? 'it is' : 'they are'}. ` +
+-            'Click anything new to leave it out.' :
+-               'Click anything to leave it out.';
++    return n ? kept +
++            tr('Нажмите на новое, если оно не нужно.',
++               'Click anything new to leave it out.') :
++               tr('Нажмите на то, что не нужно, и оно не добавится.',
++                  'Click anything to leave it out.');
+   }
+ 
+   // Whether this setup is worked out by an AI, so the words can say so.
+@@ -706,7 +811,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.busy_) {
+       return;
+     }
+-    this.busy_ = 'One moment…';
++    this.busy_ = tr('Секунду…', 'One moment…');
+     const {isDefault} = await this.handler_.setDefaultBrowser();
+     this.busy_ = '';
+     if (isDefault) {
+@@ -726,9 +831,12 @@ export class MeridianOnboardingElement extends CrLitElement {
+   // ------------------------------------------------------------ the AI
+ 
+   protected restartText_(): string {
+-    return `Restart ${namesText(this.restartApps_)}, then ask ` +
+-        `${this.restartApps_.length > 1 ? 'them' : 'it'} to do something ` +
+-        'in Meridian.';
++    const many = this.restartApps_.length > 1;
++    return tr(
++        `Перезапустите ${namesText(this.restartApps_)} и попросите ` +
++            `${many ? 'их' : 'его'} что-нибудь сделать в Meridian.`,
++        `Restart ${namesText(this.restartApps_)}, then ask ` +
++            `${many ? 'them' : 'it'} to do something in Meridian.`);
+   }
+ 
+   // One Yes: everything found is connected, with control of the browser
+@@ -737,7 +845,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.busy_) {
+       return;
+     }
+-    this.busy_ = 'Connecting…';
++    this.busy_ = tr('Подключаю…', 'Connecting…');
+     const failed: string[] = [];
+     const restart: string[] = [];
+     const why: string[] = [];
+@@ -769,8 +877,13 @@ export class MeridianOnboardingElement extends CrLitElement {
+     const real = failed.filter((_, i) => !/beta leaves/.test(why[i] || ''));
+     if (real.length) {
+       // Each with why: never a silent failure.
+-      this.note_ = `${real.join(' and ')} can’t use Meridian yet (${
+-          why.filter(w => !/beta leaves/.test(w)).join('; ')}). The list below has a button to try again.`;
++      const reasons = why.filter(w => !/beta leaves/.test(w)).join('; ');
++      this.note_ = tr(
++          `${namesText(real)} пока не ${real.length > 1 ? 'могут' : 'может'} ` +
++              `работать с Meridian (${reasons}). В списке ниже есть кнопка, ` +
++              'чтобы попробовать ещё раз.',
++          `${namesText(real)} can’t use Meridian yet (${reasons}). The list ` +
++              'below has a button to try again.');
+     }
+     this.aiYes_ = true;
+     this.steps_ = this.tourSteps_();
+@@ -790,12 +903,16 @@ export class MeridianOnboardingElement extends CrLitElement {
+     const {ok, error} =
+         await this.handler_.runAiSetup('claude-code', 'login');
+     if (!ok) {
+-      this.signInNote_ = error || 'Terminal didn’t open.';
++      this.signInNote_ =
++          error || tr('Терминал не открылся.', 'Terminal didn’t open.');
+       return;
+     }
+-    this.busy_ = 'Waiting for you to sign in…';
+-    this.signInNote_ = 'Finish signing in in the Terminal window that just ' +
+-        'opened. This continues by itself when you’re done.';
++    this.busy_ = tr('Жду, пока вы войдёте…', 'Waiting for you to sign in…');
++    this.signInNote_ = tr(
++        'Закончите вход в только что открывшемся окне Терминала. Дальше ' +
++            'всё продолжится само.',
++        'Finish signing in in the Terminal window that just opened. This ' +
++            'continues by itself when you’re done.');
+     this.waitForSignIn_(() => {
+       this.busy_ = '';
+       this.signInNote_ = '';
+@@ -838,8 +955,11 @@ export class MeridianOnboardingElement extends CrLitElement {
+       if (Date.now() - start > 5 * 60_000) {
+         this.stopSignInPoll_();
+         this.busy_ = '';
+-        this.signInNote_ = 'Not signed in yet. Try again, or finish later ' +
+-            'from the list at the end.';
++        this.signInNote_ = tr(
++            'Вход ещё не выполнен. Попробуйте ещё раз или закончите позже ' +
++                'из списка в конце.',
++            'Not signed in yet. Try again, or finish later from the list ' +
++                'at the end.');
+         this.checkNote_ = this.signInNote_;
+       }
+     };
+@@ -881,14 +1001,16 @@ export class MeridianOnboardingElement extends CrLitElement {
+         const {ok, output} = await this.handler_.connectAgentCli(
+             id === 'claude-code' ? 'claude' : id);
+         if (!ok) {
+-          this.checkNote_ = `${check.name} wasn’t connected: ${output}`;
++          this.checkNote_ = tr(`${check.name} не подключился: ${output}`,
++                               `${check.name} wasn’t connected: ${output}`);
+         }
+         break;
+       }
+       case 'restart-desktop':
+       case 'open-desktop': {
+         this.checkNote_ = check.fix === 'restart-desktop' ?
+-            'Restarting Claude…' : 'Opening Claude…';
++            tr('Перезапускаю Claude…', 'Restarting Claude…') :
++            tr('Открываю Claude…', 'Opening Claude…');
+         const {ok, message} = check.fix === 'restart-desktop' ?
+             await this.handler_.restartClaudeDesktop() :
+             await this.handler_.openInClaude('');
+@@ -902,12 +1024,15 @@ export class MeridianOnboardingElement extends CrLitElement {
+         const {ok, error} = await this.handler_.runAiSetup(
+             'claude-code', check.fix === 'update' ? 'install' : 'login');
+         if (!ok) {
+-          this.checkNote_ = error || 'Terminal didn’t open.';
++          this.checkNote_ =
++              error || tr('Терминал не открылся.', 'Terminal didn’t open.');
+           break;
+         }
+         this.checkNote_ = check.fix === 'update' ?
+-            'Updating Claude Code in Terminal…' :
+-            'Finish signing in in the Terminal window that just opened.';
++            tr('Обновляю Claude Code в Терминале…',
++               'Updating Claude Code in Terminal…') :
++            tr('Закончите вход в только что открывшемся окне Терминала.',
++               'Finish signing in in the Terminal window that just opened.');
+         this.waitForSignIn_(() => {
+           this.checkNote_ = '';
+           this.runChecks_();
+@@ -932,7 +1057,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+ 
+   protected async onRestartGoClick_() {
+     this.confirmRestart_ = false;
+-    this.restartNote_ = 'Restarting Claude…';
++    this.restartNote_ = tr('Перезапускаю Claude…', 'Restarting Claude…');
+     const {message} = await this.handler_.restartClaudeDesktop();
+     this.restartNote_ = message;
+   }
+@@ -943,7 +1068,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.busy_) {
+       return;
+     }
+-    this.busy_ = 'Restarting Claude…';
++    this.busy_ = tr('Перезапускаю Claude…', 'Restarting Claude…');
+     this.restartNote_ = '';
+     const {ok, message} = await this.handler_.openInClaude('');
+     this.busy_ = '';
+@@ -966,7 +1091,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+   protected onUndoSetupClick_() {
+     this.handler_.undoSetup();
+     this.canUndo_ = false;
+-    this.note_ = 'Back to how it was.';
++    this.note_ = tr('Всё вернулось как было.', 'Back to how it was.');
+   }
+ 
+   // Meridian's Passwords, where Import passwords takes the browser's file.
+@@ -1007,7 +1132,12 @@ export class MeridianOnboardingElement extends CrLitElement {
+       this.confirmLogins_ = true;
+       return;
+     }
+-    this.busy_ = 'Moving in…';
++    this.busy_ = tr('Переезжаю…', 'Moving in…');
++    // What this move says, from scratch: moving in again (Back, then Bring
++    // everything) says it once, not twice.
++    const notes: string[] = [];
++    this.note_ = '';
++    this.passwordsFile_ = false;
+     const {ok} = await this.handler_.importArc(this.source_);
+     // The space bar says once what its icons are (sidebar.ts).
+     if (ok && this.source_ === 'arc') {
+@@ -1025,16 +1155,25 @@ export class MeridianOnboardingElement extends CrLitElement {
+         cards ? count(cards, 'card') : '',
+       ].filter(x => x);
+       const name = this.sourceName_;
+-      this.note_ = error === 'denied' ?
+-          `Sign-ins weren’t brought over. You can try again from ${this.importPath_()}.` :
++      const path = this.importPath_();
++      notes.push(
++          error === 'denied' ?
++              tr(`Входы на сайты не перенеслись. Можно попробовать ещё раз: ${path}.`,
++                 `Sign-ins weren’t brought over. You can try again from ${path}.`) :
+           error === 'app-bound' ?
+-          `${name} locks its sign-ins to itself, so no other browser can read them: sign in to your sites once more${more.length ? ` (${more.join(', ')} came over)` : ''}.${passwords ? '' : ` For its passwords, use Export passwords in ${name}’s password manager settings, then import that file here.`}` :
++              tr(`${name} держит входы на сайты только для себя, другой браузер не может их прочитать: войдите на сайты ещё раз${more.length ? ` (перенеслось: ${more.join(', ')})` : ''}.${passwords ? '' : ` Чтобы перенести пароли, выберите «Экспорт паролей» в настройках паролей ${name}, а потом импортируйте этот файл здесь.`}`,
++                 `${name} locks its sign-ins to itself, so no other browser can read them: sign in to your sites once more${more.length ? ` (${more.join(', ')} came over)` : ''}.${passwords ? '' : ` For its passwords, use Export passwords in ${name}’s password manager settings, then import that file here.`}`) :
+           error === 'busy' ?
+-          `Sign-ins weren’t brought over: ${name} is open. Close every ${name} window, then try again from ${this.importPath_()}.` :
+-          error ? `${name}’s sign-ins couldn’t be read.` :
+-                  `You’re still signed in to your sites (${
+-                      [count(imported, 'sign-in'), ...more].join(
+-                          ', ')} brought over).`;
++              tr(`Входы на сайты не перенеслись: ${name} открыт. Закройте все окна ${name} и попробуйте ещё раз: ${path}.`,
++                 `Sign-ins weren’t brought over: ${name} is open. Close every ${name} window, then try again from ${path}.`) :
++          error ?
++              tr(`Не получилось прочитать входы на сайты из ${name}.`,
++                 `${name}’s sign-ins couldn’t be read.`) :
++              tr(`Вы остались в аккаунтах на сайтах (перенеслось: ${
++                     [count(imported, 'signIn'), ...more].join(', ')}).`,
++                 `You’re still signed in to your sites (${
++                     [count(imported, 'signIn'), ...more].join(
++                         ', ')} brought over).`));
+       this.passwordsFile_ = error === 'app-bound' && !passwords;
+     }
+     // History, permissions, sites' data and the rest: nothing to ask.
+@@ -1042,29 +1181,33 @@ export class MeridianOnboardingElement extends CrLitElement {
+       const {result} = await this.handler_.importArcData(this.source_);
+       window.dispatchEvent(new Event('meridian-icons-changed'));
+       if (!result.error) {
+-        this.note_ = [this.note_, 'Your history and the rest came too.']
+-                         .filter(x => x)
+-                         .join(' ');
++        notes.push(tr('История и остальное тоже переехали.',
++                      'Your history and the rest came too.'));
+       }
+     }
+     // Yandex Browser keeps its passwords under a key of its own: nothing
+     // to read them with. Said as it is, with the file way (if it gives one).
+     if (ok && this.source_ === 'yandex') {
+-      this.note_ = [
+-        this.note_,
+-        'Yandex Browser locks its passwords with a key of its own, so ' +
+-            'Meridian can’t read them. If Yandex Browser can save them to a ' +
+-            'file, you can import that file here.',
+-      ].filter(x => x).join(' ');
++      notes.push(tr(
++          'Яндекс Браузер закрывает пароли своим ключом, поэтому Meridian ' +
++              'не может их прочитать. Если Яндекс Браузер умеет сохранять ' +
++              'их в файл, этот файл можно импортировать здесь.',
++          'Yandex Browser locks its passwords with a key of its own, so ' +
++              'Meridian can’t read them. If Yandex Browser can save them ' +
++              'to a file, you can import that file here.'));
+       this.passwordsFile_ = true;
+     }
++    // Each sentence once.
++    this.note_ = [...new Set(notes.filter(x => x))].join(' ');
+     this.advance_();
+   }
+ 
+   private async suggest_() {
+-    this.busy_ = 'One moment…';
++    this.busy_ = tr('Секунду…', 'One moment…');
+     this.thinking_ = true;
+-    this.lines_ = this.useApps_ ? ['Looking at your apps…'] : [];
++    this.lines_ =
++        this.useApps_ ? [tr('Смотрю ваши приложения…', 'Looking at your apps…')] :
++                        [];
+     const [{proposal: local}] = await Promise.all([
+       this.handler_.proposeSetup(
+           this.useApps_, this.heroDone_ ? this.heroPersona_ : ''),
+@@ -1078,7 +1221,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.asksAi_()) {
+       this.lines_ = [
+         ...this.lines_,
+-        `Asking ${this.aiName_()}…`,
++        tr(`Спрашиваю ${this.aiName_()}…`, `Asking ${this.aiName_()}…`),
+       ];
+       const {proposal: tailored} =
+           await this.handler_.tailorSetup(this.aiProvider_);
+@@ -1092,8 +1235,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (proposal.seenApps.length) {
+       this.lines_ = [
+         ...this.lines_,
+-        `Found ${proposal.seenApps.slice(0, 4).join(', ')}${
+-            proposal.seenApps.length > 4 ? '…' : ''}`,
++        tr('Нашёл ', 'Found ') +
++            `${proposal.seenApps.slice(0, 4).join(', ')}${
++                proposal.seenApps.length > 4 ? '…' : ''}`,
+       ];
+     }
+     await new Promise(r => setTimeout(r, 600));
+@@ -1116,7 +1260,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (!p) {
+       return this.advance_();
+     }
+-    this.busy_ = 'Setting up…';
++    this.busy_ = tr('Настраиваю…', 'Setting up…');
+     const spaces: Space[] = p.spaces.filter((_, i) => this.pickedSpaces_[i]);
+     const favorites: Item[] =
+         p.favorites.filter((_, i) => this.pickedFavorites_[i]);
+diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
+index 453c29c244..b0232a1860 100644
+--- a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
+@@ -6,7 +6,8 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
+ import {claudeApp, keyText} from './keys.js';
+-import {SHOWCASE} from './showcase.js';
++import {tr} from './improve_words.js';
++import {showcaseCards} from './showcase.js';
+ import type {MeridianShowcaseElement} from './showcase.js';
+ 
+ export function getHtml(this: MeridianShowcaseElement) {
+@@ -16,25 +17,28 @@ ${this.claude === 'missing' ? html`
+     <button class="card" data-action="get-claude" id="getClaude"
+         @click="${this.onOtherClick_}">
+       <span class="ic">${icon('external', 17)}</span>
+-      <b>Get ${claudeApp}</b>
+-      <em>Free to download. Meridian sets it up for you.</em>
++      <b>${tr(`Установить ${claudeApp.replace(' for ', ' для ')}`,
++              `Get ${claudeApp}`)}</b>
++      <em>${tr('Скачать бесплатно, Meridian всё настроит сам.',
++               'Free to download. Meridian sets it up for you.')}</em>
+     </button>
+     <button class="card" data-action="ask" id="askInstead"
+         @click="${this.onOtherClick_}">
+       <span class="ic">${icon('sparkles', 17)}</span>
+-      <b>Ask about this page</b>
+-      <em>Meridian’s own helper, right here (${keyText('⌘J')}).</em>
++      <b>${tr('Спросить об этой странице', 'Ask about this page')}</b>
++      <em>${tr(`Помощник Meridian, прямо здесь (${keyText('⌘J')}).`,
++               `Meridian’s own helper, right here (${keyText('⌘J')}).`)}</em>
+     </button>
+   </div>` : html`
+   <div class="cards">
+-    ${SHOWCASE.map(c => html`
++    ${showcaseCards().map(c => html`
+       <div class="card ${c.id}" data-id="${c.id}" role="button" tabindex="0"
+           @click="${this.onCardClick_}" @keydown="${this.onCardKeydown_}">
+         <span class="ic">${icon(c.icon, 17)}</span>
+         <b>${c.title}</b>
+         ${c.id === 'moodboard' ? html`
+           <input class="topic" .value="${this.topic_}"
+-              aria-label="What to look for" spellcheck="false"
++              aria-label="${tr('Что искать', 'What to look for')}" spellcheck="false"
+               @click="${this.onTopicClick_}" @keydown="${this.onTopicKeydown_}"
+               @input="${this.onTopicInput_}">` : html`
+           <em>${c.text}</em>`}
+diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.ts b/chrome/browser/resources/webui_browser/meridian/showcase.ts
+index 464fb4b81a..7251e6599b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/showcase.ts
++++ b/chrome/browser/resources/webui_browser/meridian/showcase.ts
+@@ -14,6 +14,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+ 
+ import type {IconName} from './icons.js';
++import {tr} from './improve_words.js';
+ import {getCss} from './showcase.css.js';
+ import {getHtml} from './showcase.html.js';
+ 
+@@ -26,19 +27,38 @@ export interface ShowcaseCard {
+   icon: IconName;
+ }
+ 
+-export const SHOWCASE: ShowcaseCard[] = [
+-  {id: 'restyle', title: 'Give this site a new look',
+-   text: 'Claude restyles the page live. One word puts it back.',
+-   icon: 'palette'},
+-  {id: 'moodboard', title: 'Find design trends on Pinterest',
+-   text: 'Six references, pinned in a new Moodboard folder.', icon: 'grid'},
+-  {id: 'critique', title: 'Critique this page like a senior designer',
+-   text: 'Five concrete suggestions, nothing changed.', icon: 'eye'},
+-  {id: 'tidy', title: 'Tidy my tabs',
+-   text: 'A plan first. Nothing moves until you say yes.', icon: 'wand'},
+-  {id: 'guide', title: 'What else can Meridian do?',
+-   text: 'A quick tour, and three things to try now.', icon: 'sparkles'},
+-];
++// The cards, in the browser's language.
++export function showcaseCards(): ShowcaseCard[] {
++  return [
++    {id: 'restyle',
++     title: tr('Дать сайту новый вид', 'Give this site a new look'),
++     text: tr('Claude переоформит страницу прямо на глазах. Одно слово, и ' +
++                  'всё вернётся как было.',
++              'Claude restyles the page live. One word puts it back.'),
++     icon: 'palette'},
++    {id: 'moodboard',
++     title: tr('Найти тренды дизайна на Pinterest',
++               'Find design trends on Pinterest'),
++     text: tr('Шесть примеров в новой папке Moodboard.',
++              'Six references, pinned in a new Moodboard folder.'),
++     icon: 'grid'},
++    {id: 'critique',
++     title: tr('Разобрать страницу как опытный дизайнер',
++               'Critique this page like a senior designer'),
++     text: tr('Пять конкретных советов, на странице ничего не меняется.',
++              'Five concrete suggestions, nothing changed.'),
++     icon: 'eye'},
++    {id: 'tidy', title: tr('Разобрать мои вкладки', 'Tidy my tabs'),
++     text: tr('Сначала план. Ничего не сдвинется, пока вы не скажете «да».',
++              'A plan first. Nothing moves until you say yes.'),
++     icon: 'wand'},
++    {id: 'guide',
++     title: tr('Что ещё умеет Meridian?', 'What else can Meridian do?'),
++     text: tr('Короткий рассказ и три вещи, которые можно попробовать сейчас.',
++              'A quick tour, and three things to try now.'),
++     icon: 'sparkles'},
++  ];
++}
+ 
+ export const DEFAULT_TOPIC = 'UI design trends 2026';
+ 
