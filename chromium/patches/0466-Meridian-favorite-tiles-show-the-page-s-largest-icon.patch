@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 1 Dec 2026 16:55:32 +0400
-Subject: [PATCH 466/497] Meridian: favorite tiles show the page's largest icon
+Subject: [PATCH 466/498] Meridian: favorite tiles show the page's largest icon
 
 A site whose favicon is only 16 px (Gmail, for one) looked soft on its
 favorite tile, drawn at 20 px. Many such sites declare a bigger icon

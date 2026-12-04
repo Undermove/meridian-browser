@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 06:37:13 +0400
-Subject: [PATCH 270/497] Meridian: Reader
+Subject: [PATCH 270/498] Meridian: Reader
 
 The article alone in Chromium's reading view (DOM Distiller, now always
 registered), from a Reader button in the site controls and "Reader" in
