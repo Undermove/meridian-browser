@@ -1939,6 +1939,12 @@ function renderCustomizePanel(el) {
   pl.appendChild(pluginWriteField());
   el.appendChild(pl);
 
+  // Project health findings ignored in this project, to show again.
+  const ignored = typeof healthCustomizeSection === 'function' ? healthCustomizeSection() : null;
+  if (ignored) el.appendChild(ignored);
+  const perms = typeof apermCustomizeSection === 'function' ? apermCustomizeSection() : null;
+  if (perms) el.appendChild(perms);
+
   // Advanced: the folder and its files, Safe Mode.
   const adv = h('details', 'section advanced');
   adv.appendChild(h('summary', '', 'Advanced'));

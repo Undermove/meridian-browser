@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 30 Nov 2026 03:39:38 +0400
-Subject: [PATCH 451/496] Meridian: Windows: npm's claude.cmd gets the whole
+Subject: [PATCH 451/497] Meridian: Windows: npm's claude.cmd gets the whole
  command, and tests' login variables apply
 
 cmd.exe ends a command at a line break, even inside quotes, so a multi-line argument through a .cmd wrapper (Improve with AI's rules for Claude Code from npm) lost its rest and every argument after it. Line breaks in arguments to a .cmd/.bat become spaces. And --meridian-test-login-env now applies on Windows as on macOS and Linux (a test's CLAUDE_CONFIG_DIR, CODEX_HOME).

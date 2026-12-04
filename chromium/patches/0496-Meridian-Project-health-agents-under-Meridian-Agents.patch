@@ -1,0 +1,1166 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 4 Dec 2026 23:48:40 +0400
+Subject: [PATCH 497/497] Meridian: Project health, agents under Meridian
+ Agents (macOS permissions), Mission Control folds subagents
+
+---
+ chrome/BUILD.gn                               |   2 +
+ chrome/browser/meridian/BUILD.gn              |   5 +
+ .../browser/meridian/agents_helper/BUILD.gn   |  21 +++
+ .../browser/meridian/agents_helper/Info.plist |  28 +++
+ .../meridian/agents_helper/agents_main.cc     | 162 ++++++++++++++++++
+ .../meridian/agents_helper/agents_path.h      |  46 +++++
+ chrome/browser/meridian/ai/process_runner.cc  |  18 +-
+ .../meridian/workbench/agent_permissions.h    |  28 +++
+ .../workbench/agent_permissions_mac.mm        | 145 ++++++++++++++++
+ .../workbench/agent_permissions_other.cc      |  18 ++
+ chrome/browser/meridian/workbench/terminal.cc |  19 ++
+ .../meridian/workbench/workbench_handler.cc   | 120 +++++++++++++
+ .../meridian/workbench/workbench_handler.h    |   1 +
+ .../webui_browser/meridian/mission.css        | 118 +++++++++++++
+ .../webui_browser/meridian/mission.html.ts    |  34 +++-
+ .../webui_browser/meridian/mission.ts         | 107 +++++++++++-
+ 16 files changed, 866 insertions(+), 6 deletions(-)
+ create mode 100644 chrome/browser/meridian/agents_helper/BUILD.gn
+ create mode 100644 chrome/browser/meridian/agents_helper/Info.plist
+ create mode 100644 chrome/browser/meridian/agents_helper/agents_main.cc
+ create mode 100644 chrome/browser/meridian/agents_helper/agents_path.h
+ create mode 100644 chrome/browser/meridian/workbench/agent_permissions.h
+ create mode 100644 chrome/browser/meridian/workbench/agent_permissions_mac.mm
+ create mode 100644 chrome/browser/meridian/workbench/agent_permissions_other.cc
+
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index 88f840b9be..9d784eb997 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -1076,12 +1076,14 @@ if (is_win) {
+       "$root_out_dir/app_mode_loader",
+       "$root_out_dir/chrome_crashpad_handler",
+       "$root_out_dir/web_app_shortcut_copier",
++      "$root_out_dir/Meridian Agents.app",
+     ]
+ 
+     outputs = [ "{{bundle_contents_dir}}/Helpers/{{source_file_part}}" ]
+ 
+     public_deps = [
+       "//chrome/app_shim:app_mode_loader",
++      "//chrome/browser/meridian/agents_helper:meridian_agents",
+       "//chrome/browser/web_applications/os_integration/mac:web_app_shortcut_copier",
+       "//components/crash/core/app:chrome_crashpad_handler",
+     ]
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index c0548aee8f..6370c458ec 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -496,6 +496,7 @@ source_set("meridian") {
+     "workbench/studio.cc",
+     "workbench/studio_point.cc",
+     "workbench/studio_point.h",
++    "workbench/agent_permissions.h",
+     "workbench/workbench_handler.cc",
+     "workbench/workbench_handler.h",
+     "workbench/workbench_source.cc",
+@@ -561,10 +562,13 @@ source_set("meridian") {
+       "update_delta.cc",
+       "update_delta.h",
+       "updater.cc",
++      "workbench/agent_permissions_mac.mm",
+       "workbench/native_dialog_mac.mm",
+     ]
+     frameworks = [
+       "AppKit.framework",
++      "ApplicationServices.framework",
++      "CoreGraphics.framework",
+       "Carbon.framework",
+       "Security.framework",
+     ]
+@@ -583,6 +587,7 @@ source_set("meridian") {
+     # Windows and Linux: the same things with Chromium's own UI toolkit.
+     sources += [
+       "mission/mission_platform_views.cc",
++      "workbench/agent_permissions_other.cc",
+       "workbench/native_dialog_views.cc",
+     ]
+   }
+diff --git a/chrome/browser/meridian/agents_helper/BUILD.gn b/chrome/browser/meridian/agents_helper/BUILD.gn
+new file mode 100644
+index 0000000000..b02e21c65a
+--- /dev/null
++++ b/chrome/browser/meridian/agents_helper/BUILD.gn
+@@ -0,0 +1,21 @@
++# Copyright 2026 The Meridian Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++import("//build/config/mac/rules.gni")
++
++# "Meridian Agents": the program coding agents run under (Workbench terminals,
++# the CLIs Ask uses). Spawned without Meridian's responsibility, it is the
++# responsible process of what it runs, so macOS privacy permissions (Screen
++# Recording, Accessibility, Full Disk Access…) given to it reach every agent,
++# whatever their binaries and versions.
++mac_app_bundle("meridian_agents") {
++  output_name = "Meridian Agents"
++  info_plist = "Info.plist"
++  sources = [ "agents_main.cc" ]
++  frameworks = [
++    "ApplicationServices.framework",
++    "CoreFoundation.framework",
++    "CoreGraphics.framework",
++  ]
++}
+diff --git a/chrome/browser/meridian/agents_helper/Info.plist b/chrome/browser/meridian/agents_helper/Info.plist
+new file mode 100644
+index 0000000000..e1744da47b
+--- /dev/null
++++ b/chrome/browser/meridian/agents_helper/Info.plist
+@@ -0,0 +1,28 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++	<key>CFBundleInfoDictionaryVersion</key>
++	<string>6.0</string>
++	<key>CFBundleIdentifier</key>
++	<string>dev.meridian.browser.agents</string>
++	<key>CFBundleDisplayName</key>
++	<string>Meridian Agents</string>
++	<key>CFBundleName</key>
++	<string>Meridian Agents</string>
++	<key>CFBundleExecutable</key>
++	<string>${EXECUTABLE_NAME}</string>
++	<key>CFBundlePackageType</key>
++	<string>APPL</string>
++	<key>CFBundleShortVersionString</key>
++	<string>1.0</string>
++	<key>CFBundleVersion</key>
++	<string>1.0</string>
++	<key>LSMinimumSystemVersion</key>
++	<string>${MACOSX_DEPLOYMENT_TARGET}</string>
++	<key>LSUIElement</key>
++	<true/>
++	<key>NSAppleEventsUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to control another app.</string>
++</dict>
++</plist>
+diff --git a/chrome/browser/meridian/agents_helper/agents_main.cc b/chrome/browser/meridian/agents_helper/agents_main.cc
+new file mode 100644
+index 0000000000..24551cde5f
+--- /dev/null
++++ b/chrome/browser/meridian/agents_helper/agents_main.cc
+@@ -0,0 +1,162 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Meridian Agents: runs one program as its responsible process (see
++// BUILD.gn). No Chromium code: it starts before anything else and stays as
++// the program's parent until it ends.
++//   --run -- <program> <args…>  runs it (in a terminal: the terminal becomes
++//                               the controlling one first), passes on hangup
++//                               and termination, exits as it did
++//   --check                     prints {"screen":…,"ax":…,"fda":…}: what
++//                               macOS lets the agents do
++//   --request screen|ax         asks macOS for it, which lists Meridian
++//                               Agents in System Settings
++
++#ifdef UNSAFE_BUFFERS_BUILD
++// A small C-style program on argv and libc, no //base to wrap them.
++#pragma allow_unsafe_libc_calls
++#pragma allow_unsafe_buffers
++#endif
++#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
++
++#include <ApplicationServices/ApplicationServices.h>
++#include <CoreGraphics/CoreGraphics.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <spawn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++#include <initializer_list>
++
++extern char** environ;
++
++namespace {
++
++volatile sig_atomic_t g_child = 0;
++
++void Forward(int sig) {
++  if (g_child > 0) {
++    kill(g_child, sig);
++  }
++}
++
++int Run(int argc, char** argv) {
++  // argv: --run -- program args…
++  if (argc < 4 || strcmp(argv[2], "--") != 0) {
++    return 127;
++  }
++  // As Meridian's terminals did before: the pty (stdin) becomes the
++  // controlling terminal of the session posix_spawn made. Not a terminal
++  // (Ask's CLIs): nothing happens.
++  if (isatty(STDIN_FILENO)) {
++    ioctl(STDIN_FILENO, TIOCSCTTY, 0);
++  }
++  posix_spawnattr_t attr;
++  posix_spawnattr_init(&attr);
++  sigset_t none;
++  sigemptyset(&none);
++  sigset_t all;
++  sigfillset(&all);
++  posix_spawnattr_setsigmask(&attr, &none);
++  posix_spawnattr_setsigdefault(&attr, &all);
++  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
++  // Signals that would end this process first: passed on (hangup when the
++  // terminal closes, termination when Meridian stops it); keyboard ones go
++  // to the program's process group by themselves, so this one ignores them.
++  struct sigaction fwd = {};
++  fwd.sa_handler = Forward;
++  sigemptyset(&fwd.sa_mask);
++  for (int s : {SIGHUP, SIGTERM, SIGUSR1, SIGUSR2}) {
++    sigaction(s, &fwd, nullptr);
++  }
++  struct sigaction ign = {};
++  ign.sa_handler = SIG_IGN;
++  for (int s : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU, SIGPIPE}) {
++    sigaction(s, &ign, nullptr);
++  }
++  pid_t pid = -1;
++  char** program = argv + 3;
++  const int error =
++      strchr(program[0], '/')
++          ? posix_spawn(&pid, program[0], nullptr, &attr, program, environ)
++          : posix_spawnp(&pid, program[0], nullptr, &attr, program, environ);
++  posix_spawnattr_destroy(&attr);
++  if (error != 0) {
++    fprintf(stderr, "%s: %s\n", program[0], strerror(error));
++    return error == ENOENT ? 127 : 126;
++  }
++  g_child = pid;
++  int status = 0;
++  while (waitpid(pid, &status, 0) < 0) {
++    if (errno != EINTR) {
++      return 1;
++    }
++  }
++  if (WIFSIGNALED(status)) {
++    // Ends the same way, so whoever waits sees the signal.
++    const int sig = WTERMSIG(status);
++    signal(sig, SIG_DFL);
++    sigset_t one;
++    sigemptyset(&one);
++    sigaddset(&one, sig);
++    sigprocmask(SIG_UNBLOCK, &one, nullptr);
++    kill(getpid(), sig);
++    return 128 + sig;
++  }
++  return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
++}
++
++// Full Disk Access shows as being able to open a file only it opens.
++bool FullDiskAccess() {
++  const char* home = getenv("HOME");
++  if (!home) {
++    return false;
++  }
++  char path[1024];
++  snprintf(path, sizeof(path), "%s/Library/Application Support/com.apple.TCC/TCC.db", home);
++  const int fd = open(path, O_RDONLY);
++  if (fd < 0) {
++    return false;
++  }
++  close(fd);
++  return true;
++}
++
++}  // namespace
++
++int main(int argc, char** argv) {
++  if (argc >= 2 && strcmp(argv[1], "--run") == 0) {
++    return Run(argc, argv);
++  }
++  if (argc == 2 && strcmp(argv[1], "--check") == 0) {
++    printf("{\"screen\":%s,\"ax\":%s,\"fda\":%s}\n",
++           CGPreflightScreenCaptureAccess() ? "true" : "false",
++           AXIsProcessTrusted() ? "true" : "false",
++           FullDiskAccess() ? "true" : "false");
++    return 0;
++  }
++  if (argc == 3 && strcmp(argv[1], "--request") == 0) {
++    if (strcmp(argv[2], "screen") == 0) {
++      return CGRequestScreenCaptureAccess() ? 0 : 1;
++    }
++    if (strcmp(argv[2], "ax") == 0) {
++      const void* keys[] = {kAXTrustedCheckOptionPrompt};
++      const void* values[] = {kCFBooleanTrue};
++      CFDictionaryRef options = CFDictionaryCreate(
++          kCFAllocatorDefault, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
++          &kCFTypeDictionaryValueCallBacks);
++      const bool ok = AXIsProcessTrustedWithOptions(options);
++      CFRelease(options);
++      return ok ? 0 : 1;
++    }
++  }
++  fprintf(stderr, "usage: Meridian Agents --run -- <program> [args…] | --check | --request screen|ax\n");
++  return 2;
++}
+diff --git a/chrome/browser/meridian/agents_helper/agents_path.h b/chrome/browser/meridian/agents_helper/agents_path.h
+new file mode 100644
+index 0000000000..a2ef7d1421
+--- /dev/null
++++ b/chrome/browser/meridian/agents_helper/agents_path.h
+@@ -0,0 +1,46 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_AGENTS_HELPER_AGENTS_PATH_H_
++#define CHROME_BROWSER_MERIDIAN_AGENTS_HELPER_AGENTS_PATH_H_
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/path_service.h"
++#include "build/build_config.h"
++
++namespace meridian {
++
++// Meridian Agents (agents_helper/BUILD.gn), the responsible process of every
++// coding agent Meridian starts on the Mac: what runs `program args…` under
++// it is {AgentsHelperPath(), "--run", "--", program, args…}, spawned with
++// Meridian's responsibility disclaimed. Empty when it isn't there (not a Mac,
++// or a build without it): then the program runs as before.
++inline base::FilePath AgentsHelperPath() {
++#if BUILDFLAG(IS_MAC)
++  base::FilePath exe;
++  if (!base::PathService::Get(base::FILE_EXE, &exe)) {
++    return base::FilePath();
++  }
++  // Meridian.app/Contents/MacOS/Meridian (the browser, its terminal host, the
++  // MCP bridge…): the helper is in the framework's Helpers.
++  base::FilePath helper =
++      exe.DirName()
++          .DirName()
++          .Append("Frameworks")
++          .Append("Meridian Framework.framework")
++          .Append("Helpers")
++          .Append("Meridian Agents.app")
++          .Append("Contents")
++          .Append("MacOS")
++          .Append("Meridian Agents");
++  return base::PathExists(helper) ? helper : base::FilePath();
++#else
++  return base::FilePath();
++#endif
++}
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_AGENTS_HELPER_AGENTS_PATH_H_
+diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
+index 89bbe8b5d1..fa365ee02d 100644
+--- a/chrome/browser/meridian/ai/process_runner.cc
++++ b/chrome/browser/meridian/ai/process_runner.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/meridian/ai/process_runner.h"
+ 
++#include "chrome/browser/meridian/agents_helper/agents_path.h"
++
+ #include "build/build_config.h"
+ 
+ #if !BUILDFLAG(IS_WIN)
+@@ -95,11 +97,21 @@ ProcessResult RunProcess(
+   }
+   options.new_process_group = true;
+ #if BUILDFLAG(IS_MAC)
+-  // Privacy prompts (if a CLI touches protected folders) name the CLI, not
+-  // Meridian.
++  // Privacy prompts (if a CLI touches protected folders) name Meridian Agents
++  // (or the CLI, without it), not Meridian.
+   options.disclaim_responsibility = true;
+ #endif
+-  base::Process process = base::LaunchProcess(spec.argv, options);
++  // Under Meridian Agents, the responsible process of every agent: what
++  // macOS lets it do (Screen Recording…) is what the person allowed it.
++  std::vector<std::string> argv = spec.argv;
++#if BUILDFLAG(IS_MAC)
++  if (base::FilePath helper = AgentsHelperPath();
++      !helper.empty() && base::FilePath(argv[0]).IsAbsolute() &&
++      base::PathExists(base::FilePath(argv[0]))) {
++    argv.insert(argv.begin(), {helper.value(), "--run", "--"});
++  }
++#endif
++  base::Process process = base::LaunchProcess(argv, options);
+   in_read.reset();
+   out_write.reset();
+   err_write.reset();
+diff --git a/chrome/browser/meridian/workbench/agent_permissions.h b/chrome/browser/meridian/workbench/agent_permissions.h
+new file mode 100644
+index 0000000000..8521a268a9
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agent_permissions.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_PERMISSIONS_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_PERMISSIONS_H_
++
++#include <string>
++
++#include "base/values.h"
++
++namespace meridian::workbench {
++
++// What macOS lets coding agents do: they run under Meridian Agents
++// (agents_helper/), so its permissions are theirs, not Meridian's.
++// {available: false} where there is no such thing (not a Mac, no helper);
++// else {available: true, agents: {screen, ax, fda}, meridian: {screen, ax,
++// fda}}. Runs the helper: blocking.
++base::DictValue AgentPermissionsBlocking();
++
++// "Allow for agents": for `kind` (screen, ax, fda, auto) opens System
++// Settings › Privacy & Security at its list; for screen and ax first asks
++// macOS through Meridian Agents, which puts it in that list. Blocking.
++bool AllowForAgentsBlocking(const std::string& kind);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_PERMISSIONS_H_
+diff --git a/chrome/browser/meridian/workbench/agent_permissions_mac.mm b/chrome/browser/meridian/workbench/agent_permissions_mac.mm
+new file mode 100644
+index 0000000000..de9af3b1ea
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agent_permissions_mac.mm
+@@ -0,0 +1,145 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/agent_permissions.h"
++
++#include <ApplicationServices/ApplicationServices.h>
++#include <CoreGraphics/CoreGraphics.h>
++#include <fcntl.h>
++#include <unistd.h>
++
++#include <optional>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/process/kill.h"
++#include "base/process/launch.h"
++#include "base/process/process.h"
++#include "base/time/time.h"
++#include "chrome/browser/meridian/agents_helper/agents_path.h"
++#include "chrome/browser/meridian/test_switches.h"
++
++namespace meridian::workbench {
++
++namespace {
++
++bool FullDiskAccess() {
++  const base::FilePath db = base::GetHomeDir().Append(
++      "Library/Application Support/com.apple.TCC/TCC.db");
++  const int fd = open(db.value().c_str(), O_RDONLY);
++  if (fd < 0) {
++    return false;
++  }
++  close(fd);
++  return true;
++}
++
++// Runs Meridian Agents as its own responsible process (as agents run).
++std::optional<std::string> RunHelper(const std::vector<std::string>& args,
++                                     base::TimeDelta timeout) {
++  const base::FilePath helper = AgentsHelperPath();
++  if (helper.empty()) {
++    return std::nullopt;
++  }
++  std::vector<std::string> argv = {helper.value()};
++  argv.insert(argv.end(), args.begin(), args.end());
++  base::LaunchOptions options;
++  options.disclaim_responsibility = true;
++  int fds[2];
++  if (pipe(fds) != 0) {
++    return std::nullopt;
++  }
++  options.fds_to_remap = {{fds[1], STDOUT_FILENO}};
++  base::Process process = base::LaunchProcess(argv, options);
++  close(fds[1]);
++  if (!process.IsValid()) {
++    close(fds[0]);
++    return std::nullopt;
++  }
++  int code = -1;
++  if (!process.WaitForExitWithTimeout(timeout, &code)) {
++    process.Terminate(1, false);
++  }
++  std::string out;
++  char buf[256];
++  ssize_t n;
++  while ((n = read(fds[0], buf, sizeof(buf))) > 0 && out.size() < 4096) {
++    out.append(buf, static_cast<size_t>(n));
++  }
++  close(fds[0]);
++  return out;
++}
++
++}  // namespace
++
++base::DictValue AgentPermissionsBlocking() {
++  std::optional<std::string> out = RunHelper({"--check"}, base::Seconds(5));
++  // Tests (a profile in the temp folder): what the agents may do, from a
++  // file, as if the person had switched it on.
++  if (std::string answer;
++      out && HasTestSwitch("meridian-test-agent-permissions") &&
++      base::ReadFileToString(TestSwitchPath("meridian-test-agent-permissions"),
++                             &answer)) {
++    out = answer;
++  }
++  std::optional<base::Value> agents =
++      out ? base::JSONReader::Read(*out, base::JSON_PARSE_RFC) : std::nullopt;
++  if (!agents || !agents->is_dict()) {
++    return base::DictValue().Set("available", false);
++  }
++  return base::DictValue()
++      .Set("available", true)
++      .Set("agents", std::move(agents->GetDict()))
++      .Set("meridian", base::DictValue()
++                           .Set("screen", CGPreflightScreenCaptureAccess())
++                           .Set("ax", AXIsProcessTrusted() ? true : false)
++                           .Set("fda", FullDiskAccess()));
++}
++
++bool AllowForAgentsBlocking(const std::string& kind) {
++  std::string pane;
++  if (kind == "screen") {
++    pane = "Privacy_ScreenCapture";
++  } else if (kind == "ax") {
++    pane = "Privacy_Accessibility";
++  } else if (kind == "fda") {
++    pane = "Privacy_AllFiles";
++  } else if (kind == "auto") {
++    pane = "Privacy_Automation";
++  } else {
++    return false;
++  }
++  if (AgentsHelperPath().empty()) {
++    return false;
++  }
++  // Tests: which was asked for, instead of System Settings and macOS asking.
++  if (HasTestSwitch("meridian-test-agent-permissions")) {
++    const base::FilePath log =
++        TestSwitchPath("meridian-test-agent-permissions").AddExtension("log");
++    return base::PathExists(log) ? base::AppendToFile(log, kind + "\n")
++                                 : base::WriteFile(log, kind + "\n");
++  }
++  // macOS lists a program for Screen Recording or Accessibility once it has
++  // asked (its own prompt may show too); Full Disk Access has no asking, so
++  // Finder shows Meridian Agents to drag into the list.
++  if (kind == "screen" || kind == "ax") {
++    RunHelper({"--request", kind}, base::Seconds(2));
++  }
++  base::LaunchOptions options;
++  base::LaunchProcess(
++      {"/usr/bin/open",
++       "x-apple.systempreferences:com.apple.preference.security?" + pane},
++      options);
++  if (kind == "fda") {
++    const base::FilePath app = AgentsHelperPath()
++                                   .DirName()
++                                   .DirName()
++                                   .DirName();
++    base::LaunchProcess({"/usr/bin/open", "-R", app.value()}, options);
++  }
++  return true;
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/agent_permissions_other.cc b/chrome/browser/meridian/workbench/agent_permissions_other.cc
+new file mode 100644
+index 0000000000..e7efc60c75
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agent_permissions_other.cc
+@@ -0,0 +1,18 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/agent_permissions.h"
++
++namespace meridian::workbench {
++
++// Windows and Linux: agents get what the person's account may do.
++base::DictValue AgentPermissionsBlocking() {
++  return base::DictValue().Set("available", false);
++}
++
++bool AllowForAgentsBlocking(const std::string& kind) {
++  return false;
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
+index 05ac8b1b00..f9a65e6e7f 100644
+--- a/chrome/browser/meridian/workbench/terminal.cc
++++ b/chrome/browser/meridian/workbench/terminal.cc
+@@ -17,6 +17,10 @@
+ #endif
+ #if BUILDFLAG(IS_MAC)
+ #include <spawn.h>
++
++// libSystem: the child is its own responsible process (base/process/launch_mac.cc).
++extern "C" int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t attrs,
++                                                     int disclaim);
+ #endif
+ 
+ #include <array>
+@@ -36,6 +40,7 @@
+ #include "base/task/bind_post_task.h"
+ #include "base/task/thread_pool.h"
+ #include "base/threading/scoped_blocking_call.h"
++#include "chrome/browser/meridian/agents_helper/agents_path.h"
+ 
+ #if !BUILDFLAG(IS_WIN)
+ // <util.h> (macOS) is shadowed by other util.h files on the include path.
+@@ -282,6 +287,17 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+   std::string self = exe.value();
+   std::string flag = kPtyExec;
+   std::string dashes = "--";
++  // Meridian Agents, when it's there, does the same (the pty becomes the
++  // controlling terminal) and then stays as the program's parent, its
++  // responsible process for macOS privacy: Screen Recording and the rest
++  // allowed to Meridian Agents reach every agent run here (Meridian's own
++  // don't). It is spawned without Meridian's responsibility for that.
++  const base::FilePath helper = AgentsHelperPath();
++  std::string run = "--run";
++  if (!helper.empty()) {
++    self = helper.value();
++    flag = run;
++  }
+   std::vector<char*> spawn_argv = {self.data(), flag.data(), dashes.data()};
+   spawn_argv.insert(spawn_argv.end(), argv.begin(), argv.end());
+   pid_t pid = -1;
+@@ -312,6 +328,9 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+     posix_spawnattr_setflags(
+         &attr, POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT |
+                    POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
++    if (!helper.empty()) {
++      responsibility_spawnattrs_setdisclaim(&attr, 1);
++    }
+     const int error = posix_spawn(&pid, self.c_str(), &actions, &attr,
+                                   spawn_argv.data(), envp.data());
+     posix_spawnattr_destroy(&attr);
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 7e999a725d..281bad8ccb 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -29,6 +29,7 @@
+ #include "chrome/browser/meridian/ai/account_prefs.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
+ #include "chrome/browser/meridian/ai/process_runner.h"
++#include "chrome/browser/meridian/workbench/agent_permissions.h"
+ #include "chrome/browser/meridian/ai/tidy.h"
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ #include "build/build_config.h"
+@@ -1340,6 +1341,31 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+                                     std::move(cleanup)));
+     return std::move(reply).Run(base::Value(true));
+   }
++  // Agent permissions (macOS): what Meridian Agents may do, and "Allow for
++  // agents".
++  if (method == "agentPermissions") {
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce([]() -> Result {
++          return base::Value(AgentPermissionsBlocking());
++        }),
++        std::move(reply));
++    return;
++  }
++  if (method == "agentAllow") {
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(
++            [](std::string kind) -> Result {
++              return base::Value(AllowForAgentsBlocking(kind));
++            },
++            StringParam(params, 0)),
++        std::move(reply));
++    return;
++  }
++  if (method == "healthClaudeMd") {
++    return HealthClaudeMd(StringParam(params, 0), std::move(reply));
++  }
+   if (method.starts_with("custom")) {
+     return CustomCall(method, params, std::move(reply));
+   }
+@@ -2987,6 +3013,100 @@ void WorkbenchHandler::OnProject(
+       std::move(reply));
+ }
+ 
++// Project health: how much of the project's CLAUDE.md only says what the
++// code shows, asked of Claude Code on this computer (`claude -p`, the space's
++// account, as Ask runs it). The file is read here, inside the project, and
++// the question is fixed: the page names only which CLAUDE.md. Replies with
++// Claude's answer as text (the page reads its JSON).
++void WorkbenchHandler::HealthClaudeMd(const std::string& rel, Reply reply) {
++  if (rel != "CLAUDE.md" && rel != ".claude/CLAUDE.md" &&
++      rel != "CLAUDE.local.md") {
++    return std::move(reply).Run(base::unexpected("Not a CLAUDE.md"));
++  }
++  OnProject(
++      base::BindOnce(
++          [](std::string rel, const ProjectFs& p) -> Result {
++            base::expected<std::string, std::string> text =
++                p.ReadBytes(rel, 200 * 1024);
++            if (!text.has_value()) {
++              return base::unexpected(text.error());
++            }
++            return base::Value(std::move(*text));
++          },
++          rel),
++      base::BindOnce(
++          [](base::WeakPtr<WorkbenchHandler> self, Reply reply, Result text) {
++            if (!self) {
++              return;
++            }
++            if (!text.has_value() || !text->is_string()) {
++              return std::move(reply).Run(base::unexpected(
++                  text.has_value() ? std::string("Can’t read it")
++                                   : text.error()));
++            }
++            AiService* ai = AiServiceFactory::GetForProfile(self->profile_);
++            if (!ai) {
++              return std::move(reply).Run(
++                  base::unexpected("Claude Code isn’t available here"));
++            }
++            ai::Turn turn;
++            turn.system =
++                "You review CLAUDE.md files, the instructions Claude Code "
++                "reads in a project. Answer with JSON only.";
++            turn.prompt =
++                "Below is a project's CLAUDE.md. Estimate which share of it "
++                "only restates what Claude would learn anyway by reading the "
++                "project's code and files (the stack, the folder layout, "
++                "commands that are in package.json or a Makefile, what the "
++                "code plainly does), as opposed to what the code can't tell "
++                "(conventions, gotchas, decisions, how to verify work). "
++                "Answer with only one JSON object: {\"restated_percent\": "
++                "<0-100>, \"examples\": [<up to 3 short quotes of lines that "
++                "restate the code>], \"summary\": \"<one sentence>\"}.\n\n"
++                "<CLAUDE.md>\n" +
++                text->GetString() + "\n</CLAUDE.md>";
++            turn.account_env = ai::AccountEnvForProvider(
++                self->profile_, self->SpaceForTerminals(), "claude-code",
++                nullptr);
++            struct Pending : base::RefCounted<Pending> {
++              Reply reply;
++              std::string text;
++
++             private:
++              friend class base::RefCounted<Pending>;
++              ~Pending() = default;
++            };
++            auto pending = base::MakeRefCounted<Pending>();
++            pending->reply = std::move(reply);
++            static int runs = 0;
++            ai->local().Chat(
++                "health-" + base::NumberToString(++runs), "claude-code",
++                std::move(turn),
++                base::BindRepeating(
++                    [](scoped_refptr<Pending> pending, const std::string& type,
++                       const std::string& text) {
++                      if (pending->reply.is_null()) {
++                        return;
++                      }
++                      if (type == "text") {
++                        if (pending->text.size() < 64 * 1024) {
++                          pending->text += text;
++                        }
++                      } else if (type == "done") {
++                        std::move(pending->reply)
++                            .Run(base::Value(pending->text));
++                      } else if (type == "error") {
++                        std::move(pending->reply)
++                            .Run(base::unexpected(text.empty()
++                                                      ? std::string("Failed")
++                                                      : text));
++                      }
++                    },
++                    pending));
++          },
++          weak_factory_.GetWeakPtr(), std::move(reply)));
++}
++
+ std::string WorkbenchHandler::SpaceForTerminals() {
+   const TabData* data = TabData::Get(web_ui()->GetWebContents());
+   return data && !data->space_id().empty()
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index c85d8e46ea..2c9f14a5f5 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -293,6 +293,7 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   base::OneShotTimer mcp_timer_;
+   // The space this page's terminals run in.
+   std::string SpaceForTerminals();
++  void HealthClaudeMd(const std::string& rel, Reply reply);
+   // The tab handle this page's chats list reported under (0: not listing).
+   int chats_owner_ = 0;
+   base::CallbackListSubscription custom_subscription_;
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
+index e41f6aec8a..d9470ea2bd 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.css
++++ b/chrome/browser/resources/webui_browser/meridian/mission.css
+@@ -677,3 +677,121 @@ button:disabled {
+ .ctx.bad {
+   color: var(--waiting);
+ }
++
++/* Folded subagents: the chevron, the summary of those under it, and (variant
++   B) those at work or waiting, shown while folded. */
++.disc {
++  flex: none;
++  align-self: flex-start;
++  width: 18px;
++  height: 30px;
++  margin-right: -6px;
++  padding: 0;
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  border: none;
++  background: none;
++  color: var(--meridian-text-muted);
++  border-radius: 5px;
++  cursor: pointer;
++}
++
++.disc:hover {
++  background: var(--meridian-row-hover);
++  color: var(--meridian-text);
++}
++
++.disc svg {
++  transition: transform 0.15s;
++}
++
++.row.open > .disc svg {
++  transform: rotate(90deg);
++}
++
++.disc.none {
++  visibility: hidden;
++}
++
++.kids {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  margin-top: 6px;
++  flex-wrap: wrap;
++}
++
++.kchip {
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  height: 20px;
++  padding: 0 8px;
++  border: none;
++  border-radius: 10px;
++  font: inherit;
++  font-size: 11.5px;
++  color: var(--meridian-text-muted);
++  background: color-mix(in srgb, var(--meridian-text) 6%, transparent);
++  white-space: nowrap;
++}
++
++button.kchip {
++  cursor: pointer;
++}
++
++button.kchip:hover {
++  color: var(--meridian-text);
++  background: color-mix(in srgb, var(--meridian-text) 10%, transparent);
++}
++
++.kchip i {
++  width: 6px;
++  height: 6px;
++  border-radius: 50%;
++}
++
++.kchip.w {
++  color: var(--meridian-text);
++}
++
++.kchip.w i {
++  width: 9px;
++  height: 9px;
++  box-sizing: border-box;
++  border: 1.6px solid color-mix(in srgb, var(--working) 35%, transparent);
++  border-top-color: var(--working);
++  animation: spin 1s linear infinite;
++}
++
++.kchip.d i {
++  background: var(--done);
++}
++
++.kchip.e {
++  color: var(--error);
++  background: color-mix(in srgb, var(--error) 12%, transparent);
++}
++
++.kchip.e i {
++  background: var(--error);
++}
++
++.kchip.q {
++  color: var(--waiting);
++  background: color-mix(in srgb, var(--waiting) 14%, transparent);
++}
++
++.kchip.q i {
++  background: var(--waiting);
++}
++
++.row.peek {
++  padding-top: 4px;
++  padding-bottom: 4px;
++}
++
++.kchip.s i {
++  background: var(--meridian-text-muted);
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+index a00964f101..b4a3cffc30 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+@@ -51,9 +51,17 @@ export function getHtml(this: MeridianMissionElement) {
+                 <span class="g-n">${r.group.count}</span>
+               </div>` : ''}
+             <div class="row ${r.selected ? 'sel' : ''} ${r.live ? 'live' : ''}
+-                ${r.ended ? 'ended' : ''}" data-id="${r.id}"
++                ${r.ended ? 'ended' : ''} ${r.peek ? 'peek' : ''}
++                ${r.fold}" data-id="${r.id}"
+                 data-status="${r.status}" style="--depth:${r.depth}"
+                 @click="${this.onRowClick_}" @dblclick="${this.onRowDblclick_}">
++              ${r.fold ? html`
++                <button class="disc" data-id="${r.id}"
++                    title="${r.fold === 'open' ? 'Fold subagents' : 'Show all subagents'}"
++                    @click="${this.onFoldClick_}"
++                    @dblclick="${this.onFoldDblclick_}">
++                  ${icon('chevronRight', 12)}</button>` : html`
++                ${r.depth === 0 ? html`<span class="disc none"></span>` : ''}`}
+               <span class="avatar"><i class="ring"></i>
+                 <span class="mark">${r.icon || r.mark}</span></span>
+               <div class="main">
+@@ -78,6 +86,30 @@ export function getHtml(this: MeridianMissionElement) {
+                   <span class="tool" title="${r.toolSummary}">
+                     ${r.toolSummary}</span>
+                 </div>
++                ${r.kids ? html`
++                  <div class="kids">
++                    <button class="kchip fold-all" data-id="${r.id}"
++                        title="Show all subagents"
++                        @click="${this.onFoldClick_}"
++                        @dblclick="${this.onFoldDblclick_}">
++                      ${r.kids.label}
++                      <span class="muted">${r.kids.more}</span></button>
++                    ${r.kids.working ? html`
++                      <span class="kchip w"><i></i>${r.kids.working}</span>` :
++                      ''}
++                    ${r.kids.waiting ? html`
++                      <span class="kchip q"><i></i>${r.kids.waiting}</span>` :
++                      ''}
++                    ${r.kids.failed ? html`
++                      <span class="kchip e"><i></i>${r.kids.failed}</span>` :
++                      ''}
++                    ${r.kids.done ? html`
++                      <span class="kchip d"><i></i>${r.kids.done}</span>` :
++                      ''}
++                    ${r.kids.stopped ? html`
++                      <span class="kchip s"><i></i>${r.kids.stopped}</span>` :
++                      ''}
++                  </div>` : ''}
+                 ${r.ask ? html`
+                   <div class="ask" data-kind="${r.ask.kind || 'permission'}"
+                       @click="${this.onAskAreaClick_}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index 3d37506b46..2dc42ea6ad 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -156,6 +156,22 @@ export interface MissionRow {
+   context: MissionContext|null;
+   // Its open permission question: answered right in the row.
+   ask: MissionAsk|null;
++  // Its subagents (and other nested agents) folded: 'closed' shows a summary
++  // and only those at work or waiting ("peek"), 'open' all of them; '' none.
++  fold: string;
++  kids: MissionKids|null;
++  // Shown under a folded agent because it's at work or waiting.
++  peek: boolean;
++}
++
++export interface MissionKids {
++  label: string;
++  more: string;
++  working: string;
++  waiting: string;
++  failed: string;
++  done: string;
++  stopped: string;
+ }
+ 
+ export interface MissionDetail {
+@@ -283,6 +299,8 @@ function context(n: MissionNode): MissionContext|null {
+ }
+ 
+ const SPACE_KEY = 'meridian-mission-space';
++// The agents whose subagents are unfolded (ids, remembered).
++const OPEN_KEY = 'meridian-mission-open';
+ 
+ function calls(n: MissionNode): string {
+   return n.source === 'codex' ?
+@@ -318,6 +336,7 @@ export class MeridianMissionElement extends CrLitElement {
+       spaceChips_: {state: true, type: Array},
+       filteredOut_: {state: true, type: Number},
+       askBusy_: {state: true, type: String},
++      unfolded_: {state: true, type: Array},
+     };
+   }
+ 
+@@ -337,10 +356,17 @@ export class MeridianMissionElement extends CrLitElement {
+   // Agents at work in the spaces the filter hides.
+   protected accessor filteredOut_: number = 0;
+ 
++  // Agents whose subagents are unfolded.
++  protected accessor unfolded_: string[] = [];
++
+   constructor() {
+     super();
+     try {
+       this.spaceFilter_ = localStorage.getItem(SPACE_KEY) || 'all';
++      const open = JSON.parse(localStorage.getItem(OPEN_KEY) || '[]');
++      this.unfolded_ = Array.isArray(open) ?
++          open.filter((x: unknown) => typeof x === 'string').slice(-200) :
++          [];
+     } catch {
+     }
+   }
+@@ -484,7 +510,41 @@ export class MeridianMissionElement extends CrLitElement {
+     }
+     let lastGroup: string|null = null;
+     const rows: MissionRow[] = [];
+-    const walk = (list: MissionNode[], depth: number) => {
++    const atWork = (n: MissionNode) => !n.endedAt &&
++        ['starting', 'thinking', 'tool', 'background', 'waiting'].includes(
++            shownStatus(n));
++    const below = (n: MissionNode): MissionNode[] =>
++        (kids.get(n.id) || []).flatMap(c => [c, ...below(c)]);
++    // The selected agent stays in sight: its folded parents open.
++    const unfolded = new Set(this.unfolded_);
++    for (let p = byId.get(this.selected_), i = 0; p?.parentId && i < 20;
++         i++) {
++      unfolded.add(p.parentId);
++      p = byId.get(p.parentId);
++    }
++    const kidsOf = (n: MissionNode): MissionKids => {
++      const direct = (kids.get(n.id) || []).length;
++      const all = below(n);
++      const count = (f: (c: MissionNode) => boolean) =>
++          all.filter(f).length;
++      const working = count(c => atWork(c) && shownStatus(c) !== 'waiting');
++      const waiting = count(c => !c.endedAt && c.status === 'waiting');
++      const failed = count(c => c.status === 'error');
++      const stopped = count(c => c.statusText === 'Stopped');
++      const done = count(c => c.statusText !== 'Stopped' &&
++                             (c.status === 'done' ||
++                              (!!c.endedAt && c.status !== 'error')));
++      return {
++        label: `${direct} subagent${direct === 1 ? '' : 's'}`,
++        more: all.length > direct ? `(+${all.length - direct})` : '',
++        working: working ? `${working} working` : '',
++        waiting: waiting ? `${waiting} waiting` : '',
++        failed: failed ? `${failed} failed` : '',
++        done: done ? `${done} done` : '',
++        stopped: stopped ? `${stopped} stopped` : '',
++      };
++    };
++    const walk = (list: MissionNode[], depth: number, peek = false) => {
+       for (const n of list) {
+         const sub = n.kind === 'subagent';
+         let group: MissionGroup|null = null;
+@@ -524,8 +584,20 @@ export class MeridianMissionElement extends CrLitElement {
+           ended: !!n.endedAt,
+           selected: n.id === this.selected_,
+           ask: askOf.get(n.id) || null,
++          fold: peek || !(kids.get(n.id) || []).length ? '' :
++              unfolded.has(n.id)                      ? 'open' :
++                                                        'closed',
++          kids: null,
++          peek,
+         });
+-        walk(kids.get(n.id) || [], depth + 1);
++        const row = rows[rows.length - 1]!;
++        if (row.fold === 'open') {
++          walk(kids.get(n.id) || [], depth + 1);
++        } else if (row.fold === 'closed') {
++          row.kids = kidsOf(n);
++          // Variant B ("peek"): those at work or waiting show anyway.
++          walk(below(n).filter(atWork), depth + 1, true);
++        }
+       }
+     };
+     walk(shown, 0);
+@@ -671,6 +743,37 @@ export class MeridianMissionElement extends CrLitElement {
+     this.selected_ = (e.currentTarget as HTMLElement).dataset['id'] || '';
+   }
+ 
++  protected onFoldDblclick_(e: Event) {
++    e.stopPropagation();
++  }
++
++  // The chevron (or the summary): folds or unfolds the agent's subagents.
++  protected onFoldClick_(e: Event) {
++    e.stopPropagation();
++    const id = (e.currentTarget as HTMLElement).dataset['id'] || '';
++    const open = new Set(this.unfolded_);
++    const row = this.rows_.find(r => r.id === id);
++    if (row?.fold === 'open') {
++      open.delete(id);
++      // Folding the selected agent's parent: the parent is selected instead.
++      const sel = this.snapshot?.nodes.find(n => n.id === this.selected_);
++      for (let p = sel, i = 0; p?.parentId && i < 20; i++) {
++        if (p.parentId === id) {
++          this.selected_ = id;
++          break;
++        }
++        p = this.snapshot?.nodes.find(n => n.id === p!.parentId);
++      }
++    } else {
++      open.add(id);
++    }
++    this.unfolded_ = [...open].slice(-200);
++    try {
++      localStorage.setItem(OPEN_KEY, JSON.stringify(this.unfolded_));
++    } catch {
++    }
++  }
++
+   protected onRowDblclick_(e: Event) {
+     this.reveal_((e.currentTarget as HTMLElement).dataset['id'] || '');
+   }

@@ -68,7 +68,12 @@ async function session(profile, bin, project, steps, dialogAnswer) {
     wb = await b.page('chrome://workbench');
     await wb.waitFor(`typeof pickProject === 'function' && (!!S.project || !document.querySelector('#welcome').hidden)`, 15000);
     // (A restarted Workbench may reopen the last project: "Open folder…" picks this one.)
-    await wb.eval(`S.project?.root === ${JSON.stringify(project)} || pickProject()`);
+    // (It may still be reopening it while this picks: picked again until this one stays.)
+    for (let i = 0; i < 5; i++) {
+      await wb.eval(`S.project?.root === ${JSON.stringify(project)} || pickProject()`);
+      try { await wb.waitFor(`S.project?.root === ${JSON.stringify(project)}`, 4000); await sleep(1500); } catch {}
+      if (await wb.eval(`S.project?.root === ${JSON.stringify(project)}`)) break;
+    }
     await wb.waitFor(`S.project?.root === ${JSON.stringify(project)}`, 15000);
     await wb.eval(`launch('claude').then((t) => { window.__so = t; return !!t; })`);
   } catch (e) {

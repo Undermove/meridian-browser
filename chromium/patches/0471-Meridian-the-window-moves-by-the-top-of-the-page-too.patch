@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 16:57:19 +0400
-Subject: [PATCH 471/496] Meridian: the window moves by the top of the page
+Subject: [PATCH 471/497] Meridian: the window moves by the top of the page
  too, as Arc's (about 20px)
 
 The 8px gap above the page (0470) was too thin to grab. The drag zone is now

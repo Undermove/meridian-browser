@@ -237,6 +237,14 @@
     git: (args, opts) => invoke('git', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
     gh: (args, opts) => invoke('gh', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
     gitInfo: () => invoke('gitInfo'),
+    // Project health: Claude Code on this computer (claude -p) says how much of the project's CLAUDE.md
+    // only restates the code. Meridian reads the file and asks a fixed question; the answer's text.
+    healthClaudeMd: (rel) => invoke('healthClaudeMd', str(rel)),
+    // Agent permissions (macOS): what Meridian Agents, the program every agent runs under, may do
+    // ({available, agents: {screen, ax, fda}, meridian: {…}}), and "Allow for agents" for one of them
+    // (opens System Settings at its list).
+    agentPermissions: () => invoke('agentPermissions'),
+    agentAllow: (kind) => invoke('agentAllow', str(kind)),
     // An image a terminal printed the path of: real images only (term_images.h).
     termLastAnswer: (id) => invoke('termLastAnswer', str(id)),
     termImage: (path) => invoke('termImage', str(path)),

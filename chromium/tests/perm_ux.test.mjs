@@ -184,6 +184,9 @@ test('permission questions: real reads only, a session’s allowance, answers in
     await shot('mission-stopped.png');
     s = await waitState((x) => x.nodes.find((n) => n.label === 'Quiet one')?.statusText === 'Stopped', 'the transcript check', 70000);
     assert.equal(s.counts.working, 0);
+    // Folded under their session ("3 stopped"); unfolded, each says so.
+    await b.waitFor(`${MC}.querySelector('#tree .row.closed .kids')?.textContent.includes('3 stopped')`);
+    await b.click(`${MC}.querySelector('#tree .row.closed .disc')`);
     await b.waitFor(`[...${MC}.querySelectorAll('#tree .row .pill-text')].filter((x) => x.textContent.trim() === 'Stopped').length === 3`);
   } finally {
     if (wb) wb.close();
