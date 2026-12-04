@@ -212,7 +212,7 @@ function chatsRow(t) {
   row.appendChild(main);
   row.title = termName(t);
   row.addEventListener('click', (e) => {
-    if (e.target.closest('.tab-usage, .chat-rename')) return;
+    if (e.target.closest('.tab-usage, .chat-rename, .chat-more')) return;
     // A double click on the name renames (told by the click count: the first click redraws the list).
     if (e.detail === 2 && e.target.closest('.chat-name')) { chatsRename(t); return; }
     if (e.detail > 1) return;
@@ -220,11 +220,12 @@ function chatsRow(t) {
     $('#term-area').classList.remove('collapsed');
     activateTerm(t);
   });
-  row.addEventListener('contextmenu', async (e) => {
+  // Its ⋯ menu (chat-actions.js), from the button or a right click.
+  if (typeof chatMoreButton === 'function') row.appendChild(chatMoreButton(t, 'list'));
+  row.addEventListener('contextmenu', (e) => {
+    if (typeof chatMenu !== 'function' || e.target.closest('.chat-rename')) return;
     e.preventDefault();
-    if (typeof wb.menu !== 'function') return;
-    const choice = await wb.menu([{ id: 'rename', label: 'Rename…' }]);
-    if (choice === 'rename') chatsRename(t);
+    chatMenu(t, { x: e.clientX, y: e.clientY }, 'list');
   });
   return row;
 }

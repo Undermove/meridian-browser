@@ -1,7 +1,7 @@
 // restartSession(t): one Claude Code or Codex tab started again in place. Its process is stopped, then
 // the same session is resumed in the same tab spot (`claude --resume <id>` with the same permission
 // mode, model and Remote Control; `codex resume <id>`), under the same name, and the tab that was in
-// front stays in front. No button yet (the UI comes from a mockup later): the page calls it.
+// front stays in front. Called here directly; the chat's ⋯ menu that uses it: workbench_chat_actions.test.mjs.
 // Stand-ins only: no real Claude Code or Codex runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,8 +110,6 @@ test('restartSession restarts a Claude Code or Codex tab in place with the same 
     // Not a session tab: nothing happens.
     assert.equal(await wb.eval(`restartSession(S.terms[2]).then((t) => t)`), null);
     assert.equal(await wb.eval(`S.terms.length`), 3);
-    // No button of its own yet.
-    assert.equal(await wb.eval(`!!document.querySelector('[data-a="restart-session"], .restart-session')`), false);
   } finally {
     try { wb?.close(); } catch {}
     await b.close();

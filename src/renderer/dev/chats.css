@@ -93,3 +93,37 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
 /* With the list on, the strip over the terminal shows only the session on screen. */
 body[data-chats="on"] #term-tab-list .ttab:not(.active) { display: none; }
 .chat-row .chat-agent { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted); }
+
+/* ------------------------------------------------------------ a chat's ⋯ menu, the MCP banner, Open on phone
+ * (chat-actions.js) */
+.chat-row { position: relative; }
+.chat-more { position: absolute; right: 6px; top: 6px; width: 24px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm, 6px); color: var(--text-muted); background: var(--surface-2); box-shadow: 0 0 0 1px var(--border); opacity: 0; }
+.chat-row:hover .chat-more, .chat-more:focus-visible, .chat-more[aria-expanded="true"] { opacity: 1; }
+.chat-more:hover { color: var(--text); background: var(--surface-3); }
+.ttab .tab-more { width: 18px; height: 18px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); flex: none; margin-right: -4px; visibility: hidden; }
+.ttab:hover .tab-more, .ttab.active .tab-more, .ttab .tab-more[aria-expanded="true"] { visibility: visible; }
+.ttab .tab-more:hover { background: var(--row-hover); color: var(--text); }
+
+.chat-menu { position: fixed; z-index: 70; min-width: 230px; padding: 5px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); font-size: 13px; }
+.chat-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 6px; text-align: left; color: var(--text); }
+.chat-menu-item:hover:not(:disabled), .chat-menu-item:focus-visible { background: var(--row-active); outline: none; }
+.chat-menu-item:disabled { color: var(--text-faint); }
+.chat-menu-item .cm-hint { margin-left: auto; font-size: 11px; color: var(--text-faint); }
+.chat-menu-item .cm-new { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--space); }
+.chat-menu-item:disabled .cm-new { opacity: 0.5; }
+.chat-menu-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 6px; }
+
+.term-banner { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; font-size: 13px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, #2f7bf6 10%, var(--surface)); }
+.term-banner p { margin: 0; flex: 1 1 260px; }
+.term-banner .btn { white-space: nowrap; }
+#term-host[data-banner] .term { top: calc(var(--term-banner-h, 44px) + 6px); }
+
+#modal.phone-modal .sub { margin: -8px 0 14px; }
+#modal.phone-modal .phone-off { color: var(--text); margin: 0; }
+#modal .phone { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
+#modal .qr-box { width: 168px; height: 168px; display: grid; place-items: center; border-radius: 10px; background: #fff; border: 1px solid var(--border); overflow: hidden; }
+#modal .qr-box .qr { width: 100%; height: 100%; display: block; }
+#modal .qr-wait { padding: 12px; font-size: 12px; line-height: 1.4; text-align: center; color: rgba(29, 29, 34, 0.56); }
+#modal .phone ol { margin: 0; padding-left: 18px; color: var(--text-muted); }
+#modal .phone li { margin: 4px 0; }
+#modal .phone li b { color: var(--text); font-weight: 600; }

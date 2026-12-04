@@ -184,6 +184,14 @@
     // The names on the terminals' tabs, for Mission Control.
     missionNames: (names) => invoke('missionNames', Object.fromEntries(Object.entries(names && typeof names === 'object' ? names : {}).slice(0, 50).map(([k, v]) => [str(k), str(v).slice(0, 200)]))),
     // Context Insights for the Claude Code session in a terminal.
+    // The MCP servers Claude Code loads in this project, per Claude account ({ current, accounts: { id: [names] } }),
+    // and the same again whenever they change.
+    claudeMcp: () => invoke('claudeMcp'),
+    onMcpChange: listen('wb:mcp-change'),
+    // A terminal's Remote Control link, from its session's transcript ('' when none), and a QR code of
+    // such a link ({ size, bits }), made in the browser; anything but a claude.ai/code link is refused.
+    remoteControlUrl: (id) => invoke('remoteControlUrl', str(id)),
+    remoteControlQr: (url) => invoke('remoteControlQr', str(url).slice(0, 600)),
     contextInsights: (id, opts) => invoke('contextInsights', str(id), { contextSize: Number(opts?.contextSize) || undefined }),
     ptyKill: (id) => invoke('ptyKill', str(id)),
     ptyWrite: (id, data) => send('ptyWrite', str(id), str(data)),

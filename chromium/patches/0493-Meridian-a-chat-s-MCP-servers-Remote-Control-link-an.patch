@@ -1,0 +1,583 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 4 Dec 2026 21:04:45 +0400
+Subject: [PATCH] Meridian: a chat's MCP servers, Remote Control link and its
+ QR code for the Workbench
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The Workbench page asks claudeMcp for the MCP servers Claude Code loads in the project (user and
+local scope of each Claude account's .claude.json, the project's .mcp.json), names only; the
+config files are watched and wb:mcp-change fires when the names change, with the files' newest
+modification time. remoteControlUrl reads a terminal's session transcript for Claude Code's
+last bridge_status link (https://claude.ai/code/…); remoteControlQr makes a QR code of such a
+link, and only of such a link, with Chromium's own generator.
+---
+ chrome/browser/meridian/BUILD.gn              |   1 +
+ .../browser/meridian/workbench/term_images.cc | 137 ++++++++++++-
+ .../browser/meridian/workbench/term_images.h  |  23 +++
+ .../workbench/term_images_unittest.cc         |  81 ++++++++
+ .../meridian/workbench/workbench_handler.cc   | 190 ++++++++++++++++++
+ .../meridian/workbench/workbench_handler.h    |  14 ++
+ 6 files changed, 438 insertions(+), 8 deletions(-)
+ create mode 100644 chrome/browser/meridian/workbench/term_images_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index bf30256d1a..c0548aee8f 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -749,6 +749,7 @@ test("meridian_unittests") {
+     "workbench/studio_unittest.cc",
+     "workbench/secret_files_unittest.cc",
+     "workbench/terminal_unittest.cc",
++    "workbench/term_images_unittest.cc",
+   ]
+   deps = [
+     ":agent_cli",
+diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
+index 1bd457f040..65edb8e436 100644
+--- a/chrome/browser/meridian/workbench/term_images.cc
++++ b/chrome/browser/meridian/workbench/term_images.cc
+@@ -187,11 +187,16 @@ std::string AnswerInLine(std::string_view line) {
+ 
+ }  // namespace
+ 
+-std::string LastAnswerInTranscript(const base::FilePath& transcript) {
++namespace {
++
++// The lines of a transcript's last 8 MB, newest first, until `fn` says it
++// found what it looked for (returns true).
++template <typename Fn>
++void ForTailLines(const base::FilePath& transcript, Fn fn) {
+   constexpr int64_t kTail = 8 << 20;
+   base::File f(transcript, base::File::FLAG_OPEN | base::File::FLAG_READ);
+   if (!f.IsValid()) {
+-    return std::string();
++    return;
+   }
+   const int64_t size = f.GetLength();
+   const int64_t from = std::max<int64_t>(0, size - kTail);
+@@ -199,7 +204,7 @@ std::string LastAnswerInTranscript(const base::FilePath& transcript) {
+   const std::optional<size_t> got =
+       f.Read(from, base::as_writable_byte_span(text));
+   if (!got) {
+-    return std::string();
++    return;
+   }
+   text.resize(*got);
+   std::string_view rest(text);
+@@ -210,17 +215,133 @@ std::string LastAnswerInTranscript(const base::FilePath& transcript) {
+                         : rest.rfind('\n', rest.size() - 2);
+     const bool first = nl == std::string_view::npos;
+     std::string_view line = first ? rest : rest.substr(nl + 1);
+-    std::string answer =
+-        AnswerInLine(base::TrimWhitespaceASCII(line, base::TRIM_ALL));
+-    if (!answer.empty()) {
+-      return answer;
++    if (fn(base::TrimWhitespaceASCII(line, base::TRIM_ALL))) {
++      return;
+     }
+     if (first) {
+       break;
+     }
+     rest = rest.substr(0, nl + 1);
+   }
+-  return std::string();
++}
++
++bool IsIdChar(char c) {
++  return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '-';
++}
++
++std::vector<std::string> ServerNames(const base::DictValue* servers) {
++  std::vector<std::string> out;
++  if (!servers) {
++    return out;
++  }
++  for (const auto [name, value] : *servers) {
++    if (!name.empty() && name.size() <= 100 && value.is_dict() &&
++        base::IsStringUTF8(name)) {
++      out.push_back(name);
++    }
++  }
++  return out;
++}
++
++std::optional<base::DictValue> ReadJsonDict(const base::FilePath& file) {
++  std::string text;
++  // A config is a few hundred KB at most; anything far bigger isn't one.
++  if (!base::ReadFileToStringWithMaxSize(file, &text, 32 << 20)) {
++    return std::nullopt;
++  }
++  return base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
++}
++
++}  // namespace
++
++std::string LastAnswerInTranscript(const base::FilePath& transcript) {
++  std::string answer;
++  ForTailLines(transcript, [&](std::string_view line) {
++    answer = AnswerInLine(line);
++    return !answer.empty();
++  });
++  return answer;
++}
++
++bool IsRemoteControlUrl(std::string_view url) {
++  constexpr std::string_view kPrefix = "https://claude.ai/code/";
++  if (!url.starts_with(kPrefix) || url.size() > 600) {
++    return false;
++  }
++  std::string_view rest = url.substr(kPrefix.size());
++  const size_t q = rest.find('?');
++  std::string_view id = rest.substr(0, q);
++  if (id.empty() || id.size() > 128 || !std::ranges::all_of(id, IsIdChar)) {
++    return false;
++  }
++  if (q == std::string_view::npos) {
++    return true;
++  }
++  return std::ranges::all_of(rest.substr(q + 1), [](char c) {
++    return IsIdChar(c) || c == '=' || c == '&' || c == '.' || c == '%' ||
++           c == '~';
++  });
++}
++
++std::string RemoteControlUrlInTranscript(const base::FilePath& transcript) {
++  std::string url;
++  ForTailLines(transcript, [&](std::string_view line) {
++    if (line.find("\"bridge_status\"") == std::string_view::npos) {
++      return false;
++    }
++    std::optional<base::DictValue> d =
++        base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
++    const std::string* type = d ? d->FindString("type") : nullptr;
++    const std::string* subtype = d ? d->FindString("subtype") : nullptr;
++    const std::string* found = d ? d->FindString("url") : nullptr;
++    if (!type || *type != "system" || !subtype ||
++        *subtype != "bridge_status" || !found ||
++        !IsRemoteControlUrl(*found)) {
++      return false;
++    }
++    url = *found;
++    return true;
++  });
++  return url;
++}
++
++base::FilePath ClaudeConfigFile(const base::FilePath& dir,
++                                const base::FilePath& home) {
++  // The CLI's own folder keeps its file next to it, in the home folder.
++  if (dir.StripTrailingSeparators() ==
++      home.AppendASCII(".claude").StripTrailingSeparators()) {
++    return home.AppendASCII(".claude.json");
++  }
++  return dir.AppendASCII(".claude.json");
++}
++
++std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
++                                              const base::FilePath& root) {
++  std::vector<std::string> names;
++  const auto add = [&](const base::DictValue* servers) {
++    for (std::string& n : ServerNames(servers)) {
++      names.push_back(std::move(n));
++    }
++  };
++  if (std::optional<base::DictValue> config = ReadJsonDict(claude_json)) {
++    add(config->FindDict("mcpServers"));
++    if (const base::DictValue* projects = config->FindDict("projects")) {
++      if (const base::DictValue* here =
++              projects->FindDict(root.AsUTF8Unsafe())) {
++        add(here->FindDict("mcpServers"));
++      }
++    }
++  }
++  if (std::optional<base::DictValue> shared =
++          ReadJsonDict(root.AppendASCII(".mcp.json"))) {
++    add(shared->FindDict("mcpServers"));
++  }
++  std::ranges::sort(names);
++  names.erase(std::unique(names.begin(), names.end()), names.end());
++  if (names.size() > 200) {
++    names.resize(200);
++  }
++  return names;
+ }
+ 
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
+index 6d0672da8d..30ab081995 100644
+--- a/chrome/browser/meridian/workbench/term_images.h
++++ b/chrome/browser/meridian/workbench/term_images.h
+@@ -6,6 +6,8 @@
+ #define CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_IMAGES_H_
+ 
+ #include <string>
++#include <string_view>
++#include <vector>
+ 
+ #include "base/files/file_path.h"
+ #include "base/types/expected.h"
+@@ -27,6 +29,27 @@ base::expected<base::DictValue, std::string> ReadTerminalImage(
+ // Codex's JSONL), as plain text; "" when there is none yet. Blocks.
+ std::string LastAnswerInTranscript(const base::FilePath& transcript);
+ 
++// Whether `url` is a Remote Control link as Claude Code gives them:
++// https://claude.ai/code/<session>, maybe with a query. Nothing else is ever
++// turned into a QR code.
++bool IsRemoteControlUrl(std::string_view url);
++
++// The Remote Control link Claude Code last gave in a session transcript (its
++// "bridge_status" line: "/remote-control is active · Continue here, on your
++// phone, or at <url>"), "" when there is none. Blocks.
++std::string RemoteControlUrlInTranscript(const base::FilePath& transcript);
++
++// Claude Code's config file for the account in `dir` (<dir>/.claude.json, or
++// ~/.claude.json for the CLI's own ~/.claude).
++base::FilePath ClaudeConfigFile(const base::FilePath& dir,
++                                const base::FilePath& home);
++
++// The MCP servers Claude Code loads in project `root`, by name, sorted: the
++// user-scope and this project's local-scope "mcpServers" of `claude_json`,
++// and the project's own .mcp.json. Names only, never their settings. Blocks.
++std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
++                                              const base::FilePath& root);
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_IMAGES_H_
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+new file mode 100644
+index 0000000000..b24f76698c
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -0,0 +1,81 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/term_images.h"
++
++#include <string>
++#include <vector>
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++TEST(RemoteControlUrlTest, OnlyClaudeCodeSessionLinks) {
++  EXPECT_TRUE(IsRemoteControlUrl(
++      "https://claude.ai/code/session_01TAcLBj2Fn8nAKE4qWyn5es"));
++  EXPECT_TRUE(IsRemoteControlUrl("https://claude.ai/code/session_01X?a=b&c=d"));
++  EXPECT_FALSE(IsRemoteControlUrl("https://claude.ai/code/"));
++  EXPECT_FALSE(IsRemoteControlUrl("http://claude.ai/code/session_01X"));
++  EXPECT_FALSE(IsRemoteControlUrl("https://claude.ai.evil.com/code/x"));
++  EXPECT_FALSE(IsRemoteControlUrl("https://claude.ai/code/x/../../login"));
++  EXPECT_FALSE(IsRemoteControlUrl("https://claude.ai/code/x?a=<b>"));
++  EXPECT_FALSE(IsRemoteControlUrl("javascript:alert(1)"));
++}
++
++TEST(RemoteControlUrlTest, TheLastLinkInATranscript) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath file = dir.GetPath().AppendASCII("s.jsonl");
++  EXPECT_EQ(RemoteControlUrlInTranscript(file), "");
++  ASSERT_TRUE(base::WriteFile(
++      file,
++      "{\"type\":\"user\",\"message\":{\"content\":\"hi\"}}\n"
++      "{\"type\":\"system\",\"subtype\":\"bridge_status\",\"content\":\"x\","
++      "\"url\":\"https://claude.ai/code/session_01A\"}\n"
++      "{\"type\":\"system\",\"subtype\":\"bridge_status\",\"content\":\"x\","
++      "\"url\":\"https://claude.ai/code/session_01B\"}\n"
++      // Said by someone else, or not a link of Claude Code's: not taken.
++      "{\"type\":\"user\",\"subtype\":\"bridge_status\","
++      "\"url\":\"https://claude.ai/code/session_01C\"}\n"
++      "{\"type\":\"system\",\"subtype\":\"bridge_status\","
++      "\"url\":\"https://example.com/code/session_01D\"}\n"
++      "{\"type\":\"assistant\",\"message\":{\"content\":[]}}\n"));
++  EXPECT_EQ(RemoteControlUrlInTranscript(file),
++            "https://claude.ai/code/session_01B");
++}
++
++TEST(ClaudeMcpTest, UserLocalAndProjectServers) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath home = dir.GetPath();
++  const base::FilePath root = home.AppendASCII("proj");
++  ASSERT_TRUE(base::CreateDirectory(root));
++  EXPECT_EQ(ClaudeConfigFile(home.AppendASCII(".claude"), home),
++            home.AppendASCII(".claude.json"));
++  EXPECT_EQ(ClaudeConfigFile(home.AppendASCII(".claude-work"), home),
++            home.AppendASCII(".claude-work").AppendASCII(".claude.json"));
++  const base::FilePath config = home.AppendASCII(".claude.json");
++  EXPECT_TRUE(ClaudeMcpServerNames(config, root).empty());
++  ASSERT_TRUE(base::WriteFile(
++      config, "{\"numStartups\":3,\"mcpServers\":{\"meridian\":{\"command\":"
++              "\"m\"},\"github\":{\"type\":\"http\"},\"bad\":1},"
++              "\"projects\":{\"" +
++                  root.AsUTF8Unsafe() +
++                  "\":{\"mcpServers\":{\"figma\":{}}},\"/elsewhere\":{"
++                  "\"mcpServers\":{\"other\":{}}}}}"));
++  ASSERT_TRUE(base::WriteFile(root.AppendASCII(".mcp.json"),
++                              "{\"mcpServers\":{\"db\":{},\"github\":{}}}"));
++  EXPECT_EQ(ClaudeMcpServerNames(config, root),
++            (std::vector<std::string>{"db", "figma", "github", "meridian"}));
++  // A broken config is no servers, not a crash.
++  ASSERT_TRUE(base::WriteFile(config, "{not json"));
++  EXPECT_EQ(ClaudeMcpServerNames(config, root),
++            (std::vector<std::string>{"db", "github"}));
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index eac1960307..031e14e230 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -62,6 +62,7 @@
+ #include "chrome/browser/meridian/workbench/workbench_service.h"
+ #include "chrome/browser/meridian/workbench/workbench_service_factory.h"
+ #include "chrome/browser/meridian/workbench/term_images.h"
++#include "components/qr_code_generator/qr_code_generator.h"
+ #include "chrome/browser/meridian/workbench/terminal.h"
+ #if BUILDFLAG(IS_POSIX)
+ #include <signal.h>
+@@ -909,6 +910,57 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+             std::move(reply)));
+     return;
+   }
++  if (method == "remoteControlUrl") {
++    // The Remote Control link Claude Code gave in that terminal's own
++    // session transcript ("" when none): what "Open on phone" shows.
++    std::string path;
++    if (HasTestSwitch("meridian-test-transcript")) {
++      path = TestSwitchPath("meridian-test-transcript").AsUTF8Unsafe();
++    } else if (mission::MissionControl* mission =
++                   mission::MissionControlFactory::GetForProfile(profile_)) {
++      tabs::TabInterface* tab =
++          tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++      path = mission->TranscriptOf(tab ? tab->GetHandle().raw_value() : 0, a);
++    }
++    if (path.empty()) {
++      return std::move(reply).Run(base::Value(std::string()));
++    }
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(&RemoteControlUrlInTranscript,
++                       base::FilePath::FromUTF8Unsafe(path)),
++        base::BindOnce(
++            [](Reply reply, std::string url) {
++              std::move(reply).Run(base::Value(std::move(url)));
++            },
++            std::move(reply)));
++    return;
++  }
++  if (method == "remoteControlQr") {
++    // A QR code of a Remote Control link (and nothing else), made here with
++    // Chromium's own generator: {size, bits} ('1' a dark module, row by row).
++    if (!IsRemoteControlUrl(a)) {
++      return std::move(reply).Run(
++          base::unexpected("Not a Remote Control link"));
++    }
++    auto code = qr_code_generator::GenerateCode(base::as_byte_span(a));
++    if (!code.has_value()) {
++      return std::move(reply).Run(base::unexpected("Can’t make a QR code"));
++    }
++    std::string bits;
++    bits.reserve(code->data.size());
++    for (uint8_t m : code->data) {
++      bits.push_back((m & 1) ? '1' : '0');
++    }
++    return std::move(reply).Run(base::Value(
++        base::DictValue().Set("size", code->qr_size).Set("bits", bits)));
++  }
++  if (method == "claudeMcp") {
++    // The MCP servers Claude Code loads in this project, by name, for each
++    // of the person's Claude accounts: {current, accounts: {id: [names]}}.
++    // Watched from now on: "wb:mcp-change" when the names change.
++    return ClaudeMcp(std::move(reply));
++  }
+   if (method == "termImage" || method == "termImageInfo" ||
+       method == "termImageReveal") {
+     // A path a terminal printed: only ever a real image (term_images.h).
+@@ -2744,6 +2796,144 @@ void WorkbenchHandler::OnProjectOpened(Reply reply,
+       std::move(reply));
+ }
+ 
++namespace {
++// What "claudeMcp" says, without when the files changed: Claude Code
++// rewrites its config often (counters, tips) without touching the servers.
++base::Value McpNamesOf(const base::Value& v) {
++  base::Value out = v.Clone();
++  if (out.is_dict()) {
++    out.GetDict().Remove("changed");
++  }
++  return out;
++}
++}  // namespace
++
++void WorkbenchHandler::ClaudeMcp(Reply reply) {
++  if (!project_) {
++    return std::move(reply).Run(base::Value(base::DictValue()));
++  }
++  std::optional<ai::SpaceAccount> chosen =
++      ai::SpaceAccountFor(profile_, SpaceForTerminals(), "claude");
++  ai::ListAccountsAsync(
++      profile_,
++      base::BindOnce(
++          [](base::WeakPtr<WorkbenchHandler> self,
++             std::optional<ai::SpaceAccount> chosen, Reply reply,
++             std::vector<ai::Account> list) {
++            if (!self) {
++              return;
++            }
++            const base::FilePath home = ai::CliHome();
++            self->mcp_accounts_.clear();
++            self->mcp_current_.clear();
++            for (const ai::Account& a : list) {
++              if (a.vendor != "claude" || !a.found) {
++                continue;
++              }
++              if (chosen ? a.id == chosen->id : a.is_default) {
++                self->mcp_current_ = a.id;
++              }
++              self->mcp_accounts_.emplace_back(a.id,
++                                               ClaudeConfigFile(a.dir, home));
++            }
++            self->WatchMcp();
++            self->ReadMcp(base::BindOnce(
++                [](base::WeakPtr<WorkbenchHandler> self, Reply reply,
++                   base::Value v) {
++                  if (self) {
++                    self->mcp_last_ = McpNamesOf(v);
++                  }
++                  std::move(reply).Run(std::move(v));
++                },
++                self, std::move(reply)));
++          },
++          weak_factory_.GetWeakPtr(), std::move(chosen), std::move(reply)));
++}
++
++void WorkbenchHandler::ReadMcp(base::OnceCallback<void(base::Value)> done) {
++  if (!project_) {
++    return std::move(done).Run(base::Value(base::DictValue()));
++  }
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(
++          [](std::vector<std::pair<std::string, base::FilePath>> accounts,
++             std::string current, base::FilePath root) {
++            base::DictValue by_account;
++            // When the files last changed: a chat started after that read
++            // them as they are.
++            base::Time changed;
++            const auto note = [&](const base::FilePath& f) {
++              base::File::Info info;
++              if (base::GetFileInfo(f, &info)) {
++                changed = std::max(changed, info.last_modified);
++              }
++            };
++            note(root.AppendASCII(".mcp.json"));
++            for (const auto& [id, file] : accounts) {
++              base::ListValue names;
++              for (std::string& n : ClaudeMcpServerNames(file, root)) {
++                names.Append(std::move(n));
++              }
++              by_account.Set(id, std::move(names));
++              note(file);
++            }
++            return base::Value(
++                base::DictValue()
++                    .Set("current", current)
++                    .Set("accounts", std::move(by_account))
++                    .Set("changed", changed.InMillisecondsFSinceUnixEpoch()));
++          },
++          mcp_accounts_, mcp_current_, project_->root()),
++      std::move(done));
++}
++
++void WorkbenchHandler::WatchMcp() {
++  std::set<base::FilePath> want;
++  for (const auto& [id, file] : mcp_accounts_) {
++    want.insert(file);
++  }
++  std::erase_if(mcp_watchers_,
++                [&](const auto& w) { return !want.contains(w.first); });
++  for (const base::FilePath& file : want) {
++    if (mcp_watchers_.contains(file)) {
++      continue;
++    }
++    auto& watcher = mcp_watchers_[file];
++    watcher = base::SequenceBound<base::FilePathWatcher>(files_);
++    watcher.AsyncCall(base::IgnoreResult(&base::FilePathWatcher::Watch))
++        .WithArgs(file, base::FilePathWatcher::Type::kNonRecursive,
++                  base::BindPostTaskToCurrentDefault(base::BindRepeating(
++                      [](base::WeakPtr<WorkbenchHandler> self,
++                         const base::FilePath&, bool) {
++                        if (self) {
++                          self->OnMcpConfigChanged();
++                        }
++                      },
++                      weak_factory_.GetWeakPtr())));
++  }
++}
++
++void WorkbenchHandler::OnMcpConfigChanged() {
++  // Claude Code rewrites its config often (counters, tips): read it once
++  // things settle, and tell the page only when the servers' names changed.
++  mcp_timer_.Start(FROM_HERE, base::Milliseconds(800),
++                   base::BindOnce(&WorkbenchHandler::ReadMcp,
++                                  weak_factory_.GetWeakPtr(),
++                                  base::BindOnce(
++                                      [](base::WeakPtr<WorkbenchHandler> self,
++                                         base::Value v) {
++                                        if (!self ||
++                                            McpNamesOf(v) == self->mcp_last_) {
++                                          return;
++                                        }
++                                        self->mcp_last_ = McpNamesOf(v);
++                                        self->Emit("wb:mcp-change",
++                                                   std::move(v));
++                                      },
++                                      weak_factory_.GetWeakPtr())));
++}
++
+ void WorkbenchHandler::CloseProject() {
+   project_.reset();
+   watcher_.Reset();
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index ececab3dd7..c85d8e46ea 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -10,6 +10,8 @@
+ #include <optional>
+ #include <set>
+ #include <string>
++#include <utility>
++#include <vector>
+ 
+ #include "base/callback_list.h"
+ #include "base/files/file_path.h"
+@@ -277,6 +279,18 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   // the person's own tools' records, so openProject opens them as it opens
+   // folders picked in the dialog.
+   std::set<std::string> recent_elsewhere_;
++  // The MCP servers Claude Code loads here ("claudeMcp"): the accounts'
++  // config files, watched; the last answer, to tell the page of changes only.
++  void ClaudeMcp(Reply reply);
++  void ReadMcp(base::OnceCallback<void(base::Value)> done);
++  void WatchMcp();
++  void OnMcpConfigChanged();
++  std::vector<std::pair<std::string, base::FilePath>> mcp_accounts_;
++  std::string mcp_current_;
++  base::Value mcp_last_;
++  std::map<base::FilePath, base::SequenceBound<base::FilePathWatcher>>
++      mcp_watchers_;
++  base::OneShotTimer mcp_timer_;
+   // The space this page's terminals run in.
+   std::string SpaceForTerminals();
+   // The tab handle this page's chats list reported under (0: not listing).
