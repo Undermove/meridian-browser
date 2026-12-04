@@ -86,6 +86,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .s3{--bg:#2038FF;--ink:#FFF2D4;--g1:#0B1ED6;--g2:#4D7DFF}
   .s4{--bg:#FFD41F;--ink:#062C2E;--g1:#FFF27A;--g2:#FFA91F}
   .s5{--bg:#00CDB4;--ink:#06192B;--g1:#7DFFE2;--g2:#00A3CC}
+  .s6{--bg:#7A3CF0;--ink:#FFF0D9;--g1:#A97BFF;--g2:#4E16C4}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
   .s9{--bg:#FFF0D9;--ink:#120E22}
@@ -174,7 +175,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   /* a release: a slab on a side wall */
   /* a slab is lighter than its world; on the dark worlds it leans to the world's ink */
   .line { --card: color-mix(in srgb, var(--bg) 72%, #fff); }
-  .line.s3, .line.s8 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
+  .line.s3, .line.s6, .line.s8 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
   .rels { display: grid; gap: 34px; align-content: start; }
   .release { position: relative; padding: 30px 34px 26px; border-radius: 28px; scroll-margin-top: 110px;
     background: var(--card); box-shadow: 0 8px 0 color-mix(in srgb, var(--bg) 62%, #000);
@@ -304,13 +305,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <div>
       <h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1>
       <ul class="jump">
-        <li style="--i:0"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:1"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:2"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:3"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:4"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:5"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:6"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:1"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:2"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:3"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:4"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:5"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:6"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:7"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.5.11"><i>Последняя</i><b>1.5.11</b><small>4 дек</small><span>Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</span></a>
-      <a class="s3" style="--i:1" href="#v1.5.10"><b>1.5.10</b><small>4 дек</small><span>Отчёты о падениях по вашему согласию, ⌘W как в Arc, приветствие на вашем языке и Chromium 159.0.8154.76.</span></a>
-      <a class="s2" style="--i:2" href="#v1.5.9"><b>1.5.9</b><small>3 дек</small><span>Пароли в Meridian, Library как в Arc и импорт из Яндекс.Браузера.</span></a>
+      <a class="s0" style="--i:0" href="#v1.6.0"><i>Последняя</i><b>1.6.0</b><small>5 дек</small><span>Переход между чатами с клавиатуры, правки и пул-реквесты по чатам, «Здоровье проекта» и права macOS для агентов.</span></a>
+      <a class="s3" style="--i:1" href="#v1.5.11"><b>1.5.11</b><small>4 дек</small><span>Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</span></a>
+      <a class="s2" style="--i:2" href="#v1.5.10"><b>1.5.10</b><small>4 дек</small><span>Отчёты о падениях по вашему согласию, ⌘W как в Arc, приветствие на вашем языке и Chromium 159.0.8154.76.</span></a>
     </div>
   </div>
 </header>
@@ -318,12 +319,32 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 
 <main>
 
+<div class="line s6" id="line-1-6">
+  <div class="side"><p class="ln">1.6</p></div>
+  <div class="rels">
+
+<section class="release" id="v1.6.0">
+  <div class="rhead"><h2><a href="#v1.6.0">1.6.0</a></h2><span class="date">5 декабря 2026</span><span class="tag">Последняя</span></div>
+  <p class="summary">Переход между чатами с клавиатуры, правки и пул-реквесты по чатам, «Здоровье проекта» и права macOS для агентов.</p>
+  <ul class="items">
+    <li><b>Переход к чату.</b> ⌘J в Workbench открывает Jump to chat: наберите часть названия, выберите ↑↓ и нажмите Return. Если ничего не нашлось, Return начнёт новый чат Claude Code, и набранное станет его первым сообщением. ⌘1…⌘9 сразу переключают на первые девять чатов, в списке Chats видно, какая цифра у какого.</li>
+    <li><b>Правки по чатам.</b> Meridian знает, какой чат какой файл поменял: это берётся из хуков самого Claude Code. В строке чата написано «3 files», по клику видны только его изменения. Changes группирует незакоммиченное по чатам, «+» добавляет в коммит файлы одного чата. В Files изменённые файлы помечены точкой, редактор пишет, какой чат поменял файл, а у диффа есть «Ask the chat about this». Всё, что умел Source Control, осталось: stage, discard, коммит, pull и push, ветки, пул-реквесты, последние коммиты.</li>
+    <li><b>Пул-реквесты прямо в Workbench.</b> Клик по пул-реквесту открывает его поверх редактора: файлы, дифф в две колонки, проверки и Open on GitHub. Review with Claude запускает чат, который делает ревью; замечания появляются под диффом, и одним кликом их можно отправить чату, который сделал этот пул-реквест.</li>
+    <li><b>Здоровье проекта.</b> Плашка Health внизу Workbench проверяет, как проект настроен для Claude Code: CLAUDE.md, который кричит капсом, .env, который агенты могут прочитать, незапрещённый ~/.ssh, выключенная песочница, нет хука или CI, которые гоняют тесты, устаревшие названия моделей. У каждой находки написано, почему это плохо и где, с примером. Fix with Claude запускает чат, который это исправит, Ignore прячет находку.</li>
+    <li><b>Права macOS для агентов.</b> Агенты в Workbench теперь запускаются через «Meridian Agents», маленького помощника внутри Meridian. Поэтому запись экрана, универсальный доступ, полный доступ к диску и автоматизация выдаются агентам отдельно от самого Meridian. Если агент упёрся в запрет, Meridian скажет, какое право нужно, и откроет нужный список в Системных настройках. Все права видны в Customize › Agent permissions.</li>
+    <li><b>Mission Control сворачивает сабагентов.</b> Сабагенты сворачиваются под свою сессию со счётчиком, например «2 subagents · 1 working · 1 done». Те, что работают или ждут ответа, видны и в свёрнутом виде.</li>
+  </ul>
+</section>
+
+  </div>
+</div>
+
 <div class="line s0" id="line-1-5">
   <div class="side"><p class="ln">1.5</p></div>
   <div class="rels">
 
 <section class="release" id="v1.5.11">
-  <div class="rhead"><h2><a href="#v1.5.11">1.5.11</a></h2><span class="date">4 декабря 2026</span><span class="tag">Последняя</span></div>
+  <div class="rhead"><h2><a href="#v1.5.11">1.5.11</a></h2><span class="date">4 декабря 2026</span></div>
   <p class="summary">Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</p>
   <ul class="items">
     <li><b>Сессии под своими именами в Resume.</b> Список Resume показывает каждую сессию Claude Code под её именем: тем, что вы дали через /rename или переименовав вкладку, а иначе — под названием от Claude. Сессии, начатые одинаково, больше не похожи друг на друга; первое сообщение остаётся ниже серым.</li>
