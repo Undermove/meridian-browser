@@ -1824,7 +1824,7 @@ async function resumeClaude() {
   if (accounts.length < 2 || !others.length) return launch('claude', { resume: true });
   const cur = accounts.find((a) => a.current);
   const item = (a, x) => `<button class="resume-item" data-id="${esc(x.id)}" data-account="${esc(a.id)}">
-      <span class="resume-title">${esc(x.title || `Session ${x.id.slice(0, 8)}`)}</span>
+      <span class="resume-text"><span class="resume-title">${esc(x.title || `Session ${x.id.slice(0, 8)}`)}</span>${x.firstMessage && x.firstMessage !== x.title ? `<span class="resume-first">${esc(x.firstMessage)}</span>` : ''}</span>
       <span class="resume-when">${esc(sessionWhen(x.modified))}</span></button>`;
   const group = (a, head) => `<div class="resume-group" data-account="${esc(a.id)}"><div class="resume-head">${esc(head)}</div>
       ${a.sessions.slice(0, 10).map((x) => item(a, x)).join('') || '<div class="resume-none">No sessions in this project yet</div>'}</div>`;

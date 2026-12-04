@@ -876,7 +876,10 @@ body[data-look="soft"][data-term-tabs="left"] .ttab, body[data-look="soft"][data
 .resume-head { font-size: 11px; font-weight: 600; color: var(--text-muted); margin: 0 0 4px; }
 .resume-item { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .resume-item:hover, .resume-item:focus-visible { background: var(--surface-2); outline: none; }
-.resume-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.resume-title, .resume-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The session's first message, under its name (when it has another one). */
+.resume-first { font-size: 11px; color: var(--text-muted); }
 .resume-when { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .resume-none { font-size: 12px; color: var(--text-muted); padding: 4px 8px; }
 #dev-site { display: flex; align-items: center; gap: 2px; flex: none; } #dev-site[hidden], #preview-form[hidden] { display: none; }
