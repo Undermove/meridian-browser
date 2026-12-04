@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:25:37 +0400
-Subject: [PATCH 329/484] Meridian: a side panel's tab switched away and back
+Subject: [PATCH 329/495] Meridian: a side panel's tab switched away and back
  no longer crashes the window
 
 Reading mode open in a tab, then a switch to another tab and back (the

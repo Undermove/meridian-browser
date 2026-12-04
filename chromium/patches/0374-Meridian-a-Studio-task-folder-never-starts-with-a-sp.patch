@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:18:42 +0400
-Subject: [PATCH 374/484] Meridian: a Studio task folder never starts with a
+Subject: [PATCH 374/495] Meridian: a Studio task folder never starts with a
  space ("../a" gave " a")
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

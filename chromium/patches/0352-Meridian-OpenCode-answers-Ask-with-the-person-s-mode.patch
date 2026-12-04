@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 22:27:28 +0400
-Subject: [PATCH 352/484] Meridian: OpenCode answers Ask with the person's
+Subject: [PATCH 352/495] Meridian: OpenCode answers Ask with the person's
  model; Connect adds --text-only for a model without images
 
 - Ask: `opencode run` without -m doesn't take the model picked in OpenCode's

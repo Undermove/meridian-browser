@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 15:25:26 +0400
-Subject: [PATCH] Meridian: crash reports go to Sentry only when the person
- says Send
+Subject: [PATCH 488/495] Meridian: crash reports go to Sentry only when the
+ person says Send
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1

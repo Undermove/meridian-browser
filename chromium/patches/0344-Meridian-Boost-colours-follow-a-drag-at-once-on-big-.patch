@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 20:04:20 +0400
-Subject: [PATCH 344/484] Meridian: Boost colours follow a drag at once on big
+Subject: [PATCH 344/495] Meridian: Boost colours follow a drag at once on big
  live apps, the pad as Arc's
 
 On a heavy app (Mattermost-like Time) the colour pad lagged and the page

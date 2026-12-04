@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:08:54 +0400
-Subject: [PATCH 371/484] Meridian: hero_picker/boost_editor CSS pass the webui
+Subject: [PATCH 371/495] Meridian: hero_picker/boost_editor CSS pass the webui
  stylelint (formatting only)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

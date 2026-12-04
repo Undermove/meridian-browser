@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 01:42:55 +0400
-Subject: [PATCH 301/484] Meridian: tabs fall asleep on their own, links copy
+Subject: [PATCH 301/495] Meridian: tabs fall asleep on their own, links copy
  clean, cookie banners hidden
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

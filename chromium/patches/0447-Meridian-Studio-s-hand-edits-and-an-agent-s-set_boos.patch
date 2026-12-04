@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:45:01 +0400
-Subject: [PATCH 447/484] Meridian: Studio's hand edits and an agent's
+Subject: [PATCH 447/495] Meridian: Studio's hand edits and an agent's
  set_boost share one boost
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 10:50:34 +0400
-Subject: [PATCH 275/484] Meridian: permission questions only for real reads,
+Subject: [PATCH 275/495] Meridian: permission questions only for real reads,
  answered in Mission Control
 
 The secret-file guard asked about commands that only wrote text mentioning

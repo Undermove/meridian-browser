@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:40:47 +0400
-Subject: [PATCH 437/484] Meridian: the covered-window fix finds the window's
+Subject: [PATCH 437/495] Meridian: the covered-window fix finds the window's
  page (tabs are embedded, not guests)
 
 The tab on screen in a webui_browser window is its own WebContents drawn
