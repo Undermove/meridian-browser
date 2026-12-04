@@ -308,9 +308,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.5.10"><i>Последняя</i><b>1.5.10</b><small>4 дек</small><span>Отчёты о падениях по вашему согласию, ⌘W как в Arc, приветствие на вашем языке и Chromium 159.0.8154.76.</span></a>
-      <a class="s3" style="--i:1" href="#v1.5.9"><b>1.5.9</b><small>3 дек</small><span>Пароли в Meridian, Library как в Arc и импорт из Яндекс.Браузера.</span></a>
-      <a class="s2" style="--i:2" href="#v1.5.8"><b>1.5.8</b><small>2 дек</small><span>Окно хватается за всю верхнюю полосу, как в Arc, а Windows догнала Mac.</span></a>
+      <a class="s0" style="--i:0" href="#v1.5.11"><i>Последняя</i><b>1.5.11</b><small>4 дек</small><span>Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</span></a>
+      <a class="s3" style="--i:1" href="#v1.5.10"><b>1.5.10</b><small>4 дек</small><span>Отчёты о падениях по вашему согласию, ⌘W как в Arc, приветствие на вашем языке и Chromium 159.0.8154.76.</span></a>
+      <a class="s2" style="--i:2" href="#v1.5.9"><b>1.5.9</b><small>3 дек</small><span>Пароли в Meridian, Library как в Arc и импорт из Яндекс.Браузера.</span></a>
     </div>
   </div>
 </header>
@@ -322,8 +322,21 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.5</p></div>
   <div class="rels">
 
+<section class="release" id="v1.5.11">
+  <div class="rhead"><h2><a href="#v1.5.11">1.5.11</a></h2><span class="date">4 декабря 2026</span><span class="tag">Последняя</span></div>
+  <p class="summary">Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</p>
+  <ul class="items">
+    <li><b>Сессии под своими именами в Resume.</b> Список Resume показывает каждую сессию Claude Code под её именем: тем, что вы дали через /rename или переименовав вкладку, а иначе — под названием от Claude. Сессии, начатые одинаково, больше не похожи друг на друга; первое сообщение остаётся ниже серым.</li>
+    <li><b>Перезапуск сессии.</b> У каждого чата в Workbench есть меню ⋯ — в строке в Chats, на полоске над терминалом или по правому клику: Rename, Restart session, Open on phone, Chat settings… и Close. Restart session продолжает тот же разговор на том же месте; если агент как раз работает, Meridian сначала спросит.</li>
+    <li><b>Чат на телефоне.</b> Для чата Claude Code пункт Open on phone показывает QR-код ссылки Remote Control этой сессии, он делается прямо на компьютере. Наведите камеру — и продолжайте в приложении Claude. Если Remote Control выключен, одна кнопка включит его и покажет код.</li>
+    <li><b>Подсказка, когда меняются MCP-серверы.</b> Подключили MCP-сервер к Claude Code при открытом чате — чат скажет, что начался раньше и Claude этот сервер пока не видит. Restart session это исправит, разговор сохранится.</li>
+    <li><b>Без ложного Safe Mode.</b> Если открыть или восстановить сразу несколько вкладок Workbench, одна из них больше не попадает в Safe Mode после обычного перезапуска.</li>
+    <li><b>Надёжный переезд из Arc.</b> Если ключ «Arc Safe Storage» не подходит к данным Arc, Meridian прямо об этом скажет и ничего не перенесёт, вместо того чтобы импортировать испорченные входы. Закладки Arc приезжают папкой Bookmarks в первый спейс каждого профиля. Предпросмотр считает историю и говорит, сколько закреплённых вкладок останется. Boosts и Easels перенести нельзя: Easels можно выгрузить в Arc (Library › Easels) до 22 декабря, когда Arc перестанет работать.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.5.10">
-  <div class="rhead"><h2><a href="#v1.5.10">1.5.10</a></h2><span class="date">4 декабря 2026</span><span class="tag">Последняя</span></div>
+  <div class="rhead"><h2><a href="#v1.5.10">1.5.10</a></h2><span class="date">4 декабря 2026</span></div>
   <p class="summary">Отчёты о падениях по вашему согласию, ⌘W как в Arc, приветствие на вашем языке и Chromium 159.0.8154.76.</p>
   <ul class="items">
     <li><b>Отчёты о падениях — только с вашего согласия.</b> Если Meridian неожиданно закрылся, при следующем запуске он один раз спросит, отправить ли отчёт разработчикам. Пока вы не нажали «Отправить», ничего не уходит.</li>
