@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:10:19 +0400
-Subject: [PATCH 321/497] Meridian: site controls stay open when the pointer
+Subject: [PATCH 321/498] Meridian: site controls stay open when the pointer
  leaves a shown sidebar
 
 Only the floating (peek) sidebar closes itself, and its site controls

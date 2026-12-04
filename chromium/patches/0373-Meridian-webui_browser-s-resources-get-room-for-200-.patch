@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:11:12 +0400
-Subject: [PATCH 373/497] Meridian: webui_browser's resources get room for 200
+Subject: [PATCH 373/498] Meridian: webui_browser's resources get room for 200
  ids (the persona art)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

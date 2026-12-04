@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 12:22:11 +0400
-Subject: [PATCH 280/497] Meridian: tests in the background keep every window
+Subject: [PATCH 280/498] Meridian: tests in the background keep every window
  there
 
 During profiles.test.mjs a window showing a Work-profile space came to

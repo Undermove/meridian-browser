@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:20:28 +0400
-Subject: [PATCH 315/497] Meridian: moving in on Windows says what comes and
+Subject: [PATCH 315/498] Meridian: moving in on Windows says what comes and
  what can't, without the Mac's keychain question
 
 Windows showed the Mac's "Your Mac will ask for permission" card with its
