@@ -1536,7 +1536,9 @@ function stRenderResult(t) {
     const name = sel.key === shots.indexOf(pair?.before) ? w.shotBefore : sel.key === shots.indexOf(pair?.after) ? w.shotAfter : `${w.shot} ${sel.key + 1}`;
     a = { name, sub: '', addr: k.site ? StudioWords.host(k.site) : name, act: '', body: `<div class="st-r-img">${stImg(stShotKey(shots[sel.key]))}</div>` };
   } else if (k?.site && pair) {
-    a = { name: StudioWords.host(k.site), sub: w.wipeHint, addr: StudioWords.host(k.site), lock: true, act: '', body: stWipeHtml(pair.before, pair.after) };
+    // (The live site one click away: never opened by itself.)
+    a = { name: StudioWords.host(k.site), sub: w.wipeHint, addr: StudioWords.host(k.site), lock: true,
+      act: k.siteOpened ? '' : `<button type="button" class="st-btn ghost" data-r="show">${esc(w.siteShow)}</button>`, body: stWipeHtml(pair.before, pair.after) };
   } else if (k?.site) {
     return stPaneSet(pane, stSiteLineHtml(k));
   } else if (stLastPreviewable(k)) {
@@ -1572,9 +1574,11 @@ function stAppPaneHtml(k) {
   const p = w.place;
   const a = k.app;
   const addr = a.file ? basename(decodeURI(a.url)) : stShortUrl(a.url);
-  return `<div class="st-r-line st-r-app" data-pane="app"><span class="st-r-line-t"><b>${esc(a.file ? p.appFile : p.app)}</b><span>${esc(addr)} · ${esc(p.liveBeside)}</span></span>
+  // Beside Studio only once the person opened it: until then «Показать сайт».
+  const beside = !!k.siteOpened && k.site === a.url;
+  return `<div class="st-r-line st-r-app" data-pane="app" data-open="${beside}"><span class="st-r-line-t"><b>${esc(a.file ? p.appFile : p.app)}</b><span>${esc(addr)}${beside ? ` · ${esc(p.liveBeside)}` : ''}</span></span>
     <span class="st-seg" role="group"><button type="button" data-place="phone" aria-pressed="${a.view === 'phone'}">${esc(p.phone)}</button><button type="button" data-place="full" aria-pressed="${a.view !== 'phone'}">${esc(p.full)}</button></span>
-    <button type="button" class="st-btn pri" data-place="app">${esc(w.dock.inTab)}</button></div>`;
+    <button type="button" class="st-btn pri" data-place="app">${esc(beside ? w.dock.inTab : w.siteShow)}</button></div>`;
 }
 
 // (c) The site beside Studio: one line, no empty browser frame. `f`: a page file the task wrote;
@@ -1687,7 +1691,7 @@ async function stOnResultBarClick(e) {
   if (!a || !c || el.disabled) return;
   const k = c.k;
   const b = k.boost;
-  if (a === 'site') return stOpenSite(k);
+  if (a === 'site') { stOpenSite(k); stRender(); return; }
   if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba', 'close', 'rxoff', 'reopen', 'rxorig', 'rxback'].includes(a)) return stDockAct(a, el);
   if (!b) return;
   try {
@@ -2811,8 +2815,10 @@ function stSendPins(t, k, force = false) {
   if (typeof wb.studioPoint === 'function') wb.studioPoint('pins', shown).catch(() => {});
 }
 
-// The result in sight by itself: the page file the task wrote (again when it changes), else the first
-// link of its last answer. Once per thing; only while this task is the one on screen.
+// The result, known but never opened by itself (owner, 04.12): the page file the task wrote shows in
+// Studio's own pane, a link of its last answer and the app it runs (localhost) get their «Показать
+// сайт» button. Nothing from the transcript, and nothing on opening a chat, puts a site beside
+// Studio: the person does, with that button.
 function stAutoResult(t, k) {
   const visible = ST.view === 'studio' && ST.current === t.id && !document.hidden;
   const page = [...k.model.files.values()].filter((f) => f.page).sort((a, b) => b.at - a.at)[0];
@@ -2828,20 +2834,20 @@ function stAutoResult(t, k) {
     if (first) {
       ST.preview = { kind: 'file', key: page.key };
       stAppFromPage(k, page.abs);
-      stOpenResult(k, page.abs, true);
-      if (k.app?.file && k.app.view === 'phone') { k.site = k.app.url; k.siteOpened = true; stAppPhoneSoon({ t, k }); }
+      if (k.app?.file && k.app.view === 'phone') k.site = k.app.url;
       stRender();
     }
-    else wb.studioPoint?.('reload').catch(() => {});
+    // (Already beside, because the person opened it: it shows the new version.)
+    else if (k.resultOpened === page.abs || (k.siteOpened && k.app?.file && k.site === k.app.url)) wb.studioPoint?.('reload').catch(() => {});
     return;
   }
   if (!links.length) return;
-  if (visible && k.linksSeen !== links.join(' ')) {
+  if (k.linksSeen !== links.join(' ')) {
     k.linksSeen = links.join(' ');
-    // The app Claude says it runs (http://localhost:5173): beside Studio as the app, with its frame.
+    // The app Claude says it runs (http://localhost:5173): the task's app, one click from beside Studio.
     const local = links.find(stIsLocal);
-    if (local) { if (stPlaceKey(local) !== k.placeKey || !k.app) stFollow(t, k, local); return; }
-    if (k.resultOpened !== links[0]) stOpenResult(k, links[0]);
+    if (local && (stPlaceKey(local) !== k.placeKey || !k.app)) stFollow(t, k, local);
+    else if (visible) stRender();
   }
 }
 
@@ -3480,26 +3486,22 @@ const stFigmaName = (url) => { try { const seg = new URL(url).pathname.split('/'
 // (An app is a phone app unless the person asked for a site, a landing page or a desktop screen.)
 const stWantsPhone = (k) => !/сайт|лендинг|десктоп|дашборд|website|landing|desktop|dashboard|web ?page/i.test(k.model.turns.map((x) => x.prompt).join(' '));
 
-// The task moved to another place (Claude opened Figma, a site, started its app): beside Studio
-// switches to it by itself; the copy Studio opened for the last place goes.
+// The task moved to another place (Claude opened Figma, a site, started its app): the task's site is
+// that place now, so «Показать сайт» opens it. Nothing opens by itself (owner, 04.12: a site from
+// the history popping up beside Studio on opening a chat was the bug); the person clicks.
 function stFollow(t, k, url) {
   const key = stPlaceKey(url);
   const moved = key !== k.placeKey;
   k.placeUrl = url;
   if (!moved && k.siteOpened) return;
-  const was = k.placeKey;
   k.placeKey = key;
   k.site = url;
+  // (What is beside Studio, if anything, is the last place: the button offers the new one.)
+  if (moved) k.siteOpened = false;
   if (stIsFigma(url)) k.figma = url;
   if (stIsLocal(url)) k.app = { url, view: k.app?.view || (stWantsPhone(k) ? 'phone' : 'full') };
   else if (!stIsFigma(url)) stBoostSnapshot(k, StudioWords.host(url));
-  const visible = ST.view === 'studio' && ST.current === t.id && !document.hidden;
-  if (!visible) { k.siteOpened = false; return; }
-  if (was && k.followed) wb.studioPoint?.('close').catch(() => {});
-  k.followed = true;
-  stOpenSite(k);
-  if (k.app?.url === url && k.app.view === 'phone') stAppPhoneSoon({ t, k });
-  stRender();
+  if (ST.view === 'studio' && ST.current === t.id && !document.hidden) stRender();
 }
 
 // The app in a phone frame once its page has loaded (the phone is a toggle on the page's toolkit).

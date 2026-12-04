@@ -157,7 +157,9 @@ function stDockHtml(k) {
     ${ST_REMIX && k.remix ? btn('rxoff', w.rx.remove, icon('x', 12), false, w.rx.remove, busy ? ' disabled' : '') : ''}
     ${changed ? `<button type="button" class="st-dbtn ic" data-rb="undo" title="${esc(w.undoTitle)}" aria-label="${esc(w.undo)}">${stUndoIcon()}</button>` : ''}
     <span class="st-dock-vr" aria-hidden="true"></span>
-    <button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button>
+    ${k.siteOpened ? `<button type="button" class="st-dbtn ic" data-rb="site" title="${esc(d.inTab)}" aria-label="${esc(d.inTab)}">${icon('external', 13)}</button>`
+    // (Known, not beside Studio yet, or beside is still the task's last place: never opened by itself, owner 04.12.)
+    : btn('site', w.siteShow, icon('external', 13), false, w.siteShow)}
     <button type="button" class="st-dbtn ic" data-rb="close" title="${esc(d.closeTitle)}" aria-label="${esc(d.close)}">${icon('x', 13)}</button></div>`;
 }
 

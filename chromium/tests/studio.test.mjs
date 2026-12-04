@@ -396,8 +396,8 @@ test('Point and say: Studio\'s site tab gets the overlay; a click there names th
 });
 
 
-// A stand-in that makes a page: writes test-site.html in the folder, then answers with a link
-// (from .site-url, if the test put one there). Optionally starts from a huge old session (.big).
+// A stand-in that makes a page: writes test-site.html in the folder (unless .no-page), then answers
+// with a link (from .site-url, if the test put one there). Optionally starts from a huge old session (.big).
 const FAKE_SITE = `#!/usr/bin/python3
 import json, os, subprocess, sys, time
 args = sys.argv
@@ -434,10 +434,11 @@ prompt = buf.replace('\\x1b[200~', '').replace('\\x1b[201~', '').strip()
 hook('UserPromptSubmit', prompt=prompt)
 with open(tpath, 'a') as f:
     line('user', prompt, f)
-    page = os.path.join(cwd, 'test-site.html')
-    open(page, 'w').write('<!doctype html><title>Test site</title><h1 id="hello">Hello from the task</h1>')
-    line('assistant', [{'type': 'tool_use', 'id': 'w1', 'name': 'Write', 'input': {'file_path': page, 'content': '...'}}], f)
-    line('user', [{'type': 'tool_result', 'tool_use_id': 'w1', 'content': 'ok'}], f)
+    if not os.path.exists(os.path.join(cwd, '.no-page')):
+        page = os.path.join(cwd, 'test-site.html')
+        open(page, 'w').write('<!doctype html><title>Test site</title><h1 id="hello">Hello from the task</h1>')
+        line('assistant', [{'type': 'tool_use', 'id': 'w1', 'name': 'Write', 'input': {'file_path': page, 'content': '...'}}], f)
+        line('user', [{'type': 'tool_result', 'tool_use_id': 'w1', 'content': 'ok'}], f)
     url = open(os.path.join(cwd, '.site-url')).read().strip() if os.path.exists(os.path.join(cwd, '.site-url')) else ''
     line('assistant', [{'type': 'text', 'text': 'Готово: ' + (url or 'страница в test-site.html') + '.'}], f)
 hook('Stop')
@@ -458,7 +459,9 @@ async function startTask(wb, text) {
   await click(wb, '#st-send');
 }
 
-test('The result: a page file the task wrote opens next to Studio by itself; the file has its card', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+// Owner, 04.12: nothing opens beside Studio by itself; the page file shows in Studio's pane and
+// opens beside Studio with its button.
+test('The result: a page file the task wrote has its card and its button, and opens next to Studio only on a click', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const s = await setup(FAKE_SITE);
   const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
   let wb, site;
@@ -468,7 +471,11 @@ test('The result: a page file the task wrote opens next to Studio by itself; the
     await wb.waitFor(`[...document.querySelectorAll('.st-fc .st-fn')].some((e) => e.textContent === 'test-site.html')`, 20000);
     assert.match(await wb.eval(`document.querySelector('#st-feed').innerText`), /Created test-site\.html/);
     assert.doesNotMatch(await wb.eval(`document.querySelector('#st-feed').innerText`), /Did a step/);
-    site = await b.page(`file://${path.join(s.project, 'test-site.html')}`, 20000);
+    const file = `file://${path.join(s.project, 'test-site.html')}`;
+    await sleep(1500);
+    assert.equal((await (await fetch(`${b.base}/json/list`)).json()).some((t) => t.url.startsWith(file)), false, 'not opened by itself');
+    await click(wb, '#st-result [data-r="file"]');
+    site = await b.page(file, 20000);
     await site.waitFor(`document.querySelector('#hello')?.textContent === 'Hello from the task'`);
   } finally {
     site?.close();
@@ -505,6 +512,165 @@ test('The result: a link in the last answer opens next to Studio (http and https
       return sent.length; })()`), 0);
   } finally {
     site?.close();
+    wb?.close();
+    await b.close();
+    server.close();
+    cleanup(s.project, s.bin, s.profile);
+  }
+});
+
+// A stand-in that browses: it opens a site (a place), answers with a link, then, once the test
+// writes .more, goes to another site. Hosts *.test resolve to the local server (not «localhost»: an
+// app is a test of its own below).
+const FAKE_BROWSE = `#!/usr/bin/python3
+import json, os, subprocess, sys, time
+args = sys.argv
+cwd = os.getcwd()
+settings = json.load(open(args[args.index('--settings') + 1]))
+tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
+tpath = os.path.join(tdir, 's1.jsonl')
+urls = json.load(open(os.path.join(cwd, '.urls')))
+def ev(event, **f):
+    return json.dumps(dict(hook_event_name=event, session_id='s1', transcript_path=tpath, cwd=cwd, **f))
+def hook(event, **f):
+    for e in settings['hooks'].get(event, []):
+        for h in e['hooks']:
+            if 'secret-guard --permission' in h['command']: continue
+            subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
+n = [0]
+def line(kind, content):
+    n[0] += 1
+    with open(tpath, 'a') as f:
+        f.write(json.dumps({'type': kind, 'uuid': 'l%d' % n[0], 'sessionId': 's1', 'timestamp': '2026-12-04T09:00:00Z', 'message': {'role': kind, 'content': content}}) + '\\n')
+def tool(tid, name, inp):
+    line('assistant', [{'type': 'tool_use', 'id': tid, 'name': name, 'input': inp}])
+    line('user', [{'type': 'tool_result', 'tool_use_id': tid, 'content': 'ok'}])
+open(tpath, 'w').close()
+hook('SessionStart', model='claude-opus-5-5', source='startup')
+buf = ''
+while '\\n' not in buf.replace('\\r', '\\n'):
+    buf += os.read(0, 4096).decode('utf8', 'replace')
+prompt = buf.replace('\\x1b[200~', '').replace('\\x1b[201~', '').strip()
+open(os.path.join(cwd, '.prompt'), 'w').write(prompt)
+line('user', prompt)
+tool('b1', 'mcp__meridian__open_tab', {'url': urls['shop']})
+line('assistant', [{'type': 'text', 'text': 'Looked at the shop. Notes: ' + urls['link'] + ' .'}])
+hook('Stop')
+print('DONE', flush=True)
+while not os.path.exists(os.path.join(cwd, '.more')):
+    time.sleep(0.2)
+line('user', 'Now the cafe')
+tool('b2', 'mcp__meridian__navigate', {'url': urls['cafe']})
+line('assistant', [{'type': 'text', 'text': 'Now on the cafe.'}])
+hook('Stop')
+while True:
+    time.sleep(1)
+`;
+
+// Owner, 04.12: opening a chat put a site from its history beside Studio, unasked. Now nothing the
+// transcript says (a site Claude browsed, a link in its answer, its app) opens a split, on opening
+// the chat or while it runs; «Show the site» does; a new place changes what the button opens.
+test('Opening a chat puts no site beside Studio; «Show the site» does, and follows the task to a new place', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<!doctype html><title>${req.headers.host}</title><p id="p">${req.url}</p>`); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const urls = { shop: `http://shop.test:${port}/a`, link: `http://docs.test:${port}/notes`, cafe: `http://cafe.test:${port}/c` };
+  const s = await setup(FAKE_BROWSE);
+  fs.writeFileSync(path.join(s.project, '.urls'), JSON.stringify(urls));
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US', '--host-resolver-rules=MAP *.test 127.0.0.1'] });
+  let wb;
+  const pages = [];
+  const open = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && /\.test:/.test(t.url)).map((t) => t.url);
+  const beside = () => wb.eval(`window.workbench.studioPoint('site').then((x) => !!x?.open)`);
+  // Settled: the same answer for ~1.5 s (no fixed sleep decides it alone).
+  const noSplit = async (why) => {
+    for (let i = 0; i < 6; i++) {
+      assert.deepEqual(await wb.eval('window.__sites'), [], `${why}: nothing sent beside Studio`);
+      assert.deepEqual(await open(), [], `${why}: no site tab`);
+      await sleep(250);
+    }
+    assert.equal(await beside(), false, `${why}: no split`);
+  };
+  try {
+    wb = await openWorkbench(b, s.project);
+    await wb.eval(`(() => { window.__sites = []; const w = window.workbench, real = w.toHost.bind(w); w.toHost = (m) => { if (m?.type === 'studio-site') window.__sites.push(m.url); return real(m); }; return true; })()`);
+    await startTask(wb, 'Look at our shop');
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Looked at the shop.')`, 20000);
+    const id = await wb.eval('ST.current');
+    // While it runs: the browsed site and the link are known, not opened.
+    await noSplit('the task ran');
+    assert.equal(await wb.eval('stTask(stCurrent()).site'), urls.shop);
+    assert.equal(await wb.eval('stTask(stCurrent()).result'), urls.link);
+    await wb.waitFor(`document.querySelector('#st-result [data-r="show"]')?.innerText.trim() === 'Show the site'`, 5000);
+
+    // Opening the chat again, from cold (its transcript read anew), as after a restart: still nothing.
+    await newTask(wb);
+    await wb.waitFor(`ST.current !== ${JSON.stringify(id)}`);
+    await wb.eval(`(() => { ST.tasks.delete(${JSON.stringify(id)}); stRender(); return true; })()`);
+    await click(wb, `.st-task[data-term="${id}"]`);
+    await wb.waitFor(`ST.current === ${JSON.stringify(id)} && stTask(stCurrent()).site === ${JSON.stringify(urls.shop)}`, 10000);
+    await noSplit('the chat was opened');
+    // The button: the site it browsed, beside Studio.
+    await wb.waitFor(`document.querySelector('#st-result [data-r="show"]')?.innerText.trim() === 'Show the site'`, 5000);
+    await click(wb, '#st-result [data-r="show"]');
+    const shop = await b.page(urls.shop, 15000);
+    pages.push(shop);
+    await shop.waitFor(`document.querySelector('#p')?.textContent === '/a'`);
+    await wb.waitFor(`window.workbench.studioPoint('site').then((x) => x?.open && x.url === ${JSON.stringify(urls.shop)})`, 10000);
+    assert.deepEqual(await wb.eval('window.__sites'), [urls.shop]);
+    await wb.waitFor(`document.querySelector('#st-result [data-r="hide"]')?.innerText.trim() === 'Hide the site'`, 5000);
+
+    // The task goes to another place: the button offers it, nothing switches by itself. (Beside a
+    // site Studio is narrow and its result pane is out: the dock under the chat has the button.)
+    fs.writeFileSync(path.join(s.project, '.more'), '');
+    await wb.waitFor(`stTask(stCurrent()).site === ${JSON.stringify(urls.cafe)}`, 20000);
+    await wb.waitFor(`document.querySelector('#st-resultbar [data-rb="site"]')?.innerText.trim() === 'Show the site'`, 5000);
+    for (let i = 0; i < 6; i++) { assert.deepEqual(await wb.eval('window.__sites'), [urls.shop], 'the new place not opened by itself'); await sleep(250); }
+    assert.equal(await wb.eval(`window.workbench.studioPoint('site').then((x) => x?.url)`), urls.shop, 'beside Studio: still what the person opened');
+    await click(wb, '#st-resultbar [data-rb="site"]');
+    const cafe = await b.page(urls.cafe, 15000);
+    pages.push(cafe);
+    await cafe.waitFor(`document.querySelector('#p')?.textContent === '/c'`);
+    assert.deepEqual(await wb.eval('window.__sites'), [urls.shop, urls.cafe]);
+    // Open now: the dock's button is the plain «in a tab» icon again.
+    await wb.waitFor(`document.querySelector('#st-resultbar [data-rb="site"]')?.innerText.trim() === ''`, 5000);
+  } finally {
+    for (const p of pages) p?.close?.();
+    wb?.close();
+    await b.close();
+    server.close();
+    cleanup(s.project, s.bin, s.profile);
+  }
+});
+
+// The app Claude runs (it says «http://localhost:…»): its card and «Show the site», never a split by itself.
+test('The app the task runs on localhost: known with its button, beside Studio only on a click', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+  const http = await import('node:http');
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>App</title><p id="p">the app</p>'); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const app = `http://localhost:${server.address().port}/`;
+  const s = await setup(FAKE_SITE);
+  fs.writeFileSync(path.join(s.project, '.site-url'), app);
+  // (No page file this time: only the app.)
+  fs.writeFileSync(path.join(s.project, '.no-page'), '');
+  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
+  let wb, page;
+  try {
+    wb = await openWorkbench(b, s.project);
+    await wb.eval(`(() => { window.__sites = []; const w = window.workbench, real = w.toHost.bind(w); w.toHost = (m) => { if (m?.type === 'studio-site') window.__sites.push(m.url); return real(m); }; return true; })()`);
+    await startTask(wb, 'Run the app');
+    await wb.waitFor(`stTask(stCurrent())?.app?.url === ${JSON.stringify(app)}`, 20000);
+    await wb.waitFor(`document.querySelector('#st-result [data-pane="app"] [data-place="app"]')?.innerText.trim() === 'Show the site'`, 5000);
+    for (let i = 0; i < 6; i++) { assert.deepEqual(await wb.eval('window.__sites'), [], 'the app not opened by itself'); await sleep(250); }
+    assert.equal(await wb.eval(`window.workbench.studioPoint('site').then((x) => !!x?.open)`), false);
+    await click(wb, '#st-result [data-pane="app"] [data-place="app"]');
+    page = await b.page(app, 15000);
+    await page.waitFor(`document.querySelector('#p')?.textContent === 'the app'`);
+    assert.deepEqual(await wb.eval('window.__sites'), [app]);
+    await wb.waitFor(`document.querySelector('#st-result [data-pane="app"]')?.dataset.open === 'true'`, 5000);
+  } finally {
+    page?.close();
     wb?.close();
     await b.close();
     server.close();
@@ -908,7 +1074,7 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Restyled in your brand.')`, 15000);
     assert.equal(await wb.eval(`stTask(stCurrent()).site`), site, 'the site is the task’s (Before/After on the right)');
 
-    // The board: «What is the board about?» — a few words, then the page it makes opens beside Studio.
+    // The board: «What is the board about?» — a few words, then the page it makes, beside Studio with its button.
     await newTask(wb);
     fs.rmSync(path.join(s.project, '.prompt'));
     await click(wb, '#st-chips .st-chip[data-starter=\"board\"]', { steady: true });
@@ -917,6 +1083,8 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
     await click(wb, '.st-starter [data-sgo]');
     for (let i = 0; i < 150 && !fs.existsSync(path.join(s.project, '.prompt')); i++) await sleep(100);
     assert.match(fs.readFileSync(path.join(s.project, '.prompt'), 'utf8'), /Nordic coffee shops[\s\S]*board\.html/);
+    // (Its button, not by itself: owner, 04.12.)
+    await click(wb, '#st-result [data-r="file"]');
     const board = await b.page(`file://${path.join(s.project, 'Drafts', 'board.html')}`, 20000);
     pages.push(board);
     await board.waitFor(`document.querySelector('#board')?.textContent === 'Reference board'`);
