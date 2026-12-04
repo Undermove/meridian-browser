@@ -1,0 +1,309 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 4 Dec 2026 23:23:44 +0400
+Subject: [PATCH 496/496] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
+ =?UTF-8?q?=E2=8C=98J=20and=20=E2=8C=981=E2=80=A6=E2=8C=989=20first;=20eac?=
+ =?UTF-8?q?h=20chat's=20changed=20files=20for=20it?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The Workbench page gets ⌘J (Jump to chat) and ⌘1…⌘9 (its chats), Ctrl
+off the Mac, before the browser: a key it doesn't take comes back and
+does what it does elsewhere (Ask, the tab keys). Mission Control keeps
+every file a Claude Code session changed with Edit, Write, MultiEdit or
+NotebookEdit (relative to its folder, from the hook), and the Workbench
+gets them with each chat's state.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/mission/mission_control.cc       | 20 ++++++++++
+ .../meridian/mission/mission_control.h        |  4 ++
+ .../browser/meridian/mission/mission_hook.cc  | 39 +++++++++++++++++++
+ .../meridian/mission/mission_hook_unittest.cc | 27 +++++++++++++
+ .../browser/meridian/sidebar_handler_mac.mm   | 38 ++++++++++++++++++
+ .../meridian/workbench/workbench_handler.cc   |  4 ++
+ .../browser/ui/browser_command_controller.cc  | 14 +++++++
+ .../ui/webui_browser/webui_browser_window.cc  | 15 +++++++
+ 8 files changed, 161 insertions(+)
+
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 9ae1b0e795..8d727d216b 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -806,6 +806,17 @@ void MissionControl::OnHookEvent(const std::string& node_id,
+     if (error) {
+       target->errors++;
+     }
++    // Which files the chat changed, whoever in it did (the Workbench groups
++    // the project's changes by chat).
++    if (std::string edited = s("edited", 1024);
++        !error && !edited.empty() && event == "PostToolUse") {
++      std::erase_if(root->edits,
++                    [&](const auto& e) { return e.first == edited; });
++      root->edits.emplace_back(edited, Now());
++      if (root->edits.size() > 300) {
++        root->edits.erase(root->edits.begin());
++      }
++    }
+     // What the turn did, for the chats list: files written, the last call.
+     if (target == root) {
+       root->turn_failed = error;
+@@ -1785,6 +1796,15 @@ base::DictValue MissionControl::Snapshot() const {
+                    return files;
+                  }())
+             .Set("turnFailed", n.turn_failed)
++            .Set("edits",
++                 [&] {
++                   base::ListValue edits;
++                   for (const auto& [path, at] : n.edits) {
++                     edits.Append(
++                         base::DictValue().Set("path", path).Set("at", at));
++                   }
++                   return edits;
++                 }())
+             .Set("chat", ChatState(n))
+             .Set("log", std::move(log)));
+   }
+diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
+index 01fe14ce13..18fd6ef55c 100644
+--- a/chrome/browser/meridian/mission/mission_control.h
++++ b/chrome/browser/meridian/mission/mission_control.h
+@@ -308,6 +308,10 @@ class MissionControl : public KeyedService,
+     // (their short names, at most 5), whether its last tool call failed.
+     std::vector<std::string> turn_files;
+     bool turn_failed = false;
++    // Every file the session (or its subagents) changed with an editing tool,
++    // relative to its folder, with when it last did (ms), the latest last;
++    // at most 300.
++    std::vector<std::pair<std::string, double>> edits;
+   };
+   // Under a session's own name: the agent and its model.
+   static std::string AgentLine(const Node& n);
+diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
+index 2210dafee9..1a2b611a24 100644
+--- a/chrome/browser/meridian/mission/mission_hook.cc
++++ b/chrome/browser/meridian/mission/mission_hook.cc
+@@ -104,6 +104,44 @@ std::optional<std::string> Rel(const base::Value* v, const std::string& cwd) {
+   return r;
+ }
+ 
++// The file an editing tool call changed, relative to the session's folder
++// (with slashes), for the Workbench's "which chat changed what". Only a file
++// inside that folder, in full: nothing when it is elsewhere or unclear.
++std::optional<std::string> EditedFile(const std::string& tool,
++                                      const base::DictValue& input,
++                                      const std::string& cwd) {
++  if ((tool != "Write" && tool != "Edit" && tool != "MultiEdit" &&
++       tool != "NotebookEdit") ||
++      cwd.empty()) {
++    return std::nullopt;
++  }
++  const base::Value* v = input.Find("file_path");
++  if (!v) {
++    v = input.Find("notebook_path");
++  }
++  if (!v || !v->is_string() || v->GetString().empty() ||
++      v->GetString().size() > 4096 ||
++      v->GetString().find('\0') != std::string::npos) {
++    return std::nullopt;
++  }
++  const base::FilePath path = base::FilePath::FromUTF8Unsafe(v->GetString());
++  base::FilePath rel;
++  if (!path.IsAbsolute() || path.ReferencesParent() ||
++      !base::FilePath::FromUTF8Unsafe(cwd).AppendRelativePath(path, &rel)) {
++    return std::nullopt;
++  }
++  std::string r = SlashPath(rel);
++  if (r.empty() || r.size() > 1024) {
++    return std::nullopt;
++  }
++  for (char c : r) {
++    if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) {
++      return std::nullopt;
++    }
++  }
++  return r;
++}
++
+ // A short, human summary of a tool call. Deliberately lossy.
+ std::optional<std::string> Summarize(const std::string& tool,
+                                      const base::DictValue& input,
+@@ -441,6 +479,7 @@ base::DictValue FromClaudeEvent(const base::DictValue& ev) {
+   SetIf(out, "tool_use_id", Str(ev.Find("tool_use_id"), 80));
+   if (tool) {
+     SetIf(out, "summary", Summarize(*tool, input, cwd));
++    SetIf(out, "edited", EditedFile(*tool, input, cwd));
+   }
+   SetIf(out, "source", Str(ev.Find("source"), 20));
+   SetIf(out, "reason", Str(ev.Find("reason"), 40));
+diff --git a/chrome/browser/meridian/mission/mission_hook_unittest.cc b/chrome/browser/meridian/mission/mission_hook_unittest.cc
+index ba158115e3..ece8568a71 100644
+--- a/chrome/browser/meridian/mission/mission_hook_unittest.cc
++++ b/chrome/browser/meridian/mission/mission_hook_unittest.cc
+@@ -50,6 +50,33 @@ TEST(MissionHookTest, SummarizesWithoutInputs) {
+   EXPECT_EQ(*line.FindString("summary"), "meridian › navigate · example.com");
+ }
+ 
++// Editing tools name the file they changed, relative to the session's folder
++// and in full; a file elsewhere, or a reading tool, names none.
++TEST(MissionHookTest, EditingToolsNameTheFileTheyChanged) {
++#if !BUILDFLAG(IS_WIN)
++  base::DictValue line = FromClaudeEvent(Parse(R"({
++    "hook_event_name": "PostToolUse", "tool_name": "Edit", "cwd": "/u/proj",
++    "tool_input": {"file_path": "/u/proj/chrome/browser/a b/agent_insights.cc"}})"));
++  EXPECT_EQ(*line.FindString("edited"), "chrome/browser/a b/agent_insights.cc");
++  line = FromClaudeEvent(Parse(R"({"hook_event_name": "PostToolUse",
++    "tool_name": "NotebookEdit", "cwd": "/u/proj",
++    "tool_input": {"notebook_path": "/u/proj/n.ipynb"}})"));
++  EXPECT_EQ(*line.FindString("edited"), "n.ipynb");
++  line = FromClaudeEvent(Parse(R"({"hook_event_name": "PostToolUse",
++    "tool_name": "Write", "cwd": "/u/proj",
++    "tool_input": {"file_path": "/u/other/README.md"}})"));
++  EXPECT_FALSE(line.Find("edited"));
++  line = FromClaudeEvent(Parse(R"({"hook_event_name": "PostToolUse",
++    "tool_name": "Write", "cwd": "/u/proj",
++    "tool_input": {"file_path": "/u/proj/../other/x"}})"));
++  EXPECT_FALSE(line.Find("edited"));
++  line = FromClaudeEvent(Parse(R"({"hook_event_name": "PostToolUse",
++    "tool_name": "Read", "cwd": "/u/proj",
++    "tool_input": {"file_path": "/u/proj/a.js"}})"));
++  EXPECT_FALSE(line.Find("edited"));
++#endif
++}
++
+ // Every hook event names the session's transcript; Mission Control keeps it
+ // from the first one (Studio's feed reads the steps from it before any status
+ // line).
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index b970e82a5d..2d57772935 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -9,6 +9,7 @@
+ #include <cmath>
+ #include <cstdlib>
+ 
++#include "chrome/browser/global_keyboard_shortcuts_mac.h"
+ #include "chrome/browser/meridian/beta.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ 
+@@ -28,7 +29,11 @@
+ #include "base/functional/callback.h"
+ #include "content/public/browser/browser_task_traits.h"
+ #include "content/public/browser/browser_thread.h"
++#include "chrome/browser/ui/browser_command_controller.h"
++#include "chrome/browser/ui/cocoa/accelerators_cocoa.h"
++#include "ui/events/keycodes/keyboard_code_conversion_mac.h"
+ #include "chrome/browser/ui/browser_commands.h"
++#include "components/input/native_web_keyboard_event.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "ui/base/base_window.h"
+ #include "ui/gfx/native_ui_types.h"
+@@ -730,7 +735,40 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+       // What -[NSApplication sendEvent:] does for the key window, which a
+       // test window in the background isn't: key equivalents first (the
+       // window's, then the main menu's), then the window's first responder.
++      // A key the page has first (the Workbench's ⌘J and ⌘1…⌘9, which aren't
++      // reserved there) goes to it as the focused web view of the key window
++      // gets it; here, where the window isn't key, the web view would leave
++      // it and the window would run the command instead.
++      if (type == NSEventTypeKeyDown && (modifiers & NSEventModifierFlagCommand)) {
++        int command = CommandForKeyEvent(event).chrome_command;
++        // ⌘J's menu item is Jump to Selection; Ask has it as an accelerator.
++        if (command == NO_COMMAND) {
++          const ui::KeyboardCode code = ui::KeyboardCodeFromNSEvent(event);
++          for (const auto& [id, accelerator] :
++               *AcceleratorsCocoa::GetInstance()) {
++            if (accelerator.key_code() == code &&
++                accelerator.modifiers() == ui::EF_COMMAND_DOWN &&
++                modifiers == NSEventModifierFlagCommand) {
++              command = id;
++              break;
++            }
++          }
++        }
++        if ((command == IDC_MERIDIAN_ASK ||
++             (command >= IDC_SELECT_TAB_0 && command <= IDC_SELECT_TAB_7) ||
++             command == IDC_SELECT_LAST_TAB) &&
++            !chrome::BrowserCommandController::From(browser_.get())
++                 ->IsReservedCommandOrKey(
++                     command,
++                     input::NativeWebKeyboardEvent(
++                         blink::WebInputEvent::Type::kRawKeyDown, 0,
++                         base::TimeTicks()))) {
++          [window sendEvent:event];
++          continue;
++        }
++      }
+       if (type == NSEventTypeKeyUp || [window performKeyEquivalent:event]) {
++
+         if (type == NSEventTypeKeyUp) {
+           [window sendEvent:event];
+         }
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 031e14e230..7e999a725d 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -4501,6 +4501,10 @@ void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {
+         const std::string* status = n.FindString("status");
+         turn.Set("error", status && *status == "error");
+         entry.Set("turn", std::move(turn));
++        // Every file it changed (relative to its folder) and when.
++        if (const base::ListValue* edits = n.FindList("edits")) {
++          entry.Set("edits", edits->Clone());
++        }
+         // What it asks (the oldest question still open).
+         for (size_t i = 0; asks && i < asks->size(); ++i) {
+           const base::DictValue& a = (*asks)[i].GetDict();
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index c0a63d503e..1c5787f3f1 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -525,6 +525,20 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+   }
+ #endif
+ 
++  // Meridian: the Workbench has ⌘J (Jump to chat) and ⌘1…⌘9 (its chats) of
++  // its own, Ctrl off the Mac. The page gets them first; a key it doesn't
++  // take (⌘7 with six chats) comes back and does what it does elsewhere.
++  if (command_id == IDC_MERIDIAN_ASK ||
++      (command_id >= IDC_SELECT_TAB_0 && command_id <= IDC_SELECT_TAB_7) ||
++      command_id == IDC_SELECT_LAST_TAB) {
++    content::WebContents* active =
++        browser_->tab_strip_model()->GetActiveWebContents();
++    if (active && active->GetLastCommittedURL().SchemeIs("chrome") &&
++        active->GetLastCommittedURL().host() == "workbench") {
++      return false;
++    }
++  }
++
+   if (window()->IsFullscreen()) {
+     // In fullscreen, all commands except for IDC_FULLSCREEN and IDC_EXIT should
+     // be delivered to the web page. The intent to implement and ship can be
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+index e52f1d3151..c9792d4786 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+@@ -1250,6 +1250,21 @@ WebUIBrowserWindow::PreHandleKeyboardEvent(
+   }
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++  // Meridian: the Workbench's own ⌘J and ⌘1…⌘9 (IsReservedCommandOrKey lets
++  // them through there) go to the page first; one it leaves comes back
++  // through the menus (HandleKeyboardEvent).
++  if ((command_id == IDC_MERIDIAN_ASK ||
++       (command_id >= IDC_SELECT_TAB_0 && command_id <= IDC_SELECT_TAB_7) ||
++       command_id == IDC_SELECT_LAST_TAB) &&
++      !chrome::BrowserCommandController::From(browser_.get())
++           ->IsReservedCommandOrKey(command_id, event)) {
++    return event.GetType() == blink::WebInputEvent::Type::kRawKeyDown
++               ? content::KeyboardEventProcessingResult::NOT_HANDLED_IS_SHORTCUT
++               : content::KeyboardEventProcessingResult::NOT_HANDLED;
++  }
++#endif
++
+   // TODO(webium): Handle shortcuts that are registered in the FocusManager.
+   // We handle only browser window shortcuts here. Secondary UIs can
+   // registered their own shortcuts (e.g. Ctrl+Enter closes the Find Bar) via

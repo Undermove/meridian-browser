@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 00:36:02 +0400
-Subject: [PATCH 347/495] Meridian: a Workbench terminal starts without fork on
+Subject: [PATCH 347/496] Meridian: a Workbench terminal starts without fork on
  the Mac
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

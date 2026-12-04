@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 00:48:13 +0400
-Subject: [PATCH 357/495] Meridian Beta: its own app next to Meridian (beta.h);
+Subject: [PATCH 357/496] Meridian Beta: its own app next to Meridian (beta.h);
  no updates, no move to Applications, no agent config written; new features on
 
 Only an app whose Info.plist has MeridianBeta = true takes these paths.

@@ -126,3 +126,23 @@ test('words and links: a PR opens in a tab, a written file is the result', async
   assert.deepEqual(plain(host.sent.at(-1)), { type: 'link', url: 'https://github.com/o/r/pull/42' });
   assert.equal(SS.words('x'), '');
 });
+
+test('edits: every file each chat changed, kept after it ends; the latest edit names the chat', () => {
+  const { SS, host } = load();
+  SS.report({ on: true, onScreen: 't1', order: ['t1', 't2'] });
+  host.listener(mission({
+    t1: { chat: 'working', edits: [{ path: 'src/a.js', at: 100 }, { path: 'README.md', at: 120 }] },
+    t2: { chat: 'idle', edits: [{ path: 'src/a.js', at: 150 }, { path: '/etc/passwd', at: 160 }, { path: '../x', at: 170 }] },
+  }));
+  assert.deepEqual([...SS.edits('t1')].map((e) => e.path), ['README.md', 'src/a.js']);
+  assert.deepEqual([...SS.edits('t2')].map((e) => e.path), ['src/a.js'], 'absolute and parent paths are dropped');
+  assert.equal(SS.editedBy('src/a.js').id, 't2');
+  assert.equal(SS.editedBy('src/a.js', ['t1']).id, 't1');
+  assert.equal(SS.editedBy('README.md').id, 't1');
+  assert.equal(SS.editedBy('nope.js'), null);
+  // t2 ends (gone from the message): what it changed stays its own.
+  host.listener(mission({ t1: { chat: 'idle', edits: [{ path: 'src/a.js', at: 100 }, { path: 'README.md', at: 120 }] } }));
+  assert.equal(SS.editedBy('src/a.js').id, 't2');
+  SS.forgetEdits();
+  assert.equal(SS.editedBy('src/a.js'), null);
+});

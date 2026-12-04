@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:39:06 +0400
-Subject: [PATCH 316/495] Meridian: Windows: Sign in to Claude runs in the
+Subject: [PATCH 316/496] Meridian: Windows: Sign in to Claude runs in the
  command prompt as it reads it, and Claude Code's own install folder is looked
  in
 

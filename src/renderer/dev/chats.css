@@ -127,3 +127,60 @@ body[data-chats="on"] #term-tab-list .ttab:not(.active) { display: none; }
 #modal .phone ol { margin: 0; padding-left: 18px; color: var(--text-muted); }
 #modal .phone li { margin: 4px 0; }
 #modal .phone li b { color: var(--text); font-weight: 600; }
+
+/* ---------------------------------------------------------------- ⌘1…⌘9, Jump to chat (chat-jump.js) */
+.chat-key { flex: none; font-size: 10.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.chats-head .jump-chip { flex: 0 1 auto; height: 22px; padding: 0 6px; gap: 5px; font-weight: 500; font-size: 11.5px; color: var(--text-muted); border-radius: 6px; }
+.chats-head .jump-chip:hover { background: var(--row-hover); color: var(--text); }
+.chats-head .jump-chip kbd { flex: none; font-size: 10px; padding: 0 4px; }
+.chats-head .jump-chip .jump-label { min-width: 0; }
+#jump-shield { position: fixed; inset: 0; z-index: 9000; }
+#jump { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; max-height: calc(100% - 80px); }
+#jump-q { width: 100%; border: 0; border-bottom: 1px solid var(--border); padding: 13px 14px; font-size: 16px; background: transparent; color: var(--text); outline: none; user-select: text; }
+#jump-list { overflow: auto; min-height: 0; padding-bottom: 4px; }
+.jump-group { font-size: 11px; color: var(--text-faint); padding: 8px 14px 2px; }
+.jump-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 7px 14px; cursor: default; }
+.jump-row.sel { background: var(--row-active); }
+.jump-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jump-sub { grid-column: 2 / 3; color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jump-plus { color: var(--space); font-weight: 700; text-align: center; }
+.jump-key { font-size: 10.5px; }
+.jump-foot { display: flex; gap: 14px; flex-wrap: wrap; padding: 7px 14px; border-top: 1px solid var(--border); color: var(--text-faint); font-size: 11px; }
+
+/* ---------------------------------------------------------------- which chat changed what (chat-changes.js) */
+.chg-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--space); }
+.chat-sub .chat-files { flex: none; font-size: 11.5px; color: var(--space); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.chg-tree-dot { flex: none; width: 6px; height: 6px; margin: 0 4px; border-radius: 50%; background: var(--space); }
+#chat-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; font-size: 12px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; min-width: 0; }
+#chat-bar[hidden] { display: none; }
+.chg-by { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#diff-pane .diff-head .chg-by { flex: 0 1 auto; }
+#diff-pane .diff-head .diff-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-editor-tabs="left"] #editor-area { grid-template-rows: auto auto minmax(0, 1fr); }
+body[data-editor-tabs="left"] #editor-tabs { grid-row: 1 / span 3; }
+body[data-editor-tabs="left"] #chat-bar { grid-column: 2; grid-row: 2; }
+body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
+.scm-stat { flex: none; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.scm-chat-title { gap: 6px; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.scm-chat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); cursor: pointer; }
+.scm-chat-name:hover { text-decoration: underline; }
+.scm-chat-count { flex: none; color: var(--text-muted); font-weight: 400; }
+.scm-only { display: flex; align-items: center; gap: 4px; padding: 4px 2px; font-size: 12px; color: var(--text-muted); min-width: 0; }
+.scm-only .scm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scm-show-all { color: var(--space); text-decoration: underline; cursor: pointer; flex: none; }
+
+/* ---------------------------------------------------------------- a pull request in the Workbench (pr-view.js) */
+#pr-pane { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--surface); }
+#pr-pane[hidden] { display: none; }
+.pr-head { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; min-width: 0; }
+.pr-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-checks { flex: none; font-size: 12px; color: var(--text-muted); }
+.pr-checks.ok { color: var(--ok); } .pr-checks.fail { color: var(--danger); } .pr-checks.pending { color: var(--warn); }
+.pr-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); }
+.pr-files { overflow: auto; padding: 6px; border-right: 1px solid var(--border); }
+.pr-diff { min-width: 0; min-height: 0; }
+.pr-review { flex: none; max-height: 40%; overflow: auto; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.pr-review-head { margin-bottom: 4px; }
+.pr-finding { border-left: 3px solid var(--warn); padding: 4px 10px; margin: 6px 0; background: var(--surface-2); border-radius: 0 6px 6px 0; user-select: text; }
+.pr-finding.bug { border-color: var(--danger); } .pr-finding.ok, .pr-finding.note { border-color: var(--ok); }
+.pr-send { margin-top: 4px; }

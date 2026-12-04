@@ -29,6 +29,9 @@ const SCM = {
   mergeBase: '',
   branchFiles: [],
   pr: null,
+  prefix: '',        // the project's folder inside its repository ('' at the top), for git's paths
+  stats: new Map(),  // path -> { add, del } of what isn't staged
+  only: '',          // Changes shows only this chat's files (a terminal id; '' all)
 };
 
 const scmGit = async (args, opts) => {
@@ -75,6 +78,18 @@ async function scmRefresh() {
     SCM.repo = st.code === 0;
     if (SCM.repo) {
       Object.assign(SCM, scmParseStatus(st.stdout));
+      // Where the project sits in its repository, and how much each changed file changed.
+      if (!SCM.root) {
+        const pre = await scmGit(['rev-parse', '--show-prefix']);
+        SCM.prefix = pre.code === 0 ? pre.stdout.trim() : '';
+      } else SCM.prefix = '';
+      const num = await scmGit(['diff', '--numstat', '-z', '--no-renames']);
+      SCM.stats = new Map();
+      if (num.code === 0) for (const rec of num.stdout.split('\0')) {
+        const m = /^(\d+|-)\t(\d+|-)\t(.+)$/s.exec(rec);
+        if (m) SCM.stats.set(m[3], { add: m[1] === '-' ? null : +m[1], del: m[2] === '-' ? null : +m[2] });
+      }
+      if (look !== SCM.look) return;
       const log = await scmGit(['log', '-n', '30', '--format=%h%x09%s%x09%an%x09%ar']);
       if (look !== SCM.look) return;
       SCM.log = log.code === 0 ? log.stdout.split('\n').filter(Boolean).map((l) => { const [hash, subject, author, when] = l.split('\t'); return { hash, subject, author, when }; }) : [];
@@ -85,6 +100,7 @@ async function scmRefresh() {
   } catch (err) { if (look !== SCM.look) return; SCM.error = err.message; }
   SCM.loaded = true;
   scmRender();
+  if (typeof chgUpdate === 'function') chgUpdate();
 }
 
 // What this branch changed against the one it came from.
@@ -331,6 +347,7 @@ async function scmShowDiff(file, staged) {
   const after = monaco.editor.createModel(modified, lang, monaco.Uri.from({ scheme: 'git', path: '/after/' + file.path }));
   S.diffEditor.setModel({ original: before, modified: after });
   SCM.diff = { path: file.path, staged };
+  if (typeof chatDiffBar === 'function') chatDiffBar(file, staged);
   if (SCM.open) scmRenderPane();
 }
 
@@ -353,6 +370,8 @@ function scmRow(file, staged) {
   const code = h('span', `scm-code c-${file.code}`, file.code);
   code.title = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', '!': 'Conflict', T: 'Type changed', C: 'Copied' }[file.code] || file.code;
   row.append(name, dir, h('span', 'grow'));
+  const st = !staged && !file.committed ? SCM.stats.get(file.path) : null;
+  if (st && st.add != null) row.append(h('span', 'scm-stat', `+${st.add} −${st.del}`));
   const act = (label, title, fn, cls) => { const b = h('button', `icon-btn scm-act ${cls}`, label); b.title = title; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); return b; };
   if (SCM.root || file.committed) { /* viewing only */ }
   else if (staged) row.append(act('−', 'Unstage', () => scmUnstage([file.path]), 'unstage'));
@@ -404,7 +423,8 @@ function scmModes(el) {
     pr.id = 'scm-this-pr';
     pr.title = SCM.pr.url;
     pr.append(h('span', 'scm-num', `#${SCM.pr.number}`), h('span', 'scm-name', SCM.pr.title), h('span', 'scm-dir', SCM.pr.state.toLowerCase()));
-    pr.addEventListener('click', () => wb.toHost({ type: 'link', url: SCM.pr.url }));
+    // In the Workbench (pr-view.js): its files, diff, checks, Open on GitHub, Review with Claude.
+    pr.addEventListener('click', () => (typeof prOpen === 'function' ? prOpen(SCM.pr) : wb.toHost({ type: 'link', url: SCM.pr.url })));
     el.append(pr);
   }
 }
@@ -470,8 +490,8 @@ function renderScmPanel(el) {
     g.append(t, ...files.map((f) => scmRow(f, staged)));
     return g;
   };
-  if (SCM.staged.length) el.append(group('Staged', SCM.staged, true));
-  el.append(group('Changes', SCM.changes, false));
+  if (SCM.staged.length && !SCM.only) el.append(group('Staged', SCM.staged, true));
+  scmChatGroups(el, group);
   if (!SCM.staged.length && !SCM.changes.length) el.append(h('p', 'muted', 'No changes.'));
   // Pull requests (GitHub CLI).
   if (SCM.info.gh) {
@@ -489,7 +509,8 @@ function renderScmPanel(el) {
       const row = h('div', 'scm-row scm-pr');
       row.append(h('span', 'scm-num', `#${pr.number}`), h('span', 'scm-name', pr.title), h('span', 'grow'), h('span', 'scm-dir', pr.headRefName));
       row.title = pr.url;
-      row.addEventListener('click', () => wb.toHost({ type: 'link', url: pr.url }));
+      row.dataset.pr = String(pr.number);
+      row.addEventListener('click', () => (typeof prOpen === 'function' ? prOpen(pr) : wb.toHost({ type: 'link', url: pr.url })));
       g.append(row);
     }
     el.append(g);
@@ -508,9 +529,53 @@ function renderScmPanel(el) {
   }
 }
 
+// The changes not staged, grouped by the chat that changed them (chat-changes.js): one group per
+// chat, its mark and name, "+" stages that chat's files; then the files no chat changed, as before.
+// With a chat picked ("3 files" in the Chats list): only that chat's files, and "show all".
+function scmChatGroups(el, group) {
+  const byChat = new Map(); // terminal -> files
+  const rest = [];
+  for (const f of SCM.changes) {
+    const c = typeof chatOfRepoFile === 'function' ? chatOfRepoFile(f.path) : null;
+    if (c) { if (!byChat.has(c.t)) byChat.set(c.t, []); byChat.get(c.t).push(f); }
+    else rest.push(f);
+  }
+  const only = SCM.only ? S.terms.find((t) => t.id === SCM.only) : null;
+  if (SCM.only && !only) SCM.only = '';
+  if (only) {
+    const bar = h('div', 'scm-only');
+    bar.append(h('span', 'scm-name', `Only “${termName(only)}”`), document.createTextNode(' · '));
+    const all = h('button', 'link scm-show-all', 'show all');
+    all.addEventListener('click', () => { SCM.only = ''; scmRenderPane(); });
+    bar.append(all);
+    el.append(bar);
+  }
+  for (const [t, files] of byChat) {
+    if (only && t !== only) continue;
+    const g = h('div', 'scm-group scm-chat-group');
+    g.dataset.term = t.id;
+    const title = h('div', 'scm-group-title scm-chat-title');
+    const name = h('button', 'scm-chat-name', termName(t));
+    name.title = 'Open this chat';
+    name.addEventListener('click', () => chgOpenChat(t));
+    title.append(chgMark(t), name, h('span', 'scm-chat-count', ` (${files.length})`));
+    const stage = h('button', 'icon-btn scm-act scm-stage-chat', '+');
+    stage.title = `Stage the files “${termName(t)}” changed`;
+    stage.addEventListener('click', () => scmStage(files.map((f) => f.path)));
+    title.append(stage);
+    g.append(title, ...files.map((f) => scmRow(f, false)));
+    el.append(g);
+  }
+  if (only) {
+    if (!byChat.has(only)) el.append(h('p', 'muted', 'Nothing this chat changed is left uncommitted.'));
+    return;
+  }
+  if (rest.length || !byChat.size) el.append(group(byChat.size ? 'Other changes' : 'Changes', rest, false));
+}
+
 // The project's repository: read when a project opens and after files change.
 bus.addEventListener('project', () => {
-  Object.assign(SCM, { info: null, repo: false, loaded: false, staged: [], changes: [], log: [], prs: null, diff: null, message: '', root: '', repos: [], picking: false, mode: 'changes', pr: null, branchFiles: [] });
+  Object.assign(SCM, { info: null, repo: false, loaded: false, staged: [], changes: [], log: [], prs: null, diff: null, message: '', root: '', repos: [], picking: false, mode: 'changes', pr: null, branchFiles: [], prefix: '', stats: new Map(), only: '' });
   scmRefresh();
   scmLoadRepos();
 });

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 20:39:48 +0400
-Subject: [PATCH 490/495] Meridian: the welcome tour speaks the person's
+Subject: [PATCH 490/496] Meridian: the welcome tour speaks the person's
  language; Safari's open tabs come over
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

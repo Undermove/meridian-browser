@@ -675,6 +675,7 @@ function renderTree() {
       else if (e.link) row.title = 'Symlink';
       const tab = S.tabs.find((t) => t.path === e.path);
       if (tab && isDirty(tab)) row.insertAdjacentHTML('beforeend', '<span class="dirty-dot"></span>');
+      if (!isDir && typeof chatTreeMark === 'function') chatTreeMark(row, e.path);
       frag.appendChild(row);
       if (open) {
         walk(e.path, depth + 1);
@@ -962,6 +963,7 @@ function activateTab(tab, focus = false) {
   if (tab) selectNode(tab.path);
   renderTabs();
   renderBanner();
+  if (typeof chatEditorBar === 'function') chatEditorBar();
 }
 
 function renderTabs() {

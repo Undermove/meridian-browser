@@ -38,10 +38,14 @@
  *   SessionStatus.rank(kind)       -> 5 permission/question, 4 error, 3 pr, 2 result, 1 done, 0 working, -1 none
  *   SessionStatus.top(termIds)     -> { kind, count } of the highest-ranking kind among them (count: that rank)
  *   SessionStatus.classify(s, a)   -> the kind of a state `s` (as get() returns) given its answer text `a` (pure)
+ *   SessionStatus.edits(termId)    -> [{ path, at }] every file that chat changed (its editing tools'
+ *                                     hooks), relative to its folder, the latest first; kept after it ends
+ *   SessionStatus.editedBy(path, ids) -> { id, at } of the chat (among ids) that last changed path, or null
  * report() also sends that top kind for the sidebar's mark (badge: { kind, count }).
  */
 const SessionStatus = (() => {
   const states = new Map(); // termId -> { state, text, tool, ask, turn, since }
+  const edits = new Map(); // termId -> Map(path -> ms): every file the chat changed (kept after it ends)
   const answers = new Map(); // termId -> { line, text } of the last answer
   const listeners = new Set();
   let lastReport = '';
@@ -65,6 +69,16 @@ const SessionStatus = (() => {
       const ask = s.ask && typeof s.ask === 'object' ? { tool: clean(s.ask.tool, 60), summary: clean(s.ask.summary) } : null;
       const t = s.turn && typeof s.turn === 'object' ? s.turn : {};
       const turn = { files: (Array.isArray(t.files) ? t.files : []).map((f) => clean(f, 200)).filter(Boolean).slice(0, 5), failed: t.failed === true, error: t.error === true };
+      if (Array.isArray(s.edits) && s.edits.length) {
+        const m = edits.get(id) || new Map();
+        for (const e of s.edits.slice(-300)) {
+          const p = typeof e?.path === 'string' ? e.path.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 1024) : '';
+          const at = Number(e?.at) || 0;
+          if (!p || p.startsWith('/') || p.split('/').includes('..')) continue;
+          if ((m.get(p) || 0) < at) { m.set(p, at); changed = true; }
+        }
+        edits.set(id, m);
+      }
       const text = clean(s.text);
       const prev = states.get(id);
       const next = { state, text, tool, ask, turn, since: prev && prev.state === state ? prev.since : Date.now() };
@@ -251,6 +265,24 @@ const SessionStatus = (() => {
     return m;
   }
 
+  // Every file the chat in terminal `id` changed (Edit/Write/MultiEdit/NotebookEdit, from its hooks),
+  // relative to its folder: [{ path, at }], the latest first.
+  function editsOf(id) {
+    const m = edits.get(String(id));
+    return m ? [...m].map(([path, at]) => ({ path, at })).sort((a, b) => b.at - a.at) : [];
+  }
+  // Which chat last changed `path` (among `ids`, else any): { id, at } or null.
+  function editedBy(path, ids) {
+    let best = null;
+    for (const [id, m] of edits) {
+      if (ids && !ids.includes(id)) continue;
+      const at = m.get(path);
+      if (at && (!best || at > best.at)) best = { id, at };
+    }
+    return best;
+  }
+  function forgetEdits() { edits.clear(); }
+
   function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
   function sendReport() {
@@ -272,6 +304,6 @@ const SessionStatus = (() => {
   if (typeof wb !== 'undefined' && typeof wb.onHostCommand === 'function') wb.onHostCommand(onMission);
   return Object.freeze({
     get, words, mark, onChange, report, lastAnswer: (id) => answers.get(String(id))?.line || '',
-    kind, info, icon, open, rank, top, classify,
+    kind, info, icon, open, rank, top, classify, edits: editsOf, editedBy, forgetEdits,
   });
 })();

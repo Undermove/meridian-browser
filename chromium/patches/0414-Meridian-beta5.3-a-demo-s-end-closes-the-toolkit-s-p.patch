@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:46:06 +0400
-Subject: [PATCH 414/495] Meridian beta5.3: a demo's end closes the toolkit's
+Subject: [PATCH 414/496] Meridian beta5.3: a demo's end closes the toolkit's
  panels on the example too
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

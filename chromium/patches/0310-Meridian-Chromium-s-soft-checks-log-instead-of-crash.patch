@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 11:39:02 +0400
-Subject: [PATCH 310/495] Meridian: Chromium's soft checks log instead of
+Subject: [PATCH 310/496] Meridian: Chromium's soft checks log instead of
  crashing
 
 Meridian's releases are not OFFICIAL_BUILD, and outside official builds
