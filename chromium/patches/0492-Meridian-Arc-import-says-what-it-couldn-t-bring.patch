@@ -1,0 +1,679 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 4 Dec 2026 17:19:48 +0400
+Subject: [PATCH] Meridian: Arc import says what it couldn't bring
+
+- A wrong or changed "Arc Safe Storage" key: error "decrypt", nothing
+  imported (what a wrong key opens by chance is garbage), said in Settings
+  and in the moving-in step. Cookies, passwords and cards alike.
+- The preview counts the pages of history of Arc and the other Chromium
+  browsers (it said 0 while ~86k pages came over).
+- Pinned tabs that aren't web pages (chrome:, file:, javascript:) are
+  counted (preview, ImportArc) and said after moving in.
+- Boosts and Easels: a plain note that they can't come over from Arc and
+  that Easels can be exported in Arc before it stops on 22.12.
+- Each Arc profile's Chromium bookmarks come as one "Bookmarks" folder in
+  its first space, without what is pinned there or in its favorites.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/arc_data.cc           | 34 +++++++++
+ chrome/browser/meridian/arc_data.h            |  3 +
+ chrome/browser/meridian/arc_import.cc         | 12 +++-
+ chrome/browser/meridian/arc_import.h          |  3 +
+ chrome/browser/meridian/arc_logins.cc         | 72 ++++++++++++++++---
+ chrome/browser/meridian/arc_logins.h          |  5 +-
+ chrome/browser/meridian/chrome_import.cc      | 69 ++++++++++++++++++
+ chrome/browser/meridian/chrome_import.h       |  6 ++
+ chrome/browser/meridian/other_import.cc       | 10 ++-
+ chrome/browser/meridian/sidebar.mojom         | 13 +++-
+ chrome/browser/meridian/sidebar_handler.cc    | 12 ++--
+ .../webui_browser/meridian/arc_summary.ts     | 19 +++++
+ .../webui_browser/meridian/onboarding.ts      | 27 ++++++-
+ .../webui_browser/meridian/settings.ts        | 11 ++-
+ 14 files changed, 269 insertions(+), 27 deletions(-)
+
+diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
+index b4360ae743..5a3a1934c2 100644
+--- a/chrome/browser/meridian/arc_data.cc
++++ b/chrome/browser/meridian/arc_data.cc
+@@ -1143,6 +1143,40 @@ bool ArcDataAvailable() {
+   return DataAvailable(ArcSource());
+ }
+ 
++int CountChromiumHistory(const ImportSource& source) {
++  if (source.format != ImportSource::Format::kChromium ||
++      source.user_data.empty() || !base::DirectoryExists(source.user_data)) {
++    return 0;
++  }
++  // Arc: only the profiles its spaces are in, as the import (ReadArcData).
++  std::optional<std::set<std::string>> in_use;
++  if (!source.app_data.empty()) {
++    if (std::optional<ArcSidebar> sidebar = ReadArcSidebar()) {
++      in_use = ArcProfilesInUse(*sidebar);
++    }
++  }
++  int total = 0;
++  for (const auto& [name, dir] : ProfileDirsOf(source)) {
++    if (in_use && !in_use->contains(ProfileIdFor(source, name))) {
++      continue;
++    }
++    base::ScopedTempDir tmp;
++    sql::Database db(sql::Database::Tag("History"));
++    if (!OpenCopy(dir.AppendASCII("History"), tmp, db) ||
++        !db.DoesTableExist("urls")) {
++      continue;
++    }
++    // The pages ReadHistory takes: web pages with a visit.
++    sql::Statement s(db.GetUniqueStatement(
++        "SELECT COUNT(*) FROM urls WHERE last_visit_time != 0 AND "
++        "(url LIKE 'http://%' OR url LIKE 'https://%')"));
++    if (s.Step()) {
++      total += s.ColumnInt(0);
++    }
++  }
++  return total;
++}
++
+ bool DataAvailable(const ImportSource& source) {
+   return !source.user_data.empty() && base::DirectoryExists(source.user_data);
+ }
+diff --git a/chrome/browser/meridian/arc_data.h b/chrome/browser/meridian/arc_data.h
+index d0d1a7ed48..c0881af302 100644
+--- a/chrome/browser/meridian/arc_data.h
++++ b/chrome/browser/meridian/arc_data.h
+@@ -57,6 +57,9 @@ struct ImportSource;
+ // The same from another Chromium browser (Google Chrome): its profiles' data;
+ // Arc's own files only for Arc.
+ bool DataAvailable(const ImportSource& source);
++// The pages of history a Chromium browser's import (Arc's too) brings, across
++// its profiles, counted without reading them (blocking: file IO).
++int CountChromiumHistory(const ImportSource& source);
+ void ImportData(Profile* profile,
+                 const ImportSource& source,
+                 base::OnceCallback<void(ArcDataResult)> done);
+diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
+index 48a15b0e64..18ab146496 100644
+--- a/chrome/browser/meridian/arc_import.cc
++++ b/chrome/browser/meridian/arc_import.cc
+@@ -106,8 +106,12 @@ class Converter {
+     if (const base::DictValue* tab = node.FindDictByDottedPath("data.tab")) {
+       const std::string* url = tab->FindString("savedURL");
+       GURL gurl = url ? GURL(*url) : GURL();
+-      // Web pages only: no javascript:, file: or chrome: links.
++      // Web pages only: no javascript:, file: or chrome: links (counted: the
++      // person is told how many stayed behind).
+       if (!gurl.is_valid() || !gurl.SchemeIsHTTPOrHTTPS()) {
++        if (gurl.is_valid()) {
++          ++skipped_;
++        }
+         return std::nullopt;
+       }
+       const std::string* saved_title = tab->FindString("savedTitle");
+@@ -132,6 +136,9 @@ class Converter {
+     return item;
+   }
+ 
++  // Tabs left out so far for not being web pages.
++  int skipped() const { return skipped_; }
++
+   std::vector<Item> ChildrenOf(const std::string& id, int depth = 0) {
+     std::vector<Item> out;
+     auto it = items_.find(id);
+@@ -155,6 +162,7 @@ class Converter {
+  private:
+   std::map<std::string, const base::DictValue*> items_;
+   int nodes_ = 0;
++  int skipped_ = 0;
+ };
+ 
+ void Flatten(std::vector<Item> items, std::vector<Item>& out) {
+@@ -322,7 +330,9 @@ std::optional<ArcSidebar> ParseArcSidebar(const base::DictValue& root) {
+     }
+     std::string pinned = ContainerId(ids, "pinned");
+     if (!pinned.empty()) {
++      const int before = converter.skipped();
+       space.pinned = converter.ChildrenOf(pinned);
++      out.skipped_pinned += converter.skipped() - before;
+     }
+     std::vector<ArcSidebar::Tab> today;
+     std::string unpinned = ContainerId(ids, "unpinned");
+diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
+index 0e75771580..e6436f32fe 100644
+--- a/chrome/browser/meridian/arc_import.h
++++ b/chrome/browser/meridian/arc_import.h
+@@ -43,6 +43,9 @@ struct ArcSidebar {
+   // Arc's space ids -> their names (the archive and Air Traffic Control's
+   // rules point at spaces by id).
+   std::map<std::string, std::string> arc_space_names;
++  // Pinned tabs left behind for not being web pages (chrome:, file:,
++  // javascript: links): said, not dropped silently.
++  int skipped_pinned = 0;
+ };
+ 
+ // The Meridian profile for an Arc profile folder: "" (the main one) for
+diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
+index af0ab625a0..216bd00fd9 100644
+--- a/chrome/browser/meridian/arc_logins.cc
++++ b/chrome/browser/meridian/arc_logins.cc
+@@ -176,6 +176,26 @@ std::string ArcPassword(const ImportSource& source, std::string* error) {
+ #endif
+ }
+ 
++// How the key did on Arc's encrypted values ("v10"): opened, or not. A key
++// that opens none of them (Arc's "Safe Storage" password changed, or a wrong
++// one) reads only garbage: nothing is imported and the person is told.
++struct Tally {
++  int decrypted = 0;
++  int undecrypted = 0;
++};
++
++bool IsV10(base::span<const uint8_t> enc) {
++  return enc.size() >= 3 && enc[0] == 'v' && enc[1] == '1' && enc[2] == '0';
++}
++
++// Decrypt, counted: a "v10" value that the key doesn't open (or opens into
++// something that isn't text: a wrong key's padding can pass by chance).
++std::optional<std::string> DecryptCounted(base::span<const uint8_t> enc,
++                                          base::span<const uint8_t> key,
++                                          const std::string& host_key,
++                                          int version,
++                                          Tally& tally);
++
+ struct Row {
+   std::string host_key, name, value, path;
+   std::vector<uint8_t> encrypted;
+@@ -230,6 +250,23 @@ std::optional<std::string> Decrypt(base::span<const uint8_t> enc,
+   return out;
+ }
+ 
++std::optional<std::string> DecryptCounted(base::span<const uint8_t> enc,
++                                          base::span<const uint8_t> key,
++                                          const std::string& host_key,
++                                          int version,
++                                          Tally& tally) {
++  std::optional<std::string> out = Decrypt(enc, key, host_key, version);
++  if (!IsV10(enc)) {
++    return out;
++  }
++  if (out && !base::IsStringUTF8(*out)) {
++    OPENSSL_cleanse(out->data(), out->size());
++    out.reset();
++  }
++  ++(out ? tally.decrypted : tally.undecrypted);
++  return out;
++}
++
+ net::CookieSameSite SameSite(int v) {
+   switch (v) {
+     case 0:
+@@ -250,7 +287,8 @@ bool ReadProfile(const base::FilePath& db_file,
+                      seen,
+                  std::vector<net::CanonicalCookie>& cookies,
+                  int& failed,
+-                 int& app_bound) {
++                 int& app_bound,
++                 Tally& tally) {
+   base::ScopedTempDir tmp;
+   sql::Database db(sql::Database::Tag("Cookie"));
+   if (!OpenCopy(db_file, tmp, db) || !db.DoesTableExist("cookies")) {
+@@ -301,7 +339,7 @@ bool ReadProfile(const base::FilePath& db_file,
+     }
+     if (!enc.empty()) {
+       std::optional<std::string> value =
+-          Decrypt(enc, key, r.host_key, version);
++          DecryptCounted(enc, key, r.host_key, version, tally);
+       if (!value) {
+         ++failed;
+         // Chrome on Windows locks its cookies to itself (App-Bound
+@@ -363,7 +401,8 @@ bool ReadPasswords(const base::FilePath& db_file,
+                    base::span<const uint8_t> key,
+                    std::set<LoginKey>& seen,
+                    std::vector<StoredCredential>& passwords,
+-                   int& failed) {
++                   int& failed,
++                   Tally& tally) {
+   base::ScopedTempDir tmp;
+   sql::Database db(sql::Database::Tag("Passwords"));
+   if (!OpenCopy(db_file, tmp, db) || !db.DoesTableExist("logins")) {
+@@ -398,7 +437,8 @@ bool ReadPasswords(const base::FilePath& db_file,
+     }
+     c.scheme = static_cast<PasswordForm::Scheme>(scheme);
+     if (!c.blocked_by_user) {
+-      std::optional<std::string> value = Decrypt(enc, key, std::string(), 0);
++      std::optional<std::string> value =
++          DecryptCounted(enc, key, std::string(), 0, tally);
+       if (!value || value->empty()) {
+         if (!value) {
+           ++failed;
+@@ -433,7 +473,8 @@ bool ReadCards(const base::FilePath& db_file,
+                base::span<const uint8_t> key,
+                std::set<std::u16string>& seen,
+                std::vector<autofill::CreditCard>& cards,
+-               int& failed) {
++               int& failed,
++               Tally& tally) {
+   base::ScopedTempDir tmp;
+   sql::Database db(sql::Database::Tag("Web"));
+   if (!OpenCopy(db_file, tmp, db) || !db.DoesTableExist("credit_cards")) {
+@@ -445,7 +486,7 @@ bool ReadCards(const base::FilePath& db_file,
+         "SELECT guid, value_encrypted FROM local_stored_cvc"));
+     while (c.Step()) {
+       std::optional<std::string> cvc =
+-          Decrypt(c.ColumnBlob(1), key, std::string(), 0);
++          DecryptCounted(c.ColumnBlob(1), key, std::string(), 0, tally);
+       if (cvc && !cvc->empty()) {
+         cvcs[c.ColumnString(0)] = base::UTF8ToUTF16(*cvc);
+         OPENSSL_cleanse(cvc->data(), cvc->size());
+@@ -460,7 +501,7 @@ bool ReadCards(const base::FilePath& db_file,
+       db.GetUniqueStatement(SelectOf(db, "credit_cards", kColumns)));
+   while (s.Step()) {
+     std::optional<std::string> number =
+-        Decrypt(s.ColumnBlob(4), key, std::string(), 0);
++        DecryptCounted(s.ColumnBlob(4), key, std::string(), 0, tally);
+     if (!number || number->empty()) {
+       if (!number) {
+         ++failed;
+@@ -557,6 +598,7 @@ ReadResult ReadArc(ImportSource source, bool with_cookies) {
+   bool any = false;
+   [[maybe_unused]] bool cookies_unread = false;
+   int app_bound = 0;
++  Tally tally;
+   // Arc: only the profiles its spaces are in (ArcProfilesInUse).
+   std::optional<std::set<std::string>> in_use;
+   if (!source.app_data.empty()) {
+@@ -572,17 +614,17 @@ ReadResult ReadArc(ImportSource source, bool with_cookies) {
+     if (with_cookies && !p.cookies.empty()) {
+       bool read = ReadProfile(p.cookies, key, seen[target],
+                               out.cookies[target], out.result.failed,
+-                              app_bound);
++                              app_bound, tally);
+       any |= read;
+       cookies_unread |= !read;
+     }
+     for (const base::FilePath& db : p.logins) {
+       any |= ReadPasswords(db, key, seen_logins[target], out.passwords[target],
+-                           out.result.failed);
++                           out.result.failed, tally);
+     }
+     if (!p.web_data.empty()) {
+       any |= ReadCards(p.web_data, key, seen_cards[target], out.cards[target],
+-                       out.result.failed);
++                       out.result.failed, tally);
+     }
+   }
+   std::erase_if(out.cookies, [](const auto& entry) {
+@@ -598,6 +640,16 @@ ReadResult ReadArc(ImportSource source, bool with_cookies) {
+   if (!any) {
+     out.result.error = "read";
+   }
++  // The key opened (next to) none of Arc's values: it isn't Arc's key (its
++  // "Safe Storage" password changed, or another one was given). What it
++  // "opened" by chance is garbage: none of it comes over.
++  if (tally.undecrypted > 0 && tally.decrypted * 20 < tally.undecrypted) {
++    out.cookies.clear();
++    out.passwords.clear();
++    out.cards.clear();
++    out.result.error = "decrypt";
++    return out;
++  }
+ #if BUILDFLAG(IS_WIN)
+   // Windows: while Arc is open nobody else can read its cookie databases,
+   // not even to copy them. The person is told to quit Arc and try again,
+diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
+index 73fc3e64a6..003749cd44 100644
+--- a/chrome/browser/meridian/arc_logins.h
++++ b/chrome/browser/meridian/arc_logins.h
+@@ -59,8 +59,9 @@ struct ArcLoginsResult {
+   int cards = 0;
+   int failed = 0;
+   // Empty on success, else "no-data", "not-found" (no key in the keychain),
+-  // "denied" (the person said no), "busy" (Windows: Arc is open and holds
+-  // its cookie databases) or "read".
++  // "denied" (the person said no), "decrypt" (the key opens none of Arc's
++  // values: its "Safe Storage" password changed, or isn't Arc's), "busy"
++  // (Windows: Arc is open and holds its cookie databases) or "read".
+   std::string error;
+ };
+ 
+diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
+index ebbeb500ad..e178e21400 100644
+--- a/chrome/browser/meridian/chrome_import.cc
++++ b/chrome/browser/meridian/chrome_import.cc
+@@ -342,6 +342,75 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
+ 
+ }  // namespace internal
+ 
++namespace {
++
++void CollectUrls(const std::vector<Item>& items, std::set<GURL>& out) {
++  for (const Item& item : items) {
++    if (item.is_folder) {
++      CollectUrls(item.children, out);
++    } else {
++      out.insert(item.url);
++    }
++  }
++}
++
++// Leaves out what `known` has (and repeats), then folders left empty.
++void Dedupe(std::vector<Item>& items, std::set<GURL>& known) {
++  std::erase_if(items, [&](Item& item) {
++    if (item.is_folder) {
++      Dedupe(item.children, known);
++      return item.children.empty();
++    }
++    return !known.insert(item.url).second;
++  });
++}
++
++}  // namespace
++
++void AddArcBookmarks(const ImportSource& source, ArcSidebar& arc) {
++  if (source.user_data.empty() || arc.spaces.empty()) {
++    return;
++  }
++  for (const auto& [name, dir] : ProfileDirsOf(source)) {
++    const std::string profile = ProfileIdFor(source, name);
++    // Into the profile's first space; a profile with no space stays behind
++    // (ArcProfilesInUse).
++    auto space = std::ranges::find(arc.spaces, profile, &Space::profile);
++    if (space == arc.spaces.end()) {
++      continue;
++    }
++    std::optional<base::DictValue> bookmarks =
++        ReadJson(dir.AppendASCII("Bookmarks"));
++    if (!bookmarks) {
++      continue;
++    }
++    std::vector<Item> items = internal::ChromeBookmarks(*bookmarks);
++    // Not twice: what the profile's spaces have pinned, or its favorites.
++    std::set<GURL> known;
++    for (const Space& s : arc.spaces) {
++      if (s.profile == profile) {
++        CollectUrls(s.pinned, known);
++      }
++    }
++    if (profile.empty()) {
++      CollectUrls(arc.favorites, known);
++    } else if (auto f = arc.profile_favorites.find(profile);
++               f != arc.profile_favorites.end()) {
++      CollectUrls(f->second, known);
++    }
++    Dedupe(items, known);
++    if (items.empty()) {
++      continue;
++    }
++    Item folder;
++    folder.is_folder = true;
++    folder.open = false;
++    folder.title = "Bookmarks";
++    folder.children = std::move(items);
++    space->pinned.push_back(std::move(folder));
++  }
++}
++
+ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+   if (source.user_data.empty() || !base::DirectoryExists(source.user_data)) {
+     return std::nullopt;
+diff --git a/chrome/browser/meridian/chrome_import.h b/chrome/browser/meridian/chrome_import.h
+index 392064b5ce..09d71f5ac9 100644
+--- a/chrome/browser/meridian/chrome_import.h
++++ b/chrome/browser/meridian/chrome_import.h
+@@ -24,6 +24,12 @@ struct ImportSource;
+ // nothing leaves the machine.
+ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source);
+ 
++// Arc keeps Chromium's bookmarks too, per Arc profile ("Bookmarks" in each
++// profile folder): each profile's as one "Bookmarks" folder at the end of the
++// pinned tabs of its first space, without what its spaces already have pinned
++// or its favorites (blocking: file IO).
++void AddArcBookmarks(const ImportSource& source, ArcSidebar& arc);
++
+ namespace internal {
+ // A Bookmarks file's root -> pinned items (web pages and their folders).
+ std::vector<Item> ChromeBookmarks(const base::DictValue& root);
+diff --git a/chrome/browser/meridian/other_import.cc b/chrome/browser/meridian/other_import.cc
+index 0f0b05cd96..0d5b1c1bfd 100644
+--- a/chrome/browser/meridian/other_import.cc
++++ b/chrome/browser/meridian/other_import.cc
+@@ -475,8 +475,14 @@ std::optional<ArcSidebar> ReadSidebarOf(const ImportSource& source) {
+     case ImportSource::Format::kSafari:
+       return ReadSafariSidebar(source);
+     case ImportSource::Format::kChromium:
+-      return source.kind == "arc" ? ReadArcSidebar()
+-                                  : ReadChromeSidebar(source);
++      if (source.kind == "arc") {
++        std::optional<ArcSidebar> arc = ReadArcSidebar();
++        if (arc) {
++          AddArcBookmarks(source, *arc);
++        }
++        return arc;
++      }
++      return ReadChromeSidebar(source);
+   }
+ }
+ 
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 078d4cd161..8c6f9b933e 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -194,9 +194,12 @@ struct ArcPreview {
+   int32 password_count;
+   // Arc's history and the rest are there (ImportArcData).
+   bool data_available;
+-  // Firefox and Safari: the pages of history that come over (their open
++  // The pages of history that come over (Firefox and Safari: their open
+   // tabs don't).
+   int32 history_count;
++  // Arc's pinned tabs that stay behind for not being web pages (chrome:,
++  // file:, javascript: links).
++  int32 skipped_pinned_count;
+   // Safari is here but macOS keeps its files from Meridian until it gets
+   // Full Disk Access (the counts are then 0).
+   bool needs_access;
+@@ -920,11 +923,15 @@ interface SidebarHandler {
+   GetArcPreview(string source) => (ArcPreview? preview);
+   // Brings Arc's spaces, pinned tabs, folders and favorites in; Arc's open
+   // tabs come in as Today tabs that load when first opened.
+-  ImportArc(string source) => (bool ok);
++  // `skipped_pinned`: Arc's pinned tabs left behind for not being web pages
++  // (chrome:, file:, javascript: links).
++  ImportArc(string source) => (bool ok, int32 skipped_pinned);
+   // Arc's sign-ins (cookies), saved passwords and payment cards, each Arc
+   // profile's into its spaces' profile. macOS asks the person before Meridian
+   // may read Arc's key, so the page says so first. `error`: empty, "no-data",
+-  // "not-found", "denied" or "read".
++  // "not-found", "denied", "decrypt" (the key opens none of Arc's values: its
++  // "Safe Storage" password changed, or isn't Arc's), "busy", "app-bound" or
++  // "read".
+   ImportArcLogins(string source) => (int32 imported, int32 passwords, int32 cards,
+                         string error);
+   // Arc's saved passwords and cards only (the ones already here stay as they
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index df5d9a811e..bd8ec80fba 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -2654,9 +2654,10 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+                          ArcPasswordsAvailable(source),
+                          DataAvailable(source),
+                          CountSavedPasswords(source)};
+-            if (source.format != ImportSource::Format::kChromium) {
+-              read.history_count = CountOtherHistory(source);
+-            }
++            read.history_count =
++                source.format == ImportSource::Format::kChromium
++                    ? CountChromiumHistory(source)
++                    : CountOtherHistory(source);
+             read.needs_access = SafariNeedsAccess(source);
+             return read;
+           },
+@@ -2677,6 +2678,7 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+             }
+             auto preview = mojom::ArcPreview::New();
+             preview->history_count = read.history_count;
++            preview->skipped_pinned_count = arc->skipped_pinned;
+             preview->needs_access = read.needs_access;
+             preview->space_count = arc->spaces.size();
+             preview->favorite_count = arc->favorites.size();
+@@ -3881,7 +3883,7 @@ void SidebarHandler::OnArcRead(std::string kind,
+                                ImportArcCallback callback,
+                                std::optional<ArcSidebar> arc) {
+   if (!arc || arc->spaces.empty()) {
+-    std::move(callback).Run(false);
++    std::move(callback).Run(false, 0);
+     return;
+   }
+   // An Arc profile no space uses (only its favorites are left) would be a
+@@ -3973,7 +3975,7 @@ void SidebarHandler::OnArcRead(std::string kind,
+   AddArcExtensions(/*again=*/true, kind);
+   ActivateSpace(service_->active_space_id());
+   ScheduleNotify();
+-  std::move(callback).Run(true);
++  std::move(callback).Run(true, arc->skipped_pinned);
+ }
+ 
+ void SidebarHandler::ClearToday() {
+diff --git a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
+index 5285fffd66..14d2c61c3b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
++++ b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
+@@ -32,3 +32,22 @@ export function arcDataSummary(r: ArcDataResult): string {
+   return parts.length ? `Brought over: ${parts.join(', ')}.` :
+                         'It’s all here already.';
+ }
++
++// Arc's Boosts and Easels don't come over (Arc keeps them where nothing else
++// can read them): said plainly, with what to do before Arc stops (22.12.2026).
++// `t` picks the Russian or the English text.
++export function arcBoostsNote(
++    r: ArcDataResult,
++    t: (ru: string, en: string) => string = (_ru, en) => en): string {
++  return r.boosts ?
++      t('Холсты (Easels) из Arc перенести нельзя. Сохраните их в Arc ' +
++            '(Library › Easels), пока Arc работает: до 22 декабря.',
++        'Easels can’t be brought over from Arc. Export them in Arc ' +
++            '(Library › Easels) while Arc still works: before December 22.') :
++      t('Бусты (Boosts) и холсты (Easels) из Arc перенести нельзя. Холсты ' +
++            'можно сохранить в Arc (Library › Easels), пока Arc работает: ' +
++            'до 22 декабря.',
++        'Boosts and Easels can’t be brought over from Arc. Easels can be ' +
++            'exported in Arc (Library › Easels) while Arc still works: ' +
++            'before December 22.');
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 251a939f72..7b5ad23de5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -24,6 +24,7 @@ import './hero_picker.js';
+ import './mac_ask.js';
+ import './showcase.js';
+ 
++import {arcBoostsNote} from './arc_summary.js';
+ import {heroCta} from './hero_picker.js';
+ import {improveInRussian, tr} from './improve_words.js';
+ import {IMPORT_KINDS, IMPORT_SOURCES, sourceName} from './import_sources.js';
+@@ -88,6 +89,9 @@ const WORDS: Record<string, {en: [string, string], ru: [string, string, string]}
+              ru: ['сайт в избранном', 'сайта в избранном', 'сайтов в избранном']},
+   card: {en: ['card', 'cards'], ru: ['карта', 'карты', 'карт']},
+   signIn: {en: ['sign-in', 'sign-ins'], ru: ['вход', 'входа', 'входов']},
++  pinnedTab: {en: ['pinned tab', 'pinned tabs'],
++              ru: ['закреплённая вкладка', 'закреплённые вкладки',
++                   'закреплённых вкладок']},
+ };
+ 
+ export function count(n: number, word: string): string {
+@@ -126,12 +130,18 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
+       p.todayCount ? count(p.todayCount, 'openTab') : '',
+       p.pinnedCount ? count(p.pinnedCount, 'bookmark') : '',
+       p.passwordCount ? count(p.passwordCount, 'password') : '',
++      p.historyCount ?
++          count(p.historyCount, 'page') + tr(' истории', ' of history') :
++          '',
+     ].filter(x => x);
+   }
+   return [
+     count(p.spaceCount, 'space'),
+     count(p.pinnedCount + p.todayCount, 'tab'),
+     p.favoriteCount ? count(p.favoriteCount, 'favorite') : '',
++    p.historyCount ?
++        count(p.historyCount, 'page') + tr(' истории', ' of history') :
++        '',
+   ].filter(x => x);
+ }
+ 
+@@ -1138,7 +1148,16 @@ export class MeridianOnboardingElement extends CrLitElement {
+     const notes: string[] = [];
+     this.note_ = '';
+     this.passwordsFile_ = false;
+-    const {ok} = await this.handler_.importArc(this.source_);
++    const {ok, skippedPinned} = await this.handler_.importArc(this.source_);
++    // Pinned tabs that aren't web pages (chrome:, file:, javascript: links)
++    // can't be pinned here: said, with how many.
++    if (ok && skippedPinned) {
++      notes.push(tr(
++          `${count(skippedPinned, 'pinnedTab')} не перенеслись: это ссылки ` +
++              'chrome:, file: или javascript:, а не веб-страницы.',
++          `${count(skippedPinned, 'pinnedTab')} stayed behind: they’re ` +
++              'chrome:, file: or javascript: links, not web pages.'));
++    }
+     // The space bar says once what its icons are (sidebar.ts).
+     if (ok && this.source_ === 'arc') {
+       try {
+@@ -1163,6 +1182,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+           error === 'app-bound' ?
+               tr(`${name} держит входы на сайты только для себя, другой браузер не может их прочитать: войдите на сайты ещё раз${more.length ? ` (перенеслось: ${more.join(', ')})` : ''}.${passwords ? '' : ` Чтобы перенести пароли, выберите «Экспорт паролей» в настройках паролей ${name}, а потом импортируйте этот файл здесь.`}`,
+                  `${name} locks its sign-ins to itself, so no other browser can read them: sign in to your sites once more${more.length ? ` (${more.join(', ')} came over)` : ''}.${passwords ? '' : ` For its passwords, use Export passwords in ${name}’s password manager settings, then import that file here.`}`) :
++          error === 'decrypt' ?
++              tr(`Входы на сайты не перенеслись: ключ «${name} Safe Storage» не подходит к данным ${name} (он мог смениться). Откройте ${name} один раз и попробуйте ещё раз: ${path}.`,
++                 `Sign-ins weren’t brought over: the “${name} Safe Storage” key doesn’t open ${name}’s data (it may have changed). Open ${name} once, then try again from ${path}.`) :
+           error === 'busy' ?
+               tr(`Входы на сайты не перенеслись: ${name} открыт. Закройте все окна ${name} и попробуйте ещё раз: ${path}.`,
+                  `Sign-ins weren’t brought over: ${name} is open. Close every ${name} window, then try again from ${path}.`) :
+@@ -1184,6 +1206,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+         notes.push(tr('История и остальное тоже переехали.',
+                       'Your history and the rest came too.'));
+       }
++      if (this.source_ === 'arc') {
++        notes.push(arcBoostsNote(result, tr));
++      }
+     }
+     // Yandex Browser keeps its passwords under a key of its own: nothing
+     // to read them with. Said as it is, with the file way (if it gives one).
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 91e4acf4c9..cdfbef712c 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -13,7 +13,7 @@ import {browserProxyFactory, UpdateStatus} from '../sidebar.mojom-webui.js';
+ import {backupFileName, backupOf, parseBackup, pickBackupFile, restoreBackup, saveBackup} from './space_backup.js';
+ import type {AgentCli, AiProvider, AllowedAi, ArcExtension, Atc, SavedPassword, Settings, SidebarHandlerInterface, Space, UpdateState} from '../sidebar.mojom-webui.js';
+ 
+-import {arcDataSummary} from './arc_summary.js';
++import {arcBoostsNote, arcDataSummary} from './arc_summary.js';
+ import './member_card.js';
+ import {getCss} from './settings.css.js';
+ import {getHtml} from './settings.html.js';
+@@ -1150,6 +1150,9 @@ export class MeridianSettingsElement extends CrLitElement {
+     ].filter(x => x).join(' and ');
+     this.arcPasswordsNote_ = error === 'denied' ?
+         'Not brought over: Meridian wasn’t allowed to read Arc’s key.' :
++        error === 'decrypt' ?
++        'Not brought over: the “Arc Safe Storage” key doesn’t open Arc’s ' +
++            'passwords (it may have changed). Open Arc once, then try again.' :
+         error === 'no-data' ? 'Arc has no saved passwords.' :
+         error ? 'Arc’s passwords couldn’t be read.' :
+         brought ? `${brought} brought over.` :
+@@ -1160,8 +1163,10 @@ export class MeridianSettingsElement extends CrLitElement {
+     this.arcDataNote_ = 'Bringing it over…';
+     const {result} = await this.handler_.importArcData('arc');
+     window.dispatchEvent(new Event('meridian-icons-changed'));
+-    this.arcDataNote_ = result.error ? 'Arc has nothing more to bring.' :
+-                                       arcDataSummary(result);
++    this.arcDataNote_ =
++        (result.error ? 'Arc has nothing more to bring.' :
++                        arcDataSummary(result)) +
++        ' ' + arcBoostsNote(result);
+   }
+ 
+   protected onMemberRename_(e: CustomEvent<string>) {
