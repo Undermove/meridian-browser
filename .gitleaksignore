@@ -19,3 +19,11 @@ a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-f
 a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:3544
 a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:4585
 a7c9acd576ed328b27fef2ea210d5025e6f9cbe5:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:5688
+# Studio transcript fixture's commit ids again, in Studio beta2's twin commit on the studio branch
+# (the weekly whole-history scan reads every branch)
+315264e2b8fdaee3256a7141239720d316565f5d:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:1627
+315264e2b8fdaee3256a7141239720d316565f5d:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:1853
+315264e2b8fdaee3256a7141239720d316565f5d:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:2470
+315264e2b8fdaee3256a7141239720d316565f5d:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:3544
+315264e2b8fdaee3256a7141239720d316565f5d:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:4585
+315264e2b8fdaee3256a7141239720d316565f5d:chromium/patches/0350-Meridian-in-the-first-run-tour-Studio-opens-long-ses.patch:sourcegraph-access-token:5688
