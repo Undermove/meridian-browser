@@ -1466,8 +1466,8 @@ async function restartWithMode(t, mode) {
 // permission mode, model and Remote Control; Codex `codex resume <id>`. Same account (a session resumed
 // under another account than the space's lives there), same Studio task folder, same name; the tab
 // that was in front stays in front. Claude Code started by hand in a shell tab comes back as a Claude
-// Code tab (as after a restart). No button of its own yet: restartWithMode uses it, and the page can call
-// it (restartSession(t)). Resolves to the new tab, or null.
+// Code tab (as after a restart). The chat's ⋯ menu, the MCP banner and "Open on phone" (chat-actions.js)
+// and restartWithMode use it. Resolves to the new tab, or null.
 async function restartSession(t, { mode = t?.permissionMode || '', model = t?.model || '', remote = !!t?.remote, name = t?.custom || '' } = {}) {
   if (!t || t.closed || !t.sessionId || !RESUMABLE(t)) return null;
   // (Another project's tab, from a page that switched projects, isn't this one's to start.)
@@ -1588,7 +1588,7 @@ function renameTerm(t) {
 // Drag a terminal's tab along the strip to put it elsewhere (pointer events, so a mouse and a
 // trackpad both do). The order is kept: Claude Code tabs come back in it after a restart.
 function dragTermTab(el, t, e) {
-  if (e.button !== 0 || e.target.closest('.tab-close, .tab-usage, .tab-settings, .tab-rc, .rename')) return;
+  if (e.button !== 0 || e.target.closest('.tab-close, .tab-usage, .tab-settings, .tab-rc, .tab-more, .rename')) return;
   const list = $('#term-tab-list');
   const startX = e.clientX;
   let dragging = false;
@@ -1645,6 +1645,8 @@ function renderTermTabs() {
     const rc = termRcBadge(t);
     if (rc) el.appendChild(rc);
     el.appendChild(termSettingsButton(t));
+    // Its ⋯ menu (chat-actions.js): rename, restart, open on phone, settings, close.
+    if (typeof chatMoreButton === 'function') el.appendChild(chatMoreButton(t, 'strip'));
     const x = document.createElement('button');
     x.className = 'tab-close'; x.title = t.exited ? 'Close' : 'Stop and close'; x.innerHTML = icon('x', 12);
     el.appendChild(x);
@@ -1660,12 +1662,18 @@ function renderTermTabs() {
       else if (e.detail < 2) activateTerm(t);
     });
     el.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); killTerm(t); } });
+    el.addEventListener('contextmenu', (e) => {
+      if (typeof chatMenu !== 'function' || e.target.closest('.rename')) return;
+      e.preventDefault();
+      chatMenu(t, { x: e.clientX, y: e.clientY }, 'strip');
+    });
     return el;
   }));
   $('#term-empty').hidden = S.terms.length > 0;
   renderTermStart();
   sendMissionNames();
   if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); // the Chats list
+  if (typeof chatAfterTabs === 'function') chatAfterTabs(); // the MCP banner (chat-actions.js)
 }
 
 // ---------------------------------------------------------------- a terminal's settings
