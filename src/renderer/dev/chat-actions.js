@@ -301,7 +301,7 @@ function qrSvg(code) {
 // `name`: the chat's name when its tab was just replaced by a restart (the new one learns it shortly).
 function chatPhone(t, { name = termName(t) } = {}) {
   if (!t || t.closed || !termIsClaude(t)) return;
-  const intro = '<h3>Open on your phone</h3><p class="sub">This chat in the Claude app on iPhone or Android, through Anthropic’s Remote Control. Nothing on your Mac is opened to the internet.</p>';
+  const intro = `<h3>Open on your phone</h3><p class="sub">This chat in the Claude app on iPhone or Android, through Anthropic’s Remote Control. Nothing on ${IS_MAC ? 'your Mac' : 'this computer'} is opened to the internet.</p>`;
   if (!chatRcOn(t)) {
     const canRestart = !chatRestartBlocked(t);
     modal(`${intro}<p class="phone-off">Remote Control is off for this chat. ${canRestart ? 'Turning it on restarts the session with the same conversation.' : 'Turning it on asks Claude Code to start it in this session.'}</p>
