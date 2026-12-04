@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:31 +0400
-Subject: [PATCH 476/497] Meridian: Studio works through any agent the person
+Subject: [PATCH 476/498] Meridian: Studio works through any agent the person
  has
 
 Studio started tasks only with Claude Code (studio && kind == "claude").
