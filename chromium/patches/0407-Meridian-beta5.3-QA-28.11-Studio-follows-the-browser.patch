@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:17:21 +0400
-Subject: [PATCH 407/484] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20St?=
+Subject: [PATCH 407/495] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20St?=
  =?UTF-8?q?udio=20follows=20the=20browser's=20language;=20sites=20from=20S?=
  =?UTF-8?q?tudio=20never=20open=20as=20a=20Peek;=20the=20example's=20copy?=
  =?UTF-8?q?=20brings=20its=20fonts;=20the=20beta=20says=20plainly=20why=20?=

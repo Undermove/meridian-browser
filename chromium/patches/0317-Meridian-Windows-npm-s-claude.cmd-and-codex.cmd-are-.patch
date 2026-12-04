@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:50:19 +0400
-Subject: [PATCH 317/484] Meridian: Windows: npm's claude.cmd and codex.cmd are
+Subject: [PATCH 317/495] Meridian: Windows: npm's claude.cmd and codex.cmd are
  found and run, and an account's variables reach the CLI
 
 Claude Code and Codex installed with npm on Windows are claude.cmd and

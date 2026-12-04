@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:25:20 +0400
-Subject: [PATCH 376/484] Revert "Revert "Beta: designer toolkit phase 2 left
+Subject: [PATCH 376/495] Revert "Revert "Beta: designer toolkit phase 2 left
  out (its E2E red: full page leaves the sticky header in every tile and a
  style behind; phone untested)""
 
