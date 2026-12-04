@@ -43,7 +43,8 @@ status = {'session_id': sid, 'session_name': 'Session ' + sid, 'model': {'displa
 env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
 env.pop('CLAUDE_CONFIG_DIR', None)
 subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-sys.stdin.readline()
+# It stays, as Claude Code does, whatever is typed (a restored tab is told to "continue").
+for line in sys.stdin: pass
 `;
 
 async function click(wb, expr) {
@@ -93,8 +94,12 @@ test('after a restart the Workbench opens its Claude Code tabs again, resumed in
       await wb.eval(`launch('claude').then((t) => !!t)`);
       await wb.waitFor(`${tabNames}.length === ${n} && ${tabNames}[${n - 1}] === 'Session s${n}'`, 15000);
     }
-    // The second one renamed by hand.
+    // The second one renamed by hand. With the Chats list on, the strip over the terminal shows only
+    // the session on screen: picked in the list first, then its name double-clicked on the strip.
+    await click(wb, `document.querySelector('.chat-row[data-term="' + S.terms[1].id + '"]')`);
+    await wb.waitFor(`S.activeTerm === S.terms[1]`);
     const p = await wb.eval(`(() => { const r = document.querySelectorAll('#term-tab-list .ttab')[1].querySelector('.name').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    assert.ok(p.x > 0 && p.y > 0, 'the name is on screen');
     for (const c of [1, 2]) {
       await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: c });
       await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: c });
@@ -104,7 +109,9 @@ test('after a restart the Workbench opens its Claude Code tabs again, resumed in
     await wb.cdp.send('Input.insertText', { text: 'Login bug' });
     await key(wb, 'Enter', 'Enter', 13);
     await wb.waitFor(`JSON.stringify(${tabNames}) === JSON.stringify(['Session s1', 'Login bug', 'Session s3'])`);
-    // The third one closed by hand: its ✕, then Stop.
+    // The third one closed by hand: picked in the list, its ✕ on the strip, then Stop.
+    await click(wb, `document.querySelector('.chat-row[data-term="' + S.terms[2].id + '"]')`);
+    await wb.waitFor(`S.activeTerm === S.terms[2]`);
     await click(wb, `document.querySelectorAll('#term-tab-list .ttab')[2].querySelector('.tab-close')`);
     await wb.waitFor(`!!document.querySelector('#modal-overlay [data-a="ok"]')`);
     await click(wb, `document.querySelector('#modal-overlay [data-a="ok"]')`);

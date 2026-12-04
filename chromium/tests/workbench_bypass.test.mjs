@@ -24,7 +24,8 @@ status = {'session_id': 's1', 'session_name': 'Fix the login page', 'transcript_
   'context_window': {'context_window_size': 200000, 'used_percentage': 10, 'current_usage': {'input_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0, 'output_tokens': 1}}}
 subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
 print('READY', flush=True)
-sys.stdin.readline()
+# It stays, as Claude Code does, whatever is typed (a name given by hand arrives as /rename).
+for line in sys.stdin: pass
 `;
 
 test('a Claude Code tab restarts with bypass permissions, after asking, in the same session', { skip: process.platform === 'win32' && 'the stand-in is a POSIX script' }, async () => {
