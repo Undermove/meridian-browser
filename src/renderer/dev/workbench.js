@@ -1458,28 +1458,47 @@ async function restartWithMode(t, mode) {
       `This Claude Code session continues: ${PERMISSION_MODES[mode].detail.replace(/^./, (c) => c.toLowerCase())} Anything it is doing now is interrupted.`,
       'Restart');
   if (!ok) return false;
-  return restartSession(t, { mode });
+  return !!(await restartSession(t, { mode }));
 }
 
-// The same Claude Code session started again (`--resume`) with these flags; the rest as it is now.
-async function restartSession(t, { mode = t.permissionMode || '', model = t.model || '', remote = !!t.remote, name = t.custom || '' } = {}) {
-  if (t.kind !== 'claude' || !t.sessionId) return false;
-  const { id, sessionId } = t;
+// One agent tab started again in place: its process stopped, then the same session resumed in the same
+// spot on the tab bar, with these flags and the rest as it is now: Claude Code `--resume <id>` with its
+// permission mode, model and Remote Control; Codex `codex resume <id>`. Same account (a session resumed
+// under another account than the space's lives there), same Studio task folder, same name; the tab
+// that was in front stays in front. Claude Code started by hand in a shell tab comes back as a Claude
+// Code tab (as after a restart). No button of its own yet: restartWithMode uses it, and the page can call
+// it (restartSession(t)). Resolves to the new tab, or null.
+async function restartSession(t, { mode = t?.permissionMode || '', model = t?.model || '', remote = !!t?.remote, name = t?.custom || '' } = {}) {
+  if (!t || t.closed || !t.sessionId || !RESUMABLE(t)) return null;
+  // (Another project's tab, from a page that switched projects, isn't this one's to start.)
+  if (t.root && S.project?.root && t.root !== S.project.root) return null;
+  if (t.restarting) return null;
+  t.restarting = true;
+  const kind = t.kind === 'codex' ? 'codex' : 'claude';
+  const { id, sessionId, accountId, resumedWith, studio, taskDir } = t;
+  const front = S.activeTerm;
   const at = S.terms.indexOf(t);
   await killTerm(t, { quiet: true });
+  // The old process gone first: two of them must never write one session.
   for (let i = 0; i < 30; i++) {
     const list = await wb.ptyList().catch(() => []);
     const old = list.find((x) => x.id === id);
     if (!old || old.exited) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  const next = await launch('claude', { resumeId: sessionId, resumeMode: mode, resumeModel: model, resumeRemote: remote, name });
-  if (!next) return false;
+  const next = await launch(kind, {
+    resumeId: sessionId, name, accountId: kind === 'claude' ? accountId : undefined,
+    ...(kind === 'claude' ? { resumeMode: mode, resumeModel: model, resumeRemote: remote } : {}),
+    ...(studio ? { studio: true, taskDir: taskDir || '' } : {}),
+  });
+  if (!next) return null;
+  if (resumedWith) next.resumedWith = resumedWith;
   S.terms.splice(S.terms.indexOf(next), 1);
   S.terms.splice(Math.min(at, S.terms.length), 0, next);
-  renderTermTabs();
+  if (front && front !== t && !front.closed && S.terms.includes(front)) activateTerm(front);
+  else renderTermTabs();
   saveClaudeSessions();
-  return true;
+  return next;
 }
 
 async function killTerm(t, { quiet = false } = {}) {
@@ -2110,7 +2129,7 @@ async function restoreAsItWas(t) {
   hideRestoreBar(t);
   if (diffs.some((d) => d.key === 'name')) saveTermName(t, h.name);
   if (diffs.some((d) => d.restart) && t.kind === 'claude') {
-    return restartSession(t, { mode: h.mode || '', model: h.model || t.model || '', remote: !!h.remote || !!t.remote, name: h.name || t.custom || '' });
+    return !!(await restartSession(t, { mode: h.mode || '', model: h.model || t.model || '', remote: !!h.remote || !!t.remote, name: h.name || t.custom || '' }));
   }
   if (diffs.some((d) => d.key === 'remote')) toggleRemoteControl(t);
   saveClaudeSessions();
