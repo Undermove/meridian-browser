@@ -1,0 +1,395 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove1@gmail.com>
+Date: Fri, 4 Dec 2026 17:19:42 +0400
+Subject: [PATCH] Meridian: Resume lists Claude Code sessions by their names
+
+A session renamed (/rename, or its tab renamed in Meridian) is listed by that
+name, else by Claude Code's own summary (ai-title), else by its first message
+as before. Claude Code appends those records as the session goes on, so the
+file's last 256 KB are read too (seeked, never the whole file; a cut first
+line skipped). The first message comes separately (firstMessage) for a gray
+line under the name.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/agent_insights.cc      | 173 +++++++++++++-----
+ .../meridian/workbench/agent_insights.h       |  10 +-
+ .../workbench/agent_insights_unittest.cc      |  92 ++++++++++
+ .../meridian/workbench/workbench_handler.cc   |   7 +-
+ 4 files changed, 235 insertions(+), 47 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
+index 546f2fb285..c6ea0c8ea4 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.cc
++++ b/chrome/browser/meridian/workbench/agent_insights.cc
+@@ -472,6 +472,129 @@ std::optional<AgentSession> FindAgentSession(AgentFormat format,
+   return s;
+ }
+ 
++namespace {
++
++// A title cut at a character, never inside one (a Russian title is two bytes
++// a letter: a cut there showed as U+FFFD).
++std::string ShortTitle(std::string_view text) {
++  std::string t(base::TrimWhitespaceASCII(text, base::TRIM_ALL));
++  // One line: a title given with a newline (or a message's first lines).
++  for (char& c : t) {
++    if (c == '\n' || c == '\r' || c == '\t') {
++      c = ' ';
++    }
++  }
++  if (t.size() > 120) {
++    t = std::string(base::TruncateUTF8ToByteSize(t, 117)) + "\xe2\x80\xa6";
++  }
++  return t;
++}
++
++// The first thing the person typed in a "user" record, or "".
++std::string UserText(const base::DictValue& d) {
++  const std::string* type = d.FindString("type");
++  if (!type || *type != "user" || d.FindBool("isMeta").value_or(false)) {
++    return std::string();
++  }
++  const base::DictValue* message = d.FindDict("message");
++  const std::string* text = message ? message->FindString("content") : nullptr;
++  std::string found = text ? *text : std::string();
++  if (!text && message) {
++    if (const base::ListValue* parts = message->FindList("content")) {
++      for (const base::Value& part : *parts) {
++        const std::string* t =
++            part.is_dict() ? part.GetDict().FindString("text") : nullptr;
++        if (t) {
++          found = *t;
++          break;
++        }
++      }
++    }
++  }
++  found = std::string(base::TrimWhitespaceASCII(found, base::TRIM_ALL));
++  // Claude Code's own wrappers (<command-name>…) aren't a question.
++  if (found.starts_with("<")) {
++    return std::string();
++  }
++  return found;
++}
++
++}  // namespace
++
++void ReadClaudeSessionTitles(base::File& file, ClaudeSessionFile& s) {
++  constexpr int64_t kHead = 64 * 1024;
++  constexpr int64_t kTail = 256 * 1024;
++  const int64_t length = file.GetLength();
++  if (length <= 0) {
++    return;
++  }
++  // The start: the first message.
++  std::string head(static_cast<size_t>(std::min(length, kHead)), '\0');
++  head.resize(file.Read(0, base::as_writable_byte_span(head)).value_or(0));
++  std::string first;
++  for (std::string_view line : base::SplitStringPiece(
++           head, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    std::optional<base::Value> v =
++        base::JSONReader::Read(line, base::JSON_PARSE_RFC);
++    if (!v || !v->is_dict()) {
++      continue;
++    }
++    first = UserText(v->GetDict());
++    if (!first.empty()) {
++      break;
++    }
++  }
++  // The end: Claude Code appends {"type":"custom-title","customTitle":…}
++  // (/rename) and {"type":"ai-title","aiTitle":…} as the session goes on, the
++  // newest last. A small file is all head (read again: it's 64 KB at most).
++  const int64_t from = std::max<int64_t>(0, length - kTail);
++  std::string tail;
++  if (from == 0 && length <= kHead) {
++    tail = head;
++  } else {
++    tail.assign(static_cast<size_t>(length - from), '\0');
++    tail.resize(file.Read(from, base::as_writable_byte_span(tail)).value_or(0));
++    // Started in the middle of a line: that one is cut, skip it.
++    if (from > 0) {
++      size_t nl = tail.find('\n');
++      tail.erase(0, nl == std::string::npos ? tail.size() : nl + 1);
++    }
++  }
++  std::string custom;
++  std::string ai;
++  for (std::string_view line : base::SplitStringPiece(
++           tail, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    // (Only the title records are parsed: the rest are big.)
++    const bool is_custom = line.find("\"custom-title\"") != std::string_view::npos;
++    const bool is_ai = line.find("\"ai-title\"") != std::string_view::npos;
++    if (!is_custom && !is_ai) {
++      continue;
++    }
++    std::optional<base::Value> v =
++        base::JSONReader::Read(line, base::JSON_PARSE_RFC);
++    const base::DictValue* d = v && v->is_dict() ? &v->GetDict() : nullptr;
++    const std::string* type = d ? d->FindString("type") : nullptr;
++    if (!type) {
++      continue;
++    }
++    if (*type == "custom-title") {
++      if (const std::string* t = d->FindString("customTitle")) {
++        custom = *t;
++      }
++    } else if (*type == "ai-title") {
++      if (const std::string* t = d->FindString("aiTitle")) {
++        ai = *t;
++      }
++    }
++  }
++  s.first_message = ShortTitle(first);
++  std::string title = ShortTitle(custom);
++  if (title.empty()) {
++    title = ShortTitle(ai);
++  }
++  s.title = title.empty() ? s.first_message : std::move(title);
++}
++
+ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
+                                                 const base::FilePath& root,
+                                                 size_t limit) {
+@@ -499,7 +622,7 @@ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
+           })) {
+         continue;
+       }
+-      out.push_back({std::move(id), e.GetInfo().GetLastModifiedTime(), ""});
++      out.push_back({std::move(id), e.GetInfo().GetLastModifiedTime(), "", ""});
+     }
+   }
+   std::ranges::sort(out, [](const ClaudeSessionFile& a,
+@@ -509,7 +632,10 @@ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
+   if (out.size() > limit) {
+     out.resize(limit);
+   }
+-  // A title: the first thing the person typed (from the file's start only).
++  // A title: the name the session was given (/rename, a tab renamed in
++  // Meridian), else Claude Code's own summary of it, else the first thing the
++  // person typed. Read from both ends of the file, never the whole of it: a
++  // long session is hundreds of MB.
+   for (ClaudeSessionFile& s : out) {
+     for (const base::FilePath& dir : dirs) {
+       base::File file(dir.AppendASCII(s.id + ".jsonl"),
+@@ -517,48 +643,7 @@ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
+       if (!file.IsValid()) {
+         continue;
+       }
+-      std::string head(64 * 1024, '\0');
+-      std::optional<size_t> n =
+-          file.Read(0, base::as_writable_byte_span(head));
+-      head.resize(n.value_or(0));
+-      for (std::string_view line : base::SplitStringPiece(
+-               head, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+-        std::optional<base::Value> v = base::JSONReader::Read(line, base::JSON_PARSE_RFC);
+-        const base::DictValue* d = v && v->is_dict() ? &v->GetDict() : nullptr;
+-        const std::string* type = d ? d->FindString("type") : nullptr;
+-        if (!type || *type != "user" || d->FindBool("isMeta").value_or(false)) {
+-          continue;
+-        }
+-        const base::DictValue* message = d->FindDict("message");
+-        const std::string* text =
+-            message ? message->FindString("content") : nullptr;
+-        std::string found = text ? *text : std::string();
+-        if (!text && message) {
+-          if (const base::ListValue* parts = message->FindList("content")) {
+-            for (const base::Value& part : *parts) {
+-              const std::string* t =
+-                  part.is_dict() ? part.GetDict().FindString("text") : nullptr;
+-              if (t) {
+-                found = *t;
+-                break;
+-              }
+-            }
+-          }
+-        }
+-        found = std::string(base::TrimWhitespaceASCII(found, base::TRIM_ALL));
+-        // Claude Code's own wrappers (<command-name>…) aren't a question.
+-        if (found.empty() || found.starts_with("<")) {
+-          continue;
+-        }
+-        // Cut at a character, never inside one (a Russian title is two bytes
+-        // a letter: a cut there showed as U+FFFD).
+-        if (found.size() > 120) {
+-          found =
+-              std::string(base::TruncateUTF8ToByteSize(found, 117)) + "…";
+-        }
+-        s.title = std::move(found);
+-        break;
+-      }
++      ReadClaudeSessionTitles(file, s);
+       break;
+     }
+   }
+diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
+index a437bbc9b0..329e08cf7a 100644
+--- a/chrome/browser/meridian/workbench/agent_insights.h
++++ b/chrome/browser/meridian/workbench/agent_insights.h
+@@ -11,6 +11,7 @@
+ #include <string_view>
+ #include <vector>
+ 
++#include "base/files/file.h"
+ #include "base/files/file_path.h"
+ #include "base/time/time.h"
+ #include "base/values.h"
+@@ -54,13 +55,20 @@ std::optional<AgentSession> FindAgentSession(
+     const std::map<std::string, std::string>& account_env = {});
+ 
+ // A Claude Code session to pick up: its id (the file's name), when it was
+-// last written, and its first thing the person asked (a title, or "").
++// last written, its title (the name it was given with /rename or a tab
++// renamed in Meridian, else Claude Code's own summary, else the first thing
++// the person asked; or "") and that first thing asked (or "").
+ struct ClaudeSessionFile {
+   std::string id;
+   base::Time modified;
+   std::string title;
++  std::string first_message;
+ };
+ 
++// Blocking. Fills `s`'s title and first message from an open session file:
++// its first 64 KB and its last 256 KB, never the whole of it.
++void ReadClaudeSessionTitles(base::File& file, ClaudeSessionFile& s);
++
+ // Blocking. Claude Code's sessions of project `root` kept in one account's
+ // config folder (`config`/projects/<root, non-alphanumerics as ->/*.jsonl),
+ // the newest first, at most `limit`. Sessions are per config folder, so a
+diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+index 5a5f9fb280..a52948929d 100644
+--- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
++++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
+@@ -10,6 +10,7 @@
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
+ 
+ #include <algorithm>
++#include <map>
+ #include <string>
+ #include <vector>
+ 
+@@ -177,6 +178,97 @@ TEST(AgentInsightsTest, ClaudeSessionsPerAccountFolder) {
+       ClaudeSessionsIn(temp.GetPath().AppendASCII(".claude"), root, 10).empty());
+ }
+ 
++// A session renamed (/rename, a tab renamed in Meridian) is listed by that
++// name, else by Claude Code's own summary (ai-title), the newest of each, read
++// from the end of a file too long to read whole; the first message comes along.
++TEST(AgentInsightsTest, ClaudeSessionTitlesFromTheEnd) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath root = temp.GetPath().AppendASCII("shop");
++  base::CreateDirectory(root);
++  std::string slug = base::MakeAbsoluteFilePath(root).AsUTF8Unsafe();
++  for (char& c : slug) {
++    if (!base::IsAsciiAlphaNumeric(c)) {
++      c = '-';
++    }
++  }
++  const base::FilePath config = temp.GetPath().AppendASCII(".claude");
++  const base::FilePath dir = config.AppendASCII("projects").AppendASCII(slug);
++  ASSERT_TRUE(base::CreateDirectory(dir));
++  const std::string first =
++      R"({"type":"user","message":{"role":"user","content":"Fix the checkout"}})"
++      "\n";
++  // ~1 MB of conversation between the start and the end.
++  std::string middle;
++  const std::string filler =
++      R"({"type":"assistant","message":{"content":")" + std::string(1000, 'x') +
++      "\"}}\n";
++  while (middle.size() < 1024 * 1024) {
++    middle += filler;
++  }
++  // An early name, buried in the middle: the later one wins.
++  ASSERT_TRUE(base::WriteFile(
++      dir.AppendASCII("renamed.jsonl"),
++      first +
++          R"({"type":"custom-title","customTitle":"Old name","sessionId":"renamed"})"
++          "\n" +
++          middle +
++          R"({"type":"ai-title","aiTitle":"Checkout bug","sessionId":"renamed"})"
++          "\n"
++          R"({"type":"custom-title","customTitle":"Payments","sessionId":"renamed"})"
++          "\n"
++          R"({"type":"ai-title","aiTitle":"Checkout bug 2","sessionId":"renamed"})"
++          "\n"));
++  // Only Claude Code's summary (twice: the last one counts).
++  ASSERT_TRUE(base::WriteFile(
++      dir.AppendASCII("summarized.jsonl"),
++      first + middle +
++          R"({"type":"ai-title","aiTitle":"First summary","sessionId":"s"})"
++          "\n" +
++          filler +
++          R"({"type":"ai-title","aiTitle":"Refund flow","sessionId":"s"})"
++          "\n" +
++          filler));
++  // Neither: the first message, as before.
++  ASSERT_TRUE(
++      base::WriteFile(dir.AppendASCII("plain.jsonl"), first + middle));
++  // A small file with a name: the whole file is head and tail at once.
++  ASSERT_TRUE(base::WriteFile(
++      dir.AppendASCII("small.jsonl"),
++      first +
++          R"({"type":"custom-title","customTitle":"Small one","sessionId":"x"})"
++          "\n"));
++  // The tail starts in the middle of a title record: that cut line is skipped,
++  // nothing half-read becomes a title.
++  std::string cut_record =
++      R"({"type":"custom-title","customTitle":"Cut )" + std::string(300, 'y') +
++      "\"}\n";
++  std::string cut_file = first + cut_record;
++  while (cut_file.size() < 256 * 1024 + 100) {
++    cut_file += filler;
++  }
++  // Put the record so that the last 256 KB start inside it.
++  std::string tail_part = cut_file.substr(first.size() + cut_record.size());
++  tail_part.resize(256 * 1024 - 150);
++  ASSERT_TRUE(base::WriteFile(dir.AppendASCII("cut.jsonl"),
++                              first + middle + cut_record + tail_part));
++
++  std::vector<ClaudeSessionFile> list = ClaudeSessionsIn(config, root, 10);
++  ASSERT_EQ(list.size(), 5u);
++  std::map<std::string, ClaudeSessionFile> by_id;
++  for (ClaudeSessionFile& f : list) {
++    by_id[f.id] = f;
++  }
++  EXPECT_EQ(by_id["renamed"].title, "Payments");
++  EXPECT_EQ(by_id["renamed"].first_message, "Fix the checkout");
++  EXPECT_EQ(by_id["summarized"].title, "Refund flow");
++  EXPECT_EQ(by_id["summarized"].first_message, "Fix the checkout");
++  EXPECT_EQ(by_id["plain"].title, "Fix the checkout");
++  EXPECT_EQ(by_id["plain"].first_message, "Fix the checkout");
++  EXPECT_EQ(by_id["small"].title, "Small one");
++  EXPECT_EQ(by_id["cut"].title, "Fix the checkout");
++}
++
+ TEST(AgentInsightsTest, CodexRollout) {
+   ContextInsights ci(AgentFormat::kCodex);
+   ci.ReadMore(Fixture("codex-rollout.jsonl"));
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 3f10fd7e80..eac1960307 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1037,7 +1037,9 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+     // Claude Code's sessions of this project in every one of the person's
+     // Claude accounts (sessions are per config folder): {current: account
+     // id the space runs as, accounts: [{id, label, current, sessions: [{id,
+-    // modified (ms), title}]}]}. Only names and titles: never a folder.
++    // modified (ms), title, firstMessage}]}]}. The title is the session's
++    // name (/rename, a renamed tab), else Claude Code's summary, else the
++    // first message. Only names and titles: never a folder.
+     if (!project_) {
+       return std::move(reply).Run(base::Value(base::DictValue()));
+     }
+@@ -1079,7 +1081,8 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+                                     .Set("id", f.id)
+                                     .Set("modified",
+                                          f.modified.InMillisecondsFSinceUnixEpoch())
+-                                    .Set("title", f.title));
++                                    .Set("title", f.title)
++                                    .Set("firstMessage", f.first_message));
+                           }
+                           accounts.Append(base::DictValue()
+                                               .Set("id", a.id)

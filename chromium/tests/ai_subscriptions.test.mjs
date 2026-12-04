@@ -327,6 +327,19 @@ test('Resume lists the project’s sessions under every Claude account; a sessio
   session('.claude-personal', 'old-1', 'Fix the checkout', 3 * 3600_000);
   session('.claude-personal', 'old-2', 'Add a price test', 26 * 3600_000);
   session('.claude', 'new-1', 'Work: the new report', 60_000);
+  // Two more that began with the same words: one renamed (/rename, or its tab renamed), one named by
+  // Claude Code's own summary. Claude Code appends those records as it goes, far from the file's start
+  // (here after ~400 KB of conversation): each is listed by its name, the first message under it.
+  const titled = (id, records, ago) => {
+    const f = path.join(home, '.claude-personal', 'projects', slug, `${id}.jsonl`);
+    const filler = JSON.stringify({ type: 'assistant', message: { content: 'x'.repeat(2000) } }) + '\n';
+    fs.writeFileSync(f, JSON.stringify({ type: 'user', message: { role: 'user', content: 'Fix the checkout' } }) + '\n' +
+      filler.repeat(200) + records.map((r) => JSON.stringify({ ...r, sessionId: id }) + '\n').join('') + filler);
+    const t = new Date(Date.now() - ago);
+    fs.utimesSync(f, t, t);
+  };
+  titled('old-3', [{ type: 'custom-title', customTitle: 'Checkout v1' }, { type: 'ai-title', aiTitle: 'Checkout summary' }, { type: 'custom-title', customTitle: 'Payments refactor' }], 2 * 3600_000);
+  titled('old-4', [{ type: 'ai-title', aiTitle: 'Early summary' }, { type: 'ai-title', aiTitle: 'Coupon rounding bug' }], 2.5 * 3600_000);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   fakeClaude(bin, home);
   const profile = profileDir();
@@ -353,10 +366,17 @@ test('Resume lists the project’s sessions under every Claude account; a sessio
     const termText = `(S.activeTerm ? [...Array(S.activeTerm.xterm.buffer.active.length).keys()].map((i) => S.activeTerm.xterm.buffer.active.getLine(i)?.translateToString(true)).join('\\n') : '')`;
 
     // The list: the space's account first, then "Earlier sessions under Personal Claude", newest first.
-    await wb.eval('void resumeClaude()');
+    // Opened as a person does: the Resume button of a project with no terminal yet.
+    await wb.waitFor(`!!document.querySelector('#term-start .term-resume-btn')?.offsetWidth`, 15000);
+    const rb = await wb.eval(`(() => { const r = document.querySelector('#term-start .term-resume-btn').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await wb.cdp.send('Input.dispatchMouseEvent', { type, x: rb.x, y: rb.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
     await wb.waitFor(`document.querySelectorAll('#modal .resume-group').length === 2`, 15000);
-    const groups = await wb.eval(`[...document.querySelectorAll('#modal .resume-group')].map((g) => [g.querySelector('.resume-head').textContent, [...g.querySelectorAll('.resume-title')].map((t) => t.textContent)])`);
-    assert.deepEqual(groups, [['Work Claude', ['Work: the new report']], ['Earlier sessions under Personal Claude', ['Fix the checkout', 'Add a price test']]]);
+    const groups = await wb.eval(`[...document.querySelectorAll('#modal .resume-group')].map((g) => [g.querySelector('.resume-head').textContent, [...g.querySelectorAll('.resume-item')].map((i) => [i.querySelector('.resume-title').textContent, i.querySelector('.resume-first')?.textContent || ''])])`);
+    assert.deepEqual(groups, [['Work Claude', [['Work: the new report', '']]], ['Earlier sessions under Personal Claude', [
+      ['Payments refactor', 'Fix the checkout'], ['Coupon rounding bug', 'Fix the checkout'], ['Fix the checkout', ''], ['Add a price test', '']]]]);
+    // The first message is the gray line under the name, inside the row.
+    const looks = await wb.eval(`(() => { const i = document.querySelector('#modal .resume-item[data-id="old-3"]'); const t = i.querySelector('.resume-title').getBoundingClientRect(), f = i.querySelector('.resume-first').getBoundingClientRect(), r = i.getBoundingClientRect(); return { below: f.top >= t.bottom - 1, inside: f.bottom <= r.bottom + 1, gray: getComputedStyle(i.querySelector('.resume-first')).color !== getComputedStyle(i.querySelector('.resume-title')).color }; })()`);
+    assert.deepEqual(looks, { below: true, inside: true, gray: true });
     assert.match(await wb.eval(`document.querySelector('#modal').textContent`), /3 h ago[\s\S]*yesterday/);
 
     // Picked from Personal Claude: runs with that account's folder, and says so.

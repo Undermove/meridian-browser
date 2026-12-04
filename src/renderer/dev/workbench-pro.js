@@ -237,6 +237,11 @@ async function loadPluginsInner() {
     if ((st.disabled || []).includes(p.file)) { rec.status = 'off'; continue; }
     if (!p.approved) { rec.status = 'pending'; rec.error = p.everApproved ? 'Changed since you approved it — approve again to run it' : 'New — approve it to run it'; continue; }
     PRO.everLoadedPlugins = true;
+    // The page's start runs plugin code from here on: a start that ends here counts as failed.
+    if (PRO.bootGuard && !PRO.bootGuard.armed) {
+      PRO.bootGuard.armed = true;
+      try { sessionStorage.setItem(BOOT_KEY, String(PRO.bootGuard.failed + 1)); } catch {}
+    }
     await new Promise((resolve) => {
       const el = document.createElement('script');
       el.dataset.plugin = p.file;
@@ -1132,7 +1137,7 @@ async function customizeWithClaude() {
 
 async function setSafeMode(on) {
   try { await wb.customSafeMode(on); } catch (err) { toast(cleanErr(err)); return; }
-  try { localStorage.setItem('wb.bootCount', '0'); } catch {}
+  try { sessionStorage.removeItem(BOOT_KEY); } catch {}
   PRO.pluginSig = null;
   await reloadCustom({ quiet: true });
   if (!on) toast('Safe Mode off — customizations loaded');
@@ -1965,12 +1970,23 @@ function proHostCommand(msg) {
   if (msg.type === 'secrets') openPanel('secrets');
 }
 
+// Crash guard: a start of this page that began running plugins and never got through them failed;
+// two such starts in a row and the page starts in Safe Mode. Counted per tab (sessionStorage: it
+// survives the tab's reload, the reload after a crash and session restore) and only while plugin code
+// runs. It used to be one counter for every Workbench page, reset 4 s after a start: Workbench tabs
+// restored together after a normal restart each added one before any reset it, and the third (or a
+// second after a quick quit) started in Safe Mode for nothing (04.12).
+const BOOT_KEY = 'wb.failedStarts';
 async function proBoot() {
-  // Crash guard: if the page went down twice in a row while plugins were loading, start in Safe Mode.
-  let boots = 0;
-  try { boots = Number(localStorage.getItem('wb.bootCount') || 0); localStorage.setItem('wb.bootCount', String(boots + 1)); } catch {}
+  let failed = 0;
+  try { failed = Number(sessionStorage.getItem(BOOT_KEY) || 0) || 0; } catch {}
+  // (The old shared counter: gone.)
+  try { localStorage.removeItem('wb.bootCount'); } catch {}
+  PRO.bootGuard = { failed, armed: false };
   try { PRO.info = await wb.info(); } catch {}
-  if (boots >= 2 && PRO.info && !PRO.info.safeMode) {
+  if (failed >= 2 && PRO.info && !PRO.info.safeMode) {
+    try { sessionStorage.removeItem(BOOT_KEY); } catch {}
+    PRO.bootGuard = null;
     await wb.customSafeMode(true).catch(() => {});
     setTimeout(() => notice('crash-safe', 'The Workbench didn’t finish starting twice in a row, so it started in Safe Mode (no plugins). Check the Customize panel.', [{ label: 'Open Customize', accent: true, run: () => openPanel('customize') }]), 500);
   }
@@ -1992,6 +2008,9 @@ async function proBoot() {
   await reloadCustom({ quiet: true });
   refreshVault();
   refreshSandbox(false);
-  // Started fine: reset the crash counter once the page has been up for a few seconds.
-  setTimeout(() => { try { localStorage.setItem('wb.bootCount', '0'); } catch {} }, 4000);
+  // Through its plugins (a moment for what they started): this start didn't fail.
+  const guard = PRO.bootGuard;
+  PRO.bootGuard = null;
+  if (guard?.armed) setTimeout(() => { try { sessionStorage.removeItem(BOOT_KEY); } catch {} }, 1000);
+  else if (guard?.failed) { try { sessionStorage.removeItem(BOOT_KEY); } catch {} }
 }
