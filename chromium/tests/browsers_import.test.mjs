@@ -224,7 +224,8 @@ test('Edge asks about “Microsoft Edge Safe Storage”; Deny still brings tabs 
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
     await b.eval(`app.$.onboarding.show('edge')`);
     await b.waitFor(`app.$.onboarding.open && ${OB}.querySelector('h2')?.textContent.includes('Bring everything from Edge')`);
-    assert.deepEqual(await stats(b), ['1 profile', '1 bookmark', '1 password']);
+    // (History counted too, as for Arc.)
+    assert.deepEqual(await stats(b), ['1 profile', '1 bookmark', '1 password', '1 page of history']);
     await b.click(`${OB}.getElementById('next')`);
     // macOS asks before Meridian reads the keychain; Windows asks nothing.
     if (process.platform === 'darwin') {
@@ -291,7 +292,7 @@ test('Yandex Browser: a space per profile, open tabs, bookmarks, sign-ins; its p
     await b.key('Escape');
     await b.eval(`app.$.onboarding.show('yandex')`);
     await b.waitFor(`app.$.onboarding.open && ${OB}.querySelector('h2')?.textContent.includes('Bring everything from Yandex Browser')`);
-    assert.deepEqual(await stats(b), ['2 profiles', '1 open tab', '3 bookmarks']);
+    assert.deepEqual(await stats(b), ['2 profiles', '1 open tab', '3 bookmarks', '1 page of history']);
     assert.equal(await b.eval(`!!${OB}.getElementById('limited')`), false);
     await b.click(`${OB}.getElementById('next')`);
     if (process.platform === 'darwin') {

@@ -847,7 +847,8 @@ test('the rest of Arc comes over from Settings: history, form entries, an addres
     };
     assert.equal(await press('importArcData', 'arcDataNote'),
       'Brought over: 2 pages of history, 2 form entries, 1 address, 2 site permissions, 1 site search, ' +
-      'data of 1 site (1 more site when Meridian next opens), 1 Air Traffic Control rule, 1 archived tab.');
+      'data of 1 site (1 more site when Meridian next opens), 1 Air Traffic Control rule, 1 archived tab.' +
+      ' Boosts and Easels can’t be brought over from Arc. Easels can be exported in Arc (Library › Easels) while Arc still works: before December 22.');
     // The card comes with the passwords (Arc's key opens both).
     assert.equal(await press('importArcPasswords', 'arcPasswordsNote'), '1 card brought over.');
 
@@ -930,7 +931,7 @@ test('the rest of Arc comes over from Settings: history, form entries, an addres
     assert.deepEqual(await archived('Hosts'), []);
 
     // Again: all here already.
-    assert.equal(await press('importArcData', 'arcDataNote'), 'It’s all here already.');
+    assert.equal(await press('importArcData', 'arcDataNote'), 'It’s all here already. Boosts and Easels can’t be brought over from Arc. Easels can be exported in Arc (Library › Easels) while Arc still works: before December 22.');
     assert.equal(await press('importArcPasswords', 'arcPasswordsNote'), 'They’re all here already.');
     await b.quit();
 
@@ -1007,4 +1008,77 @@ test('the sites\' icons come from Arc: pinned and open tabs show them without lo
     assert.ok(near(await iconColour(f2(u('kiwi-history'))), BLUE), 'a history page');
     assert.ok(near(await iconColour(f2(u('hometoday'))), RED), 'the open tab: its site\'s icon');
   } finally { await b.close(); server.closeAllConnections(); server.close(); fs.rmSync(profile, { recursive: true, force: true }); fs.rmSync(arcDir, { recursive: true, force: true }); }
+});
+
+// Arc's "Safe Storage" key changed (or isn't Arc's): it opens none of Arc's values. That isn't a
+// success with nothing in it: the import says the key doesn't fit, brings nothing (what a wrong key
+// "opens" by chance is garbage), and Settings says so.
+test('a wrong Arc key brings nothing and says so: sign-ins, passwords, Settings', async () => {
+  const arcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-arc-'));
+  fs.copyFileSync(path.join(ARC, 'StorableSidebar.json'), path.join(arcDir, 'StorableSidebar.json'));
+  const dflt = path.join(arcDir, 'User Data', 'Default');
+  writeArcCookies(dflt, 'test-pass', Array.from({ length: 30 }, (_, i) => ({ host: 'site.example', name: `c${i}`, value: `v${i}`, port: 443 })));
+  writeArcPasswords(dflt, 'test-pass', Array.from({ length: 30 }, (_, i) => ({ url: `https://s${i}.example/login`, username: `u${i}`, password: `secret-${i}` })));
+  const ST = 'app.$.settings.shadowRoot';
+  const b = await launch(['about:blank'], { args: [`--meridian-arc-dir=${arcDir}`, '--meridian-arc-safe-storage=wrong-password'] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    assert.deepEqual(await b.eval(`${H}.importArcLogins('arc')`), { imported: 0, passwords: 0, cards: 0, error: 'decrypt' });
+    assert.deepEqual(await b.eval(`${H}.importArcPasswords('arc')`), { imported: 0, cards: 0, error: 'decrypt' });
+    // Settings › Passwords and cards from Arc: a click, then the reason.
+    await b.eval(`app.$.tabstrip.runCommand(13, 0)`);  // Meridian > Settings
+    await b.waitFor(`app.$.settings.open && !!${ST}.getElementById('importArcPasswords')`);
+    await b.click(`${ST}.getElementById('importArcPasswords')`);
+    await b.waitFor(`!/Bringing/.test(${ST}.getElementById('arcPasswordsNote').textContent) && /\\./.test(${ST}.getElementById('arcPasswordsNote').textContent)`, 20000);
+    assert.equal((await b.eval(`${ST}.getElementById('arcPasswordsNote').textContent`)).replace(/\s+/g, ' ').trim(),
+      'Not brought over: the “Arc Safe Storage” key doesn’t open Arc’s passwords (it may have changed). Open Arc once, then try again.');
+    assert.deepEqual(await savedPasswords(b), [], 'no garbage passwords saved');
+  } finally { await b.close(); fs.rmSync(arcDir, { recursive: true, force: true }); }
+});
+
+// The preview counts Arc's history (it said 0 while thousands of pages came over); pinned tabs that
+// aren't web pages are counted and said, not dropped silently; each Arc profile's Chromium bookmarks
+// come as one "Bookmarks" folder in its first space, without what is pinned there already.
+test('Arc preview counts history; non-web pinned tabs are counted; bookmarks come as a folder per profile', async () => {
+  const arcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-arc-'));
+  const sb = JSON.parse(fs.readFileSync(path.join(ARC, 'StorableSidebar.json'), 'utf8'));
+  const items = sb.sidebar.containers[1].items;
+  const item = (id) => items.find((x) => typeof x === 'object' && x.id === id);
+  item('work-pinned').childrenIds.push('cs', 'fl', 'js');
+  item('home-pinned').childrenIds = ['hp'];
+  items.push('cs', { id: 'cs', data: { tab: { savedURL: 'chrome://settings/', savedTitle: 'Settings' } } });
+  items.push('fl', { id: 'fl', data: { tab: { savedURL: 'file:///Users/someone/notes.html', savedTitle: 'Notes' } } });
+  items.push('js', { id: 'js', data: { tab: { savedURL: 'javascript:alert(1)', savedTitle: 'Bookmarklet' } } });
+  items.push('hp', { id: 'hp', data: { tab: { savedURL: 'https://home.example/', savedTitle: 'Home page' } } });
+  fs.writeFileSync(path.join(arcDir, 'StorableSidebar.json'), JSON.stringify(sb));
+  const ud = path.join(arcDir, 'User Data');
+  writeArcHistory(path.join(ud, 'Default'), [
+    { url: 'https://a.example/', title: 'A' }, { url: 'https://b.example/', title: 'B' }, { url: 'chrome://history/', title: 'not a page' }]);
+  writeArcHistory(path.join(ud, 'Profile 2'), [{ url: 'https://c.example/', title: 'C' }]);
+  const bm = (bar, other = []) => JSON.stringify({ roots: {
+    bookmark_bar: { type: 'folder', name: 'Bookmarks bar', children: bar },
+    other: { type: 'folder', name: 'Other bookmarks', children: other } } });
+  const url = (name, u) => ({ type: 'url', name, url: u });
+  // Default: Linear is pinned in Work already (left out); a folder of one bookmark; a bookmarklet.
+  fs.writeFileSync(path.join(ud, 'Default', 'Bookmarks'), bm(
+    [url('Linear', 'https://linear.app/acme'), url('Wiki', 'https://wiki.example/'), url('JS', 'javascript:void(0)'),
+      { type: 'folder', name: 'Reading', children: [url('Blog', 'https://blog.example/')] }],
+    [url('Gmail again', 'https://mail.google.com/')]));
+  // Profile 2 (Home): only its pinned page: nothing left, no folder.
+  fs.writeFileSync(path.join(ud, 'Profile 2', 'Bookmarks'), bm([url('Home page', 'https://home.example/')]));
+  const b = await launch(['about:blank'], { args: [`--meridian-arc-dir=${arcDir}`] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    const { preview } = await b.eval(`${H}.getArcPreview('arc')`);
+    assert.equal(preview.historyCount, 3, 'history of both profiles (web pages only)');
+    assert.equal(preview.skippedPinnedCount, 3, 'chrome:, file: and javascript: pinned tabs');
+    const r = await b.eval(`${H}.importArc('arc')`);
+    assert.deepEqual(r, { ok: true, skippedPinned: 3 });
+    await b.waitFor(`app.$.tabstrip.state_.spaces.map((s) => s.name).join() === 'Work,Home'`);
+    const st = (await b.eval(`${H}.getState().then(({state}) => state)`));
+    const shape = (list) => list.map((i) => i.isFolder ? [i.title, shape(i.children)] : i.title);
+    assert.deepEqual(shape(st.spaces.find((s) => s.name === 'Work').pinned),
+      ['Linear', ['Design', ['Figma', ['Group', ['Docs']]]], ['Bookmarks', ['Wiki', ['Reading', ['Blog']]]]]);
+    assert.deepEqual(shape(st.spaces.find((s) => s.name === 'Home').pinned), ['Home page']);
+  } finally { await b.close(); fs.rmSync(arcDir, { recursive: true, force: true }); }
 });

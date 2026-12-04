@@ -743,6 +743,8 @@ test('Arc’s boosts come over with Arc’s data and work on their sites', async
     await b.eval(`${ST}.getElementById('importArcData').scrollIntoView()`);
     await b.click(`${ST}.getElementById('importArcData')`);
     await b.waitFor(`/1 boost/.test(${ST}.getElementById('arcDataNote').textContent)`, 30000, `${ST}.getElementById('arcDataNote').textContent`);
+    // Boosts came; Easels can't: said, with what to do before Arc stops.
+    assert.match(await b.eval(`${ST}.getElementById('arcDataNote').textContent`), /Easels can’t be brought over from Arc\. Export them in Arc \(Library › Easels\)/);
     await b.eval(`${ST}.getElementById('close').click()`);
     const boosts = (await b.eval(`${H}.getBoosts()`)).boosts;
     assert.deepEqual(boosts.map((x) => [x.host, x.name]), [['127.0.0.1', 'Quiet news']]);
