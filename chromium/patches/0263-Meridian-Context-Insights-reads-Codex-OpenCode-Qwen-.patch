@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 02:17:06 +0400
-Subject: [PATCH 263/496] Meridian: Context Insights reads Codex, OpenCode,
+Subject: [PATCH 263/497] Meridian: Context Insights reads Codex, OpenCode,
  Qwen, Gemini and Copilot
 
 Context Insights showed only Claude Code sessions. Now the Workbench finds

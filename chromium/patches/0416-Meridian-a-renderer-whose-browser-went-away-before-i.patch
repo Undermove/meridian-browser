@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:32:35 +0400
-Subject: [PATCH 416/496] Meridian: a renderer whose browser went away before
+Subject: [PATCH 416/497] Meridian: a renderer whose browser went away before
  its sandbox policy leaves quietly
 
 A helper started right before the browser quit or was killed read EOF

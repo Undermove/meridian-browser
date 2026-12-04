@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 04:26:19 +0400
-Subject: [PATCH 264/496] Meridian: agents press key chords, right- and
+Subject: [PATCH 264/497] Meridian: agents press key chords, right- and
  double-click, hover, and Enter works in background tabs
 
 Key chords go to the page, never the browser's shortcuts. Enter and typing

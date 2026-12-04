@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 30 Nov 2026 03:03:51 +0400
-Subject: [PATCH 449/496] Meridian: Windows: Studio and Recent projects build
+Subject: [PATCH 449/497] Meridian: Windows: Studio and Recent projects build
  and pass their tests
 
 Studio's folder paths use AppendASCII (a char literal isn't a Windows path), and the Recent projects tests expect the paths the way the code reports them, with Windows separators.

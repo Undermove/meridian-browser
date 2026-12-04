@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:53:11 +0400
-Subject: [PATCH 240/496] Meridian: Boost approvals show the code; Boost
+Subject: [PATCH 240/497] Meridian: Boost approvals show the code; Boost
  scripts run on their own
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

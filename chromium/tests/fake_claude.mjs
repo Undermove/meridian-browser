@@ -4,6 +4,7 @@
 //   edit <path>    a turn that changes <path> (project-relative) with the Edit tool, then ends
 //   write <path>   the same with Write
 //   answer <text>  a turn whose last answer is <text> (\n in it for new lines), then ends
+//   subagents      a turn with two subagents, one done and one still working (the turn goes on)
 //   findings       a review turn: its answer ends with a findings block (see REVIEW_ANSWER)
 //   anything else  a turn that ends with "OK"
 import { READ_LINES } from './stand_in.mjs';
@@ -23,6 +24,23 @@ export const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cr
 const { execSync } = require('child_process');
 ${READ_LINES}
 const args = process.argv;
+// \`claude --version\` and \`claude -p\` (Meridian's one-shot answers): the latter answers a CLAUDE.md
+// check with a fixed verdict, anything else with "OK".
+if (args.includes('--version')) { process.stdout.write('2.1.99 (Claude Code)\\n'); process.exit(0); }
+if (args.includes('-p')) {
+  let input = '';
+  process.stdin.on('data', (d) => { input += d; });
+  process.stdin.on('end', () => {
+    fs.appendFileSync(path.join(__dirname, 'print.log'), input.slice(0, 2000) + '\\n---\\n');
+    const text = input.includes('<CLAUDE.md>') ? JSON.stringify({ restated_percent: 40, examples: ['This is a Node.js project.'], summary: 'Much of it describes the stack.' }) : 'OK';
+    const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+    out({ type: 'system', subtype: 'init', session_id: 'p1' });
+    out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
+    out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: 'p1' });
+    process.exit(0);
+  });
+  return;
+}
 const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
 const cwd = process.cwd();
 const here = __dirname;
@@ -62,6 +80,20 @@ readLines((line) => {
   fs.appendFileSync(path.join(here, 'input-' + name + '.log'), cmd + '\\n');
   if (!cmd) return;
   hook('UserPromptSubmit', { prompt: cmd });
+  if (cmd === 'subagents') {
+    // Two subagents: "Read the docs" finishes, "Fix the parser" is still at it (the turn goes on).
+    hook('PreToolUse', { tool_name: 'Agent', tool_use_id: 'g1', tool_input: { description: 'Read the docs', subagent_type: 'Explore', prompt: 'x' } });
+    hook('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
+    hook('PreToolUse', { tool_name: 'Read', tool_use_id: 'r1', agent_id: 'a1', tool_input: { file_path: path.join(cwd, 'README.md') } });
+    hook('PostToolUse', { tool_name: 'Read', tool_use_id: 'r1', agent_id: 'a1', tool_input: {} });
+    hook('SubagentStop', { agent_id: 'a1' });
+    hook('PostToolUse', { tool_name: 'Agent', tool_use_id: 'g1', tool_input: {} });
+    hook('PreToolUse', { tool_name: 'Agent', tool_use_id: 'g2', tool_input: { description: 'Fix the parser', subagent_type: 'general-purpose', prompt: 'x' } });
+    hook('SubagentStart', { agent_id: 'a2', agent_type: 'general-purpose' });
+    hook('PreToolUse', { tool_name: 'Read', tool_use_id: 'r2', agent_id: 'a2', tool_input: { file_path: path.join(cwd, 'src', 'parse.js') } });
+    say('SUBAGENTS');
+    return;
+  }
   const m = /^(edit|write) (.+)$/.exec(cmd);
   if (m) {
     const tool = m[1] === 'edit' ? 'Edit' : 'Write';
