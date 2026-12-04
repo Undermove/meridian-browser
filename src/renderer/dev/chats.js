@@ -189,6 +189,15 @@ function chatsRow(t) {
   when.className = 'chat-when';
   when.textContent = st.state ? chatsWhen(st.since) : '';
   top.appendChild(when);
+  // ⌘1…⌘9 (Ctrl off the Mac) switch to the first nine running chats (chat-jump.js).
+  const n = t.exited ? -1 : S.terms.filter((x) => !x.exited).indexOf(t);
+  if (n >= 0 && n < 9) {
+    const key = document.createElement('span');
+    key.className = 'chat-key';
+    key.textContent = `${wb.platform === 'darwin' ? '⌘' : 'Ctrl+'}${n + 1}`;
+    key.title = `Press ${key.textContent} to switch to this chat`;
+    top.appendChild(key);
+  }
   const sub = document.createElement('div');
   sub.className = 'chat-sub';
   // Which agent it is, small, before what it says (a shell says nothing: its «>_» is enough).
@@ -206,6 +215,9 @@ function chatsRow(t) {
   const link = kind === 'pr' || kind === 'result' ? SessionStatus.info(t.id).link : null;
   if (link) { words.classList.add('chat-link'); words.title = `Open ${link.href || link.path}`; }
   sub.appendChild(words);
+  // What it changed and isn't committed (chat-changes.js): opens Changes with just those files.
+  const files = typeof chatFilesLink === 'function' ? chatFilesLink(t) : null;
+  if (files) sub.appendChild(files);
   const gauge = typeof termUsageBadge === 'function' ? termUsageBadge(t) : null;
   if (gauge) sub.appendChild(gauge);
   main.append(top, sub);

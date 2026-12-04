@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 16:36:03 +0400
-Subject: [PATCH 124/495] Meridian: Arc's extensions arrive at once; Ctrl+,
+Subject: [PATCH 124/496] Meridian: Arc's extensions arrive at once; Ctrl+,
  opens Meridian's Settings
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
