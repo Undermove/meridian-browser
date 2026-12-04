@@ -47,8 +47,13 @@ sign_all() {
   cp "$DIR/src/chrome/app/helper-renderer-entitlements.plist" "$ent/jit.plist"
   /usr/libexec/PlistBuddy -c "Clear dict" "$ent/plain.plist" >/dev/null 2>&1 || \
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict/></plist>\n' > "$ent/plain.plist"
+  # Meridian Agents is the responsible process of every Workbench agent (macOS asks about it, not
+  # Meridian). Under the hardened runtime, an agent's Apple events (osascript, Automation) are refused
+  # without a prompt unless it may send them.
+  cp "$ent/plain.plist" "$ent/agents.plist"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.security.automation.apple-events bool true" "$ent/agents.plist"
   if [ -z "$TEAM" ]; then
-    for f in app jit plain; do
+    for f in app jit plain agents; do
       /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$ent/$f.plist"
     done
   else
@@ -68,6 +73,7 @@ sign_all() {
     case "$(basename "$helper")" in *Aperitif*) [ -z "$TEAM" ] && restrict= ;; esac
     case "$(basename "$helper")" in
       *Renderer*|*GPU*) "${cs[@]}" --options "${restrict}kill,runtime" --entitlements "$ent/jit.plist" "$helper" ;;
+      *" Agents.app") "${cs[@]}" --options runtime --entitlements "$ent/agents.plist" "$helper" ;;
       *) "${cs[@]}" --options runtime --entitlements "$ent/plain.plist" "$helper" ;;
     esac
   done
