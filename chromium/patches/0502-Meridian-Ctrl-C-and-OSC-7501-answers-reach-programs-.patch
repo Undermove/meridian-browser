@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 5 Dec 2026 16:10:17 +0400
+Subject: [PATCH] Meridian: Ctrl+C and OSC 7501 answers reach programs in
+ Windows Workbench terminals
+
+Two things kept the Windows Workbench terminal from working like the Mac one:
+
+- Ctrl+C stopped nothing. Windows passes "ignore Ctrl+C" down to every program a process
+  starts, and Meridian has it whenever what started it did (anything started in a new process
+  group). The terminal's programs inherited it. Meridian now clears it before starting one;
+  it has no console of its own, so nothing else changes.
+- OSC 7501 feature detection (OSC 7501 ; ?) got no answer: Windows' pseudoconsole drops OSC
+  sequences that arrive as input. The answer now goes in as the keys that type it
+  (win32-input-mode, CSI 0;0;char;1;0;1 _), which the pseudoconsole hands to the program as
+  those characters, in VT input mode and in raw mode alike.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../meridian/workbench/terminal_win.cc        |  6 ++++++
+ .../meridian/workbench/workbench_handler.cc   | 19 ++++++++++++++++++-
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
+index 666174b4b7f5c..ca34ba3812421 100644
+--- a/chrome/browser/meridian/workbench/terminal_win.cc
++++ b/chrome/browser/meridian/workbench/terminal_win.cc
+@@ -259,6 +259,12 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+       ::GetFileAttributesW(cwd.c_str()) == INVALID_FILE_ATTRIBUTES) {
+     cwd.clear();
+   }
++  // Ctrl+C stops the program. Windows hands "ignore Ctrl+C" down to every
++  // program a process starts, and Meridian has it when what started it did
++  // (anything started in a new process group does): cleared, or nothing in
++  // the terminal could be interrupted. Meridian has no console of its own,
++  // so this changes nothing else.
++  ::SetConsoleCtrlHandler(nullptr, FALSE);
+   PROCESS_INFORMATION started = {};
+   // Suspended until it is in the job, so nothing it starts escapes it.
+   bool created =
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 459f204a52b62..7e99cf3401d21 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -121,6 +121,23 @@ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {
+ constexpr size_t kMaxTerminals = 12;
+ constexpr size_t kScrollbackBytes = 256 * 1024;
+ 
++// An answer to a program's query (OSC 7501 ; ?), as the terminal's input.
++// Windows' pseudoconsole drops OSC sequences that come in as input, so there
++// the answer is sent as the keys that type it (win32-input-mode: CSI 0;0;
++// character;1;0;1 _ per key), which the pseudoconsole hands the program as
++// those characters. The answers are ASCII.
++std::string AnswerAsInput(const std::string& answer) {
++#if BUILDFLAG(IS_WIN)
++  std::string keys;
++  for (unsigned char c : answer) {
++    base::StringAppendF(&keys, "\x1b[0;0;%d;1;0;1_", c);
++  }
++  return keys;
++#else
++  return answer;
++#endif
++}
++
+ #if BUILDFLAG(IS_POSIX)
+ // The last `max` bytes of `text`, starting on a whole UTF-8 character
+ // (the session host's scrollback: POSIX only).
+@@ -4781,7 +4798,7 @@ void WorkbenchHandler::FeedProgramStatus(const std::string& id,
+   const bool changed = it->second.status->Feed(data, &reply);
+   // Feature detection: answered, as a terminal that knows OSC 7501 does.
+   if (!reply.empty() && it->second.terminal) {
+-    it->second.terminal->Write(std::move(reply));
++    it->second.terminal->Write(AnswerAsInput(reply));
+   }
+   if (changed) {
+     ReportProgramStatus(id);

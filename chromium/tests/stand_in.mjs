@@ -92,3 +92,30 @@ export function standIn(dir, name, js) {
   fs.copyFileSync(windowsLauncher(), exe);
   return exe;
 }
+
+// What a program in a Workbench terminal types to report a program status (OSC 7501, `pairs` such as
+// "state=working:app=deploy"), staying `hold` seconds so a new prompt doesn't end it. A POSIX shell's
+// printf; on Windows (PowerShell or cmd) a small Node script written into `dir` (the shell's folder).
+export function oscReport(dir, pairs, hold = 0) {
+  if (!WINDOWS) return `printf '\\033]7501;${pairs}\\033\\\\'${hold ? `; sleep ${hold}` : ''}`;
+  fs.writeFileSync(path.join(dir, 'osc7501.cjs'),
+    "process.stdout.write('\\x1b]7501;' + process.argv[2] + '\\x1b\\\\');\n" +
+    'setTimeout(() => {}, Number(process.argv[3] || 0) * 1000);\n');
+  // (`node` from the PATH: the same line works in cmd and in PowerShell.)
+  return `node osc7501.cjs ${pairs} ${hold}`;
+}
+
+// Asks the terminal OSC 7501's feature detection (OSC 7501 ; ?) and prints its answer as GOT[...]
+// with the escapes taken out.
+export function oscProbe(dir) {
+  if (!WINDOWS) return `bash -c 'printf "\\033]7501;?\\033\\\\"; IFS= read -r -s -t 3 -d "\\\\" r; echo "GOT[$(printf %s "$r" | tr -d "\\033")]"'`;
+  fs.writeFileSync(path.join(dir, 'osc7501probe.cjs'), [
+    "if (process.stdin.isTTY) process.stdin.setRawMode(true);",
+    "let got = '';",
+    "const end = () => { process.stdout.write('GOT[' + got.replace(/\\x1b\\\\?$/, '').split('\\x1b').join('') + ']\\r\\n'); process.exit(0); };",
+    "process.stdin.on('data', (d) => { got += d.toString('latin1'); if (got.includes('\\x1b\\\\')) end(); });",
+    "setTimeout(end, 3000);",
+    "process.stdout.write('\\x1b]7501;?\\x1b\\\\');",
+  ].join('\n') + '\n');
+  return "node osc7501probe.cjs";
+}

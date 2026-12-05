@@ -10,9 +10,15 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { launch, APP } from './harness.mjs';
+import { oscReport } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const T = 'app.$.tabstrip';
+// What the agent types, for the shell the terminal runs: a POSIX shell, or PowerShell on Windows. Each
+// command's output differs from its own text, so a match is the output, not the echo of what was typed.
+const WINDOWS = process.platform === 'win32';
+const SAY_42 = WINDOWS ? `echo ('MCP-' + 6*7)` : 'echo MCP-$((6*7))';
+const TICKS = WINDOWS ? `foreach ($i in 1..3) { echo "tick-$i"; sleep -m 300 }` : 'for i in 1 2 3; do echo tick-$i; sleep 0.3; done';
 
 function profileWith(meridian) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
@@ -66,7 +72,7 @@ async function start(meridian) {
 
 const ok = (r) => { assert.ok(!r.error, r.error); return r.value; };
 
-test('an agent opens, splits, types into, reads and waits on Workbench terminals over MCP', { skip: process.platform === 'win32' && 'a POSIX shell drives it' }, async () => {
+test('an agent opens, splits, types into, reads and waits on Workbench terminals over MCP', async () => {
   const { wb, mcp, project, done } = await start({ agent_access: 'full' });
   try {
     // The tools are offered.
@@ -84,7 +90,7 @@ test('an agent opens, splits, types into, reads and waits on Workbench terminals
     assert.match(first.terminal_id, /^\d+:t\d+$/);
 
     // A new terminal in the project, named, running a command; its output is waited for.
-    const runner = ok(await mcp.call('workbench_open', { project, kind: 'shell', name: 'Runner', command: 'echo MCP-$((6*7))' }));
+    const runner = ok(await mcp.call('workbench_open', { project, kind: 'shell', name: 'Runner', command: SAY_42 }));
     assert.equal(runner.name, 'Runner');
     await wb.waitFor(`S.terms.length === 2 && termName(S.terms[1]) === 'Runner'`);
     let w = ok(await mcp.call('workbench_wait', { terminal_id: runner.terminal_id, until: 'output', pattern: 'MCP-\\d+', since: 0, timeout_ms: 15000 }));
@@ -92,7 +98,7 @@ test('an agent opens, splits, types into, reads and waits on Workbench terminals
     assert.equal(w.match, 'MCP-42');
 
     // Typed, then the answer from that point on.
-    const { position } = ok(await mcp.call('workbench_send', { terminal_id: runner.terminal_id, text: 'for i in 1 2 3; do echo tick-$i; sleep 0.3; done', submit: true }));
+    const { position } = ok(await mcp.call('workbench_send', { terminal_id: runner.terminal_id, text: TICKS, submit: true }));
     w = ok(await mcp.call('workbench_wait', { terminal_id: runner.terminal_id, until: 'output', pattern: 'tick-3', since: position, timeout_ms: 15000 }));
     assert.equal(w.matched, true, JSON.stringify(w));
     assert.match(w.output, /tick-1[\s\S]*tick-2[\s\S]*tick-3/);
@@ -118,7 +124,7 @@ test('an agent opens, splits, types into, reads and waits on Workbench terminals
     await wb.waitFor(`S.terms.length === 3 && document.querySelector('#term-host').dataset.split === 'down'`);
 
     // A status: a program in it reports "needs you" (OSC 7501), and the wait sees it.
-    ok(await mcp.call('workbench_send', { terminal_id: third.terminal_id, text: `printf '\\033]7501;state=blocked:kind=question\\033\\\\'; sleep 30`, submit: true }));
+    ok(await mcp.call('workbench_send', { terminal_id: third.terminal_id, text: oscReport(project, 'state=blocked:kind=question', 30), submit: true }));
     w = ok(await mcp.call('workbench_wait', { terminal_id: third.terminal_id, until: 'status', status: 'needs_you', timeout_ms: 15000 }));
     assert.equal(w.matched, true, JSON.stringify(w));
     list = ok(await mcp.call('workbench_list')).workbench_tabs;
@@ -142,7 +148,7 @@ test('an agent opens, splits, types into, reads and waits on Workbench terminals
   }
 });
 
-test('read-only agent access lists and reads the Workbench but may not type into it or open terminals', { skip: process.platform === 'win32' && 'a POSIX shell drives it' }, async () => {
+test('read-only agent access lists and reads the Workbench but may not type into it or open terminals', async () => {
   const { wb, mcp, project, done } = await start({ agent_access: 'read' });
   try {
     const list = ok(await mcp.call('workbench_list')).workbench_tabs;
