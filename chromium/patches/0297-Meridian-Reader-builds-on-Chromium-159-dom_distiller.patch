@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 21:52:07 +0400
-Subject: [PATCH 297/500] Meridian: Reader builds on Chromium 159
+Subject: [PATCH 297/501] Meridian: Reader builds on Chromium 159
  (dom_distiller is web_distiller and reader_mode now)
 
 Chromium 159 renamed components/dom_distiller to components/web_distiller and

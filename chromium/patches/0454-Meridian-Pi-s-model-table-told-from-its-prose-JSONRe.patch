@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Tue, 24 Nov 2026 20:29:50 +0300
-Subject: [PATCH 454/500] Meridian: Pi's model table told from its prose;
+Subject: [PATCH 454/501] Meridian: Pi's model table told from its prose;
  JSONReader::Read options arg
 
 ---

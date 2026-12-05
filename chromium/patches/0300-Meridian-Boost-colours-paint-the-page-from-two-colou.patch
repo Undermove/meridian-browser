@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 23:07:41 +0400
-Subject: [PATCH 300/500] Meridian: Boost colours paint the page from two
+Subject: [PATCH 300/501] Meridian: Boost colours paint the page from two
  colours, as Arc's
 
 The pad's colours no longer turn the whole page with a filter. The page is

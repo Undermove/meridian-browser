@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 25 Nov 2026 12:29:33 +0400
-Subject: [PATCH 282/500] Meridian: the agent socket path header builds on
+Subject: [PATCH 282/501] Meridian: the agent socket path header builds on
  Windows
 
 AgentSocketPath is not on Windows (no unix socket there), but its

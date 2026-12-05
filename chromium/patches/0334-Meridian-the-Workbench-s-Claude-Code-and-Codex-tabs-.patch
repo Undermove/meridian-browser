@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:35:45 +0400
-Subject: [PATCH 334/500] Meridian: the Workbench's Claude Code and Codex tabs
+Subject: [PATCH 334/501] Meridian: the Workbench's Claude Code and Codex tabs
  run the newest copy
 
 With an old Claude Code (2.0.14) in /usr/local/bin first on the PATH and

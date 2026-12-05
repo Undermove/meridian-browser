@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 23:44:28 +0400
-Subject: [PATCH 354/500] Meridian: Remix, a site as a mobile-app prototype
+Subject: [PATCH 354/501] Meridian: Remix, a site as a mobile-app prototype
  from its own data (behind a flag, off)
 
 Remix (localStorage meridian.remix = '1'; off by default) adds "Remix as a
