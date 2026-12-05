@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 5 Dec 2026 15:48:38 +0400
+Subject: [PATCH] Meridian: 1.7's Workbench compiles on Windows
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+workbench_open took a project path as absolute only when it started with
+'/' and built it with base::FilePath(std::string) (POSIX-only): a Windows
+build stopped there. It now takes any absolute path (C:\…) via
+FilePath::FromUTF8Unsafe/IsAbsolute. TakeTail, used only by the session
+host's scrollback (POSIX), is POSIX-only too (-Wunused-function).
+---
+ .../browser/meridian/workbench/workbench_handler.cc   | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 813daa9881545..459f204a52b62 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -121,7 +121,9 @@ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {
+ constexpr size_t kMaxTerminals = 12;
+ constexpr size_t kScrollbackBytes = 256 * 1024;
+ 
+-// The last `max` bytes of `text`, starting on a whole UTF-8 character.
++#if BUILDFLAG(IS_POSIX)
++// The last `max` bytes of `text`, starting on a whole UTF-8 character
++// (the session host's scrollback: POSIX only).
+ std::string TakeTail(const std::string& text, size_t max) {
+   size_t cut = text.size() > max ? text.size() - max : 0;
+   while (cut < text.size() && (text[cut] & 0xc0) == 0x80) {
+@@ -129,6 +131,7 @@ std::string TakeTail(const std::string& text, size_t max) {
+   }
+   return text.substr(cut);
+ }
++#endif
+ constexpr size_t kMaxRecents = 12;
+ // «Recent projects» from the person's other tools, and how many folders taken
+ // off that list are remembered.
+@@ -783,13 +786,15 @@ void WorkbenchHandler::AgentTool(Profile* profile,
+ 
+   if (tool == "workbench_open") {
+     const std::string* given = input.FindString("project");
+-    if (!given || given->empty() || (*given)[0] != '/') {
++    const base::FilePath given_path =
++        base::FilePath::FromUTF8Unsafe(given ? *given : std::string());
++    if (!given || given->empty() || !given_path.IsAbsolute()) {
+       return std::move(done).Run(base::unexpected(
+           "project must be a folder's absolute path (workbench_list shows "
+           "the open ones)"));
+     }
+     const std::string project =
+-        base::FilePath(*given).StripTrailingSeparators().value();
++        given_path.StripTrailingSeparators().AsUTF8Unsafe();
+     input.Remove("split");
+     for (auto& [contents, handler] : Handlers()) {
+       if (handler->profile_ == profile && access.allowed.Run(contents) &&
