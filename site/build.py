@@ -363,6 +363,8 @@ ICONS = {
   'sidebar': 'M4.8 5.6h3.2M4.8 11.5h3.2M4.8 17.4h3.2M13 5.6h5.4v11.8H13z',
   # a prompt: > and _ (the > goes back along itself, so it has no inside to fill)
   'terminal': 'M4.8 6.6l5.8 4.9-5.8 4.9 5.8-4.9zM13 17.4h6',
+  # two panes side by side, a prompt in the left one
+  'split': 'M4.2 5.2h14.6v13H4.2zM11.5 5.2v13M6.3 9.4l2.2 2-2.2 2',
   # three bars to compare
   'table': 'M4.9 12.4h2.4v6H4.9zM10.5 5.2h2.4v13.2h-2.4zM16.1 9h2.4v9.4h-2.4z',
   'pin': 'M8.6 3.8h6.4l-.9 6 3 3.4H6.5l3-3.4zM11.8 14.6v5.2',

@@ -705,7 +705,7 @@ test('the closing section: the sources as a card under the note on how they were
   await expect(card.locator('.sources > li')).toHaveCount(4);
   expect(await card.evaluate((el) => getComputedStyle(el).borderTopWidth)).not.toBe('0px');
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(7);
+  await expect(tiles).toHaveCount(8);
   await tiles.first().scrollIntoViewIfNeeded();
   await expect.poll(() => tiles.evaluateAll((ts) => [...new Set(ts.map((t) => getComputedStyle(t.parentElement).opacity))])).toEqual(['1']);
   // each tile has an icon of its own: a badge on a side wall in the tile's ink, turned loose, that
@@ -762,7 +762,7 @@ test('on a phone a tile\'s icon stays above its name', async ({ open }) => {
     range.selectNodeContents(t.lastChild);
     return range.getBoundingClientRect().top - t.querySelector('svg').getBoundingClientRect().bottom;
   }));
-  expect(gaps).toHaveLength(7);
+  expect(gaps).toHaveLength(8);
   for (const g of gaps) expect(g).toBeGreaterThanOrEqual(10);
 });
 
