@@ -58,7 +58,10 @@ function windowsLauncher() {
 // keeps /usr/bin), so git isn't found there. This puts a git.cmd into `dir` that runs the real git.
 export function realGit(dir) {
   if (!WINDOWS) return;
-  const git = execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/).find(Boolean);
+  // Git for Windows' cmd\git.exe, which puts its own folders on the PATH: its mingw64\bin\git.exe
+  // (first under Git Bash) crashes on fetch with a PATH of System32 only.
+  const found = execFileSync('where', ['git'], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+  const git = found.find((g) => /\\cmd\\git\.exe$/i.test(g)) || found[0];
   fs.writeFileSync(path.join(dir, 'git.cmd'), `@"${git}" %*\r\n`);
 }
 

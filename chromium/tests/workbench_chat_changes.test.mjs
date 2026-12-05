@@ -86,8 +86,8 @@ test('Edits per chat: "N files", Changes grouped by chat, a dot in Files, the ed
     assert.ok(groups.includes('Alpha (2): a.txt,src/b.js'), JSON.stringify(groups));
     assert.ok(groups.includes('Beta (1): c.md'), JSON.stringify(groups));
     assert.ok(groups.includes('Other changes (1): other.txt'), JSON.stringify(groups));
-    // How much each file changed.
-    assert.equal(await wb.eval(`document.querySelector('#scm-view .scm-row[data-path="c.md"] .scm-stat')?.textContent`), '+1 −0');
+    // How much each file changed (from the next look at git: slower to come on Windows).
+    await wb.waitFor(`document.querySelector('#scm-view .scm-row[data-path="c.md"] .scm-stat')?.textContent === '+1 −0'`, 10000);
     // Every Source Control function is still there: the commit box, pull / push, recent commits,
     // per-file stage and discard.
     assert.ok(await wb.eval(`!!document.querySelector('#scm-message') && !!document.querySelector('.scm-commit') && !!document.querySelector('.scm-pull') && !!document.querySelector('.scm-push') && !!document.querySelector('.scm-branch-btn') && !!document.querySelector('.scm-modes')`));

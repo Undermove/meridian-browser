@@ -12,46 +12,48 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const POSIX = process.platform === 'win32' && 'the stand-ins are POSIX scripts';
 
 // Claude Code's stand-in: logs how it was started; a new session gets the next id (s1, s2, …), --resume
 // continues one. Its hooks say a turn ran (UserPromptSubmit) and ended (Stop), unless the project has a
 // file "busy" (then it keeps working). With --remote-control it prints Claude Code's line with the link
 // (2.1.336's words), or only the footer badge when the project has a file "rc-quiet".
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv[1:]
-cwd = os.getcwd()
-open(os.path.join(cwd, 'claude.log'), 'a').write(json.dumps({'pid': os.getpid(), 'args': args}) + '\\n')
-settings = json.load(open(args[args.index('--settings') + 1]))
-if '--resume' in args:
-  sid = args[args.index('--resume') + 1]
-else:
-  counter = os.path.join(cwd, '.sessions')
-  n = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
-  open(counter, 'w').write(str(n))
-  sid = 's%d' % n
-def hook(name):
-  for entry in settings.get('hooks', {}).get(name, []):
-    for h in entry['hooks']:
-      subprocess.run(h['command'], shell=True, input=json.dumps({'hook_event_name': name, 'session_id': sid, 'cwd': cwd, 'permission_mode': 'default', 'prompt': 'hi', 'stop_hook_active': False}), text=True)
-hook('UserPromptSubmit')
-if not os.path.exists(os.path.join(cwd, 'busy')):
-  hook('Stop')
-status = {'session_id': sid, 'session_name': 'Session ' + sid, 'model': {'id': 'claude-sonnet-5', 'display_name': 'Sonnet 5'},
-          'workspace': {'project_dir': cwd, 'current_dir': cwd}, 'context_window': {'context_window_size': 200000, 'used_percentage': 5}}
-env = dict(os.environ)
-env.pop('CLAUDE_CONFIG_DIR', None)
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-print('CLAUDE ' + sid, flush=True)
-if '--remote-control' in args:
-  if os.path.exists(os.path.join(cwd, 'rc-quiet')):
-    print('  /rc active', flush=True)
-  else:
-    print('/remote-control is active \\u00b7 Continue here, on your phone, or at https://claude.ai/code/session_01MERIDIANTEST' + sid, flush=True)
-for line in sys.stdin: pass
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path');
+const { execSync } = require('child_process');
+const args = process.argv.slice(2);
+const cwd = process.cwd();
+fs.appendFileSync(path.join(cwd, 'claude.log'), JSON.stringify({ pid: process.pid, args }) + '\\n');
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+let sid;
+if (args.includes('--resume')) sid = args[args.indexOf('--resume') + 1];
+else {
+  const counter = path.join(cwd, '.sessions');
+  const n = fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) + 1 : 1;
+  fs.writeFileSync(counter, String(n));
+  sid = 's' + n;
+}
+const hook = (name) => {
+  for (const entry of (settings.hooks || {})[name] || []) {
+    for (const h of entry.hooks) {
+      try { execSync(h.command, { input: JSON.stringify({ hook_event_name: name, session_id: sid, cwd, permission_mode: 'default', prompt: 'hi', stop_hook_active: false }), stdio: ['pipe', 'ignore', 'ignore'] }); } catch {}
+    }
+  }
+};
+hook('UserPromptSubmit');
+if (!fs.existsSync(path.join(cwd, 'busy'))) hook('Stop');
+const status = { session_id: sid, session_name: 'Session ' + sid, model: { id: 'claude-sonnet-5', display_name: 'Sonnet 5' },
+  workspace: { project_dir: cwd, current_dir: cwd }, context_window: { context_window_size: 200000, used_percentage: 5 } };
+const env = { ...process.env };
+delete env.CLAUDE_CONFIG_DIR;
+try { execSync(settings.statusLine.command, { input: JSON.stringify(status), stdio: ['pipe', 'pipe', 'pipe'], env }); } catch {}
+console.log('CLAUDE ' + sid);
+if (args.includes('--remote-control')) {
+  if (fs.existsSync(path.join(cwd, 'rc-quiet'))) console.log('  /rc active');
+  else console.log('/remote-control is active \\u00b7 Continue here, on your phone, or at https://claude.ai/code/session_01MERIDIANTEST' + sid);
+}
+process.stdin.resume();
 `;
 
 function fixture() {
@@ -61,7 +63,7 @@ function fixture() {
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), '{}');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const runs = () => { try { return fs.readFileSync(path.join(project, 'claude.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const args = [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify',
     `--meridian-test-home=${home}`, `--meridian-accounts-home=${home}`, `--meridian-agent-home=${home}`, '--meridian-test-login-env=MERIDIAN_TEST=1'];
@@ -107,7 +109,7 @@ async function newChat(wb, n) {
   await wb.waitFor(`S.terms.length === ${n} && S.terms[${n - 1}].sessionId === 's${n}'`, 15000);
 }
 
-test('a chat’s ⋯ menu restarts its session in place, asking first while it works; a shell restarts as a shell', { skip: POSIX }, async () => {
+test('a chat’s ⋯ menu restarts its session in place, asking first while it works; a shell restarts as a shell', async () => {
   const f = fixture();
   let b, wb;
   try {
@@ -128,6 +130,10 @@ test('a chat’s ⋯ menu restarts its session in place, asking first while it w
     assert.equal(a[a.indexOf('--resume') + 1], 's1');
     assert.equal(await wb.eval(`document.querySelector('#modal-overlay').hidden`), true, 'nothing asked');
     await wb.waitFor(`S.terms.length === 1 && S.terms[0].sessionId === 's1' && !S.terms[0].restarting`, 10000);
+    // Its turn over: the stand-in has run its hooks (slower to start on Windows) and says so, and the
+    // Stop hook has come in, so it isn't working.
+    await wb.waitFor(`${termText(0)}.includes('CLAUDE s1')`, 15000);
+    await wb.waitFor(`SessionStatus.get(S.terms[0].id)?.state && SessionStatus.get(S.terms[0].id).state !== 'working'`, 15000);
 
     // Busy from now on: the next run keeps working. Restarted from the strip over the terminal.
     fs.writeFileSync(path.join(f.project, 'busy'), '');
@@ -165,7 +171,8 @@ test('a chat’s ⋯ menu restarts its session in place, asking first while it w
     assert.deepEqual(await wb.eval(menuItems), ['Rename', 'Restart shell', 'Close']);
     await click(wb, menuItem('Restart shell'));
     await wb.waitFor(`S.terms.length === 2 && S.terms[1].kind === 'shell' && S.terms[1].id !== ${JSON.stringify(before)}`, 10000);
-    await wb.waitFor(`${termText(1)}.includes('Shell restarted.')`);
+    // (On Windows the console host clears the screen as the new shell starts, so the note is gone.)
+    if (process.platform !== 'win32') await wb.waitFor(`${termText(1)}.includes('Shell restarted.')`);
     assert.equal(await wb.eval(`wb.ptyList().then((l) => !l.some((x) => x.id === ${JSON.stringify(before)} && !x.exited))`), true, 'the old shell is gone');
     assert.equal(await wb.eval(`S.terms[0].kind === 'claude' && S.terms[0].sessionId === 's1'`), true);
   } finally {
@@ -175,7 +182,7 @@ test('a chat’s ⋯ menu restarts its session in place, asking first while it w
   }
 });
 
-test('a Claude Code chat started before its MCP servers changed shows a banner; Later hides it, Restart session clears it', { skip: POSIX }, async () => {
+test('a Claude Code chat started before its MCP servers changed shows a banner; Later hides it, Restart session clears it', async () => {
   const f = fixture();
   const config = path.join(f.home, '.claude.json');
   const writeConfig = (user, local = {}) => fs.writeFileSync(config, JSON.stringify({ numStartups: 4, mcpServers: user, projects: { [f.project]: { mcpServers: local } } }));
@@ -270,7 +277,7 @@ async function qrSays(wb) {
   try { return execFileSync(zbar, ['--raw', '-q', file], { encoding: 'utf8' }).trim(); } catch { return ''; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('Open on phone shows a QR code of the chat’s Remote Control link; with Remote Control off, it turns it on with a restart first', { skip: POSIX }, async () => {
+test('Open on phone shows a QR code of the chat’s Remote Control link; with Remote Control off, it turns it on with a restart first', async () => {
   const f = fixture();
   // The second chat's transcript: Claude Code wrote its link there (and printed only the footer badge).
   const transcript = path.join(f.home, 'transcript.jsonl');

@@ -7,44 +7,49 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in Claude Code: prints how it was started, then runs the status line from the --settings
 // it was given, as Claude Code does after each answer. A new session gets the next id (s1, s2, …);
 // --resume <id> continues that one.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-counter = os.path.join(cwd, '.sessions')
-if '--resume' in args and args.index('--resume') + 1 < len(args) and not args[args.index('--resume') + 1].startswith('-'):
-  sid = args[args.index('--resume') + 1]
-  print('RESUMED ' + sid, flush=True)
-else:
-  n = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
-  open(counter, 'w').write(str(n))
-  sid = 's%d' % n
-  print('NEW ' + sid, flush=True)
-# The mode it runs in: the one it was started with, else the one the person switched to (⇧⇥):
-# s1 bypass, s2 accept edits, s3 auto. Its hooks report it.
-modes = {'s1': 'bypassPermissions', 's2': 'acceptEdits', 's3': 'auto'}
-if '--permission-mode' in args:
-  mode = args[args.index('--permission-mode') + 1]
-  print('MODE ' + mode, flush=True)
-else:
-  mode = modes.get(sid, 'default')
-for entry in settings.get('hooks', {}).get('UserPromptSubmit', []):
-  for h in entry['hooks']:
-    subprocess.run(h['command'], shell=True, input=json.dumps({'hook_event_name': 'UserPromptSubmit', 'session_id': sid, 'cwd': cwd, 'permission_mode': mode, 'prompt': 'hi'}), text=True)
-status = {'session_id': sid, 'session_name': 'Session ' + sid, 'model': {'display_name': 'Opus 5.5'},
-          'workspace': {'project_dir': cwd, 'current_dir': cwd}, 'context_window': {'context_window_size': 200000, 'used_percentage': 10}}
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-# It stays, as Claude Code does, whatever is typed (a restored tab is told to "continue").
-for line in sys.stdin: pass
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path');
+const { execSync } = require('child_process');
+const args = process.argv;
+const after = (flag) => { const i = args.indexOf(flag); return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined; };
+const settings = JSON.parse(fs.readFileSync(after('--settings'), 'utf8'));
+const cwd = process.cwd();
+const counter = path.join(cwd, '.sessions');
+let sid;
+const resume = after('--resume');
+if (resume && !resume.startsWith('-')) {
+  sid = resume;
+  console.log('RESUMED ' + sid);
+} else {
+  const n = fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) + 1 : 1;
+  fs.writeFileSync(counter, String(n));
+  sid = 's' + n;
+  console.log('NEW ' + sid);
+}
+// The mode it runs in: the one it was started with, else the one the person switched to (⇧⇥):
+// s1 bypass, s2 accept edits, s3 auto. Its hooks report it.
+const modes = { s1: 'bypassPermissions', s2: 'acceptEdits', s3: 'auto' };
+let mode = after('--permission-mode');
+if (mode) console.log('MODE ' + mode);
+else mode = modes[sid] || 'default';
+for (const entry of (settings.hooks || {}).UserPromptSubmit || []) {
+  for (const h of entry.hooks) {
+    try { execSync(h.command, { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd, permission_mode: mode, prompt: 'hi' }), stdio: ['pipe', 'ignore', 'ignore'] }); } catch {}
+  }
+}
+const status = { session_id: sid, session_name: 'Session ' + sid, model: { display_name: 'Opus 5.5' },
+  workspace: { project_dir: cwd, current_dir: cwd }, context_window: { context_window_size: 200000, used_percentage: 10 } };
+const env = { ...process.env, HOME: path.join(cwd, 'home'), USERPROFILE: path.join(cwd, 'home') };
+delete env.CLAUDE_CONFIG_DIR;
+try { execSync(settings.statusLine.command, { input: JSON.stringify(status), stdio: ['pipe', 'pipe', 'pipe'], env }); } catch {}
+// It stays, as Claude Code does, whatever is typed (a restored tab is told to "continue").
+process.stdin.resume();
 `;
 
 async function click(wb, expr) {
@@ -80,7 +85,7 @@ test('after a restart the Workbench opens its Claude Code tabs again, resumed in
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-cr-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const args = [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'];
   let b, wb;
   try {
@@ -105,7 +110,7 @@ test('after a restart the Workbench opens its Claude Code tabs again, resumed in
       await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: c });
     }
     await wb.waitFor(`!!document.querySelector('#term-tab-list .ttab input.rename')`);
-    await key(wb, 'a', 'KeyA', 65, 4);
+    await key(wb, 'a', 'KeyA', 65, process.platform === 'darwin' ? 4 : 2); // ⌘A, Ctrl+A
     await wb.cdp.send('Input.insertText', { text: 'Login bug' });
     await key(wb, 'Enter', 'Enter', 13);
     await wb.waitFor(`JSON.stringify(${tabNames}) === JSON.stringify(['Session s1', 'Login bug', 'Session s3'])`);

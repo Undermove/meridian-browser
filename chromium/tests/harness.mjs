@@ -420,8 +420,11 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
       if (process.platform === 'darwin') return b.eval(`app.$.tabstrip.handler_.testKeyPress(${macCode}, ${JSON.stringify(ch)}, ${mods})`);
       const url = await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`);
       const page = await b.page(url);
-      const vk = ch.toUpperCase().charCodeAt(0);
-      const k = { key: ch, code: 'Key' + ch.toUpperCase(), windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: (mods & (1 << 20) ? 2 : 0) | (mods & (1 << 17) ? 8 : 0) };
+      // What a real key press gives the page: Digit1 for 1, Enter for ↩, Escape for Esc.
+      const named = { '\r': ['Enter', 'Enter', 13], '\x1b': ['Escape', 'Escape', 27] }[ch];
+      const vk = named ? named[2] : ch.toUpperCase().charCodeAt(0);
+      const code = named ? named[1] : /^[0-9]$/.test(ch) ? 'Digit' + ch : 'Key' + ch.toUpperCase();
+      const k = { key: named ? named[0] : ch, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: (mods & (1 << 20) ? 2 : 0) | (mods & (1 << 17) ? 8 : 0) };
       // The page may close on it (Ctrl+W): its target goes away under the key.
       await page.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k }).catch(() => {});
       await page.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k }).catch(() => {});

@@ -20,7 +20,7 @@ async function pages(b, projects) {
 const settled = `typeof PRO !== 'undefined' && !!PRO.custom && !PRO.bootGuard`;
 const state = `({ safe: PRO.custom.safeMode, plugin: PRO.plugins.get('${PLUGIN}')?.status || '', notice: document.querySelector('#notice')?.hidden === false ? document.querySelector('#notice .msg')?.textContent || '' : '' })`;
 
-test('a normal restart with three Workbench tabs doesn’t start in Safe Mode', { skip: process.platform === 'win32' && 'POSIX temp folders' }, async () => {
+test('a normal restart with three Workbench tabs doesn’t start in Safe Mode', async () => {
   const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
   const projects = [1, 2, 3].map((n) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `meridian-sm${n}-`))));
   const args = ['--meridian-no-notify'];
@@ -66,7 +66,7 @@ test('a normal restart with three Workbench tabs doesn’t start in Safe Mode', 
 
 // The guard still works: a plugin that keeps the page from finishing its start (here it reloads the page
 // while it loads, as a crash would) twice in a row: the third start is in Safe Mode, and says why.
-test('a page whose plugins never let it finish starting comes up in Safe Mode on the third try', { skip: process.platform === 'win32' && 'POSIX temp folders' }, async () => {
+test('a page whose plugins never let it finish starting comes up in Safe Mode on the third try', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-sm-')));
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, '--meridian-no-notify', '--meridian-test-dialog-answer=Run this plugin'] });
   try {
