@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 21:36:47 +0400
-Subject: [PATCH 345/500] Meridian: no Mac-only words in the UI Windows shows
+Subject: [PATCH 345/501] Meridian: no Mac-only words in the UI Windows shows
  too
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

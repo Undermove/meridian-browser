@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:33:50 +0400
-Subject: [PATCH 417/500] Meridian: a start removes the app clones that no
+Subject: [PATCH 417/501] Meridian: a start removes the app clones that no
  running Meridian owns
 
 Every launch makes a code-sign clone of the app (~585 MB, copy-on-write,

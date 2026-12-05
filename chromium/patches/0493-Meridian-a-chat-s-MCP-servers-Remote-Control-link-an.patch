@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 4 Dec 2026 21:04:45 +0400
-Subject: [PATCH 494/500] Meridian: a chat's MCP servers, Remote Control link
+Subject: [PATCH 494/501] Meridian: a chat's MCP servers, Remote Control link
  and its QR code for the Workbench
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
