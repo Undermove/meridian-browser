@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 5 Dec 2026 14:22:20 +0400
+Subject: [PATCH] Meridian: Workbench finds a project's MCP servers in Claude
+ Code's config on Windows
+
+Claude Code on Windows keys .claude.json projects as C:/Users/... (forward
+slashes); Meridian looked them up by the folder's own C:\Users\... path, so a
+project's own MCP servers were missing from the chat's list there. Also fixes
+ClaudeMcpTest.UserLocalAndProjectServers on Windows (its JSON had unescaped
+backslashes).
+---
+ chrome/browser/meridian/workbench/term_images.cc     | 12 ++++++++++--
+ .../meridian/workbench/term_images_unittest.cc       |  3 ++-
+ 2 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
+index 65edb8e4369ea..b7e4efd914cf1 100644
+--- a/chrome/browser/meridian/workbench/term_images.cc
++++ b/chrome/browser/meridian/workbench/term_images.cc
+@@ -326,8 +326,16 @@ std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
+   if (std::optional<base::DictValue> config = ReadJsonDict(claude_json)) {
+     add(config->FindDict("mcpServers"));
+     if (const base::DictValue* projects = config->FindDict("projects")) {
+-      if (const base::DictValue* here =
+-              projects->FindDict(root.AsUTF8Unsafe())) {
++      const base::DictValue* here = projects->FindDict(root.AsUTF8Unsafe());
++#if BUILDFLAG(IS_WIN)
++      // Claude Code on Windows keys its projects as C:/Users/... (forward
++      // slashes), not with the backslashes of the folder's own path.
++      if (!here) {
++        here = projects->FindDict(
++            root.NormalizePathSeparatorsTo('/').AsUTF8Unsafe());
++      }
++#endif
++      if (here) {
+         add(here->FindDict("mcpServers"));
+       }
+     }
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+index b24f76698cc2c..47799dcab15f8 100644
+--- a/chrome/browser/meridian/workbench/term_images_unittest.cc
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -64,7 +64,8 @@ TEST(ClaudeMcpTest, UserLocalAndProjectServers) {
+       config, "{\"numStartups\":3,\"mcpServers\":{\"meridian\":{\"command\":"
+               "\"m\"},\"github\":{\"type\":\"http\"},\"bad\":1},"
+               "\"projects\":{\"" +
+-                  root.AsUTF8Unsafe() +
++                  // As Claude Code writes it: C:/Users/... on Windows.
++                  root.NormalizePathSeparatorsTo('/').AsUTF8Unsafe() +
+                   "\":{\"mcpServers\":{\"figma\":{}}},\"/elsewhere\":{"
+                   "\"mcpServers\":{\"other\":{}}}}}"));
+   ASSERT_TRUE(base::WriteFile(root.AppendASCII(".mcp.json"),
