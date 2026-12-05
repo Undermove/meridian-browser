@@ -9,46 +9,49 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Logs how it was started and its pid; reports its session, mode and model through the status line
 // and the hooks, as Claude Code does. A new session is s1.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv[1:]
-cwd = os.getcwd()
-open(os.path.join(cwd, 'claude.log'), 'a').write(json.dumps({'pid': os.getpid(), 'args': args}) + '\\n')
-settings = json.load(open(args[args.index('--settings') + 1]))
-sid = args[args.index('--resume') + 1] if '--resume' in args else 's1'
-mode = args[args.index('--permission-mode') + 1] if '--permission-mode' in args else 'acceptEdits'
-model = args[args.index('--model') + 1] if '--model' in args else 'claude-sonnet-5'
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-for entry in settings.get('hooks', {}).get('UserPromptSubmit', []):
-  for h in entry['hooks']:
-    subprocess.run(h['command'], shell=True, input=json.dumps({'hook_event_name': 'UserPromptSubmit', 'session_id': sid, 'cwd': cwd, 'permission_mode': mode, 'prompt': 'hi'}), text=True)
-status = {'session_id': sid, 'session_name': 'Session ' + sid, 'model': {'id': model, 'display_name': model},
-          'workspace': {'project_dir': cwd, 'current_dir': cwd}, 'context_window': {'context_window_size': 200000, 'used_percentage': 5}}
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-print('CLAUDE ' + ' '.join(a for a in args if not a.startswith('{') and '/' not in a), flush=True)
-for line in sys.stdin: pass
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path');
+const { execSync } = require('child_process');
+const args = process.argv.slice(2);
+const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+const cwd = process.cwd();
+fs.appendFileSync(path.join(cwd, 'claude.log'), JSON.stringify({ pid: process.pid, args }) + '\\n');
+const settings = JSON.parse(fs.readFileSync(after('--settings'), 'utf8'));
+const sid = after('--resume') || 's1';
+const mode = after('--permission-mode') || 'acceptEdits';
+const model = after('--model') || 'claude-sonnet-5';
+const env = { ...process.env, HOME: path.join(cwd, 'home'), USERPROFILE: path.join(cwd, 'home') };
+delete env.CLAUDE_CONFIG_DIR;
+for (const entry of (settings.hooks || {}).UserPromptSubmit || []) {
+  for (const h of entry.hooks) {
+    try { execSync(h.command, { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd, permission_mode: mode, prompt: 'hi' }), stdio: ['pipe', 'ignore', 'ignore'] }); } catch {}
+  }
+}
+const status = { session_id: sid, session_name: 'Session ' + sid, model: { id: model, display_name: model },
+  workspace: { project_dir: cwd, current_dir: cwd }, context_window: { context_window_size: 200000, used_percentage: 5 } };
+try { execSync(settings.statusLine.command, { input: JSON.stringify(status), stdio: ['pipe', 'pipe', 'pipe'], env }); } catch {}
+console.log('CLAUDE ' + args.filter((a) => !a.startsWith('{') && !a.includes('/') && !a.includes('\\\\')).join(' '));
+process.stdin.resume();
 `;
-const FAKE_CODEX = `#!/usr/bin/python3
-import json, os, sys
-open(os.path.join(os.getcwd(), 'codex.log'), 'a').write(json.dumps({'pid': os.getpid(), 'args': sys.argv[1:]}) + '\\n')
-print('CODEX ' + ' '.join(sys.argv[1:3]), flush=True)
-for line in sys.stdin: pass
+const FAKE_CODEX = `const fs = require('fs'), path = require('path');
+fs.appendFileSync(path.join(process.cwd(), 'codex.log'), JSON.stringify({ pid: process.pid, args: process.argv.slice(2) }) + '\\n');
+console.log('CODEX ' + process.argv.slice(2, 4).join(' '));
+process.stdin.resume();
 `;
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-test('restartSession restarts a Claude Code or Codex tab in place with the same session and flags', { skip: process.platform === 'win32' && 'the stand-ins are POSIX scripts' }, async () => {
+test('restartSession restarts a Claude Code or Codex tab in place with the same session and flags', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-rs-')));
   fs.mkdirSync(path.join(project, 'home'));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'codex'), FAKE_CODEX, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
+  standIn(bin, 'codex', FAKE_CODEX);
   const runs = (name) => { try { return fs.readFileSync(path.join(project, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   let wb;
