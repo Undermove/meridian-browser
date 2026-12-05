@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:06:33 +0400
-Subject: [PATCH 433/498] Meridian: the phone in a real frame, centred; tools'
+Subject: [PATCH 433/499] Meridian: the phone in a real frame, centred; tools'
  menus open where there's room; Arc moves in once; a quiet Remix glow
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

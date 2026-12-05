@@ -251,6 +251,13 @@ body.resizing iframe, body.resizing #term-host, body.resizing #editor-host { poi
 #term-host { flex: 1; min-height: 0; position: relative; }
 .term { position: absolute; inset: 6px 4px 4px 12px; }
 .term.hidden { visibility: hidden; }
+/* Two terminals side by side (workbench_split). */
+#term-host[data-split="right"] .term.pane-1 { right: calc(50% + 4px); }
+#term-host[data-split="right"] .term.pane-2 { left: calc(50% + 4px); }
+#term-host[data-split="right"] .term.pane-2::before { content: ''; position: absolute; left: -8px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+#term-host[data-split="down"] .term.pane-1 { bottom: calc(50% + 4px); }
+#term-host[data-split="down"] .term.pane-2 { top: calc(50% + 4px); }
+#term-host[data-split="down"] .term.pane-2::before { content: ''; position: absolute; top: -6px; left: 0; right: 0; height: 1px; background: var(--border); }
 .term.drop-target { outline: 2px dashed var(--accent, #6a8cff); outline-offset: -2px; border-radius: 6px; }
 #term-empty { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 12.5px; }
 .xterm .xterm-viewport { background-color: transparent !important; }

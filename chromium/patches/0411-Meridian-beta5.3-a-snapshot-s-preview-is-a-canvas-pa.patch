@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:23:26 +0400
-Subject: [PATCH 411/498] Meridian beta5.3: a snapshot's preview is a canvas
+Subject: [PATCH 411/499] Meridian beta5.3: a snapshot's preview is a canvas
  (pages whose CSP refuses blob: images showed it broken); the bug card never
  covers the block it shows
 

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 19:05:13 +0400
-Subject: [PATCH 337/498] Meridian: Windows: the MCP bridge started without
+Subject: [PATCH 337/499] Meridian: Windows: the MCP bridge started without
  --user-data-dir doesn't crash
 
 Codex, Claude Code, Claude Desktop and the rest start Meridian's MCP server

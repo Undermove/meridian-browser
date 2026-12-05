@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 20:39:51 +0400
-Subject: [PATCH 491/498] Meridian: agents install into ~/.local, no root
+Subject: [PATCH 491/499] Meridian: agents install into ~/.local, no root
  needed
 
 npm install -g wrote to /usr/local/lib/node_modules, which isn't the

@@ -129,6 +129,8 @@
 
     pickProject: () => invoke('pickProject'),
     openProject: (p) => invoke('openProject', str(p)),
+    // The answer to the handler's {type: 'mcp'} command (agents' workbench_* tools).
+    mcpReply: (req, answer) => send('mcpReply', Number.isInteger(req) ? req : 0, answer && typeof answer === 'object' ? answer : {}),
     closeProject: () => invoke('closeProject'),
     forgetRecent: (p) => invoke('forgetRecent', str(p)),
     // «Recent projects»: folders used lately in Claude Code, Codex, VS Code, Cursor, Windsurf, JetBrains IDEs.
