@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 21:49:47 +0400
-Subject: [PATCH 349/501] Meridian: Studio, the Workbench's Claude Code session
+Subject: [PATCH 349/502] Meridian: Studio, the Workbench's Claude Code session
  as a chat for designers (behind a flag, off)
 
 Studio (meridian.studio.enabled, or --enable-meridian-studio; off by

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 26 Nov 2026 02:32:28 +0400
-Subject: [PATCH 304/501] Meridian: "kiwi pear" searches the site with Chromium
+Subject: [PATCH 304/502] Meridian: "kiwi pear" searches the site with Chromium
  159's keyword chip
 
 Chromium 159's field turns "kiwi " into its keyword chip, leaving only

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 02:24:38 +0400
-Subject: [PATCH 481/501] Meridian: the Library, as Arc's
+Subject: [PATCH 481/502] Meridian: the Library, as Arc's
 
 The whole window from the Library button by Downloads (and the command
 bar): Media, Downloads, Easels, Spaces, Boosts and Archived Tabs, each with

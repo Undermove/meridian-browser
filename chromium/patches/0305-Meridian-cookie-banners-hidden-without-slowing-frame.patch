@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 03:38:36 +0400
-Subject: [PATCH 305/501] Meridian: cookie banners hidden without slowing
+Subject: [PATCH 305/502] Meridian: cookie banners hidden without slowing
  frames down, and the page scrolls again
 
 - The cookie list's rules for every site (~15,000 selectors, ~650 KB) are

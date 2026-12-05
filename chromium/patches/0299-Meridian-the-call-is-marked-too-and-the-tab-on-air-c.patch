@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 23:00:12 +0400
-Subject: [PATCH 299/501] Meridian: the call is marked too, and the tab on air
+Subject: [PATCH 299/502] Meridian: the call is marked too, and the tab on air
  can stop sharing
 
 During a share the tab of the call that shares wears its own on-air mark

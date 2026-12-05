@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 11:11:39 +0400
-Subject: [PATCH 309/501] Meridian: Improve with AI finds Claude Code in every
+Subject: [PATCH 309/502] Meridian: Improve with AI finds Claude Code in every
  space
 
 The boost editor asked the active tab's profile for the AI, so in a space
