@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 16 Nov 2026 13:03:10 +0400
-Subject: [PATCH 145/501] Meridian: a page has the browser's ordinary shortcuts
+Subject: [PATCH 145/502] Meridian: a page has the browser's ordinary shortcuts
  first on Windows
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

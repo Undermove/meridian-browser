@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:18:38 +0400
-Subject: [PATCH 446/501] Meridian: a light trackpad tap at moments of our own
+Subject: [PATCH 446/502] Meridian: a light trackpad tap at moments of our own
  UI (macOS)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

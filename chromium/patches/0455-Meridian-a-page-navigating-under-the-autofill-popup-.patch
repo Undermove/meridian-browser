@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 12:49:49 +0400
-Subject: [PATCH 455/501] Meridian: a page navigating under the autofill popup
+Subject: [PATCH 455/502] Meridian: a page navigating under the autofill popup
  no longer crashes the browser
 
 WebContentsImpl::CreateDisallowCustomCursorScope null-checked the page's

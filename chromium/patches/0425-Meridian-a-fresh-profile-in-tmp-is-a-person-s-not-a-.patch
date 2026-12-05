@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 20:55:15 +0400
-Subject: [PATCH 425/501] Meridian: a fresh profile in /tmp is a person's, not
+Subject: [PATCH 425/502] Meridian: a fresh profile in /tmp is a person's, not
  a test's; Remix's summary in one language
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

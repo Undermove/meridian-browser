@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 14:12:25 +0400
-Subject: [PATCH 291/501] Meridian: live folders fed by an RSS/Atom feed or a
+Subject: [PATCH 291/502] Meridian: live folders fed by an RSS/Atom feed or a
  GitHub search
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

@@ -82,8 +82,11 @@ test('Agent permissions: "An agent needs Screen Recording", Allow for agents, Do
 
     // Allow for agents: System Settings at Screen Recording (here: noted).
     await click(wb, `document.querySelector('#modal .aperm-row[data-k="screen"] .aperm-allow')`);
-    for (let i = 0; i < 50 && !fs.existsSync(perms + '.log'); i++) await sleep(100);
-    assert.equal(fs.readFileSync(perms + '.log', 'utf8'), 'screen\n');
+    // The test hook creates the file, then writes it (base::WriteFile): wait for what it says, not
+    // for the file, or a read between the two sees it empty.
+    const asked = () => { try { return fs.readFileSync(perms + '.log', 'utf8'); } catch { return ''; } };
+    for (let i = 0; i < 50 && !asked().endsWith('\n'); i++) await sleep(100);
+    assert.equal(asked(), 'screen\n');
     // Switched on: the sheet sees it.
     fs.writeFileSync(perms, JSON.stringify({ screen: true, ax: false, fda: false }));
     await wb.waitFor(`document.querySelector('#modal .aperm-row[data-k="screen"] .pill')?.textContent === 'Agents can'`, 8000);
