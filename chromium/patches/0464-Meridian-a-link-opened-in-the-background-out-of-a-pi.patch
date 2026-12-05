@@ -3,7 +3,7 @@ From: =?UTF-8?q?=D0=90=D0=BB=D0=B5=D0=BA=D1=81=D0=B0=D0=BD=D0=B4=D1=80=20?=
  =?UTF-8?q?=D0=A2=D1=83=D0=BC=D0=B0=D0=B9=D0=BA=D0=B8=D0=BD?=
  <AATumaykin@tsum.ru>
 Date: Fri, 27 Nov 2026 15:29:54 +0300
-Subject: [PATCH 464/499] Meridian: a link opened in the background out of a
+Subject: [PATCH 464/500] Meridian: a link opened in the background out of a
  pinned tab is a Today tab, not a Peek nobody shows
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

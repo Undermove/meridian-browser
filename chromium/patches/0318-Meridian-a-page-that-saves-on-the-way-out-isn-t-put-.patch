@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 15:09:02 +0400
-Subject: [PATCH 318/499] Meridian: a page that saves on the way out isn't put
+Subject: [PATCH 318/500] Meridian: a page that saves on the way out isn't put
  to sleep (Discord stays signed in)
 
 Discord takes its sign-in out of localStorage while it is open and writes it

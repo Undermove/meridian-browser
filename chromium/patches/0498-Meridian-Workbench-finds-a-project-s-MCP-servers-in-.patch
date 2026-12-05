@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 5 Dec 2026 14:22:20 +0400
-Subject: [PATCH] Meridian: Workbench finds a project's MCP servers in Claude
- Code's config on Windows
+Subject: [PATCH 499/500] Meridian: Workbench finds a project's MCP servers in
+ Claude Code's config on Windows
 
 Claude Code on Windows keys .claude.json projects as C:/Users/... (forward
 slashes); Meridian looked them up by the folder's own C:\Users\... path, so a
@@ -15,7 +15,7 @@ backslashes).
  2 files changed, 12 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
-index 65edb8e4369ea..b7e4efd914cf1 100644
+index 65edb8e436..b7e4efd914 100644
 --- a/chrome/browser/meridian/workbench/term_images.cc
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -326,8 +326,16 @@ std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
@@ -38,7 +38,7 @@ index 65edb8e4369ea..b7e4efd914cf1 100644
        }
      }
 diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
-index b24f76698cc2c..47799dcab15f8 100644
+index b24f76698c..47799dcab1 100644
 --- a/chrome/browser/meridian/workbench/term_images_unittest.cc
 +++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
 @@ -64,7 +64,8 @@ TEST(ClaudeMcpTest, UserLocalAndProjectServers) {

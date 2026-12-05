@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 26 Nov 2026 02:07:37 +0400
-Subject: [PATCH 302/499] Meridian: AI subscriptions build on Windows
+Subject: [PATCH 302/500] Meridian: AI subscriptions build on Windows
 
 Adding a subscription's folder made it private with
 base::SetPosixFilePermissions, which is POSIX only: on Windows the

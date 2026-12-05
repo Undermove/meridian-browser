@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 15:09:29 +0400
-Subject: [PATCH 326/499] Meridian: background tests never switch the person's
+Subject: [PATCH 326/500] Meridian: background tests never switch the person's
  Space
 
 The owner's screen still jumped to an empty Desktop while background

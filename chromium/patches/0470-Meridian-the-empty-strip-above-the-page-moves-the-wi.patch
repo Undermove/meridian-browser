@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:12 +0400
-Subject: [PATCH 470/499] Meridian: the empty strip above the page moves the
+Subject: [PATCH 470/500] Meridian: the empty strip above the page moves the
  window, as Arc's
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 17:01:03 +0400
-Subject: [PATCH 331/499] Meridian: a sleeping tab looks like any other tab, as
+Subject: [PATCH 331/500] Meridian: a sleeping tab looks like any other tab, as
  in Arc
 
 A tab put to sleep (by hand or on its own) no longer shows a moon, a

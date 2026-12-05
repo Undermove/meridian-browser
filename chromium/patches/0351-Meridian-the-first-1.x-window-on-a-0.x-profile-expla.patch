@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 22:27:27 +0400
-Subject: [PATCH 351/499] Meridian: the first 1.x window on a 0.x profile
+Subject: [PATCH 351/500] Meridian: the first 1.x window on a 0.x profile
  explains the keychain question
 
 From 0.x (signed by Meridian itself) to 1.x (Apple's Developer ID) macOS

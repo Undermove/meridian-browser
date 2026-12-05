@@ -3,7 +3,7 @@ From: =?UTF-8?q?=D0=90=D0=BB=D0=B5=D0=BA=D1=81=D0=B0=D0=BD=D0=B4=D1=80=20?=
  =?UTF-8?q?=D0=A2=D1=83=D0=BC=D0=B0=D0=B9=D0=BA=D0=B8=D0=BD?=
  <AATumaykin@tsum.ru>
 Date: Thu, 26 Nov 2026 13:48:32 +0300
-Subject: [PATCH 463/499] Meridian: the About page runs on Meridian's own
+Subject: [PATCH 463/500] Meridian: the About page runs on Meridian's own
  updater and version
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
