@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 18:17:19 +0400
-Subject: [PATCH 336/498] Meridian: Windows: the site controls open in sight
+Subject: [PATCH 336/500] Meridian: Windows: the site controls open in sight
  with the sidebar hidden
 
 On Windows the URL pill and its site-controls button live in the top bar,

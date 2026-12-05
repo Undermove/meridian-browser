@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 05:53:22 +0400
-Subject: [PATCH 365/498] Meridian: Studio's feed gets its steps before the
+Subject: [PATCH 365/500] Meridian: Studio's feed gets its steps before the
  first permission question (the transcript from the session's first hook)
 
 Mission Control learned a session's transcript only from its status line.

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 05:28:38 +0400
-Subject: [PATCH 359/498] Beta: designer toolkit phase 2 left out (its E2E red:
+Subject: [PATCH 359/500] Beta: designer toolkit phase 2 left out (its E2E red:
  full page leaves the sticky header in every tile and a style behind; phone
  untested)
 

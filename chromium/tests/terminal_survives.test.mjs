@@ -1,7 +1,7 @@
 // A crash of the browser took every Workbench terminal with it, Claude Code sessions mid-work too.
-// Now the terminal host keeps them: the program goes on while the browser is down, and the reopened
+// Now the session host keeps them: the program goes on while the browser is down, and the reopened
 // Workbench shows the same terminal (with what it printed meanwhile) instead of starting anew.
-// A clean quit still closes them.
+// (A clean quit keeps them too since 1.7: workbench_sessions.test.mjs.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const lastTick = (text) => Math.max(-1, ...[...text.matchAll(/tick-(\d+)/g)].map((m) => Number(m[1])));
 
 async function open(profile, project) {
-  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, '--meridian-term-host-test'] });
+  const b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, '--meridian-term-host-test', '--meridian-test-keys'] });
   await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
   // After a restart the Workbench's tab comes back by itself (with its project): that one.
   let wb = await b.page('chrome://workbench', 4000).catch(() => null);
@@ -64,10 +64,10 @@ test('a Workbench terminal outlives a crash of the browser and comes back in the
     await wb.eval(`(() => { window.workbench.ptyWrite(S.terms[0].id, 'echo ALIVE-$$\\r'); return true; })()`);
     await wb.waitFor(`${TEXT}.includes('ALIVE-${shell}')`, 10000);
 
-    // A clean quit closes it, as before.
-    await b.quit();
-    for (let i = 0; i < 30 && alive(shell); i++) await sleep(200);
-    assert.equal(alive(shell), false, 'quitting closes the terminal');
+    // A clean quit doesn't end it any more (1.7: the session host keeps it); Quit and End Agents does.
+    await b.eval(`${T}.handler_.testCommand(39735)`).catch(() => {});  // IDC_MERIDIAN_QUIT_END_AGENTS
+    for (let i = 0; i < 50 && alive(shell); i++) await sleep(200);
+    assert.equal(alive(shell), false, 'Quit and End Agents ends the terminal');
   } finally {
     if (shell && alive(shell)) process.kill(shell, 'SIGKILL');
     await b.close();

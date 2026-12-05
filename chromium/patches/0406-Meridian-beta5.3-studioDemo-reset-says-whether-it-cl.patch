@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:13:30 +0400
-Subject: [PATCH 406/498] Meridian beta5.3: studioDemo 'reset' says whether it
+Subject: [PATCH 406/500] Meridian beta5.3: studioDemo 'reset' says whether it
  closed a phone (Studio waits for the page to come back)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

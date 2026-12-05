@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 19:33:38 +0400
-Subject: [PATCH 248/498] Meridian: Ask AI About This Page in the page's
+Subject: [PATCH 248/500] Meridian: Ask AI About This Page in the page's
  context menu
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

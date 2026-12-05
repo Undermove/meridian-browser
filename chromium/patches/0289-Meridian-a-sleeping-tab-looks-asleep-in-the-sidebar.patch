@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 13:56:08 +0400
-Subject: [PATCH 289/498] Meridian: a sleeping tab looks asleep in the sidebar
+Subject: [PATCH 289/500] Meridian: a sleeping tab looks asleep in the sidebar
 
 A tab put to sleep (discarded) shows a dimmed favicon with a small moon in
 its corner, in Today and as a pinned tab, until it loads again. The state

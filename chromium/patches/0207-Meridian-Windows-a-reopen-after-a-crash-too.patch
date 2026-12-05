@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 20 Nov 2026 21:55:31 +0400
-Subject: [PATCH 207/498] Meridian: Windows: a reopen after a crash too
+Subject: [PATCH 207/500] Meridian: Windows: a reopen after a crash too
 
 As on macOS (0206): the browser process starts a watcher (meridian.exe itself,
 --meridian-crash-watcher=<pid>, no windows) that waits on the browser's

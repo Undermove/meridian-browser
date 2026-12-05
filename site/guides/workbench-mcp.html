@@ -1,0 +1,117 @@
+<!--{
+  "order": 4.5,
+  "title": "Workbench MCP API: agents that drive terminals | Meridian",
+  "description": "The stable MCP tools an agent uses to drive Meridian's Workbench: list terminals and chats, open and split them, read the screen, type, and wait for output or a status.",
+  "h1": "Workbench MCP API",
+  "h1_lines": ["*Workbench", "MCP API"],
+  "nav": "Workbench MCP API",
+  "lede": "One agent opens terminals and chats in the Workbench, types into them and waits for their answers.<br>Six tools, stable since Meridian 1.7.",
+  "updated": "Updated December 5, 2026.",
+  "space": "s4",
+  "icon": "split"
+}-->
+<h2>What it|does</h2>
+<p>The Workbench is Meridian's IDE tab. Its terminals run shells and agent chats with Claude Code, Codex and others. Over Meridian's MCP server (<a href="../developers/">connect an agent</a>), an agent can:</p>
+<ul class="moves">
+  <li>List terminals and chats</li><li>Open one in a project</li><li>Split</li><li>Read the screen</li><li>Read the output</li><li>Type</li><li>Wait for output</li><li>Wait for a status</li><li>Wait for the end</li>
+</ul>
+<p class="slip"><b>Stable</b>The names below, their arguments and the meaning of their results don't change in later versions. New optional arguments and new result fields may be added. Ignore fields you don't know.</p>
+
+<h2>Access</h2>
+<p>The tools follow the agent access level in <b>Settings › AI</b>, like every other Meridian tool:</p>
+<ol class="levels">
+  <li><b>Off</b><em>Default</em><span>None of them.</span></li>
+  <li><b>Read only</b><span><code>workbench_list</code>, <code>workbench_read</code> and <code>workbench_wait</code>.</span></li>
+  <li><b>Ask before acting</b><span>Also <code>workbench_open</code>, <code>workbench_split</code> and <code>workbench_send</code>, each after your OK in the window.</span></li>
+  <li><b>Full control</b><span>All six without asking.</span></li>
+</ol>
+<p>Agents see only Workbench tabs in the spaces they may use (<b>Settings › AI › Agents can use</b>). A new Workbench tab opens only a folder you opened in the Workbench before.</p>
+
+<h2>Terminals and|positions</h2>
+<p>A terminal's id is <code>"&lt;tab id&gt;:&lt;terminal&gt;"</code>, such as <code>"12:t3"</code>. It comes from <code>workbench_list</code> and stays the same while the terminal lives.</p>
+<p>Its <b>status</b> is the one the Chats list and Mission Control show:</p>
+<div class="tablewrap"><table>
+  <tr><th>status</th><th>Means</th></tr>
+  <tr><td><code>working</code></td><td>The agent or program is busy.</td></tr>
+  <tr><td><code>needs_you</code></td><td>It waits for a person: a permission, a question, a sign-in.</td></tr>
+  <tr><td><code>done</code></td><td>It finished, and nobody has looked yet.</td></tr>
+  <tr><td><code>idle</code></td><td>Nothing going on.</td></tr>
+  <tr><td><code>unknown</code></td><td>The program reports nothing: a plain shell, or a tool without hooks or OSC 7501.</td></tr>
+</table></div>
+<p>Claude Code and Codex chats report through their hooks. Any other program reports with <a href="https://www.superlogical.com/rex/docs/build/program-status">OSC 7501</a>, the program-status sequence from Rex that Ghostty and herdr read too. Meridian reads it in every Workbench terminal and answers its feature detection.</p>
+<p>A <b>position</b> counts the output a terminal has printed so far. <code>workbench_send</code> returns one; pass it as <code>since</code> to <code>workbench_wait</code>, and the wait finds what came after your input, even if it came before the wait began.</p>
+
+<h2>workbench_list</h2>
+<p>No arguments. Returns <code>workbench_tabs</code>: one entry per Workbench tab with <code>tab_id</code>, <code>project</code> (the folder's path, or null) and <code>terminals</code>. Each terminal has:</p>
+<div class="tablewrap"><table>
+  <tr><th>Field</th><th>What</th></tr>
+  <tr><td><code>terminal_id</code></td><td>Its id.</td></tr>
+  <tr><td><code>kind</code></td><td><code>shell</code>, <code>claude</code>, <code>codex</code>, … as the Workbench started it.</td></tr>
+  <tr><td><code>name</code></td><td>Its tab's name.</td></tr>
+  <tr><td><code>cwd</code></td><td>The folder it started in.</td></tr>
+  <tr><td><code>status</code></td><td>As above.</td></tr>
+  <tr><td><code>running</code></td><td>False once its program ended.</td></tr>
+  <tr><td><code>exit_code</code></td><td>Once it ended.</td></tr>
+  <tr><td><code>program_status</code></td><td>When its program reports OSC 7501: <code>state</code>, and <code>kind</code>, <code>app</code>, <code>title</code>, <code>message</code>, <code>progress</code> when given.</td></tr>
+  <tr><td><code>position</code></td><td>Its output so far.</td></tr>
+</table></div>
+
+<h2>workbench_open</h2>
+<div class="tablewrap"><table>
+  <tr><th>Argument</th><th>What</th></tr>
+  <tr><td><code>project</code> <small>required</small></td><td>The project folder's absolute path. If no Workbench tab shows it, one opens in the background.</td></tr>
+  <tr><td><code>kind</code></td><td><code>shell</code> (default), or an agent the Workbench offers: <code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>copilot</code>, …</td></tr>
+  <tr><td><code>command</code></td><td>Typed and run once it starts: a shell command, or a first message to an agent.</td></tr>
+  <tr><td><code>name</code></td><td>Its tab's name.</td></tr>
+</table></div>
+<p>Returns the new terminal, as in <code>workbench_list</code>. An agent the person hasn't used before asks them first, in the Workbench.</p>
+
+<h2>workbench_split</h2>
+<div class="tablewrap"><table>
+  <tr><th>Argument</th><th>What</th></tr>
+  <tr><td><code>terminal_id</code> <small>required</small></td><td>The first of the two.</td></tr>
+  <tr><td><code>other_terminal_id</code></td><td>Another terminal of the same tab. Omit it to open a new one next to the first, with <code>kind</code>, <code>command</code> and <code>name</code> as in <code>workbench_open</code>.</td></tr>
+  <tr><td><code>direction</code></td><td><code>right</code> (default) or <code>down</code>: where the second one goes.</td></tr>
+</table></div>
+<p>Returns the new terminal, or <code>shown</code>: the two ids. Picking a third terminal in the Workbench ends the split.</p>
+
+<h2>workbench_read</h2>
+<div class="tablewrap"><table>
+  <tr><th>Argument</th><th>What</th></tr>
+  <tr><td><code>terminal_id</code> <small>required</small></td><td>The terminal.</td></tr>
+  <tr><td><code>mode</code></td><td><code>screen</code> (default): what it shows now, a line per row. <code>output</code>: its recent output as plain text, colours and other escape sequences removed.</td></tr>
+  <tr><td><code>lines</code></td><td>For <code>output</code>: how many of the last lines. Default 100, at most 5000.</td></tr>
+</table></div>
+<p>Returns <code>text</code> and <code>position</code>; the screen also has <code>cols</code>, <code>rows</code> and <code>cursor</code> <code>{x, y}</code>.</p>
+
+<h2>workbench_send</h2>
+<div class="tablewrap"><table>
+  <tr><th>Argument</th><th>What</th></tr>
+  <tr><td><code>terminal_id</code> <small>required</small></td><td>The terminal.</td></tr>
+  <tr><td><code>text</code> <small>required</small></td><td>What to type, as the person would. Control characters go as themselves: <code>"\u0003"</code> is Ctrl-C.</td></tr>
+  <tr><td><code>submit</code></td><td>Press Enter after it. It goes a moment later, on its own, so Claude Code and Codex take the text as sent.</td></tr>
+</table></div>
+<p>Returns <code>position</code>, from just before the text.</p>
+
+<h2>workbench_wait</h2>
+<div class="tablewrap"><table>
+  <tr><th>Argument</th><th>What</th></tr>
+  <tr><td><code>terminal_id</code> <small>required</small></td><td>The terminal.</td></tr>
+  <tr><td><code>until</code> <small>required</small></td><td><code>status</code>, <code>output</code> or <code>exit</code>.</td></tr>
+  <tr><td><code>status</code></td><td>For <code>status</code>: <code>working</code>, <code>needs_you</code>, <code>done</code> or <code>idle</code>.</td></tr>
+  <tr><td><code>pattern</code></td><td>For <code>output</code>: a regular expression in <a href="https://github.com/google/re2/wiki/Syntax">RE2 syntax</a>, searched in the plain-text output.</td></tr>
+  <tr><td><code>since</code></td><td>For <code>output</code>: search from this position. Default: only what is printed after the call.</td></tr>
+  <tr><td><code>timeout_ms</code></td><td>Default 30000, at most 300000.</td></tr>
+</table></div>
+<p>Returns <code>matched</code>, <code>match</code> (the matched text), <code>status</code>, <code>running</code>, <code>exit_code</code>, <code>output</code> (the plain-text output since <code>since</code>, its last 8000 bytes) and <code>position</code>. A wait that runs out of time, or whose program ends first, returns <code>matched: false</code>; it isn't an error.</p>
+
+<h2>An example</h2>
+<ol class="steps">
+  <li><label><input type="checkbox"><span><code>workbench_open {"project": "/Users/me/app", "name": "Tests"}</code> → <code>{"terminal_id": "12:t4", …}</code></span></label></li>
+  <li><label><input type="checkbox"><span><code>workbench_send {"terminal_id": "12:t4", "text": "npm test", "submit": true}</code> → <code>{"position": 312}</code></span></label></li>
+  <li><label><input type="checkbox"><span><code>workbench_wait {"terminal_id": "12:t4", "until": "output", "pattern": "Tests: \\d+ passed|failed", "since": 312, "timeout_ms": 120000}</code></span></label></li>
+  <li><label><input type="checkbox"><span><code>workbench_read {"terminal_id": "12:t4", "mode": "output", "lines": 40}</code> for the details.</span></label></li>
+</ol>
+
+<h2>Next to|Rex</h2>
+<p><a href="https://www.superlogical.com/rex">Rex</a> drives its terminals from a command line: <code>rex run</code>, <code>rex wait</code> (for the program to end), <code>rex capture</code> (the screen), <code>rex send</code> and <code>rex events</code>. The Workbench tools cover the same ground over MCP, for any agent that speaks it, and add waiting for output and for a status.</p>

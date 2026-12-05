@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:35:41 +0400
-Subject: [PATCH 333/498] Meridian: a CLI's --version is asked with the HOME
+Subject: [PATCH 333/500] Meridian: a CLI's --version is asked with the HOME
  Meridian was given, never in the home folder
 
 agent_cli's Which() asked each copy of Claude Code its --version with

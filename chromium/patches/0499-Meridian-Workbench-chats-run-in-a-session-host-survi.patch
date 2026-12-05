@@ -1,0 +1,5127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Sat, 5 Dec 2026 14:34:26 +0400
+Subject: [PATCH 500/500] Meridian: Workbench chats run in a session host
+ (survive quit, update, crash); OSC 7501 program status; Workbench tools over
+ MCP
+
+- A session host (session_host.cc) holds the Workbench's PTYs and scrollback
+  outside the browser, started through Meridian Agents on macOS. Meridian
+  reattaches on launch; a host on an older protocol keeps its sessions; a
+  0600 socket and token guard it. "Quit and End Agents" ends them. Windows
+  keeps the in-process ConPTY path.
+- OSC 7501 (program_status.cc, spec rev 0.4) feeds the Chats list and
+  Mission Control.
+- workbench_list/open/split/read/send/wait over Meridian's MCP.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/chrome_command_ids.h               |    4 +-
+ chrome/app/meridian_strings.grdp              |    3 +
+ chrome/browser/meridian/BUILD.gn              |   10 +
+ .../browser/meridian/agent/agent_service.cc   |   81 ++
+ chrome/browser/meridian/agent/agent_service.h |    2 +
+ .../browser/meridian/agent/agent_tools.json   |  181 +++
+ chrome/browser/meridian/commands_unittest.cc  |    1 +
+ chrome/browser/meridian/helper_modes.cc       |    8 +
+ .../meridian/mission/mission_control.cc       |   78 +-
+ .../meridian/mission/mission_control.h        |   22 +
+ chrome/browser/meridian/sidebar_handler.cc    |    5 +
+ .../meridian/workbench/program_status.cc      |  372 +++++
+ .../meridian/workbench/program_status.h       |  124 ++
+ .../workbench/program_status_unittest.cc      |  153 ++
+ .../meridian/workbench/session_host.cc        | 1272 +++++++++++++++++
+ .../browser/meridian/workbench/session_host.h |  119 ++
+ .../browser/meridian/workbench/term_host.cc   |  489 +------
+ chrome/browser/meridian/workbench/term_host.h |   45 +-
+ chrome/browser/meridian/workbench/terminal.cc |  216 ++-
+ chrome/browser/meridian/workbench/terminal.h  |   51 +-
+ .../meridian/workbench/terminal_win.cc        |   12 +-
+ .../meridian/workbench/workbench_handler.cc   |  993 +++++++++++--
+ .../meridian/workbench/workbench_handler.h    |   94 +-
+ chrome/browser/ui/cocoa/main_menu_builder.mm  |    5 +
+ 24 files changed, 3647 insertions(+), 693 deletions(-)
+ create mode 100644 chrome/browser/meridian/workbench/program_status.cc
+ create mode 100644 chrome/browser/meridian/workbench/program_status.h
+ create mode 100644 chrome/browser/meridian/workbench/program_status_unittest.cc
+ create mode 100644 chrome/browser/meridian/workbench/session_host.cc
+ create mode 100644 chrome/browser/meridian/workbench/session_host.h
+
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index 85d0230464..502bf568a0 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -143,6 +143,8 @@
+ #define IDC_MERIDIAN_TOOLKIT_IMAGES   39733
+ // ⇧⌘X and the lens button by the address: the designer toolkit's dock.
+ #define IDC_MERIDIAN_TOOLKIT          39734
++// App menu: end every Workbench chat (the session host's), then quit.
++#define IDC_MERIDIAN_QUIT_END_AGENTS  39735
+ // Spaces 1-9: IDC_MERIDIAN_SPACE_1 + n.
+ #define IDC_MERIDIAN_SPACE_1          39710
+ #define IDC_MERIDIAN_SPACE_9          39718
+@@ -151,7 +153,7 @@
+ // A new Meridian command after the last one moves IDC_MERIDIAN_LAST to it;
+ // meridian_unittests (MeridianCommandsTest) fails until it does.
+ #define IDC_MERIDIAN_FIRST            IDC_MERIDIAN_TOGGLE_SIDEBAR
+-#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_TOOLKIT
++#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_QUIT_END_AGENTS
+ 
+ #define IDC_ADD_NEW_TAB_TO_GROUP      34100
+ #define IDC_CREATE_NEW_TAB_GROUP      34101
+diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
+index 1262636250..d1664bd402 100644
+--- a/chrome/app/meridian_strings.grdp
++++ b/chrome/app/meridian_strings.grdp
+@@ -34,6 +34,9 @@
+   <message name="IDS_MERIDIAN_IMPORT_OTHER_MAC" desc="App menu item: bring bookmarks, tabs and history over from another browser on this Mac (Chrome, Brave, Edge, Vivaldi, Opera, Firefox, Safari).">
+     Import from Another Browser…
+   </message>
++  <message name="IDS_MERIDIAN_QUIT_END_AGENTS_MAC" desc="App menu item under Quit: end every coding agent and terminal running in the Workbench (they otherwise keep running after Meridian quits), then quit.">
++    Quit and End Agents
++  </message>
+   <message name="IDS_MERIDIAN_ASK_MAC" desc="View menu item: open the Ask panel (the built-in AI) beside the page.">
+     Ask Meridian
+   </message>
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 6370c458ec..5f103c1c24 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -280,6 +280,8 @@ source_set("workbench_core") {
+     "workbench/secret_files.h",
+     "workbench/terminal.cc",
+     "workbench/terminal.h",
++    "workbench/program_status.cc",
++    "workbench/program_status.h",
+     "workbench/agent_insights.cc",
+     "workbench/agent_insights.h",
+     "workbench/recent_projects.cc",
+@@ -299,6 +301,13 @@ source_set("workbench_core") {
+     "//third_party/icu",
+     "//third_party/re2",
+   ]
++  # The session host (chats that outlive the browser): POSIX ptys.
++  if (is_posix) {
++    sources += [
++      "workbench/session_host.cc",
++      "workbench/session_host.h",
++    ]
++  }
+   # Moving a file to the Trash is each system's own.
+   if (is_mac) {
+     sources += [ "workbench/project_fs_mac.mm" ]
+@@ -754,6 +763,7 @@ test("meridian_unittests") {
+     "workbench/studio_unittest.cc",
+     "workbench/secret_files_unittest.cc",
+     "workbench/terminal_unittest.cc",
++    "workbench/program_status_unittest.cc",
+     "workbench/term_images_unittest.cc",
+   ]
+   deps = [
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 3e3f5518a7..b64f2837ce 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -57,6 +57,7 @@
+ #include "chrome/browser/meridian/sidebar_service_factory.h"
+ #include "chrome/browser/meridian/tab_data.h"
+ #include "chrome/browser/meridian/workbench/secret_files.h"
++#include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/search_engines/template_url_service_factory.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -1151,6 +1152,12 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+       {"meridian_guide", &AgentService::Guide},
+       {"list_ai_accounts", &AgentService::ListAiAccounts},
+       {"set_space_ai_account", &AgentService::SetSpaceAiAccount},
++      {"workbench_list", &AgentService::Workbench},
++      {"workbench_open", &AgentService::Workbench},
++      {"workbench_split", &AgentService::Workbench},
++      {"workbench_read", &AgentService::Workbench},
++      {"workbench_send", &AgentService::Workbench},
++      {"workbench_wait", &AgentService::Workbench},
+   });
+   auto it = methods->find(call->tool);
+   if (it == methods->end()) {
+@@ -3796,4 +3803,78 @@ void AgentService::RunJavaScript(std::unique_ptr<Call> call) {
+           weak_factory_.GetWeakPtr(), handle, code));
+ }
+ 
++// The Workbench's terminals (workbench_handler.cc AgentTool; the stable API
++// in meridianbrowser.app/workbench-mcp): only Workbench tabs in spaces agents
++// may use; what types or opens asks first at the "ask" level.
++void AgentService::Workbench(std::unique_ptr<Call> call) {
++  workbench::WorkbenchHandler::AgentAccess access;
++  access.allowed = base::BindRepeating(
++      [](base::WeakPtr<AgentService> self, content::WebContents* contents) {
++        tabs::TabInterface* tab =
++            tabs::TabInterface::MaybeGetFromContents(contents);
++        return self && tab && self->SpaceAllowed(self->SpaceOfTab(tab));
++      },
++      weak_factory_.GetWeakPtr());
++  access.open_tab = base::BindOnce(
++      [](base::WeakPtr<AgentService> self,
++         const GURL& url) -> content::WebContents* {
++        BrowserWindowInterface* window = self ? self->Window() : nullptr;
++        if (!window) {
++          return nullptr;
++        }
++        // In the background: the person's tab stays in front.
++        NavigateParams params(window, url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
++        params.disposition = WindowOpenDisposition::kNewBackgroundTab;
++        ::Navigate(&params);
++        content::WebContents* contents = params.navigated_or_inserted_contents;
++        if (contents) {
++          TabData::KeepOutOfPeek(contents);
++        }
++        return contents;
++      },
++      weak_factory_.GetWeakPtr());
++  auto run = base::BindOnce(
++      [](base::WeakPtr<AgentService> self,
++         workbench::WorkbenchHandler::AgentAccess access,
++         std::unique_ptr<Call> call) {
++        if (!self) {
++          return call->Fail("Meridian is closing.");
++        }
++        const std::string tool = call->tool;
++        base::DictValue input = call->input.Clone();
++        workbench::WorkbenchHandler::AgentTool(
++            self->profile_, tool, std::move(input), std::move(access),
++            base::BindOnce(
++                [](std::unique_ptr<Call> call,
++                   base::expected<base::Value, std::string> result) {
++                  if (result.has_value()) {
++                    call->Ok(std::move(*result));
++                  } else {
++                    call->Fail(result.error());
++                  }
++                },
++                std::move(call)));
++      },
++      weak_factory_.GetWeakPtr(), std::move(access));
++  std::string summary;
++  if (call->tool == "workbench_open") {
++    summary = "open a " + call->StrOr("kind", "shell") +
++              " terminal in the Workbench (" + call->StrOr("project", "") +
++              ")";
++  } else if (call->tool == "workbench_split") {
++    summary = "split a Workbench terminal";
++  } else if (call->tool == "workbench_send") {
++    summary = "type into a Workbench terminal: “" +
++              call->StrOr("text", "").substr(0, 160) + "”";
++  }
++  if (const std::string* command = call->Str("command");
++      !summary.empty() && command && !command->empty()) {
++    summary += " and run “" + command->substr(0, 160) + "”";
++  }
++  if (summary.empty()) {
++    return std::move(run).Run(std::move(call));
++  }
++  Confirm(std::move(call), summary, std::move(run));
++}
++
+ }  // namespace meridian
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index dcd6ec4ef5..d53c711b7c 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -90,6 +90,8 @@ class AgentService : public KeyedService {
+   // The space whose pinned tabs hold `item_id` ("" for a favorite).
+   std::string SpaceOfItem(const std::string& item_id);
+   void Run(std::unique_ptr<Call> call);
++  // workbench_*: the Workbench's terminals (WorkbenchHandler::AgentTool).
++  void Workbench(std::unique_ptr<Call> call);
+   // Asks the person in the window when the access level is "ask".
+   void Confirm(std::unique_ptr<Call> call,
+                std::string summary,
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 3d3ae90305..983b19bb28 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -779,5 +779,186 @@
+     "vendor"
+    ]
+   }
++ },
++ {
++  "name": "workbench_list",
++  "access": "read",
++  "description": "List the Workbench tabs (Meridian's IDE page) and their terminals: chats with Claude Code, Codex and other agents, and shells. Each terminal has terminal_id, kind, name, cwd, status (working, needs_you, done, idle; unknown when the program reports nothing), running, exit_code once it ended, program_status when its program reports OSC 7501, and position (how much output it has printed; for workbench_wait's since).",
++  "input_schema": {
++   "type": "object",
++   "properties": {}
++  }
++ },
++ {
++  "name": "workbench_open",
++  "access": "write",
++  "description": "Open a terminal or an agent chat in a project's Workbench tab (a new Workbench tab if none shows the project; the Workbench opens only folders the person opened there before). Returns the new terminal (as workbench_list).",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "project": {
++     "type": "string",
++     "description": "The project folder's absolute path (workbench_list shows the open ones)."
++    },
++    "kind": {
++     "type": "string",
++     "description": "\"shell\" (default), or an agent the Workbench offers: \"claude\", \"codex\", \"gemini\", \"copilot\", …"
++    },
++    "command": {
++     "type": "string",
++     "description": "Typed into it and run once it starts (a shell command, or a first message to an agent)."
++    },
++    "name": {
++     "type": "string",
++     "description": "Its tab's name."
++    }
++   },
++   "required": [
++    "project"
++   ]
++  }
++ },
++ {
++  "name": "workbench_split",
++  "access": "write",
++  "description": "Show two terminals of a Workbench tab side by side: terminal_id and other_terminal_id, or terminal_id and a new terminal opened next to it (kind, command, name as in workbench_open). Returns the new terminal, or shown: the two ids.",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "terminal_id": {
++     "type": "string",
++     "description": "Terminal id from workbench_list (\"<tab id>:<terminal>\")."
++    },
++    "other_terminal_id": {
++     "type": "string",
++     "description": "Another terminal of the same Workbench tab. Omit to open a new one."
++    },
++    "kind": {
++     "type": "string",
++     "description": "For a new terminal: as in workbench_open."
++    },
++    "command": {
++     "type": "string",
++     "description": "For a new terminal: as in workbench_open."
++    },
++    "name": {
++     "type": "string",
++     "description": "For a new terminal: its tab's name."
++    },
++    "direction": {
++     "type": "string",
++     "enum": [
++      "right",
++      "down"
++     ],
++     "description": "Where the second one goes: \"right\" (default) or \"down\"."
++    }
++   },
++   "required": [
++    "terminal_id"
++   ]
++  }
++ },
++ {
++  "name": "workbench_read",
++  "access": "read",
++  "description": "Read a Workbench terminal: \"screen\" (default) is what it shows now, line by line, with the cursor; \"output\" is its recent output as plain text (colours and other escape sequences removed). Both return position.",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "terminal_id": {
++     "type": "string",
++     "description": "Terminal id from workbench_list (\"<tab id>:<terminal>\")."
++    },
++    "mode": {
++     "type": "string",
++     "enum": [
++      "screen",
++      "output"
++     ]
++    },
++    "lines": {
++     "type": "integer",
++     "description": "For \"output\": how many of the last lines (default 100, max 5000)."
++    }
++   },
++   "required": [
++    "terminal_id"
++   ]
++  }
++ },
++ {
++  "name": "workbench_send",
++  "access": "write",
++  "description": "Type text into a Workbench terminal, as the person would. With submit, Enter is pressed after it (separately, so agents' prompts take it as sent). Returns position: the output from here on is the answer (workbench_wait's since).",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "terminal_id": {
++     "type": "string",
++     "description": "Terminal id from workbench_list (\"<tab id>:<terminal>\")."
++    },
++    "text": {
++     "type": "string",
++     "description": "What to type (control characters as themselves: \"\\u0003\" is Ctrl-C)."
++    },
++    "submit": {
++     "type": "boolean",
++     "description": "Press Enter after it (default false)."
++    }
++   },
++   "required": [
++    "terminal_id",
++    "text"
++   ]
++  }
++ },
++ {
++  "name": "workbench_wait",
++  "access": "read",
++  "description": "Wait until a Workbench terminal has a status (until \"status\"), prints output matching a regular expression (until \"output\"), or its program ends (until \"exit\"). Returns matched (false when the time ran out or the program ended first), match, status, running, exit_code, output (the plain-text output since `since`, its last 8000 bytes) and position.",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "terminal_id": {
++     "type": "string",
++     "description": "Terminal id from workbench_list (\"<tab id>:<terminal>\")."
++    },
++    "until": {
++     "type": "string",
++     "enum": [
++      "status",
++      "output",
++      "exit"
++     ]
++    },
++    "status": {
++     "type": "string",
++     "enum": [
++      "working",
++      "needs_you",
++      "done",
++      "idle"
++     ],
++     "description": "For until \"status\"."
++    },
++    "pattern": {
++     "type": "string",
++     "description": "For until \"output\": a regular expression (RE2 syntax) searched in the plain-text output."
++    },
++    "since": {
++     "type": "number",
++     "description": "For until \"output\": search the output from this position (from workbench_send, workbench_read or workbench_list). Default: only output printed after this call."
++    },
++    "timeout_ms": {
++     "type": "integer",
++     "description": "Default 30000, max 300000."
++    }
++   },
++   "required": [
++    "terminal_id",
++    "until"
++   ]
++  }
+  }
+ ]
+diff --git a/chrome/browser/meridian/commands_unittest.cc b/chrome/browser/meridian/commands_unittest.cc
+index 9e42aefa8e..b2f695aa2d 100644
+--- a/chrome/browser/meridian/commands_unittest.cc
++++ b/chrome/browser/meridian/commands_unittest.cc
+@@ -25,6 +25,7 @@ static_assert(IsMeridianCommand(IDC_MERIDIAN_ASK_PAGE));
+ static_assert(IsMeridianCommand(IDC_MERIDIAN_IMPORT_OTHER));
+ static_assert(IsMeridianCommand(IDC_MERIDIAN_SPACE_9));
+ static_assert(IsMeridianCommand(IDC_MERIDIAN_TOOLKIT));
++static_assert(IsMeridianCommand(IDC_MERIDIAN_QUIT_END_AGENTS));
+ 
+ // Every `#define IDC_MERIDIAN_<NAME> <number>` in chrome_command_ids.h, as
+ // the file says it (a new command needs no change here).
+diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
+index 81c28ed348..b5c5e7cc45 100644
+--- a/chrome/browser/meridian/helper_modes.cc
++++ b/chrome/browser/meridian/helper_modes.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/meridian/mission/mission_hook.h"
+ #include "chrome/browser/meridian/workbench/guard_hook.h"
+ #if BUILDFLAG(IS_POSIX)
++#include "chrome/browser/meridian/workbench/session_host.h"
+ #include "chrome/browser/meridian/workbench/term_host.h"
+ #include "chrome/browser/meridian/workbench/terminal.h"
+ #endif
+@@ -55,6 +56,13 @@ std::optional<int> Run(int argc, const char** argv) {
+     return RunMcpBridge(argc, argv);
+   }
+ #if BUILDFLAG(IS_POSIX)
++  // The session host's launcher first (its arguments name the host's too).
++  if (workbench::IsSessionLaunch(argc, argv)) {
++    return workbench::RunSessionLaunch(argc, argv);
++  }
++  if (workbench::IsSessionHost(argc, argv)) {
++    return workbench::RunSessionHost(argc, argv);
++  }
+   if (workbench::IsTermHost(argc, argv)) {
+     return workbench::RunTermHost(argc, argv);
+   }
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 8d727d216b..2173e77a2b 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -507,6 +507,77 @@ std::vector<std::string> MissionControl::TranscriptsOf(int owner_tab) const {
+   return out;
+ }
+ 
++std::string MissionControl::ReportProgramStatus(const std::string& node_id,
++                                               int owner_tab,
++                                               const std::string& term_id,
++                                               const std::string& project,
++                                               const std::string& state,
++                                               const std::string& kind,
++                                               const std::string& app,
++                                               const std::string& title,
++                                               const std::string& msg,
++                                               int progress) {
++  Node* node = node_id.empty() ? nullptr : Get(node_id);
++  if (!node || node->ended_at || node->dormant) {
++    // A terminal without an agent session (a shell, a tool started in it):
++    // one of its own, named by the program.
++    Node n;
++    n.owner_tab = owner_tab;
++    n.id = "term-" + RandomId(6);
++    n.kind = "session";
++    n.source = "program";
++    n.where = "local";
++    n.project = Clean(project, 60);
++    n.term_id = term_id;
++    n.status = "idle";
++    node = AddNode(std::move(n));
++    if (!node) {
++      return std::string();
++    }
++  }
++  std::vector<NamedSecret> sv = SecretValues();
++  node->program_status = true;
++  if (node->source == "program") {
++    node->label = Clean(!title.empty() ? title : !app.empty() ? app : "Terminal",
++                        60, sv);
++    node->sublabel = Clean(app, 40, sv);
++  }
++  const std::string text = Clean(msg, 160, sv);
++  auto unseen = [&] {
++    if (auto view = chats_.find(node->owner_tab);
++        view != chats_.end() && view->second.on_screen != node->term_id) {
++      node->unseen = true;
++    }
++  };
++  if (state == "blocked") {
++    const char* why = kind == "permission" ? "Needs permission"
++                      : kind == "question" ? "Has a question"
++                      : kind == "auth"     ? "Needs you to sign in"
++                                           : "Needs you";
++    SetStatus(*node, "waiting", text.empty() ? why : text);
++  } else if (state == "working") {
++    std::string line = text.empty() ? "Working" : text;
++    if (progress >= 0) {
++      line += " · " + base::NumberToString(progress) + "%";
++    }
++    node->turn_failed = false;
++    SetStatus(*node, "thinking", line);
++  } else if (state == "done" || state == "error") {
++    const bool was = Working(node->status) || node->status == "waiting";
++    node->turn_failed = state == "error";
++    SetStatus(*node, "idle",
++              !text.empty() ? text : state == "error" ? "Failed" : "Done");
++    if (was) {
++      unseen();
++    }
++  } else {
++    SetStatus(*node, "idle", text.empty() ? "Idle" : text);
++  }
++  node->last_event_at = Now();
++  Changed();
++  return node->id;
++}
++
+ void MissionControl::MoveTerminal(const std::string& node_id,
+                                   int owner_tab,
+                                   const std::string& term_id) {
+@@ -1633,9 +1704,14 @@ base::DictValue MissionControl::Counts() const {
+       .Set("live", live);
+ }
+ 
++std::string MissionControl::ChatStateOf(const std::string& node_id) const {
++  auto it = nodes_.find(node_id);
++  return it == nodes_.end() ? std::string() : ChatState(it->second);
++}
++
+ std::string MissionControl::ChatState(const Node& root) const {
+   if (root.kind != "session" || !root.parent_id.empty() || root.ended_at ||
+-      root.dormant || root.source != "claude") {
++      root.dormant || (root.source != "claude" && !root.program_status)) {
+     return std::string();
+   }
+   bool needs = root.status == "waiting";
+diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
+index 18fd6ef55c..01c3a261e5 100644
+--- a/chrome/browser/meridian/mission/mission_control.h
++++ b/chrome/browser/meridian/mission/mission_control.h
+@@ -133,6 +133,25 @@ class MissionControl : public KeyedService,
+                           const std::map<std::string, int>& counts);
+   void SetTerminalNames(int owner_tab,
+                         const std::map<std::string, std::string>& names);
++  // A program in Workbench terminal `term_id` (of the Workbench in
++  // `owner_tab`) said what it is doing with OSC 7501
++  // (workbench/program_status.h): `state` is its summary (idle, working,
++  // blocked, done, error, or "" once cleared). It goes on session `node_id`
++  // (the terminal's agent session); with none, the terminal gets a session of
++  // its own, whose id this returns (the same one after that).
++  std::string ReportProgramStatus(const std::string& node_id,
++                                  int owner_tab,
++                                  const std::string& term_id,
++                                  const std::string& project,
++                                  const std::string& state,
++                                  const std::string& kind,
++                                  const std::string& app,
++                                  const std::string& title,
++                                  const std::string& msg,
++                                  int progress);
++  // What a session's chat shows (needs, working, done, idle; "" when its
++  // agent tells nothing), as the Workbench's Chats list has it.
++  std::string ChatStateOf(const std::string& node_id) const;
+   // Enter in an agent's terminal (Codex has no per-tool hooks).
+   void TerminalInput(const std::string& node_id, const std::string& data);
+   void TerminalExit(const std::string& token,
+@@ -286,6 +305,9 @@ class MissionControl : public KeyedService,
+     double transcript_checked_at = 0;
+     bool running = false;
+     bool self_reported = false;
++    // Its status comes from the program itself (OSC 7501): any agent or
++    // tool, Claude Code's hooks or not.
++    bool program_status = false;
+     // Claude Code's status line numbers (context, usage limits, prompt
+     // cache, cost) and its transcript (for Context Insights).
+     struct Usage {
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index bd8ec80fba..878d32de47 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1258,6 +1258,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+     CopyActiveLink(browser);
+     return true;
+   }
++  // Workbench chats outlive a quit; this one ends them, then quits.
++  if (id == IDC_MERIDIAN_QUIT_END_AGENTS) {
++    workbench::WorkbenchHandler::QuitAndEndAgents();
++    return true;
++  }
+   // ⇧⌘X: the designer toolkit's dock in the active tab. Here, in the
+   // browser: the key reaches it wherever the keyboard is (the page, the
+   // address bar, the sidebar), unlike a key the page listens for.
+diff --git a/chrome/browser/meridian/workbench/program_status.cc b/chrome/browser/meridian/workbench/program_status.cc
+new file mode 100644
+index 0000000000..4bb5543e76
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/program_status.cc
+@@ -0,0 +1,372 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/program_status.h"
++
++#include <algorithm>
++#include <vector>
++
++#include "base/base64.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++
++namespace meridian::workbench {
++
++namespace {
++
++constexpr size_t kMaxSequence = 4096;
++constexpr size_t kMaxRecords = 256;
++constexpr size_t kMaxIdBytes = 128;
++constexpr size_t kMaxIdDepth = 8;
++constexpr size_t kMaxSegment = 32;
++constexpr size_t kMaxTitleEncoded = 256;
++constexpr size_t kMaxTitle = 192;
++constexpr size_t kMaxMsgEncoded = 2732;
++constexpr size_t kMaxMsg = 2048;
++
++bool IsKey(std::string_view s) {
++  return !s.empty() && std::ranges::all_of(s, [](char c) {
++    return c >= 'a' && c <= 'z';
++  });
++}
++
++bool IsValue(std::string_view s) {
++  return std::ranges::all_of(s, [](char c) {
++    return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '.' || c == ',' ||
++           c == '+' || c == '/' || c == '=' || c == '-';
++  });
++}
++
++// [A-Za-z0-9_.+-]{1,max}
++bool IsName(std::string_view s, size_t max) {
++  return !s.empty() && s.size() <= max && std::ranges::all_of(s, [](char c) {
++    return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '.' || c == '+' ||
++           c == '-';
++  });
++}
++
++bool IsId(std::string_view s) {
++  if (s.empty() || s.size() > kMaxIdBytes) {
++    return false;
++  }
++  std::vector<std::string_view> segments = base::SplitStringPiece(
++      s, "/", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
++  return segments.size() <= kMaxIdDepth &&
++         std::ranges::all_of(segments, [](std::string_view seg) {
++           return IsName(seg, kMaxSegment);
++         });
++}
++
++// Base64 text (padding optional) within its limits, without control
++// characters; nullopt if it isn't.
++std::optional<std::string> Text(std::string_view encoded,
++                                size_t max_encoded,
++                                size_t max) {
++  if (encoded.size() > max_encoded) {
++    return std::nullopt;
++  }
++  std::string text;
++  if (!base::Base64Decode(encoded, &text,
++                          base::Base64DecodePolicy::kForgiving) ||
++      text.size() > max || !base::IsStringUTF8(text)) {
++    return std::nullopt;
++  }
++  for (unsigned char c : text) {
++    if (c < 0x20 || c == 0x7f) {
++      return std::nullopt;
++    }
++  }
++  // C1 controls (U+0080-U+009F) are control characters too.
++  for (size_t i = 0; i + 1 < text.size(); ++i) {
++    if (static_cast<unsigned char>(text[i]) == 0xc2 &&
++        static_cast<unsigned char>(text[i + 1]) >= 0x80 &&
++        static_cast<unsigned char>(text[i + 1]) <= 0x9f) {
++      return std::nullopt;
++    }
++  }
++  return text;
++}
++
++int Rank(const std::string& state) {
++  if (state == "blocked") {
++    return 5;
++  }
++  if (state == "working") {
++    return 4;
++  }
++  if (state == "error") {
++    return 3;
++  }
++  if (state == "done") {
++    return 2;
++  }
++  return 1;  // idle
++}
++
++}  // namespace
++
++ProgramStatus::ProgramStatus() = default;
++ProgramStatus::~ProgramStatus() = default;
++
++bool ProgramStatus::Feed(std::string_view data, std::string* reply) {
++  const Summary before = summary_;
++  for (char c : data) {
++    switch (mode_) {
++      case Mode::kText:
++        if (c == '\x1b') {
++          mode_ = Mode::kEsc;
++        }
++        break;
++      case Mode::kEsc:
++        if (c == ']') {
++          mode_ = Mode::kOsc;
++          osc_.clear();
++        } else if (c == 'c') {
++          // RIS, a full reset: every record goes.
++          records_.clear();
++          mode_ = Mode::kText;
++        } else if (c != '\x1b') {
++          mode_ = Mode::kText;
++        }
++        break;
++      case Mode::kOsc:
++        if (c == '\x07') {
++          Sequence(osc_, reply);
++          mode_ = Mode::kText;
++        } else if (c == '\x1b') {
++          mode_ = Mode::kOscEsc;
++        } else if (c == '\x18' || c == '\x1a') {
++          mode_ = Mode::kText;  // CAN, SUB: the sequence is abandoned
++        } else if (osc_.size() >= kMaxSequence) {
++          mode_ = Mode::kSkip;  // too long: ignored to its end
++        } else {
++          osc_.push_back(c);
++        }
++        break;
++      case Mode::kOscEsc:
++        if (c == '\\') {
++          Sequence(osc_, reply);
++          mode_ = Mode::kText;
++        } else {
++          // Another escape sequence starts: this one is abandoned.
++          mode_ = c == ']' ? Mode::kOsc : Mode::kText;
++          osc_.clear();
++        }
++        break;
++      case Mode::kSkip:
++        if (c == '\x07' || c == '\x18' || c == '\x1a') {
++          mode_ = Mode::kText;
++        } else if (c == '\x1b') {
++          mode_ = Mode::kSkipEsc;
++        }
++        break;
++      case Mode::kSkipEsc:
++        mode_ = c == ']' ? Mode::kOsc : Mode::kText;
++        osc_.clear();
++        break;
++    }
++  }
++  Resummarize();
++  return !(summary_ == before);
++}
++
++bool ProgramStatus::ProgramExited() {
++  DropActive();
++  return Resummarize();
++}
++
++void ProgramStatus::Sequence(std::string_view osc, std::string* reply) {
++  if (osc == "7501;?") {
++    if (reply) {
++      reply->append(kDetectReply);
++    }
++    return;
++  }
++  if (osc.starts_with("7501;")) {
++    Report(osc.substr(5));
++    return;
++  }
++  // OSC 133 ; A: the shell prompts again.
++  if (osc == "133;A" || osc.starts_with("133;A;")) {
++    DropActive();
++  }
++}
++
++void ProgramStatus::Report(std::string_view pairs) {
++  std::map<std::string, std::string> kv;
++  for (std::string_view pair : base::SplitStringPiece(
++           pairs, ":", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
++    const size_t eq = pair.find('=');
++    if (eq == std::string_view::npos || !IsKey(pair.substr(0, eq)) ||
++        !IsValue(pair.substr(eq + 1))) {
++      continue;  // malformed: skipped
++    }
++    kv[std::string(pair.substr(0, eq))] = std::string(pair.substr(eq + 1));
++  }
++  static constexpr std::string_view kStates[] = {
++      "idle", "working", "done", "blocked", "error", "clear"};
++  auto state = kv.find("state");
++  if (state == kv.end() ||
++      std::ranges::find(kStates, state->second) == std::end(kStates)) {
++    return;  // no state, or one not known: the whole report is ignored
++  }
++  reported_ = true;
++  std::string id;
++  if (auto it = kv.find("id"); it != kv.end() && IsId(it->second)) {
++    id = it->second;
++  }
++  ++seq_;
++  if (state->second == "clear") {
++    if (id.empty()) {
++      records_.clear();
++      return;
++    }
++    std::erase_if(records_, [&](const auto& r) {
++      return r.first == id || r.first.starts_with(id + "/");
++    });
++    return;
++  }
++  Record r;
++  r.state = state->second;
++  r.seq = seq_;
++  if (auto it = kv.find("kind"); it != kv.end() && r.state == "blocked" &&
++                                 (it->second == "permission" ||
++                                  it->second == "question" ||
++                                  it->second == "auth")) {
++    r.kind = it->second;
++  }
++  if (auto it = kv.find("progress");
++      it != kv.end() && (r.state == "working" || r.state == "blocked")) {
++    int p = -1;
++    if (base::StringToInt(it->second, &p) && p >= 0 && p <= 100) {
++      r.progress = p;
++    }
++  }
++  if (auto it = kv.find("app"); it != kv.end() && IsName(it->second, 32)) {
++    r.app = it->second;
++  }
++  if (auto it = kv.find("title"); it != kv.end()) {
++    r.title = Text(it->second, kMaxTitleEncoded, kMaxTitle).value_or("");
++  }
++  if (auto it = kv.find("msg"); it != kv.end()) {
++    r.msg = Text(it->second, kMaxMsgEncoded, kMaxMsg).value_or("");
++  }
++  records_[id] = std::move(r);
++  if (records_.size() > kMaxRecords) {
++    auto oldest = std::ranges::min_element(
++        records_, {}, [](const auto& e) { return e.second.seq; });
++    records_.erase(oldest);
++  }
++}
++
++void ProgramStatus::DropActive() {
++  std::erase_if(records_, [](const auto& r) {
++    return r.second.state == "working" || r.second.state == "blocked";
++  });
++}
++
++std::string ProgramStatus::AppOf(const std::string& id) const {
++  for (std::string at = id;;) {
++    if (auto it = records_.find(at); it != records_.end() &&
++                                     !it->second.app.empty()) {
++      return it->second.app;
++    }
++    if (at.empty()) {
++      return std::string();
++    }
++    const size_t slash = at.rfind('/');
++    at = slash == std::string::npos ? std::string() : at.substr(0, slash);
++  }
++}
++
++bool ProgramStatus::Resummarize() {
++  const Record* best = nullptr;
++  const std::string* best_id = nullptr;
++  for (const auto& [id, r] : records_) {
++    if (!best || Rank(r.state) > Rank(best->state) ||
++        (Rank(r.state) == Rank(best->state) && r.seq > best->seq)) {
++      best = &r;
++      best_id = &id;
++    }
++  }
++  Summary next;
++  if (best) {
++    next.state = best->state;
++    next.kind = best->kind;
++    next.app = AppOf(*best_id);
++    next.title = best->title;
++    next.msg = best->msg;
++    next.progress = best->progress;
++  }
++  if (next == summary_) {
++    return false;
++  }
++  summary_ = std::move(next);
++  return true;
++}
++
++void PlainText::Feed(std::string_view data) {
++  const size_t before = text_.size();
++  for (char ch : data) {
++    const unsigned char c = static_cast<unsigned char>(ch);
++    switch (mode_) {
++      case Mode::kText:
++        if (c == 0x1b) {
++          mode_ = Mode::kEsc;
++        } else if (c == '\n' || c == '\t' || c >= 0x20) {
++          if (c != 0x7f) {
++            text_.push_back(ch);
++          }
++        }
++        break;
++      case Mode::kEsc:
++        if (c == '[') {
++          mode_ = Mode::kCsi;
++        } else if (c == ']' || c == 'P' || c == '^' || c == '_' || c == 'X') {
++          mode_ = Mode::kString;  // OSC, DCS, PM, APC, SOS: to ST or BEL
++        } else {
++          mode_ = Mode::kText;  // a two-byte sequence
++        }
++        break;
++      case Mode::kCsi:
++        if (c >= 0x40 && c <= 0x7e) {
++          mode_ = Mode::kText;
++        }
++        break;
++      case Mode::kString:
++        if (c == 0x07) {
++          mode_ = Mode::kText;
++        } else if (c == 0x1b) {
++          mode_ = Mode::kStringEsc;
++        }
++        break;
++      case Mode::kStringEsc:
++        mode_ = c == '\\' ? Mode::kText : Mode::kString;
++        break;
++    }
++  }
++  total_ += text_.size() - before;
++  if (text_.size() > max_) {
++    size_t cut = text_.size() - max_;
++    while (cut < text_.size() &&
++           (static_cast<unsigned char>(text_[cut]) & 0xc0) == 0x80) {
++      ++cut;
++    }
++    text_.erase(0, cut);
++  }
++}
++
++std::string_view PlainText::Since(uint64_t from) const {
++  const uint64_t front = total_ - text_.size();
++  if (from <= front) {
++    return text_;
++  }
++  if (from >= total_) {
++    return std::string_view();
++  }
++  return std::string_view(text_).substr(static_cast<size_t>(from - front));
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/program_status.h b/chrome/browser/meridian/workbench/program_status.h
+new file mode 100644
+index 0000000000..9a5efd84ed
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/program_status.h
+@@ -0,0 +1,124 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_PROGRAM_STATUS_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_PROGRAM_STATUS_H_
++
++#include <cstdint>
++#include <map>
++#include <optional>
++#include <string>
++#include <string_view>
++
++namespace meridian::workbench {
++
++// OSC 7501, "program status": what a program in a terminal says it is doing.
++// Spec: https://www.superlogical.com/rex/docs/build/program-status (rev 0.4,
++// 2026-10-10), from Superlogical's Rex and Ghostty; herdr reads it too.
++//
++//   OSC 7501 ; pairs ST        a report    (OSC = ESC ], ST = ESC \ or BEL)
++//   OSC 7501 ; ? ST            feature detection
++//   pairs := pair (":" pair)*, pair := key "=" value,
++//   key := [a-z]+, value := [A-Za-z0-9_.,+/=-]*
++//
++// A malformed pair is skipped, unknown keys are ignored, the last of a
++// repeated key wins. state (required): idle working done blocked error clear;
++// another value drops the report. id: a path of 1-32 [A-Za-z0-9_.+-] segments
++// ("/"), 128 bytes and 8 levels at most; absent, the root record. kind (with
++// blocked only): permission question auth. progress (working, blocked):
++// 0-100. app: 1-32 [A-Za-z0-9_.+-], inherited from the nearest ancestor.
++// title (192 bytes decoded), msg (2048): base64 of UTF-8 text, padding
++// optional, no control characters.
++//
++// Each report replaces its record; clear removes the record and those below
++// it (without an id, all). working and blocked last until replaced, cleared,
++// the program exits or the shell prompts again (OSC 133 ; A); done and error
++// survive both. A full reset (ESC c) removes everything. 4096 bytes per
++// sequence, 256 records (the least recently updated goes).
++class ProgramStatus {
++ public:
++  // The terminal's status as one line: the record that matters most
++  // (blocked > working > error > done > idle; the latest of equals).
++  struct Summary {
++    std::string state;  // "" (nothing reported, or all cleared), or a state
++    std::string kind;
++    std::string app;
++    std::string title;
++    std::string msg;
++    int progress = -1;
++    bool operator==(const Summary&) const = default;
++  };
++
++  ProgramStatus();
++  ProgramStatus(const ProgramStatus&) = delete;
++  ProgramStatus& operator=(const ProgramStatus&) = delete;
++  ~ProgramStatus();
++
++  // The terminal's output, as it comes (sequences may be split across
++  // calls). True if the summary changed. Feature detection's answer, for the
++  // program's input, is added to `reply`.
++  bool Feed(std::string_view data, std::string* reply);
++  // The program ended: working and blocked records go.
++  bool ProgramExited();
++
++  const Summary& summary() const { return summary_; }
++  // Whether the program ever reported (a terminal that speaks OSC 7501).
++  bool reported() const { return reported_; }
++
++  // The answer to `OSC 7501 ; ?`.
++  static constexpr std::string_view kDetectReply =
++      "\x1b]7501;?:states=idle,working,done,blocked,error"
++      ":kinds=permission,question,auth\x1b\\";
++
++ private:
++  struct Record {
++    std::string state;
++    std::string kind;
++    std::string app;
++    std::string title;
++    std::string msg;
++    int progress = -1;
++    uint64_t seq = 0;
++  };
++
++  void Sequence(std::string_view osc, std::string* reply);
++  void Report(std::string_view pairs);
++  void DropActive();
++  bool Resummarize();
++  std::string AppOf(const std::string& id) const;
++
++  // The parser: where it is in an escape sequence, and the OSC so far.
++  enum class Mode { kText, kEsc, kOsc, kOscEsc, kSkip, kSkipEsc };
++  Mode mode_ = Mode::kText;
++  std::string osc_;
++  std::map<std::string, Record> records_;  // "" is the root
++  uint64_t seq_ = 0;
++  bool reported_ = false;
++  Summary summary_;
++};
++
++// A terminal's output as plain text: escape sequences (colours, cursor
++// moves, OSCs) and other control characters out, "\r" dropped, the last
++// `max` bytes kept. What agents read and wait for (Workbench MCP tools).
++class PlainText {
++ public:
++  explicit PlainText(size_t max) : max_(max) {}
++  void Feed(std::string_view data);
++  const std::string& text() const { return text_; }
++  // Bytes ever kept (so a position stays valid while the front goes).
++  uint64_t total() const { return total_; }
++  // The text after position `from` (a total() of earlier), what's left of it.
++  std::string_view Since(uint64_t from) const;
++
++ private:
++  enum class Mode { kText, kEsc, kCsi, kString, kStringEsc };
++  Mode mode_ = Mode::kText;
++  const size_t max_;
++  std::string text_;
++  uint64_t total_ = 0;
++};
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_PROGRAM_STATUS_H_
+diff --git a/chrome/browser/meridian/workbench/program_status_unittest.cc b/chrome/browser/meridian/workbench/program_status_unittest.cc
+new file mode 100644
+index 0000000000..0bc1a7e692
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/program_status_unittest.cc
+@@ -0,0 +1,153 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/program_status.h"
++
++#include <string>
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++// "Apply" and "Plan" in base64 (the spec's msg and title are base64 UTF-8).
++constexpr char kApply[] = "QXBwbHk=";
++constexpr char kApplyNoPad[] = "QXBwbHk";
++
++std::string Osc(const std::string& body, bool bel = false) {
++  return "\x1b]7501;" + body + (bel ? "\x07" : "\x1b\\");
++}
++
++TEST(ProgramStatusTest, ReportsSetTheStateWithEitherTerminator) {
++  ProgramStatus s;
++  EXPECT_TRUE(s.Feed("hello " + Osc("state=working") + " there", nullptr));
++  EXPECT_EQ(s.summary().state, "working");
++  EXPECT_TRUE(s.Feed(Osc("state=done", /*bel=*/true), nullptr));
++  EXPECT_EQ(s.summary().state, "done");
++  EXPECT_TRUE(s.reported());
++}
++
++TEST(ProgramStatusTest, SequencesSplitAcrossReads) {
++  ProgramStatus s;
++  const std::string seq = Osc("state=blocked:kind=permission:app=terraform:msg=" +
++                              std::string(kApply));
++  for (char c : seq) {
++    s.Feed(std::string(1, c), nullptr);
++  }
++  EXPECT_EQ(s.summary().state, "blocked");
++  EXPECT_EQ(s.summary().kind, "permission");
++  EXPECT_EQ(s.summary().app, "terraform");
++  EXPECT_EQ(s.summary().msg, "Apply");
++}
++
++TEST(ProgramStatusTest, UnknownOrMissingStateDropsTheReport) {
++  ProgramStatus s;
++  s.Feed(Osc("state=working"), nullptr);
++  EXPECT_FALSE(s.Feed(Osc("state=sleeping"), nullptr));
++  EXPECT_FALSE(s.Feed(Osc("msg=" + std::string(kApply)), nullptr));
++  EXPECT_EQ(s.summary().state, "working");
++}
++
++TEST(ProgramStatusTest, MalformedPairsAreSkippedUnknownKeysIgnoredLastWins) {
++  ProgramStatus s;
++  s.Feed(Osc("state=idle:BAD=1:x=a b:future=1:state=working:progress=40"),
++         nullptr);
++  EXPECT_EQ(s.summary().state, "working");
++  EXPECT_EQ(s.summary().progress, 40);
++  // progress and kind only where the spec allows them.
++  s.Feed(Osc("state=done:progress=50:kind=permission"), nullptr);
++  EXPECT_EQ(s.summary().state, "done");
++  EXPECT_EQ(s.summary().progress, -1);
++  EXPECT_EQ(s.summary().kind, "");
++  s.Feed(Osc("state=working:progress=101"), nullptr);
++  EXPECT_EQ(s.summary().progress, -1);
++}
++
++TEST(ProgramStatusTest, TextIsBase64PaddingOptionalWithoutControls) {
++  ProgramStatus s;
++  s.Feed(Osc("state=working:msg=" + std::string(kApplyNoPad)), nullptr);
++  EXPECT_EQ(s.summary().msg, "Apply");
++  // "a\nb": a newline is a control character, so no text.
++  s.Feed(Osc("state=working:msg=YQpi"), nullptr);
++  EXPECT_EQ(s.summary().msg, "");
++  // A title longer than 256 encoded bytes isn't taken.
++  s.Feed(Osc("state=working:title=" + std::string(260, 'Q')), nullptr);
++  EXPECT_EQ(s.summary().title, "");
++}
++
++TEST(ProgramStatusTest, RecordsByIdTheOneThatMattersMostShows) {
++  ProgramStatus s;
++  s.Feed(Osc("state=working:id=build:app=make"), nullptr);
++  s.Feed(Osc("state=blocked:id=build/deploy:kind=question"), nullptr);
++  EXPECT_EQ(s.summary().state, "blocked");
++  EXPECT_EQ(s.summary().app, "make");  // inherited from the parent
++  // clear takes the record and those below it.
++  s.Feed(Osc("state=clear:id=build"), nullptr);
++  EXPECT_EQ(s.summary().state, "");
++  s.Feed(Osc("state=done:id=a") + Osc("state=error:id=b"), nullptr);
++  EXPECT_EQ(s.summary().state, "error");
++  s.Feed(Osc("state=clear"), nullptr);
++  EXPECT_EQ(s.summary().state, "");
++}
++
++TEST(ProgramStatusTest, PromptAndExitEndWorkingNotDone) {
++  ProgramStatus s;
++  s.Feed(Osc("state=working:id=a") + Osc("state=done:id=b"), nullptr);
++  EXPECT_EQ(s.summary().state, "working");
++  s.Feed("\x1b]133;A\x07$ ", nullptr);
++  EXPECT_EQ(s.summary().state, "done");
++  s.Feed(Osc("state=blocked:id=c"), nullptr);
++  EXPECT_TRUE(s.ProgramExited());
++  EXPECT_EQ(s.summary().state, "done");
++}
++
++TEST(ProgramStatusTest, FullResetClearsEverything) {
++  ProgramStatus s;
++  s.Feed(Osc("state=done"), nullptr);
++  s.Feed("\x1b" "c", nullptr);
++  EXPECT_EQ(s.summary().state, "");
++}
++
++TEST(ProgramStatusTest, FeatureDetectionIsAnswered) {
++  ProgramStatus s;
++  std::string reply;
++  s.Feed("\x1b]7501;?\x1b\\\x1b[c", &reply);
++  EXPECT_EQ(reply, ProgramStatus::kDetectReply);
++  EXPECT_EQ(s.summary().state, "");
++}
++
++TEST(ProgramStatusTest, OverlongSequencesAndOtherOscsAreIgnored) {
++  ProgramStatus s;
++  s.Feed("\x1b]7501;state=working:msg=" + std::string(5000, 'A') + "\x07",
++         nullptr);
++  EXPECT_EQ(s.summary().state, "");
++  s.Feed("\x1b]0;title\x07\x1b]8;;http://x\x1b\\", nullptr);
++  EXPECT_EQ(s.summary().state, "");
++  // Still parses after them.
++  s.Feed(Osc("state=idle"), nullptr);
++  EXPECT_EQ(s.summary().state, "idle");
++}
++
++TEST(ProgramStatusTest, AtMost256RecordsTheOldestGoes) {
++  ProgramStatus s;
++  s.Feed(Osc("state=blocked:id=first"), nullptr);
++  for (int i = 0; i < 256; ++i) {
++    s.Feed(Osc("state=idle:id=r" + std::to_string(i)), nullptr);
++  }
++  EXPECT_EQ(s.summary().state, "idle");
++}
++
++TEST(PlainTextTest, EscapesOutAcrossReadsAndPositionsStayValid) {
++  PlainText p(16);
++  p.Feed("\x1b[1;32mgre");
++  p.Feed("en\x1b[0m\r\nnext\x1b]0;title\x07!");
++  EXPECT_EQ(p.text(), "green\nnext!");
++  const uint64_t at = p.total();
++  p.Feed("\x1b]7501;state=done\x1b\\ more text here");
++  EXPECT_EQ(p.Since(at), " more text here");
++  EXPECT_LE(p.text().size(), 16u);
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/session_host.cc b/chrome/browser/meridian/workbench/session_host.cc
+new file mode 100644
+index 0000000000..0bf52b6d3e
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/session_host.cc
+@@ -0,0 +1,1272 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/session_host.h"
++
++#include <dirent.h>
++#include <limits.h>
++#include <stdlib.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <signal.h>
++#include <spawn.h>
++#include <sys/ioctl.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/time.h>
++#include <sys/un.h>
++#include <sys/wait.h>
++#include <termios.h>
++#include <time.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <array>
++#include <map>
++#include <optional>
++#include <set>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/base64.h"
++#include "base/base_paths.h"
++#include "base/compiler_specific.h"
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++#include "base/no_destructor.h"
++#include "base/path_service.h"
++#include "base/rand_util.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/synchronization/lock.h"
++#include "build/build_config.h"
++#include "chrome/browser/meridian/agents_helper/agents_path.h"
++#include "crypto/secure_util.h"
++
++extern char** environ;
++
++#if BUILDFLAG(IS_MAC)
++// libSystem: the child is its own responsible process (terminal.cc).
++extern "C" int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t attrs,
++                                                     int disclaim);
++#endif
++
++namespace meridian::workbench {
++
++namespace {
++
++constexpr std::string_view kHostSwitch = "--meridian-session-host=";
++constexpr std::string_view kLaunchSwitch = "--meridian-session-launch";
++constexpr std::string_view kTokenSwitch = "--meridian-session-token=";
++constexpr std::string_view kProtocolSwitch = "--meridian-session-protocol=";
++constexpr size_t kScrollback = 2 << 20;      // per session, the tail
++constexpr size_t kMaxFrame = 16 << 20;       // one frame
++constexpr size_t kMaxQueued = 32 << 20;      // unsent to one client
++constexpr int kGraceSeconds = 4;             // no sessions left: the host ends
++constexpr int kFirstSessionSeconds = 30;     // started, nothing came: ends
++
++base::span<const char*> Args(int argc, const char** argv) {
++  return UNSAFE_BUFFERS(base::span(argv, static_cast<size_t>(argc)));
++}
++
++std::string Arg(int argc, const char** argv, std::string_view name) {
++  for (const char* a : Args(argc, argv).subspan(1u)) {
++    if (a && std::string_view(a).starts_with(name)) {
++      return std::string(std::string_view(a).substr(name.size()));
++    }
++  }
++  return std::string();
++}
++
++bool HasArg(int argc, const char** argv, std::string_view name) {
++  for (const char* a : Args(argc, argv).subspan(1u)) {
++    if (a && std::string_view(a).starts_with(name)) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// A folder only this user can use: ours, 0700, not a link.
++bool PrivateDir(const std::string& dir) {
++  struct stat st;
++  return lstat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode) &&
++         st.st_uid == getuid() && (st.st_mode & 0077) == 0;
++}
++
++bool MakePrivateDir(const std::string& dir) {
++  mkdir(dir.c_str(), 0700);
++  return PrivateDir(dir);
++}
++
++std::string Parent(const std::string& path) {
++  return path.substr(0, path.rfind('/'));
++}
++
++bool FillAddr(const std::string& path, sockaddr_un* addr) {
++  *addr = {};
++  addr->sun_family = AF_UNIX;
++  if (path.empty() || path.size() >= sizeof(addr->sun_path)) {
++    return false;
++  }
++  std::ranges::copy(path, base::span(addr->sun_path).begin());
++  return true;
++}
++
++std::string ReadSmallFile(const std::string& path) {
++  int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
++  if (fd < 0) {
++    return std::string();
++  }
++  struct stat st;
++  std::string out;
++  // Only this user's, unreadable to others.
++  if (fstat(fd, &st) == 0 && st.st_uid == getuid() &&
++      (st.st_mode & 0077) == 0) {
++    std::array<char, 256> chunk;
++    ssize_t n;
++    while ((n = read(fd, chunk.data(), chunk.size())) > 0 && out.size() < 1024) {
++      out.append(chunk.data(), static_cast<size_t>(n));
++    }
++  }
++  close(fd);
++  while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
++    out.pop_back();
++  }
++  return out;
++}
++
++std::string B64(std::string_view s) {
++  return base::Base64Encode(base::as_byte_span(s));
++}
++
++uint32_t Le32(std::string_view s) {
++  return static_cast<uint32_t>(static_cast<unsigned char>(s[0])) |
++         static_cast<uint32_t>(static_cast<unsigned char>(s[1])) << 8 |
++         static_cast<uint32_t>(static_cast<unsigned char>(s[2])) << 16 |
++         static_cast<uint32_t>(static_cast<unsigned char>(s[3])) << 24;
++}
++
++std::string Field(const std::vector<std::pair<std::string, std::string>>& kv,
++                  std::string_view key) {
++  for (const auto& [k, v] : kv) {
++    if (k == key) {
++      return v;
++    }
++  }
++  return std::string();
++}
++
++int IntField(const std::vector<std::pair<std::string, std::string>>& kv,
++             std::string_view key) {
++  int v = 0;
++  base::StringToInt(Field(kv, key), &v);
++  return v;
++}
++
++// ------------------------------------------------------------------ host
++
++struct Session {
++  std::string id;
++  int pid = 0;
++  int master = -1;
++  std::string scrollback;
++  std::string meta;
++  bool eof = false;
++  bool reaped = false;
++  int code = -1;
++  int signal = 0;
++  time_t kill_at = 0;  // SIGKILL then, if still there
++  // The program ended while something it left still holds the pty: the
++  // session is over by then all the same.
++  time_t eof_deadline = 0;
++  // Typed input the pty hasn't taken yet.
++  std::string input;
++  // A redraw: the size to put back, and when.
++  winsize restore = {};
++  int64_t restore_at = 0;
++};
++
++struct Client {
++  int fd = -1;
++  std::string in;
++  std::string out;
++  bool authed = false;
++  time_t since = 0;
++  std::string attached;  // a session id
++  bool close_after_flush = false;
++};
++
++int64_t NowMs() {
++  timespec ts;
++  clock_gettime(CLOCK_MONOTONIC, &ts);
++  return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
++}
++
++class Host {
++ public:
++  Host(int listener, std::string token, int protocol)
++      : listener_(listener), token_(std::move(token)), protocol_(protocol) {}
++
++  int Run() {
++    started_ = time(nullptr);
++    std::array<char, 65536> chunk;
++    while (true) {
++      std::vector<pollfd> fds = {{listener_, POLLIN, 0}};
++      std::vector<std::pair<bool, std::string>> what;  // client?, key
++      for (auto& [fd, c] : clients_) {
++        fds.push_back({fd, static_cast<short>(
++                               POLLIN | (c.out.empty() ? 0 : POLLOUT)),
++                       0});
++        what.emplace_back(true, base::NumberToString(fd));
++      }
++      for (auto& [id, s] : sessions_) {
++        if (!s.eof) {
++          fds.push_back({s.master, static_cast<short>(
++                                       POLLIN | (s.input.empty() ? 0 : POLLOUT)),
++                         0});
++          what.emplace_back(false, id);
++        }
++      }
++      int ready = poll(fds.data(), fds.size(), 200);
++      if (ready > 0 && (fds[0].revents & POLLIN)) {
++        Accept();
++      }
++      for (size_t i = 1; ready > 0 && i < fds.size(); ++i) {
++        if (!fds[i].revents) {
++          continue;
++        }
++        const auto& [is_client, key] = what[i - 1];
++        if (is_client) {
++          int fd = 0;
++          base::StringToInt(key, &fd);
++          auto it = clients_.find(fd);
++          if (it == clients_.end()) {
++            continue;
++          }
++          if (fds[i].revents & POLLOUT) {
++            Flush(it->second);
++          }
++          if (fds[i].revents & (POLLIN | POLLHUP | POLLERR)) {
++            ssize_t n = read(fd, chunk.data(), chunk.size());
++            if (n > 0) {
++              it->second.in.append(chunk.data(), static_cast<size_t>(n));
++              Serve(it->second);
++            } else if (n == 0 || (errno != EAGAIN && errno != EINTR)) {
++              Drop(fd);
++            }
++          }
++        } else {
++          auto it = sessions_.find(key);
++          if (it == sessions_.end()) {
++            continue;
++          }
++          if (fds[i].revents & POLLOUT) {
++            Type(it->second);
++          }
++          if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR))) {
++            continue;
++          }
++          ssize_t n = read(it->second.master, chunk.data(), chunk.size());
++          if (n > 0) {
++            Output(it->second, std::string_view(chunk.data(),
++                                                static_cast<size_t>(n)));
++          } else if (n == 0 || (errno != EAGAIN && errno != EINTR)) {
++            // EIO: the pty's other side is closed (the program ended).
++            it->second.eof = true;
++          }
++        }
++      }
++      Reap();
++      Timers();
++      // Clients that were told to go, and those that never said who they
++      // are.
++      const time_t now = time(nullptr);
++      std::vector<int> gone;
++      for (auto& [fd, c] : clients_) {
++        if ((c.close_after_flush && c.out.empty()) ||
++            (!c.authed && now - c.since > 5)) {
++          gone.push_back(fd);
++        }
++      }
++      for (int fd : gone) {
++        Drop(fd);
++      }
++      // Its lifetime: it ends once there is nothing to keep.
++      if (!sessions_.empty()) {
++        had_sessions_ = true;
++        empty_since_ = 0;
++      } else if (had_sessions_) {
++        if (!empty_since_) {
++          empty_since_ = now;
++        } else if (now - empty_since_ > kGraceSeconds && clients_.empty()) {
++          break;
++        }
++      } else if (now - started_ > kFirstSessionSeconds && clients_.empty()) {
++        break;
++      }
++    }
++    return 0;
++  }
++
++ private:
++  void Accept() {
++    int fd = accept(listener_, nullptr, nullptr);
++    if (fd < 0) {
++      return;
++    }
++    // The same user, or nobody.
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++    ucred cred = {};
++    socklen_t len = sizeof(cred);
++    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) != 0 ||
++        cred.uid != getuid()) {
++      close(fd);
++      return;
++    }
++#else
++    uid_t uid = static_cast<uid_t>(-1);
++    gid_t gid;
++    if (getpeereid(fd, &uid, &gid) != 0 || uid != getuid()) {
++      close(fd);
++      return;
++    }
++#endif
++    fcntl(fd, F_SETFD, FD_CLOEXEC);
++    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
++#if BUILDFLAG(IS_MAC)
++    int one = 1;
++    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
++#endif
++    Client c;
++    c.fd = fd;
++    c.since = time(nullptr);
++    clients_[fd] = std::move(c);
++  }
++
++  void Drop(int fd) {
++    clients_.erase(fd);
++    close(fd);
++  }
++
++  void Send(Client& c, char type, std::string_view body) {
++    if (c.out.size() > kMaxQueued) {
++      // It doesn't read: it goes (it attaches again, with the scrollback).
++      c.close_after_flush = true;
++      c.out.clear();
++      shutdown(c.fd, SHUT_RDWR);
++      return;
++    }
++    c.out += Frame(type, body);
++    Flush(c);
++  }
++
++  void Flush(Client& c) {
++    while (!c.out.empty()) {
++      ssize_t n = send(c.fd, c.out.data(), c.out.size(), 0);
++      if (n <= 0) {
++        if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
++          return;
++        }
++        c.out.clear();
++        c.close_after_flush = true;
++        return;
++      }
++      c.out.erase(0, static_cast<size_t>(n));
++    }
++  }
++
++  void Fail(Client& c, const std::string& error) {
++    Send(c, 'E', error);
++    c.close_after_flush = true;
++  }
++
++  void Serve(Client& c) {
++    char type;
++    std::string body;
++    bool bad = false;
++    while (!c.close_after_flush && TakeFrame(c.in, &type, &body, &bad)) {
++      if (!c.authed) {
++        // The first frame says who it is, or the connection ends.
++        auto kv = ParseFields(body);
++        const std::string token = Field(kv, "token");
++        if (type != 'H' || token.size() != token_.size() ||
++            !crypto::SecureMemEqual(base::as_byte_span(token),
++                                    base::as_byte_span(token_))) {
++          c.close_after_flush = true;
++          c.in.clear();
++          shutdown(c.fd, SHUT_RDWR);
++          return;
++        }
++        c.authed = true;
++        Send(c, 'O',
++             Fields({{"protocol", base::NumberToString(protocol_)},
++                     {"sessions", base::NumberToString(sessions_.size())}}));
++        continue;
++      }
++      if (!c.attached.empty()) {
++        Attached(c, type, body);
++        continue;
++      }
++      switch (type) {
++        case 'S':
++          Spawn(c, ParseFields(body));
++          break;
++        case 'A':
++          Attach(c, Field(ParseFields(body), "id"));
++          break;
++        case 'L': {
++          std::vector<std::pair<std::string, std::string>> kv;
++          for (const std::string& id : order_) {
++            auto it = sessions_.find(id);
++            if (it == sessions_.end()) {
++              continue;
++            }
++            kv.emplace_back("id", id);
++            kv.emplace_back("pid", base::NumberToString(it->second.pid));
++            kv.emplace_back("meta", it->second.meta);
++          }
++          Send(c, 'O', Fields(kv));
++          c.close_after_flush = true;
++          break;
++        }
++        case 'X': {
++          const size_t n = sessions_.size();
++          for (auto& [id, s] : sessions_) {
++            Kill(s);
++          }
++          Send(c, 'O', Fields({{"ended", base::NumberToString(n)}}));
++          c.close_after_flush = true;
++          break;
++        }
++        default:
++          Fail(c, "unknown request");
++      }
++    }
++    if (bad) {
++      c.close_after_flush = true;
++      shutdown(c.fd, SHUT_RDWR);
++    }
++  }
++
++  void Spawn(Client& c, const std::vector<std::pair<std::string, std::string>>&
++                            kv) {
++    Terminal::Spec spec;
++    for (const auto& [k, v] : kv) {
++      if (k == "arg") {
++        spec.argv.push_back(v);
++      } else if (k == "env") {
++        size_t eq = v.find('=');
++        if (eq != std::string::npos && eq > 0) {
++          spec.env[v.substr(0, eq)] = v.substr(eq + 1);
++        }
++      }
++    }
++    spec.cwd = Field(kv, "cwd");
++    spec.cols = IntField(kv, "cols");
++    spec.rows = IntField(kv, "rows");
++    if (spec.argv.empty() || spec.argv[0].empty() || spec.argv[0][0] != '/') {
++      return Fail(c, "nothing to run");
++    }
++    int master = -1;
++    const int pid = SpawnOnPty(spec, &master);
++    if (pid <= 0) {
++      return Fail(c, "Couldn’t start the terminal.");
++    }
++    fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
++    Session s;
++    s.id = base::HexEncodeLower(base::RandBytesAsVector(8));
++    s.pid = pid;
++    s.master = master;
++    s.meta = Field(kv, "meta");
++    const std::string id = s.id;
++    order_.push_back(id);
++    sessions_[id] = std::move(s);
++    c.attached = id;
++    Send(c, 'O', Fields({{"id", id}, {"pid", base::NumberToString(pid)}}));
++  }
++
++  void Attach(Client& c, const std::string& id) {
++    auto it = sessions_.find(id);
++    if (it == sessions_.end()) {
++      return Fail(c, "no such session");
++    }
++    c.attached = id;
++    Send(c, 'O',
++         Fields({{"id", id},
++                 {"pid", base::NumberToString(it->second.pid)},
++                 {"meta", it->second.meta}}));
++    // What it printed so far, then (in order) whatever comes next.
++    Send(c, 'B', it->second.scrollback);
++  }
++
++  void Attached(Client& c, char type, const std::string& body) {
++    auto it = sessions_.find(c.attached);
++    if (it == sessions_.end()) {
++      return;
++    }
++    Session& s = it->second;
++    switch (type) {
++      case 'W':
++        // Queued, and given to the pty as it takes it (a program that
++        // doesn't read holds up only its own input).
++        if (!s.eof && s.input.size() < kMaxQueued) {
++          s.input += body;
++          Type(s);
++        }
++        break;
++      case 'R': {
++        auto kv = ParseFields(body);
++        winsize size = {};
++        size.ws_col =
++            static_cast<unsigned short>(std::clamp(IntField(kv, "cols"), 2, 500));
++        size.ws_row =
++            static_cast<unsigned short>(std::clamp(IntField(kv, "rows"), 2, 300));
++        if (!s.eof) {
++          ioctl(s.master, TIOCSWINSZ, &size);
++        }
++        s.restore_at = 0;
++        break;
++      }
++      case 'Z': {
++        // A full-screen program draws itself again: one column narrower for
++        // a moment, then back.
++        winsize size = {};
++        if (!s.eof && ioctl(s.master, TIOCGWINSZ, &size) == 0 &&
++            size.ws_col >= 3 && !s.restore_at) {
++          s.restore = size;
++          --size.ws_col;
++          ioctl(s.master, TIOCSWINSZ, &size);
++          s.restore_at = NowMs() + 200;
++        }
++        break;
++      }
++      case 'M':
++        s.meta = body.substr(0, 64 * 1024);
++        break;
++      case 'K':
++        Kill(s);
++        break;
++      default:
++        break;
++    }
++  }
++
++  void Type(Session& s) {
++    while (!s.input.empty() && !s.eof) {
++      ssize_t n = write(s.master, s.input.data(), s.input.size());
++      if (n <= 0) {
++        if (n < 0 && errno == EINTR) {
++          continue;
++        }
++        if (n < 0 && errno != EAGAIN) {
++          s.input.clear();
++        }
++        return;
++      }
++      s.input.erase(0, static_cast<size_t>(n));
++    }
++  }
++
++  void Output(Session& s, std::string_view data) {
++    s.scrollback.append(data);
++    if (s.scrollback.size() > kScrollback) {
++      s.scrollback.erase(0, s.scrollback.size() - kScrollback);
++    }
++    for (auto& [fd, c] : clients_) {
++      if (c.attached == s.id) {
++        Send(c, 'D', data);
++      }
++    }
++  }
++
++  // Its whole session: the program's process group and the terminal's
++  // foreground one (an interactive shell runs in a group of its own).
++  static void Signal(const Session& s, int sig) {
++    kill(-s.pid, sig);
++    kill(s.pid, sig);
++    if (!s.eof) {
++      const pid_t fg = tcgetpgrp(s.master);
++      if (fg > 0) {
++        kill(-fg, sig);
++      }
++    }
++  }
++
++  void Kill(Session& s) {
++    if (s.reaped && s.eof) {
++      return;
++    }
++    Signal(s, SIGHUP);
++    if (!s.kill_at) {
++      s.kill_at = time(nullptr) + 2;
++    }
++  }
++
++  void Reap() {
++    while (true) {
++      int status = 0;
++      pid_t pid = waitpid(-1, &status, WNOHANG);
++      if (pid <= 0) {
++        break;
++      }
++      for (auto& [id, s] : sessions_) {
++        if (s.pid == pid) {
++          s.reaped = true;
++          if (WIFEXITED(status)) {
++            s.code = WEXITSTATUS(status);
++          } else if (WIFSIGNALED(status)) {
++            s.signal = WTERMSIG(status);
++          }
++        }
++      }
++    }
++    // A session ends once its program is gone and its pty closed (nothing
++    // left running on it).
++    for (auto it = sessions_.begin(); it != sessions_.end();) {
++      Session& s = it->second;
++      if (!(s.eof && s.reaped)) {
++        ++it;
++        continue;
++      }
++      for (auto& [fd, c] : clients_) {
++        if (c.attached == s.id) {
++          Send(c, 'Q',
++               Fields({{"code", base::NumberToString(s.code)},
++                       {"signal", base::NumberToString(s.signal)}}));
++          c.close_after_flush = true;
++        }
++      }
++      close(s.master);
++      std::erase(order_, s.id);
++      it = sessions_.erase(it);
++    }
++  }
++
++  void Timers() {
++    const time_t now = time(nullptr);
++    const int64_t ms = NowMs();
++    for (auto& [id, s] : sessions_) {
++      if (s.kill_at && now >= s.kill_at) {
++        Signal(s, SIGKILL);
++        // Whatever else still holds the pty is hung up with it.
++        if (!s.eof) {
++          close(s.master);
++          s.master = open("/dev/null", O_RDONLY | O_CLOEXEC);
++          s.eof = true;
++        }
++        s.kill_at = 0;
++      }
++      if (s.restore_at && ms >= s.restore_at) {
++        if (!s.eof) {
++          ioctl(s.master, TIOCSWINSZ, &s.restore);
++        }
++        s.restore_at = 0;
++      }
++      if (s.reaped && !s.eof) {
++        if (!s.eof_deadline) {
++          s.eof_deadline = now + 10;
++        } else if (now >= s.eof_deadline) {
++          kill(-s.pid, SIGKILL);
++          s.eof = true;
++        }
++      }
++    }
++  }
++
++  const int listener_;
++  const std::string token_;
++  const int protocol_;
++  std::map<int, Client> clients_;
++  std::map<std::string, Session> sessions_;
++  std::vector<std::string> order_;
++  time_t started_ = 0;
++  time_t empty_since_ = 0;
++  bool had_sessions_ = false;
++};
++
++// ------------------------------------------------------------------ browser
++
++int ConnectTo(const std::string& path) {
++  sockaddr_un addr;
++  if (!PrivateDir(Parent(path)) || !FillAddr(path, &addr)) {
++    return -1;
++  }
++  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++  if (fd < 0) {
++    return -1;
++  }
++  fcntl(fd, F_SETFD, FD_CLOEXEC);
++#if BUILDFLAG(IS_MAC)
++  int one = 1;
++  setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
++#endif
++  timeval tv = {5, 0};
++  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
++  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
++  if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
++    close(fd);
++    return -1;
++  }
++  return fd;
++}
++
++bool SendAll(int fd, const std::string& data) {
++  for (size_t done = 0; done < data.size();) {
++    const std::string_view rest = std::string_view(data).substr(done);
++    ssize_t n = send(fd, rest.data(), rest.size(), 0);
++    if (n <= 0) {
++      if (n < 0 && errno == EINTR) {
++        continue;
++      }
++      return false;
++    }
++    done += static_cast<size_t>(n);
++  }
++  return true;
++}
++
++// Reads one frame (blocking, with the socket's timeout); `buffer` keeps what
++// came after it.
++bool ReadFrame(int fd, std::string& buffer, char* type, std::string* body) {
++  std::array<char, 65536> chunk;
++  bool bad = false;
++  while (!TakeFrame(buffer, type, body, &bad)) {
++    if (bad) {
++      return false;
++    }
++    ssize_t n = recv(fd, chunk.data(), chunk.size(), 0);
++    if (n < 0 && errno == EINTR) {
++      continue;
++    }
++    if (n <= 0) {
++      return false;
++    }
++    buffer.append(chunk.data(), static_cast<size_t>(n));
++  }
++  return true;
++}
++
++std::string TokenFile(const std::string& user_data_dir, int protocol) {
++  return SessionDir(user_data_dir) + "/host-v" +
++         base::NumberToString(protocol) + ".token";
++}
++
++// Connected and told who we are: the socket, or -1.
++int Hello(const std::string& user_data_dir, int protocol, std::string* buffer) {
++  const std::string token = ReadSmallFile(TokenFile(user_data_dir, protocol));
++  if (token.size() != 64) {
++    return -1;
++  }
++  int fd = ConnectTo(SessionSocket(user_data_dir, protocol));
++  if (fd < 0) {
++    return -1;
++  }
++  char type;
++  std::string body;
++  if (!SendAll(fd, Frame('H', Fields({{"token", token},
++                                      {"protocol",
++                                       base::NumberToString(protocol)}}))) ||
++      !ReadFrame(fd, *buffer, &type, &body) || type != 'O') {
++    close(fd);
++    return -1;
++  }
++  return fd;
++}
++
++// The host runs (started now if it didn't): a connection to it, or -1.
++int EnsureHost(const std::string& user_data_dir, int protocol,
++               std::string* buffer) {
++  if (int fd = Hello(user_data_dir, protocol, buffer); fd >= 0) {
++    return fd;
++  }
++  const std::string socket = SessionSocket(user_data_dir, protocol);
++  if (socket.empty()) {
++    return -1;
++  }
++  base::FilePath exe;
++  if (!base::PathService::Get(base::FILE_EXE, &exe)) {
++    return -1;
++  }
++  // Through a launcher that exits at once: the host is nobody's child here.
++  std::string self = exe.value();
++  std::string launch(kLaunchSwitch);
++  std::string host = std::string(kHostSwitch) + socket;
++  std::string token =
++      std::string(kTokenSwitch) + TokenFile(user_data_dir, protocol);
++  std::string proto =
++      std::string(kProtocolSwitch) + base::NumberToString(protocol);
++  std::vector<char*> argv = {self.data(), launch.data(), host.data(),
++                             token.data(), proto.data(), nullptr};
++  posix_spawn_file_actions_t files;
++  posix_spawn_file_actions_init(&files);
++  for (int f = 0; f < 3; ++f) {
++    posix_spawn_file_actions_addopen(&files, f, "/dev/null",
++                                     f == 0 ? O_RDONLY : O_WRONLY, 0);
++  }
++  posix_spawnattr_t attr;
++  posix_spawnattr_init(&attr);
++  short flags = POSIX_SPAWN_SETSID;
++#if BUILDFLAG(IS_MAC)
++  flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
++#endif
++  posix_spawnattr_setflags(&attr, flags);
++  pid_t pid = 0;
++  const int error =
++      posix_spawn(&pid, self.c_str(), &files, &attr, argv.data(), environ);
++  posix_spawnattr_destroy(&attr);
++  posix_spawn_file_actions_destroy(&files);
++  if (error != 0) {
++    return -1;
++  }
++  int status;
++  while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
++  }
++  for (int i = 0; i < 100; ++i) {
++    buffer->clear();
++    if (int fd = Hello(user_data_dir, protocol, buffer); fd >= 0) {
++      return fd;
++    }
++    usleep(50000);
++  }
++  return -1;
++}
++
++// The protocols of the hosts there may be (their token files).
++std::vector<int> HostProtocols(const std::string& user_data_dir) {
++  std::vector<int> out;
++  const std::string dir = SessionDir(user_data_dir);
++  if (dir.empty()) {
++    return out;
++  }
++  DIR* d = opendir(dir.c_str());
++  if (!d) {
++    return out;
++  }
++  while (dirent* e = readdir(d)) {
++    std::string_view name(e->d_name);
++    if (name.starts_with("host-v") && name.ends_with(".token")) {
++      int n = 0;
++      if (base::StringToInt(name.substr(6, name.size() - 12), &n) && n > 0) {
++        out.push_back(n);
++      }
++    }
++  }
++  closedir(d);
++  std::ranges::sort(out);
++  return out;
++}
++
++// One request on its own connection: its answer's fields.
++std::optional<std::vector<std::pair<std::string, std::string>>> Ask(
++    const std::string& user_data_dir,
++    int protocol,
++    char type) {
++  std::string buffer;
++  int fd = Hello(user_data_dir, protocol, &buffer);
++  if (fd < 0) {
++    return std::nullopt;
++  }
++  char got;
++  std::string body;
++  bool ok = SendAll(fd, Frame(type, std::string())) &&
++            ReadFrame(fd, buffer, &got, &body) && got == 'O';
++  close(fd);
++  if (!ok) {
++    return std::nullopt;
++  }
++  return ParseFields(body);
++}
++
++base::Lock& ClaimLock() {
++  static base::NoDestructor<base::Lock> lock;
++  return *lock;
++}
++
++std::set<std::string>& Claimed() {
++  static base::NoDestructor<std::set<std::string>> claimed;
++  return *claimed;
++}
++
++}  // namespace
++
++HostedSession::HostedSession() = default;
++HostedSession::HostedSession(HostedSession&&) = default;
++HostedSession& HostedSession::operator=(HostedSession&&) = default;
++HostedSession::~HostedSession() = default;
++
++std::string Frame(char type, std::string_view body) {
++  const uint32_t n = static_cast<uint32_t>(body.size() + 1);
++  std::string out;
++  out.reserve(body.size() + 5);
++  out.push_back(static_cast<char>(n & 0xff));
++  out.push_back(static_cast<char>((n >> 8) & 0xff));
++  out.push_back(static_cast<char>((n >> 16) & 0xff));
++  out.push_back(static_cast<char>((n >> 24) & 0xff));
++  out.push_back(type);
++  out.append(body);
++  return out;
++}
++
++bool TakeFrame(std::string& buffer, char* type, std::string* body, bool* bad) {
++  *bad = false;
++  if (buffer.size() < 4) {
++    return false;
++  }
++  const uint32_t n = Le32(buffer);
++  if (n == 0 || n > kMaxFrame) {
++    *bad = true;
++    return false;
++  }
++  if (buffer.size() < 4 + static_cast<size_t>(n)) {
++    return false;
++  }
++  *type = buffer[4];
++  body->assign(buffer, 5, n - 1);
++  buffer.erase(0, 4 + static_cast<size_t>(n));
++  return true;
++}
++
++std::string Fields(const std::vector<std::pair<std::string, std::string>>& kv) {
++  std::string out;
++  for (const auto& [k, v] : kv) {
++    out += k + "=" + B64(v) + "\n";
++  }
++  return out;
++}
++
++std::vector<std::pair<std::string, std::string>> ParseFields(
++    std::string_view body) {
++  std::vector<std::pair<std::string, std::string>> out;
++  for (std::string_view line : base::SplitStringPiece(
++           body, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    size_t eq = line.find('=');
++    if (eq == std::string_view::npos) {
++      continue;
++    }
++    std::string value;
++    if (!base::Base64Decode(line.substr(eq + 1), &value)) {
++      continue;
++    }
++    out.emplace_back(std::string(line.substr(0, eq)), std::move(value));
++  }
++  return out;
++}
++
++// The user data folder as one path, whichever way it was named (/var or
++// /private/var on macOS): every side finds the same socket.
++std::string Canonical(const std::string& path) {
++  std::array<char, PATH_MAX> real;
++  return realpath(path.c_str(), real.data()) ? std::string(real.data())
++                                              : path;
++}
++
++std::string SessionDir(const std::string& given) {
++  if (given.empty() || given[0] != '/') {
++    return std::string();
++  }
++  const std::string dir = Canonical(given) + "/Meridian Sessions";
++  return MakePrivateDir(dir) ? dir : std::string();
++}
++
++std::string SessionSocket(const std::string& given, int protocol) {
++  const std::string dir = SessionDir(given);
++  const std::string user_data_dir = Canonical(given);
++  if (dir.empty()) {
++    return std::string();
++  }
++  const std::string name = "/host-v" + base::NumberToString(protocol) + ".sock";
++  sockaddr_un addr;
++  if (dir.size() + name.size() < sizeof(addr.sun_path)) {
++    return dir + name;
++  }
++  // Too long for a socket's path (104 bytes): a private folder of this
++  // user's in /tmp, one per user data folder.
++  uint64_t h = 1469598103934665603ull;  // FNV-1a
++  for (unsigned char ch : user_data_dir) {
++    h = (h ^ ch) * 1099511628211ull;
++  }
++  const std::string base_dir =
++      "/tmp/meridian-sessions-" + base::NumberToString(getuid());
++  const std::string short_dir =
++      base_dir + "/" + base::HexEncodeLower(base::byte_span_from_ref(h));
++  if (!MakePrivateDir(base_dir) || !MakePrivateDir(short_dir)) {
++    return std::string();
++  }
++  return short_dir + name;
++}
++
++bool IsSessionHost(int argc, const char** argv) {
++  return HasArg(argc, argv, kHostSwitch);
++}
++
++bool IsSessionLaunch(int argc, const char** argv) {
++  return HasArg(argc, argv, kLaunchSwitch);
++}
++
++int RunSessionLaunch(int argc, const char** argv) {
++  // Started by the browser (SETSID, /dev/null): starts the host and exits,
++  // so the host runs on with launchd (init) as its parent. On macOS it runs
++  // under Meridian Agents, its own responsible process: the agents it starts
++  // keep the privacy permissions given to Meridian Agents.
++  base::FilePath exe;
++  if (!base::PathService::Get(base::FILE_EXE, &exe)) {
++    return 1;
++  }
++  std::string self = exe.value();
++  std::string host = std::string(kHostSwitch) + Arg(argc, argv, kHostSwitch);
++  std::string token = std::string(kTokenSwitch) + Arg(argc, argv, kTokenSwitch);
++  std::string proto =
++      std::string(kProtocolSwitch) + Arg(argc, argv, kProtocolSwitch);
++  std::vector<char*> args;
++  std::string helper_path;
++  std::string run = "--run";
++  std::string dashes = "--";
++  const base::FilePath helper = AgentsHelperPath();
++  if (!helper.empty()) {
++    helper_path = helper.value();
++    args = {helper_path.data(), run.data(), dashes.data()};
++  }
++  args.insert(args.end(), {self.data(), host.data(), token.data(),
++                           proto.data(), nullptr});
++  posix_spawnattr_t attr;
++  posix_spawnattr_init(&attr);
++  short flags = POSIX_SPAWN_SETSID;
++#if BUILDFLAG(IS_MAC)
++  flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
++  if (!helper.empty()) {
++    responsibility_spawnattrs_setdisclaim(&attr, 1);
++  }
++#endif
++  posix_spawnattr_setflags(&attr, flags);
++  posix_spawn_file_actions_t files;
++  posix_spawn_file_actions_init(&files);
++  for (int f = 0; f < 3; ++f) {
++    posix_spawn_file_actions_addopen(&files, f, "/dev/null",
++                                     f == 0 ? O_RDONLY : O_WRONLY, 0);
++  }
++  pid_t pid = 0;
++  const int error = posix_spawn(&pid, args[0], &files, &attr, args.data(),
++                                environ);
++  posix_spawnattr_destroy(&attr);
++  posix_spawn_file_actions_destroy(&files);
++  return error == 0 ? 0 : 1;
++}
++
++int RunSessionHost(int argc, const char** argv) {
++  const std::string path = Arg(argc, argv, kHostSwitch);
++  const std::string token_path = Arg(argc, argv, kTokenSwitch);
++  int protocol = kSessionProtocol;
++  base::StringToInt(Arg(argc, argv, kProtocolSwitch), &protocol);
++  sockaddr_un addr;
++  if (path.empty() || token_path.empty() || !PrivateDir(Parent(path)) ||
++      !PrivateDir(Parent(token_path)) || !FillAddr(path, &addr)) {
++    return 2;
++  }
++  signal(SIGPIPE, SIG_IGN);
++  signal(SIGHUP, SIG_IGN);
++  // Another host already serves this socket: it stays.
++  if (int probe = ConnectTo(path); probe >= 0) {
++    close(probe);
++    return 0;
++  }
++  // The token first (the browser reads it before it connects): private from
++  // its first byte, then put in place whole.
++  const std::string token = base::HexEncodeLower(base::RandBytesAsVector(32));
++  const std::string tmp = token_path + ".new";
++  unlink(tmp.c_str());
++  int tf = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
++                0600);
++  if (tf < 0) {
++    return 1;
++  }
++  const std::string line = token + "\n";
++  const bool wrote =
++      write(tf, line.data(), line.size()) == static_cast<ssize_t>(line.size());
++  close(tf);
++  if (!wrote || rename(tmp.c_str(), token_path.c_str()) != 0) {
++    unlink(tmp.c_str());
++    return 1;
++  }
++  unlink(path.c_str());
++  int listener = socket(AF_UNIX, SOCK_STREAM, 0);
++  if (listener < 0) {
++    return 1;
++  }
++  fcntl(listener, F_SETFD, FD_CLOEXEC);
++  // Created private: nobody else can connect even before the chmod.
++  const mode_t old_mask = umask(0177);
++  const bool bound =
++      bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0;
++  umask(old_mask);
++  if (!bound || listen(listener, 32) != 0) {
++    close(listener);
++    return 1;
++  }
++  chmod(path.c_str(), 0600);
++  // The sessions' working folders are their own; this one is nobody's.
++  if (chdir("/") != 0) {
++    return 1;
++  }
++  const int code = Host(listener, token, protocol).Run();
++  close(listener);
++  // Gone with it, unless a newer host of the same protocol took the name.
++  struct stat st;
++  if (lstat(path.c_str(), &st) == 0) {
++    int probe = ConnectTo(path);
++    if (probe < 0) {
++      unlink(path.c_str());
++      if (ReadSmallFile(token_path) == token) {
++        unlink(token_path.c_str());
++      }
++    } else {
++      close(probe);
++    }
++  }
++  return code;
++}
++
++// ------------------------------------------------------------------ browser
++
++HostedSession SpawnInHost(const std::string& user_data_dir,
++                          int protocol,
++                          const Terminal::Spec& spec,
++                          const std::string& meta) {
++  HostedSession out;
++  std::string buffer;
++  int fd = EnsureHost(user_data_dir, protocol, &buffer);
++  if (fd < 0) {
++    out.error = "The session host didn’t start.";
++    return out;
++  }
++  std::vector<std::pair<std::string, std::string>> kv;
++  for (const std::string& a : spec.argv) {
++    kv.emplace_back("arg", a);
++  }
++  for (const auto& [name, value] : spec.env) {
++    kv.emplace_back("env", name + "=" + value);
++  }
++  kv.emplace_back("cwd", spec.cwd);
++  kv.emplace_back("cols", base::NumberToString(spec.cols));
++  kv.emplace_back("rows", base::NumberToString(spec.rows));
++  kv.emplace_back("meta", meta);
++  char type = 0;
++  std::string body;
++  if (!SendAll(fd, Frame('S', Fields(kv))) ||
++      !ReadFrame(fd, buffer, &type, &body) || type != 'O') {
++    out.error = type == 'E' ? body : "The session host didn’t answer.";
++    close(fd);
++    return out;
++  }
++  auto got = ParseFields(body);
++  out.id = Field(got, "id");
++  out.pid = IntField(got, "pid");
++  out.host = SessionSocket(user_data_dir, protocol);
++  out.protocol = protocol;
++  out.meta = meta;
++  out.pending = std::move(buffer);
++  ClaimSession(out.id);
++  // Attached from now on: reads wait for the program, not 5 seconds.
++  timeval none = {0, 0};
++  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
++  out.fd = fd;
++  return out;
++}
++
++std::vector<HostedSession> AttachSessions(
++    const std::string& user_data_dir,
++    int protocol,
++    bool (*keep)(const std::string& meta, const std::string& arg),
++    const std::string& arg) {
++  std::vector<HostedSession> out;
++  for (int p : HostProtocols(user_data_dir)) {
++    if (p < kSessionMinAttach || p > protocol) {
++      continue;
++    }
++    auto listed = Ask(user_data_dir, p, 'L');
++    if (!listed) {
++      continue;
++    }
++    std::vector<std::pair<std::string, std::string>> rows;
++    std::string id;
++    for (const auto& [k, v] : *listed) {
++      if (k == "id") {
++        id = v;
++      } else if (k == "meta" && !id.empty()) {
++        rows.emplace_back(id, v);
++        id.clear();
++      }
++    }
++    for (const auto& [sid, meta] : rows) {
++      if (!keep(meta, arg) || !ClaimSession(sid)) {
++        continue;
++      }
++      std::string buffer;
++      int fd = Hello(user_data_dir, p, &buffer);
++      char type;
++      std::string body;
++      std::string scrollback;
++      if (fd < 0 ||
++          !SendAll(fd, Frame('A', Fields({{"id", sid}}))) ||
++          !ReadFrame(fd, buffer, &type, &body) || type != 'O' ||
++          !ReadFrame(fd, buffer, &type, &scrollback) || type != 'B') {
++        if (fd >= 0) {
++          close(fd);
++        }
++        ReleaseSession(sid);
++        continue;
++      }
++      auto got = ParseFields(body);
++      HostedSession s;
++      s.id = sid;
++      s.pid = IntField(got, "pid");
++      s.meta = Field(got, "meta");
++      s.host = SessionSocket(user_data_dir, p);
++      s.protocol = p;
++      s.scrollback = std::move(scrollback);
++      s.pending = std::move(buffer);
++      timeval none = {0, 0};
++      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
++      s.fd = fd;
++      out.push_back(std::move(s));
++    }
++  }
++  return out;
++}
++
++int EndAllSessions(const std::string& user_data_dir) {
++  int n = 0;
++  for (int p : HostProtocols(user_data_dir)) {
++    if (auto got = Ask(user_data_dir, p, 'X')) {
++      n += IntField(*got, "ended");
++    }
++  }
++  return n;
++}
++
++int CountSessions(const std::string& user_data_dir) {
++  int n = 0;
++  for (int p : HostProtocols(user_data_dir)) {
++    if (auto got = Ask(user_data_dir, p, 'L')) {
++      for (const auto& [k, v] : *got) {
++        n += k == "id";
++      }
++    }
++  }
++  return n;
++}
++
++bool ClaimSession(const std::string& id) {
++  base::AutoLock hold(ClaimLock());
++  return Claimed().insert(id).second;
++}
++
++void ReleaseSession(const std::string& id) {
++  base::AutoLock hold(ClaimLock());
++  Claimed().erase(id);
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/session_host.h b/chrome/browser/meridian/workbench/session_host.h
+new file mode 100644
+index 0000000000..a478e95e63
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/session_host.h
+@@ -0,0 +1,119 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_SESSION_HOST_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_SESSION_HOST_H_
++
++#include <string>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++#include "chrome/browser/meridian/workbench/terminal.h"
++
++namespace meridian::workbench {
++
++// The session host: the process Workbench chats run in, so that they outlive
++// Meridian (a quit, an update, a crash). Meridian starts it on the first
++// hosted terminal (`<exe> --meridian-session-host=<socket>`, on macOS under
++// Meridian Agents); it owns every pty, is the parent of every program, keeps
++// each one's last output (the scrollback) and streams it to the browser that
++// attaches. It ends once it has no sessions left. Meridian reattaches to its
++// sessions after a restart; when it isn't there (a reboot, or it crashed) the
++// Workbench resumes its agents' sessions instead (`claude --resume`).
++//
++// Reached over a unix socket in the user data folder ("Meridian Sessions",
++// 0700; the socket 0600) by whoever shows the token the host wrote next to
++// it (0600), from the same user: nothing else on the machine attaches.
++//
++// Versioned: the protocol is in the socket's name. A newer Meridian starts its
++// chats on a host of its own protocol and still attaches to older hosts it can
++// speak, which serve their sessions until they end.
++//
++// macOS and Linux. Windows terminals stay in the browser (terminal_win.cc).
++
++inline constexpr int kSessionProtocol = 1;
++// The oldest host protocol this browser still attaches to.
++inline constexpr int kSessionMinAttach = 1;
++
++bool IsSessionHost(int argc, const char** argv);
++int RunSessionHost(int argc, const char** argv);
++// `<exe> --meridian-session-launch …`: starts the host detached (so the
++// browser has no child to reap for as long as the host runs) and exits.
++bool IsSessionLaunch(int argc, const char** argv);
++int RunSessionLaunch(int argc, const char** argv);
++
++// ---- Browser side. Everything below blocks (sockets): call it on a
++// MayBlock sequence.
++
++// A session as the browser sees it: attached (`fd` >= 0, owned by whoever
++// holds this), or only listed.
++struct HostedSession {
++  HostedSession();
++  HostedSession(HostedSession&&);
++  HostedSession& operator=(HostedSession&&);
++  ~HostedSession();
++
++  int fd = -1;
++  // The host's socket and protocol.
++  std::string host;
++  int protocol = 0;
++  std::string id;
++  int pid = 0;
++  // What the browser keeps with it (session_host doesn't read it).
++  std::string meta;
++  // On attach: what it printed so far (the scrollback), and the bytes the
++  // host sent after it (the attached connection's first frames).
++  std::string scrollback;
++  std::string pending;
++  std::string error;
++};
++
++// Starts `spec` in a host of `protocol` for `user_data_dir` (starting the
++// host if none runs), attached. `error` set (and `fd` -1) if it couldn't.
++HostedSession SpawnInHost(const std::string& user_data_dir,
++                          int protocol,
++                          const Terminal::Spec& spec,
++                          const std::string& meta);
++
++// Every session of every host for `user_data_dir` this browser can speak
++// (kSessionMinAttach <= its protocol <= `protocol`, this browser's) that it
++// hasn't attached, `keep` deciding by its meta, attached. In the order they
++// started, per host.
++std::vector<HostedSession> AttachSessions(
++    const std::string& user_data_dir,
++    int protocol,
++    bool (*keep)(const std::string& meta, const std::string& arg),
++    const std::string& arg);
++
++// Ends every session of every host for `user_data_dir` ("Quit and End
++// Agents"). How many there were.
++int EndAllSessions(const std::string& user_data_dir);
++
++// How many sessions the hosts for `user_data_dir` run now.
++int CountSessions(const std::string& user_data_dir);
++
++// Process-wide: sessions this browser has attached (a session is attached
++// once). Claim is false if it already was.
++bool ClaimSession(const std::string& id);
++void ReleaseSession(const std::string& id);
++
++// The wire: `u32 length (little-endian), u8 type, body`. Control bodies are
++// `key=base64(value)\n` lines (keys may repeat).
++std::string Frame(char type, std::string_view body);
++// Takes one whole frame off the front of `buffer`; false if there isn't one
++// yet. `bad` set when the buffer can't be a frame (too long).
++bool TakeFrame(std::string& buffer, char* type, std::string* body, bool* bad);
++std::string Fields(const std::vector<std::pair<std::string, std::string>>& kv);
++std::vector<std::pair<std::string, std::string>> ParseFields(
++    std::string_view body);
++
++// The folder the hosts' sockets and tokens are in (created, 0700), and a
++// socket's path in it for `protocol`; empty if it can't be made safe.
++std::string SessionDir(const std::string& user_data_dir);
++std::string SessionSocket(const std::string& user_data_dir, int protocol);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_SESSION_HOST_H_
+diff --git a/chrome/browser/meridian/workbench/term_host.cc b/chrome/browser/meridian/workbench/term_host.cc
+index 83670b46ab..251b3c2905 100644
+--- a/chrome/browser/meridian/workbench/term_host.cc
++++ b/chrome/browser/meridian/workbench/term_host.cc
+@@ -4,62 +4,21 @@
+ 
+ #include "chrome/browser/meridian/workbench/term_host.h"
+ 
+-#include <errno.h>
+-#include <fcntl.h>
+-#include <poll.h>
+-#include <signal.h>
+-#include <spawn.h>
+-#include <sys/socket.h>
+ #include <sys/stat.h>
+-#include <sys/time.h>
+-#include <sys/un.h>
+-#include <time.h>
+ #include <unistd.h>
+ 
+-#include <algorithm>
+-#include <array>
+-#include <map>
+-#include <optional>
+ #include <string>
+ #include <string_view>
+-#include <vector>
+ 
+-#include "base/base64.h"
+-#include "base/command_line.h"
+ #include "base/compiler_specific.h"
+ #include "base/containers/span.h"
+-#include "base/files/file_path.h"
+ #include "base/strings/string_number_conversions.h"
+-#include "base/strings/string_split.h"
+-#include "build/build_config.h"
+-
+-extern char** environ;
+ 
+ namespace meridian::workbench {
+ 
+ namespace {
+ 
+ constexpr std::string_view kSwitch = "--meridian-term-host=";
+-constexpr size_t kMaxOutput = 1 << 20;            // per terminal, the tail
+-constexpr time_t kOrphanSeconds = 2 * 60 * 60;    // unclaimed: hung up
+-constexpr time_t kIdleSeconds = 30;               // nothing kept: the host ends
+-
+-base::span<const char*> Args(int argc, const char** argv) {
+-  return UNSAFE_BUFFERS(base::span(argv, static_cast<size_t>(argc)));
+-}
+-
+-// A short path (sun_path holds 104 bytes) in a folder only this user can
+-// use, one socket per profile folder.
+-std::string SocketPath(const std::string& user_data_dir) {
+-  uint64_t h = 1469598103934665603ull;  // FNV-1a
+-  for (unsigned char c : user_data_dir) {
+-    h = (h ^ c) * 1099511628211ull;
+-  }
+-  std::string dir = "/tmp/meridian-term-" + base::NumberToString(getuid());
+-  mkdir(dir.c_str(), 0700);
+-  return dir + "/" + base::HexEncodeLower(base::byte_span_from_ref(h)) +
+-         ".sock";
+-}
+ 
+ std::string ProfileHash(const std::string& user_data_dir) {
+   uint64_t h = 1469598103934665603ull;  // FNV-1a
+@@ -76,233 +35,11 @@ bool SafeDir(const std::string& socket) {
+          st.st_uid == getuid() && (st.st_mode & 0077) == 0;
+ }
+ 
+-bool FillAddr(const std::string& path, sockaddr_un* addr) {
+-  *addr = {};
+-  addr->sun_family = AF_UNIX;
+-  if (path.size() >= sizeof(addr->sun_path)) {
+-    return false;
+-  }
+-  std::ranges::copy(path, base::span(addr->sun_path).begin());
+-  return true;
+-}
+-
+-int Connect(const std::string& path) {
+-  sockaddr_un addr;
+-  if (!SafeDir(path) || !FillAddr(path, &addr)) {
+-    return -1;
+-  }
+-  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+-  if (fd < 0) {
+-    return -1;
+-  }
+-  fcntl(fd, F_SETFD, FD_CLOEXEC);
+-  timeval tv = {5, 0};
+-  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+-  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+-  if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+-    close(fd);
+-    return -1;
+-  }
+-  return fd;
+-}
+-
+-// One message, with an fd riding along if `pass` >= 0.
+-bool SendMsg(int sock, std::string_view data, int pass) {
+-  iovec iov = {const_cast<char*>(data.data()), data.size()};
+-  msghdr msg = {};
+-  msg.msg_iov = &iov;
+-  msg.msg_iovlen = 1;
+-  alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int))> control = {};
+-  if (pass >= 0) {
+-    msg.msg_control = control.data();
+-    msg.msg_controllen = control.size();
+-    cmsghdr* c = CMSG_FIRSTHDR(&msg);
+-    c->cmsg_level = SOL_SOCKET;
+-    c->cmsg_type = SCM_RIGHTS;
+-    c->cmsg_len = CMSG_LEN(sizeof(int));
+-    UNSAFE_BUFFERS(memcpy(CMSG_DATA(c), &pass, sizeof(int)));
+-  }
+-  ssize_t n = sendmsg(sock, &msg, 0);
+-  if (n < 0) {
+-    return false;
+-  }
+-  // The rest (never with the fd again).
+-  for (size_t sent = static_cast<size_t>(n); sent < data.size();) {
+-    ssize_t m = write(sock, data.substr(sent).data(), data.size() - sent);
+-    if (m <= 0) {
+-      return false;
+-    }
+-    sent += static_cast<size_t>(m);
+-  }
+-  return true;
+-}
+-
+-// Reads until EOF (or `stop_at_newline`), keeping the first fd that came.
+-std::string ReceiveAll(int sock, int* fd, bool stop_at_newline) {
+-  std::string out;
+-  std::array<char, 65536> buffer;
+-  while (true) {
+-    iovec iov = {buffer.data(), buffer.size()};
+-    msghdr msg = {};
+-    msg.msg_iov = &iov;
+-    msg.msg_iovlen = 1;
+-    alignas(cmsghdr) std::array<char, CMSG_SPACE(sizeof(int) * 4)> control = {};
+-    msg.msg_control = control.data();
+-    msg.msg_controllen = control.size();
+-    ssize_t n = recvmsg(sock, &msg, 0);
+-    if (n < 0 && errno == EINTR) {
+-      continue;
+-    }
+-    for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c;
+-         c = UNSAFE_BUFFERS(CMSG_NXTHDR(&msg, c))) {
+-      if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+-        size_t count = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+-        for (size_t i = 0; i < count; ++i) {
+-          int got;
+-          UNSAFE_BUFFERS(memcpy(&got, CMSG_DATA(c) + i * sizeof(int),
+-                                sizeof(int)));
+-          if (fd && *fd < 0) {
+-            *fd = got;
+-            fcntl(got, F_SETFD, FD_CLOEXEC);
+-          } else {
+-            close(got);
+-          }
+-        }
+-      }
+-    }
+-    if (n <= 0) {
+-      break;
+-    }
+-    out.append(buffer.data(), static_cast<size_t>(n));
+-    if (stop_at_newline && out.find('\n') != std::string::npos) {
+-      break;
+-    }
+-    if (out.size() > 8 * kMaxOutput) {
+-      break;
+-    }
+-  }
+-  return out;
+-}
+-
+-std::string B64(std::string_view s) {
+-  return base::Base64Encode(base::as_byte_span(s));
+-}
+-
+-std::string UnB64(std::string_view s) {
+-  std::string out;
+-  base::Base64Decode(s, &out);
+-  return out;
+-}
+-
+-// ------------------------------------------------------------------ host
+-
+-struct Kept {
+-  int pid = 0;
+-  int browser = 0;
+-  std::string root;
+-  std::string meta;
+-  int fd = -1;
+-  bool orphan = false;
+-  time_t since = 0;
+-  std::string output;
+-};
+-
+-bool Alive(int pid) {
+-  return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM);
+-}
+-
+-// The browser that ended quit cleanly (the profile says "Normal", not
+-// "Crashed"): its terminals close, as they did before the host.
+-bool QuitCleanly(const std::string& user_data_dir) {
+-  if (user_data_dir.empty()) {
+-    return false;
+-  }
+-  int fd = open((user_data_dir + "/Default/Preferences").c_str(), O_RDONLY);
+-  if (fd < 0) {
+-    return false;
+-  }
+-  std::string prefs;
+-  std::array<char, 65536> chunk;
+-  ssize_t n;
+-  while ((n = read(fd, chunk.data(), chunk.size())) > 0) {
+-    prefs.append(chunk.data(), static_cast<size_t>(n));
+-  }
+-  close(fd);
+-  return prefs.find("\"exit_type\":\"Crashed\"") == std::string::npos;
+-}
+-
+-void HangUp(Kept& k) {
+-  kill(-k.pid, SIGHUP);
+-  kill(k.pid, SIGHUP);
+-  close(k.fd);
+-}
+-
+-void Serve(int client, std::map<std::string, Kept>& kept) {
+-  int fd = -1;
+-  std::string line = ReceiveAll(client, &fd, true);
+-  line = line.substr(0, line.find('\n'));
+-  std::vector<std::string> f = base::SplitString(
+-      line, "\t", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
+-  std::string reply = "ERR\n";
+-  if (f.size() == 6 && f[0] == "KEEP" && fd >= 0) {
+-    Kept k;
+-    int pid = 0;
+-    int browser = 0;
+-    if (base::StringToInt(f[2], &pid) && base::StringToInt(f[3], &browser)) {
+-      k.pid = pid;
+-      k.browser = browser;
+-      k.root = UnB64(f[4]);
+-      k.meta = UnB64(f[5]);
+-      k.fd = fd;
+-      fd = -1;
+-      if (auto it = kept.find(f[1]); it != kept.end()) {
+-        close(it->second.fd);
+-      }
+-      kept[f[1]] = std::move(k);
+-      reply = "OK\n";
+-    }
+-  } else if (f.size() == 2 && f[0] == "DROP") {
+-    if (auto it = kept.find(f[1]); it != kept.end()) {
+-      close(it->second.fd);
+-      kept.erase(it);
+-    }
+-    reply = "OK\n";
+-  } else if (f.size() == 2 && f[0] == "LIST") {
+-    std::string root = UnB64(f[1]);
+-    reply.clear();
+-    for (const auto& [key, k] : kept) {
+-      // Only what a browser that's gone left (the browser alive now still
+-      // has the others).
+-      if (k.root == root && !Alive(k.browser)) {
+-        reply += key + "\t" + base::NumberToString(k.pid) + "\t" + B64(k.meta) +
+-                 "\n";
+-      }
+-    }
+-    reply += "END\n";
+-  } else if (f.size() == 2 && f[0] == "TAKE") {
+-    auto it = kept.find(f[1]);
+-    if (it != kept.end() && !Alive(it->second.browser)) {
+-      // The fd rides on the first byte; the output follows.
+-      SendMsg(client, "T" + B64(it->second.output) + "\n", it->second.fd);
+-      close(it->second.fd);
+-      kept.erase(it);
+-      reply.clear();
+-    }
+-  } else if (f.size() == 1 && f[0] == "PING") {
+-    reply = "OK\n";
+-  }
+-  if (fd >= 0) {
+-    close(fd);
+-  }
+-  if (!reply.empty()) {
+-    SendMsg(client, reply, -1);
+-  }
+-}
+-
+ }  // namespace
+ 
+ bool IsTermHost(int argc, const char** argv) {
+-  for (const char* a : Args(argc, argv).subspan(1u)) {
++  for (const char* a :
++       UNSAFE_BUFFERS(base::span(argv, static_cast<size_t>(argc))).subspan(1u)) {
+     if (a && std::string_view(a).starts_with(kSwitch)) {
+       return true;
+     }
+@@ -310,117 +47,13 @@ bool IsTermHost(int argc, const char** argv) {
+   return false;
+ }
+ 
+-int RunTermHost(int argc, const char** argv) {
+-  std::string path;
+-  std::string user_data_dir;
+-  for (const char* a : Args(argc, argv).subspan(1u)) {
+-    if (a && std::string_view(a).starts_with(kSwitch)) {
+-      path = std::string(std::string_view(a).substr(kSwitch.size()));
+-    } else if (a && std::string_view(a).starts_with("--user-data-dir=")) {
+-      user_data_dir = std::string(std::string_view(a).substr(16));
+-    }
+-  }
+-  sockaddr_un addr;
+-  if (path.empty() || !SafeDir(path) || !FillAddr(path, &addr)) {
+-    return 2;
+-  }
+-  signal(SIGPIPE, SIG_IGN);
+-  signal(SIGHUP, SIG_IGN);
+-  int listener = socket(AF_UNIX, SOCK_STREAM, 0);
+-  // Another host already serves this socket: it stays.
+-  if (int probe = Connect(path); probe >= 0) {
+-    close(probe);
+-    return 0;
+-  }
+-  unlink(path.c_str());
+-  if (listener < 0 ||
+-      bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+-      listen(listener, 16) != 0) {
+-    return 1;
+-  }
+-  chmod(path.c_str(), 0600);
+-  std::map<std::string, Kept> kept;
+-  time_t empty_since = time(nullptr);
+-  std::array<char, 65536> chunk;
+-  while (true) {
+-    time_t now = time(nullptr);
+-    // Terminals whose browser is gone: after a crash the host reads them
+-    // from now on; after a clean quit they close.
+-    for (auto it = kept.begin(); it != kept.end();) {
+-      Kept& k = it->second;
+-      if (!k.orphan && !Alive(k.browser)) {
+-        if (QuitCleanly(user_data_dir)) {
+-          HangUp(k);
+-          it = kept.erase(it);
+-          continue;
+-        }
+-        k.orphan = true;
+-        k.since = now;
+-      }
+-      ++it;
+-    }
+-    std::vector<pollfd> fds = {{listener, POLLIN, 0}};
+-    std::vector<std::string> keys;
+-    for (const auto& [key, k] : kept) {
+-      if (k.orphan) {
+-        fds.push_back({k.fd, POLLIN, 0});
+-        keys.push_back(key);
+-      }
+-    }
+-    int ready = poll(fds.data(), fds.size(), 1000);
+-    if (ready > 0 && (fds[0].revents & POLLIN)) {
+-      int client = accept(listener, nullptr, nullptr);
+-      if (client >= 0) {
+-        timeval tv = {5, 0};
+-        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+-        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+-        Serve(client, kept);
+-        close(client);
+-      }
+-    }
+-    for (size_t i = 1; ready > 0 && i < fds.size(); ++i) {
+-      if (!fds[i].revents) {
+-        continue;
+-      }
+-      auto it = kept.find(keys[i - 1]);
+-      if (it == kept.end()) {
+-        continue;
+-      }
+-      ssize_t n = read(it->second.fd, chunk.data(), chunk.size());
+-      if (n > 0) {
+-        std::string& out = it->second.output;
+-        out.append(chunk.data(), static_cast<size_t>(n));
+-        if (out.size() > kMaxOutput) {
+-          out.erase(0, out.size() - kMaxOutput);
+-        }
+-      } else if (n == 0 || (errno != EAGAIN && errno != EINTR)) {
+-        // The program ended (the pty's other side closed).
+-        close(it->second.fd);
+-        kept.erase(it);
+-      }
+-    }
+-    // Unclaimed too long: hung up, as closing its terminal would.
+-    for (auto it = kept.begin(); it != kept.end();) {
+-      if (it->second.orphan && now - it->second.since > kOrphanSeconds) {
+-        HangUp(it->second);
+-        it = kept.erase(it);
+-      } else {
+-        ++it;
+-      }
+-    }
+-    if (!kept.empty()) {
+-      empty_since = now;
+-    } else if (now - empty_since > kIdleSeconds) {
+-      break;
+-    }
+-  }
+-  close(listener);
+-  unlink(path.c_str());
++int RunTermHost(int, const char**) {
++  // Meridian 1.6's crash-only terminal host, asked for by a 1.6 browser still
++  // running from a bundle that was updated: the session host (session_host.h)
++  // does its work now, so it ends at once.
+   return 0;
+ }
+ 
+-// ------------------------------------------------------------------ browser
+-
+ std::string StableRuntimeDir(const std::string& user_data_dir,
+                              const std::string& what) {
+   std::string base = "/tmp/meridian-term-" + base::NumberToString(getuid());
+@@ -436,114 +69,4 @@ std::string StableRuntimeDir(const std::string& user_data_dir,
+   return dir;
+ }
+ 
+-namespace {
+-
+-std::string Request(const std::string& user_data_dir,
+-                    const std::string& line,
+-                    int pass,
+-                    int* fd_out,
+-                    bool start_host) {
+-  const std::string path = SocketPath(user_data_dir);
+-  int sock = Connect(path);
+-  if (sock < 0 && start_host) {
+-    // Started detached: its own session, nothing of the browser's open.
+-    std::string exe =
+-        base::CommandLine::ForCurrentProcess()->GetProgram().value();
+-    std::string sw = std::string(kSwitch) + path;
+-    std::string dir = "--user-data-dir=" + user_data_dir;
+-    std::vector<char*> argv = {exe.data(), sw.data(), dir.data(), nullptr};
+-    posix_spawn_file_actions_t files;
+-    posix_spawn_file_actions_init(&files);
+-    for (int f = 0; f < 3; ++f) {
+-      posix_spawn_file_actions_addopen(&files, f, "/dev/null",
+-                                       f == 0 ? O_RDONLY : O_WRONLY, 0);
+-    }
+-    posix_spawnattr_t attr;
+-    posix_spawnattr_init(&attr);
+-    short flags = POSIX_SPAWN_SETSID;
+-#if BUILDFLAG(IS_MAC)
+-    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+-#endif
+-    posix_spawnattr_setflags(&attr, flags);
+-    pid_t pid = 0;
+-    posix_spawn(&pid, exe.c_str(), &files, &attr, argv.data(), environ);
+-    posix_spawnattr_destroy(&attr);
+-    posix_spawn_file_actions_destroy(&files);
+-    for (int i = 0; i < 60 && sock < 0; ++i) {
+-      usleep(50000);
+-      sock = Connect(path);
+-    }
+-  }
+-  if (sock < 0) {
+-    if (pass >= 0) {
+-      close(pass);
+-    }
+-    return {};
+-  }
+-  SendMsg(sock, line + "\n", pass);
+-  if (pass >= 0) {
+-    close(pass);
+-  }
+-  shutdown(sock, SHUT_WR);
+-  std::string reply = ReceiveAll(sock, fd_out, false);
+-  close(sock);
+-  return reply;
+-}
+-
+-}  // namespace
+-
+-bool KeepTerminal(const std::string& user_data_dir,
+-                  const std::string& key,
+-                  int pid,
+-                  int master,
+-                  const std::string& root,
+-                  const std::string& meta) {
+-  return Request(user_data_dir,
+-                 "KEEP\t" + key + "\t" + base::NumberToString(pid) + "\t" +
+-                     base::NumberToString(getpid()) + "\t" + B64(root) + "\t" +
+-                     B64(meta),
+-                 master, nullptr, true) == "OK\n";
+-}
+-
+-void DropTerminal(const std::string& user_data_dir, const std::string& key) {
+-  Request(user_data_dir, "DROP\t" + key, -1, nullptr, false);
+-}
+-
+-std::vector<OrphanTerminal> AdoptTerminals(const std::string& user_data_dir,
+-                                           const std::string& root) {
+-  std::vector<OrphanTerminal> out;
+-  std::string list =
+-      Request(user_data_dir, "LIST\t" + B64(root), -1, nullptr, false);
+-  for (const std::string& line : base::SplitString(
+-           list, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
+-    std::vector<std::string> f = base::SplitString(
+-        line, "\t", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
+-    int pid = 0;
+-    if (f.size() != 3 || !base::StringToInt(f[1], &pid)) {
+-      continue;
+-    }
+-    int fd = -1;
+-    std::string got =
+-        Request(user_data_dir, "TAKE\t" + f[0], -1, &fd, false);
+-    if (fd < 0 || got.empty() || got[0] != 'T') {
+-      if (fd >= 0) {
+-        close(fd);
+-      }
+-      continue;
+-    }
+-    OrphanTerminal t;
+-    t.key = f[0];
+-    t.pid = pid;
+-    t.master = fd;
+-    t.meta = UnB64(f[2]);
+-    std::string b64 = got.substr(1);
+-    while (!b64.empty() && b64.back() == '\n') {
+-      b64.pop_back();
+-    }
+-    t.output = UnB64(b64);
+-    out.push_back(std::move(t));
+-  }
+-  return out;
+-}
+-
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/term_host.h b/chrome/browser/meridian/workbench/term_host.h
+index 6476c220e8..eeb1e6087c 100644
+--- a/chrome/browser/meridian/workbench/term_host.h
++++ b/chrome/browser/meridian/workbench/term_host.h
+@@ -6,23 +6,13 @@
+ #define CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_HOST_H_
+ 
+ #include <string>
+-#include <vector>
+ 
+ namespace meridian::workbench {
+ 
+-// Workbench terminals (Claude Code among them) are the browser's children:
+-// when the browser crashed, their pty closed and they ended with it. The
+-// terminal host keeps a second fd of each pty's master side, so a crash of
+-// the browser doesn't close the pty. Once the browser that handed a terminal
+-// over is gone, the host reads what the terminal prints (so the program
+-// doesn't stall on a full pty) and keeps it; the reopened browser takes the
+-// terminal back, with that output, and the Workbench shows it again instead
+-// of resuming the session anew. Unclaimed for two hours, a terminal is hung
+-// up; with nothing to keep, the host ends.
+-//
+-// The host is the browser's own binary: `--meridian-term-host=<socket>`
+-// (macOS and Linux; Windows terminals are pseudoconsoles in the browser).
+-
++// Meridian 1.6's terminal host (`--meridian-term-host=`), which kept
++// terminals through a crash of the browser: replaced by the session host
++// (session_host.h). The switch is still known, so a 1.6 browser running from
++// an updated bundle doesn't open a browser window with it: it ends at once.
+ bool IsTermHost(int argc, const char** argv);
+ int RunTermHost(int argc, const char** argv);
+ 
+@@ -32,33 +22,6 @@ int RunTermHost(int argc, const char** argv);
+ std::string StableRuntimeDir(const std::string& user_data_dir,
+                              const std::string& what);
+ 
+-// Browser side. All block (sockets): call them on a MayBlock sequence.
+-
+-// Hands the host a terminal (`master` is a dup the call closes). Starts the
+-// host if it isn't running. `key` is unique across browser runs.
+-bool KeepTerminal(const std::string& user_data_dir,
+-                  const std::string& key,
+-                  int pid,
+-                  int master,
+-                  const std::string& root,
+-                  const std::string& meta);
+-
+-// The terminal ended (or was closed) in the browser: the host lets it go.
+-void DropTerminal(const std::string& user_data_dir, const std::string& key);
+-
+-struct OrphanTerminal {
+-  std::string key;
+-  int pid = 0;
+-  int master = -1;   // owned by the caller now
+-  std::string meta;  // what KeepTerminal was given
+-  std::string output;  // printed while no browser read it
+-};
+-
+-// The terminals of `root` that a browser which is gone left behind (none if
+-// no host runs: it isn't started for this).
+-std::vector<OrphanTerminal> AdoptTerminals(const std::string& user_data_dir,
+-                                           const std::string& root);
+-
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_HOST_H_
+diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
+index f9a65e6e7f..3ba8cbe0aa 100644
+--- a/chrome/browser/meridian/workbench/terminal.cc
++++ b/chrome/browser/meridian/workbench/terminal.cc
+@@ -41,6 +41,12 @@ extern "C" int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t attrs,
+ #include "base/task/thread_pool.h"
+ #include "base/threading/scoped_blocking_call.h"
+ #include "chrome/browser/meridian/agents_helper/agents_path.h"
++#if !BUILDFLAG(IS_WIN)
++#include <sys/socket.h>
++
++#include "base/strings/string_number_conversions.h"
++#include "chrome/browser/meridian/workbench/session_host.h"
++#endif
+ 
+ #if !BUILDFLAG(IS_WIN)
+ // <util.h> (macOS) is shadowed by other util.h files on the include path.
+@@ -226,12 +232,10 @@ namespace {
+ constexpr char kPtyExec[] = "--meridian-pty-exec";
+ }  // namespace
+ 
+-// static
+-std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+-                                          DataCallback on_data,
+-                                          ExitCallback on_exit) {
++int SpawnOnPty(const Terminal::Spec& spec, int* master_out) {
++  *master_out = -1;
+   if (spec.argv.empty()) {
+-    return nullptr;
++    return -1;
+   }
+   winsize size = {};
+   size.ws_col = static_cast<unsigned short>(Clamp(spec.cols, 2, 500));
+@@ -239,7 +243,7 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+   int master = -1;
+   int slave = -1;
+   if (openpty(&master, &slave, nullptr, nullptr, &size) != 0) {
+-    return nullptr;
++    return -1;
+   }
+   fcntl(master, F_SETFD, FD_CLOEXEC);
+   // Everything the child needs is prepared before fork: after it, only
+@@ -282,7 +286,7 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+   if (!base::PathService::Get(base::FILE_EXE, &exe)) {
+     close(master);
+     close(slave);
+-    return nullptr;
++    return -1;
+   }
+   std::string self = exe.value();
+   std::string flag = kPtyExec;
+@@ -347,14 +351,14 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+   if (pid < 0) {
+     close(master);
+     close(slave);
+-    return nullptr;
++    return -1;
+   }
+ #else
+   pid_t pid = fork();
+   if (pid < 0) {
+     close(master);
+     close(slave);
+-    return nullptr;
++    return -1;
+   }
+   if (pid == 0) {
+     setsid();
+@@ -381,6 +385,19 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+   }
+ #endif
+   close(slave);
++  *master_out = master;
++  return pid;
++}
++
++// static
++std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
++                                          DataCallback on_data,
++                                          ExitCallback on_exit) {
++  int master = -1;
++  const int pid = SpawnOnPty(spec, &master);
++  if (pid < 0) {
++    return nullptr;
++  }
+   auto terminal = base::WrapUnique(new Terminal(pid));
+   terminal->io_ = base::MakeRefCounted<Io>(pid, master, std::move(on_data),
+                                            std::move(on_exit));
+@@ -392,27 +409,162 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
+   return terminal;
+ }
+ 
++// A hosted terminal: its attached connection to the session host. Reads the
++// host's frames on a blocking task until the session ends or the terminal
++// lets go; writes (input, sizes, meta, kill) go out on `writer_`, which
++// alone closes the socket, after the last one queued.
++class Terminal::Link : public base::RefCountedThreadSafe<Terminal::Link> {
++ public:
++  Link(HostedSession session, DataCallback on_data, ExitCallback on_exit)
++      : fd_(session.fd),
++        id_(session.id),
++        pending_(std::move(session.pending)),
++        writer_(base::ThreadPool::CreateSequencedTaskRunner(
++            {base::MayBlock(),
++             base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN})),
++        on_data_(std::move(on_data)),
++        on_exit_(std::move(on_exit)) {}
++
++  void Send(char type, std::string body) {
++    writer_->PostTask(FROM_HERE, base::BindOnce(&Link::SendOnWriter,
++                                                base::WrapRefCounted(this),
++                                                Frame(type, body)));
++  }
++
++  // Lets go of the session: it goes on in the host. (After what is queued:
++  // a Kill just before still goes out.)
++  void Close() {
++    writer_->PostTask(FROM_HERE,
++                      base::BindOnce([](scoped_refptr<Link> link) {
++                        link->stop_ = true;
++                      }, base::WrapRefCounted(this)));
++  }
++
++  void Run() {
++    base::ScopedBlockingCall blocking(FROM_HERE,
++                                      base::BlockingType::WILL_BLOCK);
++    std::array<char, 65536> chunk;
++    std::string buffer = std::move(pending_);
++    std::string text;
++    int code = -1;
++    int signal = 0;
++    bool ended = false;
++    while (!stop_ && !ended) {
++      char type;
++      std::string body;
++      bool bad = false;
++      bool took = false;
++      while (!ended && TakeFrame(buffer, &type, &body, &bad)) {
++        took = true;
++        if (type == 'D') {
++          text += body;
++          std::string whole = TakeCompleteUtf8(text);
++          if (!whole.empty()) {
++            on_data_.Run(std::move(whole));
++          }
++        } else if (type == 'Q') {
++          auto kv = ParseFields(body);
++          for (const auto& [k, v] : kv) {
++            if (k == "code") {
++              base::StringToInt(v, &code);
++            } else if (k == "signal") {
++              base::StringToInt(v, &signal);
++            }
++          }
++          ended = true;
++        }
++      }
++      if (bad || ended) {
++        break;
++      }
++      if (took) {
++        continue;
++      }
++      pollfd p = {fd_, POLLIN, 0};
++      int ready = HANDLE_EINTR(poll(&p, 1, 200));
++      if (ready <= 0) {
++        continue;
++      }
++      ssize_t n = HANDLE_EINTR(recv(fd_, chunk.data(), chunk.size(), 0));
++      if (n <= 0) {
++        if (n < 0 && errno == EAGAIN) {
++          continue;
++        }
++        // The host is gone (it took the pty with it).
++        break;
++      }
++      buffer.append(chunk.data(), static_cast<size_t>(n));
++    }
++    {
++      base::AutoLock hold(lock_);
++      closed_ = true;
++    }
++    writer_->PostTask(FROM_HERE, base::BindOnce(&Link::CloseOnWriter,
++                                                base::WrapRefCounted(this)));
++    ReleaseSession(id_);
++    // Let go of: nothing ended.
++    if (!stop_) {
++      std::move(on_exit_).Run(code, signal);
++    }
++  }
++
++ private:
++  friend class base::RefCountedThreadSafe<Link>;
++  ~Link() = default;
++
++  void SendOnWriter(std::string frame) {
++    {
++      base::AutoLock hold(lock_);
++      if (closed_) {
++        return;
++      }
++    }
++    base::WriteFileDescriptor(fd_, frame);
++  }
++
++  void CloseOnWriter() { close(fd_); }
++
++  const int fd_;
++  const std::string id_;
++  std::string pending_;
++  const scoped_refptr<base::SequencedTaskRunner> writer_;
++  std::atomic<bool> stop_{false};
++  base::Lock lock_;
++  bool closed_ GUARDED_BY(lock_) = false;
++  DataCallback on_data_;
++  ExitCallback on_exit_;
++};
++
+ // static
+-std::unique_ptr<Terminal> Terminal::Adopt(int pid,
+-                                          int master,
+-                                          DataCallback on_data,
+-                                          ExitCallback on_exit) {
+-  if (pid <= 0 || master < 0) {
++std::unique_ptr<Terminal> Terminal::Hosted(HostedSession session,
++                                           DataCallback on_data,
++                                           ExitCallback on_exit) {
++  if (session.fd < 0 || session.id.empty()) {
+     return nullptr;
+   }
+-  fcntl(master, F_SETFD, FD_CLOEXEC);
+-  auto terminal = base::WrapUnique(new Terminal(pid));
+-  terminal->io_ = base::MakeRefCounted<Io>(pid, master, std::move(on_data),
+-                                           std::move(on_exit));
++  auto terminal = base::WrapUnique(new Terminal(session.pid));
++  terminal->session_id_ = session.id;
++  terminal->link_ = base::MakeRefCounted<Link>(
++      std::move(session), std::move(on_data), std::move(on_exit));
+   base::ThreadPool::PostTask(
+       FROM_HERE,
+       {base::MayBlock(), base::WithBaseSyncPrimitives(),
+        base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+-      base::BindOnce(&Io::Run, terminal->io_));
++      base::BindOnce(&Link::Run, terminal->link_));
+   return terminal;
+ }
+ 
++void Terminal::SetHostMeta(std::string meta) {
++  if (link_) {
++    link_->Send('M', std::move(meta));
++  }
++}
++
+ void Terminal::Redraw() {
++  if (link_) {
++    link_->Send('Z', std::string());
++    return;
++  }
+   if (pid_ <= 0 || !io_) {
+     return;
+   }
+@@ -428,21 +580,21 @@ void Terminal::Redraw() {
+       base::BindOnce(&Io::Resize, io_, size), base::Milliseconds(200));
+ }
+ 
+-int Terminal::DupMaster() const {
+-  if (pid_ <= 0 || !io_) {
+-    return -1;
+-  }
+-  int fd = fcntl(io_->master(), F_DUPFD_CLOEXEC, 0);
+-  return fd;
+-}
+-
+ Terminal::Terminal(int pid) : pid_(pid) {}
+ 
+ Terminal::~Terminal() {
++  if (link_) {
++    link_->Close();
++    return;
++  }
+   Kill();
+ }
+ 
+ void Terminal::Write(std::string data) {
++  if (link_) {
++    link_->Send('W', std::move(data));
++    return;
++  }
+   io_->Write(std::move(data));
+ }
+ 
+@@ -450,10 +602,20 @@ void Terminal::Resize(int cols, int rows) {
+   winsize size = {};
+   size.ws_col = static_cast<unsigned short>(Clamp(cols, 2, 500));
+   size.ws_row = static_cast<unsigned short>(Clamp(rows, 2, 300));
++  if (link_) {
++    link_->Send('R', Fields({{"cols", base::NumberToString(size.ws_col)},
++                             {"rows", base::NumberToString(size.ws_row)}}));
++    return;
++  }
+   io_->Resize(size);
+ }
+ 
+ void Terminal::Kill() {
++  if (link_) {
++    // The host ends it; its end comes back as for any other.
++    link_->Send('K', std::string());
++    return;
++  }
+   if (pid_ <= 0) {
+     return;
+   }
+diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
+index dca556a5f4..a7eeeca10c 100644
+--- a/chrome/browser/meridian/workbench/terminal.h
++++ b/chrome/browser/meridian/workbench/terminal.h
+@@ -15,14 +15,22 @@
+ #include "base/memory/scoped_refptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/task/sequenced_task_runner.h"
++#include "build/build_config.h"
+ 
+ namespace meridian::workbench {
+ 
++struct HostedSession;
++
+ // A terminal: a process on a pseudo-terminal (shell or coding agent). A pty is
+ // arbitrary code execution, so terminals are only reachable through the
+-// workbench page's handler, and every terminal dies with the page that made
+-// it. The child gets its own session and process group, nothing but the pty
+-// on fds 0-2, default signal handling, and exactly the environment given.
++// workbench page's handler. The child gets its own session and process group,
++// nothing but the pty on fds 0-2, default signal handling, and exactly the
++// environment given.
++//
++// Two kinds: a local one (Start: the browser owns the pty, the program ends
++// with the terminal) and a hosted one (Hosted: the session host owns the pty,
++// session_host.h, and the program outlives the browser; closing the terminal
++// only lets go of it, Kill ends it).
+ class Terminal {
+  public:
+   struct Spec {
+@@ -42,16 +50,18 @@ class Terminal {
+   static std::unique_ptr<Terminal> Start(const Spec& spec,
+                                          DataCallback on_data,
+                                          ExitCallback on_exit);
+-  // A process that already runs on a pty (one that outlived a browser that
+-  // crashed, from the terminal host): its master side, owned from now on.
+-  static std::unique_ptr<Terminal> Adopt(int pid,
+-                                         int master,
+-                                         DataCallback on_data,
+-                                         ExitCallback on_exit);
++#if !BUILDFLAG(IS_WIN)
++  // A session of the session host, attached (its connection owned from now
++  // on; what the host already sent past the attach is in `session.pending`).
++  static std::unique_ptr<Terminal> Hosted(HostedSession session,
++                                          DataCallback on_data,
++                                          ExitCallback on_exit);
++#endif
+ 
+   Terminal(const Terminal&) = delete;
+   Terminal& operator=(const Terminal&) = delete;
+-  // Kills the process group if it still runs.
++  // A local terminal: kills the process group if it still runs. A hosted
++  // one: lets go of the session, which goes on in the host.
+   ~Terminal();
+ 
+   void Write(std::string data);
+@@ -60,9 +70,11 @@ class Terminal {
+   void Kill();
+   int pid() const { return pid_; }
+ 
+-  // A second fd of the pty's master side (for the terminal host to keep, so
+-  // the process outlives a crash of the browser), or -1.
+-  int DupMaster() const;
++  // Hosted: its id at the host (empty for a local terminal), and what the
++  // browser keeps there about it (opaque to the host, given back on list).
++  const std::string& session_id() const { return session_id_; }
++  bool hosted() const { return !session_id_.empty(); }
++  void SetHostMeta(std::string meta);
+ 
+   // A full-screen program (Claude Code) draws itself again: one column
+   // narrower for a moment, then back (the same size again changes nothing).
+@@ -70,9 +82,14 @@ class Terminal {
+ 
+  private:
+   class Io;
++  class Link;
+   explicit Terminal(int pid);
+ 
+   int pid_;
++  std::string session_id_;
++#if !BUILDFLAG(IS_WIN)
++  scoped_refptr<Link> link_;
++#endif
+   // Owns the pty's master side: writes and resizes go through it, and it
+   // closes the fd only after the child exited and every queued write ran, so
+   // nothing can land in a reused fd number.
+@@ -90,6 +107,14 @@ std::string TakeCompleteUtf8(std::string& buffer);
+ bool IsPtyExec(int argc, const char** argv);
+ int RunPtyExec(int argc, const char** argv);
+ 
++#if !BUILDFLAG(IS_WIN)
++// Starts `spec` on a new pty (macOS: under Meridian Agents when it's there):
++// the child's pid, and the pty's master side (close-on-exec) in `master`.
++// -1 if it couldn't start. The browser's local terminals and the session host
++// both start programs this way.
++int SpawnOnPty(const Terminal::Spec& spec, int* master);
++#endif
++
+ }  // namespace meridian::workbench
+ 
+ #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERMINAL_H_
+diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
+index 5d4c878687..666174b4b7 100644
+--- a/chrome/browser/meridian/workbench/terminal_win.cc
++++ b/chrome/browser/meridian/workbench/terminal_win.cc
+@@ -315,16 +315,10 @@ void Terminal::Kill() {
+   io_->Stop();
+ }
+ 
+-// Windows: pseudoconsoles live in the browser (no terminal host yet).
+-// static
+-std::unique_ptr<Terminal> Terminal::Adopt(int, int, DataCallback, ExitCallback) {
+-  return nullptr;
+-}
+-
++// Windows: pseudoconsoles live in the browser (no session host yet).
+ void Terminal::Redraw() {}
+ 
+-int Terminal::DupMaster() const {
+-  return -1;
+-}
++void Terminal::SetHostMeta(std::string) {}
++
+ 
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 281bad8ccb..813daa9881 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -23,6 +23,8 @@
+ #include "base/strings/stringprintf.h"
+ #include "base/rand_util.h"
+ #include "base/task/bind_post_task.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/strings/escape.h"
+ #include "base/task/thread_pool.h"
+ #include "base/uuid.h"
+ #include "chrome/browser/meridian/haptics.h"
+@@ -42,6 +44,9 @@
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/tab_data.h"
+ #include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/lifetime/application_lifetime.h"
++#include "chrome/browser/profiles/profile_manager.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/workbench/agents.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+ #include "chrome/browser/meridian/ai/ai_service_factory.h"
+@@ -53,6 +58,7 @@
+ #include "chrome/browser/meridian/workbench/git_command.h"
+ #include "chrome/browser/meridian/workbench/hubs.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
++#include "chrome/browser/meridian/workbench/program_status.h"
+ #include "chrome/browser/meridian/workbench/recent_projects.h"
+ #include "chrome/browser/meridian/workbench/sandbox.h"
+ #include "chrome/browser/meridian/workbench/studio.h"
+@@ -68,7 +74,9 @@
+ #if BUILDFLAG(IS_POSIX)
+ #include <signal.h>
+ 
+-#include "chrome/browser/meridian/workbench/term_host.h"
++#if BUILDFLAG(IS_POSIX)
++#include "chrome/browser/meridian/workbench/session_host.h"
++#endif
+ #endif
+ #include "chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.h"
+ #include "chrome/browser/platform_util.h"
+@@ -112,6 +120,15 @@ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {
+ 
+ constexpr size_t kMaxTerminals = 12;
+ constexpr size_t kScrollbackBytes = 256 * 1024;
++
++// The last `max` bytes of `text`, starting on a whole UTF-8 character.
++std::string TakeTail(const std::string& text, size_t max) {
++  size_t cut = text.size() > max ? text.size() - max : 0;
++  while (cut < text.size() && (text[cut] & 0xc0) == 0x80) {
++    ++cut;
++  }
++  return text.substr(cut);
++}
+ constexpr size_t kMaxRecents = 12;
+ // «Recent projects» from the person's other tools, and how many folders taken
+ // off that list are remembered.
+@@ -345,22 +362,11 @@ WorkbenchHandler::Term& WorkbenchHandler::Term::operator=(Term&&) = default;
+ WorkbenchHandler::Term::~Term() = default;
+ 
+ // A terminal kept running after its Workbench tab closed. Should the browser
+-// end with it still unclaimed (a quit), the terminal host lets it go too, as
+-// for a terminal closed in the page.
++// end with it still unclaimed (a quit), a local terminal ends with it; a
++// hosted one goes on in the session host, for the next Meridian to attach.
+ struct WorkbenchHandler::Parked : ParkedTerminal {
+-  Parked(Term t, std::string dir) : term(std::move(t)), user_data_dir(dir) {}
+-  ~Parked() override {
+-#if BUILDFLAG(IS_POSIX)
+-    if (!term.host_key.empty()) {
+-      base::ThreadPool::PostTask(
+-          FROM_HERE,
+-          {base::MayBlock(), base::TaskShutdownBehavior::BLOCK_SHUTDOWN},
+-          base::BindOnce(&DropTerminal, user_data_dir, term.host_key));
+-    }
+-#endif
+-  }
++  explicit Parked(Term t) : term(std::move(t)) {}
+   Term term;
+-  std::string user_data_dir;
+ };
+ 
+ WorkbenchHandler::WorkbenchHandler(Profile* profile)
+@@ -398,6 +404,589 @@ void WorkbenchHandler::StudioRemixState(Profile* profile,
+   }
+ }
+ 
++// static
++void WorkbenchHandler::QuitAndEndAgents() {
++#if BUILDFLAG(IS_POSIX)
++  base::ThreadPool::PostTaskAndReply(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
++      base::BindOnce(base::IgnoreResult(&EndAllSessions),
++                     g_browser_process->profile_manager()
++                         ->user_data_dir()
++                         .AsUTF8Unsafe()),
++      base::BindOnce(&chrome::AttemptUserExit));
++#else
++  chrome::AttemptUserExit();
++#endif
++}
++
++// ---------------------------------------------------------------- agents (MCP)
++
++namespace {
++
++// The plain text kept per terminal for agents (read, wait).
++constexpr size_t kAgentTextBytes = 512 * 1024;
++constexpr char kNoTerminal[] =
++    "no such Workbench terminal (terminal ids come from workbench_list)";
++
++// The last `lines` lines of `text`.
++std::string LastLines(std::string_view text, int lines) {
++  while (!text.empty() && text.back() == '\n') {
++    text.remove_suffix(1);
++  }
++  size_t start = text.size();
++  for (int n = 0; n < lines; ++n) {
++    const size_t nl =
++        start == 0 ? std::string_view::npos : text.rfind('\n', start - 1);
++    if (nl == std::string_view::npos) {
++      start = 0;
++      break;
++    }
++    start = nl;
++  }
++  if (start < text.size() && text[start] == '\n') {
++    ++start;
++  }
++  return std::string(text.substr(start));
++}
++
++// The last `max` bytes of `text`, cut at a character.
++std::string Tail(std::string_view text, size_t max) {
++  if (text.size() <= max) {
++    return std::string(text);
++  }
++  size_t cut = text.size() - max;
++  while (cut < text.size() &&
++         (static_cast<unsigned char>(text[cut]) & 0xc0) == 0x80) {
++    ++cut;
++  }
++  return std::string(text.substr(cut));
++}
++
++int TermNumber(const std::string& id) {
++  int n = 0;
++  return id.size() > 1 && base::StringToInt(std::string_view(id).substr(1), &n)
++             ? n
++             : 0;
++}
++
++}  // namespace
++
++WorkbenchHandler::AgentAccess::AgentAccess() = default;
++WorkbenchHandler::AgentAccess::AgentAccess(AgentAccess&&) = default;
++WorkbenchHandler::AgentAccess& WorkbenchHandler::AgentAccess::operator=(
++    AgentAccess&&) = default;
++WorkbenchHandler::AgentAccess::~AgentAccess() = default;
++
++struct WorkbenchHandler::AgentWait {
++  std::string id;
++  std::string until;  // "status", "output" or "exit"
++  std::string status;
++  std::unique_ptr<re2::RE2> pattern;
++  uint64_t since = 0;
++  base::TimeTicks deadline;
++  Reply reply;
++};
++
++std::string WorkbenchHandler::AgentTabId() {
++  tabs::TabInterface* tab =
++      tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++  return tab ? base::NumberToString(tab->GetHandle().raw_value())
++             : std::string();
++}
++
++// static
++WorkbenchHandler* WorkbenchHandler::AgentTerm(Profile* profile,
++                                              const AgentAccess& access,
++                                              const std::string& terminal_id,
++                                              std::string* term_id) {
++  const size_t colon = terminal_id.find(':');
++  if (colon == std::string::npos) {
++    return nullptr;
++  }
++  for (auto& [contents, handler] : Handlers()) {
++    if (handler->profile_ == profile && access.allowed.Run(contents) &&
++        handler->AgentTabId() == terminal_id.substr(0, colon)) {
++      *term_id = terminal_id.substr(colon + 1);
++      return handler->terms_.contains(*term_id) ? handler : nullptr;
++    }
++  }
++  return nullptr;
++}
++
++PlainText& WorkbenchHandler::TextOf(Term& term) {
++  if (!term.text) {
++    term.text = std::make_unique<PlainText>(kAgentTextBytes);
++    term.text->Feed(term.scrollback);
++  }
++  return *term.text;
++}
++
++std::string WorkbenchHandler::TermStatus(const Term& term) {
++  mission::MissionControl* mission =
++      mission::MissionControlFactory::GetForProfile(profile_);
++  // The session that shows what its program reports (OSC 7501), else the
++  // agent's own.
++  const std::string& node =
++      term.status_node.empty() ? term.mission_node : term.status_node;
++  const std::string state =
++      mission && !node.empty() ? mission->ChatStateOf(node) : std::string();
++  if (state == "needs") {
++    return "needs_you";
++  }
++  return state.empty() ? "unknown" : state;
++}
++
++base::DictValue WorkbenchHandler::DescribeTerm(const std::string& id,
++                                               Term& term) {
++  base::DictValue d;
++  d.Set("terminal_id", AgentTabId() + ":" + id);
++  d.Set("kind", term.kind);
++  const std::string* name = term.meta.FindString("name");
++  d.Set("name", name && !name->empty() ? *name : term.title);
++  d.Set("cwd", term.cwd.empty() ? term.root : term.cwd);
++  d.Set("status", TermStatus(term));
++  d.Set("running", term.exited.is_none());
++  if (term.exited.is_dict()) {
++    if (std::optional<int> code = term.exited.GetDict().FindInt("code")) {
++      d.Set("exit_code", *code);
++    }
++  }
++  if (term.status && !term.status->summary().state.empty()) {
++    const ProgramStatus::Summary& s = term.status->summary();
++    base::DictValue program;
++    program.Set("state", s.state);
++    if (!s.kind.empty()) {
++      program.Set("kind", s.kind);
++    }
++    if (!s.app.empty()) {
++      program.Set("app", s.app);
++    }
++    if (!s.title.empty()) {
++      program.Set("title", s.title);
++    }
++    if (!s.msg.empty()) {
++      program.Set("message", s.msg);
++    }
++    if (s.progress >= 0) {
++      program.Set("progress", s.progress);
++    }
++    d.Set("program_status", std::move(program));
++  }
++  d.Set("position", static_cast<double>(TextOf(term).total()));
++  return d;
++}
++
++void WorkbenchHandler::PageOp(base::DictValue command,
++                              base::TimeDelta timeout,
++                              Reply reply) {
++  if (!IsJavascriptAllowed()) {
++    return std::move(reply).Run(
++        base::unexpected("the Workbench page isn't ready yet"));
++  }
++  const int req = ++page_op_seq_;
++  page_ops_[req] = std::move(reply);
++  command.Set("type", "mcp");
++  command.Set("req", req);
++  Emit("wb:command", base::Value(std::move(command)));
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](base::WeakPtr<WorkbenchHandler> self, int req) {
++            if (!self) {
++              return;
++            }
++            auto it = self->page_ops_.find(req);
++            if (it == self->page_ops_.end()) {
++              return;
++            }
++            Reply late = std::move(it->second);
++            self->page_ops_.erase(it);
++            std::move(late).Run(base::unexpected(
++                "the Workbench page didn't answer in time (the person may "
++                "be answering a question there)"));
++          },
++          weak_factory_.GetWeakPtr(), req),
++      timeout);
++}
++
++void WorkbenchHandler::AgentOpen(base::DictValue input, Reply reply) {
++  base::DictValue op;
++  op.Set("op", "open");
++  const std::string* kind = input.FindString("kind");
++  op.Set("kind", kind && !kind->empty() ? *kind : std::string("shell"));
++  if (const std::string* name = input.FindString("name")) {
++    op.Set("name", *name);
++  }
++  if (const std::string* split = input.FindString("split")) {
++    op.Set("split", *split);
++    const std::string* direction = input.FindString("direction");
++    op.Set("direction",
++           direction && *direction == "down" ? "down" : "right");
++  }
++  const std::string* command = input.FindString("command");
++  PageOp(std::move(op), base::Minutes(2),
++         base::BindOnce(
++             [](base::WeakPtr<WorkbenchHandler> self, std::string command,
++                Reply reply, Result result) {
++               if (!self || !result.has_value()) {
++                 return std::move(reply).Run(std::move(result));
++               }
++               const std::string* id =
++                   result->is_dict() ? result->GetDict().FindString("id")
++                                     : nullptr;
++               auto it = id ? self->terms_.find(*id) : self->terms_.end();
++               if (it == self->terms_.end()) {
++                 return std::move(reply).Run(
++                     base::unexpected("the terminal didn't start"));
++               }
++               base::DictValue described =
++                   self->DescribeTerm(it->first, it->second);
++               if (!command.empty()) {
++                 self->AgentSend(it->first, command, /*submit=*/true,
++                                 base::DoNothing());
++               }
++               std::move(reply).Run(base::Value(std::move(described)));
++             },
++             weak_factory_.GetWeakPtr(),
++             command ? *command : std::string(), std::move(reply)));
++}
++
++void WorkbenchHandler::AgentSend(const std::string& id,
++                                 const std::string& text,
++                                 bool submit,
++                                 Reply reply) {
++  auto it = terms_.find(id);
++  if (it == terms_.end() || !it->second.terminal ||
++      !it->second.exited.is_none()) {
++    return std::move(reply).Run(base::unexpected("that terminal has ended"));
++  }
++  const double position = static_cast<double>(TextOf(it->second).total());
++  auto write = [](base::WeakPtr<WorkbenchHandler> self, std::string id,
++                  std::string data) {
++    if (!self) {
++      return;
++    }
++    auto it = self->terms_.find(id);
++    if (it == self->terms_.end() || !it->second.terminal) {
++      return;
++    }
++    // As the page's typing: Enter in an agent's terminal starts a turn.
++    if (!it->second.mission_node.empty()) {
++      if (mission::MissionControl* mission =
++              mission::MissionControlFactory::GetForProfile(self->profile_)) {
++        mission->TerminalInput(it->second.mission_node, data);
++      }
++    }
++    it->second.terminal->Write(std::move(data));
++  };
++  write(weak_factory_.GetWeakPtr(), id, text);
++  // Enter on its own, a moment later: a TUI (Claude Code, Codex) takes text
++  // that arrives with its Enter as a paste and doesn't submit it.
++  if (submit) {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE,
++        base::BindOnce(write, weak_factory_.GetWeakPtr(), id,
++                       std::string("\r")),
++        text.empty() ? base::TimeDelta() : base::Milliseconds(150));
++  }
++  std::move(reply).Run(
++      base::Value(base::DictValue().Set("position", position)));
++}
++
++// static
++void WorkbenchHandler::AgentWaitStep(base::WeakPtr<WorkbenchHandler> self,
++                                     std::unique_ptr<AgentWait> wait) {
++  if (!self) {
++    return std::move(wait->reply).Run(
++        base::unexpected("the Workbench tab was closed"));
++  }
++  auto it = self->terms_.find(wait->id);
++  if (it == self->terms_.end()) {
++    return std::move(wait->reply).Run(
++        base::unexpected("the terminal was closed"));
++  }
++  Term& term = it->second;
++  PlainText& text = self->TextOf(term);
++  const std::string status = self->TermStatus(term);
++  const bool running = term.exited.is_none();
++  const std::string_view fresh = text.Since(wait->since);
++  bool matched = false;
++  std::string_view match;
++  if (wait->until == "output") {
++    matched = wait->pattern->Match(fresh, 0, fresh.size(),
++                                   re2::RE2::UNANCHORED, &match, 1);
++  } else if (wait->until == "status") {
++    matched = status == wait->status;
++  } else {
++    matched = !running;
++  }
++  // Not yet, with time left, and it still can come (an ended program says
++  // nothing more).
++  if (!matched && running && base::TimeTicks::Now() < wait->deadline) {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE,
++        base::BindOnce(&WorkbenchHandler::AgentWaitStep, self,
++                       std::move(wait)),
++        base::Milliseconds(200));
++    return;
++  }
++  base::DictValue result;
++  result.Set("matched", matched);
++  if (matched && wait->until == "output") {
++    result.Set("match", std::string(match));
++  }
++  result.Set("status", status);
++  result.Set("running", running);
++  if (term.exited.is_dict()) {
++    if (std::optional<int> code = term.exited.GetDict().FindInt("code")) {
++      result.Set("exit_code", *code);
++    }
++  }
++  result.Set("output", Tail(fresh, 8000));
++  result.Set("position", static_cast<double>(text.total()));
++  std::move(wait->reply).Run(base::Value(std::move(result)));
++}
++
++// static
++void WorkbenchHandler::AgentTool(Profile* profile,
++                                 const std::string& tool,
++                                 base::DictValue input,
++                                 AgentAccess access,
++                                 AgentReply done) {
++  if (tool == "workbench_list") {
++    base::ListValue tabs;
++    for (auto& [contents, handler] : Handlers()) {
++      if (handler->profile_ != profile || !access.allowed.Run(contents)) {
++        continue;
++      }
++      base::DictValue tab;
++      tab.Set("tab_id", handler->AgentTabId());
++      tab.Set("project", handler->project_
++                             ? base::Value(
++                                   handler->project_->root().AsUTF8Unsafe())
++                             : base::Value());
++      std::vector<std::string> ids;
++      for (const auto& [id, term] : handler->terms_) {
++        ids.push_back(id);
++      }
++      std::ranges::sort(ids, {}, &TermNumber);
++      base::ListValue terms;
++      for (const std::string& id : ids) {
++        terms.Append(handler->DescribeTerm(id, handler->terms_[id]));
++      }
++      tab.Set("terminals", std::move(terms));
++      tabs.Append(std::move(tab));
++    }
++    return std::move(done).Run(base::Value(
++        base::DictValue().Set("workbench_tabs", std::move(tabs))));
++  }
++
++  if (tool == "workbench_open") {
++    const std::string* given = input.FindString("project");
++    if (!given || given->empty() || (*given)[0] != '/') {
++      return std::move(done).Run(base::unexpected(
++          "project must be a folder's absolute path (workbench_list shows "
++          "the open ones)"));
++    }
++    const std::string project =
++        base::FilePath(*given).StripTrailingSeparators().value();
++    input.Remove("split");
++    for (auto& [contents, handler] : Handlers()) {
++      if (handler->profile_ == profile && access.allowed.Run(contents) &&
++          handler->project_ &&
++          handler->project_->root().AsUTF8Unsafe() == project) {
++        return handler->AgentOpen(std::move(input), std::move(done));
++      }
++    }
++    // No Workbench tab shows it: one is opened for it. The page opens only
++    // folders the person opened before (its recent projects), as a pinned
++    // hub does.
++    content::WebContents* opened =
++        access.open_tab
++            ? std::move(access.open_tab)
++                  .Run(GURL("chrome://workbench/?project=" +
++                            base::EscapeQueryParamValue(project, true)))
++            : nullptr;
++    if (!opened) {
++      return std::move(done).Run(
++          base::unexpected("couldn't open a Workbench tab"));
++    }
++    struct Pending {
++      base::WeakPtr<content::WebContents> contents;
++      std::string project;
++      base::DictValue input;
++      AgentAccess access;
++      AgentReply done;
++      base::TimeTicks deadline;
++    };
++    auto pending = std::make_unique<Pending>();
++    pending->contents = opened->GetWeakPtr();
++    pending->project = project;
++    pending->input = std::move(input);
++    pending->access = std::move(access);
++    pending->done = std::move(done);
++    pending->deadline = base::TimeTicks::Now() + base::Seconds(20);
++    static void (*step)(std::unique_ptr<Pending>) =
++        [](std::unique_ptr<Pending> p) {
++          if (!p->contents) {
++            return std::move(p->done).Run(
++                base::unexpected("the Workbench tab was closed"));
++          }
++          auto it = Handlers().find(p->contents.get());
++          WorkbenchHandler* handler =
++              it == Handlers().end() ? nullptr : it->second;
++          if (handler && handler->project_ &&
++              handler->project_->root().AsUTF8Unsafe() == p->project &&
++              p->access.allowed.Run(p->contents.get())) {
++            return handler->AgentOpen(std::move(p->input),
++                                      std::move(p->done));
++          }
++          if (base::TimeTicks::Now() >= p->deadline) {
++            return std::move(p->done).Run(base::unexpected(
++                "The Workbench opens only folders the person opened there "
++                "before (its recent projects), and " +
++                p->project +
++                " isn't one: ask them to open it once in the Workbench."));
++          }
++          base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++              FROM_HERE, base::BindOnce(step, std::move(p)),
++              base::Milliseconds(250));
++        };
++    return step(std::move(pending));
++  }
++
++  // The rest act on a terminal.
++  const std::string* terminal_id = input.FindString("terminal_id");
++  std::string id;
++  WorkbenchHandler* handler =
++      terminal_id ? AgentTerm(profile, access, *terminal_id, &id) : nullptr;
++  if (!handler) {
++    return std::move(done).Run(base::unexpected(kNoTerminal));
++  }
++  Term& term = handler->terms_[id];
++
++  if (tool == "workbench_read") {
++    const std::string* mode = input.FindString("mode");
++    const double position = static_cast<double>(handler->TextOf(term).total());
++    if (mode && *mode == "output") {
++      const int lines =
++          std::clamp(input.FindInt("lines").value_or(100), 1, 5000);
++      return std::move(done).Run(base::Value(
++          base::DictValue()
++              .Set("text", LastLines(handler->TextOf(term).text(), lines))
++              .Set("position", position)));
++    }
++    if (mode && *mode != "screen") {
++      return std::move(done).Run(
++          base::unexpected("mode is \"screen\" or \"output\""));
++    }
++    return handler->PageOp(
++        base::DictValue().Set("op", "screen").Set("id", id), base::Seconds(10),
++        base::BindOnce(
++            [](double position, AgentReply done, Result result) {
++              if (result.has_value() && result->is_dict()) {
++                result->GetDict().Set("position", position);
++              }
++              std::move(done).Run(std::move(result));
++            },
++            position, std::move(done)));
++  }
++
++  if (tool == "workbench_send") {
++    const std::string* text = input.FindString("text");
++    if (!text || text->size() > 100000) {
++      return std::move(done).Run(
++          base::unexpected("text is required (at most 100000 bytes)"));
++    }
++    return handler->AgentSend(id, *text,
++                              input.FindBool("submit").value_or(false),
++                              std::move(done));
++  }
++
++  if (tool == "workbench_split") {
++    const std::string* direction = input.FindString("direction");
++    if (direction && *direction != "right" && *direction != "down") {
++      return std::move(done).Run(
++          base::unexpected("direction is \"right\" or \"down\""));
++    }
++    if (const std::string* other = input.FindString("other_terminal_id")) {
++      std::string other_id;
++      if (AgentTerm(profile, access, *other, &other_id) != handler ||
++          other_id == id) {
++        return std::move(done).Run(base::unexpected(
++            "other_terminal_id must be another terminal of the same "
++            "Workbench tab"));
++      }
++      return handler->PageOp(
++          base::DictValue()
++              .Set("op", "split")
++              .Set("a", id)
++              .Set("b", other_id)
++              .Set("direction", direction ? *direction : "right"),
++          base::Seconds(10),
++          base::BindOnce(
++              [](std::string a, std::string b, AgentReply done,
++                 Result result) {
++                if (!result.has_value()) {
++                  return std::move(done).Run(std::move(result));
++                }
++                std::move(done).Run(base::Value(base::DictValue().Set(
++                    "shown", base::ListValue().Append(a).Append(b))));
++              },
++              *terminal_id, *other, std::move(done)));
++    }
++    input.Set("split", id);
++    return handler->AgentOpen(std::move(input), std::move(done));
++  }
++
++  if (tool == "workbench_wait") {
++    auto wait = std::make_unique<AgentWait>();
++    wait->id = id;
++    const std::string* until = input.FindString("until");
++    wait->until = until ? *until : std::string();
++    if (wait->until == "status") {
++      const std::string* status = input.FindString("status");
++      static constexpr std::string_view kStatuses[] = {"working", "needs_you",
++                                                       "done", "idle"};
++      if (!status || std::ranges::find(kStatuses, *status) ==
++                         std::end(kStatuses)) {
++        return std::move(done).Run(base::unexpected(
++            "status is \"working\", \"needs_you\", \"done\" or \"idle\""));
++      }
++      wait->status = *status;
++    } else if (wait->until == "output") {
++      const std::string* pattern = input.FindString("pattern");
++      if (!pattern || pattern->empty()) {
++        return std::move(done).Run(base::unexpected(
++            "pattern (a regular expression, RE2 syntax) is required"));
++      }
++      re2::RE2::Options options;
++      options.set_log_errors(false);
++      options.set_max_mem(1 << 20);
++      wait->pattern = std::make_unique<re2::RE2>(*pattern, options);
++      if (!wait->pattern->ok()) {
++        return std::move(done).Run(
++            base::unexpected("pattern: " + wait->pattern->error()));
++      }
++    } else if (wait->until != "exit") {
++      return std::move(done).Run(base::unexpected(
++          "until is \"status\", \"output\" or \"exit\""));
++    }
++    const std::optional<double> since = input.FindDouble("since");
++    wait->since = since && *since >= 0
++                      ? static_cast<uint64_t>(*since)
++                      : handler->TextOf(term).total();
++    wait->deadline =
++        base::TimeTicks::Now() +
++        base::Milliseconds(
++            std::clamp(input.FindInt("timeout_ms").value_or(30000), 0, 300000));
++    wait->reply = std::move(done);
++    return AgentWaitStep(handler->weak_factory_.GetWeakPtr(), std::move(wait));
++  }
++
++  std::move(done).Run(base::unexpected("not available: " + tool));
++}
++
+ // static
+ void WorkbenchHandler::FocusTerminal(content::WebContents* contents,
+                                      const std::string& term_id,
+@@ -423,6 +1012,10 @@ void WorkbenchHandler::OnJavascriptAllowed() {
+ 
+ WorkbenchHandler::~WorkbenchHandler() {
+   std::erase_if(Handlers(), [&](const auto& kv) { return kv.second == this; });
++  // Agents waiting on the page get an answer.
++  for (auto& [req, reply] : std::exchange(page_ops_, {})) {
++    std::move(reply).Run(base::unexpected("the Workbench tab was closed"));
++  }
+   if (dialog_) {
+     dialog_->ListenerDestroyed();
+   }
+@@ -451,14 +1044,15 @@ WorkbenchHandler::~WorkbenchHandler() {
+     if (mission && !term.mission_node.empty()) {
+       mission->MoveTerminal(term.mission_node, 0, std::string());
+     }
++    if (mission && !term.status_node.empty() &&
++        term.status_node != term.mission_node) {
++      mission->MoveTerminal(term.status_node, 0, std::string());
++    }
+     std::string root = term.root;
+-    service->ParkTerminal(
+-        root, std::make_unique<Parked>(
+-                  std::move(term), profile_->GetPath().DirName().AsUTF8Unsafe()));
++    service->ParkTerminal(root, std::make_unique<Parked>(std::move(term)));
+     it = terms_.erase(it);
+   }
+   for (auto& [id, term] : terms_) {
+-    DropFromHost(term);
+     cleanup.insert(cleanup.end(), term.cleanup.begin(), term.cleanup.end());
+     // Live containers go with the page, like its terminals.
+     StopSandbox(term);
+@@ -467,6 +1061,7 @@ WorkbenchHandler::~WorkbenchHandler() {
+     if (mission && !term.mission_node.empty()) {
+       mission->TerminalExit(term.mission_token, term.mission_node, 0, true);
+     }
++    EndProgramStatus(term, 0);
+   }
+   terms_.clear();
+   files_->PostTask(FROM_HERE, base::BindOnce(
+@@ -527,7 +1122,22 @@ void WorkbenchHandler::HandleSend(const base::ListValue& args) {
+   }
+   const std::string& method = args[0].GetString();
+   const base::ListValue& params = args[1].GetList();
+-  if (method == "ptyWrite") {
++  if (method == "mcpReply") {
++    // The page's answer to a PageOp (agents' Workbench tools).
++    if (params.size() >= 2 && params[0].is_int() && params[1].is_dict()) {
++      auto it = page_ops_.find(params[0].GetInt());
++      if (it != page_ops_.end()) {
++        Reply reply = std::move(it->second);
++        page_ops_.erase(it);
++        const base::DictValue& answer = params[1].GetDict();
++        const std::string* error = answer.FindString("error");
++        const base::Value* result = answer.Find("result");
++        std::move(reply).Run(error ? Result(base::unexpected(*error))
++                                   : Result(result ? result->Clone()
++                                                   : base::Value()));
++      }
++    }
++  } else if (method == "ptyWrite") {
+     auto it = terms_.find(StringParam(params, 0));
+     std::string data = StringParam(params, 1);
+     if (it != terms_.end() && it->second.terminal && data.size() <= 1000000) {
+@@ -1273,11 +1883,38 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+ #if BUILDFLAG(IS_POSIX)
+     if (project_ && UseTermHost() &&
+         adopted_roots_.insert(project_->root().AsUTF8Unsafe()).second) {
++      // The sessions of this profile's project the hosts still run (after a
++      // quit, an update or a crash), attached again.
++      const std::string want =
++          base::WriteJson(base::DictValue()
++                              .Set("profile", profile_->GetPath().AsUTF8Unsafe())
++                              .Set("root", project_->root().AsUTF8Unsafe()))
++              .value_or("");
+       base::ThreadPool::PostTaskAndReplyWithResult(
+           FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+-          base::BindOnce(&AdoptTerminals,
+-                         profile_->GetPath().DirName().AsUTF8Unsafe(),
+-                         project_->root().AsUTF8Unsafe()),
++          base::BindOnce(
++              [](std::string user_data_dir, int protocol, std::string want) {
++                return AttachSessions(
++                    user_data_dir, protocol,
++                    [](const std::string& meta, const std::string& want) {
++                      std::optional<base::Value> m =
++                          base::JSONReader::Read(meta, 0);
++                      std::optional<base::Value> w =
++                          base::JSONReader::Read(want, 0);
++                      if (!m || !m->is_dict() || !w || !w->is_dict()) {
++                        return false;
++                      }
++                      const std::string* profile =
++                          m->GetDict().FindString("profile");
++                      const std::string* root = m->GetDict().FindString("root");
++                      return profile && root &&
++                             *profile == *w->GetDict().FindString("profile") &&
++                             *root == *w->GetDict().FindString("root");
++                    },
++                    want);
++              },
++              profile_->GetPath().DirName().AsUTF8Unsafe(), SessionProtocol(),
++              want),
+           base::BindOnce(&WorkbenchHandler::OnAdopted,
+                          weak_factory_.GetWeakPtr(), std::move(reply)));
+       return;
+@@ -1308,6 +1945,10 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+       }
+     }
+     it->second.meta = std::move(meta);
++    // Kept with the session in the host too: it comes back with them.
++    if (it->second.terminal && it->second.terminal->hosted()) {
++      it->second.terminal->SetHostMeta(HostMeta(it->second));
++    }
+     return std::move(reply).Run(base::Value(true));
+   }
+   if (method == "ptyKill") {
+@@ -1315,7 +1956,11 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+     if (it == terms_.end()) {
+       return std::move(reply).Run(base::unexpected("no such terminal"));
+     }
+-    DropFromHost(it->second);
++    // Closed by hand: a hosted session ends too (letting go isn't enough).
++    if (it->second.terminal && it->second.terminal->hosted()) {
++      it->second.terminal->Kill();
++    }
++    EndProgramStatus(it->second, 0);
+     std::vector<base::FilePath> cleanup = std::move(it->second.cleanup);
+     if (!it->second.guard_token.empty()) {
+       WorkbenchServiceFactory::GetForProfile(profile_)->UnregisterGuard(
+@@ -3665,19 +4310,7 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             run.rows = rows;
+             // Through a sink: the terminal may outlive this page.
+             auto sink = base::MakeRefCounted<TermSink>();
+-            std::unique_ptr<Terminal> terminal = Terminal::Start(
+-                run,
+-                base::BindPostTaskToCurrentDefault(
+-                    base::BindRepeating(&TermSink::Data, sink)),
+-                base::BindPostTaskToCurrentDefault(
+-                    base::BindOnce(&TermSink::Exit, sink)));
+-            if (!terminal) {
+-              ended(1);
+-              return std::move(reply).Run(
+-                  base::unexpected("Couldn’t start the terminal."));
+-            }
+             Term term;
+-            term.terminal = std::move(terminal);
+             term.sink = sink;
+             // The project's (a Studio task's folder is inside it): its
+             // sessions are the project's.
+@@ -3695,24 +4328,71 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             term.account = account;
+             term.account_env = account_env;
+             term.cwd = run.cwd;
+-            if (mission && !registration.node_id.empty()) {
+-              mission->AttachTerminal(registration.node_id, id);
+-            }
+-            base::DictValue info = self->TermInfo(id, term);
++            base::DictValue extra;
+             base::ListValue notes;
+             for (const std::string& n : spec->notes) {
+               notes.Append(n);
+             }
+-            info.Set("notes", std::move(notes));
+-            info.Set("browserTools", spec->browser_tools);
++            extra.Set("notes", std::move(notes));
++            extra.Set("browserTools", spec->browser_tools);
+             // Studio: rules this agent can only get in its first message.
+             if (!studio_intro.empty()) {
+-              info.Set("studioIntro", studio_intro);
++              extra.Set("studioIntro", studio_intro);
+             }
+-            self->terms_[id] = std::move(term);
+-            self->AttachSink(id);
+-            self->KeepInHost(id);
+-            std::move(reply).Run(base::Value(std::move(info)));
++#if BUILDFLAG(IS_POSIX)
++            // In the session host: the chat outlives Meridian (a quit, an
++            // update, a crash). If the host can't start, it runs here.
++            if (self->UseTermHost()) {
++              std::string meta = HostMeta(*self->profile_, term);
++              base::ThreadPool::PostTaskAndReplyWithResult(
++                  FROM_HERE,
++                  {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
++                  base::BindOnce(&SpawnInHost,
++                                 self->profile_->GetPath()
++                                     .DirName()
++                                     .AsUTF8Unsafe(),
++                                 SessionProtocol(), run, std::move(meta)),
++                  base::BindOnce(
++                      [](base::WeakPtr<WorkbenchHandler> self,
++                         Terminal::Spec run, std::string id, Term term,
++                         base::DictValue extra, Reply reply,
++                         HostedSession session) {
++                        scoped_refptr<TermSink> sink = term.sink;
++                        auto on_data = base::BindPostTaskToCurrentDefault(
++                            base::BindRepeating(&TermSink::Data, sink));
++                        auto on_exit = base::BindPostTaskToCurrentDefault(
++                            base::BindOnce(&TermSink::Exit, sink));
++                        std::unique_ptr<Terminal> terminal =
++                            session.fd >= 0
++                                ? Terminal::Hosted(std::move(session),
++                                                   std::move(on_data),
++                                                   std::move(on_exit))
++                                : Terminal::Start(run, std::move(on_data),
++                                                  std::move(on_exit));
++                        if (!self) {
++                          if (terminal) {
++                            terminal->Kill();
++                          }
++                          return;
++                        }
++                        self->FinishTerminal(std::move(id), std::move(term),
++                                             std::move(extra), std::move(reply),
++                                             std::move(terminal));
++                      },
++                      self, run, id, std::move(term), std::move(extra),
++                      std::move(reply)));
++              return;
++            }
++#endif
++            std::unique_ptr<Terminal> terminal = Terminal::Start(
++                run,
++                base::BindPostTaskToCurrentDefault(
++                    base::BindRepeating(&TermSink::Data, sink)),
++                base::BindPostTaskToCurrentDefault(
++                    base::BindOnce(&TermSink::Exit, sink)));
++            self->FinishTerminal(std::move(id), std::move(term),
++                                 std::move(extra), std::move(reply),
++                                 std::move(terminal));
+           },
+           weak_factory_.GetWeakPtr(), kind, cols, rows,
+           std::move(registration), std::move(secrets), std::move(secret_names),
+@@ -3840,67 +4520,101 @@ bool WorkbenchHandler::UseTermHost() const {
+ #endif
+ }
+ 
+-void WorkbenchHandler::KeepInHost(const std::string& id) {
+-#if BUILDFLAG(IS_POSIX)
+-  auto it = terms_.find(id);
+-  if (!project_ || !UseTermHost() || it == terms_.end() ||
+-      !it->second.terminal) {
+-    return;
++void WorkbenchHandler::FinishTerminal(std::string id,
++                                      Term term,
++                                      base::DictValue extra,
++                                      Reply reply,
++                                      std::unique_ptr<Terminal> terminal) {
++  mission::MissionControl* mission =
++      mission::MissionControlFactory::GetForProfile(profile_);
++  if (!terminal || !project_) {
++    if (mission && !term.mission_node.empty()) {
++      mission->TerminalExit(term.mission_token, term.mission_node, 1, false);
++    }
++    if (!term.guard_token.empty()) {
++      WorkbenchServiceFactory::GetForProfile(profile_)->UnregisterGuard(
++          term.guard_token);
++    }
++    if (terminal) {
++      terminal->Kill();
++    }
++    return std::move(reply).Run(
++        base::unexpected("Couldn’t start the terminal."));
+   }
+-  Term& term = it->second;
+-  int fd = term.terminal->DupMaster();
+-  if (fd < 0) {
+-    return;
++  term.terminal = std::move(terminal);
++  if (mission && !term.mission_node.empty()) {
++    mission->AttachTerminal(term.mission_node, id);
+   }
+-  term.host_key = base::NumberToString(getpid()) + "-" +
+-                  base::HexEncodeLower(base::RandBytesAsVector(8));
+-  std::string meta =
+-      base::WriteJson(base::DictValue()
+-                          .Set("kind", term.kind)
+-                          .Set("title", term.title)
+-                          .Set("mission", !term.mission_node.empty())
+-                          .Set("mission_kind", term.mission_kind)
+-                          .Set("in_shell", term.in_shell)
+-                          .Set("token", term.mission_token))
+-          .value_or("{}");
+-  base::ThreadPool::PostTask(
+-      FROM_HERE,
+-      {base::MayBlock(), base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN},
+-      base::BindOnce(base::IgnoreResult(&KeepTerminal),
+-                     profile_->GetPath().DirName().AsUTF8Unsafe(),
+-                     term.host_key, term.terminal->pid(), fd,
+-                     project_->root().AsUTF8Unsafe(), std::move(meta)));
+-#endif
++  base::DictValue info = TermInfo(id, term);
++  info.Merge(std::move(extra));
++  terms_[id] = std::move(term);
++  AttachSink(id);
++  std::move(reply).Run(base::Value(std::move(info)));
++}
++
++// static
++std::string WorkbenchHandler::HostMeta(Profile& profile, const Term& term) {
++  return base::WriteJson(
++             base::DictValue()
++                 .Set("profile", profile.GetPath().AsUTF8Unsafe())
++                 .Set("root", term.root)
++                 .Set("kind", term.kind)
++                 .Set("title", term.title)
++                 .Set("cwd", term.cwd)
++                 .Set("account", term.account)
++                 .Set("mission", !term.mission_node.empty())
++                 .Set("mission_kind", term.mission_kind)
++                 .Set("in_shell", term.in_shell)
++                 .Set("token", term.mission_token)
++                 .Set("page", term.meta.Clone()))
++      .value_or("{}");
++}
++
++std::string WorkbenchHandler::HostMeta(const Term& term) const {
++  return HostMeta(*profile_, term);
+ }
+ 
+-void WorkbenchHandler::DropFromHost(Term& term) {
++// static
++int WorkbenchHandler::SessionProtocol() {
+ #if BUILDFLAG(IS_POSIX)
+-  if (term.host_key.empty()) {
+-    return;
+-  }
+-  base::ThreadPool::PostTask(
+-      FROM_HERE,
+-      {base::MayBlock(), base::TaskShutdownBehavior::BLOCK_SHUTDOWN},
+-      base::BindOnce(&DropTerminal,
+-                     profile_->GetPath().DirName().AsUTF8Unsafe(),
+-                     term.host_key));
+-  term.host_key.clear();
++  // Tests play a Meridian update that changed the protocol.
++  int protocol = 0;
++  if (base::StringToInt(TestSwitchValue("meridian-test-session-protocol"),
++                        &protocol) &&
++      protocol >= kSessionMinAttach && protocol < 100) {
++    return protocol;
++  }
++  return kSessionProtocol;
++#else
++  return 0;
+ #endif
+ }
+ 
+-void WorkbenchHandler::OnAdopted(
+-    Reply reply,
+-    std::vector<OrphanTerminal> orphans) {
+ #if BUILDFLAG(IS_POSIX)
++void WorkbenchHandler::OnAdopted(Reply reply,
++                                 std::vector<HostedSession> sessions) {
+   mission::MissionControl* mission =
+       mission::MissionControlFactory::GetForProfile(profile_);
+   tabs::TabInterface* tab =
+       tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
+-  for (OrphanTerminal& o : orphans) {
++  for (HostedSession& s : sessions) {
++    if (!project_) {
++      ReleaseSession(s.id);
++      close(s.fd);
++      continue;
++    }
++    std::optional<base::Value> meta = base::JSONReader::Read(s.meta, 0);
++    base::DictValue m =
++        meta && meta->is_dict() ? std::move(*meta).TakeDict() : base::DictValue();
++    auto str = [&](const char* key) {
++      const std::string* v = m.FindString(key);
++      return v ? *v : std::string();
++    };
+     std::string id = "t" + base::NumberToString(++term_seq_);
+     auto sink = base::MakeRefCounted<TermSink>();
+-    std::unique_ptr<Terminal> terminal = Terminal::Adopt(
+-        o.pid, o.master,
++    std::string scrollback = std::move(s.scrollback);
++    std::unique_ptr<Terminal> terminal = Terminal::Hosted(
++        std::move(s),
+         base::BindPostTaskToCurrentDefault(
+             base::BindRepeating(&TermSink::Data, sink)),
+         base::BindPostTaskToCurrentDefault(
+@@ -3908,27 +4622,24 @@ void WorkbenchHandler::OnAdopted(
+     if (!terminal) {
+       continue;
+     }
+-    std::optional<base::Value> meta = base::JSONReader::Read(o.meta, 0);
+-    base::DictValue m =
+-        meta && meta->is_dict() ? std::move(*meta).TakeDict() : base::DictValue();
+-    auto str = [&](const char* key) {
+-      const std::string* v = m.FindString(key);
+-      return v ? *v : std::string();
+-    };
+     Term term;
+     term.terminal = std::move(terminal);
+     term.sink = sink;
+     term.root = project_->root().AsUTF8Unsafe();
+     term.kind = str("kind").empty() ? "shell" : str("kind");
+     term.title = str("title");
++    term.cwd = str("cwd");
++    term.account = str("account");
+     term.mission_kind = str("mission_kind");
+     term.in_shell = m.FindBool("in_shell").value_or(false);
++    if (base::DictValue* page = m.FindDict("page")) {
++      term.meta = std::move(*page);
++    }
++    // What it printed while no Meridian showed it, then on as it goes.
++    std::string tail = TakeTail(scrollback, kScrollbackBytes);
+     term.scrollback =
+-        "\r\n\x1b[2m[Meridian restarted; this session kept running]\x1b[0m"
+-        "\r\n" +
+-        o.output.substr(o.output.size() > kScrollbackBytes
+-                            ? o.output.size() - kScrollbackBytes
+-                            : 0);
++        tail + "\r\n\x1b[2m[Meridian restarted; this session kept running]"
++               "\x1b[0m\r\n";
+     // Its hooks still have their token and Mission Control's socket (the
+     // same path across runs): the session shows, and reports, again.
+     if (mission && m.FindBool("mission").value_or(false) &&
+@@ -3947,17 +4658,18 @@ void WorkbenchHandler::OnAdopted(
+     Terminal* adopted = term.terminal.get();
+     terms_[id] = std::move(term);
+     AttachSink(id);
+-    KeepInHost(id);
++    // What its program last said of itself (OSC 7501), from what it printed.
++    FeedProgramStatus(id, scrollback);
+     // A full-screen program (Claude Code) draws itself again.
+     adopted->Redraw();
+   }
+-#endif
+   base::ListValue list;
+   for (const auto& [id, term] : terms_) {
+     list.Append(TermInfo(id, term));
+   }
+   std::move(reply).Run(base::Value(std::move(list)));
+ }
++#endif
+ 
+ void WorkbenchHandler::AttachSink(const std::string& id) {
+   auto it = terms_.find(id);
+@@ -4013,6 +4725,11 @@ void WorkbenchHandler::TakeParked() {
+       mission->MoveTerminal(term.mission_node,
+                             tab ? tab->GetHandle().raw_value() : 0, id);
+     }
++    if (mission && !term.status_node.empty() &&
++        term.status_node != term.mission_node) {
++      mission->MoveTerminal(term.status_node,
++                            tab ? tab->GetHandle().raw_value() : 0, id);
++    }
+     Terminal* terminal = term.terminal.get();
+     terms_[id] = std::move(term);
+     AttachSink(id);
+@@ -4028,6 +4745,7 @@ void WorkbenchHandler::OnTerminalData(std::string id, std::string data) {
+   if (it == terms_.end()) {
+     return;
+   }
++  TextOf(it->second).Feed(data);
+   std::string& scrollback = it->second.scrollback;
+   scrollback += data;
+   if (scrollback.size() > kScrollbackBytes) {
+@@ -4037,22 +4755,81 @@ void WorkbenchHandler::OnTerminalData(std::string id, std::string data) {
+     }
+     scrollback.erase(0, cut);
+   }
++  FeedProgramStatus(id, data);
+   Emit("wb:pty-data",
+        base::Value(base::DictValue().Set("id", id).Set("data", std::move(data))));
+ }
+ 
++void WorkbenchHandler::FeedProgramStatus(const std::string& id,
++                                         const std::string& data) {
++  auto it = terms_.find(id);
++  // (Output without the sequence, in a terminal that never sent it: no
++  // parser at all.)
++  if (it == terms_.end() ||
++      (!it->second.status && data.find("\x1b]7501;") == std::string::npos)) {
++    return;
++  }
++  if (!it->second.status) {
++    it->second.status = std::make_unique<ProgramStatus>();
++  }
++  std::string reply;
++  const bool changed = it->second.status->Feed(data, &reply);
++  // Feature detection: answered, as a terminal that knows OSC 7501 does.
++  if (!reply.empty() && it->second.terminal) {
++    it->second.terminal->Write(std::move(reply));
++  }
++  if (changed) {
++    ReportProgramStatus(id);
++  }
++}
++
++void WorkbenchHandler::ReportProgramStatus(const std::string& id) {
++  auto it = terms_.find(id);
++  mission::MissionControl* mission =
++      mission::MissionControlFactory::GetForProfile(profile_);
++  if (it == terms_.end() || !it->second.status || !mission) {
++    return;
++  }
++  Term& term = it->second;
++  const ProgramStatus::Summary& s = term.status->summary();
++  tabs::TabInterface* tab =
++      tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
++  // The agent's own session when it has a live one, else the terminal's.
++  const std::string on =
++      !term.status_node.empty() ? term.status_node : term.mission_node;
++  term.status_node = mission->ReportProgramStatus(
++      on, tab ? tab->GetHandle().raw_value() : 0, id,
++      project_ ? project_->name() : std::string(), s.state, s.kind, s.app,
++      s.title, s.msg, s.progress);
++}
++
++void WorkbenchHandler::EndProgramStatus(Term& term, int code) {
++  if (term.status_node.empty() || term.status_node == term.mission_node) {
++    term.status_node.clear();
++    return;
++  }
++  if (mission::MissionControl* mission =
++          mission::MissionControlFactory::GetForProfile(profile_)) {
++    mission->TerminalExit(std::string(), term.status_node, code, false);
++  }
++  term.status_node.clear();
++}
++
+ void WorkbenchHandler::OnTerminalExit(std::string id, int code, int signal) {
+   auto it = terms_.find(id);
+   if (it == terms_.end()) {
+     return;
+   }
+-  DropFromHost(it->second);
+   base::DictValue exited;
+   exited.Set("code", code);
+   exited.Set("signal", signal ? base::Value(signal) : base::Value());
+   it->second.exited = base::Value(exited.Clone());
+   // Its pty is closed: nothing more may be written or resized.
+   it->second.terminal.reset();
++  if (it->second.status && it->second.status->ProgramExited()) {
++    ReportProgramStatus(id);
++  }
++  EndProgramStatus(it->second, code);
+   // The docker CLI exiting doesn't prove the container is gone.
+   StopSandbox(it->second);
+   if (!it->second.guard_token.empty()) {
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index 2c9f14a5f5..c6d6a2019a 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -24,22 +24,26 @@
+ #include "base/types/expected.h"
+ #include "base/time/time.h"
+ #include "base/values.h"
++#include "build/build_config.h"
+ #include "chrome/browser/meridian/mission/mission_control.h"
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/guard_server.h"
+ #include "chrome/browser/meridian/workbench/project_fs.h"
+-#include "chrome/browser/meridian/workbench/term_host.h"
+ #include "chrome/browser/meridian/workbench/workbench_service.h"
+ #include "content/public/browser/web_ui_message_handler.h"
+ #include "ui/shell_dialogs/select_file_dialog.h"
++#include "url/gurl.h"
+ 
+ class Profile;
+ 
+ namespace meridian::workbench {
+ 
+ class ContextInsights;
++class PlainText;
++class ProgramStatus;
+ class StudioPoint;
+ class Terminal;
++struct HostedSession;
+ enum class AgentFormat;
+ 
+ // The Workbench page's only way to the browser (chrome.send "invoke" /
+@@ -61,6 +65,33 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+                             const std::string& term_id,
+                             const std::string& panel = std::string());
+ 
++  // The app menu's "Quit and End Agents": every session of the session
++  // hosts ends (Workbench chats otherwise run on after a quit), then
++  // Meridian quits.
++  static void QuitAndEndAgents();
++
++  // The Workbench tools agents call over Meridian's MCP (agent_service.cc;
++  // the stable API in meridianbrowser.app/workbench-mcp): `tool` is one of
++  // workbench_list, workbench_open, workbench_split, workbench_read,
++  // workbench_send, workbench_wait. Only Workbench tabs `allowed` (the spaces
++  // agents may use) are seen; `open_tab` opens a Workbench tab for a project
++  // no tab shows yet.
++  struct AgentAccess {
++    AgentAccess();
++    AgentAccess(AgentAccess&&);
++    AgentAccess& operator=(AgentAccess&&);
++    ~AgentAccess();
++    base::RepeatingCallback<bool(content::WebContents*)> allowed;
++    base::OnceCallback<content::WebContents*(const GURL&)> open_tab;
++  };
++  using AgentReply =
++      base::OnceCallback<void(base::expected<base::Value, std::string>)>;
++  static void AgentTool(Profile* profile,
++                        const std::string& tool,
++                        base::DictValue input,
++                        AgentAccess access,
++                        AgentReply done);
++
+   // What the browser's Remix says while it works for Studio (running with its
+   // progress, error, end): to every Workbench page of `profile`.
+   static void StudioRemixState(Profile* profile,
+@@ -108,8 +139,6 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+     std::string then;
+     // The vault secrets in its environment (names only).
+     std::vector<std::string> secrets;
+-    // Its key at the terminal host (empty if not handed over).
+-    std::string host_key;
+     // Mission Control's kind for it, and whether that runs in a shell.
+     std::string mission_kind;
+     bool in_shell = false;
+@@ -129,8 +158,37 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+     // the default) and the variables that say so, for Context Insights.
+     std::string account;
+     std::map<std::string, std::string> account_env;
++    // What its program says it does (OSC 7501), and the Mission Control
++    // session that shows it (the agent's own, or one made for it).
++    std::unique_ptr<ProgramStatus> status;
++    std::string status_node;
++    // Its output as plain text, what agents read and wait for (AgentTool).
++    std::unique_ptr<PlainText> text;
+   };
+ 
++  // AgentTool's parts. A terminal's id for agents is "<tab id>:<term id>".
++  struct AgentWait;
++  static WorkbenchHandler* AgentTerm(Profile* profile,
++                                     const AgentAccess& access,
++                                     const std::string& terminal_id,
++                                     std::string* term_id);
++  std::string AgentTabId();
++  base::DictValue DescribeTerm(const std::string& id, Term& term);
++  std::string TermStatus(const Term& term);
++  PlainText& TextOf(Term& term);
++  void AgentOpen(base::DictValue input, Reply reply);
++  void AgentSend(const std::string& id,
++                 const std::string& text,
++                 bool submit,
++                 Reply reply);
++  static void AgentWaitStep(base::WeakPtr<WorkbenchHandler> self,
++                            std::unique_ptr<AgentWait> wait);
++  // What only the page can do (open, split, read the screen): asked with a
++  // "wb:command" {type: "mcp", req, op…}, answered by its mcpReply.
++  void PageOp(base::DictValue command, base::TimeDelta timeout, Reply reply);
++  std::map<int, Reply> page_ops_;
++  int page_op_seq_ = 0;
++
+   void HandleInvoke(const base::ListValue& args);
+   void HandleSend(const base::ListValue& args);
+   void Respond(std::string callback_id, Result result);
+@@ -198,6 +256,12 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+                     base::DictValue reviewed,
+                     base::OnceClosure done);
+   void OnTerminalData(std::string id, std::string data);
++  // OSC 7501 in terminal `id`'s output, to its chat status.
++  void FeedProgramStatus(const std::string& id, const std::string& data);
++  void ReportProgramStatus(const std::string& id);
++  // Its own status session ends with it (not the agent's: that one ends
++  // through TerminalExit).
++  void EndProgramStatus(Term& term, int code);
+   void OnTerminalExit(std::string id, int code, int signal);
+   base::DictValue TermInfo(const std::string& id, const Term& term) const;
+   void ToHost(const base::DictValue& message);
+@@ -252,18 +316,28 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   // first use.
+   std::unique_ptr<StudioPoint> studio_point_;
+   StudioPoint* studio_point();
+-  // The terminal host (term_host.h): hands a terminal over, lets it go, and
+-  // takes back the ones a crashed browser left for a project.
+-  void KeepInHost(const std::string& id);
++  // The session host (session_host.h): terminals there outlive the browser;
++  // `ptyList` attaches the project's that run there (OnAdopted).
++  bool UseTermHost() const;
++  static int SessionProtocol();
++  // What the host keeps with a session: enough to show it again.
++  static std::string HostMeta(Profile& profile, const Term& term);
++  std::string HostMeta(const Term& term) const;
++  // The end of CreateTerminal: `terminal` (null if it couldn't start) as
++  // terminal `id` of this page.
++  void FinishTerminal(std::string id,
++                      Term term,
++                      base::DictValue extra,
++                      Reply reply,
++                      std::unique_ptr<Terminal> terminal);
++#if BUILDFLAG(IS_POSIX)
++  void OnAdopted(Reply reply, std::vector<HostedSession> sessions);
++#endif
+   // Terminals left running by a Workbench tab that closed: taken back.
+   void TakeParked();
+   struct Parked;
+   // Output and end of terminal `id` to this page, through its sink.
+   void AttachSink(const std::string& id);
+-  void DropFromHost(Term& term);
+-  bool UseTermHost() const;
+-  void OnAdopted(Reply reply,
+-                 std::vector<OrphanTerminal> orphans);
+   std::set<std::string> adopted_roots_;
+   scoped_refptr<ui::SelectFileDialog> dialog_;
+   Reply pick_reply_;
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index f0a8f0f769..ad2f1bc95a 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -104,6 +104,11 @@ NSMenuItem* BuildAppMenu(NSApplication* nsapp,
+                   .tag(IDC_EXIT)
+                   .target(nsapp)
+                   .action(@selector(terminate:)),
++              // Workbench chats run on after a quit (the session host);
++              // this ends them first.
++              Item(IDS_MERIDIAN_QUIT_END_AGENTS_MAC)
++                  .command_id(IDC_MERIDIAN_QUIT_END_AGENTS)
++                  .remove_if(is_pwa),
+           })
+           .Build();
+   // clang-format on

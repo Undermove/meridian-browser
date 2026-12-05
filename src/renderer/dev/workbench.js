@@ -1521,7 +1521,15 @@ async function killTerm(t, { quiet = false } = {}) {
 function activateTerm(t) {
   const before = S.activeTerm;
   S.activeTerm = t;
-  for (const o of S.terms) o.el.classList.toggle('hidden', o !== t);
+  // Two side by side (an agent's workbench_split) while one of them is picked; another one ends it.
+  if (S.split && t.id !== S.split.a && t.id !== S.split.b) S.split = null;
+  const pair = splitPair();
+  for (const o of S.terms) {
+    o.el.classList.toggle('hidden', pair ? !pair.includes(o) : o !== t);
+    o.el.classList.toggle('pane-1', !!pair && o === pair[0]);
+    o.el.classList.toggle('pane-2', !!pair && o === pair[1]);
+  }
+  $('#term-host').dataset.split = pair ? S.split.direction : '';
   renderTermTabs();
   // Context Insights follows the agent tab picked.
   if (before !== t && typeof PRO !== 'undefined' && PRO.activePanel === 'insights' && typeof ciRedraw === 'function') ciRedraw();
@@ -1531,10 +1539,61 @@ function activateTerm(t) {
 function fitActive() {
   const t = S.activeTerm;
   if (!t || $('#term-area').classList.contains('collapsed')) return;
-  const { cols, rows } = t.xterm;
-  try { t.fit.fit(); } catch {}
-  // A new size redraws by itself; the same size after the area was hidden may not.
-  if (t.xterm.cols === cols && t.xterm.rows === rows) try { t.xterm.refresh(0, rows - 1); } catch {}
+  for (const o of splitPair() || [t]) {
+    const { cols, rows } = o.xterm;
+    try { o.fit.fit(); } catch {}
+    // A new size redraws by itself; the same size after the area was hidden may not.
+    if (o.xterm.cols === cols && o.xterm.rows === rows) try { o.xterm.refresh(0, rows - 1); } catch {}
+  }
+}
+
+// The two terminals shown side by side, while both are open.
+function splitPair() {
+  if (!S.split) return null;
+  const pair = [S.split.a, S.split.b].map((id) => S.terms.find((x) => x.id === id));
+  return pair[0] && pair[1] ? pair : null;
+}
+
+function splitTerms(a, b, direction) {
+  S.split = { a: a.id, b: b.id, direction: direction === 'down' ? 'down' : 'right' };
+  $('#term-area').classList.remove('collapsed');
+  activateTerm(b);
+}
+
+// Agents over Meridian's MCP (workbench_* tools, meridianbrowser.app/workbench-mcp): what only the page can do.
+// The handler asks with {type: 'mcp', req, op}; the answer goes back with mcpReply.
+async function mcpCommand(msg) {
+  const answer = (result) => wb.mcpReply?.(msg.req, { result });
+  const fail = (error) => wb.mcpReply?.(msg.req, { error: String(error) });
+  const term = (id) => S.terms.find((x) => x.id === String(id));
+  try {
+    if (msg.op === 'screen') {
+      const t = term(msg.id);
+      if (!t) return fail('no such terminal');
+      const b = t.xterm.buffer.active;
+      const lines = Array.from({ length: t.xterm.rows }, (_, i) => b.getLine(b.viewportY + i)?.translateToString(true) || '');
+      while (lines.length && !lines[lines.length - 1]) lines.pop();
+      return answer({ text: lines.join('\n'), cols: t.xterm.cols, rows: t.xterm.rows, cursor: { x: b.cursorX, y: b.baseY + b.cursorY - b.viewportY } });
+    }
+    if (msg.op === 'split') {
+      const a = term(msg.a), b = term(msg.b);
+      if (!a || !b) return fail('no such terminal');
+      splitTerms(a, b, msg.direction);
+      return answer({});
+    }
+    if (msg.op === 'open') {
+      const next = msg.split ? term(msg.split) : null;
+      if (msg.split && !next) return fail('no such terminal');
+      const t = await launch(String(msg.kind || 'shell'), msg.name ? { name: String(msg.name) } : {});
+      if (!t) return fail(`couldn't open a ${msg.kind || 'shell'} terminal (the Workbench says why)`);
+      if (msg.name) saveTermName(t, String(msg.name));
+      if (next) splitTerms(next, t, msg.direction);
+      return answer({ id: t.id });
+    }
+    fail('unknown operation');
+  } catch (err) {
+    fail(err?.message || err);
+  }
 }
 
 // Names given by hand (double click on a tab), by terminal, for as long as the terminals live.
@@ -2360,6 +2419,7 @@ function onHostCommand(msg) {
     if (!S.project && typeof msg.project === 'string') openRecent(msg.project);
   }
   if (msg.type === 'pick-project') pickProject();
+  if (msg.type === 'mcp') mcpCommand(msg);
   // Mission Control: "Open terminal" on an agent node, and the live counts for the topbar chip.
   if (msg.type === 'focus-term') {
     const t = S.terms.find((x) => x.id === String(msg.id));

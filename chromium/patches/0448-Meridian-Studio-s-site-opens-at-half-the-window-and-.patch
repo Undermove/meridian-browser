@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:59:57 +0400
-Subject: [PATCH 448/498] Meridian: Studio's site opens at half the window, and
+Subject: [PATCH 448/500] Meridian: Studio's site opens at half the window, and
  Studio + its site are one split row
 
 The site Studio opens beside itself (studio-site) took Studio's chat
