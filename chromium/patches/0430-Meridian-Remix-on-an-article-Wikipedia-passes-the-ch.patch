@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 22:33:28 +0400
-Subject: [PATCH 430/500] Meridian: Remix on an article (Wikipedia) passes the
+Subject: [PATCH 430/501] Meridian: Remix on an article (Wikipedia) passes the
  check and keeps live links
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

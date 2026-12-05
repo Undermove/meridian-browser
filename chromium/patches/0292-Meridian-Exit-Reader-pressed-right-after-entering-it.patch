@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 14:17:35 +0400
-Subject: [PATCH 292/500] Meridian: Exit Reader pressed right after entering it
+Subject: [PATCH 292/501] Meridian: Exit Reader pressed right after entering it
  leaves too
 
 The reading view still on its way in (visible but not committed, or coming

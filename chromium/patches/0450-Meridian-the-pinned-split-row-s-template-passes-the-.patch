@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 03:08:37 +0400
-Subject: [PATCH 450/500] Meridian: the pinned split row's template passes the
+Subject: [PATCH 450/501] Meridian: the pinned split row's template passes the
  WebUI lint
 
 0448 built the Studio + site row with locals and an if in the template's

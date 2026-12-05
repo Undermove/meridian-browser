@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 25 Nov 2026 12:38:44 +0400
-Subject: [PATCH 283/500] Meridian: the test's Claude log keeps every line on
+Subject: [PATCH 283/501] Meridian: the test's Claude log keeps every line on
  Windows
 
 Under --meridian-test-claude-log, OpenInClaude appended each link with

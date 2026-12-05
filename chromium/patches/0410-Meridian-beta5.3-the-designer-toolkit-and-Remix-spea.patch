@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:19:51 +0400
-Subject: [PATCH 410/500] Meridian beta5.3: the designer toolkit and Remix
+Subject: [PATCH 410/501] Meridian beta5.3: the designer toolkit and Remix
  speak the browser's language (Russian for ru*, English otherwise)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

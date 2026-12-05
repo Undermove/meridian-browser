@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:20:50 +0400
-Subject: [PATCH 434/500] Meridian: an agent's tab keeps drawing at full speed
+Subject: [PATCH 434/501] Meridian: an agent's tab keeps drawing at full speed
  in a covered or minimized window
 
 The tab on the screen of its window is drawn inside the window's own page

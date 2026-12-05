@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 21:23:48 +0400
-Subject: [PATCH 474/500] Meridian: the window moves by its top ~40px as Arc's,
+Subject: [PATCH 474/501] Meridian: the window moves by its top ~40px as Arc's,
  and a click there is still the page's
 
 1.5.7's 20px strip was still too thin next to Arc. The window now moves by a
