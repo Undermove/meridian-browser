@@ -87,6 +87,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .s4{--bg:#FFD41F;--ink:#062C2E;--g1:#FFF27A;--g2:#FFA91F}
   .s5{--bg:#00CDB4;--ink:#06192B;--g1:#7DFFE2;--g2:#00A3CC}
   .s6{--bg:#7A3CF0;--ink:#FFF0D9;--g1:#A97BFF;--g2:#4E16C4}
+  .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
   .s9{--bg:#FFF0D9;--ink:#120E22}
@@ -305,13 +306,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <div>
       <h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1>
       <ul class="jump">
-        <li style="--i:0"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:1"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:2"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:3"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:4"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:5"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:6"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:7"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:1"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:2"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:3"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:4"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:5"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:6"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:7"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:8"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.6.0"><i>Последняя</i><b>1.6.0</b><small>5 дек</small><span>Переход между чатами с клавиатуры, правки и пул-реквесты по чатам, «Здоровье проекта» и права macOS для агентов.</span></a>
-      <a class="s3" style="--i:1" href="#v1.5.11"><b>1.5.11</b><small>4 дек</small><span>Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</span></a>
-      <a class="s2" style="--i:2" href="#v1.5.10"><b>1.5.10</b><small>4 дек</small><span>Отчёты о падениях по вашему согласию, ⌘W как в Arc, приветствие на вашем языке и Chromium 159.0.8154.76.</span></a>
+      <a class="s0" style="--i:0" href="#v1.7.0"><i>Последняя</i><b>1.7.0</b><small>5 дек</small><span>Агенты работают дальше, когда Meridian закрыли, обновили или он упал; Quit and End Agents их останавливает; инструменты Workbench по MCP.</span></a>
+      <a class="s3" style="--i:1" href="#v1.6.0"><b>1.6.0</b><small>5 дек</small><span>Переход между чатами с клавиатуры, правки и пул-реквесты по чатам, «Здоровье проекта» и права macOS для агентов.</span></a>
+      <a class="s2" style="--i:2" href="#v1.5.11"><b>1.5.11</b><small>4 дек</small><span>Перезапуск чата на месте, чат на телефоне, понятные названия в Resume и надёжный переезд из Arc.</span></a>
     </div>
   </div>
 </header>
@@ -319,12 +320,32 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 
 <main>
 
+<div class="line s7" id="line-1-7">
+  <div class="side"><p class="ln">1.7</p></div>
+  <div class="rels">
+
+<section class="release" id="v1.7.0">
+  <div class="rhead"><h2><a href="#v1.7.0">1.7.0</a></h2><span class="date">5 декабря 2026</span><span class="tag">Последняя</span></div>
+  <p class="summary">Агенты работают дальше, когда Meridian закрыли, обновили или он упал; Quit and End Agents их останавливает; инструменты Workbench по MCP.</p>
+  <ul class="items">
+    <li><b>Агенты работают и после выхода.</b> Чаты Workbench теперь живут в отдельном фоновом процессе, session host, поэтому обычный выход (⌘Q), обновление или падение Meridian их больше не останавливают. Когда Meridian откроется снова, каждый чат вернётся в свою вкладку с тем же названием, тем же режимом разрешений и всем, что он напечатал за это время, а вывод пойдёт дальше. После перезагрузки Mac чаты, как и раньше, возвращаются через Resume. Session host пока только на Mac; на Windows чаты по-прежнему закрываются вместе с Meridian и возвращаются через Resume.</li>
+    <li><b>Quit and End Agents.</b> Чтобы их остановить, выберите Meridian › Quit and End Agents: пункт завершит все чаты и терминалы Workbench, а потом закроет Meridian.</li>
+    <li><b>Обновление не останавливает агентов.</b> Обновление ставится, пока чаты работают. Они остаются на том session host, где начались, и он обслуживает их до конца; новые чаты запускаются уже на обновлённом.</li>
+    <li><b>Агенты управляют Workbench по MCP.</b> Шесть инструментов, workbench_list, workbench_open, workbench_split, workbench_read, workbench_send и workbench_wait, дают агенту открыть терминал или чат в проекте, разделить терминалы, печатать в них, читать экран или вывод и ждать статуса, нужной строки или завершения. Они подчиняются уровню доступа, который вы дали агенту. Описание API: <a href="https://meridianbrowser.app/workbench-mcp/">meridianbrowser.app/workbench-mcp</a>.</li>
+    <li><b>Программы сообщают свой статус (OSC 7501).</b> Если программа в терминале Workbench сообщает через OSC 7501, что работает, ждёт или закончила, у неё появляется такая же точка в списке Chats и такая же строка в Mission Control, как у чата Claude Code.</li>
+    <li><b>Ещё:</b> на Windows в списке серверов чата теперь видны MCP-серверы самого проекта из настроек Claude Code.</li>
+  </ul>
+</section>
+
+  </div>
+</div>
+
 <div class="line s6" id="line-1-6">
   <div class="side"><p class="ln">1.6</p></div>
   <div class="rels">
 
 <section class="release" id="v1.6.0">
-  <div class="rhead"><h2><a href="#v1.6.0">1.6.0</a></h2><span class="date">5 декабря 2026</span><span class="tag">Последняя</span></div>
+  <div class="rhead"><h2><a href="#v1.6.0">1.6.0</a></h2><span class="date">5 декабря 2026</span></div>
   <p class="summary">Переход между чатами с клавиатуры, правки и пул-реквесты по чатам, «Здоровье проекта» и права macOS для агентов.</p>
   <ul class="items">
     <li><b>Переход к чату.</b> ⌘J в Workbench открывает Jump to chat: наберите часть названия, выберите ↑↓ и нажмите Return. Если ничего не нашлось, Return начнёт новый чат Claude Code, и набранное станет его первым сообщением. ⌘1…⌘9 сразу переключают на первые девять чатов, в списке Chats видно, какая цифра у какого.</li>

@@ -41,12 +41,12 @@ test('the Russian changelog is the same page in Russian, with every release', as
   expect(await page.locator('.release .summary').evaluateAll((ps) => ps.filter((p) => !/[\u0400-\u04FF]/.test(p.textContent)).length)).toBe(0);
   await expect(page.locator('.hero .tickets a').first().locator('i')).toHaveText('Последняя');
   // the rail of a line is named in Russian too
-  await expect(page.locator('.rail').first()).toHaveAttribute('aria-label', 'Релизы 1.6');
-  await expect(en.locator('.rail').first()).toHaveAttribute('aria-label', 'Releases of 1.6');
+  await expect(page.locator('.rail').first()).toHaveAttribute('aria-label', 'Релизы 1.7');
+  await expect(en.locator('.rail').first()).toHaveAttribute('aria-label', 'Releases of 1.7');
   expect(await page.locator('.jump').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Версии"');
   expect(await page.locator('.release').first().locator('.rhead').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Что нового в Meridian"');
   // the page's own links stay on it; the shared files and the home page are one folder up
-  expect(await page.locator('.hero .tickets a').first().getAttribute('href')).toBe('#v1.6.0');
+  expect(await page.locator('.hero .tickets a').first().getAttribute('href')).toBe('#v1.7.0');
   expect(await page.locator('footer a').evaluateAll((as) => as.map((a) => a.getAttribute('href')).filter((h) => !h.startsWith('http')))).toEqual(['../#install', '../', '../privacy.html']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
   expect(errors).toEqual([]);
@@ -78,7 +78,7 @@ test.describe('the releases', () => {
       ids: [...el.querySelectorAll('.release')].map((r) => r.id),
       bg: getComputedStyle(el).backgroundColor,
     })));
-    expect(lines.map((l) => l.name)).toEqual(['1.6', '1.5', '1.4', '1.3', '1.2', '1.1', '1.0', '0.6']);
+    expect(lines.map((l) => l.name)).toEqual(['1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1', '1.0', '0.6']);
     for (const l of lines) for (const id of l.ids) expect(id.slice(1).split('.').slice(0, 2).join('.')).toBe(l.name);
     // every release is in a line, none lost
     expect(lines.flatMap((l) => l.ids)).toEqual(await page.locator('.release').evaluateAll((els) => els.map((r) => r.id)));
@@ -111,7 +111,7 @@ test.describe('the releases', () => {
     }
   });
 
-  for (const [hash, id] of [['', 'v1.6.0'], ['#v1.2.0', 'v1.2.0']]) {
+  for (const [hash, id] of [['', 'v1.7.0'], ['#v1.2.0', 'v1.2.0']]) {
     test(`${hash || 'no address'}: ${id} is the one lifted out, under "What's new in Meridian"`, async ({ page }) => {
       await page.goto('docs/changelog.html' + hash);
       const looks = await page.locator('.release').evaluateAll((els) => els.map((r) => ({ id: r.id, tag: getComputedStyle(r.querySelector('.rhead'), '::before').content })));
@@ -129,7 +129,7 @@ test.describe('the releases', () => {
 test('a line\'s side holds its number and nothing written under it', async ({ page }) => {
   await page.goto('docs/changelog.html');
   await expect(page.locator('.lnote')).toHaveCount(0);
-  expect(await page.locator('.side').evaluateAll((els) => els.map((el) => el.textContent.replace(/[\d.\s]/g, '')))).toEqual(Array(8).fill(''));
+  expect(await page.locator('.side').evaluateAll((els) => els.map((el) => el.textContent.replace(/[\d.\s]/g, '')))).toEqual(Array(9).fill(''));
 });
 
 test('a line\'s number is full size by the time it sticks, and stays so down the line', async ({ page }) => {
