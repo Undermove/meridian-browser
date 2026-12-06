@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 7 Dec 2026 00:36:21 +0400
+Subject: [PATCH] Meridian 1.7.1
+
+Version 1.7.1; "Quit and End Agents" in Russian.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/resources/generated_resources_ru.xtb | 1 +
+ chrome/browser/meridian/update_check.h          | 2 +-
+ 2 files changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/app/resources/generated_resources_ru.xtb b/chrome/app/resources/generated_resources_ru.xtb
+index bfe47a378f..e613ed7c66 100644
+--- a/chrome/app/resources/generated_resources_ru.xtb
++++ b/chrome/app/resources/generated_resources_ru.xtb
+@@ -9349,6 +9349,7 @@
+ <translation id="9063208415146866933">Ошибка в строках <ph name="ERROR_LINE_START" />–<ph name="ERROR_LINE_END" /></translation>
+ <translation id="9064275926664971810">Включить автозаполнение для быстрого добавления данных в веб-формы</translation>
+ <translation id="9065203028668620118">Изменить</translation>
++<translation id="9066236099698130868">Выйти и остановить агентов</translation>
+ <translation id="9066394310994446814">Этот контент предложен с учетом ваших предыдущих действий в сервисах Google. Вы можете посмотреть записи в истории, удалить их и изменить настройки отслеживания действий на странице <ph name="BEGIN_LINK1" />myactivity.google.com<ph name="END_LINK1" />.
+         <ph name="BREAK" />
+         <ph name="BREAK" />
+diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
+index 5c8f38e66e..4b4070e475 100644
+--- a/chrome/browser/meridian/update_check.h
++++ b/chrome/browser/meridian/update_check.h
+@@ -18,7 +18,7 @@
+ namespace meridian::update {
+ 
+ // This build's version (the release tag without "v").
+-inline constexpr char kVersion[] = "1.7.0";
++inline constexpr char kVersion[] = "1.7.1";
+ 
+ // GitHub's latest release of Meridian.
+ inline constexpr char kFeed[] =
