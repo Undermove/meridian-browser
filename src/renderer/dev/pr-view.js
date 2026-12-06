@@ -224,7 +224,9 @@ async function prSend(pr, findings) {
     if (!t) return;
   }
   if (typeof chgOpenChat === 'function') chgOpenChat(t); else activateTerm(t);
-  wb.ptyWrite(t.id, `\x1b[200~${prFindingsMessage(pr, findings).replace(/\x1b/g, '')}\x1b[201~`);
+  // Nothing in the text may end the paste early: ESC (7-bit ESC [201~) and the 8-bit C1 controls
+  // (\x9b is CSI on its own) are taken out.
+  wb.ptyWrite(t.id, `\x1b[200~${prFindingsMessage(pr, findings).replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
   toast(`Pasted into “${termName(t)}”’s prompt`);
 }
 

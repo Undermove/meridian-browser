@@ -206,8 +206,17 @@ async function reloadCustom({ quiet = false } = {}) {
   if (PRO.activePanel === 'customize' && view !== PRO.customView) renderPanel();
   PRO.customView = view;
   const pending = st.safeMode || st.unavailable ? [] : (st.plugins || []).filter((p) => !p.approved && !(st.disabled || []).includes(p.file));
+  // Styles and plugin files (user.css, .css, .svg…) aren't used until approved either.
+  const assets = st.safeMode || st.unavailable ? [] : (st.assets || []).filter((a) => !a.approved);
   if (pending.length) {
-    notice('plugins-pending', `${pending.length === 1 ? `Plugin ${pending[0].file} is` : `${pending.length} plugins are`} waiting for your approval before ${pending.length === 1 ? 'it runs' : 'they run'}.`, [
+    notice('plugins-pending', `${pending.length === 1 ? `Plugin ${pending[0].file} is` : `${pending.length} plugins are`} waiting for your approval before ${pending.length === 1 ? 'it runs' : 'they run'}${assets.length ? ` (and ${assets.length} style file${assets.length === 1 ? '' : 's'})` : ''}.`, [
+      { label: 'Review…', accent: true, run: approvePlugins },
+      { label: 'Customize', run: () => openPanel('customize') },
+    ]);
+  } else if (assets.length && PRO.noticeKey === 'custom-change') {
+    // The change card for that style asks already ("Use it").
+  } else if (assets.length) {
+    notice('plugins-pending', `${assets.length === 1 ? `${assets[0].file} is` : `${assets.length} style files are`} waiting for your approval before the Workbench uses ${assets.length === 1 ? 'it' : 'them'}.`, [
       { label: 'Review…', accent: true, run: approvePlugins },
       { label: 'Customize', run: () => openPanel('customize') },
     ]);
@@ -1169,7 +1178,8 @@ async function reloadForSafeModeInner() {
 async function approvePlugins() {
   try {
     const res = await wb.customApprovePlugins();
-    if (res?.approved?.length) toast(`Approved ${res.approved.length} plugin${res.approved.length === 1 ? '' : 's'}`);
+    const n = res?.approved?.length || 0;
+    if (n) toast(res.approved.every((f) => /\.js$/.test(f)) ? `Approved ${n} plugin${n === 1 ? '' : 's'}` : `Approved ${n} file${n === 1 ? '' : 's'}`);
   } catch (err) { toast(cleanErr(err), 5000); }
 }
 
@@ -1389,7 +1399,8 @@ function activeSettings(st) {
 function applyUserCss(st) {
   let link = $('#user-css');
   let style = $('#user-css-text');
-  if (!st || st.safeMode || st.unavailable) { link?.remove(); style?.remove(); return; }
+  // Waiting for approval (changed outside Meridian): not used until approved.
+  if (!st || st.safeMode || st.unavailable || st.cssPending) { link?.remove(); style?.remove(); return; }
   const off = new Set(st.disabled || []);
   const segs = typeof st.css === 'string' ? parseUserCss(st.css) : [];
   if (!segs.some((s) => off.has(s.key))) {
@@ -1517,14 +1528,16 @@ function noticeCustomChange(st) {
 function changeCard(key) {
   const row = customChanges(PRO.custom).find((r) => r.key === key);
   if (!row) return;
+  // A style written outside Meridian (by an agent) applies once the person approves it in Meridian's own dialog.
+  const waiting = row.kind === 'style' && PRO.custom?.cssPending;
   notice('custom-change', '', [
-    { label: 'Keep', accent: true, run: () => {} },
+    waiting ? { label: 'Use it', accent: true, run: approvePlugins } : { label: 'Keep', accent: true, run: () => {} },
     { label: 'Undo', run: () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); } },
     { label: 'Show in Customize', run: () => showInCustomize(key) },
   ], { icon: 'settings', closable: false });
   const msg = $('#notice .msg');
   msg.classList.add('change-card');
-  msg.append(kindChip(row.kind), h('b', 'cc-name', row.name), h('span', 'cc-note', 'added to Customize. Turn it off or undo it there any time.'));
+  msg.append(kindChip(row.kind), h('b', 'cc-name', row.name), h('span', 'cc-note', waiting ? 'added to Customize. It applies once you approve it.' : 'added to Customize. Turn it off or undo it there any time.'));
 }
 
 function showInCustomize(key) {

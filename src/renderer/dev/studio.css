@@ -561,6 +561,8 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 .st-perm-why { font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
 .st-perm-safe { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
 .st-perm-safe .ic, .st-perm-safe svg { flex: none; margin-top: 2px; color: color-mix(in srgb, var(--k) 70%, var(--text-muted)); }
+.st-perm-rules { font-size: 12px; color: var(--text-muted); }
+.st-perm-rules pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.4 var(--mono, ui-monospace, monospace); background: var(--surface-2); border-radius: 8px; padding: 6px 8px; margin: 4px 0 0; max-height: 110px; overflow: auto; }
 .st-perm .st-ask-more, .st-perm-whyask { padding-left: 0; font-size: 12px; color: var(--text-muted); }
 .st-perm-whyask summary, .st-perm .st-ask-more summary { cursor: default; width: max-content; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
 .st-perm-whyask p { margin: 4px 0 0; }

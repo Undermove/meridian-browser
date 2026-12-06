@@ -1165,7 +1165,7 @@ function stAskHtml(ask, k) {
   const buttons = ask.answerable === false
     ? `<span class="st-ask-note">${esc(w.answerInWorkbench)}</span><button class="st-btn" data-go="workbench">${esc(w.openWorkbench)}</button>`
     : `<button class="st-btn pri" data-answer="allow" data-ask="${esc(ask.id)}" aria-keyshortcuts="Enter">${esc(w.allowOnce)}</button>`
-      + (ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}">${esc(w.allowTask)}</button>` : '')
+      + (ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}"${ask.sessionRules ? ` title="${esc(w.allowTaskAdds + '\n' + ask.sessionRules)}"` : ''}>${esc(w.allowTask)}</button>` : '')
       + `<button class="st-btn ghost" data-answer="deny" data-ask="${esc(ask.id)}" aria-keyshortcuts="Escape">${esc(w.no)}</button>`;
   return `<div class="st-ask st-perm" data-key="ask${esc(ask.id)}" data-kind="${esc(p.kind)}" data-title="${esc(title)}" role="group" aria-label="${esc(p.title)}">
     <div class="st-perm-ill" aria-hidden="true">${icon(p.icon, 18)}</div>
@@ -1175,6 +1175,7 @@ function stAskHtml(ask, k) {
       ${p.safe ? `<div class="st-perm-safe">${icon('shield', 12)}<span>${esc(p.safe)}</span></div>` : ''}
       ${showDetail ? `<details class="st-ask-more"><summary>${esc(w.details)}</summary><pre>${esc(String(ask.summary).slice(0, 1200))}</pre></details>` : ''}
       <details class="st-perm-whyask"><summary>${esc(w.whyAsk)}</summary><p>${esc(p.whyAsk)}</p></details>
+      ${ask.answerable !== false && ask.canAlways && ask.sessionRules ? `<div class="st-perm-rules"><span>${esc(w.allowTaskAdds)}</span><pre>${esc(ask.sessionRules)}</pre></div>` : ''}
       <div class="st-ask-btns">${buttons}</div>
     </div></div>`;
 }
@@ -2109,7 +2110,7 @@ function stType(t, text) {
     const prompt = StudioTranscript.promptText({ content: text });
     if (prompt) stTask(t).model.turns.push({ prompt, at: Date.now(), items: [] });
   }
-  wb.ptyWrite(t.id, `\x1b[200~${text.replace(/\x1b/g, '')}\x1b[201~`);
+  wb.ptyWrite(t.id, `\x1b[200~${text.replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
   setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
   const k = stTask(t);
   k.seen = true;
@@ -2563,7 +2564,7 @@ function stRenderBoard(terms) {
       ? `<div class="st-cpv">${stImg(pic.after)}${pic.before ? `<span class="st-cpv-before">${stImg(pic.before)}</span><span class="st-cba"><button data-ba="before">${esc(w.before)}</button><button data-ba="after" class="on">${esc(w.after)}</button></span>` : ''}</div>`
       : `<div class="st-cpv empty">${k.site ? icon('globe', 22) : icon('file', 22)}${k.site ? `<span>${esc(StudioWords.host(k.site))}</span>` : ''}</div>`;
     const acts = status === 'needs' && ask && ask.answerable !== false
-      ? `<div class="st-cacts"><button class="st-btn pri" data-answer="allow" data-ask="${esc(ask.id)}">${esc(w.allowOnce)}</button>${ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}">${esc(w.allowTask)}</button>` : ''}<button class="st-btn" data-answer="deny" data-ask="${esc(ask.id)}">${esc(w.no)}</button></div>`
+      ? `<div class="st-cacts"><button class="st-btn pri" data-answer="allow" data-ask="${esc(ask.id)}">${esc(w.allowOnce)}</button>${ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}"${ask.sessionRules ? ` title="${esc(w.allowTaskAdds + '\n' + ask.sessionRules)}"` : ''}>${esc(w.allowTask)}</button>` : ''}<button class="st-btn" data-answer="deny" data-ask="${esc(ask.id)}">${esc(w.no)}</button></div>`
       : (status === 'done' || status === 'idle') && (k.model.files.size || k.boost?.changed)
         ? `<div class="st-cacts"><button class="st-btn" data-open>${icon('eye', 13)}<span>${esc(w.look)}</span></button><button class="st-btn" data-handoff>${icon('arrowRight', 13)}<span>${esc(w.handoff)}</span></button></div>`
         : '';

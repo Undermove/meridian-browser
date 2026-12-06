@@ -92,7 +92,7 @@ function chatShowFiles(t) {
 function chatAskAbout(t, projectPath) {
   if (!t || t.exited) { toast('That chat has ended'); return; }
   chgOpenChat(t);
-  wb.ptyWrite(t.id, `\x1b[200~@${projectPath} \x1b[201~`);
+  wb.ptyWrite(t.id, `\x1b[200~@${String(projectPath).replace(/[\x00-\x1f\x7f-\x9f]/g, '')} \x1b[201~`);
   toast('The file is in the chat’s prompt');
 }
 

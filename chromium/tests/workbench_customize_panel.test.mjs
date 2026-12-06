@@ -73,7 +73,7 @@ test('the Customize panel: reversible looks; every change in one list to switch 
   realGit(bin);
   let b, wb;
   try {
-    b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-dialog-answer=Run this plugin'] });
+    b = await launch(['about:blank'], { profile, args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-dialog-answer=Run this plugin|Use it'] });
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
     await b.eval('app.$.tabstrip.runCommand(16, 0)');
     wb = await b.page('chrome://workbench');
@@ -197,12 +197,17 @@ test('the Customize panel: reversible looks; every change in one list to switch 
     await wb.waitFor(`Date.now() > (PRO.quietUntil || 0) + 300`, 10000);
     fs.writeFileSync(cssFile, cssBefore + block);
     await wb.waitFor(`document.querySelector('#notice .cc-name')?.textContent === 'Blue status bar' && !document.querySelector('#notice').hidden`, 15000);
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#notice button')].map((b) => b.textContent)`), ['Keep', 'Undo', 'Show in Customize']);
-    await click(wb, `[...document.querySelectorAll('#notice button')].find((b) => b.textContent === 'Show in Customize')`);
+    // Written outside Meridian, the style waits for the person's approval (Meridian's own dialog)
+    // before it changes the page: it could hide or imitate the Workbench's buttons.
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#notice button')].map((b) => b.textContent)`), ['Use it', 'Undo', 'Show in Customize']);
+    const outline = `getComputedStyle(document.querySelector('#statusbar')).outlineColor`;
+    await sleep(500);
+    assert.notEqual(await wb.eval(outline), 'rgb(1, 2, 3)', 'not applied before approval');
+    await click(wb, `[...document.querySelectorAll('#notice button')].find((b) => b.textContent === 'Use it')`);
+    await wb.waitFor(`${outline} === 'rgb(1, 2, 3)' && !PRO.custom.cssPending`, 10000);
+    await wb.eval(`(openPanel('customize'), true)`);
     const blueRow = `${panel}.querySelector('.prow[data-key="style:blue-status"]')`;
     await wb.waitFor(`${blueRow}?.querySelector('.pkind')?.textContent === 'Style'`, 10000);
-    const outline = `getComputedStyle(document.querySelector('#statusbar')).outlineColor`;
-    await wb.waitFor(`${outline} === 'rgb(1, 2, 3)'`, 10000);
     await click(wb, `${blueRow}.querySelector('.sw')`);
     await wb.waitFor(`${outline} !== 'rgb(1, 2, 3)' && PRO.custom.disabled.includes('style:blue-status')`, 10000);
     assert.equal(fs.readFileSync(cssFile, 'utf8'), cssBefore + block, 'switching off leaves the file as it is');
@@ -230,6 +235,9 @@ test('the Customize panel: reversible looks; every change in one list to switch 
     const styleRow = `${panel}.querySelector('.prow[data-key="style:status-blue"]')`;
     await wb.waitFor(`!${panel}.querySelector('.prow.building') && ${styleRow}?.querySelector('.pname').textContent === 'Make the status bar blue' && ${styleRow}.querySelector('.pkind').textContent === 'Style'`, 20000);
     assert.match(await wb.eval(`[...document.querySelectorAll('#toasts .toast-action')].map((t) => t.textContent).join('|')`), /Added “Make the status bar blue”\s*Undo/);
+    // Claude wrote it: approved first ("Review…" on the notice), then it applies.
+    await wb.waitFor(`document.querySelector('#notice .msg')?.textContent.includes('user.css is waiting for your approval')`, 10000);
+    await click(wb, `[...document.querySelectorAll('#notice button')].find((b) => b.textContent.includes('Review'))`);
     await wb.waitFor(`getComputedStyle(document.querySelector('#statusbar')).backgroundColor === 'rgb(0, 0, 200)'`, 10000);
     // A field whose request Claude doesn't answer: the row can be stopped.
     await click(wb, `${panel}.querySelector('.plugin-write input')`);
