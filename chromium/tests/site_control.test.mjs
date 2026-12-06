@@ -135,3 +135,27 @@ test('a site permission applies only to the site the person saw', async () => {
     assert.equal(await ads(origin, adblock ? 'allow' : 'ask'), !adblock, 'the site shown: applied');
   } finally { await b.close(); server.close(); }
 });
+
+// "Clear site data": the site's cookies and storage go, the page reloads, and the row is ready again.
+// (The remover only answered observers registered with it: the page never reloaded and the call
+// never returned.)
+test('Site Control Center: Clear site data empties the site\'s storage and reloads the page', async () => {
+  const site = await startServer();
+  const b = await launch([site.url('/p/Shop')]);
+  try {
+    await b.waitFor(`app.shadowRoot.querySelector('#urlPill .host').textContent === '127.0.0.1'`);
+    const page = await b.page(site.url('/p/Shop'));
+    await page.eval(`(document.cookie = 'kept=1; max-age=3600', localStorage.setItem('kept', '1'), window.__before = 1, true)`);
+    assert.equal(await page.eval(`document.cookie.includes('kept=1') && localStorage.getItem('kept')`), '1');
+    await b.click(`app.$.locationIconButton`);
+    await b.waitFor(`app.$.siteControl.open && ${SC}.getElementById('clearRow')`);
+    await b.click(`${SC}.getElementById('clearRow')`);
+    await b.waitFor(`${SC}.getElementById('clearRow').classList.contains('confirm')`);
+    const done = b.eval(`(async () => { await app.$.siteControl.onClearClick_(); return 'returned'; })()`);
+    assert.equal(await Promise.race([done, new Promise((r) => setTimeout(() => r('hung'), 15000))]), 'returned');
+    // Reloaded: the page's own variable is gone, and so are its cookie and storage.
+    await page.waitFor(`window.__before === undefined && document.readyState === 'complete'`, 15000);
+    assert.equal(await page.eval(`document.cookie.includes('kept=1') || !!localStorage.getItem('kept')`), false);
+    page.close();
+  } finally { await b.close(); await site.close(); }
+});

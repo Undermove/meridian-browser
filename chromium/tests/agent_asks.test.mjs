@@ -132,6 +132,8 @@ test('an agent’s permission question: a card over any space’s page; Allow, A
 
     // 2. Change a file: Always allow passes Claude Code's own suggestion back.
     await b.waitFor(`${cards}.length === 1 && ${card('.what')}.textContent === 'Change a file'`, 15000);
+    // The card says what Always allow saves, before the click.
+    assert.equal(await b.eval(`${card('.rules-list')}?.textContent`), 'Switch to permission mode acceptEdits (this session)');
     await new Promise((r) => setTimeout(r, 700));
     await b.click(card('.always'));
     await waitTerm('DECIDED allow meridian [{"destination": "session", "mode": "acceptEdits", "type": "setMode"}]');

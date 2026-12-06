@@ -220,6 +220,8 @@ test('Passwords: Also add to Google Passwords: saved in Meridian, then a CSV, Go
     assert.match(csv, /^name,url,username,password/);
     assert.match(csv, /dima,to-google-42/);
     assert.equal(csv.trim().split('\n').length, 2, 'one password');
+    // Only this user may read it (as Chromium's own export), not the umask's 0644.
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     if (MAC && downloads.startsWith(os.homedir())) assert.match(await text(b, `${PW}.querySelector('#path')`), /^~\//);
     // Step 2: Google's page in a new tab.
     await b.click(`${PW}.querySelector('#openGoogle')`);
