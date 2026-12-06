@@ -29,7 +29,9 @@ jobs:
       contents: write
       issues: write
     runs-on: macos-15
-    timeout-minutes: 45
+    # The whole suite on a shared CI Mac, then the failed files again on their own: 45 minutes ran out
+    # on 1.5.11, 1.6.0 and 1.7.0 (the full suite alone takes ~45 minutes on a fast Mac).
+    timeout-minutes: 120
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
