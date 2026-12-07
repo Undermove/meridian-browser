@@ -1,0 +1,280 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 7 Dec 2026 17:51:15 +0400
+Subject: [PATCH 507/507] =?UTF-8?q?Meridian:=20a=20Little=20window's=20Ope?=
+ =?UTF-8?q?n=20in=20takes=20=E2=8C=98O,=20its=20space=20menu=20=E2=8C=A5?=
+ =?UTF-8?q?=E2=8C=98O=20(Arc's=20keys)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ chrome/app/chrome_command_ids.h               |  4 ++-
+ chrome/browser/meridian/sidebar.mojom         |  6 ++++-
+ chrome/browser/meridian/sidebar_handler.cc    | 10 +++++++
+ .../browser/resources/webui_browser/app.css   | 20 ++++++++++++++
+ .../resources/webui_browser/app.html.ts       | 12 +++++----
+ chrome/browser/resources/webui_browser/app.ts | 26 +++++++++++++++++++
+ .../webui_browser/meridian/sidebar.ts         |  3 +++
+ chrome/browser/ui/accelerator_table.cc        |  3 +++
+ .../browser/ui/browser_command_controller.cc  |  2 +-
+ chrome/browser/ui/cocoa/accelerators_cocoa.mm |  2 ++
+ 10 files changed, 80 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index 502bf568a0..cfe1705633 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -145,6 +145,8 @@
+ #define IDC_MERIDIAN_TOOLKIT          39734
+ // App menu: end every Workbench chat (the session host's), then quit.
+ #define IDC_MERIDIAN_QUIT_END_AGENTS  39735
++// ⌥⌘O in a Little window: "Open in" another space (Arc's ⌥⌘O).
++#define IDC_MERIDIAN_LITTLE_OPEN_IN   39736
+ // Spaces 1-9: IDC_MERIDIAN_SPACE_1 + n.
+ #define IDC_MERIDIAN_SPACE_1          39710
+ #define IDC_MERIDIAN_SPACE_9          39718
+@@ -153,7 +155,7 @@
+ // A new Meridian command after the last one moves IDC_MERIDIAN_LAST to it;
+ // meridian_unittests (MeridianCommandsTest) fails until it does.
+ #define IDC_MERIDIAN_FIRST            IDC_MERIDIAN_TOGGLE_SIDEBAR
+-#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_QUIT_END_AGENTS
++#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_LITTLE_OPEN_IN
+ 
+ #define IDC_ADD_NEW_TAB_TO_GROUP      34100
+ #define IDC_CREATE_NEW_TAB_GROUP      34101
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 8c6f9b933e..1c9a8dadf0 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -282,8 +282,12 @@ enum Command {
+   // ⇧⌘J: the Downloads popover.
+   kDownloads,
+   // Meridian > Import from Another Browser…: the moving-in step with every
+-  // browser found here to pick from. (Last: tests run commands by number.)
++  // browser found here to pick from. (Tests run commands by number: new ones
++  // go after it.)
+   kImportOther,
++  // In a Little window, Arc's keys for its "Open in" button: ⌘O moves the
++  // page into the main window (arg 0), ⌥⌘O opens the space menu (arg 1).
++  kOpenLittle,
+ };
+ 
+ // The sidebar's mini player: media in a tab other than the active one.
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 989d5f83a5..47d8dc4a51 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1291,6 +1291,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+     ShowToast(browser, "Copied as Markdown");
+     return true;
+   }
++  // A Little window: ⌘O is its "Open in" button, ⌥⌘O the space menu (Arc).
++  // Elsewhere ⌘O opens a file, as in Chrome, and ⌥⌘O does nothing.
++  if (id == IDC_MERIDIAN_LITTLE_OPEN_IN && !IsLittleWindow(browser)) {
++    return true;
++  }
+   // ⌥⌘N: a Little Window (Arc's Little Arc) on a new tab page.
+   if (id == IDC_MERIDIAN_LITTLE_WINDOW) {
+     meridian::OpenLittleWindow(browser->GetProfile(), GURL(chrome::kChromeUINewTabURL));
+@@ -1304,6 +1309,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+   } else if (id >= IDC_MERIDIAN_SPACE_1 && id <= IDC_MERIDIAN_SPACE_9) {
+     command = mojom::Command::kSelectSpace;
+     arg = id - IDC_MERIDIAN_SPACE_1;
++  } else if (id == IDC_OPEN_FILE && IsLittleWindow(browser)) {
++    command = mojom::Command::kOpenLittle;
++  } else if (id == IDC_MERIDIAN_LITTLE_OPEN_IN) {
++    command = mojom::Command::kOpenLittle;
++    arg = 1;
+   } else {
+     switch (id) {
+       case IDC_SELECT_LAST_TAB:
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 555029f5a7..10e0a430ea 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -685,12 +685,32 @@ cr-icon-button[hidden] {
+   border: 0;
+   border-radius: 7px;
+   background: color-mix(in srgb, var(--meridian-row-active) 80%, transparent);
++  transition: background-color 120ms ease, transform 120ms ease;
+ }
+ 
+ #littleOpen > #openInMeridian {
+   min-width: 0;
+ }
+ 
++/* Its key, as Arc shows ⌘O on the button. */
++#littleOpen .key {
++  flex: none;
++  font: inherit;
++  font-size: 11px;
++  font-weight: 500;
++  color: var(--meridian-text-muted);
++  padding: 0 4px;
++  border-radius: 4px;
++  background: color-mix(in srgb, var(--meridian-text) 7%, transparent);
++}
++
++/* ⌘O / ⌥⌘O pressed: the button lights up as if clicked. */
++#littleOpen > button.pressed {
++  background: color-mix(in srgb, var(--meridian-space, #4c8dff) 35%,
++                        var(--meridian-row-active));
++  transform: scale(0.96);
++}
++
+ #littleOpen > #openInMeridian:has(+ .more) {
+   border-start-end-radius: 0;
+   border-end-end-radius: 0;
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 53dc9045a0..88c318c6c2 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -161,6 +161,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-ask="${this.onMeridianAsk_}"
+         @meridian-tidy="${this.onMeridianTidy_}"
+         @meridian-chat="${this.onMeridianChat_}"
++        @meridian-open-little="${this.onMeridianOpenLittle_}"
+         @meridian-mission="${this.onMeridianMission_}"
+         @meridian-remix="${this.onMeridianRemix_}"
+         @meridian-update-confirm="${this.onMeridianUpdateConfirm_}"
+@@ -253,10 +254,10 @@ export function getHtml(this: WebuiBrowserAppElement) {
+   <div id="littleBar" ?hidden="${!this.little_}">
+     <span class="host"><bdi dir="ltr">${this.urlHost_}</bdi></span>
+     <div class="split-button" id="littleOpen">
+-      <button id="openInMeridian"
++      <button id="openInMeridian" class="${this.littlePressed_ === 'open' ? 'pressed' : ''}"
+           title="${this.littleSpace_() ?
+-              `Open in Meridian, in ${this.littleSpace_()!.name}` :
+-              'Open in Meridian'}"
++              `Open in Meridian, in ${this.littleSpace_()!.name} (⌘O)` :
++              'Open in Meridian (⌘O)'}"
+           @click="${this.onOpenInMeridianClick_}">
+         ${this.littleSpace_() ? html`
+           ${this.littleSpace_()!.icon ? html`
+@@ -265,10 +266,11 @@ export function getHtml(this: WebuiBrowserAppElement) {
+             </span>`}
+           <span class="name">Open in ${this.littleSpace_()!.name}</span>` :
+           html`<span class="name">Open in Meridian</span>`}
++        <kbd class="key">⌘O</kbd>
+       </button>
+       ${this.littleSpaces_.length > 1 ? html`
+-        <button id="littleSpace" class="more ${this.littleMenu_ ? 'open' : ''}"
+-            aria-label="Open in another space" title="Open in another space"
++        <button id="littleSpace" class="more ${this.littleMenu_ ? 'open' : ''} ${this.littlePressed_ === 'pick' ? 'pressed' : ''}"
++            aria-label="Open in another space" title="Open in another space (⌥⌘O)"
+             aria-haspopup="menu" aria-expanded="${this.littleMenu_}"
+             @click="${this.onLittleSpaceClick_}"
+             @keydown="${this.onLittleSpaceKeydown_}">
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index cebc5617f0..2d03d501f3 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -220,6 +220,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       littleSpaces_: {state: true, type: Array},
+       littleSpaceId_: {state: true, type: String},
+       littleMenu_: {state: true, type: Boolean},
++      littlePressed_: {state: true, type: String},
+       peekMenu_: {state: true, type: Object},
+       sidebarRight_: {type: Boolean, reflect: true, attribute: 'sidebar-right'},
+       private_: {type: Boolean, reflect: true, attribute: 'private'},
+@@ -284,6 +285,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor littleSpaces_: Space[] = [];
+   protected accessor littleSpaceId_: string = '';
+   protected accessor littleMenu_: boolean = false;
++  // The Little bar's button its key (⌘O, ⌥⌘O) just pressed, lit for a moment.
++  protected accessor littlePressed_: '' | 'open' | 'pick' = '';
++  private littlePressTimer_ = 0;
+   // A Peek's "Open as Tab ▾" menu: the other spaces, under the ▾.
+   protected accessor peekMenu_:
+       {tab: string, x: number, y: number, spaces: Space[]}|null = null;
+@@ -1379,6 +1383,28 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.$.tabstrip.openInMeridian();
+   }
+ 
++  // ⌘O / ⌥⌘O in a Little window (Arc's keys): the button lights up as if
++  // clicked, then does what its click does. One space: ⌥⌘O just opens.
++  protected onMeridianOpenLittle_(e: CustomEvent<'open' | 'pick'>) {
++    if (!this.little_) {
++      return;
++    }
++    const pick = e.detail === 'pick' && this.littleSpaces_.length > 1;
++    this.littlePressed_ = pick ? 'pick' : 'open';
++    clearTimeout(this.littlePressTimer_);
++    this.littlePressTimer_ =
++        setTimeout(() => this.littlePressed_ = '', 260) as unknown as number;
++    if (pick) {
++      if (!this.littleMenu_) {
++        this.onLittleSpaceClick_(new Event('keyboard'));
++      }
++      return;
++    }
++    // A beat to see the button go, then the page moves (and this window
++    // closes with its last tab).
++    setTimeout(() => this.onOpenInMeridianClick_(), 120);
++  }
++
+   // The Library (library.ts): from the sidebar's corner and the command bar.
+   protected onMeridianShowLibrary_(e: CustomEvent<LibrarySection>) {
+     this.showLibrary_(e.detail || 'media');
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index a262c928d6..5a2ac2a489 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1275,6 +1275,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+       case Command.kImportOther:
+         this.fire('meridian-onboarding', 'other');
+         break;
++      case Command.kOpenLittle:
++        this.fire('meridian-open-little', arg === 1 ? 'pick' : 'open');
++        break;
+       case Command.kShowSettings:
+         this.fire('meridian-show-settings');
+         break;
+diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
+index ef073c00ee..821dcf492d 100644
+--- a/chrome/browser/ui/accelerator_table.cc
++++ b/chrome/browser/ui/accelerator_table.cc
+@@ -190,6 +190,8 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
+      IDC_MERIDIAN_ARCHIVE},
+     {ui::VKEY_N, ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
+      IDC_MERIDIAN_LITTLE_WINDOW},
++    {ui::VKEY_O, ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
++     IDC_MERIDIAN_LITTLE_OPEN_IN},
+     {ui::VKEY_N,
+      ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
+      IDC_MERIDIAN_NEW_FOLDER},
+@@ -458,6 +460,7 @@ constexpr int kReservedCommandIds[] = {
+     IDC_MERIDIAN_MISSION,
+     IDC_MERIDIAN_COPY_MARKDOWN,
+     IDC_MERIDIAN_LITTLE_WINDOW,
++    IDC_MERIDIAN_LITTLE_OPEN_IN,
+     IDC_MERIDIAN_TOOLKIT,
+ };
+ 
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 1c5787f3f1..9dc23e60d8 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -2123,7 +2123,7 @@ void BrowserCommandController::InitCommandState() {
+         IDC_MERIDIAN_WELCOME_TOUR, IDC_MERIDIAN_IMPORT_ARC,
+         IDC_MERIDIAN_IMPORT_OTHER, IDC_MERIDIAN_ASK, IDC_MERIDIAN_CHAT, IDC_MERIDIAN_WORKBENCH,
+         IDC_MERIDIAN_MISSION, IDC_MERIDIAN_COPY_MARKDOWN,
+-        IDC_MERIDIAN_LITTLE_WINDOW}) {
++        IDC_MERIDIAN_LITTLE_WINDOW, IDC_MERIDIAN_LITTLE_OPEN_IN}) {
+     command_updater_->UpdateCommandEnabled(meridian_command, supports_tabs);
+   }
+   for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
+diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
+index 440d8d6320..700cd25d3c 100644
+--- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
++++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
+@@ -61,6 +61,8 @@ const struct AcceleratorMapping {
+      ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN, ui::VKEY_C},
+     {IDC_MERIDIAN_LITTLE_WINDOW, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN,
+      ui::VKEY_N},
++    {IDC_MERIDIAN_LITTLE_OPEN_IN, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN,
++     ui::VKEY_O},
+     {IDC_MERIDIAN_ARCHIVE, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_A},
+     {IDC_MERIDIAN_ASK, ui::EF_COMMAND_DOWN, ui::VKEY_J},
+     {IDC_MERIDIAN_CHAT, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_J},
