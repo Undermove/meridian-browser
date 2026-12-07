@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 8 Dec 2026 03:04:09 +0400
+Subject: [PATCH 512/512] Meridian: Import from another browser in Settings >
+ Get started; Windows' passwords file never written through a planted link
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/private_file.h        | 28 +++++++++++++++++++
+ .../browser/meridian/private_file_unittest.cc | 21 ++++++++++++++
+ .../webui_browser/meridian/settings.html.ts   |  9 ++++++
+ .../webui_browser/meridian/settings.ts        |  7 +++++
+ .../webui_browser/meridian/settings_index.ts  |  4 +++
+ 5 files changed, 69 insertions(+)
+
+diff --git a/chrome/browser/meridian/private_file.h b/chrome/browser/meridian/private_file.h
+index 1544621fd6..097313a27e 100644
+--- a/chrome/browser/meridian/private_file.h
++++ b/chrome/browser/meridian/private_file.h
+@@ -21,6 +21,13 @@
+ #include "base/posix/eintr_wrapper.h"
+ #endif
+ 
++#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++
++#include "base/containers/span.h"
++#include "base/files/file.h"
++#endif
++
+ namespace meridian {
+ 
+ // Keeps a file or folder to this user: `mode` is 0600 for a file, 0700 for a
+@@ -58,6 +65,27 @@ inline bool WritePrivateFile(const base::FilePath& path,
+     return false;
+   }
+   return true;
++#elif BUILDFLAG(IS_WIN)
++  // A link planted at the name (a symlink or a junction) is removed itself,
++  // never what it points at; the new file then only if nothing is there.
++  if (!::DeleteFileW(path.value().c_str())) {
++    const DWORD error = ::GetLastError();
++    if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) {
++      return false;
++    }
++  }
++  base::File file(::CreateFileW(
++      path.value().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
++      FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
++  if (!file.IsValid()) {
++    return false;
++  }
++  if (!file.WriteAtCurrentPosAndCheck(base::as_byte_span(data))) {
++    file.Close();
++    ::DeleteFileW(path.value().c_str());
++    return false;
++  }
++  return true;
+ #else
+   return base::WriteFile(path, data);
+ #endif
+diff --git a/chrome/browser/meridian/private_file_unittest.cc b/chrome/browser/meridian/private_file_unittest.cc
+index 69298b61b2..bab00b27e5 100644
+--- a/chrome/browser/meridian/private_file_unittest.cc
++++ b/chrome/browser/meridian/private_file_unittest.cc
+@@ -75,3 +75,24 @@ TEST(PrivateFileTest, DoesNotFollowASymlink) {
+ }  // namespace meridian
+ 
+ #endif  // BUILDFLAG(IS_POSIX)
++
++#if BUILDFLAG(IS_WIN)
++namespace meridian {
++namespace {
++
++// An earlier export is replaced: the file is created anew, never opened
++// through whatever lay at the name.
++TEST(PrivateFileTest, ReplacesAnEarlierFileOnWindows) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath path = dir.GetPath().AppendASCII("Passwords.csv");
++  ASSERT_TRUE(base::WriteFile(path, "old and longer"));
++  ASSERT_TRUE(WritePrivateFile(path, "new"));
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(path, &text));
++  EXPECT_EQ(text, "new");
++}
++
++}  // namespace
++}  // namespace meridian
++#endif  // BUILDFLAG(IS_WIN)
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index f4bbaeac80..6eda32d360 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -75,6 +75,15 @@ export function getHtml(this: MeridianSettingsElement) {
+                   <button id="importArc" class="btn"
+                       @click="${this.onImportArcClick_}">Import…</button>
+                 </div>
++                <div class="row">
++                  <div class="row-text">
++                    <div class="row-label">Import from another browser</div>
++                    <div class="row-desc">Chrome, Edge, Yandex, Brave, Firefox,
++                      Safari and others: bookmarks, history and sign-ins.</div>
++                  </div>
++                  <button id="importOther" class="btn"
++                      @click="${this.onImportOtherClick_}">Import…</button>
++                </div>
+                 ${this.arcPasswords_ ? html`
+                   <div class="row">
+                     <div class="row-text">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 70c655127f..6722c77cea 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -1979,6 +1979,13 @@ export class MeridianSettingsElement extends CrLitElement {
+     this.fire('meridian-onboarding', 'arc');
+   }
+ 
++  // Every browser found here but Arc, to pick from (as File > Import from
++  // Another Browser… on macOS, the menu at the top left on Windows).
++  protected onImportOtherClick_() {
++    this.hide();
++    this.fire('meridian-onboarding', 'other');
++  }
++
+   protected onSendReportClick_() {
+     this.fire('meridian-report', {from: 'settings'});
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+index defc02f17b..f7f353cfa2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
+@@ -114,6 +114,10 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
+   option('about', 'advanced', 'Advanced', 'About Meridian', 'About',
+          ['version', 'licence', 'license']),
+ 
++  option('import-other', 'member', 'Get started',
++         'Import from Another Browser', 'Import from another browser',
++         ['chrome', 'edge', 'yandex', 'яндекс', 'brave', 'firefox', 'safari',
++          'bookmarks', 'move in']),
+   option('welcome-tour', 'member', 'Get started', 'Welcome Tour',
+          'Welcome tour', ['onboarding', 'intro', 'tutorial']),
+ 
