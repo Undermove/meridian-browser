@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 7 Dec 2026 20:00:04 +0400
+Subject: [PATCH 510/510] Meridian: a screenshot or recording dragged from
+ macOS's corner thumbnail reaches the terminal as a copy an agent can read
+
+---
+ .../browser/meridian/workbench/term_images.cc | 20 +++++++++++++
+ .../browser/meridian/workbench/term_images.h  |  6 ++++
+ .../workbench/term_images_unittest.cc         | 29 +++++++++++++++++++
+ .../meridian/workbench/workbench_handler.cc   |  2 +-
+ 4 files changed, 56 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
+index b7e4efd914..5c58581204 100644
+--- a/chrome/browser/meridian/workbench/term_images.cc
++++ b/chrome/browser/meridian/workbench/term_images.cc
+@@ -14,6 +14,7 @@
+ #include "base/base64.h"
+ #include "base/files/file.h"
+ #include "base/files/file_util.h"
++#include "base/uuid.h"
+ #include "base/json/json_reader.h"
+ #include "base/strings/string_util.h"
+ #include "build/build_config.h"
+@@ -352,4 +353,23 @@ std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
+   return names;
+ }
+ 
++base::FilePath ReadablePathForDrop(const base::FilePath& path) {
++  if (path.value().find("/TemporaryItems/") == std::string::npos ||
++      base::DirectoryExists(path)) {
++    return path;
++  }
++  base::FilePath dir;
++  if (!base::GetTempDir(&dir)) {
++    return path;
++  }
++  dir = dir.AppendASCII("Meridian Drops")
++            .AppendASCII(base::Uuid::GenerateRandomV4().AsLowercaseString());
++  base::FilePath copy = dir.Append(path.BaseName());
++  if (!base::CreateDirectory(dir) || !base::CopyFile(path, copy)) {
++    return path;
++  }
++  return copy;
++}
++
++
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
+index 30ab081995..6f90a0043d 100644
+--- a/chrome/browser/meridian/workbench/term_images.h
++++ b/chrome/browser/meridian/workbench/term_images.h
+@@ -29,6 +29,12 @@ base::expected<base::DictValue, std::string> ReadTerminalImage(
+ // Codex's JSONL), as plain text; "" when there is none yet. Blocks.
+ std::string LastAnswerInTranscript(const base::FilePath& transcript);
+ 
++// A dropped file's path a terminal's program can read: `path` itself, or for
++// a file in $TMPDIR/TemporaryItems (a screenshot or screen recording dragged
++// from macOS's thumbnail in the corner: kept from other apps, emptied soon,
++// never saved to the screenshots folder) a copy in Meridian Drops. Blocks.
++base::FilePath ReadablePathForDrop(const base::FilePath& path);
++
+ // Whether `url` is a Remote Control link as Claude Code gives them:
+ // https://claude.ai/code/<session>, maybe with a query. Nothing else is ever
+ // turned into a QR code.
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+index 47799dcab1..ce26e8b4f8 100644
+--- a/chrome/browser/meridian/workbench/term_images_unittest.cc
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -78,5 +78,34 @@ TEST(ClaudeMcpTest, UserLocalAndProjectServers) {
+             (std::vector<std::string>{"db", "github"}));
+ }
+ 
++// A screen recording dragged from macOS's thumbnail is only in
++// $TMPDIR/TemporaryItems/NSIRD_screencaptureui_*, which an agent can't read:
++// the terminal gets a copy. Any other dropped file keeps its own path.
++TEST(ReadablePathForDropTest, CopiesMacOSScreenshotThumbnailFiles) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  base::FilePath nsird = dir.GetPath()
++                             .AppendASCII("TemporaryItems")
++                             .AppendASCII("NSIRD_screencaptureui_test");
++  ASSERT_TRUE(base::CreateDirectory(nsird));
++  base::FilePath rec = nsird.AppendASCII("Screen Recording 1.mov");
++  ASSERT_TRUE(base::WriteFile(rec, "moov"));
++
++  base::FilePath copy = ReadablePathForDrop(rec);
++  EXPECT_NE(copy, rec);
++  EXPECT_EQ(copy.value().find("/TemporaryItems/"), std::string::npos);
++  EXPECT_NE(copy.value().find("Meridian Drops"), std::string::npos);
++  EXPECT_EQ(copy.BaseName(), rec.BaseName());
++  std::string data;
++  ASSERT_TRUE(base::ReadFileToString(copy, &data));
++  EXPECT_EQ(data, "moov");
++  base::DeletePathRecursively(copy.DirName());
++
++  base::FilePath plain = dir.GetPath().AppendASCII("shot.png");
++  ASSERT_TRUE(base::WriteFile(plain, "png"));
++  EXPECT_EQ(ReadablePathForDrop(plain), plain);
++  EXPECT_EQ(ReadablePathForDrop(nsird), nsird);  // a folder: as it is
++}
++
+ }  // namespace
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 4b8a9e85de..895c3dd36e 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1498,7 +1498,7 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+                   if (!used[i] && paths[i].BaseName().AsUTF8Unsafe() == name &&
+                       (dir || real == size)) {
+                     used[i] = found = true;
+-                    out.Append(paths[i].AsUTF8Unsafe());
++                    out.Append(ReadablePathForDrop(paths[i]).AsUTF8Unsafe());
+                   }
+                 }
+                 if (!found) {
