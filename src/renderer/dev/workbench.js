@@ -1118,6 +1118,19 @@ function termTheme() {
   };
 }
 
+// What a Mac editing key sends to the program in a terminal (null: xterm's own).
+function macEditKey(e) {
+  if (e.altKey === e.metaKey) return null;  // one of ⌥ or ⌘, not both
+  const alt = e.altKey;
+  switch (e.key) {
+    case 'ArrowLeft': return alt ? '\x1bb' : '\x01';   // ESC b back a word / ^A line start
+    case 'ArrowRight': return alt ? '\x1bf' : '\x05';  // ESC f forward a word / ^E line end
+    case 'Backspace': return alt ? '\x1b\x7f' : '\x15'; // ESC ⌫ the word before / ^U the line before
+    case 'Delete': return alt ? '\x1bd' : null;        // fn⌥⌫: ESC d the word after
+    default: return null;
+  }
+}
+
 function newXterm() {
   // eslint-disable-next-line no-undef
   const ts = typeof proTerminalOptions === 'function' ? proTerminalOptions() : {}; // Workbench Pro: settings.json
@@ -1383,6 +1396,17 @@ function mountTerm(info) {
     // ⇧↩ is a new line in the prompt, not Enter (Claude Code, Codex): ESC ↩, as Warp and iTerm send.
     if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.type === 'keydown' && !t.exited) wb.ptyWrite(t.id, '\x1b\r');
+      return false;
+    }
+    // Mac text editing, as Terminal and iTerm do it: ⌥←/→ a word, ⌘←/→ the start or end of the
+    // line, ⌥⌫ the word before, ⌘⌫ the whole line before. xterm sent ⌥← as ESC[1;3D, which zsh
+    // doesn't know: it typed ";3D" into the line. These are the keys every shell and Claude Code know.
+    const macKey = IS_MAC && !e.shiftKey && !e.ctrlKey && macEditKey(e);
+    if (macKey) {
+      if (e.type === 'keydown') {
+        e.preventDefault();
+        if (!t.exited) { wb.ptyWrite(t.id, macKey); if (macKey === '\x15') t.typed = ''; }
+      }
       return false;
     }
     return true;
