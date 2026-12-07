@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 8 Dec 2026 03:09:06 +0400
-Subject: [PATCH 513/513] Meridian: on Windows the MCP bridge talks only to the
+Subject: [PATCH 514/514] Meridian: on Windows the MCP bridge talks only to the
  Meridian that wrote the endpoint file
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
