@@ -7,13 +7,41 @@ Subject: [PATCH 512/512] Meridian: Import from another browser in Settings >
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
 ---
+ chrome/browser/meridian/passwords.cc          |  9 ++++--
  chrome/browser/meridian/private_file.h        | 28 +++++++++++++++++++
  .../browser/meridian/private_file_unittest.cc | 21 ++++++++++++++
  .../webui_browser/meridian/settings.html.ts   |  9 ++++++
  .../webui_browser/meridian/settings.ts        |  7 +++++
  .../webui_browser/meridian/settings_index.ts  |  4 +++
- 5 files changed, 69 insertions(+)
+ 6 files changed, 75 insertions(+), 3 deletions(-)
 
+diff --git a/chrome/browser/meridian/passwords.cc b/chrome/browser/meridian/passwords.cc
+index 3b0bfa38ee..a6bc5310e4 100644
+--- a/chrome/browser/meridian/passwords.cc
++++ b/chrome/browser/meridian/passwords.cc
+@@ -27,6 +27,7 @@
+ #include "components/device_reauth/device_authenticator.h"
+ #include "components/keyed_service/core/service_access_type.h"
+ #include "components/password_manager/core/browser/export/password_csv_writer.h"
++#include "third_party/boringssl/src/include/openssl/mem.h"
+ #include "components/password_manager/core/browser/password_store/password_store_consumer.h"
+ #include "components/password_manager/core/browser/password_store/password_store_interface.h"
+ #include "components/password_manager/core/browser/password_store/stored_credential.h"
+@@ -257,9 +258,11 @@ void ExportSavedPasswords(
+                                 base::CreateDirectory(path.DirName());
+                                 // Only this user reads it, and a link
+                                 // planted at the name isn't followed.
+-                                return WritePrivateFile(path, csv)
+-                                           ? path
+-                                           : base::FilePath();
++                                const bool ok = WritePrivateFile(path, csv);
++                                // Every password in plain text: not left in
++                                // freed memory.
++                                OPENSSL_cleanse(csv.data(), csv.size());
++                                return ok ? path : base::FilePath();
+                               },
+                               path, std::move(csv)),
+                           base::BindOnce(
 diff --git a/chrome/browser/meridian/private_file.h b/chrome/browser/meridian/private_file.h
 index 1544621fd6..097313a27e 100644
 --- a/chrome/browser/meridian/private_file.h
