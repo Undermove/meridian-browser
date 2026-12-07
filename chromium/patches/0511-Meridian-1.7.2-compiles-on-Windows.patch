@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Tue, 8 Dec 2026 03:17:56 +0400
+Subject: [PATCH] Meridian: 1.7.2 compiles on Windows
+
+agents_background.cc's quit sheet helpers are only used where the session
+host is (POSIX); ReadablePathForDrop compares a wide path on Windows; the
+macOS-thumbnail test runs where those paths exist.
+---
+ chrome/browser/meridian/workbench/agents_background.cc    | 4 ++--
+ chrome/browser/meridian/workbench/term_images.cc          | 3 ++-
+ chrome/browser/meridian/workbench/term_images_unittest.cc | 4 ++++
+ 3 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/agents_background.cc b/chrome/browser/meridian/workbench/agents_background.cc
+index 8a82cbcff98c9..fe45bb6877129 100644
+--- a/chrome/browser/meridian/workbench/agents_background.cc
++++ b/chrome/browser/meridian/workbench/agents_background.cc
+@@ -48,6 +48,7 @@ namespace {
+ 
+ constexpr char kOpenChatSwitch[] = "meridian-open-chat";
+ 
++#if BUILDFLAG(IS_POSIX)
+ // The main profile's prefs (the Workbench's settings live there).
+ PrefService* MainPrefs() {
+   Profile* profile = nullptr;
+@@ -105,7 +106,6 @@ base::DictValue Texts() {
+       .Set("chat", S(IDS_MERIDIAN_AGENTS_CHAT));
+ }
+ 
+-#if BUILDFLAG(IS_POSIX)
+ std::string UserDataDir() {
+   return g_browser_process && g_browser_process->profile_manager()
+              ? g_browser_process->profile_manager()
+@@ -180,7 +180,6 @@ void EndAgentsThen(base::OnceClosure then) {
+       base::BindOnce(base::IgnoreResult(&EndAllSessions), UserDataDir()),
+       std::move(then));
+ }
+-#endif
+ 
+ bool& Asking() {
+   static bool asking = false;
+@@ -191,6 +190,7 @@ bool& LetThrough() {
+   static bool pass = false;
+   return pass;
+ }
++#endif  // BUILDFLAG(IS_POSIX)
+ 
+ }  // namespace
+ 
+diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
+index 5c585812043d0..f702135738e05 100644
+--- a/chrome/browser/meridian/workbench/term_images.cc
++++ b/chrome/browser/meridian/workbench/term_images.cc
+@@ -354,7 +354,8 @@ std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
+ }
+ 
+ base::FilePath ReadablePathForDrop(const base::FilePath& path) {
+-  if (path.value().find("/TemporaryItems/") == std::string::npos ||
++  if (path.value().find(FILE_PATH_LITERAL("/TemporaryItems/")) ==
++          base::FilePath::StringType::npos ||
+       base::DirectoryExists(path)) {
+     return path;
+   }
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+index ce26e8b4f8573..1798b4b965691 100644
+--- a/chrome/browser/meridian/workbench/term_images_unittest.cc
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -9,6 +9,7 @@
+ 
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
++#include "build/build_config.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace meridian::workbench {
+@@ -78,6 +79,8 @@ TEST(ClaudeMcpTest, UserLocalAndProjectServers) {
+             (std::vector<std::string>{"db", "github"}));
+ }
+ 
++// (Windows paths have no /TemporaryItems/.)
++#if BUILDFLAG(IS_POSIX)
+ // A screen recording dragged from macOS's thumbnail is only in
+ // $TMPDIR/TemporaryItems/NSIRD_screencaptureui_*, which an agent can't read:
+ // the terminal gets a copy. Any other dropped file keeps its own path.
+@@ -106,6 +109,7 @@ TEST(ReadablePathForDropTest, CopiesMacOSScreenshotThumbnailFiles) {
+   EXPECT_EQ(ReadablePathForDrop(plain), plain);
+   EXPECT_EQ(ReadablePathForDrop(nsird), nsird);  // a folder: as it is
+ }
++#endif  // BUILDFLAG(IS_POSIX)
+ 
+ }  // namespace
+ }  // namespace meridian::workbench
