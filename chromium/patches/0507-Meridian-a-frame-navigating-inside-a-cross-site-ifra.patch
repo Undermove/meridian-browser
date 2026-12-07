@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 7 Dec 2026 18:23:14 +0400
+Subject: [PATCH 508/508] Meridian: a frame navigating inside a cross-site
+ iframe no longer hands the tab that iframe's view (browser crash in
+ CrossProcessFrameConnector::OnVisibilityChanged)
+
+RenderFrameHostManager::CommitPending gave the tab's SurfaceEmbedConnector
+the new view of every frame that has no proxy to its parent. That is meant
+for the tab's main frame. A subframe that commits in its parent's process
+(with RenderDocument, every same-site navigation after the first) has no
+such proxy either, and its view is its local root's: inside an
+out-of-process iframe, the iframe's view. The connector took that view over
+(the iframe was laid out at the tab's size) while the iframe's
+CrossProcessFrameConnector kept pointing at it. When the iframe's renderer
+went away, the view was freed through its new connector only, and the next
+visibility change the page sent for the iframe read freed memory:
+EXC_BAD_ACCESS at 0xefefefefefeff06f in
+CrossProcessFrameConnector::OnVisibilityChanged (1.7.0, 07.12.2026).
+
+Now only the primary main frame's view goes to the connector. Prerendered
+main frames are excluded as well; activation commits as the primary main
+frame.
+
+Test: chromium/tests/nested_iframes.test.mjs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../renderer_host/render_frame_host_manager.cc   | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/content/browser/renderer_host/render_frame_host_manager.cc b/content/browser/renderer_host/render_frame_host_manager.cc
+index 28e0b7b138..23ff90ee83 100644
+--- a/content/browser/renderer_host/render_frame_host_manager.cc
++++ b/content/browser/renderer_host/render_frame_host_manager.cc
+@@ -5705,9 +5705,23 @@ void RenderFrameHostManager::CommitPending(
+     proxy_to_parent_or_outer_delegate->SetChildRWHView(
+         static_cast<RenderWidgetHostViewChildFrame*>(new_view),
+         old_size ? &*old_size : nullptr, allow_paint_holding);
+-  } else if (is_child_view) {
++  } else if (is_child_view && frame_tree_node_->IsMainFrame() &&
++             frame_tree_node_->frame_tree().is_primary()) {
+     // Only use this mechanism when there is no proxy to parent or outer
+     // delegate. Otherwise we will partially duplicate SetChildRWHView work.
++    //
++    // Meridian: and only for the primary main frame, whose view is the one an
++    // embedding (SurfaceEmbed) shows. A subframe committing in its parent's
++    // process has no proxy to its parent either, and its `new_view` is its
++    // local root's: for a frame inside an out-of-process iframe, that iframe's
++    // view, still held by the iframe's CrossProcessFrameConnector. The
++    // SurfaceEmbedConnector took it over (the tab showed the iframe), the
++    // iframe's connector was left pointing at it, and once the iframe's
++    // renderer went away it pointed at freed memory: the next visibility change
++    // of the iframe crashed the browser in
++    // CrossProcessFrameConnector::OnVisibilityChanged. A prerendered page's
++    // main frame isn't shown until activation, which commits here as the
++    // primary main frame.
+     delegate_->NotifySwappedRWHVChildFrameFromRenderManager(
+         static_cast<RenderWidgetHostViewChildFrame*>(new_view),
+         allow_paint_holding);
