@@ -46,7 +46,7 @@ test('the Russian changelog is the same page in Russian, with every release', as
   expect(await page.locator('.jump').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Версии"');
   expect(await page.locator('.release').first().locator('.rhead').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Что нового в Meridian"');
   // the page's own links stay on it; the shared files and the home page are one folder up
-  expect(await page.locator('.hero .tickets a').first().getAttribute('href')).toBe('#v1.7.1');
+  expect(await page.locator('.hero .tickets a').first().getAttribute('href')).toBe('#v1.7.2');
   expect(await page.locator('footer a').evaluateAll((as) => as.map((a) => a.getAttribute('href')).filter((h) => !h.startsWith('http')))).toEqual(['../#install', '../', '../privacy.html']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
   expect(errors).toEqual([]);
@@ -111,7 +111,7 @@ test.describe('the releases', () => {
     }
   });
 
-  for (const [hash, id] of [['', 'v1.7.1'], ['#v1.2.0', 'v1.2.0']]) {
+  for (const [hash, id] of [['', 'v1.7.2'], ['#v1.2.0', 'v1.2.0']]) {
     test(`${hash || 'no address'}: ${id} is the one lifted out, under "What's new in Meridian"`, async ({ page }) => {
       await page.goto('docs/changelog.html' + hash);
       const looks = await page.locator('.release').evaluateAll((els) => els.map((r) => ({ id: r.id, tag: getComputedStyle(r.querySelector('.rhead'), '::before').content })));
