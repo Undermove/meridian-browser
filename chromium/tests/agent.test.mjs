@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -85,6 +86,22 @@ test('a tool call while the browser is down after a crash waits for it to come b
     assert.equal(after.error, null, `answered once the browser was back: ${after.error}`);
     assert.ok(Array.isArray(after.value));
   } finally { mcp.close(); await b.close(); fs.rmSync(profile, { recursive: true, force: true }); }
+});
+
+// Windows: the agent channel is a port on this machine. After a crash the endpoint file stays, and
+// anyone here could take its port: the bridge talks only to the process the file names.
+test('Windows: the bridge refuses a port another program listens on', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
+  const profile = profileWith({ agent_access: 'full' });
+  const impostor = net.createServer((c) => c.on('data', () => c.write('{"jsonrpc":"2.0","id":1,"result":{}}\n')));
+  await new Promise((r) => impostor.listen(0, '127.0.0.1', r));
+  fs.writeFileSync(path.join(profile, 'Meridian Agent.json'),
+    JSON.stringify({ port: impostor.address().port, token: 'x', pid: 4 }));
+  const mcp = bridge(profile);
+  try {
+    await mcp.request('initialize', { clientInfo: { name: 'careful' } });
+    const r = await mcp.call('list_tabs');
+    assert.match(r.error ?? '', /belongs to another program/);
+  } finally { mcp.close(); impostor.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 });
 
 // A dropdown (<select>): its options are listed, and type_text chooses one, with the page's change
