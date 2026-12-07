@@ -163,3 +163,48 @@ test('a Little window opens in the last space with its logins; Open in <Space> �
     little.close();
   } finally { await b.close(); server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 });
+
+test('a Little window: ⌘O is Open in <Space> and ⌥⌘O its space menu (Arc\'s keys), shown on the button', { skip: process.platform !== 'darwin' && 'AppKit key presses and a link from another app (macOS)' }, async () => {
+  const site = await startServer();
+  const T = 'app.$.tabstrip';
+  const CMD = 1 << 20, OPT = 1 << 19, APP = 1 << 30;
+  const b = await launch([site.url('/p/Main')], { args: ['--meridian-test-keys'] });
+  const waitIn = async (w, expr, what) => {
+    let last;
+    for (let i = 0; i < 75; i++) { last = await w.eval(expr).catch((e) => e.message); if (last === true) return; await sleep(200); }
+    assert.fail(`${what} (last: ${JSON.stringify(last)})`);
+  };
+  try {
+    await b.waitFor(`${todayTitles}.includes('Main')`);
+    await b.eval(`${T}.handler_.createSpace('Work', '', '#e08a8a', '#f0b5a8')`);
+    await b.waitFor(`${T}.state_.spaces.length === 2`);
+    await openFromOtherApp(b, site.url('/p/Little'));
+    let little;
+    for (let i = 0; i < 100 && !little; i++) {
+      await sleep(200);
+      const [w] = await b.otherWindows();
+      if (w && await w.eval(`!!app?.hasAttribute('little') && !!app.shadowRoot.getElementById('littleSpace')`).catch(() => false)) little = w;
+      else w?.close();
+    }
+    assert.ok(little, 'a Little window opened with a space button');
+    assert.equal(await little.eval(`app.shadowRoot.querySelector('#openInMeridian .key')?.textContent`), '⌘O', 'the button shows its key');
+    assert.match(await little.eval(`app.shadowRoot.getElementById('littleSpace').title`), /⌥⌘O/);
+    const press = (code, ch, mods) => little.eval(`${T}.handler_.testKeyPress(${code}, ${JSON.stringify(ch)}, ${(mods | APP) >>> 0})`);
+
+    // ⌥⌘O: the space menu, its button lit for a moment.
+    await press(31, 'o', CMD | OPT);
+    await waitIn(little, `app.shadowRoot.querySelectorAll('#littleSpaces .little-space').length === 2`, '⌥⌘O opens the space menu');
+    await little.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await waitIn(little, `!app.shadowRoot.getElementById('littleSpaces')`, 'Escape closes it');
+
+    // ⌘O: the page moves into the main window, the Little window closes. The menu's ⌘O aimed at
+    // this window, as on screen at the key one (CLAUDE.md: a test window in the background is
+    // never key, so AppKit's whole way would send it to the app and a new window).
+    await little.eval(`${T}.handler_.testKeyPress(31, 'o', ${CMD})`);
+    await b.waitFor(`${todayTitles}.includes('Little')`);
+    little.close();
+    const windowCount = async () => { const ws = await b.otherWindows(); ws.forEach((w) => w.close()); return ws.length; };
+    for (let i = 0; i < 50 && await windowCount(); i++) await sleep(200);
+    assert.equal(await windowCount(), 0, 'the Little window closed');
+  } finally { await b.close(); await site.close(); }
+});

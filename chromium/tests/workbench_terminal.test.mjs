@@ -18,8 +18,8 @@ const NODE = WIN ? `& ${JSON.stringify(process.execPath)}` : JSON.stringify(proc
 const T = 'app.$.tabstrip';
 const TEXT = `(() => { const b = S.activeTerm.xterm.buffer.active; return Array.from({ length: b.length }, (_, i) => { const l = b.getLine(i); return (l?.isWrapped ? '' : '\\n') + (l?.translateToString(true) || ''); }).join(''); })()`;
 
-async function workbench(project, urls = ['about:blank']) {
-  const b = await launch(urls, { args: [`--meridian-test-project=${project}`] });
+async function workbench(project, urls = ['about:blank'], args = []) {
+  const b = await launch(urls, { args: [`--meridian-test-project=${project}`, ...args] });
   await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
   await b.eval(`${T}.openUrl('chrome://workbench')`);
   const wb = await b.page('chrome://workbench');
@@ -95,7 +95,7 @@ process.stdout.write('READY\r\n');
 
 test('Workbench terminal: ⌥←/→, ⌘←/→, ⌥⌫ and ⌘⌫ edit the line as on a Mac (no ";3D" typed)', { skip: process.platform !== 'darwin' && 'Mac keys' }, async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wbt-')));
-  const { b, wb } = await workbench(project);
+  const { b, wb } = await workbench(project, ['about:blank'], ['--meridian-test-keys']);
   try {
     // Raw keys as char codes, so the line discipline doesn't eat ^U and ⌫ and the screen shows DEL.
     fs.writeFileSync(path.join(project, 'keys.js'), `process.stdin.setRawMode(true);
@@ -105,18 +105,20 @@ process.stdout.write('READY\\r\\n');
 `);
     await run(wb, `${NODE} keys.js`);
     await wb.waitFor(`${TEXT}.includes('\\nREADY')`, 10000);
-    // CDP modifiers: 1 Alt (⌥), 4 Meta (⌘).
-    const press = async (key, code, vk, modifiers) => {
-      await wb.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers, key, code, windowsVirtualKeyCode: vk });
-      await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, key, code, windowsVirtualKeyCode: vk });
+    // Real key presses (AppKit, then the focused page): virtual key codes and NSEvent modifiers.
+    const OPT = 1 << 19, CMD = 1 << 20;
+    const key = (code, ch, mods) => b.eval(`app.$.tabstrip.handler_.testKeyPress(${code}, ${JSON.stringify(ch)}, ${mods})`);
+    const press = async (k, mods) => {
+      const [code, ch] = { ArrowLeft: [123, '\uf702'], ArrowRight: [124, '\uf703'], Backspace: [51, '\x7f'] }[k];
+      await key(code, ch, mods);
     };
     await wb.cdp.send('Input.insertText', { text: 'x' });
-    await press('ArrowLeft', 'ArrowLeft', 37, 1);
-    await press('ArrowRight', 'ArrowRight', 39, 1);
-    await press('ArrowLeft', 'ArrowLeft', 37, 4);
-    await press('ArrowRight', 'ArrowRight', 39, 4);
-    await press('Backspace', 'Backspace', 8, 1);
-    await press('Backspace', 'Backspace', 8, 4);
+    await press('ArrowLeft', OPT);
+    await press('ArrowRight', OPT);
+    await press('ArrowLeft', CMD);
+    await press('ArrowRight', CMD);
+    await press('Backspace', OPT);
+    await press('Backspace', CMD);
     await wb.cdp.send('Input.insertText', { text: 'z' });
     await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
