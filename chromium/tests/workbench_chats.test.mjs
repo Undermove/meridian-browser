@@ -59,7 +59,11 @@ function answer(text) {
 hook('SessionStart', { model: 'claude-opus-5-5', source: 'startup' });
 status();
 say('READY ' + name);
+// Its input box, as Claude Code draws it: a rule, then the prompt (what is typed shows after it).
+const prompt = () => process.stdout.write('\u2500'.repeat(40) + '\\n\u276f ');
+prompt();
 readLines((line) => {
+  setImmediate(prompt);
   const cmd = line.trim();
   fs.appendFileSync(path.join(here, 'input-' + name + '.log'), cmd + '\\n');
   if (cmd === 'prompt') {

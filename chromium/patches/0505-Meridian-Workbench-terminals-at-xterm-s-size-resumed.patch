@@ -1,0 +1,569 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 7 Dec 2026 14:40:31 +0400
+Subject: [PATCH] Meridian: Workbench terminals at xterm's size,
+ resumed chats go on without typing, zsh history and suggestions
+
+- A redraw on reattach no longer runs at the old page's size (the page redraws
+  at its own); a redraw's size put back no longer undoes a newer resize.
+- A session resumed after a restart gets "continue" as its prompt and its
+  name as --name (where the CLI has it) on the command line, never typed.
+- Workbench zsh: history in the person's own file (/etc/zshrc pointed it into
+  Meridian's temp startup folder), shared between shells when they haven't
+  configured history; zsh-autosuggestions sourced after their .zshrc.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/ai/cli_versions.cc    |  93 +++++++++++--
+ chrome/browser/meridian/ai/cli_versions.h     |  11 ++
+ chrome/browser/meridian/workbench/agents.cc   |  27 +++-
+ .../meridian/workbench/agents_unittest.cc     | 124 +++++++++++++++++-
+ chrome/browser/meridian/workbench/terminal.cc |  22 +++-
+ .../meridian/workbench/workbench_handler.cc   |  72 ++++++++--
+ 6 files changed, 322 insertions(+), 27 deletions(-)
+
+diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
+index 3186459a94..a1ecd5c2c4 100644
+--- a/chrome/browser/meridian/ai/cli_versions.cc
++++ b/chrome/browser/meridian/ai/cli_versions.cc
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <optional>
+ #include <set>
++#include <string_view>
+ 
+ #include "base/command_line.h"
+ #include "base/environment.h"
+@@ -131,8 +132,86 @@ std::string VersionOf(const std::string& path,
+   return version;
+ }
+ 
++// Whether `help` (a CLI's --help) lists `option` as an option of its own:
++// "  -n, --name <name>", "--name=<x>", not "--names" or "--name-only".
++bool HelpListsOption(std::string_view help, std::string_view option) {
++  for (size_t at = help.find(option); at != std::string_view::npos;
++       at = help.find(option, at + 1)) {
++    const char before = at ? help[at - 1] : ' ';
++    const size_t end = at + option.size();
++    const char after = end < help.size() ? help[end] : '\n';
++    if ((before == ' ' || before == ',' || before == '\n') &&
++        (after == ' ' || after == ',' || after == '=' || after == '<' ||
++         after == '[' || after == '\n' || after == '\r')) {
++      return true;
++    }
++  }
++  return false;
++}
++
++// The environment a CLI is asked things in: the test's own HOME under the
++// test switches, the given PATH, no colours.
++std::map<std::string, std::string> AskEnv(const std::string& search_path) {
++#if BUILDFLAG(IS_WIN)
++  std::map<std::string, std::string> env = LoginEnvironment();
++  env["PATH"] = search_path;
++#else
++  std::map<std::string, std::string> env = {{"HOME", CliHome().AsUTF8Unsafe()},
++                                            {"PATH", search_path},
++                                            {"LANG", "en_US.UTF-8"},
++                                            {"NO_COLOR", "1"}};
++#endif
++  return env;
++}
++
+ }  // namespace
+ 
++bool CliHasOption(const std::string& path,
++                  const std::string& option,
++                  const std::string& search_path) {
++  static base::NoDestructor<base::Lock> lock;
++  static base::NoDestructor<std::map<std::string, bool>> known;
++  base::File::Info info;
++  if (path.empty() ||
++      !base::GetFileInfo(base::FilePath::FromUTF8Unsafe(path), &info)) {
++    return false;
++  }
++  const std::string key =
++      path + "|" +
++      base::NumberToString(info.last_modified.InMillisecondsSinceUnixEpoch()) +
++      "|" + base::NumberToString(info.size) + "|" + option;
++  {
++    base::AutoLock hold(*lock);
++    if (auto it = known->find(key); it != known->end()) {
++      return it->second;
++    }
++  }
++  // As for --version: in an empty folder of its own, never the real HOME in
++  // a test.
++  base::FilePath cwd;
++  if (!base::CreateNewTempDirectory(FILE_PATH_LITERAL("meridian-cli-"),
++                                    &cwd)) {
++    return false;
++  }
++  int exit_code = -1;
++  const std::string out =
++      CaptureOutput({path, "--help"}, AskEnv(search_path), cwd.AsUTF8Unsafe(),
++                    base::Seconds(8), &exit_code);
++  base::DeletePathRecursively(cwd);
++  const bool has = HelpListsOption(out, option);
++  // (No answer at all, as from a CLI that hung: asked again next time.)
++  if (!out.empty()) {
++    base::AutoLock hold(*lock);
++    (*known)[key] = has;
++  }
++  return has;
++}
++
++bool HelpListsOptionForTesting(std::string_view help,
++                               std::string_view option) {
++  return HelpListsOption(help, option);
++}
++
+ std::string ParseCliVersion(const std::string& output) {
+   std::string version;
+   RE2::PartialMatch(output, "(\\d+\\.\\d+(?:\\.\\d+)*)", &version);
+@@ -211,18 +290,8 @@ std::string FindNewestProgram(const std::string& name,
+ std::string FindNewestCli(const std::string& name,
+                           const std::string& search_path,
+                           std::vector<CliCopy>* copies) {
+-#if BUILDFLAG(IS_WIN)
+-  // Programs there need the system's variables (SystemRoot…); reading them
+-  // runs nothing.
+-  std::map<std::string, std::string> env = LoginEnvironment();
+-  env["PATH"] = search_path;
+-#else
+-  std::map<std::string, std::string> env = {{"HOME", CliHome().AsUTF8Unsafe()},
+-                                            {"PATH", search_path},
+-                                            {"LANG", "en_US.UTF-8"},
+-                                            {"NO_COLOR", "1"}};
+-#endif
+-  return FindNewestProgram(name, search_path, env, copies);
++  // (On Windows programs need the system's variables, SystemRoot…: AskEnv.)
++  return FindNewestProgram(name, search_path, AskEnv(search_path), copies);
+ }
+ 
+ std::string CodexInVsCodeExtension() {
+diff --git a/chrome/browser/meridian/ai/cli_versions.h b/chrome/browser/meridian/ai/cli_versions.h
+index c83421b25f..3d96715daf 100644
+--- a/chrome/browser/meridian/ai/cli_versions.h
++++ b/chrome/browser/meridian/ai/cli_versions.h
+@@ -7,6 +7,7 @@
+ 
+ #include <map>
+ #include <string>
++#include <string_view>
+ #include <vector>
+ 
+ #include "build/build_config.h"
+@@ -70,6 +71,16 @@ std::string FindNewestCli(const std::string& name,
+                           const std::string& search_path,
+                           std::vector<CliCopy>* copies = nullptr);
+ 
++// Whether the CLI at `path` has `option` ("--name"), as its --help lists it:
++// for an option newer copies have and older ones would refuse to start with.
++// Asked once per file (its change time and size) and option, as --version is
++// (HOME as CliHome() says, PATH `search_path`, an empty temp folder). False
++// when it can't tell. Blocking.
++bool CliHasOption(const std::string& path,
++                  const std::string& option,
++                  const std::string& search_path);
++bool HelpListsOptionForTesting(std::string_view help, std::string_view option);
++
+ // The codex program inside the newest "Codex – OpenAI's coding agent" VS Code
+ // extension (~/.vscode/extensions/openai.chatgpt-<version>-<platform>/bin/
+ // <platform>/codex, codex.exe on Windows): the same Codex CLI, signed in the
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index 0054792822..eddf75f781 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -106,8 +106,30 @@ constexpr char kZshProfile[] = R"(ZDOTDIR=$MERIDIAN_USER_ZDOTDIR
+ MERIDIAN_USER_ZDOTDIR=$ZDOTDIR
+ ZDOTDIR=$_meridian_zdotdir
+ )";
++// History: macOS's /etc/zshrc names ${ZDOTDIR:-$HOME}/.zsh_history, and ZDOTDIR is this folder
++// while it runs, so the history went to a file that is deleted with the terminal: none kept, none
++// shared. The person's own file instead (MERIDIAN_HISTFILE: a test's, never the real one). Their
++// .zshrc decides; if it says nothing about history, it is kept as it is typed and shared between
++// the Workbench's shells. Then suggestions from history as they type (zsh-autosuggestions, from
++// the Workbench's folder: MERIDIAN_ZSH_AUTOSUGGEST), unless they load it themselves.
+ constexpr char kZshRc[] = R"(ZDOTDIR=$MERIDIAN_USER_ZDOTDIR
++if [[ -z $HISTFILE || $HISTFILE == $_meridian_zdotdir/* ]]; then
++  HISTFILE=${MERIDIAN_HISTFILE:-$ZDOTDIR/.zsh_history}
++fi
++unset MERIDIAN_HISTFILE
++_meridian_hist="$HISTFILE|$HISTSIZE|$SAVEHIST|$options[sharehistory]$options[incappendhistory]$options[incappendhistorytime]$options[appendhistory]"
+ [[ -r $ZDOTDIR/.zshrc ]] && builtin source $ZDOTDIR/.zshrc
++if [[ $_meridian_hist == "$HISTFILE|$HISTSIZE|$SAVEHIST|$options[sharehistory]$options[incappendhistory]$options[incappendhistorytime]$options[appendhistory]" ]]; then
++  (( HISTSIZE < 10000 )) && HISTSIZE=10000
++  (( SAVEHIST < 10000 )) && SAVEHIST=10000
++  setopt SHARE_HISTORY HIST_IGNORE_DUPS
++fi
++unset _meridian_hist
++if [[ -o zle && -z $MERIDIAN_NO_AUTOSUGGEST && -r $MERIDIAN_ZSH_AUTOSUGGEST ]] &&
++    (( ! ${+functions[_zsh_autosuggest_start]} )); then
++  builtin source $MERIDIAN_ZSH_AUTOSUGGEST
++fi
++unset MERIDIAN_ZSH_AUTOSUGGEST
+ MERIDIAN_USER_ZDOTDIR=$ZDOTDIR
+ ZDOTDIR=$_meridian_zdotdir
+ )";
+@@ -333,8 +355,9 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+                          (search_path.empty() ? "" : kSeparator) + search_path;
+     }
+ #if !BUILDFLAG(IS_WIN)
+-    if ((bridge.claude_settings || !first.empty()) &&
+-        base::FilePath::FromUTF8Unsafe(shell).BaseName().value() == "zsh") {
++    // zsh: Meridian's startup files around the person's own, always (their
++    // history and suggestions from it; the rest as needed).
++    if (base::FilePath::FromUTF8Unsafe(shell).BaseName().value() == "zsh") {
+       if (!first.empty()) {
+         spec.env["MERIDIAN_PATH_FIRST"] = base::JoinString(first, kSeparator);
+       }
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index 0f44c83aab..68d678a051 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -10,8 +10,11 @@
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_reader.h"
+ #include "base/scoped_environment_variable_override.h"
++#include "base/strings/string_util.h"
++#include "base/time/time.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/meridian/ai/cli_versions.h"
++#include "chrome/browser/meridian/ai/process_runner.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace meridian::workbench {
+@@ -175,12 +178,129 @@ TEST(WorkbenchAgentsTest, TabsRunTheNewestCopyWhateverThePathsOrder) {
+   EXPECT_EQ(zshrc.find("claude()"), std::string::npos);
+   base::DeletePathRecursively(zdotdir);
+ 
+-  // Already first: nothing changes.
++  // Already first: the PATH stays; zsh still gets Meridian's startup files
++  // (the person's history, suggestions from it).
+   base::expected<LaunchSpec, std::string> plain = MakeLaunchSpec(
+       "shell", new_dir.value() + ":" + old_dir.value(), "/bin/zsh", {});
+   ASSERT_TRUE(plain.has_value());
+   EXPECT_FALSE(plain->env.contains("PATH"));
+-  EXPECT_FALSE(plain->env.contains("ZDOTDIR"));
++  EXPECT_FALSE(plain->env.contains("MERIDIAN_PATH_FIRST"));
++  EXPECT_TRUE(plain->env.contains("ZDOTDIR"));
++  base::DeletePathRecursively(
++      base::FilePath::FromUTF8Unsafe(plain->env["ZDOTDIR"]));
++  // Not zsh: none.
++  base::expected<LaunchSpec, std::string> bash = MakeLaunchSpec(
++      "shell", new_dir.value() + ":" + old_dir.value(), "/bin/bash", {});
++  ASSERT_TRUE(bash.has_value());
++  EXPECT_FALSE(bash->env.contains("ZDOTDIR"));
++}
++
++#if !BUILDFLAG(IS_WIN)
++// A Workbench zsh keeps its history in the person's own file and shares it
++// between shells (07.12: macOS's /etc/zshrc named a file in Meridian's startup
++// folder, deleted with the terminal, so nothing was kept); their own history
++// settings win; zsh-autosuggestions is loaded after their .zshrc, once.
++// The real zsh, with a home folder of the test's.
++class WorkbenchZshTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    if (!base::PathExists(base::FilePath("/bin/zsh"))) {
++      GTEST_SKIP() << "no /bin/zsh";
++    }
++    ASSERT_TRUE(home_.CreateUniqueTempDir());
++    // A stand-in for the bundled zsh-autosuggestions: says it was loaded.
++    suggest_ = home_.GetPath().AppendASCII("suggest.zsh");
++    ASSERT_TRUE(base::WriteFile(
++        suggest_, "_zsh_autosuggest_start() { :; }\nMERIDIAN_T_LOADED=$(( ${MERIDIAN_T_LOADED:-0} + 1 ))\n"));
++  }
++
++  // What the shell says once started as a Workbench shell tab starts it.
++  std::string Ask(const std::string& script,
++                  const std::map<std::string, std::string>& extra = {}) {
++    base::expected<LaunchSpec, std::string> spec =
++        MakeLaunchSpec("shell", "/usr/bin:/bin", "/bin/zsh", {});
++    EXPECT_TRUE(spec.has_value() && spec->env.contains("ZDOTDIR"));
++    if (!spec.has_value() || !spec->env.contains("ZDOTDIR")) {
++      return std::string();
++    }
++    std::map<std::string, std::string> env = {
++        {"HOME", home_.GetPath().AsUTF8Unsafe()},
++        {"PATH", "/usr/bin:/bin"},
++        {"TERM", "dumb"},
++        {"ZDOTDIR", spec->env["ZDOTDIR"]},
++        {"MERIDIAN_ZSH_AUTOSUGGEST", suggest_.AsUTF8Unsafe()}};
++    for (const auto& [k, v] : extra) {
++      env[k] = v;
++    }
++    // -i: the startup files of an interactive shell (zle is on in a real
++    // terminal only; the suggestions are checked end to end).
++    std::string out = ai::CaptureOutput(
++        {"/bin/zsh", "-l", "-i", "-o", "zle", "-c",
++         "print -r -- \"@@$(" + script + ")\""},
++        env, home_.GetPath().AsUTF8Unsafe(), base::Seconds(20));
++    base::DeletePathRecursively(
++        base::FilePath::FromUTF8Unsafe(spec->env["ZDOTDIR"]));
++    size_t at = out.rfind("@@");
++    return at == std::string::npos ? "(no answer) " + out
++                                   : std::string(base::TrimWhitespaceASCII(
++                                         out.substr(at + 2), base::TRIM_ALL));
++  }
++
++  std::string Home() { return home_.GetPath().AsUTF8Unsafe(); }
++  void ZshRc(const std::string& text) {
++    ASSERT_TRUE(base::WriteFile(home_.GetPath().AppendASCII(".zshrc"), text));
++  }
++
++  base::ScopedTempDir home_;
++  base::FilePath suggest_;
++};
++
++TEST_F(WorkbenchZshTest, HistoryInThePersonsOwnFileSharedBetweenShells) {
++  ZshRc("PS1='$ '\n");
++  EXPECT_EQ(Ask("print -r -- \"$HISTFILE|$SAVEHIST|$options[sharehistory]\""),
++            Home() + "/.zsh_history|10000|on");
++  // What an earlier shell wrote is what this one reads (fc -R reads
++  // $HISTFILE; a shell at a prompt does so by itself: the E2E test).
++  ASSERT_TRUE(base::WriteFile(home_.GetPath().AppendASCII(".zsh_history"),
++                              "echo from-an-earlier-shell\n"));
++  EXPECT_EQ(Ask("fc -R; fc -ln -1"), "echo from-an-earlier-shell");
++}
++
++TEST_F(WorkbenchZshTest, ThePersonsOwnHistorySettingsWin) {
++  ZshRc("HISTFILE=$HOME/.my_history\nSAVEHIST=500\nsetopt INC_APPEND_HISTORY\n");
++  EXPECT_EQ(Ask("print -r -- \"$HISTFILE|$SAVEHIST|$options[sharehistory]|$options[incappendhistory]\""),
++            Home() + "/.my_history|500|off|on");
++}
++
++TEST_F(WorkbenchZshTest, SuggestionsLoadedOnceAfterTheirZshrc) {
++  ZshRc("");
++  EXPECT_EQ(Ask("print -r -- ${MERIDIAN_T_LOADED:-0}"), "1");
++  // Loaded by them (oh-my-zsh, a plugin manager): not again.
++  ZshRc("_zsh_autosuggest_start() { :; }\n");
++  EXPECT_EQ(Ask("print -r -- ${MERIDIAN_T_LOADED:-0}"), "0");
++  // Turned off by them.
++  ZshRc("");
++  EXPECT_EQ(Ask("print -r -- ${MERIDIAN_T_LOADED:-0}",
++                {{"MERIDIAN_NO_AUTOSUGGEST", "1"}}),
++            "0");
++}
++
++TEST_F(WorkbenchZshTest, ATestsHistoryNeverGoesToTheRealFile) {
++  ZshRc("");
++  EXPECT_EQ(Ask("print -r -- $HISTFILE",
++                {{"MERIDIAN_HISTFILE", Home() + "/elsewhere"}}),
++            Home() + "/elsewhere");
++}
++#endif
++
++TEST(WorkbenchAgentsTest, HelpListsOption) {
++  const std::string help =
++      "Usage: claude [options]\n  -n, --name <name>  Set a display name\n"
++      "  --name-only  x\n  --resume[=id]\n";
++  EXPECT_TRUE(ai::HelpListsOptionForTesting(help, "--name"));
++  EXPECT_TRUE(ai::HelpListsOptionForTesting(help, "--resume"));
++  EXPECT_FALSE(ai::HelpListsOptionForTesting("  --names <x>\n  --name-only\n", "--name"));
++  EXPECT_FALSE(ai::HelpListsOptionForTesting("", "--name"));
+ }
+ // Studio works through any agent: each gets Meridian's tools and Studio's
+ // rules for the one session by its own means, and the model picked in
+diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
+index 2a01822510..2a5dfe6d7c 100644
+--- a/chrome/browser/meridian/workbench/terminal.cc
++++ b/chrome/browser/meridian/workbench/terminal.cc
+@@ -208,6 +208,12 @@ class Terminal::Io : public base::RefCountedThreadSafe<Terminal::Io> {
+   }
+ 
+   void ResizeOnWriter(winsize size) {
++    // A newer size wins over a redraw's size put back later.
++    ++resizes_;
++    SetSize(size);
++  }
++
++  void SetSize(winsize size) {
+     {
+       base::AutoLock hold(lock_);
+       if (closed_) {
+@@ -217,6 +223,15 @@ class Terminal::Io : public base::RefCountedThreadSafe<Terminal::Io> {
+     ioctl(master_, TIOCSWINSZ, &size);
+   }
+ 
++  // A redraw's size put back, unless a resize came in meanwhile: that one is
++  // the page's size now (it used to be undone by this, and the program stayed
++  // at the old width while xterm showed the new one).
++  void RestoreOnWriter(winsize size, uint64_t resizes) {
++    if (resizes == resizes_) {
++      SetSize(size);
++    }
++  }
++
+   void RedrawOnWriter() {
+     {
+       base::AutoLock hold(lock_);
+@@ -233,7 +248,8 @@ class Terminal::Io : public base::RefCountedThreadSafe<Terminal::Io> {
+     ioctl(master_, TIOCSWINSZ, &narrower);
+     writer_->PostDelayedTask(
+         FROM_HERE,
+-        base::BindOnce(&Io::ResizeOnWriter, base::WrapRefCounted(this), size),
++        base::BindOnce(&Io::RestoreOnWriter, base::WrapRefCounted(this), size,
++                       resizes_),
+         base::Milliseconds(200));
+   }
+ 
+@@ -242,6 +258,8 @@ class Terminal::Io : public base::RefCountedThreadSafe<Terminal::Io> {
+   const int pid_;
+   const int master_;
+   const scoped_refptr<base::SequencedTaskRunner> writer_;
++  // Resizes so far (on `writer_` only).
++  uint64_t resizes_ = 0;
+   std::atomic<bool> stop_{false};
+   base::Lock lock_;
+   bool exited_ GUARDED_BY(lock_) = false;
+@@ -550,6 +568,8 @@ class Terminal::Link : public base::RefCountedThreadSafe<Terminal::Link> {
+   const std::string id_;
+   std::string pending_;
+   const scoped_refptr<base::SequencedTaskRunner> writer_;
++  // Resizes so far (on `writer_` only).
++  uint64_t resizes_ = 0;
+   std::atomic<bool> stop_{false};
+   base::Lock lock_;
+   bool closed_ GUARDED_BY(lock_) = false;
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index c331ae7306..704bae6784 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -32,6 +32,7 @@
+ #include "chrome/browser/meridian/haptics.h"
+ #include "chrome/browser/meridian/ai/account_prefs.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
++#include "chrome/browser/meridian/ai/cli_versions.h"
+ #include "chrome/browser/meridian/ai/process_runner.h"
+ #include "chrome/browser/meridian/workbench/agent_permissions.h"
+ #include "chrome/browser/meridian/ai/tidy.h"
+@@ -4125,6 +4126,26 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   }
+   const bool resume_remote = !resume_id.empty() && kind == "claude" &&
+                              opts.FindBool("resumeRemote").value_or(false);
++  // A session reopened after Meridian restarted goes on by itself: "continue"
++  // is its first prompt, on its command line. (It was typed into the
++  // terminal, and before Claude Code's prompt was ready it stayed there
++  // unsent, or ran into the /rename typed with it.)
++  const bool resume_continue =
++      !resume_id.empty() && opts.FindBool("resumeContinue").value_or(false);
++  // Its name given by hand, as Claude Code's own (--name), where the copy
++  // has it; never typed in as /rename.
++  std::string resume_name;
++  if (const std::string* name = opts.FindString("resumeName");
++      !resume_id.empty() && kind == "claude" && name) {
++    for (char c : *name) {
++      resume_name += static_cast<unsigned char>(c) < 0x20 || c == 0x7f ? ' ' : c;
++    }
++    resume_name = std::string(
++        base::TrimWhitespaceASCII(resume_name, base::TRIM_ALL));
++    if (resume_name.size() > 240 || resume_name.starts_with("-")) {
++      resume_name.clear();
++    }
++  }
+   // Started from Studio: any agent (not a shell), with Studio's rules
+   // (studio.h) by its own means (agents.h McpBridge::studio_rules).
+   const bool studio = kind != "shell" && !kind.ends_with("-shell") &&
+@@ -4253,7 +4274,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+       base::BindOnce(
+           [](std::string kind, McpBridge bridge, bool resume,
+              std::string resume_id, std::string resume_mode,
+-             std::string resume_model, bool resume_remote, bool studio,
++             std::string resume_model, bool resume_remote,
++             bool resume_continue, std::string resume_name, bool studio,
+              std::optional<std::string> studio_config_dir,
+              base::FilePath accounts_home)
+               -> std::pair<base::expected<LaunchSpec, std::string>,
+@@ -4287,14 +4309,47 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+                 env.contains("ZDOTDIR") && !env["ZDOTDIR"].empty()) {
+               spec->env["MERIDIAN_USER_ZDOTDIR"] = env["ZDOTDIR"];
+             }
++            if (spec.has_value() && spec->env.contains("ZDOTDIR")) {
++              // Suggestions from history as you type (agents.cc kZshRc).
++              spec->env["MERIDIAN_ZSH_AUTOSUGGEST"] =
++                  WorkbenchSource::Folder()
++                      .AppendASCII("zsh")
++                      .AppendASCII("zsh-autosuggestions.zsh")
++                      .AsUTF8Unsafe();
++              // A test with the person's real home keeps its history in
++              // the terminal's own folder, never in their ~/.zsh_history.
++              if (TestSwitchesAllowed() &&
++                  (!env.contains("HOME") ||
++                   ai::IsRealHome(
++                       base::FilePath::FromUTF8Unsafe(env["HOME"])))) {
++                spec->env["MERIDIAN_HISTFILE"] =
++                    spec->env["ZDOTDIR"] + "/.zsh_history";
++              }
++            }
+             if (spec.has_value() && !resume_id.empty() &&
+                 !spec->argv.empty() && kind == "codex") {
++              // `codex resume <id> [prompt]`.
++              if (resume_continue) {
++                spec->argv.insert(spec->argv.begin() + 1, "continue");
++              }
+               spec->argv.insert(spec->argv.begin() + 1, resume_id);
+               spec->argv.insert(spec->argv.begin() + 1, "resume");
+             } else if (spec.has_value() && !resume_id.empty() &&
+                        !spec->argv.empty()) {
++              // The prompt last, after "--": --mcp-config takes every word
++              // that follows it.
++              if (resume_continue) {
++                spec->argv.push_back("--");
++                spec->argv.push_back("continue");
++              }
+               spec->argv.insert(spec->argv.begin() + 1, resume_id);
+               spec->argv.insert(spec->argv.begin() + 1, "--resume");
++              // An older Claude Code has no --name and wouldn't start.
++              if (!resume_name.empty() &&
++                  ai::CliHasOption(spec->argv[0], "--name", env["PATH"])) {
++                spec->argv.insert(spec->argv.begin() + 1, resume_name);
++                spec->argv.insert(spec->argv.begin() + 1, "--name");
++              }
+               if (!resume_mode.empty()) {
+                 spec->argv.insert(spec->argv.begin() + 1, resume_mode);
+                 spec->argv.insert(spec->argv.begin() + 1, "--permission-mode");
+@@ -4347,7 +4402,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           },
+           kind, std::move(bridge), resume, std::move(resume_id),
+           std::move(resume_mode), std::move(resume_model), resume_remote,
+-          studio, std::move(studio_config_dir), ai::AccountsHome()),
++          resume_continue, std::move(resume_name), studio,
++          std::move(studio_config_dir), ai::AccountsHome()),
+       base::BindOnce(
+           [](base::WeakPtr<WorkbenchHandler> self, std::string kind, int cols,
+              int rows, mission::MissionControl::Registration registration,
+@@ -4758,13 +4814,12 @@ void WorkbenchHandler::OnAdopted(Reply reply,
+         mission->AttachTerminal(registration.node_id, id);
+       }
+     }
+-    Terminal* adopted = term.terminal.get();
+     terms_[id] = std::move(term);
+     AttachSink(id);
+     // What its program last said of itself (OSC 7501), from what it printed.
++    // (It draws itself again once the page has given it xterm's size:
++    // workbench.js redrawTerm. Here it would draw at the old page's width.)
+     FeedProgramStatus(id, scrollback);
+-    // A full-screen program (Claude Code) draws itself again.
+-    adopted->Redraw();
+   }
+   base::ListValue list;
+   for (const auto& [id, term] : terms_) {
+@@ -4833,13 +4888,10 @@ void WorkbenchHandler::TakeParked() {
+       mission->MoveTerminal(term.status_node,
+                             tab ? tab->GetHandle().raw_value() : 0, id);
+     }
+-    Terminal* terminal = term.terminal.get();
+     terms_[id] = std::move(term);
+     AttachSink(id);
+-    // A full-screen program (Claude Code) draws itself again.
+-    if (terminal && terms_.contains(id) && terms_[id].terminal) {
+-      terminal->Redraw();
+-    }
++    // (It draws itself again at the new page's size: workbench.js
++    // redrawTerm.)
+   }
+ }
+ 

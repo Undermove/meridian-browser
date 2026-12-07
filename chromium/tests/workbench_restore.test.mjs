@@ -1,8 +1,9 @@
 // Agents in the Workbench keep going: closing the Workbench's tab leaves them running (the reopened
 // Workbench shows the same terminal, with what it printed meanwhile), and after the browser restarts
 // each agent tab opens again resumed by its session id, with the same flags (bypass only when the
-// person chose it, the model, Remote Control) — and is told "continue" once, by itself (1.5.6: no
-// switch for it, it just works).
+// person chose it, the model, Remote Control) — and goes on by itself: "continue" is its first prompt,
+// on its command line (1.5.6: no switch for it, it just works; 1.7.1: no longer typed into the terminal,
+// where it sat unsent when the agent was slow to start: workbench_resume_typing.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -218,17 +219,18 @@ test('after a restart Claude Code and Codex come back resumed with the same flag
     // Exactly the arguments each one was started with this time.
     const claude = argvOf(project, 'claude', claudeRuns + 1);
     assert.deepEqual(claude.slice(0, 7), ['--remote-control', '--model', 'claude-opus-5-5', '--permission-mode', 'bypassPermissions', '--resume', 's1']);
-    assert.ok(claude.slice(7).every((a, i, all) => a.startsWith('--') || (i > 0 && all[i - 1].startsWith('--'))), `no prompt is passed: ${JSON.stringify(claude)}`);
+    // "continue" as its prompt, last, after "--" (never the last prompt again); nothing else.
+    assert.deepEqual(claude.slice(-2), ['--', 'continue'], JSON.stringify(claude));
+    assert.ok(claude.slice(7, -2).every((a, i, all) => a.startsWith('--') || (i > 0 && all[i - 1].startsWith('--'))), `no other prompt is passed: ${JSON.stringify(claude)}`);
     const codex = argvOf(project, 'codex', 2);
-    assert.deepEqual(codex.slice(0, 2), ['resume', CODEX_THREAD]);
+    assert.deepEqual(codex.slice(0, 3), ['resume', CODEX_THREAD, 'continue']);
     assert.ok(codex.includes('-c'), 'Codex still reports to Mission Control');
     assert.equal(fs.readFileSync(path.join(project, '.sessions'), 'utf8'), '1', 'no new Claude Code session was started');
 
-    // Both go on where they were: each is told "continue" once, by itself, no bar to click.
-    await wb.waitFor(`${termText(0)}.includes('GOT continue') && ${termText(1)}.includes('GOT continue')`, 15000);
+    // Both go on where they were by themselves, no bar to click; nothing typed into them.
     assert.equal(await wb.eval(`!!document.querySelector('.restored-bar')`), false);
-    await sleep(1000);
-    assert.equal((await wb.eval(termText(0))).split('GOT continue').length - 1, 1, 'told once');
+    await sleep(2000);
+    assert.ok(!(await wb.eval(termText(0))).includes('GOT continue') && !(await wb.eval(termText(1))).includes('GOT continue'), 'not typed');
   } finally {
     try { wb?.close(); } catch {}
     await b?.close();
@@ -255,7 +257,7 @@ test('continue after a restart needs no switch: Customize has none, a fresh prof
     wb = await openWorkbench(b);
     await openProject(wb);
     await wb.waitFor(`${termText(0)}.includes('RESUMED s1')`, 20000);
-    await wb.waitFor(`${termText(0)}.includes('GOT continue')`, 15000);
+    assert.deepEqual(argvOf(project, 'claude', 2).slice(-2), ['--', 'continue']);
     // Not in bypass: the person never chose it.
     assert.ok(!argvOf(project, 'claude', 2).includes('bypassPermissions'));
   } finally {

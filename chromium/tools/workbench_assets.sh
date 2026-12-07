@@ -33,6 +33,9 @@ cp "$repo/src/renderer/agent-logos.js" "$dest.tmp/agent-logos.js"
 mkdir -p "$dest.tmp/fonts"
 cp "$repo/src/renderer/dev/fonts/"geologica-*.woff2 "$repo/src/renderer/dev/fonts/OFL.txt" "$dest.tmp/fonts/"
 cp "$here/workbench/bridge.js" "$dest.tmp/bridge.js"
+# Suggestions from history in Workbench zsh (zsh-autosuggestions, MIT: workbench/zsh/README.md).
+mkdir -p "$dest.tmp/zsh"
+cp "$here/workbench/zsh/zsh-autosuggestions.zsh" "$here/workbench/zsh/LICENSE-zsh-autosuggestions" "$dest.tmp/zsh/"
 # Docker sandboxes: the image recipe, and the Mission Control hook node runs inside it.
 mkdir -p "$dest.tmp/sandbox" "$dest.tmp/hooks"
 cp "$repo/build/sandbox/Dockerfile" "$dest.tmp/sandbox/Dockerfile"

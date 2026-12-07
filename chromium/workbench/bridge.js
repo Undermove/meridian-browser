@@ -160,6 +160,9 @@
       resumeMode: typeof opts?.resumeMode === 'string' ? opts.resumeMode.slice(0, 30) : undefined,
       resumeModel: typeof opts?.resumeModel === 'string' ? opts.resumeModel.slice(0, 80) : undefined,
       resumeRemote: opts?.resumeRemote === true,
+      // Reopened after a restart: "continue" as its first prompt, and its name, on the command line.
+      resumeContinue: opts?.resumeContinue === true,
+      resumeName: typeof opts?.resumeName === 'string' ? opts.resumeName.slice(0, 240) : undefined,
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
       ...(opts?.studio === true ? { studio: true } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
