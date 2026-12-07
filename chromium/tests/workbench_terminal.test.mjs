@@ -93,6 +93,41 @@ process.stdout.write('READY\r\n');
   } finally { wb.close(); await b.close(); fs.rmSync(project, { recursive: true, force: true }); }
 });
 
+test('Workbench terminal: ⌥←/→, ⌘←/→, ⌥⌫ and ⌘⌫ edit the line as on a Mac (no ";3D" typed)', { skip: process.platform !== 'darwin' && 'Mac keys' }, async () => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wbt-')));
+  const { b, wb } = await workbench(project);
+  try {
+    // Raw keys as char codes, so the line discipline doesn't eat ^U and ⌫ and the screen shows DEL.
+    fs.writeFileSync(path.join(project, 'keys.js'), `process.stdin.setRawMode(true);
+process.stdin.on('data', (d) => { keys += d.toString(); if (keys.includes('\\r')) { console.log('\\r\\nKEYS=' + [...keys.replace('\\r', '')].map((c) => c.charCodeAt(0)).join(',')); process.exit(0); } });
+let keys = '';
+process.stdout.write('READY\\r\\n');
+`);
+    await run(wb, `${NODE} keys.js`);
+    await wb.waitFor(`${TEXT}.includes('\\nREADY')`, 10000);
+    // CDP modifiers: 1 Alt (⌥), 4 Meta (⌘).
+    const press = async (key, code, vk, modifiers) => {
+      await wb.cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers, key, code, windowsVirtualKeyCode: vk });
+      await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, key, code, windowsVirtualKeyCode: vk });
+    };
+    await wb.cdp.send('Input.insertText', { text: 'x' });
+    await press('ArrowLeft', 'ArrowLeft', 37, 1);
+    await press('ArrowRight', 'ArrowRight', 39, 1);
+    await press('ArrowLeft', 'ArrowLeft', 37, 4);
+    await press('ArrowRight', 'ArrowRight', 39, 4);
+    await press('Backspace', 'Backspace', 8, 1);
+    await press('Backspace', 'Backspace', 8, 4);
+    await wb.cdp.send('Input.insertText', { text: 'z' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`${TEXT}.includes('KEYS=')`, 5000, TEXT).catch(() => {});
+    const line = (await wb.eval(TEXT)).split('\n').find((l) => l.startsWith('KEYS=')) || '';
+    const keys = line ? String.fromCharCode(...line.slice(5).trim().split(',').map(Number)) : null;
+    // ESC b, ESC f, ^A, ^E, ESC DEL, ^U, as Terminal and iTerm send them; never ESC[1;3D.
+    assert.equal(keys, 'x\x1bb\x1bf\x01\x05\x1b\x7f\x15z', `Mac editing keys: ${JSON.stringify(line)}`);
+  } finally { wb.close(); await b.close(); fs.rmSync(project, { recursive: true, force: true }); }
+});
+
 test('Workbench terminal: a web address opens in a tab; a project file at its line in the editor', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wbt-')));
   fs.mkdirSync(path.join(project, 'src'));
