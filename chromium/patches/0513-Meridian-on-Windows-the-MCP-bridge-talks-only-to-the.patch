@@ -8,8 +8,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
 ---
  chrome/browser/meridian/BUILD.gn            |  4 ++
- chrome/browser/meridian/agent/mcp_bridge.cc | 57 ++++++++++++++++++++-
- 2 files changed, 60 insertions(+), 1 deletion(-)
+ chrome/browser/meridian/agent/mcp_bridge.cc | 59 ++++++++++++++++++++-
+ 2 files changed, 62 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
 index 6553adea07..b1cbbc1664 100644
@@ -27,7 +27,7 @@ index 6553adea07..b1cbbc1664 100644
  
  # The three above behind one call in ChromeMain (chrome/app/chrome_main.cc).
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
-index 5977c6a887..f9b5e2dc1a 100644
+index 5977c6a887..ae747a5796 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.cc
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -32,7 +32,11 @@
@@ -43,7 +43,7 @@ index 5977c6a887..f9b5e2dc1a 100644
  #include <sys/stat.h>
  #endif
  
-@@ -121,6 +125,40 @@ base::DictValue Text(const std::string& text, bool error) {
+@@ -121,6 +125,42 @@ base::DictValue Text(const std::string& text, bool error) {
    return out;
  }
  
@@ -58,7 +58,9 @@ index 5977c6a887..f9b5e2dc1a 100644
 +      return 0;
 +    }
 +    std::vector<uint8_t> buffer(size);
-+    auto* table = reinterpret_cast<MIB_TCPTABLE_OWNER_PID*>(buffer.data());
++    // The table Windows fills in: a count, then that many rows.
++    auto* table = UNSAFE_BUFFERS(
++        reinterpret_cast<MIB_TCPTABLE_OWNER_PID*>(buffer.data()));
 +    const DWORD result = GetExtendedTcpTable(
 +        table, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
 +    if (result == ERROR_INSUFFICIENT_BUFFER) {
@@ -84,7 +86,7 @@ index 5977c6a887..f9b5e2dc1a 100644
  // One request to the running Meridian; the response line, or an error.
  std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
                                     base::DictValue request,
-@@ -141,6 +179,23 @@ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+@@ -141,6 +181,23 @@ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
      *error = kNotRunning;
      return std::nullopt;
    }
