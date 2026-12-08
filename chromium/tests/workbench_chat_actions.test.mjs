@@ -121,6 +121,8 @@ test('a chat’s ⋯ menu restarts its session in place, asking first while it w
     await click(wb, rowMore(0));
     await wb.waitFor(`!!document.querySelector('.chat-menu')`);
     assert.deepEqual(await wb.eval(menuItems), ['Rename', 'Restart session', 'Open on phone', 'Chat settings…', 'Close']);
+    // The ⋯ sits where the time and ⌘1 are: they step aside, nothing shows from under it.
+    assert.deepEqual(await wb.eval(`(() => { const m = ${rowMore(0)}.getBoundingClientRect(); return [...${row(0)}.querySelectorAll('.chat-when, .chat-key')].filter((e) => { const r = e.getBoundingClientRect(); return e.textContent && getComputedStyle(e).visibility === 'visible' && r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; }).map((e) => e.textContent); })()`), [], 'nothing under the ⋯');
     // Not working: restarted at once, the same session resumed in the same place.
     await click(wb, menuItem('Restart session'));
     await wb.waitFor(`!document.querySelector('.chat-menu')`);
