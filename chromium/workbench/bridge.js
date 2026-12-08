@@ -196,6 +196,8 @@
     // A terminal's Remote Control link, from its session's transcript ('' when none), and a QR code of
     // such a link ({ size, bits }), made in the browser; anything but a claude.ai/code link is refused.
     remoteControlUrl: (id) => invoke('remoteControlUrl', str(id)),
+    // Whether Remote Control is on, as that session's transcript last said: 'on', 'off' or ''.
+    remoteControlState: (id) => invoke('remoteControlState', str(id)),
     remoteControlQr: (url) => invoke('remoteControlQr', str(url).slice(0, 600)),
     contextInsights: (id, opts) => invoke('contextInsights', str(id), { contextSize: Number(opts?.contextSize) || undefined }),
     ptyKill: (id) => invoke('ptyKill', str(id)),
