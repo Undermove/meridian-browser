@@ -2139,7 +2139,21 @@ function termRcScan(t) {
     else if (RC_ON.test(line)) state = 'on';
     else if (RC_PENDING.test(line)) state = 'pending';
   }
-  if (!state) return;
+  // Claude Code says it on the screen once, when it connects; when that has scrolled away (and its
+  // footer shows no badge, as with a custom status line), the session's transcript still says.
+  if (!state) { termRcFromTranscript(t); return; }
+  termRcSet(t, state);
+}
+
+function termRcFromTranscript(t) {
+  if (typeof wb.remoteControlState !== 'function' || t.rcAsked > Date.now() - 15000) return;
+  t.rcAsked = Date.now();
+  Promise.resolve(wb.remoteControlState(t.id)).then((s) => {
+    if ((s === 'on' || s === 'off') && !t.closed) termRcSet(t, s);
+  }).catch(() => {});
+}
+
+function termRcSet(t, state) {
   // Just switched: the line from before the switch is still on the screen for a moment.
   if (t.rcHeld && Date.now() - t.rcHeld.at < 10000 && (state === t.rcHeld.was || (t.rcHeld.was === 'on' && state === 'pending'))) return;
   // Connecting (or reconnecting) is on as far as a restart goes: it comes back with Remote Control.

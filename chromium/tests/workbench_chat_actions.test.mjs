@@ -279,12 +279,10 @@ async function qrSays(wb) {
 
 test('Open on phone shows a QR code of the chat’s Remote Control link; with Remote Control off, it turns it on with a restart first', async () => {
   const f = fixture();
-  // The second chat's transcript: Claude Code wrote its link there (and printed only the footer badge).
+  // The chats' transcript (every chat's, in this test): at first it says nothing of Remote Control.
   const transcript = path.join(f.home, 'transcript.jsonl');
-  fs.writeFileSync(transcript, [
-    JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' } }),
-    JSON.stringify({ type: 'system', subtype: 'bridge_status', content: '/remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_01FROMTRANSCRIPT', url: 'https://claude.ai/code/session_01FROMTRANSCRIPT' }),
-  ].join('\n') + '\n');
+  const hi = JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' } });
+  fs.writeFileSync(transcript, hi + '\n');
   f.args.push(`--meridian-test-transcript=${transcript}`);
   let b, wb;
   try {
@@ -312,14 +310,22 @@ test('Open on phone shows a QR code of the chat’s Remote Control link; with Re
     await click(wb, modalButton('Done'));
     await wb.waitFor(`document.querySelector('#modal-overlay').hidden`);
 
-    // A chat whose Remote Control is on but whose link scrolled by unprinted: the transcript's link.
+    // A chat whose Remote Control is on but whose screen never says so (a custom status line hides
+    // the footer badge, or the line scrolled away): Claude Code wrote it to the transcript, so the
+    // chat shows RC on, and Open on phone shows the transcript's link straight away.
+    fs.writeFileSync(transcript, [hi, JSON.stringify({ type: 'system', subtype: 'bridge_status', content: '/remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_01FROMTRANSCRIPT', url: 'https://claude.ai/code/session_01FROMTRANSCRIPT' })].join('\n') + '\n');
     fs.writeFileSync(path.join(f.project, 'rc-quiet'), '');
     await newChat(wb, 2);
+    await wb.waitFor(`S.terms.at(-1).rc === 'on'`, 20000);
     await click(wb, stripMore);
     await click(wb, menuItem('Open on phone'));
-    await click(wb, modalButton('Turn on and show the code'));
     await wb.waitFor(`document.querySelector('#modal .qr-box')?.dataset.url === 'https://claude.ai/code/session_01FROMTRANSCRIPT'`, 20000);
     assert.equal(await qrSays(wb), 'https://claude.ai/code/session_01FROMTRANSCRIPT');
+    await click(wb, modalButton('Done'));
+    // Switched off with /remote-control: the transcript says so too, and RC goes off.
+    fs.appendFileSync(transcript, JSON.stringify({ type: 'system', subtype: 'local_command', content: '<local-command-stdout>Remote Control disconnected.</local-command-stdout>' }) + '\n');
+    await wb.eval(`(S.terms.at(-1).rcAsked = 0, termRcScan(S.terms.at(-1)))`);
+    await wb.waitFor(`S.terms.at(-1).rc === 'off'`, 10000);
     // Only Claude Code's own links become a code.
     assert.equal(await wb.eval(`wb.remoteControlQr('https://example.com/x').then(() => 'made', (e) => e.message)`), 'Not a Remote Control link');
   } finally {

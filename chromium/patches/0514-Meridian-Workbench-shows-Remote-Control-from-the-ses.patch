@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 8 Dec 2026 18:26:35 +0400
+Subject: [PATCH 515/515] Meridian: Workbench shows Remote Control from the
+ session transcript
+
+Claude Code prints that Remote Control is active once; with a custom status
+line its footer shows no badge, so once the line scrolled away the chat lost
+its RC mark. The transcript records bridge_status (on) and /remote-control's
+'Remote Control disconnected.' (off): remoteControlState reads that.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/workbench/term_images.cc | 37 +++++++++++++++++++
+ .../browser/meridian/workbench/term_images.h  |  6 +++
+ .../workbench/term_images_unittest.cc         | 26 +++++++++++++
+ .../meridian/workbench/workbench_handler.cc   |  7 +++-
+ 4 files changed, 74 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
+index f702135738..e973d1bdb1 100644
+--- a/chrome/browser/meridian/workbench/term_images.cc
++++ b/chrome/browser/meridian/workbench/term_images.cc
+@@ -306,6 +306,43 @@ std::string RemoteControlUrlInTranscript(const base::FilePath& transcript) {
+   return url;
+ }
+ 
++std::string RemoteControlStateInTranscript(const base::FilePath& transcript) {
++  std::string state;
++  ForTailLines(transcript, [&](std::string_view line) {
++    const bool bridge = line.find("\"bridge_status\"") != std::string_view::npos;
++    const bool command =
++        line.find("\"local_command\"") != std::string_view::npos &&
++        line.find("Remote Control disconnected") != std::string_view::npos;
++    if (!bridge && !command) {
++      return false;
++    }
++    std::optional<base::DictValue> d =
++        base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
++    const std::string* type = d ? d->FindString("type") : nullptr;
++    const std::string* subtype = d ? d->FindString("subtype") : nullptr;
++    if (!type || *type != "system" || !subtype) {
++      return false;
++    }
++    if (*subtype == "bridge_status") {
++      const std::string* url = d->FindString("url");
++      if (!url || !IsRemoteControlUrl(*url)) {
++        return false;
++      }
++      state = "on";
++      return true;
++    }
++    const std::string* content = d->FindString("content");
++    if (*subtype == "local_command" && content &&
++        content->find("<local-command-stdout>Remote Control disconnected") !=
++            std::string::npos) {
++      state = "off";
++      return true;
++    }
++    return false;
++  });
++  return state;
++}
++
+ base::FilePath ClaudeConfigFile(const base::FilePath& dir,
+                                 const base::FilePath& home) {
+   // The CLI's own folder keeps its file next to it, in the home folder.
+diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
+index 6f90a0043d..f4d0e597d0 100644
+--- a/chrome/browser/meridian/workbench/term_images.h
++++ b/chrome/browser/meridian/workbench/term_images.h
+@@ -45,6 +45,12 @@ bool IsRemoteControlUrl(std::string_view url);
+ // phone, or at <url>"), "" when there is none. Blocks.
+ std::string RemoteControlUrlInTranscript(const base::FilePath& transcript);
+ 
++// Whether Remote Control is on in a session, as its transcript last said:
++// "on" after a "bridge_status" line (connected), "off" after Claude Code's own
++// "Remote Control disconnected." (from /remote-control), "" when it says
++// neither. The terminal's footer need not show it. Blocks.
++std::string RemoteControlStateInTranscript(const base::FilePath& transcript);
++
+ // Claude Code's config file for the account in `dir` (<dir>/.claude.json, or
+ // ~/.claude.json for the CLI's own ~/.claude).
+ base::FilePath ClaudeConfigFile(const base::FilePath& dir,
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+index 1798b4b965..08bfd22b6c 100644
+--- a/chrome/browser/meridian/workbench/term_images_unittest.cc
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -49,6 +49,32 @@ TEST(RemoteControlUrlTest, TheLastLinkInATranscript) {
+             "https://claude.ai/code/session_01B");
+ }
+ 
++TEST(RemoteControlUrlTest, StateFromTheLastWordInATranscript) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath file = dir.GetPath().AppendASCII("s.jsonl");
++  EXPECT_EQ(RemoteControlStateInTranscript(file), "");
++  const std::string on =
++      "{\"type\":\"system\",\"subtype\":\"bridge_status\",\"content\":\"x\","
++      "\"url\":\"https://claude.ai/code/session_01A\"}\n";
++  const std::string off =
++      "{\"type\":\"system\",\"subtype\":\"local_command\",\"content\":"
++      "\"<local-command-stdout>Remote Control disconnected.</local-command-"
++      "stdout>\"}\n";
++  // Someone only quoting the words does not switch it off.
++  const std::string quoted =
++      "{\"type\":\"user\",\"message\":{\"content\":\"Remote Control "
++      "disconnected local_command\"}}\n";
++  ASSERT_TRUE(base::WriteFile(file, "{\"type\":\"user\"}\n"));
++  EXPECT_EQ(RemoteControlStateInTranscript(file), "");
++  ASSERT_TRUE(base::WriteFile(file, on + quoted));
++  EXPECT_EQ(RemoteControlStateInTranscript(file), "on");
++  ASSERT_TRUE(base::WriteFile(file, on + off + quoted));
++  EXPECT_EQ(RemoteControlStateInTranscript(file), "off");
++  ASSERT_TRUE(base::WriteFile(file, off + on));
++  EXPECT_EQ(RemoteControlStateInTranscript(file), "on");
++}
++
+ TEST(ClaudeMcpTest, UserLocalAndProjectServers) {
+   base::ScopedTempDir dir;
+   ASSERT_TRUE(dir.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 895c3dd36e..40a8630561 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1608,9 +1608,10 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+             std::move(reply)));
+     return;
+   }
+-  if (method == "remoteControlUrl") {
++  if (method == "remoteControlUrl" || method == "remoteControlState") {
+     // The Remote Control link Claude Code gave in that terminal's own
+     // session transcript ("" when none): what "Open on phone" shows.
++    // remoteControlState: "on", "off" or "", as the transcript last said.
+     std::string path;
+     if (HasTestSwitch("meridian-test-transcript")) {
+       path = TestSwitchPath("meridian-test-transcript").AsUTF8Unsafe();
+@@ -1625,7 +1626,9 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+     }
+     base::ThreadPool::PostTaskAndReplyWithResult(
+         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+-        base::BindOnce(&RemoteControlUrlInTranscript,
++        base::BindOnce(method == "remoteControlState"
++                           ? &RemoteControlStateInTranscript
++                           : &RemoteControlUrlInTranscript,
+                        base::FilePath::FromUTF8Unsafe(path)),
+         base::BindOnce(
+             [](Reply reply, std::string url) {
