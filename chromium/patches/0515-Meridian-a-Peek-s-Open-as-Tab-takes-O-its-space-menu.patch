@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 9 Dec 2026 11:41:11 +0400
+Subject: [PATCH 516/516] =?UTF-8?q?Meridian:=20a=20Peek's=20Open=20as=20Ta?=
+ =?UTF-8?q?b=20takes=20=E2=8C=98O,=20its=20space=20menu=20=E2=8C=A5?=
+ =?UTF-8?q?=E2=8C=98O=20(as=20a=20Little=20window)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ chrome/browser/meridian/sidebar_handler.cc    | 17 +++++++++---
+ chrome/browser/resources/webui_browser/app.ts |  6 +++++
+ .../webui_browser/content_region.css          | 19 ++++++++++++++
+ .../resources/webui_browser/content_region.ts | 26 ++++++++++++++++++-
+ 4 files changed, 64 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index ccfbf1527b..b76be04402 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1251,6 +1251,15 @@ void SidebarHandler::OnDesignerToolsChanged() {
+   }
+ }
+ 
++namespace {
++// The active tab is a Peek: a card over the tab it was opened from.
++bool ActiveTabIsPeek(BrowserWindowInterface* browser) {
++  tabs::TabInterface* tab = browser->GetActiveTabInterface();
++  const TabData* data = tab ? TabData::Get(tab->GetContents()) : nullptr;
++  return data && data->peek();
++}
++}  // namespace
++
+ // static
+ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+                                    int id) {
+@@ -1298,8 +1307,10 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+     return true;
+   }
+   // A Little window: ⌘O is its "Open in" button, ⌥⌘O the space menu (Arc).
+-  // Elsewhere ⌘O opens a file, as in Chrome, and ⌥⌘O does nothing.
+-  if (id == IDC_MERIDIAN_LITTLE_OPEN_IN && !IsLittleWindow(browser)) {
++  // So in a Peek: ⌘O is its "Open as Tab", ⌥⌘O the ▾'s spaces. Elsewhere
++  // ⌘O opens a file, as in Chrome, and ⌥⌘O does nothing.
++  const bool open_in = IsLittleWindow(browser) || ActiveTabIsPeek(browser);
++  if (id == IDC_MERIDIAN_LITTLE_OPEN_IN && !open_in) {
+     return true;
+   }
+   // ⌥⌘N: a Little Window (Arc's Little Arc) on a new tab page.
+@@ -1315,7 +1326,7 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+   } else if (id >= IDC_MERIDIAN_SPACE_1 && id <= IDC_MERIDIAN_SPACE_9) {
+     command = mojom::Command::kSelectSpace;
+     arg = id - IDC_MERIDIAN_SPACE_1;
+-  } else if (id == IDC_OPEN_FILE && IsLittleWindow(browser)) {
++  } else if (id == IDC_OPEN_FILE && open_in) {
+     command = mojom::Command::kOpenLittle;
+   } else if (id == IDC_MERIDIAN_LITTLE_OPEN_IN) {
+     command = mojom::Command::kOpenLittle;
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 6271d5e80b..e0f5ec3aa3 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -1388,6 +1388,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   // clicked, then does what its click does. One space: ⌥⌘O just opens.
+   protected onMeridianOpenLittle_(e: CustomEvent<'open' | 'pick'>) {
+     if (!this.little_) {
++      // A Peek: ⌘O is Open as Tab, ⌥⌘O its ▾ (only with other spaces).
++      if (this.peeks_.some(p => p.tab === this.activeTabId_)) {
++        this.$.contentRegion.pressPeek(
++            e.detail === 'pick' && this.peekSpaces_().length > 0 ? 'spaces' :
++                                                                   'expand');
++      }
+       return;
+     }
+     const pick = e.detail === 'pick' && this.littleSpaces_.length > 1;
+diff --git a/chrome/browser/resources/webui_browser/content_region.css b/chrome/browser/resources/webui_browser/content_region.css
+index f57079e60e..492e0e759a 100644
+--- a/chrome/browser/resources/webui_browser/content_region.css
++++ b/chrome/browser/resources/webui_browser/content_region.css
+@@ -178,6 +178,7 @@ cr-tab-webview.active {
+   background: rgba(255, 255, 255, 0.85);
+   color: #1d1d22;
+   font: inherit;
++  transition: background-color 120ms ease, transform 120ms ease;
+ }
+ 
+ #peekBar button:hover {
+@@ -208,6 +209,24 @@ cr-tab-webview.active {
+   display: none;
+ }
+ 
++/* Its key, as a Little window's Open in shows ⌘O. */
++#peekBar button .key {
++  font: inherit;
++  font-size: 11px;
++  font-weight: 500;
++  color: rgba(29, 29, 34, 0.6);
++  padding: 0 4px;
++  margin-inline-start: 2px;
++  border-radius: 4px;
++  background: rgba(29, 29, 34, 0.07);
++}
++
++/* ⌘O / ⌥⌘O pressed: the button lights up as if clicked. */
++#peekBar button.pressed {
++  background: color-mix(in srgb, var(--meridian-space, #4c8dff) 35%, #fff);
++  transform: scale(0.96);
++}
++
+ #peekBar button:focus-visible {
+   outline: 2px solid var(--meridian-focus, #6b5cff);
+   outline-offset: 1px;
+diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
+index d5f4c91a2e..58fbaf3554 100644
+--- a/chrome/browser/resources/webui_browser/content_region.ts
++++ b/chrome/browser/resources/webui_browser/content_region.ts
+@@ -9,6 +9,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {getCss} from './content_region.css.js';
++import {keyText} from './meridian/keys.js';
+ import type {DevtoolsLayout} from './browser.mojom-webui.js';
+ import type {PhoneFrame, TabWebviewElement} from './webview.js';
+ 
+@@ -207,6 +208,14 @@ export class ContentRegionElement extends CrLitElement {
+         const button = document.createElement('button');
+         button.dataset['action'] = action;
+         button.textContent = label!;
++        if (action === 'expand') {
++          // Its key, as on a Little window's Open in (Arc shows ⌘O).
++          const key = document.createElement('kbd');
++          key.className = 'key';
++          key.textContent = keyText('⌘O');
++          button.append(' ', key);
++          button.title = `Open as Tab (${key.textContent})`;
++        }
+         button.addEventListener('click', () => this.firePeek_(action!));
+         if (action === 'expand') {
+           // A split button: the ▾ opens the spaces to open it in.
+@@ -217,7 +226,7 @@ export class ContentRegionElement extends CrLitElement {
+           more.id = 'peekMore';
+           more.className = 'more';
+           more.dataset['action'] = 'spaces';
+-          more.title = 'Open as a tab in another space';
++          more.title = keyText('Open as a tab in another space (⌥⌘O)');
+           more.setAttribute('aria-label', 'Open as a tab in another space');
+           more.setAttribute('aria-haspopup', 'menu');
+           more.appendChild(chevron());
+@@ -264,6 +273,21 @@ export class ContentRegionElement extends CrLitElement {
+     }
+   }
+ 
++  // ⌘O / ⌥⌘O on a Peek: its button lights up as if clicked, then does what
++  // its click does.
++  pressPeek(action: 'expand'|'spaces') {
++    const button = this.peekLayer_?.querySelector<HTMLElement>(
++        action === 'spaces' ? '#peekMore' : 'button[data-action="expand"]');
++    if (!this.peek_ || !button || button.hidden) {
++      return;
++    }
++    button.classList.add('pressed');
++    setTimeout(() => {
++      button.classList.remove('pressed');
++      this.firePeek_(action, button);
++    }, 120);
++  }
++
+   // Back to the ▾ when its menu closes from the keyboard.
+   focusPeekMore() {
+     this.shadowRoot.querySelector<HTMLElement>('#peekMore')?.focus();
