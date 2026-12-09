@@ -237,3 +237,43 @@ test('a site opened with ⌘T over a pinned tab stays a tab: links inside it and
     assert.equal((await b.tabs()).find((t) => t.active)?.title, 'Site inside');
   } finally { await b.close(); server.close(); }
 });
+
+// 09.12: a Peek over the Workbench had no key for Open as Tab. As on a Little window (Arc's keys):
+// ⌘O is Open as Tab, ⌥⌘O its ▾'s spaces, and the button shows ⌘O.
+test('Peek: ⌘O opens it as a tab, ⌥⌘O its space menu, and the button shows ⌘O', { skip: process.platform !== 'darwin' && 'AppKit key presses (macOS)' }, async () => {
+  const site = await twoSites();
+  const CMD = 1 << 20, OPT = 1 << 19, APP = 1 << 30;
+  const b = await launch([site.url], { args: ['--meridian-test-keys'] });
+  const press = (mods) => b.eval(`app.$.tabstrip.handler_.testKeyPress(31, 'o', ${(mods | APP) >>> 0})`);
+  try {
+    await b.waitFor(today(1));
+    await b.menu(`${SB}.querySelector('meridian-tab-row')`, 'Pin Tab');
+    await b.waitFor(`!!${itemEl('App')}`);
+    await b.eval(`app.$.tabstrip.handler_.createSpace('Work', '', '#e08a8a', '#f0b5a8')`);
+    await b.waitFor(`app.$.tabstrip.state_.spaces.length === 2`);
+    const page = (await (await fetch(`${b.base}/json/list`)).json()).find((t) => t.type === 'page' && t.url.includes('/app'));
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((r) => ws.onopen = r);
+    ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `document.getElementById('out').click()`, userGesture: true } }));
+    await b.waitFor(`${CR}.hasAttribute('peek') && !${CR}.shadowRoot.getElementById('peekMore').hidden`);
+    assert.equal(await b.eval(`${CR}.shadowRoot.querySelector('#peekBar button[data-action="expand"] .key')?.textContent`), '⌘O', 'the button shows its key');
+    assert.match(await b.eval(`${CR}.shadowRoot.getElementById('peekMore').title`), /⌥⌘O/);
+    if (process.env.MERIDIAN_SHOTS) await b.screenshot(`${process.env.MERIDIAN_SHOTS}/peek-key.png`);
+
+    // ⌥⌘O: the ▾'s spaces.
+    await press(CMD | OPT);
+    await b.waitFor(`!!app.shadowRoot.getElementById('peekSpaces')`);
+    await b.key('Escape', 'Escape', 27);
+    await b.waitFor(`!app.shadowRoot.getElementById('peekSpaces')`);
+    assert.ok(await b.eval(`${CR}.hasAttribute('peek')`), 'still a Peek');
+
+    // ⌘O: Open as Tab — a Today tab, no file dialog. The menu's ⌘O aimed at this window, as on
+    // screen at the key one (a test window in the background is never key: AppKit's whole way
+    // would send it to the app), as little.test.mjs does.
+    await b.eval(`app.$.tabstrip.handler_.testKeyPress(31, 'o', ${CMD})`);
+    await b.waitFor(`!${CR}.hasAttribute('peek')`);
+    await b.waitFor(today(1));
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row')[0].tab.title === 'Other site'`);
+    ws.close();
+  } finally { await b.close(); site.close(); }
+});

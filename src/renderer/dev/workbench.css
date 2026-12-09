@@ -223,6 +223,8 @@ body.resizing iframe, body.resizing #term-host, body.resizing #editor-host { poi
 
 /* Remote Control on the tab: filled = connected, an outline = off (shown on the active tab only). */
 .ttab .tab-rc { flex: none; font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; line-height: 13px; padding: 0 3px; border-radius: 4px; border: 1px solid var(--text-faint); color: var(--text-faint); cursor: pointer; }
+/* Stopped by its usage limit, until it goes on by itself (limit-resume.js). */
+.ttab .tab-paused { flex: none; font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 4px; color: var(--text-muted); background: color-mix(in srgb, var(--text-faint) 18%, transparent); font-variant-numeric: tabular-nums; }
 .ttab .tab-rc.off { display: none; }
 .ttab.active .tab-rc.off, .ttab:hover .tab-rc.off { display: inline-block; }
 .ttab .tab-rc.pending { border-color: var(--space); color: var(--space); border-style: dashed; }

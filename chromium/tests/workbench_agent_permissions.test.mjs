@@ -1,7 +1,8 @@
 // Workbench 1.6 (macOS): agents run under Meridian Agents, their responsible process for macOS privacy,
 // so one switch in System Settings covers them all. When an agent's output shows macOS refused it a
 // permission, the sheet "An agent needs <permission>" offers "Allow for agents" (System Settings at that
-// list) and "Done, tell the agent"; Customize lists every permission for agents and for Meridian.
+// list) and "Done, restart and retry" (the chat starts again where it left off: macOS gives a permission
+// to a program as it starts); Customize lists every permission for agents and for Meridian.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -61,7 +62,7 @@ int main(int c, char** v) { char p[PROC_PIDPATHINFO_MAXSIZE] = {0}; proc_pidpath
   }
 });
 
-test('Agent permissions: "An agent needs Screen Recording", Allow for agents, Done tell the agent; Customize lists them', { skip: !mac }, async () => {
+test('Agent permissions: "An agent needs Screen Recording", Allow for agents, Done restarts and retries; Customize lists them', { skip: !mac }, async () => {
   const bin = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-')));
   fs.mkdirSync(path.join(bin, 'home'));
   standIn(bin, 'claude', FAKE_CLAUDE);
@@ -69,7 +70,9 @@ test('Agent permissions: "An agent needs Screen Recording", Allow for agents, Do
   const perms = path.join(bin, 'perms.json');
   fs.writeFileSync(perms, JSON.stringify({ screen: false, ax: false, fda: false }));
   const { b, wb, project } = await openWorkbench([`--meridian-agents-path=${bin}`, '--meridian-no-notify', `--meridian-test-agent-permissions=${perms}`]);
-  const typed = () => { try { return fs.readFileSync(path.join(bin, 'input-Alpha.log'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+  // Every session's input (a restarted chat is the stand-in's next session: Beta).
+  const typed = () => fs.readdirSync(bin).filter((f) => /^input-\w+\.log$/.test(f)).sort()
+    .flatMap((f) => fs.readFileSync(path.join(bin, f), 'utf8').split('\n').filter(Boolean));
   try {
     const alpha = await wb.eval(`launch('claude').then((t) => t.id)`);
     await wb.waitFor(`termName(S.terms[0]) === 'Alpha'`, 15000);
@@ -91,26 +94,40 @@ test('Agent permissions: "An agent needs Screen Recording", Allow for agents, Do
     fs.writeFileSync(perms, JSON.stringify({ screen: true, ax: false, fda: false }));
     await wb.waitFor(`document.querySelector('#modal .aperm-row[data-k="screen"] .pill')?.textContent === 'Agents can'`, 8000);
 
-    // Done, tell the agent.
-    const before = typed().length;
+    assert.match(await wb.eval(`document.querySelector('#modal .aperm-steps').textContent`), /new chats have it/, 'no promise that a running chat gets it');
+    // Done, restart and retry.
     await click(wb, `document.querySelector('#modal [data-a="retry"]')`);
     await wb.waitFor(`document.querySelector('#modal-overlay').hidden`);
-    for (let i = 0; i < 60 && !typed().slice(before).some((l) => l.startsWith('Screen Recording is allowed for agents now')); i++) await sleep(100);
-    assert.ok(typed().slice(before).some((l) => l.startsWith('Screen Recording is allowed for agents now')), JSON.stringify(typed()));
+    for (let i = 0; i < 150 && !typed().some((l) => l.startsWith('Screen Recording is allowed for agents now')); i++) await sleep(100);
+    assert.ok(typed().some((l) => l.startsWith('Screen Recording is allowed for agents now')), JSON.stringify(typed()));
+    assert.ok(fs.existsSync(path.join(bin, 'input-Beta.log')) || Number(fs.readFileSync(path.join(bin, 'count'), 'utf8')) >= 2, 'the chat started again, so macOS gives it the permission');
 
     // Once is enough: the same refusal again doesn't bring the sheet back at once.
-    await wb.eval(`(() => { window.workbench.ptyWrite(${JSON.stringify(alpha)}, 'could not create image from display\\r'); return true; })()`);
+    const live = await wb.eval(`S.terms.find((t) => !t.closed && !t.exited)?.id`);
+    await wb.eval(`(() => { window.workbench.ptyWrite(${JSON.stringify(live)}, 'could not create image from display\\r'); return true; })()`);
     await sleep(1500);
     assert.equal(await wb.eval(`document.querySelector('#modal-overlay').hidden`), true);
 
     // Customize: every permission.
     await wb.eval(`(() => { openPanel('customize'); return true; })()`);
-    await wb.waitFor(`document.querySelectorAll('#side-pane .agent-perms .aperm-row').length === 4`, 10000);
+    await wb.waitFor(`document.querySelectorAll('#side-pane .agent-perms .aperm-row').length === 5`, 10000);
+    assert.equal(await wb.eval(`document.querySelector('#side-pane .agent-perms .aperm-row[data-k="files"] .pill').textContent`), 'Asks per folder');
     assert.equal(await wb.eval(`document.querySelector('#side-pane .agent-perms .aperm-row[data-k="screen"] .pill').textContent`), 'Agents can');
     assert.equal(await wb.eval(`document.querySelector('#side-pane .agent-perms .aperm-row[data-k="ax"] .pill').textContent`), 'Off');
     await click(wb, `document.querySelector('#side-pane .agent-perms .aperm-row[data-k="fda"] .aperm-allow')`);
     for (let i = 0; i < 50 && !fs.readFileSync(perms + '.log', 'utf8').includes('fda'); i++) await sleep(100);
     assert.equal(fs.readFileSync(perms + '.log', 'utf8'), 'screen\nfda\n');
+
+    // 09.12: the Desktop refused (an agent listing screenshots): Files and Folders, and Allow asks
+    // macOS for the folders.
+    await wb.eval(`(() => { closePanel?.(); return true; })()`).catch(() => {});
+    const now = await wb.eval(`S.terms.find((t) => !t.closed && !t.exited)?.id`);
+    await wb.eval(`(() => { window.workbench.ptyWrite(${JSON.stringify(now)}, 'ls: /Users/me/Desktop/Screenshots: Operation not permitted\\r'); return true; })()`);
+    await wb.waitFor(`document.querySelector('#modal .aperm-sheet h3')?.textContent === 'An agent needs Files and Folders'`, 10000);
+    assert.match(await wb.eval(`document.querySelector('#modal .aperm-steps').textContent`), /Allow Meridian Agents to access/);
+    await click(wb, `document.querySelector('#modal .aperm-row[data-k="files"] .aperm-allow')`);
+    for (let i = 0; i < 50 && !fs.readFileSync(perms + '.log', 'utf8').includes('files'); i++) await sleep(100);
+    assert.equal(fs.readFileSync(perms + '.log', 'utf8'), 'screen\nfda\nfiles\n');
   } finally {
     wb.close();
     await b.close();

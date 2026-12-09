@@ -1780,6 +1780,15 @@ function renderTermTabs() {
     if (badge) el.appendChild(badge);
     const rc = termRcBadge(t);
     if (rc) el.appendChild(rc);
+    // Stopped by its usage limit: when it goes on by itself (limit-resume.js).
+    const paused = typeof limitPaused === 'function' ? limitPaused(t) : null;
+    if (paused) {
+      const p = document.createElement('span');
+      p.className = 'tab-paused';
+      p.textContent = `⏸ ${limitClock(paused.until)}`;
+      p.title = `Hit its usage limit. ${paused.words}: Meridian types “continue” then.`;
+      el.appendChild(p);
+    }
     el.appendChild(termSettingsButton(t));
     // Its ⋯ menu (chat-actions.js): rename, restart, open on phone, settings, close.
     if (typeof chatMoreButton === 'function') el.appendChild(chatMoreButton(t, 'strip'));
@@ -1888,6 +1897,11 @@ function termSettings(t, anchor) {
       { control: `<span class="ts-val">${t.secrets.length}</span><button class="btn small ts-link" data-a="vault">Manage</button>` });
   }
   if (t.guard) row('guard', 'Secret files', 'Guarded', 'Claude Code asks before it reads .env, keys or credentials files.');
+  const paused = typeof limitPaused === 'function' ? limitPaused(t) : null;
+  if (paused) {
+    row('limit', 'Usage limit', paused.words, 'It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.',
+      { control: `<span class="ts-val">${esc(paused.words)}</span><button class="btn small ts-link" data-a="nolimit">Don’t continue</button>` });
+  }
   if (t.sandbox) row('sandbox', 'Sandbox', 'Docker', 'Only this project is visible to it, nothing else on this computer.');
   if (t.restoreOffer) {
     const diffs = restoreDiffs(t, t.restoreOffer);
@@ -1904,6 +1918,7 @@ function termSettings(t, anchor) {
       if (!a) return;
       done();
       if (a === 'vault') openPanel('secrets');
+      if (a === 'nolimit') limitCancel(t);
       if (a === 'insights') { if (typeof CI !== 'undefined') CI.termId = t.id; openPanel('insights'); }
       if (a === 'rename') renameTerm(t);
       if (a === 'rc') toggleRemoteControl(t);

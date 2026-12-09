@@ -1,0 +1,314 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 9 Dec 2026 15:33:51 +0400
+Subject: [PATCH 517/518] Meridian: Workbench chats taken back after a restart
+ keep their secrets, guard and Remote Control; Meridian Agents asks for the
+ Desktop, Documents and Downloads
+
+---
+ .../browser/meridian/agents_helper/Info.plist | 10 ++++
+ .../meridian/agents_helper/agents_main.mm     | 25 ++++++++-
+ .../workbench/agent_permissions_mac.mm        |  6 ++-
+ .../browser/meridian/workbench/term_images.cc | 34 ++++++++++++
+ .../browser/meridian/workbench/term_images.h  |  9 ++++
+ .../workbench/term_images_unittest.cc         | 28 ++++++++++
+ .../meridian/workbench/workbench_handler.cc   | 54 ++++++++++++++++++-
+ 7 files changed, 163 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/agents_helper/Info.plist b/chrome/browser/meridian/agents_helper/Info.plist
+index e1744da47b..1c796f2c2e 100644
+--- a/chrome/browser/meridian/agents_helper/Info.plist
++++ b/chrome/browser/meridian/agents_helper/Info.plist
+@@ -24,5 +24,15 @@
+ 	<true/>
+ 	<key>NSAppleEventsUsageDescription</key>
+ 	<string>Coding agents you run in Meridian’s Workbench want to control another app.</string>
++	<key>NSDesktopFolderUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files on your Desktop (screenshots, for one).</string>
++	<key>NSDocumentsFolderUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files in your Documents folder.</string>
++	<key>NSDownloadsFolderUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files in your Downloads folder.</string>
++	<key>NSRemovableVolumesUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files on a removable drive.</string>
++	<key>NSNetworkVolumesUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files on a network drive.</string>
+ </dict>
+ </plist>
+diff --git a/chrome/browser/meridian/agents_helper/agents_main.mm b/chrome/browser/meridian/agents_helper/agents_main.mm
+index 23af9a6f0c..251e230736 100644
+--- a/chrome/browser/meridian/agents_helper/agents_main.mm
++++ b/chrome/browser/meridian/agents_helper/agents_main.mm
+@@ -12,6 +12,10 @@
+ //                               macOS lets the agents do
+ //   --request screen|ax         asks macOS for it, which lists Meridian
+ //                               Agents in System Settings
++//   --request files             looks into the Desktop, Documents and
++//                               Downloads folders, so macOS asks for each
++//                               (Info.plist says why) and lists Meridian
++//                               Agents under Files and Folders
+ //   --host -- <program> <args…> runs Meridian's session host
+ //                               (workbench/session_host.h) as --run does,
+ //                               with a line to it (fd 3,
+@@ -34,6 +38,7 @@
+ #include <CoreGraphics/CoreGraphics.h>
+ #import <UserNotifications/UserNotifications.h>
+ #include <sys/socket.h>
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <signal.h>
+@@ -46,6 +51,7 @@
+ #include <unistd.h>
+ 
+ #include <initializer_list>
++#include <string>
+ 
+ extern char** environ;
+ 
+@@ -854,6 +860,23 @@ int main(int argc, char** argv) {
+     if (strcmp(argv[2], "screen") == 0) {
+       return CGRequestScreenCaptureAccess() ? 0 : 1;
+     }
++    if (strcmp(argv[2], "files") == 0) {
++      const char* home = getenv("HOME");
++      bool ok = home && *home;
++      for (const char* name : {"Desktop", "Documents", "Downloads"}) {
++        if (!ok) {
++          break;
++        }
++        std::string path = std::string(home) + "/" + name;
++        DIR* dir = opendir(path.c_str());
++        if (dir) {
++          closedir(dir);
++        } else {
++          ok = false;
++        }
++      }
++      return ok ? 0 : 1;
++    }
+     if (strcmp(argv[2], "ax") == 0) {
+       const void* keys[] = {kAXTrustedCheckOptionPrompt};
+       const void* values[] = {kCFBooleanTrue};
+@@ -865,6 +888,6 @@ int main(int argc, char** argv) {
+       return ok ? 0 : 1;
+     }
+   }
+-  fprintf(stderr, "usage: Meridian Agents --run -- <program> [args…] | --check | --request screen|ax\n");
++  fprintf(stderr, "usage: Meridian Agents --run -- <program> [args…] | --check | --request screen|ax|files\n");
+   return 2;
+ }
+diff --git a/chrome/browser/meridian/workbench/agent_permissions_mac.mm b/chrome/browser/meridian/workbench/agent_permissions_mac.mm
+index de9af3b1ea..092c944f97 100644
+--- a/chrome/browser/meridian/workbench/agent_permissions_mac.mm
++++ b/chrome/browser/meridian/workbench/agent_permissions_mac.mm
+@@ -108,6 +108,8 @@ bool AllowForAgentsBlocking(const std::string& kind) {
+     pane = "Privacy_AllFiles";
+   } else if (kind == "auto") {
+     pane = "Privacy_Automation";
++  } else if (kind == "files") {
++    pane = "Privacy_FilesAndFolders";
+   } else {
+     return false;
+   }
+@@ -124,7 +126,9 @@ bool AllowForAgentsBlocking(const std::string& kind) {
+   // macOS lists a program for Screen Recording or Accessibility once it has
+   // asked (its own prompt may show too); Full Disk Access has no asking, so
+   // Finder shows Meridian Agents to drag into the list.
+-  if (kind == "screen" || kind == "ax") {
++  // The Desktop, Documents and Downloads: macOS asks about each when Meridian
++  // Agents first looks in (the prompts wait for the person; this doesn't).
++  if (kind == "screen" || kind == "ax" || kind == "files") {
+     RunHelper({"--request", kind}, base::Seconds(2));
+   }
+   base::LaunchOptions options;
+diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
+index e973d1bdb1..41eda1beba 100644
+--- a/chrome/browser/meridian/workbench/term_images.cc
++++ b/chrome/browser/meridian/workbench/term_images.cc
+@@ -13,6 +13,7 @@
+ 
+ #include "base/base64.h"
+ #include "base/files/file.h"
++#include "base/files/file_enumerator.h"
+ #include "base/files/file_util.h"
+ #include "base/uuid.h"
+ #include "base/json/json_reader.h"
+@@ -343,6 +344,39 @@ std::string RemoteControlStateInTranscript(const base::FilePath& transcript) {
+   return state;
+ }
+ 
++base::FilePath ClaudeTranscriptById(const base::FilePath& home,
++                                    const std::vector<base::FilePath>& configs,
++                                    const std::string& id) {
++  if (id.empty() || id.size() > 80 ||
++      !std::ranges::all_of(id, [](char c) {
++        return base::IsAsciiAlphaNumeric(c) || c == '-' || c == '_';
++      })) {
++    return base::FilePath();
++  }
++  std::vector<base::FilePath> dirs = configs;
++  if (!home.empty()) {
++    base::FileEnumerator homes(home, false, base::FileEnumerator::DIRECTORIES,
++                               FILE_PATH_LITERAL(".claude*"));
++    for (base::FilePath d = homes.Next(); !d.empty(); d = homes.Next()) {
++      if (std::ranges::find(dirs, d) == dirs.end()) {
++        dirs.push_back(d);
++      }
++    }
++  }
++  const std::string file = id + ".jsonl";
++  for (const base::FilePath& dir : dirs) {
++    base::FileEnumerator projects(dir.AppendASCII("projects"), false,
++                                  base::FileEnumerator::DIRECTORIES);
++    for (base::FilePath p = projects.Next(); !p.empty(); p = projects.Next()) {
++      base::FilePath candidate = p.AppendASCII(file);
++      if (base::PathExists(candidate)) {
++        return candidate;
++      }
++    }
++  }
++  return base::FilePath();
++}
++
+ base::FilePath ClaudeConfigFile(const base::FilePath& dir,
+                                 const base::FilePath& home) {
+   // The CLI's own folder keeps its file next to it, in the home folder.
+diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
+index f4d0e597d0..2c9504abc0 100644
+--- a/chrome/browser/meridian/workbench/term_images.h
++++ b/chrome/browser/meridian/workbench/term_images.h
+@@ -51,6 +51,15 @@ std::string RemoteControlUrlInTranscript(const base::FilePath& transcript);
+ // neither. The terminal's footer need not show it. Blocks.
+ std::string RemoteControlStateInTranscript(const base::FilePath& transcript);
+ 
++// A Claude Code session's transcript by its id, <config>/projects/*/<id>.jsonl,
++// looked for in `configs` and in every ~/.claude* folder of `home` (the
++// person's accounts); empty when there is none or `id` isn't a session id.
++// For a chat Meridian took back from the session host, before its hooks say
++// where its transcript is. Blocks.
++base::FilePath ClaudeTranscriptById(const base::FilePath& home,
++                                    const std::vector<base::FilePath>& configs,
++                                    const std::string& id);
++
+ // Claude Code's config file for the account in `dir` (<dir>/.claude.json, or
+ // ~/.claude.json for the CLI's own ~/.claude).
+ base::FilePath ClaudeConfigFile(const base::FilePath& dir,
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+index 08bfd22b6c..e92989e1ac 100644
+--- a/chrome/browser/meridian/workbench/term_images_unittest.cc
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -49,6 +49,34 @@ TEST(RemoteControlUrlTest, TheLastLinkInATranscript) {
+             "https://claude.ai/code/session_01B");
+ }
+ 
++// A chat taken back after a restart: its transcript by its session id, in
++// any of the person's ~/.claude* folders, or a config folder elsewhere.
++TEST(RemoteControlUrlTest, TranscriptBySessionId) {
++  base::ScopedTempDir home, other;
++  ASSERT_TRUE(home.CreateUniqueTempDir());
++  ASSERT_TRUE(other.CreateUniqueTempDir());
++  const std::string id = "0b6f2c1e-1111-4a2b-9c3d-aaaaaaaaaaaa";
++  base::FilePath in_personal = home.GetPath()
++                                   .AppendASCII(".claude-personal/projects")
++                                   .AppendASCII("-Users-me-repo")
++                                   .AppendASCII(id + ".jsonl");
++  ASSERT_TRUE(base::CreateDirectory(in_personal.DirName()));
++  ASSERT_TRUE(base::WriteFile(in_personal, "{}\n"));
++  EXPECT_EQ(ClaudeTranscriptById(home.GetPath(), {}, id), in_personal);
++  // Not there, and not a session id at all.
++  EXPECT_TRUE(ClaudeTranscriptById(home.GetPath(), {}, "0b6f-nope").empty());
++  EXPECT_TRUE(ClaudeTranscriptById(home.GetPath(), {}, "../x").empty());
++  EXPECT_TRUE(ClaudeTranscriptById(home.GetPath(), {}, "").empty());
++  // An account's folder outside the home.
++  base::FilePath elsewhere = other.GetPath()
++                                 .AppendASCII("projects/-tmp-p")
++                                 .AppendASCII("abc-123.jsonl");
++  ASSERT_TRUE(base::CreateDirectory(elsewhere.DirName()));
++  ASSERT_TRUE(base::WriteFile(elsewhere, "{}\n"));
++  EXPECT_EQ(ClaudeTranscriptById(home.GetPath(), {other.GetPath()}, "abc-123"),
++            elsewhere);
++}
++
+ TEST(RemoteControlUrlTest, StateFromTheLastWordInATranscript) {
+   base::ScopedTempDir dir;
+   ASSERT_TRUE(dir.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 40a8630561..f2871e2218 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1622,7 +1622,40 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+       path = mission->TranscriptOf(tab ? tab->GetHandle().raw_value() : 0, a);
+     }
+     if (path.empty()) {
+-      return std::move(reply).Run(base::Value(std::string()));
++      // A chat taken back from the session host after a restart: its hooks
++      // haven't said where its transcript is yet, its session id (from the
++      // page, kept with it in the host) finds it.
++      auto it = terms_.find(a);
++      const std::string* sid =
++          it != terms_.end() ? it->second.meta.FindString("sessionId") : nullptr;
++      if (!sid || sid->empty() || HasTestSwitch("meridian-test-transcript")) {
++        return std::move(reply).Run(base::Value(std::string()));
++      }
++      std::vector<base::FilePath> configs;
++      if (auto acc = session_accounts_.find(it->second.account);
++          acc != session_accounts_.end()) {
++        configs.push_back(acc->second.first);
++      }
++      base::ThreadPool::PostTaskAndReplyWithResult(
++          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++          base::BindOnce(
++              [](std::vector<base::FilePath> configs, std::string sid,
++                 bool state) {
++                base::FilePath t =
++                    ClaudeTranscriptById(base::GetHomeDir(), configs, sid);
++                if (t.empty()) {
++                  return std::string();
++                }
++                return state ? RemoteControlStateInTranscript(t)
++                             : RemoteControlUrlInTranscript(t);
++              },
++              std::move(configs), *sid, method == "remoteControlState"),
++          base::BindOnce(
++              [](Reply reply, std::string out) {
++                std::move(reply).Run(base::Value(std::move(out)));
++              },
++              std::move(reply)));
++      return;
+     }
+     base::ThreadPool::PostTaskAndReplyWithResult(
+         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+@@ -4797,6 +4830,17 @@ std::string WorkbenchHandler::HostMeta(Profile& profile, const Term& term) {
+                  .Set("mission_kind", term.mission_kind)
+                  .Set("in_shell", term.in_shell)
+                  .Set("token", term.mission_token)
++                 // Shown again when it's taken back: the vault secrets'
++                 // names, and its guard (Meridian's socket is new then, so
++                 // the hook falls back to Claude Code asking: still guarded).
++                 .Set("secrets", [&] {
++                   base::ListValue names;
++                   for (const std::string& n : term.secrets) {
++                     names.Append(n);
++                   }
++                   return names;
++                 }())
++                 .Set("guard", term.guard_token)
+                  .Set("page", term.meta.Clone()))
+       .value_or("{}");
+ }
+@@ -4863,6 +4907,14 @@ void WorkbenchHandler::OnAdopted(Reply reply,
+     term.account = str("account");
+     term.mission_kind = str("mission_kind");
+     term.in_shell = m.FindBool("in_shell").value_or(false);
++    if (const base::ListValue* names = m.FindList("secrets")) {
++      for (const base::Value& n : *names) {
++        if (n.is_string() && term.secrets.size() < 64) {
++          term.secrets.push_back(n.GetString());
++        }
++      }
++    }
++    term.guard_token = str("guard");
+     if (base::DictValue* page = m.FindDict("page")) {
+       term.meta = std::move(*page);
+     }
