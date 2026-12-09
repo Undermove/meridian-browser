@@ -1,0 +1,112 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 8 Dec 2026 03:09:06 +0400
+Subject: [PATCH 514/514] Meridian: on Windows the MCP bridge talks only to the
+ Meridian that wrote the endpoint file
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn            |  4 ++
+ chrome/browser/meridian/agent/mcp_bridge.cc | 59 ++++++++++++++++++++-
+ 2 files changed, 62 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 6553adea07..b1cbbc1664 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -461,6 +461,10 @@ source_set("mcp_bridge") {
+     "//chrome/common:constants",
+     "//crypto",
+   ]
++  if (is_win) {
++    # GetExtendedTcpTable: who listens on the endpoint's port.
++    libs = [ "iphlpapi.lib" ]
++  }
+ }
+ 
+ # The three above behind one call in ChromeMain (chrome/app/chrome_main.cc).
+diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
+index 5977c6a887..ae747a5796 100644
+--- a/chrome/browser/meridian/agent/mcp_bridge.cc
++++ b/chrome/browser/meridian/agent/mcp_bridge.cc
+@@ -32,7 +32,11 @@
+ #include "crypto/hash.h"
+ #include "chrome/common/chrome_paths_internal.h"
+ 
+-#if !BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_WIN)
++#include <winsock2.h>
++#include <ws2tcpip.h>
++#include <iphlpapi.h>
++#else
+ #include <sys/stat.h>
+ #endif
+ 
+@@ -121,6 +125,42 @@ base::DictValue Text(const std::string& text, bool error) {
+   return out;
+ }
+ 
++#if BUILDFLAG(IS_WIN)
++// The process listening on this machine's `port`, or 0 if none is.
++DWORD ListenerOf(int port) {
++  for (int attempt = 0; attempt < 3; ++attempt) {
++    ULONG size = 0;
++    if (GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET,
++                            TCP_TABLE_OWNER_PID_LISTENER,
++                            0) != ERROR_INSUFFICIENT_BUFFER) {
++      return 0;
++    }
++    std::vector<uint8_t> buffer(size);
++    // The table Windows fills in: a count, then that many rows.
++    auto* table = UNSAFE_BUFFERS(
++        reinterpret_cast<MIB_TCPTABLE_OWNER_PID*>(buffer.data()));
++    const DWORD result = GetExtendedTcpTable(
++        table, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
++    if (result == ERROR_INSUFFICIENT_BUFFER) {
++      continue;  // A socket opened in between: read again.
++    }
++    if (result != NO_ERROR) {
++      return 0;
++    }
++    for (DWORD i = 0; i < table->dwNumEntries; ++i) {
++      const MIB_TCPROW_OWNER_PID& row = UNSAFE_BUFFERS(table->table[i]);
++      if (ntohs(static_cast<u_short>(row.dwLocalPort)) == port &&
++          (row.dwLocalAddr == htonl(INADDR_LOOPBACK) ||
++           row.dwLocalAddr == htonl(INADDR_ANY))) {
++        return row.dwOwningPid;
++      }
++    }
++    return 0;
++  }
++  return 0;
++}
++#endif
++
+ // One request to the running Meridian; the response line, or an error.
+ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+                                    base::DictValue request,
+@@ -141,6 +181,23 @@ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+     *error = kNotRunning;
+     return std::nullopt;
+   }
++  // Only the Meridian that wrote the file: after a crash the file stays,
++  // and anyone on this machine could take the port it names.
++  std::optional<int> pid = endpoint->GetDict().FindInt("pid");
++  const DWORD listener = ListenerOf(*port);
++  if (!pid) {
++    *error = kNotRunning;
++    return std::nullopt;
++  }
++  if (listener == 0) {
++    *error = kRestarting;  // As a refused connection: waits for it.
++    return std::nullopt;
++  }
++  if (listener != static_cast<DWORD>(*pid)) {
++    *error = "Refusing to connect: the Meridian port belongs to another "
++             "program.";
++    return std::nullopt;
++  }
+   int fd = socket(AF_INET, SOCK_STREAM, 0);
+   sockaddr_in addr = {};
+   addr.sin_family = AF_INET;

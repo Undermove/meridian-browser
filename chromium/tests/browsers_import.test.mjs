@@ -470,6 +470,16 @@ test('the first run lists every browser found; Import from Another Browser too; 
     await b.waitFor(`!!app.$.tabstrip.menu_`);
     assert.deepEqual(await b.eval(`app.$.tabstrip.menu_.entries.map((e) => e.label).filter((l) => l.startsWith('Import'))`),
       ['Import from Arc…', 'Import from Chrome…', 'Import from Brave…', 'Import from Firefox…']);
+    await b.eval(`app.$.tabstrip.menu_ = null`);
+
+    // Settings › Get started › Import from another browser (on Windows the menu above is easy to
+    // miss): the same step, every browser but Arc.
+    await b.eval(`app.$.settings.show(app.$.tabstrip.spaces(), 'member')`);
+    await b.waitFor(`!!app.$.settings.shadowRoot.getElementById('importOther')`, 5000);
+    await b.click(`app.$.settings.shadowRoot.getElementById('importOther')`);
+    await b.waitFor(`app.$.onboarding.open && ${step} === 'arc'`, 5000);
+    assert.deepEqual(await b.eval(`app.$.onboarding.steps_`), ['arc', 'done']);
+    assert.deepEqual(await b.eval(`[...${OB}.querySelectorAll('.source')].map((e) => e.textContent.trim())`), ['From Chrome', 'From Brave', 'From Firefox']);
   } finally { await b.close(); s.server.close(); for (const d of [chrome, brave, fx, empty]) fs.rmSync(d, { recursive: true, force: true }); }
 });
 

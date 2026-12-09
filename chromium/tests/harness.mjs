@@ -3,6 +3,7 @@
 import { afterEach, beforeEach } from 'node:test';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { installGuard } from './isolation.mjs';
@@ -204,10 +205,39 @@ if (!process.env.MERIDIAN_KEEP_TEMP) cleanAbandoned();
 // process's own (already without the owner's, isolation.mjs), such as a fixture's HOME.
 // `realFrames`: frames as people get them (the display's vsync, occluded windows backgrounded), not
 // the timer and always-drawn windows the other tests use: for tests of what a hidden window draws.
+// A debugging port nobody listens on now: the system's pick (port 0), and nothing answering there.
+// A random one in a fixed range collided with another session's browser (07.12: that session's demo
+// recorder drove and quit one of these tests' browsers).
+async function freePort() {
+  for (let i = 0; i < 20; i++) {
+    const port = await new Promise((res, rej) => {
+      const s = net.createServer();
+      s.unref();
+      s.once('error', rej);
+      s.listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => res(p)); });
+    });
+    const answers = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) }).then(() => true, () => false);
+    if (!answers) return port;
+  }
+  throw new Error('no free debugging port');
+}
+
+// The pid of the browser answering on `base` (SystemInfo over its own DevTools endpoint), or 0.
+async function browserPid(base) {
+  try {
+    const { webSocketDebuggerUrl } = await (await fetch(`${base}/json/version`, { signal: AbortSignal.timeout(2000) })).json();
+    const c = await new Cdp(webSocketDebuggerUrl).open();
+    try {
+      const { processInfo } = await c.send('SystemInfo.getProcessInfo');
+      return processInfo.find((p) => p.type === 'browser')?.id || 0;
+    } finally { c.close(); }
+  } catch { return 0; }
+}
+
 export async function launch(urls = [], { profile: keep, args = [], firstRun = false, app = APP, env, realFrames = false } = {}) {
   const profile = keep || fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   if (!keep) leftovers.add(profile);
-  const port = 9400 + Math.floor(Math.random() * 500);
+  const port = await freePort();
   // Never the real Arc, Chrome or any other browser: an empty folder unless a test gives its own.
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-empty-'));
   leftovers.add(empty);
@@ -260,6 +290,12 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     try { ui = (await (await fetch(`${base}/json/list`, { signal: AbortSignal.timeout(2000) })).json()).find((t) => t.url.startsWith('chrome://webui-browser')); } catch {}
   }
   if (!ui) { proc.kill(); throw new Error('browser UI target never appeared'); }
+  // The browser on this port is the one started here, before anything drives or quits it.
+  const ours = async () => {
+    const pid = await browserPid(base);
+    if (pid && pid !== proc.pid) throw new Error(`the browser on port ${port} is pid ${pid}, not the one this test started (${proc.pid})`);
+  };
+  try { await ours(); } catch (err) { proc.kill(); throw err; }
   const cdp = await new Cdp(ui.webSocketDebuggerUrl).open();
   const exited = () => proc.exitCode !== null || proc.signalCode !== null ?
       Promise.resolve() : new Promise((r) => proc.once('exit', r));
@@ -269,6 +305,7 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     // If that window closed (a window gathered into another at startup), the next one's.
     async eval(expr) {
       if (b.cdp.closed) {
+        await ours();
         const next = (await (await fetch(`${base}/json/list`)).json()).find((t) => t.url.startsWith('chrome://webui-browser'));
         if (!next) throw new Error('no browser window left');
         ui = next;
@@ -457,6 +494,9 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     // Quits like the user does (⌘Q), so the session and the sidebar are saved.
     async quit() {
       b.closed = true;
+      // Never another browser's Quit: ours ended, the port may be someone else's now.
+      if (proc.exitCode !== null || proc.signalCode !== null) { b.cdp.close(); return; }
+      await ours();
       const done = exited();
       b.cdp.send('Browser.close').catch(() => {});  // never answers: the process exits
       await Promise.race([done, sleep(15000)]);

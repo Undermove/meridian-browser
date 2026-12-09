@@ -1,0 +1,4001 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 7 Dec 2026 18:45:29 +0400
+Subject: [PATCH 509/509] =?UTF-8?q?Meridian:=20agents=20in=20the=20backgro?=
+ =?UTF-8?q?und=20=E2=80=94=20quitting=20while=20Workbench=20chats=20work?=
+ =?UTF-8?q?=20asks=20first,=20the=20icon=20by=20the=20clock=20and=20notifi?=
+ =?UTF-8?q?cations=20while=20Meridian=20is=20closed?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+⌘Q (or Quit) while chats work shows «Your agents will finish without you»
+with the chats, "Stop and quit" and "Quit, keep them working" (Return).
+"Don't ask again" becomes Settings → Workbench "When I quit Meridian"
+(Agents keep working / Ask / Stop them), with "Notify while Meridian is
+closed" and "Icon by the clock". While Meridian is closed the session host
+keeps each chat's state (hooks reach it, OSC 7501) and the Meridian Agents
+helper shows the busy chats by the clock and posts notifications.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/meridian_strings.grdp              |  87 ++
+ .../app/resources/generated_resources_ru.xtb  |  26 +
+ chrome/browser/app_controller_mac.mm          |  11 +
+ chrome/browser/meridian/BUILD.gn              |   6 +
+ .../browser/meridian/agents_helper/BUILD.gn   |   5 +-
+ .../meridian/agents_helper/agents_main.cc     | 162 ----
+ .../meridian/agents_helper/agents_main.mm     | 870 ++++++++++++++++++
+ .../meridian/mission/mission_control.cc       |   7 +-
+ .../browser/meridian/mission/mission_hook.cc  |  18 +-
+ chrome/browser/meridian/prefs.cc              |   3 +
+ chrome/browser/meridian/prefs.h               |   9 +
+ chrome/browser/meridian/sidebar.mojom         |  13 +
+ chrome/browser/meridian/sidebar_handler.cc    |  28 +
+ chrome/browser/meridian/sidebar_handler.h     |   7 +
+ .../browser/meridian/workbench/agents_away.cc | 296 ++++++
+ .../browser/meridian/workbench/agents_away.h  | 125 +++
+ .../workbench/agents_away_unittest.cc         | 226 +++++
+ .../meridian/workbench/agents_background.cc   | 307 ++++++
+ .../meridian/workbench/agents_background.h    |  42 +
+ .../meridian/workbench/session_host.cc        | 381 +++++++-
+ .../browser/meridian/workbench/session_host.h |  16 +
+ chrome/browser/meridian/workbench/terminal.cc |   9 +
+ chrome/browser/meridian/workbench/terminal.h  |   6 +
+ .../meridian/workbench/terminal_win.cc        |   4 +
+ .../meridian/workbench/workbench_handler.cc   | 110 +++
+ .../meridian/workbench/workbench_handler.h    |  16 +
+ .../browser/resources/webui_browser/BUILD.gn  |   3 +
+ .../resources/webui_browser/app.html.ts       |   1 +
+ chrome/browser/resources/webui_browser/app.ts |   1 +
+ .../webui_browser/meridian/agents_quit.css    | 236 +++++
+ .../meridian/agents_quit.html.ts              |  51 +
+ .../webui_browser/meridian/agents_quit.ts     | 146 +++
+ .../webui_browser/meridian/settings.html.ts   |  61 ++
+ .../webui_browser/meridian/settings.ts        |  10 +
+ 34 files changed, 3123 insertions(+), 176 deletions(-)
+ delete mode 100644 chrome/browser/meridian/agents_helper/agents_main.cc
+ create mode 100644 chrome/browser/meridian/agents_helper/agents_main.mm
+ create mode 100644 chrome/browser/meridian/workbench/agents_away.cc
+ create mode 100644 chrome/browser/meridian/workbench/agents_away.h
+ create mode 100644 chrome/browser/meridian/workbench/agents_away_unittest.cc
+ create mode 100644 chrome/browser/meridian/workbench/agents_background.cc
+ create mode 100644 chrome/browser/meridian/workbench/agents_background.h
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/agents_quit.css
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/agents_quit.html.ts
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/agents_quit.ts
+
+diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
+index d1664bd402..33077b096c 100644
+--- a/chrome/app/meridian_strings.grdp
++++ b/chrome/app/meridian_strings.grdp
+@@ -37,6 +37,93 @@
+   <message name="IDS_MERIDIAN_QUIT_END_AGENTS_MAC" desc="App menu item under Quit: end every coding agent and terminal running in the Workbench (they otherwise keep running after Meridian quits), then quit.">
+     Quit and End Agents
+   </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_TITLE" desc="Quit sheet shown on Cmd+Q while coding agents (Workbench chats) are working: its title. They keep running in the background after Meridian quits.">
++    Your agents will finish without you
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_BODY" desc="Quit sheet: the text under the title. COUNT is how many Workbench chats are working right now.">
++    Meridian looks after your agents’ work: close the browser and they keep going in the background. <ph name="COUNT">$1<ex>3</ex></ph> busy right now.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_PLUS" desc="Quit sheet, the advantage (after a + sign) of keeping agents working after quitting.">
++    Nothing is lost: agents outlive closing the window, updates, even a browser crash.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_MINUS" desc="Quit sheet, the drawback (after a minus sign) of keeping agents working after quitting, and how to stop them.">
++    While they work, they use your plan’s limits and change project files. Stop them anytime: Meridian icon by the clock → “Stop all agents”.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_DONT_ASK" desc="Quit sheet checkbox: remember the answer and don't show the sheet again.">
++    Don’t ask again (change it in Settings → Workbench)
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_STOP" desc="Quit sheet button: stop every coding agent, then quit Meridian.">
++    Stop and quit
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUIT_KEEP" desc="Quit sheet default button: quit Meridian and let the coding agents keep working in the background.">
++    Quit, keep them working
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_WORKING" desc="State of a coding agent's chat in a list: it is working.">
++    working
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_DONE" desc="State of a coding agent's chat in a list: it finished its task and waits for the person to look.">
++    done, waiting for you
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_PERMISSION" desc="State of a coding agent's chat in a list: it waits for the person to allow something.">
++    asking permission
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_QUESTION" desc="State of a coding agent's chat in a list: it asked the person a question and waits.">
++    waiting for your answer
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_HEAD" desc="Menu of Meridian's icon in the macOS menu bar, shown while Meridian is closed and coding agents keep working: its first line. COUNT is how many (2 or more).">
++    Meridian is looking after <ph name="COUNT">$1<ex>3</ex></ph> agents
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_HEAD_ONE" desc="Menu of Meridian's icon in the macOS menu bar: its first line when one coding agent works. COUNT is 1.">
++    Meridian is looking after <ph name="COUNT">$1<ex>1</ex></ph> agent
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_SUB" desc="Menu of Meridian's icon in the macOS menu bar: the line under the first one.">
++    The browser is closed, the work goes on.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_OPEN" desc="Menu of Meridian's icon in the macOS menu bar: opens Meridian.">
++    Open Meridian
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_STOP_ALL" desc="Menu of Meridian's icon in the macOS menu bar: stops every coding agent (asks first).">
++    Stop all agents…
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_CONFIRM" desc="Menu of Meridian's icon in the macOS menu bar: the question after Stop all agents. COUNT is how many (2 or more).">
++    Stop <ph name="COUNT">$1<ex>3</ex></ph> agents? What they’ve done stays, and you can continue the chats later.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_CONFIRM_ONE" desc="Menu of Meridian's icon in the macOS menu bar: the question after Stop all agents when there is one. COUNT is 1.">
++    Stop <ph name="COUNT">$1<ex>1</ex></ph> agent? What it’s done stays, and you can continue the chat later.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_CANCEL" desc="Menu of Meridian's icon in the macOS menu bar: keeps the agents working (answer to the stop question).">
++    Cancel
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_STOP" desc="Menu of Meridian's icon in the macOS menu bar: stops the agents (answer to the stop question).">
++    Stop
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_MENU_FOOTER" desc="Menu of Meridian's icon in the macOS menu bar: small print at the bottom.">
++    The icon goes away when the agents finish or you open Meridian.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_NOTIFY_DONE" desc="macOS notification while Meridian is closed: a coding agent finished its task. CHAT is the chat's name.">
++    Agent finished: <ph name="CHAT">$1<ex>Fix Google sign-in</ex></ph>
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_NOTIFY_NEEDS" desc="macOS notification while Meridian is closed: a coding agent waits for the person's answer. CHAT is the chat's name.">
++    <ph name="CHAT">$1<ex>Review PR #214</ex></ph> is waiting for you
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_NOTIFY_OPEN" desc="Button of the macOS notification about a coding agent: opens Meridian on that chat.">
++    Open
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_DETAIL_FILES" desc="Second line of the notification that a coding agent finished: how many files it changed.">
++    Files changed: <ph name="COUNT">$1<ex>4</ex></ph>
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_DETAIL_RUN" desc="Second line of the notification that a coding agent waits: the command it wants to run.">
++    The agent wants to run <ph name="COMMAND">$1<ex>npm install</ex></ph>.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_DETAIL_PERMISSION" desc="Second line of the notification that a coding agent waits: the tool it asks permission for.">
++    The agent asks permission: <ph name="TOOL">$1<ex>Edit · app.ts</ex></ph>
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_DETAIL_FAILED" desc="Second line of the notification that a coding agent finished: its turn ended with an error.">
++    The agent’s turn failed.
++  </message>
++  <message name="IDS_MERIDIAN_AGENTS_CHAT" desc="A coding agent's chat with no name of its own, in a notification or a menu.">
++    Chat
++  </message>
+   <message name="IDS_MERIDIAN_ASK_MAC" desc="View menu item: open the Ask panel (the built-in AI) beside the page.">
+     Ask Meridian
+   </message>
+diff --git a/chrome/app/resources/generated_resources_ru.xtb b/chrome/app/resources/generated_resources_ru.xtb
+index e613ed7c66..39ecedc431 100644
+--- a/chrome/app/resources/generated_resources_ru.xtb
++++ b/chrome/app/resources/generated_resources_ru.xtb
+@@ -9602,4 +9602,30 @@
+ <translation id="998347228911661591">Синхронизируйте группы вкладок</translation>
+ <translation id="998747458861718449">П&amp;росмотреть код</translation>
+ <translation id="998852291477823323">Действие запрещено согласно настроенным правилам.</translation>
++<translation id="3572862902964933446">Агенты доделают работу без вас</translation>
++<translation id="5665782720525068136">Meridian бережёт работу ваших агентов: закроете браузер, а они спокойно продолжат в фоне. Сейчас заняты <ph name="COUNT" />.</translation>
++<translation id="1294783719996204698">Работа не теряется: агенты переживают закрытие окна, обновление и даже падение браузера.</translation>
++<translation id="7577317585367652195">Пока работают, они тратят лимиты подписки и меняют файлы проекта. Остановить можно в любой момент: значок Meridian у часов → «Остановить всех агентов».</translation>
++<translation id="4397170862035547792">Больше не спрашивать (поменять можно в Настройках → Workbench)</translation>
++<translation id="4410418962268162651">Остановить и выйти</translation>
++<translation id="4213813780190793183">Выйти, пусть работают</translation>
++<translation id="4839034919588603496">работает</translation>
++<translation id="925779355833815735">готово, ждёт вас</translation>
++<translation id="8029374726263995362">спрашивает разрешение</translation>
++<translation id="3534169351826451254">ждёт вашего ответа</translation>
++<translation id="2206963808801133116">Meridian приглядывает за агентами: <ph name="COUNT" /></translation>
++<translation id="686857459462808336">Meridian приглядывает за агентами: <ph name="COUNT" /></translation>
++<translation id="5269164350724311675">Браузер закрыт, работа идёт.</translation>
++<translation id="1449392852304391854">Открыть Meridian</translation>
++<translation id="2989894833285045442">Остановить всех агентов…</translation>
++<translation id="4327566864668232761">Остановить агентов (<ph name="COUNT" />)? Всё, что они успели, останется, а чаты можно продолжить потом.</translation>
++<translation id="7965097600963329596">Остановить агентов (<ph name="COUNT" />)? Всё, что они успели, останется, а чаты можно продолжить потом.</translation>
++<translation id="4272262954702094190">Значок пропадёт, когда агенты закончат или вы откроете Meridian.</translation>
++<translation id="9093530332006431208">Агент закончил: <ph name="CHAT" /></translation>
++<translation id="7043710209751450355"><ph name="CHAT" /> ждёт вашего ответа</translation>
++<translation id="7955756611450490208">Изменено файлов: <ph name="COUNT" /></translation>
++<translation id="6747694540072675436">Агент хочет запустить <ph name="COMMAND" />.</translation>
++<translation id="8792868537084422400">Агент спрашивает разрешение: <ph name="TOOL" /></translation>
++<translation id="6797792753374566433">Ход агента закончился ошибкой.</translation>
++<translation id="6187065185557150870">Чат</translation>
+ </translationbundle>
+\ No newline at end of file
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+index 1a542f2997..e36add93f7 100644
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -89,6 +89,7 @@
+ #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/browser/meridian/little_window.h"
+ #include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/agents_background.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+ #include "chrome/browser/ui/chrome_pages.h"
+@@ -1223,6 +1224,16 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+     return;
+   }
+ 
++  // Meridian: Workbench chats that work go on after the quit; the window
++  // asks first (or Settings → Workbench says), then the quit goes on here.
++  // Not when the Mac shuts down: they end with it anyway.
++  if (!_isPoweringOff &&
++      meridian::workbench::MaybeAskAboutAgentsBeforeQuit(base::BindOnce(^{
++        [NSApp terminate:nil];
++      }))) {
++    return;
++  }
++
+   // Reset this now that we've received the call to terminate.
+   BOOL isPoweringOff = _isPoweringOff;
+   _isPoweringOff = NO;
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index de1cf452ac..6553adea07 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -282,6 +282,8 @@ source_set("workbench_core") {
+     "workbench/terminal.h",
+     "workbench/program_status.cc",
+     "workbench/program_status.h",
++    "workbench/agents_away.cc",
++    "workbench/agents_away.h",
+     "workbench/agent_insights.cc",
+     "workbench/agent_insights.h",
+     "workbench/recent_projects.cc",
+@@ -380,6 +382,7 @@ source_set("mission_hook") {
+   ]
+   deps = [
+     ":platform",
++    ":workbench_core",
+     "//base",
+     "//url",
+   ]
+@@ -531,6 +534,8 @@ source_set("meridian") {
+     "workbench/studio_point.cc",
+     "workbench/studio_point.h",
+     "workbench/agent_permissions.h",
++    "workbench/agents_background.cc",
++    "workbench/agents_background.h",
+     "workbench/workbench_handler.cc",
+     "workbench/workbench_handler.h",
+     "workbench/workbench_source.cc",
+@@ -794,6 +799,7 @@ test("meridian_unittests") {
+     "workbench/secret_files_unittest.cc",
+     "workbench/terminal_unittest.cc",
+     "workbench/program_status_unittest.cc",
++    "workbench/agents_away_unittest.cc",
+     "workbench/term_images_unittest.cc",
+   ]
+   deps = [
+diff --git a/chrome/browser/meridian/agents_helper/BUILD.gn b/chrome/browser/meridian/agents_helper/BUILD.gn
+index b02e21c65a..25a2f0cadb 100644
+--- a/chrome/browser/meridian/agents_helper/BUILD.gn
++++ b/chrome/browser/meridian/agents_helper/BUILD.gn
+@@ -12,10 +12,13 @@ import("//build/config/mac/rules.gni")
+ mac_app_bundle("meridian_agents") {
+   output_name = "Meridian Agents"
+   info_plist = "Info.plist"
+-  sources = [ "agents_main.cc" ]
++  sources = [ "agents_main.mm" ]
+   frameworks = [
++    "AppKit.framework",
+     "ApplicationServices.framework",
+     "CoreFoundation.framework",
+     "CoreGraphics.framework",
++    "Foundation.framework",
++    "UserNotifications.framework",
+   ]
+ }
+diff --git a/chrome/browser/meridian/agents_helper/agents_main.cc b/chrome/browser/meridian/agents_helper/agents_main.cc
+deleted file mode 100644
+index 24551cde5f..0000000000
+--- a/chrome/browser/meridian/agents_helper/agents_main.cc
++++ /dev/null
+@@ -1,162 +0,0 @@
+-// Copyright 2026 The Meridian Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-// Meridian Agents: runs one program as its responsible process (see
+-// BUILD.gn). No Chromium code: it starts before anything else and stays as
+-// the program's parent until it ends.
+-//   --run -- <program> <args…>  runs it (in a terminal: the terminal becomes
+-//                               the controlling one first), passes on hangup
+-//                               and termination, exits as it did
+-//   --check                     prints {"screen":…,"ax":…,"fda":…}: what
+-//                               macOS lets the agents do
+-//   --request screen|ax         asks macOS for it, which lists Meridian
+-//                               Agents in System Settings
+-
+-#ifdef UNSAFE_BUFFERS_BUILD
+-// A small C-style program on argv and libc, no //base to wrap them.
+-#pragma allow_unsafe_libc_calls
+-#pragma allow_unsafe_buffers
+-#endif
+-#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+-
+-#include <ApplicationServices/ApplicationServices.h>
+-#include <CoreGraphics/CoreGraphics.h>
+-#include <errno.h>
+-#include <fcntl.h>
+-#include <signal.h>
+-#include <spawn.h>
+-#include <stdio.h>
+-#include <stdlib.h>
+-#include <string.h>
+-#include <sys/ioctl.h>
+-#include <sys/wait.h>
+-#include <unistd.h>
+-
+-#include <initializer_list>
+-
+-extern char** environ;
+-
+-namespace {
+-
+-volatile sig_atomic_t g_child = 0;
+-
+-void Forward(int sig) {
+-  if (g_child > 0) {
+-    kill(g_child, sig);
+-  }
+-}
+-
+-int Run(int argc, char** argv) {
+-  // argv: --run -- program args…
+-  if (argc < 4 || strcmp(argv[2], "--") != 0) {
+-    return 127;
+-  }
+-  // As Meridian's terminals did before: the pty (stdin) becomes the
+-  // controlling terminal of the session posix_spawn made. Not a terminal
+-  // (Ask's CLIs): nothing happens.
+-  if (isatty(STDIN_FILENO)) {
+-    ioctl(STDIN_FILENO, TIOCSCTTY, 0);
+-  }
+-  posix_spawnattr_t attr;
+-  posix_spawnattr_init(&attr);
+-  sigset_t none;
+-  sigemptyset(&none);
+-  sigset_t all;
+-  sigfillset(&all);
+-  posix_spawnattr_setsigmask(&attr, &none);
+-  posix_spawnattr_setsigdefault(&attr, &all);
+-  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+-  // Signals that would end this process first: passed on (hangup when the
+-  // terminal closes, termination when Meridian stops it); keyboard ones go
+-  // to the program's process group by themselves, so this one ignores them.
+-  struct sigaction fwd = {};
+-  fwd.sa_handler = Forward;
+-  sigemptyset(&fwd.sa_mask);
+-  for (int s : {SIGHUP, SIGTERM, SIGUSR1, SIGUSR2}) {
+-    sigaction(s, &fwd, nullptr);
+-  }
+-  struct sigaction ign = {};
+-  ign.sa_handler = SIG_IGN;
+-  for (int s : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU, SIGPIPE}) {
+-    sigaction(s, &ign, nullptr);
+-  }
+-  pid_t pid = -1;
+-  char** program = argv + 3;
+-  const int error =
+-      strchr(program[0], '/')
+-          ? posix_spawn(&pid, program[0], nullptr, &attr, program, environ)
+-          : posix_spawnp(&pid, program[0], nullptr, &attr, program, environ);
+-  posix_spawnattr_destroy(&attr);
+-  if (error != 0) {
+-    fprintf(stderr, "%s: %s\n", program[0], strerror(error));
+-    return error == ENOENT ? 127 : 126;
+-  }
+-  g_child = pid;
+-  int status = 0;
+-  while (waitpid(pid, &status, 0) < 0) {
+-    if (errno != EINTR) {
+-      return 1;
+-    }
+-  }
+-  if (WIFSIGNALED(status)) {
+-    // Ends the same way, so whoever waits sees the signal.
+-    const int sig = WTERMSIG(status);
+-    signal(sig, SIG_DFL);
+-    sigset_t one;
+-    sigemptyset(&one);
+-    sigaddset(&one, sig);
+-    sigprocmask(SIG_UNBLOCK, &one, nullptr);
+-    kill(getpid(), sig);
+-    return 128 + sig;
+-  }
+-  return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+-}
+-
+-// Full Disk Access shows as being able to open a file only it opens.
+-bool FullDiskAccess() {
+-  const char* home = getenv("HOME");
+-  if (!home) {
+-    return false;
+-  }
+-  char path[1024];
+-  snprintf(path, sizeof(path), "%s/Library/Application Support/com.apple.TCC/TCC.db", home);
+-  const int fd = open(path, O_RDONLY);
+-  if (fd < 0) {
+-    return false;
+-  }
+-  close(fd);
+-  return true;
+-}
+-
+-}  // namespace
+-
+-int main(int argc, char** argv) {
+-  if (argc >= 2 && strcmp(argv[1], "--run") == 0) {
+-    return Run(argc, argv);
+-  }
+-  if (argc == 2 && strcmp(argv[1], "--check") == 0) {
+-    printf("{\"screen\":%s,\"ax\":%s,\"fda\":%s}\n",
+-           CGPreflightScreenCaptureAccess() ? "true" : "false",
+-           AXIsProcessTrusted() ? "true" : "false",
+-           FullDiskAccess() ? "true" : "false");
+-    return 0;
+-  }
+-  if (argc == 3 && strcmp(argv[1], "--request") == 0) {
+-    if (strcmp(argv[2], "screen") == 0) {
+-      return CGRequestScreenCaptureAccess() ? 0 : 1;
+-    }
+-    if (strcmp(argv[2], "ax") == 0) {
+-      const void* keys[] = {kAXTrustedCheckOptionPrompt};
+-      const void* values[] = {kCFBooleanTrue};
+-      CFDictionaryRef options = CFDictionaryCreate(
+-          kCFAllocatorDefault, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
+-          &kCFTypeDictionaryValueCallBacks);
+-      const bool ok = AXIsProcessTrustedWithOptions(options);
+-      CFRelease(options);
+-      return ok ? 0 : 1;
+-    }
+-  }
+-  fprintf(stderr, "usage: Meridian Agents --run -- <program> [args…] | --check | --request screen|ax\n");
+-  return 2;
+-}
+diff --git a/chrome/browser/meridian/agents_helper/agents_main.mm b/chrome/browser/meridian/agents_helper/agents_main.mm
+new file mode 100644
+index 0000000000..23af9a6f0c
+--- /dev/null
++++ b/chrome/browser/meridian/agents_helper/agents_main.mm
+@@ -0,0 +1,870 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Meridian Agents: runs one program as its responsible process (see
++// BUILD.gn). No Chromium code: it starts before anything else and stays as
++// the program's parent until it ends.
++//   --run -- <program> <args…>  runs it (in a terminal: the terminal becomes
++//                               the controlling one first), passes on hangup
++//                               and termination, exits as it did
++//   --check                     prints {"screen":…,"ax":…,"fda":…}: what
++//                               macOS lets the agents do
++//   --request screen|ax         asks macOS for it, which lists Meridian
++//                               Agents in System Settings
++//   --host -- <program> <args…> runs Meridian's session host
++//                               (workbench/session_host.h) as --run does,
++//                               with a line to it (fd 3,
++//                               --meridian-session-ui=3): while Meridian is
++//                               closed and its Workbench chats work, this
++//                               shows them by the clock (a status item) and
++//                               in notifications (workbench/agents_away.h)
++//   (no arguments)              macOS started it for a notification's
++//                               button: opens Meridian on that chat
++
++#ifdef UNSAFE_BUFFERS_BUILD
++// A small C-style program on argv and libc, no //base to wrap them.
++#pragma allow_unsafe_libc_calls
++#pragma allow_unsafe_buffers
++#endif
++#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
++
++#import <AppKit/AppKit.h>
++#include <ApplicationServices/ApplicationServices.h>
++#include <CoreGraphics/CoreGraphics.h>
++#import <UserNotifications/UserNotifications.h>
++#include <sys/socket.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <spawn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++#include <initializer_list>
++
++extern char** environ;
++
++namespace {
++
++volatile sig_atomic_t g_child = 0;
++
++void Forward(int sig) {
++  if (g_child > 0) {
++    kill(g_child, sig);
++  }
++}
++
++int Run(int argc, char** argv) {
++  // argv: --run -- program args…
++  if (argc < 4 || strcmp(argv[2], "--") != 0) {
++    return 127;
++  }
++  // As Meridian's terminals did before: the pty (stdin) becomes the
++  // controlling terminal of the session posix_spawn made. Not a terminal
++  // (Ask's CLIs): nothing happens.
++  if (isatty(STDIN_FILENO)) {
++    ioctl(STDIN_FILENO, TIOCSCTTY, 0);
++  }
++  posix_spawnattr_t attr;
++  posix_spawnattr_init(&attr);
++  sigset_t none;
++  sigemptyset(&none);
++  sigset_t all;
++  sigfillset(&all);
++  posix_spawnattr_setsigmask(&attr, &none);
++  posix_spawnattr_setsigdefault(&attr, &all);
++  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
++  // Signals that would end this process first: passed on (hangup when the
++  // terminal closes, termination when Meridian stops it); keyboard ones go
++  // to the program's process group by themselves, so this one ignores them.
++  struct sigaction fwd = {};
++  fwd.sa_handler = Forward;
++  sigemptyset(&fwd.sa_mask);
++  for (int s : {SIGHUP, SIGTERM, SIGUSR1, SIGUSR2}) {
++    sigaction(s, &fwd, nullptr);
++  }
++  struct sigaction ign = {};
++  ign.sa_handler = SIG_IGN;
++  for (int s : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU, SIGPIPE}) {
++    sigaction(s, &ign, nullptr);
++  }
++  pid_t pid = -1;
++  char** program = argv + 3;
++  const int error =
++      strchr(program[0], '/')
++          ? posix_spawn(&pid, program[0], nullptr, &attr, program, environ)
++          : posix_spawnp(&pid, program[0], nullptr, &attr, program, environ);
++  posix_spawnattr_destroy(&attr);
++  if (error != 0) {
++    fprintf(stderr, "%s: %s\n", program[0], strerror(error));
++    return error == ENOENT ? 127 : 126;
++  }
++  g_child = pid;
++  int status = 0;
++  while (waitpid(pid, &status, 0) < 0) {
++    if (errno != EINTR) {
++      return 1;
++    }
++  }
++  if (WIFSIGNALED(status)) {
++    // Ends the same way, so whoever waits sees the signal.
++    const int sig = WTERMSIG(status);
++    signal(sig, SIG_DFL);
++    sigset_t one;
++    sigemptyset(&one);
++    sigaddset(&one, sig);
++    sigprocmask(SIG_UNBLOCK, &one, nullptr);
++    kill(getpid(), sig);
++    return 128 + sig;
++  }
++  return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
++}
++
++// Full Disk Access shows as being able to open a file only it opens.
++bool FullDiskAccess() {
++  const char* home = getenv("HOME");
++  if (!home) {
++    return false;
++  }
++  char path[1024];
++  snprintf(path, sizeof(path), "%s/Library/Application Support/com.apple.TCC/TCC.db", home);
++  const int fd = open(path, O_RDONLY);
++  if (fd < 0) {
++    return false;
++  }
++  close(fd);
++  return true;
++}
++
++
++// ---- --host: the session host, and what shows while Meridian is closed.
++
++NSString* const kCategory = @"dev.meridian.agents.chat";
++NSString* const kOpenAction = @"open";
++
++NSColor* StateColor(NSString* state) {
++  if ([state isEqualToString:@"needs"]) {
++    return NSColor.systemOrangeColor;
++  }
++  if ([state isEqualToString:@"done"]) {
++    return NSColor.systemGreenColor;
++  }
++  return NSColor.systemBlueColor;
++}
++
++// The chat's dot, as in the Workbench's chats list.
++NSImage* Dot(NSColor* color) {
++  return [NSImage imageWithSize:NSMakeSize(8, 8)
++                        flipped:NO
++                 drawingHandler:^BOOL(NSRect rect) {
++                   [color setFill];
++                   [[NSBezierPath bezierPathWithOvalInRect:rect] fill];
++                   return YES;
++                 }];
++}
++
++// Meridian's mark by the clock: a diamond with a dot (a template image, so
++// it follows the menu bar's colour).
++NSImage* Diamond() {
++  NSImage* image =
++      [NSImage imageWithSize:NSMakeSize(15, 15)
++                     flipped:NO
++              drawingHandler:^BOOL(NSRect rect) {
++                NSBezierPath* d = [NSBezierPath bezierPath];
++                [d moveToPoint:NSMakePoint(7.5, 1.4)];
++                [d lineToPoint:NSMakePoint(13.6, 7.5)];
++                [d lineToPoint:NSMakePoint(7.5, 13.6)];
++                [d lineToPoint:NSMakePoint(1.4, 7.5)];
++                [d closePath];
++                d.lineWidth = 1.7;
++                d.lineJoinStyle = NSLineJoinStyleRound;
++                [NSColor.blackColor setStroke];
++                [d stroke];
++                [NSColor.blackColor setFill];
++                [[NSBezierPath
++                    bezierPathWithOvalInRect:NSMakeRect(5.4, 5.4, 4.2, 4.2)]
++                    fill];
++                return YES;
++              }];
++  [image setTemplate:YES];
++  return image;
++}
++
++NSTextField* Label(NSString* text, CGFloat size, NSColor* color, BOOL bold) {
++  NSTextField* label = [NSTextField wrappingLabelWithString:text ?: @""];
++  label.font = bold ? [NSFont boldSystemFontOfSize:size]
++                    : [NSFont systemFontOfSize:size];
++  label.textColor = color;
++  label.selectable = NO;
++  return label;
++}
++
++constexpr CGFloat kMenuWidth = 330;
++
++}  // namespace
++
++// The host's side of the line: what it says goes on the screen; what the
++// person does goes back to it.
++@interface MeridianAgentsHost
++    : NSObject <NSMenuDelegate, UNUserNotificationCenterDelegate>
++- (instancetype)initWithLine:(int)fd;
++- (void)openChat:(NSString*)chat app:(NSString*)app args:(NSArray*)args;
++@end
++
++@implementation MeridianAgentsHost {
++  int _fd;
++  NSMutableData* _in;
++  dispatch_source_t _read;
++  NSDictionary* _model;
++  NSStatusItem* _item;
++  NSMenu* _menu;
++  BOOL _confirm;
++  BOOL _reopening;
++  BOOL _authorized;
++  NSMutableArray<UNNotificationRequest*>* _waiting;
++}
++
++- (instancetype)initWithLine:(int)fd {
++  if ((self = [super init])) {
++    _fd = fd;
++    _in = [NSMutableData data];
++    _waiting = [NSMutableArray array];
++    if (fd >= 0) {
++      fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
++      int one = 1;
++      setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
++      _read = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ,
++                                     static_cast<uintptr_t>(fd), 0,
++                                     dispatch_get_main_queue());
++      __weak MeridianAgentsHost* weakSelf = self;
++      dispatch_source_set_event_handler(_read, ^{
++        [weakSelf readLine];
++      });
++      dispatch_resume(_read);
++    }
++  }
++  return self;
++}
++
++- (void)send:(NSDictionary*)message {
++  if (_fd < 0) {
++    return;
++  }
++  NSData* json = [NSJSONSerialization dataWithJSONObject:message
++                                                 options:0
++                                                   error:nil];
++  if (!json) {
++    return;
++  }
++  NSMutableData* line = [json mutableCopy];
++  [line appendBytes:"\n" length:1];
++  const char* p = static_cast<const char*>(line.bytes);
++  size_t left = line.length;
++  // Short lines on a local socket: blocking for a moment is fine.
++  while (left > 0) {
++    ssize_t n = write(_fd, p, left);
++    if (n < 0 && (errno == EINTR || errno == EAGAIN)) {
++      usleep(1000);
++      continue;
++    }
++    if (n <= 0) {
++      return;
++    }
++    p += n;
++    left -= static_cast<size_t>(n);
++  }
++}
++
++- (void)readLine {
++  char chunk[8192];
++  while (true) {
++    ssize_t n = read(_fd, chunk, sizeof(chunk));
++    if (n > 0) {
++      [_in appendBytes:chunk length:static_cast<NSUInteger>(n)];
++      continue;
++    }
++    if (n < 0 && errno == EINTR) {
++      continue;
++    }
++    if (n == 0 || (n < 0 && errno != EAGAIN)) {
++      // The host is gone: nothing more to show (this process ends with it).
++      dispatch_source_cancel(_read);
++      [self hide];
++    }
++    break;
++  }
++  while (true) {
++    const char* bytes = static_cast<const char*>(_in.bytes);
++    const void* nl = memchr(bytes, '\n', _in.length);
++    if (!nl) {
++      break;
++    }
++    const NSUInteger len =
++        static_cast<NSUInteger>(static_cast<const char*>(nl) - bytes);
++    NSData* line = [_in subdataWithRange:NSMakeRange(0, len)];
++    [_in replaceBytesInRange:NSMakeRange(0, len + 1) withBytes:nullptr length:0];
++    id message = [NSJSONSerialization JSONObjectWithData:line
++                                                 options:0
++                                                   error:nil];
++    if ([message isKindOfClass:[NSDictionary class]]) {
++      [self handle:message];
++    }
++  }
++}
++
++- (void)handle:(NSDictionary*)message {
++  NSString* type = message[@"type"];
++  if ([type isEqualToString:@"menu"]) {
++    _model = message;
++    [self render];
++  } else if ([type isEqualToString:@"notify"]) {
++    [self notify:message];
++  } else if ([type isEqualToString:@"press"]) {
++    [self press:message[@"what"]];
++  }
++}
++
++- (BOOL)testing {
++  return [_model[@"test"] boolValue];
++}
++
++// Tests: an item pressed as a person presses it (a test's Meridian never
++// puts anything on the screen: the menu is built, reported, not shown).
++- (void)press:(NSString*)what {
++  if (![what isKindOfClass:[NSString class]] || ![self testing]) {
++    return;
++  }
++  if ([what isEqualToString:@"stop-all"]) {
++    _confirm = YES;
++    [self render];
++  } else if ([what isEqualToString:@"stop-cancel"]) {
++    [self cancelStop:nil];
++  } else if ([what isEqualToString:@"stop-confirm"]) {
++    [self confirmStop:nil];
++  } else if ([what isEqualToString:@"open"]) {
++    [self openMeridian:nil];
++  } else if ([what hasPrefix:@"row:"]) {
++    [self openChat:[what substringFromIndex:4]
++               app:_model[@"app"]
++              args:_model[@"args"]];
++  }
++}
++
++- (void)hide {
++  if (_item) {
++    [NSStatusBar.systemStatusBar removeStatusItem:_item];
++    _item = nil;
++  }
++  _menu = nil;
++}
++
++- (NSMenuItem*)viewItem:(NSView*)view {
++  NSMenuItem* item = [[NSMenuItem alloc] init];
++  item.view = view;
++  return item;
++}
++
++// A block of text in the menu, wrapped to its width.
++- (NSMenuItem*)textItem:(NSArray<NSTextField*>*)labels {
++  NSStackView* stack = [NSStackView stackViewWithViews:labels];
++  stack.orientation = NSUserInterfaceLayoutOrientationVertical;
++  stack.alignment = NSLayoutAttributeLeading;
++  stack.spacing = 2;
++  stack.edgeInsets = NSEdgeInsetsMake(6, 14, 6, 14);
++  for (NSTextField* label in labels) {
++    label.preferredMaxLayoutWidth = kMenuWidth - 28;
++  }
++  stack.frame = NSMakeRect(0, 0, kMenuWidth, stack.fittingSize.height);
++  return [self viewItem:stack];
++}
++
++- (NSMenuItem*)confirmItem {
++  NSTextField* text =
++      Label(_model[@"confirm"], 12.5, NSColor.labelColor, NO);
++  text.preferredMaxLayoutWidth = kMenuWidth - 44;
++  NSButton* cancel = [NSButton buttonWithTitle:_model[@"cancel"] ?: @""
++                                        target:self
++                                        action:@selector(cancelStop:)];
++  NSButton* stop = [NSButton buttonWithTitle:_model[@"stop"] ?: @""
++                                      target:self
++                                      action:@selector(confirmStop:)];
++  stop.hasDestructiveAction = YES;
++  stop.bezelColor = NSColor.systemRedColor;
++  stop.keyEquivalent = @"\r";
++  NSStackView* buttons = [NSStackView stackViewWithViews:@[ cancel, stop ]];
++  buttons.spacing = 8;
++  NSStackView* stack = [NSStackView stackViewWithViews:@[ text, buttons ]];
++  stack.orientation = NSUserInterfaceLayoutOrientationVertical;
++  stack.alignment = NSLayoutAttributeTrailing;
++  stack.spacing = 8;
++  stack.edgeInsets = NSEdgeInsetsMake(8, 22, 8, 22);
++  stack.frame = NSMakeRect(0, 0, kMenuWidth, stack.fittingSize.height);
++  return [self viewItem:stack];
++}
++
++- (NSMenu*)buildMenu {
++  NSMenu* menu = [[NSMenu alloc] init];
++  menu.autoenablesItems = NO;
++  menu.delegate = self;
++  menu.minimumWidth = kMenuWidth;
++  [menu addItem:[self textItem:@[
++          Label(_model[@"head"], 13, NSColor.labelColor, YES),
++          Label(_model[@"sub"], 12, NSColor.secondaryLabelColor, NO)
++        ]]];
++  NSMutableParagraphStyle* tabs = [[NSMutableParagraphStyle alloc] init];
++  tabs.tabStops = @[ [[NSTextTab alloc]
++      initWithTextAlignment:NSTextAlignmentRight
++                   location:kMenuWidth - 40
++                    options:@{}] ];
++  tabs.lineBreakMode = NSLineBreakByTruncatingMiddle;
++  for (NSDictionary* row in _model[@"rows"]) {
++    NSString* name = row[@"name"] ?: @"";
++    if (name.length > 36) {
++      name = [[name substringToIndex:35] stringByAppendingString:@"…"];
++    }
++    NSMutableAttributedString* title = [[NSMutableAttributedString alloc]
++        initWithString:[name stringByAppendingString:@"\t"]
++            attributes:@{
++              NSFontAttributeName : [NSFont menuFontOfSize:13],
++              NSParagraphStyleAttributeName : tabs
++            }];
++    [title appendAttributedString:[[NSAttributedString alloc]
++                                      initWithString:row[@"status"] ?: @""
++                                          attributes:@{
++                                            NSFontAttributeName :
++                                                [NSFont menuFontOfSize:12],
++                                            NSForegroundColorAttributeName :
++                                                NSColor.secondaryLabelColor,
++                                            NSParagraphStyleAttributeName : tabs
++                                          }]];
++    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:name
++                                                  action:@selector(openRow:)
++                                           keyEquivalent:@""];
++    item.attributedTitle = title;
++    item.target = self;
++    item.representedObject = row[@"id"];
++    item.image = Dot(StateColor(row[@"state"]));
++    [menu addItem:item];
++  }
++  [menu addItem:[NSMenuItem separatorItem]];
++  NSMenuItem* open =
++      [[NSMenuItem alloc] initWithTitle:_model[@"open"] ?: @""
++                                 action:@selector(openMeridian:)
++                          keyEquivalent:@"o"];
++  open.target = self;
++  [menu addItem:open];
++  if (_confirm) {
++    [menu addItem:[self confirmItem]];
++  } else {
++    NSMenuItem* stop =
++        [[NSMenuItem alloc] initWithTitle:_model[@"stopAll"] ?: @""
++                                   action:@selector(askStop:)
++                            keyEquivalent:@""];
++    stop.target = self;
++    stop.attributedTitle = [[NSAttributedString alloc]
++        initWithString:_model[@"stopAll"] ?: @""
++            attributes:@{
++              NSFontAttributeName : [NSFont menuFontOfSize:13],
++              NSForegroundColorAttributeName : NSColor.systemRedColor
++            }];
++    [menu addItem:stop];
++  }
++  [menu addItem:[NSMenuItem separatorItem]];
++  [menu addItem:[self textItem:@[ Label(_model[@"footer"], 11.5,
++                                        NSColor.tertiaryLabelColor, NO) ]]];
++  return menu;
++}
++
++- (void)render {
++  if (![_model[@"visible"] boolValue]) {
++    [self hide];
++    _confirm = NO;
++    [self send:@{@"type" : @"ack", @"shown" : @NO}];
++    return;
++  }
++  _menu = [self buildMenu];
++  NSMutableArray* titles = [NSMutableArray array];
++  for (NSMenuItem* item in _menu.itemArray) {
++    if (item.isSeparatorItem) {
++      [titles addObject:@"-"];
++    } else if (item.view) {
++      NSMutableArray* parts = [NSMutableArray array];
++      NSMutableArray* views = [NSMutableArray arrayWithObject:item.view];
++      while (views.count) {
++        NSView* v = views.firstObject;
++        [views removeObjectAtIndex:0];
++        if ([v isKindOfClass:[NSTextField class]]) {
++          [parts addObject:static_cast<NSTextField*>(v).stringValue];
++        } else if ([v isKindOfClass:[NSButton class]]) {
++          [parts addObject:[NSString stringWithFormat:@"[%@]",
++                                                      static_cast<NSButton*>(v)
++                                                          .title]];
++        }
++        [views addObjectsFromArray:v.subviews];
++      }
++      [titles addObject:[parts componentsJoinedByString:@" | "]];
++    } else {
++      [titles addObject:item.attributedTitle.string ?: item.title];
++    }
++  }
++  NSString* count = [_model[@"count"] stringValue] ?: @"";
++  if (![self testing]) {
++    if (!_item) {
++      _item = [NSStatusBar.systemStatusBar
++          statusItemWithLength:NSVariableStatusItemLength];
++      _item.button.image = Diamond();
++      _item.button.imagePosition = NSImageLeft;
++      _item.button.toolTip = @"Meridian";
++    }
++    _item.button.title = count;
++    _item.menu = _menu;
++  }
++  [self send:@{
++    @"type" : @"ack",
++    @"shown" : @YES,
++    @"onScreen" : @(![self testing]),
++    @"title" : count,
++    @"items" : titles,
++    @"confirm" : @(_confirm),
++  }];
++}
++
++- (void)menuDidClose:(NSMenu*)menu {
++  if (_reopening) {
++    return;
++  }
++  if (_confirm) {
++    _confirm = NO;
++    dispatch_async(dispatch_get_main_queue(), ^{
++      [self render];
++    });
++  }
++}
++
++- (void)askStop:(id)sender {
++  _confirm = YES;
++  [self render];
++  // The menu again, now with the question in it (as the person left it).
++  if (_item && ![self testing]) {
++    _reopening = YES;
++    dispatch_async(dispatch_get_main_queue(), ^{
++      self->_reopening = NO;
++      [self->_item.button performClick:nil];
++    });
++  }
++}
++
++- (void)cancelStop:(id)sender {
++  _confirm = NO;
++  [_menu cancelTracking];
++  [self render];
++}
++
++- (void)confirmStop:(id)sender {
++  _confirm = NO;
++  [_menu cancelTracking];
++  [self send:@{@"type" : @"stop"}];
++}
++
++- (void)openRow:(NSMenuItem*)sender {
++  [self openChat:sender.representedObject
++             app:_model[@"app"]
++            args:_model[@"args"]];
++}
++
++- (void)openMeridian:(id)sender {
++  [self openChat:nil app:_model[@"app"] args:_model[@"args"]];
++}
++
++// Meridian, opened as from the Dock (with the profile it ran with), on the
++// chat when one is given.
++- (void)openChat:(NSString*)chat app:(NSString*)app args:(NSArray*)args {
++  NSMutableArray<NSString*>* arguments = [NSMutableArray array];
++  for (id a in [args isKindOfClass:[NSArray class]] ? args : @[]) {
++    if ([a isKindOfClass:[NSString class]]) {
++      [arguments addObject:a];
++    }
++  }
++  if ([chat isKindOfClass:[NSString class]] && chat.length) {
++    [arguments
++        addObject:[@"--meridian-open-chat=" stringByAppendingString:chat]];
++  }
++  if ([self testing]) {
++    [self send:@{
++      @"type" : @"opened",
++      @"app" : app ?: @"",
++      @"args" : arguments
++    }];
++    return;
++  }
++  if (![app isKindOfClass:[NSString class]] || !app.length) {
++    return;
++  }
++  NSWorkspaceOpenConfiguration* config =
++      [NSWorkspaceOpenConfiguration configuration];
++  config.arguments = arguments;
++  config.activates = YES;
++  [NSWorkspace.sharedWorkspace
++      openApplicationAtURL:[NSURL fileURLWithPath:app]
++             configuration:config
++         completionHandler:nil];
++}
++
++// ---- Notifications
++
++- (void)notify:(NSDictionary*)message {
++  if ([message[@"test"] boolValue]) {
++    [self send:@{
++      @"type" : @"notified",
++      @"id" : message[@"id"] ?: @"",
++      @"title" : message[@"title"] ?: @"",
++      @"body" : message[@"body"] ?: @"",
++      @"button" : message[@"button"] ?: @""
++    }];
++    return;
++  }
++  UNMutableNotificationContent* content =
++      [[UNMutableNotificationContent alloc] init];
++  content.title = message[@"title"] ?: @"";
++  content.body = message[@"body"] ?: @"";
++  content.categoryIdentifier = kCategory;
++  content.sound = UNNotificationSound.defaultSound;
++  content.userInfo = @{
++    @"id" : message[@"id"] ?: @"",
++    @"app" : message[@"app"] ?: @"",
++    @"args" : message[@"args"] ?: @[]
++  };
++  UNNotificationRequest* request = [UNNotificationRequest
++      requestWithIdentifier:[NSString stringWithFormat:@"%@-%@",
++                                                       message[@"id"] ?: @"",
++                                                       message[@"kind"] ?: @""]
++                    content:content
++                    trigger:nil];
++  UNUserNotificationCenter* center =
++      UNUserNotificationCenter.currentNotificationCenter;
++  UNNotificationAction* open = [UNNotificationAction
++      actionWithIdentifier:kOpenAction
++                     title:message[@"button"] ?: @"Open"
++                   options:UNNotificationActionOptionForeground];
++  [center setNotificationCategories:[NSSet
++                                        setWithObject:
++                                            [UNNotificationCategory
++                                                categoryWithIdentifier:kCategory
++                                                               actions:@[ open ]
++                                                     intentIdentifiers:@[]
++                                                               options:0]]];
++  if (_authorized) {
++    [center addNotificationRequest:request withCompletionHandler:nil];
++    return;
++  }
++  // The first one asks macOS (once) whether Meridian Agents may notify.
++  [_waiting addObject:request];
++  __weak MeridianAgentsHost* weakSelf = self;
++  [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert |
++                                           UNAuthorizationOptionSound)
++                        completionHandler:^(BOOL granted, NSError* error) {
++                          dispatch_async(dispatch_get_main_queue(), ^{
++                            MeridianAgentsHost* strongSelf = weakSelf;
++                            if (!strongSelf) {
++                              return;
++                            }
++                            strongSelf->_authorized = granted;
++                            for (UNNotificationRequest* r in strongSelf
++                                     ->_waiting) {
++                              if (granted) {
++                                [center addNotificationRequest:r
++                                         withCompletionHandler:nil];
++                              }
++                            }
++                            [strongSelf->_waiting removeAllObjects];
++                          });
++                        }];
++}
++
++- (void)userNotificationCenter:(UNUserNotificationCenter*)center
++       willPresentNotification:(UNNotification*)notification
++         withCompletionHandler:
++             (void (^)(UNNotificationPresentationOptions))completionHandler {
++  completionHandler(UNNotificationPresentationOptionBanner |
++                    UNNotificationPresentationOptionList |
++                    UNNotificationPresentationOptionSound);
++}
++
++- (void)userNotificationCenter:(UNUserNotificationCenter*)center
++    didReceiveNotificationResponse:(UNNotificationResponse*)response
++             withCompletionHandler:(void (^)(void))completionHandler {
++  NSDictionary* info = response.notification.request.content.userInfo;
++  if (![response.actionIdentifier
++          isEqualToString:UNNotificationDismissActionIdentifier]) {
++    [self openChat:info[@"id"] app:info[@"app"] args:info[@"args"]];
++  }
++  completionHandler();
++}
++
++@end
++
++namespace {
++
++pid_t g_host = 0;
++
++// A file descriptor of 10 or more (so the host's fd 3 is free to give).
++int High(int fd) {
++  int high = fcntl(fd, F_DUPFD_CLOEXEC, 10);
++  close(fd);
++  return high;
++}
++
++int RunHost(int argc, char** argv) {
++  // argv: --host -- program args…
++  if (argc < 4 || strcmp(argv[2], "--") != 0) {
++    return 127;
++  }
++  int line[2];
++  if (socketpair(AF_UNIX, SOCK_STREAM, 0, line) != 0) {
++    return 1;
++  }
++  const int ours = High(line[0]);
++  const int theirs = High(line[1]);
++  if (ours < 0 || theirs < 0) {
++    return 1;
++  }
++  posix_spawn_file_actions_t files;
++  posix_spawn_file_actions_init(&files);
++  posix_spawn_file_actions_adddup2(&files, theirs, 3);
++  posix_spawn_file_actions_addclose(&files, theirs);
++  posix_spawnattr_t attr;
++  posix_spawnattr_init(&attr);
++  sigset_t none;
++  sigemptyset(&none);
++  sigset_t all;
++  sigfillset(&all);
++  posix_spawnattr_setsigmask(&attr, &none);
++  posix_spawnattr_setsigdefault(&attr, &all);
++  posix_spawnattr_setflags(&attr,
++                           POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
++  char ui[] = "--meridian-session-ui=3";
++  char** program = argv + 3;
++  const int n = argc - 3;
++  char** args = static_cast<char**>(calloc(static_cast<size_t>(n) + 2,
++                                           sizeof(char*)));
++  for (int i = 0; i < n; ++i) {
++    args[i] = program[i];
++  }
++  args[n] = ui;
++  args[n + 1] = nullptr;
++  pid_t pid = -1;
++  const int error =
++      posix_spawn(&pid, program[0], &files, &attr, args, environ);
++  posix_spawnattr_destroy(&attr);
++  posix_spawn_file_actions_destroy(&files);
++  free(args);
++  close(theirs);
++  if (error != 0) {
++    return 127;
++  }
++  g_host = pid;
++  @autoreleasepool {
++    [NSApplication sharedApplication];
++    // Never in the Dock or the app switcher (LSUIElement too).
++    NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
++    MeridianAgentsHost* host = [[MeridianAgentsHost alloc] initWithLine:ours];
++    UNUserNotificationCenter.currentNotificationCenter.delegate = host;
++    // Hangup and termination go on to the host; the rest of this process
++    // follows it.
++    for (int s : {SIGHUP, SIGTERM, SIGUSR1, SIGUSR2}) {
++      signal(s, SIG_IGN);
++      dispatch_source_t source = dispatch_source_create(
++          DISPATCH_SOURCE_TYPE_SIGNAL, static_cast<uintptr_t>(s), 0,
++          dispatch_get_main_queue());
++      dispatch_source_set_event_handler(source, ^{
++        kill(g_host, s);
++      });
++      dispatch_resume(source);
++      // Kept for the life of the process.
++      CFBridgingRetain(source);
++    }
++    for (int s : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU, SIGPIPE}) {
++      signal(s, SIG_IGN);
++    }
++    dispatch_source_t exited = dispatch_source_create(
++        DISPATCH_SOURCE_TYPE_PROC, static_cast<uintptr_t>(pid),
++        DISPATCH_PROC_EXIT, dispatch_get_main_queue());
++    dispatch_source_set_event_handler(exited, ^{
++      int status = 0;
++      while (waitpid(g_host, &status, 0) < 0 && errno == EINTR) {
++      }
++      exit(WIFEXITED(status) ? WEXITSTATUS(status) : 1);
++    });
++    dispatch_resume(exited);
++    CFBridgingRetain(host);
++    CFBridgingRetain(exited);
++    // Already gone before the source was there: nothing to wait for.
++    int status = 0;
++    if (waitpid(pid, &status, WNOHANG) == pid) {
++      return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
++    }
++    [NSApp run];
++  }
++  return 0;
++}
++
++// macOS started this app for a notification's button (the host had ended):
++// the response comes to the delegate; Meridian opens on that chat.
++int RunForNotification() {
++  @autoreleasepool {
++    [NSApplication sharedApplication];
++    NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
++    MeridianAgentsHost* host = [[MeridianAgentsHost alloc] initWithLine:-1];
++    UNUserNotificationCenter.currentNotificationCenter.delegate = host;
++    CFBridgingRetain(host);
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC),
++                   dispatch_get_main_queue(), ^{
++                     exit(0);
++                   });
++    [NSApp run];
++  }
++  return 0;
++}
++
++}  // namespace
++
++int main(int argc, char** argv) {
++  if (argc >= 2 && strcmp(argv[1], "--run") == 0) {
++    return Run(argc, argv);
++  }
++  if (argc >= 2 && strcmp(argv[1], "--host") == 0) {
++    return RunHost(argc, argv);
++  }
++  if (argc == 1 || (argc == 2 && strncmp(argv[1], "-psn_", 5) == 0)) {
++    return RunForNotification();
++  }
++  if (argc == 2 && strcmp(argv[1], "--check") == 0) {
++    printf("{\"screen\":%s,\"ax\":%s,\"fda\":%s}\n",
++           CGPreflightScreenCaptureAccess() ? "true" : "false",
++           AXIsProcessTrusted() ? "true" : "false",
++           FullDiskAccess() ? "true" : "false");
++    return 0;
++  }
++  if (argc == 3 && strcmp(argv[1], "--request") == 0) {
++    if (strcmp(argv[2], "screen") == 0) {
++      return CGRequestScreenCaptureAccess() ? 0 : 1;
++    }
++    if (strcmp(argv[2], "ax") == 0) {
++      const void* keys[] = {kAXTrustedCheckOptionPrompt};
++      const void* values[] = {kCFBooleanTrue};
++      CFDictionaryRef options = CFDictionaryCreate(
++          kCFAllocatorDefault, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
++          &kCFTypeDictionaryValueCallBacks);
++      const bool ok = AXIsProcessTrustedWithOptions(options);
++      CFRelease(options);
++      return ok ? 0 : 1;
++    }
++  }
++  fprintf(stderr, "usage: Meridian Agents --run -- <program> [args…] | --check | --request screen|ax\n");
++  return 2;
++}
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 04c920e43d..046edb4180 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/private_file.h"
+ #include "chrome/browser/meridian/space_profiles.h"
++#include "chrome/browser/meridian/workbench/agents_away.h"
+ #include "chrome/browser/meridian/workbench/sandbox.h"
+ #include "chrome/browser/meridian/workbench/vault.h"
+ #include "chrome/browser/meridian/workbench/workbench_source.h"
+@@ -945,10 +946,8 @@ void MissionControl::OnHookEvent(const std::string& node_id,
+               "Needs permission" + (tool.empty() ? "" : ": " + tool) +
+                   (summary.empty() ? "" : " · " + summary));
+   } else if (event == "Notification") {
+-    if (notification_type == "permission_prompt" ||
+-        notification_type == "elicitation_dialog" ||
+-        (notification_type.empty() &&
+-         RE2::PartialMatch(message, "(?i)permission|approve|input"))) {
++    // The host decides by the same rule while Meridian is closed.
++    if (workbench::NotificationWaits(notification_type, message)) {
+       SetStatus(*target, "waiting",
+                 message.empty() ? "Waiting for you" : message);
+     } else if (notification_type == "idle_prompt" &&
+diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
+index 1a2b611a24..efc2b7ab74 100644
+--- a/chrome/browser/meridian/mission/mission_hook.cc
++++ b/chrome/browser/meridian/mission/mission_hook.cc
+@@ -28,6 +28,8 @@
+ #if BUILDFLAG(IS_POSIX)
+ #include <sys/wait.h>
+ #include <unistd.h>
++
++#include "chrome/browser/meridian/workbench/session_host.h"
+ #endif
+ 
+ namespace meridian::mission {
+@@ -229,7 +231,21 @@ void Send(base::DictValue line) {
+   addr.sun_family = AF_UNIX;
+   base::span(addr.sun_path).copy_prefix_from(
+       base::span(std::string_view(socket_path)));
+-  if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
++  const bool reached =
++      connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0;
++#if BUILDFLAG(IS_POSIX)
++  // Meridian is closed and the session goes on in the session host: the
++  // host takes the line (agents in the background: the icon by the clock,
++  // notifications).
++  if (!reached) {
++    if (const char* host = getenv("MERIDIAN_SESSION_SOCKET")) {
++      close(fd);
++      workbench::SendHookToHost(host, payload);
++      return;
++    }
++  }
++#endif
++  if (reached) {
+     std::string_view rest(payload);
+     while (!rest.empty()) {
+       ssize_t n = write(fd, rest.data(), rest.size());
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 3a50f8b634..4f9e09fbe0 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -56,6 +56,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   }
+   registry->RegisterListPref(kWorkbenchSecretOptOuts);
+   registry->RegisterBooleanPref(kWorkbenchRecentProjects, true);
++  registry->RegisterStringPref(kAgentsOnQuit, "ask");
++  registry->RegisterBooleanPref(kAgentsNotifyClosed, true);
++  registry->RegisterBooleanPref(kAgentsMenuIcon, true);
+   registry->RegisterDictionaryPref(kAiAccounts);
+   registry->RegisterDictionaryPref(kAiSpaceAccounts);
+   registry->RegisterDictionaryPref(kAiMainAccount);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index c875ebd984..35f4aa3919 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -105,6 +105,15 @@ inline constexpr char kWorkbenchSecretOptOuts[] =
+ // Code, Codex, VS Code, Cursor, Windsurf and JetBrains IDEs (recent_projects.h).
+ inline constexpr char kWorkbenchRecentProjects[] =
+     "meridian.workbench_recent_projects";
++// Agents in the background (workbench/agents_background.h), in the main
++// profile. What quitting Meridian does with Workbench chats that work:
++// "ask" (the sheet, until it's answered with "Don't ask again"), "keep" or
++// "stop".
++inline constexpr char kAgentsOnQuit[] = "meridian.agents_on_quit";
++// While Meridian is closed: notifications when an agent finished or waits,
++// and the icon by the clock.
++inline constexpr char kAgentsNotifyClosed[] = "meridian.agents_notify_closed";
++inline constexpr char kAgentsMenuIcon[] = "meridian.agents_menu_icon";
+ 
+ // AI subscriptions side by side (ai/account_prefs.h): the accounts the person
+ // added, renamed or took off the list, per vendor: [{dir, label, hidden}].
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 1c9a8dadf0..06b18a90a6 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -430,6 +430,12 @@ struct Settings {
+   bool mission_notify;
+   // Workbench: «Recent projects» from the person's other tools.
+   bool workbench_recent_projects;
++  // Workbench, agents in the background (workbench/agents_background.h):
++  // "When I quit Meridian" ("ask", "keep" or "stop"), and while it's closed
++  // notifications and the icon by the clock.
++  string agents_on_quit;
++  bool agents_notify_closed;
++  bool agents_menu_icon;
+   // «Designer tools» (the toolkit: ⇧⌘X, the lens button, the page menu's
+   // items, ⌥ for the lens while open). Untouched it follows «Кто вы?»
+   // (developer, designer: on); a change here is kept from then on.
+@@ -682,6 +688,13 @@ interface SidebarPage {
+   // разработчикам?». `send` only for "Send"; nothing for "Don't send" or a
+   // window that closed first.
+   AskCrashReport() => (bool send);
++  // ⌘Q while Workbench chats work (workbench/agents_background.h): the sheet
++  // «Агенты доделают работу без вас». `texts_json`: its words; `chats`: the
++  // chats that work (each {name, state: working|needs|done, status}).
++  // `choice`: "keep" (Return), "stop", or "cancel" (Esc, or the window
++  // closed); `remember`: "Don't ask again" was ticked.
++  AskAgentsQuit(string texts_json, string chats_json)
++      => (string choice, bool remember);
+   // The built-in AI streams: "text" (a delta), "tool", "done" or "error".
+   OnAiEvent(string session_id, string type, string text);
+   // Mission Control (mission_control.h): its snapshot as JSON on every
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 47d8dc4a51..ccfbf1527b 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -73,6 +73,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ #include "chrome/browser/meridian/update_check.h"
+ #include "chrome/browser/ui/tabs/tab_muted_utils.h"
++#include "chrome/browser/meridian/workbench/agents_background.h"
+ #include "chrome/browser/meridian/workbench/studio.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+@@ -366,6 +367,11 @@ SidebarHandler::SidebarHandler(
+                                  base::Unretained(this)));
+   model()->AddObserver(this);
+   Handlers()[browser_] = this;
++#if BUILDFLAG(IS_POSIX)
++  // Meridian is open: the session hosts stop showing their chats by the
++  // clock (agents in the background).
++  workbench::ConnectAgentsHosts();
++#endif
+   AiService::SetConsentAsker(base::BindRepeating(&AskAiConsentIn));
+   SetSystemAskExplainer(base::BindRepeating(&ExplainSystemAskIn));
+ #if BUILDFLAG(IS_MAC)
+@@ -1648,6 +1654,13 @@ SidebarHandler* SidebarHandler::For(BrowserWindowInterface* browser) {
+   return it == Handlers().end() ? nullptr : it->second;
+ }
+ 
++void SidebarHandler::AskAgentsQuit(
++    const std::string& texts_json,
++    const std::string& chats_json,
++    base::OnceCallback<void(const std::string&, bool)> done) {
++  page_->AskAgentsQuit(texts_json, chats_json, std::move(done));
++}
++
+ void SidebarHandler::SetPageContents(content::WebContents* page) {
+   page_contents_ = page ? page->GetWeakPtr() : nullptr;
+ }
+@@ -3711,6 +3724,10 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+   settings->designer_tools = toolkit::Enabled(browser_->GetProfile());
+   settings->workbench_recent_projects =
+       main_prefs->GetBoolean(prefs::kWorkbenchRecentProjects);
++  settings->agents_on_quit = main_prefs->GetString(prefs::kAgentsOnQuit);
++  settings->agents_notify_closed =
++      main_prefs->GetBoolean(prefs::kAgentsNotifyClosed);
++  settings->agents_menu_icon = main_prefs->GetBoolean(prefs::kAgentsMenuIcon);
+   settings->member_name = prefs->GetString(prefs::kMemberName);
+   settings->member_default_name = SystemUserFullName();
+   settings->member_since = browser_->GetProfile()
+@@ -3833,6 +3850,17 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+   prefs->SetBoolean(prefs::kMissionNotify, settings->mission_notify);
+   agent_prefs->SetBoolean(prefs::kWorkbenchRecentProjects,
+                           settings->workbench_recent_projects);
++  if (settings->agents_on_quit == "ask" || settings->agents_on_quit == "keep" ||
++      settings->agents_on_quit == "stop") {
++    agent_prefs->SetString(prefs::kAgentsOnQuit, settings->agents_on_quit);
++  }
++  agent_prefs->SetBoolean(prefs::kAgentsNotifyClosed,
++                          settings->agents_notify_closed);
++  agent_prefs->SetBoolean(prefs::kAgentsMenuIcon, settings->agents_menu_icon);
++#if BUILDFLAG(IS_POSIX)
++  // The session hosts show chats with them while Meridian is closed.
++  workbench::UpdateAgentsHosts();
++#endif
+   // Only a change is kept: untouched, it keeps following «Кто вы?».
+   if (settings->designer_tools != toolkit::Enabled(browser_->GetProfile())) {
+     agent_prefs->SetString(prefs::kDesignerTools,
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 6d5f6bffc0..cee0cb663b 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -462,6 +462,13 @@ class SidebarHandler : public mojom::SidebarHandler,
+ 
+   // The handler of `browser`'s Meridian page, if it has one.
+   static SidebarHandler* For(BrowserWindowInterface* browser);
++  // The quit sheet about Workbench chats that work
++  // (workbench/agents_background.h), in this window's page.
++  bool CanAsk() const { return page_.is_connected(); }
++  void AskAgentsQuit(
++      const std::string& texts_json,
++      const std::string& chats_json,
++      base::OnceCallback<void(const std::string&, bool)> done);
+   // "Save password?" for `contents` (a tab of this window) in the page;
+   // false when the page isn't there (Chromium's bubble shows instead).
+   bool OfferSavePassword(content::WebContents* contents);
+diff --git a/chrome/browser/meridian/workbench/agents_away.cc b/chrome/browser/meridian/workbench/agents_away.cc
+new file mode 100644
+index 0000000000..e0618f423d
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agents_away.cc
+@@ -0,0 +1,296 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/agents_away.h"
++
++#include <algorithm>
++#include <utility>
++
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "third_party/re2/src/re2/re2.h"
++
++namespace meridian::workbench {
++
++namespace {
++
++std::string Str(const base::DictValue& d, std::string_view key) {
++  const std::string* v = d.FindString(key);
++  return v ? *v : std::string();
++}
++
++std::string Text(const base::DictValue& config, std::string_view key) {
++  const base::DictValue* texts = config.FindDict("texts");
++  return texts ? Str(*texts, key) : std::string();
++}
++
++}  // namespace
++
++bool NotificationWaits(std::string_view type, std::string_view message) {
++  return type == "permission_prompt" || type == "elicitation_dialog" ||
++         (type.empty() &&
++          RE2::PartialMatch(message, "(?i)permission|approve|input"));
++}
++
++AwayChat::AwayChat() = default;
++AwayChat::AwayChat(AwayChat&&) = default;
++AwayChat& AwayChat::operator=(AwayChat&&) = default;
++AwayChat::~AwayChat() = default;
++
++std::string AwayChat::name() const {
++  return !name_.empty() ? name_ : fallback_name_;
++}
++
++void AwayChat::SetFallbackName(const std::string& name) {
++  fallback_name_ = name.substr(0, 200);
++}
++
++AwayChat::Change AwayChat::Set(const std::string& state) {
++  Change change;
++  if (state == state_) {
++    return change;
++  }
++  const bool was_busy = busy();
++  change.changed = true;
++  if (state == kChatDone && was_busy) {
++    change.notify = kChatDone;
++  } else if (state == kChatNeeds) {
++    change.notify = kChatNeeds;
++  }
++  state_ = state;
++  return change;
++}
++
++bool AwayChat::FromBrowser(std::string_view state,
++                           const std::string& name,
++                           const std::string& kind) {
++  std::string next = kChatIdle;
++  if (state == "working") {
++    next = kChatWorking;
++  } else if (state == "needs_you" || state == "needs") {
++    next = kChatNeeds;
++  } else if (state == "done") {
++    next = kChatDone;
++  }
++  const bool changed =
++      next != state_ || (!name.empty() && name != name_) || kind != kind_;
++  state_ = next;
++  if (!name.empty()) {
++    name_ = name.substr(0, 200);
++  }
++  kind_ = kind == "question" ? "question" : kind.empty() ? "" : "permission";
++  if (state_ != kChatNeeds) {
++    kind_.clear();
++  }
++  // What it was doing is Meridian's to say: nothing older carries over.
++  detail_key_.clear();
++  detail_arg_.clear();
++  return changed;
++}
++
++AwayChat::Change AwayChat::OnProgram(const ProgramStatus::Summary& s) {
++  // As Mission Control reads a program's report (ReportProgramStatus).
++  if (s.state == "blocked") {
++    kind_ = s.kind == "question" ? "question" : "permission";
++    detail_key_.clear();
++    detail_arg_ = s.msg;
++    return Set(kChatNeeds);
++  }
++  if (s.state == "working") {
++    kind_.clear();
++    return Set(kChatWorking);
++  }
++  if (s.state == "done" || s.state == "error") {
++    kind_.clear();
++    detail_key_ = s.state == "error" && s.msg.empty() ? "d_failed" : "";
++    detail_arg_ = s.msg;
++    return Set(kChatDone);
++  }
++  kind_.clear();
++  return Set(kChatIdle);
++}
++
++AwayChat::Change AwayChat::OnHook(const base::DictValue& line) {
++  const std::string event = Str(line, "event");
++  const std::string tool = Str(line, "tool");
++  const std::string summary = Str(line, "summary");
++  // Codex says only when a turn ends.
++  if (Str(line, "kind") == "codex") {
++    if (event == "TurnComplete") {
++      detail_key_.clear();
++      detail_arg_.clear();
++      return Set(kChatDone);
++    }
++    return Change();
++  }
++  // As Mission Control moves a Claude Code session's root on (OnClaudeEvent;
++  // a subagent's events count for its session).
++  if (event == "UserPromptSubmit") {
++    files_.clear();
++    kind_.clear();
++    return Set(kChatWorking);
++  }
++  if (event == "PreToolUse") {
++    if (state_ == kChatNeeds) {
++      return Change();
++    }
++    kind_.clear();
++    return Set(kChatWorking);
++  }
++  if (event == "PostToolUse" || event == "PostToolUseFailure") {
++    const std::string edited = Str(line, "edited");
++    if (event == "PostToolUse" && !edited.empty() &&
++        !line.FindBool("error").value_or(false) &&
++        !std::ranges::contains(files_, edited) && files_.size() < 1000) {
++      files_.push_back(edited);
++    }
++    kind_.clear();
++    return Set(kChatWorking);
++  }
++  if (event == "PermissionRequest") {
++    kind_ = "permission";
++    if (tool == "Bash" && !summary.empty()) {
++      detail_key_ = "d_run";
++      detail_arg_ = summary;
++    } else {
++      detail_key_ = "d_permission";
++      detail_arg_ = tool + (summary.empty() ? "" : " · " + summary);
++    }
++    return Set(kChatNeeds);
++  }
++  if (event == "Notification") {
++    const std::string type = Str(line, "notification_type");
++    const std::string message = Str(line, "message");
++    if (!NotificationWaits(type, message)) {
++      return Change();
++    }
++    // A permission request said already what for.
++    if (state_ != kChatNeeds) {
++      kind_ = type == "elicitation_dialog" ? "question" : "permission";
++      detail_key_.clear();
++      detail_arg_ = message;
++    }
++    return Set(kChatNeeds);
++  }
++  if (event == "Stop" || event == "StopFailure") {
++    kind_.clear();
++    if (event == "StopFailure") {
++      detail_key_ = "d_failed";
++      detail_arg_.clear();
++    } else if (!files_.empty()) {
++      detail_key_ = "d_files";
++      detail_arg_ = base::NumberToString(files_.size());
++    } else {
++      detail_key_.clear();
++      detail_arg_.clear();
++    }
++    return Set(kChatDone);
++  }
++  if (event == "SessionStart" && state_ != kChatNeeds) {
++    kind_.clear();
++    return Set(state_ == kChatDone ? kChatDone : kChatIdle);
++  }
++  return Change();
++}
++
++std::string FillText(std::string_view text, std::string_view arg) {
++  std::string out(text);
++  const size_t at = out.find("$1");
++  if (at != std::string::npos) {
++    out.replace(at, 2, arg);
++  }
++  return out;
++}
++
++namespace {
++
++std::string ChatName(const AwayChat& chat, const base::DictValue& config) {
++  std::string name = chat.name();
++  return name.empty() ? Text(config, "chat") : name;
++}
++
++std::string StatusText(const AwayChat& chat, const base::DictValue& config) {
++  if (chat.state() == kChatWorking) {
++    return Text(config, "st_working");
++  }
++  if (chat.state() == kChatNeeds) {
++    return Text(config,
++                chat.kind() == "question" ? "st_question" : "st_permission");
++  }
++  return Text(config, "st_done");
++}
++
++}  // namespace
++
++base::DictValue AwayMenu(const std::vector<AwayRow>& rows,
++                         const base::DictValue& config,
++                         bool browser_open) {
++  base::ListValue list;
++  bool busy = false;
++  for (const AwayRow& row : rows) {
++    if (!row.chat || !row.chat->listed()) {
++      continue;
++    }
++    busy = busy || row.chat->busy();
++    list.Append(base::DictValue()
++                    .Set("id", row.id)
++                    .Set("name", ChatName(*row.chat, config))
++                    .Set("state", row.chat->state())
++                    .Set("status", StatusText(*row.chat, config)));
++  }
++  const std::string count = base::NumberToString(list.size());
++  const bool visible = !browser_open && busy &&
++                       config.FindBool("icon").value_or(true) &&
++                       config.FindDict("texts");
++  base::DictValue menu;
++  menu.Set("type", "menu");
++  menu.Set("visible", visible);
++  menu.Set("count", static_cast<int>(list.size()));
++  // English says "1 agent" (other languages' words here need no plural).
++  auto counted = [&](const char* key) {
++    std::string one = Text(config, std::string(key) + "_one");
++    return FillText(list.size() == 1 && !one.empty() ? one : Text(config, key),
++                    count);
++  };
++  menu.Set("head", counted("menu_head"));
++  menu.Set("sub", Text(config, "menu_sub"));
++  menu.Set("open", Text(config, "open"));
++  menu.Set("stopAll", Text(config, "stop_all"));
++  menu.Set("confirm", counted("confirm"));
++  menu.Set("cancel", Text(config, "cancel"));
++  menu.Set("stop", Text(config, "stop"));
++  menu.Set("footer", Text(config, "footer"));
++  menu.Set("rows", std::move(list));
++  menu.Set("test", config.FindBool("test").value_or(false));
++  return menu;
++}
++
++base::DictValue AwayNotification(const AwayRow& row,
++                                 const std::string& change,
++                                 const base::DictValue& config,
++                                 bool browser_open) {
++  if (browser_open || !row.chat || change.empty() ||
++      !config.FindBool("notify").value_or(true) || !config.FindDict("texts")) {
++    return base::DictValue();
++  }
++  const AwayChat& chat = *row.chat;
++  const std::string name = ChatName(chat, config);
++  const std::string title =
++      FillText(Text(config, change == kChatDone ? "n_done" : "n_needs"), name);
++  std::string body =
++      chat.detail_key().empty()
++          ? chat.detail_arg()
++          : FillText(Text(config, chat.detail_key()), chat.detail_arg());
++  body = std::string(base::TruncateUTF8ToByteSize(body, 300));
++  return base::DictValue()
++      .Set("type", "notify")
++      .Set("id", row.id)
++      .Set("kind", change)
++      .Set("title", title)
++      .Set("body", body)
++      .Set("button", Text(config, "n_open"))
++      .Set("test", config.FindBool("test").value_or(false));
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/agents_away.h b/chrome/browser/meridian/workbench/agents_away.h
+new file mode 100644
+index 0000000000..291f847e23
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agents_away.h
+@@ -0,0 +1,125 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_AWAY_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_AWAY_H_
++
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/memory/raw_ptr_exclusion.h"
++#include "base/values.h"
++#include "chrome/browser/meridian/workbench/program_status.h"
++
++namespace meridian::workbench {
++
++// Agents in the background (1.7.2). Workbench chats run in the session host
++// (session_host.h) and go on after Meridian quits. While Meridian is closed
++// the host keeps each chat's state, shows the busy ones by the clock (the
++// Meridian Agents helper's status item) and tells, in a notification, when
++// one finished or waits for the person.
++//
++// The states are the Workbench chats list's dots (MissionControl::ChatState):
++// "working", "needs" (a permission or a question), "done" (a turn ended),
++// "idle". While Meridian runs it says each chat's state itself (the host only
++// keeps it); once it's closed, the chat's own reports move it on: its agent's
++// hooks (mission_hook.h, which reach the host when Meridian's socket is gone)
++// and what its program says with OSC 7501 (program_status.h).
++
++inline constexpr char kChatWorking[] = "working";
++inline constexpr char kChatNeeds[] = "needs";
++inline constexpr char kChatDone[] = "done";
++inline constexpr char kChatIdle[] = "idle";
++
++// Whether a Claude Code Notification hook means the session waits for the
++// person (a permission prompt, a question): Mission Control's rule, and the
++// host's.
++bool NotificationWaits(std::string_view type, std::string_view message);
++
++// One chat as the host keeps it.
++class AwayChat {
++ public:
++  // A change worth a notification: "done" (a turn ended), "needs" (it waits
++  // for the person), or "" (none).
++  struct Change {
++    bool changed = false;
++    std::string notify;
++  };
++
++  AwayChat();
++  AwayChat(AwayChat&&);
++  AwayChat& operator=(AwayChat&&);
++  ~AwayChat();
++
++  // What Meridian says while it runs: the chats list's state ("working",
++  // "needs_you"/"needs", "done", "idle", "unknown"), the chat's name and,
++  // for one that waits, what for ("permission", "question" or "").
++  bool FromBrowser(std::string_view state,
++                   const std::string& name,
++                   const std::string& kind);
++  // The name kept with the session (its meta), until Meridian names it.
++  void SetFallbackName(const std::string& name);
++  // Its program's OSC 7501 summary.
++  Change OnProgram(const ProgramStatus::Summary& summary);
++  // One of its agent's hook lines (mission_hook.h's FromClaudeEvent, or a
++  // Codex notify line).
++  Change OnHook(const base::DictValue& line);
++
++  const std::string& state() const { return state_; }
++  // Busy: by the clock while Meridian is closed (working, or waiting).
++  bool busy() const { return state_ == kChatWorking || state_ == kChatNeeds; }
++  // Listed (the quit sheet, the status item's menu): busy, or done and not
++  // looked at yet.
++  bool listed() const { return busy() || state_ == kChatDone; }
++  std::string name() const;
++  const std::string& kind() const { return kind_; }
++  // What a notification says under its title: a text key of the host's
++  // texts ("d_run", "d_permission", "d_files", "d_failed", "" for the
++  // message as it is) and its argument.
++  const std::string& detail_key() const { return detail_key_; }
++  const std::string& detail_arg() const { return detail_arg_; }
++
++ private:
++  Change Set(const std::string& state);
++
++  std::string state_ = kChatIdle;
++  std::string name_;
++  std::string fallback_name_;
++  std::string kind_;
++  std::string detail_key_;
++  std::string detail_arg_;
++  // Files the turn changed (PostToolUse "edited").
++  std::vector<std::string> files_;
++};
++
++// "$1" in `text` replaced by `arg`.
++std::string FillText(std::string_view text, std::string_view arg);
++
++// One chat for the models below: its host session id and state.
++struct AwayRow {
++  std::string id;
++  // Only on the stack, for one call (and in the session host, before
++  // anything of the browser is set up).
++  RAW_PTR_EXCLUSION const AwayChat* chat = nullptr;
++};
++
++// What the helper shows by the clock (JSON for agents_main.mm), from the
++// chats, Meridian's texts and settings (the browser's config: "texts",
++// "icon", "test", "app", "args"), and whether Meridian runs. Visible while
++// Meridian is closed, the icon is on and a chat is busy.
++base::DictValue AwayMenu(const std::vector<AwayRow>& rows,
++                         const base::DictValue& config,
++                         bool browser_open);
++
++// The notification for `change` ("done" or "needs") of a chat; an empty
++// dict when there is none to show (Meridian runs, notifications are off).
++base::DictValue AwayNotification(const AwayRow& row,
++                                 const std::string& change,
++                                 const base::DictValue& config,
++                                 bool browser_open);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_AWAY_H_
+diff --git a/chrome/browser/meridian/workbench/agents_away_unittest.cc b/chrome/browser/meridian/workbench/agents_away_unittest.cc
+new file mode 100644
+index 0000000000..5f86ce49ee
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agents_away_unittest.cc
+@@ -0,0 +1,226 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/agents_away.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++base::DictValue Hook(const char* event) {
++  return base::DictValue().Set("kind", "claude").Set("event", event);
++}
++
++base::DictValue Config() {
++  return base::DictValue()
++      .Set("texts", base::DictValue()
++                        .Set("menu_head", "Meridian is looking after $1 agents")
++                        .Set("confirm", "Stop $1 agents?")
++                        .Set("st_working", "working")
++                        .Set("st_done", "done, waiting for you")
++                        .Set("st_permission", "asking permission")
++                        .Set("st_question", "waiting for your answer")
++                        .Set("n_done", "Agent finished: $1")
++                        .Set("n_needs", "$1 is waiting for you")
++                        .Set("n_open", "Open")
++                        .Set("d_files", "Files changed: $1")
++                        .Set("d_run", "The agent wants to run $1.")
++                        .Set("d_permission", "The agent asks permission: $1")
++                        .Set("chat", "Chat"))
++      .Set("notify", true)
++      .Set("icon", true);
++}
++
++TEST(AgentsAwayTest, NotificationWaitsAsMissionControlReadsIt) {
++  EXPECT_TRUE(NotificationWaits("permission_prompt", ""));
++  EXPECT_TRUE(NotificationWaits("elicitation_dialog", ""));
++  EXPECT_TRUE(NotificationWaits("", "Claude needs your permission to use Bash"));
++  EXPECT_FALSE(NotificationWaits("idle_prompt", "Claude is waiting for input"));
++  EXPECT_FALSE(NotificationWaits("", "Done"));
++}
++
++TEST(AgentsAwayTest, BrowserStatesMapToTheChatsList) {
++  AwayChat chat;
++  EXPECT_TRUE(chat.FromBrowser("working", "Fix sign-in", ""));
++  EXPECT_EQ(chat.state(), kChatWorking);
++  EXPECT_EQ(chat.name(), "Fix sign-in");
++  EXPECT_TRUE(chat.busy());
++  EXPECT_FALSE(chat.FromBrowser("working", "Fix sign-in", ""));
++  EXPECT_TRUE(chat.FromBrowser("needs_you", "", "permission"));
++  EXPECT_EQ(chat.state(), kChatNeeds);
++  EXPECT_EQ(chat.name(), "Fix sign-in") << "no name keeps the one it had";
++  EXPECT_EQ(chat.kind(), "permission");
++  chat.FromBrowser("done", "", "");
++  EXPECT_FALSE(chat.busy());
++  EXPECT_TRUE(chat.listed());
++  chat.FromBrowser("unknown", "", "");
++  EXPECT_EQ(chat.state(), kChatIdle);
++  EXPECT_FALSE(chat.listed());
++}
++
++TEST(AgentsAwayTest, HooksMoveAClaudeTurnOn) {
++  AwayChat chat;
++  chat.SetFallbackName("claude");
++  EXPECT_EQ(chat.name(), "claude");
++  AwayChat::Change c = chat.OnHook(Hook("UserPromptSubmit"));
++  EXPECT_TRUE(c.changed);
++  EXPECT_EQ(c.notify, "");
++  EXPECT_EQ(chat.state(), kChatWorking);
++  chat.OnHook(Hook("PostToolUse").Set("edited", "a.ts"));
++  chat.OnHook(Hook("PostToolUse").Set("edited", "b.ts"));
++  chat.OnHook(Hook("PostToolUse").Set("edited", "a.ts"));
++  // A permission: waiting, with what for.
++  c = chat.OnHook(
++      Hook("PermissionRequest").Set("tool", "Bash").Set("summary", "npm install"));
++  EXPECT_EQ(c.notify, kChatNeeds);
++  EXPECT_EQ(chat.state(), kChatNeeds);
++  EXPECT_EQ(chat.detail_key(), "d_run");
++  EXPECT_EQ(chat.detail_arg(), "npm install");
++  // Its notification right after doesn't notify again, nor lose the detail.
++  c = chat.OnHook(Hook("Notification")
++                      .Set("notification_type", "permission_prompt")
++                      .Set("message", "Claude needs your permission"));
++  EXPECT_FALSE(c.changed);
++  EXPECT_EQ(chat.detail_key(), "d_run");
++  // PreToolUse while waiting doesn't flip it back.
++  EXPECT_FALSE(chat.OnHook(Hook("PreToolUse")).changed);
++  // Answered: working again, then the turn ends.
++  chat.OnHook(Hook("PostToolUse"));
++  EXPECT_EQ(chat.state(), kChatWorking);
++  c = chat.OnHook(Hook("Stop"));
++  EXPECT_EQ(c.notify, kChatDone);
++  EXPECT_EQ(chat.state(), kChatDone);
++  EXPECT_EQ(chat.detail_key(), "d_files");
++  EXPECT_EQ(chat.detail_arg(), "2");
++  // The idle prompt afterwards changes nothing.
++  EXPECT_FALSE(chat.OnHook(Hook("Notification")
++                               .Set("notification_type", "idle_prompt"))
++                   .changed);
++  // A new turn starts counting files anew.
++  chat.OnHook(Hook("UserPromptSubmit"));
++  chat.OnHook(Hook("Stop"));
++  EXPECT_EQ(chat.detail_key(), "");
++}
++
++TEST(AgentsAwayTest, OtherToolsAskWithTheirName) {
++  AwayChat chat;
++  chat.OnHook(Hook("UserPromptSubmit"));
++  chat.OnHook(
++      Hook("PermissionRequest").Set("tool", "Edit").Set("summary", "a.ts"));
++  EXPECT_EQ(chat.detail_key(), "d_permission");
++  EXPECT_EQ(chat.detail_arg(), "Edit · a.ts");
++  // A question (elicitation) without a permission request first.
++  AwayChat q;
++  q.OnHook(Hook("UserPromptSubmit"));
++  q.OnHook(Hook("Notification")
++               .Set("notification_type", "elicitation_dialog")
++               .Set("message", "Which one?"));
++  EXPECT_EQ(q.kind(), "question");
++  EXPECT_EQ(q.detail_arg(), "Which one?");
++}
++
++TEST(AgentsAwayTest, CodexEndsATurnOnly) {
++  AwayChat chat;
++  chat.FromBrowser("working", "codex", "");
++  EXPECT_FALSE(chat.OnHook(base::DictValue()
++                               .Set("kind", "codex")
++                               .Set("event", "Notify"))
++                   .changed);
++  AwayChat::Change c = chat.OnHook(
++      base::DictValue().Set("kind", "codex").Set("event", "TurnComplete"));
++  EXPECT_EQ(c.notify, kChatDone);
++}
++
++TEST(AgentsAwayTest, ProgramStatusAsMissionControlReadsIt) {
++  AwayChat chat;
++  ProgramStatus::Summary s;
++  s.state = "working";
++  EXPECT_TRUE(chat.OnProgram(s).changed);
++  EXPECT_EQ(chat.state(), kChatWorking);
++  s.state = "blocked";
++  s.kind = "question";
++  s.msg = "Deploy to prod?";
++  AwayChat::Change c = chat.OnProgram(s);
++  EXPECT_EQ(c.notify, kChatNeeds);
++  EXPECT_EQ(chat.kind(), "question");
++  s = {};
++  s.state = "done";
++  s.msg = "Tests pass";
++  c = chat.OnProgram(s);
++  EXPECT_EQ(c.notify, kChatDone);
++  EXPECT_EQ(chat.detail_arg(), "Tests pass");
++  // Done after done (or idle) isn't news.
++  EXPECT_EQ(chat.OnProgram(s).notify, "");
++  s = {};
++  EXPECT_EQ(chat.OnProgram(s).notify, "");
++  EXPECT_EQ(chat.state(), kChatIdle);
++}
++
++TEST(AgentsAwayTest, MenuShowsWhileClosedAndBusy) {
++  AwayChat a, b, c, d;
++  a.FromBrowser("working", "Fix Google sign-in", "");
++  b.FromBrowser("done", "Update README", "");
++  c.FromBrowser("needs_you", "Review PR #214", "permission");
++  d.FromBrowser("idle", "zsh", "");
++  std::vector<AwayRow> rows = {{"a", &a}, {"b", &b}, {"c", &c}, {"d", &d}};
++  base::DictValue menu = AwayMenu(rows, Config(), /*browser_open=*/false);
++  EXPECT_EQ(menu.FindBool("visible"), true);
++  EXPECT_EQ(*menu.FindInt("count"), 3);
++  EXPECT_EQ(*menu.FindString("head"), "Meridian is looking after 3 agents");
++  EXPECT_EQ(*menu.FindString("confirm"), "Stop 3 agents?");
++  const base::ListValue& list = *menu.FindList("rows");
++  ASSERT_EQ(list.size(), 3u);
++  EXPECT_EQ(*list[0].GetDict().FindString("status"), "working");
++  EXPECT_EQ(*list[1].GetDict().FindString("status"), "done, waiting for you");
++  EXPECT_EQ(*list[2].GetDict().FindString("status"), "asking permission");
++  EXPECT_EQ(*list[2].GetDict().FindString("id"), "c");
++  // Meridian open: hidden.
++  EXPECT_EQ(AwayMenu(rows, Config(), true).FindBool("visible"), false);
++  // The icon turned off in Settings: hidden.
++  EXPECT_EQ(AwayMenu(rows, Config().Set("icon", false), false)
++                .FindBool("visible"),
++            false);
++  // Nothing busy (only done and idle ones): it goes away by itself.
++  a.FromBrowser("done", "", "");
++  c.FromBrowser("idle", "", "");
++  menu = AwayMenu(rows, Config(), false);
++  EXPECT_EQ(menu.FindBool("visible"), false);
++  // No config yet (Meridian never said its words): nothing shows.
++  a.FromBrowser("working", "", "");
++  EXPECT_EQ(AwayMenu(rows, base::DictValue(), false).FindBool("visible"),
++            false);
++}
++
++TEST(AgentsAwayTest, NotificationsWhileClosed) {
++  AwayChat chat;
++  chat.FromBrowser("working", "Fix Google sign-in", "");
++  chat.OnHook(Hook("PostToolUse").Set("edited", "a.ts"));
++  AwayChat::Change c = chat.OnHook(Hook("Stop"));
++  base::DictValue n =
++      AwayNotification({"s1", &chat}, c.notify, Config(), false);
++  EXPECT_EQ(*n.FindString("title"), "Agent finished: Fix Google sign-in");
++  EXPECT_EQ(*n.FindString("body"), "Files changed: 1");
++  EXPECT_EQ(*n.FindString("button"), "Open");
++  EXPECT_EQ(*n.FindString("id"), "s1");
++  // Meridian open, or notifications off: none.
++  EXPECT_TRUE(AwayNotification({"s1", &chat}, c.notify, Config(), true).empty());
++  EXPECT_TRUE(AwayNotification({"s1", &chat}, c.notify,
++                               Config().Set("notify", false), false)
++                  .empty());
++  c = chat.OnHook(
++      Hook("PermissionRequest").Set("tool", "Bash").Set("summary", "npm install"));
++  n = AwayNotification({"s1", &chat}, c.notify, Config(), false);
++  EXPECT_EQ(*n.FindString("title"), "Fix Google sign-in is waiting for you");
++  EXPECT_EQ(*n.FindString("body"), "The agent wants to run npm install.");
++  // No name at all: the texts' word for a chat.
++  AwayChat nameless;
++  nameless.FromBrowser("working", "", "");
++  c = nameless.OnHook(Hook("Stop"));
++  n = AwayNotification({"s2", &nameless}, c.notify, Config(), false);
++  EXPECT_EQ(*n.FindString("title"), "Agent finished: Chat");
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/agents_background.cc b/chrome/browser/meridian/workbench/agents_background.cc
+new file mode 100644
+index 0000000000..8a82cbcff9
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agents_background.cc
+@@ -0,0 +1,307 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/agents_background.h"
++
++#include <map>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "base/command_line.h"
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
++#include "base/json/json_writer.h"
++#include "base/no_destructor.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/task/thread_pool.h"
++#include "base/values.h"
++#include "build/build_config.h"
++#include "chrome/browser/browser_process.h"
++#include "chrome/browser/meridian/prefs.h"
++#include "chrome/browser/meridian/sidebar_handler.h"
++#include "chrome/browser/meridian/space_profiles.h"
++#include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/workbench_handler.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/profiles/profile_manager.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
++#include "chrome/grit/generated_resources.h"
++#include "components/prefs/pref_service.h"
++#include "mojo/public/cpp/bindings/callback_helpers.h"
++#include "ui/base/l10n/l10n_util.h"
++
++#if BUILDFLAG(IS_POSIX)
++#include <unistd.h>
++
++#include "chrome/browser/meridian/workbench/session_host.h"
++#endif
++#if BUILDFLAG(IS_MAC)
++#include "base/apple/bundle_locations.h"
++#endif
++
++namespace meridian::workbench {
++
++namespace {
++
++constexpr char kOpenChatSwitch[] = "meridian-open-chat";
++
++// The main profile's prefs (the Workbench's settings live there).
++PrefService* MainPrefs() {
++  Profile* profile = nullptr;
++  if (BrowserWindowInterface* browser =
++          GetLastActiveBrowserWindowInterfaceWithAnyProfile()) {
++    profile = browser->GetProfile();
++  } else if (g_browser_process && g_browser_process->profile_manager()) {
++    for (Profile* p : g_browser_process->profile_manager()->GetLoadedProfiles()) {
++      if (!p->IsOffTheRecord()) {
++        profile = p;
++        break;
++      }
++    }
++  }
++  return profile ? MainProfileFor(profile->GetOriginalProfile())->GetPrefs()
++                 : nullptr;
++}
++
++std::string S(int id) {
++  return l10n_util::GetStringUTF8(id);
++}
++
++// Every word the sheet, the status item and the notifications use ("$1":
++// a count or a chat's name), in Meridian's language.
++base::DictValue Texts() {
++  return base::DictValue()
++      .Set("title", S(IDS_MERIDIAN_AGENTS_QUIT_TITLE))
++      .Set("body", S(IDS_MERIDIAN_AGENTS_QUIT_BODY))
++      .Set("plus", S(IDS_MERIDIAN_AGENTS_QUIT_PLUS))
++      .Set("minus", S(IDS_MERIDIAN_AGENTS_QUIT_MINUS))
++      .Set("dont", S(IDS_MERIDIAN_AGENTS_QUIT_DONT_ASK))
++      .Set("stopQuit", S(IDS_MERIDIAN_AGENTS_QUIT_STOP))
++      .Set("keepQuit", S(IDS_MERIDIAN_AGENTS_QUIT_KEEP))
++      .Set("st_working", S(IDS_MERIDIAN_AGENTS_WORKING))
++      .Set("st_done", S(IDS_MERIDIAN_AGENTS_DONE))
++      .Set("st_permission", S(IDS_MERIDIAN_AGENTS_PERMISSION))
++      .Set("st_question", S(IDS_MERIDIAN_AGENTS_QUESTION))
++      .Set("menu_head", S(IDS_MERIDIAN_AGENTS_MENU_HEAD))
++      .Set("menu_head_one", S(IDS_MERIDIAN_AGENTS_MENU_HEAD_ONE))
++      .Set("menu_sub", S(IDS_MERIDIAN_AGENTS_MENU_SUB))
++      .Set("open", S(IDS_MERIDIAN_AGENTS_MENU_OPEN))
++      .Set("stop_all", S(IDS_MERIDIAN_AGENTS_MENU_STOP_ALL))
++      .Set("confirm", S(IDS_MERIDIAN_AGENTS_MENU_CONFIRM))
++      .Set("confirm_one", S(IDS_MERIDIAN_AGENTS_MENU_CONFIRM_ONE))
++      .Set("cancel", S(IDS_MERIDIAN_AGENTS_MENU_CANCEL))
++      .Set("stop", S(IDS_MERIDIAN_AGENTS_MENU_STOP))
++      .Set("footer", S(IDS_MERIDIAN_AGENTS_MENU_FOOTER))
++      .Set("n_done", S(IDS_MERIDIAN_AGENTS_NOTIFY_DONE))
++      .Set("n_needs", S(IDS_MERIDIAN_AGENTS_NOTIFY_NEEDS))
++      .Set("n_open", S(IDS_MERIDIAN_AGENTS_NOTIFY_OPEN))
++      .Set("d_files", S(IDS_MERIDIAN_AGENTS_DETAIL_FILES))
++      .Set("d_run", S(IDS_MERIDIAN_AGENTS_DETAIL_RUN))
++      .Set("d_permission", S(IDS_MERIDIAN_AGENTS_DETAIL_PERMISSION))
++      .Set("d_failed", S(IDS_MERIDIAN_AGENTS_DETAIL_FAILED))
++      .Set("chat", S(IDS_MERIDIAN_AGENTS_CHAT));
++}
++
++#if BUILDFLAG(IS_POSIX)
++std::string UserDataDir() {
++  return g_browser_process && g_browser_process->profile_manager()
++             ? g_browser_process->profile_manager()
++                   ->user_data_dir()
++                   .AsUTF8Unsafe()
++             : std::string();
++}
++
++// What the host shows chats with once Meridian is closed.
++std::string HostConfig() {
++  PrefService* prefs = MainPrefs();
++  base::DictValue config;
++  config.Set("texts", Texts());
++  config.Set("notify",
++             prefs ? prefs->GetBoolean(prefs::kAgentsNotifyClosed) : true);
++  config.Set("icon", prefs ? prefs->GetBoolean(prefs::kAgentsMenuIcon) : true);
++  // A test's Meridian (a temporary profile driven by a test): its host
++  // builds the menu and the notifications but puts nothing on the screen.
++  config.Set("test", TestSwitchesAllowed());
++#if BUILDFLAG(IS_MAC)
++  config.Set("app", base::apple::OuterBundlePath().AsUTF8Unsafe());
++#endif
++  // Opened again with the profile it ran with.
++  base::ListValue args;
++  const base::CommandLine& cl = *base::CommandLine::ForCurrentProcess();
++  if (cl.HasSwitch("user-data-dir")) {
++    args.Append("--user-data-dir=" + UserDataDir());
++  }
++  config.Set("args", std::move(args));
++  return base::WriteJson(config).value_or("{}");
++}
++
++// The connections, on their own sequence (they block).
++scoped_refptr<base::SequencedTaskRunner> HostRunner() {
++  static base::NoDestructor<scoped_refptr<base::SequencedTaskRunner>> runner(
++      base::ThreadPool::CreateSequencedTaskRunner(
++          {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
++           base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN}));
++  return *runner;
++}
++
++// Host protocol -> the connection (on HostRunner only). They close when
++// Meridian's process ends: that's how a host knows it quit.
++std::map<int, int>& Connections() {
++  static base::NoDestructor<std::map<int, int>> connections;
++  return *connections;
++}
++
++void ConnectOnRunner(const std::string& user_data_dir,
++                     const std::string& config) {
++  std::map<int, int>& open = Connections();
++  for (int protocol : SessionHostProtocols(user_data_dir)) {
++    auto it = open.find(protocol);
++    if (it != open.end()) {
++      if (SendBrowserConfig(it->second, config)) {
++        continue;
++      }
++      // That host ended (another may have started since).
++      close(it->second);
++      open.erase(it);
++    }
++    const int fd = ConnectAsBrowser(user_data_dir, protocol, config);
++    if (fd >= 0) {
++      open[protocol] = fd;
++    }
++  }
++}
++
++void EndAgentsThen(base::OnceClosure then) {
++  base::ThreadPool::PostTaskAndReply(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
++      base::BindOnce(base::IgnoreResult(&EndAllSessions), UserDataDir()),
++      std::move(then));
++}
++#endif
++
++bool& Asking() {
++  static bool asking = false;
++  return asking;
++}
++
++bool& LetThrough() {
++  static bool pass = false;
++  return pass;
++}
++
++}  // namespace
++
++bool MaybeAskAboutAgentsBeforeQuit(base::OnceClosure quit) {
++#if BUILDFLAG(IS_POSIX)
++  if (LetThrough()) {
++    LetThrough() = false;
++    return false;
++  }
++  // A second ⌘Q while the sheet is up: the sheet answers.
++  if (Asking()) {
++    return true;
++  }
++  PrefService* prefs = MainPrefs();
++  if (!prefs) {
++    return false;
++  }
++  const std::string mode = prefs->GetString(prefs::kAgentsOnQuit);
++  if (mode == "keep") {
++    return false;
++  }
++  base::ListValue chats = WorkbenchHandler::BusyChats();
++  if (chats.empty()) {
++    return false;
++  }
++  base::OnceClosure go_on = base::BindOnce(
++      [](base::OnceClosure quit) {
++        LetThrough() = true;
++        std::move(quit).Run();
++      },
++      std::move(quit));
++  if (mode == "stop") {
++    EndAgentsThen(std::move(go_on));
++    return true;
++  }
++  BrowserWindowInterface* browser =
++      GetLastActiveBrowserWindowInterfaceWithAnyProfile();
++  SidebarHandler* sidebar = browser ? SidebarHandler::For(browser) : nullptr;
++  if (!sidebar || !sidebar->CanAsk()) {
++    return false;
++  }
++  // The sheet's rows: each chat's state in words.
++  base::DictValue texts = Texts();
++  for (base::Value& chat : chats) {
++    base::DictValue& c = chat.GetDict();
++    const std::string state = *c.FindString("state");
++    const std::string* kind = c.FindString("kind");
++    const char* key = state == "working" ? "st_working"
++                      : state == "done"  ? "st_done"
++                      : kind && *kind == "question" ? "st_question"
++                                                    : "st_permission";
++    c.Set("status", *texts.FindString(key));
++  }
++  Asking() = true;
++  sidebar->AskAgentsQuit(
++      base::WriteJson(texts).value_or("{}"),
++      base::WriteJson(chats).value_or("[]"),
++      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
++          base::BindOnce(
++              [](base::OnceClosure go_on, const std::string& choice,
++                 bool remember) {
++                Asking() = false;
++                if (choice != "keep" && choice != "stop") {
++                  return;
++                }
++                // "Don't ask again": the answer becomes the setting.
++                if (remember) {
++                  if (PrefService* prefs = MainPrefs()) {
++                    prefs->SetString(prefs::kAgentsOnQuit, choice);
++                  }
++                }
++                if (choice == "stop") {
++                  EndAgentsThen(std::move(go_on));
++                } else {
++                  std::move(go_on).Run();
++                }
++              },
++              std::move(go_on)),
++          std::string("cancel"), false));
++  return true;
++#else
++  return false;
++#endif
++}
++
++void ConnectAgentsHosts() {
++#if BUILDFLAG(IS_POSIX)
++  const std::string dir = UserDataDir();
++  if (dir.empty()) {
++    return;
++  }
++  HostRunner()->PostTask(FROM_HERE,
++                         base::BindOnce(&ConnectOnRunner, dir, HostConfig()));
++#endif
++}
++
++void UpdateAgentsHosts() {
++  ConnectAgentsHosts();
++}
++
++bool TakeChatToOpen(const std::string& session_id) {
++  static bool taken = false;
++  if (taken || session_id.empty()) {
++    return false;
++  }
++  const base::CommandLine& cl = *base::CommandLine::ForCurrentProcess();
++  if (cl.GetSwitchValueASCII(kOpenChatSwitch) != session_id) {
++    return false;
++  }
++  taken = true;
++  return true;
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/agents_background.h b/chrome/browser/meridian/workbench/agents_background.h
+new file mode 100644
+index 0000000000..2c11b6941b
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/agents_background.h
+@@ -0,0 +1,42 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_BACKGROUND_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_BACKGROUND_H_
++
++#include <string>
++
++#include "base/functional/callback_forward.h"
++
++namespace meridian::workbench {
++
++// Agents in the background (1.7.2), Meridian's side. Workbench chats go on
++// in the session host after a quit (session_host.h); the host shows them by
++// the clock and in notifications while Meridian is closed (agents_away.h).
++//
++// Quitting (⌘Q, the app menu's or the Dock's Quit) while chats work asks
++// first, in the window: «Агенты доделают работу без вас», with the chats and
++// "Stop and quit" / "Quit, keep them working" (Return). Settings → Workbench
++// "When I quit Meridian" ("ask", "keep", "stop"; "Don't ask again" sets it)
++// decides without the sheet. No chat working: Meridian quits as before.
++//
++// True when this took the quit over: `quit` runs once the quit goes on (the
++// next call lets it through); never when it was cancelled.
++bool MaybeAskAboutAgentsBeforeQuit(base::OnceClosure quit);
++
++// A running Meridian's connection to each session host there is (the host
++// shows nothing while it's there), with the settings and words the host
++// shows chats with once Meridian is closed. Call when a host may have
++// started (a chat started or was attached again, a window opened);
++// UpdateAgentsHosts after a setting changed. Non-blocking.
++void ConnectAgentsHosts();
++void UpdateAgentsHosts();
++
++// Meridian opened from the icon by the clock or a notification on a chat
++// (`--meridian-open-chat=<session id>`): true once, for that session.
++bool TakeChatToOpen(const std::string& session_id);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_BACKGROUND_H_
+diff --git a/chrome/browser/meridian/workbench/session_host.cc b/chrome/browser/meridian/workbench/session_host.cc
+index 0bf52b6d3e..b8c85d7206 100644
+--- a/chrome/browser/meridian/workbench/session_host.cc
++++ b/chrome/browser/meridian/workbench/session_host.cc
+@@ -32,6 +32,8 @@
+ #include <vector>
+ 
+ #include "base/base64.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
+ #include "base/base_paths.h"
+ #include "base/compiler_specific.h"
+ #include "base/containers/span.h"
+@@ -44,6 +46,8 @@
+ #include "base/synchronization/lock.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/meridian/agents_helper/agents_path.h"
++#include "chrome/browser/meridian/workbench/agents_away.h"
++#include "chrome/browser/meridian/workbench/program_status.h"
+ #include "crypto/secure_util.h"
+ 
+ extern char** environ;
+@@ -62,6 +66,9 @@ constexpr std::string_view kHostSwitch = "--meridian-session-host=";
+ constexpr std::string_view kLaunchSwitch = "--meridian-session-launch";
+ constexpr std::string_view kTokenSwitch = "--meridian-session-token=";
+ constexpr std::string_view kProtocolSwitch = "--meridian-session-protocol=";
++// The Meridian Agents helper's end of the line to its status item and
++// notifications (agents_main.mm --host): a file descriptor.
++constexpr std::string_view kUiSwitch = "--meridian-session-ui=";
+ constexpr size_t kScrollback = 2 << 20;      // per session, the tail
+ constexpr size_t kMaxFrame = 16 << 20;       // one frame
+ constexpr size_t kMaxQueued = 32 << 20;      // unsent to one client
+@@ -188,8 +195,32 @@ struct Session {
+   // A redraw: the size to put back, and when.
+   winsize restore = {};
+   int64_t restore_at = 0;
++  // Agents in the background (agents_away.h): the chat's state, what its
++  // program reports (OSC 7501) and its agent's Mission Control token (in
++  // the meta), which its hooks show when they come here.
++  AwayChat chat;
++  std::unique_ptr<ProgramStatus> program;
++  std::string token;
+ };
+ 
++// The browser's meta of a session (WorkbenchHandler::HostMeta): its agent's
++// token and a name to show until the browser names it.
++void ReadMeta(Session& s) {
++  std::optional<base::Value> meta = base::JSONReader::Read(s.meta, 0);
++  if (!meta || !meta->is_dict()) {
++    return;
++  }
++  const base::DictValue& m = meta->GetDict();
++  if (const std::string* token = m.FindString("token")) {
++    s.token = *token;
++  }
++  const std::string* name = m.FindStringByDottedPath("page.name");
++  const std::string* title = m.FindString("title");
++  s.chat.SetFallbackName(name && !name->empty() ? *name
++                         : title                ? *title
++                                                : std::string());
++}
++
+ struct Client {
+   int fd = -1;
+   std::string in;
+@@ -198,6 +229,9 @@ struct Client {
+   time_t since = 0;
+   std::string attached;  // a session id
+   bool close_after_flush = false;
++  // A running Meridian (it said so, 'P'): while one is connected, Meridian
++  // is open.
++  bool browser = false;
+ };
+ 
+ int64_t NowMs() {
+@@ -208,8 +242,25 @@ int64_t NowMs() {
+ 
+ class Host {
+  public:
+-  Host(int listener, std::string token, int protocol)
+-      : listener_(listener), token_(std::move(token)), protocol_(protocol) {}
++  Host(int listener,
++       std::string token,
++       int protocol,
++       std::string socket,
++       int ui)
++      : listener_(listener),
++        token_(std::move(token)),
++        protocol_(protocol),
++        socket_(std::move(socket)),
++        ui_(ui) {
++    if (ui_ >= 0) {
++      fcntl(ui_, F_SETFD, FD_CLOEXEC);
++      fcntl(ui_, F_SETFL, fcntl(ui_, F_GETFL) | O_NONBLOCK);
++#if BUILDFLAG(IS_MAC)
++      int one = 1;
++      setsockopt(ui_, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
++#endif
++    }
++  }
+ 
+   int Run() {
+     started_ = time(nullptr);
+@@ -231,11 +282,21 @@ class Host {
+           what.emplace_back(false, id);
+         }
+       }
++      // The helper's line, last (outside `what`).
++      const size_t ui_at = fds.size();
++      if (ui_ >= 0) {
++        fds.push_back({ui_, static_cast<short>(
++                                POLLIN | (ui_out_.empty() ? 0 : POLLOUT)),
++                       0});
++      }
+       int ready = poll(fds.data(), fds.size(), 200);
+       if (ready > 0 && (fds[0].revents & POLLIN)) {
+         Accept();
+       }
+-      for (size_t i = 1; ready > 0 && i < fds.size(); ++i) {
++      if (ready > 0 && ui_ >= 0 && fds[ui_at].revents) {
++        UiReady(fds[ui_at].revents);
++      }
++      for (size_t i = 1; ready > 0 && i < ui_at; ++i) {
+         if (!fds[i].revents) {
+           continue;
+         }
+@@ -295,17 +356,22 @@ class Host {
+       for (int fd : gone) {
+         Drop(fd);
+       }
+-      // Its lifetime: it ends once there is nothing to keep.
++      // Its lifetime: it ends once there is nothing to keep. (A running
++      // Meridian's connection keeps nothing: it only says Meridian is open.)
++      const bool working_clients =
++          std::ranges::any_of(clients_, [](const auto& kv) {
++            return !kv.second.browser;
++          });
+       if (!sessions_.empty()) {
+         had_sessions_ = true;
+         empty_since_ = 0;
+       } else if (had_sessions_) {
+         if (!empty_since_) {
+           empty_since_ = now;
+-        } else if (now - empty_since_ > kGraceSeconds && clients_.empty()) {
++        } else if (now - empty_since_ > kGraceSeconds && !working_clients) {
+           break;
+         }
+-      } else if (now - started_ > kFirstSessionSeconds && clients_.empty()) {
++      } else if (now - started_ > kFirstSessionSeconds && !working_clients) {
+         break;
+       }
+     }
+@@ -348,8 +414,13 @@ class Host {
+   }
+ 
+   void Drop(int fd) {
++    auto it = clients_.find(fd);
++    const bool browser = it != clients_.end() && it->second.browser;
+     clients_.erase(fd);
+     close(fd);
++    if (browser) {
++      UpdateUi();
++    }
+   }
+ 
+   void Send(Client& c, char type, std::string_view body) {
+@@ -389,6 +460,15 @@ class Host {
+     std::string body;
+     bool bad = false;
+     while (!c.close_after_flush && TakeFrame(c.in, &type, &body, &bad)) {
++      if (!c.authed && type == 'V') {
++        // An agent's hook while Meridian is closed (mission_hook.cc): its
++        // line, which names its session by the token only it was given.
++        HookLine(body);
++        Send(c, 'O', std::string());
++        c.close_after_flush = true;
++        c.in.clear();
++        return;
++      }
+       if (!c.authed) {
+         // The first frame says who it is, or the connection ends.
+         auto kv = ParseFields(body);
+@@ -442,6 +522,35 @@ class Host {
+           c.close_after_flush = true;
+           break;
+         }
++        case 'P': {
++          // A running Meridian: its settings and words for what shows while
++          // it's closed (JSON), again on every change. The connection stays
++          // until it quits.
++          std::optional<base::Value> config = base::JSONReader::Read(body, 0);
++          if (config && config->is_dict()) {
++            config_ = std::move(*config).TakeDict();
++          }
++          c.browser = true;
++          UpdateUi();
++          break;
++        }
++        case 'U':
++          // What it keeps and shows: the chats, the helper's last word.
++          Send(c, 'O', Fields({{"json", Status()}}));
++          c.close_after_flush = true;
++          break;
++        case 'I':
++          // Tests: an item of the status item's menu (or a notification's
++          // button) pressed, as the helper does it. Only for a test's
++          // Meridian (its config says so).
++          if (config_.FindBool("test").value_or(false)) {
++            ToUi(base::DictValue()
++                     .Set("type", "press")
++                     .Set("what", Field(ParseFields(body), "press")));
++          }
++          Send(c, 'O', std::string());
++          c.close_after_flush = true;
++          break;
+         default:
+           Fail(c, "unknown request");
+       }
+@@ -471,6 +580,8 @@ class Host {
+     if (spec.argv.empty() || spec.argv[0].empty() || spec.argv[0][0] != '/') {
+       return Fail(c, "nothing to run");
+     }
++    // Where its agent's hooks report while Meridian is closed.
++    spec.env["MERIDIAN_SESSION_SOCKET"] = socket_;
+     int master = -1;
+     const int pid = SpawnOnPty(spec, &master);
+     if (pid <= 0) {
+@@ -482,6 +593,7 @@ class Host {
+     s.pid = pid;
+     s.master = master;
+     s.meta = Field(kv, "meta");
++    ReadMeta(s);
+     const std::string id = s.id;
+     order_.push_back(id);
+     sessions_[id] = std::move(s);
+@@ -546,7 +658,17 @@ class Host {
+       }
+       case 'M':
+         s.meta = body.substr(0, 64 * 1024);
++        ReadMeta(s);
++        break;
++      case 'T': {
++        // What the chat is, as the running Meridian's chats list has it.
++        auto kv = ParseFields(body);
++        if (s.chat.FromBrowser(Field(kv, "state"), Field(kv, "name"),
++                               Field(kv, "kind"))) {
++          UpdateUi();
++        }
+         break;
++      }
+       case 'K':
+         Kill(s);
+         break;
+@@ -572,6 +694,17 @@ class Host {
+   }
+ 
+   void Output(Session& s, std::string_view data) {
++    // What its program says it does (OSC 7501): followed always, acted on
++    // while Meridian is closed (while it runs, Meridian says).
++    if (s.program || data.find("\x1b]7501;") != std::string_view::npos) {
++      if (!s.program) {
++        s.program = std::make_unique<ProgramStatus>();
++      }
++      std::string reply;
++      if (s.program->Feed(data, &reply) && !BrowserOpen()) {
++        Changed(s, s.chat.OnProgram(s.program->summary()));
++      }
++    }
+     s.scrollback.append(data);
+     if (s.scrollback.size() > kScrollback) {
+       s.scrollback.erase(0, s.scrollback.size() - kScrollback);
+@@ -643,6 +776,10 @@ class Host {
+       close(s.master);
+       std::erase(order_, s.id);
+       it = sessions_.erase(it);
++      ui_dirty_ = true;
++    }
++    if (ui_dirty_) {
++      UpdateUi();
+     }
+   }
+ 
+@@ -677,9 +814,196 @@ class Host {
+     }
+   }
+ 
++  bool BrowserOpen() const {
++    return std::ranges::any_of(
++        clients_, [](const auto& kv) { return kv.second.browser; });
++  }
++
++  std::vector<AwayRow> Rows() const {
++    std::vector<AwayRow> rows;
++    for (const std::string& id : order_) {
++      auto it = sessions_.find(id);
++      if (it != sessions_.end()) {
++        rows.push_back({id, &it->second.chat});
++      }
++    }
++    return rows;
++  }
++
++  // A chat moved on (while Meridian is closed): the menu again, and its
++  // notification.
++  void Changed(Session& s, const AwayChat::Change& change) {
++    if (!change.changed) {
++      return;
++    }
++    base::DictValue note = AwayNotification({s.id, &s.chat}, change.notify,
++                                            config_, BrowserOpen());
++    if (!note.empty()) {
++      notes_.Append(note.Clone());
++      if (notes_.size() > 20) {
++        notes_.erase(notes_.begin());
++      }
++      ToUi(std::move(note));
++    }
++    UpdateUi();
++  }
++
++  // An agent's hook line: its session, by the token in it.
++  void HookLine(const std::string& body) {
++    std::optional<base::Value> line = base::JSONReader::Read(body, 0);
++    if (!line || !line->is_dict()) {
++      return;
++    }
++    const std::string* token = line->GetDict().FindString("token");
++    if (!token || token->empty()) {
++      return;
++    }
++    for (auto& [id, s] : sessions_) {
++      if (!s.token.empty() && s.token.size() == token->size() &&
++          crypto::SecureMemEqual(base::as_byte_span(s.token),
++                                 base::as_byte_span(*token))) {
++        Changed(s, s.chat.OnHook(line->GetDict()));
++        return;
++      }
++    }
++  }
++
++  // The status item's menu, to the helper when it changed.
++  void UpdateUi() {
++    ui_dirty_ = false;
++    base::DictValue menu = AwayMenu(Rows(), config_, BrowserOpen());
++    if (menu == menu_) {
++      return;
++    }
++    menu_ = menu.Clone();
++    ToUi(std::move(menu));
++  }
++
++  void ToUi(base::DictValue message) {
++    if (ui_ < 0) {
++      return;
++    }
++    // Launching Meridian (a row, Open, a notification): with its words.
++    message.Set("app", config_.FindString("app") ? *config_.FindString("app")
++                                                 : std::string());
++    if (const base::ListValue* args = config_.FindList("args")) {
++      message.Set("args", args->Clone());
++    }
++    ui_out_ += base::WriteJson(message).value_or("{}") + "\n";
++    FlushUi();
++  }
++
++  void FlushUi() {
++    while (ui_ >= 0 && !ui_out_.empty()) {
++      ssize_t n = send(ui_, ui_out_.data(), ui_out_.size(), 0);
++      if (n <= 0) {
++        if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
++          return;
++        }
++        CloseUi();
++        return;
++      }
++      ui_out_.erase(0, static_cast<size_t>(n));
++    }
++  }
++
++  void CloseUi() {
++    close(ui_);
++    ui_ = -1;
++    ui_out_.clear();
++  }
++
++  void UiReady(short revents) {
++    if (revents & POLLOUT) {
++      FlushUi();
++    }
++    if (ui_ < 0 || !(revents & (POLLIN | POLLHUP | POLLERR))) {
++      return;
++    }
++    std::array<char, 4096> chunk;
++    ssize_t n = read(ui_, chunk.data(), chunk.size());
++    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
++      CloseUi();
++      return;
++    }
++    if (n < 0) {
++      return;
++    }
++    ui_in_.append(chunk.data(), static_cast<size_t>(n));
++    if (ui_in_.size() > 1 << 20) {
++      ui_in_.clear();
++    }
++    for (size_t nl; (nl = ui_in_.find('\n')) != std::string::npos;) {
++      const std::string line = ui_in_.substr(0, nl);
++      ui_in_.erase(0, nl + 1);
++      FromUi(line);
++    }
++  }
++
++  // What the helper did or was asked: "ack" (what it shows), "stop" (Stop
++  // all agents), "opened" (it launched Meridian), "notified".
++  void FromUi(const std::string& line) {
++    std::optional<base::Value> v = base::JSONReader::Read(line, 0);
++    if (!v || !v->is_dict()) {
++      return;
++    }
++    const std::string* type = v->GetDict().FindString("type");
++    if (!type) {
++      return;
++    }
++    if (*type == "stop") {
++      for (auto& [id, s] : sessions_) {
++        Kill(s);
++      }
++    } else if (*type == "ack") {
++      ack_ = std::move(*v).TakeDict();
++    } else if (*type == "opened" || *type == "notified") {
++      helper_log_.Append(std::move(*v));
++      if (helper_log_.size() > 20) {
++        helper_log_.erase(helper_log_.begin());
++      }
++    }
++  }
++
++  // 'U': what the host keeps and shows (JSON).
++  std::string Status() const {
++    base::ListValue chats;
++    for (const AwayRow& row : Rows()) {
++      chats.Append(base::DictValue()
++                       .Set("id", row.id)
++                       .Set("name", row.chat->name())
++                       .Set("state", row.chat->state())
++                       .Set("kind", row.chat->kind()));
++    }
++    int browsers = 0;
++    for (const auto& [fd, c] : clients_) {
++      browsers += c.browser;
++    }
++    return base::WriteJson(base::DictValue()
++                               .Set("browsers", browsers)
++                               .Set("helper", ui_ >= 0)
++                               .Set("chats", std::move(chats))
++                               .Set("menu", menu_.Clone())
++                               .Set("ack", ack_.Clone())
++                               .Set("notifications", notes_.Clone())
++                               .Set("helperLog", helper_log_.Clone()))
++        .value_or("{}");
++  }
++
+   const int listener_;
+   const std::string token_;
+   const int protocol_;
++  const std::string socket_;
++  int ui_;
++  std::string ui_in_;
++  std::string ui_out_;
++  bool ui_dirty_ = false;
++  // The running Meridian's last config ('P'), kept after it quits.
++  base::DictValue config_;
++  base::DictValue menu_;
++  base::DictValue ack_;
++  base::ListValue notes_;
++  base::ListValue helper_log_;
+   std::map<int, Client> clients_;
+   std::map<std::string, Session> sessions_;
+   std::vector<std::string> order_;
+@@ -1023,7 +1347,9 @@ int RunSessionLaunch(int argc, const char** argv) {
+       std::string(kProtocolSwitch) + Arg(argc, argv, kProtocolSwitch);
+   std::vector<char*> args;
+   std::string helper_path;
+-  std::string run = "--run";
++  // --host: as --run, and the helper shows the host's status item and
++  // notifications while Meridian is closed (agents_away.h).
++  std::string run = "--host";
+   std::string dashes = "--";
+   const base::FilePath helper = AgentsHelperPath();
+   if (!helper.empty()) {
+@@ -1111,7 +1437,9 @@ int RunSessionHost(int argc, const char** argv) {
+   if (chdir("/") != 0) {
+     return 1;
+   }
+-  const int code = Host(listener, token, protocol).Run();
++  int ui = -1;
++  base::StringToInt(Arg(argc, argv, kUiSwitch), &ui);
++  const int code = Host(listener, token, protocol, path, ui > 2 ? ui : -1).Run();
+   close(listener);
+   // Gone with it, unless a newer host of the same protocol took the name.
+   struct stat st;
+@@ -1259,6 +1587,43 @@ int CountSessions(const std::string& user_data_dir) {
+   return n;
+ }
+ 
++int ConnectAsBrowser(const std::string& user_data_dir,
++                     int protocol,
++                     const std::string& config) {
++  std::string buffer;
++  int fd = Hello(user_data_dir, protocol, &buffer);
++  if (fd < 0) {
++    return -1;
++  }
++  if (!SendAll(fd, Frame('P', config))) {
++    close(fd);
++    return -1;
++  }
++  return fd;
++}
++
++bool SendBrowserConfig(int fd, const std::string& config) {
++  return fd >= 0 && SendAll(fd, Frame('P', config));
++}
++
++std::vector<int> SessionHostProtocols(const std::string& user_data_dir) {
++  return HostProtocols(user_data_dir);
++}
++
++bool SendHookToHost(const std::string& socket, const std::string& line) {
++  int fd = ConnectTo(socket);
++  if (fd < 0) {
++    return false;
++  }
++  std::string buffer;
++  char type = 0;
++  std::string body;
++  const bool ok = SendAll(fd, Frame('V', line)) &&
++                  ReadFrame(fd, buffer, &type, &body) && type == 'O';
++  close(fd);
++  return ok;
++}
++
+ bool ClaimSession(const std::string& id) {
+   base::AutoLock hold(ClaimLock());
+   return Claimed().insert(id).second;
+diff --git a/chrome/browser/meridian/workbench/session_host.h b/chrome/browser/meridian/workbench/session_host.h
+index a478e95e63..484048a60a 100644
+--- a/chrome/browser/meridian/workbench/session_host.h
++++ b/chrome/browser/meridian/workbench/session_host.h
+@@ -94,6 +94,22 @@ int EndAllSessions(const std::string& user_data_dir);
+ // How many sessions the hosts for `user_data_dir` run now.
+ int CountSessions(const std::string& user_data_dir);
+ 
++// Agents in the background (agents_away.h). A running Meridian keeps a
++// connection to each host ('P'): while it's there the host knows Meridian is
++// open; its body (JSON) is the config the host shows chats with once Meridian
++// is closed (texts, "notify", "icon", "test", "app", "args"). -1 if the host
++// isn't there. The protocols of the hosts there may be, for it.
++int ConnectAsBrowser(const std::string& user_data_dir,
++                     int protocol,
++                     const std::string& config);
++// The config again on that connection (a setting changed); false once the
++// host is gone.
++bool SendBrowserConfig(int fd, const std::string& config);
++std::vector<int> SessionHostProtocols(const std::string& user_data_dir);
++// An agent's hook line (mission_hook.cc) to the host at `socket` (the
++// session's MERIDIAN_SESSION_SOCKET) when Meridian isn't there to take it.
++bool SendHookToHost(const std::string& socket, const std::string& line);
++
+ // Process-wide: sessions this browser has attached (a session is attached
+ // once). Claim is false if it already was.
+ bool ClaimSession(const std::string& id);
+diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
+index 2a5dfe6d7c..ae360dd9c6 100644
+--- a/chrome/browser/meridian/workbench/terminal.cc
++++ b/chrome/browser/meridian/workbench/terminal.cc
+@@ -602,6 +602,15 @@ void Terminal::SetHostMeta(std::string meta) {
+   }
+ }
+ 
++void Terminal::SetHostStatus(const std::string& state,
++                             const std::string& name,
++                             const std::string& kind) {
++  if (link_) {
++    link_->Send('T',
++                Fields({{"state", state}, {"name", name}, {"kind", kind}}));
++  }
++}
++
+ void Terminal::Redraw() {
+   if (link_) {
+     link_->Send('Z', std::string());
+diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
+index a7eeeca10c..90003302bd 100644
+--- a/chrome/browser/meridian/workbench/terminal.h
++++ b/chrome/browser/meridian/workbench/terminal.h
+@@ -75,6 +75,12 @@ class Terminal {
+   const std::string& session_id() const { return session_id_; }
+   bool hosted() const { return !session_id_.empty(); }
+   void SetHostMeta(std::string meta);
++  // Hosted: the chat's state as the Workbench's chats list shows it, its
++  // name, and what it waits for (agents_away.h): the host shows them while
++  // Meridian is closed.
++  void SetHostStatus(const std::string& state,
++                     const std::string& name,
++                     const std::string& kind);
+ 
+   // A full-screen program (Claude Code) draws itself again: one column
+   // narrower for a moment, then back (the same size again changes nothing).
+diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
+index ca34ba3812..50d8cd6b8b 100644
+--- a/chrome/browser/meridian/workbench/terminal_win.cc
++++ b/chrome/browser/meridian/workbench/terminal_win.cc
+@@ -326,5 +326,9 @@ void Terminal::Redraw() {}
+ 
+ void Terminal::SetHostMeta(std::string) {}
+ 
++void Terminal::SetHostStatus(const std::string&,
++                             const std::string&,
++                             const std::string&) {}
++
+ 
+ }  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 704bae6784..4b8a9e85de 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -61,6 +61,7 @@
+ #include "chrome/browser/meridian/workbench/git_command.h"
+ #include "chrome/browser/meridian/workbench/hubs.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
++#include "chrome/browser/meridian/workbench/agents_background.h"
+ #include "chrome/browser/meridian/workbench/program_status.h"
+ #include "chrome/browser/meridian/workbench/recent_projects.h"
+ #include "chrome/browser/meridian/workbench/sandbox.h"
+@@ -442,6 +443,67 @@ void WorkbenchHandler::QuitAndEndAgents() {
+ #endif
+ }
+ 
++// static
++base::ListValue WorkbenchHandler::BusyChats() {
++  base::ListValue out;
++  for (auto& [contents, handler] : Handlers()) {
++    for (const auto& [id, term] : handler->terms_) {
++      if (!term.terminal || !term.terminal->hosted() ||
++          !term.exited.is_none()) {
++        continue;
++      }
++      std::string state = handler->TermStatus(term);
++      if (state == "needs_you") {
++        state = "needs";
++      }
++      if (state != "working" && state != "needs" && state != "done") {
++        continue;
++      }
++      const bool question = term.status &&
++                            term.status->summary().state == "blocked" &&
++                            term.status->summary().kind == "question";
++      out.Append(base::DictValue()
++                     .Set("name", handler->TermName(id, term))
++                     .Set("state", state)
++                     .Set("kind", state == "needs"
++                                      ? (question ? "question" : "permission")
++                                      : ""));
++    }
++  }
++  return out;
++}
++
++std::string WorkbenchHandler::TermName(const std::string& id,
++                                       const Term& term) const {
++  auto it = term_names_.find(id);
++  if (it != term_names_.end() && !it->second.empty()) {
++    return it->second;
++  }
++  const std::string* name = term.meta.FindString("name");
++  return name && !name->empty() ? *name : term.title;
++}
++
++void WorkbenchHandler::PushHostStatus() {
++  for (auto& [id, term] : terms_) {
++    if (!term.terminal || !term.terminal->hosted()) {
++      continue;
++    }
++    const std::string state = TermStatus(term);
++    const std::string name = TermName(id, term);
++    const bool question = term.status &&
++                          term.status->summary().state == "blocked" &&
++                          term.status->summary().kind == "question";
++    const std::string kind =
++        state == "needs_you" ? (question ? "question" : "permission") : "";
++    std::string key = state + '\n' + name + '\n' + kind;
++    if (key == term.host_status) {
++      continue;
++    }
++    term.host_status = std::move(key);
++    term.terminal->SetHostStatus(state, name, kind);
++  }
++}
++
+ // ---------------------------------------------------------------- agents (MCP)
+ 
+ namespace {
+@@ -1874,6 +1936,8 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+         }
+       }
+     }
++    term_names_ = names;
++    PushHostStatus();
+     tabs::TabInterface* tab =
+         tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
+     if (mission::MissionControl* mission =
+@@ -4701,6 +4765,11 @@ void WorkbenchHandler::FinishTerminal(std::string id,
+         base::unexpected("Couldn’t start the terminal."));
+   }
+   term.terminal = std::move(terminal);
++  // A chat in the session host: Meridian says it's open to that host (it may
++  // have just started), and keeps it told how its chats are.
++  if (term.terminal->hosted()) {
++    ConnectAgentsHosts();
++  }
+   if (mission && !term.mission_node.empty()) {
+     mission->AttachTerminal(term.mission_node, id);
+   }
+@@ -4820,15 +4889,54 @@ void WorkbenchHandler::OnAdopted(Reply reply,
+     // (It draws itself again once the page has given it xterm's size:
+     // workbench.js redrawTerm. Here it would draw at the old page's width.)
+     FeedProgramStatus(id, scrollback);
++    // Meridian opened from the icon by the clock (or a notification) on
++    // this chat: it shows, once the page has it.
++    if (TakeChatToOpen(terms_[id].terminal->session_id())) {
++      chat_to_open_ = id;
++    }
+   }
+   base::ListValue list;
+   for (const auto& [id, term] : terms_) {
+     list.Append(TermInfo(id, term));
+   }
+   std::move(reply).Run(base::Value(std::move(list)));
++  if (!sessions.empty()) {
++    ConnectAgentsHosts();
++  }
++  if (!chat_to_open_.empty()) {
++    OpenChatSoon(std::move(chat_to_open_));
++  }
+ }
+ #endif
+ 
++void WorkbenchHandler::OpenChatSoon(std::string id) {
++  content::WebContents* contents = web_ui()->GetWebContents();
++  if (tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents)) {
++    if (BrowserWindowInterface* window = tab->GetBrowserWindowInterface()) {
++      TabStripModel* model = window->GetTabStripModel();
++      const int index = model->GetIndexOfWebContents(contents);
++      if (index != TabStripModel::kNoTab) {
++        model->ActivateTabAt(index);
++      }
++    }
++  }
++  // The page lists it after the answer above: again a moment later in case
++  // it wasn't there yet (showing it twice changes nothing).
++  for (int ms : {300, 1500}) {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE,
++        base::BindOnce(
++            [](base::WeakPtr<WorkbenchHandler> self, std::string id) {
++              if (self) {
++                FocusTerminal(self->web_ui()->GetWebContents(), id,
++                              std::string());
++              }
++            },
++            weak_factory_.GetWeakPtr(), id),
++        base::Milliseconds(ms));
++  }
++}
++
+ void WorkbenchHandler::AttachSink(const std::string& id) {
+   auto it = terms_.find(id);
+   if (it == terms_.end() || !it->second.sink) {
+@@ -5491,6 +5599,8 @@ void WorkbenchHandler::CountBackgroundTasks() {
+ }
+ 
+ void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {
++  // The chats' states, kept by the session host for when Meridian is closed.
++  PushHostStatus();
+   // The counts for the topbar chip.
+   base::DictValue counts = snapshot.FindDict("counts")->Clone();
+   counts.Set("type", "mission");
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index c6d6a2019a..cf82a692bb 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -69,6 +69,10 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   // hosts ends (Workbench chats otherwise run on after a quit), then
+   // Meridian quits.
+   static void QuitAndEndAgents();
++  // Agents in the background (agents_background.h): the chats of every
++  // Workbench that go on in the session host and work, wait for the person
++  // or are done unseen: [{name, state: working|needs|done, kind}].
++  static base::ListValue BusyChats();
+ 
+   // The Workbench tools agents call over Meridian's MCP (agent_service.cc;
+   // the stable API in meridianbrowser.app/workbench-mcp): `tool` is one of
+@@ -164,6 +168,9 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+     std::string status_node;
+     // Its output as plain text, what agents read and wait for (AgentTool).
+     std::unique_ptr<PlainText> text;
++    // The state, name and kind last given to the session host
++    // (agents_away.h), so each change goes once.
++    std::string host_status;
+   };
+ 
+   // AgentTool's parts. A terminal's id for agents is "<tab id>:<term id>".
+@@ -175,6 +182,12 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   std::string AgentTabId();
+   base::DictValue DescribeTerm(const std::string& id, Term& term);
+   std::string TermStatus(const Term& term);
++  // The chat's name as its tab shows it.
++  std::string TermName(const std::string& id, const Term& term) const;
++  // Each hosted chat's state to the session host (agents_away.h).
++  void PushHostStatus();
++  // The names the page gave its terminals' tabs (missionNames).
++  std::map<std::string, std::string> term_names_;
+   PlainText& TextOf(Term& term);
+   void AgentOpen(base::DictValue input, Reply reply);
+   void AgentSend(const std::string& id,
+@@ -333,6 +346,9 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+ #if BUILDFLAG(IS_POSIX)
+   void OnAdopted(Reply reply, std::vector<HostedSession> sessions);
+ #endif
++  // Meridian was opened on a chat (agents_background.h): its terminal shows.
++  void OpenChatSoon(std::string id);
++  std::string chat_to_open_;
+   // Terminals left running by a Workbench tab that closed: taken back.
+   void TakeParked();
+   struct Parked;
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 458a988a3a..2695979b0d 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -116,6 +116,8 @@ build_webui("build") {
+     "meridian/system_ask.ts",
+     "meridian/crash_ask.html.ts",
+     "meridian/crash_ask.ts",
++    "meridian/agents_quit.html.ts",
++    "meridian/agents_quit.ts",
+     "meridian/showcase.html.ts",
+     "meridian/showcase.ts",
+     "meridian/try_claude.html.ts",
+@@ -183,6 +185,7 @@ build_webui("build") {
+     "meridian/mac_ask.css",
+     "meridian/system_ask.css",
+     "meridian/crash_ask.css",
++    "meridian/agents_quit.css",
+     "meridian/showcase.css",
+     "meridian/try_claude.css",
+     "meridian/report.css",
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 88c318c6c2..b1c44f6566 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -229,6 +229,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+   </meridian-ai-consent>
+   <meridian-system-ask id="systemAsk"></meridian-system-ask>
+   <meridian-crash-ask id="crashAsk"></meridian-crash-ask>
++  <meridian-agents-quit id="agentsQuit"></meridian-agents-quit>
+   <meridian-update-sheet id="updateSheet"
+       @meridian-open-url="${this.onMeridianOpenUrl_}">
+   </meridian-update-sheet>
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 2d03d501f3..6271d5e80b 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -32,6 +32,7 @@ import './meridian/ai_consent.js';
+ import './meridian/update_sheet.js';
+ import './meridian/system_ask.js';
+ import './meridian/crash_ask.js';
++import './meridian/agents_quit.js';
+ import './meridian/site_control.js';
+ import './meridian/boost_editor.js';
+ import './meridian/remix_panel.js';
+diff --git a/chrome/browser/resources/webui_browser/meridian/agents_quit.css b/chrome/browser/resources/webui_browser/meridian/agents_quit.css
+new file mode 100644
+index 0000000000..9d6cd1caef
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/agents_quit.css
+@@ -0,0 +1,236 @@
++/* Copyright 2026 The Meridian Authors
++ * Use of this source code is governed by a BSD-style license that can be
++ * found in the LICENSE file. */
++
++/* #css_wrapper_metadata_start
++ * #type=style-lit
++ * #scheme=relative
++ * #css_wrapper_metadata_end */
++
++/* A macOS sheet: it comes down from the window's top edge. */
++:host {
++  position: fixed;
++  inset: 0;
++  z-index: 73;
++  display: none;
++  color: var(--meridian-text);
++  font-size: 13px;
++}
++
++:host([open]) {
++  display: block;
++}
++
++#overlay {
++  position: absolute;
++  inset: 0;
++  background: var(--meridian-overlay);
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++#sheet {
++  position: absolute;
++  left: 50%;
++  top: 0;
++  transform: translateX(-50%);
++  width: min(460px, calc(100% - 24px));
++  max-height: 92vh;
++  overflow-y: auto;
++  box-sizing: border-box;
++  padding: 20px 22px 16px;
++  border-radius: 0 0 13px 13px;
++  background: var(--meridian-surface);
++  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.16),
++    0 0 0 0.5px var(--meridian-border);
++  animation: down 180ms ease-out;
++}
++
++@keyframes down {
++  from {
++    transform: translate(-50%, -24px);
++    opacity: 0;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  #sheet {
++    animation: none;
++  }
++}
++
++.art {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  margin-bottom: 10px;
++}
++
++.icon {
++  flex: none;
++  width: 34px;
++  height: 34px;
++  border-radius: 9px;
++  background: linear-gradient(150deg, #a3a7f0, #6c70d6);
++  display: grid;
++  place-items: center;
++}
++
++h2 {
++  margin: 0;
++  font-size: 17px;
++  font-weight: 700;
++  line-height: 1.2;
++}
++
++#body {
++  margin: 0 0 10px;
++  line-height: 1.5;
++}
++
++#chats {
++  margin: 0 0 12px;
++  padding: 4px 0;
++  border-radius: 9px;
++  background: color-mix(in srgb, var(--meridian-text) 4.5%, var(--meridian-surface));
++}
++
++.chat {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  padding: 5px 12px;
++  white-space: nowrap;
++}
++
++.chat .name {
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.chat em {
++  margin-left: auto;
++  padding-left: 10px;
++  font-style: normal;
++  font-size: 12px;
++  color: var(--meridian-text-muted);
++}
++
++.dot {
++  flex: none;
++  width: 8px;
++  height: 8px;
++  border-radius: 50%;
++  background: #2f7bf6;
++}
++
++.dot.working {
++  animation: pulse 1.6s ease-in-out infinite;
++}
++
++.dot.needs {
++  background: #c97a06;
++}
++
++.dot.done {
++  background: #30a46c;
++}
++
++@keyframes pulse {
++  50% {
++    opacity: 0.45;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .dot.working {
++    animation: none;
++  }
++}
++
++.pm {
++  display: grid;
++  grid-template-columns: 18px minmax(0, 1fr);
++  gap: 4px 8px;
++  margin: 0 0 12px;
++  font-size: 12.5px;
++  line-height: 1.45;
++}
++
++.pm i {
++  font-style: normal;
++  font-weight: 700;
++  text-align: center;
++}
++
++.pm .plus {
++  color: #30a46c;
++}
++
++.pm .minus {
++  color: #c97a06;
++}
++
++.chk {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  margin: 0 0 14px;
++  font-size: 12.5px;
++  color: var(--meridian-text-muted);
++}
++
++.chk input {
++  width: 14px;
++  height: 14px;
++  margin: 0;
++  accent-color: var(--meridian-space);
++}
++
++footer {
++  display: flex;
++  justify-content: flex-end;
++  flex-wrap: wrap;
++  gap: 8px;
++}
++
++.btn {
++  padding: 6px 14px;
++  border: 0;
++  border-radius: 7px;
++  font: inherit;
++  font-weight: 500;
++  white-space: nowrap;
++  color: var(--meridian-text);
++  background: color-mix(in srgb, var(--meridian-text) 9%, var(--meridian-surface));
++  cursor: pointer;
++}
++
++.btn:hover {
++  filter: brightness(0.96);
++}
++
++.btn.primary {
++  color: #fff;
++  background: var(--meridian-space);
++}
++
++.btn:focus-visible {
++  outline: 2px solid var(--meridian-space);
++  outline-offset: 2px;
++}
++
++@media (prefers-color-scheme: dark) {
++  .dot.needs,
++  .pm .minus {
++    color: #f0a530;
++  }
++
++  .dot.needs {
++    background: #f0a530;
++  }
++
++  .dot:not(.needs):not(.done) {
++    background: #5b9bff;
++  }
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/agents_quit.html.ts b/chrome/browser/resources/webui_browser/meridian/agents_quit.html.ts
+new file mode 100644
+index 0000000000..30a7188c34
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/agents_quit.html.ts
+@@ -0,0 +1,51 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import type {MeridianAgentsQuitElement} from './agents_quit.js';
++
++export function getHtml(this: MeridianAgentsQuitElement) {
++  return html`<!--_html_template_start_-->
++<div id="overlay" @keydown="${this.onKeydown_}">
++  <div id="sheet" role="alertdialog" aria-labelledby="title"
++      aria-describedby="body">
++    <div class="art">
++      <span class="icon" aria-hidden="true">
++        <svg width="18" height="18" viewBox="0 0 16 16">
++          <path d="M8 1.5 14.5 8 8 14.5 1.5 8Z" fill="none" stroke="#fff"
++              stroke-width="1.8" stroke-linejoin="round"></path>
++          <circle cx="8" cy="8" r="2.2" fill="#fff"></circle>
++        </svg>
++      </span>
++      <h2 id="title">${this.text_?.title}</h2>
++    </div>
++    <p id="body">${this.body_()}</p>
++    <div id="chats">
++      ${this.chats_.map(c => html`
++        <div class="chat" data-state="${c.state}">
++          <i class="dot ${c.state}"></i>
++          <span class="name">${c.name}</span>
++          <em>${c.status}</em>
++        </div>`)}
++    </div>
++    <div class="pm">
++      <i class="plus">+</i><span id="plus">${this.text_?.plus}</span>
++      <i class="minus">−</i><span id="minus">${this.text_?.minus}</span>
++    </div>
++    <label class="chk">
++      <input type="checkbox" id="remember" .checked="${this.remember_}"
++          @change="${this.onRememberChange_}">
++      <span>${this.text_?.dont}</span>
++    </label>
++    <footer>
++      <button id="stopQuit" class="btn" @click="${this.onStopClick_}">
++        ${this.text_?.stopQuit}</button>
++      <button id="keepQuit" class="btn primary" @click="${this.onKeepClick_}">
++        ${this.text_?.keepQuit}</button>
++    </footer>
++  </div>
++</div>
++<!--_html_template_end_-->`;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/agents_quit.ts b/chrome/browser/resources/webui_browser/meridian/agents_quit.ts
+new file mode 100644
+index 0000000000..544635917d
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/agents_quit.ts
+@@ -0,0 +1,146 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// ⌘Q while Workbench chats work (workbench/agents_background.h): «Агенты
++// доделают работу без вас». The chats that work, what keeping them costs,
++// "Don't ask again", and "Stop and quit" / "Quit, keep them working"
++// (Return). Esc keeps Meridian open. The words come from Meridian
++// (generated_resources), in its language.
++
++import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {browserProxyFactory} from '../sidebar.mojom-webui.js';
++
++import {getCss} from './agents_quit.css.js';
++import {getHtml} from './agents_quit.html.js';
++
++export interface AgentsQuitChat {
++  name: string;
++  state: 'working'|'needs'|'done';
++  status: string;
++}
++
++export interface AgentsQuitText {
++  title: string;
++  body: string;
++  plus: string;
++  minus: string;
++  dont: string;
++  stopQuit: string;
++  keepQuit: string;
++}
++
++export type AgentsQuitChoice = 'keep'|'stop'|'cancel';
++
++export class MeridianAgentsQuitElement extends CrLitElement {
++  static get is() {
++    return 'meridian-agents-quit';
++  }
++
++  static override get styles() {
++    return getCss();
++  }
++
++  override render() {
++    return getHtml.bind(this)();
++  }
++
++  static override get properties() {
++    return {
++      open: {type: Boolean, reflect: true},
++      text_: {state: true, type: Object},
++      chats_: {state: true, type: Array},
++      remember_: {state: true, type: Boolean},
++    };
++  }
++
++  accessor open: boolean = false;
++  protected accessor text_: AgentsQuitText|null = null;
++  protected accessor chats_: AgentsQuitChat[] = [];
++  protected accessor remember_: boolean = false;
++
++  private answer_:
++      ((choice: AgentsQuitChoice, remember: boolean) => void)|null = null;
++  private listener_: number|null = null;
++
++  override connectedCallback() {
++    super.connectedCallback();
++    const router = browserProxyFactory.getInstance().callbackRouter;
++    this.listener_ = router.askAgentsQuit.addListener(
++        (textsJson: string, chatsJson: string) =>
++            new Promise<{choice: string, remember: boolean}>(resolve => {
++              this.ask(
++                  JSON.parse(textsJson), JSON.parse(chatsJson),
++                  (choice, remember) => resolve({choice, remember}));
++            }));
++  }
++
++  override disconnectedCallback() {
++    super.disconnectedCallback();
++    if (this.listener_ !== null) {
++      browserProxyFactory.getInstance().callbackRouter.removeListener(
++          this.listener_);
++      this.listener_ = null;
++    }
++  }
++
++  // Also for screenshots: the sheet, answered through `answer`.
++  ask(text: AgentsQuitText, chats: AgentsQuitChat[],
++      answer: (choice: AgentsQuitChoice, remember: boolean) => void =
++          () => {}) {
++    // A sheet already up (a second ⌘Q): that one is answered as cancelled.
++    this.answer_?.('cancel', false);
++    this.text_ = text;
++    this.chats_ = chats;
++    this.remember_ = false;
++    this.answer_ = answer;
++    this.open = true;
++    // The default button takes the focus: Return keeps them working.
++    this.updateComplete.then(
++        () => this.shadowRoot.querySelector<HTMLElement>('#keepQuit')?.focus());
++  }
++
++  protected body_(): string {
++    return (this.text_?.body || '').replace('$1', String(this.chats_.length));
++  }
++
++  private finish_(choice: AgentsQuitChoice) {
++    const answer = this.answer_;
++    this.answer_ = null;
++    this.open = false;
++    answer?.(choice, choice !== 'cancel' && this.remember_);
++  }
++
++  protected onKeepClick_() {
++    this.finish_('keep');
++  }
++
++  protected onStopClick_() {
++    this.finish_('stop');
++  }
++
++  protected onRememberChange_(e: Event) {
++    this.remember_ = (e.target as HTMLInputElement).checked;
++  }
++
++  protected onKeydown_(e: KeyboardEvent) {
++    if (e.key === 'Escape') {
++      e.preventDefault();
++      this.finish_('cancel');
++    } else if (e.key === 'Enter' &&
++               (e.target as HTMLElement)?.id !== 'stopQuit') {
++      // Return anywhere in the sheet (the checkbox too): the default button.
++      e.preventDefault();
++      this.finish_('keep');
++    }
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'meridian-agents-quit': MeridianAgentsQuitElement;
++  }
++}
++
++customElements.define(MeridianAgentsQuitElement.is, MeridianAgentsQuitElement);
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index 3f8e5ba48d..f4bbaeac80 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -913,6 +913,67 @@ export function getHtml(this: MeridianSettingsElement) {
+                     @change="${this.onRecentProjectsChange_}"><span></span>
+                 </label>
+               </div>
++              ${isMac ? html`
++              <div class="row" id="agentsOnQuitRow">
++                <div class="row-text">
++                  <div class="row-label">${tr('Когда закрываю Meridian',
++                      'When I quit Meridian')}</div>
++                  <div class="row-desc">${tr(
++                      'Meridian бережёт работу агентов: по умолчанию они ' +
++                          'доделывают её в фоне, а значок у часов ' +
++                          'показывает, кто чем занят.',
++                      'Meridian looks after your agents’ work: by default ' +
++                          'they finish it in the background, and the icon ' +
++                          'by the clock shows who is doing what.')}</div>
++                </div>
++                <div class="segmented" role="radiogroup">
++                  ${(['keep', 'ask', 'stop'] as const).map(v => html`
++                    <button role="radio"
++                        aria-checked="${this.settings_!.agentsOnQuit === v}"
++                        class="seg ${this.settings_!.agentsOnQuit === v ?
++                            'on' : ''}"
++                        id="agentsOnQuit-${v}" data-name="agentsOnQuit"
++                        data-value="${v}" @click="${this.onSegmentClick_}">${
++                          {
++                            keep: tr('Агенты продолжают',
++                                'Agents keep working'),
++                            ask: tr('Спрашивать', 'Ask'),
++                            stop: tr('Останавливать', 'Stop them'),
++                          }[v]}</button>`)}
++                </div>
++              </div>
++              <div class="row">
++                <div class="row-text">
++                  <div class="row-label">${tr(
++                      'Уведомлять, пока Meridian закрыт',
++                      'Notify while Meridian is closed')}</div>
++                  <div class="row-desc">${tr(
++                      'Когда агент закончил или ждёт вашего ответа.',
++                      'When an agent finishes or waits for your answer.')}
++                  </div>
++                </div>
++                <label class="switch"><input type="checkbox"
++                    id="agentsNotifyClosed"
++                    .checked="${this.settings_.agentsNotifyClosed}"
++                    @change="${this.onAgentsNotifyClosedChange_}"><span></span>
++                </label>
++              </div>
++              <div class="row">
++                <div class="row-text">
++                  <div class="row-label">${tr('Значок у часов',
++                      'Icon by the clock')}</div>
++                  <div class="row-desc">${tr(
++                      'Показывать, пока Meridian закрыт, а агенты работают.',
++                      'Show it while Meridian is closed and agents work.')}
++                  </div>
++                </div>
++                <label class="switch"><input type="checkbox"
++                    id="agentsMenuIcon"
++                    .checked="${this.settings_.agentsMenuIcon}"
++                    @change="${this.onAgentsMenuIconChange_}"><span></span>
++                </label>
++              </div>
++              ` : ''}
+               <div class="row">
+                 <div class="row-text">
+                   <div class="row-label">Files agents may read without asking</div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index cdfbef712c..70c655127f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -1233,6 +1233,8 @@ export class MeridianSettingsElement extends CrLitElement {
+       this.chooseAgentSpaces_(value);
+     } else if (name === 'aiConsent') {
+       this.save_({aiConsent: value});
++    } else if (name === 'agentsOnQuit') {
++      this.save_({agentsOnQuit: value});
+     }
+   }
+ 
+@@ -1900,6 +1902,14 @@ export class MeridianSettingsElement extends CrLitElement {
+     this.save_({workbenchRecentProjects: (e.target as HTMLInputElement).checked});
+   }
+ 
++  protected onAgentsNotifyClosedChange_(e: Event) {
++    this.save_({agentsNotifyClosed: (e.target as HTMLInputElement).checked});
++  }
++
++  protected onAgentsMenuIconChange_(e: Event) {
++    this.save_({agentsMenuIcon: (e.target as HTMLInputElement).checked});
++  }
++
+   protected onMissionNotifyChange_(e: Event) {
+     this.save_({missionNotify: (e.target as HTMLInputElement).checked});
+   }

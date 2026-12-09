@@ -1,0 +1,317 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 9 Dec 2026 15:33:53 +0400
+Subject: [PATCH 518/518] =?UTF-8?q?Meridian:=20Ask=20(=E2=8C=98J)=20keeps?=
+ =?UTF-8?q?=20a=20chat=20per=20tab=20and=20site;=20New=20chat=20in=20words?=
+ =?UTF-8?q?=20and=20=E2=8C=98K?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ chrome/browser/resources/webui_browser/app.ts |   2 +
+ .../resources/webui_browser/meridian/ask.css  |  21 +++
+ .../webui_browser/meridian/ask.html.ts        |   9 +-
+ .../resources/webui_browser/meridian/ask.ts   | 177 +++++++++++++++++-
+ 4 files changed, 197 insertions(+), 12 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index e0f5ec3aa3..ddd1827066 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -576,6 +576,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.showHome_ = isNTP && !this.private_;
+     this.url_ = displayUrl;
+     this.urlHost_ = hostForPill(displayUrl);
++    // Ask (⌘J) keeps a chat per tab and site.
++    this.$.ask.setPage(active.id, activeTabUrl);
+     this.$.contentRegion.classList.toggle('modalScrim', active.isBlocked);
+   }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
+index deb96f3928..76d287f0e6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.css
++++ b/chrome/browser/resources/webui_browser/meridian/ask.css
+@@ -492,3 +492,24 @@ button.who:hover {
+   gap: 6px;
+   margin-top: 4px;
+ }
++
++/* The chat's own "New chat", in words (09.12: a bare + went unseen). Only
++   once there is something to start over from. */
++.new-chat {
++  display: inline-flex;
++  align-items: center;
++  gap: 4px;
++  height: 24px;
++  padding: 0 8px;
++  border: 0;
++  border-radius: 6px;
++  background: color-mix(in srgb, var(--meridian-text, #1d1d22) 7%, transparent);
++  color: inherit;
++  font: inherit;
++  font-size: 12px;
++  cursor: default;
++}
++
++.new-chat:hover {
++  background: color-mix(in srgb, var(--meridian-text, #1d1d22) 12%, transparent);
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
+index 34572b6899..66dbc29d34 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
+@@ -11,7 +11,8 @@ import {keyText} from './keys.js';
+ 
+ export function getHtml(this: MeridianAskElement) {
+   return html`<!--_html_template_start_-->
+-<div id="panel" @click="${this.onPanelClick_}">
++<div id="panel" @click="${this.onPanelClick_}"
++    @keydown="${this.onPanelKeydown_}">
+   <div class="head">
+     <span class="title">${icon('sparkles', 15)} Ask</span>
+     ${this.pickedLabel_ || this.who_ ? html`
+@@ -30,8 +31,10 @@ export function getHtml(this: MeridianAskElement) {
+             @click="${this.onConnectMoreClick_}">Connect another AI…</button>
+       </div>` : ''}
+     <div class="grow"></div>
+-    <button id="new" class="icon-btn" title="New chat"
+-        @click="${this.onNewClick_}">${icon('plus', 15)}</button>
++    ${this.messages_.length ? html`
++      <button id="new" class="new-chat" title="${keyText('New chat (⌘K)')}"
++          @click="${this.onNewClick_}">${icon('plus', 13)} New chat</button>`
++        : ''}
+     <button id="close" class="icon-btn" title="Close${keyText(' (⌘J)')}"
+         @click="${this.onCloseClick_}">${icon('x', 15)}</button>
+   </div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
+index 6aff4dc0ce..d69b8a1885 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.ts
++++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
+@@ -13,6 +13,7 @@ import type {Boost, Item, SidebarHandlerInterface} from '../sidebar.mojom-webui.
+ 
+ import {getCss} from './ask.css.js';
+ import {getHtml} from './ask.html.js';
++import {isMac} from './keys.js';
+ import {renderMarkdown} from './markdown.js';
+ 
+ export interface Message {
+@@ -53,6 +54,35 @@ export interface SetupOffer {
+ // The answer's machine part, which the person doesn't read.
+ const SETUP_BLOCK = /```meridian-setup[\s\S]*?(```|$)/;
+ 
++// A tab's chat while another tab shows: it comes back with its tab, as long
++// as the tab stays on the same site.
++interface TabChat {
++  sessionId: string;
++  messages: Message[];
++  busy: boolean;
++  picked: string;
++  pickedLabel: string;
++  withPage: boolean;
++  site: string;
++  open: boolean;
++}
++
++// At most this many tabs keep their chats (the oldest goes).
++const MAX_TAB_CHATS = 30;
++
++// What makes two pages one site for a chat: the host, without "www.".
++export function chatSite(url: string): string {
++  try {
++    const u = new URL(url);
++    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
++      return '';
++    }
++    return u.hostname.replace(/^www\./, '');
++  } catch {
++    return '';
++  }
++}
++
+ export interface BoostResult {
+   id: string;
+   host: string;
+@@ -147,6 +177,12 @@ export class MeridianAskElement extends CrLitElement {
+   protected accessor choices_: AiChoice[] = [];
+   protected accessor menuOpen_: boolean = false;
+   private sessionId_: string = crypto.randomUUID();
++  // A chat belongs to its tab and the site it was asked on (09.12: a chat
++  // asked on one site went on answering about it on the next). Other tabs'
++  // chats, by tab id; the active tab and the site of its chat.
++  private tabChats_: Map<string, TabChat> = new Map();
++  private tab_: string = '';
++  private site_: string = '';
+   // The sites a setup suggestion was given (hostnames): a link rule may only
+   // name one of these.
+   private setupHosts_: Set<string> = new Set();
+@@ -158,7 +194,7 @@ export class MeridianAskElement extends CrLitElement {
+     this.listenerId_ =
+         browserProxyFactory.getInstance().callbackRouter.onAiEvent.addListener(
+             (session: string, type: string, text: string) =>
+-                session === this.sessionId_ && this.onEvent_(type, text));
++                this.onAnyEvent_(session, type, text));
+   }
+ 
+   override disconnectedCallback() {
+@@ -237,6 +273,121 @@ export class MeridianAskElement extends CrLitElement {
+     }
+   }
+ 
++  // An answer for this chat, or for one kept with another tab (it goes on
++  // while that tab is away).
++  private onAnyEvent_(session: string, type: string, text: string) {
++    if (session === this.sessionId_) {
++      this.onEvent_(type, text);
++      return;
++    }
++    for (const chat of this.tabChats_.values()) {
++      if (chat.sessionId !== session) {
++        continue;
++      }
++      const shown = this.saveChat_();
++      this.loadChat_(chat);
++      this.onEvent_(type, text);
++      Object.assign(chat, this.saveChat_());
++      this.loadChat_(shown);
++      return;
++    }
++  }
++
++  private saveChat_(): TabChat {
++    return {
++      sessionId: this.sessionId_,
++      messages: this.messages_,
++      busy: this.busy_,
++      picked: this.picked_,
++      pickedLabel: this.pickedLabel_,
++      withPage: this.withPage_,
++      site: this.site_,
++      open: this.open,
++    };
++  }
++
++  private loadChat_(chat: TabChat) {
++    this.sessionId_ = chat.sessionId;
++    this.messages_ = chat.messages;
++    this.busy_ = chat.busy;
++    this.picked_ = chat.picked;
++    this.pickedLabel_ = chat.pickedLabel;
++    this.withPage_ = chat.withPage;
++    this.site_ = chat.site;
++  }
++
++  // A new, empty chat (the last one's session ended).
++  private freshChat_() {
++    this.handler_.aiReset(this.sessionId_);
++    this.loadChat_({
++      sessionId: crypto.randomUUID(),
++      messages: [],
++      busy: false,
++      picked: '',
++      pickedLabel: '',
++      withPage: true,
++      site: '',
++      open: false,
++    });
++    this.boosting_ = false;
++    this.menuOpen_ = false;
++  }
++
++  // The active tab and the URL it shows (app.ts, on every change). Another
++  // tab: this tab's chat steps aside and that tab's comes back (open again
++  // if it was). Another site in this tab: the chat ends and the panel
++  // closes; ⌘J there starts a new one about that site.
++  setPage(tab: string, url: string) {
++    const site = chatSite(url);
++    if (tab !== this.tab_) {
++      if (this.tab_ && (this.messages_.length || this.open)) {
++        this.tabChats_.set(this.tab_, this.saveChat_());
++        while (this.tabChats_.size > MAX_TAB_CHATS) {
++          const [oldest, chat] = this.tabChats_.entries().next().value!;
++          this.handler_.aiReset(chat.sessionId);
++          this.tabChats_.delete(oldest);
++        }
++      } else {
++        this.handler_.aiReset(this.sessionId_);
++      }
++      this.tab_ = tab;
++      const back = this.tabChats_.get(tab);
++      this.tabChats_.delete(tab);
++      if (back && (!site || back.site === site)) {
++        this.loadChat_(back);
++        this.open = back.open;
++      } else {
++        if (back) {
++          this.handler_.aiReset(back.sessionId);
++        }
++        this.loadChat_({
++          sessionId: crypto.randomUUID(), messages: [], busy: false,
++          picked: '', pickedLabel: '', withPage: true, site: '', open: false,
++        });
++        this.open = false;
++      }
++      this.boosting_ = false;
++      this.menuOpen_ = false;
++      if (site) {
++        this.site_ = this.site_ || site;
++        this.refreshHost_();
++      }
++      return;
++    }
++    if (!site || site === this.site_) {
++      return;
++    }
++    if (this.site_ && (this.messages_.length || this.open)) {
++      if (this.busy_) {
++        this.handler_.aiStop(this.sessionId_);
++      }
++      this.freshChat_();
++      this.open = false;
++    }
++    this.site_ = site;
++    this.refreshHost_();
++  }
++
+   private onEvent_(type: string, text: string) {
+     const messages = [...this.messages_];
+     const last = messages[messages.length - 1];
+@@ -681,6 +832,15 @@ export class MeridianAskElement extends CrLitElement {
+     this.fire('ask-edit-boost', (e.currentTarget as HTMLElement).dataset['id']);
+   }
+ 
++  // ⌘K (Ctrl+K) in the panel: a new chat.
++  protected onPanelKeydown_(e: KeyboardEvent) {
++    if (e.key.toLowerCase() === 'k' && (isMac ? e.metaKey : e.ctrlKey) &&
++        !e.shiftKey && !e.altKey) {
++      e.preventDefault();
++      this.onNewClick_();
++    }
++  }
++
+   protected onInputKeydown_(e: KeyboardEvent) {
+     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+       e.preventDefault();
+@@ -699,15 +859,14 @@ export class MeridianAskElement extends CrLitElement {
+   }
+ 
+   protected onNewClick_() {
+-    this.handler_.aiReset(this.sessionId_);
+-    this.sessionId_ = crypto.randomUUID();
+-    this.messages_ = [];
+-    this.busy_ = false;
+-    this.boosting_ = false;
+-    this.picked_ = '';
+-    this.pickedLabel_ = '';
+-    this.menuOpen_ = false;
++    if (this.busy_) {
++      this.handler_.aiStop(this.sessionId_);
++    }
++    const site = this.site_;
++    this.freshChat_();
++    this.site_ = site;
+     this.refreshHost_();
++    this.shadowRoot.querySelector<HTMLTextAreaElement>('#input')?.focus();
+   }
+ 
+   protected async onWhoClick_(e: Event) {

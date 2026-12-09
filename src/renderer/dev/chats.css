@@ -99,6 +99,8 @@ body[data-chats="on"] #term-tab-list .ttab:not(.active) { display: none; }
 .chat-row { position: relative; }
 .chat-more { position: absolute; right: 6px; top: 6px; width: 24px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm, 6px); color: var(--text-muted); background: var(--surface-2); box-shadow: 0 0 0 1px var(--border); opacity: 0; }
 .chat-row:hover .chat-more, .chat-more:focus-visible, .chat-more[aria-expanded="true"] { opacity: 1; }
+/* The ⋯ takes the place of the time and ⌘N while it shows (they keep their room, so the name doesn't move). */
+.chat-row:hover :is(.chat-when, .chat-key), .chat-row:has(.chat-more:focus-visible, .chat-more[aria-expanded="true"]) :is(.chat-when, .chat-key) { visibility: hidden; }
 .chat-more:hover { color: var(--text); background: var(--surface-3); }
 .ttab .tab-more { width: 18px; height: 18px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); flex: none; margin-right: -4px; visibility: hidden; }
 .ttab:hover .tab-more, .ttab.active .tab-more, .ttab .tab-more[aria-expanded="true"] { visibility: visible; }

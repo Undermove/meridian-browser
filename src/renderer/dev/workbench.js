@@ -270,8 +270,18 @@ async function setProject(p, { reattach = false } = {}) {
   await loadDir('', true);
   renderTree();
   // (Also when none are open here: terminals that outlived a crash of the browser come back.)
-  const alive = reattach || !S.terms.length ? await reattachTerminals() : S.terms.length;
-  if (!alive) await restoreClaudeSessions(p.root);
+  // One at a time: the project opened twice in a row (its tab reopening it, then a click) asked for
+  // the terminals again while the session host's were still being attached, saw none, and started
+  // every saved session a second time next to the running one.
+  if (S.termsLoading?.root !== p.root) {
+    const loading = { root: p.root };
+    loading.done = (async () => {
+      const alive = reattach || !S.terms.length ? await reattachTerminals() : S.terms.length;
+      if (!alive) await restoreClaudeSessions(p.root);
+    })().finally(() => { if (S.termsLoading === loading) S.termsLoading = null; });
+    S.termsLoading = loading;
+  }
+  await S.termsLoading?.done;
   layoutTerminals();
   emit('project', p);
 }
@@ -1108,6 +1118,19 @@ function termTheme() {
   };
 }
 
+// What a Mac editing key sends to the program in a terminal (null: xterm's own).
+function macEditKey(e) {
+  if (e.altKey === e.metaKey) return null;  // one of ⌥ or ⌘, not both
+  const alt = e.altKey;
+  switch (e.key) {
+    case 'ArrowLeft': return alt ? '\x1bb' : '\x01';   // ESC b back a word / ^A line start
+    case 'ArrowRight': return alt ? '\x1bf' : '\x05';  // ESC f forward a word / ^E line end
+    case 'Backspace': return alt ? '\x1b\x7f' : '\x15'; // ESC ⌫ the word before / ^U the line before
+    case 'Delete': return alt ? '\x1bd' : null;        // fn⌥⌫: ESC d the word after
+    default: return null;
+  }
+}
+
 function newXterm() {
   // eslint-disable-next-line no-undef
   const ts = typeof proTerminalOptions === 'function' ? proTerminalOptions() : {}; // Workbench Pro: settings.json
@@ -1375,6 +1398,17 @@ function mountTerm(info) {
       if (e.type === 'keydown' && !t.exited) wb.ptyWrite(t.id, '\x1b\r');
       return false;
     }
+    // Mac text editing, as Terminal and iTerm do it: ⌥←/→ a word, ⌘←/→ the start or end of the
+    // line, ⌥⌫ the word before, ⌘⌫ the whole line before. xterm sent ⌥← as ESC[1;3D, which zsh
+    // doesn't know: it typed ";3D" into the line. These are the keys every shell and Claude Code know.
+    const macKey = IS_MAC && !e.shiftKey && !e.ctrlKey && macEditKey(e);
+    if (macKey) {
+      if (e.type === 'keydown') {
+        e.preventDefault();
+        if (!t.exited) { wb.ptyWrite(t.id, macKey); if (macKey === '\x15') t.typed = ''; }
+      }
+      return false;
+    }
     return true;
   });
   xterm.attachCustomWheelEventHandler((e) => termWheel(t, e));
@@ -1383,9 +1417,45 @@ function mountTerm(info) {
   termLinkClicks(t, links);
   termExtras(t, links);
   termDrops(t);
-  xterm.onResize(({ cols, rows }) => { if (!t.exited) wb.ptyResize(t.id, cols, rows); });
+  xterm.onResize(() => syncPtySize(t));
   S.terms.push(t);
+  // Its size now, before anything it prints is laid out: a terminal behind the one in front (or in a
+  // Workbench tab in the background) gets output too, and xterm's default 80×24 against a wider pty
+  // broke Claude Code's lines and piled letters up in column 80.
+  fitTerm(t);
+  syncPtySize(t);
   return t;
+}
+
+// The pty gets the size xterm shows whenever they may differ: xterm's onResize only fires when its
+// own size changes, and the pty of a terminal that came back (Workbench tab reopened, Meridian
+// relaunched) is still at the size of the page it was shown in before.
+function syncPtySize(t) {
+  if (t.exited || t.closed) return;
+  const { cols, rows } = t.xterm;
+  const key = `${cols}x${rows}`;
+  if (t.ptySize === key) return;
+  t.ptySize = key;
+  wb.ptyResize(t.id, cols, rows);
+}
+
+// A program that came back draws its screen again at xterm's size: a column narrower for a moment,
+// then back (SIGWINCH even when the size is the same), as a terminal app does when it reattaches.
+function redrawTerm(t) {
+  if (t.exited || t.closed || t.xterm.cols < 3) return;
+  t.ptySize = '';
+  wb.ptyResize(t.id, t.xterm.cols - 1, t.xterm.rows);
+  setTimeout(() => syncPtySize(t), 250);
+}
+
+// One terminal fitted to its place, if it has one now (a hidden one keeps its box: visibility, not
+// display); a fit to the same size still repaints (the area was hidden). Then the pty follows.
+function fitTerm(t) {
+  if (t.closed || $('#term-area').classList.contains('collapsed') || !t.el.offsetWidth) return;
+  const { cols, rows } = t.xterm;
+  try { t.fit.fit(); } catch {}
+  if (t.xterm.cols === cols && t.xterm.rows === rows) try { t.xterm.refresh(0, rows - 1); } catch {}
+  syncPtySize(t);
 }
 
 async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '' } = {}) {
@@ -1405,7 +1475,11 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // Size the pty right from the start so TUIs (Claude Code, Codex) draw correctly.
     const host = $('#term-host');
     const dims = estimateDims(host);
-    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}) });
+    // A session resumed by id gets its name and (after a restart) "continue" on its command line:
+    // nothing is typed into it before its prompt is ready.
+    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId,
+      ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}),
+      ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}) });
   } catch (err) {
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);
     if (/not installed/i.test(err.message)) refreshInfo();
@@ -1423,7 +1497,8 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast(`Resumed with ${accountLabel}`); }
     // Started with its state already: nothing to offer to restore.
     t.restoredFrom = resumeId;
-    if (name) saveTermName(t, name);
+    // (Claude Code has it already, or got it with --name: no /rename typed.)
+    if (name) saveTermName(t, name, { quiet: true });
     syncTermMeta(t);
   }
   for (const n of info.notes || []) t.xterm.writeln(`\x1b[2m${n}\x1b[0m`);
@@ -1536,15 +1611,15 @@ function activateTerm(t) {
   requestAnimationFrame(() => { fitActive(); t.xterm.focus(); });
 }
 
+// The terminals on screen fitted now; the ones behind them a moment later (a drag of a grip resizes
+// many times), so every pty always has the size its xterm lays output out at.
 function fitActive() {
   const t = S.activeTerm;
   if (!t || $('#term-area').classList.contains('collapsed')) return;
-  for (const o of splitPair() || [t]) {
-    const { cols, rows } = o.xterm;
-    try { o.fit.fit(); } catch {}
-    // A new size redraws by itself; the same size after the area was hidden may not.
-    if (o.xterm.cols === cols && o.xterm.rows === rows) try { o.xterm.refresh(0, rows - 1); } catch {}
-  }
+  const shown = splitPair() || [t];
+  for (const o of shown) fitTerm(o);
+  clearTimeout(S.fitRestTimer);
+  S.fitRestTimer = setTimeout(() => { for (const o of S.terms) if (!shown.includes(o)) fitTerm(o); }, 200);
 }
 
 // The two terminals shown side by side, while both are open.
@@ -1601,14 +1676,14 @@ function savedTermNames() {
   try { return JSON.parse(sessionStorage.getItem('termNames') || '{}'); } catch { return {}; }
 }
 
-function saveTermName(t, name) {
+function saveTermName(t, name, { quiet = false } = {}) {
   t.custom = name;
   const all = savedTermNames();
   if (name) all[t.id] = name; else delete all[t.id];
   try { sessionStorage.setItem('termNames', JSON.stringify(all)); } catch {}
   syncTermMeta(t);
   if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
-  if (typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats list)
+  if (!quiet && typeof chatsRenamed === 'function') chatsRenamed(t, name); // Claude Code's own name too (Chats list)
 }
 
 // A name given by hand, else the session's name (Claude Code's status line), else the terminal's title.
@@ -1958,6 +2033,7 @@ async function reattachTerminals() {
     const t = mountTerm(info);
     if (info.scrollback) t.xterm.write(info.scrollback);
     if (info.exited) t.xterm.writeln(`\r\n\x1b[2m[process exited — press Enter to restart]\x1b[0m`);
+    else redrawTerm(t);
   }
   if (S.terms.length) activateTerm(S.terms[S.terms.length - 1]);
   return list.length;
@@ -2063,7 +2139,21 @@ function termRcScan(t) {
     else if (RC_ON.test(line)) state = 'on';
     else if (RC_PENDING.test(line)) state = 'pending';
   }
-  if (!state) return;
+  // Claude Code says it on the screen once, when it connects; when that has scrolled away (and its
+  // footer shows no badge, as with a custom status line), the session's transcript still says.
+  if (!state) { termRcFromTranscript(t); return; }
+  termRcSet(t, state);
+}
+
+function termRcFromTranscript(t) {
+  if (typeof wb.remoteControlState !== 'function' || t.rcAsked > Date.now() - 15000) return;
+  t.rcAsked = Date.now();
+  Promise.resolve(wb.remoteControlState(t.id)).then((s) => {
+    if ((s === 'on' || s === 'off') && !t.closed) termRcSet(t, s);
+  }).catch(() => {});
+}
+
+function termRcSet(t, state) {
   // Just switched: the line from before the switch is still on the screen for a moment.
   if (t.rcHeld && Date.now() - t.rcHeld.at < 10000 && (state === t.rcHeld.was || (t.rcHeld.was === 'on' && state === 'pending'))) return;
   // Connecting (or reconnecting) is on as far as a restart goes: it comes back with Remote Control.
@@ -2231,12 +2321,11 @@ async function restoreClaudeSessions(root) {
   saveClaudeSessions();
 }
 
-// A session reopened after a restart goes on where it was: it is told "continue" by itself (never the last
-// prompt again).
+// A session reopened after a restart goes on where it was: "continue" is its first prompt (never the
+// last prompt again), given on its command line (launch → ptyCreate resumeContinue). Typed into the
+// terminal, it came before Claude Code's prompt was ready and stayed there unsent (07.12).
 function continueAfterRestart(t) {
   t.xterm.writeln('\x1b[2mRestored after Meridian restarted — continuing.\x1b[0m');
-  if (typeof typeRequest === 'function') typeRequest(t, 'continue');
-  else { wb.ptyWrite(t.id, 'continue'); setTimeout(() => wb.ptyWrite(t.id, '\r'), 150); }
 }
 
 function initTerminals() {
@@ -2273,6 +2362,8 @@ function initTerminals() {
     fitActive();
   });
   new ResizeObserver(() => fitActive()).observe($('#term-host'));
+  // Back in front after the window changed while the Workbench was a background tab.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fitActive(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { for (const t of S.terms) t.xterm.options.theme = termTheme(); });
   initTermRemeasure();
 }

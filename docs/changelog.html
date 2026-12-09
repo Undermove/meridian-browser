@@ -310,9 +310,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.7.0"><i>Latest</i><b>1.7.0</b><small>Dec 5</small><span>Agents keep running after Meridian quits, updates or crashes, Quit and End Agents to stop them, and Workbench tools over MCP.</span></a>
-      <a class="s3" style="--i:1" href="#v1.6.0"><b>1.6.0</b><small>Dec 5</small><span>Jump between chats from the keyboard, edits and pull requests per chat, Project health, and macOS permissions for agents.</span></a>
-      <a class="s2" style="--i:2" href="#v1.5.11"><b>1.5.11</b><small>Dec 4</small><span>Restart a chat in place, open it on your phone, readable names in Resume, and a safer move from Arc.</span></a>
+      <a class="s0" style="--i:0" href="#v1.7.2"><i>Latest</i><b>1.7.2</b><small>Dec 7</small><span>Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span></a>
+      <a class="s3" style="--i:1" href="#v1.7.1"><b>1.7.1</b><small>Dec 7</small><span>Security fixes: you see exactly what an agent will type, what “Always allow” saves, and styles an agent writes wait for your OK.</span></a>
+      <a class="s2" style="--i:2" href="#v1.7.0"><b>1.7.0</b><small>Dec 5</small><span>Agents keep running after Meridian quits, updates or crashes, Quit and End Agents to stop them, and Workbench tools over MCP.</span></a>
     </div>
   </div>
 </header>
@@ -324,8 +324,38 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.7</p></div>
   <div class="rels">
 
+<section class="release" id="v1.7.2">
+  <div class="rhead"><h2><a href="#v1.7.2">1.7.2</a></h2><span class="date">December 7, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</p>
+  <ul class="items">
+    <li><b>Agents keep working in the background.</b> Quit Meridian while Workbench agents are working and it asks first: keep them working, or stop them and quit. An icon by the clock lists them and can stop them, and a notification tells you when an agent finishes or waits for you. Choose in Settings → AI → Workbench, “When I quit Meridian”.</li>
+    <li><b>Workbench terminals fit their panel.</b> The terminal uses the full width again, including after a restart.</li>
+    <li><b>zsh remembers.</b> Commands you type in a Workbench terminal go to your own zsh history and come back as grey suggestions as you type; → takes one.</li>
+    <li><b>Resumed chats just continue.</b> A chat you resume goes on where it stopped, without a stray “continue” or “/rename” typed into it.</li>
+    <li><b>Terminal keys work like Terminal and iTerm.</b> ⌥←/→ jump a word, ⌘←/→ go to the start or end of the line, ⌥⌫ deletes a word and ⌘⌫ the whole line.</li>
+    <li><b>Little window: ⌘O and ⌥⌘O.</b> ⌘O opens the page in Meridian, in your space; ⌥⌘O picks the space, as in Arc. The button lights up when you press them.</li>
+    <li><b>Screenshots dragged from the corner thumbnail reach the agent.</b> A screenshot or recording dragged straight from macOS’s thumbnail into a Workbench terminal arrives as a file the agent can read.</li>
+    <li><b>Fixed a crash.</b> The browser no longer crashes after a frame navigates inside a cross-site iframe.</li>
+  </ul>
+</section>
+
+<section class="release" id="v1.7.1">
+  <div class="rhead"><h2><a href="#v1.7.1">1.7.1</a></h2><span class="date">December 7, 2026</span></div>
+  <p class="summary">Security fixes: you see exactly what an agent will type, what “Always allow” saves, and styles an agent writes wait for your OK.</p>
+  <ul class="items">
+    <li><b>You see exactly what an agent will type.</b> When an agent asks to type into a Workbench terminal, or to open one and run a command, the approval shows the whole text: every line break, hidden characters as visible marks, the length, and whether Enter will be pressed.</li>
+    <li><b>“Always allow” says what it saves.</b> The permission card’s “Always allow” (and “Allow for this session” in Mission Control, “Always allow for this task” in Studio) lists the rules it will save, in words, before you click.</li>
+    <li><b>Styles an agent writes wait for your OK.</b> A style or other file an agent writes into your Workbench customizations applies only after you click Use it on its change card. Your own edits in Customize work as before.</li>
+    <li><b>Workbench git buttons don’t run a downloaded repository’s hooks.</b> Commit, Switch, Pull, Push and PR checkout in the Source Control panel no longer run scripts a cloned repository brings with it.</li>
+    <li><b>Exported passwords are yours only.</b> The passwords file you export can be read only by your user account.</li>
+    <li><b>Clear site data works.</b> The page reloads and the control responds; before, nothing happened.</li>
+    <li><b>Fewer crashes.</b> No crash when agent access is switched on and off quickly, when the AI service sends a malformed answer, or when importing open tabs from Chrome with a damaged session file.</li>
+    <li><b>Russian:</b> the app menu’s Quit and End Agents is translated.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.7.0">
-  <div class="rhead"><h2><a href="#v1.7.0">1.7.0</a></h2><span class="date">December 5, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.7.0">1.7.0</a></h2><span class="date">December 5, 2026</span></div>
   <p class="summary">Agents keep running after Meridian quits, updates or crashes, Quit and End Agents to stop them, and Workbench tools over MCP.</p>
   <ul class="items">
     <li><b>Agents keep running after you quit.</b> Workbench chats now run in a small background process of their own, the session host, so a normal Quit (⌘Q), an update or a crash of Meridian no longer stops them. When Meridian opens again, each chat is back in its tab with its name, its permission mode and everything it printed meanwhile, and its output keeps coming. After a restart of the Mac, chats come back through Resume as before. The session host is Mac-only for now; on Windows chats still stop with Meridian and come back through Resume.</li>

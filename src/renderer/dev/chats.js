@@ -325,6 +325,10 @@ function chatsRename(t) {
 // A name given by hand becomes Claude Code's own name too (/rename: what `claude --resume` and
 // claude.ai show), typed into the session only while it is idle with an empty prompt, so a running
 // turn or half-typed text is never touched. Until then it waits; a newer name replaces it.
+// Idle by its hooks is not enough: a chat that just started is "idle" before Claude Code has drawn its
+// prompt, and what was typed then stayed in the input (07.12: "/rename Meridian MacOS" ran into the
+// person's next message). So its empty prompt must be on the screen, and the line must be taken (the
+// prompt empty again); if it isn't, the line is taken back out (Ctrl+U), never left half-sent.
 const CHATS_RENAMES = new Map(); // termId -> name
 function chatsRenamed(t, name) {
   if (!CHATS.on || !termIsClaude(t) || t.exited) return;
@@ -341,11 +345,59 @@ function chatsFlushRenames() {
     if (!t || t.exited || !termIsClaude(t)) { CHATS_RENAMES.delete(id); continue; }
     const state = SessionStatus.get(id).state;
     if ((state !== 'idle' && state !== 'done') || (t.typed || '').length) continue;
+    if (CHATS.renameSent?.has(id) || claudePrompt(t) !== '') continue;
     CHATS_RENAMES.delete(id);
-    wb.ptyWrite(id, `/rename ${name}\r`);
+    typeIntoPrompt(t, `/rename ${name}`);
   }
   // Waiting on an empty prompt: the status says when it's idle; typing is looked at again shortly.
   if (CHATS_RENAMES.size) CHATS.renameTimer = setTimeout(chatsFlushRenames, 1000);
+}
+
+// What is typed in Claude Code's prompt on the screen: '' when it's empty (its dim placeholder isn't
+// text), null when no prompt is drawn (starting, a menu or a dialog open). Its prompt is the last line
+// on screen that starts with ❯ or > and has a box rule (─) right above it.
+function claudePrompt(t) {
+  const b = t.xterm.buffer.active;
+  const cell = b.getNullCell();
+  for (let y = b.viewportY + t.xterm.rows - 1; y > b.viewportY; y--) {
+    const line = b.getLine(y);
+    const text = line?.translateToString(true) || '';
+    const m = /^\s*[❯>]\s?/.exec(text);
+    if (!m) continue;
+    const above = b.getLine(y - 1)?.translateToString(true) || '';
+    if (!/^\s*─{8,}/.test(above)) return null;
+    let typed = '';
+    for (let x = m[0].length; x < line.length; x++) {
+      line.getCell(x, cell);
+      const ch = cell.getChars();
+      if (ch && !cell.isDim()) typed += ch;
+      else if (ch) typed += ' ';
+    }
+    return typed.trim();
+  }
+  return null;
+}
+
+// One line typed into Claude Code's empty prompt and sent; checked that it was taken (the prompt empty,
+// or gone while the command runs) within a few seconds, else taken back out with Ctrl+U.
+function typeIntoPrompt(t, line) {
+  CHATS.renameSent = CHATS.renameSent || new Set();
+  CHATS.renameSent.add(t.id);
+  wb.ptyWrite(t.id, line);
+  setTimeout(() => {
+    if (!t.exited) wb.ptyWrite(t.id, '\r');
+    const started = Date.now();
+    const check = () => {
+      if (t.exited || t.closed) { CHATS.renameSent.delete(t.id); return; }
+      const now = claudePrompt(t);
+      if (now === '' || now === null) { CHATS.renameSent.delete(t.id); return; }
+      if (Date.now() - started < 4000) { setTimeout(check, 200); return; }
+      // Still sitting there unsent: out again, the whole line, so the next keystrokes are the person's.
+      if (now.includes(line.slice(0, 20))) wb.ptyWrite(t.id, '\x15');
+      CHATS.renameSent.delete(t.id);
+    };
+    setTimeout(check, 300);
+  }, 150);
 }
 
 document.addEventListener('DOMContentLoaded', () => chatsStart());

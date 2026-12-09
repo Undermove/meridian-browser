@@ -160,6 +160,9 @@
       resumeMode: typeof opts?.resumeMode === 'string' ? opts.resumeMode.slice(0, 30) : undefined,
       resumeModel: typeof opts?.resumeModel === 'string' ? opts.resumeModel.slice(0, 80) : undefined,
       resumeRemote: opts?.resumeRemote === true,
+      // Reopened after a restart: "continue" as its first prompt, and its name, on the command line.
+      resumeContinue: opts?.resumeContinue === true,
+      resumeName: typeof opts?.resumeName === 'string' ? opts.resumeName.slice(0, 240) : undefined,
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
       ...(opts?.studio === true ? { studio: true } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
@@ -193,6 +196,8 @@
     // A terminal's Remote Control link, from its session's transcript ('' when none), and a QR code of
     // such a link ({ size, bits }), made in the browser; anything but a claude.ai/code link is refused.
     remoteControlUrl: (id) => invoke('remoteControlUrl', str(id)),
+    // Whether Remote Control is on, as that session's transcript last said: 'on', 'off' or ''.
+    remoteControlState: (id) => invoke('remoteControlState', str(id)),
     remoteControlQr: (url) => invoke('remoteControlQr', str(url).slice(0, 600)),
     contextInsights: (id, opts) => invoke('contextInsights', str(id), { contextSize: Number(opts?.contextSize) || undefined }),
     ptyKill: (id) => invoke('ptyKill', str(id)),

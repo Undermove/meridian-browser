@@ -18,8 +18,8 @@ const NODE = WIN ? `& ${JSON.stringify(process.execPath)}` : JSON.stringify(proc
 const T = 'app.$.tabstrip';
 const TEXT = `(() => { const b = S.activeTerm.xterm.buffer.active; return Array.from({ length: b.length }, (_, i) => { const l = b.getLine(i); return (l?.isWrapped ? '' : '\\n') + (l?.translateToString(true) || ''); }).join(''); })()`;
 
-async function workbench(project, urls = ['about:blank']) {
-  const b = await launch(urls, { args: [`--meridian-test-project=${project}`] });
+async function workbench(project, urls = ['about:blank'], args = []) {
+  const b = await launch(urls, { args: [`--meridian-test-project=${project}`, ...args] });
   await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
   await b.eval(`${T}.openUrl('chrome://workbench')`);
   const wb = await b.page('chrome://workbench');
@@ -90,6 +90,43 @@ process.stdout.write('READY\r\n');
     const text = await wb.eval(TEXT);
     // "ab" ESC, then a new line (⇧↩); "c", then Enter.
     assert.match(text, /\nab\^\[\nc\n/, `⇧↩ sent ESC ↩, ↩ a plain Enter: ${JSON.stringify(text.slice(-300))}`);
+  } finally { wb.close(); await b.close(); fs.rmSync(project, { recursive: true, force: true }); }
+});
+
+test('Workbench terminal: ⌥←/→, ⌘←/→, ⌥⌫ and ⌘⌫ edit the line as on a Mac (no ";3D" typed)', { skip: process.platform !== 'darwin' && 'Mac keys' }, async () => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wbt-')));
+  const { b, wb } = await workbench(project, ['about:blank'], ['--meridian-test-keys']);
+  try {
+    // Raw keys as char codes, so the line discipline doesn't eat ^U and ⌫ and the screen shows DEL.
+    fs.writeFileSync(path.join(project, 'keys.js'), `process.stdin.setRawMode(true);
+process.stdin.on('data', (d) => { keys += d.toString(); if (keys.includes('\\r')) { console.log('\\r\\nKEYS=' + [...keys.replace('\\r', '')].map((c) => c.charCodeAt(0)).join(',')); process.exit(0); } });
+let keys = '';
+process.stdout.write('READY\\r\\n');
+`);
+    await run(wb, `${NODE} keys.js`);
+    await wb.waitFor(`${TEXT}.includes('\\nREADY')`, 10000);
+    // Real key presses (AppKit, then the focused page): virtual key codes and NSEvent modifiers.
+    const OPT = 1 << 19, CMD = 1 << 20;
+    const key = (code, ch, mods) => b.eval(`app.$.tabstrip.handler_.testKeyPress(${code}, ${JSON.stringify(ch)}, ${mods})`);
+    const press = async (k, mods) => {
+      const [code, ch] = { ArrowLeft: [123, '\uf702'], ArrowRight: [124, '\uf703'], Backspace: [51, '\x7f'] }[k];
+      await key(code, ch, mods);
+    };
+    await wb.cdp.send('Input.insertText', { text: 'x' });
+    await press('ArrowLeft', OPT);
+    await press('ArrowRight', OPT);
+    await press('ArrowLeft', CMD);
+    await press('ArrowRight', CMD);
+    await press('Backspace', OPT);
+    await press('Backspace', CMD);
+    await wb.cdp.send('Input.insertText', { text: 'z' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await wb.waitFor(`${TEXT}.includes('KEYS=')`, 5000, TEXT).catch(() => {});
+    const line = (await wb.eval(TEXT)).split('\n').find((l) => l.startsWith('KEYS=')) || '';
+    const keys = line ? String.fromCharCode(...line.slice(5).trim().split(',').map(Number)) : null;
+    // ESC b, ESC f, ^A, ^E, ESC DEL, ^U, as Terminal and iTerm send them; never ESC[1;3D.
+    assert.equal(keys, 'x\x1bb\x1bf\x01\x05\x1b\x7f\x15z', `Mac editing keys: ${JSON.stringify(line)}`);
   } finally { wb.close(); await b.close(); fs.rmSync(project, { recursive: true, force: true }); }
 });
 
