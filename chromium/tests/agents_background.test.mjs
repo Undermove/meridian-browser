@@ -135,7 +135,10 @@ test('quitting while a chat works asks first; Return keeps it working, by the cl
   let shell = 0;
   let { b, wb } = await open(profile, project);
   try {
+    // A vault secret: the chat gets it, and (09.12) shows it again once Meridian takes it back.
+    await wb.eval(`window.workbench.vaultSet({ name: 'DEMO_TOKEN', value: 'demo-value-123', scope: 'global' })`);
     shell = await workingChat(wb, project, 'Fix Google sign-in', 14);
+    assert.deepEqual(await wb.eval(`S.terms[0].secrets`), ['DEMO_TOKEN']);
     await sleep(1500);  // its report reached Mission Control
 
     // ⌘Q: the sheet, not a quit.
@@ -190,6 +193,7 @@ test('quitting while a chat works asks first; Return keeps it working, by the cl
     // Opened again: the chat is there, and the sheet doesn't come for a chat that only waits.
     ({ b, wb } = await open(profile, project));
     await wb.waitFor('S.terms.length === 1', 15000);
+    assert.deepEqual(await wb.eval(`S.terms[0].secrets`), ['DEMO_TOKEN'], 'its vault secrets show again');
     await waitHost(profile, (h) => h.browsers === 1 && h.ack?.shown === false);
   } finally {
     if (shell && alive(shell)) process.kill(shell, 'SIGKILL');

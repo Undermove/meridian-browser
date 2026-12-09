@@ -5,12 +5,15 @@
  * Full Disk Access, Automation) reaches every agent, whatever their binaries and versions, and what
  * they allowed Meridian doesn't. When an agent's output shows macOS refused it one of these, the sheet
  * "An agent needs <permission>" says so, with "Allow for agents" (System Settings at that list, Meridian
- * Agents in it) and "Done, tell the agent". Customize lists them all.
+ * Agents in it) and "Done, restart and retry": macOS gives a permission to a program when it starts, so
+ * the chat starts again where it left off (restartSession) and is told to try again. Customize lists
+ * them all.
  */
 
 const AGENT_PERMS = [
   { k: 'screen', name: 'Screen Recording', why: 'Screenshots of other apps or the desktop (screencapture).' },
   { k: 'ax', name: 'Accessibility', why: 'Clicking and typing in other apps (osascript System Events).' },
+  { k: 'files', name: 'Files and Folders', why: 'Your Desktop, Documents and Downloads folders (screenshots, for one). macOS asks for each the first time.' },
   { k: 'fda', name: 'Full Disk Access', why: 'Reading Mail, Messages, Safari data and other protected folders.' },
   { k: 'auto', name: 'Automation', why: 'Telling other apps what to do with AppleScript. macOS asks for each app the first time.' },
 ];
@@ -22,6 +25,8 @@ function permDenied(text) {
   if (/not allowed assistive access|is not allowed to send keystrokes|\(-25211\)|\(-1719\)/i.test(t)) return 'ax';
   if (/Not authori[sz]ed to send Apple events|\(-1743\)/i.test(t)) return 'auto';
   if (/Operation not permitted/i.test(t) && /Library\/(?:Mail|Messages|Safari|Calendars|Reminders|Cookies|HomeKit|Containers\/com\.apple\.)|com\.apple\.TCC/.test(t)) return 'fda';
+  // The Desktop, Documents, Downloads (in any home, or ~/…) and other drives.
+  if (/Operation not permitted/i.test(t) && /(?:~|\/Users\/[^/\s]+)\/(?:Desktop|Documents|Downloads)\b|\/Volumes\//.test(t)) return 'files';
   return '';
 }
 
@@ -40,9 +45,9 @@ function apermRow(p, st, needed) {
   const can = !!st?.agents?.[p.k];
   const r = h('div', 'aperm-row');
   r.dataset.k = p.k;
-  const pill = p.k === 'auto' ? ['no', 'Asks per app'] : can ? ['ok', 'Agents can'] : needed === p.k ? ['warn', 'Needed now'] : ['no', 'Off'];
+  const pill = p.k === 'auto' ? ['no', 'Asks per app'] : can ? ['ok', 'Agents can'] : needed === p.k ? ['warn', 'Needed now'] : p.k === 'files' ? ['no', 'Asks per folder'] : ['no', 'Off'];
   r.append(h('span', 'aperm-ic', can ? '✓' : '·'), h('b', '', p.name), h('span', `pill ${pill[0]}`, pill[1]));
-  const own = p.k === 'auto' ? '' : ` Meridian: ${st?.meridian?.[p.k] ? 'allowed' : 'off'}.`;
+  const own = p.k === 'auto' || p.k === 'files' ? '' : ` Meridian: ${st?.meridian?.[p.k] ? 'allowed' : 'off'}.`;
   r.append(h('span', 'why', p.why + own));
   if (!can) {
     const b = btn('Allow for agents', `aperm-allow${needed === p.k ? ' accent' : ''}`, () => apermAllow(p.k));
@@ -70,8 +75,8 @@ function apermSheet(t, k) {
   modal(`<div class="aperm-sheet"><h3>An agent needs ${esc(p.name)}</h3>
     <p class="muted">“${esc(termName(t))}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.</p>
     <div class="aperm-list"></div>
-    <div class="aperm-steps"><b>What “Allow for agents” does</b><ol><li>Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.</li><li>Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on. One switch covers Claude Code, Codex and the rest, and it survives their updates.</li><li>No restart of your chats is needed.</li></ol></div>
-    <div class="modal-actions"><button class="btn" data-a="later">Not now</button><button class="btn accent" data-a="retry">Done, tell the agent</button></div></div>`, (m, close) => {
+    <div class="aperm-steps"><b>What “Allow for agents” does</b><ol><li>Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.</li><li>${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.</li><li>macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.</li></ol></div>
+    <div class="modal-actions"><button class="btn" data-a="later">Not now</button><button class="btn accent" data-a="retry">Done, restart and retry</button></div></div>`, (m, close) => {
     APERM.sheet = m;
     draw(m);
     const end = () => { clearInterval(APERM.poll); APERM.sheet = null; close(); };
@@ -84,13 +89,24 @@ function apermSheet(t, k) {
       if (a === 'later') end();
       if (a === 'retry') {
         end();
-        if (!t.exited) typeRequest(t, `${p.name} is allowed for agents now. Please try again.`);
-        toast(`Told the agent: ${p.name} is on, try again`);
+        apermRetry(t, p.name);
       }
     });
     m.addEventListener('keydown', (e) => { if (open() && e.key === 'Escape') end(); });
     $('#modal-overlay').addEventListener('dismiss', () => { clearInterval(APERM.poll); APERM.sheet = null; }, { once: true });
   });
+}
+
+// macOS gives a permission to a program as it starts: the chat starts again where it left off (its
+// session resumed in place), then hears it may try again. A shell, or a chat with no session to
+// resume, is only told.
+async function apermRetry(t, name) {
+  const text = `${name} is allowed for agents now. Please try again.`;
+  let next = null;
+  if (t.sessionId && typeof restartSession === 'function') next = await restartSession(t);
+  const to = next || t;
+  if (!to.exited && !to.closed) typeRequest(to, text);
+  toast(next ? `Restarted the chat with ${name} on; told it to try again` : `Told the agent: ${name} is on, try again`);
 }
 
 // Terminal output: the last bit of each terminal's, looked at for a refusal.
