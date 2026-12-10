@@ -500,7 +500,11 @@ select { font: inherit; color: var(--text); height: 30px; padding: 0 8px; border
 .lim.ok, .ctx-badge.ok, .ci-bar.ok, .ci-big.ok { --c: var(--ok); }
 .lim.warn, .ctx-badge.warn, .ci-bar.warn, .ci-big.warn { --c: var(--warn); }
 .lim.bad, .ctx-badge.bad, .ci-bar.bad, .ci-big.bad { --c: var(--danger); }
-.ctx-badge { flex: none; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 1px 5px; border-radius: 8px; color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 35%, transparent) var(--p), var(--surface-3) var(--p)); cursor: pointer; }
+/* The context gauge: a battery (body filled to the share used, its tip) and the number. */
+.ctx-badge { --shell: color-mix(in srgb, var(--text) 42%, transparent); flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; line-height: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted); cursor: pointer; }
+.ctx-badge::before { content: ''; order: -2; width: 19px; height: 10px; box-sizing: border-box; padding: 1px; border: 1.2px solid var(--shell); border-radius: 3px; background: linear-gradient(90deg, var(--c) var(--p), transparent var(--p)) content-box; }
+.ctx-badge::after { content: ''; order: -1; width: 2px; height: 4px; margin-left: -4px; border-radius: 0 1px 1px 0; background: var(--shell); }
+.ctx-badge.warn, .ctx-badge.bad { color: var(--c); }
 .ci-session { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ci-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 0; }
 .ci-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
