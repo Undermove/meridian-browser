@@ -1,0 +1,26 @@
+# Meridian
+
+> Meridian is a free, open-source browser for people who loved Arc: spaces, pinned tabs, folders, split view, Peek, a Little window and one-click import from Arc, Chrome and other browsers. It runs on macOS (Apple Silicon) and Windows. Its Workbench runs AI coding agents (Claude Code, Codex and others) in terminals inside the browser; on Mac they keep running after the browser quits. Agents drive the browser and the Workbench over MCP, with access levels the person sets.
+
+Install: download from https://meridianbrowser.app/ (Mac and Windows), or on a Mac `curl -fsSL https://meridianbrowser.app/install.sh | bash`. Source: https://github.com/Undermove/meridian-browser
+
+## For agents
+
+- [Workbench MCP API](https://meridianbrowser.app/workbench-mcp/): the stable MCP tools an agent uses to drive Meridian's Workbench: list terminals and chats, open and split them, read the screen, type, and wait for output or a status.
+- [Meridian for AI coding agents](https://meridianbrowser.app/developers/): a real browser over MCP for Claude Code and other agents, with permission levels the person controls.
+- Inside Meridian, call the `meridian_guide` MCP tool first: it returns the instructions for the installed version.
+
+## Moving from Arc
+
+- [Import from Arc](https://meridianbrowser.app/import-from-arc/): what comes over from Arc on Mac and Windows (spaces, pinned tabs, folders, favorites, logins, passwords, history, Boosts) and what doesn't.
+- [Arc shuts down December 22, 2026](https://meridianbrowser.app/arc-shutdown/): key dates, what you lose, how to export your data.
+- [Back up Arc](https://meridianbrowser.app/back-up-arc/): a checklist to save spaces, tabs, Easels, Boosts and account data.
+- [Export Arc Easels](https://meridianbrowser.app/export-arc-easels/): how to export all Easels as a ZIP.
+- [Save Arc Boosts](https://meridianbrowser.app/save-arc-boosts/): how to find and keep every Boost.
+- [Arc alternatives compared](https://meridianbrowser.app/arc-alternatives/): Zen, Dia, Ardia, Crest, Yab and Meridian, with sources.
+- [Meridian for Windows](https://meridianbrowser.app/windows/): Arc's sidebar on Windows 10 and 11, with Arc import.
+
+## Optional
+
+- [Changelog](https://meridianbrowser.app/changelog.html): what changed in each version.
+- [Privacy](https://meridianbrowser.app/privacy.html): what Meridian sends and what it never does.
