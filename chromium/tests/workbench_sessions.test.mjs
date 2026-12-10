@@ -163,6 +163,8 @@ test('after an update to a new session protocol, the old host keeps its chat and
     const oldId = await wb.eval('S.terms[0].id');
     await clickIn(wb, `document.querySelector('.chat-row[data-term="${oldId}"]')`);
     await wb.waitFor(`S.activeTerm?.id === '${oldId}'`);
+    // (A chat closed by hand lives on for ⇧⌘T a minute, chat-reopen.js: not here.)
+    await wb.eval('(() => { REOPEN.keepMs = 0; return true; })()');
     await clickIn(wb, `document.querySelector('#term-tab-list .ttab.active .tab-close')`);
     await wb.waitFor('S.terms.length === 1', 10000);
     for (let i = 0; i < 50 && alive(pids[0]); i++) await sleep(200);

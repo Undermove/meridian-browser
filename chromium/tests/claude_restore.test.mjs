@@ -114,12 +114,11 @@ test('after a restart the Workbench opens its Claude Code tabs again, resumed in
     await wb.cdp.send('Input.insertText', { text: 'Login bug' });
     await key(wb, 'Enter', 'Enter', 13);
     await wb.waitFor(`JSON.stringify(${tabNames}) === JSON.stringify(['Session s1', 'Login bug', 'Session s3'])`);
-    // The third one closed by hand: picked in the list, its ✕ on the strip, then Stop.
+    // The third one closed by hand: picked in the list, its ✕ on the strip (nothing to confirm: ⇧⌘T
+    // would bring it back for a minute).
     await click(wb, `document.querySelector('.chat-row[data-term="' + S.terms[2].id + '"]')`);
     await wb.waitFor(`S.activeTerm === S.terms[2]`);
     await click(wb, `document.querySelectorAll('#term-tab-list .ttab')[2].querySelector('.tab-close')`);
-    await wb.waitFor(`!!document.querySelector('#modal-overlay [data-a="ok"]')`);
-    await click(wb, `document.querySelector('#modal-overlay [data-a="ok"]')`);
     await wb.waitFor(`${tabNames}.length === 2`);
     // The tab's address names the project, so the restored tab opens it again.
     assert.ok((await wb.eval('location.href')).includes('project='), 'the Workbench address names its project');
