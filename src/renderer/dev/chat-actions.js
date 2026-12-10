@@ -48,6 +48,8 @@ function chatMenu(t, at, from = 'strip') {
   const blocked = chatRestartBlocked(t);
   const items = [
     { a: 'rename', label: 'Rename', hint: 'double-click' },
+    // Its own copy of the project: bring its changes in, its site, the folder (chat-copy.js).
+    ...(typeof copyMenuItems === 'function' ? copyMenuItems(t) : []),
     // Unread and Mute (chat-unread.js).
     ...(typeof chatSetUnread === 'function' ? [
       { a: 'unread', label: t.unread ? 'Mark as Read' : 'Mark as Unread', fresh: true },
@@ -111,7 +113,8 @@ function chatMenu(t, at, from = 'strip') {
 }
 
 function chatMenuDo(t, a, from, at) {
-  if (a === 'rename') {
+  if (a.startsWith('copy-') && typeof copyMenuDo === 'function') copyMenuDo(t, a);
+  else if (a === 'rename') {
     if (from === 'list' && typeof chatsRename === 'function') chatsRename(t);
     else { if (S.activeTerm !== t) activateTerm(t); renameTerm(t); }
   } else if (a === 'unread') chatSetUnread(t, !t.unread);
@@ -231,10 +234,30 @@ function chatBannerRender() {
   let bar = $('#term-banner');
   const t = S.activeTerm;
   const names = t && !t.exited && !t.closed && termIsClaude(t) ? t.mcpNew || [] : [];
-  if (!names.length) {
+  // Else a chat with its own copy whose site is up (chat-copy.js).
+  const other = !names.length && t && !t.closed && typeof copySiteBanner === 'function' ? copySiteBanner(t) : null;
+  if (!names.length && !other) {
     // A shell chat back after a restart, with a command to offer again (chat-resume.js).
     if (typeof resumeBanner === 'function' && resumeBanner(t, host)) return;
     if (bar) { bar.remove(); host.style.removeProperty('--term-banner-h'); delete host.dataset.banner; requestAnimationFrame(() => fitActive()); }
+    return;
+  }
+  if (other) {
+    if (bar?.dataset.key === other.key) return;
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'term-banner';
+      bar.setAttribute('role', 'status');
+      host.prepend(bar);
+    }
+    bar.className = `term-banner ${other.cls}`;
+    bar.dataset.key = other.key;
+    bar.dataset.term = t.id;
+    bar.innerHTML = other.html;
+    bar.onclick = (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) other.act(a); };
+    host.dataset.banner = 'on';
+    host.style.setProperty('--term-banner-h', `${bar.offsetHeight}px`);
+    requestAnimationFrame(() => fitActive());
     return;
   }
   const key = `${t.id}|${names.join('\n')}`;
@@ -242,10 +265,10 @@ function chatBannerRender() {
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'term-banner';
-    bar.className = 'term-banner mcp';
     bar.setAttribute('role', 'status');
     host.prepend(bar);
   }
+  bar.className = 'term-banner mcp';
   bar.dataset.key = key;
   bar.dataset.term = t.id;
   bar.innerHTML = `<p><b>MCP ${esc(quoteNames(names))} connected.</b> This session started before ${names.length > 1 ? 'them' : 'it'}, so Claude doesn’t see ${names.length > 1 ? 'them' : 'it'} yet. A restart keeps the conversation.</p>

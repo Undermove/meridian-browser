@@ -31,10 +31,12 @@ function chatsStart() {
   const add = document.createElement('button');
   add.className = 'icon-btn small';
   add.id = 'chats-new';
-  add.title = 'New Claude Code session';
-  add.setAttribute('aria-label', 'New Claude Code session');
+  add.title = 'New chat';
+  add.setAttribute('aria-label', 'New chat');
+  add.setAttribute('aria-haspopup', 'menu');
   add.innerHTML = icon('plus', 14);
-  add.addEventListener('click', () => { if (typeof launch === 'function') launch('claude'); });
+  // The agents, and «Own copy of the project» (chat-copy.js).
+  add.addEventListener('click', () => { if (typeof agentMenu === 'function') agentMenu(add, 'chats'); });
   head.append(label, add);
   const list = document.createElement('div');
   list.className = 'chats-list';
@@ -187,6 +189,8 @@ function chatsRow(t) {
   name.className = 'chat-name';
   name.textContent = termName(t);
   top.appendChild(name);
+  // Works in its own copy of the project (chat-copy.js).
+  if (t.copy && typeof copyTag === 'function') top.appendChild(copyTag('⎇ own copy', `Works in its own copy of the project, on ${t.copy.branch}`));
   if (t.rc === 'on') { const rc = termRcBadge(t); if (rc) top.appendChild(rc); }
   const when = document.createElement('span');
   when.className = 'chat-when';

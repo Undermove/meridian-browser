@@ -103,7 +103,10 @@ async function openProject(f) {
 // A new Claude Code chat with the Chats list's +, as a person starts one (saying yes to where it sends
 // what you type, the first time).
 async function newChat(wb, n) {
+  // «+» opens the agents (with «Own copy of the project», off): Claude Code.
   await click(wb, `document.querySelector('#chats-new')`);
+  await wb.waitFor(`!document.getElementById('popover').hidden && !!document.querySelector('.am-row[data-kind="claude"] .am-main:not(:disabled)')`, 10000);
+  await click(wb, `document.querySelector('.am-row[data-kind="claude"] .am-main')`);
   const consent = await wb.waitFor(`S.terms.length === ${n} || (!document.querySelector('#modal-overlay').hidden && !!document.querySelector('#modal [data-a="ok"]'))`, 15000);
   if (consent && !(await wb.eval(`S.terms.length === ${n}`))) await click(wb, `document.querySelector('#modal [data-a="ok"]')`);
   await wb.waitFor(`S.terms.length === ${n} && S.terms[${n - 1}].sessionId === 's${n}'`, 15000);
