@@ -1375,6 +1375,8 @@ function mountTerm(info) {
   if (typeof meta.model === 'string') t.model = meta.model;
   if (meta.remote === true) t.remote = true;
   if (meta.studio === true) t.studio = true;
+  if (meta.unread === true) t.unread = true;
+  if (meta.muted === true) t.muted = true;
   if (meta.studio === true && typeof meta.taskDir === 'string') t.taskDir = meta.taskDir.slice(0, 255);
   // The title the program sets (OSC 0/2): Claude Code names it after the session, with a spinner or
   // ✳ in front; a shell, after the folder or the command running.
@@ -1570,6 +1572,8 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
   });
   if (!next) return null;
   if (resumedWith) next.resumedWith = resumedWith;
+  // Muted stays muted (chat-unread.js).
+  if (t.muted) { next.muted = true; syncTermMeta(next); }
   S.terms.splice(S.terms.indexOf(next), 1);
   S.terms.splice(Math.min(at, S.terms.length), 0, next);
   if (front && front !== t && !front.closed && S.terms.includes(front)) activateTerm(front);
@@ -2068,7 +2072,8 @@ function saveClaudeSessions() {
   if (!root || S.restoringSessions || typeof wb.saveClaudeSessions !== 'function') return;
   // (Claude Code started by hand in a shell tab too, while it runs there.)
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
-    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}) }));
+    .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
+      ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}) }));
   rememberSessions(root);
   const key = JSON.stringify(list);
   if (S.savedSessions === key) return;
@@ -2079,7 +2084,9 @@ function saveClaudeSessions() {
 // What this page knows about a terminal goes with it while the Workbench tab is closed.
 function syncTermMeta(t) {
   if (typeof wb.ptyMeta !== 'function' || t.closed) return;
-  const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}) };
+  const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
+    // Unread and muted (chat-unread.js).
+    ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}) };
   const key = JSON.stringify(meta);
   if (t.metaKey === key) return;
   t.metaKey = key;
@@ -2325,12 +2332,14 @@ async function restoreClaudeSessions(root) {
       if (S.project?.root !== root) break;
       const kind = s.kind === 'codex' ? 'codex' : 'claude';
       if (S.info?.agents?.[kind]?.installed === false) continue;
-      await launch(kind, {
+      const t = await launch(kind, {
         resumeId: String(s.id), resumeMode: typeof s.mode === 'string' ? s.mode : '', resumeModel: typeof s.model === 'string' ? s.model : '',
         resumeRemote: s.remote === true, name: typeof s.name === 'string' ? s.name.slice(0, 80) : '', restored: true,
         accountId: kind === 'claude' && typeof s.account === 'string' ? s.account : undefined,
         ...(kind === 'claude' && s.studio === true ? { studio: true, taskDir: typeof s.taskDir === 'string' ? s.taskDir : '' } : {}),
       });
+      // Unread and muted, as they were (chat-unread.js).
+      if (t) { t.unread = s.unread === true; t.muted = s.muted === true; syncTermMeta(t); }
     }
   } finally { S.restoringSessions = false; }
   saveClaudeSessions();

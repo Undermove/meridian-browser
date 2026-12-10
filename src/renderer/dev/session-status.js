@@ -17,7 +17,8 @@
  *   SessionStatus.mark(state)      -> a <span class="ss-mark"> (orange dot, spinner, blue dot), or null
  *   SessionStatus.onChange(fn)     -> unsubscribe; fn() after any state changes
  *   SessionStatus.report(view)     -> tells Meridian what this page lists:
- *                                     { on: bool, onScreen: termId|'' , order: [termId…] }
+ *                                     { on: bool, onScreen: termId|'' , order: [termId…], muted: [termId…] }
+ *                                     (muted chats: no notifications, not in the badge)
  *                                     (sent only when it changes; { on: false } stops the states)
  *   SessionStatus.lastAnswer(id)   -> the first line of a done session's last answer ('' until read)
  *
@@ -287,9 +288,11 @@ const SessionStatus = (() => {
 
   function sendReport() {
     const next = view && view.on
-      ? { type: 'chats', on: true, onScreen: String(view.onScreen || ''), order: (view.order || []).map(String).slice(0, 200) }
+      ? { type: 'chats', on: true, onScreen: String(view.onScreen || ''), order: (view.order || []).map(String).slice(0, 200),
+        muted: (view.muted || []).map(String).slice(0, 200) }
       : { type: 'chats', on: false };
-    if (next.on) next.badge = top(next.order);
+    // Muted chats count for nothing: not in the mark, not on the icon, no notifications (Meridian).
+    if (next.on) next.badge = top(next.order.filter((id) => !next.muted.includes(id)));
     const key = JSON.stringify(next);
     if (key === lastReport) return;
     lastReport = key;
@@ -299,7 +302,7 @@ const SessionStatus = (() => {
     wb.toHost(next);
   }
 
-  function report(v) { view = v && v.on ? { on: true, onScreen: v.onScreen, order: v.order } : null; sendReport(); }
+  function report(v) { view = v && v.on ? { on: true, onScreen: v.onScreen, order: v.order, muted: Array.isArray(v.muted) ? v.muted : [] } : null; sendReport(); }
 
   if (typeof wb !== 'undefined' && typeof wb.onHostCommand === 'function') wb.onHostCommand(onMission);
   return Object.freeze({

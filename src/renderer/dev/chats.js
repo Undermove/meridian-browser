@@ -94,7 +94,10 @@ function chatsReport() {
   if (document.body.classList.contains('studio-view')) return;
   const t = S.activeTerm;
   const shown = document.visibilityState === 'visible' && t && !$('#term-area').classList.contains('collapsed');
-  SessionStatus.report({ on: true, onScreen: shown ? t.id : '', order: S.terms.map((x) => x.id) });
+  // Muted chats (chat-unread.js): no notifications, no count on the icon.
+  const muted = typeof chatMutedIds === 'function' ? chatMutedIds() : [];
+  SessionStatus.report({ on: true, onScreen: shown ? t.id : '', order: S.terms.map((x) => x.id), muted });
+  if (typeof unreadSeen === 'function') unreadSeen();
 }
 
 // After the terminals' tabs are drawn (renderTermTabs): their marks, then the list.
@@ -223,6 +226,8 @@ function chatsRow(t) {
   main.append(top, sub);
   row.appendChild(main);
   row.title = termName(t);
+  // Unread (a blue dot, the name bold) and muted (🔕, a grey dot): chat-unread.js.
+  if (typeof unreadDecorate === 'function') unreadDecorate(row, t);
   row.addEventListener('click', (e) => {
     if (e.target.closest('.tab-usage, .chat-rename, .chat-more')) return;
     // A double click on the name renames (told by the click count: the first click redraws the list).

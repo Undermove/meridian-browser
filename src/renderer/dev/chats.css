@@ -247,3 +247,9 @@ body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
 .lc-sum b { color: var(--text); }
 .lc-to { height: 24px; max-width: 220px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; padding: 0 6px; }
 .lc-none { color: var(--text-faint); }
+
+/* ------------------------------------------------------------ unread and muted (chat-unread.js) */
+.chat-row.unread .chat-name { font-weight: 700; }
+.chat-unread-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ss-blue); }
+.chat-row.muted .chat-unread-dot { background: var(--text-faint); }
+.chat-bell { flex: none; font-size: 11px; line-height: 18px; color: var(--text-faint); }

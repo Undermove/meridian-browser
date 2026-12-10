@@ -1,0 +1,214 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 10 Dec 2026 13:27:53 +0400
+Subject: [PATCH] Meridian: muted Workbench chats send no notifications and
+ aren't counted on the app icon; unread and muted come back after a restart
+
+The Workbench's Chats list reports which chats the person muted. Mission
+Control shows no notification or toast for them, leaves them out of the
+dock badge and of the list's mark, and the session host shows none for
+them while Meridian is closed. The saved sessions keep a chat's unread and
+muted marks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../meridian/mission/mission_control.cc       | 26 ++++++++++++++++---
+ .../meridian/mission/mission_control.h        |  9 ++++++-
+ .../meridian/workbench/session_host.cc        |  9 +++++--
+ .../meridian/workbench/workbench_handler.cc   | 19 +++++++++++++-
+ 4 files changed, 56 insertions(+), 7 deletions(-)
+
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 046edb4180..fdcb54ce03 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -1706,7 +1706,8 @@ base::DictValue MissionControl::Counts() const {
+     }
+     live += n.parent_id.empty();
+     working += Working(n.status);
+-    waiting += n.status == "waiting";
++    // A muted chat isn't counted on the app icon.
++    waiting += n.status == "waiting" && !Muted(n);
+   }
+   return base::DictValue()
+       .Set("working", working)
+@@ -1746,7 +1747,7 @@ base::ListValue MissionControl::ChatsSummary() const {
+     std::string first;
+     size_t first_at = 0;
+     for (const auto& [id, n] : nodes_) {
+-      if (n.owner_tab != tab) {
++      if (n.owner_tab != tab || view.muted.contains(n.term_id)) {
+         continue;
+       }
+       std::string state = ChatState(n);
+@@ -1793,10 +1794,24 @@ void MissionControl::SetChatsBadge(int owner_tab,
+   Changed();
+ }
+ 
++bool MissionControl::Muted(const Node& node) const {
++  const Node* root = &node;
++  if (!node.parent_id.empty()) {
++    auto it = nodes_.find(node.root_id);
++    root = it == nodes_.end() ? nullptr : &it->second;
++  }
++  if (!root || root->term_id.empty()) {
++    return false;
++  }
++  auto view = chats_.find(root->owner_tab);
++  return view != chats_.end() && view->second.muted.contains(root->term_id);
++}
++
+ void MissionControl::SetChatsView(int owner_tab,
+                                   bool on,
+                                   const std::string& on_screen,
+-                                  std::vector<std::string> order) {
++                                  std::vector<std::string> order,
++                                  std::set<std::string> muted) {
+   if (!owner_tab) {
+     return;
+   }
+@@ -1812,6 +1827,7 @@ void MissionControl::SetChatsView(int owner_tab,
+   ChatsView& view = chats_[owner_tab];
+   view.on_screen = on_screen;
+   view.order = std::move(order);
++  view.muted = std::move(muted);
+   // Shown: seen.
+   for (auto& [id, n] : nodes_) {
+     if (!on_screen.empty() && n.owner_tab == owner_tab && n.parent_id.empty() &&
+@@ -1948,6 +1964,10 @@ void MissionControl::Flush() {
+ }
+ 
+ void MissionControl::NotifyWaiting(Node& node) {
++  // Muted in its Workbench: no notification, no sound, no toast.
++  if (Muted(node)) {
++    return;
++  }
+   Node* root = node.parent_id.empty() ? &node : Get(node.root_id);
+   // An agent can flip between waiting and working as fast as its hooks fire.
+   std::string key = root ? root->id : node.id;
+diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
+index df3817c783..33d0377216 100644
+--- a/chrome/browser/meridian/mission/mission_control.h
++++ b/chrome/browser/meridian/mission/mission_control.h
+@@ -8,6 +8,7 @@
+ #include <map>
+ #include <memory>
+ #include <optional>
++#include <set>
+ #include <string>
+ #include <string_view>
+ #include <vector>
+@@ -225,10 +226,13 @@ class MissionControl : public KeyedService,
+   // list's order (terminal ids). A Claude Code turn that ends (its Stop hook)
+   // in a session not on screen is "done, not seen" until it is shown. `on`
+   // false: that Workbench stopped listing them (or closed).
++  // `muted`: the chats the person muted there (terminal ids): no
++  // notifications, not counted on the app icon or in the list's mark.
+   void SetChatsView(int owner_tab,
+                     bool on,
+                     const std::string& on_screen,
+-                    std::vector<std::string> order);
++                    std::vector<std::string> order,
++                    std::set<std::string> muted = {});
+   // The Workbench's one mark for its sessions, as its page sorts them out
+   // (it reads the answers: a PR link, a result): `kind` one of permission,
+   // question, error, pr, result, done, working ("" for none), `count` how
+@@ -439,10 +443,13 @@ class MissionControl : public KeyedService,
+     ~ChatsView();
+     std::string on_screen;
+     std::vector<std::string> order;
++    std::set<std::string> muted;
+     std::string badge_kind;
+     int badge_count = 0;
+   };
+   std::map<int, ChatsView> chats_;
++  // A session (or a subagent of one) the person muted in its Workbench.
++  bool Muted(const Node& node) const;
+   base::RepeatingTimer sweep_;
+   base::OneShotTimer flush_;
+   base::ImportantFileWriter history_writer_;
+diff --git a/chrome/browser/meridian/workbench/session_host.cc b/chrome/browser/meridian/workbench/session_host.cc
+index b8c85d7206..f86faa5d68 100644
+--- a/chrome/browser/meridian/workbench/session_host.cc
++++ b/chrome/browser/meridian/workbench/session_host.cc
+@@ -201,6 +201,8 @@ struct Session {
+   AwayChat chat;
+   std::unique_ptr<ProgramStatus> program;
+   std::string token;
++  // Muted in the Workbench's Chats list: no notifications.
++  bool muted = false;
+ };
+ 
+ // The browser's meta of a session (WorkbenchHandler::HostMeta): its agent's
+@@ -214,6 +216,7 @@ void ReadMeta(Session& s) {
+   if (const std::string* token = m.FindString("token")) {
+     s.token = *token;
+   }
++  s.muted = m.FindBoolByDottedPath("page.muted").value_or(false);
+   const std::string* name = m.FindStringByDottedPath("page.name");
+   const std::string* title = m.FindString("title");
+   s.chat.SetFallbackName(name && !name->empty() ? *name
+@@ -836,8 +839,10 @@ class Host {
+     if (!change.changed) {
+       return;
+     }
+-    base::DictValue note = AwayNotification({s.id, &s.chat}, change.notify,
+-                                            config_, BrowserOpen());
++    base::DictValue note =
++        s.muted ? base::DictValue()
++                : AwayNotification({s.id, &s.chat}, change.notify, config_,
++                                   BrowserOpen());
+     if (!note.empty()) {
+       notes_.Append(note.Clone());
+       if (notes_.size() > 20) {
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index f2871e2218..f3ee73967d 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ 
+ #include <array>
++#include <set>
+ #include <tuple>
+ #include <utility>
+ 
+@@ -1933,6 +1934,12 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+         if (v.GetDict().FindBool("remote").value_or(false)) {
+           entry.Set("remote", true);
+         }
++        // Unread and muted in the Chats list.
++        for (const char* key : {"unread", "muted"}) {
++          if (v.GetDict().FindBool(key).value_or(false)) {
++            entry.Set(key, true);
++          }
++        }
+         // A Studio task: Studio's again, in its own folder.
+         if (v.GetDict().FindBool("studio").value_or(false)) {
+           entry.Set("studio", true);
+@@ -5876,6 +5883,16 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+         }
+       }
+     }
++    // Muted chats: no notifications, not counted on the app icon.
++    std::set<std::string> muted;
++    if (const base::ListValue* list = message.FindList("muted")) {
++      for (const base::Value& v : *list) {
++        if (v.is_string() && terms_.contains(v.GetString()) &&
++            muted.size() < 200) {
++          muted.insert(v.GetString());
++        }
++      }
++    }
+     const std::string* shown = message.FindString("onScreen");
+     const bool on = message.FindBool("on").value_or(false);
+     if (chats_owner_ && chats_owner_ != owner) {
+@@ -5884,7 +5901,7 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
+     chats_owner_ = on ? owner : 0;
+     mission->SetChatsView(
+         owner, on, shown && terms_.contains(*shown) ? *shown : std::string(),
+-        std::move(order));
++        std::move(order), std::move(muted));
+     // The page's one mark for its sessions (it reads their answers).
+     if (const base::DictValue* badge = message.FindDict("badge"); on && badge) {
+       const std::string* kind = badge->FindString("kind");
