@@ -100,9 +100,10 @@ for (const fullscreen of [false, true]) {
       await press(KEYS.cmdOptDown);
       await b.waitFor(at(order[2]), 3000).catch(() => {});
       assert.ok(await b.eval(at(order[2])), `⌘⌥↓: the next tab: ${await b.eval(activeTitle)}`);
+      // ⌃Tab goes back to the most recently used tab (Arc, patch 0518): the second one.
       await press(KEYS.ctrlTab);
-      await b.waitFor(at(order[0]), 3000).catch(() => {});
-      assert.ok(await b.eval(at(order[0])), `⌃Tab: round to the first: ${await b.eval(activeTitle)}`);
+      await b.waitFor(at(order[1]), 3000).catch(() => {});
+      assert.ok(await b.eval(at(order[1])), `⌃Tab: back to the last used tab: ${await b.eval(activeTitle)}`);
       await press(KEYS.ctrl2);
       await b.waitFor(`${space} === 1`, 3000).catch(() => {});
       assert.equal(await b.eval(space), 1, '⌃2: the second space');
