@@ -1,0 +1,296 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 9 Dec 2026 16:34:05 +0400
+Subject: [PATCH 519/519] Meridian: Ctrl+Tab goes through recently used tabs
+ (Arc); the command bar and Library copy through the browser
+
+---
+ chrome/browser/meridian/sidebar.mojom         | 10 +++
+ chrome/browser/meridian/sidebar_handler.cc    | 67 ++++++++++++++++++-
+ chrome/browser/meridian/sidebar_handler.h     |  9 +++
+ .../browser/meridian/sidebar_handler_mac.mm   |  5 ++
+ .../webui_browser/meridian/command_bar.ts     |  3 +-
+ .../webui_browser/meridian/library.ts         |  3 +-
+ .../webui_browser/meridian/sidebar.ts         | 40 ++++++++++-
+ 7 files changed, 132 insertions(+), 5 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 06b18a90a6..091ce64949 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -288,6 +288,11 @@ enum Command {
+   // In a Little window, Arc's keys for its "Open in" button: ⌘O moves the
+   // page into the main window (arg 0), ⌥⌘O opens the space menu (arg 1).
+   kOpenLittle,
++  // Ctrl+Tab / Ctrl+⇧Tab, as in Arc: recently used tabs (arg +1 / -1). A
++  // quick press goes back to the last tab; holding Ctrl, each Tab goes one
++  // further back. kRecentTabEnd: Ctrl was let go.
++  kRecentTab,
++  kRecentTabEnd,
+ };
+ 
+ // The sidebar's mini player: media in a tab other than the active one.
+@@ -1285,6 +1290,11 @@ interface SidebarHandler {
+   // parameters when Settings say so (else as they are); `text` is what was
+   // copied.
+   CopyLinks(array<string> urls) => (string text);
++  // `text` on the clipboard, as it is (a quick answer in the command bar).
++  // The browser's own pages can't count on navigator.clipboard: it needs a
++  // focused page and a fresh click, which a key in the command bar isn't
++  // always (#134: "Copied", yet nothing on the clipboard).
++  CopyText(string text) => ();
+ 
+   // Passwords (passwords.h), of the current space's profile. The answer to
+   // an OfferSavePassword(): "save", "notnow" or "close", with the username
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index b76be04402..4534c66ff0 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -39,6 +39,7 @@
+ #include "base/containers/span.h"
+ #include "base/files/file.h"
+ #include "base/files/file_util.h"
++#include "base/threading/thread_restrictions.h"
+ #include "base/logging.h"
+ #include "base/memory/ref_counted.h"
+ #include "base/process/launch.h"
+@@ -1337,14 +1338,20 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+         command = mojom::Command::kSelectTab;
+         arg = 8;
+         break;
+-      case IDC_SELECT_NEXT_TAB:
+       case IDC_CYCLE_TO_NEXT_TAB:
++        command = mojom::Command::kRecentTab;
++        arg = 1;
++        break;
++      case IDC_CYCLE_TO_PREV_TAB:
++        command = mojom::Command::kRecentTab;
++        arg = -1;
++        break;
++      case IDC_SELECT_NEXT_TAB:
+       case IDC_MERIDIAN_NEXT_TAB:
+         command = mojom::Command::kStepTab;
+         arg = 1;
+         break;
+       case IDC_SELECT_PREVIOUS_TAB:
+-      case IDC_CYCLE_TO_PREV_TAB:
+       case IDC_MERIDIAN_PREVIOUS_TAB:
+         command = mojom::Command::kStepTab;
+         arg = -1;
+@@ -1416,9 +1423,56 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+     return false;
+   }
+   it->second->page_->RunCommand(command, arg);
++  if (command == mojom::Command::kRecentTab) {
++    it->second->WatchControlRelease();
++  }
+   return true;
+ }
+ 
++// static
++bool SidebarHandler::ControlKeyHeld() {
++  if (HasTestSwitch("meridian-test-ctrl-held-file")) {
++    // Tests only: a file's presence, read on the UI thread.
++    base::ScopedAllowBlockingForTesting allow;
++    return base::PathExists(base::FilePath::FromUTF8Unsafe(
++        TestSwitchValue("meridian-test-ctrl-held-file")));
++  }
++  return ControlKeyHeldNative();
++}
++
++#if !BUILDFLAG(IS_MAC)
++// static
++bool SidebarHandler::ControlKeyHeldNative() {
++#if BUILDFLAG(IS_WIN)
++  return ::GetKeyState(VK_CONTROL) & 0x8000;
++#else
++  return false;
++#endif
++}
++#endif
++
++// Ctrl+Tab goes through recent tabs while Ctrl is held: when it's let go, the
++// sidebar takes the tab it is on as the most recent one.
++void SidebarHandler::WatchControlRelease() {
++  if (recent_tab_timer_.IsRunning()) {
++    return;
++  }
++  recent_tab_timer_.Start(
++      FROM_HERE, base::Milliseconds(40),
++      base::BindRepeating(
++          [](SidebarHandler* self) {
++            if (ControlKeyHeld()) {
++              return;
++            }
++            self->recent_tab_timer_.Stop();
++            if (self->page_.is_connected()) {
++              self->page_->RunCommand(mojom::Command::kRecentTabEnd, 0);
++            }
++          },
++          // The timer is a member: it never outlives this handler.
++          base::Unretained(this)));
++}
++
+ bool SidebarHandler::InActiveSpace(tabs::TabInterface* tab) {
+   const TabData* data = TabData::Get(tab->GetContents());
+   if (!data) {
+@@ -5024,6 +5078,15 @@ void SidebarHandler::CopyLinks(const std::vector<std::string>& urls,
+   std::move(callback).Run(text);
+ }
+ 
++void SidebarHandler::CopyText(const std::string& text,
++                              CopyTextCallback callback) {
++  if (!text.empty()) {
++    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
++        .WriteText(base::UTF8ToUTF16(text));
++  }
++  std::move(callback).Run();
++}
++
+ void SidebarHandler::OpenItem(const std::string& item_id) {
+   const Item* item = service_->FindItem(item_id);
+   if (!item || item->is_folder) {
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index cee0cb663b..4dbfee4066 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -179,6 +179,7 @@ class SidebarHandler : public mojom::SidebarHandler,
+                  const std::string& title) override;
+   void SetFolderOpen(const std::string& item_id, bool open) override;
+   void SetItemKeepAwake(const std::string& item_id, bool keep_awake) override;
++  void CopyText(const std::string& text, CopyTextCallback callback) override;
+   void CopyLinks(const std::vector<std::string>& urls,
+                  CopyLinksCallback callback) override;
+   // Passwords (sidebar_handler_passwords.cc).
+@@ -520,7 +521,13 @@ class SidebarHandler : public mojom::SidebarHandler,
+   // Put to sleep (discarded) and not loading again.
+   static bool IsAsleep(tabs::TabInterface* tab);
+ 
++  // Whether Ctrl is held down now (on the Mac: Control, not ⌘). Tests hold
++  // it with a file: --meridian-test-ctrl-held-file.
++  static bool ControlKeyHeld();
++  static bool ControlKeyHeldNative();
++
+  private:
++  void WatchControlRelease();
+   // RemixAsk, once the page is counted (sidebar_handler_remix.cc).
+   void RemixAskCounted(std::string session_id,
+                        std::string system,
+@@ -654,6 +661,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   raw_ptr<SidebarService> service_;
+   raw_ptr<ArchiveService> archive_;
+   base::RepeatingTimer archive_timer_;
++  // While Ctrl+Tab goes through recent tabs: watching for Ctrl to be let go.
++  base::RepeatingTimer recent_tab_timer_;
+   base::RepeatingTimer sleep_timer_;
+   // Tabs inserted with a pinned tab or favorite as opener, until their first
+   // URL is known: the opener's URL, to decide whether they are a Peek
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index 2d57772935..9d9537334f 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -667,6 +667,11 @@ id MenuTargetIn(NSWindow* window, NSMenuItem* item) {
+ 
+ }  // namespace
+ 
++// static
++bool SidebarHandler::ControlKeyHeldNative() {
++  return NSEvent.modifierFlags & NSEventModifierFlagControl;
++}
++
+ void SidebarHandler::TestKeyPress(uint16_t key_code,
+                                   const std::string& characters,
+                                   uint32_t modifiers) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+index 9faca7a49b..fe08a4930d 100644
+--- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+@@ -725,7 +725,8 @@ export class MeridianCommandBarElement extends CrLitElement {
+       return;
+     }
+     // Only the number with its unit ("3.10686 mi" copies "3.10686 mi").
+-    navigator.clipboard.writeText(quick.value).catch(() => {});
++    // Through the browser: navigator.clipboard may refuse here, silently (#134).
++    browserProxyFactory.getInstance().handler.copyText(quick.value);
+     this.copied_ = true;
+     setTimeout(() => {
+       if (this.copied_) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/library.ts b/chrome/browser/resources/webui_browser/meridian/library.ts
+index fbd652c6bf..5291784b86 100644
+--- a/chrome/browser/resources/webui_browser/meridian/library.ts
++++ b/chrome/browser/resources/webui_browser/meridian/library.ts
+@@ -498,7 +498,8 @@ export class MeridianLibraryElement extends CrLitElement {
+     if (!d?.url) {
+       return;
+     }
+-    await navigator.clipboard.writeText(d.url).catch(() => {});
++    // Through the browser: navigator.clipboard may refuse here, silently (#134).
++    await this.handler_.copyText(d.url);
+     this.toast_ = tr('Ссылка скопирована', 'Link copied');
+     this.toastSoon_();
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 5a2ac2a489..820c3f98c6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -290,6 +290,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+   private shareKey_ = '';
+   // When each tab was last the active one (the command bar's latest tabs).
+   private lastActive_ = new Map<NodeId, number>();
++  // While Ctrl is held after Ctrl+Tab: the space's tabs, most recent first,
++  // as they were at the first press, and the one we're on.
++  private recent_: {order: Array<{item?: Item, tab?: Tab}>, at: number}|null =
++      null;
+   // Shorter titles for Today tabs (Tidy Today), until the tab closes.
+   private customTitles_ = new Map<NodeId, string>();
+   // A new space being named; see activeSpace().
+@@ -1213,6 +1217,39 @@ export class MeridianSidebarElement extends CrLitElement implements
+         this.openEntry_(order[at < 0 ? 0 : next]!);
+         break;
+       }
++      case Command.kRecentTab: {
++        if (!this.recent_) {
++          const live = (e: {item?: Item, tab?: Tab}) =>
++              e.tab || (e.item ? this.liveTab(e.item.id) : null);
++          const active = this.activeTab_();
++          const seen = (e: {item?: Item, tab?: Tab}) => {
++            const t = live(e);
++            return !t ? -1 : t.id === active?.id ? Infinity :
++                                                   this.lastActive_.get(t.id) ?? 0;
++          };
++          // Open tabs only (a pinned tab that isn't loaded has no "recent").
++          const order = this.navOrder_().filter(e => !!live(e));
++          order.sort((a, b) => seen(b) - seen(a));
++          if (order.length < 2) {
++            break;
++          }
++          this.recent_ = {order, at: 0};
++        }
++        const n = this.recent_.order.length;
++        this.recent_.at = (this.recent_.at + arg + n) % n;
++        this.openEntry_(this.recent_.order[this.recent_.at]!);
++        break;
++      }
++      case Command.kRecentTabEnd: {
++        // Ctrl let go: the tab it stopped on is now the most recent one, and
++        // the tabs passed on the way keep their place.
++        this.recent_ = null;
++        const active = this.activeTab_();
++        if (active) {
++          this.lastActive_.set(active.id, performance.now());
++        }
++        break;
++      }
+       case Command.kSelectSpace:
+         if (spaces[arg]) {
+           this.slideTo_(spaces[arg]);
+@@ -2358,7 +2395,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+     }
+     this.ghostToday_ = this.ghost_ ? this.todayTabs(this.ghost_) : [];
+     const active = this.activeTab_();
+-    if (active) {
++    // Not while Ctrl+Tab goes through recent tabs: only where it stops counts.
++    if (active && !this.recent_) {
+       this.lastActive_.set(active.id, performance.now());
+     }
+     this.plusOpen_ = !!this.menu_?.plus;
