@@ -224,6 +224,9 @@ test('Workbench terminal tabs: dragged along the strip, a tab takes its new plac
   try {
     await wb.eval(`launch('shell').then(() => launch('shell')).then(() => true)`);
     await wb.waitFor('S.terms.length === 3');
+    // With the Chats list on, the strip shows only the chat on screen; the order is dragged where
+    // every tab shows, so this test takes the list's rule off.
+    await wb.eval(`(() => { delete document.body.dataset.chats; return true; })()`);
     // Names to tell them apart.
     await wb.eval(`(() => { S.terms.forEach((t, i) => saveTermName(t, 'tab ' + 'ABC'[i])); renderTermTabs(); return true; })()`);
     const names = () => wb.eval(`[...document.querySelectorAll('#term-tab-list .ttab .name')].map((e) => e.textContent)`);
