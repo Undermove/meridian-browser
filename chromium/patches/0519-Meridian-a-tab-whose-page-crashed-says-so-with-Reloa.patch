@@ -1,0 +1,250 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 10 Dec 2026 10:40:20 +0400
+Subject: [PATCH 520/520] Meridian: a tab whose page crashed says so, with
+ Reload (Little windows looked stuck)
+
+---
+ chrome/browser/meridian/sidebar.mojom         |  3 ++
+ chrome/browser/meridian/sidebar_handler.cc    | 11 ++++
+ chrome/browser/meridian/sidebar_handler.h     |  2 +
+ .../resources/webui_browser/app.html.ts       |  1 +
+ chrome/browser/resources/webui_browser/app.ts |  5 ++
+ .../resources/webui_browser/content_region.ts | 13 +++++
+ .../webui_browser/meridian/sidebar.ts         |  2 +
+ .../resources/webui_browser/webview.css       | 51 +++++++++++++++++++
+ .../resources/webui_browser/webview.ts        | 34 +++++++++++++
+ 9 files changed, 122 insertions(+)
+
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 091ce64949..f1a5daccbe 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -124,6 +124,9 @@ struct TabInfo {
+   // Put to sleep (discarded) and not loaded again yet. Not shown: a
+   // sleeping tab looks like any other in the sidebar, as in Arc.
+   bool asleep;
++  // Its page's process died (out of memory, say): the window shows it
++  // stopped working, with a Reload button, instead of a blank card.
++  bool crashed;
+ };
+ 
+ // Two tabs side by side (Chromium split tabs), `start` on the left.
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 4534c66ff0..0621185b77 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -571,6 +571,11 @@ void SidebarHandler::OnTabChangedAt(tabs::TabInterface* tab,
+   if (IsAsleep(tab) != asleep_.contains(tab->GetHandle().raw_value())) {
+     ScheduleNotify();
+   }
++  // Its page's process died, or it was reloaded: TabInfo.crashed changes.
++  const bool crashed = tab->GetContents() && tab->GetContents()->IsCrashed();
++  if (crashed != crashed_.contains(tab->GetHandle().raw_value())) {
++    ScheduleNotify();
++  }
+ }
+ 
+ // static
+@@ -4332,6 +4337,12 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+     } else {
+       asleep_.erase(tab->GetHandle().raw_value());
+     }
++    info->crashed = tab->GetContents() && tab->GetContents()->IsCrashed();
++    if (info->crashed) {
++      crashed_.insert(tab->GetHandle().raw_value());
++    } else {
++      crashed_.erase(tab->GetHandle().raw_value());
++    }
+     state->tabs.push_back(std::move(info));
+     // Each split once, from its first tab.
+     std::optional<split_tabs::SplitTabId> split_id = tab->GetSplit();
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 4dbfee4066..b30fa2442c 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -553,6 +553,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   std::optional<SetupUndo> setup_undo_;
+   // The tabs the last state sent showed asleep (TabHandle raw values).
+   std::set<int32_t> asleep_;
++  // Tabs last sent as crashed (TabInfo.crashed).
++  std::set<int32_t> crashed_;
+ 
+   // mission::MissionControl::Observer:
+   void OnMissionChanged(const base::DictValue& snapshot) override;
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index b1c44f6566..1b319a499c 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -149,6 +149,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-show-archive="${this.onMeridianShowArchive_}"
+         @meridian-show-library="${this.onMeridianShowLibrary_}"
+         @meridian-peeks-changed="${this.onMeridianPeeksChanged_}"
++        @meridian-crashed-tabs="${this.onMeridianCrashedTabs_}"
+         @meridian-status="${this.onMeridianStatus_}"
+         @meridian-little-changed="${this.onMeridianLittleChanged_}"
+         @meridian-little-space="${this.onMeridianLittleSpace_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index ddd1827066..2d576f3a07 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -906,6 +906,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
+ 
+   private peeks_: Array<{tab: string, opener: string}> = [];
+ 
++  // Tabs whose page's process died: their card says so, with Reload.
++  protected onMeridianCrashedTabs_(e: CustomEvent<string[]>) {
++    this.$.contentRegion.setCrashed(new Set(e.detail));
++  }
++
+   protected onMeridianPeeksChanged_(
+       e: CustomEvent<Array<{tab: string, opener: string}>>) {
+     this.peeks_ = e.detail;
+diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
+index 58fbaf3554..48bb44a02f 100644
+--- a/chrome/browser/resources/webui_browser/content_region.ts
++++ b/chrome/browser/resources/webui_browser/content_region.ts
+@@ -82,6 +82,18 @@ export class ContentRegionElement extends CrLitElement {
+     this.webviews.get(tabId)?.setDevtools(layout);
+   }
+ 
++  // Meridian: tabs whose page's process died (out of memory, say). Without
++  // this their card was grey with a small sad face and no word or button,
++  // which in a Little window (no sidebar) looked stuck.
++  private crashed_: Set<string> = new Set();
++
++  setCrashed(tabIds: Set<string>) {
++    this.crashed_ = tabIds;
++    for (const [id, webview] of this.webviews) {
++      webview.setCrashed(tabIds.has(id));
++    }
++  }
++
+   hasTab(tabId: string) {
+     return this.webviews.has(tabId);
+   }
+@@ -97,6 +109,7 @@ export class ContentRegionElement extends CrLitElement {
+     this.webviews.set(tabId, webview);
+     this.shadowRoot.appendChild(webview);
+     webview.setDevtools(this.devtools_.get(tabId) ?? null);
++    webview.setCrashed(this.crashed_.has(tabId));
+     if (isActive) {
+       this.activateTab(tabId);
+     }
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 820c3f98c6..7252ebeaae 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -536,6 +536,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+       this.onboardingShown_ = true;
+       this.fire('meridian-onboarding', 'tour');
+     }
++    this.fire('meridian-crashed-tabs',
++              state.tabs.filter(t => t.crashed).map(t => t.tabId));
+     this.fire('meridian-peeks-changed',
+               state.tabs.filter(t => t.peek && t.openerId)
+                   .map(t => ({tab: t.tabId, opener: t.openerId!})));
+diff --git a/chrome/browser/resources/webui_browser/webview.css b/chrome/browser/resources/webui_browser/webview.css
+index cdda7ac00a..f73a3792af 100644
+--- a/chrome/browser/resources/webui_browser/webview.css
++++ b/chrome/browser/resources/webui_browser/webview.css
+@@ -107,3 +107,54 @@
+   border-radius: 2px;
+   background: rgba(255, 255, 255, 0.55);
+ }
++
++/* Meridian: the page's process died. Over the blank card: what happened and
++ * Reload. */
++.crashed-card {
++  position: absolute;
++  inset: 0;
++  z-index: 2;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 8px;
++  padding: 24px;
++  text-align: center;
++  background: var(--meridian-surface, #fff);
++  color: var(--meridian-text, #1d1d1f);
++  font-family: system-ui, sans-serif;
++}
++
++.crashed-title {
++  font-size: 17px;
++  font-weight: 600;
++}
++
++.crashed-text {
++  font-size: 13px;
++  opacity: 0.7;
++  max-width: 340px;
++}
++
++.crashed-reload {
++  margin-top: 8px;
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  padding: 7px 14px;
++  border: none;
++  border-radius: 8px;
++  background: var(--meridian-space, #8a8fe0);
++  color: #fff;
++  font: inherit;
++  font-size: 13px;
++  font-weight: 500;
++  cursor: pointer;
++}
++
++.crashed-reload kbd {
++  font-family: inherit;
++  font-size: 11px;
++  opacity: 0.8;
++}
+diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
+index 168e745307..cbd95fcb15 100644
+--- a/chrome/browser/resources/webui_browser/webview.ts
++++ b/chrome/browser/resources/webui_browser/webview.ts
+@@ -295,6 +295,40 @@ export class TabWebviewElement extends WebviewElement {
+     }
+   }
+ 
++  // Meridian: the page's process died. A card over it says so, with Reload
++  // (⌘R does the same).
++  private crashedCard_: HTMLElement|null = null;
++
++  setCrashed(crashed: boolean) {
++    this.toggleAttribute('crashed', crashed);
++    if (!crashed) {
++      this.crashedCard_?.remove();
++      this.crashedCard_ = null;
++      return;
++    }
++    if (this.crashedCard_) {
++      return;
++    }
++    const card = document.createElement('div');
++    card.className = 'crashed-card';
++    const title = document.createElement('div');
++    title.className = 'crashed-title';
++    title.textContent = 'This page stopped working';
++    const text = document.createElement('div');
++    text.className = 'crashed-text';
++    text.textContent = 'It may have run out of memory. Reload to open it again.';
++    const button = document.createElement('button');
++    button.className = 'crashed-reload';
++    button.textContent = 'Reload';
++    const key = document.createElement('kbd');
++    key.textContent = '⌘R';
++    button.appendChild(key);
++    button.addEventListener('click', () => this.reload());
++    card.append(title, text, button);
++    this.crashedCard_ = card;
++    this.shadowRoot.appendChild(card);
++  }
++
+   attachTabContents(tabId: string) {
+     this.tabId = tabId;
+     browserProxyFactory.getInstance()
