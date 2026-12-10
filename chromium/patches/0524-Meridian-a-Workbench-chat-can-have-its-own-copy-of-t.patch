@@ -1,0 +1,778 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 11 Dec 2026 01:13:15 +0400
+Subject: [PATCH] Meridian: a Workbench chat can have its own copy of the
+ project
+
+chatCopy (chat_copies.h): a git worktree next to the project
+(<project>.chats/<name>, branch chat/<name>) with the files git doesn't
+have that the agent needs (.env and the like) copied in, and its
+dependencies installed by the lock file (npm ci, pnpm, yarn); how many
+files it changed, commit, merge into the project's branch (a clash is
+aborted and reported), remove (the branch stays), reveal. ptyCreate's
+`copy` runs a chat there (never a sandbox or Studio), after checking the
+folder is a worktree of this project; saved sessions keep their copy.
+---
+ chrome/browser/meridian/BUILD.gn              |   3 +
+ .../browser/meridian/workbench/chat_copies.cc | 425 ++++++++++++++++++
+ .../browser/meridian/workbench/chat_copies.h  |  61 +++
+ .../workbench/chat_copies_unittest.cc         |  81 ++++
+ .../meridian/workbench/workbench_handler.cc   |  77 +++-
+ 5 files changed, 642 insertions(+), 5 deletions(-)
+ create mode 100644 chrome/browser/meridian/workbench/chat_copies.cc
+ create mode 100644 chrome/browser/meridian/workbench/chat_copies.h
+ create mode 100644 chrome/browser/meridian/workbench/chat_copies_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index b1cbbc1664..de7bdc9915 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -262,6 +262,8 @@ source_set("workbench_core") {
+   sources = [
+     "workbench/agents.cc",
+     "workbench/agents.h",
++    "workbench/chat_copies.cc",
++    "workbench/chat_copies.h",
+     "workbench/customizations.cc",
+     "workbench/customizations.h",
+     "workbench/customizations_texts.h",
+@@ -792,6 +794,7 @@ test("meridian_unittests") {
+     "agent/socket_path_unittest.cc",
+     "workbench/agent_insights_unittest.cc",
+     "workbench/agents_unittest.cc",
++    "workbench/chat_copies_unittest.cc",
+     "workbench/customizations_unittest.cc",
+     "workbench/git_command_unittest.cc",
+     "workbench/hubs_unittest.cc",
+diff --git a/chrome/browser/meridian/workbench/chat_copies.cc b/chrome/browser/meridian/workbench/chat_copies.cc
+new file mode 100644
+index 0000000000..5c3318d970
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/chat_copies.cc
+@@ -0,0 +1,425 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/chat_copies.h"
++
++#include <algorithm>
++#include <set>
++
++#include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
++#include "base/functional/bind.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "base/time/time.h"
++#include "chrome/browser/meridian/ai/process_runner.h"
++#include "chrome/browser/meridian/workbench/agents.h"
++#include "chrome/browser/meridian/workbench/git_command.h"
++#include "chrome/browser/meridian/workbench/hubs.h"
++
++namespace meridian::workbench {
++
++namespace {
++
++constexpr size_t kMaxSlug = 40;
++// A file bigger than this isn't a settings file: not copied.
++constexpr int64_t kMaxCarried = 1 << 20;
++
++struct GitRun {
++  int code = -1;
++  std::string out;
++  std::string err;
++};
++
++// git in `dir`, with the Source Control panel's settings (no hooks, no
++// pager, no prompts), no shell.
++GitRun Git(const std::string& git,
++           const base::FilePath& dir,
++           const std::vector<std::string>& args,
++           std::map<std::string, std::string> env,
++           base::TimeDelta timeout = base::Minutes(2)) {
++  ai::ProcessSpec spec;
++  spec.argv = GitArgv(git, true, args);
++  AddNoHooksToEnv(env);
++  env["GIT_TERMINAL_PROMPT"] = "0";
++  env["GIT_OPTIONAL_LOCKS"] = "0";
++  env["NO_COLOR"] = "1";
++  env["LC_ALL"] = "C";
++  spec.env = std::move(env);
++  spec.cwd = dir.AsUTF8Unsafe();
++  spec.timeout = timeout;
++  spec.max_output = 8u << 20;
++  GitRun run;
++  ai::ProcessResult r = ai::RunProcess(
++      spec, base::MakeRefCounted<ai::CancelFlag>(),
++      base::BindRepeating([](std::string* out,
++                             std::string_view chunk) { out->append(chunk); },
++                          base::Unretained(&run.out)));
++  run.code = r.started && !r.timed_out ? r.exit_code : -1;
++  run.err = r.stderr_text;
++  if (r.timed_out) {
++    run.err = "git " + args[0] + " took too long";
++  }
++  return run;
++}
++
++// Lines as git prints them (porcelain's leading space kept).
++std::vector<std::string> Lines(std::string_view text,
++                               std::string_view sep = "\n") {
++  std::vector<std::string> lines;
++  for (std::string& l : base::SplitString(text, sep, base::KEEP_WHITESPACE,
++                                          base::SPLIT_WANT_NONEMPTY)) {
++    if (l.ends_with('\r')) {
++      l.pop_back();
++    }
++    if (!l.empty()) {
++      lines.push_back(std::move(l));
++    }
++  }
++  return lines;
++}
++
++std::string FirstLine(std::string_view text) {
++  std::vector<std::string> lines = Lines(text);
++  return lines.empty() ? std::string()
++                       : std::string(base::TrimWhitespaceASCII(
++                             lines.front(), base::TRIM_ALL));
++}
++
++base::FilePath Real(const base::FilePath& p) {
++  base::FilePath r = base::MakeAbsoluteFilePath(p);
++  return r.empty() ? p : r;
++}
++
++std::string Why(const GitRun& r, std::string_view fallback) {
++  std::string e = FirstLine(r.err);
++  if (e.starts_with("fatal: ")) {
++    e = e.substr(7);
++  }
++  return e.empty() ? std::string(fallback) : e;
++}
++
++}  // namespace
++
++base::FilePath ChatCopiesDir(const base::FilePath& project) {
++  return project.DirName().Append(project.BaseName().value() +
++                                  FILE_PATH_LITERAL(".chats"));
++}
++
++std::string ChatCopySlug(std::string_view name) {
++  std::string slug;
++  for (char c : name) {
++    if (base::IsAsciiAlphaNumeric(c)) {
++      slug += base::ToLowerASCII(c);
++    } else if (!slug.empty() && slug.back() != '-') {
++      slug += '-';
++    }
++    if (slug.size() >= kMaxSlug) {
++      break;
++    }
++  }
++  while (!slug.empty() && slug.back() == '-') {
++    slug.pop_back();
++  }
++  return slug.empty() ? "chat" : slug;
++}
++
++bool IsChatCopySlug(std::string_view slug) {
++  return !slug.empty() && slug.size() <= kMaxSlug + 4 &&
++         base::IsAsciiAlphaNumeric(slug.front()) &&
++         std::ranges::all_of(slug, [](char c) {
++           return (base::IsAsciiAlphaNumeric(c) && !base::IsAsciiUpper(c)) ||
++                  c == '-';
++         });
++}
++
++base::FilePath ChatCopyPath(const base::FilePath& project,
++                            std::string_view slug) {
++  return ChatCopiesDir(project).AppendASCII(slug);
++}
++
++bool ChatCopyCarries(std::string_view rel) {
++  if (rel.empty() || rel.ends_with("/") || rel.contains("node_modules/") ||
++      rel.starts_with(".git/")) {
++    return false;
++  }
++  const size_t slash = rel.rfind('/');
++  const std::string_view name =
++      slash == std::string_view::npos ? rel : rel.substr(slash + 1);
++  return name == ".env" || name.starts_with(".env.") || name == ".envrc" ||
++         name == ".npmrc" || name == ".dev.vars" ||
++         name == "CLAUDE.local.md" || rel == ".claude/settings.local.json";
++}
++
++std::vector<std::string> ChatCopyInstaller(const base::FilePath& dir) {
++  if (!base::PathExists(dir.AppendASCII("package.json"))) {
++    return {};
++  }
++  if (base::PathExists(dir.AppendASCII("pnpm-lock.yaml"))) {
++    return {"pnpm", "install", "--frozen-lockfile"};
++  }
++  if (base::PathExists(dir.AppendASCII("yarn.lock"))) {
++    return {"yarn", "install", "--frozen-lockfile"};
++  }
++  if (base::PathExists(dir.AppendASCII("package-lock.json"))) {
++    return {"npm", "ci"};
++  }
++  return {};
++}
++
++bool IsChatCopyOf(const base::FilePath& project, const base::FilePath& dir) {
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(dir.AppendASCII(".git"), &text,
++                                         4096)) {
++    return false;
++  }
++  text = std::string(base::TrimWhitespaceASCII(text, base::TRIM_ALL));
++  if (!text.starts_with("gitdir: ")) {
++    return false;
++  }
++  const base::FilePath gitdir = Real(base::FilePath::FromUTF8Unsafe(text.substr(8)));
++  const base::FilePath worktrees = Real(project).AppendASCII(".git").AppendASCII("worktrees");
++  return worktrees.IsParent(gitdir);
++}
++
++base::expected<base::DictValue, std::string> RunChatCopy(
++    const std::string& op,
++    const base::FilePath& project,
++    const base::DictValue& args,
++    std::map<std::string, std::string> env) {
++  const std::string git = GitPath(env["PATH"]);
++  if (git.empty()) {
++    return base::unexpected("git isn't installed.");
++  }
++  if (op == "create") {
++    const std::string* name = args.FindString("name");
++    // The repository's own settings that start programs: as Source Control,
++    // nothing runs here then.
++    base::DictValue top = RunGitCommand(git, true, project,
++                                        {"rev-parse", "--show-toplevel"},
++                                        std::nullopt, env);
++    const std::string* top_out = top.FindString("stdout");
++    if (top.FindInt("code").value_or(1) != 0 || !top_out) {
++      const std::string* err = top.FindString("stderr");
++      return base::unexpected(
++          err && err->contains("can start a program")
++              ? *err
++              : std::string("A chat gets its own copy of a git repository: "
++                            "this project isn't one."));
++    }
++    if (Real(base::FilePath::FromUTF8Unsafe(FirstLine(*top_out))) !=
++        Real(project)) {
++      return base::unexpected(
++          "A chat gets its own copy of a whole repository: open the "
++          "repository's top folder as the project.");
++    }
++    if (Git(git, project, {"rev-parse", "--verify", "--quiet", "HEAD"}, env)
++            .code != 0) {
++      return base::unexpected(
++          "The project has no commits yet: commit once, then start a chat "
++          "with its own copy.");
++    }
++    std::string base_branch =
++        FirstLine(Git(git, project, {"rev-parse", "--abbrev-ref", "HEAD"}, env).out);
++    const std::string first = ChatCopySlug(name ? *name : std::string());
++    std::string slug;
++    for (int i = 1; i <= 99 && slug.empty(); ++i) {
++      std::string s = i == 1 ? first : first + "-" + base::NumberToString(i);
++      if (!base::PathExists(ChatCopyPath(project, s)) &&
++          Git(git, project,
++              {"rev-parse", "--verify", "--quiet", "refs/heads/chat/" + s}, env)
++                  .code != 0) {
++        slug = s;
++      }
++    }
++    if (slug.empty()) {
++      return base::unexpected("Too many copies with this name.");
++    }
++    const base::FilePath path = ChatCopyPath(project, slug);
++    if (!base::CreateDirectory(ChatCopiesDir(project))) {
++      return base::unexpected("Couldn't make the folder " +
++                              ChatCopiesDir(project).AsUTF8Unsafe());
++    }
++    GitRun add = Git(git, project,
++                     {"worktree", "add", "-b", "chat/" + slug,
++                      path.AsUTF8Unsafe(), "HEAD"},
++                     env, base::Minutes(5));
++    if (add.code != 0) {
++      return base::unexpected(Why(add, "git worktree add failed"));
++    }
++    // What the agent needs that git doesn't have: .env and the like.
++    base::ListValue copied;
++    std::set<std::string> rels;
++    for (const std::string& rel :
++         Lines(Git(git, project,
++                   {"ls-files", "--others", "--ignored", "--exclude-standard",
++                    "--directory", "-z"},
++                   env)
++                   .out,
++               std::string_view("\0", 1))) {
++      rels.insert(rel);
++    }
++    // Inside an ignored folder (.claude/ as a whole): listed as the folder.
++    for (const char* known : {".claude/settings.local.json", "CLAUDE.local.md"}) {
++      rels.insert(known);
++    }
++    for (const std::string& rel : rels) {
++      if (!ChatCopyCarries(rel) || copied.size() >= 50) {
++        continue;
++      }
++      const base::FilePath from = project.Append(base::FilePath::FromUTF8Unsafe(rel));
++      const base::FilePath to = path.Append(base::FilePath::FromUTF8Unsafe(rel));
++      base::File::Info info;
++      if (!base::GetFileInfo(from, &info) ||
++          info.is_directory || info.size > kMaxCarried ||
++          base::PathExists(to)) {
++        continue;
++      }
++      if (base::CreateDirectory(to.DirName()) && base::CopyFile(from, to)) {
++        copied.Append(rel);
++      }
++    }
++    const std::vector<std::string> install = ChatCopyInstaller(path);
++    return base::DictValue()
++        .Set("slug", slug)
++        .Set("path", path.AsUTF8Unsafe())
++        .Set("branch", "chat/" + slug)
++        .Set("base", base_branch == "HEAD" ? std::string() : base_branch)
++        .Set("copied", std::move(copied))
++        .Set("install", base::JoinString(install, " "));
++  }
++
++  const std::string* slug_arg = args.FindString("slug");
++  if (!slug_arg || !IsChatCopySlug(*slug_arg)) {
++    return base::unexpected("no such copy");
++  }
++  const std::string slug = *slug_arg;
++  const std::string branch = "chat/" + slug;
++  const base::FilePath path = ChatCopyPath(project, slug);
++  const bool exists = IsChatCopyOf(project, path);
++  if (op == "path") {
++    return base::DictValue()
++        .Set("path", path.AsUTF8Unsafe())
++        .Set("exists", exists);
++  }
++  if (op == "remove") {
++    GitRun rm = Git(git, project,
++                    {"worktree", "remove", "--force", path.AsUTF8Unsafe()}, env);
++    if (rm.code != 0 && exists) {
++      return base::unexpected(Why(rm, "git worktree remove failed"));
++    }
++    Git(git, project, {"worktree", "prune"}, env);
++    // The folder of copies goes when it's empty (DeleteFile refuses a full one).
++    base::DeleteFile(ChatCopiesDir(project));
++    return base::DictValue().Set("removed", true);
++  }
++  if (!exists) {
++    return base::unexpected("This chat's copy isn't there any more.");
++  }
++  if (op == "install") {
++    const std::vector<std::string> install = ChatCopyInstaller(path);
++    base::DictValue result;
++    result.Set("command", base::JoinString(install, " "));
++    if (install.empty()) {
++      result.Set("ran", false);
++      return result;
++    }
++    const std::string program = FindExecutable(install[0], env["PATH"]);
++    if (program.empty()) {
++      result.Set("ran", false);
++      result.Set("missing", install[0]);
++      return result;
++    }
++    ai::ProcessSpec spec;
++    spec.argv = install;
++    spec.argv[0] = program;
++    spec.env = env;
++    spec.env["CI"] = "1";
++    spec.env["NO_COLOR"] = "1";
++    spec.cwd = path.AsUTF8Unsafe();
++    spec.timeout = base::Minutes(10);
++    spec.max_output = 4u << 20;
++    std::string out;
++    const base::TimeTicks start = base::TimeTicks::Now();
++    ai::ProcessResult r = ai::RunProcess(
++        spec, base::MakeRefCounted<ai::CancelFlag>(),
++        base::BindRepeating([](std::string* out,
++                               std::string_view chunk) { out->append(chunk); },
++                            base::Unretained(&out)));
++    std::string tail = r.stderr_text.empty() ? out : r.stderr_text;
++    if (tail.size() > 1500) {
++      tail = tail.substr(tail.size() - 1500);
++    }
++    result.Set("ran", true);
++    result.Set("code", r.started && !r.timed_out ? r.exit_code : -1);
++    result.Set("seconds", static_cast<int>(
++                              (base::TimeTicks::Now() - start).InSeconds()));
++    result.Set("tail", tail);
++    return result;
++  }
++  if (op == "changes" || op == "merge") {
++    std::set<std::string> files;
++    const std::vector<std::string> dirty =
++        Lines(Git(git, path, {"status", "--porcelain", "-uall"}, env).out);
++    for (const std::string& l : dirty) {
++      if (l.size() > 3) {
++        files.insert(l.substr(3));
++      }
++    }
++    for (const std::string& f :
++         Lines(Git(git, project, {"diff", "--name-only", "HEAD..." + branch}, env).out)) {
++      files.insert(f);
++    }
++    if (op == "changes") {
++      std::string base_branch = FirstLine(
++          Git(git, project, {"rev-parse", "--abbrev-ref", "HEAD"}, env).out);
++      return base::DictValue()
++          .Set("files", static_cast<int>(files.size()))
++          .Set("uncommitted", static_cast<int>(dirty.size()))
++          .Set("branch", branch)
++          .Set("base", base_branch == "HEAD" ? std::string() : base_branch);
++    }
++    GitRun merge = Git(git, project, {"merge", "--no-edit", branch}, env);
++    if (merge.code == 0) {
++      return base::DictValue()
++          .Set("ok", true)
++          .Set("files", static_cast<int>(files.size()));
++    }
++    base::ListValue clashes;
++    for (const std::string& f :
++         Lines(Git(git, project, {"diff", "--name-only", "--diff-filter=U"}, env).out)) {
++      clashes.Append(f);
++    }
++    if (!clashes.empty()) {
++      Git(git, project, {"merge", "--abort"}, env);
++    }
++    const std::string why = Why(merge, FirstLine(merge.out));
++    return base::DictValue()
++        .Set("ok", false)
++        .Set("conflict", !clashes.empty())
++        .Set("files", std::move(clashes))
++        .Set("error", why);
++  }
++  if (op == "commit") {
++    const std::string* message = args.FindString("message");
++    if (Lines(Git(git, path, {"status", "--porcelain"}, env).out).empty()) {
++      return base::DictValue().Set("committed", false);
++    }
++    GitRun add = Git(git, path, {"add", "-A"}, env);
++    if (add.code != 0) {
++      return base::unexpected(Why(add, "git add failed"));
++    }
++    std::string text = message && !message->empty() ? message->substr(0, 2000)
++                                                     : std::string("Changes from the chat");
++    GitRun commit = Git(git, path, {"commit", "-q", "-m", text}, env);
++    if (commit.code != 0) {
++      return base::unexpected(Why(commit, "git commit failed"));
++    }
++    return base::DictValue().Set("committed", true);
++  }
++  return base::unexpected("unknown operation");
++}
++
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/chat_copies.h b/chrome/browser/meridian/workbench/chat_copies.h
+new file mode 100644
+index 0000000000..ac37555695
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/chat_copies.h
+@@ -0,0 +1,61 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WORKBENCH_CHAT_COPIES_H_
++#define CHROME_BROWSER_MERIDIAN_WORKBENCH_CHAT_COPIES_H_
++
++#include <map>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/files/file_path.h"
++#include "base/types/expected.h"
++#include "base/values.h"
++
++namespace meridian::workbench {
++
++// A Workbench chat with its own copy of the project: a git worktree next to
++// the project (<project>.chats/<name>) on its own branch (chat/<name>), so the
++// person's files and the other chats stay as they are. Meridian copies the
++// files the agent needs that aren't in git (.env and the like) and installs
++// the dependencies by the lock file; its changes come back into the project
++// with a merge or a pull request.
++
++// <project>.chats, next to the project.
++base::FilePath ChatCopiesDir(const base::FilePath& project);
++// A copy's name from a chat's: lowercase letters, digits and dashes, at most
++// 40; "chat" when nothing is left.
++std::string ChatCopySlug(std::string_view name);
++bool IsChatCopySlug(std::string_view slug);
++base::FilePath ChatCopyPath(const base::FilePath& project,
++                            std::string_view slug);
++// Whether a file that isn't in git goes into a new copy (a project-relative
++// path, '/'-separated): .env files, local settings.
++bool ChatCopyCarries(std::string_view rel);
++// The command that installs a folder's dependencies by its lock file
++// (npm ci, pnpm, yarn), or nothing.
++std::vector<std::string> ChatCopyInstaller(const base::FilePath& dir);
++// Whether `dir` is a git worktree of `project` (its .git file points into the
++// project's .git/worktrees). Blocks.
++bool IsChatCopyOf(const base::FilePath& project, const base::FilePath& dir);
++
++// One of the copy's operations, blocking (git and the installer run here):
++//   create  {name}          → {slug, path, branch, base, copied: [], install}
++//   install {slug}          → {ran, code, seconds, command, tail}
++//   changes {slug}          → {files, uncommitted, branch}
++//   commit  {slug, message} → {committed}
++//   merge   {slug}          → {ok, conflict, files: [], error}
++//   remove  {slug}          → {removed}
++//   path    {slug}          → {path, exists}
++// `env` is the terminals' environment (PATH).
++base::expected<base::DictValue, std::string> RunChatCopy(
++    const std::string& op,
++    const base::FilePath& project,
++    const base::DictValue& args,
++    std::map<std::string, std::string> env);
++
++}  // namespace meridian::workbench
++
++#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CHAT_COPIES_H_
+diff --git a/chrome/browser/meridian/workbench/chat_copies_unittest.cc b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
+new file mode 100644
+index 0000000000..a0220a3b51
+--- /dev/null
++++ b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
+@@ -0,0 +1,81 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/workbench/chat_copies.h"
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::workbench {
++namespace {
++
++TEST(ChatCopiesTest, SlugFromName) {
++  EXPECT_EQ(ChatCopySlug("Fix login"), "fix-login");
++  EXPECT_EQ(ChatCopySlug("  Fix   the LOGIN!! "), "fix-the-login");
++  EXPECT_EQ(ChatCopySlug("Починить вход"), "chat");
++  EXPECT_EQ(ChatCopySlug("../../etc"), "etc");
++  EXPECT_EQ(ChatCopySlug(std::string(100, 'a')).size(), 40u);
++  EXPECT_TRUE(IsChatCopySlug("fix-login-2"));
++  EXPECT_FALSE(IsChatCopySlug(""));
++  EXPECT_FALSE(IsChatCopySlug("../x"));
++  EXPECT_FALSE(IsChatCopySlug("Fix"));
++  EXPECT_FALSE(IsChatCopySlug("-x"));
++  EXPECT_FALSE(IsChatCopySlug("a/b"));
++}
++
++TEST(ChatCopiesTest, NextToTheProject) {
++  const base::FilePath project(FILE_PATH_LITERAL("/code/shop-web"));
++  EXPECT_EQ(ChatCopiesDir(project).value(),
++            FILE_PATH_LITERAL("/code/shop-web.chats"));
++  EXPECT_EQ(ChatCopyPath(project, "fix-login").value(),
++            FILE_PATH_LITERAL("/code/shop-web.chats/fix-login"));
++}
++
++TEST(ChatCopiesTest, CarriesSettingsOnly) {
++  EXPECT_TRUE(ChatCopyCarries(".env"));
++  EXPECT_TRUE(ChatCopyCarries(".env.local"));
++  EXPECT_TRUE(ChatCopyCarries("apps/web/.env.development"));
++  EXPECT_TRUE(ChatCopyCarries(".claude/settings.local.json"));
++  EXPECT_TRUE(ChatCopyCarries("CLAUDE.local.md"));
++  EXPECT_FALSE(ChatCopyCarries("node_modules/x/.env"));
++  EXPECT_FALSE(ChatCopyCarries("node_modules/"));
++  EXPECT_FALSE(ChatCopyCarries("dist/app.js"));
++  EXPECT_FALSE(ChatCopyCarries(".environment-notes"));
++  EXPECT_FALSE(ChatCopyCarries(".git/config"));
++}
++
++TEST(ChatCopiesTest, InstallerByLockFile) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath p = dir.GetPath();
++  EXPECT_TRUE(ChatCopyInstaller(p).empty());
++  ASSERT_TRUE(base::WriteFile(p.AppendASCII("package-lock.json"), "{}"));
++  // No package.json: nothing to install.
++  EXPECT_TRUE(ChatCopyInstaller(p).empty());
++  ASSERT_TRUE(base::WriteFile(p.AppendASCII("package.json"), "{}"));
++  EXPECT_EQ(ChatCopyInstaller(p), (std::vector<std::string>{"npm", "ci"}));
++  ASSERT_TRUE(base::WriteFile(p.AppendASCII("yarn.lock"), ""));
++  EXPECT_EQ(ChatCopyInstaller(p).front(), "yarn");
++  ASSERT_TRUE(base::WriteFile(p.AppendASCII("pnpm-lock.yaml"), ""));
++  EXPECT_EQ(ChatCopyInstaller(p).front(), "pnpm");
++}
++
++TEST(ChatCopiesTest, CopyOfTheProjectOnly) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath project = dir.GetPath().AppendASCII("shop");
++  const base::FilePath wt = project.AppendASCII(".git").AppendASCII("worktrees").AppendASCII("fix");
++  ASSERT_TRUE(base::CreateDirectory(wt));
++  const base::FilePath copy = ChatCopyPath(project, "fix");
++  ASSERT_TRUE(base::CreateDirectory(copy));
++  EXPECT_FALSE(IsChatCopyOf(project, copy));
++  ASSERT_TRUE(base::WriteFile(copy.AppendASCII(".git"), "gitdir: " + wt.AsUTF8Unsafe() + "\n"));
++  EXPECT_TRUE(IsChatCopyOf(project, copy));
++  ASSERT_TRUE(base::WriteFile(copy.AppendASCII(".git"), "gitdir: " + dir.GetPath().AsUTF8Unsafe() + "/other/.git/worktrees/fix\n"));
++  EXPECT_FALSE(IsChatCopyOf(project, copy));
++}
++
++}  // namespace
++}  // namespace meridian::workbench
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index d282665b69..2e9b0e6bf9 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -59,6 +59,7 @@
+ #include "chrome/browser/meridian/workbench/context_insights.h"
+ #include "chrome/browser/meridian/workbench/customizations.h"
+ #include "net/base/url_util.h"
++#include "chrome/browser/meridian/workbench/chat_copies.h"
+ #include "chrome/browser/meridian/workbench/git_command.h"
+ #include "chrome/browser/meridian/workbench/hubs.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
+@@ -1986,6 +1987,11 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+             entry.Set("taskDir", *dir);
+           }
+         }
++        // A chat with its own copy of the project: there again.
++        if (const std::string* copy = v.GetDict().FindString("copy");
++            copy && IsChatCopySlug(*copy)) {
++          entry.Set("copy", *copy);
++        }
+         // Resumed under another account than the space's: that one again.
+         if (const std::string* account = v.GetDict().FindString("account");
+             account && account->size() == 8 &&
+@@ -2184,6 +2190,49 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+   if (method.starts_with("custom")) {
+     return CustomCall(method, params, std::move(reply));
+   }
++  // A chat's own copy of the project (git worktree): chat_copies.h.
++  if (method == "chatCopy") {
++    if (!project_) {
++      return std::move(reply).Run(base::unexpected("no project is open"));
++    }
++    const std::string op = StringParam(params, 0);
++    base::DictValue copy_args = params.size() > 1 && params[1].is_dict()
++                                    ? params[1].GetDict().Clone()
++                                    : base::DictValue();
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE,
++        {base::MayBlock(), base::WithBaseSyncPrimitives(),
++         base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(
++            [](std::string op, base::FilePath root,
++               base::DictValue args) -> Result {
++              // "Show the copy in Finder": where it is, then shown below.
++              base::expected<base::DictValue, std::string> r = RunChatCopy(
++                  op == "reveal" ? std::string("path") : op, root, args,
++                  TerminalEnv());
++              if (!r.has_value()) {
++                return base::unexpected(r.error());
++              }
++              return base::Value(std::move(*r));
++            },
++            op, project_->root(), std::move(copy_args)),
++        base::BindOnce(
++            [](base::WeakPtr<WorkbenchHandler> self, std::string op,
++               Reply reply, Result r) {
++              if (op == "reveal" && self && r.has_value()) {
++                const std::string* path = r->GetDict().FindString("path");
++                if (!path || !r->GetDict().FindBool("exists").value_or(false)) {
++                  return std::move(reply).Run(
++                      base::unexpected("This chat's copy isn't there any more."));
++                }
++                platform_util::ShowItemInFolder(
++                    self->profile_, base::FilePath::FromUTF8Unsafe(*path));
++              }
++              std::move(reply).Run(std::move(r));
++            },
++            weak_factory_.GetWeakPtr(), op, std::move(reply)));
++    return;
++  }
+   // (Source Control's git and gh live beside the hub's git.)
+   if (method.starts_with("hub") || method == "git" || method == "gh" ||
+       method == "gitInfo" || method == "gitRepos" || method == "gitReadFile") {
+@@ -4302,6 +4351,15 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+       studio && dir && IsStudioTaskFolder(*dir)) {
+     task_dir = *dir;
+   }
++  // A chat with its own copy of the project runs there (chat_copies.h): not
++  // a sandbox (it mounts the project) nor Studio (its task folders).
++  base::FilePath copy_dir;
++  if (const std::string* copy = opts.FindString("copy");
++      copy && IsChatCopySlug(*copy) && !studio &&
++      !kind.starts_with("sandbox-") &&
++      !std::string_view(kind).starts_with(kInstallPrefix)) {
++    copy_dir = ChatCopyPath(project_->root(), *copy);
++  }
+   // Host terminals and agents get the project's vault secrets in their
+   // environment (names are shown, values never).
+   std::map<std::string, std::string> secrets =
+@@ -4432,10 +4490,17 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+              std::string resume_model, bool resume_remote,
+              bool resume_continue, std::string resume_name, bool studio,
+              std::optional<std::string> studio_config_dir,
+-             base::FilePath accounts_home)
++             base::FilePath accounts_home, base::FilePath copy_dir,
++             base::FilePath project_root)
+               -> std::pair<base::expected<LaunchSpec, std::string>,
+                            std::map<std::string, std::string>> {
+             std::map<std::string, std::string> env = TerminalEnv();
++            if (!copy_dir.empty() && !IsChatCopyOf(project_root, copy_dir)) {
++              return {base::unexpected(std::string(
++                          "This chat's copy of the project isn't there any "
++                          "more.")),
++                      env};
++            }
+ #if BUILDFLAG(IS_WIN)
+             // PowerShell where there is one, else the command prompt.
+             std::string shell = FindExecutable("pwsh", env["PATH"]);
+@@ -4558,7 +4623,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           kind, std::move(bridge), resume, std::move(resume_id),
+           std::move(resume_mode), std::move(resume_model), resume_remote,
+           resume_continue, std::move(resume_name), studio,
+-          std::move(studio_config_dir), ai::AccountsHome()),
++          std::move(studio_config_dir), ai::AccountsHome(), copy_dir,
++          project_->root()),
+       base::BindOnce(
+           [](base::WeakPtr<WorkbenchHandler> self, std::string kind, int cols,
+              int rows, mission::MissionControl::Registration registration,
+@@ -4567,7 +4633,7 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+              std::string mission_kind, bool in_shell,
+              std::map<std::string, std::string> account_env,
+              std::string account, std::string task_dir,
+-             std::string studio_intro, Reply reply,
++             base::FilePath copy_dir, std::string studio_intro, Reply reply,
+              std::pair<base::expected<LaunchSpec, std::string>,
+                        std::map<std::string, std::string>> made) {
+             mission::MissionControl* mission =
+@@ -4615,7 +4681,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+             Terminal::Spec run;
+             run.argv = spec->argv;
+             run.env = env;
+-            run.cwd = task_dir.empty()
++            run.cwd = !copy_dir.empty() ? copy_dir.AsUTF8Unsafe()
++                      : task_dir.empty()
+                           ? self->project_->root().AsUTF8Unsafe()
+                           : self->project_->root()
+                                 .Append(base::FilePath::FromUTF8Unsafe(task_dir))
+@@ -4712,7 +4779,7 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+           std::move(registration), std::move(secrets), std::move(secret_names),
+           guard_token, shell_claude ? std::string("claude") : kind,
+           shell_claude, std::move(account_env), std::move(account),
+-          std::move(task_dir),
++          std::move(task_dir), copy_dir,
+           studio && StudioIntroInMessage(kind) ? StudioRules() : std::string(),
+           std::move(reply)));
+ }

@@ -450,10 +450,12 @@ function agentState(kind) {
   return { ready: true, text: signed === true ? 'Ready' : '' };
 }
 
-function agentMenu(anchor) {
+// `from` 'chats': opened by Chats «+», with the «Own copy of the project» switch (chat-copy.js).
+function agentMenu(anchor, from = '') {
   if (S.agentMenu && !$('#popover').hidden) { S.agentMenu.close(); return; }
   const close = popover(anchor, '<div class="agent-menu" role="menu" aria-label="Agents"><div class="am-list"></div><div class="am-plugins"></div><div class="am-access"></div></div>', (pop, done) => {
     pop.classList.add('agent-pop');
+    pop.dataset.from = from;
     const redraw = () => drawAgentMenu(pop, done);
     S.agentMenu = { close: done, redraw };
     redraw();
@@ -489,7 +491,10 @@ function drawAgentMenu(pop, close) {
     main.append(agentMark(kind), text);
     if (st.ready) {
       main.title = kind === 'shell' ? 'Open a shell in the project' : `Start ${AGENT_UI[kind].label} in the project`;
-      main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); launch(kind); });
+      main.addEventListener('click', () => {
+        const copy = typeof copyWanted === 'function' && copyWanted(pop);
+        close(); rememberAgent(kind); renderLauncher(); launch(kind, copy ? { copy: true } : {});
+      });
     } else {
       main.disabled = !st.signIn;
       if (st.signIn) main.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
@@ -515,6 +520,7 @@ function drawAgentMenu(pop, close) {
     }
     list.appendChild(row);
   }
+  if (typeof copyMenuSwitch === 'function') copyMenuSwitch(pop);
   // Workbench Pro: plugin launchers, in the same menu.
   const plugins = $('.am-plugins', pop);
   plugins.replaceChildren();
@@ -1384,6 +1390,8 @@ function mountTerm(info) {
   if (typeof meta.sk === 'string' && /^[\w-]{1,80}$/.test(meta.sk)) t.shellKey = meta.sk;
   if (meta.noResume === true) t.noResume = true;
   if (meta.studio === true && typeof meta.taskDir === 'string') t.taskDir = meta.taskDir.slice(0, 255);
+  // Its own copy of the project (chat-copy.js).
+  if (typeof meta.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(meta.copy)) t.copy = { slug: meta.copy, branch: `chat/${meta.copy}`, base: '' };
   // The title the program sets (OSC 0/2): Claude Code names it after the session, with a spinner or
   // ✳ in front; a shell, after the folder or the command running.
   xterm.onTitleChange((title) => {
@@ -1471,7 +1479,7 @@ function fitTerm(t) {
   syncPtySize(t);
 }
 
-async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '' } = {}) {
+async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '', copy = '' } = {}) {
   if (!S.project) { toast('Open a project first'); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
@@ -1482,6 +1490,10 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     secrets = await proPickSandboxSecrets(kind);
     if (secrets === null) return null;
   }
+  // Its own copy of the project (chat-copy.js): made now, or the one it had (a slug).
+  const made = copy === true && typeof copyCreate === 'function' ? await copyCreate(kind) : null;
+  if (copy === true && !made) return null;
+  const copySlug = made ? made.slug : typeof copy === 'string' ? copy : '';
   $('#term-area').classList.remove('collapsed');
   let info;
   // A shell's OSC 7577 token (chat-resume.js).
@@ -1494,14 +1506,17 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // nothing is typed into it before its prompt is ready.
     info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, resumeToken,
       ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}),
-      ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}) });
+      ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}), ...(copySlug ? { copy: copySlug } : {}) });
   } catch (err) {
+    if (made) wb.chatCopy('remove', { slug: made.slug }).catch(() => {});
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);
     if (/not installed/i.test(err.message)) refreshInfo();
     return null;
   }
   const t = mountTerm(info);
   if (resumeToken) { t.resumeToken = resumeToken; syncTermMeta(t); }
+  if (made) copyStarted(t, made);
+  else if (copySlug) { t.copy = { slug: copySlug, branch: `chat/${copySlug}`, base: '' }; syncTermMeta(t); }
   // Started from Studio (studio.js): its chat, with Studio's rules.
   if (studio) { t.studio = true; if (taskDir) t.taskDir = taskDir; syncTermMeta(t); }
   // Studio's rules for an agent that gets them only with its first message (agents.cc).
@@ -1536,7 +1551,7 @@ async function restartTerm(t) {
   const kind = t.kind;
   await killTerm(t, { quiet: true });
   if (String(kind).startsWith('install:')) return installAgent(kind.slice(8));
-  launch(kind);
+  launch(kind, t.copy ? { copy: t.copy.slug } : {});
 }
 
 // The same Claude Code session again in another permission mode (bypass: no prompts), in the same
@@ -1568,7 +1583,7 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
   if (t.restarting) return null;
   t.restarting = true;
   const kind = t.kind === 'codex' ? 'codex' : 'claude';
-  const { id, sessionId, accountId, resumedWith, studio, taskDir } = t;
+  const { id, sessionId, accountId, resumedWith, studio, taskDir, copy } = t;
   const front = S.activeTerm;
   const at = S.terms.indexOf(t);
   await killTerm(t, { quiet: true });
@@ -1583,8 +1598,10 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
     resumeId: sessionId, name, accountId: kind === 'claude' ? accountId : undefined,
     ...(kind === 'claude' ? { resumeMode: mode, resumeModel: model, resumeRemote: remote } : {}),
     ...(studio ? { studio: true, taskDir: taskDir || '' } : {}),
+    ...(copy ? { copy: copy.slug } : {}),
   });
   if (!next) return null;
+  if (copy) Object.assign(next.copy, { base: copy.base, site: copy.site, siteLater: copy.siteLater });
   if (resumedWith) next.resumedWith = resumedWith;
   // Muted stays muted (chat-unread.js).
   if (t.muted) { next.muted = true; syncTermMeta(next); }
@@ -1597,6 +1614,12 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
 }
 
 async function killTerm(t, { quiet = false } = {}) {
+  // A chat with its own copy: what about the copy (chat-copy.js)? Deleted: stopped for good.
+  if (!quiet && t.copy && typeof copyCloseAsk === 'function' && S.terms.includes(t)) {
+    const what = await copyCloseAsk(t);
+    if (!what) return;
+    if (what === 'delete') { await killTerm(t, { quiet: true }); await copyRemove(t); saveClaudeSessions(); return; }
+  }
   // Closed by hand: kept a minute out of sight, ⇧⌘T brings it back (chat-reopen.js); nothing to confirm.
   if (!quiet && typeof reopenKeep === 'function' && S.terms.includes(t)) {
     const i = S.terms.indexOf(t);
@@ -1805,6 +1828,8 @@ function renderTermTabs() {
     name.textContent = termName(t) + (t.exited ? ' (exited)' : '');
     el.title = `${termName(t)}\nDouble-click to rename`;
     el.appendChild(name);
+    // Its own copy of the project: the branch it works on (chat-copy.js).
+    if (t.copy && typeof copyTag === 'function') el.appendChild(copyTag(`⎇ ${t.copy.branch}`, `Works in its own copy of the project, on ${t.copy.branch}`));
     // The tab says what the session is and how full its context is; how it runs (account, browser tools,
     // permission mode, secrets, sandbox) is behind one button, with a dot when something risky is on.
     const badge = typeof termUsageBadge === 'function' ? termUsageBadge(t) : null;
@@ -2112,7 +2137,7 @@ function saveClaudeSessions() {
   // (Claude Code started by hand in a shell tab too, while it runs there.)
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
     .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
-      ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}) }));
+      ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}), ...(t.copy ? { copy: t.copy.slug } : {}) }));
   // Shell chats with a program to bring back after the Mac restarts (chat-resume.js).
   if (typeof resumeEntry === 'function') {
     for (const t of S.terms) {
@@ -2134,6 +2159,8 @@ function syncTermMeta(t) {
   const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
     // Unread and muted (chat-unread.js).
     ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}),
+    // Its own copy of the project (chat-copy.js).
+    ...(t.copy ? { copy: t.copy.slug } : {}),
     // A shell's OSC 7577 token and key (chat-resume.js).
     ...(t.resumeToken ? { rt: t.resumeToken } : {}), ...(t.shellKey ? { sk: t.shellKey } : {}), ...(t.noResume ? { noResume: true } : {}) };
   const key = JSON.stringify(meta);
@@ -2388,6 +2415,7 @@ async function restoreClaudeSessions(root) {
         resumeRemote: s.remote === true, name: typeof s.name === 'string' ? s.name.slice(0, 80) : '', restored: true,
         accountId: kind === 'claude' && typeof s.account === 'string' ? s.account : undefined,
         ...(kind === 'claude' && s.studio === true ? { studio: true, taskDir: typeof s.taskDir === 'string' ? s.taskDir : '' } : {}),
+        ...(typeof s.copy === 'string' && s.copy ? { copy: s.copy } : {}),
       });
       // Unread and muted, as they were (chat-unread.js).
       if (t) { t.unread = s.unread === true; t.muted = s.muted === true; syncTermMeta(t); }
@@ -2409,7 +2437,7 @@ function initTerminals() {
     if (t) t.xterm.write(data, () => termRcSoon(t));
     else if (typeof reopenParked === 'function' && reopenParked(id)) reopenParked(id).xterm.write(data);
     else S.installs.get(id)?.xterm.write(data);
-    devServerSeen(data);
+    devServerSeen(data, id);
   });
   wb.onPtyExit(({ id, code }) => {
     const run = S.installs.get(id);
@@ -2485,11 +2513,14 @@ function load(k) { try { return localStorage.getItem('wb.' + k); } catch { retur
 // guessed one); its «…» opens the address field for another one.
 const DEV_RU = /^ru\b/i.test(navigator.language || '');
 const DEV_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})(?:\/[^\s'"<>)\]]*)?/i;
-function devServerSeen(data) {
+function devServerSeen(data, id) {
   if (!S.project || !/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]/.test(data)) return;
   const m = data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').match(DEV_URL);
   if (!m) return;
   const url = m[0].replace('0.0.0.0', 'localhost').replace(/[.,;:]+$/, '');
+  // A chat with its own copy: its copy's site, offered next to that chat (chat-copy.js).
+  const from = id ? S.terms.find((x) => x.id === id) : null;
+  if (from?.copy && typeof copySiteSeen === 'function') { copySiteSeen(from, url); return; }
   if (url === S.devServer) return;
   S.devServer = url;
   renderDevSite();

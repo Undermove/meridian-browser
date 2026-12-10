@@ -23,6 +23,8 @@ function reopenKeep(t, i) {
     // A chat's own name, else its session's (Claude Code's /rename), to resume under.
     name: t.custom || (t.sessionId && typeof termSessionName === 'function' && termSessionName(t)) || '',
     mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, accountId: t.accountId, muted: !!t.muted,
+    // Its own copy of the project, kept (chat-copy.js): it comes back there.
+    copy: t.copy?.slug || '',
   };
   // Out of sight, still running: no longer a chat of this page (the list, the badge, the saved sessions).
   t.parked = true;
@@ -76,8 +78,8 @@ async function reopenLast() {
     const resumable = (entry.kind === 'claude' || entry.kind === 'codex') && entry.sessionId;
     t = await launch(resumable ? entry.kind : 'shell', resumable ? {
       resumeId: entry.sessionId, resumeMode: entry.mode, resumeModel: entry.model, resumeRemote: entry.remote,
-      name: entry.name, ...(entry.accountId ? { accountId: entry.accountId } : {}),
-    } : {});
+      name: entry.name, ...(entry.accountId ? { accountId: entry.accountId } : {}), ...(entry.copy ? { copy: entry.copy } : {}),
+    } : entry.copy ? { copy: entry.copy } : {});
     if (!t) return false;
     if (!resumable && entry.name) saveTermName(t, entry.name, { quiet: true });
     if (entry.muted) { t.muted = true; syncTermMeta(t); }

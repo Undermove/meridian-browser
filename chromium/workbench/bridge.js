@@ -167,6 +167,8 @@
       // A shell's OSC 7577 token (chat-resume.js), in its environment only.
       ...(typeof opts?.resumeToken === 'string' && /^[A-Za-z0-9_-]{22,64}$/.test(opts.resumeToken) ? { resumeToken: opts.resumeToken } : {}),
       ...(opts?.studio === true ? { studio: true } : {}),
+      // A chat with its own copy of the project (chat_copies.h): it runs in <project>.chats/<copy>.
+      ...(typeof opts?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(opts.copy) ? { copy: opts.copy } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
       // Studio's switcher: the model the agent starts with (checked again in C++: IsAgentModelName).
       ...(opts?.studio === true && typeof opts?.model === 'string' && /^[A-Za-z0-9._:\/@\[\]-]{1,100}$/.test(opts.model) && !opts.model.startsWith('-') ? { model: opts.model } : {}),
@@ -189,7 +191,8 @@
       ...(s?.kind === 'shell' && typeof s?.cwd === 'string' ? { cwd: s.cwd.slice(0, 1024) } : {}),
       ...(s?.kind === 'shell' && typeof s?.last === 'string' ? { last: s.last.slice(0, 240) } : {}),
       ...(typeof s?.account === 'string' ? { account: s.account.slice(0, 16) } : {}),
-      ...(s?.unread === true ? { unread: true } : {}), ...(s?.muted === true ? { muted: true } : {}) })) : []),
+      ...(s?.unread === true ? { unread: true } : {}), ...(s?.muted === true ? { muted: true } : {}),
+      ...(typeof s?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(s.copy) ? { copy: s.copy } : {}) })) : []),
     // Before an agent that works with an online AI starts: "", "always" or "off".
     aiConsent: (agent) => invoke('aiConsent', String(agent || '')),
     setAiConsent: (agent, value) => invoke('setAiConsent', String(agent || ''), value === 'always' ? 'always' : 'once'),
@@ -251,6 +254,13 @@
     git: (args, opts) => invoke('git', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
     gh: (args, opts) => invoke('gh', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
     gitInfo: () => invoke('gitInfo'),
+    // A chat's own copy of the project (git worktree next to it): 'create' {name}, 'install', 'changes',
+    // 'commit' {message}, 'merge', 'remove', 'reveal' {slug}.
+    chatCopy: (op, args) => invoke('chatCopy', str(op), {
+      ...(args?.name !== undefined ? { name: str(args.name).slice(0, 80) } : {}),
+      ...(args?.slug !== undefined ? { slug: str(args.slug).slice(0, 44) } : {}),
+      ...(args?.message !== undefined ? { message: str(args.message).slice(0, 2000) } : {}),
+    }),
     // Project health: Claude Code on this computer (claude -p) says how much of the project's CLAUDE.md
     // only restates the code. Meridian reads the file and asks a fixed question; the answer's text.
     healthClaudeMd: (rel) => invoke('healthClaudeMd', str(rel)),
