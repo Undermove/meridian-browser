@@ -1,0 +1,1433 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 11 Dec 2026 02:24:27 +0400
+Subject: [PATCH] Meridian: agents can run several steps in one call, get a
+ receipt, and wait for more
+
+run_steps (agent_tools.json): a tab and up to 20 steps, each {tool, args}
+with the arguments that tool takes (click, hover, type_text, press_key,
+scroll, navigate, history_nav, wait_for, handle_dialog,
+get_interactive_elements, read_page). Each step goes through Handle() as
+its own call from the same client: access level, Stop, the space, input
+validation, the person's approval at "ask", Mission Control. The run stops
+at the first step that fails and answers which one, why, and every step's
+result so far.
+
+A receipt (ActionReceipt) after click, press_key, type_text with submit
+and each step: tabs and windows the action opened (with their ids), a page
+dialog it opened, downloads it started (AllDownloadItemNotifier), and a
+new URL or document. Left out when nothing happened.
+
+wait_for also waits until text or an element is gone, until the URL
+contains url or matches url_regex (RE2), or until a js expression is true
+(needs what run_javascript needs, and asks the same way). These time out
+with an error saying what was still the case; an element that never
+appears still answers found: false.
+
+The parts without the browser are in agent_steps.h (unit-tested). The
+guide (meridian_guide) has short tips for agents about all three.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |  14 +
+ .../browser/meridian/agent/agent_service.cc   | 489 ++++++++++++++++--
+ chrome/browser/meridian/agent/agent_service.h |   6 +
+ chrome/browser/meridian/agent/agent_steps.cc  | 265 ++++++++++
+ chrome/browser/meridian/agent/agent_steps.h   | 111 ++++
+ .../meridian/agent/agent_steps_unittest.cc    | 190 +++++++
+ .../browser/meridian/agent/agent_tools.json   |  70 ++-
+ .../meridian/mission/mission_control.cc       |  13 +
+ 8 files changed, 1101 insertions(+), 57 deletions(-)
+ create mode 100644 chrome/browser/meridian/agent/agent_steps.cc
+ create mode 100644 chrome/browser/meridian/agent/agent_steps.h
+ create mode 100644 chrome/browser/meridian/agent/agent_steps_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index de7bdc9915..c0e91b2a35 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -110,6 +110,17 @@ source_set("agent_input") {
+   deps = [ ":test_switches" ]
+ }
+ 
++# run_steps, the action receipt and wait_for's conditions, without the
++# browser (agent/agent_steps.h, unit-tested).
++source_set("agent_steps") {
++  sources = [
++    "agent/agent_steps.cc",
++    "agent/agent_steps.h",
++  ]
++  public_deps = [ "//base" ]
++  deps = [ "//third_party/re2" ]
++}
++
+ # Meridian's own sheet before macOS asks something (system_asks.h): no
+ # browser deps, so Chromium's permission code can call it.
+ source_set("system_asks") {
+@@ -668,6 +679,7 @@ source_set("meridian") {
+     ":toolkit_embed",
+     "//components/qr_code_generator",
+     ":agent_input",
++    ":agent_steps",
+     ":arc_staged",
+     "//chrome/browser/autofill",
+     "//chrome/browser/webdata_services",
+@@ -788,6 +800,7 @@ test("meridian_unittests") {
+     "agent/agent_cli_unittest.cc",
+     "beta_unittest.cc",
+     "agent/agent_input_unittest.cc",
++    "agent/agent_steps_unittest.cc",
+     "agent/agent_server_unittest.cc",
+     "agent/approval_text_unittest.cc",
+     "agent/mcp_result_unittest.cc",
+@@ -812,6 +825,7 @@ test("meridian_unittests") {
+   deps = [
+     ":agent_cli",
+     ":agent_input",
++    ":agent_steps",
+     ":agent_server",
+     ":approval_text",
+     ":commands",
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 69f0020e1c..20cd4405dd 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -25,6 +25,7 @@
+ #include "content/public/browser/devtools_agent_host_client.h"
+ #include "third_party/re2/src/re2/re2.h"
+ #include "base/functional/bind.h"
++#include "base/functional/function_ref.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
+ #include "base/no_destructor.h"
+@@ -40,6 +41,7 @@
+ #include "build/build_config.h"
+ #include "chrome/browser/meridian/agent/agent_embed.h"  // generated
+ #include "chrome/browser/meridian/agent/agent_input.h"
++#include "chrome/browser/meridian/agent/agent_steps.h"
+ #include "chrome/browser/meridian/agent/agent_server.h"
+ #include "chrome/browser/meridian/agent/approval_text.h"
+ #include "chrome/browser/meridian/archive_service.h"
+@@ -62,6 +64,11 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/search_engines/template_url_service_factory.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
++#include "components/download/content/public/all_download_item_notifier.h"
++#include "components/download/public/common/download_item.h"
++#include "content/public/browser/download_manager.h"
++#include "net/base/filename_util.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+@@ -216,7 +223,13 @@ std::string Validate(const base::DictValue& tool, const base::DictValue& in) {
+               (*type == "number" && (value.is_int() || value.is_double())) ||
+               (*type == "boolean" && value.is_bool()) ||
+               (*type == "array" && value.is_list() &&
+-               std::ranges::all_of(value.GetList(), &base::Value::is_string));
++               std::ranges::all_of(
++                   value.GetList(),
++                   spec->FindStringByDottedPath("items.type") &&
++                           *spec->FindStringByDottedPath("items.type") ==
++                               "object"
++                       ? &base::Value::is_dict
++                       : &base::Value::is_string));
+     if (!ok) {
+       return key + " must be a " + *type;
+     }
+@@ -740,6 +753,134 @@ std::string DialogError(const PageDialog& d) {
+          "dismiss).";
+ }
+ 
++constexpr char kReadOnly[] =
++    "Meridian's agent access is read-only; this tool changes things. The "
++    "person can allow it in Settings > AI.";
++constexpr char kJsOff[] =
++    "Running JavaScript is off. The person can allow it in Settings > AI.";
++
++// What an action did besides its own answer, so that the agent doesn't
++// miss it: tabs and windows it opened, a dialog the page opened, downloads
++// it started, and where the tab went. Made just before the action and read
++// when it answers.
++class ActionReceipt : public download::AllDownloadItemNotifier::Observer {
++ public:
++  ActionReceipt(Profile* profile, content::WebContents* contents)
++      : profile_(profile), page_(contents->GetWeakPtr()) {
++    facts_.url_before = contents->GetLastCommittedURL().spec();
++    content::NavigationController& controller = contents->GetController();
++    if (content::NavigationEntry* entry = controller.GetLastCommittedEntry()) {
++      entry_before_ = entry->GetUniqueID();
++    }
++    if (content::NavigationEntry* pending = controller.GetPendingEntry()) {
++      pending_before_ = pending->GetUniqueID();
++    }
++    document_ = contents->GetPrimaryMainFrame()->GetWeakDocumentPtr();
++    had_dialog_ = PageDialogOf(contents).has_value();
++    ForEachTab([&](BrowserWindowInterface* window, tabs::TabInterface* tab) {
++      windows_before_.insert(window->GetSessionID().id());
++      tabs_before_.insert(tab->GetHandle().raw_value());
++    });
++    if (content::DownloadManager* downloads = profile->GetDownloadManager()) {
++      downloads_ = std::make_unique<download::AllDownloadItemNotifier>(
++          downloads, this);
++    }
++  }
++  ActionReceipt(const ActionReceipt&) = delete;
++  ActionReceipt& operator=(const ActionReceipt&) = delete;
++  ~ActionReceipt() override = default;
++
++  // The receipt now: empty when nothing else happened.
++  base::DictValue Take() {
++    ForEachTab([&](BrowserWindowInterface* window, tabs::TabInterface* tab) {
++      if (tabs_before_.contains(tab->GetHandle().raw_value())) {
++        return;
++      }
++      facts_.new_tabs.push_back(
++          {TabId(tab), tab->GetContents()->GetVisibleURL().spec(),
++           !windows_before_.contains(window->GetSessionID().id())});
++    });
++    if (content::WebContents* contents = page_.get()) {
++      facts_.url_after = contents->GetLastCommittedURL().spec();
++      content::NavigationController& controller = contents->GetController();
++      content::NavigationEntry* entry = controller.GetLastCommittedEntry();
++      facts_.new_entry =
++          (entry && entry->GetUniqueID() != entry_before_) ||
++          document_.AsRenderFrameHostIfValid() !=
++              contents->GetPrimaryMainFrame();
++      content::NavigationEntry* pending = controller.GetPendingEntry();
++      if (pending && pending->GetUniqueID() != pending_before_) {
++        facts_.loading_url = pending->GetURL().spec();
++      }
++      if (!had_dialog_) {
++        if (std::optional<PageDialog> dialog = PageDialogOf(contents)) {
++          facts_.dialog =
++              agent_steps::Facts::Dialog{dialog->type, dialog->message};
++        }
++      }
++    }
++    content::DownloadManager* manager =
++        downloads_ ? downloads_->GetManager() : nullptr;
++    for (const std::string& guid : download_guids_) {
++      download::DownloadItem* item =
++          manager ? manager->GetDownloadByGuid(guid) : nullptr;
++      std::string name;
++      if (item) {
++        name = item->GetFileNameToReportUser().AsUTF8Unsafe();
++        if (name.empty()) {
++          // Its file isn't chosen yet: the name the site gives it.
++          name = net::GenerateFileName(item->GetURL(),
++                                       item->GetContentDisposition(),
++                                       std::string(),
++                                       item->GetSuggestedFilename(),
++                                       item->GetMimeType(), std::string())
++                     .AsUTF8Unsafe();
++        }
++      }
++      facts_.downloads.push_back(name.empty() ? std::string("a file") : name);
++    }
++    downloads_.reset();
++    return agent_steps::ReceiptValue(facts_);
++  }
++
++  // download::AllDownloadItemNotifier::Observer:
++  void OnDownloadCreated(content::DownloadManager* manager,
++                         download::DownloadItem* item) override {
++    download_guids_.push_back(item->GetGuid());
++  }
++
++ private:
++  void ForEachTab(
++      base::FunctionRef<void(BrowserWindowInterface*, tabs::TabInterface*)>
++          each) {
++    ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
++        [&](BrowserWindowInterface* window) {
++          if (window->GetProfile() != profile_) {
++            return true;
++          }
++          TabStripModel* model = window->GetTabStripModel();
++          for (int i = 0; model && i < model->count(); ++i) {
++            if (tabs::TabInterface* tab = model->GetTabAtIndex(i)) {
++              each(window, tab);
++            }
++          }
++          return true;
++        });
++  }
++
++  raw_ptr<Profile> profile_;
++  base::WeakPtr<content::WebContents> page_;
++  content::WeakDocumentPtr document_;
++  int entry_before_ = 0;
++  int pending_before_ = 0;
++  bool had_dialog_ = false;
++  std::set<int32_t> windows_before_;
++  std::set<int32_t> tabs_before_;
++  std::vector<std::string> download_guids_;
++  std::unique_ptr<download::AllDownloadItemNotifier> downloads_;
++  agent_steps::Facts facts_;
++};
++
+ }  // namespace
+ 
+ // One tool call in flight.
+@@ -753,6 +894,11 @@ struct AgentService::Call {
+   base::ScopedClosureRunner capture;
+   // Run() woke the tab and looks at its frames afterwards (once).
+   bool frames_checked = false;
++  // The answer says what else the action did (ActionReceipt).
++  bool receipt = false;
++  // The request without its tool and input (who asks, from where): each
++  // step of run_steps is asked as this same client.
++  base::DictValue meta;
+   // The document this call started on: an approval holds for it alone.
+   mutable base::WeakPtr<content::WebContents> page;
+   mutable std::optional<content::WeakDocumentPtr> document;
+@@ -951,6 +1097,18 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+   if (base::DictValue* input = request.FindDict("input")) {
+     call->input = std::move(*input);
+   }
++  // What else the action did, after the actions that most often do more
++  // than they say (a link to a new tab, a form that posts, a download):
++  // and after each step of run_steps.
++  call->receipt = call->tool == "click" || call->tool == "press_key" ||
++                  (call->tool == "type_text" &&
++                   call->input.FindBool("submit").value_or(false)) ||
++                  request.FindBool("with_receipt").value_or(false);
++  for (const auto [key, value] : request) {
++    if (key != "tool" && key != "input" && key != "with_receipt") {
++      call->meta.Set(key, value.Clone());
++    }
++  }
+   const base::DictValue* def = nullptr;
+   for (const base::Value& t : Tools()) {
+     if (*t.GetDict().FindString("name") == call->tool) {
+@@ -975,14 +1133,11 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+         "The person stopped the agents in Meridian. Ask them to press Resume.");
+   }
+   if ((needs == "write" || needs == "js") && Rank(access) < kAsk) {
+-    return call->Fail(
+-        "Meridian's agent access is read-only; this tool changes things. The "
+-        "person can allow it in Settings > AI.");
++    return call->Fail(kReadOnly);
+   }
+   if (needs == "js" &&
+       !profile_->GetPrefs()->GetBoolean(prefs::kAgentAllowJs)) {
+-    return call->Fail(
+-        "Running JavaScript is off. The person can allow it in Settings > AI.");
++    return call->Fail(kJsOff);
+   }
+   std::string invalid = Validate(*def, call->input);
+   if (!invalid.empty()) {
+@@ -1166,6 +1321,7 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+       {"press_key", &AgentService::PressKey},
+       {"scroll", &AgentService::Scroll},
+       {"wait_for", &AgentService::WaitFor},
++      {"run_steps", &AgentService::RunSteps},
+       {"translate_page", &AgentService::TranslatePage},
+       {"highlight", &AgentService::Highlight},
+       {"wait_for_user", &AgentService::WaitForUser},
+@@ -1192,6 +1348,44 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+   if (it == methods->end()) {
+     return call->Fail("not available in this Meridian: " + call->tool);
+   }
++  if (call->receipt) {
++    call->receipt = false;
++    tabs::TabInterface* tab = TabFor(*call);
++    if (tab && tab->GetContents()) {
++      // A key's effects (a form it submits, a link it follows) come a moment
++      // after the key: click and type_text wait for them already.
++      const base::TimeDelta settle = call->tool == "press_key"
++                                         ? base::Milliseconds(300)
++                                         : base::TimeDelta();
++      call->reply = base::BindOnce(
++          [](std::unique_ptr<ActionReceipt> receipt, base::TimeDelta settle,
++             Reply reply, base::DictValue response) {
++            auto finish = [](std::unique_ptr<ActionReceipt> receipt,
++                             Reply reply, base::DictValue response) {
++              base::DictValue facts = receipt->Take();
++              if (!facts.empty()) {
++                if (base::DictValue* result = response.FindDict("result")) {
++                  result->Set("receipt", std::move(facts));
++                } else {
++                  response.Set("receipt", std::move(facts));
++                }
++              }
++              std::move(reply).Run(std::move(response));
++            };
++            if (settle.is_zero()) {
++              return finish(std::move(receipt), std::move(reply),
++                            std::move(response));
++            }
++            base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++                FROM_HERE,
++                base::BindOnce(finish, std::move(receipt), std::move(reply),
++                               std::move(response)),
++                settle);
++          },
++          std::make_unique<ActionReceipt>(profile_, tab->GetContents()),
++          settle, std::move(call->reply));
++    }
++  }
+   (this->*(it->second))(std::move(call));
+ }
+ 
+@@ -1638,7 +1832,12 @@ SMALL THINGS
+ - When something plays in another tab, a mini player appears in the sidebar, with Picture in Picture.
+ 
+ FOR DEVELOPERS
+-- Workbench (Shift+Cmd+E): files, an editor and terminals next to your site. Mission Control (Shift+Cmd+M) shows every agent at work.)";
++- Workbench (Shift+Cmd+E): files, an editor and terminals next to your site. Mission Control (Shift+Cmd+M) shows every agent at work.
++
++TIPS FOR AGENTS
++- run_steps does several actions in one tab in one call, for example: steps = [{"tool": "type_text", "args": {"selector": "#q", "value": "shoes"}}, {"tool": "press_key", "args": {"key": "Enter"}}, {"tool": "wait_for", "args": {"selector": ".results"}}]. The steps run in order and stop at the first one that fails; the answer says which step failed and why. Each step is checked, and asked about, as if you called it alone. Up to 20 steps.
++- After click, press_key, type_text with submit, and each step of run_steps, a "receipt" says what else happened: a new tab or window (with its tab id), a dialog the page opened, a download, or a new URL. No receipt means none of that happened.
++- wait_for can wait until text or an element appears, or until it is gone (gone: true); until the URL contains url or matches url_regex; or until a JavaScript expression (js) is true (it sees the page's DOM, not its JS variables). It waits 10 s by default (timeout_ms, up to 30 s).)";
+ 
+ }  // namespace
+ 
+@@ -2676,60 +2875,252 @@ void AgentService::WaitFor(std::unique_ptr<Call> call) {
+   if (!tab) {
+     return call->Fail(kNoTab);
+   }
+-  Activity(*call, tab);
+-  int timeout =
++  base::expected<agent_steps::WaitCondition, std::string> condition =
++      agent_steps::ParseWait(call->input);
++  if (!condition.has_value()) {
++    return call->Fail(condition.error());
++  }
++  const int timeout =
+       std::clamp(call->input.FindInt("timeout_ms").value_or(10000), 100, 30000);
+-  std::string expr = base::StringPrintf(
+-      "__meridianAgent.has(%s, %s)",
+-      base::WriteJson(base::Value(call->StrOr("text", ""))).value().c_str(),
+-      base::WriteJson(base::Value(call->StrOr("selector", ""))).value().c_str());
+-  base::TimeTicks deadline = base::TimeTicks::Now() + base::Milliseconds(timeout);
+-  struct Poll {
++  using Kind = agent_steps::WaitCondition::Kind;
++  // What the page is asked each time (nothing for the URL: the browser
++  // knows it).
++  std::string expr;
++  auto json = [](const std::string& s) {
++    return base::WriteJson(base::Value(s)).value_or("\"\"");
++  };
++  switch (condition->kind) {
++    case Kind::kAppear:
++      expr = "__meridianAgent.has(" + json(condition->text) + ", " +
++             json(condition->selector) + ")";
++      break;
++    case Kind::kGone:
++      expr = "(() => { const h = __meridianAgent.has(" +
++             json(condition->text) + ", " + json(condition->selector) +
++             "); return typeof h === 'string' ? h : !h; })()";
++      break;
++    case Kind::kJs:
++      expr = "!!(" + condition->js + "\n)";
++      break;
++    case Kind::kUrl:
++      break;
++  }
++  struct Wait {
++    agent_steps::WaitCondition condition;
++    std::string expr;
++    int timeout = 0;
++    base::TimeTicks deadline;
++    base::WeakPtr<content::WebContents> contents;
++    std::unique_ptr<Call> call;
++    // The page's last error (a JS expression that throws, a dialog), and
++    // how many times in a row it gave no answer at all (code that doesn't
++    // compile).
++    std::string page_error;
++    bool page_timeout = false;
++    int no_answer = 0;
++
+     static void Step(base::WeakPtr<AgentService> self,
+-                     base::WeakPtr<content::WebContents> contents,
+-                     std::string expr, base::TimeTicks deadline,
+-                     std::unique_ptr<Call> call) {
+-      if (!self || !contents) {
+-        return call->Fail("the tab is gone");
++                     std::unique_ptr<Wait> w) {
++      if (!self || !w->contents) {
++        return w->call->Fail("the tab is gone");
++      }
++      if (w->condition.kind == Kind::kUrl) {
++        const std::string url = w->contents->GetLastCommittedURL().spec();
++        if (agent_steps::UrlMatches(w->condition, url)) {
++          return w->call->Ok(base::Value(base::DictValue().Set("url", url)));
++        }
++        if (base::TimeTicks::Now() >= w->deadline) {
++          return w->call->Fail(
++              agent_steps::TimeoutError(w->condition, w->timeout, url, ""));
++        }
++        return Again(self, std::move(w), base::Milliseconds(100));
+       }
++      content::WebContents* contents = w->contents.get();
++      const std::string expr = w->expr;
++      // No longer than the wait has left (and a second for the answer).
++      const base::TimeDelta answer_in =
++          std::clamp(w->deadline - base::TimeTicks::Now() + base::Seconds(1),
++                     base::Seconds(1), base::Seconds(20));
+       self->RunInPage(
+-          contents.get(), expr,
++          contents, expr,
+           base::BindOnce(
+-              [](base::WeakPtr<AgentService> self,
+-                 base::WeakPtr<content::WebContents> contents,
+-                 std::string expr, base::TimeTicks deadline,
+-                 std::unique_ptr<Call> call, base::Value found) {
+-                if (found.is_string()) {
+-                  return call->Fail("invalid selector");
++              [](base::WeakPtr<AgentService> self, std::unique_ptr<Wait> w,
++                 base::Value answer) {
++                const Kind kind = w->condition.kind;
++                if (answer.is_string()) {
++                  return w->call->Fail("invalid selector");
+                 }
+-                if (found.is_bool() && found.GetBool()) {
+-                  return call->Ok(
+-                      base::Value(base::DictValue().Set("found", true)));
++                if (answer.is_bool() && answer.GetBool()) {
++                  return w->call->Ok(base::Value(
++                      kind == Kind::kAppear
++                          ? base::DictValue().Set("found", true)
++                      : kind == Kind::kGone
++                          ? base::DictValue().Set("gone", true)
++                          : base::DictValue().Set("became_true", true)));
+                 }
+-                if (base::TimeTicks::Now() >= deadline) {
+-                  // The page never answered: say so, not "not found".
+-                  if (const std::string* error =
+-                          found.is_dict() ? found.GetDict().FindString("error")
+-                                          : nullptr) {
+-                    return call->Fail(*error);
++                w->page_timeout = false;
++                if (const base::DictValue* d = answer.GetIfDict()) {
++                  if (const std::string* error = d->FindString("error")) {
++                    w->page_error = *error;
++                    w->page_timeout = d->FindBool("page_timeout").value_or(false);
+                   }
+-                  return call->Ok(
+-                      base::Value(base::DictValue().Set("found", false)));
+                 }
+-                base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+-                    FROM_HERE,
+-                    base::BindOnce(&Poll::Step, self, contents, expr, deadline,
+-                                   std::move(call)),
+-                    base::Milliseconds(250));
++                w->no_answer = answer.is_none() ? w->no_answer + 1 : 0;
++                if (kind == Kind::kJs && w->no_answer >= 3) {
++                  return w->call->Fail(
++                      "the js expression doesn't run: it has a syntax error "
++                      "(give one JavaScript expression, such as "
++                      "document.querySelector('#done') !== null)");
++                }
++                if (base::TimeTicks::Now() >= w->deadline) {
++                  // The page never answered (busy, or a dialog): say so.
++                  if (w->page_timeout) {
++                    return w->call->Fail(w->page_error);
++                  }
++                  if (kind == Kind::kAppear) {
++                    return w->call->Ok(
++                        base::Value(base::DictValue().Set("found", false)));
++                  }
++                  return w->call->Fail(agent_steps::TimeoutError(
++                      w->condition, w->timeout, std::string(),
++                      w->page_error));
++                }
++                Again(self, std::move(w), base::Milliseconds(250));
+               },
+-              self, contents, expr, deadline, std::move(call)),
+-          // No longer than the wait has left (and a second for the answer).
+-          std::clamp(deadline - base::TimeTicks::Now() + base::Seconds(1),
+-                     base::Seconds(1), base::Seconds(20)));
++              self, std::move(w)),
++          answer_in);
++    }
++    static void Again(base::WeakPtr<AgentService> self,
++                      std::unique_ptr<Wait> w,
++                      base::TimeDelta in) {
++      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++          FROM_HERE, base::BindOnce(&Wait::Step, self, std::move(w)), in);
+     }
+   };
+-  Poll::Step(weak_factory_.GetWeakPtr(), tab->GetContents()->GetWeakPtr(), expr,
+-             deadline, std::move(call));
++  auto w = std::make_unique<Wait>();
++  w->condition = std::move(*condition);
++  w->expr = std::move(expr);
++  w->timeout = timeout;
++  w->contents = tab->GetContents()->GetWeakPtr();
++  if (w->condition.kind != Kind::kJs) {
++    Activity(*call, tab);
++    w->deadline = base::TimeTicks::Now() + base::Milliseconds(timeout);
++    w->call = std::move(call);
++    return Wait::Step(weak_factory_.GetWeakPtr(), std::move(w));
++  }
++  // Code in the page: what run_javascript needs, and asked about the same
++  // way.
++  PrefService* prefs = profile_->GetPrefs();
++  if (Rank(prefs->GetString(prefs::kAgentAccess)) < kAsk) {
++    return call->Fail(kReadOnly);
++  }
++  if (!prefs->GetBoolean(prefs::kAgentAllowJs)) {
++    return call->Fail(kJsOff);
++  }
++  const std::string& code = w->condition.js;
++  std::string summary = "run JavaScript on " +
++                        HostOf(tab->GetContents()->GetLastCommittedURL()) +
++                        " until it is true\nFull code (" +
++                        base::NumberToString(code.size()) +
++                        " characters):\n\n" + code;
++  tabs::TabHandle handle = tab->GetHandle();
++  Confirm(std::move(call), summary,
++          base::BindOnce(
++              [](base::WeakPtr<AgentService> self, tabs::TabHandle handle,
++                 std::unique_ptr<Wait> w, std::unique_ptr<Call> call) {
++                tabs::TabInterface* tab = handle.Get();
++                if (!self || !tab) {
++                  return call->Fail("the tab is gone");
++                }
++                self->Activity(*call, tab);
++                w->contents = tab->GetContents()->GetWeakPtr();
++                w->deadline =
++                    base::TimeTicks::Now() + base::Milliseconds(w->timeout);
++                w->call = std::move(call);
++                Wait::Step(self, std::move(w));
++              },
++              weak_factory_.GetWeakPtr(), handle, std::move(w)));
++}
++
++// ---------------------------------------------------------------- run_steps
++
++struct AgentService::StepsRun {
++  std::unique_ptr<Call> call;
++  std::vector<agent_steps::Step> steps;
++  size_t next = 0;
++  base::ListValue results;
++};
++
++void AgentService::RunSteps(std::unique_ptr<Call> call) {
++  tabs::TabInterface* tab = TabFor(*call);
++  if (!tab) {
++    return call->Fail(kNoTab);
++  }
++  const base::ListValue* list = call->input.FindList("steps");
++  if (!list) {
++    return call->Fail("missing required field: steps");
++  }
++  // Every step in this tab (unless it names another): the tab the call
++  // started with, not whichever one a step left current.
++  base::expected<std::vector<agent_steps::Step>, std::string> steps =
++      agent_steps::ParseSteps(*list, TabId(tab));
++  if (!steps.has_value()) {
++    return call->Fail(steps.error());
++  }
++  auto run = std::make_unique<StepsRun>();
++  run->steps = std::move(*steps);
++  run->call = std::move(call);
++  NextStep(std::move(run));
++}
++
++void AgentService::NextStep(std::unique_ptr<StepsRun> run) {
++  if (run->next == run->steps.size()) {
++    base::DictValue out;
++    out.Set("done", static_cast<int>(run->steps.size()));
++    out.Set("steps", std::move(run->results));
++    return run->call->Ok(base::Value(std::move(out)));
++  }
++  // As if the agent had called the tool itself: Handle() checks access,
++  // Stop, the space, the input, and the tool asks the person when it would.
++  const agent_steps::Step& step = run->steps[run->next];
++  base::DictValue request = run->call->meta.Clone();
++  request.Set("tool", step.tool);
++  request.Set("input", step.args.Clone());
++  request.Set("with_receipt", true);
++  Handle(std::move(request),
++         base::BindOnce(&AgentService::StepDone, weak_factory_.GetWeakPtr(),
++                        std::move(run)));
++}
++
++void AgentService::StepDone(std::unique_ptr<StepsRun> run,
++                            base::DictValue response) {
++  const size_t index = run->next;
++  const std::string tool = run->steps[index].tool;
++  const std::string error = agent_steps::StepError(tool, response);
++  base::DictValue entry;
++  entry.Set("tool", tool);
++  entry.Set("ok", error.empty());
++  if (std::optional<base::Value> result = response.Extract("result")) {
++    if (base::DictValue* r = result->GetIfDict()) {
++      if (std::optional<base::Value> receipt = r->Extract("receipt")) {
++        entry.Set("receipt", std::move(*receipt));
++      }
++    }
++    entry.Set("result", std::move(*result));
++  }
++  if (std::optional<base::Value> receipt = response.Extract("receipt")) {
++    entry.Set("receipt", std::move(*receipt));
++  }
++  if (!error.empty()) {
++    entry.Set("error", error);
++  }
++  run->results.Append(std::move(entry));
++  if (!error.empty()) {
++    return run->call->Fail(agent_steps::FailureText(
++        index, run->steps.size(), tool, error, run->results));
++  }
++  ++run->next;
++  NextStep(std::move(run));
+ }
+ 
+ // ------------------------------------------------------------------ dialogs
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index d53c711b7c..82830585e6 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -127,6 +127,12 @@ class AgentService : public KeyedService {
+   void PressKey(std::unique_ptr<Call> call);
+   void Scroll(std::unique_ptr<Call> call);
+   void WaitFor(std::unique_ptr<Call> call);
++  // run_steps: each step goes through Handle() as its own call (the same
++  // checks, approvals and Mission Control), one after another.
++  struct StepsRun;
++  void RunSteps(std::unique_ptr<Call> call);
++  void NextStep(std::unique_ptr<StepsRun> run);
++  void StepDone(std::unique_ptr<StepsRun> run, base::DictValue response);
+   void TranslatePage(std::unique_ptr<Call> call);
+   void Highlight(std::unique_ptr<Call> call);
+   void WaitForUser(std::unique_ptr<Call> call);
+diff --git a/chrome/browser/meridian/agent/agent_steps.cc b/chrome/browser/meridian/agent/agent_steps.cc
+new file mode 100644
+index 0000000000..36aa0a8767
+--- /dev/null
++++ b/chrome/browser/meridian/agent/agent_steps.cc
+@@ -0,0 +1,265 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/agent_steps.h"
++
++#include <utility>
++
++#include "base/containers/fixed_flat_set.h"
++#include "base/json/json_writer.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/stringprintf.h"
++#include "third_party/re2/src/re2/re2.h"
++
++namespace meridian::agent_steps {
++
++Step::Step() = default;
++Step::Step(Step&&) = default;
++Step& Step::operator=(Step&&) = default;
++Step::~Step() = default;
++
++Facts::Facts() = default;
++Facts::Facts(const Facts&) = default;
++Facts& Facts::operator=(const Facts&) = default;
++Facts::~Facts() = default;
++
++bool IsStepTool(std::string_view tool) {
++  static constexpr auto kTools = base::MakeFixedFlatSet<std::string_view>({
++      "click",
++      "get_interactive_elements",
++      "handle_dialog",
++      "history_nav",
++      "hover",
++      "navigate",
++      "press_key",
++      "read_page",
++      "scroll",
++      "type_text",
++      "wait_for",
++  });
++  return kTools.contains(tool);
++}
++
++base::expected<std::vector<Step>, std::string> ParseSteps(
++    const base::ListValue& steps,
++    const std::string& tab_id) {
++  if (steps.empty()) {
++    return base::unexpected("steps is empty: give at least one step");
++  }
++  if (steps.size() > kMaxSteps) {
++    return base::unexpected(
++        "too many steps (" + base::NumberToString(steps.size()) +
++        "): at most " + base::NumberToString(kMaxSteps) +
++        " in one run_steps; split them into several calls");
++  }
++  std::vector<Step> out;
++  for (size_t i = 0; i < steps.size(); ++i) {
++    const std::string which = "step " + base::NumberToString(i + 1);
++    const base::DictValue* step = steps[i].GetIfDict();
++    if (!step) {
++      return base::unexpected(which + " must be an object {tool, args}");
++    }
++    const std::string* tool = step->FindString("tool");
++    if (!tool || tool->empty()) {
++      return base::unexpected(which + " has no tool");
++    }
++    if (!IsStepTool(*tool)) {
++      return base::unexpected(
++          which + ": " + *tool +
++          " can't be a step (steps can be click, hover, type_text, "
++          "press_key, scroll, navigate, history_nav, wait_for, "
++          "handle_dialog, get_interactive_elements, read_page)");
++    }
++    for (const auto [key, value] : *step) {
++      if (key != "tool" && key != "args") {
++        return base::unexpected(which + ": unknown field " + key +
++                                " (a step's arguments go in args)");
++      }
++    }
++    Step s;
++    s.tool = *tool;
++    if (const base::Value* args = step->Find("args")) {
++      if (!args->is_dict()) {
++        return base::unexpected(which + ": args must be an object");
++      }
++      s.args = args->GetDict().Clone();
++    }
++    if (!tab_id.empty() && !s.args.Find("tab_id")) {
++      s.args.Set("tab_id", tab_id);
++    }
++    out.push_back(std::move(s));
++  }
++  return out;
++}
++
++std::string StepError(const std::string& tool,
++                      const base::DictValue& response) {
++  if (const std::string* error = response.FindString("error")) {
++    return error->empty() ? std::string("failed") : *error;
++  }
++  const base::Value* result = response.Find("result");
++  if (!result) {
++    return "no answer";
++  }
++  if (tool == "wait_for" && result->is_dict() &&
++      result->GetDict().FindBool("found") == false) {
++    return "timed out: it didn't appear";
++  }
++  return std::string();
++}
++
++std::string FailureText(size_t failed,
++                        size_t total,
++                        const std::string& tool,
++                        const std::string& error,
++                        const base::ListValue& results) {
++  std::string text = "Step " + base::NumberToString(failed + 1) + " of " +
++                     base::NumberToString(total) + " (" + tool +
++                     ") failed: " + error;
++  if (!text.ends_with('.')) {
++    text += '.';
++  }
++  if (failed + 1 < total) {
++    text += failed + 2 == total
++                ? " Step " + base::NumberToString(total) + " didn't run."
++                : " Steps " + base::NumberToString(failed + 2) + "-" +
++                      base::NumberToString(total) + " didn't run.";
++  }
++  base::DictValue detail;
++  detail.Set("failed_step", static_cast<int>(failed + 1));
++  detail.Set("error", error);
++  detail.Set("steps", results.Clone());
++  return text + "\n" + base::WriteJson(detail).value_or("{}");
++}
++
++base::expected<WaitCondition, std::string> ParseWait(
++    const base::DictValue& input) {
++  auto str = [&](const char* key) {
++    const std::string* s = input.FindString(key);
++    return s ? *s : std::string();
++  };
++  WaitCondition c;
++  c.text = str("text");
++  c.selector = str("selector");
++  c.url = str("url");
++  c.url_regex = str("url_regex");
++  c.js = str("js");
++  const bool gone = input.FindBool("gone").value_or(false);
++  const bool on_page = !c.text.empty() || !c.selector.empty();
++  const int kinds = (on_page ? 1 : 0) +
++                    (!c.url.empty() || !c.url_regex.empty() ? 1 : 0) +
++                    (!c.js.empty() ? 1 : 0);
++  if (kinds == 0) {
++    return base::unexpected(
++        "wait_for needs something to wait for: text or selector (to appear, "
++        "or with gone: true to disappear), url or url_regex, or js");
++  }
++  if (kinds > 1) {
++    return base::unexpected(
++        "wait_for waits for one thing at a time: text/selector, url/url_regex "
++        "or js. Use run_steps for several waits in a row.");
++  }
++  if (!c.url.empty() && !c.url_regex.empty()) {
++    return base::unexpected("give url or url_regex, not both");
++  }
++  if (gone && !on_page) {
++    return base::unexpected("gone goes with text or selector");
++  }
++  if (!c.url_regex.empty()) {
++    re2::RE2 re(c.url_regex, re2::RE2::Quiet);
++    if (!re.ok()) {
++      return base::unexpected("url_regex isn't a valid regular expression: " +
++                              re.error());
++    }
++    c.kind = WaitCondition::Kind::kUrl;
++  } else if (!c.url.empty()) {
++    c.kind = WaitCondition::Kind::kUrl;
++  } else if (!c.js.empty()) {
++    c.kind = WaitCondition::Kind::kJs;
++  } else {
++    c.kind = gone ? WaitCondition::Kind::kGone : WaitCondition::Kind::kAppear;
++  }
++  return c;
++}
++
++bool UrlMatches(const WaitCondition& condition, std::string_view url) {
++  if (!condition.url_regex.empty()) {
++    re2::RE2 re(condition.url_regex, re2::RE2::Quiet);
++    return re.ok() && re2::RE2::PartialMatch(url, re);
++  }
++  return !condition.url.empty() &&
++         url.find(condition.url) != std::string_view::npos;
++}
++
++std::string TimeoutError(const WaitCondition& condition,
++                         int timeout_ms,
++                         const std::string& now_url,
++                         const std::string& page_error) {
++  std::string after =
++      "Timed out after " + base::StringPrintf("%g", timeout_ms / 1000.0) +
++      " s: ";
++  auto what = [&] {
++    return !condition.selector.empty()
++               ? "the element " + condition.selector
++               : "“" + condition.text + "”";
++  };
++  switch (condition.kind) {
++    case WaitCondition::Kind::kAppear:
++      return after + what() + " didn't appear on the page.";
++    case WaitCondition::Kind::kGone:
++      return after + what() + " is still on the page.";
++    case WaitCondition::Kind::kUrl:
++      return after + "the tab's URL is " + now_url +
++             (condition.url_regex.empty()
++                  ? ", which doesn't contain “" + condition.url + "”."
++                  : ", which doesn't match " + condition.url_regex + ".");
++    case WaitCondition::Kind::kJs:
++      return after + "the expression never became true." +
++             (page_error.empty() ? std::string()
++                                 : " Last time it threw: " + page_error);
++  }
++  return after + "the condition never held.";
++}
++
++base::DictValue ReceiptValue(const Facts& facts) {
++  base::DictValue out;
++  if (!facts.new_tabs.empty()) {
++    base::ListValue tabs;
++    for (const Facts::NewTab& tab : facts.new_tabs) {
++      base::DictValue t;
++      t.Set("tab_id", tab.id);
++      t.Set("url", tab.url.substr(0, 500));
++      if (tab.new_window) {
++        t.Set("new_window", true);
++      }
++      tabs.Append(std::move(t));
++    }
++    out.Set("new_tabs", std::move(tabs));
++  }
++  if (facts.dialog) {
++    out.Set("dialog",
++            base::DictValue()
++                .Set("type", facts.dialog->type)
++                .Set("message", facts.dialog->message.substr(0, 300))
++                .Set("note", "the page waits for it: answer with "
++                             "handle_dialog"));
++  }
++  if (!facts.downloads.empty()) {
++    base::ListValue downloads;
++    for (const std::string& name : facts.downloads) {
++      downloads.Append(name);
++    }
++    out.Set("downloads", std::move(downloads));
++  }
++  if (!facts.url_after.empty() &&
++      (facts.url_after != facts.url_before || facts.new_entry)) {
++    out.Set("navigated_to", facts.url_after.substr(0, 500));
++  }
++  if (!facts.loading_url.empty() && facts.loading_url != facts.url_after) {
++    out.Set("loading", facts.loading_url.substr(0, 500));
++  }
++  return out;
++}
++
++}  // namespace meridian::agent_steps
+diff --git a/chrome/browser/meridian/agent/agent_steps.h b/chrome/browser/meridian/agent/agent_steps.h
+new file mode 100644
+index 0000000000..69d99413ad
+--- /dev/null
++++ b/chrome/browser/meridian/agent/agent_steps.h
+@@ -0,0 +1,111 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_AGENT_AGENT_STEPS_H_
++#define CHROME_BROWSER_MERIDIAN_AGENT_AGENT_STEPS_H_
++
++#include <cstddef>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/types/expected.h"
++#include "base/values.h"
++
++// The parts of run_steps, the action receipt and wait_for's conditions that
++// need no browser (unit-tested in agent_steps_unittest.cc). AgentService
++// runs them.
++namespace meridian::agent_steps {
++
++// The most steps one run_steps call takes.
++inline constexpr size_t kMaxSteps = 20;
++
++// The tools a step can be: actions in one tab and what looks at it.
++bool IsStepTool(std::string_view tool);
++
++struct Step {
++  Step();
++  Step(Step&&);
++  Step& operator=(Step&&);
++  ~Step();
++  std::string tool;
++  base::DictValue args;
++};
++
++// run_steps' `steps`: each {tool, args}. A step without its own tab_id gets
++// `tab_id` (the run's tab). An error names the step (1-based) and why.
++base::expected<std::vector<Step>, std::string> ParseSteps(
++    const base::ListValue& steps,
++    const std::string& tab_id);
++
++// What a step's answer counts as: its error, or "" for done. A wait_for
++// that ran out of time without finding anything ({found: false}) failed.
++std::string StepError(const std::string& tool,
++                      const base::DictValue& response);
++
++// The answer when step `failed` (0-based) of `total` went wrong: which,
++// why, and every step's own result so far (`results`).
++std::string FailureText(size_t failed,
++                        size_t total,
++                        const std::string& tool,
++                        const std::string& error,
++                        const base::ListValue& results);
++
++// What wait_for waits for: one kind at a time.
++struct WaitCondition {
++  enum class Kind { kAppear, kGone, kUrl, kJs };
++  Kind kind = Kind::kAppear;
++  std::string text;
++  std::string selector;
++  std::string url;        // the URL contains this
++  std::string url_regex;  // or matches this (RE2, partial match)
++  std::string js;         // an expression in the page, until truthy
++};
++
++// wait_for's input as a condition, or why it isn't one.
++base::expected<WaitCondition, std::string> ParseWait(
++    const base::DictValue& input);
++
++// Whether `url` is what a kUrl condition waits for.
++bool UrlMatches(const WaitCondition& condition, std::string_view url);
++
++// The error when the wait ran out: what it waited for and what is there.
++// `now_url` is the tab's URL (for kUrl); `page_error` what the page said
++// the last time (a JS expression that throws), if anything.
++std::string TimeoutError(const WaitCondition& condition,
++                         int timeout_ms,
++                         const std::string& now_url,
++                         const std::string& page_error);
++
++// What an action did besides its own result, for its receipt.
++struct Facts {
++  Facts();
++  Facts(const Facts&);
++  Facts& operator=(const Facts&);
++  ~Facts();
++  struct NewTab {
++    std::string id;
++    std::string url;
++    bool new_window = false;
++  };
++  std::vector<NewTab> new_tabs;
++  struct Dialog {
++    std::string type;
++    std::string message;
++  };
++  std::optional<Dialog> dialog;  // open in the tab now (and not before)
++  std::vector<std::string> downloads;  // file names
++  std::string url_before;
++  std::string url_after;
++  bool new_entry = false;    // went to another history entry or document
++  std::string loading_url;   // a navigation that started and isn't done
++};
++
++// The receipt: only what happened, short. Empty when nothing did.
++base::DictValue ReceiptValue(const Facts& facts);
++
++}  // namespace meridian::agent_steps
++
++#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_STEPS_H_
+diff --git a/chrome/browser/meridian/agent/agent_steps_unittest.cc b/chrome/browser/meridian/agent/agent_steps_unittest.cc
+new file mode 100644
+index 0000000000..63d45a13a5
+--- /dev/null
++++ b/chrome/browser/meridian/agent/agent_steps_unittest.cc
+@@ -0,0 +1,190 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/agent_steps.h"
++
++#include "base/json/json_reader.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::agent_steps {
++namespace {
++
++base::ListValue List(const char* json) {
++  return std::move(*base::JSONReader::Read(json, 0)).TakeList();
++}
++
++base::DictValue Dict(const char* json) {
++  return std::move(*base::JSONReader::Read(json, 0)).TakeDict();
++}
++
++TEST(AgentStepsTest, StepsGetTheRunsTab) {
++  auto steps = ParseSteps(
++      List(R"([{"tool": "click", "args": {"selector": "#go"}},
++               {"tool": "press_key", "args": {"key": "Enter", "tab_id": "7"}},
++               {"tool": "wait_for"}])"),
++      "42");
++  ASSERT_TRUE(steps.has_value()) << steps.error();
++  ASSERT_EQ(steps->size(), 3u);
++  EXPECT_EQ((*steps)[0].tool, "click");
++  EXPECT_EQ(*(*steps)[0].args.FindString("selector"), "#go");
++  EXPECT_EQ(*(*steps)[0].args.FindString("tab_id"), "42");
++  // Its own tab stays.
++  EXPECT_EQ(*(*steps)[1].args.FindString("tab_id"), "7");
++  EXPECT_EQ(*(*steps)[2].args.FindString("tab_id"), "42");
++}
++
++TEST(AgentStepsTest, BadStepsSayWhich) {
++  EXPECT_NE(ParseSteps(List("[]"), "1").error().find("empty"),
++            std::string::npos);
++  EXPECT_NE(ParseSteps(List(R"([{"tool": "click"}, "x"])"), "1")
++                .error()
++                .find("step 2"),
++            std::string::npos);
++  EXPECT_NE(ParseSteps(List(R"([{"args": {}}])"), "1").error().find("no tool"),
++            std::string::npos);
++  EXPECT_NE(ParseSteps(List(R"([{"tool": "click", "selector": "#a"}])"), "1")
++                .error()
++                .find("args"),
++            std::string::npos);
++  EXPECT_NE(ParseSteps(List(R"([{"tool": "click", "args": 3}])"), "1")
++                .error()
++                .find("args must be an object"),
++            std::string::npos);
++}
++
++TEST(AgentStepsTest, OnlyPageActionsCanBeSteps) {
++  for (const char* tool : {"run_steps", "run_javascript", "close_tab",
++                           "open_tab", "upload_file", "screenshot",
++                           "organize_tab", "workbench_send", "nope"}) {
++    EXPECT_FALSE(IsStepTool(tool)) << tool;
++    std::string json = std::string(R"([{"tool": ")") + tool + R"("}])";
++    EXPECT_NE(ParseSteps(List(json.c_str()), "1").error().find("can't be a step"),
++              std::string::npos)
++        << tool;
++  }
++  for (const char* tool : {"click", "hover", "type_text", "press_key",
++                           "scroll", "navigate", "history_nav", "wait_for",
++                           "handle_dialog", "get_interactive_elements",
++                           "read_page"}) {
++    EXPECT_TRUE(IsStepTool(tool)) << tool;
++  }
++}
++
++TEST(AgentStepsTest, AtMostTwentySteps) {
++  base::ListValue steps;
++  for (size_t i = 0; i < kMaxSteps; ++i) {
++    steps.Append(base::DictValue().Set("tool", "scroll"));
++  }
++  EXPECT_TRUE(ParseSteps(steps, "1").has_value());
++  steps.Append(base::DictValue().Set("tool", "scroll"));
++  EXPECT_NE(ParseSteps(steps, "1").error().find("at most 20"),
++            std::string::npos);
++}
++
++TEST(AgentStepsTest, WhatCountsAsAFailedStep) {
++  EXPECT_EQ(StepError("click", Dict(R"({"result": {"clicked": "Go"}})")), "");
++  EXPECT_EQ(StepError("click", Dict(R"({"error": "no such element"})")),
++            "no such element");
++  EXPECT_NE(StepError("wait_for", Dict(R"({"result": {"found": false}})")),
++            "");
++  EXPECT_EQ(StepError("wait_for", Dict(R"({"result": {"found": true}})")), "");
++  EXPECT_NE(StepError("scroll", Dict("{}")), "");
++}
++
++TEST(AgentStepsTest, FailureSaysWhichStepAndKeepsTheResults) {
++  base::ListValue results = List(
++      R"([{"tool": "click", "ok": true}, {"tool": "type_text", "ok": false}])");
++  std::string text = FailureText(1, 4, "type_text", "no such element", results);
++  EXPECT_EQ(text.find("Step 2 of 4 (type_text) failed: no such element. "
++                      "Steps 3-4 didn't run."),
++            0u)
++      << text;
++  EXPECT_NE(text.find(R"("failed_step":2)"), std::string::npos);
++  EXPECT_NE(text.find(R"("tool":"click")"), std::string::npos);
++  EXPECT_NE(FailureText(2, 4, "x", "e", results).find("Step 4 didn't run."),
++            std::string::npos);
++  EXPECT_EQ(FailureText(3, 4, "x", "e", results).find("didn't run"),
++            std::string::npos);
++}
++
++TEST(AgentStepsTest, WaitConditions) {
++  auto appear = ParseWait(Dict(R"({"selector": "#a"})"));
++  ASSERT_TRUE(appear.has_value());
++  EXPECT_EQ(appear->kind, WaitCondition::Kind::kAppear);
++  auto gone = ParseWait(Dict(R"({"text": "Loading", "gone": true})"));
++  ASSERT_TRUE(gone.has_value());
++  EXPECT_EQ(gone->kind, WaitCondition::Kind::kGone);
++  auto url = ParseWait(Dict(R"({"url": "/done"})"));
++  ASSERT_TRUE(url.has_value());
++  EXPECT_EQ(url->kind, WaitCondition::Kind::kUrl);
++  auto js = ParseWait(Dict(R"({"js": "window.ready"})"));
++  ASSERT_TRUE(js.has_value());
++  EXPECT_EQ(js->kind, WaitCondition::Kind::kJs);
++  // Nothing, two kinds, and bad combinations.
++  EXPECT_FALSE(ParseWait(Dict("{}")).has_value());
++  EXPECT_FALSE(ParseWait(Dict(R"({"text": ""})")).has_value());
++  EXPECT_FALSE(ParseWait(Dict(R"({"text": "a", "url": "b"})")).has_value());
++  EXPECT_FALSE(ParseWait(Dict(R"({"js": "1", "url": "b"})")).has_value());
++  EXPECT_FALSE(
++      ParseWait(Dict(R"({"url": "a", "url_regex": "b"})")).has_value());
++  EXPECT_FALSE(ParseWait(Dict(R"({"url": "a", "gone": true})")).has_value());
++  EXPECT_NE(ParseWait(Dict(R"({"url_regex": "(("})"))
++                .error()
++                .find("valid regular expression"),
++            std::string::npos);
++}
++
++TEST(AgentStepsTest, UrlMatches) {
++  auto sub = *ParseWait(Dict(R"({"url": "/checkout/done"})"));
++  EXPECT_TRUE(UrlMatches(sub, "https://shop.test/checkout/done?id=3"));
++  EXPECT_FALSE(UrlMatches(sub, "https://shop.test/checkout"));
++  auto re = *ParseWait(Dict(R"({"url_regex": "order/[0-9]+$"})"));
++  EXPECT_TRUE(UrlMatches(re, "https://shop.test/order/123"));
++  EXPECT_FALSE(UrlMatches(re, "https://shop.test/order/abc"));
++  EXPECT_FALSE(UrlMatches(re, "https://shop.test/order/123/x"));
++}
++
++TEST(AgentStepsTest, TimeoutsSayWhatWasWaitedFor) {
++  EXPECT_EQ(TimeoutError(*ParseWait(Dict(R"({"text": "Loading", "gone": true})")),
++                         10000, "", ""),
++            "Timed out after 10 s: “Loading” is still on the page.");
++  EXPECT_EQ(TimeoutError(*ParseWait(Dict(R"({"url": "/done"})")), 2500,
++                         "https://a.test/cart", ""),
++            "Timed out after 2.5 s: the tab's URL is https://a.test/cart, "
++            "which doesn't contain “/done”.");
++  EXPECT_NE(TimeoutError(*ParseWait(Dict(R"({"js": "x.y"})")), 1000, "",
++                         "x is not defined")
++                .find("Last time it threw: x is not defined"),
++            std::string::npos);
++}
++
++TEST(AgentStepsTest, ReceiptOnlySaysWhatHappened) {
++  Facts quiet;
++  quiet.url_before = quiet.url_after = "https://a.test/";
++  EXPECT_TRUE(ReceiptValue(quiet).empty());
++
++  Facts busy = quiet;
++  busy.url_after = "https://a.test/next";
++  busy.new_tabs.push_back({"12", "https://b.test/", true});
++  busy.dialog = Facts::Dialog{"confirm", "Delete it?"};
++  busy.downloads.push_back("report.pdf");
++  busy.loading_url = "https://a.test/later";
++  base::DictValue r = ReceiptValue(busy);
++  EXPECT_EQ(*r.FindString("navigated_to"), "https://a.test/next");
++  EXPECT_EQ(*r.FindList("new_tabs")->front().GetDict().FindString("tab_id"),
++            "12");
++  EXPECT_TRUE(
++      r.FindList("new_tabs")->front().GetDict().FindBool("new_window").value());
++  EXPECT_EQ(*r.FindStringByDottedPath("dialog.message"), "Delete it?");
++  EXPECT_EQ(r.FindList("downloads")->front().GetString(), "report.pdf");
++  EXPECT_EQ(*r.FindString("loading"), "https://a.test/later");
++
++  // The same URL, but another document (a form posted to itself).
++  Facts same = quiet;
++  same.new_entry = true;
++  EXPECT_EQ(*ReceiptValue(same).FindString("navigated_to"), "https://a.test/");
++}
++
++}  // namespace
++}  // namespace meridian::agent_steps
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 983b19bb28..84012d93ff 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -223,7 +223,7 @@
+  {
+   "name": "click",
+   "access": "write",
+-  "description": "Click an element: left (default), right (opens the page's own menu, as a right click does) or a double click. Identify it by element_index (from get_interactive_elements), selector, or visible text.",
++  "description": "Click an element: left (default), right (opens the page's own menu, as a right click does) or a double click. Identify it by element_index (from get_interactive_elements), selector, or visible text. If it also opened a tab or window, a page dialog or a download, or moved the tab to another URL, the answer has a receipt saying so (with the new tab's id).",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+@@ -317,7 +317,7 @@
+     },
+     "submit": {
+      "type": "boolean",
+-     "description": "Press Enter after typing."
++     "description": "Press Enter after typing. The answer then has a receipt when that opened a tab, a dialog or a download, or changed the URL."
+     }
+    },
+    "required": [
+@@ -328,7 +328,7 @@
+  {
+   "name": "press_key",
+   "access": "write",
+-  "description": "Press a key or a key chord in the page (never the browser's own shortcuts), e.g. Enter, Escape, Tab, ArrowDown, PageDown, Meta+A, Control+Shift+Tab, Alt+ArrowLeft, Shift+Enter. Works in background tabs.",
++  "description": "Press a key or a key chord in the page (never the browser's own shortcuts), e.g. Enter, Escape, Tab, ArrowDown, PageDown, Meta+A, Control+Shift+Tab, Alt+ArrowLeft, Shift+Enter. Works in background tabs. If it also opened a tab or window, a page dialog or a download, or moved the tab to another URL, the answer has a receipt saying so (with the new tab's id).",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+@@ -382,7 +382,7 @@
+  {
+   "name": "wait_for",
+   "access": "read",
+-  "description": "Wait until text or a selector appears on the page (timeout default 10s, max 30s).",
++  "description": "Wait until something is true in a tab: text or an element appears (text, selector), or disappears (with gone: true); the tab's URL contains url or matches url_regex; or a JavaScript expression in the page (js) is truthy. One of these per call. Timeout default 10 s, max 30 s. An element that never appears answers found: false; the other waits answer an error saying what was still the case.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+@@ -391,17 +391,71 @@
+      "description": "Tab id from list_tabs. Omit to use the agent's current tab (the last one it opened or used, else the active tab)."
+     },
+     "text": {
+-     "type": "string"
++     "type": "string",
++     "description": "Text on the page (case-insensitive, partial)."
+     },
+     "selector": {
+-     "type": "string"
++     "type": "string",
++     "description": "CSS selector of an element."
+     },
+     "timeout_ms": {
+-     "type": "integer"
++     "type": "integer",
++     "description": "Default 10000, max 30000."
++    },
++    "gone": {
++     "type": "boolean",
++     "description": "Wait until the text or element is no longer there (a spinner, a 'Loading…', a closed dialog)."
++    },
++    "url": {
++     "type": "string",
++     "description": "Wait until the tab's URL contains this."
++    },
++    "url_regex": {
++     "type": "string",
++     "description": "Wait until the tab's URL matches this regular expression (RE2, partial match)."
++    },
++    "js": {
++     "type": "string",
++     "description": "A JavaScript expression checked in the page every 250 ms until it is truthy, e.g. document.querySelectorAll('.row').length >= 10. Like run_javascript it runs in an isolated world: it sees the DOM, not the page's own JS variables. Needs JavaScript allowed in Settings > AI; asked about first when access is 'ask'."
+     }
+    }
+   }
+  },
++ {
++  "name": "run_steps",
++  "access": "read",
++  "description": "Do several actions in one tab in one call, in order, stopping at the first that fails. Each step is {tool, args}: tool is click, hover, type_text, press_key, scroll, navigate, history_nav, wait_for, handle_dialog, get_interactive_elements or read_page, and args are exactly what that tool takes (tab_id defaults to this call's tab). Every step is checked, and asked about when access is 'ask', exactly as if it were called alone. At most 20 steps. The answer lists each step's result, with a receipt when a step opened a tab or window, a page dialog or a download, or changed the URL. If a step fails, the answer is an error naming the step and why, followed by the results of the steps so far.",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "tab_id": {
++     "type": "string",
++     "description": "Tab id from list_tabs. Omit to use the agent's current tab (the last one it opened or used, else the active tab)."
++    },
++    "steps": {
++     "type": "array",
++     "description": "The actions, in order (1 to 20).",
++     "items": {
++      "type": "object",
++      "properties": {
++       "tool": {
++        "type": "string"
++       },
++       "args": {
++        "type": "object"
++       }
++      },
++      "required": [
++       "tool"
++      ]
++     }
++    }
++   },
++   "required": [
++    "steps"
++   ]
++  }
++ },
+  {
+   "name": "handle_dialog",
+   "access": "write",
+@@ -739,7 +793,7 @@
+  {
+   "name": "meridian_guide",
+   "access": "read",
+-  "description": "A short guide to what the Meridian browser can do and how to reach each feature (shortcuts, menus), written for the person. Use it when they ask what Meridian can do, how to do something in Meridian, or for ideas to try. Read-only.",
++  "description": "A short guide to what the Meridian browser can do and how to reach each feature (shortcuts, menus), written for the person, with a few tips for agents at the end (run_steps, receipts, wait_for). Use it when they ask what Meridian can do, how to do something in Meridian, or for ideas to try. Read-only.",
+   "input_schema": {
+    "type": "object",
+    "properties": {}
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index fdcb54ce03..e8c6753eaa 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -180,7 +180,20 @@ std::string BrowserSummary(const std::string& name, const base::DictValue& i) {
+     return base::NumberToString(code ? code->size() : 0) +
+            " chars of JavaScript";
+   }
++  if (name == "run_steps") {
++    const base::ListValue* steps = i.FindList("steps");
++    return base::NumberToString(steps ? steps->size() : 0) + " steps";
++  }
+   if (name == "wait_for") {
++    if (i.FindString("url") || i.FindString("url_regex")) {
++      return "URL";
++    }
++    if (i.FindString("js")) {
++      return "JavaScript";
++    }
++    if (i.FindBool("gone").value_or(false)) {
++      return "gone";
++    }
+     if (i.FindString("text")) {
+       return "“" + str("text", 30) + "”";
+     }
