@@ -342,6 +342,10 @@ def test_build_guide(build, site, tmp_path):
   assert '<header class="nav s2">\n  <a class="brand" href="../">' in page
   assert '<a class="go far" id="nav-go" href="../#install">' in page
   assert '<p class="lede">Lede</p>' in page and '<p class="updated mono">Today</p>' in page
+  # its Markdown version, linked from the head and written next to it: h1, lede, body, updated
+  assert '<link rel="alternate" type="text/markdown" href="index.md">' in page
+  assert '<button class="copy" type="button" data-done="Copied">Copy page</button>' in page
+  assert (docs / 'alpha' / 'index.md').read_text(encoding='utf-8') == '# Alpha\n\nLede\n\nBody\n\nToday\n'
   # the other guides, each a tile in its colour, with its icon if it has one
   assert ('<li><a class="tile s6" href="../beta/">B &amp; b</a></li>\n'
           f'<li><a class="tile s1" href="../gamma/">{build.icon("pin")}Gamma &lt;3</a></li>\n') in page
@@ -394,6 +398,11 @@ def test_build_guide_in_russian(build, site, tmp_path):
   for en, ru in build.GUIDE_RU:
     assert ru in page
   assert 'Download Meridian' not in page and 'content="ru_RU"' in page and '<html lang="ru">' in page
+  # the button's words, and a Markdown version whose links lead where the page's do
+  assert '<button class="copy" type="button" data-done="Скопировано">Скопировать страницу</button>' in page
+  assert '<link rel="alternate" type="text/markdown" href="index.md">' in page
+  assert (docs / 'ru' / 'alpha' / 'index.md').read_text(encoding='utf-8') == (
+    f'# Alpha\n\nLede\n\n[home]({BASE}) [b]({BASE}beta/)\n\nToday\n')
   assert 'family=Roboto+Flex' in page and 'family=Anybody' not in page
   # the other Russian guides only, under their Russian names, next to it
   assert f'<li><a class="tile s1" href="../gamma/">{build.icon("pin")}Гамма &lt;3</a></li>\n' in page
@@ -437,6 +446,9 @@ def test_the_privacy_page_has_no_russian_version(build, site, tmp_path):
   build.build_guide('privacy', template, GUIDES + [{'slug': 'privacy', 'nav': 'P', 'nav_ru': 'П'}], str(tmp_path), root=True)
   page = (tmp_path / 'privacy.html').read_text(encoding='utf-8')
   assert 'rel="alternate" hreflang' not in page and 'class="lang-link"' not in page
+  # at the root: its Markdown version is privacy.md, beside it
+  assert '<link rel="alternate" type="text/markdown" href="privacy.md">' in page
+  assert (tmp_path / 'privacy.md').read_text(encoding='utf-8') == '# Privacy\n\nBody\n\n[home](https://meridianbrowser.app/)\n'
 
 
 def test_build_guide_leftover_placeholder_asserts(build, site, tmp_path):
@@ -461,8 +473,9 @@ def test_main_out(build, site, tmp_path, capsys):
   docs = tmp_path / 'out'
   build.main(['--out', str(docs)])
   assert capsys.readouterr().out == '\n'.join(EXPECTED) + '\n'
-  assert files(docs) == ['alpha/index.html', 'beta/index.html', 'changelog.html', 'index.html', 'privacy.html',
-                         'ru/alpha/index.html', 'ru/changelog.html', 'sitemap.xml']
+  assert files(docs) == ['alpha/index.html', 'alpha/index.md', 'beta/index.html', 'beta/index.md', 'changelog.html',
+                         'index.html', 'privacy.html', 'privacy.md', 'ru/alpha/index.html', 'ru/alpha/index.md',
+                         'ru/changelog.html', 'sitemap.xml']
   assert (docs / 'sitemap.xml').read_text() == (
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + ''.join(f'  <url><loc>{u}</loc></url>\n' for u in EXPECTED) + '</urlset>\n')

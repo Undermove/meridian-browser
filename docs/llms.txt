@@ -6,6 +6,7 @@ Install: download from https://meridianbrowser.app/ (Mac and Windows), or on a M
 
 ## For agents
 
+- Every guide has a Markdown version: add `index.md` to the guide's address (for example https://meridianbrowser.app/windows/index.md). The privacy page's is https://meridianbrowser.app/privacy.md.
 - [Workbench MCP API](https://meridianbrowser.app/workbench-mcp/): the stable MCP tools an agent uses to drive Meridian's Workbench: list terminals and chats, open and split them, read the screen, type, and wait for output or a status.
 - [Meridian for AI coding agents](https://meridianbrowser.app/developers/): a real browser over MCP for Claude Code and other agents, with permission levels the person controls.
 - Inside Meridian, call the `meridian_guide` MCP tool first: it returns the instructions for the installed version.

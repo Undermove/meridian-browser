@@ -22,7 +22,9 @@ def test_build_matches_committed_docs(build, tmp_path, capsys):
   assert urls == committed_urls()
 
   # The committed sitemap names the built pages; sitemap.xml is built too.
-  expected = {path_of(u) for u in urls} | {'sitemap.xml'}
+  # Every guide, and the privacy page, has a Markdown version next to it.
+  markdown = {path_of(u).removesuffix('.html') + '.md' for u in urls if path_of(u).endswith('/index.html') or u.endswith('/privacy.html')}
+  expected = {path_of(u) for u in urls} | {'sitemap.xml'} | markdown
   written = {p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()}
   assert written == expected
 
