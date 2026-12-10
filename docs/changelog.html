@@ -310,9 +310,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.7.2"><i>Latest</i><b>1.7.2</b><small>Dec 7</small><span>Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span></a>
-      <a class="s3" style="--i:1" href="#v1.7.1"><b>1.7.1</b><small>Dec 7</small><span>Security fixes: you see exactly what an agent will type, what “Always allow” saves, and styles an agent writes wait for your OK.</span></a>
-      <a class="s2" style="--i:2" href="#v1.7.0"><b>1.7.0</b><small>Dec 5</small><span>Agents keep running after Meridian quits, updates or crashes, Quit and End Agents to stop them, and Workbench tools over MCP.</span></a>
+      <a class="s0" style="--i:0" href="#v1.7.3"><i>Latest</i><b>1.7.3</b><small>Dec 10</small><span>Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span></a>
+      <a class="s3" style="--i:1" href="#v1.7.2"><b>1.7.2</b><small>Dec 7</small><span>Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span></a>
+      <a class="s2" style="--i:2" href="#v1.7.1"><b>1.7.1</b><small>Dec 7</small><span>Security fixes: you see exactly what an agent will type, what “Always allow” saves, and styles an agent writes wait for your OK.</span></a>
     </div>
   </div>
 </header>
@@ -324,8 +324,26 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.7</p></div>
   <div class="rels">
 
+<section class="release" id="v1.7.3">
+  <div class="rhead"><h2><a href="#v1.7.3">1.7.3</a></h2><span class="date">December 10, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</p>
+  <ul class="items">
+    <li><b>Workbench continues after the usage limit.</b> When an agent stops at its usage limit, its tab shows ⏸ and the time the limit resets, and a minute after that Meridian tells it to continue. Changed your mind? “Don’t continue” in the chat’s settings. It works while Meridian is open.</li>
+    <li><b>Ctrl+Tab goes through recently used tabs, as in Arc.</b> A quick Ctrl+Tab takes you back to the last tab and the next one returns. Hold Ctrl and press Tab again to go further back; Ctrl+⇧Tab goes the other way. ⌥⌘↓/↑ still step through the sidebar.</li>
+    <li><b>A crashed page says so.</b> When a page stops working (for example, it ran out of memory), the tab now says “This page stopped working” with a Reload button, instead of a grey card. In Little windows it used to look stuck.</li>
+    <li><b>Copying works on Windows.</b> Copying an answer in the command bar and a link in the Library puts it on the clipboard again.</li>
+    <li><b>Peek: ⌘O and ⌥⌘O.</b> ⌘O opens a Peek as a tab and ⌥⌘O picks its space, as in a Little window.</li>
+    <li><b>Import from another browser in Settings.</b> Settings › Get started can now bring in Chrome, Edge, Yandex, Brave, Firefox or Safari.</li>
+    <li><b>Ask (⌘J) keeps a chat per tab and site.</b> Switch tabs and the chat steps aside, then comes back with its tab. “New chat” is a button now, and ⌘K works in the panel.</li>
+    <li><b>Agents can be allowed your Desktop, Documents and Downloads.</b> macOS now asks instead of silently refusing, and Workbench tells you when an agent needs Files and Folders access.</li>
+    <li><b>Chats keep their settings after a restart.</b> Workbench chats keep their secrets, secret-file guard and Remote Control mark after Meridian restarts.</li>
+    <li><b>Tidier chat list.</b> A chat’s ⋯ no longer covers its time and shortcut.</li>
+    <li><b>Security.</b> On Windows, exporting passwords never writes through a planted link, and the MCP bridge talks only to Meridian. The exported passwords file is wiped from memory after it is written.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.7.2">
-  <div class="rhead"><h2><a href="#v1.7.2">1.7.2</a></h2><span class="date">December 7, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.7.2">1.7.2</a></h2><span class="date">December 7, 2026</span></div>
   <p class="summary">Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</p>
   <ul class="items">
     <li><b>Agents keep working in the background.</b> Quit Meridian while Workbench agents are working and it asks first: keep them working, or stop them and quit. An icon by the clock lists them and can stop them, and a notification tells you when an agent finishes or waits for you. Choose in Settings → AI → Workbench, “When I quit Meridian”.</li>
