@@ -129,7 +129,8 @@
             step.state = b.is_error ? (/doesn't want to proceed|was rejected|denied|not allowed/i.test(out) ? 'denied' : 'error') : 'ok';
             step.endedAt = at;
             if (!b.is_error) {
-              for (const src of /screenshot|snapshot|capture/i.test(step.tool) ? resultImages(b) : []) {
+              const shotTool = /screenshot|snapshot|capture/i.test(step.tool);
+              for (const src of shotTool ? resultImages(b) : []) {
                 m.shots.push({ src, step: step.id, at, label: step.label || shotName(step.input) });
                 if (m.shots.length > MAX_SHOTS) m.shots.shift();
               }
