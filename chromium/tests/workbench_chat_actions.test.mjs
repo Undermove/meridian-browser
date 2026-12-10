@@ -117,10 +117,10 @@ test('a chat’s ⋯ menu restarts its session in place, asking first while it w
     await newChat(wb, 1);
     await wb.waitFor(`SessionStatus.get(S.terms[0].id).state && SessionStatus.get(S.terms[0].id).state !== 'working'`, 15000);
 
-    // The row's ⋯ (shown on hover): Rename, Restart session, Open on phone, Chat settings…, Close.
+    // The row's ⋯ (shown on hover): Rename, Mark as Unread, Mute, Restart session, Open on phone, Chat settings…, Close.
     await click(wb, rowMore(0));
     await wb.waitFor(`!!document.querySelector('.chat-menu')`);
-    assert.deepEqual(await wb.eval(menuItems), ['Rename', 'Restart session', 'Open on phone', 'Chat settings…', 'Close']);
+    assert.deepEqual(await wb.eval(menuItems), ['Rename', 'Mark as Unread', 'Mute', 'Restart session', 'Open on phone', 'Chat settings…', 'Close']);
     // The ⋯ sits where the time and ⌘1 are: they step aside, nothing shows from under it.
     assert.deepEqual(await wb.eval(`(() => { const m = ${rowMore(0)}.getBoundingClientRect(); return [...${row(0)}.querySelectorAll('.chat-when, .chat-key')].filter((e) => { const r = e.getBoundingClientRect(); return e.textContent && getComputedStyle(e).visibility === 'visible' && r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; }).map((e) => e.textContent); })()`), [], 'nothing under the ⋯');
     // Not working: restarted at once, the same session resumed in the same place.
@@ -170,7 +170,7 @@ test('a chat’s ⋯ menu restarts its session in place, asking first while it w
     const before = await wb.eval(`S.terms[1].id`);
     await click(wb, stripMore);
     await wb.waitFor(`!!document.querySelector('.chat-menu')`);
-    assert.deepEqual(await wb.eval(menuItems), ['Rename', 'Restart shell', 'Close']);
+    assert.deepEqual(await wb.eval(menuItems), ['Rename', 'Mark as Unread', 'Mute', 'Restart shell', 'Close']);
     await click(wb, menuItem('Restart shell'));
     await wb.waitFor(`S.terms.length === 2 && S.terms[1].kind === 'shell' && S.terms[1].id !== ${JSON.stringify(before)}`, 10000);
     // (On Windows the console host clears the screen as the new shell starts, so the note is gone.)

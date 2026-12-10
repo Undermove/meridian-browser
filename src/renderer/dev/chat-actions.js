@@ -1,6 +1,7 @@
 /* Meridian Workbench — what a chat can do, from its ⋯ menu (on its row in the Chats list and on the strip
  * over the terminal; a right click on either opens the same menu):
- *   Rename · Restart session (a shell: Restart shell) · Open on phone (Claude Code) · Chat settings… · Close.
+ *   Rename · Mark as Unread/Read · Mute/Unmute · Restart session (a shell: Restart shell) · Open on phone
+ *   (Claude Code) · Chat settings… · Close.
  * And the MCP banner: when Claude Code's MCP servers change (Meridian's own "Connect", `claude mcp add`,
  * a project's .mcp.json), each Claude Code chat started before shows a banner over its terminal, since
  * Claude Code reads its servers only when a session starts; a restart keeps the conversation.
@@ -47,8 +48,13 @@ function chatMenu(t, at, from = 'strip') {
   const blocked = chatRestartBlocked(t);
   const items = [
     { a: 'rename', label: 'Rename', hint: 'double-click' },
-    { a: 'restart', label: agent ? 'Restart session' : 'Restart shell', fresh: true, disabled: blocked },
-    ...(termIsClaude(t) && !t.exited ? [{ a: 'phone', label: 'Open on phone', fresh: true }] : []),
+    // Unread and Mute (chat-unread.js).
+    ...(typeof chatSetUnread === 'function' ? [
+      { a: 'unread', label: t.unread ? 'Mark as Read' : 'Mark as Unread', fresh: true },
+      { a: 'mute', label: t.muted ? 'Unmute' : 'Mute', fresh: true },
+    ] : []),
+    { a: 'restart', label: agent ? 'Restart session' : 'Restart shell', disabled: blocked },
+    ...(termIsClaude(t) && !t.exited ? [{ a: 'phone', label: 'Open on phone' }] : []),
     { sep: true },
     ...(agent && termHasSettings(t) && !t.exited ? [{ a: 'settings', label: 'Chat settings…' }] : []),
     { a: 'close', label: 'Close' },
@@ -108,7 +114,9 @@ function chatMenuDo(t, a, from, at) {
   if (a === 'rename') {
     if (from === 'list' && typeof chatsRename === 'function') chatsRename(t);
     else { if (S.activeTerm !== t) activateTerm(t); renameTerm(t); }
-  } else if (a === 'restart') chatRestart(t);
+  } else if (a === 'unread') chatSetUnread(t, !t.unread);
+  else if (a === 'mute') chatSetMuted(t, !t.muted);
+  else if (a === 'restart') chatRestart(t);
   else if (a === 'phone') chatPhone(t);
   else if (a === 'settings') {
     const tab = [...document.querySelectorAll('#term-tab-list .ttab')][S.terms.indexOf(t)];
@@ -157,6 +165,7 @@ async function chatRestartShell(t) {
   if (!next) return null;
   next.xterm.writeln('\x1b[2mShell restarted.\x1b[0m');
   if (name) saveTermName(next, name);
+  if (t.muted) { next.muted = true; syncTermMeta(next); }
   S.terms.splice(S.terms.indexOf(next), 1);
   S.terms.splice(Math.min(at, S.terms.length), 0, next);
   if (front && front !== t && !front.closed && S.terms.includes(front)) activateTerm(front);

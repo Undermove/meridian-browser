@@ -85,9 +85,6 @@ body[data-chats="on"] #tree-pane:not([data-left="chats"]) #chats-view { display:
  * and under it, inside the pill, a thin bar filled to the percent. It never leaves the row: the agent's
  * name and the words give way (ellipsis) first. */
 .chat-row .tab-usage { flex: none; display: inline-flex; align-items: center; cursor: pointer; padding: 0; margin-left: auto; border-radius: var(--r-pill, 999px); }
-.chat-row .ctx-badge { position: relative; isolation: isolate; overflow: hidden; display: inline-block; min-width: 34px; box-sizing: border-box; padding: 0 5px 3px; font-size: 10px; line-height: 13px; text-align: center; border-radius: 6px; background: var(--surface-3); }
-.chat-row .ctx-badge::before { content: ''; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2px; border-radius: 1px;
-  background: linear-gradient(90deg, var(--c) var(--p), color-mix(in srgb, var(--text) 14%, transparent) var(--p)); }
 #chats-empty { padding: 12px 8px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
 
 /* With the list on, the strip over the terminal shows only the session on screen. */
@@ -250,3 +247,9 @@ body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
 .lc-sum b { color: var(--text); }
 .lc-to { height: 24px; max-width: 220px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; padding: 0 6px; }
 .lc-none { color: var(--text-faint); }
+
+/* ------------------------------------------------------------ unread and muted (chat-unread.js) */
+.chat-row.unread .chat-name { font-weight: 700; }
+.chat-unread-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ss-blue); }
+.chat-row.muted .chat-unread-dot { background: var(--text-faint); }
+.chat-bell { flex: none; font-size: 11px; line-height: 18px; color: var(--text-faint); }
