@@ -258,3 +258,6 @@ body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
 .term-jump { display: flex; gap: 2px; align-items: center; margin-right: 4px; }
 .term-jump[hidden] { display: none; }
 .term-jump .down svg { transform: rotate(180deg); }
+
+/* ------------------------------------------------------------ programs back after a restart (chat-resume.js) */
+.term-banner.back { background: color-mix(in srgb, var(--ok) 10%, var(--surface)); }

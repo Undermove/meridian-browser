@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 10 Dec 2026 23:24:48 +0400
+Subject: [PATCH] Meridian: OSC 7577 in Workbench shells; the Workbench's zsh
+ says what runs and when it ends
+
+A shell started with a token from the page (ptyCreate resumeToken) has it in
+OSC7577_TOKEN, as the Program Resume Protocol asks; the page checks the
+programs' reports with it. The Workbench's zsh reports OSC 133 C/D and OSC
+633 E (the command line); not 133 A, which would end a program's OSC 7501
+status at the next prompt. The saved sessions keep shell chats with a program
+to bring back after the Mac restarts (argv, cwd) or the command they ran (last).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/agents.cc   |  7 +++
+ .../meridian/workbench/workbench_handler.cc   | 48 +++++++++++++++++++
+ 2 files changed, 55 insertions(+)
+
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index eddf75f781..4f23375b96 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -130,6 +130,13 @@ if [[ -o zle && -z $MERIDIAN_NO_AUTOSUGGEST && -r $MERIDIAN_ZSH_AUTOSUGGEST ]] &
+   builtin source $MERIDIAN_ZSH_AUTOSUGGEST
+ fi
+ unset MERIDIAN_ZSH_AUTOSUGGEST
++# What runs and when it ends (OSC 133 C and D, OSC 633 E with the command
++# line, as VS Code's shell integration): ⌘↑ / ⌘↓ jump between prompts, and
++# after a restart the chat offers to run that command again. (Not 133 A: it
++# would end a program's OSC 7501 status, which outlives the prompt.)
++_meridian_preexec() { builtin printf '\e]133;C\a\e]633;E;%s\a' "${${1//[[:cntrl:]]/ }[1,240]}"; }
++_meridian_precmd() { builtin printf '\e]133;D\a'; }
++autoload -Uz add-zsh-hook && add-zsh-hook preexec _meridian_preexec && add-zsh-hook precmd _meridian_precmd
+ MERIDIAN_USER_ZDOTDIR=$ZDOTDIR
+ ZDOTDIR=$_meridian_zdotdir
+ )";
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index f3ee73967d..d282665b69 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1934,6 +1934,44 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+         if (v.GetDict().FindBool("remote").value_or(false)) {
+           entry.Set("remote", true);
+         }
++        // A shell chat (OSC 7577): what brings its program back after the
++        // Mac restarts (argv, cwd), or the command it ran (last), offered
++        // again. Text only, no control characters; the page shows it escaped
++        // and runs it in the shell.
++        if (kind && *kind == "shell") {
++          entry.Set("kind", "shell");
++          auto text = [](const std::string* str, size_t max) {
++            return str && !str->empty() && str->size() <= max &&
++                   base::IsStringUTF8(*str) &&
++                   std::ranges::none_of(*str, [](char c) {
++                     return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
++                   });
++          };
++          if (const base::ListValue* argv = v.GetDict().FindList("argv");
++              argv && !argv->empty() && argv->size() <= 64) {
++            base::ListValue copy;
++            for (const base::Value& arg : *argv) {
++              if (!arg.is_string() || arg.GetString().size() > 1024 ||
++                  (!arg.GetString().empty() && !text(&arg.GetString(), 1024)) ||
++                  (copy.empty() && arg.GetString().empty())) {
++                copy.clear();
++                break;
++              }
++              copy.Append(arg.GetString());
++            }
++            if (!copy.empty()) {
++              entry.Set("argv", std::move(copy));
++              if (const std::string* cwd = v.GetDict().FindString("cwd");
++                  text(cwd, 1024) && cwd->front() == '/') {
++                entry.Set("cwd", *cwd);
++              }
++            }
++          }
++          if (const std::string* last = v.GetDict().FindString("last");
++              text(last, 240)) {
++            entry.Set("last", *last);
++          }
++        }
+         // Unread and muted in the Chats list.
+         for (const char* key : {"unread", "muted"}) {
+           if (v.GetDict().FindBool(key).value_or(false)) {
+@@ -4289,6 +4327,16 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+     secrets["MERIDIAN_GUARD_SOCKET"] = workbench->guard().socket_path().AsUTF8Unsafe();
+     secrets["MERIDIAN_GUARD_TOKEN"] = guard_token;
+   }
++  // OSC 7577 (Program Resume Protocol): a shell's token, made by the page,
++  // which checks the programs' reports with it. It is in the environment of
++  // the shell only, as the protocol asks.
++  if (const std::string* token = opts.FindString("resumeToken");
++      kind == "shell" && token && token->size() >= 22 && token->size() <= 64 &&
++      std::ranges::all_of(*token, [](char c) {
++        return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '-';
++      })) {
++    secrets["OSC7577_TOKEN"] = *token;
++  }
+   McpBridge bridge;
+   bridge.secret_names = secret_names;
+   // Studio's tasks read Figma when the person connected it.
