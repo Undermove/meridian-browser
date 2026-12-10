@@ -348,6 +348,7 @@ async function scmShowDiff(file, staged) {
   S.diffEditor.setModel({ original: before, modified: after });
   SCM.diff = { path: file.path, staged };
   if (typeof chatDiffBar === 'function') chatDiffBar(file, staged);
+  if (typeof lineCommentsAttach === 'function') lineCommentsAttach(file);
   if (SCM.open) scmRenderPane();
 }
 

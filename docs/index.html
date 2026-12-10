@@ -2328,7 +2328,7 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
     [...walls].reverse().forEach((e) => layer.append(e));
     layer.append(holder);
     // (size0: how large the part is drawn at rest, which its side's depth is in proportion to)
-    const p = { el, pts, anchor, rel, holder, clone, walls, cw, ch, sub, stat, att: [], dv, deep: !!low, size0: Math.hypot(rel[1][0] - rel[0][0], rel[1][1] - rel[0][1]) + Math.hypot(rel[2][0] - rel[0][0], rel[2][1] - rel[0][1]), isSub: !!o.sub, calm: !!o.calm, minor: !!o.minor, rank: o.plate || o.under ? 0 : o.minor ? 2 : 1, face, wallBg, wallAt, mid: [0, 1, 2, 3, 4, 5].filter((j) => wallAt(j) !== wallBg).length, rad };
+    const p = { el, pts, anchor, rel, holder, clone, walls, cw, ch, sub, stat, att: [], dv, deep: !!low, size0: Math.hypot(rel[1][0] - rel[0][0], rel[1][1] - rel[0][1]) + Math.hypot(rel[2][0] - rel[0][0], rel[2][1] - rel[0][1]), isSub: !!o.sub, calm: !!o.calm, minor: !!o.minor, over: !!o.over, rank: o.plate || o.under ? 0 : o.minor ? 2 : 1, face, wallBg, wallAt, mid: [0, 1, 2, 3, 4, 5].filter((j) => wallAt(j) !== wallBg).length, rad };
     (o.att || []).forEach((a) => { const x = mk(a, { flat: true }); if (x) { x.wall = a.classList.contains('wl'); if (a.classList.contains('sp')) heroRest(x); p.att.push(x); } });
     return p;
   };
@@ -2396,7 +2396,7 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
     pvw: () => ({ base: P($('#pvw .base'), { plate: 1 }), box: P($('#pvw .pp'), { att: all('#pvw .wl') }), things: vis('#pvw .it').map((e) => P(e)), lock: P($('#pvl'), { minor: 1 }), count: P($('#pvw .cnt')) }),
     // (calm: these are plain text and buttons on a flat page. They come to rest without the tilt, the fanning
     // and the swelling that suit a slab in a 3D scene.)
-    dl: () => ({ shot: P($('#install .real'), { calm: 1 }), cta: P(vis('#install .panel .cta')[0], { calm: 1 }), tabs: P($('#install .tabs'), { minor: 1, calm: 1 }), head: P($('#install h2'), { minor: 1, calm: 1 }), say: P($('#install .say'), { minor: 1, calm: 1 }), note: P(vis('#install .panel > p')[0], { minor: 1, calm: 1 }), brew: P(vis('#install .panel .brew')[0], { minor: 1, calm: 1 }) }),
+    dl: () => ({ shot: P($('#install .real'), { calm: 1, over: 1 }), cta: P(vis('#install .panel .cta')[0], { calm: 1 }), tabs: P($('#install .tabs'), { minor: 1, calm: 1 }), head: P($('#install h2'), { minor: 1, calm: 1 }), say: P($('#install .say'), { minor: 1, calm: 1 }), note: P(vis('#install .panel > p')[0], { minor: 1, calm: 1 }), brew: P(vis('#install .panel .brew')[0], { minor: 1, calm: 1 }) }),
   };
   // (one strip of one is the whole part: it must not be treated as a cut piece, which has square sides)
   const half = (p, k, n) => (!p || n === 1 ? p : { el: p.el, o: { ...p.o, sub: [k / n, 0, 1 / n, 1] } });
@@ -2735,7 +2735,9 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
         }
         // the wings are held from the moment the scene has come apart until the next one starts to gather
         if (cur.name === 'wings' || cur.name === 'vault' || cur.name === 'hand') g = Math.max(g0, ease(clamp(out * 1.5 - late)) * ease(clamp(into * 1.5 - .25)));
-        const zw = ring && ring.rw > .5 ? (ring.mid ? (x.hub ? 2 : 0) : ring.front ? 3 : 1) : side.rank;
+        // (over: the download's screenshot. The small things fly under it and come out from under it as they
+        // land; over it, mid-way, they read as a jumble of words across the picture.)
+        const zw = ring && ring.rw > .5 ? (ring.mid ? (x.hub ? 2 : 0) : ring.front ? 3 : 1) : x.a.over || x.b.over ? 3 : side.rank;
         // (a cut piece's lighter side bands go over every deeper band of its level, the next piece's too)
         // (the sides of a cut piece go under every face of its level: drawn in turn with its own face, a
         // piece's side shows as a dark seam across the piece it joins)

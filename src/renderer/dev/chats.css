@@ -231,3 +231,22 @@ body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
 .aperm-steps ol { margin: 6px 0 0; padding-left: 18px; }
 .agent-perms .aperm-row { grid-template-columns: 18px auto 1fr; }
 .agent-perms .aperm-row .aperm-allow { grid-column: 2 / 4; grid-row: auto; justify-self: start; }
+
+/* ---------------------------------------------------------------- comments on lines of a diff (line-comments.js) */
+.lc-plus { cursor: pointer; }
+.lc-plus::before { content: "+"; display: grid; place-items: center; width: 16px; height: 16px; margin: 1px 0 0 2px; border-radius: 5px; background: var(--space); color: #fff; font: 700 13px/16px var(--font); }
+.lc-mark::before { content: ""; display: block; width: 3px; height: 100%; margin-left: 8px; background: var(--warn); }
+.lc-line { background: color-mix(in srgb, var(--warn) 9%, transparent); }
+.lc-note { display: flex; gap: 8px; align-items: flex-start; margin: 2px 12px 4px 6px; padding: 6px 10px; border-left: 3px solid var(--warn); border-radius: 0 8px 8px 0; background: var(--surface-2); font: 13px/1.4 var(--font); color: var(--text); white-space: pre-wrap; overflow: hidden; }
+.lc-note span { flex: 1; min-width: 0; }
+.lc-x { flex: none; color: var(--text-faint); cursor: pointer; }
+.lc-x:hover { color: var(--text); }
+.lc-box { margin: 2px 12px 4px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgba(0,0,0,.08); overflow: hidden; font: 13px/1.4 var(--font); }
+.lc-box textarea { display: block; width: 100%; height: 72px; border: 0; padding: 8px 10px; resize: none; background: var(--surface); color: var(--text); font: 13px/1.4 var(--font); outline: none; }
+.lc-acts { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-top: 1px solid var(--border); background: var(--surface-2); }
+.lc-where { color: var(--text-muted); font-size: 12px; }
+.lc-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); font-size: 12.5px; }
+.lc-sum { color: var(--text-muted); }
+.lc-sum b { color: var(--text); }
+.lc-to { height: 24px; max-width: 220px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; padding: 0 6px; }
+.lc-none { color: var(--text-faint); }
