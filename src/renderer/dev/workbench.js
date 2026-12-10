@@ -1583,6 +1583,18 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
 }
 
 async function killTerm(t, { quiet = false } = {}) {
+  // Closed by hand: kept a minute out of sight, ⇧⌘T brings it back (chat-reopen.js); nothing to confirm.
+  if (!quiet && typeof reopenKeep === 'function' && S.terms.includes(t)) {
+    const i = S.terms.indexOf(t);
+    if (reopenKeep(t, i)) {
+      S.terms.splice(i, 1);
+      if (S.split && (S.split.a === t.id || S.split.b === t.id)) S.split = null;
+      if (S.activeTerm === t) S.activeTerm = S.terms[Math.min(i, S.terms.length - 1)] || null;
+      if (S.activeTerm) activateTerm(S.activeTerm); else renderTermTabs();
+      saveClaudeSessions();
+      return;
+    }
+  }
   if (!quiet && !t.exited && t.kind !== 'shell') {
     if (!(await confirmBox(`Stop ${termName(t)}?`, 'The agent session in this terminal will end.', 'Stop', true))) return;
   }
@@ -2047,6 +2059,8 @@ async function reattachTerminals() {
   try { list = await wb.ptyList(); } catch { return 0; }
   for (const info of list) {
     if (S.terms.some((t) => t.id === info.id)) continue;
+    // Closed by hand while this page was away (⇧⌘T's minute, chat-reopen.js): stopped now.
+    if (info.meta?.closed === true) { if (typeof reopenParked !== 'function' || !reopenParked(info.id)) wb.ptyKill(info.id).catch(() => {}); continue; }
     // An install run from the welcome screen stays there (or, once it ended, is done): not a tab.
     if (String(info.kind).startsWith('install:') && (S.installs.has(info.id) || info.exited)) continue;
     const t = mountTerm(info);
@@ -2356,13 +2370,14 @@ function initTerminals() {
   wb.onPtyData(({ id, data }) => {
     const t = S.terms.find((x) => x.id === id);
     if (t) t.xterm.write(data, () => termRcSoon(t));
+    else if (typeof reopenParked === 'function' && reopenParked(id)) reopenParked(id).xterm.write(data);
     else S.installs.get(id)?.xterm.write(data);
     devServerSeen(data);
   });
   wb.onPtyExit(({ id, code }) => {
     const run = S.installs.get(id);
     if (run) { installEnded(run, code); return; }
-    const t = S.terms.find((x) => x.id === id);
+    const t = S.terms.find((x) => x.id === id) || (typeof reopenParked === 'function' ? reopenParked(id) : null);
     if (!t) return;
     if (String(t.kind).startsWith('install:')) {
       t.exited = { code };

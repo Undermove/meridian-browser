@@ -23,7 +23,7 @@ fi
 
 rm -rf "$dest.tmp"
 mkdir -p "$dest.tmp/vendor"
-for f in workbench.html workbench.js workbench-pro.js workbench.css secret-detect.js mission-chip.js context-insights.js source-control.js terminal-extras.js session-status.js chats.js chat-actions.js chat-changes.js line-comments.js chat-jump.js chat-unread.js pr-view.js health.js agent-permissions.js limit-resume.js chats.css studio.js studio-tour.js studio-words.js studio-transcript.js studio-agents.js studio-haptics.js studio.css; do
+for f in workbench.html workbench.js workbench-pro.js workbench.css secret-detect.js mission-chip.js context-insights.js source-control.js terminal-extras.js session-status.js chats.js chat-actions.js chat-changes.js line-comments.js chat-jump.js chat-unread.js chat-reopen.js pr-view.js health.js agent-permissions.js limit-resume.js chats.css studio.js studio-tour.js studio-words.js studio-transcript.js studio-agents.js studio-haptics.js studio.css; do
   cp "$repo/src/renderer/dev/$f" "$dest.tmp/$f"
 done
 cp "$repo/src/renderer/icons.js" "$dest.tmp/icons.js"

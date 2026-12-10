@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 10 Dec 2026 13:28:11 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20=E2=87=A7?=
+ =?UTF-8?q?=E2=8C=98T=20first=20(reopens=20the=20chat=20closed=20last)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+As ⌘J and ⌘1…⌘9: the Workbench page gets ⇧⌘T (Ctrl+Shift+T off the Mac)
+before the browser; with no chat to reopen it comes back and reopens the
+closed tab as everywhere else. The test key press (testKeyPress) hands it
+to the page the same way.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler_mac.mm        | 11 ++++++++---
+ chrome/browser/ui/browser_command_controller.cc       |  9 +++++----
+ .../browser/ui/webui_browser/webui_browser_window.cc  |  6 +++---
+ 3 files changed, 16 insertions(+), 10 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index 9d9537334f..b0a2c0f4b8 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -751,9 +751,14 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+           const ui::KeyboardCode code = ui::KeyboardCodeFromNSEvent(event);
+           for (const auto& [id, accelerator] :
+                *AcceleratorsCocoa::GetInstance()) {
++            // (⇧⌘T, Reopen Closed Tab, too: its menu item is disabled with
++            // no tab to reopen, and the menu doesn't name it then.)
++            const bool shift = modifiers & NSEventModifierFlagShift;
+             if (accelerator.key_code() == code &&
+-                accelerator.modifiers() == ui::EF_COMMAND_DOWN &&
+-                modifiers == NSEventModifierFlagCommand) {
++                accelerator.modifiers() ==
++                    (ui::EF_COMMAND_DOWN | (shift ? ui::EF_SHIFT_DOWN : 0)) &&
++                (modifiers & ~NSEventModifierFlagShift) ==
++                    NSEventModifierFlagCommand) {
+               command = id;
+               break;
+             }
+@@ -761,7 +766,7 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+         }
+         if ((command == IDC_MERIDIAN_ASK ||
+              (command >= IDC_SELECT_TAB_0 && command <= IDC_SELECT_TAB_7) ||
+-             command == IDC_SELECT_LAST_TAB) &&
++             command == IDC_SELECT_LAST_TAB || command == IDC_RESTORE_TAB) &&
+             !chrome::BrowserCommandController::From(browser_.get())
+                  ->IsReservedCommandOrKey(
+                      command,
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 9dc23e60d8..559361c30a 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -525,12 +525,13 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+   }
+ #endif
+ 
+-  // Meridian: the Workbench has ⌘J (Jump to chat) and ⌘1…⌘9 (its chats) of
+-  // its own, Ctrl off the Mac. The page gets them first; a key it doesn't
+-  // take (⌘7 with six chats) comes back and does what it does elsewhere.
++  // Meridian: the Workbench has ⌘J (Jump to chat), ⌘1…⌘9 (its chats) and
++  // ⇧⌘T (reopen the chat closed last) of its own, Ctrl off the Mac. The page
++  // gets them first; a key it doesn't take (⌘7 with six chats, ⇧⌘T with no
++  // chat closed) comes back and does what it does elsewhere.
+   if (command_id == IDC_MERIDIAN_ASK ||
+       (command_id >= IDC_SELECT_TAB_0 && command_id <= IDC_SELECT_TAB_7) ||
+-      command_id == IDC_SELECT_LAST_TAB) {
++      command_id == IDC_SELECT_LAST_TAB || command_id == IDC_RESTORE_TAB) {
+     content::WebContents* active =
+         browser_->tab_strip_model()->GetActiveWebContents();
+     if (active && active->GetLastCommittedURL().SchemeIs("chrome") &&
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+index c9792d4786..ae022e83a0 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+@@ -1251,12 +1251,12 @@ WebUIBrowserWindow::PreHandleKeyboardEvent(
+ #endif
+ 
+ #if BUILDFLAG(IS_MAC)
+-  // Meridian: the Workbench's own ⌘J and ⌘1…⌘9 (IsReservedCommandOrKey lets
+-  // them through there) go to the page first; one it leaves comes back
++  // Meridian: the Workbench's own ⌘J, ⌘1…⌘9 and ⇧⌘T (IsReservedCommandOrKey
++  // lets them through there) go to the page first; one it leaves comes back
+   // through the menus (HandleKeyboardEvent).
+   if ((command_id == IDC_MERIDIAN_ASK ||
+        (command_id >= IDC_SELECT_TAB_0 && command_id <= IDC_SELECT_TAB_7) ||
+-       command_id == IDC_SELECT_LAST_TAB) &&
++       command_id == IDC_SELECT_LAST_TAB || command_id == IDC_RESTORE_TAB) &&
+       !chrome::BrowserCommandController::From(browser_.get())
+            ->IsReservedCommandOrKey(command_id, event)) {
+     return event.GetType() == blink::WebInputEvent::Type::kRawKeyDown
