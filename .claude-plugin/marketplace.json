@@ -1,0 +1,16 @@
+{
+  "name": "meridian",
+  "owner": { "name": "Undermove" },
+  "metadata": {
+    "description": "Meridian browser for AI coding agents: drive real browser tabs and the Workbench over MCP."
+  },
+  "plugins": [
+    {
+      "name": "meridian",
+      "source": "./plugins/meridian",
+      "description": "Teaches Claude Code to use the Meridian browser: open and read tabs, click and type, run chats in the Workbench, and connect when the tools are missing.",
+      "category": "browser",
+      "homepage": "https://meridianbrowser.app/developers/"
+    }
+  ]
+}

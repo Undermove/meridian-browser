@@ -1,0 +1,10 @@
+{
+  "name": "meridian",
+  "version": "1.0.0",
+  "description": "Use the Meridian browser from Claude Code: real tabs with your sign-ins, the Workbench, and access levels you set.",
+  "author": { "name": "Undermove" },
+  "homepage": "https://meridianbrowser.app/developers/",
+  "repository": "https://github.com/Undermove/meridian-browser",
+  "license": "MIT",
+  "keywords": ["browser", "mcp", "arc", "workbench"]
+}
