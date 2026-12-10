@@ -221,7 +221,8 @@ test('Chats list: sessions with their status from hooks, done-unseen clears when
     await wb.waitFor(`${row(bb)}?.dataset.state === 'needs'`, 10000);
     assert.ok(await wb.eval(`!!${row(bb)}.querySelector('.ss-kind.permission')`));
     assert.equal(await wb.eval(`${row(bb)}.querySelector('.chat-words').textContent`), 'Needs permission: Bash(dotnet test)');
-    assert.equal(await wb.eval(`getComputedStyle(${row(bb)}.querySelector('.chat-name')).fontWeight`), '650');
+    // (Out of sight, so unread too: bold, chat-unread.js.)
+    assert.equal(await wb.eval(`getComputedStyle(${row(bb)}.querySelector('.chat-name')).fontWeight`), '700');
     await b.waitFor(`${badgeText} === 'permission:1'`);
     // The order never follows the status.
     assert.deepEqual(await rows(), order);

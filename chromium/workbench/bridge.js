@@ -182,7 +182,8 @@
     claudeAccountSessions: () => invoke('claudeAccountSessions'),
     saveClaudeSessions: (list) => invoke('saveClaudeSessions', Array.isArray(list) ? list.slice(0, 20).map((s) => ({ id: str(s?.id), name: str(s?.name), mode: str(s?.mode),
       kind: s?.kind === 'codex' ? 'codex' : 'claude', model: str(s?.model).slice(0, 80), remote: s?.remote === true,
-      ...(typeof s?.account === 'string' ? { account: s.account.slice(0, 16) } : {}) })) : []),
+      ...(typeof s?.account === 'string' ? { account: s.account.slice(0, 16) } : {}),
+      ...(s?.unread === true ? { unread: true } : {}), ...(s?.muted === true ? { muted: true } : {}) })) : []),
     // Before an agent that works with an online AI starts: "", "always" or "off".
     aiConsent: (agent) => invoke('aiConsent', String(agent || '')),
     setAiConsent: (agent, value) => invoke('setAiConsent', String(agent || ''), value === 'always' ? 'always' : 'once'),
