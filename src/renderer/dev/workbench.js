@@ -1379,6 +1379,10 @@ function mountTerm(info) {
   if (meta.studio === true) t.studio = true;
   if (meta.unread === true) t.unread = true;
   if (meta.muted === true) t.muted = true;
+  // A shell's OSC 7577 token, its key in the saved sessions, and "Don't bring programs back here" (chat-resume.js).
+  if (typeof meta.rt === 'string' && /^[A-Za-z0-9_-]{22,64}$/.test(meta.rt)) t.resumeToken = meta.rt;
+  if (typeof meta.sk === 'string' && /^[\w-]{1,80}$/.test(meta.sk)) t.shellKey = meta.sk;
+  if (meta.noResume === true) t.noResume = true;
   if (meta.studio === true && typeof meta.taskDir === 'string') t.taskDir = meta.taskDir.slice(0, 255);
   // The title the program sets (OSC 0/2): Claude Code names it after the session, with a spinner or
   // ✳ in front; a shell, after the folder or the command running.
@@ -1419,6 +1423,8 @@ function mountTerm(info) {
   xterm.attachCustomWheelEventHandler((e) => termWheel(t, e));
   // Where your messages start (⌘↑ / ⌘↓): a shell's prompts too (chat-prompts.js).
   if (typeof promptsShell === 'function') promptsShell(t);
+  // Programs that say how to bring them back (OSC 7577), and what runs in a shell (chat-resume.js).
+  if (typeof resumeWatch === 'function') resumeWatch(t);
   const links = termExtraLinks(t, termLinks(t));
   xterm.registerLinkProvider(links);
   termLinkClicks(t, links);
@@ -1478,13 +1484,15 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   }
   $('#term-area').classList.remove('collapsed');
   let info;
+  // A shell's OSC 7577 token (chat-resume.js).
+  const resumeToken = kind === 'shell' && typeof resumeNewToken === 'function' ? resumeNewToken() : undefined;
   try {
     // Size the pty right from the start so TUIs (Claude Code, Codex) draw correctly.
     const host = $('#term-host');
     const dims = estimateDims(host);
     // A session resumed by id gets its name and (after a restart) "continue" on its command line:
     // nothing is typed into it before its prompt is ready.
-    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId,
+    info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, resumeToken,
       ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}),
       ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}) });
   } catch (err) {
@@ -1493,6 +1501,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     return null;
   }
   const t = mountTerm(info);
+  if (resumeToken) { t.resumeToken = resumeToken; syncTermMeta(t); }
   // Started from Studio (studio.js): its chat, with Studio's rules.
   if (studio) { t.studio = true; if (taskDir) t.taskDir = taskDir; syncTermMeta(t); }
   // Studio's rules for an agent that gets them only with its first message (agents.cc).
@@ -2075,6 +2084,16 @@ async function reattachTerminals() {
     else redrawTerm(t);
   }
   if (S.terms.length) activateTerm(S.terms[S.terms.length - 1]);
+  // Shell chats back from a closed Workbench tab: what they had to bring back, from the saved sessions.
+  if (S.terms.some((t) => t.shellKey) && typeof resumeEntry === 'function') {
+    const saved = await wb.claudeSessions().catch(() => []);
+    for (const s of saved || []) {
+      const t = s?.kind === 'shell' && S.terms.find((x) => x.shellKey === s.id);
+      if (!t) continue;
+      if (Array.isArray(s.argv) && s.argv.length) t.resumeRec = { pid: '', argv: s.argv, cwd: typeof s.cwd === 'string' ? s.cwd : '' };
+      else if (typeof s.last === 'string' && s.last) { t.running = true; t.cmdLine = s.last; }
+    }
+  }
   return list.length;
 }
 
@@ -2094,6 +2113,14 @@ function saveClaudeSessions() {
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
     .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
       ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}) }));
+  // Shell chats with a program to bring back after the Mac restarts (chat-resume.js).
+  if (typeof resumeEntry === 'function') {
+    for (const t of S.terms) {
+      if (t.root !== root || t.closed) continue;
+      const e = resumeEntry(t);
+      if (e) { list.push(e); syncTermMeta(t); }
+    }
+  }
   rememberSessions(root);
   const key = JSON.stringify(list);
   if (S.savedSessions === key) return;
@@ -2106,7 +2133,9 @@ function syncTermMeta(t) {
   if (typeof wb.ptyMeta !== 'function' || t.closed) return;
   const meta = { name: t.custom || '', sessionId: t.sessionId || '', mode: t.permissionMode || '', model: t.model || '', remote: !!t.remote, ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
     // Unread and muted (chat-unread.js).
-    ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}) };
+    ...(t.unread ? { unread: true } : {}), ...(t.muted ? { muted: true } : {}),
+    // A shell's OSC 7577 token and key (chat-resume.js).
+    ...(t.resumeToken ? { rt: t.resumeToken } : {}), ...(t.shellKey ? { sk: t.shellKey } : {}), ...(t.noResume ? { noResume: true } : {}) };
   const key = JSON.stringify(meta);
   if (t.metaKey === key) return;
   t.metaKey = key;
@@ -2350,6 +2379,8 @@ async function restoreClaudeSessions(root) {
   try {
     for (const s of list) {
       if (S.project?.root !== root) break;
+      // A shell chat with a program to bring back (chat-resume.js).
+      if (s.kind === 'shell') { if (typeof resumeRestore === 'function') await resumeRestore(s); continue; }
       const kind = s.kind === 'codex' ? 'codex' : 'claude';
       if (S.info?.agents?.[kind]?.installed === false) continue;
       const t = await launch(kind, {

@@ -164,6 +164,8 @@
       resumeContinue: opts?.resumeContinue === true,
       resumeName: typeof opts?.resumeName === 'string' ? opts.resumeName.slice(0, 240) : undefined,
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
+      // A shell's OSC 7577 token (chat-resume.js), in its environment only.
+      ...(typeof opts?.resumeToken === 'string' && /^[A-Za-z0-9_-]{22,64}$/.test(opts.resumeToken) ? { resumeToken: opts.resumeToken } : {}),
       ...(opts?.studio === true ? { studio: true } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
       // Studio's switcher: the model the agent starts with (checked again in C++: IsAgentModelName).
@@ -181,7 +183,11 @@
     // Claude Code's sessions of this project under each of the person's Claude accounts.
     claudeAccountSessions: () => invoke('claudeAccountSessions'),
     saveClaudeSessions: (list) => invoke('saveClaudeSessions', Array.isArray(list) ? list.slice(0, 20).map((s) => ({ id: str(s?.id), name: str(s?.name), mode: str(s?.mode),
-      kind: s?.kind === 'codex' ? 'codex' : 'claude', model: str(s?.model).slice(0, 80), remote: s?.remote === true,
+      kind: s?.kind === 'codex' ? 'codex' : s?.kind === 'shell' ? 'shell' : 'claude', model: str(s?.model).slice(0, 80), remote: s?.remote === true,
+      // A shell chat's program to bring back (chat-resume.js).
+      ...(s?.kind === 'shell' && Array.isArray(s?.argv) ? { argv: s.argv.slice(0, 64).map((a) => str(a).slice(0, 1024)) } : {}),
+      ...(s?.kind === 'shell' && typeof s?.cwd === 'string' ? { cwd: s.cwd.slice(0, 1024) } : {}),
+      ...(s?.kind === 'shell' && typeof s?.last === 'string' ? { last: s.last.slice(0, 240) } : {}),
       ...(typeof s?.account === 'string' ? { account: s.account.slice(0, 16) } : {}),
       ...(s?.unread === true ? { unread: true } : {}), ...(s?.muted === true ? { muted: true } : {}) })) : []),
     // Before an agent that works with an online AI starts: "", "always" or "off".

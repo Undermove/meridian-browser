@@ -232,6 +232,8 @@ function chatBannerRender() {
   const t = S.activeTerm;
   const names = t && !t.exited && !t.closed && termIsClaude(t) ? t.mcpNew || [] : [];
   if (!names.length) {
+    // A shell chat back after a restart, with a command to offer again (chat-resume.js).
+    if (typeof resumeBanner === 'function' && resumeBanner(t, host)) return;
     if (bar) { bar.remove(); host.style.removeProperty('--term-banner-h'); delete host.dataset.banner; requestAnimationFrame(() => fitActive()); }
     return;
   }
