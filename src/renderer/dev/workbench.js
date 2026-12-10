@@ -1144,6 +1144,8 @@ function newXterm() {
     macOptionIsMeta: false,
     theme: termTheme(),
     allowProposedApi: true, // term.unicode (the width table below)
+    // Marks of your messages over the scroll bar (chat-prompts.js).
+    overviewRuler: { width: 8 },
   });
   // eslint-disable-next-line no-undef
   const fit = new FitAddon.FitAddon();
@@ -1392,6 +1394,7 @@ function mountTerm(info) {
     if (t.exited) { if (data === '\r') restartTerm(t); return; }
     wb.ptyWrite(t.id, data);
     noteTyped(t, data);
+    if (typeof promptsTyped === 'function') promptsTyped(t, data);
   });
   xterm.attachCustomKeyEventHandler((e) => {
     if (e.type === 'keydown' && (IS_MAC ? e.metaKey : e.ctrlKey && e.shiftKey) && e.key.toLowerCase() === 'k') { xterm.clear(); return false; }
@@ -1414,6 +1417,8 @@ function mountTerm(info) {
     return true;
   });
   xterm.attachCustomWheelEventHandler((e) => termWheel(t, e));
+  // Where your messages start (⌘↑ / ⌘↓): a shell's prompts too (chat-prompts.js).
+  if (typeof promptsShell === 'function') promptsShell(t);
   const links = termExtraLinks(t, termLinks(t));
   xterm.registerLinkProvider(links);
   termLinkClicks(t, links);
@@ -1776,6 +1781,7 @@ function dragTermTab(el, t, e) {
 
 function renderTermTabs() {
   termStripRender();
+  if (typeof promptsButtons === 'function') promptsButtons(); // ⌘↑ / ⌘↓ on the strip
   // Not under the name being typed (a status update would drop it), nor under a tab being dragged.
   if (S.renamingTerm || S.draggingTerm) return;
   const list = $('#term-tab-list');

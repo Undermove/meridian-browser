@@ -1236,7 +1236,7 @@ function typeRequest(t, text, { enter = true } = {}) {
     if ((quiet && ready) || Date.now() - started > 15000) {
       sub.dispose();
       wb.ptyWrite(t.id, text);
-      if (enter) setTimeout(() => { if (!t.exited) wb.ptyWrite(t.id, '\r'); }, 150);
+      if (enter) setTimeout(() => { if (t.exited) return; wb.ptyWrite(t.id, '\r'); if (typeof promptsSent === 'function') promptsSent(t, text); }, 150);
       return;
     }
     setTimeout(tick, 150);
