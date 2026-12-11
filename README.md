@@ -5,8 +5,8 @@
 </picture>
 
 <p align="center">
-  <a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg"><img src="docs/readme/btn-mac.png" height="64" alt="Download for Mac (Apple silicon)"></a>
-  <a href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe"><img src="docs/readme/btn-win.png" height="64" alt="Download for Windows (x64)"></a>
+  <a href="https://meridianbrowser.app/download/mac/"><img src="docs/readme/btn-mac.png" height="64" alt="Download for Mac (Apple silicon)"></a>
+  <a href="https://meridianbrowser.app/download/windows/"><img src="docs/readme/btn-win.png" height="64" alt="Download for Windows (x64)"></a>
   <a href="https://meridianbrowser.app/"><img src="docs/readme/btn-site.png" height="64" alt="Website: meridianbrowser.app"></a>
 </p>
 
@@ -100,9 +100,9 @@ Optional. Skip this section if you only came for the browser.
 
 | | |
 |---|---|
-| **macOS** (Apple silicon) | [Meridian-mac-arm64.dmg](https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg), or in Terminal: `curl -fsSL https://meridianbrowser.app/install.sh \| bash` |
+| **macOS** (Apple silicon) | [Meridian-mac-arm64.dmg](https://meridianbrowser.app/download/mac/), or in Terminal: `curl -fsSL https://meridianbrowser.app/install.sh \| bash` |
 | **Homebrew** (Apple silicon) | `brew install --cask undermove/tap/meridian` |
-| **Windows 10 and 11** (x64) | [Meridian-win.exe](https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe) |
+| **Windows 10 and 11** (x64) | [Meridian-win.exe](https://meridianbrowser.app/download/windows/) |
 
 Linux and Intel Macs aren't supported by the current version.
 

@@ -39,7 +39,7 @@ These come over:
 
 ## Install
 
-- [Download Meridian for Windows](https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe)
+- [Download Meridian for Windows](https://meridianbrowser.app/download/windows/)
 
 Runs on Windows 10 and 11, on x64 processors. Windows on ARM isn't supported.
 

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Downloading Meridian for Windows</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.svg">
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;color:#1d1d1f;background:#faf9f6}main{max-width:28rem;padding:2rem;text-align:center}a{color:#3b5bdb}</style>
+</head><body><main>
+<h1>Meridian for Windows</h1>
+<p id="s">Your download is starting…</p>
+<p><a id="f" href="https://github.com/Undermove/meridian-browser/releases">All releases on GitHub</a></p>
+</main>
+<script>
+// Not every release carries every system: a Mac-only release becomes GitHub's "latest", and
+// releases/latest/download/Meridian-win.exe answers 404. Take the newest published release that has the file.
+const FILE = 'Meridian-win.exe';
+const fail = () => { document.getElementById('s').textContent = 'Could not start the download. Take Meridian-win.exe from the newest release:'; };
+fetch('https://api.github.com/repos/Undermove/meridian-browser/releases?per_page=30')
+  .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+  .then((list) => {
+    for (const r of list) {
+      if (r.draft || r.prerelease) continue;
+      const a = (r.assets || []).find((x) => x.name === FILE);
+      if (a) { document.getElementById('s').textContent = 'Downloading Meridian ' + r.tag_name.replace(/^v/, '') + '…'; location.replace(a.browser_download_url); return; }
+    }
+    fail();
+  })
+  .catch(fail);
+</script>
+</body></html>

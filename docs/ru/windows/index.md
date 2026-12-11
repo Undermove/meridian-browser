@@ -39,7 +39,7 @@ Meridian работает на Windows 10 и 11, с привычным по Arc 
 
 ## Установка
 
-- [Скачать Meridian для Windows](https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe)
+- [Скачать Meridian для Windows](https://meridianbrowser.app/download/windows/)
 
 Работает на Windows 10 и 11, на процессорах x64. Windows на ARM не поддерживается.
 

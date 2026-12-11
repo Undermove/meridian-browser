@@ -1184,12 +1184,12 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
         </div>
 
         <div class="panel" id="p-mac" role="tabpanel" aria-labelledby="t-mac">
-          <a class="cta" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-mac-arm64.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>Download for Mac</span></a>
+          <a class="cta" href="https://meridianbrowser.app/download/mac/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>Download for Mac</span></a>
           <p>Apple silicon (M1 and newer). Signed by Apple.</p>
           <div class="brew"><span>Or with Homebrew</span><code id="brew">brew install --cask undermove/tap/meridian</code><button type="button" id="copy">Copy</button></div>
         </div>
         <div class="panel" id="p-win" role="tabpanel" aria-labelledby="t-win" hidden>
-          <a class="cta" href="https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>Download for Windows</span></a>
+          <a class="cta" href="https://meridianbrowser.app/download/windows/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><span>Download for Windows</span></a>
           <p>Windows may show a blue warning the first time. It does that for every app without a Microsoft certificate, and we don't have ours yet.</p>
           <div class="brew"><span>If it does: “More info”, then “Run anyway”</span></div><div class="wd" id="wd" aria-hidden="true"><span class="x">✕</span><h4>Windows protected your PC</h4><div>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</div><button type="button" class="mi" tabindex="-1">More info<span class="n">1</span></button><dl><dt>App:</dt><dd>Meridian-win.exe</dd><dt>Publisher:</dt><dd>Unknown publisher</dd></dl><div class="bt"><button type="button" class="run" tabindex="-1">Run anyway<span class="n">2</span></button><span>Don’t run</span></div></div>
         </div>
@@ -1259,8 +1259,9 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
 
   // ---- download
   const RELEASES = 'https://github.com/Undermove/meridian-browser/releases/latest';
-  // Each release also carries version-less copies (Meridian-win.exe…), so these links always start a download.
-  const DOWNLOAD = `${RELEASES}/download/Meridian-`;
+  // Not every release has every system (a Mac-only release becomes "latest"), so the download pages
+  // pick the newest release that has the file.
+  const DL = { win: '/download/windows/', mac: '/download/mac/' };
   const ua = navigator.userAgent;
   const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
   const os = /Win/i.test(plat) || /Windows/.test(ua) ? 'win'
@@ -1319,7 +1320,7 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
     $('.ci', a).innerHTML = key === 'send' ? SEND : ARROW;
     $('.cl', a).textContent = T[key];
     $('.cs', a).textContent = key === 'other' ? '' : T.free + (T[key + 'Sub'] || '');
-    a.href = key === 'win' ? DOWNLOAD + 'win.exe' : key === 'mac' ? DOWNLOAD + 'mac-arm64.dmg' : '#install';
+    a.href = DL[key] || '#install';
     if (key === 'send') a.addEventListener('click', sendToComputer);
     else a.addEventListener('click', () => { if (key === 'win' || key === 'mac') setTimeout(showInstall, 400); });
   });
