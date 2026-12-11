@@ -476,15 +476,16 @@ function agentMenu(anchor, from = '') {
 function drawAgentMenu(pop, close) {
   const list = $('.am-list', pop);
   const picked = pickedAgent();
-  // Redrawn when the sign-ins come back: when nothing it shows changed, its rows stay as they are, so
-  // a click that is under way (pressed on a row, not yet released) still reaches that row.
+  // Redrawn when the sign-ins come back: when nothing its rows show changed, they stay as they are, so
+  // a click that is under way (pressed on a row, not yet released) still reaches that row. The rest
+  // of the menu (the copy switch, plugins, access) is drawn every time.
   const kinds = [...agentKinds(), 'shell'];
   const shown = JSON.stringify([picked, S.info?.agentAccess || 'off', typeof proLauncherExtras === 'function',
     kinds.map((k) => [k, agentState(k), !!S.info?.agents?.[k]?.mcp])]);
-  if (list.dataset.shown === shown) return;
+  const same = list.dataset.shown === shown;
   list.dataset.shown = shown;
-  list.replaceChildren();
-  for (const kind of kinds) {
+  if (!same) list.replaceChildren();
+  for (const kind of same ? [] : kinds) {
     const a = S.info?.agents?.[kind];
     const st = agentState(kind);
     const row = document.createElement('div');
