@@ -23,6 +23,8 @@ import json
 import math
 import os
 import re
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, 'site')
@@ -510,10 +512,208 @@ GUIDE_RU = (
   ('aria-label="More guides"', 'aria-label="Другие гайды"'),
   ('<p>Not affiliated with The Browser Company; "Arc" is their trademark and is used here only to describe compatibility.</p>',
    '<p>Проект не связан с The Browser Company. «Arc» их товарный знак, здесь он нужен только чтобы описать совместимость.</p>'),
+  ('>Copy page<', '>Скопировать страницу<'),
+  ('data-done="Copied"', 'data-done="Скопировано"'),
   ('>Releases<', '>Релизы<'),
   ('>Privacy<', '>Конфиденциальность<'),
   ('>Report a problem<', '>Сообщить о проблеме<'),
 )
+
+
+# A guide's Markdown version (docs/<slug>/index.md): its source body, run through this small
+# converter. A tag it doesn't know is transparent: its text stays, its markup goes.
+SKIP = ('svg', 'style', 'script', 'figure')
+# What a skipped figure (a mockup to try, which needs the page) is replaced with.
+DEMO = {'en': '*An interactive demo is on the web page.*', 'ru': '*Интерактивный пример есть на странице.*'}
+# Blocks that end a line of text, and the marks that wrap one.
+BLOCKS = ('p', 'h2', 'dt', 'dd', 'dl', 'figcaption', 'summary', 'blockquote', 'figure', 'details', 'li', 'ul', 'ol')
+WRAP = {'b': '**', 'strong': '**', 'code': '`', 'kbd': '`'}
+# A card's title and its words are two elements, and so need a space between them.
+LOOSE = ('span', 'small', 'i', 'em', 'u', 'div', 'label', 'cite')
+
+
+class Markdown(HTMLParser):
+  """The converter: feed it a guide's HTML and read `.text()`. `base` is the page's address; its
+  links and images are resolved against it."""
+
+  def __init__(self, base, lang='en'):
+    super().__init__()
+    self.base = base
+    self.lang = lang
+    self.serial = 0     # which top-level list the items belong to
+    self.blocks = []    # (kind, text): the items of a list stand next to each other, the rest apart
+    self.buf = []       # the inline text being gathered; '' at its end means a mark just closed
+    self.marks = []     # the marks open: (tag, where it began in buf, its href)
+    self.skip = 0       # inside what is not text (a drawing)
+    self.lists = []     # [tag, items so far], one per list open
+    self.bullet = None  # what the next item starts with
+    self.quotes = 0
+    self.term = ''      # a dl's last dt
+    self.pre = None     # the lines of a code block
+    self.table = None   # the rows of a table, and the cells of the row, while inside
+    self.row = None
+    self.page = None    # the text outside a table cell, while inside one
+
+  def handle_starttag(self, tag, attrs):
+    if tag == 'figure' and not self.skip:
+      self.flush()
+      self.blocks.append(('p', DEMO[self.lang]))
+    if tag in SKIP:
+      self.skip += 1
+    if self.skip:
+      return
+    if tag == 'br':
+      self.buf.append(' ' if self.page is not None else '\n')
+    elif tag == 'img':
+      alt = dict(attrs).get('alt', '').strip()
+      if alt:
+        self.space()
+        self.buf.append(f'![{alt}]({urljoin(self.base, dict(attrs)["src"])})')
+    elif tag in BLOCKS:
+      self.flush()
+      self.serial += tag in ('ul', 'ol', 'dl') and not self.lists and self.page is None
+      if tag in ('ul', 'ol'):
+        self.lists.append([tag, 0])
+      elif tag == 'li' and self.page is None:
+        self.lists[-1][1] += 1
+        self.bullet = '  ' * (len(self.lists) - 1) + (f'{self.lists[-1][1]}. ' if self.lists[-1][0] == 'ol' else '- ')
+      self.quotes += tag == 'blockquote'
+    elif tag == 'pre':
+      self.flush()
+      self.pre = []
+    elif tag == 'table':
+      self.flush()
+      self.table = []
+    elif tag == 'tr':
+      self.row = []
+    elif tag in ('td', 'th'):
+      self.page, self.buf = self.buf, []
+    elif tag in WRAP or tag == 'a':
+      if self.buf and self.buf[-1] == '':
+        self.buf.append(' ')
+      self.marks.append((tag, len(self.buf), dict(attrs).get('href')))
+    elif tag in LOOSE:
+      self.space()
+
+  def handle_endtag(self, tag):
+    if tag in SKIP:
+      self.skip -= 1
+    if self.skip:
+      return
+    if tag in BLOCKS:
+      if tag == 'dt':
+        self.term = ' '.join(''.join(self.buf).split())
+        if self.page is None:
+          self.buf.clear()
+        else:
+          self.buf.append(': ')
+      else:
+        self.flush(tag)
+      if tag in ('ul', 'ol'):
+        self.lists.pop()
+      self.quotes -= tag == 'blockquote'
+    elif tag == 'pre':
+      self.blocks.append(('p', '```\n' + ''.join(self.pre).strip('\n') + '\n```'))
+      self.pre = None
+    elif tag in ('td', 'th'):
+      cell = ' '.join(''.join(self.buf).split()).removesuffix(';').rstrip()
+      self.row.append(cell.replace('|', '\\|'))
+      self.buf, self.page = self.page, None
+    elif tag == 'tr':
+      self.table.append(self.row)
+    elif tag == 'table':
+      self.blocks.append(('p', self.grid()))
+    elif tag in WRAP or tag == 'a':
+      self.close(tag)
+
+  def handle_data(self, data):
+    if self.skip:
+      return
+    if self.pre is not None:
+      self.pre.append(data)
+      return
+    data = re.sub(r'\s+', ' ', data)
+    # a word straight after a closed mark would stick to it, and the mark would not hold
+    if self.buf and self.buf[-1] == '' and data[0].isalnum():
+      data = ' ' + data
+    self.buf.append(data)
+
+  def space(self):
+    if self.buf and not self.buf[-1].endswith((' ', '\n')):
+      self.buf.append(' ')
+
+  def close(self, tag):
+    opened = [i for i, m in enumerate(self.marks) if m[0] == tag]
+    if not opened:
+      return
+    i = opened[-1]
+    _, at, href = self.marks[i]
+    del self.marks[i:]
+    inside = ''.join(self.buf[at:]).strip()
+    del self.buf[at:]
+    # the same mark inside itself (a key of a chord, in its <kbd>) is set once
+    if not inside or tag != 'a' and any(m[0] == tag for m in self.marks):
+      out = inside
+    elif tag == 'a':
+      out = f'[{inside}]({urljoin(self.base, href)})'
+    else:
+      out = WRAP[tag] + inside + WRAP[tag]
+    if out:
+      self.buf += [out, '']
+
+  def flush(self, closing=None):
+    if self.page is not None:
+      # inside a table cell everything runs on: items are told apart by a semicolon
+      self.buf.append('; ' if closing in ('li', 'dd') else ' ')
+      return
+    text = '\n'.join(' '.join(line.split()) for line in ''.join(self.buf).split('\n')).strip()
+    self.buf.clear()
+    if closing == 'dd' and text:
+      text = f'**{self.term}**: {text}'
+      self.bullet = '  ' * len(self.lists) + '- '
+    elif closing == 'h2' and text:
+      text = '## ' + text
+    if not text:
+      self.bullet = None if closing == 'li' else self.bullet
+      return
+    pad = ' ' * len(self.bullet or '')
+    lines = [(self.bullet or '') + text.replace('\n', '  \n' + pad)]
+    if self.quotes:
+      lines = ['> ' + l for l in lines[0].split('\n')]
+    self.blocks.append((('li', self.serial) if self.bullet else 'q' if self.quotes else 'p', '\n'.join(lines)))
+    self.bullet = None
+
+  def grid(self):
+    width = max(map(len, self.table))
+    rows = [r + [''] * (width - len(r)) for r in self.table]
+    return '\n'.join(['| ' + ' | '.join(rows[0]) + ' |', '|' + ' --- |' * width]
+                     + ['| ' + ' | '.join(r) + ' |' for r in rows[1:]])
+
+  def text(self):
+    self.flush()
+    out = ''
+    for i, (kind, text) in enumerate(self.blocks):
+      # the items of a list, and the parts of a quote, stand together
+      together = '\n>\n' if kind == 'q' else '\n'
+      out += (together if kind != 'p' and kind == self.blocks[i - 1][0] else '\n\n') * (i > 0) + text
+    return out
+
+
+def h2_text(title):
+  """A heading's words, without its {#id} and its | and * marks."""
+  title = re.sub(r'\s*\{#[\w-]+\}$', '', title)
+  return ' '.join(p.lstrip('*') for p in title.split('|'))
+
+
+def to_markdown(meta, body, url, lang='en'):
+  """A guide as Markdown: its h1, its lede, the body and the "updated" line. `body` is the
+  source's own, with its parts in place; its links are as they are written at `url`."""
+  lede, main = Markdown(url, lang), Markdown(url, lang)
+  lede.feed(f'<p>{meta.get("lede", "")}</p>')
+  body = re.sub(r'<h2>(.*?)</h2>', lambda m: f'<h2>{h2_text(m.group(1))}</h2>', body)
+  # the tags of a table's cell are a list: <i>Spaces</i><i>Folders</i>
+  main.feed(body.replace('</i><i>', '</i>, <i>'))
+  return '\n\n'.join(p for p in (f'# {meta["h1"]}', lede.text(), main.text(), meta.get('updated', '')) if p) + '\n'
 
 
 def part(name, lang):
@@ -554,8 +754,14 @@ def build_guide(slug, template, guides, docs, root=False, lang='en'):
   # `<!--part:name-->` in a guide's body: the contents of site/parts/name.html, a piece kept in a
   # file of its own
   # (before the parts go in: a preview draws its own keys)
-  body = chords(body)
-  body = re.sub(r'<!--part:([\w-]+)-->', lambda m: part(m.group(1), lang), body)
+  expand = lambda text: re.sub(r'<!--part:([\w-]+)-->', lambda m: part(m.group(1), lang), text)
+  # the Markdown version is made from the source, before the keys are drawn; a Russian guide's
+  # links lead where the built page's do
+  source = expand(body)
+  if lang == 'ru':
+    source = relocate(source, siblings(ru), up)
+  markdown = to_markdown(meta, source, url, lang)
+  body = expand(chords(body))
   body, sources, placed = sections(body, cta.group(1))
   page = with_nav(template, up, '{{space}}', lang, other).replace('"../', f'"{up}')
   if placed:
@@ -567,6 +773,7 @@ def build_guide(slug, template, guides, docs, root=False, lang='en'):
     'og_image': BASE + meta.get('og_image', 'screenshot.jpg'),
     'url': url,
     'alternates': alternates(guide_url(slug), guide_url(slug, 'ru')) if both else '',
+    'markdown': f'{slug}.md' if root else 'index.md',
     'h1': fit('h1', marked_lines(meta['h1_lines']) if 'h1_lines' in meta else heading_lines(meta['h1'], ends=True)),
     'lede': meta.get('lede', ''),
     'space': space,
@@ -586,6 +793,7 @@ def build_guide(slug, template, guides, docs, root=False, lang='en'):
   out = os.path.join(docs, slug + '.html' if root else os.path.join('ru' if lang == 'ru' else '', slug, 'index.html'))
   os.makedirs(os.path.dirname(out), exist_ok=True)
   open(out, 'w', encoding='utf-8').write(page)
+  open(os.path.splitext(out)[0] + '.md', 'w', encoding='utf-8').write(markdown)
   return url
 
 

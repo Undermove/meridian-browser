@@ -16,6 +16,7 @@
 <link rel="alternate" hreflang="en" href="https://meridianbrowser.app/arc-shutdown/">
 <link rel="alternate" hreflang="ru" href="https://meridianbrowser.app/ru/arc-shutdown/">
 <link rel="alternate" hreflang="x-default" href="https://meridianbrowser.app/arc-shutdown/">
+<link rel="alternate" type="text/markdown" href="index.md">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="../icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -379,6 +380,9 @@ h1.fit{--cap:400;width:100%;max-width:none;max-height:min(330px,29vw);display:gr
 /* wide enough for a sentence a line, where a guide breaks its lede into sentences */
 .lede{font-size:22px;line-height:1.45;max-width:38em;margin:64px auto 0;text-align:center;text-wrap:balance}
 .lede:empty,.updated:empty{display:none}
+/* "Copy page": the guide's Markdown to the clipboard. A chip like the labels', under the lede. */
+.copy{justify-self:center;margin-top:26px;padding:9px 15px 8px;border:2px solid currentColor;border-radius:99px;background:none;color:inherit;font:500 12.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background .2s,color .2s}
+.copy:hover,.copy:focus-visible,.copy.done{background:var(--ink);color:var(--bg)}
 
 /* The guide's own words. */
 .tx{font-size:19px}
@@ -1056,6 +1060,7 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
       </div>
     </div>
     <p class="lede">The Browser Company is finishing their Arc.<br>Here are the dates, what stops working, and how to take your spaces, tabs and logins with you.</p>
+    <button class="copy" type="button" data-done="Copied">Copy page</button>
   </div>
 </section>
 <section class="space s3 wide"><div class="in"><h2 class="fit"><span class="l" style="--w:96;--g:900">The timeline</span></h2><div class="tx"><ul class="timeline">
@@ -1167,6 +1172,19 @@ footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;fon
   tint();
   addEventListener('scroll', tint, { passive: true });
   addEventListener('resize', tint);
+
+  // "Copy page": the guide's Markdown version, to the clipboard. If either step fails, nothing happens.
+  const copy = document.querySelector('.copy'), label = copy.textContent;
+  copy.addEventListener('click', async () => {
+    try {
+      const res = await fetch(document.querySelector('link[type="text/markdown"]').href);
+      if (!res.ok) throw new Error(res.status);
+      await navigator.clipboard.writeText(await res.text());
+      copy.textContent = copy.dataset.done;
+      copy.classList.add('done');
+      setTimeout(() => { copy.textContent = label; copy.classList.remove('done'); }, 2000);
+    } catch {}
+  });
 })();
 </script>
 </body>
