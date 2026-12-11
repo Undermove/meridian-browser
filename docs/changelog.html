@@ -310,9 +310,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.7.3"><i>Latest</i><b>1.7.3</b><small>Dec 10</small><span>Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span></a>
-      <a class="s3" style="--i:1" href="#v1.7.2"><b>1.7.2</b><small>Dec 7</small><span>Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span></a>
-      <a class="s2" style="--i:2" href="#v1.7.1"><b>1.7.1</b><small>Dec 7</small><span>Security fixes: you see exactly what an agent will type, what “Always allow” saves, and styles an agent writes wait for your OK.</span></a>
+      <a class="s0" style="--i:0" href="#v1.8.0"><i>Latest</i><b>1.8.0</b><small>Dec 11</small><span>Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span></a>
+      <a class="s3" style="--i:1" href="#v1.7.3"><b>1.7.3</b><small>Dec 10</small><span>Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span></a>
+      <a class="s2" style="--i:2" href="#v1.7.2"><b>1.7.2</b><small>Dec 7</small><span>Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span></a>
     </div>
   </div>
 </header>
@@ -324,8 +324,24 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.7</p></div>
   <div class="rels">
 
+<section class="release" id="v1.8.0">
+  <div class="rhead"><h2><a href="#v1.8.0">1.8.0</a></h2><span class="date">December 11, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</p>
+  <ul class="items">
+    <li><b>A chat with its own copy of the project.</b> Turn on “Own copy of the project” in the Chats “+” menu and the new chat works on its own branch in its own folder, so your files and the other chats stay as they are. Meridian brings over your .env files and installs dependencies first. When the chat starts its site, you can open it next to the chat. When you’re done, “Bring changes into the project…” merges them or opens a pull request.</li>
+    <li><b>Comment on lines of a diff.</b> Hover a changed line, press +, write a comment. “Send N comments” puts them all into the chat in one message.</li>
+    <li><b>⇧⌘T reopens the chat you closed.</b> Closing a chat no longer asks “Stop?”. For a minute the program keeps running out of sight, so Reopen or ⇧⌘T brings back the same terminal. Later it resumes the saved session.</li>
+    <li><b>⌘↑ / ⌘↓ jump between your messages.</b> Each message you sent is marked on the terminal’s edge, and ⌘↑ / ⌘↓ (or the ↑ ↓ buttons) take you to the previous or next one.</li>
+    <li><b>Programs come back after the Mac restarts.</b> A shell chat that was running something comes back after a restart. Programs that support it resume by themselves; for anything else, a banner offers “Run … again”.</li>
+    <li><b>Unread and Mute.</b> A chat that finished while you were elsewhere gets a blue dot until you open it. Mute a chat from its ⋯ menu: no notifications or sounds, and it isn’t counted on the app icon.</li>
+    <li><b>The context gauge is a battery.</b> Chats and tabs show how full the context is as a small battery with the percent beside it.</li>
+    <li><b>Agents get more done per call.</b> Agents can run up to 20 steps in one call, see what an action caused (a new tab, a dialog, a download), and wait until something is gone or the URL changes.</li>
+    <li><b>A Claude Code plugin.</b> Run <code>/plugin install meridian --marketplace Undermove/meridian-browser</code> to teach Claude Code when and how to use Meridian.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.7.3">
-  <div class="rhead"><h2><a href="#v1.7.3">1.7.3</a></h2><span class="date">December 10, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.7.3">1.7.3</a></h2><span class="date">December 10, 2026</span></div>
   <p class="summary">Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</p>
   <ul class="items">
     <li><b>Workbench continues after the usage limit.</b> When an agent stops at its usage limit, its tab shows ⏸ and the time the limit resets, and a minute after that Meridian tells it to continue. Changed your mind? “Don’t continue” in the chat’s settings. It works while Meridian is open.</li>
