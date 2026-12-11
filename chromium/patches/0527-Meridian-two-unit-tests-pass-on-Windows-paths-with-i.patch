@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 12 Dec 2026 00:24:49 +0400
+Subject: [PATCH] Meridian: two unit tests pass on Windows (paths with its own
+ separator)
+
+---
+ chrome/browser/meridian/workbench/chat_copies_unittest.cc | 8 ++++----
+ chrome/browser/meridian/workbench/term_images_unittest.cc | 6 ++++--
+ 2 files changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/chat_copies_unittest.cc b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
+index a0220a3b51ec4..b5d9cb4e2e858 100644
+--- a/chrome/browser/meridian/workbench/chat_copies_unittest.cc
++++ b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
+@@ -27,10 +27,10 @@ TEST(ChatCopiesTest, SlugFromName) {
+ 
+ TEST(ChatCopiesTest, NextToTheProject) {
+   const base::FilePath project(FILE_PATH_LITERAL("/code/shop-web"));
+-  EXPECT_EQ(ChatCopiesDir(project).value(),
+-            FILE_PATH_LITERAL("/code/shop-web.chats"));
+-  EXPECT_EQ(ChatCopyPath(project, "fix-login").value(),
+-            FILE_PATH_LITERAL("/code/shop-web.chats/fix-login"));
++  const base::FilePath chats =
++      base::FilePath(FILE_PATH_LITERAL("/code")).AppendASCII("shop-web.chats");
++  EXPECT_EQ(ChatCopiesDir(project), chats);
++  EXPECT_EQ(ChatCopyPath(project, "fix-login"), chats.AppendASCII("fix-login"));
+ }
+ 
+ TEST(ChatCopiesTest, CarriesSettingsOnly) {
+diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
+index e92989e1acbe2..22b66233774e1 100644
+--- a/chrome/browser/meridian/workbench/term_images_unittest.cc
++++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
+@@ -57,7 +57,8 @@ TEST(RemoteControlUrlTest, TranscriptBySessionId) {
+   ASSERT_TRUE(other.CreateUniqueTempDir());
+   const std::string id = "0b6f2c1e-1111-4a2b-9c3d-aaaaaaaaaaaa";
+   base::FilePath in_personal = home.GetPath()
+-                                   .AppendASCII(".claude-personal/projects")
++                                   .AppendASCII(".claude-personal")
++                                   .AppendASCII("projects")
+                                    .AppendASCII("-Users-me-repo")
+                                    .AppendASCII(id + ".jsonl");
+   ASSERT_TRUE(base::CreateDirectory(in_personal.DirName()));
+@@ -69,7 +70,8 @@ TEST(RemoteControlUrlTest, TranscriptBySessionId) {
+   EXPECT_TRUE(ClaudeTranscriptById(home.GetPath(), {}, "").empty());
+   // An account's folder outside the home.
+   base::FilePath elsewhere = other.GetPath()
+-                                 .AppendASCII("projects/-tmp-p")
++                                 .AppendASCII("projects")
++                                 .AppendASCII("-tmp-p")
+                                  .AppendASCII("abc-123.jsonl");
+   ASSERT_TRUE(base::CreateDirectory(elsewhere.DirName()));
+   ASSERT_TRUE(base::WriteFile(elsewhere, "{}\n"));
