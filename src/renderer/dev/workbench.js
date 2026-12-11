@@ -456,7 +456,16 @@ function agentMenu(anchor, from = '') {
   const close = popover(anchor, '<div class="agent-menu" role="menu" aria-label="Agents"><div class="am-list"></div><div class="am-plugins"></div><div class="am-access"></div></div>', (pop, done) => {
     pop.classList.add('agent-pop');
     pop.dataset.from = from;
-    const redraw = () => drawAgentMenu(pop, done);
+    // A redraw while a row is pressed waits for the click: rows built anew under the pointer would
+    // take the release, and the click would reach neither.
+    let pressed = false, waiting = false;
+    const menu = $('.agent-menu', pop);
+    menu.addEventListener('pointerdown', () => { pressed = true; }, true);
+    menu.addEventListener('pointerup', () => {
+      pressed = false;
+      if (waiting) { waiting = false; setTimeout(() => { if (!pop.hidden) drawAgentMenu(pop, done); }); }
+    }, true);
+    const redraw = () => { if (pressed) waiting = true; else drawAgentMenu(pop, done); };
     S.agentMenu = { close: done, redraw };
     redraw();
     refreshSignIns().then(() => { if (!pop.hidden) redraw(); });
@@ -467,8 +476,15 @@ function agentMenu(anchor, from = '') {
 function drawAgentMenu(pop, close) {
   const list = $('.am-list', pop);
   const picked = pickedAgent();
+  // Redrawn when the sign-ins come back: when nothing it shows changed, its rows stay as they are, so
+  // a click that is under way (pressed on a row, not yet released) still reaches that row.
+  const kinds = [...agentKinds(), 'shell'];
+  const shown = JSON.stringify([picked, S.info?.agentAccess || 'off', typeof proLauncherExtras === 'function',
+    kinds.map((k) => [k, agentState(k), !!S.info?.agents?.[k]?.mcp])]);
+  if (list.dataset.shown === shown) return;
+  list.dataset.shown = shown;
   list.replaceChildren();
-  for (const kind of [...agentKinds(), 'shell']) {
+  for (const kind of kinds) {
     const a = S.info?.agents?.[kind];
     const st = agentState(kind);
     const row = document.createElement('div');
