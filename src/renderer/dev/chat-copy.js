@@ -81,11 +81,40 @@ function copyBusy(text) {
   return { say: (t) => { el.textContent = t; }, done: () => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); } };
 }
 
-// The chat got its copy: what it said, on top of its terminal.
+// The chat got its copy: what it said, on top of its terminal. On Windows the
+// pseudoconsole clears the screen when its program starts and would take the
+// lines with it: there they are a bar over the terminal until you type in it.
 function copyStarted(t, made) {
   t.copy = { slug: made.slug, branch: made.branch || `chat/${made.slug}`, base: made.base || '' };
-  for (const n of made.notes || []) t.xterm.writeln(`\x1b[2m${n}\x1b[0m`);
+  if (wb.platform === 'win32') {
+    if (made.notes?.length) {
+      t.copy.notes = made.notes;
+      // What you type or paste; not the terminal's own answers to the
+      // pseudoconsole (where the cursor is, what it can do, focus in and out).
+      const typed = t.xterm.onData((d) => {
+        if (/^\x1b\[[\d;?>]*[Rcn]$|^\x1b\[[IO]$/.test(d)) return;
+        typed.dispose();
+        t.copy.notes = null;
+        if (typeof chatBannerRender === 'function') chatBannerRender();
+      });
+    }
+  } else {
+    for (const n of made.notes || []) t.xterm.writeln(`\x1b[2m${n}\x1b[0m`);
+  }
   syncTermMeta(t);
+  if (typeof chatBannerRender === 'function') chatBannerRender();
+}
+
+// chatBannerRender: on Windows, what the copy said (above), when no other bar is up.
+function copyNotesBanner(t) {
+  const c = copyOf(t);
+  if (!c?.notes?.length || t.exited) return null;
+  return {
+    key: `copy-notes|${t.id}`,
+    cls: 'copy-notes',
+    html: c.notes.map((n) => `<p>${esc(n)}</p>`).join(''),
+    act: () => {},
+  };
 }
 
 // ---------------------------------------------------------------- its site, next to the chat

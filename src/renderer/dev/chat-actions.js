@@ -235,7 +235,7 @@ function chatBannerRender() {
   const t = S.activeTerm;
   const names = t && !t.exited && !t.closed && termIsClaude(t) ? t.mcpNew || [] : [];
   // Else a chat with its own copy whose site is up (chat-copy.js).
-  const other = !names.length && t && !t.closed && typeof copySiteBanner === 'function' ? copySiteBanner(t) : null;
+  const other = !names.length && t && !t.closed && typeof copySiteBanner === 'function' ? copySiteBanner(t) || copyNotesBanner(t) : null;
   if (!names.length && !other) {
     // A shell chat back after a restart, with a command to offer again (chat-resume.js).
     if (typeof resumeBanner === 'function' && resumeBanner(t, host)) return;

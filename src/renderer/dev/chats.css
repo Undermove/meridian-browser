@@ -266,6 +266,9 @@ body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
 .am-copy { border-top: 1px solid var(--border); margin-top: 6px; padding: 8px 8px 4px; }
 .copy-switch input:checked + span { background: var(--ok); }
 .term-banner.copy-site { background: color-mix(in srgb, var(--ok) 10%, var(--surface)); }
+/* Windows: the copy's own lines, as dim as they are in a terminal elsewhere. */
+.term-banner.copy-notes { display: block; color: color-mix(in srgb, currentColor 65%, transparent); background: var(--surface); font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.term-banner.copy-notes p + p { margin-top: 2px; }
 .copy-mono { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
 .copy-modal { max-width: 460px; }
 #modal .copy-opts { margin: 4px 0 0; }
