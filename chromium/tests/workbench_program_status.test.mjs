@@ -24,7 +24,7 @@ test('a program reporting OSC 7501 in a shell tab gets the chat status dots (Cha
     await b.waitFor(`typeof app !== 'undefined' && !!${T}?.state_`);
     await b.eval(`${T}.openUrl('chrome://workbench')`);
     wb = await b.page('chrome://workbench');
-    await wb.waitFor(`!document.querySelector('#welcome').hidden || !!S.project`, 15000);
+    await wb.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
     if (!(await wb.eval('!!S.project'))) {
       await wb.eval(`document.querySelector('#open-folder').click()`);
       await wb.waitFor('!!S.project');
