@@ -130,7 +130,7 @@ test('a sidebar hidden with ⌘S stays hidden in full screen; the left edge slid
     assert.ok(full.page.w > full.win - 40, `the page across the screen: ${JSON.stringify(full)}`);
     // The window's close, minimize and zoom buttons stay for the bar macOS slides down at the top of
     // the screen (with the sidebar hidden they went too, and the bar came down empty).
-    assert.ok((await controls(b)).length, `full screen: the window buttons are there for macOS's top bar`);
+    if (process.platform === 'darwin') assert.ok((await controls(b)).length, `full screen: the window buttons are there for macOS's top bar`);
 
     await move(2, 300);
     const peek = await settled(b, () => layout(b), (l) => l.sidebarSeen, 'the left edge brings the sidebar');
