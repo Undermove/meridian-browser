@@ -69,7 +69,7 @@ const where = (b) => b.eval(`(() => { const s = app.$.tabstrip.state_;
     today: [...${SB}.querySelectorAll('meridian-tab-row')].map((r) => r.tab?.title || r.textContent.trim()) }; })()`);
 const showWorkbench = (b) => b.eval(`(() => { const all = []; const walk = (root) => { for (const el of root.querySelectorAll('meridian-item')) { all.push(el); walk(el.shadowRoot); } }; walk(${SB}); const w = all.find((el) => /Workbench/i.test(el.item.title)); w?.shadowRoot.querySelector('.row')?.click(); return !!w; })()`);
 
-test('tabs an agent opens over the Workbench stay ordinary tabs: over time, next calls, a new agent session, a space switch', async () => {
+test('tabs an agent opens over the Workbench stay ordinary tabs: over time, next calls, a space switch; on disconnect its untouched tabs close, a new session opens its own', async () => {
   const s = await sites();
   const profile = profileWith({ agent_access: 'full', agent_allow_js: true });
   const b = await launch(['about:blank'], { profile });
@@ -93,7 +93,7 @@ test('tabs an agent opens over the Workbench stay ordinary tabs: over time, next
       ids.push(r.value.tab_id);
       await sleep(500);
     }
-    const check = async (when) => {
+    let check = async (when) => {
       const now = await where(b);
       assert.equal(now.peeks, 0, `${when}: an agent's tab went over another tab (${JSON.stringify(now)})`);
       for (const i of [0, 1]) assert.ok(now.today.some((t) => t.includes(`agent${i}`)), `${when}: agent${i} is in Today (${JSON.stringify(now)})`);
@@ -113,10 +113,41 @@ test('tabs an agent opens over the Workbench stay ordinary tabs: over time, next
       await check(`after ${tool}`);
     }
 
-    // A new agent session (the bridge restarts), working in the same tabs.
+    // The person switches to a third tab the agent opened: theirs from now on.
+    const p = await mcp.call('open_tab', { url: s.other('/agentP') });
+    assert.equal(p.error, null);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab?.title === 'agentP')`);
+    await b.click(`[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab?.title === 'agentP').shadowRoot.querySelector('.row')`);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab?.title === 'agentP')?.tab.isActive`);
+
+    // The agent disconnects (the bridge ends): Meridian closes the tabs it opened, the person's
+    // touched one stays. agent1 was only activated by the agent itself (activate_tab above), which
+    // doesn't make it the person's.
     mcp.close();
+    await b.waitFor(`![...${SB}.querySelectorAll('meridian-tab-row')].some((r) => /^agent[01]/.test(r.tab?.title || ''))`, 15000,
+      `[...${SB}.querySelectorAll('meridian-tab-row')].map((r) => r.tab?.title)`);
+    let now = await where(b);
+    assert.ok(now.today.includes('agentP'), `the tab the person switched to stays (${JSON.stringify(now)})`);
+    assert.equal(now.peeks, 0);
+
+    // A new agent session opens its own tabs, ordinary tabs again.
     mcp = bridge(profile, 'test-client-2');
     await mcp.ready;
+    for (const activate of [true, false]) {
+      await showWorkbench(b);
+      await sleep(300);
+      const r = await mcp.call('open_tab', { url: s.other(`/agent${ids.length}`), activate });
+      assert.equal(r.error, null);
+      ids.push(r.value.tab_id);
+      await sleep(500);
+    }
+    ids.splice(0, 2);  // ids[0], ids[1]: the new session's agent2, agent3
+    check = async (when) => {
+      const now = await where(b);
+      assert.equal(now.peeks, 0, `${when}: an agent's tab went over another tab (${JSON.stringify(now)})`);
+      for (const i of [2, 3]) assert.ok(now.today.some((t) => t.includes(`agent${i}`)), `${when}: agent${i} is in Today (${JSON.stringify(now)})`);
+      assert.ok(now.today.includes('agentP'), `${when}: the person's tab is in Today (${JSON.stringify(now)})`);
+    };
     await showWorkbench(b);
     await mcp.call('activate_tab', { tab_id: ids[0] });
     await mcp.call('read_page', {});
@@ -134,7 +165,7 @@ test('tabs an agent opens over the Workbench stay ordinary tabs: over time, next
       assert.equal(t.error, null);
       await sleep(500);
       await mcp.call('activate_tab', { tab_id: ids[1] });
-      await mcp.call('open_tab', { url: s.other('/agent2'), space_id: first });
+      await mcp.call('open_tab', { url: s.other('/agent4'), space_id: first });
       await sleep(800);
       await check('after a space switch and back');
     } else {
