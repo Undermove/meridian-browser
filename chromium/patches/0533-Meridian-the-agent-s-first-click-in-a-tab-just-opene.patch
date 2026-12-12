@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 12 Dec 2026 13:25:09 +0400
+Subject: [PATCH] Meridian: the agent's first click in a tab just opened in the
+ background reaches the page
+
+A tab opened or woken in the background drops mouse presses until its
+first frame: Blink defers main frame updates while the page loads and
+suppresses everything but moves meanwhile. On Windows the click came
+before that frame, so the page saw only the move. The agent's click (and
+the upload button's) now waits for the tab's next frame, a second at
+most, before checking the element and pressing.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../browser/meridian/agent/agent_service.cc   | 39 +++++++++++++++++--
+ chrome/browser/meridian/agent/agent_service.h |  7 ++++
+ 2 files changed, 42 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index f8ba1fa41a150..b1ad493d7744e 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -1863,6 +1863,36 @@ void AgentService::Confirm(
+           std::move(then)));
+ }
+ 
++void AgentService::RunInPageAfterFrame(
++    content::WebContents* contents,
++    const std::string& expression,
++    base::OnceCallback<void(base::Value)> done) {
++  auto go = std::make_shared<base::OnceClosure>(base::BindOnce(
++      [](base::WeakPtr<AgentService> self,
++         base::WeakPtr<content::WebContents> contents, std::string expression,
++         base::OnceCallback<void(base::Value)> done) {
++        if (!self || !contents) {
++          return std::move(done).Run(base::Value(
++              base::DictValue().Set("error", "the tab is gone")));
++        }
++        self->RunInPage(contents.get(), expression, std::move(done));
++      },
++      weak_factory_.GetWeakPtr(), contents->GetWeakPtr(), expression,
++      std::move(done)));
++  auto once = base::BindRepeating(
++      [](std::shared_ptr<base::OnceClosure> go) {
++        if (*go) {
++          std::move(*go).Run();
++        }
++      },
++      go);
++  contents->GetPrimaryMainFrame()->InsertVisualStateCallback(
++      base::BindOnce([](base::RepeatingClosure once, bool) { once.Run(); },
++                     once));
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE, once, base::Seconds(1));
++}
++
+ void AgentService::RunInPage(content::WebContents* contents,
+                              const std::string& expression,
+                              base::OnceCallback<void(base::Value)> done,
+@@ -2763,8 +2793,9 @@ void AgentService::Pointer(std::unique_ptr<Call> call, std::string kind) {
+                         return call->Fail("the tab is gone");
+                       }
+                       content::WebContents* contents = tab->GetContents();
+-                      // Still the same element under that point?
+-                      self->RunInPage(
++                      // Still the same element under that point (once
++                      // the page has drawn: it takes presses then)?
++                      self->RunInPageAfterFrame(
+                           contents, "__meridianAgent.verifyHit()",
+                           base::BindOnce(
+                               [](base::WeakPtr<AgentService> self,
+@@ -4121,8 +4152,8 @@ void AgentService::StartChooserUpload(tabs::TabHandle handle,
+         "The page changed while waiting for approval, so nothing was "
+         "uploaded. Look at it again.");
+   }
+-  // The button still there, not covered?
+-  RunInPage(
++  // The button still there, not covered (once the page has drawn)?
++  RunInPageAfterFrame(
+       tab->GetContents(), "__meridianAgent.verifyHit()",
+       base::BindOnce(
+           [](base::WeakPtr<AgentService> self, tabs::TabHandle handle,
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index a545909d8ad2e..876a50b172c16 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -150,6 +150,13 @@ class AgentService : public KeyedService {
+                  const std::string& expression,
+                  base::OnceCallback<void(base::Value)> done,
+                  base::TimeDelta timeout = base::Seconds(20));
++  // The same once the page has drawn a frame (or after a second at most).
++  // A tab just opened or woken in the background drops a press until its
++  // first frame (Blink defers main frame updates while it loads), so the
++  // mouse goes in after this.
++  void RunInPageAfterFrame(content::WebContents* contents,
++                           const std::string& expression,
++                           base::OnceCallback<void(base::Value)> done);
+ 
+   // Tools.
+   void ListSpaces(std::unique_ptr<Call> call);
