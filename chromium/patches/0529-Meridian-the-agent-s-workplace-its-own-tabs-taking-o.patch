@@ -1,0 +1,2498 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 12 Dec 2026 12:47:00 +0400
+Subject: [PATCH] Meridian: the agent's workplace (its own tabs, taking over,
+ site questions go to the person)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- Tabs an MCP agent opens are its own: marked, grouped «Claude · <task>» with
+  «N из 5»; a sixth replaces the oldest. When it finishes (the new `finish`
+  tool, or its client disconnects: the bridge holds a presence connection)
+  Meridian closes them, keeping the ones the person touched or pinned, with a
+  toast and «Вернуть». close_tab refuses the person's tabs.
+- A bar over the agent's tab says what it does (from the tool call), with
+  «Управлять самому» and Stop; a click in the page takes over too. While the
+  person controls, its actions wait up to 20 s, then answer «управляет
+  человек». Stop pauses agents and offers «Закрыть вкладки Claude».
+- A site's permission question in its tab hands control to the person with the
+  reason; the agent never answers it.
+- The agent's pointer with a label («Клик · Дальше», «Ввод · Адрес»).
+- meridian_guide: check the signed-in account before changing things.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   1 +
+ chrome/browser/meridian/agent/agent_server.cc |  44 +-
+ .../browser/meridian/agent/agent_service.cc   | 717 +++++++++++++++++-
+ chrome/browser/meridian/agent/agent_service.h |  55 ++
+ .../browser/meridian/agent/agent_tools.json   |  17 +-
+ chrome/browser/meridian/agent/mcp_bridge.cc   |  96 ++-
+ chrome/browser/meridian/sidebar.mojom         |  45 ++
+ chrome/browser/meridian/sidebar_handler.cc    |  46 ++
+ chrome/browser/meridian/sidebar_handler.h     |  17 +
+ .../resources/webui_browser/app.html.ts       |   4 +-
+ chrome/browser/resources/webui_browser/app.ts |  22 +-
+ .../webui_browser/content_region.css          |  11 +
+ .../webui_browser/meridian/agent.css          | 144 ++++
+ .../webui_browser/meridian/agent.html.ts      |  39 +-
+ .../resources/webui_browser/meridian/agent.ts | 362 ++++++++-
+ .../resources/webui_browser/meridian/rows.css |  14 +
+ .../webui_browser/meridian/sidebar.css        |  42 +
+ .../webui_browser/meridian/sidebar.html.ts    |  16 +
+ .../webui_browser/meridian/sidebar.ts         |  48 +-
+ .../webui_browser/meridian/tab_row.html.ts    |   5 +
+ .../webui_browser/meridian/tab_row.ts         |   3 +
+ 21 files changed, 1708 insertions(+), 40 deletions(-)
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index c0e91b2a35..e147662a5a 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -663,6 +663,7 @@ source_set("meridian") {
+     "//url",
+   ]
+   deps = [
++    "//components/permissions",
+     ":agent_server",
+     ":agent_socket_path",
+     ":approval_text",
+diff --git a/chrome/browser/meridian/agent/agent_server.cc b/chrome/browser/meridian/agent/agent_server.cc
+index 446021c542..d867c7e3eb 100644
+--- a/chrome/browser/meridian/agent/agent_server.cc
++++ b/chrome/browser/meridian/agent/agent_server.cc
+@@ -5,9 +5,11 @@
+ #include "chrome/browser/meridian/agent/agent_server.h"
+ 
+ #include <map>
++#include <optional>
+ #include <utility>
+ 
+ #include "base/files/file_util.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/json/json_reader.h"
+ #include "base/json/json_writer.h"
+ #include "base/process/process_handle.h"
+@@ -39,8 +41,9 @@ namespace meridian {
+ namespace {
+ 
+ constexpr size_t kMaxLine = 1024 * 1024;
+-// Clients at once (an agent or two, the bridge's retries): more is a flood.
+-constexpr size_t kMaxConnections = 16;
++// Clients at once (an agent or two, the bridge's retries, and each bridge's
++// presence connection): more is a flood.
++constexpr size_t kMaxConnections = 64;
+ // Answers a client hasn't read yet (screenshots are the big ones).
+ constexpr size_t kMaxPendingOut = 64 * 1024 * 1024;
+ 
+@@ -154,8 +157,24 @@ class AgentServer::Core {
+     std::string pending;  // bytes read, not yet a whole line
+     std::string out;      // bytes to write
+     bool writing = false;
++    // A bridge's presence line ({"presence": true}): held open for as long
++    // as the bridge runs, so its end is the MCP client's disconnect.
++    std::optional<base::DictValue> presence;
+   };
+ 
++  // Closes a connection. A bridge's presence connection that closes means
++  // its MCP client went away: the UI hears it as the "_gone" request.
++  void Drop(std::map<int, Connection>::iterator it) {
++    std::optional<base::DictValue> presence = std::move(it->second.presence);
++    connections_.erase(it);
++    if (presence) {
++      presence->Set("tool", "_gone");
++      presence->Set("external", true);
++      ui_->PostTask(FROM_HERE, base::BindOnce(handler_, std::move(*presence),
++                                              base::DoNothing()));
++    }
++  }
++
+   void Accept() {
+     int rv = server_->Accept(
+         &accepted_,
+@@ -202,7 +221,7 @@ class AgentServer::Core {
+     }
+     Connection& c = it->second;
+     if (rv <= 0) {
+-      connections_.erase(it);
++      Drop(it);
+       return;
+     }
+     c.pending.append(c.read_buffer->data(), rv);
+@@ -218,7 +237,7 @@ class AgentServer::Core {
+       }
+     }
+     if (it->second.pending.size() > kMaxLine) {
+-      connections_.erase(it);
++      Drop(it);
+       return;
+     }
+     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+@@ -249,6 +268,19 @@ class AgentServer::Core {
+       return;
+     }
+     request.Remove("token");
++    if (request.FindBool("presence").value_or(false)) {
++      auto it = connections_.find(id);
++      if (it != connections_.end()) {
++        base::DictValue who;
++        for (const char* key : {"client", "client_id"}) {
++          if (const std::string* v = request.FindString(key)) {
++            who.Set(key, v->substr(0, 80));
++          }
++        }
++        it->second.presence = std::move(who);
++      }
++      return;
++    }
+     // A socket client names itself: it can't claim to be the built-in
+     // assistant or attach to one of its runs.
+     request.Remove("run_id");
+@@ -279,7 +311,7 @@ class AgentServer::Core {
+     it->second.out += base::WriteJson(response).value_or("{}") + "\n";
+     // A client that never reads its answers doesn't get to fill memory.
+     if (it->second.out.size() > kMaxPendingOut) {
+-      connections_.erase(it);
++      Drop(it);
+       return;
+     }
+     // Posted: writing can fail at once and close the connection, which must
+@@ -329,7 +361,7 @@ class AgentServer::Core {
+     Connection& c = it->second;
+     c.writing = false;
+     if (rv < 0) {
+-      connections_.erase(it);
++      Drop(it);
+       return;
+     }
+     c.out.erase(0, rv);
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 20cd4405dd..f8ba1fa41a 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -65,6 +65,8 @@
+ #include "chrome/browser/search_engines/template_url_service_factory.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
++#include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
++#include "chrome/browser/meridian/space_profiles.h"
+ #include "components/download/content/public/all_download_item_notifier.h"
+ #include "components/download/public/common/download_item.h"
+ #include "content/public/browser/download_manager.h"
+@@ -97,6 +99,10 @@
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/weak_document_ptr.h"
+ #include "content/public/browser/web_contents_observer.h"
++#include "components/permissions/permission_request.h"
++#include "components/permissions/permission_request_manager.h"
++#include "components/permissions/permission_uma_constants.h"
++#include "components/permissions/request_type.h"
+ #include "content/public/browser/web_contents_user_data.h"
+ #include "third_party/blink/public/common/input/web_mouse_event.h"
+ #include "third_party/blink/public/common/page/page_zoom.h"
+@@ -619,6 +625,46 @@ bool IsMac() {
+ #endif
+ }
+ 
++// The mouse downs the agent sent, for a moment: a page's mouse down that
++// isn't one of them is the person's (they take over).
++struct AgentDown {
++  raw_ptr<const content::WebContents> contents;
++  gfx::PointF at;
++  base::TimeTicks when;
++};
++
++std::vector<AgentDown>& AgentDowns() {
++  static base::NoDestructor<std::vector<AgentDown>> downs;
++  return *downs;
++}
++
++void NoteAgentDown(const content::WebContents* contents, gfx::PointF at) {
++  std::vector<AgentDown>& downs = AgentDowns();
++  const base::TimeTicks now = base::TimeTicks::Now();
++  std::erase_if(downs, [&](const AgentDown& d) {
++    return now - d.when > base::Seconds(5);
++  });
++  downs.push_back({contents, at, now});
++}
++
++// Whether a mouse down in `contents` at `at` is one the agent sent (each
++// counts once).
++bool TakeAgentDown(const content::WebContents* contents, gfx::PointF at) {
++  std::vector<AgentDown>& downs = AgentDowns();
++  const base::TimeTicks now = base::TimeTicks::Now();
++  for (auto it = downs.begin(); it != downs.end(); ++it) {
++    if (it->contents != contents || now - it->when > base::Seconds(5)) {
++      continue;
++    }
++    if ((it->at - at).Length() < 3 ||
++        now - it->when < base::Milliseconds(300)) {
++      downs.erase(it);
++      return true;
++    }
++  }
++  return false;
++}
++
+ // The mouse at `css` (the page's CSS pixels): a move, then for a click the
+ // button down and up (twice for a double click). A right click's native
+ // context menu isn't shown: the page's own contextmenu handlers have it.
+@@ -652,6 +698,7 @@ bool SendMouse(content::WebContents* contents,
+     agent_input::ExpectContextMenu(contents);
+   }
+   for (int count = 1; count <= (kind == "double" ? 2 : 1); ++count) {
++    NoteAgentDown(contents, p);
+     widget->ForwardMouseEvent(blink::WebMouseEvent(
+         Type::kMouseDown, p, p, button, count, down, base::TimeTicks::Now()));
+     widget->ForwardMouseEvent(
+@@ -947,6 +994,169 @@ struct AgentService::Call {
+   }
+ };
+ 
++// An MCP agent's work: see agent_service.h.
++struct AgentService::Work {
++  std::string id;
++  std::string client;
++  std::string task;
++  // Its own tabs, oldest first.
++  std::vector<tabs::TabHandle> tabs;
++  // Those the person clicked in or switched to: theirs when the work ends.
++  std::set<int32_t> touched;
++  tabs::TabHandle current;
++  std::string mode = "run";
++  std::string reason;
++  std::string tool;
++  std::string target;
++  std::string host;
++  // Actions waiting while the person is in control.
++  std::map<int, std::unique_ptr<Call>> parked;
++
++  bool Owns(int32_t tab) const {
++    for (const tabs::TabHandle& t : tabs) {
++      if (t.raw_value() == tab) {
++        return true;
++      }
++    }
++    return false;
++  }
++  // Its own tabs and the one it works in.
++  bool WorksIn(int32_t tab) const {
++    return Owns(tab) || current.raw_value() == tab;
++  }
++};
++
++namespace {
++
++// What a permission question asks, for the bar ("Сайт спрашивает
++// геолокацию").
++std::string AskKind(permissions::PermissionRequestManager* manager) {
++  bool camera = false, mic = false;
++  std::string kind = "other";
++  for (const auto& request : manager->Requests()) {
++    switch (request->request_type()) {
++      case permissions::RequestType::kGeolocation:
++        return "geolocation";
++      case permissions::RequestType::kNotifications:
++        return "notifications";
++      case permissions::RequestType::kCameraStream:
++        camera = true;
++        break;
++      case permissions::RequestType::kMicStream:
++        mic = true;
++        break;
++      case permissions::RequestType::kClipboard:
++        kind = "clipboard";
++        break;
++      default:
++        break;
++    }
++  }
++  return camera && mic ? "camera_mic" : camera ? "camera" : mic ? "microphone" : kind;
++}
++
++}  // namespace
++
++class AgentService::TabWatch
++    : public content::WebContentsObserver,
++      public permissions::PermissionRequestManager::Observer {
++ public:
++  TabWatch(AgentService* service, tabs::TabInterface* tab)
++      : content::WebContentsObserver(tab->GetContents()),
++        service_(service),
++        tab_(tab->GetHandle().raw_value()) {
++    activated_ = tab->RegisterDidActivate(base::BindRepeating(
++        &TabWatch::OnActivated, base::Unretained(this)));
++    contents_changed_ = tab->RegisterWillDiscardContents(base::BindRepeating(
++        &TabWatch::OnContentsSwapped, base::Unretained(this)));
++    WatchPermissions(tab->GetContents());
++  }
++  ~TabWatch() override {
++    if (permissions_) {
++      permissions_->RemoveObserver(this);
++    }
++  }
++
++  // content::WebContentsObserver:
++  void DidGetUserInteraction(const blink::WebInputEvent& event) override {
++    using Type = blink::WebInputEvent::Type;
++    const Type type = event.GetType();
++    if (type != Type::kMouseDown && type != Type::kGestureTapDown &&
++        type != Type::kTouchStart) {
++      return;
++    }
++    if (type == Type::kMouseDown &&
++        TakeAgentDown(web_contents(),
++                      static_cast<const blink::WebMouseEvent&>(event)
++                          .PositionInWidget())) {
++      return;
++    }
++    service_->PersonClicked(tab_);
++  }
++  void WebContentsDestroyed() override {
++    Observe(nullptr);
++    if (permissions_) {
++      permissions_->RemoveObserver(this);
++      permissions_ = nullptr;
++    }
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE, base::BindOnce(&AgentService::TabGone,
++                                  service_->weak_factory_.GetWeakPtr(), tab_));
++  }
++
++  // permissions::PermissionRequestManager::Observer:
++  void OnPromptAdded() override { Asks(); }
++  void OnPromptCreationFailedHiddenTab() override { Asks(); }
++  void OnRequestDecided(permissions::PermissionAction action) override {
++    const bool allowed = action == permissions::PermissionAction::GRANTED ||
++                         action == permissions::PermissionAction::GRANTED_ONCE;
++    service_->SiteAnswered(tab_, allowed);
++  }
++  void OnPermissionRequestManagerDestructed() override {
++    if (permissions_) {
++      permissions_->RemoveObserver(this);
++    }
++    permissions_ = nullptr;
++  }
++
++ private:
++  void Asks() {
++    if (permissions_ && permissions_->IsRequestInProgress()) {
++      service_->SiteAsks(tab_, AskKind(permissions_));
++    }
++  }
++  void WatchPermissions(content::WebContents* contents) {
++    if (permissions_) {
++      permissions_->RemoveObserver(this);
++    }
++    permissions_ = contents
++                       ? permissions::PermissionRequestManager::FromWebContents(
++                             contents)
++                       : nullptr;
++    if (permissions_) {
++      permissions_->AddObserver(this);
++    }
++  }
++  void OnActivated(tabs::TabInterface* tab) {
++    if (!service_->activating_) {
++      service_->PersonActivated(tab_);
++    }
++  }
++  // A sleeping tab woken: another WebContents, the same tab.
++  void OnContentsSwapped(tabs::TabInterface* tab,
++                         content::WebContents* old_contents,
++                         content::WebContents* new_contents) {
++    Observe(new_contents);
++    WatchPermissions(new_contents);
++  }
++
++  const raw_ptr<AgentService> service_;
++  const int32_t tab_;
++  raw_ptr<permissions::PermissionRequestManager> permissions_ = nullptr;
++  base::CallbackListSubscription activated_;
++  base::CallbackListSubscription contents_changed_;
++};
++
+ AgentService::AgentService(Profile* profile) : profile_(profile) {
+   prefs_.Init(profile->GetPrefs());
+   prefs_.Add(prefs::kAgentAccess,
+@@ -1063,6 +1273,15 @@ void AgentService::OnAccessAnswer(bool allowed) {
+ }
+ 
+ void AgentService::Handle(base::DictValue request, Reply reply) {
++  // A bridge's MCP client went away (agent_server.cc): its work is done.
++  if (const std::string* tool = request.FindString("tool");
++      tool && *tool == "_gone") {
++    if (const std::string* id = request.FindString("client_id")) {
++      EndWork(*id);
++    }
++    std::move(reply).Run(base::DictValue());
++    return;
++  }
+   if (request.FindBool("external").value_or(false) &&
+       !request.FindBool("access_declined").value_or(false) &&
+       Rank(profile_->GetPrefs()->GetString(prefs::kAgentAccess)) == 0 &&
+@@ -1169,6 +1388,19 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+         },
+         mission->GetWeakPtr(), id, std::move(call->reply));
+   }
++  // An MCP agent's work: what it does now (the bar), and its actions wait
++  // while the person is in control.
++  const bool acts = needs == "write" || needs == "js";
++  if (Work* work = WorkOf(*call, acts && call->tool != "finish")) {
++    if (call->tool != "finish" && call->tool != "run_steps") {
++      work->tool = call->tool;
++      work->target.clear();
++    }
++    if (acts && work->mode != "run" && call->tool != "finish") {
++      return Park(*work, std::move(call));
++    }
++    NotifyWorks();
++  }
+   Run(std::move(call));
+ }
+ 
+@@ -1335,6 +1567,7 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+       {"handle_dialog", &AgentService::HandleDialog},
+       {"set_boost", &AgentService::SetBoost},
+       {"meridian_guide", &AgentService::Guide},
++      {"finish", &AgentService::Finish},
+       {"list_ai_accounts", &AgentService::ListAiAccounts},
+       {"set_space_ai_account", &AgentService::SetSpaceAiAccount},
+       {"workbench_list", &AgentService::Workbench},
+@@ -1358,11 +1591,33 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+                                          ? base::Milliseconds(300)
+                                          : base::TimeDelta();
+       call->reply = base::BindOnce(
+-          [](std::unique_ptr<ActionReceipt> receipt, base::TimeDelta settle,
++          [](base::WeakPtr<AgentService> self, std::string work_id,
++             std::unique_ptr<ActionReceipt> receipt, base::TimeDelta settle,
+              Reply reply, base::DictValue response) {
+-            auto finish = [](std::unique_ptr<ActionReceipt> receipt,
++            auto finish = [](base::WeakPtr<AgentService> self,
++                             std::string work_id,
++                             std::unique_ptr<ActionReceipt> receipt,
+                              Reply reply, base::DictValue response) {
+               base::DictValue facts = receipt->Take();
++              // Tabs its action opened are the agent's too.
++              const base::ListValue* opened = facts.FindList("new_tabs");
++              auto work = self && opened ? self->works_.find(work_id)
++                                         : std::map<std::string,
++                                                    std::unique_ptr<Work>>::
++                                               iterator();
++              if (self && opened && work != self->works_.end()) {
++                for (const base::Value& t : *opened) {
++                  const std::string* id =
++                      t.is_dict() ? t.GetDict().FindString("tab_id") : nullptr;
++                  int raw = 0;
++                  if (id && base::StringToInt(*id, &raw)) {
++                    if (tabs::TabInterface* tab = tabs::TabHandle(raw).Get()) {
++                      self->AdoptTab(*work->second, tab);
++                    }
++                  }
++                }
++                self->NotifyWorks();
++              }
+               if (!facts.empty()) {
+                 if (base::DictValue* result = response.FindDict("result")) {
+                   result->Set("receipt", std::move(facts));
+@@ -1373,15 +1628,16 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+               std::move(reply).Run(std::move(response));
+             };
+             if (settle.is_zero()) {
+-              return finish(std::move(receipt), std::move(reply),
+-                            std::move(response));
++              return finish(self, work_id, std::move(receipt),
++                            std::move(reply), std::move(response));
+             }
+             base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+                 FROM_HERE,
+-                base::BindOnce(finish, std::move(receipt), std::move(reply),
+-                               std::move(response)),
++                base::BindOnce(finish, self, work_id, std::move(receipt),
++                               std::move(reply), std::move(response)),
+                 settle);
+           },
++          weak_factory_.GetWeakPtr(), call->caller.client_id,
+           std::make_unique<ActionReceipt>(profile_, tab->GetContents()),
+           settle, std::move(call->reply));
+     }
+@@ -1535,6 +1791,12 @@ tabs::TabInterface* AgentService::AnyTabInAnySpace(const Call& call) {
+ 
+ void AgentService::Activity(const Call& call, tabs::TabInterface* tab) {
+   if (tab) {
++    if (Work* work = WorkOf(call, false)) {
++      work->current = tab->GetHandle();
++      work->host = HostOf(tab->GetContents()->GetLastCommittedURL());
++      Watch(tab);
++      NotifyWorks();
++    }
+     current_tab_[call.client] = tab->GetHandle();
+     KeepAwake(tab);
+     if (!call.document) {
+@@ -1835,6 +2097,9 @@ FOR DEVELOPERS
+ - Workbench (Shift+Cmd+E): files, an editor and terminals next to your site. Mission Control (Shift+Cmd+M) shows every agent at work.
+ 
+ TIPS FOR AGENTS
++- Before you change anything on a site (send, post, buy, save, delete, change a setting), check which account is signed in there (the name, email or avatar in the page's header or account menu) and that it's the one the person means. If it isn't, or you can't tell, ask them first.
++- Your tabs: the tabs you open with open_tab (give it a task, a few words naming the job) are marked as yours and grouped in the sidebar, at most 5 at a time (a sixth replaces your oldest). Call finish when your browser work is done: Meridian closes your tabs, except ones the person clicked in or pinned. It also closes them when you disconnect. You can't close the person's tabs.
++- The person can take over at any moment (a button, or a click in the page): your actions then wait up to 20 s and answer "управляет человек" (a person is in control) until they hand control back. When a site asks a permission question (location, notifications, camera, microphone), Meridian hands control to the person: you never answer it for them.
+ - run_steps does several actions in one tab in one call, for example: steps = [{"tool": "type_text", "args": {"selector": "#q", "value": "shoes"}}, {"tool": "press_key", "args": {"key": "Enter"}}, {"tool": "wait_for", "args": {"selector": ".results"}}]. The steps run in order and stop at the first one that fails; the answer says which step failed and why. Each step is checked, and asked about, as if you called it alone. Up to 20 steps.
+ - After click, press_key, type_text with submit, and each step of run_steps, a "receipt" says what else happened: a new tab or window (with its tab id), a dialog the page opened, a download, or a new URL. No receipt means none of that happened.
+ - wait_for can wait until text or an element appears, or until it is gone (gone: true); until the URL contains url or matches url_regex; or until a JavaScript expression (js) is true (it sees the page's DOM, not its JS variables). It waits 10 s by default (timeout_ms, up to 30 s).)";
+@@ -2243,6 +2508,14 @@ void AgentService::OpenTab(std::unique_ptr<Call> call) {
+             if (space && service->FindSpace(*space)) {
+               TabData::Set(contents, *space, std::string());
+             }
++            // The agent's own tab: in its group, closed when it finishes.
++            if (Work* work = self->WorkOf(*call, true)) {
++              if (const std::string* task = call->Str("task");
++                  task && !task->empty()) {
++                work->task = task->substr(0, 60);
++              }
++              self->AdoptTab(*work, tab);
++            }
+             self->Activity(*call, tab);
+             std::string id = TabId(tab);
+             LoadWaiter::Wait(
+@@ -2375,7 +2648,9 @@ void AgentService::ActivateTab(std::unique_ptr<Call> call) {
+                   return call->Fail("the tab is gone");
+                 }
+                 BrowserWindowInterface* window = self->Window();
++                self->activating_ = true;
+                 window->GetTabStripModel()->ActivateTab(tab);
++                self->activating_ = false;
+                 self->Activity(*call, tab);
+                 call->Ok(base::Value(base::DictValue().Set("activated", true)));
+               },
+@@ -2387,6 +2662,14 @@ void AgentService::CloseTab(std::unique_ptr<Call> call) {
+   if (!tab) {
+     return call->Fail(kNoTab);
+   }
++  // Agents close only their own tabs, never the person's.
++  if (Work* work = WorkOf(*call, true);
++      work && !work->Owns(tab->GetHandle().raw_value())) {
++    return call->Fail(
++        "That tab is the person's: agents close only the tabs they opened "
++        "(open_tab, or a link that opened a new tab). Leave it open, or ask "
++        "the person to close it.");
++  }
+   tabs::TabHandle handle = tab->GetHandle();
+   Confirm(std::move(call), "close a tab",
+           base::BindOnce(
+@@ -2494,6 +2777,19 @@ void AgentService::Pointer(std::unique_ptr<Call> call, std::string kind) {
+                                 const base::DictValue* h = hit.GetIfDict();
+                                 bool ok = h && h->FindBool("ok").value_or(false);
+                                 bool sent = false;
++                                // The agent's pointer, where it clicks.
++                                if (tabs::TabInterface* at =
++                                        tabs::TabInterface::MaybeGetFromContents(
++                                            contents.get());
++                                    at && h && h->FindDouble("x") &&
++                                    h->FindDouble("y")) {
++                                  self->ShowPointer(
++                                      *call, at,
++                                      gfx::PointF(*h->FindDouble("x"),
++                                                  *h->FindDouble("y")),
++                                      kind == "hover" ? "hover" : "click",
++                                      what);
++                                }
+                                 if (ok) {
+                                   sent = SendMouse(
+                                       contents.get(),
+@@ -2613,6 +2909,14 @@ void AgentService::TypeText(std::unique_ptr<Call> call) {
+                                     : t.FindString("tag") ? *t.FindString("tag")
+                                                           : "the focused field";
+             bool password = t.FindBool("password").value_or(false);
++            // The agent's pointer goes to the field (the bar says it types).
++            std::optional<double> x = t.FindDouble("x");
++            std::optional<double> y = t.FindDouble("y");
++            if (tabs::TabInterface* at = handle.Get(); at && x && y) {
++              self->ShowPointer(*call, at, gfx::PointF(*x, *y), "type",
++                                t.FindString("label") ? *t.FindString("label")
++                                                      : std::string());
++            }
+             if (t.FindBool("select").value_or(false)) {
+               return self->ChooseOption(handle, std::move(call), label, value);
+             }
+@@ -4296,4 +4600,405 @@ void AgentService::Workbench(std::unique_ptr<Call> call) {
+   Confirm(std::move(call), summary, std::move(run));
+ }
+ 
++// ------------------------------------------------------------------- work
++
++namespace {
++
++// At most this many tabs of its own per agent: a new one replaces the
++// oldest.
++constexpr size_t kMaxAgentTabs = 5;
++// An action while the person is in control waits this long for them to
++// hand back, then answers that a person is in control.
++constexpr base::TimeDelta kParkWait = base::Seconds(20);
++
++constexpr char kPersonInControl[] =
++    "управляет человек — the person is in control of the browser now: they "
++    "took over in Meridian (or a site asked them a permission question, "
++    "which only they answer). Nothing was done. Wait for them to hand "
++    "control back (Meridian's bar: Вернуть Claude), then try again; don't "
++    "act on pages until then.";
++
++// The name the window shows for an MCP client ("claude-code": Claude).
++std::string AgentName(const std::string& client) {
++  return base::ToLowerASCII(client).find("claude") != std::string::npos
++             ? std::string("Claude")
++             : client;
++}
++
++// Every normal window of the profile (each shows the agents' groups).
++template <typename Fn>
++void ForEachWindow(Profile* profile, Fn fn) {
++  ProfileBrowserCollection::GetForProfile(MainProfileFor(profile))
++      ->ForEach(
++          [&](BrowserWindowInterface* browser) {
++            if (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL) {
++              fn(browser);
++            }
++            return true;
++          },
++          BrowserCollection::Order::kActivation);
++}
++
++}  // namespace
++
++AgentService::Work* AgentService::WorkOf(const Call& call, bool create) {
++  const std::string& id = call.caller.client_id;
++  if (id.empty() || call.caller.source != "mcp") {
++    return nullptr;
++  }
++  auto it = works_.find(id);
++  if (it != works_.end()) {
++    return it->second.get();
++  }
++  if (!create) {
++    return nullptr;
++  }
++  auto work = std::make_unique<Work>();
++  work->id = id;
++  work->client = AgentName(call.client);
++  Work* out = work.get();
++  works_[id] = std::move(work);
++  return out;
++}
++
++AgentService::Work* AgentService::WorkOfTab(int32_t tab) {
++  // Its own tab first: another agent may work in it.
++  for (auto& [id, work] : works_) {
++    if (work->Owns(tab)) {
++      return work.get();
++    }
++  }
++  for (auto& [id, work] : works_) {
++    if (work->current.raw_value() == tab) {
++      return work.get();
++    }
++  }
++  return nullptr;
++}
++
++void AgentService::AdoptTab(Work& work, tabs::TabInterface* tab) {
++  const int32_t raw = tab->GetHandle().raw_value();
++  if (work.Owns(raw)) {
++    return;
++  }
++  // Not someone else's: one another agent opened stays its.
++  for (auto& [id, other] : works_) {
++    if (other.get() != &work && other->Owns(raw)) {
++      return;
++    }
++  }
++  // The sixth replaces the oldest (one the person touched is theirs).
++  while (work.tabs.size() >= kMaxAgentTabs) {
++    tabs::TabHandle oldest = work.tabs.front();
++    work.tabs.erase(work.tabs.begin());
++    tabs::TabInterface* old = oldest.Get();
++    if (!old || work.touched.contains(oldest.raw_value())) {
++      continue;
++    }
++    if (BrowserWindowInterface* window = old->GetBrowserWindowInterface()) {
++      TabStripModel* model = window->GetTabStripModel();
++      int index = model->GetIndexOfTab(old);
++      if (index != TabStripModel::kNoTab) {
++        model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
++      }
++    }
++  }
++  work.tabs.push_back(tab->GetHandle());
++  Watch(tab);
++}
++
++void AgentService::Watch(tabs::TabInterface* tab) {
++  const int32_t raw = tab->GetHandle().raw_value();
++  if (!watches_.contains(raw) && tab->GetContents()) {
++    watches_[raw] = std::make_unique<TabWatch>(this, tab);
++  }
++}
++
++void AgentService::Unwatch(int32_t tab) {
++  for (auto& [id, work] : works_) {
++    if (work->WorksIn(tab)) {
++      return;
++    }
++  }
++  watches_.erase(tab);
++}
++
++void AgentService::PersonClicked(int32_t tab) {
++  Work* work = WorkOfTab(tab);
++  if (!work) {
++    return;
++  }
++  if (work->Owns(tab)) {
++    work->touched.insert(tab);
++  }
++  // A click in the page while the agent works: the person takes over.
++  if (work->mode == "run" && !paused_) {
++    work->mode = "you";
++    ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
++      SidebarHandler::AgentNote(window, "took_over", work->id, work->client, 0,
++                                0);
++    });
++  }
++  NotifyWorks();
++}
++
++void AgentService::PersonActivated(int32_t tab) {
++  Work* work = WorkOfTab(tab);
++  if (work && work->Owns(tab) && !work->touched.contains(tab)) {
++    work->touched.insert(tab);
++    NotifyWorks();
++  }
++}
++
++void AgentService::SiteAsks(int32_t tab, const std::string& kind) {
++  Work* work = WorkOfTab(tab);
++  if (!work || (work->mode == "asks" && work->reason == kind)) {
++    return;
++  }
++  // The agent never answers a site's question for the person: control goes
++  // to them, on that tab.
++  work->mode = "asks";
++  work->reason = kind;
++  if (tabs::TabInterface* t = tabs::TabHandle(tab).Get()) {
++    if (BrowserWindowInterface* window = t->GetBrowserWindowInterface()) {
++      if (!t->IsActivated()) {
++        activating_ = true;
++        window->GetTabStripModel()->ActivateTab(t);
++        activating_ = false;
++      }
++    }
++  }
++  NotifyWorks();
++}
++
++void AgentService::SiteAnswered(int32_t tab, bool allowed) {
++  Work* work = WorkOfTab(tab);
++  if (!work || work->mode != "asks") {
++    return;
++  }
++  ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
++    SidebarHandler::AgentNote(window, allowed ? "allowed" : "blocked",
++                              work->id, work->client, 0, 0);
++  });
++}
++
++void AgentService::TabGone(int32_t tab) {
++  watches_.erase(tab);
++  bool changed = false;
++  for (auto& [id, work] : works_) {
++    changed |= std::erase_if(work->tabs, [&](const tabs::TabHandle& t) {
++                 return t.raw_value() == tab;
++               }) > 0;
++    work->touched.erase(tab);
++  }
++  if (changed) {
++    NotifyWorks();
++  }
++}
++
++void AgentService::CloseWorkTabs(Work& work, bool all_but_pinned) {
++  std::vector<GURL> closed;
++  std::vector<tabs::TabHandle> kept;
++  for (const tabs::TabHandle& handle : work.tabs) {
++    tabs::TabInterface* tab = handle.Get();
++    if (!tab || !tab->GetContents()) {
++      continue;
++    }
++    const TabData* data = TabData::Get(tab->GetContents());
++    const bool pinned = data && !data->item_id().empty();
++    if (pinned ||
++        (!all_but_pinned && work.touched.contains(handle.raw_value()))) {
++      kept.push_back(handle);
++      continue;
++    }
++    BrowserWindowInterface* window = tab->GetBrowserWindowInterface();
++    if (!window) {
++      continue;
++    }
++    TabStripModel* model = window->GetTabStripModel();
++    int index = model->GetIndexOfTab(tab);
++    if (index != TabStripModel::kNoTab) {
++      closed.push_back(tab->GetContents()->GetLastCommittedURL());
++      model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
++    }
++  }
++  work.tabs = std::move(kept);
++  closed_[work.id] = std::move(closed);
++}
++
++std::pair<int, int> AgentService::EndWork(const std::string& id) {
++  auto it = works_.find(id);
++  if (it == works_.end()) {
++    return {0, 0};
++  }
++  std::unique_ptr<Work> work = std::move(it->second);
++  works_.erase(it);
++  for (auto& [park, call] : work->parked) {
++    call->Fail("The agent finished.");
++  }
++  work->parked.clear();
++  CloseWorkTabs(*work, /*all_but_pinned=*/false);
++  const int closed = static_cast<int>(closed_[id].size());
++  // What the person worked in (or pinned) is theirs now: out of the group.
++  const int kept = static_cast<int>(work->tabs.size());
++  std::vector<int32_t> watched;
++  for (const auto& [tab, watch] : watches_) {
++    watched.push_back(tab);
++  }
++  for (int32_t tab : watched) {
++    Unwatch(tab);
++  }
++  if (closed + kept > 0) {
++    ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
++      SidebarHandler::AgentNote(window, "finished", id, work->client, closed,
++                                kept);
++    });
++  }
++  NotifyWorks();
++  return {closed, kept};
++}
++
++void AgentService::Park(Work& work, std::unique_ptr<Call> call) {
++  const int park = ++park_seq_;
++  work.parked[park] = std::move(call);
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&AgentService::ParkTimeout, weak_factory_.GetWeakPtr(),
++                     work.id, park),
++      kParkWait);
++  NotifyWorks();
++}
++
++void AgentService::ParkTimeout(std::string work_id, int park_id) {
++  auto it = works_.find(work_id);
++  if (it == works_.end()) {
++    return;
++  }
++  auto parked = it->second->parked.find(park_id);
++  if (parked == it->second->parked.end()) {
++    return;
++  }
++  std::unique_ptr<Call> call = std::move(parked->second);
++  it->second->parked.erase(parked);
++  call->Fail(kPersonInControl);
++}
++
++void AgentService::Unpark(Work& work) {
++  std::map<int, std::unique_ptr<Call>> parked = std::move(work.parked);
++  work.parked.clear();
++  for (auto& [id, call] : parked) {
++    if (paused_) {
++      call->Fail(
++          "The person stopped the agents in Meridian. Ask them to press "
++          "Resume.");
++    } else {
++      Run(std::move(call));
++    }
++  }
++}
++
++void AgentService::WorkControl(const std::string& work_id,
++                               const std::string& action) {
++  if (action == "reopen") {
++    auto closed = closed_.find(work_id);
++    BrowserWindowInterface* window = Window();
++    if (closed == closed_.end() || !window) {
++      return;
++    }
++    // Back as the person's own tabs.
++    for (const GURL& url : closed->second) {
++      NavigateParams params(window, url, ui::PAGE_TRANSITION_AUTO_BOOKMARK);
++      params.disposition = WindowOpenDisposition::kNewBackgroundTab;
++      ::Navigate(&params);
++    }
++    closed_.erase(closed);
++    return;
++  }
++  auto it = works_.find(work_id);
++  if (it == works_.end()) {
++    return;
++  }
++  Work& work = *it->second;
++  if (action == "take") {
++    work.mode = "you";
++  } else if (action == "back") {
++    work.mode = "run";
++    work.reason.clear();
++    Unpark(work);
++  } else if (action == "stop") {
++    // Stop pauses the agents until Resume; their tabs stay.
++    work.mode = "run";
++    work.reason.clear();
++    SetPaused(true);
++    Unpark(work);
++  } else if (action == "close_tabs") {
++    CloseWorkTabs(work, /*all_but_pinned=*/true);
++    closed_.erase(work.id);
++  }
++  NotifyWorks();
++}
++
++void AgentService::NotifyWorks() {
++  std::vector<mojom::AgentWorkPtr> list;
++  for (auto& [id, work] : works_) {
++    // A tab the person pinned (or made a favorite) is theirs.
++    std::erase_if(work->tabs, [](const tabs::TabHandle& handle) {
++      tabs::TabInterface* tab = handle.Get();
++      const TabData* data =
++          tab && tab->GetContents() ? TabData::Get(tab->GetContents())
++                                    : nullptr;
++      return !tab || (data && !data->item_id().empty());
++    });
++    auto w = mojom::AgentWork::New();
++    w->id = work->id;
++    w->client = work->client;
++    w->task = work->task;
++    for (const tabs::TabHandle& t : work->tabs) {
++      w->tab_ids.push_back(base::NumberToString(t.raw_value()));
++    }
++    w->tab_id = work->current.Get()
++                    ? base::NumberToString(work->current.raw_value())
++                    : std::string();
++    w->mode = work->mode;
++    w->reason = work->reason;
++    w->tool = work->tool;
++    w->target = work->target;
++    w->host = work->host;
++    list.push_back(std::move(w));
++  }
++  ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
++    std::vector<mojom::AgentWorkPtr> copy;
++    for (const auto& w : list) {
++      copy.push_back(w.Clone());
++    }
++    SidebarHandler::AgentWorks(window, std::move(copy));
++  });
++}
++
++void AgentService::ShowPointer(const Call& call,
++                               tabs::TabInterface* tab,
++                               gfx::PointF css,
++                               const std::string& kind,
++                               const std::string& label) {
++  Work* work = WorkOf(call, false);
++  if (!work) {
++    return;
++  }
++  work->target = label.substr(0, 60);
++  content::WebContents* contents = tab->GetContents();
++  const double zoom = blink::ZoomLevelToZoomFactor(
++      zoom::ZoomController::GetZoomLevelForWebContents(contents));
++  ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
++    SidebarHandler::AgentPointer(window, TabId(tab), css.x() * zoom,
++                                 css.y() * zoom, kind, work->target);
++  });
++  NotifyWorks();
++}
++
++void AgentService::Finish(std::unique_ptr<Call> call) {
++  auto [closed, kept] = EndWork(call->caller.client_id);
++  call->Ok(base::Value(
++      base::DictValue().Set("closed_tabs", closed).Set("kept_tabs", kept)));
++}
++
+ }  // namespace meridian
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 82830585e6..a545909d8a 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -24,6 +24,8 @@
+ #include "components/keyed_service/core/keyed_service.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "components/tabs/public/tab_interface.h"
++#include "ui/gfx/geometry/point_f.h"
++#include "url/gurl.h"
+ 
+ class BrowserWindowInterface;
+ class Profile;
+@@ -70,8 +72,53 @@ class AgentService : public KeyedService {
+   // The tool definitions (agent_tools.json), for the bridge's tools/list.
+   static const base::ListValue& Tools();
+ 
++  // The agent bar's buttons and its toasts (sidebar.mojom AgentControl):
++  // "take", "back", "stop", "close_tabs" or "reopen" for the agent's work
++  // `work_id`.
++  void WorkControl(const std::string& work_id, const std::string& action);
++
+  private:
+   struct Call;
++  // An MCP agent's work (one per connection: the bridge process). Its own
++  // tabs form a group in the sidebar; when it finishes (the `finish` tool,
++  // or its client disconnects) Meridian closes them, except the ones the
++  // person touched or pinned. The person can take over at any moment, and a
++  // site's permission question hands control to them: meanwhile the agent's
++  // actions wait, then answer that a person is in control.
++  struct Work;
++  // Watches a tab an agent opened or works in: the person's clicks in its
++  // page and its activation by them, a site's permission question, and its
++  // end.
++  class TabWatch;
++  // The call's work: only MCP clients (a bridge's connection) have one.
++  // Made for an action when `create`.
++  Work* WorkOf(const Call& call, bool create);
++  Work* WorkOfTab(int32_t tab);
++  void AdoptTab(Work& work, tabs::TabInterface* tab);
++  void Watch(tabs::TabInterface* tab);
++  void Unwatch(int32_t tab);
++  // The person: clicked in a tab's page, switched to it; a site there asks
++  // a permission question (`kind`), or the person answered it.
++  void PersonClicked(int32_t tab);
++  void PersonActivated(int32_t tab);
++  void SiteAsks(int32_t tab, const std::string& kind);
++  void SiteAnswered(int32_t tab, bool allowed);
++  void TabGone(int32_t tab);
++  // Ends a work: closes its tabs that are still the agent's.
++  // {closed, kept}.
++  std::pair<int, int> EndWork(const std::string& id);
++  void CloseWorkTabs(Work& work, bool all_but_pinned);
++  // An action while the person is in control waits for them to hand back.
++  void Park(Work& work, std::unique_ptr<Call> call);
++  void ParkTimeout(std::string work_id, int park_id);
++  void Unpark(Work& work);
++  void NotifyWorks();
++  void ShowPointer(const Call& call,
++                   tabs::TabInterface* tab,
++                   gfx::PointF css,
++                   const std::string& kind,
++                   const std::string& label);
++  void Finish(std::unique_ptr<Call> call);
+   static void FinishScreenshot(std::unique_ptr<Call> call, SkBitmap bitmap);
+   int call_seq_ = 0;
+ 
+@@ -217,6 +264,14 @@ class AgentService : public KeyedService {
+                           base::TimeDelta max,
+                           base::OnceCallback<void(bool)> done);
+   base::CancelableTaskTracker history_tracker_;
++  std::map<std::string, std::unique_ptr<Work>> works_;
++  std::map<int32_t, std::unique_ptr<TabWatch>> watches_;
++  // The tabs a finished work closed (their addresses), for "Вернуть".
++  std::map<std::string, std::vector<GURL>> closed_;
++  // Meridian itself switches to a tab (the agent's activate_tab, a site's
++  // question): not the person's touch.
++  bool activating_ = false;
++  int park_seq_ = 0;
+   base::WeakPtrFactory<AgentService> weak_factory_{this};
+ };
+ 
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 84012d93ff..2084e5f864 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -123,7 +123,7 @@
+  {
+   "name": "open_tab",
+   "access": "write",
+-  "description": "Open a URL (or search query) in a new Today tab. Opens in the background unless activate is true.",
++  "description": "Open a URL (or search query) in a new Today tab. Opens in the background unless activate is true. Tabs you open are yours: they are marked as yours in the sidebar, grouped as \"<agent> · <task>\", at most 5 at a time (a sixth replaces your oldest), and Meridian closes them when you call finish or disconnect (a tab the person clicked in or pinned stays theirs).",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+@@ -136,6 +136,10 @@
+     },
+     "activate": {
+      "type": "boolean"
++    },
++    "task": {
++     "type": "string",
++     "description": "What you're working on, in a few words in the person's language (\"order a pizza\"): the name of your tab group. Give it with your first open_tab."
+     }
+    },
+    "required": [
+@@ -207,7 +211,7 @@
+  {
+   "name": "close_tab",
+   "access": "write",
+-  "description": "Close a Today tab (it goes to the archive) or unload a pinned tab.",
++  "description": "Close one of your own tabs (opened with open_tab or by a link you clicked). The person's tabs can't be closed by agents.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+@@ -799,6 +803,15 @@
+    "properties": {}
+   }
+  },
++ {
++  "name": "finish",
++  "access": "read",
++  "description": "Say you're done with the task: Meridian closes the tabs you opened (the person's tabs, and ones they clicked in or pinned, stay). Call it when your browser work is finished. Answers how many tabs were closed and kept.",
++  "input_schema": {
++   "type": "object",
++   "properties": {}
++  }
++ },
+  {
+   "name": "list_ai_accounts",
+   "access": "read",
+diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
+index ae747a5796..a6ba5cf251 100644
+--- a/chrome/browser/meridian/agent/mcp_bridge.cc
++++ b/chrome/browser/meridian/agent/mcp_bridge.cc
+@@ -161,17 +161,18 @@ DWORD ListenerOf(int port) {
+ }
+ #endif
+ 
+-// One request to the running Meridian; the response line, or an error.
+-std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+-                                   base::DictValue request,
+-                                   std::string* error) {
++// A connection to the running Meridian (its token in `token`), or -1 and
++// an error.
++int Connect(const base::FilePath& user_data_dir,
++            std::string* token_out,
++            std::string* error) {
+   std::string json;
+   std::optional<base::Value> endpoint;
+   if (!base::ReadFileToString(user_data_dir.AppendASCII("Meridian Agent.json"),
+                               &json) ||
+       !(endpoint = base::JSONReader::Read(json, 0)) || !endpoint->is_dict()) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+   const std::string* token = endpoint->GetDict().FindString("token");
+ #if BUILDFLAG(IS_WIN)
+@@ -179,7 +180,7 @@ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+   std::optional<int> port = endpoint->GetDict().FindInt("port");
+   if (!port || *port <= 0 || *port > 65535 || !token) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+   // Only the Meridian that wrote the file: after a crash the file stays,
+   // and anyone on this machine could take the port it names.
+@@ -187,16 +188,16 @@ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+   const DWORD listener = ListenerOf(*port);
+   if (!pid) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+   if (listener == 0) {
+     *error = kRestarting;  // As a refused connection: waits for it.
+-    return std::nullopt;
++    return -1;
+   }
+   if (listener != static_cast<DWORD>(*pid)) {
+     *error = "Refusing to connect: the Meridian port belongs to another "
+              "program.";
+-    return std::nullopt;
++    return -1;
+   }
+   int fd = socket(AF_INET, SOCK_STREAM, 0);
+   sockaddr_in addr = {};
+@@ -205,39 +206,52 @@ std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
+   addr.sin_port = htons(static_cast<u_short>(*port));
+   if (fd < 0) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+ #else
+   const std::string* socket_path = endpoint->GetDict().FindString("socket");
+   if (!socket_path || !token) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+   // Only a socket this user owns (not one another local user planted).
+   struct stat st;
+   if (lstat(socket_path->c_str(), &st) != 0 || !S_ISSOCK(st.st_mode)) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+   if (st.st_uid != getuid()) {
+     *error = "Refusing to connect: the Meridian socket is not owned by you.";
+-    return std::nullopt;
++    return -1;
+   }
+   int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+   sockaddr_un addr = {};
+   addr.sun_family = AF_UNIX;
+   if (fd < 0 || socket_path->size() >= sizeof(addr.sun_path)) {
+     *error = kNotRunning;
+-    return std::nullopt;
++    return -1;
+   }
+   std::ranges::copy(*socket_path, base::span(addr.sun_path).begin());
+ #endif
+   if (connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+     close(fd);
+     *error = kRestarting;
++    return -1;
++  }
++  *token_out = *token;
++  return fd;
++}
++
++// One request to the running Meridian; the response line, or an error.
++std::optional<base::DictValue> Ask(const base::FilePath& user_data_dir,
++                                   base::DictValue request,
++                                   std::string* error) {
++  std::string token;
++  int fd = Connect(user_data_dir, &token, error);
++  if (fd < 0) {
+     return std::nullopt;
+   }
+-  request.Set("token", *token);
++  request.Set("token", token);
+   std::string line = base::WriteJson(request).value_or("{}") + "\n";
+   for (size_t sent = 0; sent < line.size();) {
+     base::span<const char> rest = base::span(line).subspan(sent);
+@@ -327,6 +341,53 @@ const std::string& ClientId() {
+   return *id;
+ }
+ 
++// Held open for as long as this bridge runs: when its MCP client goes away
++// (and the bridge with it), Meridian sees the connection close and closes
++// the tabs the agent opened. Made again when Meridian restarts.
++class PresenceThread : public base::PlatformThread::Delegate {
++ public:
++  static void Start(base::FilePath user_data_dir, std::string client) {
++    auto* thread = new PresenceThread(std::move(user_data_dir),
++                                      std::move(client));
++    if (!base::PlatformThread::CreateNonJoinable(0, thread)) {
++      delete thread;
++    }
++  }
++
++  void ThreadMain() override {
++    for (;;) {
++      std::string token;
++      std::string error;
++      int fd = Connect(user_data_dir_, &token, &error);
++      if (fd >= 0) {
++        std::string line =
++            base::WriteJson(base::DictValue()
++                                .Set("token", token)
++                                .Set("presence", true)
++                                .Set("client", client_)
++                                .Set("client_id", ClientId()))
++                .value_or("{}") +
++            "\n";
++        if (write(fd, line.data(), line.size()) ==
++            static_cast<ssize_t>(line.size())) {
++          std::array<char, 256> buffer;
++          while (read(fd, buffer.data(), buffer.size()) > 0) {
++          }
++        }
++        close(fd);
++      }
++      base::PlatformThread::Sleep(base::Seconds(2));
++    }
++  }
++
++ private:
++  PresenceThread(base::FilePath user_data_dir, std::string client)
++      : user_data_dir_(std::move(user_data_dir)), client_(std::move(client)) {}
++
++  const base::FilePath user_data_dir_;
++  const std::string client_;
++};
++
+ base::DictValue CallTool(const base::FilePath& user_data_dir,
+                          const std::string& client,
+                          const base::DictValue& params) {
+@@ -443,6 +504,11 @@ int RunMcpBridge(int argc, const char** argv) {
+         client = name->substr(0, 60);
+       }
+       NoteClient(user_data_dir, client);
++      static bool present = false;
++      if (!present) {
++        present = true;
++        PresenceThread::Start(user_data_dir, client);
++      }
+       Write(Result(
+           id, base::DictValue()
+                   .Set("protocolVersion", version ? *version : "2025-06-18")
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index f1a5daccbe..61286d1878 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -653,6 +653,34 @@ struct AgentActivity {
+   bool paused;
+ };
+ 
++// An MCP agent's work in the window (one per connection): the tabs it
++// opened (its group in the sidebar, at most 5), who is in control, and
++// what it does now. Gone when it finishes (the `finish` tool, or its MCP
++// client disconnects): Meridian then closes its tabs, keeping the ones the
++// person touched.
++struct AgentWork {
++  // The connection (the bridge process's id).
++  string id;
++  // The agent's name as the window shows it ("Claude").
++  string client;
++  // What it works on, from open_tab's `task` ("" if never said).
++  string task;
++  // Its own tabs, oldest first (list_tabs ids).
++  array<string> tab_ids;
++  // The tab it works in now (its own or the person's), or "".
++  string tab_id;
++  // "run" (the agent drives), "you" (the person took over) or "asks" (a
++  // site's permission question, which only the person answers).
++  string mode;
++  // For "asks": what the site asks ("geolocation", "notifications",
++  // "camera", "microphone", "camera_mic", "clipboard", ...).
++  string reason;
++  // The last call: its tool, the element or field it acts on, the site.
++  string tool;
++  string target;
++  string host;
++};
++
+ interface SidebarPage {
+   // The whole state, after any change (from this window, another window or
+   // an agent).
+@@ -680,6 +708,18 @@ interface SidebarPage {
+ 
+   // An agent acts (glow its tab, name it in the activity bar).
+   OnAgentActivity(AgentActivity activity);
++  // Every MCP agent's work, after any change.
++  OnAgentWorks(array<AgentWork> works);
++  // An agent's pointer on its page: it goes to (x, y) (the page's DIPs in
++  // tab `tab_id`) to "click", "type" or "hover" there; `label` names the
++  // element ("Дальше", "Адрес").
++  OnAgentPointer(string tab_id, double x, double y, string kind,
++                 string label);
++  // Something to tell the person in a toast: "finished" (`closed` tabs
++  // closed, `kept` left as theirs), "took_over" (they clicked the page),
++  // "allowed" / "blocked" (they answered a site's question).
++  OnAgentNote(string kind, string work_id, string client, int32 closed,
++              int32 kept);
+   // Access level "ask": the person allows or denies one action.
+   AskAgent(string client, string summary) => (bool allowed);
+   // Before an AI feature sends something to an AI service on the internet
+@@ -1057,6 +1097,11 @@ interface SidebarHandler {
+ 
+   // Agents (MCP clients): Stop pauses them until Resume.
+   SetAgentsPaused(bool paused);
++  // The agent bar and its toasts: "take" (the person controls), "back"
++  // (Claude again), "stop" (Stop: agents pause, its tabs stay),
++  // "close_tabs" (close the agent's tabs) or "reopen" (the tabs it closed
++  // when it finished, back as the person's).
++  AgentControl(string work_id, string action);
+   // Settings > AI: the CLIs, and registering Meridian's MCP server with one.
+   GetAgentClis() => (array<AgentCli> clis);
+   // The ECB's daily rates per euro, for the command bar's conversions (empty
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 86a09b863f..7466d8ebfe 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1770,6 +1770,44 @@ void SidebarHandler::AgentActivity(BrowserWindowInterface* browser,
+   handler->page_->OnAgentActivity(std::move(activity));
+ }
+ 
++// static
++void SidebarHandler::AgentWorks(BrowserWindowInterface* browser,
++                                std::vector<mojom::AgentWorkPtr> works) {
++  SidebarHandler* handler = For(browser);
++  if (!handler || !handler->page_.is_connected()) {
++    return;
++  }
++  handler->page_->OnAgentWorks(std::move(works));
++}
++
++// static
++void SidebarHandler::AgentPointer(BrowserWindowInterface* browser,
++                                  const std::string& tab_id,
++                                  double x,
++                                  double y,
++                                  const std::string& kind,
++                                  const std::string& label) {
++  SidebarHandler* handler = For(browser);
++  if (!handler || !handler->page_.is_connected()) {
++    return;
++  }
++  handler->page_->OnAgentPointer(tab_id, x, y, kind, label);
++}
++
++// static
++void SidebarHandler::AgentNote(BrowserWindowInterface* browser,
++                               const std::string& kind,
++                               const std::string& work_id,
++                               const std::string& client,
++                               int closed,
++                               int kept) {
++  SidebarHandler* handler = For(browser);
++  if (!handler || !handler->page_.is_connected()) {
++    return;
++  }
++  handler->page_->OnAgentNote(kind, work_id, client, closed, kept);
++}
++
+ // static
+ void SidebarHandler::AskAgent(BrowserWindowInterface* browser,
+                               const std::string& client,
+@@ -1944,6 +1982,14 @@ void SidebarHandler::SetAgentsPaused(bool paused) {
+   }
+ }
+ 
++void SidebarHandler::AgentControl(const std::string& work_id,
++                                  const std::string& action) {
++  if (AgentService* agents =
++          AgentServiceFactory::GetForProfile(browser_->GetProfile())) {
++    agents->WorkControl(work_id, action);
++  }
++}
++
+ void SidebarHandler::GetCurrencyRates(GetCurrencyRatesCallback callback) {
+   meridian::GetCurrencyRates(
+       base::BindOnce(
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index b30fa2442c..152e33725c 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -289,6 +289,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void OpenBrowserSettings(const std::string& page) override;
+   void ClearArchive() override;
+   void SetAgentsPaused(bool paused) override;
++  void AgentControl(const std::string& work_id,
++                    const std::string& action) override;
+   void GetAgentClis(GetAgentClisCallback callback) override;
+   void GetCurrencyRates(GetCurrencyRatesCallback callback) override;
+   void ConnectAgentCli(const std::string& id,
+@@ -490,6 +492,21 @@ class SidebarHandler : public mojom::SidebarHandler,
+                             const std::string& tab_id,
+                             const std::string& host,
+                             bool paused);
++  // MCP agents' work: their groups, the bar, their pointer, toasts.
++  static void AgentWorks(BrowserWindowInterface* browser,
++                         std::vector<mojom::AgentWorkPtr> works);
++  static void AgentPointer(BrowserWindowInterface* browser,
++                           const std::string& tab_id,
++                           double x,
++                           double y,
++                           const std::string& kind,
++                           const std::string& label);
++  static void AgentNote(BrowserWindowInterface* browser,
++                        const std::string& kind,
++                        const std::string& work_id,
++                        const std::string& client,
++                        int closed,
++                        int kept);
+   // The AI features' consent question, in this window.
+   void AskAiConsent(const std::string& to, AiService::ConsentAnswer answer);
+   // Meridian's sheet before macOS asks about `kind` (system_asks.h), once.
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 1b319a499c..0032ad8b08 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -326,7 +326,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
+     <side-panel id="sidePanel" @side-panel-closed="${this.onSidePanelClosed_}">
+     </side-panel>
+     <meridian-agent id="agent"
+-        @meridian-agent-tab="${this.onMeridianAgentTab_}"></meridian-agent>
++        @meridian-agent-tab="${this.onMeridianAgentTab_}"
++        @meridian-agent-works="${this.onMeridianAgentWorks_}"
++        @meridian-agent-bar="${this.onMeridianAgentBar_}"></meridian-agent>
+     <meridian-chat id="chat"
+         @meridian-report="${this.onMeridianReport_}"
+         @meridian-open-url="${this.onMeridianOpenUrl_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 2d576f3a07..ed4be65778 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -23,6 +23,7 @@ import {settingsEntry} from './meridian/settings_index.js';
+ import './meridian/theme_editor.js';
+ import './meridian/home.js';
+ import './meridian/agent.js';
++import type {MeridianAgentElement} from './meridian/agent.js';
+ import './meridian/ask.js';
+ import './meridian/tidy.js';
+ import './meridian/chat.js';
+@@ -82,7 +83,7 @@ import type {ShowcaseRun} from './meridian/showcase.js';
+ import {browserProxyFactory as sidebarProxyFactory} from './sidebar.mojom-webui.js';
+ import type {IconName} from './meridian/icons.js';
+ import {Command} from './sidebar.mojom-webui.js';
+-import type {Space, Split, TidyTab, UpdateState} from './sidebar.mojom-webui.js';
++import type {AgentWork, Space, Split, TidyTab, UpdateState} from './sidebar.mojom-webui.js';
+ import {isWindows} from './meridian/keys.js';
+ 
+ const SIDEBAR_HIDDEN_KEY = 'meridian.sidebarHidden';
+@@ -175,6 +176,7 @@ export interface WebuiBrowserAppElement {
+     tabstrip: MeridianSidebarElement,
+     tryClaude: MeridianTryClaudeElement,
+     report: MeridianReportElement,
++    agent: MeridianAgentElement,
+   };
+ }
+ 
+@@ -536,6 +538,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       }
+     }
+     this.activeTabId_ = tabData.id;
++    this.$.agent.activeTab = tabData.id;
+     this.$.passwords.setActiveTab(tabData.id);
+     this.updateSplit_();
+     this.updateUrlForActiveTab_(tabData);
+@@ -661,6 +664,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+ 
+   protected override firstUpdated() {
+     this.setSidebarWidth_(readSidebarWidth());
++    // The agent's bar sits on the page card, its pointer on the page.
++    this.$.agent.cardRect = () => this.$.contentRegion.getBoundingClientRect();
++    this.$.agent.pageRect = () =>
++        this.$.contentRegion.activeWebview?.getBoundingClientRect() ?? null;
++    new ResizeObserver(() => this.$.agent.requestUpdate())
++        .observe(this.$.contentRegion);
+     this.watchPageGrab_();
+     browserProxyFactory.getInstance()
+         .callbackRouter.setFocusToLocationBar.addListener(
+@@ -1262,6 +1271,17 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     }
+   }
+ 
++  // MCP agents' work: their tab groups in the sidebar.
++  protected onMeridianAgentWorks_(e: CustomEvent<AgentWork[]>) {
++    this.$.tabstrip.setAgentWorks(e.detail);
++  }
++
++  // The agent's bar over the page: the page moves down under it.
++  protected onMeridianAgentBar_(e: CustomEvent<boolean>) {
++    this.$.contentRegion.toggleAttribute('agent-bar', e.detail);
++    requestAnimationFrame(() => this.$.agent.requestUpdate());
++  }
++
+   // The tab an agent works in glows, in the sidebar and as the page card.
+   protected onMeridianAgentTab_(e: CustomEvent<string>) {
+     this.$.tabstrip.setAgentTab(e.detail);
+diff --git a/chrome/browser/resources/webui_browser/content_region.css b/chrome/browser/resources/webui_browser/content_region.css
+index 492e0e759a..9ce17f919f 100644
+--- a/chrome/browser/resources/webui_browser/content_region.css
++++ b/chrome/browser/resources/webui_browser/content_region.css
+@@ -231,3 +231,14 @@ cr-tab-webview.active {
+   outline: 2px solid var(--meridian-focus, #6b5cff);
+   outline-offset: 1px;
+ }
++
++/* Meridian 1.9: an agent's bar over the page (meridian-agent): the page
++ * starts under it. */
++:host([agent-bar]) {
++  padding-top: 44px;
++}
++
++:host([agent-bar][split]) cr-tab-webview.split-start,
++:host([agent-bar][split]) cr-tab-webview.split-end {
++  top: 44px;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
+index 2f9d0eb4fc..9e9911008f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.css
++++ b/chrome/browser/resources/webui_browser/meridian/agent.css
+@@ -179,3 +179,147 @@ button:disabled {
+   color: var(--meridian-text);
+   text-decoration: underline;
+ }
++
++/* 1.9: an MCP agent's bar over the page of a tab it works in (the page
++ * moves down to make room: app.css). Violet while it drives, green while
++ * the person controls, amber when a site asks them. */
++#agentBar {
++  position: fixed;
++  z-index: 20;
++  box-sizing: border-box;
++  height: 44px;
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  padding: 0 8px 0 12px;
++  border-radius: var(--meridian-radius) var(--meridian-radius) 0 0;
++  border-bottom: 1px solid var(--meridian-border);
++  background: color-mix(in srgb, #8b6cff 9%, var(--meridian-surface));
++  white-space: nowrap;
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++#agentBar.you {
++  background: color-mix(in srgb, #30a46c 11%, var(--meridian-surface));
++}
++
++#agentBar.asks {
++  background: color-mix(in srgb, #e0a03a 16%, var(--meridian-surface));
++}
++
++#agentBar .who {
++  font-weight: 600;
++}
++
++#agentBar .doing {
++  flex: 1;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  color: var(--meridian-text-muted);
++}
++
++#agentBar .btn {
++  height: 28px;
++  padding: 0 12px;
++  border-radius: 8px;
++  font-weight: 500;
++  font-size: 12.5px;
++  background: var(--meridian-surface);
++  border: 1px solid var(--meridian-border);
++}
++
++#agentBar .btn:hover {
++  background: color-mix(in srgb, var(--meridian-text) 6%, var(--meridian-surface));
++}
++
++#agentBar .btn.pri {
++  background: color-mix(in oklab, var(--meridian-space) 78%, #141420);
++  border-color: transparent;
++  color: #fff;
++}
++
++/* Where the agent clicks and types, with what it does there. */
++#pointer {
++  position: fixed;
++  z-index: 21;
++  pointer-events: none;
++  transition: left 0.6s cubic-bezier(0.3, 0.7, 0.2, 1),
++      top 0.6s cubic-bezier(0.3, 0.7, 0.2, 1);
++}
++
++#pointer svg {
++  display: block;
++  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3));
++}
++
++#pointer .lab {
++  position: absolute;
++  left: 16px;
++  top: 16px;
++  padding: 3px 7px;
++  border-radius: 6px;
++  background: #8b6cff;
++  color: #fff;
++  font-size: 11px;
++  font-weight: 600;
++  white-space: nowrap;
++}
++
++#pointer .ring {
++  position: absolute;
++  left: -8px;
++  top: -8px;
++  width: 16px;
++  height: 16px;
++  border-radius: 50%;
++  border: 2px solid #8b6cff;
++  opacity: 0;
++  animation: ring 0.5s ease-out 0.6s;
++}
++
++@keyframes ring {
++  from {
++    transform: scale(0.4);
++    opacity: 1;
++  }
++  to {
++    transform: scale(1.8);
++    opacity: 0;
++  }
++}
++
++#agentToast {
++  position: fixed;
++  z-index: 22;
++  transform: translate(-50%, -100%);
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  max-width: min(640px, 80vw);
++  padding: 9px 14px;
++  border-radius: 10px;
++  background: var(--meridian-text);
++  color: var(--meridian-surface);
++  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++#agentToast .text {
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++#agentToast button {
++  flex: none;
++  color: #b9a8ff;
++  font-weight: 700;
++}
++
++@media (prefers-color-scheme: dark) {
++  #agentToast button {
++    color: #6a4fe0;
++  }
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+index c9ad1563ac..4f439bc750 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+@@ -2,13 +2,46 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-import {html} from '//resources/lit/v3_0/lit.rollup.js';
++import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {tr} from './improve_words.js';
+ 
+ import type {MeridianAgentElement} from './agent.js';
+ 
+ export function getHtml(this: MeridianAgentElement) {
+   return html`<!--_html_template_start_-->
+-<div id="bar" ?hidden="${!this.working}" role="status">
++${this.bar_ ? html`
++  <div id="agentBar" class="${this.bar_.mode}" role="status"
++      style="${this.barStyle_()}">
++    <span class="who">${this.whoText_(this.bar_)}</span>
++    <span class="doing" title="${this.doingText_(this.bar_)}">${
++        this.doingText_(this.bar_)}</span>
++    ${this.bar_.mode === 'run' ? html`
++      <button id="take" class="btn" @click="${this.onTakeClick_}">${
++          tr('Управлять самому', 'Take over')}</button>
++      <button id="stop" class="btn" @click="${this.onWorkStopClick_}">Stop
++      </button>` : html`
++      <button id="back" class="btn pri" @click="${this.onBackClick_}">${
++          this.backText_(this.bar_)}</button>`}
++  </div>` : ''}
++${this.pointerAt_ ? html`
++  <div id="pointer" style="${this.pointerAt_}" aria-hidden="true">
++    <svg width="18" height="22" viewBox="0 0 18 22">
++      <path d="M1 1l15 11-7 1 4 8-3 1-4-8-5 5z" fill="#8b6cff"
++          stroke="#fff" stroke-width="1.5"></path>
++    </svg>
++    <span class="lab">${this.pointer_!.label}</span>
++    ${repeat([this.pointer_!.seq], k => k, () => html`<span class="ring"></span>`)}
++  </div>` : ''}
++${this.toast_ ? html`
++  <div id="agentToast" role="status" style="${this.toastStyle_()}">
++    <span class="text">${this.toast_.text}</span>
++    ${this.toast_.button ? html`
++      <button id="toastButton" @click="${this.onToastButtonClick_}">${
++          this.toast_.button}</button>` : ''}
++  </div>` : ''}
++${this.pill_ ? html`
++<div id="bar" role="status">
+   <span class="dot ${this.paused_ ? 'paused' : ''}"></span>
+   ${this.paused_ ? html`
+     <span class="what">Agents are paused</span>
+@@ -18,7 +51,7 @@ export function getHtml(this: MeridianAgentElement) {
+         html` on ${this.host_}` : ''}</span>
+     <button id="stop" class="btn stop" @click="${this.onStopClick_}">
+       Stop</button>`}
+-</div>
++</div>` : ''}
+ ${this.question_ ? html`
+   <div id="ask" role="dialog" aria-modal="true">
+     <div class="card" @keydown="${this.onCardKeydown_}">
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index 6520055f0f..6e7980ecc3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -7,11 +7,21 @@
+ // question for each action: Allow once, Allow for this task (this agent's
+ // connection, every site, until it disconnects or for 30 minutes), Always
+ // allow (full access), or Deny.
++//
++// An MCP agent's work (1.9, «рабочее место агента»): over the page of a tab
++// it works in, a bar says what it does, with «Управлять самому» and Stop;
++// while the person controls (or a site asks them a question) it says so,
++// with «Вернуть Claude». The agent's pointer shows where it clicks and
++// types. Toasts: it finished and closed its tabs («Вернуть»), it was
++// stopped («Закрыть вкладки Claude»), the person took over by a click.
+ 
+ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+-import type {AgentActivity, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
++import type {AgentActivity, AgentWork, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
++
++import {tr} from './improve_words.js';
+ 
+ import {getCss} from './agent.css.js';
+ import {getHtml} from './agent.html.js';
+@@ -30,6 +40,93 @@ interface Question {
+ 
+ // The bar stays this long after the last action.
+ const SHOW_MS = 4000;
++// A toast stays this long.
++const TOAST_MS = 7000;
++
++// The agent's pointer on the page: where (in the window), what it does.
++export interface AgentPointer {
++  tabId: string;
++  x: number;
++  y: number;
++  label: string;
++  // Bumped for each action (the click ring plays again).
++  seq: number;
++}
++
++export interface AgentToast {
++  text: string;
++  button: string;
++  action: () => void;
++}
++
++// What a site asks the person, as the bar says it.
++function askedFor(reason: string): string {
++  const words: Record<string, [string, string]> = {
++    geolocation: ['геолокацию', 'for your location'],
++    notifications: ['разрешение на уведомления', 'to send notifications'],
++    camera: ['доступ к камере', 'for the camera'],
++    microphone: ['доступ к микрофону', 'for the microphone'],
++    camera_mic: ['доступ к камере и микрофону',
++                 'for the camera and microphone'],
++    clipboard: ['доступ к буферу обмена', 'for the clipboard'],
++  };
++  const w = words[reason] || ['разрешение', 'for a permission'];
++  return tr(w[0], w[1]);
++}
++
++// What the agent does now, from its last call.
++export function doingText(w: AgentWork): string {
++  const ru = w.target ? `«${w.target}»` : '';
++  const en = w.target ? `“${w.target}”` : '';
++  switch (w.tool) {
++    case 'open_tab':
++    case 'navigate':
++      return w.host ? tr(`Открывает ${w.host}`, `Opening ${w.host}`) :
++                      tr('Открывает страницу', 'Opening a page');
++    case 'click':
++      return w.target ? tr(`Нажимает ${ru}`, `Clicking ${en}`) :
++                        tr('Нажимает на странице', 'Clicking on the page');
++    case 'hover':
++      return w.target ? tr(`Наводит на ${ru}`, `Pointing at ${en}`) :
++                        tr('Наводит указатель', 'Pointing');
++    case 'type_text':
++      return w.target ? tr(`Вводит ${ru}`, `Typing into ${en}`) :
++                        tr('Вводит текст', 'Typing');
++    case 'press_key':
++      return tr('Нажимает клавишу', 'Pressing a key');
++    case 'scroll':
++      return tr('Прокручивает страницу', 'Scrolling the page');
++    case 'read_page':
++    case 'get_interactive_elements':
++    case 'screenshot':
++      return tr('Смотрит страницу', 'Reading the page');
++    case 'wait_for':
++      return tr('Ждёт страницу', 'Waiting for the page');
++    case 'history_nav':
++      return tr('Листает историю вкладки', 'Moving through the tab’s history');
++    case 'upload_file':
++      return tr('Прикладывает файл', 'Attaching a file');
++    case 'activate_tab':
++      return tr('Переключает вкладку', 'Switching tabs');
++    case 'close_tab':
++      return tr('Закрывает свою вкладку', 'Closing its tab');
++    default:
++      return tr('Работает…', 'Working…');
++  }
++}
++
++// The pointer's label: «Клик · Дальше», «Ввод · Адрес».
++function pointerLabel(kind: string, label: string): string {
++  const verb = kind === 'type' ? tr('Ввод', 'Type') :
++      kind === 'hover'         ? tr('Наведение', 'Hover') :
++                                 tr('Клик', 'Click');
++  return label ? `${verb} · ${label}` : verb;
++}
++
++// A list_tabs id from the window's tab id ("<handle>:<type>").
++function handleOf(nodeId: string): string {
++  return nodeId.split(':')[0] || '';
++}
+ // Allow ignores clicks this long after a question appears.
+ const ALLOW_DELAY_MS = 600;
+ 
+@@ -54,6 +151,13 @@ export class MeridianAgentElement extends CrLitElement {
+       host_: {state: true, type: String},
+       tool_: {state: true, type: String},
+       question_: {state: true, type: Object},
++      works_: {state: true, type: Array},
++      pill_: {state: true, type: Boolean},
++      bar_: {state: true, type: Object},
++      pointerAt_: {state: true, type: String},
++      activeTab: {type: String},
++      pointer_: {state: true, type: Object},
++      toast_: {state: true, type: Object},
+     };
+   }
+ 
+@@ -64,12 +168,30 @@ export class MeridianAgentElement extends CrLitElement {
+   protected accessor host_: string = '';
+   protected accessor tool_: string = '';
+   protected accessor question_: Question|null = null;
++  // Every MCP agent's work (sidebar.mojom AgentWork).
++  protected accessor works_: AgentWork[] = [];
++  // The tab on screen (the window's id), from app.ts.
++  accessor activeTab: string = '';
++  protected accessor pointer_: AgentPointer|null = null;
++  protected accessor toast_: AgentToast|null = null;
++  // Where the page card and the page on screen are (app.ts).
++  cardRect: () => DOMRect | null = () => null;
++  pageRect: () => DOMRect | null = () => null;
++  private toastTimer_: number|null = null;
++  // For the template, each update: the work whose bar shows, and where the
++  // pointer is.
++  protected accessor bar_: AgentWork|null = null;
++  protected accessor pointerAt_: string|null = null;
++  private pointerSeq_ = 0;
++  private barShown_ = false;
+ 
+   private readonly handler_: SidebarHandlerInterface =
+       browserProxyFactory.getInstance().handler;
+   private listeners_: number[] = [];
+   private queue_: Question[] = [];
+   private hideTimer_: number|null = null;
++  // The small bar of 1.8 (an agent without its own work, or paused).
++  protected accessor pill_: boolean = false;
+   // When the current question appeared (see ALLOW_DELAY_MS).
+   private shownAt_: number = 0;
+ 
+@@ -79,6 +201,14 @@ export class MeridianAgentElement extends CrLitElement {
+     this.listeners_ = [
+       router.onAgentActivity.addListener(
+           (activity: AgentActivity) => this.onActivity_(activity)),
++      router.onAgentWorks.addListener(
++          (works: AgentWork[]) => this.onWorks_(works)),
++      router.onAgentPointer.addListener(
++          (tabId: string, x: number, y: number, kind: string,
++           label: string) => this.onPointer_(tabId, x, y, kind, label)),
++      router.onAgentNote.addListener(
++          (kind: string, workId: string, client: string, closed: number,
++           kept: number) => this.onNote_(kind, workId, client, closed, kept)),
+       router.askAgent.addListener(
+           (client: string, summary: string) =>
+               new Promise<{allowed: boolean}>(resolve => {
+@@ -114,22 +244,246 @@ export class MeridianAgentElement extends CrLitElement {
+ 
+   private onActivity_(activity: AgentActivity) {
+     this.paused_ = activity.paused;
++    // An MCP agent's work has its own bar (over its tabs' pages).
++    const ofWork = !!activity.client &&
++        this.works_.some(
++            w => w.tabId === activity.tabId ||
++                w.tabIds.includes(activity.tabId));
+     if (activity.client) {
+       this.client_ = activity.client;
+       this.host_ = activity.host;
+       this.tool_ = activity.tool.replace(/_/g, ' ');
+       this.fire('meridian-agent-tab', activity.tabId);
+     }
+-    this.working = this.paused_ || !!activity.client;
++    this.pill_ = this.paused_ || (!!activity.client && !ofWork);
++    this.working = this.pill_ || this.barWork_() !== null;
+     if (this.hideTimer_ !== null) {
+       clearTimeout(this.hideTimer_);
+     }
+     if (!this.paused_) {
+       this.hideTimer_ = setTimeout(() => {
+-        this.working = this.paused_;
++        this.pill_ = this.paused_;
++        this.working = this.pill_ || this.barWork_() !== null;
+         this.fire('meridian-agent-tab', '');
+       }, SHOW_MS);
+     }
++    this.syncBar_();
++  }
++
++  // ---------------------------------------------------------------- work
++
++  private onWorks_(works: AgentWork[]) {
++    this.works_ = works;
++    this.fire('meridian-agent-works', works);
++    // Its pointer goes when the person controls, or the work ends.
++    const p = this.pointer_;
++    if (p && !works.some(w => w.mode === 'run' &&
++                             (w.tabId === p.tabId || w.tabIds.includes(p.tabId)))) {
++      this.pointer_ = null;
++    }
++    this.working = this.pill_ || this.barWork_() !== null;
++    this.syncBar_();
++  }
++
++  // The work whose bar shows: one working in the tab on screen (one that
++  // needs the person first).
++  protected barWork_(): AgentWork|null {
++    if (this.paused_) {
++      return null;
++    }
++    const tab = handleOf(this.activeTab);
++    if (!tab) {
++      return null;
++    }
++    const here = this.works_.filter(
++        w => w.tabIds.includes(tab) || w.tabId === tab);
++    return here.find(w => w.mode !== 'run') || here[0] || null;
++  }
++
++  override willUpdate(changed: PropertyValues<this>) {
++    super.willUpdate(changed);
++    this.bar_ = this.barWork_();
++    this.pointerAt_ = this.pointerStyle_();
++  }
++
++  override updated(changed: PropertyValues<this>) {
++    super.updated(changed);
++    if (changed.has('activeTab')) {
++      this.working = this.pill_ || this.barWork_() !== null;
++      this.syncBar_();
++    }
++  }
++
++  // The page makes room for the bar (app.ts moves the page down).
++  private syncBar_() {
++    const shown = this.barWork_() !== null;
++    if (shown !== this.barShown_) {
++      this.barShown_ = shown;
++      this.fire('meridian-agent-bar', shown);
++    }
++  }
++
++  protected barStyle_(): string {
++    const r = this.cardRect();
++    return r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px` : '';
++  }
++
++  protected whoText_(w: AgentWork): string {
++    if (w.mode === 'asks') {
++      return tr(`✳ ${w.client} ждёт вас`, `✳ ${w.client} is waiting for you`);
++    }
++    if (w.mode === 'you') {
++      return tr('Управляете вы', 'You’re in control');
++    }
++    return `✳ ${w.client}`;
++  }
++
++  protected doingText_(w: AgentWork): string {
++    if (w.mode === 'asks') {
++      return tr(
++          `Сайт спрашивает ${askedFor(w.reason)}. Агент не отвечает за ` +
++              'вас на вопросы сайтов: решите сами, потом верните управление.',
++          `The site is asking ${askedFor(w.reason)}. The agent doesn’t ` +
++              'answer sites’ questions for you: decide yourself, then hand ' +
++              'control back.');
++    }
++    if (w.mode === 'you') {
++      return tr(
++          `${w.client} ждёт и ничего не делает на страницах, пока вы не ` +
++              'вернёте управление.',
++          `${w.client} is waiting and does nothing on pages until you hand ` +
++              'control back.');
++    }
++    return doingText(w);
++  }
++
++  protected backText_(w: AgentWork): string {
++    return tr(`Вернуть ${w.client}`, `Hand back to ${w.client}`);
++  }
++
++  protected onTakeClick_() {
++    const w = this.barWork_();
++    if (w) {
++      this.handler_.agentControl(w.id, 'take');
++    }
++  }
++
++  protected onBackClick_() {
++    const w = this.barWork_();
++    if (w) {
++      this.handler_.agentControl(w.id, 'back');
++    }
++  }
++
++  protected onWorkStopClick_() {
++    const w = this.barWork_();
++    if (!w) {
++      return;
++    }
++    this.handler_.agentControl(w.id, 'stop');
++    while (this.question_) {
++      this.answer_('deny');
++    }
++    this.showToast_(
++        tr(`${w.client} остановлен. Его вкладки остались: закройте их или ` +
++               'верните задачу.',
++           `${w.client} stopped. Its tabs are still open: close them or ` +
++               'give it the task again.'),
++        w.tabIds.length ?
++            tr(`Закрыть вкладки ${w.client}`, `Close ${w.client}’s tabs`) :
++            '',
++        () => this.handler_.agentControl(w.id, 'close_tabs'));
++  }
++
++  // ------------------------------------------------------------- pointer
++
++  private onPointer_(tabId: string, x: number, y: number, kind: string,
++                     label: string) {
++    this.pointer_ = {
++      tabId,
++      x,
++      y,
++      label: pointerLabel(kind, label),
++      seq: ++this.pointerSeq_,
++    };
++  }
++
++  // The pointer shows over the page on screen, when it's the agent's.
++  protected pointerStyle_(): string|null {
++    const p = this.pointer_;
++    if (!p || p.tabId !== handleOf(this.activeTab) || this.paused_) {
++      return null;
++    }
++    const r = this.pageRect();
++    if (!r) {
++      return null;
++    }
++    return `left:${r.left + p.x}px;top:${r.top + p.y}px`;
++  }
++
++  // -------------------------------------------------------------- toasts
++
++  private onNote_(kind: string, workId: string, client: string,
++                  closed: number, kept: number) {
++    if (kind === 'finished') {
++      const n = closed;
++      let text = n ?
++          tr(`${client} закончил и закрыл ` +
++                 (n === 1 ? 'свою вкладку' : `свои вкладки (${n})`),
++             `${client} finished and closed ` +
++                 (n === 1 ? 'its tab' : `its tabs (${n})`)) :
++          tr(`${client} закончил`, `${client} finished`);
++      if (kept) {
++        text += kept === 1 ?
++            tr('. Вкладку, где вы работали, оставил вам',
++               '. The tab you worked in is yours now') :
++            tr('. Вкладки, где вы работали, оставил вам',
++               '. The tabs you worked in are yours now');
++      }
++      this.showToast_(
++          text, n ? tr('Вернуть', 'Restore') : '',
++          () => this.handler_.agentControl(workId, 'reopen'));
++    } else if (kind === 'took_over') {
++      this.showToast_(
++          tr(`Вы кликнули по странице: управление у вас, ${client} ждёт.`,
++             `You clicked the page: you’re in control, ${client} is waiting.`),
++          '', () => {});
++    } else if (kind === 'allowed') {
++      this.showToast_(
++          tr(`Вы разрешили. Теперь верните управление ${client} кнопкой ` +
++                 'сверху.',
++             `You allowed it. Now hand control back to ${client} with the ` +
++                 'button above.'),
++          '', () => {});
++    } else if (kind === 'blocked') {
++      this.showToast_(
++          tr(`Вы запретили. ${client} узнает об этом, когда вы вернёте ` +
++                 'управление.',
++             `You blocked it. ${client} will find out when you hand control ` +
++                 'back.'),
++          '', () => {});
++    }
++  }
++
++  private showToast_(text: string, button: string, action: () => void) {
++    this.toast_ = {text, button, action};
++    if (this.toastTimer_ !== null) {
++      clearTimeout(this.toastTimer_);
++    }
++    this.toastTimer_ = setTimeout(() => {
++      this.toast_ = null;
++    }, TOAST_MS);
++  }
++
++  protected onToastButtonClick_() {
++    const t = this.toast_;
++    this.toast_ = null;
++    t?.action();
++  }
++
++  protected toastStyle_(): string {
++    const r = this.cardRect();
++    return r ? `left:${r.left + r.width / 2}px;top:${r.bottom - 16}px` : '';
+   }
+ 
+   private next_() {
+@@ -146,7 +500,7 @@ export class MeridianAgentElement extends CrLitElement {
+     }
+   }
+ 
+-  private answer_(choice: AgentChoice) {
++  protected answer_(choice: AgentChoice) {
+     const q = this.question_;
+     this.question_ = null;
+     q?.answer(choice);
+diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
+index 74be14fdb8..6f872ba4b5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/rows.css
++++ b/chrome/browser/resources/webui_browser/meridian/rows.css
+@@ -464,3 +464,17 @@ input.rename {
+     transform: rotate(360deg);
+   }
+ }
++
++/* 1.9: a tab an agent opened carries its mark (the group says whose). */
++.agent-mark {
++  flex: none;
++  width: 15px;
++  height: 15px;
++  border-radius: 50%;
++  display: grid;
++  place-items: center;
++  background: #d97757;
++  color: #fff;
++  font-size: 9px;
++  line-height: 1;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index fb1fba46d1..04321b29c6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -656,3 +656,45 @@ button {
+   line-height: 14px;
+   text-align: center;
+ }
++
++/* 1.9: an agent's own tabs, grouped «Claude · задача», «N из 5». */
++.agent-group {
++  margin: 2px 0;
++  padding: 2px;
++  border: 1px dashed color-mix(in srgb, #8b6cff 45%, transparent);
++  border-radius: 10px;
++}
++
++.agent-group-head {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  padding: 4px 6px 2px;
++  font-size: 11px;
++  color: var(--meridian-text-muted);
++  white-space: nowrap;
++}
++
++.agent-group-head .agent-mark {
++  flex: none;
++  width: 14px;
++  height: 14px;
++  border-radius: 50%;
++  display: grid;
++  place-items: center;
++  background: #d97757;
++  color: #fff;
++  font-size: 9px;
++  line-height: 1;
++}
++
++.agent-group-name {
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++
++.agent-group-count {
++  margin-left: auto;
++  opacity: 0.7;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 1687a58908..ad02b33a6b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -110,6 +110,22 @@ export function getHtml(this: MeridianSidebarElement) {
+               ?call="${this.isCallTab(r.start)}"
+             ?selected="${this.selected_.includes(r.start.id)}">
+         </meridian-tab-row>`}`)}
++      ${repeat(this.agentGroups_(), g => g.work.id, g => html`
++        <div class="agent-group" data-work="${g.work.id}">
++          <div class="agent-group-head">
++            <span class="agent-mark">✳</span>
++            <span class="agent-group-name">${this.agentGroupName_(g.work)}</span>
++            <span class="agent-group-count">${
++                this.agentGroupCount_(g.tabs.length)}</span>
++          </div>
++          ${repeat(g.tabs, t => t.id, t => html`
++            <meridian-tab-row .tab="${t}" .host="${this}"
++                .agentTab="${this.agentTab_}" .renaming="${this.renaming_}"
++                .agentMark="${g.work.client}"
++                ?call="${this.isCallTab(t)}"
++                ?selected="${this.selected_.includes(t.id)}">
++            </meridian-tab-row>`)}
++        </div>`)}
+     </div>
+   ` : ''}
+ </div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 7252ebeaae..d90d80e296 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -24,7 +24,7 @@ import type {TabStripObserver} from '/tab_strip_api/tab_strip_observer.js';
+ 
+ import {browserProxyFactory as sidebarProxyFactory, Command, UpdateStatus} from '../sidebar.mojom-webui.js';
+ import {TabAlertState} from '../tabs.mojom-webui.js';
+-import type {Download, Item, NowPlaying, SidebarHandlerInterface, UpdateState, SidebarState, Space, Split, TidyFolder, TidyRename} from '../sidebar.mojom-webui.js';
++import type {AgentWork, Download, Item, NowPlaying, SidebarHandlerInterface, UpdateState, SidebarState, Space, Split, TidyFolder, TidyRename} from '../sidebar.mojom-webui.js';
+ import type {TabAdded, TabClosed, TabUpdated} from '../tab_strip/events.js';
+ 
+ import './fav.js';
+@@ -36,6 +36,7 @@ import './menu.js';
+ import type {AiAccounts} from './settings.js';
+ import type {MeridianMenuElement, MenuEntry, MenuRowEvent} from './menu.js';
+ import type {CommandBarTab} from './command_bar.js';
++import {tr} from './improve_words.js';
+ import {getCss} from './sidebar.css.js';
+ import {getHtml} from './sidebar.html.js';
+ import {sourceName} from './import_sources.js';
+@@ -179,6 +180,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       space_: {state: true, type: Object},
+       spaceTitle_: {state: true, type: String},
+       agentTab_: {state: true, type: String},
++      agentWorks_: {state: true, type: Array},
+       favorites_: {state: true, type: Array},
+       missionCounts_: {state: true, type: Object},
+       today_: {state: true, type: Array},
+@@ -219,6 +221,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+   // The space's name, or "Private" in a private window.
+   protected accessor spaceTitle_: string = '';
+   protected accessor agentTab_: string = '';
++  // MCP agents' work: each one's own tabs form a group at the end of Today.
++  protected accessor agentWorks_: AgentWork[] = [];
+   protected accessor favorites_: Item[] = [];
+   // Mission Control's counts, for the indicator.
+   protected accessor missionCounts_:
+@@ -989,7 +993,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+     const shown = new Set<string>();
+     for (const t of this.today_) {
+       // (A Today tab split with a pinned tab is in that pinned tab's row.)
+-      if (shown.has(t.id) || this.pairedWithPinned_(t.id)) {
++      if (shown.has(t.id) || this.pairedWithPinned_(t.id) ||
++          this.agentWorkOf_(t)) {
+         continue;
+       }
+       const split = this.splitOf_(t.id);
+@@ -1632,6 +1637,45 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.agentTab_ = this.agentTabNode_(tabId);
+   }
+ 
++  setAgentWorks(works: AgentWork[]) {
++    this.agentWorks_ = works;
++  }
++
++  // The agent whose own tab this is (a Today tab not in a split), or null.
++  private agentWorkOf_(tab: Tab): AgentWork|null {
++    if (this.splitOf_(tab.id)) {
++      return null;
++    }
++    const handle = tab.id.split(':')[0]!;
++    return this.agentWorks_.find(w => w.tabIds.includes(handle)) || null;
++  }
++
++  // Each agent's group: its tabs in the order it opened them.
++  protected agentGroups_(): Array<{work: AgentWork, tabs: Tab[]}> {
++    const groups: Array<{work: AgentWork, tabs: Tab[]}> = [];
++    for (const work of this.agentWorks_) {
++      const tabs: Tab[] = [];
++      for (const handle of work.tabIds) {
++        const t = this.today_.find(x => x.id.split(':')[0] === handle);
++        if (t && !this.splitOf_(t.id) && !this.pairedWithPinned_(t.id)) {
++          tabs.push(t);
++        }
++      }
++      if (tabs.length) {
++        groups.push({work, tabs});
++      }
++    }
++    return groups;
++  }
++
++  protected agentGroupName_(work: AgentWork): string {
++    return work.task ? `${work.client} · ${work.task}` : work.client;
++  }
++
++  protected agentGroupCount_(n: number): string {
++    return tr(`${n} из 5`, `${n} of 5`);
++  }
++
+   isActiveTab(tabId: string): boolean {
+     const id = this.agentTabNode_(tabId);
+     return [...this.tabs_.values()].some(t => t.isActive && t.id === id);
+diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
+index 3df3e3b924..bd86ae92db 100644
+--- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
+@@ -5,6 +5,7 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
++import {tr} from './improve_words.js';
+ import {workbenchBadgeHtml} from './workbench_badge.js';
+ import type {MeridianTabRowElement} from './tab_row.js';
+ 
+@@ -47,6 +48,10 @@ ${this.tab ? html`
+           @click="${this.onAudioClick_}">
+         ${icon(this.audioIcon_, 13)}
+       </button>` : ''}
++    ${this.agentMark ? html`
++      <span class="agent-mark" title="${
++          tr(`Открыл ${this.agentMark}`, `Opened by ${this.agentMark}`)}">✳</span>
++    ` : ''}
+     <button class="row-btn close" title="Close" @click="${this.onCloseClick_}">
+       ${icon('x', 14)}
+     </button>
+diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
+index 17beb1f894..648b849df3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
++++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
+@@ -37,6 +37,8 @@ export class MeridianTabRowElement extends CrLitElement {
+       // The tab an agent works in (this row glows when it's this one).
+       agentTab: {type: String},
+       agent: {type: Boolean, reflect: true},
++      // The agent that opened this tab ("Claude"): its mark on the row.
++      agentMark: {type: String},
+       // One of a split's two halves, in the split's row.
+       half: {type: Boolean, reflect: true},
+       // Picked with ⌘-click / ⇧-click, with others.
+@@ -58,6 +60,7 @@ export class MeridianTabRowElement extends CrLitElement {
+   accessor tab: Tab|null = null;
+   accessor agentTab: string = '';
+   accessor agent: boolean = false;
++  accessor agentMark: string = '';
+   accessor half: boolean = false;
+   accessor selected: boolean = false;
+   // The tab of a call that shares another tab.
