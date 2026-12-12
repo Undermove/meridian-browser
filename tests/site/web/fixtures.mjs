@@ -102,6 +102,25 @@ export const test = base.extend({
 
 export { expect };
 
+// GitHub's release list as the landing page asks for it. The newest is a beta, the next is Mac-only
+// (as 1.7.3 was), a draft is skipped, and an old one has no assets: Mac comes from 1.8.1, Windows from 1.8.0.
+export const RELEASES_API = 'https://api.github.com/repos/Undermove/meridian-browser/releases?per_page=30';
+export const ASSETS = 'https://github.com/Undermove/meridian-browser/releases/download/';
+const asset = (tag, name) => ({ name, browser_download_url: `${ASSETS}${tag}/${name}` });
+export const RELEASE_LIST = [
+  { tag_name: 'v1.9.0-beta', prerelease: true, assets: [asset('v1.9.0-beta', 'Meridian-win.exe'), asset('v1.9.0-beta', 'Meridian-mac-arm64.dmg')] },
+  { tag_name: 'v1.8.2', draft: true, assets: [asset('v1.8.2', 'Meridian-win.exe')] },
+  { tag_name: 'v1.8.1', assets: [asset('v1.8.1', 'Meridian-mac-arm64.dmg')] },
+  { tag_name: 'v1.8.0', assets: [asset('v1.8.0', 'Meridian-mac-arm64.dmg'), asset('v1.8.0', 'Meridian-win.exe')] },
+  { tag_name: 'v0.1.0' },
+];
+// Answers the release list (or fails it with a status), and the downloads with 204, so a click on one
+// leaves the page where it is (the harness would otherwise abort it into an error page).
+export async function routeReleases(page, list = RELEASE_LIST) {
+  await page.route(RELEASES_API, (r) => (typeof list === 'number' ? r.fulfill({ status: list }) : r.fulfill({ json: list })));
+  await page.route(`${ASSETS}**`, (r) => r.fulfill({ status: 204 }));
+}
+
 // A page's HTML with `from` replaced by `to`, served in place of the file: shows a test can fail
 // when the code it checks changes, without editing the file.
 export async function mutate(page, file, from, to) {

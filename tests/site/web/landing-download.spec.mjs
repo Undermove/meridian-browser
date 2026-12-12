@@ -1,11 +1,12 @@
 // The landing page's download part: OS detection, the CTAs, the OS tabs, sending the link from a
 // phone, the copy buttons and the Windows dialog.
-import { test, expect, mutate } from './fixtures.mjs';
+import { test, expect, mutate, routeReleases, ASSETS } from './fixtures.mjs';
 
 const PAGE = 'docs/index.html';
 const RELEASES = 'https://github.com/Undermove/meridian-browser/releases/latest';
-const DMG = `${RELEASES}/download/Meridian-mac-arm64.dmg`;
-const EXE = `${RELEASES}/download/Meridian-win.exe`;
+// straight to the file, in the newest release that has it (see RELEASE_LIST)
+const DMG = `${ASSETS}v1.8.1/Meridian-mac-arm64.dmg`;
+const EXE = `${ASSETS}v1.8.0/Meridian-win.exe`;
 const BREW = 'brew install --cask undermove/tap/meridian';
 
 const UA = {
@@ -34,11 +35,10 @@ function stub(o) {
 }
 const init = (o) => ({ content: `(${stub})(${JSON.stringify(o)})` });
 
-// A page with the given environment. The download links are answered with 204, so a click on one
-// leaves the page where it is (the harness would otherwise abort it into an error page).
-async function load(open, { ua = UA.mac, viewport, clock, ...env } = {}) {
+// A page with the given environment, and GitHub's release list (or a failure: releases = a status).
+async function load(open, { ua = UA.mac, viewport, clock, releases, ...env } = {}) {
   const page = await open(null, { userAgent: ua, viewport, init: init({ platform: '', gc: 'record', ...env }) });
-  await page.route(`${RELEASES}/download/**`, (r) => r.fulfill({ status: 204 }));
+  await routeReleases(page, releases);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.errors = errors;
@@ -97,10 +97,29 @@ for (const c of CASES) {
 
 test('the CTA fails the Mac case when the Mac link changes', async ({ open }) => {
   const page = await open(null, { userAgent: UA.mac, init: init({ platform: 'MacIntel' }) });
-  await mutate(page, PAGE, "DOWNLOAD + 'mac-arm64.dmg'", "DOWNLOAD + 'mac.dmg'");
+  await routeReleases(page);
+  await mutate(page, PAGE, "mac: 'Meridian-mac-arm64.dmg'", "mac: 'Meridian-mac.dmg'");
   await page.goto(PAGE);
-  await expect(cta(page)).not.toHaveAttribute('href', DMG);
+  await expect(cta(page)).toHaveAttribute('href', '/download/mac/');
 });
+
+// Every download link on the page goes straight to the file, the tabs' too: a click downloads and the
+// page stays. Without an answer from GitHub they go to the download pages, which find the file themselves.
+for (const [what, releases, mac, win] of [
+  ['GitHub answers', undefined, DMG, EXE],
+  ['GitHub fails', 403, '/download/mac/', '/download/windows/'],
+  ['no release has the files', [{ tag_name: 'v1.8.0', assets: [] }], '/download/mac/', '/download/windows/'],
+]) {
+  test(`download links when ${what}`, async ({ open }) => {
+    const page = await load(open, { releases });
+    const full = (h) => new URL(h, page.url()).href;
+    await expect(cta(page)).toHaveAttribute('href', mac);
+    await expect(page.locator('#nav-go')).toHaveAttribute('href', full(mac));
+    await expect(page.locator('#p-mac .cta')).toHaveAttribute('href', mac === DMG ? DMG : 'https://meridianbrowser.app/download/mac/');
+    await expect(page.locator('#p-win .cta')).toHaveAttribute('href', win === EXE ? EXE : 'https://meridianbrowser.app/download/windows/');
+    expect(page.errors).toEqual([]);
+  });
+}
 
 test('the line under the CTA links to the other systems and to GitHub', async ({ open }) => {
   const page = await load(open);
@@ -115,7 +134,7 @@ for (const [os, ua, href] of [['mac', UA.mac, DMG], ['win', UA.win, EXE]]) {
     test(`${os}: ${which} starts the download, then scrolls to the install steps 400 ms later`, async ({ open }) => {
       const page = await load(open, { ua, clock: true });
       const downloads = [];
-      page.on('request', (r) => { if (r.url().startsWith(`${RELEASES}/download/`)) downloads.push(r.url()); });
+      page.on('request', (r) => { if (r.url().startsWith(ASSETS)) downloads.push(r.url()); });
       await page.locator(which).first().click();
       await expect.poll(() => downloads).toEqual([href]);
       expect(page.url()).toMatch(/\/docs\/index\.html$/);
