@@ -1080,7 +1080,7 @@ test('the Windows guide: features as cards with their keys, the import as steps 
   const tops = await page.locator('main > .space:not(.wide):not(.hero)').evaluateAll((ss) => ss.filter((s) => s.querySelector('h2') && getComputedStyle(s.querySelector('.in')).gridTemplateColumns.split(' ').length === 2).map((s) => { const first = s.querySelector('.tx > :first-child'); return [s.querySelector('h2').textContent.slice(0, 12), Math.round(first.getBoundingClientRect().top - parseFloat(getComputedStyle(first).rotate === 'none' ? 0 : 0) - s.querySelector('h2').getBoundingClientRect().top)]; }));
   expect(tops.length).toBeGreaterThan(3);
   for (const [name, d] of tops) expect(Math.abs(d), name).toBeLessThanOrEqual(6);
-  await expect(get).toHaveAttribute('href', 'https://github.com/Undermove/meridian-browser/releases/latest/download/Meridian-win.exe');
+  await expect(get).toHaveAttribute('href', 'https://meridianbrowser.app/download/windows/');
   await expect(by(/^Install/).locator('.path kbd')).toHaveText(['More info', 'Run anyway']);
   await expect(by(/^Install/).locator('.slip b')).toHaveText(['Check the download', 'Honest note']);
   // what it runs on in one place; the warning explained before the way past it
