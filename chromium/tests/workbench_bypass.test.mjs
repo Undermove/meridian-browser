@@ -6,34 +6,38 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 // The tab's settings, then "Permissions: Bypass".
 const pickBypass = `(() => { document.querySelector('.ttab.active .tab-settings').click(); const s = document.querySelector('#popover [data-setting="mode"]');
   s.value = 'bypassPermissions'; s.dispatchEvent(new Event('change')); return true; })()`;
 
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys, time
-args = sys.argv
-open('argv.log', 'a').write(json.dumps(args[1:]) + '\\n')
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-status = {'session_id': 's1', 'session_name': 'Fix the login page', 'transcript_path': os.path.join(cwd, 'session.jsonl'),
-  'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'}, 'workspace': {'project_dir': cwd, 'current_dir': cwd},
-  'context_window': {'context_window_size': 200000, 'used_percentage': 10, 'current_usage': {'input_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0, 'output_tokens': 1}}}
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-print('READY', flush=True)
-# It stays, as Claude Code does, whatever is typed (a name given by hand arrives as /rename).
-for line in sys.stdin: pass
+// The stand-in Claude Code (Node, through standIn: the same everywhere): logs its arguments, runs
+// the status line Meridian set, says READY.
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cp = require('child_process');
+const args = process.argv.slice(2);
+fs.appendFileSync('argv.log', JSON.stringify(args) + '\\n');
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const home = path.join(cwd, 'home');
+const env = { ...process.env, HOME: home, USERPROFILE: home };
+delete env.CLAUDE_CONFIG_DIR;
+const status = { session_id: 's1', session_name: 'Fix the login page', transcript_path: path.join(cwd, 'session.jsonl'),
+  model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, workspace: { project_dir: cwd, current_dir: cwd },
+  context_window: { context_window_size: 200000, used_percentage: 10, current_usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1 } } };
+cp.spawnSync(settings.statusLine.command, { shell: true, input: JSON.stringify(status), encoding: 'utf8', env });
+process.stdout.write('READY\\n');
+${READ_LINES}
+// It stays, as Claude Code does, whatever is typed (a name given by hand arrives as /rename).
+readLines(() => {});
 `;
 
-test('a Claude Code tab restarts with bypass permissions, after asking, in the same session', { skip: process.platform === 'win32' && 'the stand-in is a POSIX script' }, async () => {
+test('a Claude Code tab restarts with bypass permissions, after asking, in the same session', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-bypass-')));
   fs.mkdirSync(path.join(project, 'home'));
   fs.writeFileSync(path.join(project, 'session.jsonl'), '');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   const runs = () => fs.readFileSync(path.join(project, 'argv.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   let wb;

@@ -9,24 +9,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv
-open('argv.log', 'a').write(json.dumps(args[1:]) + '\\n')
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-status = {'session_id': 's1', 'session_name': 'Personal finance dashboard', 'transcript_path': os.path.join(cwd, 'session.jsonl'),
-  'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'}, 'workspace': {'project_dir': cwd, 'current_dir': cwd},
-  'context_window': {'context_window_size': 200000, 'used_percentage': 14, 'current_usage': {'input_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 28000, 'output_tokens': 1}},
-  'cost': {'total_cost_usd': 1.2}}
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-print('READY', flush=True)
-sys.stdin.readline()
+// The stand-in Claude Code (Node, through standIn: the same everywhere): logs its arguments, runs
+// the status line Meridian set, says READY, and ends at the first line typed.
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cp = require('child_process');
+const args = process.argv.slice(2);
+fs.appendFileSync('argv.log', JSON.stringify(args) + '\\n');
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const home = path.join(cwd, 'home');
+const env = { ...process.env, HOME: home, USERPROFILE: home };
+delete env.CLAUDE_CONFIG_DIR;
+const status = { session_id: 's1', session_name: 'Personal finance dashboard', transcript_path: path.join(cwd, 'session.jsonl'),
+  model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, workspace: { project_dir: cwd, current_dir: cwd },
+  context_window: { context_window_size: 200000, used_percentage: 14, current_usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 28000, output_tokens: 1 } },
+  cost: { total_cost_usd: 1.2 } };
+cp.spawnSync(settings.statusLine.command, { shell: true, input: JSON.stringify(status), encoding: 'utf8', env });
+process.stdout.write('READY\\n');
+${READ_LINES}
+readLines(() => process.exit(0));
 `;
 
 // A real click in the Workbench page.
@@ -43,12 +47,12 @@ async function shot(wb, name, clip) {
   fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, name), Buffer.from(data, 'base64'));
 }
 
-test('a terminal tab shows the name and the context gauge, no dollars; account, browser tools, permissions and secrets are in its settings', { skip: process.platform === 'win32' && 'the stand-in is a POSIX script' }, async () => {
+test('a terminal tab shows the name and the context gauge, no dollars; account, browser tools, permissions and secrets are in its settings', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-tabset-')));
   fs.mkdirSync(path.join(project, 'home'));
   fs.writeFileSync(path.join(project, 'session.jsonl'), '');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   const runs = () => fs.readFileSync(path.join(project, 'argv.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   let wb;
