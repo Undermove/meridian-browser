@@ -1327,6 +1327,22 @@ try { const nav = performance.getEntriesByType('navigation')[0], c = nav && (nav
   if (mobile) $('#install').classList.add('ph');
   // the bar's download does what the big one does
   $('#nav-go').href = $('[data-cta]').href;
+  // The download pages are only the way in when GitHub can't be asked: they leave this page. Once
+  // GitHub says which release has the file, every download link points straight at it, so a click
+  // downloads and the page stays, with the install steps 400 ms later.
+  const FILES = { win: 'Meridian-win.exe', mac: 'Meridian-mac-arm64.dmg' };
+  fetch('https://api.github.com/repos/Undermove/meridian-browser/releases?per_page=30')
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((list) => {
+      const live = list.filter((r) => !r.draft && !r.prerelease);
+      for (const [k, file] of Object.entries(FILES)) {
+        const asset = live.flatMap((r) => r.assets || []).find((a) => a.name === file);
+        if (!asset) continue;
+        const pages = [new URL(DL[k], location.href).href, 'https://meridianbrowser.app' + DL[k]];
+        $$('a').filter((a) => pages.includes(a.href)).forEach((a) => { a.href = asset.browser_download_url; });
+      }
+    })
+    .catch(() => {});
   if (key === 'send') { $('#nav-go i').innerHTML = SEND; $('#nav-go b').textContent = T.get; }
   $('#nav-go').addEventListener('click', (e) => { if (key === 'send') sendToComputer(e); else if (key === 'win' || key === 'mac') setTimeout(showInstall, 400); });
   $('#send-note').textContent = T.sendNote; $('#send-copy').textContent = T.copy; $('#send-email').textContent = T.sendEmail;

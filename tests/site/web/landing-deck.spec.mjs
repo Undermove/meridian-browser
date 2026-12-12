@@ -1,7 +1,7 @@
 // The deck (docs/index.html, kinetic mode): a link to a space two or more away does not scroll the page
 // through the spaces between. The view pulls back into a stack of cards, one per space, the stack is
 // dealt down to the destination, and its card grows back into the page.
-import { test, expect, mutate } from './fixtures.mjs';
+import { test, expect, mutate, routeReleases } from './fixtures.mjs';
 import { landed, freeze, state, crossY } from './scene-helpers.mjs';
 
 const URL = 'docs/index.html';
@@ -11,6 +11,7 @@ test.describe.configure({ timeout: 90000 });
 // The page with its timers and frames run only by page.clock, so a flight can be stepped through.
 async function load(open, options = {}) {
   const page = await open(null, { viewport: BIG, ...options });
+  await routeReleases(page);
   await page.clock.install();
   await page.goto(URL);
   await freeze(page);
@@ -440,7 +441,7 @@ test.describe('no deck', () => {
 // The big download buttons start the download and show the install steps 400 ms later.
 test('the download button flies to the install steps too, and leaves the address alone', async ({ open }) => {
   const page = await load(open);
-  await page.route('https://github.com/Undermove/meridian-browser/releases/latest/download/**', (r) => r.fulfill({ status: 204 }));
+  await expect(page.locator('#nav-go')).toHaveAttribute('href', /^https:\/\/github\.com\//);
   const to = await restY(page, '#install');
   await page.locator('#nav-go').click();
   await page.clock.runFor(399);
@@ -453,7 +454,7 @@ test('the download button flies to the install steps too, and leaves the address
 
 test('on a narrow screen the download button jumps to the install steps as it always did', async ({ open }) => {
   const page = await load(open, { viewport: { width: 800, height: 800 } });
-  await page.route('https://github.com/Undermove/meridian-browser/releases/latest/download/**', (r) => r.fulfill({ status: 204 }));
+  await expect(page.locator('[data-cta]').first()).toHaveAttribute('href', /^https:\/\/github\.com\//);
   const to = await restY(page, '#install');
   await page.locator('[data-cta]').first().click();
   // (the button is below the fold here: the click itself has scrolled it into view)
