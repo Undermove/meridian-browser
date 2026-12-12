@@ -36,7 +36,8 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
   const claudeTerms = `S.terms.filter((t) => t.kind === 'claude').length`;
   const openWorkbench = async () => {
     wb = await b.page('chrome://workbench');
-    await wb.waitFor(`!document.querySelector('#welcome').hidden || !!S.project`, 15000);
+    // After a reload the page's HTML (its welcome shown) comes before its scripts: wait for them.
+    await wb.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
     if (!(await wb.eval('!!S.project'))) {
       await wb.eval(`document.querySelector('#open-folder').click()`);
       await wb.waitFor('!!S.project');

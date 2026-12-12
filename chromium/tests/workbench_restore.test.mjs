@@ -102,7 +102,7 @@ async function openWorkbench(b) {
   return wb;
 }
 async function openProject(wb) {
-  await wb.waitFor(`!document.querySelector('#welcome').hidden || !!S.project`, 15000);
+  await wb.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
   if (!(await wb.eval('!!S.project'))) {
     await click(wb, `document.querySelector('#open-folder')`);
     await wb.waitFor('!!S.project');
