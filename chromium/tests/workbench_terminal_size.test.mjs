@@ -43,7 +43,7 @@ async function open(profile, dir, extra = []) {
     await b.eval(`${T}.openUrl('chrome://workbench')`);
     wb = await b.page('chrome://workbench');
   }
-  await wb.waitFor(`!document.querySelector('#welcome').hidden || !!S.project`, 15000);
+  await wb.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
   if (!(await wb.eval('!!S.project'))) {
     await wb.eval(`document.querySelector('#open-folder').click()`);
     await wb.waitFor(`S.project?.root === ${JSON.stringify(dir)}`);
@@ -114,7 +114,7 @@ async function reopenWorkbench(b, wb, dir, count = 1) {
   await sleep(1500);
   await b.eval(`${T}.openUrl('chrome://workbench')`);
   const next = await b.page('chrome://workbench');
-  await next.waitFor(`!document.querySelector('#welcome').hidden || !!S.project`, 15000);
+  await next.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
   if (!(await next.eval('!!S.project'))) {
     await clickIn(next, `document.querySelector('#open-folder')`);
     await next.waitFor(`S.project?.root === ${JSON.stringify(dir)}`);

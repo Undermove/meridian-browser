@@ -73,6 +73,7 @@ const shot = async (page, name) => {
 };
 const type = (wb, text) => wb.eval(`(() => { window.workbench.ptyWrite(S.terms[0].id, ${JSON.stringify(text + '\r')}); return true; })()`);
 // The terminal's text, wrapped lines joined back.
+const WIN = process.platform === 'win32';
 const termText = `(() => { const t = S.terms[0]; if (!t) return ''; const b = t.xterm.buffer.active; let s = ''; for (let k = 0; k < b.length; k++) { const l = b.getLine(k); if (!l) continue; s += (k && !l.isWrapped ? '\\n' : '') + l.translateToString(true); } return s; })()`;
 const menuItem = (label) => `[...document.querySelectorAll('.chat-menu .chat-menu-item')].find((b) => b.querySelector('.cm-label').textContent === ${JSON.stringify(label)})`;
 const modalButton = (label) => `[...document.querySelectorAll('#modal-overlay:not([hidden]) #modal button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
@@ -121,8 +122,11 @@ test('a chat with its own copy of the project: made, its site beside it, its cha
     assert.equal(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: copy, env: GIT_ENV }).toString().trim(), 'chat/claude');
     assert.equal(f.git('rev-parse', '--abbrev-ref', 'HEAD').trim(), 'main', 'the project stays on its branch');
     assert.ok(!fs.existsSync(path.join(f.project, 'node_modules')), 'nothing installed in the project');
-    const text = await wb.waitFor(`(() => { const s = ${termText}; return s.includes('Dependencies installed') && s.includes('READY') ? s : null; })()`, 10000);
-    assert.match(text, /Own copy: .*shop-web\.chats\/claude · branch chat\/claude \(from main\)/);
+    // What the copy said: on top of the terminal, or on Windows (whose pseudoconsole
+    // clears the screen when its program starts) a bar over it until you type.
+    const said = WIN ? `(document.querySelector('#term-banner.copy-notes')?.innerText || '') + '\\n' + ${termText}` : termText;
+    const text = await wb.waitFor(`(() => { const s = ${said}; return s.includes('Dependencies installed') && s.includes('READY') ? s : null; })()`, 10000);
+    assert.match(text, /Own copy: .*shop-web\.chats[\\/]claude · branch chat\/claude \(from main\)/);
     assert.match(text, /Copied files that aren’t in git: \.env, \.env\.local/);
     assert.match(text, /Dependencies installed \(npm ci, \d+ s\)/);
     // Its row and its tab say so.
@@ -132,7 +136,13 @@ test('a chat with its own copy of the project: made, its site beside it, its cha
     await wb.waitFor(`(JSON.parse(S.savedSessions || '[]')[0] || {}).copy === 'claude'`, 10000);
 
     // The agent edits in its copy; the project's file stays as it was.
-    await type(wb, 'edit src/auth.js');
+    if (WIN) {
+      // Typed as a person types (through the terminal): the bar with what the copy said goes.
+      await wb.eval(`S.terms[0].xterm.input(${JSON.stringify('edit src/auth.js\r')}, true)`);
+      await wb.waitFor(`!document.querySelector('#term-banner.copy-notes')`, 5000);
+    } else {
+      await type(wb, 'edit src/auth.js');
+    }
     await wb.waitFor(`${termText}.includes('OK edit src/auth.js')`, 10000);
     assert.match(fs.readFileSync(path.join(copy, 'src', 'auth.js'), 'utf8'), /changed by/);
     assert.equal(fs.readFileSync(path.join(f.project, 'src', 'auth.js'), 'utf8'), 'export function signIn() {}\n');
@@ -157,7 +167,7 @@ test('a chat with its own copy of the project: made, its site beside it, its cha
     await click(wb, rowMore);
     await wb.waitFor(`!!${menuItem('Bring changes into the project…')}`);
     const items = await wb.eval(`[...document.querySelectorAll('.chat-menu .chat-menu-item')].map((b) => b.querySelector('.cm-label').textContent)`);
-    assert.deepEqual(items.slice(0, 4), ['Rename', 'Bring changes into the project…', 'Open its site', 'Show the copy in Finder']);
+    assert.deepEqual(items.slice(0, 4), ['Rename', 'Bring changes into the project…', 'Open its site', `Show the copy in ${WIN ? 'Explorer' : 'Finder'}`]);
     await click(wb, menuItem('Bring changes into the project…'));
     await wb.waitFor(`!document.querySelector('#modal-overlay').hidden && !!document.querySelector('#modal .copy-opts')`, 10000);
     assert.equal(await wb.eval(`document.querySelector('#modal h3').textContent`), 'Bring “Alpha” into the project');

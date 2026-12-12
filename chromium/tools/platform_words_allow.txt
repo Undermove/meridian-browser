@@ -5,3 +5,7 @@ src/renderer/dev/source-control.js:on a Mac: xcode-select   # names the Mac as o
 src/renderer/dev/workbench-pro.js:Cmd+Alt+T on Mac, Ctrl+Alt+T elsewhere   # says both
 chrome/browser/resources/webui_browser/meridian/system_ask.ts   # the sheet before macOS asks (camera, microphone, location, notifications, screen): called only from system_media_capture_permissions_mac.mm, sidebar_handler_mac.mm, notification_permission_context.cc inside IS_MAC, and display_media_access_handler.cc when ScreenCaptureNeedsSystemLevelPermissions() (macOS only) or with --meridian-test-system-asks
 src/renderer/dev/agent-permissions.js   # Agent permissions: everything in it runs only when wb.platform === 'darwin' (apermOn, the DOMContentLoaded guard)
+chrome/browser/resources/webui_browser/meridian/onboarding.html.ts:Your Mac will ask whether Meridian may read them   # inside `${isMac && this.confirmLogins_ ? html`…` : ''}`
+chrome/browser/resources/webui_browser/meridian/onboarding.html.ts:the password you unlock your Mac with   # the same isMac && confirmLogins_ block
+chrome/browser/resources/webui_browser/meridian/onboarding.ts:System Settings › Privacy & Security › Full Disk   # accessText_(): shown only under `isMac && this.arc_.needsAccess` (onboarding.html.ts)
+chrome/browser/resources/webui_browser/meridian/sidebar.html.ts:J opens them too). -->   # the end of an HTML comment, never shown

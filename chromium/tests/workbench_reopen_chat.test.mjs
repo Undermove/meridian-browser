@@ -28,7 +28,7 @@ async function openWorkbench(b) {
   await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
   await b.eval('app.$.tabstrip.runCommand(16, 0)');
   const wb = await b.page('chrome://workbench');
-  await wb.waitFor(`!document.querySelector('#welcome').hidden || !!S.project`, 15000);
+  await wb.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
   if (!(await wb.eval('!!S.project'))) await wb.eval(`document.querySelector('#open-folder').click()`);
   await wb.waitFor('!!S.project');
   return wb;
