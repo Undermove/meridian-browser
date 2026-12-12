@@ -12,9 +12,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const skip = process.platform === 'win32' && 'the stand-in is a Python script';
+// The session host is macOS's for now: on Windows the terminals live in the browser.
+const skipHost = process.platform === 'win32' && 'the session host is macOS only for now';
 const T = 'app.$.tabstrip';
 
 // A stand-in Claude Code: --help lists --name as Claude Code's does; each run writes its arguments
@@ -22,53 +24,51 @@ const T = 'app.$.tabstrip';
 // (loading), then its input box (a rule, then ❯), and logs each line typed into it (.typed-<sid>),
 // with the first prompt from its command line too. It prints its terminal's size at start and on
 // SIGWINCH (SIZE-<cols>-<rows>).
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, signal, subprocess, sys, time
-args = sys.argv
-if '--help' in args:
-  print('Usage: claude [options] [command] [prompt]\\n  -n, --name <name>  Set a display name for this session\\n  -r, --resume [value]  Resume')
-  sys.exit(0)
-cwd = os.getcwd()
-n = len([f for f in os.listdir(cwd) if f.startswith('.argv-claude-')]) + 1
-json.dump(args[1:], open(os.path.join(cwd, '.argv-claude-%d' % n), 'w'))
-settings = json.load(open(args[args.index('--settings') + 1]))
-counter = os.path.join(cwd, '.sessions')
-if '--resume' in args:
-  sid = args[args.index('--resume') + 1]
-else:
-  k = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
-  open(counter, 'w').write(str(k))
-  sid = 's%d' % k
-def size(*_):
-  c, r = os.get_terminal_size(0)
-  sys.stdout.write('SIZE-%d-%d\\n' % (c, r)); sys.stdout.flush()
-signal.signal(signal.SIGWINCH, size)
-size()
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-for entry in settings.get('hooks', {}).get('SessionStart', []):
-  for h in entry['hooks']:
-    subprocess.run(h['command'], shell=True, input=json.dumps({'hook_event_name': 'SessionStart', 'session_id': sid, 'cwd': cwd}), text=True)
-status = {'session_id': sid, 'session_name': 'Session ' + sid, 'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'},
-          'workspace': {'project_dir': cwd, 'current_dir': cwd}, 'context_window': {'context_window_size': 200000, 'used_percentage': 10}}
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-log = os.path.join(cwd, '.typed-' + sid)
-open(log, 'a').close()
-first = args[args.index('--') + 1] if '--' in args else ''
-if first:
-  open(log, 'a').write('ARG ' + first + '\\n')
-time.sleep(2.5)
-print('RESUMED ' + sid if '--resume' in args else 'NEW ' + sid, flush=True)
-def box():
-  sys.stdout.write('\\u2500' * 40 + '\\n\\u276f '); sys.stdout.flush()
-box()
-while True:
-  line = sys.stdin.readline()
-  if not line:
-    break
-  open(log, 'a').write('TYPED ' + line.rstrip('\\n') + '\\n')
-  print('GOT ' + line.strip(), flush=True)
-  box()
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cp = require('child_process');
+${READ_LINES}
+const args = process.argv.slice(2);
+if (args.includes('--help')) {
+  process.stdout.write('Usage: claude [options] [command] [prompt]\\n  -n, --name <name>  Set a display name for this session\\n  -r, --resume [value]  Resume\\n');
+  process.exit(0);
+}
+const cwd = process.cwd();
+const n = fs.readdirSync(cwd).filter((f) => f.startsWith('.argv-claude-')).length + 1;
+fs.writeFileSync(path.join(cwd, '.argv-claude-' + n), JSON.stringify(args));
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const counter = path.join(cwd, '.sessions');
+let sid;
+if (args.includes('--resume')) sid = args[args.indexOf('--resume') + 1];
+else {
+  const k = fs.existsSync(counter) ? parseInt(fs.readFileSync(counter, 'utf8'), 10) + 1 : 1;
+  fs.writeFileSync(counter, String(k));
+  sid = 's' + k;
+}
+const size = () => process.stdout.write('SIZE-' + process.stdout.columns + '-' + process.stdout.rows + '\\n');
+process.stdout.on('resize', size);
+size();
+const home = path.join(cwd, 'home');
+const env = { ...process.env, HOME: home, USERPROFILE: home };
+delete env.CLAUDE_CONFIG_DIR;
+for (const entry of (settings.hooks || {}).SessionStart || []) {
+  for (const h of entry.hooks) cp.spawnSync(h.command, { shell: true, input: JSON.stringify({ hook_event_name: 'SessionStart', session_id: sid, cwd }), encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] });
+}
+const status = { session_id: sid, session_name: 'Session ' + sid, model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' },
+  workspace: { project_dir: cwd, current_dir: cwd }, context_window: { context_window_size: 200000, used_percentage: 10 } };
+cp.spawnSync(settings.statusLine.command, { shell: true, input: JSON.stringify(status), encoding: 'utf8', env });
+const log = path.join(cwd, '.typed-' + sid);
+fs.appendFileSync(log, '');
+const first = args.includes('--') ? args[args.indexOf('--') + 1] : '';
+if (first) fs.appendFileSync(log, 'ARG ' + first + '\\n');
+const box = () => process.stdout.write('\\u2500'.repeat(40) + '\\n\\u276f ');
+setTimeout(() => {
+  process.stdout.write((args.includes('--resume') ? 'RESUMED ' : 'NEW ') + sid + '\\n');
+  box();
+  readLines((line) => {
+    fs.appendFileSync(log, 'TYPED ' + line + '\\n');
+    process.stdout.write('GOT ' + line.trim() + '\\n');
+    box();
+  });
+}, 2500);
 `;
 
 const termText = (i) => `(() => { const t = S.terms[${i}]; if (!t) return ''; const b = t.xterm.buffer.active; return [...Array(b.length).keys()].map((k) => b.getLine(k)?.translateToString(true)).join('\\n'); })()`;
@@ -81,7 +81,7 @@ function setup() {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-wr-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const args = [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'];
   return { project, bin, profile, args };
 }
@@ -113,7 +113,7 @@ async function twoNamedChats(wb) {
   await wb.waitFor(`(S.savedSessions || '').includes('Видео про кофейни')`, 10000);
 }
 
-test('chats resumed after a restart get "continue" and their names on the command line, nothing typed into them, at xterm\'s size', { skip }, async () => {
+test('chats resumed after a restart get "continue" and their names on the command line, nothing typed into them, at xterm\'s size', async () => {
   const { project, bin, profile, args } = setup();
   let b, wb;
   try {
@@ -166,7 +166,7 @@ test('chats resumed after a restart get "continue" and their names on the comman
   }
 });
 
-test('a chat that kept running in the session host through a relaunch is not started again and gets nothing typed', { skip }, async () => {
+test('a chat that kept running in the session host through a relaunch is not started again and gets nothing typed', { skip: skipHost }, async () => {
   const { project, bin, profile, args: base } = setup();
   const args = [...base, '--meridian-term-host-test'];
   let b, wb;
