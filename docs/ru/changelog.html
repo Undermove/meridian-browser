@@ -90,6 +90,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
+  .s11{--bg:#2B1240;--ink:#FFB8E0;--g1:#4A1F6B;--g2:#1A0A28}
   .s10{--bg:#FF5A4E;--ink:#2A0604;--g1:#FF9A7A;--g2:#D62A45}
   .s9{--bg:#FFF0D9;--ink:#120E22}
   /* grain over every world, as on the landing page */
@@ -123,7 +124,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     transition: transform .25s cubic-bezier(.3, 1.7, .5, 1), border-color .15s, background .15s; }
   .jump a::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--bg); }
   /* the dark world's own colour would not show on the night */
-  .jump a.s8::before { background: var(--ink); }
+  .jump a.s8::before, .jump a.s11::before { background: var(--ink); }
   .jump a:hover { transform: translateY(-2px); border-color: var(--cream); background: color-mix(in srgb, var(--cream) 8%, transparent); }
 
   /* the three newest releases: a level stack, the newest in colour */
@@ -177,7 +178,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   /* a release: a slab on a side wall */
   /* a slab is lighter than its world; on the dark worlds it leans to the world's ink */
   .line { --card: color-mix(in srgb, var(--bg) 72%, #fff); }
-  .line.s3, .line.s6, .line.s8 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
+  .line.s3, .line.s6, .line.s8, .line.s11 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
   .rels { display: grid; gap: 34px; align-content: start; }
   .release { position: relative; padding: 30px 34px 26px; border-radius: 28px; scroll-margin-top: 110px;
     background: var(--card); box-shadow: 0 8px 0 color-mix(in srgb, var(--bg) 62%, #000);
@@ -307,7 +308,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <div>
       <h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1>
       <ul class="jump">
-        <li style="--i:0"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:1"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:2"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:3"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:4"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:5"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:6"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:7"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:8"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:9"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:1"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:2"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:3"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:4"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:5"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:6"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:7"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:8"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:9"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:10"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
@@ -321,8 +322,8 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 
 <main>
 
-<div class="line s10" id="line-1-8">
-  <div class="side"><p class="ln">1.8</p></div>
+<div class="line s11" id="line-1-9">
+  <div class="side"><p class="ln">1.9</p></div>
   <div class="rels">
 
 <section class="release" id="v1.9.0">
@@ -338,6 +339,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <li><b>Клик в меню «+» над чатами больше не теряется.</b> Если выбрать агента сразу после открытия меню, иногда ничего не происходило; теперь чат запускается.</li>
   </ul>
 </section>
+
+  </div>
+</div>
+
+<div class="line s10" id="line-1-8">
+  <div class="side"><p class="ln">1.8</p></div>
+  <div class="rels">
 
 <section class="release" id="v1.8.0">
   <div class="rhead"><h2><a href="#v1.8.0">1.8.0</a></h2><span class="date">11 декабря 2026</span></div>
