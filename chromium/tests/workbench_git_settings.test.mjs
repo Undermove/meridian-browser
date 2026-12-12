@@ -33,12 +33,17 @@ function repo() {
 test('an ordinary repository works; settings of its own that start a program keep git from running', async () => {
   const dir = repo();
   const marker = path.join(dir, 'ran').split(path.sep).join('/');
-  const s = await open(dir);
   try {
-    const plain = await s.wb.eval(`wb.git(['status', '--porcelain'])`);
-    assert.equal(plain.code, 0, JSON.stringify(plain));
+    let s = await open(dir);
+    try {
+      const plain = await s.wb.eval(`wb.git(['status', '--porcelain'])`);
+      assert.equal(plain.code, 0, JSON.stringify(plain));
+    } finally { await s.done(); }
 
-    // Directly, and through a file the config includes.
+    // Directly, and through a file the config includes. The settings change while
+    // no Workbench is open: one that is open watches the folder and would look at
+    // git between two of these writes, half-way through (a race with whoever writes
+    // the config, not something a downloaded repository can do).
     fs.writeFileSync(path.join(dir, '.gitattributes'), '*.txt filter=x\n');
     fs.writeFileSync(path.join(dir, 'a.txt'), 'two\n');
     for (const how of ['direct', 'included']) {
@@ -49,10 +54,13 @@ test('an ordinary repository works; settings of its own that start a program kee
         fs.writeFileSync(path.join(dir, '.git', 'more'), `[filter "x"]\n\tclean = touch ${marker}; cat\n`);
         git(dir, 'config', 'include.path', 'more');
       }
-      const r = await s.wb.eval(`wb.git(['status', '--porcelain'])`);
-      assert.equal(r.code, 1, JSON.stringify(r));
-      assert.match(r.stderr, /can start a program/);
-      assert.equal(fs.existsSync(marker), false, `${how}: nothing ran`);
+      s = await open(dir);
+      try {
+        const r = await s.wb.eval(`wb.git(['status', '--porcelain'])`);
+        assert.equal(r.code, 1, JSON.stringify(r));
+        assert.match(r.stderr, /can start a program/);
+        assert.equal(fs.existsSync(marker), false, `${how}: nothing ran`);
+      } finally { await s.done(); }
     }
-  } finally { await s.done(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
