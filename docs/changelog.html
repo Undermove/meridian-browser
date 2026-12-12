@@ -310,9 +310,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.8.0"><i>Latest</i><b>1.8.0</b><small>Dec 11</small><span>Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span></a>
-      <a class="s3" style="--i:1" href="#v1.7.3"><b>1.7.3</b><small>Dec 10</small><span>Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span></a>
-      <a class="s2" style="--i:2" href="#v1.7.2"><b>1.7.2</b><small>Dec 7</small><span>Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span></a>
+      <a class="s0" style="--i:0" href="#v1.9.0"><i>Latest</i><b>1.9.0</b><small>Dec 12</small><span>The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</span></a>
+      <a class="s3" style="--i:1" href="#v1.8.0"><b>1.8.0</b><small>Dec 11</small><span>Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span></a>
+      <a class="s2" style="--i:2" href="#v1.7.3"><b>1.7.3</b><small>Dec 10</small><span>Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span></a>
     </div>
   </div>
 </header>
@@ -324,8 +324,22 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.7</p></div>
   <div class="rels">
 
+<section class="release" id="v1.9.0">
+  <div class="rhead"><h2><a href="#v1.9.0">1.9.0</a></h2><span class="date">December 12, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</p>
+  <ul class="items">
+    <li><b>The agent’s own tabs.</b> Tabs an agent opens are marked with ✳ and grouped in the sidebar as “Claude · task”, with “N of 5”. A sixth tab replaces the agent’s oldest one, so it can’t flood your sidebar.</li>
+    <li><b>Closed when it’s done.</b> When the agent finishes, or its app disconnects, Meridian closes its tabs. A tab you clicked in or pinned stays and becomes yours. The toast has “Restore” if you want them back. The agent can’t close your tabs.</li>
+    <li><b>You see what it’s doing.</b> A bar above the agent’s tab says “✳ Claude · Clicking «Next»”, with “Take over” and Stop. The agent’s pointer moves to what it acts on, with a label like “Click · Next” or “Type · Address”.</li>
+    <li><b>Take over at any moment.</b> Click in the page or press “Take over” and the agent waits until you press “Hand back to Claude”. Stop ends its work and offers to close its tabs.</li>
+    <li><b>Site questions come to you.</b> When a site in the agent’s tab asks for your location, camera or notifications, the agent doesn’t answer. Control comes to you, and the bar says what the site is asking.</li>
+    <li><b>Agents check the account first.</b> Meridian’s guide for agents tells them to check which account is signed in before acting, and to call finish when they’re done.</li>
+    <li><b>A click in the Chats “+” menu is no longer lost.</b> Choosing an agent right after opening the menu sometimes did nothing; now it starts the chat.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.8.0">
-  <div class="rhead"><h2><a href="#v1.8.0">1.8.0</a></h2><span class="date">December 11, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.8.0">1.8.0</a></h2><span class="date">December 11, 2026</span></div>
   <p class="summary">Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</p>
   <ul class="items">
     <li><b>A chat with its own copy of the project.</b> Turn on “Own copy of the project” in the Chats “+” menu and the new chat works on its own branch in its own folder, so your files and the other chats stay as they are. Meridian brings over your .env files and installs dependencies first. When the chat starts its site, you can open it next to the chat. When you’re done, “Bring changes into the project…” merges them or opens a pull request.</li>
