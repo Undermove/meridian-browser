@@ -9,32 +9,36 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in Claude Code: runs the status line from the --settings it was given, as Claude Code
 // does after each answer, with the person's home (and their own status line) in HOME.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys, time
-args = sys.argv
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-now = time.time()
-status = {
-  'session_id': 's1', 'session_name': 'Fix the login page', 'transcript_path': os.path.join(cwd, 'session.jsonl'),
-  'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'}, 'workspace': {'project_dir': cwd, 'current_dir': cwd},
-  'context_window': {'context_window_size': 200000, 'used_percentage': int(open('ctx.txt').read()) if os.path.exists('ctx.txt') else 46,
-                     'current_usage': {'input_tokens': 10, 'cache_creation_input_tokens': 2000, 'cache_read_input_tokens': 89990, 'output_tokens': 300}},
-  'rate_limits': {'five_hour': {'used_percentage': 41.5, 'resets_at': now + 7200}, 'seven_day': {'used_percentage': 12, 'resets_at': now + 3 * 86400}},
-  'prompt_cache': {'requests': 12, 'misses': 1, 'hit_ratio': 0.87, 'warm': True, 'ttl': '5m', 'expires_at': now + 200, 'miss_causes': {'ttl_expired_5m': 1}},
-  'cost': {'total_cost_usd': 1.23},
-}
-sys.stdout.write('\\x1b]0;\\u2733 terminal title\\x07')
-out = subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env).stdout
-print('STATUS: ' + out, flush=True)
-sys.stdin.readline()
+// The stand-in Claude Code: runs the status line Meridian set (as Claude Code does, through the
+// shell) with a status like Claude Code's, prints what it said, and waits for a line.
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cp = require('child_process');
+const args = process.argv.slice(2);
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const home = path.join(cwd, 'home');
+const env = { ...process.env, HOME: home, USERPROFILE: home };
+delete env.CLAUDE_CONFIG_DIR;
+const now = Date.now() / 1000;
+const status = {
+  session_id: 's1', session_name: 'Fix the login page', transcript_path: path.join(cwd, 'session.jsonl'),
+  model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' }, workspace: { project_dir: cwd, current_dir: cwd },
+  context_window: { context_window_size: 200000, used_percentage: fs.existsSync('ctx.txt') ? parseInt(fs.readFileSync('ctx.txt', 'utf8'), 10) : 46,
+                    current_usage: { input_tokens: 10, cache_creation_input_tokens: 2000, cache_read_input_tokens: 89990, output_tokens: 300 } },
+  rate_limits: { five_hour: { used_percentage: 41.5, resets_at: now + 7200 }, seven_day: { used_percentage: 12, resets_at: now + 3 * 86400 } },
+  prompt_cache: { requests: 12, misses: 1, hit_ratio: 0.87, warm: true, ttl: '5m', expires_at: now + 200, miss_causes: { ttl_expired_5m: 1 } },
+  cost: { total_cost_usd: 1.23 },
+};
+process.stdout.write('\\x1b]0;\\u2733 terminal title\\x07');
+const out = cp.spawnSync(settings.statusLine.command, { shell: true, input: JSON.stringify(status), encoding: 'utf8', env }).stdout || '';
+process.stdout.write('STATUS: ' + out + '\\n');
+${READ_LINES}
+readLines(() => process.exit(0));
 `;
 
 // A transcript in Claude Code's format: the request's system prompt and tools, CLAUDE.md, skills; a
@@ -83,10 +87,10 @@ async function setup({ ownStatusLine, ctx, session }) {
   if (ctx) fs.writeFileSync(path.join(project, 'ctx.txt'), String(ctx));
   if (ownStatusLine) {
     fs.mkdirSync(path.join(project, 'home', '.claude'), { recursive: true });
-    fs.writeFileSync(path.join(project, 'home', '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'cat > /dev/null; echo MY-OWN-LINE' } }));
+    fs.writeFileSync(path.join(project, 'home', '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: process.platform === 'win32' ? 'echo MY-OWN-LINE' : 'cat > /dev/null; echo MY-OWN-LINE' } }));
   }
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
   await b.eval('app.$.tabstrip.runCommand(16, 0)');
@@ -110,7 +114,7 @@ async function click(wb, expr, { count = 1 } = {}) {
 const termText = `S.activeTerm ? [...Array(S.activeTerm.xterm.buffer.active.length).keys()].map((i) => S.activeTerm.xterm.buffer.active.getLine(i)?.translateToString(true)).join('\\n') : ''`;
 const tabName = `document.querySelector('#term-tab-list .ttab.active .name')?.textContent`;
 
-test('a Claude Code tab takes the session\'s name and shows its context; the topbar shows the usage limits; Context Insights explains the session', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('a Claude Code tab takes the session\'s name and shows its context; the topbar shows the usage limits; Context Insights explains the session', async () => {
   const { wb, done } = await setup({ ownStatusLine: true });
   try {
     await wb.eval(`launch('claude').then((t) => !!t)`);
@@ -171,7 +175,7 @@ test('a Claude Code tab takes the session\'s name and shows its context; the top
   } finally { await done(); }
 });
 
-test('without a status line of their own, Meridian\'s shows the context and limits; a shell tab takes its title', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('without a status line of their own, Meridian\'s shows the context and limits; a shell tab takes its title', async () => {
   const { wb, done } = await setup({ ownStatusLine: false });
   try {
     await wb.eval(`launch('claude').then((t) => !!t)`);
@@ -180,14 +184,18 @@ test('without a status line of their own, Meridian\'s shows the context and limi
     await wb.eval(`launch('shell').then((t) => !!t)`);
     await wb.waitFor(`S.activeTerm?.kind === 'shell'`);
     await sleep(800);
-    await wb.eval(`(() => { window.workbench.ptyWrite(S.activeTerm.id, "printf '\\\\033]0;deploy-logs\\\\007'; sleep 8\\r"); return true; })()`);
+    // A program's title: printf in a POSIX shell; on Windows (cmd here: the test's PATH has no PowerShell) title.
+    const setTitle = process.platform === 'win32'
+      ? `"title deploy-logs & timeout /t 8 /nobreak >nul\\r"`
+      : `"printf '\\\\033]0;deploy-logs\\\\007'; sleep 8\\r"`;
+    await wb.eval(`(() => { window.workbench.ptyWrite(S.activeTerm.id, ${setTitle}); return true; })()`);
     await wb.waitFor(`${tabName} === 'deploy-logs'`, 10000);
   } finally { await done(); }
 });
 
 // The context gauge sits on the tab's line, between the name and the icons: it slid down onto the
 // tab's bottom edge on the Mac.
-test('the context gauge sits on the tab\'s line, centred with its name, at every level', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('the context gauge sits on the tab\'s line, centred with its name, at every level', async () => {
   // 70%: the gauge turns yellow (it took another element's margin and size then).
   const { wb, done } = await setup({ ownStatusLine: false, ctx: 70 });
   try {
@@ -253,7 +261,7 @@ async function barPoint(wb, i) {
   return wb.eval(`(() => { const e = document.querySelectorAll('.ci-money .bar')[${i}]; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 }
 
-test('cost chart: each spike takes its cause only when the transcript proves it; click or drag shows the turns; the money still adds up', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('cost chart: each spike takes its cause only when the transcript proves it; click or drag shows the turns; the money still adds up', async () => {
   const { wb, project, done } = await setup({ ownStatusLine: false, session: causesTranscript() });
   try {
     await wb.eval(`launch('claude').then((t) => !!t)`);
