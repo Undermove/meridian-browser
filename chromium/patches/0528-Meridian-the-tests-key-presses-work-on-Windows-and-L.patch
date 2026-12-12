@@ -1,0 +1,149 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 12 Dec 2026 12:41:43 +0400
+Subject: [PATCH] Meridian: the tests' key presses work on Windows and Linux
+
+---
+ chrome/browser/meridian/sidebar_handler.cc | 120 ++++++++++++++++++++-
+ 1 file changed, 117 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 0621185b77550..86a09b863f420 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -48,6 +48,14 @@
+ #include "base/version.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "build/build_config.h"
++#if !BUILDFLAG(IS_MAC)
++#include "ui/aura/window.h"
++#include "ui/aura/window_tree_host.h"
++#include "ui/events/event.h"
++#include "ui/events/event_sink.h"
++#include "ui/events/keycodes/dom/dom_code.h"
++#include "ui/events/keycodes/keyboard_codes.h"
++#endif
+ #if BUILDFLAG(IS_WIN)
+ #include <windows.h>
+ 
+@@ -5748,11 +5756,117 @@ std::string SystemUserFullName() {
+   return std::string();
+ }
+ 
+-// Synthetic key presses go through AppKit on macOS (sidebar_handler_mac.mm);
+-// the tests that need them are macOS ones.
++namespace {
++
++// A macOS virtual key code (kVK_*) as the key in the same place here.
++ui::KeyboardCode KeyForMacKeyCode(uint16_t mac) {
++  static constexpr struct {
++    uint16_t mac;
++    ui::KeyboardCode key;
++  } kKeys[] = {
++      {0x00, ui::VKEY_A},      {0x01, ui::VKEY_S},      {0x02, ui::VKEY_D},
++      {0x03, ui::VKEY_F},      {0x04, ui::VKEY_H},      {0x05, ui::VKEY_G},
++      {0x06, ui::VKEY_Z},      {0x07, ui::VKEY_X},      {0x08, ui::VKEY_C},
++      {0x09, ui::VKEY_V},      {0x0B, ui::VKEY_B},      {0x0C, ui::VKEY_Q},
++      {0x0D, ui::VKEY_W},      {0x0E, ui::VKEY_E},      {0x0F, ui::VKEY_R},
++      {0x10, ui::VKEY_Y},      {0x11, ui::VKEY_T},      {0x12, ui::VKEY_1},
++      {0x13, ui::VKEY_2},      {0x14, ui::VKEY_3},      {0x15, ui::VKEY_4},
++      {0x16, ui::VKEY_6},      {0x17, ui::VKEY_5},      {0x18, ui::VKEY_OEM_PLUS},
++      {0x19, ui::VKEY_9},      {0x1A, ui::VKEY_7},      {0x1B, ui::VKEY_OEM_MINUS},
++      {0x1C, ui::VKEY_8},      {0x1D, ui::VKEY_0},      {0x1E, ui::VKEY_OEM_6},
++      {0x1F, ui::VKEY_O},      {0x20, ui::VKEY_U},      {0x21, ui::VKEY_OEM_4},
++      {0x22, ui::VKEY_I},      {0x23, ui::VKEY_P},      {0x24, ui::VKEY_RETURN},
++      {0x25, ui::VKEY_L},      {0x26, ui::VKEY_J},      {0x27, ui::VKEY_OEM_7},
++      {0x28, ui::VKEY_K},      {0x29, ui::VKEY_OEM_1},  {0x2A, ui::VKEY_OEM_5},
++      {0x2B, ui::VKEY_OEM_COMMA}, {0x2C, ui::VKEY_OEM_2}, {0x2D, ui::VKEY_N},
++      {0x2E, ui::VKEY_M},      {0x2F, ui::VKEY_OEM_PERIOD}, {0x30, ui::VKEY_TAB},
++      {0x31, ui::VKEY_SPACE},  {0x32, ui::VKEY_OEM_3},  {0x33, ui::VKEY_BACK},
++      {0x35, ui::VKEY_ESCAPE}, {0x73, ui::VKEY_HOME},   {0x74, ui::VKEY_PRIOR},
++      {0x75, ui::VKEY_DELETE}, {0x77, ui::VKEY_END},    {0x79, ui::VKEY_NEXT},
++      {0x7A, ui::VKEY_F1},     {0x7B, ui::VKEY_LEFT},   {0x7C, ui::VKEY_RIGHT},
++      {0x7D, ui::VKEY_DOWN},   {0x7E, ui::VKEY_UP},
++  };
++  for (const auto& k : kKeys) {
++    if (k.mac == mac) {
++      return k.key;
++    }
++  }
++  return ui::VKEY_UNKNOWN;
++}
++
++}  // namespace
++
++// The macOS tests' key presses, here: the key a person presses for the same
++// thing (keys.ts: ⌘ and ⌃ are Ctrl, ⌥ is Alt; ⌃1–9 are Alt+1–9, ⌘[ / ⌘] are
++// Alt+← / →, ⌘Y is Ctrl+H, ⌥⌘I is Ctrl+Shift+I, ⌃⌘F is F11), given to the
++// window as a key from the system is: accelerators, then the focused page
++// or view.
+ void SidebarHandler::TestKeyPress(uint16_t key_code,
+                                   const std::string& characters,
+-                                  uint32_t modifiers) {}
++                                  uint32_t modifiers) {
++  if (!HasTestSwitch("meridian-test-keys") || !browser_) {
++    return;
++  }
++  constexpr uint32_t kShift = 1u << 17, kCtrl = 1u << 18, kAlt = 1u << 19,
++                     kCmd = 1u << 20, kThroughApp = 1u << 30;
++  modifiers &= ~kThroughApp;
++  ui::KeyboardCode key = KeyForMacKeyCode(key_code);
++  if (key == ui::VKEY_UNKNOWN) {
++    LOG(ERROR) << "Meridian testKeyPress: no such key " << key_code;
++    return;
++  }
++  const bool cmd = modifiers & kCmd;
++  const bool ctrl = modifiers & kCtrl;
++  const bool alt = modifiers & kAlt;
++  const bool shift = modifiers & kShift;
++  int flags = (cmd || ctrl ? ui::EF_CONTROL_DOWN : 0) |
++              (alt ? ui::EF_ALT_DOWN : 0) | (shift ? ui::EF_SHIFT_DOWN : 0);
++  if (ctrl && !cmd && !alt && key >= ui::VKEY_1 && key <= ui::VKEY_9) {
++    flags = ui::EF_ALT_DOWN | (shift ? ui::EF_SHIFT_DOWN : 0);
++  } else if (cmd && !alt && !ctrl &&
++             (key == ui::VKEY_OEM_4 || key == ui::VKEY_OEM_6)) {
++    key = key == ui::VKEY_OEM_4 ? ui::VKEY_LEFT : ui::VKEY_RIGHT;
++    flags = ui::EF_ALT_DOWN;
++  } else if (cmd && !alt && !ctrl && !shift && key == ui::VKEY_Y) {
++    key = ui::VKEY_H;
++  } else if (cmd && alt && !ctrl && key == ui::VKEY_I) {
++    flags = ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN;
++  } else if (cmd && ctrl && !alt && key == ui::VKEY_F) {
++    key = ui::VKEY_F11;
++    flags = ui::EF_NONE;
++  }
++  // The window may be closing or gone (the key before closed it).
++  ui::BaseWindow* base_window = browser_->GetWindow();
++  aura::Window* window =
++      base_window ? base_window->GetNativeWindow() : nullptr;
++  aura::WindowTreeHost* host = window ? window->GetHost() : nullptr;
++  if (!host) {
++    LOG(ERROR) << "Meridian testKeyPress: no window";
++    return;
++  }
++  // Each event goes only while the window is there: a key may close it.
++  base::WeakPtr<SidebarHandler> self = weak_factory_.GetWeakPtr();
++  auto send = [&](ui::KeyEvent* event) {
++    if (!self || !browser_ || !browser_->GetWindow() ||
++        browser_->GetWindow()->GetNativeWindow() != window) {
++      return;
++    }
++    std::ignore = host->GetEventSink()->OnEventFromSource(event);
++  };
++  ui::KeyEvent down(ui::EventType::kKeyPressed, key, flags);
++  send(&down);
++  // A character, when nothing but Shift is held: what WM_CHAR adds.
++  if (!(flags & (ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN)) &&
++      characters.size() == 1 &&
++      static_cast<unsigned char>(characters[0]) >= 0x20 &&
++      static_cast<unsigned char>(characters[0]) < 0x7f) {
++    ui::KeyEvent ch = ui::KeyEvent::FromCharacter(
++        static_cast<char16_t>(characters[0]), key, ui::DomCode::NONE, flags);
++    send(&ch);
++  }
++  ui::KeyEvent up(ui::EventType::kKeyReleased, key, flags);
++  send(&up);
++}
+ 
+ namespace {
+ 

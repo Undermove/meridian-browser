@@ -24,8 +24,9 @@ DOCS = ROOT / 'docs'
 # home page, which is English now; two guides merged into others). The redirects are noindex and out
 # of the sitemap.
 RU_REDIRECTS = {'ru/index.html': '../'}
+# download/<os>/ pick the newest release that carries the file (a Mac-only release is GitHub's "latest").
 HAND_WRITTEN_HTML = {'demo/plain.html', 'arc-alternatives-spaces/index.html', 'vertical-tabs-windows/index.html',
-                     *RU_REDIRECTS}
+                     'download/windows/index.html', 'download/mac/index.html', *RU_REDIRECTS}
 # The pages built in Russian too, each at ru/ and the same place.
 RUSSIAN = ['changelog.html', *(f'{g}/index.html' for g in (
   'arc-alternatives', 'arc-shutdown', 'developers', 'export-arc-easels', 'import-from-arc', 'save-arc-boosts', 'windows'))]
