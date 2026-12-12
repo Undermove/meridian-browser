@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const T = 'app.$.tabstrip';
 const AA = 'app.$.agentAsks.shadowRoot';
@@ -15,69 +16,82 @@ const AA = 'app.$.agentAsks.shadowRoot';
 // A stand-in Claude Code, as the real one asks: the question in the terminal and the
 // PermissionRequest hooks at the same time; the first answer counts, the hooks still running are
 // dropped. Then PostToolUse (allowed) or Stop (denied), as Mission Control expects.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, queue, subprocess, sys, threading
-args = sys.argv
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-def ev(event, **f):
-    return json.dumps(dict(hook_event_name=event, session_id='s1', cwd=cwd, **f))
-def hook(event, **f):
-    for entry in settings['hooks'].get(event, []):
-        for h in entry['hooks']:
-            subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
-current = [None]
-def terminal():
-    for line in sys.stdin:
-        q = current[0]
-        if q: q.put(('terminal', {'behavior': 'allow' if line.strip() == 'y' else 'deny'}))
-threading.Thread(target=terminal, daemon=True).start()
-def permission(tool, inp, suggestions):
-    q = queue.Queue()
-    current[0] = q
-    hook('PreToolUse', tool_name=tool, tool_input=inp, tool_use_id='u-' + tool)
-    procs = []
-    for entry in settings['hooks'].get('PermissionRequest', []):
-        for h in entry['hooks']:
-            p = subprocess.Popen(h['command'], shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
-            p.stdin.write(ev('PermissionRequest', tool_name=tool, tool_input=inp, permission_suggestions=suggestions)); p.stdin.close()
-            procs.append(p)
-    def watch(p):
-        out = p.stdout.read()
-        try: q.put(('meridian', json.loads(out)['hookSpecificOutput']['decision']))
-        except Exception: pass
-    for p in procs: threading.Thread(target=watch, args=(p,), daemon=True).start()
-    print('QUESTION ' + tool, flush=True)
-    by, d = q.get()
-    current[0] = None
-    for p in procs:
-        if p.poll() is None:
-            try:
-                if hasattr(os, 'killpg'): os.killpg(p.pid, 9)
-                else: p.kill()
-            except Exception: pass
-    print('DECIDED %s %s %s' % (d['behavior'], by, json.dumps(d.get('updatedPermissions', []))), flush=True)
-    if d['behavior'] == 'allow': hook('PostToolUse', tool_name=tool, tool_input=inp, tool_use_id='u-' + tool, tool_response={})
-    else: hook('Stop')
-hook('SessionStart', model='claude-opus-5-5', source='startup')
-hook('UserPromptSubmit', prompt='go')
-permission('Bash', {'command': 'npm test'}, [{'type': 'addRules', 'rules': [{'toolName': 'Bash', 'ruleContent': 'npm test'}], 'behavior': 'allow', 'destination': 'localSettings'}])
-hook('UserPromptSubmit', prompt='go on')
-permission('Edit', {'file_path': cwd + '/app.js'}, [{'type': 'setMode', 'mode': 'acceptEdits', 'destination': 'session'}])
-hook('UserPromptSubmit', prompt='go on')
-permission('Bash', {'command': 'rm -rf build'}, [])
-hook('UserPromptSubmit', prompt='go on')
-permission('WebFetch', {'url': 'https://example.com/'}, [])
-hook('UserPromptSubmit', prompt='go on')
-permission('AskUserQuestion', {'questions': [{'question': 'Which one?'}]}, [])
-print('ALL DONE', flush=True)
-sys.stdin.readline()
+// The stand-in Claude Code (Node, through standIn: the same everywhere): asks five permission
+// questions through the hooks Meridian set; each is answered by Meridian's hook or in the terminal
+// (y / anything else), whichever comes first, as in Claude Code.
+const FAKE_CLAUDE = `const fs = require('fs'), cp = require('child_process');
+${READ_LINES}
+const args = process.argv.slice(2);
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const ev = (event, f = {}) => JSON.stringify({ hook_event_name: event, session_id: 's1', cwd, ...f });
+const hook = (event, f = {}) => {
+  for (const entry of settings.hooks[event] || []) {
+    for (const h of entry.hooks) cp.spawnSync(h.command, { shell: true, input: ev(event, f), encoding: 'utf8' });
+  }
+};
+// JSON as the test reads it (Python's json.dumps: ", " and ": ").
+const py = (v) => Array.isArray(v) ? '[' + v.map(py).join(', ') + ']'
+  : v && typeof v === 'object' ? '{' + Object.entries(v).map(([k, x]) => JSON.stringify(k) + ': ' + py(x)).join(', ') + '}'
+  : JSON.stringify(v);
+let current = null, done = false;
+readLines((line) => {
+  if (current) current('terminal', { behavior: line.trim() === 'y' ? 'allow' : 'deny' });
+  else if (done) process.exit(0);
+});
+// A hook and whatever it started (the shell, Meridian's program): all of it.
+const kill = (p) => {
+  if (p.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32') cp.spawnSync('taskkill', ['/pid', String(p.pid), '/t', '/f'], { stdio: 'ignore' });
+    else process.kill(-p.pid, 'SIGKILL');
+  } catch {}
+};
+const permission = (tool, input, suggestions) => new Promise((resolve) => {
+  hook('PreToolUse', { tool_name: tool, tool_input: input, tool_use_id: 'u-' + tool });
+  const procs = [];
+  current = (by, d) => {
+    if (!current) return;
+    current = null;
+    for (const p of procs) kill(p);
+    process.stdout.write('DECIDED ' + d.behavior + ' ' + by + ' ' + py(d.updatedPermissions || []) + '\\n');
+    if (d.behavior === 'allow') hook('PostToolUse', { tool_name: tool, tool_input: input, tool_use_id: 'u-' + tool, tool_response: {} });
+    else hook('Stop');
+    resolve();
+  };
+  for (const entry of settings.hooks.PermissionRequest || []) {
+    for (const h of entry.hooks) {
+      const p = cp.spawn(h.command, { shell: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'ignore'] });
+      let out = '';
+      p.stdout.on('data', (c) => { out += c; });
+      p.on('close', () => { try { const d = JSON.parse(out).hookSpecificOutput.decision; if (current) current('meridian', d); } catch {} });
+      p.stdin.end(ev('PermissionRequest', { tool_name: tool, tool_input: input, permission_suggestions: suggestions }));
+      procs.push(p);
+    }
+  }
+  process.stdout.write('QUESTION ' + tool + '\\n');
+});
+(async () => {
+  hook('SessionStart', { model: 'claude-opus-5-5', source: 'startup' });
+  hook('UserPromptSubmit', { prompt: 'go' });
+  await permission('Bash', { command: 'npm test' }, [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'localSettings' }]);
+  hook('UserPromptSubmit', { prompt: 'go on' });
+  await permission('Edit', { file_path: cwd + '/app.js' }, [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]);
+  hook('UserPromptSubmit', { prompt: 'go on' });
+  await permission('Bash', { command: 'rm -rf build' }, []);
+  hook('UserPromptSubmit', { prompt: 'go on' });
+  await permission('WebFetch', { url: 'https://example.com/' }, []);
+  hook('UserPromptSubmit', { prompt: 'go on' });
+  await permission('AskUserQuestion', { questions: [{ question: 'Which one?' }] }, []);
+  done = true;
+  process.stdout.write('ALL DONE\\n');
+})();
 `;
 
-test('an agent’s permission question: a card over any space’s page; Allow, Always, Deny, the terminal first, Open', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('an agent’s permission question: a card over any space’s page; Allow, Always, Deny, the terminal first, Open', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-aa-')));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify'] });
   let wb;
   const term = () => wb.eval(`S.terms.find((t) => t.kind === 'claude') ? (() => { const x = S.terms.find((t) => t.kind === 'claude').xterm.buffer.active; return [...Array(x.length).keys()].map((i) => x.getLine(i)?.translateToString(true)).join('\\n'); })() : ''`);
