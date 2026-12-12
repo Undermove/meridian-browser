@@ -227,8 +227,8 @@ test('full access: an MCP client lists, opens, reads, clicks, types, screenshots
     const local = await mcp.call('open_tab', { url: 'file:///etc/hosts' });
     assert.match(local.error || '', /only http\(s\) URLs/);
     assert.ok(!(await mcp.call('list_tabs')).value.some((t) => /file\//.test(t.url || '')), 'no tab for the file URL');
-    // The window names the agent while it works.
-    await b.waitFor(`app.$.agent.working && ${AG}.querySelector('.what').textContent.includes('test-client')`);
+    // The bar over its tab's page names the agent while it works.
+    await b.waitFor(`app.$.agent.working && (${AG}.querySelector('#agentBar .who')?.textContent || '').includes('test-client')`);
     const page = (await mcp.call('read_page')).value;
     assert.match(page.text, /Sign up/);
     const els = (await mcp.call('get_interactive_elements')).value;
