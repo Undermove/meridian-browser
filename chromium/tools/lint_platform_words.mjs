@@ -27,7 +27,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-const SRC = opt('--chromium') || path.join(process.env.CHROMIUM_DIR || path.join(os.homedir(), 'repos/chromium'), 'src');
+const SRC = path.resolve(opt('--chromium') || path.join(process.env.CHROMIUM_DIR || path.join(os.homedir(), 'repos/chromium'), 'src'));
 
 export const WORDS = [
   // As a word people read ("the keychain", "Keychain Access"), not a name in code (keychain:, keychainName_).
@@ -82,7 +82,7 @@ function files() {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory() && deep) add(p, re, deep);
-      else if (e.isFile() && re.test(e.name) && !SKIP_FILE.test(p) && !mac.has(p)) out.push(p);
+      else if (e.isFile() && re.test(e.name) && !SKIP_FILE.test(p.split(path.sep).join('/')) && !mac.has(p)) out.push(p);
     }
   };
   add(path.join(SRC, 'chrome/browser/resources/webui_browser/meridian'), /\.ts$/);
@@ -155,7 +155,7 @@ function lintCc(file, lines) {
   return found;
 }
 
-const rel = (f) => f.startsWith(SRC) ? path.relative(SRC, f) : path.relative(REPO, f);
+const rel = (f) => (f.startsWith(SRC) ? path.relative(SRC, f) : path.relative(REPO, f)).split(path.sep).join('/');
 
 export function lint() {
   const found = [];
