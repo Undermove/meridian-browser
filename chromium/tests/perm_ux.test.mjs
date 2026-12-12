@@ -9,90 +9,100 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const MC = 'app.$.mission.shadowRoot';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in Claude Code: runs its hooks like the real one (Mission Control's async ones, then the
 // blocking guard), one step after another, and prints what the guard said.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys, time
-args = sys.argv
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-tdir = os.path.join(cwd, '.transcripts')
-os.makedirs(os.path.join(tdir, 's1', 'subagents'), exist_ok=True)
-def ev(event, session='s1', **f):
-    return json.dumps(dict(hook_event_name=event, session_id=session, transcript_path=os.path.join(tdir, session + '.jsonl'), cwd=cwd, **f))
-def hook(event, session='s1', **f):
-    out = ''
-    entries = settings['hooks'].get(event, [])
-    tool = f.get('tool_name', '')
-    hs = [h for e in entries if e.get('matcher', '*') == '*' or tool in e.get('matcher', '').split('|') for h in e['hooks']]
-    for h in sorted(hs, key=lambda h: not h.get('async')):
-        out += subprocess.run(h['command'], shell=True, input=ev(event, session, **f), text=True, capture_output=True).stdout
-    return out
-def status(session='s1'):
-    cmd = settings['statusLine']['command']
-    # (A home of its own: never the person's status line.)
-    env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-    env.pop('CLAUDE_CONFIG_DIR', None)
-    subprocess.run(cmd, shell=True, input=json.dumps(dict(session_id=session, transcript_path=os.path.join(tdir, session + '.jsonl'), model={'display_name': 'Opus'}, workspace={'project_dir': cwd})), text=True, capture_output=True, env=env)
-def bash(label, command, session='s1', **f):
-    out = hook('PreToolUse', session, tool_name='Bash', tool_input={'command': command, 'description': 'Look at .env and credentials'}, tool_use_id='u-' + label, **f)
-    print(label + ' [' + out.strip() + ']', flush=True)
-    hook('PostToolUse', session, tool_name='Bash', tool_input={'command': command}, tool_use_id='u-' + label, tool_response={}, **f)
-hook('SessionStart', model='claude-opus-5-5', source='startup')
-status()
-hook('UserPromptSubmit', prompt='go')
-# Text that only mentions secret files: no question.
-bash('G1', "cd sub && python3 - <<'EOF'\\nimport json\\nd = {'hint': 'never cat .env or credentials.json or key.pem'}\\nprint(json.dumps(d))\\nEOF")
-bash('G1b', "cat >> upload.test.mjs <<'EOF'\\ntest('skips .env', () => { /* cat .env */ });\\nEOF")
-# A real read: the person answers in Mission Control.
-bash('G2', 'cat .env | head -3')
-# Holds until the test has seen that question close: the next question comes ~150 ms later.
-while not os.path.exists(os.path.join(cwd, 'go-g3')):
-    time.sleep(0.05)
-# A subagent of the same session reads it another way: allowed for the session.
-bash('G3', 'grep PORT ./.env', agent_id='a1', agent_type='general-purpose')
-# Another session (after /clear): asked again.
-bash('G4', 'cat .env', session='s2')
-# Claude Code's own permission question, answered in the row.
-p = subprocess.Popen(settings['hooks']['PermissionRequest'][0]['hooks'][0]['command'], shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-for e in settings['hooks']['PermissionRequest'][1:]:
-    for h in e['hooks']:
-        subprocess.run(h['command'], shell=True, input=ev('PermissionRequest', tool_name='Bash', tool_input={'command': 'npm test'}), text=True)
-p.stdin.write(ev('PermissionRequest', tool_name='Bash', tool_input={'command': 'npm test'}, permission_suggestions=[{'type': 'addRules', 'rules': [{'toolName': 'Bash', 'ruleContent': 'npm test'}], 'behavior': 'allow', 'destination': 'localSettings'}])); p.stdin.close()
-print('P1 <' + p.stdout.read().strip() + '>', flush=True)
-hook('PostToolUse', tool_name='Bash', tool_input={'command': 'npm test'}, tool_use_id='u-p1', tool_response={})
-# A background subagent, stopped by its parent.
-hook('PreToolUse', tool_name='Agent', tool_input={'description': 'Background digger', 'subagent_type': 'general-purpose', 'prompt': 'x'}, tool_use_id='t-bg')
-hook('SubagentStart', agent_id='a2', agent_type='general-purpose')
-hook('PostToolUse', tool_name='Agent', tool_input={'description': 'Background digger', 'subagent_type': 'general-purpose'}, tool_use_id='t-bg', tool_response={'isAsync': True, 'status': 'async_launched', 'agentId': 'a2'})
-hook('PreToolUse', agent_id='a2', agent_type='general-purpose', tool_name='Read', tool_input={'file_path': cwd + '/README.md'}, tool_use_id='r-a2')
-hook('PreToolUse', tool_name='TaskStop', tool_input={'task_id': 'a2'}, tool_use_id='t-stop')
-hook('PostToolUse', tool_name='TaskStop', tool_input={'task_id': 'a2'}, tool_use_id='t-stop', tool_response={})
-# A background subagent whose transcript says it was interrupted (no hook says so).
-hook('PreToolUse', tool_name='Agent', tool_input={'description': 'Quiet one', 'subagent_type': 'Explore', 'run_in_background': True}, tool_use_id='t-quiet')
-hook('SubagentStart', agent_id='a4', agent_type='Explore')
-with open(os.path.join(tdir, 's1', 'subagents', 'agent-a4.jsonl'), 'w') as f:
-    f.write(json.dumps({'type': 'assistant', 'message': {'role': 'assistant', 'stop_reason': 'tool_use', 'content': [{'type': 'tool_use'}]}}) + '\\n')
-    f.write(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'text', 'text': '[Request interrupted by user for tool use]'}]}}) + '\\n')
-# A foreground subagent the person interrupted (Esc): no SubagentStop, then the turn ends.
-hook('PreToolUse', tool_name='Agent', tool_input={'description': 'Foreground helper', 'subagent_type': 'general-purpose'}, tool_use_id='t-fg')
-hook('SubagentStart', agent_id='a3', agent_type='general-purpose')
-hook('Stop')
-print('ALL DONE', flush=True)
-sys.stdin.readline()
+// The stand-in Claude Code (Node, through standIn: the same everywhere): runs the hooks Meridian set
+// for reads of secret files, its own permission question and subagents, printing what they said.
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cp = require('child_process');
+${READ_LINES}
+const args = process.argv.slice(2);
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const cwd = process.cwd();
+const tdir = path.join(cwd, '.transcripts');
+fs.mkdirSync(path.join(tdir, 's1', 'subagents'), { recursive: true });
+const ev = (event, session = 's1', f = {}) => JSON.stringify({ hook_event_name: event, session_id: session, transcript_path: path.join(tdir, session + '.jsonl'), cwd, ...f });
+const hook = (event, session = 's1', f = {}) => {
+  const tool = f.tool_name || '';
+  const hs = (settings.hooks[event] || []).filter((e) => (e.matcher || '*') === '*' || (e.matcher || '').split('|').includes(tool)).flatMap((e) => e.hooks);
+  hs.sort((x, y) => (x.async ? 0 : 1) - (y.async ? 0 : 1));
+  let out = '';
+  for (const h of hs) out += cp.spawnSync(h.command, { shell: true, input: ev(event, session, f), encoding: 'utf8' }).stdout || '';
+  return out;
+};
+const status = (session = 's1') => {
+  // (A home of its own: never the person's status line.)
+  const home = path.join(cwd, 'home');
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env.CLAUDE_CONFIG_DIR;
+  cp.spawnSync(settings.statusLine.command, { shell: true, input: JSON.stringify({ session_id: session, transcript_path: path.join(tdir, session + '.jsonl'), model: { display_name: 'Opus' }, workspace: { project_dir: cwd } }), encoding: 'utf8', env });
+};
+const bash = (label, command, session = 's1', f = {}) => {
+  const out = hook('PreToolUse', session, { tool_name: 'Bash', tool_input: { command, description: 'Look at .env and credentials' }, tool_use_id: 'u-' + label, ...f });
+  process.stdout.write(label + ' [' + out.trim() + ']\\n');
+  hook('PostToolUse', session, { tool_name: 'Bash', tool_input: { command }, tool_use_id: 'u-' + label, tool_response: {}, ...f });
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  hook('SessionStart', 's1', { model: 'claude-opus-5-5', source: 'startup' });
+  status();
+  hook('UserPromptSubmit', 's1', { prompt: 'go' });
+  // Text that only mentions secret files: no question.
+  bash('G1', "cd sub && python3 - <<'EOF'\\nimport json\\nd = {'hint': 'never cat .env or credentials.json or key.pem'}\\nprint(json.dumps(d))\\nEOF");
+  bash('G1b', "cat >> upload.test.mjs <<'EOF'\\ntest('skips .env', () => { /* cat .env */ });\\nEOF");
+  // A real read: the person answers in Mission Control.
+  bash('G2', 'cat .env | head -3');
+  // Holds until the test has seen that question close: the next question comes ~150 ms later.
+  while (!fs.existsSync(path.join(cwd, 'go-g3'))) await sleep(50);
+  // A subagent of the same session reads it another way: allowed for the session.
+  bash('G3', 'grep PORT ./.env', 's1', { agent_id: 'a1', agent_type: 'general-purpose' });
+  // Another session (after /clear): asked again.
+  bash('G4', 'cat .env', 's2');
+  // Claude Code's own permission question, answered in the row.
+  const p = cp.spawn(settings.hooks.PermissionRequest[0].hooks[0].command, { shell: true, stdio: ['pipe', 'pipe', 'inherit'] });
+  let answer = '';
+  p.stdout.on('data', (d) => { answer += d; });
+  const ended = new Promise((r) => p.on('close', r));
+  for (const e of settings.hooks.PermissionRequest.slice(1)) {
+    for (const h of e.hooks) cp.spawnSync(h.command, { shell: true, input: ev('PermissionRequest', 's1', { tool_name: 'Bash', tool_input: { command: 'npm test' } }), encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] });
+  }
+  p.stdin.end(ev('PermissionRequest', 's1', { tool_name: 'Bash', tool_input: { command: 'npm test' }, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'localSettings' }] }));
+  await ended;
+  process.stdout.write('P1 <' + answer.trim() + '>\\n');
+  hook('PostToolUse', 's1', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: 'u-p1', tool_response: {} });
+  // A background subagent, stopped by its parent.
+  hook('PreToolUse', 's1', { tool_name: 'Agent', tool_input: { description: 'Background digger', subagent_type: 'general-purpose', prompt: 'x' }, tool_use_id: 't-bg' });
+  hook('SubagentStart', 's1', { agent_id: 'a2', agent_type: 'general-purpose' });
+  hook('PostToolUse', 's1', { tool_name: 'Agent', tool_input: { description: 'Background digger', subagent_type: 'general-purpose' }, tool_use_id: 't-bg', tool_response: { isAsync: true, status: 'async_launched', agentId: 'a2' } });
+  hook('PreToolUse', 's1', { agent_id: 'a2', agent_type: 'general-purpose', tool_name: 'Read', tool_input: { file_path: cwd + '/README.md' }, tool_use_id: 'r-a2' });
+  hook('PreToolUse', 's1', { tool_name: 'TaskStop', tool_input: { task_id: 'a2' }, tool_use_id: 't-stop' });
+  hook('PostToolUse', 's1', { tool_name: 'TaskStop', tool_input: { task_id: 'a2' }, tool_use_id: 't-stop', tool_response: {} });
+  // A background subagent whose transcript says it was interrupted (no hook says so).
+  hook('PreToolUse', 's1', { tool_name: 'Agent', tool_input: { description: 'Quiet one', subagent_type: 'Explore', run_in_background: true }, tool_use_id: 't-quiet' });
+  hook('SubagentStart', 's1', { agent_id: 'a4', agent_type: 'Explore' });
+  fs.writeFileSync(path.join(tdir, 's1', 'subagents', 'agent-a4.jsonl'),
+    JSON.stringify({ type: 'assistant', message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'tool_use' }] } }) + '\\n' +
+    JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } }) + '\\n');
+  // A foreground subagent the person interrupted (Esc): no SubagentStop, then the turn ends.
+  hook('PreToolUse', 's1', { tool_name: 'Agent', tool_input: { description: 'Foreground helper', subagent_type: 'general-purpose' }, tool_use_id: 't-fg' });
+  hook('SubagentStart', 's1', { agent_id: 'a3', agent_type: 'general-purpose' });
+  hook('Stop');
+  process.stdout.write('ALL DONE\\n');
+  readLines(() => process.exit(0));
+})();
 `;
 
-test('permission questions: real reads only, a session’s allowance, answers in Mission Control rows, stopped subagents', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('permission questions: real reads only, a session’s allowance, answers in Mission Control rows, stopped subagents', async () => {
   const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-pu-')));
   fs.mkdirSync(path.join(project, '.git'));
   fs.mkdirSync(path.join(project, 'sub'));
   fs.writeFileSync(path.join(project, '.env'), 'PORT=3000\n');
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   // The native dialog never answers: Mission Control does.
   const b = await launch(['about:blank'], { args: [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-test-dialog-answer=<wait>'] });
   const state = () => b.eval('app.$.tabstrip.handler_.getMissionState().then(({snapshotJson}) => JSON.parse(snapshotJson))');

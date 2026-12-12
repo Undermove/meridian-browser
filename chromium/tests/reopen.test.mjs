@@ -118,7 +118,7 @@ test('after a crash the tabs are back as after a quit, and ⇧⌘T opens no wind
   }
 });
 
-test('a Little window closed: ⇧⌘T brings its page back as a tab of the main window', async () => {
+test('a Little window closed: ⇧⌘T brings its page back as a tab of the main window', { skip: process.platform !== 'darwin' && 'opens a link from another app with a Swift helper (macOS)' }, async () => {
   const site = await startServer();
   const b = await launch([site.url('/p/Main')], { args: ARGS });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-open-'));

@@ -128,7 +128,7 @@ test('a real ⌘T opens the command bar, not a new tab', async () => {
 // chrome_command_ids.h. Menu commands run as their menu item would (TestCommand).
 const IDC = { copyUrl: 34071, copyMarkdown: 39726, littleWindow: 39727 };
 
-test('⇧⌥⌘C copies the page as a Markdown link; ⌥⌘N opens a Little Window', async () => {
+test('⇧⌥⌘C copies the page as a Markdown link; ⌥⌘N opens a Little Window', { skip: process.platform !== 'darwin' && 'reads the clipboard with pbpaste (on Windows the test would take the person’s own clipboard)' }, async () => {
   const { execFileSync } = await import('node:child_process');
   const saved = execFileSync('pbpaste');  // the person's clipboard comes back afterwards
   const b = await launch(['data:text/html,<title>A [b] c</title>'], { args: ['--meridian-test-keys'] });
@@ -222,7 +222,7 @@ test('⌘⌥↑/↓ through a long Today keep the active tab in sight; so does a
 });
 
 // Arc: ⇧⌘C copies the address without tracking parameters; so does the link button by it.
-test('⇧⌘C and the link button copy the address without utm_ and other tracking parameters', async () => {
+test('⇧⌘C and the link button copy the address without utm_ and other tracking parameters', { skip: process.platform !== 'darwin' && 'reads the clipboard with pbpaste (on Windows the test would take the person’s own clipboard)' }, async () => {
   const { execFileSync } = await import('node:child_process');
   const saved = execFileSync('pbpaste');  // the person's clipboard comes back afterwards
   const url = 'data:text/html,<title>T</title>';
