@@ -40,6 +40,8 @@
   .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
+  .s11{--bg:#2B1240;--ink:#FFB8E0;--g1:#4A1F6B;--g2:#1A0A28}
+  .s10{--bg:#FF5A4E;--ink:#2A0604;--g1:#FF9A7A;--g2:#D62A45}
   .s9{--bg:#FFF0D9;--ink:#120E22}
   /* grain over every world, as on the landing page */
   .grain::after, .line::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: overlay; border-radius: inherit;
@@ -72,7 +74,7 @@
     transition: transform .25s cubic-bezier(.3, 1.7, .5, 1), border-color .15s, background .15s; }
   .jump a::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--bg); }
   /* the dark world's own colour would not show on the night */
-  .jump a.s8::before { background: var(--ink); }
+  .jump a.s8::before, .jump a.s11::before { background: var(--ink); }
   .jump a:hover { transform: translateY(-2px); border-color: var(--cream); background: color-mix(in srgb, var(--cream) 8%, transparent); }
 
   /* the three newest releases: a level stack, the newest in colour */
@@ -126,7 +128,7 @@
   /* a release: a slab on a side wall */
   /* a slab is lighter than its world; on the dark worlds it leans to the world's ink */
   .line { --card: color-mix(in srgb, var(--bg) 72%, #fff); }
-  .line.s3, .line.s6, .line.s8 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
+  .line.s3, .line.s6, .line.s8, .line.s11 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
   .rels { display: grid; gap: 34px; align-content: start; }
   .release { position: relative; padding: 30px 34px 26px; border-radius: 28px; scroll-margin-top: 110px;
     background: var(--card); box-shadow: 0 8px 0 color-mix(in srgb, var(--bg) 62%, #000);
@@ -246,13 +248,13 @@
     <div>
       <span lang="en"><h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i></span></h1></span><span lang="ru"><h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1></span>
       <ul class="jump">
-        <li style="--i:0"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:1"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:2"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:3"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:4"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:5"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:6"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:7"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:8"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:1"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:2"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:3"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:4"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:5"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:6"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:7"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:8"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:9"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:10"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.8.0"><i><span lang="en">Latest</span><span lang="ru">Последняя</span></i><b>1.8.0</b><small><span lang="en">Dec 11</span><span lang="ru">11 дек</span></small><span><span lang="en">Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span><span lang="ru">Workbench 1.8: чат может работать в своей копии проекта, строки диффа можно комментировать, а закрытый чат возвращается по ⇧⌘T.</span></span></a>
-      <a class="s3" style="--i:1" href="#v1.7.3"><b>1.7.3</b><small><span lang="en">Dec 10</span><span lang="ru">10 дек</span></small><span><span lang="en">Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span><span lang="ru">Workbench продолжает после лимита, Ctrl+Tab ходит по недавним вкладкам как в Arc, а упавшая страница говорит об этом.</span></span></a>
-      <a class="s2" style="--i:2" href="#v1.7.2"><b>1.7.2</b><small><span lang="en">Dec 7</span><span lang="ru">7 дек</span></small><span><span lang="en">Agents keep working in the background after you quit, and Workbench terminals fit, remember and edit like Terminal.</span><span lang="ru">Агенты работают в фоне и после выхода, а терминалы Workbench занимают всю ширину, помнят историю и редактируются как в Терминале.</span></span></a>
+      <a class="s0" style="--i:0" href="#v1.9.0"><i><span lang="en">Latest</span><span lang="ru">Последняя</span></i><b>1.9.0</b><small><span lang="en">Dec 12</span><span lang="ru">12 дек</span></small><span><span lang="en">The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</span><span lang="ru">Рабочее место агента: агент работает в своих вкладках, показывает, что делает, закрывает их, когда закончил, а управление можно забрать в любой момент.</span></span></a>
+      <a class="s3" style="--i:1" href="#v1.8.0"><b>1.8.0</b><small><span lang="en">Dec 11</span><span lang="ru">11 дек</span></small><span><span lang="en">Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span><span lang="ru">Workbench 1.8: чат может работать в своей копии проекта, строки диффа можно комментировать, а закрытый чат возвращается по ⇧⌘T.</span></span></a>
+      <a class="s2" style="--i:2" href="#v1.7.3"><b>1.7.3</b><small><span lang="en">Dec 10</span><span lang="ru">10 дек</span></small><span><span lang="en">Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span><span lang="ru">Workbench продолжает после лимита, Ctrl+Tab ходит по недавним вкладкам как в Arc, а упавшая страница говорит об этом.</span></span></a>
     </div>
   </div>
 </header>
@@ -260,12 +262,33 @@
 
 <main>
 
-<div class="line s7" id="line-1-7">
-  <div class="side"><p class="ln">1.7</p></div>
+<div class="line s11" id="line-1-9">
+  <div class="side"><p class="ln">1.9</p></div>
+  <div class="rels">
+
+<section class="release" id="v1.9.0">
+  <div class="rhead"><h2><a href="#v1.9.0">1.9.0</a></h2><span class="date"><span lang="en">December 12, 2026</span><span lang="ru">12 декабря 2026</span></span><span class="tag"><span lang="en">Latest</span><span lang="ru">Последняя</span></span></div>
+  <p class="summary"><span lang="en">The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</span><span lang="ru">Рабочее место агента: агент работает в своих вкладках, показывает, что делает, закрывает их, когда закончил, а управление можно забрать в любой момент.</span></p>
+  <ul class="items">
+    <li><span lang="en"><b>The agent’s own tabs.</b> Tabs an agent opens are marked with ✳ and grouped in the sidebar as “Claude · task”, with “N of 5”. A sixth tab replaces the agent’s oldest one, so it can’t flood your sidebar.</span><span lang="ru"><b>Свои вкладки у агента.</b> Вкладки, которые открыл агент, помечены ✳ и собраны в боковой панели в группу «Claude · задача» с подписью «N из 5». Шестая вкладка заменяет самую старую вкладку агента, так что боковую панель он не завалит.</span></li>
+    <li><span lang="en"><b>Closed when it’s done.</b> When the agent finishes, or its app disconnects, Meridian closes its tabs. A tab you clicked in or pinned stays and becomes yours. The toast has “Restore” if you want them back. The agent can’t close your tabs.</span><span lang="ru"><b>Закрываются, когда агент закончил.</b> Когда агент заканчивает работу или его приложение отключается, Meridian закрывает его вкладки. Вкладка, где вы кликали или которую закрепили, остаётся и становится вашей. В уведомлении есть «Вернуть», если вкладки ещё нужны. Ваши вкладки агент закрыть не может.</span></li>
+    <li><span lang="en"><b>You see what it’s doing.</b> A bar above the agent’s tab says “✳ Claude · Clicking «Next»”, with “Take over” and Stop. The agent’s pointer moves to what it acts on, with a label like “Click · Next” or “Type · Address”.</span><span lang="ru"><b>Видно, что делает агент.</b> Над вкладкой агента полоска «✳ Claude · Нажимает «Дальше»» с кнопками «Управлять самому» и Stop. Указатель агента двигается к тому, с чем он работает, с подписью вроде «Клик · Дальше» или «Ввод · Адрес».</span></li>
+    <li><span lang="en"><b>Take over at any moment.</b> Click in the page or press “Take over” and the agent waits until you press “Hand back to Claude”. Stop ends its work and offers to close its tabs.</span><span lang="ru"><b>Управление можно забрать в любой момент.</b> Кликните по странице или нажмите «Управлять самому», и агент подождёт, пока вы не нажмёте «Вернуть Claude». Stop останавливает его работу и предлагает закрыть его вкладки.</span></li>
+    <li><span lang="en"><b>Site questions come to you.</b> When a site in the agent’s tab asks for your location, camera or notifications, the agent doesn’t answer. Control comes to you, and the bar says what the site is asking.</span><span lang="ru"><b>Вопросы сайтов — к вам.</b> Когда сайт во вкладке агента спрашивает геолокацию, камеру или уведомления, агент не отвечает. Управление переходит к вам, а полоска говорит, что спрашивает сайт.</span></li>
+    <li><span lang="en"><b>Agents check the account first.</b> Meridian’s guide for agents tells them to check which account is signed in before acting, and to call finish when they’re done.</span><span lang="ru"><b>Агенты сначала проверяют аккаунт.</b> Подсказка Meridian для агентов велит сначала проверить, в какой аккаунт выполнен вход, а по окончании вызвать finish.</span></li>
+    <li><span lang="en"><b>A click in the Chats “+” menu is no longer lost.</b> Choosing an agent right after opening the menu sometimes did nothing; now it starts the chat.</span><span lang="ru"><b>Клик в меню «+» над чатами больше не теряется.</b> Если выбрать агента сразу после открытия меню, иногда ничего не происходило; теперь чат запускается.</span></li>
+  </ul>
+</section>
+
+  </div>
+</div>
+
+<div class="line s10" id="line-1-8">
+  <div class="side"><p class="ln">1.8</p></div>
   <div class="rels">
 
 <section class="release" id="v1.8.0">
-  <div class="rhead"><h2><a href="#v1.8.0">1.8.0</a></h2><span class="date"><span lang="en">December 11, 2026</span><span lang="ru">11 декабря 2026</span></span><span class="tag"><span lang="en">Latest</span><span lang="ru">Последняя</span></span></div>
+  <div class="rhead"><h2><a href="#v1.8.0">1.8.0</a></h2><span class="date"><span lang="en">December 11, 2026</span><span lang="ru">11 декабря 2026</span></span></div>
   <p class="summary"><span lang="en">Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span><span lang="ru">Workbench 1.8: чат может работать в своей копии проекта, строки диффа можно комментировать, а закрытый чат возвращается по ⇧⌘T.</span></p>
   <ul class="items">
     <li><span lang="en"><b>A chat with its own copy of the project.</b> Turn on “Own copy of the project” in the Chats “+” menu and the new chat works on its own branch in its own folder, so your files and the other chats stay as they are. Meridian brings over your .env files and installs dependencies first. When the chat starts its site, you can open it next to the chat. When you’re done, “Bring changes into the project…” merges them or opens a pull request.</span><span lang="ru"><b>Чат со своей копией проекта.</b> Включите «Own copy of the project» в меню «+» над чатами, и новый чат будет работать в своей папке на своей ветке, а ваши файлы и другие чаты останутся как были. Meridian сначала перенесёт файлы .env и поставит зависимости. Когда чат запустит свой сайт, его можно открыть рядом с чатом. Закончили — «Bring changes into the project…» вольёт изменения или откроет пулл-реквест.</span></li>
@@ -279,6 +302,13 @@
     <li><span lang="en"><b>A Claude Code plugin.</b> Run <code>/plugin install meridian --marketplace Undermove/meridian-browser</code> to teach Claude Code when and how to use Meridian.</span><span lang="ru"><b>Плагин для Claude Code.</b> Команда <code>/plugin install meridian --marketplace Undermove/meridian-browser</code> научит Claude Code, когда и как пользоваться Meridian.</span></li>
   </ul>
 </section>
+
+  </div>
+</div>
+
+<div class="line s7" id="line-1-7">
+  <div class="side"><p class="ln">1.7</p></div>
+  <div class="rels">
 
 <section class="release" id="v1.7.3">
   <div class="rhead"><h2><a href="#v1.7.3">1.7.3</a></h2><span class="date"><span lang="en">December 10, 2026</span><span lang="ru">10 декабря 2026</span></span></div>

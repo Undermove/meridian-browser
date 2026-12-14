@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { READ_LINES, standIn } from './stand_in.mjs';
 
 const MC = 'app.$.mission.shadowRoot';
 const ST = 'app.$.settings.shadowRoot';
@@ -18,35 +19,39 @@ const DONT_ASK = 'Don’t ask again for this file in this project';
 
 // A stand-in Claude Code: runs the guard like the real one for each step in steps.json (in its
 // folder), one after another, and prints what the guard said. A restored tab (--resume) does nothing.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv
-if '--resume' in args:
-    print('RESUMED', flush=True)
-    sys.stdin.readline()
-    sys.exit(0)
-settings = json.load(open(args[args.index('--settings') + 1]))
-cwd = os.getcwd()
-tdir = os.path.join(cwd, '.transcripts')
-os.makedirs(tdir, exist_ok=True)
-def ev(event, session, **f):
-    return json.dumps(dict(hook_event_name=event, session_id=session, transcript_path=os.path.join(tdir, session + '.jsonl'), cwd=cwd, **f))
-def hook(event, session, **f):
-    out = ''
-    tool = f.get('tool_name', '')
-    hs = [h for e in settings['hooks'].get(event, []) if e.get('matcher', '*') == '*' or tool in e.get('matcher', '').split('|') for h in e['hooks']]
-    for h in sorted(hs, key=lambda h: not h.get('async')):
-        out += subprocess.run(h['command'], shell=True, input=ev(event, session, **f), text=True, capture_output=True).stdout
-    return out
-hook('SessionStart', 's1', model='claude-opus-5-5', source='startup')
-hook('UserPromptSubmit', 's1', prompt='go')
-for step in json.load(open(os.path.join(cwd, 'steps.json'))):
-    s = step['session']
-    out = hook('PreToolUse', s, tool_name='Bash', tool_input={'command': step['command']}, tool_use_id='u-' + step['label'])
-    print(step['label'] + ' [' + out.strip() + ']', flush=True)
-    hook('PostToolUse', s, tool_name='Bash', tool_input={'command': step['command']}, tool_use_id='u-' + step['label'], tool_response={})
-print('ALL DONE', flush=True)
-sys.stdin.readline()
+// The stand-in Claude Code (Node, through standIn: the same everywhere): runs the hooks Meridian set
+// for each step in steps.json and prints what they said.
+const FAKE_CLAUDE = `const fs = require('fs'), path = require('path'), cp = require('child_process');
+${READ_LINES}
+const args = process.argv.slice(2);
+if (args.includes('--resume')) {
+  process.stdout.write('RESUMED\\n');
+  readLines(() => process.exit(0));
+} else {
+  const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+  const cwd = process.cwd();
+  const tdir = path.join(cwd, '.transcripts');
+  fs.mkdirSync(tdir, { recursive: true });
+  const ev = (event, session, f) => JSON.stringify({ hook_event_name: event, session_id: session, transcript_path: path.join(tdir, session + '.jsonl'), cwd, ...f });
+  const hook = (event, session, f = {}) => {
+    const tool = f.tool_name || '';
+    const hs = (settings.hooks[event] || []).filter((e) => (e.matcher || '*') === '*' || (e.matcher || '').split('|').includes(tool)).flatMap((e) => e.hooks);
+    hs.sort((x, y) => (x.async ? 0 : 1) - (y.async ? 0 : 1));
+    let out = '';
+    for (const h of hs) out += cp.spawnSync(h.command, { shell: true, input: ev(event, session, f), encoding: 'utf8' }).stdout || '';
+    return out;
+  };
+  hook('SessionStart', 's1', { model: 'claude-opus-5-5', source: 'startup' });
+  hook('UserPromptSubmit', 's1', { prompt: 'go' });
+  for (const step of JSON.parse(fs.readFileSync(path.join(cwd, 'steps.json'), 'utf8'))) {
+    const s = step.session;
+    const out = hook('PreToolUse', s, { tool_name: 'Bash', tool_input: { command: step.command }, tool_use_id: 'u-' + step.label });
+    process.stdout.write(step.label + ' [' + out.trim() + ']\\n');
+    hook('PostToolUse', s, { tool_name: 'Bash', tool_input: { command: step.command }, tool_use_id: 'u-' + step.label, tool_response: {} });
+  }
+  process.stdout.write('ALL DONE\\n');
+  readLines(() => process.exit(0));
+}
 `;
 
 function makeProject(prefix) {
@@ -118,10 +123,10 @@ async function session(profile, bin, project, steps, dialogAnswer) {
     async end() { try { wb.close(); } catch {} await b.quit(); } };
 }
 
-test('secret files: don’t ask again in this project; loading into the environment isn’t asked', { skip: process.platform === 'win32' && 'the stand-in Claude Code is a Python script' }, async () => {
+test('secret files: don’t ask again in this project; loading into the environment isn’t asked', async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   const projectA = makeProject('meridian-so-a-');
   const projectB = makeProject('meridian-so-b-');
   const ownersCommand = 'set -a; source .env.local 2>/dev/null; set +a; curl -s -H "Authorization: Bearer $KAITEN_TOKEN" "https://example.invalid/api/latest/cards?limit=5"';

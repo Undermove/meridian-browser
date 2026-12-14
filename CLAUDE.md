@@ -82,6 +82,15 @@ Before calling a UI feature done, run it from each of these starting states:
    - Warn about the keychain prompt **before** the first launch of a new build: ad-hoc signing
      means every build asks once.
 
+## 6b. Merge only on green
+- A PR is merged only when every check is green, `site` included. Never `gh pr merge --admin`
+  and never merge "past" a red check, even one that looks unrelated: #417 and #419 went in with
+  `site` red, and the red was a real changelog layout bug and a broken download button.
+- A red check on main that isn't yours is still fixed first (or the user is told), not merged over.
+- Site pages: `site/` is the source, `python3 site/build.py` writes `docs/`. A changelog release
+  goes in the line of its minor version; a new minor (1.8, 1.9…) opens a new `.line` with its own
+  colour world and a Versions entry.
+
 ## 7. Never touch the user's system state from tests
 Keep these intact:
 - the keyboard layout (`--meridian-keep-keyboard-layout`);
