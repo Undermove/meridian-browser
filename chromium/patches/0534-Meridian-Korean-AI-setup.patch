@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Subject: [PATCH] Meridian: Korean strings for the AI setup step
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Keep untranslated labels in English and retain Russian UI behavior.
+---
+diff --git a/chrome/browser/resources/webui_browser/meridian/improve_words.ts b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
+index a8eeab4..e0608cb 100644
+--- a/chrome/browser/resources/webui_browser/meridian/improve_words.ts
++++ b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
+@@ -7,16 +7,22 @@
+ // site's Zaps, each with its name. Its words in Russian or English (the
+ // browser's language).
+ 
+-export function improveInRussian(): boolean {
++function uiLanguage(): string {
+   return (document.documentElement.lang || navigator.language || '')
+-      .toLowerCase()
+-      .startsWith('ru');
++      .toLowerCase();
++}
++
++export function improveInRussian(): boolean {
++  return uiLanguage().startsWith('ru');
+ }
+ 
+-// One locale everywhere: Russian words in a Russian browser, English words
+-// otherwise (never one inside the other).
+-export function tr(ru: string, en: string): string {
+-  return improveInRussian() ? ru : en;
++// Keep English as the fallback for strings without a Korean translation.
++export function tr(ru: string, en: string, ko?: string): string {
++  const lang = uiLanguage();
++  if (lang === 'ko' || lang.startsWith('ko-')) {
++    return ko ?? en;
++  }
++  return lang.startsWith('ru') ? ru : en;
+ }
+ 
+ // A Zap the AI picked carries its name as a comment ("ytd-rich-shelf-renderer
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+index 64f9c1f..01f55f7 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+@@ -17,7 +17,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+   <div class="top">
+     <div class="grow"></div>
+     <button id="skip" class="skip" ?hidden="${this.step_ === 'done'}"
+-        @click="${this.onSkipClick_}">${tr('Пропустить', 'Skip')}</button>
++        @click="${this.onSkipClick_}">${tr('Пропустить', 'Skip', '건너뛰기')}</button>
+   </div>
+   <div class="stage">
+     ${repeat([this.step_], s => s, () => html`
+@@ -49,32 +49,38 @@ export function getHtml(this: MeridianOnboardingElement) {
+           <div class="ai-ask">
+             <div class="ai-orb"><i></i><i></i><i></i></div>
+             <h2>${tr(`На компьютере есть ${this.aiBrand_}`,
+-                     `We found ${this.aiBrand_} on your computer`)}</h2>
++                     `We found ${this.aiBrand_} on your computer`,
++                     `${this.aiBrand_} 앱을 찾았습니다`)}</h2>
+             <p class="ai-question">${tr('Настроить Meridian под вас?',
+-                                        'Set up Meridian for you?')}</p>
++                                        'Set up Meridian for you?',
++                                        'AI가 Meridian을 설정하도록 할까요?')}</p>
+             <div class="ai-found">
+               ${this.aiFound_.map(c => html`
+                 <span>${agentLogo(c.id, 16)} ${c.name}</span>`)}
+             </div>
+             <button id="aiYes" class="btn primary big"
+                 ?disabled="${!!this.busy_}" @click="${this.onAiYesClick_}">
+-              ${this.busy_ || tr('Да, настроить', 'Yes, set it up')}
++              ${this.busy_ || tr('Да, настроить', 'Yes, set it up', '설정하기')}
+             </button>
+             <button id="aiNo" class="link" ?hidden="${!!this.busy_}"
+-                @click="${this.onAiNoClick_}">${tr('Не сейчас', 'Not now')}</button>
++                @click="${this.onAiNoClick_}">${tr('Не сейчас', 'Not now', '나중에')}</button>
+             <p class="whisper">${tr(
+                 'Он сможет управлять Meridian: открывать страницы, нажимать ' +
+                     'и печатать, в том числе на сайтах, где вы вошли в ' +
+                     'аккаунт.',
+                 'It will be able to control Meridian: open pages, click and ' +
+-                    'type, also on sites where you are signed in.')}
++                    'type, also on sites where you are signed in.',
++                'AI는 Meridian에서 페이지를 열고 클릭하거나 텍스트를 입력할 수 있습니다. ' +
++                    '로그인한 사이트에서도 마찬가지입니다.')}
+               ${this.aiProvider_ ? tr(
+                 'Чтобы предложить настройку, он получит только названия ' +
+                     'ваших пространств и сайты, которыми вы пользуетесь. ' +
+                     'Ваши страницы, пароли и историю он не получит.',
+                 'To suggest your setup it gets only your space names and ' +
+                     'the sites you use, never your pages, passwords or ' +
+-                    'history.') : ''}</p>
++                    'history.',
++                'AI는 설정을 제안하기 위해 스페이스 이름과 이용하는 사이트 정보만 받습니다. ' +
++                    '페이지 내용, 비밀번호, 방문 기록은 받지 않습니다.') : ''}</p>
+           </div>` : ''}
+ 
+         ${this.step_ === 'signin' ? html`
+@@ -415,7 +421,8 @@ export function getHtml(this: MeridianOnboardingElement) {
+     <div class="dots">
+       ${this.dots_.map(d => html`
+         <button class="dot ${d.cls}" data-index="${d.index}"
+-            aria-label="${tr(`Шаг ${d.index + 1}`, `Step ${d.index + 1}`)}"
++            aria-label="${tr(`Шаг ${d.index + 1}`, `Step ${d.index + 1}`,
++                             `${d.index + 1}단계`)}"
+             @click="${this.onDotClick_}">
+         </button>`)}
+     </div>
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 7b5ad23..21dbcd3 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -855,7 +855,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.busy_) {
+       return;
+     }
+-    this.busy_ = tr('Подключаю…', 'Connecting…');
++    this.busy_ = tr('Подключаю…', 'Connecting…', '연결 중…');
+     const failed: string[] = [];
+     const restart: string[] = [];
+     const why: string[] = [];
