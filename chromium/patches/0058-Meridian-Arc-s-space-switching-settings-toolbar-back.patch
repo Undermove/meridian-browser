@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 16:27:29 +0400
-Subject: [PATCH 058/502] Meridian: Arc's space switching, settings toolbar,
+Subject: [PATCH 058/535] Meridian: Arc's space switching, settings toolbar,
  back arrow over the page
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -32,7 +32,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 501 insertions(+), 101 deletions(-)
 
 diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
-index d375174abc..9655f2ec9d 100644
+index 657900e93ea33..665c699519603 100644
 --- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 +++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 @@ -34,10 +34,22 @@
@@ -107,10 +107,10 @@ index d375174abc..9655f2ec9d 100644
  
  // Meridian: the WebUI browser frame (chrome://webui-browser) has no history of
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 778a7b8878..252f32e58b 100644
+index d15895c4856cf..c6d2f44ec7c8d 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -737,7 +737,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -735,7 +735,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
    protected onMeridianShowSettings_(e: CustomEvent<SectionId|undefined>) {
      this.closeSiteControl_();
@@ -119,7 +119,7 @@ index 778a7b8878..252f32e58b 100644
    }
  
    protected onMeridianAsk_() {
-@@ -924,9 +924,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -922,9 +922,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
          this.$.tabstrip.openUrl('https://chromewebstore.google.com/');
          break;
        case 'settings':
@@ -133,7 +133,7 @@ index 778a7b8878..252f32e58b 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 1efa7008ae..9dec90c912 100644
+index 1efa7008ae4cc..9dec90c912d7e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -63,9 +63,10 @@ button:disabled {
@@ -253,7 +253,7 @@ index 1efa7008ae..9dec90c912 100644
  
  /* ------------------------------------------------------------ body */
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 2a31b7e3ea..abcd52c2f2 100644
+index 2a31b7e3ea2fc..abcd52c2f2f7e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -12,39 +12,92 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -425,7 +425,7 @@ index 2a31b7e3ea..abcd52c2f2 100644
              <h2>Updates</h2>
              <div class="card">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index e0b016e566..31ddb34fbd 100644
+index e0b016e566175..31ddb34fbdce2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -16,7 +16,16 @@ import './member_card.js';
@@ -490,7 +490,7 @@ index e0b016e566..31ddb34fbd 100644
      this.otherAgents_ = !!this.settings_?.aiOtherAgents;
      this.autoOn_ = chosen === '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 0eabeb5c20..b34ad9af36 100644
+index 0eabeb5c2092c..b34ad9af36e05 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -49,15 +49,34 @@ button {
@@ -531,7 +531,7 @@ index 0eabeb5c20..b34ad9af36 100644
    width: 0;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 730e7ac799..144d28078e 100644
+index 730e7ac799452..144d28078e4ec 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -15,6 +15,7 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -571,7 +571,7 @@ index 730e7ac799..144d28078e 100644
    <button id="updateBanner" class="update-banner"
        title="Meridian quits and opens again with your tabs"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 34997b305f..721c41ab47 100644
+index 34997b305fb80..721c41ab47e7d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -108,6 +108,23 @@ export function downloadStatus(d: Download): string {
@@ -904,7 +904,7 @@ index 34997b305f..721c41ab47 100644
        this.placeMenus_();
      }
 diff --git a/chrome/browser/ui/cocoa/history_overlay_controller.mm b/chrome/browser/ui/cocoa/history_overlay_controller.mm
-index 278340d773..f52924cd1c 100644
+index 278340d773567..f52924cd1cc7b 100644
 --- a/chrome/browser/ui/cocoa/history_overlay_controller.mm
 +++ b/chrome/browser/ui/cocoa/history_overlay_controller.mm
 @@ -128,7 +128,9 @@ const CGFloat kShieldHeightCompletionAdjust = 10;

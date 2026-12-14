@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 19:51:08 +0400
-Subject: [PATCH 176/502] Meridian: ask before anything goes to an online AI
+Subject: [PATCH 176/535] Meridian: ask before anything goes to an online AI
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -37,7 +37,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/ai_consent.ts
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 9ddf598703..cc5e0196a2 100644
+index 9ddf598703c50..cc5e0196a2e36 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -522,6 +522,21 @@ std::string NeutralizePage(std::string text) {
@@ -204,7 +204,7 @@ index 9ddf598703..cc5e0196a2 100644
    if (!session) {
      session = std::make_unique<Session>();
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index ec762576fd..8cc50292fb 100644
+index ec762576fd785..8cc50292fb779 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -85,6 +85,25 @@ class AiService : public KeyedService {
@@ -248,7 +248,7 @@ index ec762576fd..8cc50292fb 100644
    // uncached starts (a page can move links under a still cursor).
    std::map<GURL, std::pair<base::TimeTicks, Preview>> previews_;
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 3a29b11568..c5de57ba2e 100644
+index 3a29b1156894f..c5de57ba2e92a 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -27,6 +27,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -260,7 +260,7 @@ index 3a29b11568..c5de57ba2e 100644
    registry->RegisterDictionaryPref(kAiModels);
    registry->RegisterBooleanPref(kAiOtherAgents, false);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 604a57b404..24dc774ea4 100644
+index 604a57b404235..24dc774ea447a 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -48,6 +48,9 @@ inline constexpr char kAiKey[] = "meridian.ai_key";
@@ -274,7 +274,7 @@ index 604a57b404..24dc774ea4 100644
  // (base64).
  inline constexpr char kAiCloudKeys[] = "meridian.ai_cloud_keys";
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 39fcfe1b55..1f2fb3c66e 100644
+index 39fcfe1b555e7..1f2fb3c66e47c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -350,6 +350,9 @@ struct Settings {
@@ -299,7 +299,7 @@ index 39fcfe1b55..1f2fb3c66e 100644
    OnAiEvent(string session_id, string type, string text);
    // Mission Control (mission_control.h): its snapshot as JSON on every
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index c5e7b74638..fb9a50d562 100644
+index c5e7b74638b78..fb9a50d562b26 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -251,6 +251,10 @@ mojom::ItemPtr ToMojo(const Item& item) {
@@ -381,7 +381,7 @@ index c5e7b74638..fb9a50d562 100644
    if (uploads == "ask" || uploads == "always" || uploads == "never") {
      prefs->SetString(prefs::kAgentUploads, uploads);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index a4a127d924..214ef4f391 100644
+index a4a127d9249e2..214ef4f3912c4 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -14,6 +14,7 @@
@@ -403,7 +403,7 @@ index a4a127d924..214ef4f391 100644
                         const std::string& client,
                         const std::string& summary,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 51e9075619..39f34683af 100644
+index 51e907561935b..39f34683afd5a 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -6,6 +6,7 @@
@@ -551,7 +551,7 @@ index 51e9075619..39f34683af 100644
    // The counts for the topbar chip.
    base::DictValue counts = snapshot.FindDict("counts")->Clone();
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 71de36e2dc..24bf98cecd 100644
+index 71de36e2dc4b3..24bf98cecddab 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -177,6 +177,9 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -565,7 +565,7 @@ index 71de36e2dc..24bf98cecd 100644
    // Context Insights, by transcript: each read on where the last one stopped.
    std::map<std::string, std::unique_ptr<ContextInsights>> insights_;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index e417335161..d93526f398 100644
+index e4173351619bb..d93526f398207 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -47,6 +47,8 @@ build_webui("build") {
@@ -586,7 +586,7 @@ index e417335161..d93526f398 100644
      "meridian/command_bar.css",
      "meridian/home.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index f8ccf7af1d..a2b3a4c3b4 100644
+index f8ccf7af1d34a..a2b3a4c3b44e8 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -171,6 +171,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -600,7 +600,7 @@ index f8ccf7af1d..a2b3a4c3b4 100644
        @meridian-open-url="${this.onMeridianOpenUrl_}">
    </meridian-update-sheet>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 3b809070ca..c4de721bea 100644
+index b1b08759e85c9..52602871bc2cb 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -22,6 +22,7 @@ import './meridian/ask.js';
@@ -613,7 +613,7 @@ index 3b809070ca..c4de721bea 100644
  import './meridian/boost_editor.js';
 diff --git a/chrome/browser/resources/webui_browser/meridian/ai_consent.css b/chrome/browser/resources/webui_browser/meridian/ai_consent.css
 new file mode 100644
-index 0000000000..6048b57c59
+index 0000000000000..6048b57c59958
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/ai_consent.css
 @@ -0,0 +1,110 @@
@@ -729,7 +729,7 @@ index 0000000000..6048b57c59
 +
 diff --git a/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts b/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts
 new file mode 100644
-index 0000000000..c96f2f4f94
+index 0000000000000..c96f2f4f9420e
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts
 @@ -0,0 +1,38 @@
@@ -773,7 +773,7 @@ index 0000000000..c96f2f4f94
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/ai_consent.ts b/chrome/browser/resources/webui_browser/meridian/ai_consent.ts
 new file mode 100644
-index 0000000000..f4c71ca129
+index 0000000000000..f4c71ca1294a6
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/ai_consent.ts
 @@ -0,0 +1,122 @@
@@ -900,7 +900,7 @@ index 0000000000..f4c71ca129
 +
 +customElements.define(MeridianAiConsentElement.is, MeridianAiConsentElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 6403010087..ee0aadbf81 100644
+index 6403010087e91..ee0aadbf81da8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -558,6 +558,35 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -940,7 +940,7 @@ index 6403010087..ee0aadbf81 100644
              <h2>Agents</h2>
              <div class="card">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index c95050532f..363eb627b7 100644
+index c95050532f03c..363eb627b7226 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -709,6 +709,8 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -953,10 +953,10 @@ index c95050532f..363eb627b7 100644
    }
  
 diff --git a/tools/gritsettings/resource_ids.spec b/tools/gritsettings/resource_ids.spec
-index e9e1f4b9a1..84fec5b31e 100644
+index 46c9e21268baa..33b18136a9dec 100644
 --- a/tools/gritsettings/resource_ids.spec
 +++ b/tools/gritsettings/resource_ids.spec
-@@ -908,7 +908,7 @@
+@@ -913,7 +913,7 @@
      "includes": [5230],
    },
    "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/webui_browser/resources.grd": {

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 11 Dec 2026 02:24:27 +0400
-Subject: [PATCH] Meridian: agents can run several steps in one call, get a
- receipt, and wait for more
+Subject: [PATCH 524/535] Meridian: agents can run several steps in one call,
+ get a receipt, and wait for more
 
 run_steps (agent_tools.json): a tab and up to 20 steps, each {tool, args}
 with the arguments that tool takes (click, hover, type_text, press_key,
@@ -44,7 +44,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/agent/agent_steps_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index de7bdc9915..c0e91b2a35 100644
+index de7bdc9915e76..c0e91b2a35c87 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -110,6 +110,17 @@ source_set("agent_input") {
@@ -90,7 +90,7 @@ index de7bdc9915..c0e91b2a35 100644
      ":approval_text",
      ":commands",
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 69f0020e1c..20cd4405dd 100644
+index 69f0020e1c6e1..20cd4405dd7f8 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -25,6 +25,7 @@
@@ -682,7 +682,7 @@ index 69f0020e1c..20cd4405dd 100644
  
  // ------------------------------------------------------------------ dialogs
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index d53c711b7c..82830585e6 100644
+index d53c711b7c0b1..82830585e6415 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -127,6 +127,12 @@ class AgentService : public KeyedService {
@@ -700,7 +700,7 @@ index d53c711b7c..82830585e6 100644
    void WaitForUser(std::unique_ptr<Call> call);
 diff --git a/chrome/browser/meridian/agent/agent_steps.cc b/chrome/browser/meridian/agent/agent_steps.cc
 new file mode 100644
-index 0000000000..36aa0a8767
+index 0000000000000..36aa0a87675f2
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_steps.cc
 @@ -0,0 +1,265 @@
@@ -971,7 +971,7 @@ index 0000000000..36aa0a8767
 +}  // namespace meridian::agent_steps
 diff --git a/chrome/browser/meridian/agent/agent_steps.h b/chrome/browser/meridian/agent/agent_steps.h
 new file mode 100644
-index 0000000000..69d99413ad
+index 0000000000000..69d99413adbd1
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_steps.h
 @@ -0,0 +1,111 @@
@@ -1088,7 +1088,7 @@ index 0000000000..69d99413ad
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_STEPS_H_
 diff --git a/chrome/browser/meridian/agent/agent_steps_unittest.cc b/chrome/browser/meridian/agent/agent_steps_unittest.cc
 new file mode 100644
-index 0000000000..63d45a13a5
+index 0000000000000..63d45a13a55e0
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_steps_unittest.cc
 @@ -0,0 +1,190 @@
@@ -1283,7 +1283,7 @@ index 0000000000..63d45a13a5
 +}  // namespace
 +}  // namespace meridian::agent_steps
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 983b19bb28..84012d93ff 100644
+index 983b19bb288a6..84012d93ff569 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -223,7 +223,7 @@
@@ -1407,7 +1407,7 @@ index 983b19bb28..84012d93ff 100644
     "type": "object",
     "properties": {}
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index fdcb54ce03..e8c6753eaa 100644
+index fdcb54ce03f97..e8c6753eaabdb 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -180,7 +180,20 @@ std::string BrowserSummary(const std::string& name, const base::DictValue& i) {

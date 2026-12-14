@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 18:53:12 +0400
-Subject: [PATCH 384/502] =?UTF-8?q?Meridian:=20the=20toolkit's=20panels=20?=
+Subject: [PATCH 384/535] =?UTF-8?q?Meridian:=20the=20toolkit's=20panels=20?=
  =?UTF-8?q?say=20less=20=E2=80=94=20one=20main=20action=20each,=20the=20re?=
  =?UTF-8?q?st=20under=20=C2=AB=C2=B7=C2=B7=C2=B7=C2=BB,=20no=20second=20ti?=
  =?UTF-8?q?tle?=
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 18 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index 1a9697af2b..f75c85ce6f 100644
+index 1a9697af2b71b..f75c85ce6f45f 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -379,6 +379,14 @@ pre.code { margin: 0 16px; max-height: 330px; overflow: auto; background: var(--

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 9 Nov 2026 02:06:42 +0400
-Subject: [PATCH 106/502] Meridian: macOS decodes every AAC (AudioToolbox), not
+Subject: [PATCH 106/535] Meridian: macOS decodes every AAC (AudioToolbox), not
  just xHE-AAC
 
 Meridian's FFmpeg has no AAC decoder, so AAC LC, HE-AAC and HE-AAC v2
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 83 insertions(+), 12 deletions(-)
 
 diff --git a/media/filters/mac/audio_toolbox_audio_decoder.cc b/media/filters/mac/audio_toolbox_audio_decoder.cc
-index 03c8cf1b0e..ea5597c6ed 100644
+index 03c8cf1b0eaaf..ea5597c6edab8 100644
 --- a/media/filters/mac/audio_toolbox_audio_decoder.cc
 +++ b/media/filters/mac/audio_toolbox_audio_decoder.cc
 @@ -41,12 +41,43 @@ bool CanUseAudioToolbox(const AudioDecoderConfig& config) {
@@ -171,7 +171,7 @@ index 03c8cf1b0e..ea5597c6ed 100644
      // recommended by Fraunhofer. AC3/E-AC3 doesn't support set this,
      // so limit this to xHE-AAC only.
 diff --git a/media/filters/mac/audio_toolbox_audio_decoder.h b/media/filters/mac/audio_toolbox_audio_decoder.h
-index b50c0ca201..4b54fa57e5 100644
+index b50c0ca201a93..4b54fa57e5497 100644
 --- a/media/filters/mac/audio_toolbox_audio_decoder.h
 +++ b/media/filters/mac/audio_toolbox_audio_decoder.h
 @@ -75,6 +75,9 @@ class MEDIA_EXPORT AudioToolboxAudioDecoder : public AudioDecoder {
@@ -185,7 +185,7 @@ index b50c0ca201..4b54fa57e5 100644
    // flush (EOS).
    base::TimeDelta last_input_timestamp_ = kNoTimestamp;
 diff --git a/media/mojo/services/gpu_mojo_media_client_mac.cc b/media/mojo/services/gpu_mojo_media_client_mac.cc
-index 1d1ec8a5db..16ff4187a2 100644
+index 1d1ec8a5dbba2..16ff4187a2784 100644
 --- a/media/mojo/services/gpu_mojo_media_client_mac.cc
 +++ b/media/mojo/services/gpu_mojo_media_client_mac.cc
 @@ -33,6 +33,8 @@ class GpuMojoMediaClientMac final : public GpuMojoMediaClient {

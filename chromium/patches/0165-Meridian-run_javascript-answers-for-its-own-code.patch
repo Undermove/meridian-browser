@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 19:49:33 +0400
-Subject: [PATCH 165/502] Meridian: run_javascript answers for its own code
+Subject: [PATCH 165/535] Meridian: run_javascript answers for its own code
 
 Each call has its own result slot (code that didn't compile, or a call still
 running, handed back the previous call's result); the code runs as an
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 74 insertions(+), 20 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 8d9976c549..7e7c2390f3 100644
+index 8d9976c549d99..7e7c2390f3b3d 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -2252,36 +2252,57 @@ void AgentService::RunJavaScript(std::unique_ptr<Call> call) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:07 +0400
-Subject: [PATCH 468/502] Meridian: finished features are on for everyone, no
+Subject: [PATCH 468/535] Meridian: finished features are on for everyone, no
  flags or switches
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -53,7 +53,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  30 files changed, 58 insertions(+), 326 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 2e5eb3572e..b0cd32e5a7 100644
+index 2e5eb3572ee41..b0cd32e5a7c4e 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -933,8 +933,7 @@ std::string AiService::CurrentProvider() const {
@@ -80,7 +80,7 @@ index 2e5eb3572e..b0cd32e5a7 100644
      }
      for (const ai::Detected& d : *found) {
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index 5152f0d708..62335d5446 100644
+index 5152f0d7089cb..62335d54460a8 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -593,8 +593,7 @@ std::optional<bool> PiAuth(const std::string& out, std::string*) {
@@ -104,7 +104,7 @@ index 5152f0d708..62335d5446 100644
      }
      for (const Detected& d : found) {
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 403eb5443d..5f695b31de 100644
+index 403eb5443ddc0..5f695b31de273 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -22,9 +22,8 @@ namespace meridian::ai {
@@ -136,7 +136,7 @@ index 403eb5443d..5f695b31de 100644
  // One CLI run.
  struct CommandSpec {
 diff --git a/chrome/browser/meridian/ai/providers_unittest.cc b/chrome/browser/meridian/ai/providers_unittest.cc
-index 8119b98623..188bc7a719 100644
+index 8119b98623365..188bc7a719633 100644
 --- a/chrome/browser/meridian/ai/providers_unittest.cc
 +++ b/chrome/browser/meridian/ai/providers_unittest.cc
 @@ -484,60 +484,54 @@ TEST(ProvidersTest, FriendlyErrors) {
@@ -217,7 +217,7 @@ index 8119b98623..188bc7a719 100644
  
  }  // namespace
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index ddbc33254d..08946636cc 100644
+index ddbc33254dcfc..08946636cc4f1 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -40,10 +40,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -246,7 +246,7 @@ index ddbc33254d..08946636cc 100644
  }
  
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 4205a1c40a..b5f8af9998 100644
+index 4205a1c40a142..b5f8af999835b 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -79,24 +79,17 @@ inline constexpr char kAiModels[] = "meridian.ai_models";
@@ -295,7 +295,7 @@ index 4205a1c40a..b5f8af9998 100644
  // bug target, the brand's colours/fonts).
  inline constexpr char kToolkitStore[] = "meridian.toolkit.store";
 diff --git a/chrome/browser/meridian/report.cc b/chrome/browser/meridian/report.cc
-index be9cb5730c..6aa59d3da6 100644
+index be9cb5730cffb..6aa59d3da6588 100644
 --- a/chrome/browser/meridian/report.cc
 +++ b/chrome/browser/meridian/report.cc
 @@ -325,7 +325,6 @@ Facts::Facts(const Facts&) = default;
@@ -315,7 +315,7 @@ index be9cb5730c..6aa59d3da6 100644
    md += "\n## AIs Meridian can use\n";
    std::vector<std::string> missing;
 diff --git a/chrome/browser/meridian/report.h b/chrome/browser/meridian/report.h
-index 4f892953c0..99a1e4f6f4 100644
+index 4f892953c0572..99a1e4f6f48ec 100644
 --- a/chrome/browser/meridian/report.h
 +++ b/chrome/browser/meridian/report.h
 @@ -89,11 +89,10 @@ struct Facts {
@@ -332,7 +332,7 @@ index 4f892953c0..99a1e4f6f4 100644
    std::vector<Agent> agents;
    std::vector<std::string> agents_seen;
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index c5bf7f5678..b2f0d787f0 100644
+index c5bf7f5678069..b2f0d787f0c67 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -397,18 +397,10 @@ struct Settings {
@@ -369,7 +369,7 @@ index c5bf7f5678..b2f0d787f0 100644
  
    // The command bar's "Little Window": a new one (⌥⌘N).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index fc2d736994..4281c4b6a4 100644
+index fc2d736994371..4281c4b6a4262 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1220,11 +1220,6 @@ void SidebarHandler::CopyLink() {
@@ -429,7 +429,7 @@ index fc2d736994..4281c4b6a4 100644
      std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
          settings->member_name, base::TRIM_ALL));
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4ffadb0f1e..97848119e1 100644
+index 4ffadb0f1e736..97848119e164e 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -206,7 +206,6 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -441,7 +441,7 @@ index 4ffadb0f1e..97848119e1 100644
    void TestKeyPress(uint16_t key_code,
                      const std::string& characters,
 diff --git a/chrome/browser/meridian/sidebar_handler_report.cc b/chrome/browser/meridian/sidebar_handler_report.cc
-index a333bd8a22..a3861deede 100644
+index a333bd8a22b59..a3861deede2cf 100644
 --- a/chrome/browser/meridian/sidebar_handler_report.cc
 +++ b/chrome/browser/meridian/sidebar_handler_report.cc
 @@ -230,7 +230,6 @@ void SidebarHandler::GetReport(GetReportCallback callback) {
@@ -453,7 +453,7 @@ index a333bd8a22..a3861deede 100644
    facts.agents_seen = report::AgentsSeen();
    facts.errors = report::RecentErrors();
 diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
-index a8341088e1..d53b1fa0f0 100644
+index a8341088e1140..d53b1fa0f08aa 100644
 --- a/chrome/browser/meridian/sidebar_handler_studio.cc
 +++ b/chrome/browser/meridian/sidebar_handler_studio.cc
 @@ -28,16 +28,10 @@ namespace meridian {
@@ -509,7 +509,7 @@ index a8341088e1..d53b1fa0f0 100644
  
  void SidebarHandler::StudioRemixState(const std::string& state,
 diff --git a/chrome/browser/meridian/status_bubble.cc b/chrome/browser/meridian/status_bubble.cc
-index c1f45fb0b5..41dc799824 100644
+index c1f45fb0b5d52..41dc799824bbd 100644
 --- a/chrome/browser/meridian/status_bubble.cc
 +++ b/chrome/browser/meridian/status_bubble.cc
 @@ -80,8 +80,7 @@ void StatusBubble::Show() {
@@ -523,7 +523,7 @@ index c1f45fb0b5..41dc799824 100644
    }
    AiService* ai = AiServiceFactory::GetForProfile(profile);
 diff --git a/chrome/browser/meridian/toolkit/toolkit_menu.h b/chrome/browser/meridian/toolkit/toolkit_menu.h
-index cb212678fc..0981da19a4 100644
+index cb212678fcc6d..0981da19a47d9 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_menu.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_menu.h
 @@ -7,8 +7,6 @@
@@ -551,7 +551,7 @@ index cb212678fc..0981da19a4 100644
  // ⇧⌘X and the lens button by the address: the dock in `contents` on or off.
  bool Toggle(content::WebContents* contents);
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index db7ce5892f..6dd68f80f0 100644
+index db7ce5892f314..6dd68f80f0efe 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -10,7 +10,6 @@
@@ -644,7 +644,7 @@ index db7ce5892f..6dd68f80f0 100644
  
  bool ContextAction(content::WebContents* contents,
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index 18fbeb0a5e..fe5beed4a2 100644
+index 18fbeb0a5e009..fe5beed4a2438 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -24,13 +24,12 @@ namespace meridian::toolkit {
@@ -671,7 +671,7 @@ index 18fbeb0a5e..fe5beed4a2 100644
    void ApplyPhone(base::DictValue spec);
    // Closes the phone this page opened (the page back in its split).
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 130e9d3b6b..d716b81d95 100644
+index 130e9d3b6b506..d716b81d954b6 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -8,7 +8,6 @@
@@ -757,7 +757,7 @@ index 130e9d3b6b..d716b81d95 100644
          return std::move(reply).Run(base::Value(false));
        }
 diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
-index 26b068cc9a..ecf8b0188e 100644
+index 26b068cc9a56c..ecf8b0188e410 100644
 --- a/chrome/browser/meridian/workbench/studio.h
 +++ b/chrome/browser/meridian/workbench/studio.h
 @@ -20,9 +20,7 @@ namespace meridian::workbench {
@@ -772,7 +772,7 @@ index 26b068cc9a..ecf8b0188e 100644
  // What a session started from Studio is told on top of Claude Code's own
  // prompt (--append-system-prompt): keep the person's originals, say what it
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index cf171cbed5..c162143ec0 100644
+index cf171cbed57d2..c162143ec0905 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -3064,9 +3064,8 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
@@ -840,10 +840,10 @@ index cf171cbed5..c162143ec0 100644
    // over Studio instead of beside it.
    NavigateParams params(browser, target,
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 039def56f2..ae36f04907 100644
+index ff4336663639c..e295fabd3b56c 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -3590,12 +3590,11 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
+@@ -3594,12 +3594,11 @@ void RenderViewContextMenu::AppendMeridianAskItem() {
    menu_model_.AddItemWithStringId(IDC_MERIDIAN_ASK_PAGE, IDS_MERIDIAN_ASK_PAGE);
  }
  
@@ -859,7 +859,7 @@ index 039def56f2..ae36f04907 100644
        !(params_.page_url.SchemeIsHTTPOrHTTPS() ||
          params_.page_url.SchemeIsFile()) ||
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 70562de1f0..0a50418598 100644
+index 70562de1f000f..0a50418598d90 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -97,7 +97,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -872,7 +872,7 @@ index 70562de1f0..0a50418598 100644
          ${icon('lens', 15)}
        </button>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index f02eaf0bf3..2888bb12c5 100644
+index 4576c5c2d494c..87f260273e13b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -196,7 +196,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -892,7 +892,7 @@ index f02eaf0bf3..2888bb12c5 100644
    protected accessor commandBarTabs_: CommandBarTab[] = [];
    protected accessor tabStripInset_: number =
        loadTimeData.valueExists('tabStripInset') ?
-@@ -638,9 +635,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -640,9 +637,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected override firstUpdated() {
@@ -903,7 +903,7 @@ index f02eaf0bf3..2888bb12c5 100644
      browserProxyFactory.getInstance()
          .callbackRouter.setFocusToLocationBar.addListener(
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
-index e80da04a32..5f9d6e6187 100644
+index e80da04a32e67..5f9d6e6187ae0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
 @@ -16,17 +16,6 @@ const FLAG_KEY = 'meridian.remix';
@@ -925,7 +925,7 @@ index e80da04a32..5f9d6e6187 100644
    try {
      const value = localStorage.getItem(FLAG_KEY);
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index fe516deba0..54f8550554 100644
+index fe516deba03aa..54f8550554290 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -640,18 +640,6 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -1008,7 +1008,7 @@ index fe516deba0..54f8550554 100644
                  <div class="row-text">
                    <div class="row-label">Show recent projects</div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index b9ce6c4311..f54c3c9095 100644
+index b9ce6c4311716..f54c3c9095878 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -305,7 +305,6 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -1103,7 +1103,7 @@ index b9ce6c4311..f54c3c9095 100644
    protected onAdblockChange_(e: Event) {
      this.save_({adblock: (e.target as HTMLInputElement).checked});
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
-index d9f3d22860..051b2dac6f 100644
+index d9f3d228601cc..051b2dac6f661 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -63,10 +63,6 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
@@ -1118,7 +1118,7 @@ index d9f3d22860..051b2dac6f 100644
           'Notify me when an agent', ['mission control', 'notify']),
    option('ai-access', 'ai', 'AI', 'What Agents May Do', 'What agents may do',
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index b0266264e4..dadcd95464 100644
+index b0266264e458e..dadcd95464bd4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1070,12 +1070,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -1136,7 +1136,7 @@ index b0266264e4..dadcd95464 100644
      this.handler_.toggleDesignerTools();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 128f609704..fb05d7d716 100644
+index 128f609704260..fb05d7d716155 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -18,7 +18,7 @@ import type {IconName} from './icons.js';
@@ -1160,18 +1160,18 @@ index 128f609704..fb05d7d716 100644
      this.boostHost_ = state.host;
      this.remixRow_ = remixEnabled() && !!state.host;
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 1a40178a90..e534a79353 100644
+index 3fd92760c71c9..573e811ee8a5e 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -4,7 +4,6 @@
+@@ -6,7 +6,6 @@
  
  #include "chrome/browser/meridian/commands.h"
  #include "chrome/browser/meridian/sidebar_handler.h"
 -#include "chrome/browser/meridian/toolkit/toolkit_menu.h"
- #include "chrome/browser/ui/browser_command_controller.h"
  
- #include <stddef.h>
-@@ -666,11 +665,6 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+ #include <algorithm>
+ #include <string>
+@@ -537,11 +536,6 @@ bool BrowserCommandController::SupportsCommand(int id) const {
  }
  
  bool BrowserCommandController::IsCommandEnabled(int id) const {

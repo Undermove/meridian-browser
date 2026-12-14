@@ -3,7 +3,7 @@ From: =?UTF-8?q?=D0=90=D0=BB=D0=B5=D0=BA=D1=81=D0=B0=D0=BD=D0=B4=D1=80=20?=
  =?UTF-8?q?=D0=A2=D1=83=D0=BC=D0=B0=D0=B9=D0=BA=D0=B8=D0=BD?=
  <AATumaykin@tsum.ru>
 Date: Thu, 26 Nov 2026 13:48:32 +0300
-Subject: [PATCH 463/502] Meridian: the About page runs on Meridian's own
+Subject: [PATCH 463/535] Meridian: the About page runs on Meridian's own
  updater and version
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -30,10 +30,10 @@ chromium/tests/about_page.test.mjs.
  5 files changed, 86 insertions(+), 114 deletions(-)
 
 diff --git a/chrome/browser/ui/webui/help/BUILD.gn b/chrome/browser/ui/webui/help/BUILD.gn
-index 45aa60407f..5de1f23e73 100644
+index 5cc560e0f3521..7b1f9be2a6a64 100644
 --- a/chrome/browser/ui/webui/help/BUILD.gn
 +++ b/chrome/browser/ui/webui/help/BUILD.gn
-@@ -42,12 +42,7 @@ source_set("help") {
+@@ -43,12 +43,7 @@ source_set("help") {
    if (is_mac) {
      sources = [ "version_updater_mac.mm" ]
      deps += [
@@ -48,7 +48,7 @@ index 45aa60407f..5de1f23e73 100644
      frameworks = [ "Foundation.framework" ]
    }
 diff --git a/chrome/browser/ui/webui/help/version_updater_mac.mm b/chrome/browser/ui/webui/help/version_updater_mac.mm
-index 57648956fa..704ba6fc51 100644
+index 57648956faf50..704ba6fc5144c 100644
 --- a/chrome/browser/ui/webui/help/version_updater_mac.mm
 +++ b/chrome/browser/ui/webui/help/version_updater_mac.mm
 @@ -4,129 +4,94 @@
@@ -253,7 +253,7 @@ index 57648956fa..704ba6fc51 100644
  
  }  // namespace
 diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
-index 9b02231934..41c92b02ac 100644
+index f0596c82d3aa7..84f1f33e58c2d 100644
 --- a/chrome/browser/ui/webui/settings/BUILD.gn
 +++ b/chrome/browser/ui/webui/settings/BUILD.gn
 @@ -245,6 +245,7 @@ source_set("impl") {
@@ -265,7 +265,7 @@ index 9b02231934..41c92b02ac 100644
      "//chrome/browser/metrics/critical_user_journeys",
      "//chrome/browser/net",
 diff --git a/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc b/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc
-index d7a133cff0..d0be643dc1 100644
+index d7a133cff0cfa..d0be643dc1358 100644
 --- a/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc
 +++ b/chrome/browser/ui/webui/settings/browser_lifetime_handler.cc
 @@ -9,6 +9,7 @@
@@ -290,10 +290,10 @@ index d7a133cff0..d0be643dc1 100644
  }
  
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index f7eca2dda7..9f7ee933c1 100644
+index 417b0088bfee2..a623c3ef32d1a 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -33,6 +33,7 @@
+@@ -34,6 +34,7 @@
  #include "chrome/browser/glic/public/glic_feature.h"
  #include "chrome/browser/glic/public/glic_provider_spec.h"
  #include "chrome/browser/indigo/resources/grit/indigo_strings.h"
@@ -301,7 +301,7 @@ index f7eca2dda7..9f7ee933c1 100644
  #include "chrome/browser/net/system_network_context_manager.h"
  #include "chrome/browser/obsolete_system/obsolete_system.h"
  #include "chrome/browser/performance_manager/public/user_tuning/battery_saver_mode_manager.h"
-@@ -67,7 +68,6 @@
+@@ -68,7 +69,6 @@
  #include "chrome/browser/ui/webui/settings/reset_settings_handler.h"
  #include "chrome/browser/ui/webui/settings/settings_utils.h"
  #include "chrome/browser/ui/webui/settings/shared_settings_localized_strings_provider.h"
@@ -309,7 +309,7 @@ index f7eca2dda7..9f7ee933c1 100644
  #include "chrome/common/channel_info.h"
  #include "chrome/common/chrome_features.h"
  #include "chrome/common/chrome_switches.h"
-@@ -363,7 +363,11 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+@@ -350,7 +350,11 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
        l10n_util::GetStringUTF16(IDS_SETTINGS_UPGRADE_UP_TO_DATE));
  #endif
  

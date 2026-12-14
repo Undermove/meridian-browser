@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 9 Dec 2026 11:41:11 +0400
-Subject: [PATCH 516/516] =?UTF-8?q?Meridian:=20a=20Peek's=20Open=20as=20Ta?=
+Subject: [PATCH 514/535] =?UTF-8?q?Meridian:=20a=20Peek's=20Open=20as=20Ta?=
  =?UTF-8?q?b=20takes=20=E2=8C=98O,=20its=20space=20menu=20=E2=8C=A5?=
  =?UTF-8?q?=E2=8C=98O=20(as=20a=20Little=20window)?=
 MIME-Version: 1.0
@@ -16,7 +16,7 @@ Content-Transfer-Encoding: 8bit
  4 files changed, 64 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ccfbf1527b..b76be04402 100644
+index ccfbf1527bd85..b76be04402488 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1251,6 +1251,15 @@ void SidebarHandler::OnDesignerToolsChanged() {
@@ -58,10 +58,10 @@ index ccfbf1527b..b76be04402 100644
    } else if (id == IDC_MERIDIAN_LITTLE_OPEN_IN) {
      command = mojom::Command::kOpenLittle;
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 6271d5e80b..e0f5ec3aa3 100644
+index 1d9f833f734b1..46d63be64ca9d 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -1388,6 +1388,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1390,6 +1390,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
    // clicked, then does what its click does. One space: ⌥⌘O just opens.
    protected onMeridianOpenLittle_(e: CustomEvent<'open' | 'pick'>) {
      if (!this.little_) {
@@ -75,7 +75,7 @@ index 6271d5e80b..e0f5ec3aa3 100644
      }
      const pick = e.detail === 'pick' && this.littleSpaces_.length > 1;
 diff --git a/chrome/browser/resources/webui_browser/content_region.css b/chrome/browser/resources/webui_browser/content_region.css
-index f57079e60e..492e0e759a 100644
+index f57079e60e584..492e0e759a2c0 100644
 --- a/chrome/browser/resources/webui_browser/content_region.css
 +++ b/chrome/browser/resources/webui_browser/content_region.css
 @@ -178,6 +178,7 @@ cr-tab-webview.active {
@@ -112,7 +112,7 @@ index f57079e60e..492e0e759a 100644
    outline: 2px solid var(--meridian-focus, #6b5cff);
    outline-offset: 1px;
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index d5f4c91a2e..58fbaf3554 100644
+index d5f4c91a2eaa7..58fbaf3554e3e 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -9,6 +9,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 3 Nov 2026 18:55:21 +0400
-Subject: [PATCH 077/502] =?UTF-8?q?Find=20bar=20over=20the=20page,=20?=
+Subject: [PATCH 077/535] =?UTF-8?q?Find=20bar=20over=20the=20page,=20?=
  =?UTF-8?q?=E2=8C=98T=20history=20per=20profile?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -33,7 +33,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 130 insertions(+), 46 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 2e15c29c07..a700a830b6 100644
+index 2e15c29c07523..a700a830b61c3 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -89,9 +89,13 @@
@@ -111,7 +111,7 @@ index 2e15c29c07..a700a830b6 100644
    std::move(callback).Run(std::move(names));
  }
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 8ab2cc22af..055fe8a7b6 100644
+index 8ab2cc22af20e..055fe8a7b6972 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -73,6 +73,30 @@ void SidebarHandler::SwitchKeyboardLayout(const std::string& language) {
@@ -173,10 +173,10 @@ index 8ab2cc22af..055fe8a7b6 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 0f47c3e522..d10c89de40 100644
+index 000ea5721262e..26276006c5c61 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -951,6 +951,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -949,6 +949,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
    private showCommandBar_(newTab: boolean, text: string) {
      this.closeSiteControl_();
      this.commandBarTabs_ = this.$.tabstrip.openTabsForCommandBar();
@@ -185,7 +185,7 @@ index 0f47c3e522..d10c89de40 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 940b0bdf32..d332195410 100644
+index 940b0bdf32109..d3321954109c1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -11,6 +11,7 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -206,7 +206,7 @@ index 940b0bdf32..d332195410 100644
        <button id="ask" class="ask" @click="${this.onAskClick_}">
          <span class="tab-icon spark">${icon('sparkles', 18)}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 262d3a69e4..92b423d026 100644
+index 262d3a69e4978..92b423d026fc7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -12,6 +12,8 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -321,7 +321,7 @@ index 262d3a69e4..92b423d026 100644
      const total = matches + this.tabRows_.length;
      if (!total) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d9b9fd1e7e..7238d5d01a 100644
+index d9b9fd1e7ed94..7238d5d01ab72 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -724,6 +724,11 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -337,7 +337,7 @@ index d9b9fd1e7e..7238d5d01a 100644
    openTabsForCommandBar(): CommandBarTab[] {
      const out: CommandBarTab[] = [];
 diff --git a/chrome/browser/ui/views/find_bar_host.cc b/chrome/browser/ui/views/find_bar_host.cc
-index bd058a133b..d513b8ae34 100644
+index 4642b0dfd966d..6e14cbf1d7e45 100644
 --- a/chrome/browser/ui/views/find_bar_host.cc
 +++ b/chrome/browser/ui/views/find_bar_host.cc
 @@ -136,7 +136,10 @@ gfx::Rect GetLocationForFindBarView(gfx::Rect view_location,
@@ -353,7 +353,7 @@ index bd058a133b..d513b8ae34 100644
    auto find_bar_view = std::make_unique<FindBarView>(this);
    // The |clip_view| exists to paint to a layer so that it can clip descendent
 diff --git a/chrome/browser/ui/webui_browser/find_bar_owner_webui_browser.cc b/chrome/browser/ui/webui_browser/find_bar_owner_webui_browser.cc
-index 18c88c375f..7eef15e352 100644
+index 18c88c375fa88..7eef15e3526fa 100644
 --- a/chrome/browser/ui/webui_browser/find_bar_owner_webui_browser.cc
 +++ b/chrome/browser/ui/webui_browser/find_bar_owner_webui_browser.cc
 @@ -36,26 +36,15 @@ gfx::Rect FindBarOwnerWebUIBrowser::GetFindBarBoundingBox() {
@@ -390,7 +390,7 @@ index 18c88c375f..7eef15e352 100644
        bounding_box_in_screen -
        window_->widget()->GetWindowBoundsInScreen().OffsetFromOrigin();
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
-index babc954e89..06aeec868b 100644
+index babc954e89294..06aeec868b73b 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 @@ -11,6 +11,7 @@

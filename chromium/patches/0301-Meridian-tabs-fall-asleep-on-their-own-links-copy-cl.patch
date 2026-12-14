@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 01:42:55 +0400
-Subject: [PATCH 301/502] Meridian: tabs fall asleep on their own, links copy
+Subject: [PATCH 301/535] Meridian: tabs fall asleep on their own, links copy
  clean, cookie banners hidden
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -55,7 +55,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/cookie_list_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 722df7cec8..29d2f8316b 100644
+index 722df7cec8d0e..29d2f8316ba91 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -106,6 +106,8 @@ source_set("model") {
@@ -85,7 +85,7 @@ index 722df7cec8..29d2f8316b 100644
      "report_unittest.cc",
      "self_install_unittest.cc",
 diff --git a/chrome/browser/meridian/clean_url.cc b/chrome/browser/meridian/clean_url.cc
-index 1962df51ca..ddc68409a8 100644
+index 1962df51ca2d4..ddc68409a8f28 100644
 --- a/chrome/browser/meridian/clean_url.cc
 +++ b/chrome/browser/meridian/clean_url.cc
 @@ -18,14 +18,27 @@ namespace {
@@ -133,7 +133,7 @@ index 1962df51ca..ddc68409a8 100644
        continue;
      }
 diff --git a/chrome/browser/meridian/clean_url_unittest.cc b/chrome/browser/meridian/clean_url_unittest.cc
-index fbb2f8ce3b..adb4ef0b63 100644
+index fbb2f8ce3bf08..adb4ef0b63156 100644
 --- a/chrome/browser/meridian/clean_url_unittest.cc
 +++ b/chrome/browser/meridian/clean_url_unittest.cc
 @@ -29,5 +29,46 @@ TEST(CleanUrlTest, DropsTrackingKeepsTheRest) {
@@ -185,7 +185,7 @@ index fbb2f8ce3b..adb4ef0b63 100644
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/cookie_banners.cc b/chrome/browser/meridian/cookie_banners.cc
 new file mode 100644
-index 0000000000..97a594477c
+index 0000000000000..97a594477c9df
 --- /dev/null
 +++ b/chrome/browser/meridian/cookie_banners.cc
 @@ -0,0 +1,263 @@
@@ -454,7 +454,7 @@ index 0000000000..97a594477c
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/cookie_banners.h b/chrome/browser/meridian/cookie_banners.h
 new file mode 100644
-index 0000000000..74cb8069e1
+index 0000000000000..74cb8069e1620
 --- /dev/null
 +++ b/chrome/browser/meridian/cookie_banners.h
 @@ -0,0 +1,95 @@
@@ -555,7 +555,7 @@ index 0000000000..74cb8069e1
 +#endif  // CHROME_BROWSER_MERIDIAN_COOKIE_BANNERS_H_
 diff --git a/chrome/browser/meridian/cookie_list.cc b/chrome/browser/meridian/cookie_list.cc
 new file mode 100644
-index 0000000000..cc549df9ff
+index 0000000000000..cc549df9ff420
 --- /dev/null
 +++ b/chrome/browser/meridian/cookie_list.cc
 @@ -0,0 +1,224 @@
@@ -785,7 +785,7 @@ index 0000000000..cc549df9ff
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/cookie_list.h b/chrome/browser/meridian/cookie_list.h
 new file mode 100644
-index 0000000000..05ce9d7c7b
+index 0000000000000..05ce9d7c7b60c
 --- /dev/null
 +++ b/chrome/browser/meridian/cookie_list.h
 @@ -0,0 +1,58 @@
@@ -849,7 +849,7 @@ index 0000000000..05ce9d7c7b
 +#endif  // CHROME_BROWSER_MERIDIAN_COOKIE_LIST_H_
 diff --git a/chrome/browser/meridian/cookie_list_unittest.cc b/chrome/browser/meridian/cookie_list_unittest.cc
 new file mode 100644
-index 0000000000..aafa89a16b
+index 0000000000000..aafa89a16bc03
 --- /dev/null
 +++ b/chrome/browser/meridian/cookie_list_unittest.cc
 @@ -0,0 +1,89 @@
@@ -943,7 +943,7 @@ index 0000000000..aafa89a16b
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 729a92cea5..7197e369e3 100644
+index 729a92cea58f2..7197e369e3337 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -59,6 +59,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -957,7 +957,7 @@ index 729a92cea5..7197e369e3 100644
  
  }  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 4444fed57d..bd85542ebc 100644
+index 4444fed57d3cf..bd85542ebc36a 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -111,6 +111,12 @@ inline constexpr char kAiSpaceAccounts[] = "meridian.ai_space_accounts";
@@ -974,7 +974,7 @@ index 4444fed57d..bd85542ebc 100644
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index a44ca04337..d6fe6e65c8 100644
+index a44ca0433710d..d6fe6e65c8a96 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -19,6 +19,8 @@ struct Item {
@@ -1015,7 +1015,7 @@ index a44ca04337..d6fe6e65c8 100644
  
  // A secret file agents may read without asking in one project.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4201978ca4..acd8b9455c 100644
+index 4201978ca44b6..acd8b9455ca63 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -289,6 +289,7 @@ mojom::ItemPtr ToMojo(const Item& item) {
@@ -1277,7 +1277,7 @@ index 4201978ca4..acd8b9455c 100644
    const Item* item = service_->FindItem(item_id);
    if (!item || item->is_folder) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 0f1d82794d..2ec7b2b589 100644
+index 0f1d82794d65d..2ec7b2b589db8 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -159,6 +159,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1313,7 +1313,7 @@ index 0f1d82794d..2ec7b2b589 100644
    // opener's URL, to decide whether they are a Peek (MaybePeek).
    std::map<tabs::TabHandle, GURL> peek_candidates_;
 diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
-index fb8424bb29..8622d25676 100644
+index fb8424bb29642..8622d2567684b 100644
 --- a/chrome/browser/meridian/sidebar_service.cc
 +++ b/chrome/browser/meridian/sidebar_service.cc
 @@ -52,6 +52,9 @@ base::DictValue ItemToValue(const Item& item) {
@@ -1355,7 +1355,7 @@ index fb8424bb29..8622d25676 100644
                                     const GURL& url) {
    Item* item = const_cast<Item*>(FindItem(item_id));
 diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
-index 3fb343c5ec..62cee1025b 100644
+index 3fb343c5ec600..62cee1025ba26 100644
 --- a/chrome/browser/meridian/sidebar_service.h
 +++ b/chrome/browser/meridian/sidebar_service.h
 @@ -52,6 +52,8 @@ struct Item {
@@ -1376,7 +1376,7 @@ index 3fb343c5ec..62cee1025b 100644
    bool SetFolderLive(const std::string& item_id, const GURL& url);
    // A live folder's items now: links kept by URL keep their ids (an open
 diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
-index 691b776eb8..d2c9dc2060 100644
+index 6ab8934048614..e0f8e07b25806 100644
 --- a/chrome/browser/renderer_context_menu/BUILD.gn
 +++ b/chrome/browser/renderer_context_menu/BUILD.gn
 @@ -113,6 +113,7 @@ source_set("impl") {
@@ -1388,19 +1388,19 @@ index 691b776eb8..d2c9dc2060 100644
        "//chrome/app:generated_resources",
        "//chrome/browser:browser_features",
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index f365fcaa9e..f66b5448f5 100644
+index 50e089a59b3b9..8ad1b2d41370b 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -80,6 +80,8 @@
- #include "chrome/browser/indigo/indigo_page_action_controller.h"
+@@ -84,6 +84,8 @@
  #include "chrome/browser/indigo/resources/grit/indigo_strings.h"
  #include "chrome/browser/language/language_model_manager_factory.h"
+ #include "chrome/browser/lens/region_search/lens_region_search_helper.h"
 +#include "chrome/browser/meridian/clean_url.h"
 +#include "chrome/browser/meridian/prefs.h"
  #include "chrome/browser/media/router/media_router_feature.h"
  #include "chrome/browser/navigation_predictor/navigation_predictor_features.h"
  #include "chrome/browser/navigation_predictor/navigation_predictor_keyed_service.h"
-@@ -4127,7 +4129,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4132,7 +4134,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        break;
  
      case IDC_CONTENT_CONTEXT_COPYLINKLOCATION:
@@ -1415,7 +1415,7 @@ index f365fcaa9e..f66b5448f5 100644
  
      case IDC_CONTENT_CONTEXT_ADD_LINK_TO_READING_LIST: {
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 1d38b400eb..a710545703 100644
+index 1d38b400ebb39..a710545703f77 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -232,6 +232,22 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -1470,7 +1470,7 @@ index 1d38b400eb..a710545703 100644
            </div>
            <div class="group">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 67d5ed1f86..e278db250d 100644
+index 67d5ed1f86aa2..e278db250df1f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -209,6 +209,13 @@ const ARCHIVE_CHOICES: Choice[] = [
@@ -1516,7 +1516,7 @@ index 67d5ed1f86..e278db250d 100644
      this.save_(
          {archiveAfterHours: Number((e.target as HTMLSelectElement).value)});
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
-index 6d97e4dbe7..d9f3d22860 100644
+index 6d97e4dbe7e6b..d9f3d228601cc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -92,6 +92,9 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
@@ -1541,7 +1541,7 @@ index 6d97e4dbe7..d9f3d22860 100644
           'Archive', ['delete closed tabs', 'data']),
    option('about', 'advanced', 'Advanced', 'About Meridian', 'About',
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 6b54d3349c..07c319f196 100644
+index 6b54d3349c52d..07c319f19652a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -2262,7 +2262,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -1601,7 +1601,7 @@ index 6b54d3349c..07c319f196 100644
          label: 'Remove from Favorites',
          icon: 'star',
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 30d1cee4da..b109bae34a 100644
+index 30d1cee4daeaf..b109bae34ab8c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -203,7 +203,7 @@ export class MeridianSiteControlElement extends CrLitElement {
@@ -1614,7 +1614,7 @@ index 30d1cee4da..b109bae34a 100644
        setTimeout(() => this.copied_ = false, 1400);
        return;
 diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
-index bf4b6b9e9c..681f7df4bc 100644
+index 9c5f4d93dbc0e..b11be9dbe9c4f 100644
 --- a/chrome/browser/ui/tabs/tab_features.cc
 +++ b/chrome/browser/ui/tabs/tab_features.cc
 @@ -5,6 +5,7 @@
@@ -1625,7 +1625,7 @@ index bf4b6b9e9c..681f7df4bc 100644
  
  #include <stdint.h>
  
-@@ -454,6 +455,7 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
+@@ -456,6 +457,7 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
    ChromeTranslateClient::CreateForWebContents(tab.GetContents());
  
    meridian::BoostTabHelper::CreateForWebContents(tab.GetContents());
@@ -1633,7 +1633,7 @@ index bf4b6b9e9c..681f7df4bc 100644
  
    if (!content_settings::PageSpecificContentSettings::GetDelegateForWebContents(
            tab.GetContents())) {
-@@ -1548,6 +1550,7 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
+@@ -1560,6 +1562,7 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
    ChromeTranslateClient::CreateForWebContents(new_contents);
  
    meridian::BoostTabHelper::CreateForWebContents(new_contents);

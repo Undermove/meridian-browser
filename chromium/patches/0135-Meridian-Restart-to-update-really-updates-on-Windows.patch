@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 16 Nov 2026 00:10:30 +0400
-Subject: [PATCH 135/502] Meridian: "Restart to update" really updates on
+Subject: [PATCH 135/535] Meridian: "Restart to update" really updates on
  Windows
 
 It never did: Meridian started its update script (cmd.exe) without saying
@@ -27,7 +27,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  4 files changed, 126 insertions(+)
 
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
-index c9db7834f6..b49c23ee5a 100644
+index c9db7834f6d78..b49c23ee5a57c 100644
 --- a/chrome/browser/meridian/updater_win.cc
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -424,6 +424,10 @@ bool Updater::Install() {
@@ -42,7 +42,7 @@ index c9db7834f6..b49c23ee5a 100644
            },
            dir_, std::move(script)),
 diff --git a/chrome/installer/mini_installer/meridian_progress.cc b/chrome/installer/mini_installer/meridian_progress.cc
-index af55383f65..9aacc72889 100644
+index af55383f6518f..9aacc72889fb1 100644
 --- a/chrome/installer/mini_installer/meridian_progress.cc
 +++ b/chrome/installer/mini_installer/meridian_progress.cc
 @@ -4,6 +4,8 @@
@@ -194,7 +194,7 @@ index af55383f65..9aacc72889 100644
      return;
    }
 diff --git a/chrome/installer/mini_installer/meridian_progress.h b/chrome/installer/mini_installer/meridian_progress.h
-index cc2bb8bcb7..df19ab7eeb 100644
+index cc2bb8bcb779b..df19ab7eebb32 100644
 --- a/chrome/installer/mini_installer/meridian_progress.h
 +++ b/chrome/installer/mini_installer/meridian_progress.h
 @@ -19,6 +19,14 @@
@@ -213,7 +213,7 @@ index cc2bb8bcb7..df19ab7eeb 100644
  void ShowMeridianProgress(HMODULE module);
  
 diff --git a/chrome/installer/mini_installer/mini_installer_exe_main.cc b/chrome/installer/mini_installer/mini_installer_exe_main.cc
-index 04c3c97697..0116d70a54 100644
+index 04c3c9769760d..0116d70a5419e 100644
 --- a/chrome/installer/mini_installer/mini_installer_exe_main.cc
 +++ b/chrome/installer/mini_installer/mini_installer_exe_main.cc
 @@ -19,6 +19,7 @@ extern "C" int __stdcall MainEntryPoint() {

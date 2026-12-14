@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:10:26 +0400
-Subject: [PATCH 372/502] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+Subject: [PATCH 372/535] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
  =?UTF-8?q?=D0=B2=D1=8B=3F=C2=BB=20and=20the=20boost=20badge=20templates?=
  =?UTF-8?q?=20pass=20the=20webui=20eslint=20(logic=20in=20the=20class)?=
 MIME-Version: 1.0
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 28 insertions(+), 24 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
-index f590d60a95..5ea5eae02f 100644
+index f590d60a9594b..5ea5eae02fec2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
 @@ -14,23 +14,20 @@ export function getHtml(this: MeridianHeroPickerElement) {
@@ -62,7 +62,7 @@ index f590d60a95..5ea5eae02f 100644
  ${this.guess ? html`<p class="note">${this.text_.note}</p>` : ''}
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 10000960dd..9ad4ef9de5 100644
+index 10000960dd46e..9ad4ef9de5d1e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -139,10 +139,16 @@ export class MeridianHeroPickerElement extends CrLitElement {
@@ -124,7 +124,7 @@ index 10000960dd..9ad4ef9de5 100644
    // keys: the effects run on the pointer only).
    protected onKeydown_(e: KeyboardEvent) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 64ddc7e3ce..882e4e3a77 100644
+index 64ddc7e3cea5d..882e4e3a778a6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -8,8 +8,6 @@ import {icon} from './icons.js';

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 17 Nov 2026 04:28:50 +0400
-Subject: [PATCH 154/502] Meridian: Boosts
+Subject: [PATCH 154/535] Meridian: Boosts
 
 Arc's Boosts: a site the person's way, from the site controls.
 - Colours (a hue turn), a font, Zap (click what to hide, Esc to stop), and
@@ -51,7 +51,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/boosts/boost_tab_helper.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 5a8e4f69f4..32813c79f2 100644
+index 5a8e4f69f4d93..32813c79f2297 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -66,6 +66,8 @@ source_set("model") {
@@ -83,7 +83,7 @@ index 5a8e4f69f4..32813c79f2 100644
      "clean_url_unittest.cc",
      "setup_profile_unittest.cc",
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 3c84211728..f79cf60331 100644
+index 3c84211728ecc..f79cf60331b6f 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -32,6 +32,8 @@
@@ -202,7 +202,7 @@ index 3c84211728..f79cf60331 100644
    tabs::TabInterface* tab = TabFor(*call);
    if (!tab) {
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 5b29e65199..d22579d0a4 100644
+index 5b29e65199e8f..d22579d0a47bb 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -122,6 +122,8 @@ class AgentService : public KeyedService {
@@ -215,7 +215,7 @@ index 5b29e65199..d22579d0a4 100644
    raw_ptr<Profile> profile_;
    PrefChangeRegistrar prefs_;
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index a3dc756631..fb9ceb5e58 100644
+index a3dc756631686..fb9ceb5e58d58 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -578,5 +578,66 @@
@@ -286,7 +286,7 @@ index a3dc756631..fb9ceb5e58 100644
   }
  ]
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 4ade5af2d1..9ddf598703 100644
+index 4ade5af2d138e..9ddf598703c50 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -229,6 +229,7 @@ struct AiService::Session {
@@ -337,7 +337,7 @@ index 4ade5af2d1..9ddf598703 100644
    if (!quick) {
      body.Set("output_config", base::DictValue().Set("effort", "medium"));
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index 9d398a200a..ec762576fd 100644
+index 9d398a200aee1..ec762576fd785 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -62,6 +62,8 @@ class AiService : public KeyedService {
@@ -350,7 +350,7 @@ index 9d398a200a..ec762576fd 100644
  
    explicit AiService(Profile* profile);
 diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
-index dcc2d2d82e..e321838410 100644
+index dcc2d2d82e90e..e321838410f8f 100644
 --- a/chrome/browser/meridian/arc_data.cc
 +++ b/chrome/browser/meridian/arc_data.cc
 @@ -36,6 +36,8 @@
@@ -393,7 +393,7 @@ index dcc2d2d82e..e321838410 100644
      ScopedDictPrefUpdate update(profile->GetPrefs(), prefs::kAtc);
      base::ListValue* rules = update->EnsureList("rules");
 diff --git a/chrome/browser/meridian/arc_data.h b/chrome/browser/meridian/arc_data.h
-index 4a24a583c3..505d2ea758 100644
+index 4a24a583c3bd6..505d2ea758aed 100644
 --- a/chrome/browser/meridian/arc_data.h
 +++ b/chrome/browser/meridian/arc_data.h
 @@ -42,6 +42,7 @@ struct ArcDataResult {
@@ -406,7 +406,7 @@ index 4a24a583c3..505d2ea758 100644
  };
 diff --git a/chrome/browser/meridian/boosts/boost_service.cc b/chrome/browser/meridian/boosts/boost_service.cc
 new file mode 100644
-index 0000000000..1c5927ae5b
+index 0000000000000..1c5927ae5bb71
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_service.cc
 @@ -0,0 +1,420 @@
@@ -832,7 +832,7 @@ index 0000000000..1c5927ae5b
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/boosts/boost_service.h b/chrome/browser/meridian/boosts/boost_service.h
 new file mode 100644
-index 0000000000..6a3759c6c1
+index 0000000000000..6a3759c6c1dd8
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_service.h
 @@ -0,0 +1,117 @@
@@ -955,7 +955,7 @@ index 0000000000..6a3759c6c1
 +#endif  // CHROME_BROWSER_MERIDIAN_BOOSTS_BOOST_SERVICE_H_
 diff --git a/chrome/browser/meridian/boosts/boost_service_factory.cc b/chrome/browser/meridian/boosts/boost_service_factory.cc
 new file mode 100644
-index 0000000000..4f5be217e4
+index 0000000000000..4f5be217e47a9
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_service_factory.cc
 @@ -0,0 +1,43 @@
@@ -1004,7 +1004,7 @@ index 0000000000..4f5be217e4
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/boosts/boost_service_factory.h b/chrome/browser/meridian/boosts/boost_service_factory.h
 new file mode 100644
-index 0000000000..69382b56ad
+index 0000000000000..69382b56add99
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_service_factory.h
 @@ -0,0 +1,41 @@
@@ -1051,7 +1051,7 @@ index 0000000000..69382b56ad
 +#endif  // CHROME_BROWSER_MERIDIAN_BOOSTS_BOOST_SERVICE_FACTORY_H_
 diff --git a/chrome/browser/meridian/boosts/boost_service_unittest.cc b/chrome/browser/meridian/boosts/boost_service_unittest.cc
 new file mode 100644
-index 0000000000..1c9c30cbe2
+index 0000000000000..1c9c30cbe2c2f
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_service_unittest.cc
 @@ -0,0 +1,141 @@
@@ -1198,7 +1198,7 @@ index 0000000000..1c9c30cbe2
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 new file mode 100644
-index 0000000000..ed0caf93b1
+index 0000000000000..ed0caf93b12ba
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -0,0 +1,462 @@
@@ -1666,7 +1666,7 @@ index 0000000000..ed0caf93b1
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.h b/chrome/browser/meridian/boosts/boost_tab_helper.h
 new file mode 100644
-index 0000000000..80b4d1d020
+index 0000000000000..80b4d1d020911
 --- /dev/null
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.h
 @@ -0,0 +1,77 @@
@@ -1748,7 +1748,7 @@ index 0000000000..80b4d1d020
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_BOOSTS_BOOST_TAB_HELPER_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index a786b01b09..5deab2e444 100644
+index a786b01b09cfb..5deab2e444340 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -164,6 +164,7 @@ struct ArcDataResult {
@@ -1813,7 +1813,7 @@ index a786b01b09..5deab2e444 100644
    // come back with it), like Arc.
    SetWindowControlsVisible(bool visible);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 2ed8208a36..1b64130240 100644
+index 2ed8208a36e97..1b64130240217 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -50,6 +50,9 @@
@@ -1952,7 +1952,7 @@ index 2ed8208a36..1b64130240 100644
    tabs::TabInterface* tab = TabFor(other);
    tabs::TabInterface* active = model()->GetActiveTab();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4b8b864176..fa86b7b70d 100644
+index 4b8b864176aea..fa86b7b70d875 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -159,6 +159,13 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1970,7 +1970,7 @@ index 4b8b864176..fa86b7b70d 100644
    void TestCommand(int32_t command_id) override;
    void TestWindowState(TestWindowStateCallback callback) override;
 diff --git a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
-index db745daa86..ff1fe3754f 100644
+index 2e505a96019c6..8ecf7cf671bca 100644
 --- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 +++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 @@ -132,6 +132,7 @@
@@ -1981,7 +1981,7 @@ index db745daa86..ff1fe3754f 100644
  #include "chrome/browser/meridian/mission/mission_control_factory.h"
  #include "chrome/browser/meridian/sidebar_service_factory.h"
  #include "chrome/browser/meridian/workbench/workbench_service_factory.h"
-@@ -1304,6 +1305,7 @@ void ChromeBrowserMainExtraPartsProfiles::
+@@ -1324,6 +1325,7 @@ void ChromeBrowserMainExtraPartsProfiles::
    meridian::AgentServiceFactory::GetInstance();
    meridian::AiServiceFactory::GetInstance();
    meridian::ArchiveServiceFactory::GetInstance();
@@ -1990,7 +1990,7 @@ index db745daa86..ff1fe3754f 100644
    meridian::SidebarServiceFactory::GetInstance();
    meridian::workbench::WorkbenchServiceFactory::GetInstance();
 diff --git a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
-index 75b36f16af..5285fffd66 100644
+index 75b36f16afd30..5285fffd66d7a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
 @@ -27,6 +27,7 @@ export function arcDataSummary(r: ArcDataResult): string {
@@ -2002,7 +2002,7 @@ index 75b36f16af..5285fffd66 100644
    return parts.length ? `Brought over: ${parts.join(', ')}.` :
                          'It’s all here already.';
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index 2f79f5c82d..fe5b256970 100644
+index 2f79f5c82da46..fe5b2569707a1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -355,3 +355,223 @@ button.row:hover {
@@ -2230,7 +2230,7 @@ index 2f79f5c82d..fe5b256970 100644
 +  margin-top: 8px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 54773e7860..8e9709719a 100644
+index 54773e7860f1b..8e9709719ab96 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -11,6 +11,88 @@ export function getHtml(this: MeridianSiteControlElement) {
@@ -2348,7 +2348,7 @@ index 54773e7860..8e9709719a 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index f19d161c14..c637913477 100644
+index f19d161c14d86..c63791347713a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -11,7 +11,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -2564,10 +2564,10 @@ index f19d161c14..c637913477 100644
  
  declare global {
 diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
-index ef685bab09..aaf647466b 100644
+index 858b0716678bf..432850c5605ad 100644
 --- a/chrome/browser/ui/tabs/BUILD.gn
 +++ b/chrome/browser/ui/tabs/BUILD.gn
-@@ -620,6 +620,7 @@ if (!is_android) {
+@@ -630,6 +630,7 @@ if (!is_android) {
        "//chrome/browser/tab_group_sync:factories",
        "//chrome/browser/task_manager",
        "//chrome/browser/themes",
@@ -2576,7 +2576,7 @@ index ef685bab09..aaf647466b 100644
        "//chrome/browser/trusted_vault",
        "//chrome/browser/ui:accelerator_table",
 diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
-index aaef65951a..63edd3b2b3 100644
+index bc809130c3fc2..9dbe84f9c1213 100644
 --- a/chrome/browser/ui/tabs/tab_features.cc
 +++ b/chrome/browser/ui/tabs/tab_features.cc
 @@ -4,6 +4,8 @@
@@ -2588,7 +2588,7 @@ index aaef65951a..63edd3b2b3 100644
  #include <stdint.h>
  
  #include <memory>
-@@ -451,6 +453,8 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
+@@ -453,6 +455,8 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
  
    ChromeTranslateClient::CreateForWebContents(tab.GetContents());
  
@@ -2597,7 +2597,7 @@ index aaef65951a..63edd3b2b3 100644
    if (!content_settings::PageSpecificContentSettings::GetDelegateForWebContents(
            tab.GetContents())) {
      content_settings::PageSpecificContentSettings::CreateForWebContents(
-@@ -1541,6 +1545,8 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
+@@ -1553,6 +1557,8 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
  
    ChromeTranslateClient::CreateForWebContents(new_contents);
  

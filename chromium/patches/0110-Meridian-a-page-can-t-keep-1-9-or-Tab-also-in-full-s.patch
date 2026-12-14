@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 11 Nov 2026 14:13:40 +0400
-Subject: [PATCH 110/502] =?UTF-8?q?Meridian:=20a=20page=20can't=20keep=20?=
+Subject: [PATCH 110/535] =?UTF-8?q?Meridian:=20a=20page=20can't=20keep=20?=
  =?UTF-8?q?=E2=8C=981-9=20or=20=E2=8C=83Tab,=20also=20in=20full=20screen?=
  =?UTF-8?q?=20(a=20video=20player's=20keys)?=
 MIME-Version: 1.0
@@ -24,10 +24,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 34 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 04f604f9e4..10563bdb63 100644
+index 93252ece1c274..0ccfd80988602 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
-@@ -358,7 +358,17 @@ constexpr int kReservedCommandIds[] = {
+@@ -363,7 +363,17 @@ constexpr int kReservedCommandIds[] = {
      IDC_CYCLE_TO_PREV_TAB,
      IDC_EXIT,
      // Meridian: switching spaces and tabs works whatever the page does with
@@ -47,10 +47,10 @@ index 04f604f9e4..10563bdb63 100644
      IDC_MERIDIAN_PREVIOUS_SPACE,
      IDC_MERIDIAN_NEXT_TAB,
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index bb407333c9..40c4ca5a50 100644
+index 7d6ee70f04324..806ea3ef7a37e 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-@@ -1035,8 +1035,11 @@ bool WebUIBrowserWindow::IsToolbarVisible() const {
+@@ -1034,8 +1034,11 @@ bool WebUIBrowserWindow::IsToolbarVisible() const {
  }
  
  bool WebUIBrowserWindow::IsToolbarShowing() const {
@@ -65,7 +65,7 @@ index bb407333c9..40c4ca5a50 100644
  
  bool WebUIBrowserWindow::IsLocationBarVisible() const {
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm b/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm
-index f39af3a1f8..380d414809 100644
+index f39af3a1f8fc6..380d414809c08 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm
 @@ -14,12 +14,14 @@

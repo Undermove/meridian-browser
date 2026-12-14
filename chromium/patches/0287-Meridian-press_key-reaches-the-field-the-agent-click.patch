@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 13:48:55 +0400
-Subject: [PATCH 287/502] Meridian: press_key reaches the field the agent
+Subject: [PATCH 287/535] Meridian: press_key reaches the field the agent
  clicked even when the click left nothing focused
 
 On Windows a click by an agent in a window in the background could leave
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 61 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
-index 9d426f83bf..86a533f4f5 100644
+index 9d426f83bf5de..86a533f4f5f37 100644
 --- a/chrome/browser/meridian/agent/agent_page.js
 +++ b/chrome/browser/meridian/agent/agent_page.js
 @@ -261,10 +261,37 @@
@@ -60,7 +60,7 @@ index 9d426f83bf..86a533f4f5 100644
          if ('value' in el) {
            el.select?.();
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 331ae12763..11de7c5739 100644
+index 331ae12763473..11de7c57398a3 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1990,6 +1990,13 @@ void AgentService::Pointer(std::unique_ptr<Call> call, std::string kind) {

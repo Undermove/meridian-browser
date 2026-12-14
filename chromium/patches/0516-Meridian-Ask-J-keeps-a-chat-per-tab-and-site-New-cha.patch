@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 9 Dec 2026 15:33:53 +0400
-Subject: [PATCH 518/518] =?UTF-8?q?Meridian:=20Ask=20(=E2=8C=98J)=20keeps?=
+Subject: [PATCH 516/535] =?UTF-8?q?Meridian:=20Ask=20(=E2=8C=98J)=20keeps?=
  =?UTF-8?q?=20a=20chat=20per=20tab=20and=20site;=20New=20chat=20in=20words?=
  =?UTF-8?q?=20and=20=E2=8C=98K?=
 MIME-Version: 1.0
@@ -16,10 +16,10 @@ Content-Transfer-Encoding: 8bit
  4 files changed, 197 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index e0f5ec3aa3..ddd1827066 100644
+index 46d63be64ca9d..a9b78d851d535 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -576,6 +576,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -578,6 +578,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.showHome_ = isNTP && !this.private_;
      this.url_ = displayUrl;
      this.urlHost_ = hostForPill(displayUrl);
@@ -29,7 +29,7 @@ index e0f5ec3aa3..ddd1827066 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
-index deb96f3928..76d287f0e6 100644
+index deb96f3928b24..76d287f0e6001 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.css
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.css
 @@ -492,3 +492,24 @@ button.who:hover {
@@ -58,7 +58,7 @@ index deb96f3928..76d287f0e6 100644
 +  background: color-mix(in srgb, var(--meridian-text, #1d1d22) 12%, transparent);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
-index 34572b6899..66dbc29d34 100644
+index 34572b68994bc..66dbc29d34f62 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 @@ -11,7 +11,8 @@ import {keyText} from './keys.js';
@@ -85,7 +85,7 @@ index 34572b6899..66dbc29d34 100644
          @click="${this.onCloseClick_}">${icon('x', 15)}</button>
    </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index 6aff4dc0ce..d69b8a1885 100644
+index 6aff4dc0ce3e1..d69b8a188573c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -13,6 +13,7 @@ import type {Boost, Item, SidebarHandlerInterface} from '../sidebar.mojom-webui.

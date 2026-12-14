@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 8 Dec 2026 18:26:35 +0400
-Subject: [PATCH 515/515] Meridian: Workbench shows Remote Control from the
+Subject: [PATCH 513/535] Meridian: Workbench shows Remote Control from the
  session transcript
 
 Claude Code prints that Remote Control is active once; with a custom status
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 74 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
-index f702135738..e973d1bdb1 100644
+index f702135738e05..e973d1bdb1cfa 100644
 --- a/chrome/browser/meridian/workbench/term_images.cc
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -306,6 +306,43 @@ std::string RemoteControlUrlInTranscript(const base::FilePath& transcript) {
@@ -67,7 +67,7 @@ index f702135738..e973d1bdb1 100644
                                  const base::FilePath& home) {
    // The CLI's own folder keeps its file next to it, in the home folder.
 diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
-index 6f90a0043d..f4d0e597d0 100644
+index 6f90a0043d894..f4d0e597d000a 100644
 --- a/chrome/browser/meridian/workbench/term_images.h
 +++ b/chrome/browser/meridian/workbench/term_images.h
 @@ -45,6 +45,12 @@ bool IsRemoteControlUrl(std::string_view url);
@@ -84,7 +84,7 @@ index 6f90a0043d..f4d0e597d0 100644
  // ~/.claude.json for the CLI's own ~/.claude).
  base::FilePath ClaudeConfigFile(const base::FilePath& dir,
 diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
-index 1798b4b965..08bfd22b6c 100644
+index 1798b4b965691..08bfd22b6cf56 100644
 --- a/chrome/browser/meridian/workbench/term_images_unittest.cc
 +++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
 @@ -49,6 +49,32 @@ TEST(RemoteControlUrlTest, TheLastLinkInATranscript) {
@@ -121,7 +121,7 @@ index 1798b4b965..08bfd22b6c 100644
    base::ScopedTempDir dir;
    ASSERT_TRUE(dir.CreateUniqueTempDir());
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 895c3dd36e..40a8630561 100644
+index 895c3dd36ee42..40a86305614e5 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1608,9 +1608,10 @@ void WorkbenchHandler::Dispatch(const std::string& method,

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 15:56:03 +0400
-Subject: [PATCH 123/502] Meridian: a press on the window's drag area or edge
+Subject: [PATCH 123/535] Meridian: a press on the window's drag area or edge
  stays with the window on Windows
 
 The window still couldn't be dragged: a press on the top bar went down into
@@ -16,10 +16,10 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  1 file changed, 12 insertions(+)
 
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 50e53c4fe3..1d62a67ee5 100644
+index 301b0f9a67506..c4dd5fa5d487c 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-@@ -1490,6 +1490,18 @@ bool WebUIBrowserWindow::WidgetDelegate::ShouldDescendIntoChildForEventHandling(
+@@ -1486,6 +1486,18 @@ bool WebUIBrowserWindow::WidgetDelegate::ShouldDescendIntoChildForEventHandling(
      return false;
    }
    return true;

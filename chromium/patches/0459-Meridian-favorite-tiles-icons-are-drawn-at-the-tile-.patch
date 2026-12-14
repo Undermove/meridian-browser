@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 16:31:29 +0400
-Subject: [PATCH 459/502] Meridian: favorite tiles' icons are drawn at the
+Subject: [PATCH 459/535] Meridian: favorite tiles' icons are drawn at the
  tile's full icon size again
 
 0457 capped a tile's icon at its real pixels, so a site with only a 16 px
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 1 insertion(+), 13 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
-index 6ce484d7db..2583e503dd 100644
+index 6ce484d7dbea7..2583e503dde25 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 @@ -18,8 +18,7 @@ ${this.item ? html`
@@ -31,7 +31,7 @@ index 6ce484d7db..2583e503dd 100644
        <button class="fav-call" title="This call is sharing a tab"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
-index c758efd530..bf44e1a4c0 100644
+index c758efd5304bd..bf44e1a4c0ce4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
 @@ -78,17 +78,6 @@ export class MeridianFavElement extends CrLitElement {

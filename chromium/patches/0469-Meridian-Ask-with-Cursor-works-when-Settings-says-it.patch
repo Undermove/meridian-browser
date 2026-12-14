@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:09 +0400
-Subject: [PATCH 469/502] Meridian: Ask with Cursor works when Settings says it
+Subject: [PATCH 469/535] Meridian: Ask with Cursor works when Settings says it
  is signed in
 
 Cursor's CLI keeps its sign-in in the macOS login keychain and reads it
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 15 insertions(+)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index c4753396bf..7becf5900d 100644
+index c4753396bf0a4..7becf5900dbe8 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -257,6 +257,21 @@ std::vector<base::FilePath> CliOwnFolders(

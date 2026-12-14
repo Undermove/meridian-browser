@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 9 Nov 2026 13:29:05 +0400
-Subject: [PATCH 108/502] Meridian: full screen keeps the sidebar as the window
+Subject: [PATCH 108/535] Meridian: full screen keeps the sidebar as the window
  had it, as in Arc
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -17,10 +17,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 3 insertions(+), 22 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 6a912a75c1..bb87b48fd9 100644
+index 6fc12c21387c4..9b4fa7624a3fb 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -529,10 +529,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -527,10 +527,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.closeSiteControl_();
      this.sidebarHidden_ = !this.sidebarHidden_;
      this.sidebarPeek_ = false;
@@ -31,7 +31,7 @@ index 6a912a75c1..bb87b48fd9 100644
      try {
        localStorage.setItem(SIDEBAR_HIDDEN_KEY, this.sidebarHidden_ ? '1' : '');
      } catch {
-@@ -864,27 +860,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -862,27 +858,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.showingSidePanel_ = false;
    }
  

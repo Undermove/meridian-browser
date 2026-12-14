@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 19:51:03 +0400
-Subject: [PATCH 174/502] Meridian: check for updates every hour and after the
+Subject: [PATCH 174/535] Meridian: check for updates every hour and after the
  Mac wakes
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 45 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
-index 50c0415773..9b6fb8ed57 100644
+index 50c04157734f8..9b6fb8ed57b41 100644
 --- a/chrome/browser/meridian/updater.cc
 +++ b/chrome/browser/meridian/updater.cc
 @@ -10,6 +10,7 @@
@@ -66,7 +66,7 @@ index 50c0415773..9b6fb8ed57 100644
                 base::BindRepeating(&Updater::Check,
                                     weak_factory_.GetWeakPtr()));
 diff --git a/chrome/browser/meridian/updater.h b/chrome/browser/meridian/updater.h
-index ed67b836bb..46fc777c6f 100644
+index ed67b836bb00c..46fc777c6fe62 100644
 --- a/chrome/browser/meridian/updater.h
 +++ b/chrome/browser/meridian/updater.h
 @@ -13,6 +13,7 @@
@@ -100,7 +100,7 @@ index ed67b836bb..46fc777c6f 100644
    // Found off the UI thread when the updater starts.
    struct Located {
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
-index 19752587f8..683a82365f 100644
+index 19752587f878c..683a82365f3d7 100644
 --- a/chrome/browser/meridian/updater_win.cc
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -9,6 +9,7 @@

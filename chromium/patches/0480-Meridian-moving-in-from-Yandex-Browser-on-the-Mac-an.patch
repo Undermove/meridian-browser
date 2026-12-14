@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 02:03:25 +0400
-Subject: [PATCH 480/502] Meridian: moving in from Yandex Browser, on the Mac
+Subject: [PATCH 480/535] Meridian: moving in from Yandex Browser, on the Mac
  and on Windows
 
 Yandex Browser keeps its profiles as Chrome does (Mac: Application
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 29 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index c1bdc5ee4b..89bbe8b5d1 100644
+index c1bdc5ee4bbea..89bbe8b5d101c 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -327,6 +327,7 @@ std::vector<base::FilePath> SensitivePaths(const base::FilePath& home) {
@@ -54,7 +54,7 @@ index c1bdc5ee4b..89bbe8b5d1 100644
        "AppData/Roaming/Mozilla/Firefox",
        "AppData/Local/Microsoft/Credentials",
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
-index 11da63005b..1fa96a36ab 100644
+index 11da63005bc86..1fa96a36ab193 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -269,6 +269,7 @@ TEST(ImportSourceTest, EachBrowserItsOwn) {
@@ -75,7 +75,7 @@ index 11da63005b..1fa96a36ab 100644
    EXPECT_EQ(DataImportedAtPref("chrome"), "meridian.chrome_data_imported_at");
    EXPECT_EQ(DataImportedAtPref("arc"), "meridian.arc_data_imported_at");
 diff --git a/chrome/browser/meridian/import_source.cc b/chrome/browser/meridian/import_source.cc
-index 10e3185666..4419278d6e 100644
+index 10e31856667e6..4419278d6eaf9 100644
 --- a/chrome/browser/meridian/import_source.cc
 +++ b/chrome/browser/meridian/import_source.cc
 @@ -76,6 +76,13 @@ constexpr Known kKnown[] = {
@@ -93,7 +93,7 @@ index 10e3185666..4419278d6e 100644
       "Firefox", "Mozilla\\Firefox", true, ".mozilla/firefox", false},
      // Safari keeps its files in ~/Library/Safari (macOS only).
 diff --git a/chrome/browser/meridian/import_source.h b/chrome/browser/meridian/import_source.h
-index 41cf660a5b..810b260833 100644
+index 41cf660a5b1f7..810b260833987 100644
 --- a/chrome/browser/meridian/import_source.h
 +++ b/chrome/browser/meridian/import_source.h
 @@ -27,8 +27,8 @@ struct ImportSource {
@@ -108,7 +108,7 @@ index 41cf660a5b..810b260833 100644
    // For people: "Arc", "Google Chrome".
    std::string name;
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index b4709f2ea8..2492558822 100644
+index b4709f2ea8ca7..2492558822e49 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -872,7 +872,7 @@ interface SidebarHandler {
@@ -121,7 +121,7 @@ index b4709f2ea8..2492558822 100644
    // only). Its sidebar on this computer (null if there is none).
    // The browsers on this computer Meridian can move in from (their folders
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index b6dc19e3b8..f490586598 100644
+index b6dc19e3b80a1..f490586598a14 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -120,8 +120,8 @@ export const FEATURES: CommandBarFeature[] = [
@@ -136,7 +136,7 @@ index b6dc19e3b8..f490586598 100644
     hint: 'Tell the developer what went wrong', keys: '', icon: 'info',
     words: ['bug', 'report', 'feedback', 'problem', 'error', 'issue',
 diff --git a/chrome/browser/resources/webui_browser/meridian/import_sources.ts b/chrome/browser/resources/webui_browser/meridian/import_sources.ts
-index 2a20be524d..d7104ce0a2 100644
+index 2a20be524de97..d7104ce0a29e9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/import_sources.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/import_sources.ts
 @@ -20,6 +20,7 @@ export const IMPORT_SOURCES: Record<string, ImportSourceInfo> = {
@@ -148,7 +148,7 @@ index 2a20be524d..d7104ce0a2 100644
    safari: {name: 'Safari', keychain: '', limited: true},
  };
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 2c03a09999..f33b80b6e5 100644
+index 2c03a0999971f..f33b80b6e5995 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -1047,6 +1047,17 @@ export class MeridianOnboardingElement extends CrLitElement {

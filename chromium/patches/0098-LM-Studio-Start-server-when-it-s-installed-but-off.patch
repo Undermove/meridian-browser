@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 6 Nov 2026 14:12:48 +0400
-Subject: [PATCH 098/502] LM Studio: Start server when it's installed but off
+Subject: [PATCH 098/535] LM Studio: Start server when it's installed but off
 
 Settings > AI showed LM Studio as "Not running" with install docs even
 when it was installed. Now it says Server off and starts it with LM
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 76 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 32808744fd..f8fc7da890 100644
+index 32808744fd40b..f8fc7da890af4 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -132,6 +132,17 @@ std::pair<std::string, std::string> InstallFor(const Provider& p,
@@ -67,7 +67,7 @@ index 32808744fd..f8fc7da890 100644
      : profile_(profile), workdir_(profile->GetPath().Append("Agent Chat")) {}
  
 diff --git a/chrome/browser/meridian/ai/local_agents.h b/chrome/browser/meridian/ai/local_agents.h
-index 8d9e83e77b..08cf01a04d 100644
+index 8d9e83e77be9e..08cf01a04d4ed 100644
 --- a/chrome/browser/meridian/ai/local_agents.h
 +++ b/chrome/browser/meridian/ai/local_agents.h
 @@ -42,8 +42,15 @@ class LocalAgents {
@@ -87,7 +87,7 @@ index 8d9e83e77b..08cf01a04d 100644
    // ("stopped" when the person stopped it) or "error".
    using EventCallback =
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 35e9afb79c..2019e5d653 100644
+index 35e9afb79ce40..2019e5d653621 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -364,6 +364,9 @@ struct AiProvider {
@@ -109,7 +109,7 @@ index 35e9afb79c..2019e5d653 100644
  
    // Turns a Peek into an ordinary Today tab.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 9edb616ac1..5905d06f8a 100644
+index 9edb616ac1eca..5905d06f8a8f8 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -975,6 +975,7 @@ void SidebarHandler::GetAiProviders(bool fresh,
@@ -151,7 +151,7 @@ index 9edb616ac1..5905d06f8a 100644
              if (command.empty()) {
                std::move(callback).Run(false,
 diff --git a/chrome/browser/resources/webui_browser/meridian/chat.html.ts b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
-index 09fef44b02..2294b149fd 100644
+index 09fef44b02b1b..2294b149fdd61 100644
 --- a/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 @@ -37,8 +37,8 @@ export function getHtml(this: MeridianChatElement) {
@@ -166,7 +166,7 @@ index 09fef44b02..2294b149fd 100644
                @click="${this.onSettingsClick_}">Set up AI</button>
          </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 334b62578f..43a29ccf11 100644
+index 334b62578f349..43a29ccf11afd 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -461,7 +461,12 @@ export class MeridianSettingsElement extends CrLitElement {

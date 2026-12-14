@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 19:51:01 +0400
-Subject: [PATCH 173/502] Meridian: crash sweep fixes, Workbench icon, context
+Subject: [PATCH 173/535] Meridian: crash sweep fixes, Workbench icon, context
  menu test hook
 
 Offers, side panel titles, reading mode in a background tab and the share
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 97 insertions(+), 21 deletions(-)
 
 diff --git a/chrome/browser/favicon/favicon_utils.cc b/chrome/browser/favicon/favicon_utils.cc
-index 407648984e..e232a315ea 100644
+index 7863307c37366..5586bad260b3e 100644
 --- a/chrome/browser/favicon/favicon_utils.cc
 +++ b/chrome/browser/favicon/favicon_utils.cc
 @@ -171,7 +171,10 @@ bool ShouldThemifyFavicon(GURL url) {
@@ -40,7 +40,7 @@ index 407648984e..e232a315ea 100644
  
  bool ShouldThemifyFaviconForEntry(content::NavigationEntry* entry) {
 diff --git a/chrome/browser/meridian/test_switches.cc b/chrome/browser/meridian/test_switches.cc
-index 7bb31fef35..43d717d92a 100644
+index 7bb31fef35f80..43d717d92a4da 100644
 --- a/chrome/browser/meridian/test_switches.cc
 +++ b/chrome/browser/meridian/test_switches.cc
 @@ -5,10 +5,15 @@
@@ -94,7 +94,7 @@ index 7bb31fef35..43d717d92a 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/test_switches.h b/chrome/browser/meridian/test_switches.h
-index c6ff6680ee..ef9c51c6ce 100644
+index c6ff6680ee305..ef9c51c6ce8ac 100644
 --- a/chrome/browser/meridian/test_switches.h
 +++ b/chrome/browser/meridian/test_switches.h
 @@ -8,6 +8,9 @@
@@ -123,10 +123,10 @@ index c6ff6680ee..ef9c51c6ce 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_TEST_SWITCHES_H_
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index a481a95e55..cfd5a4c1b9 100644
+index 715657276cf5e..230794c98a7b0 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -2227,7 +2227,11 @@ void ShowOffersAndRewardsForPage(BrowserWindowInterface* browser) {
+@@ -2293,7 +2293,11 @@ void ShowOffersAndRewardsForPage(BrowserWindowInterface* browser) {
    autofill::OfferNotificationBubbleControllerImpl* controller =
        autofill::OfferNotificationBubbleControllerImpl::FromWebContents(
            web_contents);
@@ -140,10 +140,10 @@ index a481a95e55..cfd5a4c1b9 100644
  }
  
 diff --git a/chrome/browser/ui/read_anything/read_anything_entry_point_controller.cc b/chrome/browser/ui/read_anything/read_anything_entry_point_controller.cc
-index 1c8435c42a..8a667176c5 100644
+index 1660eaa29b329..aada3c8c3b09e 100644
 --- a/chrome/browser/ui/read_anything/read_anything_entry_point_controller.cc
 +++ b/chrome/browser/ui/read_anything/read_anything_entry_point_controller.cc
-@@ -360,9 +360,10 @@ void ReadAnythingEntryPointController::UpdatePageActionVisibility(
+@@ -404,9 +404,10 @@ void ReadAnythingEntryPointController::UpdatePageActionVisibility(
      return;
    }
  
@@ -157,7 +157,7 @@ index 1c8435c42a..8a667176c5 100644
  
    page_actions::PageActionController* page_action_controller =
 diff --git a/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc b/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
-index f5e96d7bb5..636b5b8fe3 100644
+index f5e96d7bb57de..636b5b8fe34bd 100644
 --- a/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
 +++ b/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
 @@ -46,6 +46,10 @@ SharingHubBubbleView* SharingHubWindowController::ShowSharingHubBubble(
@@ -182,10 +182,10 @@ index f5e96d7bb5..636b5b8fe3 100644
        anchor, contents, image,
        Profile::FromBrowserContext(contents->GetBrowserContext()));
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
-index c71d470642..1a56e2bbc1 100644
+index ce354e0729828..758b19a583abf 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
-@@ -104,15 +104,22 @@ void ChromeWebContentsViewDelegateViews::ShowMenu(
+@@ -105,15 +105,22 @@ void ChromeWebContentsViewDelegateViews::ShowMenu(
  
    // Meridian's tests: the item a person would pick (by its command id), with
    // no native menu to click.
@@ -217,7 +217,7 @@ index c71d470642..1a56e2bbc1 100644
  
    context_menu_->Show();
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-index 8d567423c3..4fd16674b8 100644
+index 8d567423c3f73..4fd16674b859c 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 @@ -236,15 +236,22 @@ void ChromeWebContentsViewDelegateViewsMac::ShowMenu(
@@ -252,7 +252,7 @@ index 8d567423c3..4fd16674b8 100644
  
    context_menu_->Show();
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
-index a761480177..38f1da56c0 100644
+index a7614801774b6..38f1da56c0c3f 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 @@ -79,7 +79,9 @@ std::string SidePanelEntryIdToTitle(SidePanelEntryId id) {

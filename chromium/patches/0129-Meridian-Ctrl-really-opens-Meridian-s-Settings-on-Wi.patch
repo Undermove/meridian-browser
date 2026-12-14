@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 20:21:25 +0400
-Subject: [PATCH 129/502] Meridian: Ctrl+, really opens Meridian's Settings on
+Subject: [PATCH 129/535] Meridian: Ctrl+, really opens Meridian's Settings on
  Windows and Linux
 
 0124 put the check in the IDC_OPTIONS case of the command switch, which
@@ -11,14 +11,14 @@ commands, before the updater.
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
- chrome/browser/ui/browser_command_controller.cc | 17 +++++++++--------
- 1 file changed, 9 insertions(+), 8 deletions(-)
+ chrome/browser/ui/browser_command_controller.cc | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 4716046ad3..064c40228a 100644
+index d4d8abdf0dba7..18d4142ba022a 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -692,6 +692,15 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -563,6 +563,15 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
    if (meridian::SidebarHandler::HandleCommand(browser_, id)) {
      return true;
    }
@@ -34,18 +34,16 @@ index 4716046ad3..064c40228a 100644
  
    // No commands are enabled if there is not yet any selected tab.
    // TODO(pkasting): It seems like we should not need this, because either
-@@ -1388,14 +1397,6 @@ void BrowserCommandController::HandleCommandWithDisposition(
-                           chrome::kPerformanceSubPage);
-       break;
-     case IDC_OPTIONS:
--#if !BUILDFLAG(IS_MAC)
--      // Meridian: Settings is Meridian's own panel, as on macOS, where ⌘,
--      // reaches it from the app menu (app_controller_mac.mm). Chromium's
--      // settings pages are opened from there.
--      if (meridian::SidebarHandler::ShowSettings(browser_)) {
--        break;
--      }
--#endif
-       ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
-       break;
-     case IDC_EDIT_SEARCH_ENGINES:
+@@ -577,12 +586,6 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+ 
+   DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
+ 
+-  // Meridian: tab and space shortcuts follow the sidebar (the active space's
+-  // favorites, pinned tabs and Today), not the raw tab strip.
+-  if (meridian::SidebarHandler::HandleCommand(browser_, id)) {
+-    return true;
+-  }
+-
+   return command_updater_->ExecuteCommandWithDisposition(
+       id, disposition, std::move(context), time_stamp);
+ }

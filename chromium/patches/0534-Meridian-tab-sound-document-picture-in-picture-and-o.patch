@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Mon, 14 Dec 2026 18:08:22 +0400
+Subject: [PATCH 535/535] Meridian: tab sound, document picture-in-picture and
+ open-tab import on Chromium 160
+
+- A tab that starts or stops playing sends a full tab update again: Chromium
+  160 reports sound through TabStripModel::NotifyTabAudioChanged only, which
+  the WebUI tab strip never hears, so no speaker showed and the mini player
+  never came up.
+- The DocumentPipStandaloneWindow study is out of the field-trial testing
+  config: with it a document picture-in-picture window is no longer a
+  floating browser window, which Meridian keeps on top and lets the page's
+  own header drag.
+- The EncryptSessionStorage_Phase3 study is out too: it writes the session
+  only encrypted, into another folder. Chromium's default stage writes both,
+  so the cleartext Sessions files are still there.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../browser_ui_controller.cc                  |  3 ++
+ .../variations/fieldtrial_testing_config.json | 42 -------------------
+ 2 files changed, 3 insertions(+), 42 deletions(-)
+
+diff --git a/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc b/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc
+index d3482689d87a9..cc3b96861c4fb 100644
+--- a/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc
++++ b/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc
+@@ -227,6 +227,9 @@ void BrowserUiController::ProcessPendingUIUpdates() {
+ 
+     if (flags & content::INVALIDATE_TYPE_AUDIO) {
+       tab_strip_model_->NotifyTabAudioChanged(tab);
++      // Meridian: the WebUI tab strip (tab_strip_api) hears a tab's sound
++      // only through a full update, as before Chromium 160.
++      NotifyTabUIChanged(tab, TabChangeType::kAll);
+     }
+ 
+     // Update the bookmark bar and PWA install icon. It may happen that the tab
+diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
+index 9008cd9a03489..e838db8cee994 100644
+--- a/testing/variations/fieldtrial_testing_config.json
++++ b/testing/variations/fieldtrial_testing_config.json
+@@ -7906,24 +7906,6 @@
+             ]
+         }
+     ],
+-    "DocumentPipStandaloneWindow": [
+-        {
+-            "platforms": [
+-                "chromeos",
+-                "linux",
+-                "mac",
+-                "windows"
+-            ],
+-            "experiments": [
+-                {
+-                    "name": "Enabled",
+-                    "enable_features": [
+-                        "DocumentPipStandaloneWindow"
+-                    ]
+-                }
+-            ]
+-        }
+-    ],
+     "DomStorageSqliteNewDatabases": [
+         {
+             "platforms": [
+@@ -8789,30 +8771,6 @@
+             ]
+         }
+     ],
+-    "EncryptSessionStorage_Phase3": [
+-        {
+-            "platforms": [
+-                "chromeos",
+-                "linux",
+-                "mac",
+-                "windows",
+-                "android",
+-                "android_desktop",
+-                "ios"
+-            ],
+-            "experiments": [
+-                {
+-                    "name": "Phase3",
+-                    "params": {
+-                        "stage": "write_encrypted_read_prefer_encrypted"
+-                    },
+-                    "enable_features": [
+-                        "EncryptSessionStorage"
+-                    ]
+-                }
+-            ]
+-        }
+-    ],
+     "EnforceIncognitoIsolation": [
+         {
+             "platforms": [

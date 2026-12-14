@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 16:26:54 +0400
-Subject: [PATCH 461/502] =?UTF-8?q?Meridian:=20the=20=C2=ABReview=20my=20c?=
+Subject: [PATCH 461/535] =?UTF-8?q?Meridian:=20the=20=C2=ABReview=20my=20c?=
  =?UTF-8?q?hanges=C2=BB=201.5.3=20put=20in=20by=20itself=20goes=20once?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 108 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
-index 3a6788cc94..047f28d3fa 100644
+index 3a6788cc94c5a..047f28d3fa322 100644
 --- a/chrome/browser/meridian/workbench/customizations.cc
 +++ b/chrome/browser/meridian/workbench/customizations.cc
 @@ -507,6 +507,51 @@ base::expected<bool, std::string> AddBuiltinPlugin(
@@ -82,7 +82,7 @@ index 3a6788cc94..047f28d3fa 100644
      const base::FilePath& folder,
      const std::string& file) {
 diff --git a/chrome/browser/meridian/workbench/customizations.h b/chrome/browser/meridian/workbench/customizations.h
-index a898644ec2..863294ffe7 100644
+index a898644ec2297..863294ffe7da7 100644
 --- a/chrome/browser/meridian/workbench/customizations.h
 +++ b/chrome/browser/meridian/workbench/customizations.h
 @@ -60,6 +60,14 @@ base::expected<bool, std::string> AddBuiltinPlugin(
@@ -101,7 +101,7 @@ index a898644ec2..863294ffe7 100644
  // RestoreCustom takes to bring it back).
  base::expected<std::string, std::string> DeleteCustomPlugin(
 diff --git a/chrome/browser/meridian/workbench/customizations_unittest.cc b/chrome/browser/meridian/workbench/customizations_unittest.cc
-index fddfb3404f..edc4b17e14 100644
+index fddfb3404f29f..edc4b17e14657 100644
 --- a/chrome/browser/meridian/workbench/customizations_unittest.cc
 +++ b/chrome/browser/meridian/workbench/customizations_unittest.cc
 @@ -10,6 +10,7 @@
@@ -169,7 +169,7 @@ index fddfb3404f..edc4b17e14 100644
  }  // namespace
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
-index 33b160c577..1f3801f82c 100644
+index 33b160c57745e..1f3801f82c216 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.cc
 +++ b/chrome/browser/meridian/workbench/workbench_service.cc
 @@ -38,13 +38,15 @@ WorkbenchService::WorkbenchService(Profile* profile)

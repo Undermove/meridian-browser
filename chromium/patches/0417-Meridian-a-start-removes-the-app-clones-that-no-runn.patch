@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:33:50 +0400
-Subject: [PATCH 417/502] Meridian: a start removes the app clones that no
+Subject: [PATCH 417/535] Meridian: a start removes the app clones that no
  running Meridian owns
 
 Every launch makes a code-sign clone of the app (~585 MB, copy-on-write,
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 73 insertions(+)
 
 diff --git a/chrome/browser/mac/code_sign_clone_manager.mm b/chrome/browser/mac/code_sign_clone_manager.mm
-index 5d6d0a2025..eb943f13d4 100644
+index 5d6d0a20253db..eb943f13d40cc 100644
 --- a/chrome/browser/mac/code_sign_clone_manager.mm
 +++ b/chrome/browser/mac/code_sign_clone_manager.mm
 @@ -9,6 +9,7 @@

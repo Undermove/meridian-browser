@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 21 insertions(+), 4 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
-index f27d4a6d84..f0938e61e1 100644
+index b3cbd3217a..c2a8be9960 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -18,13 +18,19 @@ if (is_mac && ffmpeg_branding == "Chrome") {

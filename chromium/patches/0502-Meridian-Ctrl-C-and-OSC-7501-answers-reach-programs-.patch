@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 5 Dec 2026 16:10:17 +0400
-Subject: [PATCH] Meridian: Ctrl+C and OSC 7501 answers reach programs in
- Windows Workbench terminals
+Subject: [PATCH 502/535] Meridian: Ctrl+C and OSC 7501 answers reach programs
+ in Windows Workbench terminals
 
 Two things kept the Windows Workbench terminal from working like the Mac one:
 

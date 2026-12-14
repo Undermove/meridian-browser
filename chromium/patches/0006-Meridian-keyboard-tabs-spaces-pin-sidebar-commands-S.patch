@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 12:57:20 +0400
-Subject: [PATCH 006/502] Meridian: keyboard (tabs/spaces/pin/sidebar commands,
+Subject: [PATCH 006/535] Meridian: keyboard (tabs/spaces/pin/sidebar commands,
  Spaces menu), hide sidebar with edge reveal, even page margins
 
 ---
@@ -19,15 +19,15 @@ Subject: [PATCH 006/502] Meridian: keyboard (tabs/spaces/pin/sidebar commands,
  .../resources/webui_browser/app.html.ts       |   6 +-
  chrome/browser/resources/webui_browser/app.ts |  45 +++++++
  .../webui_browser/meridian/sidebar.ts         | 120 +++++++++++++++++-
- .../browser/ui/browser_command_controller.cc  |  16 +++
+ .../browser/ui/browser_command_controller.cc  |  18 +++
  chrome/browser/ui/cocoa/accelerators_cocoa.mm |  13 +-
  chrome/browser/ui/cocoa/main_menu_builder.mm  |  43 +++++--
- 17 files changed, 450 insertions(+), 23 deletions(-)
+ 17 files changed, 452 insertions(+), 23 deletions(-)
  create mode 100644 chrome/app/meridian_strings.grdp
  create mode 100644 chrome/browser/meridian/sidebar_handler_mac.mm
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 0756115e09..40fd782ee7 100644
+index c0914fd561e7d..c65a48ad832cb 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -113,6 +113,18 @@
@@ -50,7 +50,7 @@ index 0756115e09..40fd782ee7 100644
  #define IDC_CREATE_NEW_TAB_GROUP      34101
  #define IDC_FOCUS_NEXT_TAB_GROUP      34102
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 49ae288c45..e238eb489c 100644
+index abee8d241a993..530fb26892402 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
 @@ -297,6 +297,9 @@ are declared in tools/grit/grit_args.gni.
@@ -64,20 +64,20 @@ index 49ae288c45..e238eb489c 100644
        <part file="gmc_strings.grdp" />
  
 diff --git a/chrome/app/generated_resources.grd.gritdeps b/chrome/app/generated_resources.grd.gritdeps
-index 1b3a568e2b..9f72987d1d 100644
+index a6086876f801e..fe51647b8dc21 100644
 --- a/chrome/app/generated_resources.grd.gritdeps
 +++ b/chrome/app/generated_resources.grd.gritdeps
-@@ -13,6 +13,7 @@ chrome/app/glic_strings.grdp
+@@ -11,6 +11,7 @@ chrome/app/glic_strings.grdp
  chrome/app/gmc_strings.grdp
  chrome/app/media_live_preview_strings.grdp
  chrome/app/media_router_strings.grdp
 +chrome/app/meridian_strings.grdp
- chrome/app/nearby_share_strings.grdp
- chrome/app/os_settings_search_tag_strings.grdp
- chrome/app/os_settings_strings.grdp
+ chrome/app/password_manager_ui_strings.grdp
+ chrome/app/printing_strings.grdp
+ chrome/app/profiles_strings.grdp
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
 new file mode 100644
-index 0000000000..5feb7cf676
+index 0000000000000..5feb7cf676539
 --- /dev/null
 +++ b/chrome/app/meridian_strings.grdp
 @@ -0,0 +1,22 @@
@@ -104,7 +104,7 @@ index 0000000000..5feb7cf676
 +  </message>
 +</grit-part>
 diff --git a/chrome/browser/global_keyboard_shortcuts_mac.mm b/chrome/browser/global_keyboard_shortcuts_mac.mm
-index 4e41528d09..93ee619719 100644
+index 4e41528d09564..93ee619719d6e 100644
 --- a/chrome/browser/global_keyboard_shortcuts_mac.mm
 +++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
 @@ -118,8 +118,9 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
@@ -144,7 +144,7 @@ index 4e41528d09..93ee619719 100644
        {true,  false, false, true,  kVK_ANSI_R,            IDC_SHOW_READING_MODE_KEYBOARD},
      });
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 190147f607..d434e02859 100644
+index 190147f607125..d434e0285984b 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -37,6 +37,10 @@ source_set("meridian") {
@@ -176,7 +176,7 @@ index 190147f607..d434e02859 100644
  }
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index f5beb21a60..5ce28ec107 100644
+index f5beb21a6017c..5ce28ec1072ff 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -54,6 +54,22 @@ struct ItemPosition {
@@ -221,7 +221,7 @@ index f5beb21a60..5ce28ec107 100644
 +  SetWindowControlsVisible(bool visible);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 8e0f28e02a..fca4018c88 100644
+index 8e0f28e02a6eb..fca4018c88472 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -8,8 +8,10 @@
@@ -310,7 +310,7 @@ index 8e0f28e02a..fca4018c88 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 6e737c0d79..f7e405e17a 100644
+index 6e737c0d79b0a..f7e405e17a880 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -42,6 +42,11 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -335,7 +335,7 @@ index 6e737c0d79..f7e405e17a 100644
    void OnSidebarChanged() override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
 new file mode 100644
-index 0000000000..24cf1032a1
+index 0000000000000..24cf1032a1ce7
 --- /dev/null
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -0,0 +1,23 @@
@@ -363,7 +363,7 @@ index 0000000000..24cf1032a1
 +
 +}  // namespace meridian
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index d432877066..9bd3ac152d 100644
+index d432877066755..9bd3ac152d02e 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -224,6 +224,11 @@ content-region {
@@ -429,7 +429,7 @@ index d432877066..9bd3ac152d 100644
 +  pointer-events: none;
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 1a87f95e7c..a7f3504394 100644
+index 1a87f95e7c550..a7f35043945be 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -9,7 +9,8 @@ import type {WebuiBrowserAppElement} from './app.js';
@@ -453,7 +453,7 @@ index 1a87f95e7c..a7f3504394 100644
            iron-icon="cr:more-vert" title="$i18n{appMenuTooltip}"
            @click="${this.onAppMenuClick_}">
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index c438337f62..197b7e0e3a 100644
+index 9b69ef74d6401..f7dfec38439e9 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -21,6 +21,7 @@ import {loadTimeData} from '//resources/js/load_time_data.js';
@@ -500,7 +500,7 @@ index c438337f62..197b7e0e3a 100644
  
    constructor() {
      super();
-@@ -370,6 +386,35 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -368,6 +384,35 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.commandBar.show(/*newTab=*/ false, this.url_);
    }
  
@@ -537,7 +537,7 @@ index c438337f62..197b7e0e3a 100644
      this.$.commandBar.show(/*newTab=*/ true, '');
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index eb45f62e17..e0a10d1b5c 100644
+index eb45f62e17213..e0a10d1b5cea4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -22,7 +22,7 @@ import type {NodeId} from '/tab_strip_api/tab_strip_api_types.mojom-webui.js';
@@ -709,23 +709,32 @@ index eb45f62e17..e0a10d1b5c 100644
      this.renaming_ = id;
    }
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 4890645c4c..c7266dbb45 100644
+index d9c2776a57968..21be7f13b5bb9 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -700,6 +700,12 @@ void BrowserCommandController::HandleCommandWithDisposition(
-   //    E(kActionFoo, IDC_FOO)
-   // 2. Wire callback in BrowserActions::Initialize...() (browser_actions.cc).
-   // ===========================================================================
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/browser_command_controller.h"
+ 
++#include "chrome/browser/meridian/sidebar_handler.h"
++
+ #include <algorithm>
+ #include <string>
+ #include <string_view>
+@@ -548,6 +550,12 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+ 
+   DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
+ 
 +  // Meridian: tab and space shortcuts follow the sidebar (the active space's
 +  // favorites, pinned tabs and Today), not the raw tab strip.
 +  if (meridian::SidebarHandler::HandleCommand(browser_, id)) {
-+    return;
++    return true;
 +  }
 +
-   // The order of commands in this switch statement must match the function
-   // declaration order in browser.h!
-   switch (id) {
-@@ -2057,6 +2063,16 @@ void BrowserCommandController::InitCommandState() {
+   return command_updater_->ExecuteCommandWithDisposition(
+       id, disposition, std::move(context), time_stamp);
+ }
+@@ -917,6 +925,16 @@ void BrowserCommandController::InitCommandState() {
                                           supports_tabs);
    command_updater_->UpdateCommandEnabled(IDC_CYCLE_TO_NEXT_TAB, supports_tabs);
    command_updater_->UpdateCommandEnabled(IDC_CYCLE_TO_PREV_TAB, supports_tabs);
@@ -743,7 +752,7 @@ index 4890645c4c..c7266dbb45 100644
    command_updater_->UpdateCommandEnabled(IDC_MOVE_TAB_PREVIOUS, supports_tabs);
    command_updater_->UpdateCommandEnabled(IDC_SELECT_TAB_0, supports_tabs);
 diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-index 7182077016..45c4c60e86 100644
+index f097095ce62f9..f56f3d2d04db0 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 @@ -46,12 +46,21 @@ const struct AcceleratorMapping {
@@ -771,7 +780,7 @@ index 7182077016..45c4c60e86 100644
      {IDC_SHOW_HISTORY, ui::EF_COMMAND_DOWN, ui::VKEY_Y},
      {IDC_VIEW_SOURCE, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_U},
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 5e507eb268..ce4dbedf42 100644
+index 5e507eb268a57..ce4dbedf4200b 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -293,6 +293,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,

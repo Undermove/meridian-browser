@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 02:01:09 +0400
-Subject: [PATCH 088/502] Archive Below, as in Arc
+Subject: [PATCH 088/535] Archive Below, as in Arc
 
 Right-click a Today tab > Archive Below: the tabs under it go to the Archive.
 
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 9 insertions(+)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 284d251ee2..ad09561783 100644
+index 284d251ee27c0..ad09561783b0b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1597,6 +1597,8 @@ export class MeridianSidebarElement extends CrLitElement implements

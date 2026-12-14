@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 12:25:20 +0400
-Subject: [PATCH 039/502] Meridian: security hardening from the audits
+Subject: [PATCH 039/535] Meridian: security hardening from the audits
 
 - Agent server: no use-after-free when a line closes its connection; caps on
   line size, connections and pending output.
@@ -82,7 +82,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/test_switches.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 53eee7472d..32f2717584 100644
+index 53eee7472d66b..32f27175845d9 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -15,6 +15,15 @@ mojom("mojo_bindings") {
@@ -158,7 +158,7 @@ index 53eee7472d..32f2717584 100644
    ]
  }
 diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
-index 70b36cb636..4cbe6401c8 100644
+index 70b36cb636c86..4cbe6401c8f48 100644
 --- a/chrome/browser/meridian/agent/agent_page.js
 +++ b/chrome/browser/meridian/agent/agent_page.js
 @@ -179,6 +179,9 @@
@@ -172,7 +172,7 @@ index 70b36cb636..4cbe6401c8 100644
      },
  
 diff --git a/chrome/browser/meridian/agent/agent_server.cc b/chrome/browser/meridian/agent/agent_server.cc
-index 507e85d8db..92a5760f07 100644
+index 507e85d8dbe57..92a5760f07197 100644
 --- a/chrome/browser/meridian/agent/agent_server.cc
 +++ b/chrome/browser/meridian/agent/agent_server.cc
 @@ -28,7 +28,11 @@ namespace meridian {
@@ -245,7 +245,7 @@ index 507e85d8db..92a5760f07 100644
  
    void Write(int id) {
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index a7424c499d..3698250956 100644
+index a7424c499d333..3698250956c39 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -38,6 +38,7 @@
@@ -672,7 +672,7 @@ index a7424c499d..3698250956 100644
    std::string code = call->StrOr("code", "");
    std::string summary = "run JavaScript on " +
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 06e2f7824d..8f5028b81d 100644
+index 06e2f7824d8cb..8f5028b81dbfe 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -72,6 +72,8 @@ class AgentService : public KeyedService {
@@ -699,7 +699,7 @@ index 06e2f7824d..8f5028b81d 100644
        tabs::TabHandle handle,
        std::unique_ptr<Call> call,
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index a1209e2517..569df8706c 100644
+index a1209e2517605..569df8706c927 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -7,7 +7,6 @@
@@ -731,7 +731,7 @@ index a1209e2517..569df8706c 100644
    return "https://api.anthropic.com";
  }
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index fc2726dabb..32808744fd 100644
+index fc2726dabb1f1..32808744fd40b 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -9,12 +9,12 @@
@@ -809,7 +809,7 @@ index fc2726dabb..32808744fd 100644
      return url;
    }
 diff --git a/chrome/browser/meridian/ai/page_fetcher.cc b/chrome/browser/meridian/ai/page_fetcher.cc
-index 88adc52fe7..b540e857c9 100644
+index 88adc52fe7c42..b540e857c9295 100644
 --- a/chrome/browser/meridian/ai/page_fetcher.cc
 +++ b/chrome/browser/meridian/ai/page_fetcher.cc
 @@ -6,10 +6,11 @@
@@ -914,7 +914,7 @@ index 88adc52fe7..b540e857c9 100644
  
    void Fail(std::string error) {
 diff --git a/chrome/browser/meridian/ai/page_fetcher.h b/chrome/browser/meridian/ai/page_fetcher.h
-index 12a86cd39a..e3b1cdf897 100644
+index 12a86cd39a7f8..e3b1cdf897672 100644
 --- a/chrome/browser/meridian/ai/page_fetcher.h
 +++ b/chrome/browser/meridian/ai/page_fetcher.h
 @@ -19,8 +19,9 @@ namespace meridian::ai {
@@ -930,7 +930,7 @@ index 12a86cd39a..e3b1cdf897 100644
  // `done` gets the page's text and the final URL, or a message.
  void FetchPublicPage(
 diff --git a/chrome/browser/meridian/ai/page_text.cc b/chrome/browser/meridian/ai/page_text.cc
-index 3308fe0cc8..44320eff13 100644
+index 3308fe0cc8af2..44320eff132c6 100644
 --- a/chrome/browser/meridian/ai/page_text.cc
 +++ b/chrome/browser/meridian/ai/page_text.cc
 @@ -111,4 +111,32 @@ bool IsLocalHostName(const std::string& raw) {
@@ -967,7 +967,7 @@ index 3308fe0cc8..44320eff13 100644
 +
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/page_text.h b/chrome/browser/meridian/ai/page_text.h
-index f919f432e5..cf7798e791 100644
+index f919f432e5a6e..cf7798e791d2e 100644
 --- a/chrome/browser/meridian/ai/page_text.h
 +++ b/chrome/browser/meridian/ai/page_text.h
 @@ -7,6 +7,10 @@
@@ -994,7 +994,7 @@ index f919f432e5..cf7798e791 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_AI_PAGE_TEXT_H_
 diff --git a/chrome/browser/meridian/ai/page_text_unittest.cc b/chrome/browser/meridian/ai/page_text_unittest.cc
-index efd59741de..559a3e2555 100644
+index efd59741de8f0..559a3e2555141 100644
 --- a/chrome/browser/meridian/ai/page_text_unittest.cc
 +++ b/chrome/browser/meridian/ai/page_text_unittest.cc
 @@ -4,6 +4,7 @@
@@ -1032,7 +1032,7 @@ index efd59741de..559a3e2555 100644
  }  // namespace
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index 8e7de55140..21b03a0e93 100644
+index 8e7de55140bfe..21b03a0e93ddd 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -11,7 +11,6 @@
@@ -1158,7 +1158,7 @@ index 8e7de55140..21b03a0e93 100644
  
  std::string Env(const std::string& name) {
 diff --git a/chrome/browser/meridian/ai/process_runner.h b/chrome/browser/meridian/ai/process_runner.h
-index 79189caeac..694f1031a6 100644
+index 79189caeac702..694f1031a60c7 100644
 --- a/chrome/browser/meridian/ai/process_runner.h
 +++ b/chrome/browser/meridian/ai/process_runner.h
 @@ -11,6 +11,7 @@
@@ -1193,7 +1193,7 @@ index 79189caeac..694f1031a6 100644
  // proxies, PATH… that an app started from the Dock doesn't get), without
  // Meridian's and the shell's own bookkeeping variables. Blocking; computed
 diff --git a/chrome/browser/meridian/ai/process_runner_unittest.cc b/chrome/browser/meridian/ai/process_runner_unittest.cc
-index 0a2d7f1b8e..ea92960bb9 100644
+index 0a2d7f1b8e8a8..ea92960bb9743 100644
 --- a/chrome/browser/meridian/ai/process_runner_unittest.cc
 +++ b/chrome/browser/meridian/ai/process_runner_unittest.cc
 @@ -4,6 +4,8 @@
@@ -1243,7 +1243,7 @@ index 0a2d7f1b8e..ea92960bb9 100644
  }  // namespace
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index 4e5b65f690..d440e18eee 100644
+index 4e5b65f6902fa..d440e18eee602 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -468,10 +468,12 @@ const Provider* FindProvider(const std::string& id) {
@@ -1303,7 +1303,7 @@ index 4e5b65f690..d440e18eee 100644
                   "--cwd", cwd};
      if (!turn.system.empty()) {
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 15913ba532..4a4877c120 100644
+index 15913ba532052..4a4877c120ad7 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -7,14 +7,15 @@
@@ -1414,7 +1414,7 @@ index 15913ba532..4a4877c120 100644
          }
        }
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
-index d12c6d9aa7..728be61842 100644
+index d12c6d9aa71e8..728be6184278f 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -5,6 +5,8 @@
@@ -1484,7 +1484,7 @@ index d12c6d9aa7..728be61842 100644
    base::test::TaskEnvironment env;
    SidebarService service{base::FilePath()};
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index bb50c5ebf4..bb634da53e 100644
+index bb50c5ebf4cab..bb634da53ee80 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -12,7 +12,6 @@
@@ -1516,7 +1516,7 @@ index bb50c5ebf4..bb634da53e 100644
        *error = "denied";
        return std::string();
 diff --git a/chrome/browser/meridian/downloads_tracker.cc b/chrome/browser/meridian/downloads_tracker.cc
-index 77465cb76d..9c7765ca37 100644
+index 77465cb76d54e..9c7765ca37251 100644
 --- a/chrome/browser/meridian/downloads_tracker.cc
 +++ b/chrome/browser/meridian/downloads_tracker.cc
 @@ -6,6 +6,8 @@
@@ -1611,7 +1611,7 @@ index 77465cb76d..9c7765ca37 100644
      }
    } else if (action == "discard") {
 diff --git a/chrome/browser/meridian/downloads_tracker.h b/chrome/browser/meridian/downloads_tracker.h
-index cf08854f03..049a56f1a0 100644
+index cf08854f03b5e..049a56f1a0975 100644
 --- a/chrome/browser/meridian/downloads_tracker.h
 +++ b/chrome/browser/meridian/downloads_tracker.h
 @@ -11,6 +11,7 @@
@@ -1631,7 +1631,7 @@ index cf08854f03..049a56f1a0 100644
  
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 45ec79f376..615618a64c 100644
+index 45ec79f376669..615618a64cc22 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -40,8 +40,13 @@ struct Download {
@@ -1651,7 +1651,7 @@ index 45ec79f376..615618a64c 100644
  // Meridian's updater (updater.h).
 diff --git a/chrome/browser/meridian/test_switches.cc b/chrome/browser/meridian/test_switches.cc
 new file mode 100644
-index 0000000000..4788174101
+index 0000000000000..4788174101c2c
 --- /dev/null
 +++ b/chrome/browser/meridian/test_switches.cc
 @@ -0,0 +1,71 @@
@@ -1728,7 +1728,7 @@ index 0000000000..4788174101
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/test_switches.h b/chrome/browser/meridian/test_switches.h
 new file mode 100644
-index 0000000000..c6ff6680ee
+index 0000000000000..c6ff6680ee305
 --- /dev/null
 +++ b/chrome/browser/meridian/test_switches.h
 @@ -0,0 +1,30 @@
@@ -1763,7 +1763,7 @@ index 0000000000..c6ff6680ee
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_TEST_SWITCHES_H_
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
-index 0aa9cc4119..20f594c67f 100644
+index 0aa9cc4119a8a..20f594c67f4e6 100644
 --- a/chrome/browser/meridian/update_check.cc
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -6,12 +6,16 @@
@@ -1944,7 +1944,7 @@ index 0aa9cc4119..20f594c67f 100644
        Quote(target).c_str(), old.c_str(),
        relaunch ? ("/usr/bin/open " + Quote(target)).c_str() : "true");
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 5e57a4e952..62399ab6d8 100644
+index 5e57a4e952f54..62399ab6d882c 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -5,10 +5,13 @@
@@ -2070,7 +2070,7 @@ index 5e57a4e952..62399ab6d8 100644
  }  // namespace meridian::update
  
 diff --git a/chrome/browser/meridian/update_check_unittest.cc b/chrome/browser/meridian/update_check_unittest.cc
-index 20f51b0022..78cc92c5e3 100644
+index 20f51b0022028..78cc92c5e3823 100644
 --- a/chrome/browser/meridian/update_check_unittest.cc
 +++ b/chrome/browser/meridian/update_check_unittest.cc
 @@ -4,14 +4,28 @@
@@ -2242,7 +2242,7 @@ index 20f51b0022..78cc92c5e3 100644
  }  // namespace
  }  // namespace meridian::update
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
-index bfc826fa53..1346b7b291 100644
+index bfc826fa53879..1346b7b291820 100644
 --- a/chrome/browser/meridian/updater.cc
 +++ b/chrome/browser/meridian/updater.cc
 @@ -4,11 +4,13 @@
@@ -2604,7 +2604,7 @@ index bfc826fa53..1346b7b291 100644
    state->progress = progress_;
    state->error = error_;
 diff --git a/chrome/browser/meridian/updater.h b/chrome/browser/meridian/updater.h
-index b8b94da0f1..ed67b836bb 100644
+index b8b94da0f137e..ed67b836bb00c 100644
 --- a/chrome/browser/meridian/updater.h
 +++ b/chrome/browser/meridian/updater.h
 @@ -26,14 +26,19 @@ namespace meridian {
@@ -2673,7 +2673,7 @@ index b8b94da0f1..ed67b836bb 100644
    std::string error_;
    double progress_ = 0;
 diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
-index 4539b58733..8b755fc49e 100644
+index 4539b58733b16..8b755fc49e562 100644
 --- a/chrome/browser/meridian/workbench/customizations.cc
 +++ b/chrome/browser/meridian/workbench/customizations.cc
 @@ -5,19 +5,25 @@
@@ -2931,7 +2931,7 @@ index 4539b58733..8b755fc49e 100644
    return true;
  }
 diff --git a/chrome/browser/meridian/workbench/native_dialog.h b/chrome/browser/meridian/workbench/native_dialog.h
-index 664f9a5c1e..cb6fd08e4b 100644
+index 664f9a5c1e6a9..cb6fd08e4b3ba 100644
 --- a/chrome/browser/meridian/workbench/native_dialog.h
 +++ b/chrome/browser/meridian/workbench/native_dialog.h
 @@ -19,7 +19,8 @@ namespace meridian::workbench {
@@ -2945,7 +2945,7 @@ index 664f9a5c1e..cb6fd08e4b 100644
                 const std::string& message,
                 const std::string& detail,
 diff --git a/chrome/browser/meridian/workbench/native_dialog_mac.mm b/chrome/browser/meridian/workbench/native_dialog_mac.mm
-index 4d938441f5..0477f055e3 100644
+index 4d938441f56bf..0477f055e3023 100644
 --- a/chrome/browser/meridian/workbench/native_dialog_mac.mm
 +++ b/chrome/browser/meridian/workbench/native_dialog_mac.mm
 @@ -6,9 +6,9 @@
@@ -2973,7 +2973,7 @@ index 4d938441f5..0477f055e3 100644
      for (size_t i = 0; i < buttons.size(); ++i) {
        if (buttons[i] == answer) {
 diff --git a/chrome/browser/meridian/workbench/project_fs.cc b/chrome/browser/meridian/workbench/project_fs.cc
-index 610e96f128..79d56d3367 100644
+index 610e96f1285b3..79d56d3367f5d 100644
 --- a/chrome/browser/meridian/workbench/project_fs.cc
 +++ b/chrome/browser/meridian/workbench/project_fs.cc
 @@ -5,12 +5,15 @@
@@ -3180,7 +3180,7 @@ index 610e96f128..79d56d3367 100644
    }
    return true;
 diff --git a/chrome/browser/meridian/workbench/project_fs.h b/chrome/browser/meridian/workbench/project_fs.h
-index c00fe97c14..0de4b46bfd 100644
+index c00fe97c14f3d..0de4b46bfd63a 100644
 --- a/chrome/browser/meridian/workbench/project_fs.h
 +++ b/chrome/browser/meridian/workbench/project_fs.h
 @@ -20,8 +20,9 @@ namespace meridian::workbench {
@@ -3207,7 +3207,7 @@ index c00fe97c14..0de4b46bfd 100644
    base::DictValue Stat(const std::string& rel) const;
    // {path, mtimeMs, size}
 diff --git a/chrome/browser/meridian/workbench/sandbox.cc b/chrome/browser/meridian/workbench/sandbox.cc
-index a665dd8af4..fcd0cb1fdf 100644
+index a665dd8af4db5..fcd0cb1fdf6fc 100644
 --- a/chrome/browser/meridian/workbench/sandbox.cc
 +++ b/chrome/browser/meridian/workbench/sandbox.cc
 @@ -4,20 +4,28 @@
@@ -3730,7 +3730,7 @@ index a665dd8af4..fcd0cb1fdf 100644
      }
    }
 diff --git a/chrome/browser/meridian/workbench/sandbox.h b/chrome/browser/meridian/workbench/sandbox.h
-index c4dd57b0b5..a7d7b4f39f 100644
+index c4dd57b0b5306..a7d7b4f39fc41 100644
 --- a/chrome/browser/meridian/workbench/sandbox.h
 +++ b/chrome/browser/meridian/workbench/sandbox.h
 @@ -19,11 +19,14 @@ namespace meridian::workbench {
@@ -3771,7 +3771,7 @@ index c4dd57b0b5..a7d7b4f39f 100644
                               const base::DictValue& after);
  
 diff --git a/chrome/browser/meridian/workbench/secret_files.cc b/chrome/browser/meridian/workbench/secret_files.cc
-index f0e268aead..c1981cf5ca 100644
+index f0e268aeadb48..c1981cf5cae9a 100644
 --- a/chrome/browser/meridian/workbench/secret_files.cc
 +++ b/chrome/browser/meridian/workbench/secret_files.cc
 @@ -96,7 +96,31 @@ bool CommandNamesSecretFile(const std::string& command) {
@@ -3832,7 +3832,7 @@ index f0e268aead..c1981cf5ca 100644
  }
  
 diff --git a/chrome/browser/meridian/workbench/secret_files.h b/chrome/browser/meridian/workbench/secret_files.h
-index 99233107ff..ce3a46ba7a 100644
+index 99233107fff4f..ce3a46ba7ab63 100644
 --- a/chrome/browser/meridian/workbench/secret_files.h
 +++ b/chrome/browser/meridian/workbench/secret_files.h
 @@ -24,9 +24,15 @@ bool IsDotenvFile(const std::string& path);
@@ -3863,7 +3863,7 @@ index 99233107ff..ce3a46ba7a 100644
  bool IsValidSecretName(const std::string& name);
  
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index 47a8fe7e23..555e4fad5a 100644
+index 47a8fe7e236cc..555e4fad5a5ab 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -67,12 +67,17 @@ std::string TakeCompleteUtf8(std::string& buffer) {
@@ -4007,7 +4007,7 @@ index 47a8fe7e23..555e4fad5a 100644
  
  void Terminal::Kill() {
 diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
-index e9ecadc41f..075c93e2bb 100644
+index e9ecadc41fadd..075c93e2bb624 100644
 --- a/chrome/browser/meridian/workbench/terminal.h
 +++ b/chrome/browser/meridian/workbench/terminal.h
 @@ -55,12 +55,13 @@ class Terminal {
@@ -4028,7 +4028,7 @@ index e9ecadc41f..075c93e2bb 100644
  
  // The longest prefix of `buffer` that ends on a UTF-8 character boundary; the
 diff --git a/chrome/browser/meridian/workbench/vault.cc b/chrome/browser/meridian/workbench/vault.cc
-index c5644b9f17..5eab0add47 100644
+index c5644b9f1798f..5eab0add47afa 100644
 --- a/chrome/browser/meridian/workbench/vault.cc
 +++ b/chrome/browser/meridian/workbench/vault.cc
 @@ -4,13 +4,18 @@
@@ -4101,7 +4101,7 @@ index c5644b9f17..5eab0add47 100644
            },
            file_, std::move(json)));
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index ff46964f26..d5c4102355 100644
+index ff46964f2613d..d5c4102355fd9 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -22,6 +22,7 @@
@@ -4737,7 +4737,7 @@ index ff46964f26..d5c4102355 100644
  
  void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index df3a49b826..b1593c7175 100644
+index df3a49b8266ca..b1593c717537c 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -87,6 +87,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -4797,7 +4797,7 @@ index df3a49b826..b1593c7175 100644
    Reply pick_reply_;
    // What the folder dialog is for: a project or a hub's parent folder.
 diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
-index 70b5f22d3c..0781d2f701 100644
+index 70b5f22d3ca28..0781d2f701aa8 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.cc
 +++ b/chrome/browser/meridian/workbench/workbench_service.cc
 @@ -30,6 +30,10 @@ WorkbenchService::WorkbenchService(Profile* profile)
@@ -4834,7 +4834,7 @@ index 70b5f22d3c..0781d2f701 100644
                                GuardServer::Request request,
                                GuardServer::Answer answer) {
 diff --git a/chrome/browser/meridian/workbench/workbench_service.h b/chrome/browser/meridian/workbench/workbench_service.h
-index 70d656fe39..742edfe3d8 100644
+index 70d656fe39469..742edfe3d87f3 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.h
 +++ b/chrome/browser/meridian/workbench/workbench_service.h
 @@ -17,6 +17,7 @@
@@ -4887,7 +4887,7 @@ index 70d656fe39..742edfe3d8 100644
  };
  
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
-index ceb7db0717..8a88944fa7 100644
+index ceb7db0717974..8a88944fa7531 100644
 --- a/chrome/browser/meridian/workbench/workbench_source.cc
 +++ b/chrome/browser/meridian/workbench/workbench_source.cc
 @@ -4,11 +4,12 @@
@@ -4918,7 +4918,7 @@ index ceb7db0717..8a88944fa7 100644
  #if BUILDFLAG(IS_MAC)
    return base::apple::OuterBundlePath().Append("Contents/Resources/workbench");
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 979ed1deb4..4537df9aed 100644
+index 979ed1deb4b99..4537df9aedbad 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -189,6 +189,9 @@ cr-icon-button {
@@ -4942,7 +4942,7 @@ index 979ed1deb4..4537df9aed 100644
    min-width: 0;
    overflow: hidden;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 0205937a4e..30259376f8 100644
+index 0205937a4e956..30259376f8365 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -57,7 +57,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -4964,7 +4964,7 @@ index 0205937a4e..30259376f8 100644
          @click="${this.onOpenInMeridianClick_}">Open in Meridian</button>
    </div>
 diff --git a/chrome/browser/resources/webui_browser/content_region.css b/chrome/browser/resources/webui_browser/content_region.css
-index 590f7130a4..dcb729d199 100644
+index 590f7130a487b..dcb729d1995c9 100644
 --- a/chrome/browser/resources/webui_browser/content_region.css
 +++ b/chrome/browser/resources/webui_browser/content_region.css
 @@ -162,6 +162,9 @@ cr-tab-webview.active {
@@ -4978,7 +4978,7 @@ index 590f7130a4..dcb729d199 100644
    font-weight: 600;
    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index b0f08c1ae7..241fea468c 100644
+index b0f08c1ae7b84..241fea468c202 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -160,7 +160,10 @@ export class ContentRegionElement extends CrLitElement {
@@ -4994,7 +4994,7 @@ index b0f08c1ae7..241fea468c 100644
        this.peekHost_!.textContent = peek.url;
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
-index ef51cd1cf8..764af9ce2b 100644
+index ef51cd1cf8cbb..764af9ce2b1a8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
 @@ -22,6 +22,8 @@ interface Question {
@@ -5040,7 +5040,7 @@ index ef51cd1cf8..764af9ce2b 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/markdown.ts b/chrome/browser/resources/webui_browser/meridian/markdown.ts
-index 16bf8d8be8..d121beb4c8 100644
+index 16bf8d8be8bb0..d121beb4c8194 100644
 --- a/chrome/browser/resources/webui_browser/meridian/markdown.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/markdown.ts
 @@ -6,10 +6,39 @@
@@ -5097,7 +5097,7 @@ index 16bf8d8be8..d121beb4c8 100644
      last = m.index + m[0].length;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 0dd60deee8..adcf22a822 100644
+index 0dd60deee8826..adcf22a822738 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -169,8 +169,9 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -5113,7 +5113,7 @@ index 0dd60deee8..adcf22a822 100644
            passwords aren’t copied.</p>
          <div class="card-actions">
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index c67d3adb8c..1cc1de6c65 100644
+index c67d3adb8c54b..1cc1de6c65526 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -327,6 +327,7 @@ button {
@@ -5125,7 +5125,7 @@ index c67d3adb8c..1cc1de6c65 100644
    color: #d13c3c;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 8e08ec71c1..37d97b84c9 100644
+index 8e08ec71c1a7a..37d97b84c9d36 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -108,7 +108,8 @@ ${this.updateReady_() ? html`
@@ -5149,7 +5149,7 @@ index 8e08ec71c1..37d97b84c9 100644
              @click="${this.onDownloadActionClick_}">Discard</button>
          <button class="dl-act" data-id="${d.id}" data-action="keep"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 0f32475c19..333c9a741d 100644
+index 0f32475c19a8b..333c9a741d521 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -76,7 +76,20 @@ export function downloadStatus(d: Download): string {

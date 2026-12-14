@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 03:38:36 +0400
-Subject: [PATCH 305/502] Meridian: cookie banners hidden without slowing
+Subject: [PATCH 305/535] Meridian: cookie banners hidden without slowing
  frames down, and the page scrolls again
 
 - The cookie list's rules for every site (~15,000 selectors, ~650 KB) are
@@ -47,7 +47,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/renderer/meridian/cookie_banner_agent.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 29d2f8316b..174c027f3a 100644
+index 29d2f8316ba91..174c027f3a443 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -484,6 +484,7 @@ source_set("meridian") {
@@ -59,7 +59,7 @@ index 29d2f8316b..174c027f3a 100644
      "//chrome/browser:shell_integration",
      "//components/constrained_window",
 diff --git a/chrome/browser/meridian/cookie_banners.cc b/chrome/browser/meridian/cookie_banners.cc
-index 97a594477c..b6181c6152 100644
+index 97a594477c9df..b6181c61520d9 100644
 --- a/chrome/browser/meridian/cookie_banners.cc
 +++ b/chrome/browser/meridian/cookie_banners.cc
 @@ -7,31 +7,33 @@
@@ -250,7 +250,7 @@ index 97a594477c..b6181c6152 100644
  
  WEB_CONTENTS_USER_DATA_KEY_IMPL(CookieBannerTabHelper);
 diff --git a/chrome/browser/meridian/cookie_banners.h b/chrome/browser/meridian/cookie_banners.h
-index 74cb8069e1..f5e24c0146 100644
+index 74cb8069e1620..f5e24c0146b0c 100644
 --- a/chrome/browser/meridian/cookie_banners.h
 +++ b/chrome/browser/meridian/cookie_banners.h
 @@ -9,6 +9,7 @@
@@ -328,7 +328,7 @@ index 74cb8069e1..f5e24c0146 100644
  
    PrefChangeRegistrar prefs_;
 diff --git a/chrome/browser/meridian/cookie_list.cc b/chrome/browser/meridian/cookie_list.cc
-index cc549df9ff..becd25dc8a 100644
+index cc549df9ff420..becd25dc8aa8b 100644
 --- a/chrome/browser/meridian/cookie_list.cc
 +++ b/chrome/browser/meridian/cookie_list.cc
 @@ -125,6 +125,11 @@ std::unique_ptr<CookieList> CookieList::Parse(std::string_view text) {
@@ -384,7 +384,7 @@ index cc549df9ff..becd25dc8a 100644
  
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/cookie_list.h b/chrome/browser/meridian/cookie_list.h
-index 05ce9d7c7b..7c9d51bcd9 100644
+index 05ce9d7c7b60c..7c9d51bcd9168 100644
 --- a/chrome/browser/meridian/cookie_list.h
 +++ b/chrome/browser/meridian/cookie_list.h
 @@ -30,8 +30,20 @@ class CookieList {
@@ -411,7 +411,7 @@ index 05ce9d7c7b..7c9d51bcd9 100644
  
    size_t generic_count() const { return generic_.size(); }
 diff --git a/chrome/browser/meridian/cookie_list_unittest.cc b/chrome/browser/meridian/cookie_list_unittest.cc
-index aafa89a16b..2932ad22d9 100644
+index aafa89a16bc03..2932ad22d9ca7 100644
 --- a/chrome/browser/meridian/cookie_list_unittest.cc
 +++ b/chrome/browser/meridian/cookie_list_unittest.cc
 @@ -28,6 +28,8 @@ example.org##+js(cookie-remover)
@@ -463,7 +463,7 @@ index aafa89a16b..2932ad22d9 100644
    EXPECT_FALSE(CookieList::Parse("! only\n||a.com^\n"));
 diff --git a/chrome/common/meridian/BUILD.gn b/chrome/common/meridian/BUILD.gn
 new file mode 100644
-index 0000000000..e1f263e9fc
+index 0000000000000..e1f263e9fc1c5
 --- /dev/null
 +++ b/chrome/common/meridian/BUILD.gn
 @@ -0,0 +1,11 @@
@@ -480,7 +480,7 @@ index 0000000000..e1f263e9fc
 +}
 diff --git a/chrome/common/meridian/cookie_banners.mojom b/chrome/common/meridian/cookie_banners.mojom
 new file mode 100644
-index 0000000000..3dc704951a
+index 0000000000000..3dc704951a2e0
 --- /dev/null
 +++ b/chrome/common/meridian/cookie_banners.mojom
 @@ -0,0 +1,25 @@
@@ -510,7 +510,7 @@ index 0000000000..3dc704951a
 +        bool next_document);
 +};
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index 00fb18e0d1..ea39ce5346 100644
+index 82b19e97e4cbc..f1c0896b3a6a9 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -74,6 +74,8 @@ static_library("renderer") {
@@ -531,7 +531,7 @@ index 00fb18e0d1..ea39ce5346 100644
      "//chrome/common/request_header_integrity:buildflags",
      "//chrome/common/search:mojo_bindings",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 52f120d73c..01eb0b1510 100644
+index 47833d707e822..a5d27bc3589a3 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -56,6 +56,7 @@
@@ -542,7 +542,7 @@ index 52f120d73c..01eb0b1510 100644
  #include "chrome/renderer/chrome_render_thread_observer.h"
  #include "chrome/renderer/controlled_frame/controlled_frame_extensions_renderer_api_provider.h"
  #include "chrome/renderer/google_accounts_private_api_extension.h"
-@@ -657,6 +658,9 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -682,6 +683,9 @@ void ChromeContentRendererClient::RenderFrameCreated(
    service_manager::BinderRegistry* registry = render_frame_observer->registry();
  
    new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
@@ -554,7 +554,7 @@ index 52f120d73c..01eb0b1510 100644
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
 diff --git a/chrome/renderer/meridian/cookie_banner_agent.cc b/chrome/renderer/meridian/cookie_banner_agent.cc
 new file mode 100644
-index 0000000000..4f44918d07
+index 0000000000000..4f44918d07512
 --- /dev/null
 +++ b/chrome/renderer/meridian/cookie_banner_agent.cc
 @@ -0,0 +1,282 @@
@@ -842,7 +842,7 @@ index 0000000000..4f44918d07
 +}  // namespace meridian
 diff --git a/chrome/renderer/meridian/cookie_banner_agent.h b/chrome/renderer/meridian/cookie_banner_agent.h
 new file mode 100644
-index 0000000000..d6663d9040
+index 0000000000000..d6663d9040d04
 --- /dev/null
 +++ b/chrome/renderer/meridian/cookie_banner_agent.h
 @@ -0,0 +1,80 @@
@@ -927,10 +927,10 @@ index 0000000000..d6663d9040
 +
 +#endif  // CHROME_RENDERER_MERIDIAN_COOKIE_BANNER_AGENT_H_
 diff --git a/third_party/blink/public/web/web_document.h b/third_party/blink/public/web/web_document.h
-index dfb05059d0..3eede4b327 100644
+index e3b349b74b11e..49158cf8c28a5 100644
 --- a/third_party/blink/public/web/web_document.h
 +++ b/third_party/blink/public/web/web_document.h
-@@ -155,6 +155,18 @@ class BLINK_EXPORT WebDocument : public WebNode {
+@@ -154,6 +154,18 @@ class BLINK_EXPORT WebDocument : public WebNode {
        WebCssOrigin = WebCssOrigin::kAuthor,
        BackForwardCacheAware = BackForwardCacheAware::kAllow);
  
@@ -950,7 +950,7 @@ index dfb05059d0..3eede4b327 100644
    // InsertStyleSheet().
    void RemoveInsertedStyleSheet(const WebStyleSheetKey&,
 diff --git a/third_party/blink/renderer/core/exported/web_document.cc b/third_party/blink/renderer/core/exported/web_document.cc
-index 088e68a775..229a7ab404 100644
+index 1c5fb6c99f596..0a2d19d97c621 100644
 --- a/third_party/blink/renderer/core/exported/web_document.cc
 +++ b/third_party/blink/renderer/core/exported/web_document.cc
 @@ -46,6 +46,7 @@

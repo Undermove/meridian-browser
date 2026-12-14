@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 19:31:03 +0400
-Subject: [PATCH 340/502] Meridian: Codex only in its VS Code extension answers
+Subject: [PATCH 340/535] Meridian: Codex only in its VS Code extension answers
  Ask and Improve with AI with the extension's own codex
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  4 files changed, 66 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
-index 14ef6b37d4..3186459a94 100644
+index 14ef6b37d469e..3186459a94b50 100644
 --- a/chrome/browser/meridian/ai/cli_versions.cc
 +++ b/chrome/browser/meridian/ai/cli_versions.cc
 @@ -8,12 +8,15 @@
@@ -97,7 +97,7 @@ index 14ef6b37d4..3186459a94 100644
    if (folders) {
      InstallerFoldersForTesting() = *folders;
 diff --git a/chrome/browser/meridian/ai/cli_versions.h b/chrome/browser/meridian/ai/cli_versions.h
-index 36fa674dfc..1678162d3b 100644
+index 36fa674dfc5d3..1678162d3b55c 100644
 --- a/chrome/browser/meridian/ai/cli_versions.h
 +++ b/chrome/browser/meridian/ai/cli_versions.h
 @@ -55,6 +55,14 @@ std::string FindNewestCli(const std::string& name,
@@ -116,7 +116,7 @@ index 36fa674dfc..1678162d3b 100644
  // (~/.local/bin, /usr/local/bin, …); nullptr puts the real ones back.
  void SetInstallerFoldersForTesting(const std::vector<std::string>* folders);
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 81f51c9781..e09fb2406b 100644
+index 81f51c9781bbb..e09fb2406bb19 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -125,6 +125,13 @@ std::string FindBin(const Provider& p,
@@ -134,7 +134,7 @@ index 81f51c9781..e09fb2406b 100644
      std::string bin = Which(alt, path);
      if (!bin.empty() &&
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 22feb73925..58a43c4f09 100644
+index 22feb73925735..58a43c4f095d9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -1252,8 +1252,11 @@ export class MeridianSettingsElement extends CrLitElement {

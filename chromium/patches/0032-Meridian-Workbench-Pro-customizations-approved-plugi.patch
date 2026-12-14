@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 10:24:11 +0400
-Subject: [PATCH 032/502] Meridian Workbench Pro: customizations (approved
+Subject: [PATCH 032/535] Meridian Workbench Pro: customizations (approved
  plugins, user.css, Safe Mode, snapshots) and hubs (templates, pin to sidebar)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/hubs_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 5d8175d854..ae43107b71 100644
+index 5d8175d85459d..ae43107b71f24 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -71,6 +71,12 @@ source_set("workbench_core") {
@@ -62,7 +62,7 @@ index 5d8175d854..ae43107b71 100644
      "workbench/project_fs_unittest.cc",
      "workbench/sandbox_unittest.cc",
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 232d2e08b4..8edae27381 100644
+index 232d2e08b4303..8edae2738118c 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -291,6 +291,45 @@ void SidebarHandler::ShowMissionControl(Profile* profile,
@@ -112,7 +112,7 @@ index 232d2e08b4..8edae27381 100644
    if (page_.is_connected()) {
      page_->OnMissionState(base::WriteJson(snapshot).value_or("{}"));
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 3723d377af..f9e8399172 100644
+index 3723d377af98f..f9e8399172740 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -56,6 +56,13 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -131,7 +131,7 @@ index 3723d377af..f9e8399172 100644
                                const std::string& phase,
 diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
 new file mode 100644
-index 0000000000..4539b58733
+index 0000000000000..4539b58733b16
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/customizations.cc
 @@ -0,0 +1,303 @@
@@ -440,7 +440,7 @@ index 0000000000..4539b58733
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/customizations.h b/chrome/browser/meridian/workbench/customizations.h
 new file mode 100644
-index 0000000000..b89075cfb8
+index 0000000000000..b89075cfb8f45
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/customizations.h
 @@ -0,0 +1,51 @@
@@ -497,7 +497,7 @@ index 0000000000..b89075cfb8
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CUSTOMIZATIONS_H_
 diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
 new file mode 100644
-index 0000000000..5f90478c58
+index 0000000000000..5f90478c58c1b
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/customizations_texts.h
 @@ -0,0 +1,184 @@
@@ -687,7 +687,7 @@ index 0000000000..5f90478c58
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CUSTOMIZATIONS_TEXTS_H_
 diff --git a/chrome/browser/meridian/workbench/customizations_unittest.cc b/chrome/browser/meridian/workbench/customizations_unittest.cc
 new file mode 100644
-index 0000000000..9b2c844301
+index 0000000000000..9b2c84430122a
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/customizations_unittest.cc
 @@ -0,0 +1,54 @@
@@ -747,7 +747,7 @@ index 0000000000..9b2c844301
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/hubs.cc b/chrome/browser/meridian/workbench/hubs.cc
 new file mode 100644
-index 0000000000..80f5c7a29a
+index 0000000000000..80f5c7a29a2e4
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/hubs.cc
 @@ -0,0 +1,272 @@
@@ -1025,7 +1025,7 @@ index 0000000000..80f5c7a29a
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/hubs.h b/chrome/browser/meridian/workbench/hubs.h
 new file mode 100644
-index 0000000000..302cc1f209
+index 0000000000000..302cc1f209634
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/hubs.h
 @@ -0,0 +1,44 @@
@@ -1075,7 +1075,7 @@ index 0000000000..302cc1f209
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_HUBS_H_
 diff --git a/chrome/browser/meridian/workbench/hubs_texts.h b/chrome/browser/meridian/workbench/hubs_texts.h
 new file mode 100644
-index 0000000000..cbc18d56f5
+index 0000000000000..cbc18d56f5df2
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/hubs_texts.h
 @@ -0,0 +1,225 @@
@@ -1306,7 +1306,7 @@ index 0000000000..cbc18d56f5
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_HUBS_TEXTS_H_
 diff --git a/chrome/browser/meridian/workbench/hubs_unittest.cc b/chrome/browser/meridian/workbench/hubs_unittest.cc
 new file mode 100644
-index 0000000000..d3919c54ea
+index 0000000000000..d3919c54eae03
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/hubs_unittest.cc
 @@ -0,0 +1,42 @@
@@ -1353,7 +1353,7 @@ index 0000000000..d3919c54ea
 +}  // namespace
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 5b1ddc0063..ff46964f26 100644
+index 5b1ddc0063808..ff46964f2613d 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -14,6 +14,7 @@
@@ -1910,7 +1910,7 @@ index 5b1ddc0063..ff46964f26 100644
    if (!type || !url) {
      return;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 6c00e57e38..df3a49b826 100644
+index 6c00e57e389c2..df3a49b8266ca 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -11,6 +11,7 @@
@@ -1949,7 +1949,7 @@ index 6c00e57e38..df3a49b826 100644
                            mission::MissionControl::Observer>
        mission_observation_{this};
 diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
-index f4bf8b104b..70b5f22d3c 100644
+index f4bf8b104b954..70b5f22d3ca28 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.cc
 +++ b/chrome/browser/meridian/workbench/workbench_service.cc
 @@ -5,15 +5,46 @@
@@ -2108,7 +2108,7 @@ index f4bf8b104b..70b5f22d3c 100644
    std::string session = "g" + base::NumberToString(++next_session_);
    deciders_[session] = std::move(decider);
 diff --git a/chrome/browser/meridian/workbench/workbench_service.h b/chrome/browser/meridian/workbench/workbench_service.h
-index 42112f2f8d..70d656fe39 100644
+index 42112f2f8d3ca..70d656fe39469 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.h
 +++ b/chrome/browser/meridian/workbench/workbench_service.h
 @@ -10,7 +10,11 @@
@@ -2163,7 +2163,7 @@ index 42112f2f8d..70d656fe39 100644
    std::unique_ptr<GuardServer> guard_;
    // session id -> who decides.
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
-index d284ddab97..ceb7db0717 100644
+index d284ddab97b47..ceb7db0717974 100644
 --- a/chrome/browser/meridian/workbench/workbench_source.cc
 +++ b/chrome/browser/meridian/workbench/workbench_source.cc
 @@ -9,6 +9,9 @@
@@ -2227,7 +2227,7 @@ index d284ddab97..ceb7db0717 100644
      case Directive::TrustedTypes:
        return std::string();
 diff --git a/chrome/browser/meridian/workbench/workbench_source.h b/chrome/browser/meridian/workbench/workbench_source.h
-index 859a8dcb0a..b2d9699bbd 100644
+index 859a8dcb0a2ba..b2d9699bbdebd 100644
 --- a/chrome/browser/meridian/workbench/workbench_source.h
 +++ b/chrome/browser/meridian/workbench/workbench_source.h
 @@ -8,8 +8,11 @@
@@ -2260,7 +2260,7 @@ index 859a8dcb0a..b2d9699bbd 100644
  };
  
 diff --git a/chrome/browser/meridian/workbench/workbench_ui.cc b/chrome/browser/meridian/workbench/workbench_ui.cc
-index 2aa5ca7f20..7f75d82deb 100644
+index 2aa5ca7f2003f..7f75d82debbcf 100644
 --- a/chrome/browser/meridian/workbench/workbench_ui.cc
 +++ b/chrome/browser/meridian/workbench/workbench_ui.cc
 @@ -25,7 +25,8 @@ bool WorkbenchUIConfig::IsWebUIEnabled(

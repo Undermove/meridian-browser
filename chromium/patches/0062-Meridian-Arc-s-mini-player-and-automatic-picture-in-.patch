@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 17:30:57 +0400
-Subject: [PATCH 062/502] Meridian: Arc's mini player and automatic
+Subject: [PATCH 062/535] Meridian: Arc's mini player and automatic
  picture-in-picture
 
 - Media playing or paused in a tab other than the active one shows above
@@ -21,18 +21,18 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  chrome/browser/meridian/sidebar.mojom         | 18 ++++
  chrome/browser/meridian/sidebar_handler.cc    | 12 +++
  chrome/browser/meridian/sidebar_handler.h     |  3 +
- .../metrics/chrome_feature_list_creator.cc    | 15 ++-
  .../resources/webui_browser/meridian/icons.ts | 17 +++-
  .../webui_browser/meridian/sidebar.css        | 72 ++++++++++++++
  .../webui_browser/meridian/sidebar.html.ts    | 31 ++++++
  .../webui_browser/meridian/sidebar.ts         | 61 +++++++++++-
  .../core/browser/content_settings_registry.cc |  4 +-
- 12 files changed, 355 insertions(+), 7 deletions(-)
+ .../platform/runtime_enabled_features.json5   |  3 +
+ 12 files changed, 347 insertions(+), 3 deletions(-)
  create mode 100644 chrome/browser/meridian/now_playing.cc
  create mode 100644 chrome/browser/meridian/now_playing.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index ff36a7f2c3..ca2699dfcb 100644
+index ff36a7f2c37fb..ca2699dfcb606 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -221,6 +221,8 @@ source_set("meridian") {
@@ -55,7 +55,7 @@ index ff36a7f2c3..ca2699dfcb 100644
      "//chrome/browser/history",
 diff --git a/chrome/browser/meridian/now_playing.cc b/chrome/browser/meridian/now_playing.cc
 new file mode 100644
-index 0000000000..395a4690ae
+index 0000000000000..395a4690aeaab
 --- /dev/null
 +++ b/chrome/browser/meridian/now_playing.cc
 @@ -0,0 +1,96 @@
@@ -157,7 +157,7 @@ index 0000000000..395a4690ae
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/now_playing.h b/chrome/browser/meridian/now_playing.h
 new file mode 100644
-index 0000000000..e3dc29afe4
+index 0000000000000..e3dc29afe4b91
 --- /dev/null
 +++ b/chrome/browser/meridian/now_playing.h
 @@ -0,0 +1,29 @@
@@ -191,7 +191,7 @@ index 0000000000..e3dc29afe4
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_NOW_PLAYING_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 126500e874..c811b82c59 100644
+index 126500e874ab0..c811b82c594c9 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -196,6 +196,19 @@ enum Command {
@@ -225,7 +225,7 @@ index 126500e874..c811b82c59 100644
 +  ControlMedia(tabs_api.mojom.NodeId tab_id, string action);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 9726379490..c421157668 100644
+index 97263794900f9..c421157668fd7 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -45,6 +45,7 @@
@@ -255,7 +255,7 @@ index 9726379490..c421157668 100644
    content::WebContents* contents = tab->GetContents();
    const TabData* data = TabData::Get(contents);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 488cefe924..5af3d0fde1 100644
+index 488cefe924a70..5af3d0fde1012 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -216,6 +216,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -268,42 +268,8 @@ index 488cefe924..5af3d0fde1 100644
  
    // ArchiveService::Observer:
    void OnArchiveChanged() override;
-diff --git a/chrome/browser/metrics/chrome_feature_list_creator.cc b/chrome/browser/metrics/chrome_feature_list_creator.cc
-index dbf10a26ea..d92f135bc1 100644
---- a/chrome/browser/metrics/chrome_feature_list_creator.cc
-+++ b/chrome/browser/metrics/chrome_feature_list_creator.cc
-@@ -38,6 +38,7 @@
- #include "components/variations/variations_switches.h"
- #include "components/webui/flags/pref_service_flags_storage.h"
- #include "content/public/common/content_switch_dependent_feature_overrides.h"
-+#include "third_party/blink/public/common/features_generated.h"
- #include "content/public/common/content_switches.h"
- #include "services/network/public/cpp/network_switches.h"
- #include "services/network/public/cpp/shared_url_loader_factory.h"
-@@ -256,11 +257,17 @@ void ChromeFeatureListCreator::SetUpFieldTrials() {
- 
-   variations::VariationsService* variations_service =
-       metrics_services_manager_->GetVariationsService();
--  variations_service->SetUpFieldTrials(
--      variation_ids,
-+  std::vector<base::FeatureList::FeatureOverrideInfo> overrides =
-       content::GetSwitchDependentFeatureOverrides(
--          *base::CommandLine::ForCurrentProcess()),
--      std::move(feature_list), browser_field_trials_.get());
-+          *base::CommandLine::ForCurrentProcess());
-+  // Meridian: Arc's automatic picture-in-picture, a playing video floats when
-+  // its tab is left (--disable-features still turns it off).
-+  overrides.emplace_back(
-+      std::cref(blink::features::kBrowserInitiatedAutomaticPictureInPicture),
-+      base::FeatureList::OVERRIDE_ENABLE_FEATURE);
-+  variations_service->SetUpFieldTrials(
-+      variation_ids, overrides, std::move(feature_list),
-+      browser_field_trials_.get());
-   metrics_services_manager_client_->OnFieldTrialsInitialized();
- 
-   initial_seed_.reset();
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index 3a124ee6fd..d296f2ff9e 100644
+index 3a124ee6fda6b..d296f2ff9e6f3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -85,7 +85,12 @@ export type IconName =
@@ -337,7 +303,7 @@ index 3a124ee6fd..d296f2ff9e 100644
    }
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 0bef1bf699..55239ac174 100644
+index 0bef1bf699f80..55239ac174c66 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -152,6 +152,78 @@ button {
@@ -420,7 +386,7 @@ index 0bef1bf699..55239ac174 100644
  
  #bottom {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index eb2a4e0387..4722cde3f0 100644
+index eb2a4e038789e..4722cde3f0420 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -83,6 +83,37 @@ ${this.updateReady_() ? html`
@@ -462,7 +428,7 @@ index eb2a4e0387..4722cde3f0 100644
    <!-- Arc's corner: the latest downloads. -->
    <button id="downloadsButton"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index b56f373dab..07928149e9 100644
+index b56f373dabbcf..07928149e9520 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -24,7 +24,7 @@ import type {TabStripObserver} from '/tab_strip_api/tab_strip_observer.js';
@@ -583,10 +549,10 @@ index b56f373dab..07928149e9 100644
      // neighbour, before this frame paints.
      if (this.slidTo_ && this.space_?.id === this.slidTo_) {
 diff --git a/components/content_settings/core/browser/content_settings_registry.cc b/components/content_settings/core/browser/content_settings_registry.cc
-index 7857beaf61..53a3458bec 100644
+index a49200fbeb99a..de6913aad8801 100644
 --- a/components/content_settings/core/browser/content_settings_registry.cc
 +++ b/components/content_settings/core/browser/content_settings_registry.cc
-@@ -629,8 +629,10 @@ void ContentSettingsRegistry::Init() {
+@@ -643,8 +643,10 @@ void ContentSettingsRegistry::Init() {
             ContentSettingsInfo::INHERIT_IN_INCOGNITO,
             PermissionSettingsInfo::EXCEPTIONS_ON_SECURE_ORIGINS_ONLY);
  
@@ -598,3 +564,17 @@ index 7857beaf61..53a3458bec 100644
             WebsiteSettingsInfo::UNSYNCABLE, /*allowlisted_primary_schemes=*/{},
             /*valid_settings=*/
             {CONTENT_SETTING_ALLOW, CONTENT_SETTING_BLOCK, CONTENT_SETTING_ASK},
+diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+index c196540c449d6..4b108c4e1816e 100644
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1103,6 +1103,9 @@
+       name: "BrowserInitiatedAutomaticPictureInPicture",
+       public: true,
+       status: "experimental",
++      // Meridian: Arc's automatic picture-in-picture, a playing video floats
++      // when its tab is left (--disable-features still turns it off).
++      base_feature_status: "enabled",
+     },
+     {
+       name: "BufferedBytesConsumerLimitSize",

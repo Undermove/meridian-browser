@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 19:21:15 +0400
-Subject: [PATCH 391/502] =?UTF-8?q?Beta4:=20stylelint=20=E2=80=94=20=D0=A0?=
+Subject: [PATCH 391/535] =?UTF-8?q?Beta4:=20stylelint=20=E2=80=94=20=D0=A0?=
  =?UTF-8?q?=D0=B5=D0=BC=D0=B8=D0=BA=D1=81=20panel=20and=20site=20controls?=
  =?UTF-8?q?=20(one=20declaration=20per=20line,=20no=20duplicate=20selector?=
  =?UTF-8?q?s)?=
@@ -15,7 +15,7 @@ Content-Transfer-Encoding: 8bit
  2 files changed, 18 insertions(+), 22 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
-index 933cac3863..698b3dddd3 100644
+index 933cac3863ba4..698b3dddd39b5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 @@ -52,10 +52,14 @@
@@ -95,7 +95,7 @@ index 933cac3863..698b3dddd3 100644
    background: var(--r-soft);
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index 2a8f6af8dc..ae49622533 100644
+index 2a8f6af8dc9a8..ae49622533f97 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -756,7 +756,10 @@ button.row:hover {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 19:05:13 +0400
-Subject: [PATCH 337/502] Meridian: Windows: the MCP bridge started without
+Subject: [PATCH 337/535] Meridian: Windows: the MCP bridge started without
  --user-data-dir doesn't crash
 
 Codex, Claude Code, Claude Desktop and the rest start Meridian's MCP server
@@ -19,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 6 insertions(+)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index a336c5c2b0..be0157d913 100644
+index a336c5c2b0371..be0157d913101 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -354,6 +354,7 @@ source_set("helper_modes") {
@@ -31,7 +31,7 @@ index a336c5c2b0..be0157d913 100644
  }
  
 diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
-index f4cf93bc5a..66f5e58c65 100644
+index f4cf93bc5a602..66f5e58c656f0 100644
 --- a/chrome/browser/meridian/helper_modes.cc
 +++ b/chrome/browser/meridian/helper_modes.cc
 @@ -29,6 +29,7 @@

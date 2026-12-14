@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:50:19 +0400
-Subject: [PATCH 317/502] Meridian: Windows: npm's claude.cmd and codex.cmd are
+Subject: [PATCH 317/535] Meridian: Windows: npm's claude.cmd and codex.cmd are
  found and run, and an account's variables reach the CLI
 
 Claude Code and Codex installed with npm on Windows are claude.cmd and
@@ -37,7 +37,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  7 files changed, 156 insertions(+), 31 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 594c599fd4..08996cdb11 100644
+index 594c599fd4180..08996cdb1157a 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -200,15 +200,17 @@ bool RunCli(const Known& cli,
@@ -68,7 +68,7 @@ index 594c599fd4..08996cdb11 100644
    if (TestSwitchesAllowed()) {
      // A test's stand-in runs in the tests' own minimal environment, never
 diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
-index 043349e71e..ab68ace7ff 100644
+index 043349e71ee04..ab68ace7ffccb 100644
 --- a/chrome/browser/meridian/ai/cli_versions.cc
 +++ b/chrome/browser/meridian/ai/cli_versions.cc
 @@ -7,6 +7,7 @@
@@ -108,7 +108,7 @@ index 043349e71e..ab68ace7ff 100644
    }
  #else
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index 731061b31d..eda157a9bb 100644
+index 731061b31d96c..eda157a9bbdf8 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -280,6 +280,14 @@ std::string FindProgram(const std::string& name,
@@ -127,7 +127,7 @@ index 731061b31d..eda157a9bb 100644
  #else
      if (!base::DirectoryExists(candidate) &&
 diff --git a/chrome/browser/meridian/ai/process_runner.h b/chrome/browser/meridian/ai/process_runner.h
-index 418f47b5dc..c9a5041a51 100644
+index 418f47b5dc891..c9a5041a51709 100644
 --- a/chrome/browser/meridian/ai/process_runner.h
 +++ b/chrome/browser/meridian/ai/process_runner.h
 @@ -15,6 +15,7 @@
@@ -162,7 +162,7 @@ index 418f47b5dc..c9a5041a51 100644
  // `home`: credentials (~/.ssh, ~/.aws, ~/.config/gh, ~/.netrc…), the
  // keychains and other browsers' profiles. The caller adds Meridian's own
 diff --git a/chrome/browser/meridian/ai/process_runner_unittest.cc b/chrome/browser/meridian/ai/process_runner_unittest.cc
-index f5d73182fd..95981eccda 100644
+index f5d73182fde67..95981eccdaa37 100644
 --- a/chrome/browser/meridian/ai/process_runner_unittest.cc
 +++ b/chrome/browser/meridian/ai/process_runner_unittest.cc
 @@ -4,15 +4,23 @@
@@ -238,7 +238,7 @@ index f5d73182fd..95981eccda 100644
    ProcessSpec spec;
  #if BUILDFLAG(IS_WIN)
 diff --git a/chrome/browser/meridian/ai/process_runner_win.cc b/chrome/browser/meridian/ai/process_runner_win.cc
-index 157e276d70..f66f022987 100644
+index 157e276d701cc..f66f022987518 100644
 --- a/chrome/browser/meridian/ai/process_runner_win.cc
 +++ b/chrome/browser/meridian/ai/process_runner_win.cc
 @@ -16,6 +16,7 @@
@@ -339,7 +339,7 @@ index 157e276d70..f66f022987 100644
    options.stdin_handle = in_read.get();
    options.stdout_handle = out_write.get();
 diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
-index d01fadc6d2..5d4c878687 100644
+index d01fadc6d29a0..5d4c8786871f6 100644
 --- a/chrome/browser/meridian/workbench/terminal_win.cc
 +++ b/chrome/browser/meridian/workbench/terminal_win.cc
 @@ -23,6 +23,7 @@
