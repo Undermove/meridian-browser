@@ -62,11 +62,11 @@ SCENARIOS = {
     "2048": ("2048.html", [
         "Нажми New game",
         "влево, вниз, влево, вверх",
-        "Поиграй сам: сделай ходов десять",
+        "Поиграй сам как можно быстрее: ходов шестьдесят",
     ], lambda st, log: {
         "new game": True,
         "spoken arrows": log[1]["path"] == "fast" and log[1]["outcome"] == "done",
-        "played": (st.get("moves") or 0) >= 10,
+        "played": (st.get("moves") or 0) >= 40,
     }),
     "canvas": ("canvas.html", [
         "Нарисуй прямоугольник посередине и подпиши его Space Dive",
