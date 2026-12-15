@@ -190,3 +190,100 @@ class InputWatch:
         threading.Thread(target=run, daemon=True, name="input-watch").start()
         self.started.wait(3)
         return ok.is_set()
+
+
+# ---------------------------------------------------------------- system permission dialogs
+
+# The processes that show macOS's permission and security prompts.
+SECURITY_OWNERS = frozenset({"UserNotificationCenter", "SecurityAgent", "coreautha", "coreauthd", "tccd",
+                             "universalAccessAuthWarn", "Keychain Access", "loginwindow", "CoreServicesUIAgent",
+                             "AuthenticationServicesAgent"})
+# Buttons that refuse: the only ones Space Dive may press there, and only when asked to.
+DENY_LABELS = ("don't allow", "dont allow", "deny", "cancel", "not now", "close", "запретить", "не разрешать",
+               "отмена", "отменить", "отклонить", "не сейчас", "закрыть")
+HAND_OVER = "Это системное разрешение — решите сами"
+
+
+class PermissionDialog(Exception):
+    """A step that would answer a system permission prompt for the person."""
+
+    def __init__(self, detail: str = "") -> None:
+        super().__init__(HAND_OVER + (f" ({detail})" if detail else ""))
+
+
+def is_deny(label: str) -> bool:
+    low = label.strip().lower().replace("’", "'")
+    return any(low == d or low.startswith(d) for d in DENY_LABELS)
+
+
+def goal_asks_to_deny(goal: str) -> bool:
+    low = goal.lower().replace("’", "'")
+    return any(d in low for d in DENY_LABELS if d not in ("close", "закрыть"))
+
+
+def decide_press(owner: str | None, label: str, deny_asked: bool) -> None:
+    """Raises PermissionDialog unless this press is allowed. `owner`: the process of the window
+    under the point (None: none of the security ones); `label`: the AX title of the element."""
+    if owner is None or owner not in SECURITY_OWNERS:
+        return
+    if deny_asked and is_deny(label):
+        return
+    raise PermissionDialog(f"{owner}: «{label or '?'}»")
+
+
+def decide_keys(security_dialog_up: bool, keys: list[str] | None, deny_asked: bool) -> None:
+    """While a permission prompt is up, no typing and no keys (Return would press its default),
+    except Escape when the person asked to refuse."""
+    if not security_dialog_up:
+        return
+    if deny_asked and keys and [k.lower() for k in keys] in (["escape"], ["esc"]):
+        return
+    raise PermissionDialog("keys while a permission prompt is open")
+
+
+class SecurityGuard:
+    """Asks the system what is under a press and whether a permission prompt is up."""
+
+    deny_asked = False
+
+    def windows_at(self, x: float, y: float) -> str | None:
+        import Quartz as Q  # noqa: PLC0415
+
+        for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly, Q.kCGNullWindowID) or []:
+            if w.get("kCGWindowLayer", 0) < 0:
+                continue
+            b = w.get("kCGWindowBounds") or {}
+            if b.get("X", 0) <= x < b.get("X", 0) + b.get("Width", 0) and b.get("Y", 0) <= y < b.get("Y", 0) + b.get("Height", 0):
+                owner = str(w.get("kCGWindowOwnerName") or "")
+                return owner if owner in SECURITY_OWNERS else None  # the topmost window decides
+        return None
+
+    def label_at(self, x: float, y: float) -> str:
+        import ApplicationServices as AS  # noqa: PLC0415
+
+        system = AS.AXUIElementCreateSystemWide()
+        err, element = AS.AXUIElementCopyElementAtPosition(system, x, y, None)
+        if err != 0 or element is None:
+            return ""
+        for attribute in ("AXTitle", "AXDescription", "AXValue"):
+            err, value = AS.AXUIElementCopyAttributeValue(element, attribute, None)
+            if err == 0 and value:
+                return str(value)
+        return ""
+
+    def dialog_up(self) -> bool:
+        import Quartz as Q  # noqa: PLC0415
+
+        return any(str(w.get("kCGWindowOwnerName") or "") in SECURITY_OWNERS
+                   for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly, Q.kCGNullWindowID) or []
+                   if w.get("kCGWindowLayer", 0) >= 0)
+
+    def check_press(self, x: float, y: float) -> None:
+        owner = self.windows_at(x, y)
+        decide_press(owner, self.label_at(x, y) if owner else "", self.deny_asked)
+
+    def check_keys(self, keys: list[str] | None) -> None:
+        decide_keys(self.dialog_up(), keys, self.deny_asked)
+
+
+GUARD = SecurityGuard()

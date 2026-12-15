@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import ocr
 from .actuators import Actuator, Stopped
+from .safety import GUARD, HAND_OVER, PermissionDialog, goal_asks_to_deny
 from .engine import Engine
 from .frames import Source
 
@@ -50,6 +51,7 @@ Steps:
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
 Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
+System permission or security prompts (Allow/OK/Open System Settings, passwords, Keychain): never accept them; only Don't Allow/Cancel, and only when the person asked. Otherwise reply done=false with say "Это системное разрешение — решите сами".
 Plan the whole visible path at once; you get a new image after. Never type passwords."""
 
 
@@ -296,6 +298,8 @@ class Task:
         if missing:  # e.g. no Claude Code: say what to do instead of failing round after round
             return self.finish("unavailable", started, missing)
         log.info("task start: %s", self.goal)
+        GUARD.deny_asked = goal_asks_to_deny(self.goal)
+        self.handed_over = ""
         for n in range(MAX_ROUNDS):
             if self.stop.is_set():
                 return self.finish("stopped", started)
@@ -320,6 +324,8 @@ class Task:
             round_.say = reply.get("say", "")
             if end in ("stopped", "paused", "declined"):
                 return self.finish(end, started)
+            if end == "handed over":
+                return self.finish("handed over", started, HAND_OVER)
             if not round_.steps and (reply.get("done") or end is None):
                 self.rounds.pop()
                 return self.finish("done", started, round_.say)
@@ -360,6 +366,8 @@ class Task:
         self.news({"kind": "step", "step": step, "outcome": outcome})
         if outcome in ("stopped", "paused", "declined"):
             return outcome
+        if outcome == "handed over":
+            return "handed over"
         if outcome.startswith("failed"):
             return "failed"
         return None
@@ -452,6 +460,10 @@ class Task:
             return f"failed: unknown tool {tool!r}"
         except Stopped:
             return "stopped"
+        except PermissionDialog as handover:
+            log.warning("guardrail: %s", handover)
+            self.handed_over = str(handover)
+            return "handed over"
         except Exception as error:  # noqa: BLE001 - reported to the planner, which decides
             log.exception("step failed")
             return f"failed: {error}"

@@ -124,6 +124,9 @@ class _Quartz:
 
     def press(self, x, y, button, clicks):
         Q = self.Q
+        from .safety import GUARD  # noqa: PLC0415
+
+        GUARD.check_press(*self.screen(x, y))  # never answers a system permission prompt for the person
         kind, number = (Q.kCGEventLeftMouseDown, Q.kCGMouseButtonLeft) if button == "left" else (
             Q.kCGEventRightMouseDown, Q.kCGMouseButtonRight)
         self.post(self.mouse(kind, x, y, number, clicks))
@@ -157,6 +160,9 @@ class _Quartz:
     def type_text(self, text):
         Q = self.Q
         self.not_into_ourselves()
+        from .safety import GUARD  # noqa: PLC0415
+
+        GUARD.check_keys(None)
         for ch in text:
             for down in (True, False):
                 event = Q.CGEventCreateKeyboardEvent(self.source, 0, down)
@@ -167,6 +173,9 @@ class _Quartz:
     def keys(self, names):
         Q = self.Q
         self.not_into_ourselves()
+        from .safety import GUARD  # noqa: PLC0415
+
+        GUARD.check_keys(list(names))
         flags = 0
         main = None
         for name in names:
