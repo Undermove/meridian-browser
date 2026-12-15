@@ -87,10 +87,12 @@ def match(text: str) -> Intent | None:
         return Intent("keys", [key("cmd", "alt", "w")], "⌘⌥W")
     if re.fullmatch(r"(закрой|закрыть)( это)? окно|close( the| this)? window", t):
         return Intent("keys", [key("cmd", "w")], "⌘W")
-    if re.fullmatch(r"(перейди |переключись |открой |покажи )?(на )?(соседний|следующий|правый) (рабочий стол|экран|стол)( справа)?|next (desktop|space)", t):
+    if t == "вернись обратно" or re.search(r"\b(предыдущ|прошл|лев)\w* (рабоч\w* )?(стол|экран)|previous (desktop|space)", t) or (
+            re.search(r"\b(сосед|следующ)\w* \w*(рабоч\w* )?(стол|экран)", t) and re.search(r"\bслева\b|\bвлево\b", t)):
+        if len(t.split()) <= 9:
+            return Intent("space", [key("ctrl", "left")], "Рабочий стол ←")
+    if re.search(r"\b(сосед|следующ|прав)\w* \w*(рабоч\w* )?(стол|экран)|next (desktop|space)", t) and len(t.split()) <= 9:
         return Intent("space", [key("ctrl", "right")], "Рабочий стол →")
-    if re.fullmatch(r"(перейди |вернись |переключись )?(на )?(предыдущий|левый|прошлый) (рабочий стол|экран|стол)|previous (desktop|space)|вернись обратно", t):
-        return Intent("space", [key("ctrl", "left")], "Рабочий стол ←")
     if t in ("назад", "back", "go back"):
         return Intent("keys", [key("cmd", "[")], "Назад")
     if t in ("вперед", "forward", "go forward"):

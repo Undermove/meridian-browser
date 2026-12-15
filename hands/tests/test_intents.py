@@ -60,3 +60,19 @@ def test_a_fixed_plan_runs_once_then_is_done():
     first, second = json.loads(ask("", "")), json.loads(ask("", ""))
     assert first["steps"] == [{"tool": "key", "keys": ["cmd", "w"]}] and not first["done"]
     assert second == {"steps": [], "say": "", "done": True}
+
+
+def test_spoken_variants_of_the_space_switch():
+    assert match("А еще раз открой рать соседний рабочий стол.").steps == [{"tool": "key", "keys": ["ctrl", "right"]}]
+    assert match("Перейди на соседнюю срабочий стол слева.").steps == [{"tool": "key", "keys": ["ctrl", "left"]}]
+    assert match("Ага, перейди на соседний рабочий стол.").kind == "space"
+
+
+def test_fillers_and_yes_no():
+    from meridian_hands.ui import is_filler, yes_no
+
+    for t in ("Mm.", "Um", "I guess.", "Ам", "ну"):
+        assert is_filler(t), t
+    assert not is_filler("Перейди на вкладку")
+    assert yes_no("Да.") is True and yes_no("Отправляй") is True and yes_no("Нет, не надо") is False
+    assert yes_no("Поставь эмодзи") is None

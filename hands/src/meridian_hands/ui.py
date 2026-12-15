@@ -60,7 +60,7 @@ DOUBLE_ESC_S = 1.0
 BAR_W, BAR_H = 540, 92
 VOICE_ON = 0.12            # the level that counts as speech
 END_OF_PHRASE_S = 0.5      # quiet after speech that ends a command
-SESSION_IDLE_S = 60.0      # a session ends after this long without speech
+SESSION_IDLE_S = float(os.environ.get("MERIDIAN_HANDS_SESSION_IDLE", "60"))  # a session ends after this long without speech
 REQUIRE_WAKE = False       # «Меридиан, …» / «Space Dive, …» needed (when others talk nearby)
 IDLE_HINT = "⌘D: голосом · Esc Esc: стоп · ⌃⌥Пробел: свернуть"
 START_GRACE_S = 0.6
@@ -780,7 +780,18 @@ class Controller(NSObject):
         if REQUIRE_WAKE and not woke:
             self.orb.say("не мне — пропускаю")
             return
+        if self.pending_confirm:  # a question is open: «да» / «нет» answers it
+            answer = yes_no(rest)
+            if answer is not None:
+                self.answer(answer)
+                self.orb.say("Отправляю" if answer else "Не отправляю")
+                return
+        if is_filler(rest):  # «мм», «ну», «I guess»: not a command, and never steers
+            log.info("voice: filler %r ignored", words)
+            return
         intent = match(words)
+        if intent is not None and intent.kind == "app" and not app_exists(intent.steps[0]["name"]):
+            intent = None  # «открой <что-то>» that isn't an app: the planner
         if intent is not None and intent.kind == "stop":
             if self.busy():  # «стоп» during a task stops the task; otherwise it ends the session
                 self.request_stop("voice: стоп")
@@ -965,19 +976,69 @@ class Controller(NSObject):
         box = {"ok": False}
         self.pending_confirm = (box, done)
         AppHelper.callAfter(self.ask_confirm, question)
-        done.wait(120)
+        # Waits for Да/Нет (buttons or voice), and ends at once on a stop: a stop never hangs here.
+        stop = getattr(self, "stop_event", None)
+        t0 = time.monotonic()
+        while not done.is_set() and time.monotonic() - t0 < 120:
+            if stop is not None and stop.is_set():
+                break
+            done.wait(0.1)
+        log.info("confirm %r -> %s", question, "yes" if box["ok"] else "no")
         self.pending_confirm = None
         AppHelper.callAfter(self.hide_confirm)
         return box["ok"]
 
     @objc.python_method
     def ask_confirm(self, question):
+        if getattr(self, "session", None) is not None and self.orb is not None:
+            self.orb.set("idle", "Нужны вы")
+            self.orb.say(f"{question} Скажите «да» или «нет»")
+            return
         self.set_state("confirm", f"Проверьте: {question}")
         self.bar.orderFrontRegardless()
 
     @objc.python_method
     def hide_confirm(self):
         self.set_state("working", "Продолжаю…")
+
+
+YES = {"да", "ага", "отправь", "отправляй", "давай", "конечно", "ок", "окей", "yes", "yeah", "ok", "send", "sure", "подтверждаю"}
+NO = {"нет", "не", "не надо", "не отправляй", "отмена", "отмени", "no", "nope", "cancel", "don't"}
+FILLER_WORDS = {"мм", "ммм", "м", "а", "ам", "эм", "э", "ну", "угу", "ага", "так", "um", "uh", "mm", "hmm", "i", "guess",
+                "okay", "ok", "ой", "блин", "вот"}
+
+
+def yes_no(text: str):
+    t = " ".join(w.strip(" .!?,") for w in text.lower().split()).strip()
+    first = t.split()[0] if t.split() else ""
+    if t in NO or first in ("нет", "no", "не"):
+        return False
+    if t in YES or first in YES:
+        return True
+    return None
+
+
+def is_filler(text: str) -> bool:
+    words = [w.strip(".,!?") for w in text.lower().split()]
+    words = [w for w in words if w]
+    return not words or all(w in FILLER_WORDS for w in words)
+
+
+def app_exists(name: str) -> bool:
+    """An app with this name is running or installed (by its shown name, any case)."""
+    from pathlib import Path  # noqa: PLC0415
+
+    from AppKit import NSWorkspace  # noqa: PLC0415
+
+    low = name.lower().strip()
+    for app in NSWorkspace.sharedWorkspace().runningApplications():
+        if str(app.localizedName() or "").lower() == low:
+            return True
+    for folder in ("/Applications", "/System/Applications", "/System/Applications/Utilities", str(Path.home() / "Applications")):
+        for p in Path(folder).glob("*.app"):
+            if p.stem.lower() == low:
+                return True
+    return False
 
 
 def fixed_plan(steps, controller):
