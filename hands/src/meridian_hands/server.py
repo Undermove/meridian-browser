@@ -1,0 +1,175 @@
+"""The Space Dive sidecar: a local socket Meridian (and its MCP tools) talk to.
+
+JSON lines over a Unix socket, one request per connection:
+  {"op":"status"}                         -> {"loaded","busy","permissions"}
+  {"op":"permissions","request":"screen"|"ax"} -> asks macOS (lists Meridian Agents in Settings)
+  {"op":"windows"}                        -> [{"id","app","pid","title","frame"}...]
+  {"op":"screenshot","window":id}         -> {"png": base64, "width","height"}
+  {"op":"do","goal":"...", "window":id?, "mode":"foreground"|"background"}
+                                          -> streams {"event":{...}} lines, then {"result":{...}}
+  {"op":"steps","steps":[...], "window":id?, "mode":...}  -> the same for a ready plan (an agent planned)
+  {"op":"stop"} / {"op":"pause"} / {"op":"resume"}
+The model loads on first use and unloads after IDLE_UNLOAD_S without work.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import logging
+import os
+import socket
+import threading
+import time
+from pathlib import Path
+
+from .actuators import HidActuator, PidActuator
+from .planner import Task, claude_stream
+
+log = logging.getLogger(__name__)
+
+NAME = "Space Dive"  # the product name lives here only; Meridian passes its own via --name
+IDLE_UNLOAD_S = 600
+SUPPORT = Path.home() / "Library/Application Support/Meridian/hands"
+
+
+class Hands:
+    def __init__(self, model_dir: Path, ask=None, planner: str = "sonnet"):
+        self.model_dir = model_dir
+        self.ask = ask or claude_stream(planner)  # "Кто думает" in Settings picks the planner
+        self.engine = None
+        self.task: Task | None = None
+        self.lock = threading.Lock()
+        self.last_used = time.monotonic()
+        threading.Thread(target=self.unload_when_idle, daemon=True).start()
+
+    def ensure_engine(self):
+        with self.lock:
+            if self.engine is None:
+                from .engine import Engine  # noqa: PLC0415
+                from .model import load_runner  # noqa: PLC0415
+
+                self.engine = Engine(load_runner(self.model_dir))
+            self.last_used = time.monotonic()
+            return self.engine
+
+    def unload_when_idle(self):
+        while True:
+            time.sleep(30)
+            with self.lock:
+                if self.engine is not None and self.task is None and time.monotonic() - self.last_used > IDLE_UNLOAD_S:
+                    import gc  # noqa: PLC0415
+
+                    import mlx.core as mx  # noqa: PLC0415
+
+                    self.engine = None
+                    gc.collect()
+                    mx.clear_cache()
+                    log.info("model unloaded after idle")
+
+    def target(self, req: dict):
+        from . import mac  # noqa: PLC0415
+
+        window = req.get("window")
+        if req.get("mode", "foreground") == "background":
+            if window is None:
+                raise ValueError("background mode needs a window")
+            src = mac.WindowSource(int(window))
+            return src, PidActuator(src.pid, src.window_id, src.origin)
+        src = mac.WindowSource(int(window)) if window is not None else mac.DisplaySource(exclude_pid=os.getpid())
+        return src, HidActuator(src.origin)
+
+    def handle(self, req: dict, send) -> None:
+        op = req.get("op")
+        from . import mac  # noqa: PLC0415
+
+        if op == "status":
+            send({"name": NAME, "loaded": self.engine is not None, "busy": self.task is not None,
+                  "permissions": mac.permissions()})
+        elif op == "permissions":
+            send({"asked": req["request"], "granted": mac.request(req["request"]), "permissions": mac.permissions()})
+        elif op == "windows":
+            send({"windows": mac.windows()})
+        elif op == "screenshot":
+            image = mac.WindowSource(int(req["window"])).grab()
+            buf = io.BytesIO()
+            image.save(buf, "PNG")
+            send({"png": base64.b64encode(buf.getvalue()).decode(), "width": image.width, "height": image.height})
+        elif op in ("do", "steps"):
+            if self.task is not None:
+                send({"error": "busy"})
+                return
+            source, actuator = self.target(req)
+            engine = self.ensure_engine()
+            engine.warm(source)
+            if op == "do":
+                ask = self.ask
+            else:
+                plan = list(req["steps"])
+
+                def ask(_prompt, _image, plan=plan):  # one round with the agent's own plan, then done
+                    reply = {"say": "", "done": not plan, "steps": plan[:]}
+                    plan.clear()
+                    return json.dumps(reply)
+
+            task = Task(req.get("goal", "the steps given"), engine, source, actuator, ask,
+                        confirm=lambda q: bool(req.get("allow_consequential")),
+                        news=lambda e: e["kind"] == "pointer" or send({"event": e}))
+            self.task = task
+            try:
+                send({"result": task.run()})
+            finally:
+                self.task = None
+                self.last_used = time.monotonic()
+        elif op in ("stop", "pause", "resume"):
+            task = self.task
+            if task is not None:
+                {"stop": task.stop.set, "pause": task.pause.set, "resume": task.pause.clear}[op]()
+            send({"ok": task is not None})
+        else:
+            send({"error": f"unknown op {op!r}"})
+
+
+def serve(hands: Hands, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.bind(str(path))
+    os.chmod(path, 0o600)
+    sock.listen(8)
+    log.info("%s listening on %s", NAME, path)
+    while True:
+        conn, _ = sock.accept()
+        threading.Thread(target=client, args=(hands, conn), daemon=True).start()
+
+
+def client(hands: Hands, conn: socket.socket) -> None:
+    with conn, conn.makefile("rwb") as f:
+        def send(obj):
+            f.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
+            f.flush()
+
+        line = f.readline()
+        try:
+            hands.handle(json.loads(line), send)
+        except Exception as error:  # noqa: BLE001 - the caller gets it
+            log.exception("request failed")
+            send({"error": str(error)})
+
+
+def main() -> None:
+    import argparse  # noqa: PLC0415
+
+    ap = argparse.ArgumentParser(description=f"{NAME} sidecar")
+    ap.add_argument("--model", type=Path, default=SUPPORT / "models/Dexter-1-0.8B")
+    ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock")
+    ap.add_argument("--planner", default="sonnet", help="claude model for planning: sonnet (default, best) | haiku | opus")
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    serve(Hands(a.model, planner=a.planner), a.socket)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,36 @@
+[project]
+name = "meridian-hands"
+version = "0.1.0"
+description = "Space Dive: Meridian's computer-use sidecar. A planner plans, Dexter-1 (Steelman Labs, Apache-2.0) moves the pointer."
+requires-python = "==3.13.*"
+license = "MIT"
+dependencies = [
+    "dexter-server @ git+https://github.com/Steelman-Labs/dexter@959f53a545d23359ad28ee374ba9b7fcd1718692#subdirectory=server",
+    "dexter-interfaces @ git+https://github.com/Steelman-Labs/dexter@959f53a545d23359ad28ee374ba9b7fcd1718692#subdirectory=interfaces",
+    "pyobjc-framework-Quartz>=12,<13",
+    "pyobjc-framework-ScreenCaptureKit>=12,<13",
+    "pyobjc-framework-Vision>=12,<13",
+    "pyobjc-framework-Cocoa>=12,<13",
+    "pyobjc-framework-ApplicationServices>=12,<13",
+]
+
+[project.scripts]
+meridian-hands = "meridian_hands.server:main"
+meridian-hands-ui = "meridian_hands.ui:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/meridian_hands"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

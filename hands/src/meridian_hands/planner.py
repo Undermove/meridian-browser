@@ -1,0 +1,328 @@
+"""The planning loop: a big model looks at the screen and plans; Dexter-1 does the pointer work.
+
+Each round: frame -> planner (JSON: what to say, steps, done) -> steps run -> new frame.
+The planner sees the result of every round, so it verifies and corrects; Dexter
+never has to know when the whole task is done, and a scroll stops when the text
+the planner named is on screen (ocr.shows).
+
+`ask(prompt, image_path) -> str` is injected: `claude -p` here, Meridian's own AI
+backend when the sidecar runs inside Meridian.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import ocr
+from .actuators import Actuator
+from .engine import Engine
+from .frames import Source
+
+log = logging.getLogger(__name__)
+
+MAX_ROUNDS = 12
+MAX_STEPS_PER_ROUND = 8
+PLANNER_MAX_SIDE = 1024
+POINTER_TIMEOUT_S = 12.0
+SCROLL_TIMEOUT_S = 8.0
+
+SYSTEM = """You drive a Mac for the person. A fast pointer model does the clicks. You see the screen image.
+Reply with ONE JSON object, steps FIRST:
+{"steps":[...up to 8...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done>}
+Steps:
+{"tool":"pointer","instruction":"Click the \\"Submit\\" button"} one target; verb first (Click/Double-click/Right-click/Drag/Scroll); quote visible text; say where if ambiguous
+{"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
+{"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
+{"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
+Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
+Plan the whole visible path at once; you get a new image after. Never type passwords."""
+
+
+@dataclass
+class Round:
+    say: str
+    steps: list[dict]
+    results: list[str] = field(default_factory=list)
+
+
+def parse_reply(text: str) -> dict:
+    match = re.search(r"\{.*\}", text, re.S)
+    if not match:
+        raise ValueError(f"planner gave no JSON: {text[:200]!r}")
+    reply = json.loads(match.group(0))
+    steps = reply.get("steps") or []
+    if not isinstance(steps, list):
+        raise ValueError("steps must be a list")
+    reply["steps"] = steps[:MAX_STEPS_PER_ROUND]
+    reply["done"] = bool(reply.get("done"))
+    reply["say"] = str(reply.get("say") or "")
+    return reply
+
+
+def claude_ask(model: str = "sonnet", timeout_s: float = 120.0) -> Callable[[str, str], str]:
+    """The planner through Claude Code (`claude -p`), reading the frame from a file."""
+    exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+
+    def ask(prompt: str, image_path: str) -> str:
+        cmd = [exe, "-p", "--output-format", "json", "--model", model, "--strict-mcp-config", "--allowedTools", "Read",
+               "--disallowedTools", "Agent", "Task", "Bash", "Write", "Edit", "WebFetch", "WebSearch",
+               "--add-dir", str(Path(image_path).parent)]
+        out = subprocess.run(cmd, input=f"{prompt}\n\nThe screen image: {image_path}", capture_output=True,
+                             text=True, timeout=timeout_s, check=False)
+        if out.returncode != 0:
+            raise RuntimeError(f"claude -p failed: {out.stderr[-400:]}")
+        return json.loads(out.stdout).get("result", "")
+
+    return ask
+
+
+class StepStream:
+    """Pulls complete step objects out of a JSON reply while it is still being written."""
+
+    def __init__(self) -> None:
+        self.text = ""
+        self.pos = None  # index just after "steps": [
+        self.taken = 0
+
+    def feed(self, chunk: str) -> list[dict]:
+        self.text += chunk
+        if self.pos is None:
+            m = re.search(r'"steps"\s*:\s*\[', self.text)
+            if not m:
+                return []
+            self.pos = m.end()
+        out = []
+        depth, start, in_str, esc = 0, None, False, False
+        i = self.pos
+        while i < len(self.text):
+            c = self.text[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif c == "\\":
+                    esc = True
+                elif c == '"':
+                    in_str = False
+            elif c == '"':
+                in_str = True
+            elif c == "{":
+                if depth == 0:
+                    start = i
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0 and start is not None:
+                    try:
+                        out.append(json.loads(self.text[start:i + 1]))
+                    except json.JSONDecodeError:
+                        pass
+                    self.pos = i + 1
+                    start = None
+            elif c == "]" and depth == 0:
+                self.pos = i
+                break
+            i += 1
+        self.taken += len(out)
+        return out
+
+
+def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
+    """Like claude_ask, but yields the reply's text as it is written (pipelining)."""
+    exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+
+    def ask(prompt: str, image_path: str):
+        cmd = [exe, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+               "--model", model, "--strict-mcp-config", "--allowedTools", "Read",
+               "--disallowedTools", "Agent", "Task", "Bash", "Write", "Edit", "WebFetch", "WebSearch",
+               "--add-dir", str(Path(image_path).parent)]
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        proc.stdin.write(f"{prompt}\n\nThe screen image: {image_path}")
+        proc.stdin.close()
+        deadline = time.monotonic() + timeout_s
+        try:
+            for line in proc.stdout:
+                if time.monotonic() > deadline:
+                    break
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("type") == "stream_event":
+                    delta = event["event"].get("delta") or {}
+                    if delta.get("type") == "text_delta":
+                        yield delta["text"]
+        finally:
+            proc.kill()
+            proc.wait()
+
+    ask.streams = True
+    return ask
+
+
+class Task:
+    """One goal, run to the end (or stopped). Thread-safe stop/pause from outside."""
+
+    def __init__(self, goal: str, engine: Engine, source: Source, actuator: Actuator,
+                 ask: Callable[[str, str], str], confirm: Callable[[str], bool] = lambda q: False,
+                 news: Callable[[dict], None] = lambda e: None):
+        self.goal = goal
+        self.engine = engine
+        self.source = source
+        self.actuator = actuator
+        self.ask = ask
+        self.confirm = confirm
+        self.news = news
+        self.stop = threading.Event()
+        self.pause = threading.Event()
+        self.rounds: list[Round] = []
+        self.cursor = None
+        self.dir = Path(tempfile.mkdtemp(prefix="hands-"))
+
+    def prompt(self) -> str:
+        history = "\n".join(
+            f"Round {i + 1}: planned {json.dumps(r.steps, ensure_ascii=False)} -> {r.results}"
+            for i, r in enumerate(self.rounds[-4:])
+        )
+        return f"{SYSTEM}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
+
+    def run(self) -> dict:
+        started = time.perf_counter()
+        for n in range(MAX_ROUNDS):
+            if self.stop.is_set():
+                return self.finish("stopped", started)
+            path = self.snapshot(n)
+            t = time.perf_counter()
+            round_ = Round("", [])
+            self.rounds.append(round_)
+            if getattr(self.ask, "streams", False):
+                reply, end = self.pipelined(path, round_, t)
+            else:
+                try:
+                    reply = parse_reply(self.ask(self.prompt(), str(path)))
+                except ValueError:
+                    reply = parse_reply(self.ask(self.prompt() + "\n\nReply with the JSON object only.", str(path)))
+                self.news({"kind": "plan", "say": reply["say"], "steps": reply["steps"], "think_s": round(time.perf_counter() - t, 1)})
+                end = None
+                for step in reply["steps"]:
+                    end = self.step_and_report(step, round_)
+                    if end:
+                        break
+            round_.say = reply.get("say", "")
+            if end in ("stopped", "paused", "declined"):
+                return self.finish(end, started)
+            if not round_.steps and (reply.get("done") or end is None):
+                self.rounds.pop()
+                return self.finish("done", started, round_.say)
+        return self.finish("rounds", started)
+
+    def snapshot(self, n: int) -> Path:
+        """The planner's view: the frame, at most PLANNER_MAX_SIDE px (fewer tokens, faster)."""
+        frame = self.source.grab()
+        self.planner_scale = min(1.0, PLANNER_MAX_SIDE / max(frame.width, frame.height))
+        if self.planner_scale < 1.0:
+            frame = frame.resize((round(frame.width * self.planner_scale), round(frame.height * self.planner_scale)))
+        path = self.dir / f"round{n}.jpg"
+        frame.convert("RGB").save(path, "JPEG", quality=80)
+        return path
+
+    def step_and_report(self, step: dict, round_: Round) -> str | None:
+        round_.steps.append(step)
+        outcome = self.run_step(step)
+        round_.results.append(outcome)
+        self.news({"kind": "step", "step": step, "outcome": outcome})
+        if outcome in ("stopped", "paused", "declined"):
+            return outcome
+        if outcome.startswith("failed"):
+            return "failed"
+        return None
+
+    def pipelined(self, path: Path, round_: Round, t: float):
+        """Runs each step as soon as the planner has written it, while it writes the rest."""
+        import queue  # noqa: PLC0415
+
+        steps: queue.Queue = queue.Queue()
+        stream = StepStream()
+
+        def produce():
+            try:
+                for chunk in self.ask(self.prompt(), str(path)):
+                    for step in stream.feed(chunk):
+                        steps.put(step)
+            except Exception as error:  # noqa: BLE001
+                log.warning("planner stream failed: %s", error)
+            steps.put(None)
+
+        threading.Thread(target=produce, daemon=True).start()
+        end = None
+        first = True
+        while True:
+            step = steps.get()
+            if step is None:
+                break
+            if first:
+                self.news({"kind": "plan", "say": "", "steps": [], "think_s": round(time.perf_counter() - t, 1)})
+                first = False
+            if end is None and len(round_.steps) < MAX_STEPS_PER_ROUND:
+                end = self.step_and_report(step, round_)
+        try:
+            reply = parse_reply(stream.text)
+        except ValueError:
+            reply = {"say": "", "done": False, "steps": []}
+        if first:
+            self.news({"kind": "plan", "say": reply["say"], "steps": [], "think_s": round(time.perf_counter() - t, 1)})
+        return reply, end
+
+    def run_step(self, step: dict) -> str:
+        if self.stop.is_set():
+            return "stopped"
+        question = step.get("confirm")
+        if question and not self.confirm(str(question)):
+            return "declined"
+        tool = step.get("tool")
+        try:
+            if tool == "pointer":
+                until_text = step.get("until_text")
+                until = (lambda img: ocr.shows(img, until_text)) if until_text else None
+                result, pointer = self.engine.play(
+                    str(step["instruction"]), self.source, self.actuator, cursor=self.cursor,
+                    end="status" if until else "release",
+                    timeout_s=SCROLL_TIMEOUT_S if until else POINTER_TIMEOUT_S,
+                    until=until, stop=self.stop, pause=self.pause,
+                    on_frame=lambda img, p, fit: self.news({"kind": "pointer", "x": p.x, "y": p.y}),
+                )
+                self.cursor = (pointer.x, pointer.y)
+                if until and result.outcome == "timeout":
+                    return "failed: text never showed" if not ocr.shows(self.source.grab(), until_text) else "until"
+                return result.outcome
+            if tool == "scroll":
+                k = 1 / getattr(self, "planner_scale", 1.0)
+                self.actuator.scroll(float(step["x"]) * k, float(step["y"]) * k, int(step.get("ticks", -3)))
+                return "scrolled"
+            if tool == "type":
+                self.actuator.type_text(str(step["text"]))
+                return "typed"
+            if tool == "key":
+                self.actuator.keys([str(k) for k in step["keys"]])
+                return "pressed"
+            if tool == "wait":
+                time.sleep(min(float(step.get("seconds", 1)), 5.0))
+                return "waited"
+            return f"failed: unknown tool {tool!r}"
+        except Exception as error:  # noqa: BLE001 - reported to the planner, which decides
+            log.exception("step failed")
+            return f"failed: {error}"
+
+    def finish(self, how: str, started: float, say: str = "") -> dict:
+        result = {"outcome": how, "say": say, "rounds": len(self.rounds), "seconds": round(time.perf_counter() - started, 1)}
+        self.news({"kind": "end", **result})
+        return result
