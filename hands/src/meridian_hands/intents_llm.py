@@ -89,11 +89,19 @@ SHOTS: list[tuple[str, str]] = [
 ]
 
 
+PROMPT_STYLE = os.environ.get("MERIDIAN_HANDS_INTENT_PROMPT", "list")
+
+
 def messages() -> list[dict]:
-    out = [{"role": "system", "content": SYSTEM}]
-    for said, answer in SHOTS:
-        out += [{"role": "user", "content": said}, {"role": "assistant", "content": answer}]
-    return out
+    """The fixed part: the schema and the examples. "list": the examples as lines in the system
+    message (small models copy them better); "chat": as user/assistant turns."""
+    if PROMPT_STYLE == "chat":
+        out = [{"role": "system", "content": SYSTEM}]
+        for said, answer in SHOTS:
+            out += [{"role": "user", "content": said}, {"role": "assistant", "content": answer}]
+        return out
+    lines = "\n".join(f"{said} => {answer}" for said, answer in SHOTS)
+    return [{"role": "system", "content": f"{SYSTEM}\nExamples:\n{lines}"}]
 
 
 # --- the answer: repair, validate, check against the phrase -----------------------------------
@@ -121,6 +129,12 @@ SPACE_WORDS = r"стол|экран|desktop|space|спейс"
 SCROLL_WORDS = r"прокрут|листа|листн|листай|пролист|скрол|scroll|ниже|выше|вниз|вверх|наверх|down|up"
 STOP_WORDS = r"стоп|стой|хват|отмен|останов|прекрат|не надо|не то|подожди|погоди|stop|cancel|enough|wait|halt|abort"
 TEMPO_WORDS = {"faster": r"быстр|faster|speed up|quick|живее|шустр", "slower": r"медлен|slow|не так быстро|тише|спокойн"}
+OPEN_WORDS = r"откр|запус|включи|open|launch|start|run\b|покажи|show|переключись на|switch to|go to|перейди в"
+NO_WORDS = r"^(нет|не|no|nope|неа)\b|\bнет\b|\bno\b|не надо|не отправ|не шли|отмен|cancel|don'?t"
+NOT_APPS = (r"(папк|файл|сайт|страниц|ссылк|документ|письм|вкладк|последн|нов|чат|переписк|диалог|"
+            r"folder|file|site|page|link|tab|document|email|mail\b|message|chat|last|new)")
+COUNTS = {"два": 2, "две": 2, "пару": 2, "пара": 2, "twice": 2, "two": 2, "2": 2, "три": 3, "трижды": 3,
+          "three": 3, "thrice": 3, "3": 3, "четыре": 4, "four": 4, "4": 4, "пять": 5, "five": 5, "5": 5}
 REPEATS = re.compile(r"^([a-z_]+)\s*(?:[x×*]\s*(\d+))?$")
 
 
@@ -232,6 +246,31 @@ def label_in(text: str, label: str) -> str | None:
     return None
 
 
+def resolve(name: str, apps: list[str]) -> str | None:
+    """intents.resolve_app, plus a name that is a whole word of exactly one app («Chrome» → Google Chrome)."""
+    real = resolve_app(name, apps)
+    if real is not None:
+        return real
+    low = clean(name)
+    hits = [a for a in apps if low and re.search(rf"\b{re.escape(low)}\b", a.lower())]
+    return hits[0] if len(hits) == 1 else None
+
+
+def repeat_count(keys: list[str], t: str) -> list[str]:
+    """«три раза вниз» with one key named once: the phrase's count wins over the model's
+    (small models miscount repeats)."""
+    if len(set(keys)) != 1:
+        return keys
+    k = keys[0]
+    mentions = len(re.findall(KEY_WORDS[k], t))
+    counts = [COUNTS[w] for w in t.split() if w in COUNTS]
+    if mentions == 1 and len(counts) == 1 and re.search(r"раз|times|twice|thrice|трижды", t):
+        return [k] * counts[0]
+    if mentions == 1 and not counts:
+        return [k]
+    return keys
+
+
 def check(obj: dict, text: str, apps: list[str]) -> Intent | None:
     """The Intent, when the phrase backs the model's answer up; None on any doubt."""
     t = norm_text(text)
@@ -243,21 +282,27 @@ def check(obj: dict, text: str, apps: list[str]) -> Intent | None:
             if not re.search(KEY_WORDS[k], t):
                 log.info("intent llm: %r has no word for %s", text, k)
                 return None
-        steps = [key(*KEY_STEPS[k]) for k in obj["keys"]]
-        return Intent("keys", steps, " ".join(KEY_SAY[k] for k in obj["keys"]))
+        keys = repeat_count(obj["keys"], t)
+        steps = [key(*KEY_STEPS[k]) for k in keys]
+        return Intent("keys", steps, " ".join(KEY_SAY[k] for k in keys))
     if kind == "space":
         if not re.search(SPACE_WORDS, t):
             return None
         d = obj["dir"]
         return Intent("space", [key("ctrl", d)], "Рабочий стол " + ("←" if d == "left" else "→"))
     if kind == "app":
-        real = resolve_app(obj["app"], apps)
+        if not re.search(OPEN_WORDS, t):  # «ответь Саше в слаке»: the app is named, but it's a task
+            return None
+        tail = re.split(OPEN_WORDS, re.sub(r"\b(пожалуйста|мне|ка|please|for me|can you|could you)\b", " ", t))[-1].split()
+        if len(tail) > 3 or (tail and re.match(NOT_APPS, tail[0])):  # «открой последнее письмо от Маши»
+            return None
+        real = resolve(obj["app"], apps)
         if real is None:
             return None
         return Intent("app", [{"tool": "app", "name": real}], f"Открываю {real}")
     if kind == "scroll":
-        if not re.search(SCROLL_WORDS, t):
-            return None
+        if not re.search(SCROLL_WORDS, t) or re.search(r"\bдо\b|\buntil\b|\btill\b|\bпока\b|\bнайд|\bfind", t):
+            return None  # «прокрути до цен»: scrolling to something is the planner's
         down = obj["dir"] == "down"
         return Intent("scroll", [{"tool": "scroll_here", "ticks": -8 if down else 8}], "Прокрутка " + ("↓" if down else "↑"))
     if kind == "press":
@@ -276,13 +321,17 @@ def check(obj: dict, text: str, apps: list[str]) -> Intent | None:
         return Intent("stop", say="Стоп") if re.search(STOP_WORDS, t) else None
     if kind == "tempo":
         d = obj["dir"]
-        if not re.search(TEMPO_WORDS[d], t):
+        other = "slower" if d == "faster" else "faster"
+        if re.search(TEMPO_WORDS["slower"], t):  # «не так быстро» is slower, whatever the model says
+            d = "slower"
+        elif not re.search(TEMPO_WORDS[d], t) or re.search(TEMPO_WORDS[other], t):
             return None
         return Intent("tempo", [{"factor": 1.6 if d == "faster" else 0.6}], "Быстрее" if d == "faster" else "Медленнее")
+    said_no = bool(re.search(NO_WORDS, t))
     if kind == "yes":
-        return Intent("yes", say="Да")
+        return None if said_no else Intent("yes", say="Да")
     if kind == "no":
-        return Intent("no", say="Нет")
+        return Intent("no", say="Нет") if said_no else None
     return None
 
 

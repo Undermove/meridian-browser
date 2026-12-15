@@ -8,6 +8,10 @@ runtime and the model are an optional download into
 Dictation runs NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 (CC-BY-4.0), in the MLX 8-bit conversion by
 [Animas Labs](https://huggingface.co/animaslabs/parakeet-tdt-0.6b-v3-mlx-8bit), also on-device.
+Spoken commands the regex fast path (`intents.py`) doesn't catch go through Alibaba Cloud's
+[Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) (Apache-2.0), in the MLX 4-bit
+conversion by [mlx-community](https://huggingface.co/mlx-community/Qwen2.5-0.5B-Instruct-4bit)
+(`intents_llm.py`, on-device; `tools/eval_intents.py` measures it on `tests/intent_cases.py`).
 
 - `engine.py`: one pointer instruction, lockstep playback (the clock stops while the model thinks).
 - `planner.py`: the loop; the planner checks every round and stops scrolls by on-screen text (`ocr.py`).

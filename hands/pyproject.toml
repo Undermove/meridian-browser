@@ -15,6 +15,9 @@ dependencies = [
     # Dictation (voice.py): Parakeet on MLX, the microphone through PortAudio.
     "parakeet-mlx==0.8.1",
     "sounddevice==0.5.6",
+    # Voice commands in free phrasing (intents_llm.py): Qwen2.5-0.5B-Instruct on MLX. 0.31.3 is the
+    # last mlx-lm that accepts transformers 5.3 (dexter-server pins it); 0.32+ needs >=5.7.
+    "mlx-lm==0.31.3",
 ]
 
 [project.scripts]

@@ -14,7 +14,7 @@
 #   app/                     copy of SRC's pyproject.toml, uv.lock, README.md, model_files.tsv, src/
 #   venv/                    UV_PROJECT_ENVIRONMENT (run: venv/bin/python -I -m meridian_hands.ui ...)
 #   models/<model dir>/      the models (Dexter-1-0.8B for the pointer, parakeet-tdt-0.6b-v3-mlx-8bit
-#                            for dictation), every file sha256-checked against model_files.tsv:
+#                            for dictation, Qwen2.5-0.5B-Instruct-4bit for voice commands), every file sha256-checked against model_files.tsv:
 #                            <model dir>\t<relative path>\t<size>\t<sha256>, each dir at a pinned HF revision
 #   prepare.json             progress, rewritten atomically at least every second:
 #                            {"phase":"runtime"|"model"|"done"|"error","done":<bytes>,"total":<bytes>,"error":"<text>"}
@@ -63,6 +63,7 @@ hf_base() {
   case "$1" in
     Dexter-1-0.8B) echo "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6" ;;
     parakeet-tdt-0.6b-v3-mlx-8bit) echo "https://huggingface.co/animaslabs/parakeet-tdt-0.6b-v3-mlx-8bit/resolve/18498133db8b4c8753bf98b3c5b6639b2a791be3" ;;
+    Qwen2.5-0.5B-Instruct-4bit) echo "https://huggingface.co/mlx-community/Qwen2.5-0.5B-Instruct-4bit/resolve/a5339a4131f135d0fdc6a5c8b5bbed2753bbe0f3" ;;
     *) return 1 ;;
   esac
 }

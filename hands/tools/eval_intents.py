@@ -68,7 +68,10 @@ def main() -> int:
     except Exception:  # noqa: BLE001
         active = peak = float("nan")
 
+    shots = {intents_llm.clean(said) for said, _ in intents_llm.SHOTS}
+    held = [intents_llm.clean(c[0]) not in shots for c in CASES]  # not among the prompt's examples
     ok_regex = ok_both = ok_llm = 0
+    held_regex = held_both = 0
     wrong_none = 0  # planner phrases the fast path took
     times: list[float] = []
     misses = []
@@ -86,6 +89,9 @@ def main() -> int:
         ok_regex += base == want
         ok_both += both == want
         ok_llm += alone == want
+        if intents_llm.clean(text) not in shots:
+            held_regex += base == want
+            held_both += both == want
         if want is None and both is not None:
             wrong_none += 1
         if both != want or args.verbose:
@@ -105,6 +111,9 @@ def main() -> int:
     print(f"regex alone:   {ok_regex}/{n} = {ok_regex / n:.1%}")
     print(f"LLM alone:     {ok_llm}/{n} = {ok_llm / n:.1%}")
     print(f"regex + LLM:   {ok_both}/{n} = {ok_both / n:.1%}   (planner phrases taken by the fast path: {wrong_none})")
+    h = sum(held)
+    print(f"held out (not prompt examples): {h} cases: regex {held_regex}/{h} = {held_regex / h:.1%}, "
+          f"regex + LLM {held_both}/{h} = {held_both / h:.1%}")
     print(f"latency warm:  p50 {p50:.0f} ms  p95 {p95:.0f} ms  max {times[-1]:.0f} ms  ({len(times)} calls)")
     print(f"first load:    {load_s:.2f} s (incl. prompt prefill and one warm-up call)")
     print(f"memory:        MLX active {active:.0f} MB, MLX peak {peak:.0f} MB, process max RSS +{(rss1 - rss0) / 1e6:.0f} MB "
