@@ -380,11 +380,12 @@ def bring_forward(name: str) -> str:
 class Task:
     """One goal, run to the end (or stopped). Thread-safe stop/pause from outside."""
 
-    def __init__(self, goal: str, engine: Engine, source: Source, actuator: Actuator,
+    def __init__(self, goal: str, engine: Engine | None, source: Source, actuator: Actuator,
                  ask: Callable[[str, str], str], confirm: Callable[[str], bool] = lambda q: False,
-                 news: Callable[[dict], None] = lambda e: None):
+                 news: Callable[[dict], None] = lambda e: None, engine_loader: Callable[[], Engine] | None = None):
         self.goal = goal
-        self.engine = engine
+        self.engine = engine  # None: loaded by engine_loader at the first pointer step
+        self.engine_loader = engine_loader
         self.source = source
         self.actuator = actuator
         self.ask = ask
@@ -475,7 +476,8 @@ class Task:
         self.actuator = HidActuator(self.source.origin)
         self.display_index = index
         self.cursor = None
-        self.engine.warm(self.source)
+        if self.engine is not None:
+            self.engine.warm(self.source)
         log.info("now on display %d (origin %s)", index, self.source.origin)
         return f"on display {index}"
 
@@ -560,6 +562,13 @@ class Task:
         tool = step.get("tool")
         try:
             if tool == "pointer":
+                if self.engine is None:  # Dexter loads on the first pointer step only
+                    t = time.perf_counter()
+                    self.engine = self.engine_loader()
+                    self.engine.warm(self.source)
+                    log.info("Dexter ready for the first pointer step in %.1f s", time.perf_counter() - t)
+                    if self.stop.is_set():
+                        return "stopped"
                 until_text = step.get("until_text")
                 until = (lambda img: ocr.shows(img, until_text)) if until_text else None
                 result, pointer = self.engine.play(

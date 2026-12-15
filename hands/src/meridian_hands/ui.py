@@ -638,17 +638,12 @@ class Controller(NSObject):
             log.info("displays: %s; capturing %d", [(d["index"], d["name"], int(d["width"]), int(d["height"]),
                      d["scale"], "main" if d["main"] else "") for d in mac.displays()], index)
             source = mac.DisplaySource(index, exclude_pid=os.getpid())
-            log.info("task: loading the model")
-            engine = self.hands.ensure_engine()
-            if stop.is_set():
-                log.info("task stopped while loading")
-                return
-            engine.warm(source)
-            if stop.is_set():
-                log.info("task stopped while warming up")
-                return
+            # Dexter isn't loaded here: only a pointer step needs it (keys, apps, Spaces don't).
+            engine = self.hands.engine
+            if engine is not None:
+                engine.warm(source)
             task = Task(goal, engine, source, HidActuator(source.origin), self.hands.ask,
-                        confirm=self.confirm, news=self.news)
+                        confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine)
             task.stop = stop  # one stop for the whole run
             task.displays, task.display_index = mac.displays(), index
             self.task = task

@@ -15,7 +15,7 @@ from meridian_hands.engine import Engine  # noqa: E402
 from meridian_hands.model import load_runner  # noqa: E402
 import os  # noqa: E402
 
-from meridian_hands.planner import Task, claude_ask, claude_stream  # noqa: E402
+from meridian_hands.planner import Task, claude_ask, claude_session, claude_stream  # noqa: E402
 
 TASKS = [
     ("form", 4, "Create the account: full name Dmitry Petrov, email dmitry@example.com, agree to the terms, then submit.",
@@ -32,7 +32,10 @@ def main():
     engine = Engine(load_runner(model_dir))
     tab = Tab()
     model = os.environ.get('PLANNER', 'haiku')
-    ask = claude_stream(model) if os.environ.get('PIPELINE', '1') == '1' else claude_ask(model)
+    mode = os.environ.get('PLANNER_MODE', 'stream')
+    ask = claude_session(model) if mode == 'session' else claude_stream(model) if os.environ.get('PIPELINE', '1') == '1' else claude_ask(model)
+    if mode == 'session':
+        ask.warm()  # as the bar opening does
     print('planner', model, 'pipelined', getattr(ask, 'streams', False), flush=True)
     try:
         only = set(sys.argv[3].split(',')) if len(sys.argv) > 3 else None
@@ -41,6 +44,8 @@ def main():
                 continue
             tab.goto(f"file://{pages}/test.html?scene={scene}&seed={seed}")
             engine.warm(tab)
+            if mode == 'session':
+                ask.warm()
             events = []
             task = Task(goal, engine, tab, TabActuator(tab), ask, confirm=lambda q: True,
                         news=lambda e: events.append(e) if e["kind"] != "pointer" else None)
