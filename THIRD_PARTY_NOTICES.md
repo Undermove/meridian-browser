@@ -8747,3 +8747,11 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Space Dive: Dexter-1 0.8B and its runtime
+
+Space Dive downloads these on first use into `~/Library/Application Support/Meridian/hands` (they are not in the installer):
+
+- **Dexter-1 0.8B** by Steelman Labs (https://huggingface.co/SteelmanLabs/Dexter-1-0.8B), Apache-2.0, fine-tuned from H Company's Holo-3.1-0.8B (Apache-2.0), based on Qwen3.5-0.8B (Apache-2.0). Its LICENSE file is downloaded with the weights.
+- **dexter-server / dexter-interfaces** (https://github.com/Steelman-Labs/dexter, commit 959f53a), Apache-2.0.
+- **uv** by Astral (MIT or Apache-2.0), **CPython** (PSF License), and the Python packages pinned in `hands/uv.lock` (MLX, PyTorch, Transformers, LeRobot, PyObjC and their dependencies), each under its own license, installed unmodified.

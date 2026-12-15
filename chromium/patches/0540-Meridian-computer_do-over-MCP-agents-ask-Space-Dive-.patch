@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 15 Dec 2026 15:59:40 +0400
+Subject: [PATCH 2/2] Meridian: computer_do over MCP: agents ask Space Dive to
+ do something on the Mac
+
+The goal goes to the Space Dive sidecar's socket; its result comes back.
+When Space Dive is off, the agent hears so at once.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 31 +++++++++++++++++++
+ chrome/browser/meridian/agent/agent_service.h |  1 +
+ .../browser/meridian/agent/agent_tools.json   | 21 +++++++++++++
+ 3 files changed, 53 insertions(+)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index b1ad493d774..ceccfd2f621 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/meridian/agent/agent_service.h"
++#include "chrome/browser/meridian/space_dive.h"
+ 
+ #include "chrome/browser/meridian/ai/account_prefs.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
+@@ -1576,6 +1577,7 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+       {"workbench_read", &AgentService::Workbench},
+       {"workbench_send", &AgentService::Workbench},
+       {"workbench_wait", &AgentService::Workbench},
++      {"computer_do", &AgentService::ComputerDo},
+   });
+   auto it = methods->find(call->tool);
+   if (it == methods->end()) {
+@@ -4359,6 +4361,35 @@ void AgentService::ListAiAccounts(std::unique_ptr<Call> call) {
+           weak_factory_.GetWeakPtr(), std::move(call)));
+ }
+ 
++// Space Dive (space_dive.h): the goal goes to its sidecar, which plans and
++// acts on the whole Mac; the answer is its result line.
++void AgentService::ComputerDo(std::unique_ptr<Call> call) {
++  const std::string goal = call->StrOr("goal", "");
++  if (goal.empty()) {
++    return call->Fail("goal is required");
++  }
++  base::DictValue request;
++  request.Set("op", "do");
++  request.Set("goal", goal);
++  request.Set("mode", "foreground");
++  request.Set("allow_consequential",
++              call->input.FindBool("allow_consequential").value_or(false));
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(&space_dive::RequestBlocking, std::move(request),
++                     base::Minutes(10)),
++      base::BindOnce(
++          [](std::unique_ptr<Call> call, base::DictValue answer) {
++            if (const std::string* error = answer.FindString("error")) {
++              return call->Fail(*error);
++            }
++            base::DictValue* result = answer.FindDict("result");
++            call->Ok(result ? base::Value(std::move(*result))
++                            : base::Value(std::move(answer)));
++          },
++          std::move(call)));
++}
++
+ void AgentService::SetSpaceAiAccount(std::unique_ptr<Call> call) {
+   const std::string space_id = call->StrOr("space_id", "");
+   const std::string vendor_id = call->StrOr("vendor", "");
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 876a50b172c..533f425f651 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -219,6 +219,7 @@ class AgentService : public KeyedService {
+   void CreateSpace(std::unique_ptr<Call> call);
+   void ListAiAccounts(std::unique_ptr<Call> call);
+   void SetSpaceAiAccount(std::unique_ptr<Call> call);
++  void ComputerDo(std::unique_ptr<Call> call);
+   void RunJavaScript(std::unique_ptr<Call> call);
+   void GetBoost(std::unique_ptr<Call> call);
+   void HandleDialog(std::unique_ptr<Call> call);
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 2084e5f8640..b82053be21f 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -1027,5 +1027,26 @@
+     "until"
+    ]
+   }
++ },
++ {
++  "name": "computer_do",
++  "access": "write",
++  "description": "Space Dive: do something on the person's Mac outside the browser, in any app, with the real pointer and keyboard (the person sees it and can take over by moving the mouse). Give a plain goal (\"Turn on Dark Mode in System Settings\"): the planner and Meridian's local action model do the clicks. Asks the person before consequential steps unless allow_consequential. Needs Space Dive on (Meridian Settings › Space Dive). Returns the outcome (done, stopped, impossible…), what it said and the steps taken.",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "goal": {
++     "type": "string",
++     "description": "What to do, in plain words."
++    },
++    "allow_consequential": {
++     "type": "boolean",
++     "description": "Allow sending, deleting or buying without asking. Default false."
++    }
++   },
++   "required": [
++    "goal"
++   ]
++  }
+  }
+ ]
