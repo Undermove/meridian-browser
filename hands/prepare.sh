@@ -36,6 +36,9 @@
 #                               there (cp -c, APFS clone) when its size matches, then sha-checked as usual
 #   MERIDIAN_HANDS_UV_CACHE=<dir>  use it as UV_CACHE_DIR instead of H/cache
 #   MERIDIAN_HANDS_UV=<uv binary>  copy it instead of downloading (its version must still be the pin)
+#   MERIDIAN_HANDS_VENV_SEED=<venv> when H/venv doesn't exist yet, clone this venv there (cp -c -R) and
+#                               point it at H/python, so uv sync only swaps the differences (its
+#                               console scripts keep the seed's shebangs; Meridian runs python -m)
 #
 # Only macOS built-ins (bash 3.2, curl, shasum, tar, du, stat, rsync, cp, mktemp, pgrep, df, awk).
 
@@ -263,6 +266,15 @@ runtime_worker() {
   "$UVBIN" python install --no-bin "$PY" </dev/null ||
     fail "Не удалось скачать файлы $NAME. Проверьте интернет и попробуйте ещё раз." "uv python install $PY failed"
   : >"$STATE/python.done"
+
+  if [ -n "${MERIDIAN_HANDS_VENV_SEED:-}" ] && [ ! -e "$H/venv" ] && [ -f "$MERIDIAN_HANDS_VENV_SEED/pyvenv.cfg" ]; then
+    log "venv: cloning $MERIDIAN_HANDS_VENV_SEED"
+    rm -rf "$H/venv.tmp"
+    cp -c -R "$MERIDIAN_HANDS_VENV_SEED" "$H/venv.tmp"
+    sed -i '' "s|^home = .*|home = $H/python/$PY/bin|" "$H/venv.tmp/pyvenv.cfg"
+    ln -sfn "$H/python/$PY/bin/python3.13" "$H/venv.tmp/bin/python"
+    mv "$H/venv.tmp" "$H/venv"
+  fi
 
   # c) the app and its venv
   mkdir -p "$H/app"
