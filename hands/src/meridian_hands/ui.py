@@ -59,7 +59,8 @@ VIOLET = (0.545, 0.424, 1.0)
 DOUBLE_ESC_S = 1.0
 BAR_W, BAR_H = 540, 92
 VOICE_ON = 0.12            # the level that counts as speech
-END_OF_PHRASE_S = 0.5      # quiet after speech that ends a command
+END_OF_PHRASE_S = 0.5      # quiet that ends a direct command (the fast path)
+END_OF_REQUEST_S = 1.0     # quiet that ends anything else (people pause mid-sentence)
 SESSION_IDLE_S = float(os.environ.get("MERIDIAN_HANDS_SESSION_IDLE", "60"))  # a session ends after this long without speech
 REQUIRE_WAKE = False       # «Меридиан, …» / «Space Dive, …» needed (when others talk nearby)
 IDLE_HINT = "⌘D: голосом · Esc Esc: стоп · ⌃⌥Пробел: свернуть"
@@ -68,6 +69,16 @@ START_GRACE_S = 0.6
 
 def violet(alpha=1.0):
     return NSColor.colorWithSRGBRed_green_blue_alpha_(*VIOLET, alpha)
+
+
+NOTE_COLORS = {}
+
+
+def _note_colors():
+    NOTE_COLORS.update({"red": NSColor.systemRedColor(), "красный": NSColor.systemRedColor(),
+                        "blue": NSColor.systemBlueColor(), "green": NSColor.systemGreenColor(),
+                        "yellow": NSColor.systemYellowColor(), "black": NSColor.labelColor(),
+                        "white": NSColor.whiteColor(), "violet": violet()})
 
 
 class BarPanel(NSPanel):
@@ -118,6 +129,11 @@ class OverlayView(NSView):
     def drawRect_(self, rect):
         """The mockup's look: a violet edge with a soft inner glow, a ring with a halo where the
         agent acts, and its step as a violet label."""
+        for x, y, text, color, size in getattr(self, "notes", []):
+            attrs = {"NSFont": NSFont.boldSystemFontOfSize_(size), "NSColor": NOTE_COLORS.get(color, violet())}
+            from Foundation import NSString  # noqa: PLC0415
+
+            NSString.stringWithString_(text).drawAtPoint_withAttributes_((x, y), attrs)
         if not self.active:
             return
         b = self.bounds()
@@ -645,6 +661,9 @@ class Controller(NSObject):
         warm = getattr(getattr(self.hands, "ask", None), "warm", None)
         if warm is not None:
             threading.Thread(target=warm, daemon=True, name="planner-warm").start()
+        keep = getattr(getattr(self.hands, "ask", None), "keep", None)
+        if keep is not None:
+            keep(True)  # one conversation for the whole session
         threading.Thread(target=voice.load, daemon=True, name="voice-load").start()
         self.bar.orderOut_(None)  # the orb speaks during a voice session
         now = time.monotonic()
@@ -660,6 +679,9 @@ class Controller(NSObject):
         if self.session is None:
             return
         self.session = None
+        keep = getattr(getattr(self.hands, "ask", None), "keep", None)
+        if keep is not None:
+            keep(False)
         if self.recorder.recording:
             self.recorder.stop()
         if self.orb is not None:
@@ -692,12 +714,14 @@ class Controller(NSObject):
             if s["utt"] is None:
                 s["utt"] = max(0, n - 6)  # a little before the first loud block
                 s["arrows_done"] = 0
+                s["partial_fast"] = False
                 s["partial"] = ""
         if s["utt"] is not None:
             if now - s["partial_at"] > 0.35:
                 s["partial_at"] = now
                 self.session_partial(s["utt"])
-            if now - s["loud"] > END_OF_PHRASE_S:
+            quiet_needed = END_OF_PHRASE_S if s.get("partial_fast") else END_OF_REQUEST_S
+            if now - s["loud"] > quiet_needed:
                 start, s["utt"] = s["utt"], None
                 self.session_phrase(start)
         elif now - s["last_voice"] > SESSION_IDLE_S and not self.busy():
@@ -745,6 +769,9 @@ class Controller(NSObject):
     @objc.python_method
     def show_partial(self, words):
         if words and self.session is not None:
+            from .intents import match  # noqa: PLC0415
+
+            self.session["partial_fast"] = match(words) is not None
             replace = bool(self.session.get("partial"))
             self.session["partial"] = words
             self.orb.say(f"«{words}»", accent=True, replace_last=replace)
@@ -802,7 +829,10 @@ class Controller(NSObject):
         if arrows(words) and arrows_done >= len(arrows(words)):
             return  # already done while the person spoke
         if self.busy():
-            # A new command steers: the running task stops, the new one starts.
+            if intent is None and len(rest.split()) < 3:
+                log.info("voice: %r while busy: too short to steer, ignored", words)
+                return
+            # A new command steers: the running task stops, the new one starts (same conversation).
             self.request_stop(f"new command: {words}")
         if intent is not None:
             self.run_fast(words, intent.steps, intent.say, heard_end)
@@ -945,6 +975,9 @@ class Controller(NSObject):
     @objc.python_method
     def news(self, event):
         kind = event["kind"]
+        if kind == "annotate":
+            AppHelper.callAfter(self.annotate, event)
+            return
         if kind == "pointer" and "gx" in event:
             AppHelper.callAfter(self.mark_point, event["gx"], event["gy"])
             return
@@ -953,6 +986,21 @@ class Controller(NSObject):
         elif kind == "step" and event["step"].get("instruction"):
             AppHelper.callAfter(self.mark, None, event["step"]["instruction"])
             AppHelper.callAfter(self.say, "● " + str(event["step"]["instruction"])[:90])
+
+    @objc.python_method
+    def annotate(self, event):
+        """Text written on the screen by the planner (colour, size), until cleared."""
+        if event.get("clear"):
+            self.view.notes = []
+        else:
+            f = self.overlay.frame()
+            main_h = NSScreen.screens()[0].frame().size.height
+            top = main_h - (f.origin.y + f.size.height)
+            self.view.notes = [*getattr(self.view, "notes", []), (event["gx"] - f.origin.x, event["gy"] - top,
+                                                                   event["text"], event["color"], event["size"])]
+        self.view.active = True
+        self.overlay.orderFrontRegardless()
+        self.view.setNeedsDisplay_(True)
 
     @objc.python_method
     def mark_point(self, gx, gy):
@@ -1095,6 +1143,7 @@ _ALIVE: list = []
 
 def setup_ui(hands):
     """The bar, the overlay and the key watch, not shown yet; returns the controller."""
+    _note_colors()
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
     controller = Controller.alloc().initWithHands_(hands)

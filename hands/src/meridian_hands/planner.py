@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 
 MAX_ROUNDS = 12
 MAX_STEPS_PER_ROUND = 8
-PLANNER_MAX_SIDE = 896  # smaller frames plan faster; text stays readable at 896
+PLANNER_MAX_SIDE = 768  # smaller frames plan faster; the AX summary carries the labels
 POINTER_TIMEOUT_S = 12.0
 SCROLL_TIMEOUT_S = 8.0
 
@@ -49,6 +49,10 @@ Steps:
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
 {"tool":"display","index":1} switches which MONITOR you see and act on (the list is below; Desktop icons are on the main one). Only with 2+ displays and words that clearly mean a monitor.
 In Russian «экран», «рабочий стол», «соседний/следующий экран» usually mean a Space (desktop): switch Spaces with {"tool":"key","keys":["ctrl","right"]} / ["ctrl","left"].
+{"tool":"open","target":"https://… | ~/Desktop/Видео | tg://resolve?domain=…"} opens a URL, file or folder directly (faster than clicking)
+{"tool":"annotate","text":"…","x":420,"y":300,"color":"red","size":28} writes on the screen at a pixel of THIS image; {"tool":"annotate","clear":true} removes it. For explaining and drawing attention.
+To talk (questions, «ты меня слышишь?»), put the answer in "say" with done:true and no steps.
+For search boxes (chat lists, Finder, Settings, mail) type the name and press Return rather than hunting visually.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
@@ -284,20 +288,37 @@ def claude_session(model: str = "sonnet"):
             state["warm"] = s
 
     def new_task():
+        # In a voice session one conversation spans every phrase («туда», «это», «ещё раз»).
+        if state.get("keep") and state["current"] is not None and state["current"].alive():
+            return
         if state["current"] is not None:
             state["current"].close()
         warm()
         state["current"], state["warm"] = state["warm"], None
+        state["turns"] = 0
+
+    def keep(on: bool):
+        """A voice session: keep one conversation until it ends (then a fresh one)."""
+        state["keep"] = on
+        if not on and state["current"] is not None:
+            state["current"].close()
+            state["current"] = None
 
     def ask(prompt: str, image_path: str):
-        if state["current"] is None:
+        if state["current"] is None or not state["current"].alive():
+            state["current"] = None
             new_task()
+        turns = state.get("turns", 0)
+        state["turns"] = turns + 1
+        if turns and prompt.startswith(SYSTEM):  # the rules were sent on the first turn
+            prompt = "Same rules as before." + prompt[len(SYSTEM):]
         yield from state["current"].turn(prompt, image_path)
 
     ask.streams = True
     ask.ready = planner_ready
     ask.warm = warm
     ask.new_task = new_task
+    ask.keep = keep
     return ask
 
 
@@ -340,6 +361,27 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     ask.streams = True
     ask.ready = planner_ready
     return ask
+
+
+def open_target(target: str) -> str:
+    """A URL, a file or a folder, opened by macOS (NSWorkspace); never an app by bundle guess."""
+    from pathlib import Path as _P  # noqa: PLC0415
+
+    from AppKit import NSURL, NSWorkspace  # noqa: PLC0415
+
+    t = target.strip()
+    if not t:
+        return "failed: nothing to open"
+    if "://" in t or t.startswith("mailto:"):
+        url = NSURL.URLWithString_(t)
+    else:
+        p = _P(t).expanduser()
+        if not p.exists():
+            return f"failed: no such file or folder {t}"
+        url = NSURL.fileURLWithPath_(str(p))
+    ok = NSWorkspace.sharedWorkspace().openURL_(url)
+    time.sleep(0.6)
+    return "opened" if ok else f"failed: couldn't open {t}"
 
 
 def list_windows() -> str:
@@ -411,7 +453,15 @@ class Task:
             screens = "\nDisplays: " + "; ".join(
                 f"{d['index']}: {d['name']} {int(d['width'])}x{int(d['height'])}{' (main, menu bar, Desktop icons)' if d['main'] else ''}"
                 f"{' <- you see this one' if d['index'] == self.display_index else ''}" for d in self.displays)
-        return f"{SYSTEM}{screens}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
+        ui = ""
+        try:
+            from . import ax  # noqa: PLC0415
+
+            ui = ax.summary()
+        except Exception:  # noqa: BLE001 - no AX: the image alone
+            ui = ""
+        ui = f"\nControls in the front window (Accessibility; quote these labels in pointer steps):\n{ui}" if ui else ""
+        return f"{SYSTEM}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
         from .pitfalls import Awake  # noqa: PLC0415
@@ -462,6 +512,43 @@ class Task:
                 self.rounds.pop()
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started)
+
+    def ax_click(self, instruction: str) -> str | None:
+        """Accessibility first: a real control with the quoted label is pressed or clicked at its
+        centre in tens of ms; None hands the step to Dexter (canvas, web without AX, no label)."""
+        from . import ax  # noqa: PLC0415
+
+        label = ax.label_in(instruction)
+        if not label or not hasattr(self.actuator, "press"):
+            return None
+        t = time.perf_counter()
+        found = ax.find(label)
+        if found is None:
+            log.info("AX: no %r (%.0f ms), Dexter instead", label, (time.perf_counter() - t) * 1000)
+            return None
+        element, role, text, (x, y, w, h) = found
+        gx, gy = x + w / 2, y + h / 2
+        ox, oy = getattr(self.source, "origin", (0.0, 0.0))
+        sx, sy = gx - ox, gy - oy
+        double = instruction.lower().startswith(("double-click", "double click"))
+        right = instruction.lower().startswith(("right-click", "right click"))
+        button = "right" if right else "left"
+        if role in ax.PRESS_ACTION and not double and not right:
+            import ApplicationServices as AS  # noqa: PLC0415
+
+            from .safety import GUARD  # noqa: PLC0415
+
+            GUARD.check_press(gx, gy)  # the permission-prompt guardrail holds for AX presses too
+            if AS.AXUIElementPerformAction(element, "AXPress") == 0:
+                log.info("AX: pressed %s «%s» in %.0f ms", role, text, (time.perf_counter() - t) * 1000)
+                return "pressed (AX)"
+        self.actuator.move(sx, sy, frozenset())
+        for n in ((1, 2) if double else (1,)):
+            self.actuator.press(sx, sy, button, n)
+            self.actuator.release(sx, sy, button, n)
+        self.cursor = None
+        log.info("AX: %s «%s» clicked at (%.0f, %.0f) in %.0f ms", role, text, gx, gy, (time.perf_counter() - t) * 1000)
+        return "released (AX)"
 
     def switch_space(self, direction: str) -> str:
         """The person's own Space shortcut, then a check that the Space really changed."""
@@ -595,6 +682,9 @@ class Task:
         tool = step.get("tool")
         try:
             if tool == "pointer":
+                done = self.ax_click(str(step["instruction"]))
+                if done:
+                    return done
                 if self.engine is None:  # Dexter loads on the first pointer step only
                     t = time.perf_counter()
                     self.engine = self.engine_loader()
@@ -646,6 +736,15 @@ class Task:
                         return "pressed (the person's own shortcut)"
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
+            if tool == "open":
+                return open_target(str(step.get("target", "")))
+            if tool == "annotate":
+                k = 1 / getattr(self, "planner_scale", 1.0)
+                ox, oy = getattr(self.source, "origin", (0.0, 0.0))
+                self.news({"kind": "annotate", "clear": bool(step.get("clear")), "text": str(step.get("text", "")),
+                           "gx": ox + float(step.get("x", 0)) * k, "gy": oy + float(step.get("y", 0)) * k,
+                           "color": str(step.get("color", "violet")), "size": float(step.get("size", 24))})
+                return "annotated"
             if tool == "windows":
                 return list_windows()
             if tool == "display":
