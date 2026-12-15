@@ -166,12 +166,13 @@ class Hands:
                 return
             self.ui.task(str(req.get("goal", "")))
             send({"ok": True})
-        elif op == "answer":
-            # Answers an open confirmation (Да/Нет), as the person would.
-            if self.ui is None or not hasattr(self.ui, "answer"):
+        elif op == "decline":
+            # Declines an open confirmation. There is deliberately no socket op that says yes:
+            # send/delete/buy are confirmed only by the person (voice or the button).
+            if self.ui is None or not hasattr(self.ui, "decline"):
                 send({"ok": False})
                 return
-            send({"ok": bool(self.ui.answer(bool(req.get("yes"))))})
+            send({"ok": bool(self.ui.decline())})
         elif op == "session":
             # The voice session, as ⌃⌥Space starts it.
             if self.ui is None or not hasattr(self.ui, "session"):

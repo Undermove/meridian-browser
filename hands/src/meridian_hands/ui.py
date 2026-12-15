@@ -1290,10 +1290,10 @@ class BarHook:
     def confirm_open(self) -> bool:
         return bool(self.controller.pending_confirm)
 
-    def answer(self, yes) -> bool:
+    def decline(self) -> bool:
         if not self.controller.pending_confirm:
             return False
-        self.controller.answer(yes)
+        self.controller.answer(False)
         return True
 
     def visible(self) -> bool:
