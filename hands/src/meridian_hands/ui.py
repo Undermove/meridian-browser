@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 import time
 
@@ -816,9 +817,33 @@ class Controller(NSObject):
         if is_filler(rest):  # «мм», «ну», «I guess»: not a command, and never steers
             log.info("voice: filler %r ignored", words)
             return
+        # «Ладно, хватит играть. Давай лучше откроем холст.»: the stop and the new request in one go.
+        from .intents import split_stop  # noqa: PLC0415
+
+        stopped, after = split_stop(words)
+        if stopped:
+            log.info("voice: stop + new request in one phrase")
+            if self.busy():
+                self.request_stop("voice: stop")
+            words = after
+            rest, _ = strip_wake(words)
         intent = match(words)
-        if intent is not None and intent.kind == "app" and "name" in intent.steps[0] and not app_exists(intent.steps[0]["name"]):
-            intent = None  # «открой <что-то>» that isn't an app: the planner
+        if intent is not None and intent.kind == "app" and "name" in intent.steps[0]:
+            from .intents import resolve_app  # noqa: PLC0415
+
+            real = resolve_app(intent.steps[0]["name"], app_names())
+            if real is None:
+                intent = None  # «открой <что-то>» that isn't an app: the planner
+            else:
+                intent.steps = [{"tool": "app", "name": real}]
+                intent.say = f"Открываю {real}"
+        if intent is not None and intent.kind == "tempo":
+            from . import planner as _planner  # noqa: PLC0415
+
+            _planner.TEMPO["rate"] = max(2.0, min(25.0, _planner.TEMPO["rate"] * intent.steps[0]["factor"]))
+            self.orb.say(f"{intent.say}: {int(_planner.TEMPO['rate'])} ходов/с")
+            log.info("voice: tempo -> %.1f/s", _planner.TEMPO["rate"])
+            return
         if intent is not None and intent.kind == "stop":
             if self.busy():  # «стоп» during a task stops the task; otherwise it ends the session
                 self.request_stop("voice: стоп")
@@ -1089,21 +1114,23 @@ def is_filler(text: str) -> bool:
     return not words or all(w in FILLER_WORDS for w in words)
 
 
-def app_exists(name: str) -> bool:
-    """An app with this name is running or installed (by its shown name, any case)."""
+def app_names() -> list[str]:
+    """Running apps and installed ones (their shown names)."""
     from pathlib import Path  # noqa: PLC0415
 
     from AppKit import NSWorkspace  # noqa: PLC0415
 
-    low = name.lower().strip()
-    for app in NSWorkspace.sharedWorkspace().runningApplications():
-        if str(app.localizedName() or "").lower() == low:
-            return True
+    names = {str(a.localizedName()) for a in NSWorkspace.sharedWorkspace().runningApplications()
+             if a.localizedName() and a.activationPolicy() == 0}
     for folder in ("/Applications", "/System/Applications", "/System/Applications/Utilities", str(Path.home() / "Applications")):
-        for p in Path(folder).glob("*.app"):
-            if p.stem.lower() == low:
-                return True
-    return False
+        names.update(p.stem for p in Path(folder).glob("*.app"))
+    return sorted(names)
+
+
+def app_exists(name: str) -> bool:
+    from .intents import resolve_app  # noqa: PLC0415
+
+    return resolve_app(name, app_names()) is not None
 
 
 def fixed_plan(steps, controller):

@@ -54,6 +54,7 @@ In Russian «экран», «рабочий стол», «соседний/сл�
 {"tool":"annotate","text":"…","x":420,"y":300,"color":"red","size":28} writes on the screen at a pixel of THIS image; {"tool":"annotate","clear":true} removes it. For explaining and drawing attention.
 To talk (questions, «ты меня слышишь?»), put the answer in "say" with done:true and no steps.
 For search boxes (chat lists, Finder, Settings, mail) type the name and press Return rather than hunting visually.
+{"tool":"repeat","keys":["left","down","right","down"],"moves":60,"rate":10} plays a key cycle fast with no thinking in between (games, repeated presses); check the result in the next frame and send another repeat. «быстрее/медленнее» change its pace live.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
@@ -422,6 +423,10 @@ def bring_forward(name: str) -> str:
     return f"failed: no app called {name!r}"
 
 
+# The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
+TEMPO = {"rate": 10.0}
+
+
 class Task:
     """One goal, run to the end (or stopped). Thread-safe stop/pause from outside."""
 
@@ -462,6 +467,15 @@ class Task:
         except Exception:  # noqa: BLE001 - no AX: the image alone
             ui = ""
         ui = f"\nControls in the front window (Accessibility; quote these labels in pointer steps):\n{ui}" if ui else ""
+        if self.on_real_screen():
+            try:
+                from AppKit import NSWorkspace  # noqa: PLC0415
+
+                running = sorted({str(a.localizedName()) for a in NSWorkspace.sharedWorkspace().runningApplications()
+                                  if a.localizedName() and a.activationPolicy() == 0})
+                ui += "\nRunning apps (use these exact names in app steps): " + ", ".join(running)
+            except Exception:  # noqa: BLE001
+                pass
         return f"{SYSTEM}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
@@ -512,7 +526,7 @@ class Task:
             if not round_.steps and (reply.get("done") or end is None):
                 self.rounds.pop()
                 return self.finish("done", started, round_.say)
-        return self.finish("rounds", started)
+        return self.finish("rounds", started, f"Сделал {MAX_ROUNDS} раундов и остановился, чтобы не делать лишнего. Скажите, продолжать ли.")
 
     def on_real_screen(self) -> bool:
         """The task drives the person's real screen (the HID actuator on a display source)."""
@@ -761,6 +775,18 @@ class Task:
                         return "pressed (the person's own shortcut)"
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
+            if tool == "repeat":
+                keys = [str(k) for k in step.get("keys") or []] or ["left"]
+                moves = max(1, min(400, int(step.get("moves", 40))))
+                TEMPO["rate"] = max(2.0, min(25.0, float(step.get("rate", TEMPO["rate"]))))
+                done = 0
+                for i in range(moves):
+                    if self.stop.is_set():
+                        return f"stopped after {done} moves"
+                    self.actuator.keys([keys[i % len(keys)]])
+                    done += 1
+                    time.sleep(1.0 / TEMPO["rate"])
+                return f"repeated {done} moves at {TEMPO['rate']:.0f}/s"
             if tool == "open":
                 return open_target(str(step.get("target", "")))
             if tool == "annotate":

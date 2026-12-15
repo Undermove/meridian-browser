@@ -85,3 +85,45 @@ def test_arrows_with_interjections_and_2048_in_words(monkeypatch):
     assert arrows("Prava.") == ["right"]
     monkeypatch.setattr(intents, "DEMO_2048", "/tmp/2048.html")
     assert match("Открой игру двадцать сорок восемь.").steps == [{"tool": "open", "target": "/tmp/2048.html"}]
+
+
+def test_app_names_spoken_in_russian():
+    from meridian_hands.intents import resolve_app
+
+    names = ["Holst", "Telegram", "Google Chrome", "Finder", "Safari", "System Settings", "Meridian"]
+    assert resolve_app("приложение Холст", names) == "Holst"
+    assert resolve_app("телеграм", names) == "Telegram"
+    assert resolve_app("хром", names) == "Google Chrome"
+    assert resolve_app("финдер", names) == "Finder"
+    assert resolve_app("додоист нолладжбэйс чатик", names) is None
+
+
+def test_tempo_and_more_arrow_variants():
+    assert match("быстрее").kind == "tempo" and match("ещё быстрее").kind == "tempo"
+    assert match("медленнее").kind == "tempo"
+    assert match("хватит").kind == "stop"
+    assert arrows("а теперь влево вниз влево") == ["left", "down", "left"]
+    assert arrows("лева") == ["left"]
+
+
+def test_repeat_step_plays_fast_and_stops(monkeypatch):
+    import threading
+
+    from meridian_hands import planner
+    from meridian_hands.actuators import NullActuator
+
+    task = planner.Task.__new__(planner.Task)
+    task.actuator = NullActuator()
+    task.stop = threading.Event()
+    task.source = None
+    out = task.run_step({"tool": "repeat", "keys": ["left", "down"], "moves": 20, "rate": 25})
+    assert out.startswith("repeated 20")
+    assert [e[1] for e in task.actuator.log if e[0] == "keys"][:3] == [("left",), ("down",), ("left",)]
+
+
+def test_stop_and_a_new_request_in_one_phrase():
+    from meridian_hands.intents import split_stop
+
+    assert split_stop("Ладно, хватит играть. Давай лучше откроем холст.") == (True, "Давай лучше откроем холст")
+    assert split_stop("Стоп! Закрой окно.") == (True, "Закрой окно")
+    assert split_stop("Открой холст.") == (False, "Открой холст.")

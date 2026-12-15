@@ -20,11 +20,12 @@ WAKE = ("меридиан", "спейс дайв", "спейсдайв", "space 
 ARROW_WORDS = {
     "влево": "left", "налево": "left", "лево": "left", "left": "left",
     "вправо": "right", "направо": "right", "право": "right", "right": "right", "права": "right", "prava": "right",
+    "лева": "left", "leva": "left", "вверх": "up", "верх": "up", "вниз": "down", "низ": "down",
     "вверх": "up", "наверх": "up", "up": "up",
     "вниз": "down", "down": "down",
 }
 FILLERS = {"и", "потом", "еще", "then", "and", "again", "раз", "давай", "да", "супер", "ага", "окей", "ok", "теперь", "так",
-           "отлично", "хорошо", "ну", "now"}
+           "отлично", "хорошо", "ну", "now", "а", "сделай", "жми", "иди", "ход", "двигай", "go", "press", "move"}
 SINGLE_KEYS = {
     "enter": ["return"], "энтер": ["return"], "ввод": ["return"], "return": ["return"],
     "escape": ["escape"], "эскейп": ["escape"], "эскейп.": ["escape"], "esc": ["escape"],
@@ -82,8 +83,12 @@ def match(text: str) -> Intent | None:
     t, _ = strip_wake(text)
     if not t:
         return None
-    if t in ("стоп", "stop", "хватит", "остановись", "стой"):
+    if t in ("стоп", "stop", "хватит", "остановись", "стой", "достаточно", "enough", "все хватит", "хватит играть"):
         return Intent("stop", say="Стоп")
+    if re.fullmatch(r"(еще |ещё |even |а )?(быстрее|побыстрее|faster|быстрей)", t):
+        return Intent("tempo", [{"factor": 1.6}], "Быстрее")
+    if re.fullmatch(r"(еще |ещё |а )?(медленнее|помедленнее|slower|медленней)", t):
+        return Intent("tempo", [{"factor": 0.6}], "Медленнее")
     a = arrows(t)
     if a:
         return Intent("keys", [key(x) for x in a], " ".join({"left": "←", "right": "→", "up": "↑", "down": "↓"}[x] for x in a))
@@ -127,3 +132,55 @@ def text_after(original: str, cleaned_tail: str) -> str:
     i = low.find(cleaned_tail.split()[0]) if cleaned_tail else -1
     out = original[i:] if i >= 0 else cleaned_tail
     return out.strip(" .,!?«»\"")
+
+
+TRANSLIT = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ж": "zh", "з": "z", "и": "i", "й": "y",
+            "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+            "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "", "э": "e",
+            "ю": "yu", "я": "ya"}
+KNOWN = {"хром": "Google Chrome", "телеграм": "Telegram", "телеграмм": "Telegram", "финдер": "Finder",
+         "сафари": "Safari", "почта": "Mail", "заметки": "Notes", "календарь": "Calendar", "терминал": "Terminal",
+         "настройки": "System Settings", "системные настройки": "System Settings", "меридиан": "Meridian",
+         "холст": "Holst", "слак": "Slack", "зум": "zoom.us", "музыка": "Music", "фото": "Photos"}
+
+
+def latin(text: str) -> str:
+    return "".join(TRANSLIT.get(ch, ch) for ch in text.lower())
+
+
+def resolve_app(spoken: str, names: list[str]) -> str | None:
+    """The app the person means: exact, a known Russian name, or the closest name by spelling
+    and transliteration (Холст → Holst, Телеграм → Telegram)."""
+    import difflib  # noqa: PLC0415
+
+    s = clean(spoken)
+    s = re.sub(r"^(приложение|программу|программа|app|the) ", "", s)
+    if not s:
+        return None
+    lows = {n.lower(): n for n in names}
+    if s in lows:
+        return lows[s]
+    for word in (s, s.split()[0] if s.split() else s):
+        if word in KNOWN and KNOWN[word].lower() in lows:
+            return lows[KNOWN[word].lower()]
+    best, score = None, 0.0
+    for low, name in lows.items():
+        for cand in (s, latin(s)):
+            r = difflib.SequenceMatcher(None, cand, low).ratio()
+            if low.startswith(cand) and len(cand) >= 3:
+                r = max(r, 0.9)
+            if r > score:
+                best, score = name, r
+    return best if score >= 0.78 else None
+
+
+def split_stop(text: str) -> tuple[bool, str]:
+    """«Ладно, хватит играть. Давай лучше откроем холст.» → (True, "Давай лучше откроем холст"):
+    a phrase that starts with a stop and goes on with a new request."""
+    parts = [p.strip() for p in re.split(r"[.!?]+", text) if p.strip()]
+    if len(parts) > 1:
+        first = re.sub(r"^(ладно|ну|ок|окей|так|все|всё)[ ,]+", "", clean(parts[0]))
+        m = match(first)
+        if m is not None and m.kind == "stop":
+            return True, ". ".join(parts[1:])
+    return False, text
