@@ -621,6 +621,14 @@ class Controller(NSObject):
     # ---------------------------------------------------------------- the voice session (Orb v3)
 
     @objc.python_method
+    def speak(self, text):
+        if getattr(self, "speaker", None) is None:
+            from .speech import Speaker  # noqa: PLC0415
+
+            self.speaker = Speaker()
+        self.speaker.say(text)
+
+    @objc.python_method
     def ensure_orb(self):
         if self.orb is None:
             from .orb import Orb  # noqa: PLC0415
@@ -662,9 +670,9 @@ class Controller(NSObject):
         warm = getattr(getattr(self.hands, "ask", None), "warm", None)
         if warm is not None:
             threading.Thread(target=warm, daemon=True, name="planner-warm").start()
-        keep = getattr(getattr(self.hands, "ask", None), "keep", None)
-        if keep is not None:
-            keep(True)  # one conversation for the whole session
+        for model in (getattr(self.hands, "ask", None), getattr(self.hands, "ask_fast", None)):
+            if getattr(model, "keep", None) is not None:
+                model.keep(True)  # one conversation for the whole session
         threading.Thread(target=voice.load, daemon=True, name="voice-load").start()
         self.bar.orderOut_(None)  # the orb speaks during a voice session
         now = time.monotonic()
@@ -680,9 +688,9 @@ class Controller(NSObject):
         if self.session is None:
             return
         self.session = None
-        keep = getattr(getattr(self.hands, "ask", None), "keep", None)
-        if keep is not None:
-            keep(False)
+        for model in (getattr(self.hands, "ask", None), getattr(self.hands, "ask_fast", None)):
+            if getattr(model, "keep", None) is not None:
+                model.keep(False)
         if self.recorder.recording:
             self.recorder.stop()
         if self.orb is not None:
@@ -709,11 +717,21 @@ class Controller(NSObject):
             self.orb.set("listen", "Слушаю")
         with self.recorder.lock:
             n = len(self.recorder.chunks)
+        speaker = getattr(self, "speaker", None)
+        if speaker is not None and speaker.speaking():
+            s["utt"] = None  # our own voice is not a command
+            level = 0.0
+            s["muted_until"] = now + 0.3
+        elif now < s.get("muted_until", 0.0):
+            level = 0.0
         if level > VOICE_ON:
             s["last_voice"] = now
             s["loud"] = now
             if s["utt"] is None:
                 s["utt"] = max(0, n - 6)  # a little before the first loud block
+                from . import ax as _ax  # noqa: PLC0415
+
+                threading.Thread(target=_ax.prefetch, daemon=True, name="ax-prefetch").start()  # ready by the end
                 s["arrows_done"] = 0
                 s["partial_fast"] = False
                 s["partial"] = ""
@@ -804,6 +822,7 @@ class Controller(NSObject):
         self.session["partial"] = ""
         self.orb.say(f"«{words}»", accent=True, replace_last=True)
         log.info("voice phrase: %r", words)
+        self.orb.set("work", "Понял")  # acknowledged at once; the work follows
         rest, woke = strip_wake(words)
         if REQUIRE_WAKE and not woke:
             self.orb.say("не мне — пропускаю")
@@ -837,6 +856,9 @@ class Controller(NSObject):
             else:
                 intent.steps = [{"tool": "app", "name": real}]
                 intent.say = f"Открываю {real}"
+        if re.fullmatch(r"(забудь|forget)( это| that| последнее)?\.?", rest.strip(" .!")) and getattr(self.hands, "skills", None):
+            self.orb.say("Забыл" if self.hands.skills.forget() else "Нечего забывать")
+            return
         if intent is not None and intent.kind == "tempo":
             from . import planner as _planner  # noqa: PLC0415
 
@@ -973,9 +995,25 @@ class Controller(NSObject):
             engine = self.hands.engine
             if engine is not None:
                 engine.warm(source)
-            ask = self.hands.ask if plan is None else fixed_plan(plan, self)
+            from .ax import MacWorld  # noqa: PLC0415
+            from .planner import routed  # noqa: PLC0415
+
+            skills = getattr(self.hands, "skills", None)
+            if plan is not None:
+                ask = fixed_plan(plan, self)
+            else:
+                front = ""
+                try:
+                    from AppKit import NSWorkspace  # noqa: PLC0415
+
+                    front = str(NSWorkspace.sharedWorkspace().frontmostApplication().localizedName() or "")
+                except Exception:  # noqa: BLE001
+                    pass
+                replay = skills.find(goal, front) if skills is not None else None
+                ask = routed(goal, getattr(self.hands, "ask_fast", None), self.hands.ask, replay)
             task = Task(goal, engine, source, HidActuator(source.origin), ask,
-                        confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine)
+                        confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine,
+                        world=MacWorld(), skills=skills if plan is None else None)
             task.stop = stop  # one stop for the whole run
             task.displays, task.display_index = mac.displays(), index
             self.task = task
@@ -988,6 +1026,8 @@ class Controller(NSObject):
                 else:
                     text = result.get("say") or {"stopped": "Остановлено"}.get(result["outcome"], result["outcome"])
                 AppHelper.callAfter(self.say, text)
+                if self.session is not None and result.get("say"):
+                    AppHelper.callAfter(self.speak, result["say"])
         except Exception as error:  # noqa: BLE001
             log.exception("task failed")
             AppHelper.callAfter(self.say, f"Не вышло: {error}")

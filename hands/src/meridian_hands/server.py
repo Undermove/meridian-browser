@@ -72,6 +72,12 @@ class Hands:
         # MERIDIAN_HANDS_PLANNER=stream: a fresh `claude -p` per round (the old way, to compare).
         self.ask = ask or (claude_stream(planner) if os.environ.get("MERIDIAN_HANDS_PLANNER") == "stream"
                            else claude_session(planner))
+        # A fast model for short requests' first round (MERIDIAN_HANDS_FAST=off turns it off).
+        self.ask_fast = None if ask is not None or os.environ.get("MERIDIAN_HANDS_FAST") == "off" else claude_session(
+            os.environ.get("MERIDIAN_HANDS_FAST", "haiku"))
+        from .skills import Skills  # noqa: PLC0415
+
+        self.skills = Skills(Path(model_dir).parent.parent / "skills.json")
         self.ui = None  # set by ui.run_ui: an object with show_bar(), safe to call from any thread
         self.bar_toggles = 0  # the bar shown or hidden by the hotkey or the "bar" op
         # Dictation's model, next to Dexter's in the models folder (prepare.sh downloads both).

@@ -112,3 +112,55 @@ class TabActuator:
             if kind == "keyDown" and k == "Enter":
                 params["text"] = "\r"
             self.tab.call("Input.dispatchKeyEvent", **params)
+
+
+class TabAX:
+    """The headless tab's accessibility tree as the same Snapshot the real Mac gives (ids, roles,
+    labels, frames in page pixels): the suite's stand-in for macOS Accessibility."""
+
+    ROLES = {"button", "link", "textbox", "searchbox", "combobox", "option", "listitem", "menuitem", "checkbox",
+             "radio", "tab", "heading", "cell", "row", "textField", "TextField", "StaticText"}
+
+    def __init__(self, tab: Tab):
+        self.tab = tab
+
+    def snapshot(self, limit=150):
+        from meridian_hands.ax import Snapshot
+
+        self.tab.call("Accessibility.enable")
+        nodes = self.tab.call("Accessibility.getFullAXTree").get("nodes", [])
+        items, n = {}, 0
+        for nd in nodes:
+            role = (nd.get("role") or {}).get("value", "")
+            name = (nd.get("name") or {}).get("value", "")
+            if nd.get("ignored") or role not in self.ROLES or not name or not nd.get("backendDOMNodeId"):
+                continue
+            try:
+                box = self.tab.call("DOM.getBoxModel", backendNodeId=nd["backendDOMNodeId"])["model"]["border"]
+            except Exception:  # noqa: BLE001
+                continue
+            xs, ys = box[0::2], box[1::2]
+            fr = (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
+            if fr[2] < 2 or fr[3] < 2:
+                continue
+            n += 1
+            items[f"e{n}"] = {"role": role.capitalize(), "label": str(name)[:60], "frame": fr, "el": nd["backendDOMNodeId"]}
+            if n >= limit:
+                break
+        title = self.tab.eval("document.title") or ""
+        return Snapshot(items, title, "Browser")
+
+    def act(self, snap, eid, do, value="", actuator=None, origin=(0.0, 0.0)):
+        it = snap.items.get(eid)
+        if it is None:
+            return f"failed: no element {eid}"
+        x, y, w, h = it["frame"]
+        cx, cy = x + w / 2, y + h / 2
+        if do == "set":
+            self.tab.call("DOM.focus", backendNodeId=it["el"])
+            self.tab.call("Input.insertText", text=value)
+            return "set"
+        actuator.move(cx, cy, frozenset())
+        actuator.press(cx, cy, "left", 1)
+        actuator.release(cx, cy, "left", 1)
+        return "clicked" if do == "click" else "pressed"

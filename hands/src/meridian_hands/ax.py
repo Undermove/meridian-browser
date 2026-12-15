@@ -132,3 +132,115 @@ def summary(limit: int = 60) -> str:
             break
     title = _attr(win, "AXTitle") or ""
     return f"Front app: {name}; window: {title}\n" + "; ".join(out)
+
+
+# ---------------------------------------------------------------- the screen as text (ids)
+
+class Snapshot:
+    """The front window as text with ids («[e7] Button «Send»»), and what each id is. The planner's
+    main view of the screen; steps act by id (press / click / set) in milliseconds."""
+
+    def __init__(self, items: dict, title: str = "", app: str = "") -> None:
+        self.items = items  # id -> {"role", "label", "frame": (x, y, w, h) global, "el"}
+        self.title = title
+        self.app = app
+
+    def text(self, limit: int = 120) -> str:
+        lines = [f"[{i}] {it['role']} «{it['label']}»" for i, it in list(self.items.items())[:limit]]
+        head = f"App: {self.app}; window: {self.title}" if self.app or self.title else ""
+        return "\n".join([head, *lines]).strip()
+
+    def find_label(self, text: str):
+        want = norm(text)
+        for i, it in self.items.items():
+            if norm(it["label"]) == want:
+                return i
+        for i, it in self.items.items():
+            if want and want in norm(it["label"]):
+                return i
+        return None
+
+    def has(self, text: str) -> bool:
+        return self.find_label(text) is not None or norm(text) in norm(self.title)
+
+
+TEXT_ROLES = PRESSABLE | {"AXHeading", "AXWindow"}
+
+
+def snapshot(limit: int = 150) -> Snapshot:
+    """The real Mac's front window (Accessibility)."""
+    root, name = front_app()
+    if root is None:
+        return Snapshot({})
+    win = _attr(root, "AXFocusedWindow") or root
+    deadline = time.monotonic() + 0.5
+    items, n = {}, 0
+    for e in walk(win, deadline):
+        role = str(_attr(e, "AXRole") or "")
+        if role not in TEXT_ROLES or role == "AXGroup":
+            continue
+        label = _label(e)
+        fr = _frame(e)
+        if not label or fr is None or fr[2] < 2 or fr[3] < 2:
+            continue
+        n += 1
+        items[f"e{n}"] = {"role": role[2:], "label": label[:60], "frame": fr, "el": e}
+        if n >= limit:
+            break
+    return Snapshot(items, str(_attr(win, "AXTitle") or ""), name)
+
+
+def act(snap: Snapshot, eid: str, do: str, value: str = "", actuator=None, origin=(0.0, 0.0)) -> str:
+    """Acts on an element of the real Mac by id: press (AXPress), click (a real click at its centre),
+    set (AXValue, then focus)."""
+    import ApplicationServices as AS  # noqa: PLC0415
+
+    it = snap.items.get(eid)
+    if it is None:
+        return f"failed: no element {eid}"
+    x, y, w, h = it["frame"]
+    gx, gy = x + w / 2, y + h / 2
+    from .safety import GUARD  # noqa: PLC0415
+
+    GUARD.check_press(gx, gy)
+    if do == "set":
+        AS.AXUIElementSetAttributeValue(it["el"], "AXFocused", True)
+        err = AS.AXUIElementSetAttributeValue(it["el"], "AXValue", value)
+        return "set" if err == 0 else f"failed: couldn't set {eid}"
+    if do == "press" and AS.AXUIElementPerformAction(it["el"], "AXPress") == 0:
+        return "pressed"
+    if actuator is None:
+        return f"failed: can't click {eid}"
+    sx, sy = gx - origin[0], gy - origin[1]
+    actuator.move(sx, sy, frozenset())
+    actuator.press(sx, sy, "left", 1)
+    actuator.release(sx, sy, "left", 1)
+    return "clicked"
+
+
+_CACHE = {"t": 0.0, "snap": None}
+
+
+def prefetch() -> None:
+    """Reads the front window while the person still speaks: ready when the phrase ends."""
+    try:
+        _CACHE["snap"], _CACHE["t"] = snapshot(), time.monotonic()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class MacWorld:
+    """The real Mac as text: snapshot() and act() above (the first look uses a fresh prefetch)."""
+
+    def __init__(self) -> None:
+        self.first = True
+
+    def snapshot(self):
+        if self.first and _CACHE["snap"] is not None and time.monotonic() - _CACHE["t"] < 6.0:
+            self.first = False
+            return _CACHE["snap"]
+        self.first = False
+        return snapshot()
+
+    def act(self, snap, eid, do, value="", actuator=None, origin=(0.0, 0.0)):
+        return act(snap, eid, do, value, actuator, origin)

@@ -13,12 +13,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cdp import Tab, TabActuator  # noqa: E402
+from cdp import Tab, TabActuator, TabAX  # noqa: E402
 
 from meridian_hands.engine import Engine  # noqa: E402
 from meridian_hands.intents import match  # noqa: E402
 from meridian_hands.model import load_runner  # noqa: E402
-from meridian_hands.planner import Task, claude_session  # noqa: E402
+from meridian_hands.planner import Task, claude_session, routed  # noqa: E402
+from meridian_hands.skills import Skills  # noqa: E402
 
 PAGES = Path(__file__).resolve().parent / "suite" / "pages"
 BLANK = "data:text/html,<body style='font:20px system-ui;padding:40px'><h1>Space Dive</h1><p>Test page</p></body>"
@@ -102,43 +103,58 @@ def main():
 
     tab = Tab()
     ask = claude_session(os.environ.get("PLANNER", "sonnet"))
+    fast = claude_session(os.environ["SUITE_FAST"]) if os.environ.get("SUITE_FAST") else None
+    world = TabAX(tab) if os.environ.get("SUITE_WORLD") == "1" else None
+    skills = Skills(Path(os.environ["SUITE_SKILLS"])) if os.environ.get("SUITE_SKILLS") else None
+    repeat = int(os.environ.get("SUITE_REPEAT", "1"))
     card = {}
     try:
-        for name, (pg, phrases, verify) in SCENARIOS.items():
+        for name, (pg, phrases, verify) in [kv for kv in SCENARIOS.items() for _ in range(repeat)]:
             if only and name not in only:
                 continue
             tab.goto(page(pg))
             time.sleep(0.5)
             ask.keep(True)
             ask.warm()
+            if fast is not None:
+                fast.keep(True)
+                fast.warm()
             log = []
             t_scn = time.perf_counter()
             for phrase in phrases:
                 intent = match(phrase)
                 events, confirms = [], []
-                plan_ask = fixed(intent.steps) if intent and intent.kind in ("keys", "press", "scroll") else ask
+                if intent and intent.kind in ("keys", "press", "scroll"):
+                    plan_ask = fixed(intent.steps)
+                else:
+                    replay = skills.find(phrase, "Browser") if skills is not None else None
+                    plan_ask = routed(phrase, fast, ask, replay) if (fast is not None or replay) else ask
                 task = Task(phrase, engine_box.get("e"), tab, TabActuator(tab), plan_ask,
                             confirm=lambda q, c=confirms: c.append(q) or False,
                             news=lambda e, ev=events: ev.append(e) if e["kind"] != "pointer" else None,
-                            engine_loader=engine_loader)
+                            engine_loader=engine_loader, world=world, skills=skills)
                 t = time.perf_counter()
                 result = task.run()
                 steps = [e["step"] for e in events if e["kind"] == "step"]
                 outcomes = [e["outcome"] for e in events if e["kind"] == "step"]
                 plans = [e["think_s"] for e in events if e["kind"] == "plan"]
-                entry = {"scenario": name, "phrase": phrase, "path": "fast" if plan_ask is not ask else "planner",
+                entry = {"scenario": name, "phrase": phrase, "path": "fast" if intent and intent.kind in ("keys", "press", "scroll") else "planner",
                          "outcome": result["outcome"], "say": result.get("say", ""), "seconds": round(time.perf_counter() - t, 1),
                          "rounds": result.get("rounds"), "first_plan_s": plans[0] if plans else None,
                          "steps": steps, "outcomes": outcomes, "dexter_steps": sum(1 for s in steps if s.get("tool") == "pointer"),
+                         "ax_steps": sum(1 for s in steps if s.get("tool") == "ax"),
                          "confirm": confirms}
                 log.append(entry)
                 print(json.dumps(entry, ensure_ascii=False), flush=True)
             state = tab.eval("window.__state || {}") or {}
             checks = verify(state, log)
-            card[name] = {"checks": checks, "passed": all(checks.values()), "seconds": round(time.perf_counter() - t_scn, 1),
+            card[name + (f"#{sum(1 for k in card if k.startswith(name))+1}" if name in card else "")] = {"checks": checks, "passed": all(checks.values()), "seconds": round(time.perf_counter() - t_scn, 1),
                           "per_phrase_s": [e["seconds"] for e in log]}
-            print(json.dumps({"scenario": name, **card[name], "state": state}, ensure_ascii=False, default=str), flush=True)
+            print(json.dumps({"scenario": name, **list(card.values())[-1], "state": state}, ensure_ascii=False, default=str), flush=True)
             ask.keep(False)
+            if fast is not None:
+                fast.keep(False)
+            # A fresh page for the next pass of the same scenario.
     finally:
         tab.close()
     print("SCORECARD " + json.dumps(card, ensure_ascii=False), flush=True)

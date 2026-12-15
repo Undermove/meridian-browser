@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 MAX_ROUNDS = 12
 MAX_STEPS_PER_ROUND = 8
 PLANNER_MAX_SIDE = 768  # smaller frames plan faster; the AX summary carries the labels
+PLANNER_TEXT_SIDE = 448  # when the screen reads well as text, the picture is only a glance
 POINTER_TIMEOUT_S = 12.0
 SCROLL_TIMEOUT_S = 8.0
 
@@ -55,6 +56,8 @@ In Russian «экран», «рабочий стол», «соседний/сл�
 To talk (questions, «ты меня слышишь?»), put the answer in "say" with done:true and no steps.
 For search boxes (chat lists, Finder, Settings, mail) type the name and press Return rather than hunting visually.
 {"tool":"repeat","keys":["left","down","right","down"],"moves":60,"rate":10} plays a key cycle fast with no thinking in between (games, repeated presses); check the result in the next frame and send another repeat. «быстрее/медленнее» change its pace live.
+{"tool":"ax","id":"e7","do":"press|click|set","value":"…"} acts on an element of the screen-as-text by id in milliseconds: press buttons, click rows/cells, set text fields. PREFER these over pointer steps; pointer (Dexter) only for things not in the list (canvas, games, video).
+Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
@@ -423,6 +426,28 @@ def bring_forward(name: str) -> str:
     return f"failed: no app called {name!r}"
 
 
+def routed(goal: str, fast, smart, replay=None):
+    """The planner for one task: a remembered skill first (its steps and check, no LLM), then the
+    fast model for a short request's first round, the smart one for the rest and after any trouble."""
+    state = {"round": 0}
+    simple = len(goal.split()) <= 8
+
+    def ask(prompt: str, image_path: str):
+        state["round"] += 1
+        if replay is not None and state["round"] == 1:
+            log.info("skill replay: %d steps", len(replay["steps"]))
+            yield json.dumps({"steps": replay["steps"], "say": "", "done": False, "expect": replay.get("expect")})
+            return
+        use = fast if (fast is not None and simple and state["round"] == (2 if replay else 1)) else smart
+        log.info("planner: %s", "fast model" if use is fast else "smart model")
+        yield from use(prompt, image_path)
+
+    ask.streams = True
+    ask.ready = getattr(smart, "ready", None)
+    ask.new_task = lambda: [getattr(m, "new_task", lambda: None)() for m in (fast, smart) if m is not None]
+    return ask
+
+
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
 TEMPO = {"rate": 10.0}
 
@@ -432,10 +457,14 @@ class Task:
 
     def __init__(self, goal: str, engine: Engine | None, source: Source, actuator: Actuator,
                  ask: Callable[[str, str], str], confirm: Callable[[str], bool] = lambda q: False,
-                 news: Callable[[dict], None] = lambda e: None, engine_loader: Callable[[], Engine] | None = None):
+                 news: Callable[[dict], None] = lambda e: None, engine_loader: Callable[[], Engine] | None = None,
+                 world=None, skills=None):
         self.goal = goal
         self.engine = engine  # None: loaded by engine_loader at the first pointer step
         self.engine_loader = engine_loader
+        self.world = world  # the screen as text: ax (the real Mac) or a stand-in; None: picture only
+        self.snap = None
+        self.skills = skills
         self.source = source
         self.actuator = actuator
         self.ask = ask
@@ -459,14 +488,9 @@ class Task:
             screens = "\nDisplays: " + "; ".join(
                 f"{d['index']}: {d['name']} {int(d['width'])}x{int(d['height'])}{' (main, menu bar, Desktop icons)' if d['main'] else ''}"
                 f"{' <- you see this one' if d['index'] == self.display_index else ''}" for d in self.displays)
-        ui = ""
-        try:
-            from . import ax  # noqa: PLC0415
-
-            ui = ax.summary() if self.on_real_screen() else ""
-        except Exception:  # noqa: BLE001 - no AX: the image alone
-            ui = ""
-        ui = f"\nControls in the front window (Accessibility; quote these labels in pointer steps):\n{ui}" if ui else ""
+        ui = self.snap.text() if self.snap is not None and self.snap.items else ""
+        ui = (f"\nThe screen as text (act on these by id with ax steps; the picture is only a glance):\n{ui}"
+              if ui else "")
         if self.on_real_screen():
             try:
                 from AppKit import NSWorkspace  # noqa: PLC0415
@@ -498,8 +522,9 @@ class Task:
         for n in range(MAX_ROUNDS):
             if self.stop.is_set():
                 return self.finish("stopped", started)
+            self.look()  # the screen as text (ids) first, the picture smaller when the text is rich
             path = self.snapshot(n)
-            log.info("round %d: planner asked (frame %s)", n + 1, path)
+            log.info("round %d: planner asked (frame %s, %d elements)", n + 1, path, len(self.snap.items) if self.snap else 0)
             t = time.perf_counter()
             round_ = Round("", [])
             self.rounds.append(round_)
@@ -523,10 +548,53 @@ class Task:
                 return self.finish("handed over", started, HAND_OVER)
             if reply.get("failed"):
                 return self.finish("not_done", started, round_.say)
+            # The script said how success looks: checked locally, no extra planner round.
+            if end is None and round_.steps and self.expect_met(reply.get("expect")):
+                log.info("expectation met: %s", reply.get("expect"))
+                self.remember(reply.get("expect"))
+                return self.finish("done", started, round_.say)
             if not round_.steps and (reply.get("done") or end is None):
                 self.rounds.pop()
+                self.remember(None)
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started, f"Сделал {MAX_ROUNDS} раундов и остановился, чтобы не делать лишнего. Скажите, продолжать ли.")
+
+    def look(self) -> None:
+        if self.world is None:
+            self.snap = None
+            return
+        t = time.perf_counter()
+        try:
+            self.snap = self.world.snapshot()
+        except Exception:  # noqa: BLE001 - no text: the picture alone
+            log.exception("screen as text")
+            self.snap = None
+        log.info("screen as text: %d elements in %.0f ms", len(self.snap.items) if self.snap else 0,
+                 (time.perf_counter() - t) * 1000)
+
+    def expect_met(self, expect) -> bool:
+        if not expect or self.world is None:
+            return False
+        text = expect.get("text") if isinstance(expect, dict) else str(expect)
+        if not text:
+            return False
+        for _ in range(8):  # the screen may take a moment
+            snap = self.world.snapshot()
+            if snap.has(str(text)):
+                self.snap = snap
+                return True
+            time.sleep(0.15)
+        return False
+
+    def remember(self, expect) -> None:
+        """A task that worked becomes a skill (label-based steps; ids change), replayed next time."""
+        if self.skills is None:
+            return
+        steps = [st for r in self.rounds for st, res in zip(r.steps, r.results)
+                 if not str(res).startswith("failed") and st.get("tool") not in ("wait", "windows")]
+        if steps and all(st.get("tool") != "ax" or st.get("label") for st in steps):
+            clean = [{k: v for k, v in st.items() if k != "id"} for st in steps]
+            self.skills.save(self.goal, self.snap.app if self.snap else "", clean, expect)
 
     def on_real_screen(self) -> bool:
         """The task drives the person's real screen (the HID actuator on a display source)."""
@@ -620,7 +688,8 @@ class Task:
     def snapshot(self, n: int) -> Path:
         """The planner's view: the frame, at most PLANNER_MAX_SIDE px (fewer tokens, faster)."""
         frame = self.source.grab()
-        self.planner_scale = min(1.0, PLANNER_MAX_SIDE / max(frame.width, frame.height))
+        side = PLANNER_TEXT_SIDE if self.snap is not None and len(self.snap.items) >= 8 else PLANNER_MAX_SIDE
+        self.planner_scale = min(1.0, side / max(frame.width, frame.height))
         if self.planner_scale < 1.0:
             frame = frame.resize((round(frame.width * self.planner_scale), round(frame.height * self.planner_scale)))
         path = self.dir / f"round{n}.jpg"
@@ -775,6 +844,24 @@ class Task:
                         return "pressed (the person's own shortcut)"
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
+            if tool == "ax":
+                if self.world is None:
+                    return "failed: no screen text here; use pointer"
+                snap = self.snap or self.world.snapshot()
+                eid = step.get("id")
+                if not eid and step.get("label"):
+                    snap = self.world.snapshot()
+                    eid = snap.find_label(str(step["label"]))
+                    if eid is None:
+                        return f"failed: no «{step['label']}» on screen"
+                result = self.world.act(snap, str(eid), str(step.get("do", "press")), str(step.get("value", "")),
+                                        actuator=self.actuator, origin=getattr(self.source, "origin", (0.0, 0.0)))
+                it = snap.items.get(str(eid))
+                if it is not None:
+                    step["label"] = it["label"]  # remembered by label: ids change from screen to screen
+                time.sleep(0.15)
+                self.snap = self.world.snapshot()  # the screen moved on
+                return result
             if tool == "repeat":
                 keys = [str(k) for k in step.get("keys") or []] or ["left"]
                 moves = max(1, min(400, int(step.get("moves", 40))))
