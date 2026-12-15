@@ -473,6 +473,98 @@ class Controller(NSObject):
         self.tick_wave()
 
     @objc.python_method
+    def listen_and_run(self):
+        """Hands-free: the bar opens listening; the words show as they come; ~1.5 s of quiet after
+        speech (or 10 s) ends it, and the task runs."""
+        voice = self.hands.voice
+        if voice is None or not voice.available() or self.busy():
+            return
+        self.present()
+        self.field.setStringValue_("")
+        self.field.setPlaceholderString_("Говорите, я слушаю…")
+        try:
+            self.recorder.start()
+        except Exception as error:  # noqa: BLE001
+            log.exception("microphone failed")
+            self.say(f"Микрофон недоступен: {error}")
+            return
+        self.wave.setFrame_(NSMakeRect(16, 10, BAR_W - 200, 22))
+        self.wave.setHidden_(False)
+        self.status.setHidden_(True)
+        self.set_state("listening", "")
+        self.listen_started = time.monotonic()
+        self.heard_speech_at = None
+        self.last_loud = time.monotonic()
+        threading.Thread(target=voice.load, daemon=True, name="voice-load").start()
+        self.tick_listen()
+
+    @objc.python_method
+    def tick_listen(self):
+        if not self.recorder.recording:
+            return
+        now = time.monotonic()
+        level = self.recorder.level
+        self.wave.push(level)
+        if level > 0.12:
+            self.last_loud = now
+            self.heard_speech_at = self.heard_speech_at or now
+        # A live transcript about three times a second (Parakeet takes ~0.1 s per phrase).
+        if self.heard_speech_at and int((now - self.listen_started) * 3) != getattr(self, "partial_tick", -1):
+            self.partial_tick = int((now - self.listen_started) * 3)
+            self.partial_text()
+        quiet = self.heard_speech_at and now - self.last_loud > 1.5
+        if quiet or now - self.listen_started > 10:
+            self.finish_listening()
+            return
+        AppHelper.callLater(0.05, self.tick_listen)
+
+    @objc.python_method
+    def partial_text(self):
+        import numpy as np  # noqa: PLC0415
+
+        with self.recorder.lock:
+            chunks = list(self.recorder.chunks)
+        if not chunks or getattr(self, "partial_busy", False):
+            return
+        audio = np.concatenate(chunks)
+        self.partial_busy = True
+
+        def work():
+            try:
+                words = self.hands.voice.text(audio)
+                AppHelper.callAfter(self.field.setStringValue_, words)
+            except Exception:  # noqa: BLE001
+                log.exception("partial transcript")
+            finally:
+                self.partial_busy = False
+
+        threading.Thread(target=work, daemon=True, name="voice-partial").start()
+
+    @objc.python_method
+    def finish_listening(self):
+        audio = self.recorder.stop()
+        self.wave.setHidden_(True)
+        self.status.setHidden_(False)
+        self.field.setPlaceholderString_("Что сделать?")
+        if audio is None:
+            self.set_state("idle", "Не расслышал, попробуйте ещё раз")
+            return
+        self.set_state("idle", "Распознаю…")
+        voice = self.hands.voice
+
+        def work():
+            try:
+                words = voice.text(audio)
+            except Exception as error:  # noqa: BLE001
+                log.exception("voice failed")
+                AppHelper.callAfter(self.say, f"Голос не сработал: {error}")
+                return
+            log.info("voice task: %r", words)
+            AppHelper.callAfter(self.heard, words)
+
+        threading.Thread(target=work, daemon=True, name="voice").start()
+
+    @objc.python_method
     def tick_wave(self):
         if self.recorder.recording:
             self.wave.push(self.recorder.level)
@@ -647,6 +739,9 @@ class BarHook:
 
     def show_bar(self):
         AppHelper.callAfter(self.controller.show_bar)
+
+    def listen(self):
+        AppHelper.callAfter(self.controller.listen_and_run)
 
     def visible(self) -> bool:
         return bool(self.controller.bar.isVisible())

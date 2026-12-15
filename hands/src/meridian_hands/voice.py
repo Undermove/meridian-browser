@@ -75,43 +75,83 @@ class Recorder:
 
 
 class Transcriber:
-    """Parakeet, loaded on first use and kept (≈1 GB in memory)."""
+    """Parakeet on ONE thread of its own: MLX streams belong to the thread that made them ("There
+    is no Stream(cpu, …) in current thread" otherwise), so loading and every transcription happen
+    there, fed through a queue. Loaded on first use and kept (≈1 GB in memory)."""
 
     def __init__(self, model_dir: Path) -> None:
+        import queue  # noqa: PLC0415
+
         self.model_dir = Path(model_dir)
         self.model = None
+        self.jobs: queue.Queue = queue.Queue()
+        self.worker: threading.Thread | None = None
         self.lock = threading.Lock()
 
     def available(self) -> bool:
         return (self.model_dir / "model.safetensors").exists() and (self.model_dir / "config.json").exists()
 
-    def load(self):
+    def _ensure_worker(self) -> None:
         with self.lock:
-            if self.model is None:
-                import json  # noqa: PLC0415
+            if self.worker is None or not self.worker.is_alive():
+                self.worker = threading.Thread(target=self._run, daemon=True, name="voice-mlx")
+                self.worker.start()
 
-                import mlx.nn as nn  # noqa: PLC0415
-                from parakeet_mlx.utils import from_config  # noqa: PLC0415
+    def _run(self) -> None:
+        while True:
+            fn, box, done = self.jobs.get()
+            try:
+                box["value"] = fn()
+            except BaseException as error:  # noqa: BLE001 - handed to the caller
+                box["error"] = error
+            finally:
+                done.set()
 
-                t = time.perf_counter()
-                config = json.loads((self.model_dir / "config.json").read_text())
-                model = from_config(config)
-                q = config.get("quantization")
-                if q:  # the 8-bit weights: the layers become quantized before they load
-                    nn.quantize(model, bits=q["bits"], group_size=q["group_size"])
-                model.load_weights(str(self.model_dir / "model.safetensors"))
-                self.model = model
-                log.info("voice: model loaded in %.1f s", time.perf_counter() - t)
-            return self.model
+    def _call(self, fn, timeout: float = 60.0):
+        self._ensure_worker()
+        if threading.current_thread() is self.worker:
+            return fn()
+        box: dict = {}
+        done = threading.Event()
+        self.jobs.put((fn, box, done))
+        if not done.wait(timeout):
+            raise TimeoutError("voice model didn't answer")
+        if "error" in box:
+            raise box["error"]
+        return box.get("value")
+
+    def _load_here(self):
+        if self.model is None:
+            import json  # noqa: PLC0415
+
+            import mlx.nn as nn  # noqa: PLC0415
+            from parakeet_mlx.utils import from_config  # noqa: PLC0415
+
+            t = time.perf_counter()
+            config = json.loads((self.model_dir / "config.json").read_text())
+            model = from_config(config)
+            q = config.get("quantization")
+            if q:  # the 8-bit weights: the layers become quantized before they load
+                nn.quantize(model, bits=q["bits"], group_size=q["group_size"])
+            model.load_weights(str(self.model_dir / "model.safetensors"))
+            self.model = model
+            log.info("voice: model loaded in %.1f s", time.perf_counter() - t)
+        return self.model
+
+    def load(self):
+        return self._call(self._load_here)
 
     def text(self, audio) -> str:
-        import mlx.core as mx  # noqa: PLC0415
-        from parakeet_mlx.audio import get_logmel  # noqa: PLC0415
+        def work():
+            import mlx.core as mx  # noqa: PLC0415
+            from parakeet_mlx.audio import get_logmel  # noqa: PLC0415
 
-        model = self.load()
-        t = time.perf_counter()
-        mel = get_logmel(mx.array(audio), model.preprocessor_config)
-        result = model.generate(mel)
-        out = (result[0] if isinstance(result, list) else result).text.strip()
-        log.info("voice: %.1f s of audio -> %r in %.2f s", audio.size / RATE, out, time.perf_counter() - t)
-        return out
+            model = self._load_here()
+            t = time.perf_counter()
+            mel = get_logmel(mx.array(audio), model.preprocessor_config)
+            result = model.generate(mel)
+            out = (result[0] if isinstance(result, list) else result).text.strip()
+            log.info("voice: %.1f s of audio -> %r in %.2f s", audio.size / RATE, out, time.perf_counter() - t)
+            return out
+
+        return self._call(work)

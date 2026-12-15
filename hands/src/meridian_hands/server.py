@@ -137,6 +137,13 @@ class Hands:
             self.bar_toggles += 1
             self.ui.show_bar()
             send({"ok": True})
+        elif op == "listen":
+            # Hands-free: the bar opens listening, and what's heard runs as the task.
+            if self.ui is None or not hasattr(self.ui, "listen"):
+                send({"ok": False})
+                return
+            self.ui.listen()
+            send({"ok": True})
         elif op == "permissions":
             send({"asked": req["request"], "granted": mac.request(req["request"]), "permissions": mac.permissions()})
         elif op == "windows":
