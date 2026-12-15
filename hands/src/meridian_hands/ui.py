@@ -341,7 +341,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=f"{NAME}: bar + sidecar")
     ap.add_argument("--model", type=Path, default=SUPPORT / "models/Dexter-1-0.8B")
     ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock")
-    ap.add_argument("--planner", default="haiku")
+    ap.add_argument("--planner", default="sonnet")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     hands = Hands(a.model, planner=a.planner)

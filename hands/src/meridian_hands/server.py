@@ -35,7 +35,7 @@ SUPPORT = Path.home() / "Library/Application Support/Meridian/hands"
 
 
 class Hands:
-    def __init__(self, model_dir: Path, ask=None, planner: str = "haiku"):
+    def __init__(self, model_dir: Path, ask=None, planner: str = "sonnet"):
         self.model_dir = model_dir
         self.ask = ask or claude_stream(planner)  # "Кто думает" in Settings picks the planner
         self.engine = None
@@ -165,7 +165,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=f"{NAME} sidecar")
     ap.add_argument("--model", type=Path, default=SUPPORT / "models/Dexter-1-0.8B")
     ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock")
-    ap.add_argument("--planner", default="haiku", help="claude model for planning: haiku | sonnet | opus")
+    ap.add_argument("--planner", default="sonnet", help="claude model for planning: sonnet (default, best) | haiku | opus")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     serve(Hands(a.model, planner=a.planner), a.socket)

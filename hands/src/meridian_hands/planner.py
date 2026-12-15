@@ -69,7 +69,7 @@ def parse_reply(text: str) -> dict:
     return reply
 
 
-def claude_ask(model: str = "haiku", timeout_s: float = 120.0) -> Callable[[str, str], str]:
+def claude_ask(model: str = "sonnet", timeout_s: float = 120.0) -> Callable[[str, str], str]:
     """The planner through Claude Code (`claude -p`), reading the frame from a file."""
     exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 
@@ -136,7 +136,7 @@ class StepStream:
         return out
 
 
-def claude_stream(model: str = "haiku", timeout_s: float = 120.0):
+def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     """Like claude_ask, but yields the reply's text as it is written (pipelining)."""
     exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 
