@@ -95,8 +95,20 @@ class TabActuator:
         self.tab.call("Input.insertText", text=text)
 
     def keys(self, names):
+        """Keys as a browser gets them: arrows, Return, Escape, Tab, Backspace, Space and letters, with
+        ⌘/⌃/⌥/⇧ (CDP modifiers: Alt=1, Ctrl=2, Meta=4, Shift=8)."""
+        mods = {"alt": 1, "option": 1, "ctrl": 2, "control": 2, "cmd": 4, "command": 4, "meta": 4, "shift": 8}
+        m = sum(mods[n.lower()] for n in names[:-1] if n.lower() in mods)
         key = names[-1]
-        named = {"enter": ("Enter", 13), "tab": ("Tab", 9), "escape": ("Escape", 27), "backspace": ("Backspace", 8)}
+        named = {"enter": ("Enter", 13), "return": ("Enter", 13), "tab": ("Tab", 9), "escape": ("Escape", 27),
+                 "esc": ("Escape", 27), "backspace": ("Backspace", 8), "delete": ("Backspace", 8), "space": (" ", 32),
+                 "left": ("ArrowLeft", 37), "up": ("ArrowUp", 38), "right": ("ArrowRight", 39), "down": ("ArrowDown", 40),
+                 "home": ("Home", 36), "end": ("End", 35)}
         k, code = named.get(key.lower(), (key, ord(key.upper()[0])))
+        code_name = {"ArrowLeft": "ArrowLeft", "ArrowUp": "ArrowUp", "ArrowRight": "ArrowRight", "ArrowDown": "ArrowDown",
+                     "Enter": "Enter", "Escape": "Escape", "Tab": "Tab", "Backspace": "Backspace", " ": "Space"}.get(k, f"Key{k.upper()}" if len(k) == 1 and k.isalpha() else k)
         for kind in ("keyDown", "keyUp"):
-            self.tab.call("Input.dispatchKeyEvent", type=kind, key=k, windowsVirtualKeyCode=code)
+            params = dict(type=kind, key=k, code=code_name, windowsVirtualKeyCode=code, nativeVirtualKeyCode=code, modifiers=m)
+            if kind == "keyDown" and k == "Enter":
+                params["text"] = "\r"
+            self.tab.call("Input.dispatchKeyEvent", **params)

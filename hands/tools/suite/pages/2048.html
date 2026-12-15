@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>2048</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 16px -apple-system, "Helvetica Neue", Arial, sans-serif; background: #faf8ef; color: #776e65; }
+  #wrap { width: 420px; margin: 40px auto; }
+  #top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 56px; }
+  #scorebox { background: #bbada0; color: #fff; border-radius: 6px; padding: 6px 16px; text-align: center; }
+  #scorebox small { display: block; font-size: 12px; color: #eee4da; }
+  #new { background: #8f7a66; color: #fff; border: 0; border-radius: 6px; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; }
+  #board { position: relative; background: #bbada0; border-radius: 8px; padding: 10px; display: grid; grid-template-columns: repeat(4, 90px); gap: 10px; outline: none; }
+  .cell { width: 90px; height: 90px; border-radius: 5px; background: #cdc1b4; display: grid; place-items: center; font-weight: 700; font-size: 34px; }
+  #over { position: absolute; inset: 0; background: rgba(238,228,218,.75); display: grid; place-items: center; font-size: 40px; font-weight: 700; border-radius: 8px; }
+  [hidden] { display: none !important; }
+  #help { margin-top: 14px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="top">
+    <h1>2048</h1>
+    <div id="scorebox" role="status" aria-label="Score"><small>SCORE</small><span id="score">0</span></div>
+    <button id="new" type="button">New game</button>
+  </div>
+  <div id="board" role="grid" aria-label="Game board" tabindex="0"></div>
+  <p id="help">Use the arrow keys to move the tiles. Tiles with the same number merge.</p>
+</div>
+<script>
+const COLORS = { 2: ["#eee4da", "#776e65"], 4: ["#ede0c8", "#776e65"], 8: ["#f2b179", "#fff"], 16: ["#f59563", "#fff"],
+  32: ["#f67c5f", "#fff"], 64: ["#f65e3b", "#fff"], 128: ["#edcf72", "#fff"], 256: ["#edcc61", "#fff"],
+  512: ["#edc850", "#fff"], 1024: ["#edc53f", "#fff"], 2048: ["#edc22e", "#fff"] };
+const S = window.__state = { score: 0, moves: 0, board: [], over: false };
+// Seedable RNG so runs can be repeated: ?seed=N
+let seed = Number(new URLSearchParams(location.search).get("seed")) || Math.floor(Math.random() * 1e9);
+function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+const boardEl = document.getElementById("board");
+function empty() { const e = []; S.board.forEach((r, y) => r.forEach((v, x) => { if (!v) e.push([y, x]); })); return e; }
+function spawn() { const e = empty(); if (!e.length) return; const [y, x] = e[Math.floor(rnd() * e.length)]; S.board[y][x] = rnd() < 0.9 ? 2 : 4; }
+function newGame() {
+  S.board = [0, 0, 0, 0].map(() => [0, 0, 0, 0]); S.score = 0; S.moves = 0; S.over = false;
+  spawn(); spawn(); render(); boardEl.focus();
+}
+function slide(row) {
+  const v = row.filter(Boolean), out = [];
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === v[i + 1]) { out.push(v[i] * 2); S.score += v[i] * 2; i++; } else out.push(v[i]);
+  }
+  while (out.length < 4) out.push(0);
+  return out;
+}
+function move(dir) {
+  if (S.over) return false;
+  const b = S.board, before = JSON.stringify(b);
+  const get = (i, j) => dir === "left" ? b[i][j] : dir === "right" ? b[i][3 - j] : dir === "up" ? b[j][i] : b[3 - j][i];
+  const set = (i, j, v) => { if (dir === "left") b[i][j] = v; else if (dir === "right") b[i][3 - j] = v; else if (dir === "up") b[j][i] = v; else b[3 - j][i] = v; };
+  for (let i = 0; i < 4; i++) { const r = slide([0, 1, 2, 3].map(j => get(i, j))); r.forEach((v, j) => set(i, j, v)); }
+  if (JSON.stringify(b) === before) return false;
+  S.moves++; spawn();
+  S.over = !empty().length && !b.some((r, y) => r.some((v, x) => (x < 3 && v === r[x + 1]) || (y < 3 && v === b[y + 1][x])));
+  render(); return true;
+}
+function render() {
+  boardEl.innerHTML = "";
+  S.board.forEach((r, y) => r.forEach((v, x) => {
+    const c = document.createElement("div"); c.className = "cell"; c.setAttribute("role", "gridcell");
+    c.setAttribute("aria-label", `Row ${y + 1} column ${x + 1}: ${v || "empty"}`);
+    if (v) { const [bg, fg] = COLORS[v] || ["#3c3a32", "#fff"]; c.style.background = bg; c.style.color = fg; c.textContent = v; if (v >= 1024) c.style.fontSize = "26px"; }
+    boardEl.appendChild(c);
+  }));
+  if (S.over) { const o = document.createElement("div"); o.id = "over"; o.textContent = "Game over!"; o.setAttribute("role", "alert"); boardEl.appendChild(o); }
+  document.getElementById("score").textContent = S.score;
+}
+const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+document.addEventListener("keydown", e => { const d = KEYS[e.key]; if (d) { e.preventDefault(); move(d); } });
+document.getElementById("new").addEventListener("click", newGame);
+newGame();
+</script>
+</body>
+</html>

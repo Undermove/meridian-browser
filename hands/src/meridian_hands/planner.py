@@ -46,6 +46,7 @@ Steps:
 {"tool":"pointer","instruction":"Click the \\"Submit\\" button"} one target; verb first (Click/Double-click/Right-click/Drag/Scroll); quote visible text; say where if ambiguous
 {"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
 {"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
+{"tool":"drag","from":[300,200],"to":[520,340]} press, move and release between pixels of THIS image (drawing shapes, sliders, moving things); {"tool":"click","x":420,"y":300} one click at a pixel, for canvases and spots without a label
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
 {"tool":"display","index":1} switches which MONITOR you see and act on (the list is below; Desktop icons are on the main one). Only with 2+ displays and words that clearly mean a monitor.
 In Russian «экран», «рабочий стол», «соседний/следующий экран» usually mean a Space (desktop): switch Spaces with {"tool":"key","keys":["ctrl","right"]} / ["ctrl","left"].
@@ -712,6 +713,24 @@ class Task:
                 if until and result.outcome == "timeout":
                     return "failed: text never showed" if not ocr.shows(self.source.grab(), until_text) else "until"
                 return result.outcome
+            if tool in ("drag", "click"):
+                k = 1 / getattr(self, "planner_scale", 1.0)
+                if tool == "click":
+                    x, y = float(step["x"]) * k, float(step["y"]) * k
+                    self.actuator.move(x, y, frozenset())
+                    self.actuator.press(x, y, "left", 1)
+                    self.actuator.release(x, y, "left", 1)
+                    return "clicked"
+                (x0, y0), (x1, y1) = step["from"], step["to"]
+                x0, y0, x1, y1 = float(x0) * k, float(y0) * k, float(x1) * k, float(y1) * k
+                self.actuator.move(x0, y0, frozenset())
+                self.actuator.press(x0, y0, "left", 1)
+                for i in range(1, 13):
+                    f = i / 12
+                    self.actuator.move(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, frozenset({"left"}))
+                    time.sleep(0.012)
+                self.actuator.release(x1, y1, "left", 1)
+                return "dragged"
             if tool == "scroll_here":  # the fast path: the wheel where the pointer is
                 from . import mac  # noqa: PLC0415
 
