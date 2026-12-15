@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 13:56:29 +0400
-Subject: [PATCH 171/502] Meridian: Mission Control shows every space's agents,
+Subject: [PATCH 171/535] Meridian: Mission Control shows every space's agents,
  by space, under their sessions' names
 
 One Mission Control for the main profile and its spaces' profiles (a
@@ -34,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  14 files changed, 534 insertions(+), 44 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index cc304bd867..72ef8a67ca 100644
+index cc304bd867a62..72ef8a67caf27 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -5,6 +5,7 @@
@@ -206,7 +206,7 @@ index cc304bd867..72ef8a67ca 100644
    }
    return out;
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 8602dce67e..8285d7e5b2 100644
+index 8602dce67eaac..8285d7e5b213f 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -84,7 +84,7 @@ class MissionControl : public KeyedService,
@@ -249,7 +249,7 @@ index 8602dce67e..8285d7e5b2 100644
    Node* AddNode(Node node);
    Node* Get(const std::string& id);
 diff --git a/chrome/browser/meridian/mission/mission_control_factory.cc b/chrome/browser/meridian/mission/mission_control_factory.cc
-index 609620d8d1..f9dfff5e86 100644
+index 609620d8d19c7..f9dfff5e86471 100644
 --- a/chrome/browser/meridian/mission/mission_control_factory.cc
 +++ b/chrome/browser/meridian/mission/mission_control_factory.cc
 @@ -5,6 +5,7 @@
@@ -273,7 +273,7 @@ index 609620d8d1..f9dfff5e86 100644
  
  MissionControlFactory* MissionControlFactory::GetInstance() {
 diff --git a/chrome/browser/meridian/mission/mission_control_factory.h b/chrome/browser/meridian/mission/mission_control_factory.h
-index bab53b8e30..42602f488d 100644
+index bab53b8e30161..42602f488d4b5 100644
 --- a/chrome/browser/meridian/mission/mission_control_factory.h
 +++ b/chrome/browser/meridian/mission/mission_control_factory.h
 @@ -14,7 +14,8 @@ namespace meridian::mission {
@@ -287,7 +287,7 @@ index bab53b8e30..42602f488d 100644
   public:
    static MissionControl* GetForProfile(Profile* profile);
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index f688b2de47..af99a132a5 100644
+index f688b2de477aa..af99a132a5b11 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -752,7 +752,8 @@ interface SidebarHandler {
@@ -301,7 +301,7 @@ index f688b2de47..af99a132a5 100644
    ClearMissionHistory();
    // Claude proposes folders and shorter titles for these Today tabs; nothing
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4bc07ccd31..7350873236 100644
+index 4bc07ccd31b34..7350873236ece 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -579,9 +579,38 @@ bool SidebarHandler::PinTabContents(content::WebContents* contents,
@@ -373,7 +373,7 @@ index 4bc07ccd31..7350873236 100644
  }
  
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 85798d165f..17eb395adc 100644
+index 85798d165f15c..17eb395adc31f 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -238,6 +238,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -395,7 +395,7 @@ index 85798d165f..17eb395adc 100644
    void ScheduleNotify();
    void Notify();
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index a9ddfdfdfe..51e9075619 100644
+index a9ddfdfdfe893..51e907561935b 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -243,12 +243,17 @@ WorkbenchHandler::WorkbenchHandler(Profile* profile)
@@ -488,7 +488,7 @@ index a9ddfdfdfe..51e9075619 100644
        const base::DictValue* u = n.GetDict().FindDict("usage");
        const std::string* mode = n.GetDict().FindString("permissionMode");
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index fed0a033a5..71de36e2dc 100644
+index fed0a033a5995..71de36e2dc4b3 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -50,7 +50,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -502,10 +502,10 @@ index fed0a033a5..71de36e2dc 100644
    // content::WebUIMessageHandler:
    void RegisterMessages() override;
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index cdf6c6709c..f2699583a4 100644
+index ad099139ddcc0..ea002a9ad5c58 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -840,18 +840,19 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -842,18 +842,19 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianMissionReveal_(
@@ -530,7 +530,7 @@ index cdf6c6709c..f2699583a4 100644
        this.$.mission.show(id);
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
-index e9d7dd7358..dc949267ef 100644
+index e9d7dd73584a4..dc949267effa2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.css
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.css
 @@ -509,3 +509,118 @@ button:disabled {
@@ -653,7 +653,7 @@ index e9d7dd7358..dc949267ef 100644
 +  font-size: 12px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index dc24e0ec32..f84e8bcf92 100644
+index dc24e0ec321d4..f84e8bcf9206f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -29,10 +29,27 @@ export function getHtml(this: MeridianMissionElement) {
@@ -738,7 +738,7 @@ index dc24e0ec32..f84e8bcf92 100644
                <button id="dismiss" class="btn"
                    @click="${this.onDismissClick_}">Dismiss</button>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index c332304608..42f98f51e8 100644
+index c332304608045..42f98f51e8217 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -43,6 +43,22 @@ export interface MissionNode {
@@ -1033,7 +1033,7 @@ index c332304608..42f98f51e8 100644
  
    protected onDismissClick_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d45ff3df95..f2cb81920b 100644
+index d45ff3df95a3d..f2cb81920b61e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1210,8 +1210,8 @@ export class MeridianSidebarElement extends CrLitElement implements

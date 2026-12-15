@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 19:37:59 +0400
-Subject: [PATCH 150/502] Meridian: the Workbench's terminal takes dropped
+Subject: [PATCH 150/535] Meridian: the Workbench's terminal takes dropped
  files as their paths; links in it work; terminal.scrollSpeed
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 128 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 99d15c1fa8..8671038120 100644
+index 99d15c1fa8492..8671038120564 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -357,6 +357,7 @@ source_set("meridian") {
@@ -27,7 +27,7 @@ index 99d15c1fa8..8671038120 100644
      "//services/media_session/public/cpp",
      "//services/media_session/public/mojom",
 diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
-index 5f90478c58..91266145b1 100644
+index 5f90478c58c1b..91266145b1346 100644
 --- a/chrome/browser/meridian/workbench/customizations_texts.h
 +++ b/chrome/browser/meridian/workbench/customizations_texts.h
 @@ -82,7 +82,8 @@ with data you didn't write.
@@ -60,7 +60,7 @@ index 5f90478c58..91266145b1 100644
    "layout": {
      "treeWidth": 240,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index c00cc34401..933a996743 100644
+index c00cc34401490..933a996743ff3 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -6,6 +6,7 @@
@@ -183,7 +183,7 @@ index c00cc34401..933a996743 100644
      return OnProject(base::BindOnce(
                           [](std::string rel, const ProjectFs& p) -> Result {
 diff --git a/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.cc b/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.cc
-index 7df3eee6c3..201b2fa11f 100644
+index d946fe3eb121d..ffe4eb216bebf 100644
 --- a/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.cc
 +++ b/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.cc
 @@ -10,6 +10,7 @@
@@ -193,10 +193,10 @@ index 7df3eee6c3..201b2fa11f 100644
 +#include "base/no_destructor.h"
  #include "base/strings/utf_string_conversions.h"
  #include "base/task/thread_pool.h"
- #include "build/chromeos_buildflags.h"
-@@ -235,11 +236,31 @@ class HandleDropScanData : public content::WebContentsObserver {
- #endif  // BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS) &&
-         // BUILDFLAG(SAFE_BROWSING_AVAILABLE)
+ #include "build/build_config.h"
+@@ -242,11 +243,31 @@ class HandleDropScanData : public content::WebContentsObserver {
+ #endif  // (BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS) ||
+         // BUILDFLAG(IS_ANDROID)) && BUILDFLAG(SAFE_BROWSING_AVAILABLE)
  
 +DroppedFiles::DroppedFiles() = default;
 +DroppedFiles::DroppedFiles(const DroppedFiles&) = default;
@@ -227,7 +227,7 @@ index 7df3eee6c3..201b2fa11f 100644
    content::WebContents* scan_target =
        glic::GetGlicGuestWebContents(web_contents);
 diff --git a/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.h b/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.h
-index 0b065d3821..51309651b6 100644
+index 0b065d3821d5a..51309651b61c3 100644
 --- a/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.h
 +++ b/chrome/browser/ui/tab_contents/chrome_web_contents_view_handle_drop.h
 @@ -5,6 +5,10 @@

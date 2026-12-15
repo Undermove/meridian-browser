@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 01:53:36 +0400
-Subject: [PATCH 478/502] Meridian: Workbench: a new settings.json without
+Subject: [PATCH 478/535] Meridian: Workbench: a new settings.json without
  agents.autoContinue
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
-index 0d06b42c9b..c96159c714 100644
+index 0d06b42c9bb60..c96159c7143b8 100644
 --- a/chrome/browser/meridian/workbench/customizations_texts.h
 +++ b/chrome/browser/meridian/workbench/customizations_texts.h
 @@ -110,9 +110,6 @@ with data you didn't write.

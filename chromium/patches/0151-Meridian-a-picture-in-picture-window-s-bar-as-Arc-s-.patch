@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 20:12:23 +0400
-Subject: [PATCH 151/502] Meridian: a picture-in-picture window's bar as Arc's:
+Subject: [PATCH 151/535] Meridian: a picture-in-picture window's bar as Arc's:
  Back to Tab, the site's name in the middle, Close
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 components/vector_icons/north_west_arrow.icon
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 8671038120..5a8e4f69f4 100644
+index 8671038120564..5a8e4f69f4d93 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -358,6 +358,8 @@ source_set("meridian") {
@@ -33,7 +33,7 @@ index 8671038120..5a8e4f69f4 100644
      "//services/media_session/public/cpp",
      "//services/media_session/public/mojom",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 09ffa7a64b..31721ccbe8 100644
+index 09ffa7a64bfb8..31721ccbe8246 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -585,6 +585,9 @@ interface SidebarHandler {
@@ -47,7 +47,7 @@ index 09ffa7a64b..31721ccbe8 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7e8cb3c438..6f54e2b83a 100644
+index 7e8cb3c43825e..6f54e2b83a93f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -119,6 +119,12 @@
@@ -125,7 +125,7 @@ index 7e8cb3c438..6f54e2b83a 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4510cdf6fe..4b8b864176 100644
+index 4510cdf6fee5d..4b8b864176aea 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -163,6 +163,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -137,7 +137,7 @@ index 4510cdf6fe..4b8b864176 100644
    void CopyLink() override;
    void TestKeyPress(uint16_t key_code,
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index f20e3ef1e6..486044a915 100644
+index f20e3ef1e611c..486044a915748 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -76,6 +76,11 @@ void SidebarHandler::TestFloatingWindows(
@@ -153,10 +153,10 @@ index f20e3ef1e6..486044a915 100644
    }
    std::move(callback).Run(std::move(out));
 diff --git a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
-index 454bc05a5d..b7ad8a05ee 100644
+index aae263c3703be..09598ef32827d 100644
 --- a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
-@@ -50,7 +50,11 @@
+@@ -49,7 +49,11 @@
  #include "ui/gfx/geometry/insets.h"
  #include "ui/gfx/text_constants.h"
  #include "ui/views/accessibility/view_accessibility.h"
@@ -252,25 +252,25 @@ index 454bc05a5d..b7ad8a05ee 100644
  END_METADATA
  
  // Helper class for observing mouse and key events from native window.
-@@ -225,6 +258,8 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
+@@ -236,6 +269,8 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
    location_icon_view_->SetProperty(
        views::kMarginsKey, gfx::Insets::TLBR(KIconViewVerticalMargin, 8,
                                              KIconViewVerticalMargin, 4));
 +  // Meridian: Arc's bar has no page info button, only the site's name.
 +  location_icon_view_->SetVisible(false);
  
-   // For file URLs, we want to elide the tail, since the file name and/or query
-   // part of the file URL can be made to look like an origin for spoofing. For
-@@ -254,7 +289,7 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
+   // TODO(crbug.com/424715850): use IWA app name in title (plus why registrar
+   // based on browser_view->GetProfile doesn't know about the app).
+@@ -248,7 +283,7 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
                views::style::CONTEXT_LABEL, views::style::STYLE_PRIMARY,
                gfx::DirectionalityMode::DIRECTIONALITY_AS_URL))
            .CopyAddressTo(&window_title_)
 -          .SetHorizontalAlignment(gfx::ALIGN_LEFT)
 +          .SetHorizontalAlignment(gfx::ALIGN_CENTER)
-           .SetElideBehavior(elide_behavior)
+           .SetElideBehavior(
+               GetWindowTitleElideBehavior(location_bar_model_->GetURL()))
            .SetProperty(
-               views::kFlexBehaviorKey,
-@@ -263,6 +298,9 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
+@@ -258,6 +293,9 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
                                         views::MaximumFlexSizeRule::kUnbounded))
            .Build());
  
@@ -280,7 +280,7 @@ index 454bc05a5d..b7ad8a05ee 100644
    window_title_->SetBackgroundColor(kColorPipWindowTopBarBackground);
    window_title_->SetEnabledColor(kColorPipWindowForeground);
  
-@@ -308,26 +346,37 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
+@@ -303,26 +341,37 @@ PictureInPictureBrowserFrameView::PictureInPictureBrowserFrameView(
      const std::optional<blink::mojom::PictureInPictureWindowOptions>
          pip_options = browser_view->GetDocumentPictureInPictureOptions();
      if (!pip_options.has_value() || !pip_options->disallow_return_to_opener) {
@@ -333,7 +333,7 @@ index 454bc05a5d..b7ad8a05ee 100644
  
    // Creates the controller that owns and drives the top-bar hover animations,
    // now that the buttons and content-setting views it references exist. It
-@@ -539,6 +588,28 @@ void PictureInPictureBrowserFrameView::Layout(PassKey) {
+@@ -536,6 +585,28 @@ void PictureInPictureBrowserFrameView::Layout(PassKey) {
    content_area.Inset(FrameBorderInsets());
    gfx::Rect top_bar = content_area;
    top_bar.set_height(kTopControlsHeight);
@@ -362,7 +362,7 @@ index 454bc05a5d..b7ad8a05ee 100644
    top_bar_container_view_->SetBoundsRect(top_bar);
  #if !BUILDFLAG(IS_ANDROID)
    if (auto_pip_setting_overlay_) {
-@@ -981,7 +1052,7 @@ gfx::Rect PictureInPictureBrowserFrameView::GetBackToTabControlsBounds() const {
+@@ -1013,7 +1084,7 @@ gfx::Rect PictureInPictureBrowserFrameView::GetBackToTabControlsBounds() const {
      return gfx::Rect();
    }
    return ConvertTopBarControlViewBounds(back_to_tab_button_,
@@ -371,7 +371,7 @@ index 454bc05a5d..b7ad8a05ee 100644
  }
  
  gfx::Rect PictureInPictureBrowserFrameView::GetCloseControlsBounds() const {
-@@ -995,22 +1066,12 @@ LocationIconView* PictureInPictureBrowserFrameView::GetLocationIconView() {
+@@ -1027,22 +1098,12 @@ LocationIconView* PictureInPictureBrowserFrameView::GetLocationIconView() {
  }
  
  void PictureInPictureBrowserFrameView::UpdateContentSettingsIcons() {
@@ -398,12 +398,12 @@ index 454bc05a5d..b7ad8a05ee 100644
  }
  
 diff --git a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h
-index 6f9d288af3..ff1f2189ff 100644
+index d5294f5955cb1..5c752b59de94f 100644
 --- a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h
 +++ b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h
-@@ -269,7 +269,8 @@ class PictureInPictureBrowserFrameView
-   std::vector<raw_ptr<ContentSettingImageView, VectorExperimental>>
-       content_setting_views_;
+@@ -279,7 +279,8 @@ class PictureInPictureBrowserFrameView
+   // The content setting views for icons and bubbles.
+   std::vector<raw_ptr<ContentSettingImageView>> content_setting_views_;
  
 -  raw_ptr<CloseImageButton> close_image_button_ = nullptr;
 +  // Meridian: Arc's "Close" (a PillButton).
@@ -412,10 +412,10 @@ index 6f9d288af3..ff1f2189ff 100644
  
    base::ScopedObservation<views::Widget, views::WidgetObserver>
 diff --git a/components/vector_icons/BUILD.gn b/components/vector_icons/BUILD.gn
-index a560db4187..c50faee92e 100644
+index e44ad62df67d1..9e8fc30427ae1 100644
 --- a/components/vector_icons/BUILD.gn
 +++ b/components/vector_icons/BUILD.gn
-@@ -318,6 +318,7 @@ if (current_toolchain == default_toolchain) {
+@@ -319,6 +319,7 @@ if (current_toolchain == default_toolchain) {
        "notifications_off.icon",
        "notifications_off_chrome_refresh_old.icon",
        "notifications_old.icon",
@@ -425,7 +425,7 @@ index a560db4187..c50faee92e 100644
        "page_info_content_paste_old.icon",
 diff --git a/components/vector_icons/north_west_arrow.icon b/components/vector_icons/north_west_arrow.icon
 new file mode 100644
-index 0000000000..1782e9ebfc
+index 0000000000000..1782e9ebfc13b
 --- /dev/null
 +++ b/components/vector_icons/north_west_arrow.icon
 @@ -0,0 +1,16 @@

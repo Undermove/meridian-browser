@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 18:54:25 +0400
-Subject: [PATCH 389/502] =?UTF-8?q?Meridian:=20=D0=A0=D0=B5=D0=BC=D0=B8?=
+Subject: [PATCH 389/535] =?UTF-8?q?Meridian:=20=D0=A0=D0=B5=D0=BC=D0=B8?=
  =?UTF-8?q?=D0=BA=D1=81=20keeps=20the=20site's=20pictures,=20and=20its=20p?=
  =?UTF-8?q?anel=20is=20quiet?=
 MIME-Version: 1.0
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 455 insertions(+), 220 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 2a46a0a70b..e3a9c707e6 100644
+index 2a46a0a70bacd..e3a9c707e69ed 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -449,6 +449,17 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -58,7 +58,7 @@ index 2a46a0a70b..e3a9c707e6 100644
    struct SetupUndo {
      SetupUndo();
 diff --git a/chrome/browser/meridian/sidebar_handler_remix.cc b/chrome/browser/meridian/sidebar_handler_remix.cc
-index 8caeb91c46..4bd9e93ad0 100644
+index 8caeb91c46308..4bd9e93ad089c 100644
 --- a/chrome/browser/meridian/sidebar_handler_remix.cc
 +++ b/chrome/browser/meridian/sidebar_handler_remix.cc
 @@ -226,6 +226,45 @@ constexpr char kMeasure[] = R"JS((() => {
@@ -169,7 +169,7 @@ index 8caeb91c46..4bd9e93ad0 100644
    }
    // The pages: the active one, then each source tab that is open.
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
-index 46dcc7bba9..85816a2d68 100644
+index 46dcc7bba9b50..85816a2d682f8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 @@ -68,6 +68,10 @@ network (fetch, XMLHttpRequest, sendBeacon, WebSocket, EventSource), clicks or s
@@ -210,7 +210,7 @@ index 46dcc7bba9..85816a2d68 100644
 +      `. Keep every picture visible: give its box a size or aspect-ratio`;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
-index 17a57373a1..933cac3863 100644
+index 17a57373a1b07..933cac3863ba4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 @@ -103,35 +103,9 @@ button {
@@ -491,7 +491,7 @@ index 17a57373a1..933cac3863 100644
 +  background: var(--r-soft);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-index dae87af4b4..383eb076b1 100644
+index dae87af4b4008..383eb076b18cf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 @@ -7,134 +7,111 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -688,7 +688,7 @@ index dae87af4b4..383eb076b1 100644
  </div>
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index e40e7a41bc..973f8b37d3 100644
+index e40e7a41bc82c..973f8b37d3789 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -17,8 +17,8 @@ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';

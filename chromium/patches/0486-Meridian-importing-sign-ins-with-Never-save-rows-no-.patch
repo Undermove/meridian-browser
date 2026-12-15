@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 15:25:55 +0400
-Subject: [PATCH 487/502] =?UTF-8?q?Meridian:=20importing=20sign-ins=20with?=
+Subject: [PATCH 486/535] =?UTF-8?q?Meridian:=20importing=20sign-ins=20with?=
  =?UTF-8?q?=20=C2=ABNever=20save=C2=BB=20rows=20no=20longer=20crashes?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/arc_login_rows_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 530a328458..6ebdbda04f 100644
+index 530a3284587b7..6ebdbda04fb1c 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -165,6 +165,15 @@ source_set("model") {
@@ -81,7 +81,7 @@ index 530a328458..6ebdbda04f 100644
      "//net",
 diff --git a/chrome/browser/meridian/arc_login_rows.cc b/chrome/browser/meridian/arc_login_rows.cc
 new file mode 100644
-index 0000000000..c1dbad0959
+index 0000000000000..c1dbad0959436
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_login_rows.cc
 @@ -0,0 +1,29 @@
@@ -116,7 +116,7 @@ index 0000000000..c1dbad0959
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/arc_login_rows.h b/chrome/browser/meridian/arc_login_rows.h
 new file mode 100644
-index 0000000000..5eb33233e7
+index 0000000000000..5eb33233e7846
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_login_rows.h
 @@ -0,0 +1,31 @@
@@ -153,7 +153,7 @@ index 0000000000..5eb33233e7
 +#endif  // CHROME_BROWSER_MERIDIAN_ARC_LOGIN_ROWS_H_
 diff --git a/chrome/browser/meridian/arc_login_rows_unittest.cc b/chrome/browser/meridian/arc_login_rows_unittest.cc
 new file mode 100644
-index 0000000000..0b589c81a4
+index 0000000000000..0b589c81a4ae3
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_login_rows_unittest.cc
 @@ -0,0 +1,67 @@
@@ -225,7 +225,7 @@ index 0000000000..0b589c81a4
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index e6c51155e5..af0ab625a0 100644
+index e6c51155e53df..af0ab625a040c 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -31,6 +31,7 @@

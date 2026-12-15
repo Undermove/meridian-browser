@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 31 Oct 2026 00:09:36 +0400
-Subject: [PATCH 075/502] =?UTF-8?q?Meridian:=20=E2=8C=98T=20with=20the=20k?=
+Subject: [PATCH 075/535] =?UTF-8?q?Meridian:=20=E2=8C=98T=20with=20the=20k?=
  =?UTF-8?q?eyboard=20only,=20like=20Arc?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -32,7 +32,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  12 files changed, 132 insertions(+), 33 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 043ab29bea..58de5880e3 100644
+index 043ab29bea4ab..58de5880e32b5 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -115,7 +115,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -46,10 +46,10 @@ index 043ab29bea..58de5880e3 100644
    <meridian-archive id="archive"></meridian-archive>
    <meridian-onboarding id="onboarding"></meridian-onboarding>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index e624872a83..0f47c3e522 100644
+index 8bcaa97a4a8d8..000ea5721262e 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -954,6 +954,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -952,6 +952,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.commandBar.show(newTab, text);
    }
  
@@ -63,7 +63,7 @@ index e624872a83..0f47c3e522 100644
      this.$.tabstrip.activateTab(e.detail);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 8efddd025e..940b0bdf32 100644
+index 8efddd025e39c..940b0bdf32109 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -9,8 +9,7 @@ import {icon} from './icons.js';
@@ -86,7 +86,7 @@ index 8efddd025e..940b0bdf32 100644
              <button class="tab-row ${i === this.tabSel_ ? 'sel' : ''}"
                  data-id="${t.id}" @mousedown="${this.onTabRowMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index c2ce4e6ecf..262d3a69e4 100644
+index c2ce4e6ecf625..262d3a69e4978 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -82,8 +82,13 @@ export class MeridianCommandBarElement extends CrLitElement {
@@ -206,7 +206,7 @@ index c2ce4e6ecf..262d3a69e4 100644
    protected onAddressSearchboxNavigated_() {
      this.hide();
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
-index 0e3da210cc..e70c394423 100644
+index 0e3da210cc0cf..e70c394423bd5 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
 @@ -43,7 +43,8 @@ export function getHtml(this: WebuiBrowserSearchboxElement) {
@@ -228,7 +228,7 @@ index 0e3da210cc..e70c394423 100644
  </div>`;
  }
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
-index 79ffc6c614..f3f36a30df 100644
+index 79ffc6c614006..f3f36a30df284 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 @@ -16,6 +16,7 @@ import {loadTimeData} from '//resources/js/load_time_data.js';
@@ -275,10 +275,10 @@ index 79ffc6c614..f3f36a30df 100644
    // instead of in a separate OS window.
    set inlineDropdown(value: boolean) {
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
-index 1671b1a79c..b71af321f6 100644
+index 1d6c2811a1b5a..f25d5b79aa56f 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
 +++ b/chrome/browser/resources/webui_browser/webview.ts
-@@ -119,16 +119,18 @@ export class TabWebviewElement extends WebviewElement {
+@@ -118,16 +118,18 @@ export class TabWebviewElement extends WebviewElement {
    setActive(active: boolean) {
      if (active) {
        this.classList.add('active');
@@ -303,7 +303,7 @@ index 1671b1a79c..b71af321f6 100644
      this.guestHandler.openPageInfoMenu();
    }
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_web_contents_delegate.cc b/chrome/browser/ui/webui_browser/webui_browser_web_contents_delegate.cc
-index 4840e84f61..78d865584c 100644
+index 4840e84f61d9d..78d865584c9f5 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_web_contents_delegate.cc
 @@ -8,7 +8,11 @@
@@ -336,7 +336,7 @@ index 4840e84f61..78d865584c 100644
  }
  
 diff --git a/components/surface_embed/browser/surface_embed_host.cc b/components/surface_embed/browser/surface_embed_host.cc
-index a3284db5b1..a01eba1e1b 100644
+index a3284db5b1c63..a01eba1e1bb3c 100644
 --- a/components/surface_embed/browser/surface_embed_host.cc
 +++ b/components/surface_embed/browser/surface_embed_host.cc
 @@ -223,8 +223,13 @@ void SurfaceEmbedHost::OnEmbedElementFocused(
@@ -356,7 +356,7 @@ index a3284db5b1..a01eba1e1b 100644
    }
  
 diff --git a/content/browser/surface_embed/surface_embed_connector_impl.cc b/content/browser/surface_embed/surface_embed_connector_impl.cc
-index b5ae3f2eca..773df4bcab 100644
+index b5ae3f2ecaab5..773df4bcabaf0 100644
 --- a/content/browser/surface_embed/surface_embed_connector_impl.cc
 +++ b/content/browser/surface_embed/surface_embed_connector_impl.cc
 @@ -379,6 +379,10 @@ void SurfaceEmbedConnectorImpl::SetFocusedFrameTree(
@@ -371,10 +371,10 @@ index b5ae3f2eca..773df4bcab 100644
    if (!parent_web_contents_) {
      // Don't expect parent to be destroyed before child outside of tests.
 diff --git a/content/browser/surface_embed/surface_embed_connector_impl.h b/content/browser/surface_embed/surface_embed_connector_impl.h
-index 89b5be2381..d0be53b0e0 100644
+index 2aa63425e476e..0d96ff78ab929 100644
 --- a/content/browser/surface_embed/surface_embed_connector_impl.h
 +++ b/content/browser/surface_embed/surface_embed_connector_impl.h
-@@ -82,6 +82,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
+@@ -84,6 +84,7 @@ class CONTENT_EXPORT SurfaceEmbedConnectorImpl
                                      bool display_locked) override;
    const viz::FrameSinkId& GetFrameSinkId() const override;
    double GetCssZoomFactorForTesting() override;
@@ -383,7 +383,7 @@ index 89b5be2381..d0be53b0e0 100644
    bool IsThrottledForTesting() override;
    bool IsSubtreeThrottledForTesting() override;
 diff --git a/content/public/browser/surface_embed_connector.h b/content/public/browser/surface_embed_connector.h
-index 95b2b18de7..01ca5d9600 100644
+index 95b2b18de74ed..01ca5d9600b0e 100644
 --- a/content/public/browser/surface_embed_connector.h
 +++ b/content/public/browser/surface_embed_connector.h
 @@ -111,6 +111,12 @@ class CONTENT_EXPORT SurfaceEmbedConnector {

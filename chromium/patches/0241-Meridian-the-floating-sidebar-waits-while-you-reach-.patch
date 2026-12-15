@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:56:58 +0400
-Subject: [PATCH 241/502] Meridian: the floating sidebar waits while you reach
+Subject: [PATCH 241/535] Meridian: the floating sidebar waits while you reach
  for the window buttons
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 49 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index e75d384ea1..a2f8e3ba8d 100644
+index e75d384ea16b6..a2f8e3ba8d754 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -747,6 +747,9 @@ interface SidebarHandler {
@@ -30,7 +30,7 @@ index e75d384ea1..a2f8e3ba8d 100644
    IsDefaultBrowser() => (bool is_default);
    // macOS asks the person to confirm.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 90d7ea2b36..bfec765409 100644
+index 90d7ea2b3646d..bfec7654093d9 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3700,6 +3700,11 @@ void SidebarHandler::ResetItemToHome(const std::string& item_id) {
@@ -46,7 +46,7 @@ index 90d7ea2b36..bfec765409 100644
  
  void SidebarHandler::TestWindowState(TestWindowStateCallback callback) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 59e12ca2a9..5e5aa38ec7 100644
+index 59e12ca2a9c28..5e5aa38ec7958 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -231,6 +231,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -59,7 +59,7 @@ index 59e12ca2a9..5e5aa38ec7 100644
    void SetAiKey(const std::string& key, SetAiKeyCallback callback) override;
    void RemoveAiKey() override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index bcdc3cd847..f49e8ce8a3 100644
+index bcdc3cd8474f8..f49e8ce8a3494 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -115,6 +115,26 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {
@@ -90,10 +90,10 @@ index bcdc3cd847..f49e8ce8a3 100644
    NSWindow* window =
        browser_->GetWindow()->GetNativeWindow().GetNativeNSWindow();
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index d938cbf444..6d94bb66bd 100644
+index a9ffb97cdf914..05dea02cb3325 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -671,12 +671,14 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -673,12 +673,14 @@ export class WebuiBrowserAppElement extends CrLitElement {
    protected onEdgeHotzoneMouseenter_() {
      if (this.sidebarHidden_) {
        clearTimeout(this.peekCloseTimer_);
@@ -108,7 +108,7 @@ index d938cbf444..6d94bb66bd 100644
    }
  
    protected onSidebarMouseleave_() {
-@@ -696,14 +698,24 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -698,14 +700,24 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
    private closePeekSoon_() {
      clearTimeout(this.peekCloseTimer_);
@@ -137,7 +137,7 @@ index d938cbf444..6d94bb66bd 100644
  
    // Meridian split view: the content region shows the active tab's split.
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index a51154c1c6..a2859e0789 100644
+index a51154c1c6550..a2859e07896b6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1180,6 +1180,10 @@ export class MeridianSidebarElement extends CrLitElement implements

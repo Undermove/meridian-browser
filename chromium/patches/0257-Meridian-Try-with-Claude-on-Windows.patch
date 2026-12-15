@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 24 Nov 2026 22:50:34 +0400
-Subject: [PATCH 257/502] Meridian: Try with Claude on Windows
+Subject: [PATCH 257/535] Meridian: Try with Claude on Windows
 
 Windows builds again: StrongDevSignals() makes its macOS paths with
 FilePath::FromASCII, and the linked-file test of Connect runs where
@@ -27,7 +27,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  6 files changed, 85 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli_unittest.cc b/chrome/browser/meridian/agent/agent_cli_unittest.cc
-index eff73bbc16..24aa1d552f 100644
+index eff73bbc16858..24aa1d552f566 100644
 --- a/chrome/browser/meridian/agent/agent_cli_unittest.cc
 +++ b/chrome/browser/meridian/agent/agent_cli_unittest.cc
 @@ -8,6 +8,7 @@
@@ -55,7 +55,7 @@ index eff73bbc16..24aa1d552f 100644
  // ---- Goose (YAML)
  
 diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
-index 48537cf51f..df53187ad9 100644
+index 48537cf51f775..df53187ad91e6 100644
 --- a/chrome/browser/meridian/setup_profile.cc
 +++ b/chrome/browser/meridian/setup_profile.cc
 @@ -137,7 +137,7 @@ bool StrongDevSignals() {
@@ -68,7 +68,7 @@ index 48537cf51f..df53187ad9 100644
      }
    }
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7bfa7fdddc..8925378927 100644
+index 7bfa7fdddc07c..8925378927467 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -20,6 +20,7 @@
@@ -167,7 +167,7 @@ index 7bfa7fdddc..8925378927 100644
  
  void SidebarHandler::RestartClaudeDesktop(
 diff --git a/chrome/browser/resources/webui_browser/meridian/keys.ts b/chrome/browser/resources/webui_browser/meridian/keys.ts
-index c025ba0ad9..05ce2324a5 100644
+index c025ba0ad9c42..05ce2324a5bed 100644
 --- a/chrome/browser/resources/webui_browser/meridian/keys.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/keys.ts
 @@ -11,6 +11,9 @@ export const isMac = navigator.userAgent.includes('Mac');
@@ -181,7 +181,7 @@ index c025ba0ad9..05ce2324a5 100644
  // Shortcuts that aren't the macOS one with Ctrl for ⌘ and Alt for ⌥.
  const OTHER: Record<string, string> = {
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 28a828afdb..4d3dc0a9ab 100644
+index 28a828afdb98b..4d3dc0a9abdac 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -6,7 +6,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -203,7 +203,7 @@ index 28a828afdb..4d3dc0a9ab 100644
                      and Claude can restyle sites, build moodboards and tidy
                      your tabs.</em>
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
-index 04e19da858..453c29c244 100644
+index 04e19da85857d..453c29c244c6a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 @@ -5,6 +5,7 @@

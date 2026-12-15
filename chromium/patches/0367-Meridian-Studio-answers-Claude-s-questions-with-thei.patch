@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 10:59:38 +0400
-Subject: [PATCH 367/502] Meridian: Studio answers Claude's questions with
+Subject: [PATCH 367/535] Meridian: Studio answers Claude's questions with
  their own options
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 39 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 50fcbc77e7..65f99d3c3b 100644
+index 50fcbc77e7d98..65f99d3c3b8d8 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -1297,10 +1297,14 @@ bool MissionControl::AnswerPermission(const std::string& id,
@@ -41,7 +41,7 @@ index 50fcbc77e7..65f99d3c3b 100644
    }
    AskDone done = std::move(it->second.done);
 diff --git a/chrome/browser/meridian/workbench/guard_hook.cc b/chrome/browser/meridian/workbench/guard_hook.cc
-index 4cffdc5bbf..efd38222d7 100644
+index 4cffdc5bbfae1..efd38222d7df0 100644
 --- a/chrome/browser/meridian/workbench/guard_hook.cc
 +++ b/chrome/browser/meridian/workbench/guard_hook.cc
 @@ -155,7 +155,10 @@ int RunPermissionHook(const base::DictValue& ev) {
@@ -89,7 +89,7 @@ index 4cffdc5bbf..efd38222d7 100644
      return 0;
    }
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index bc935fdafd..8543cae2cf 100644
+index bc935fdafd30d..8543cae2cf2a3 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -200,8 +200,11 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 01:14:36 +0400
-Subject: [PATCH 443/502] Meridian: the phone opens beside Studio (the site's
+Subject: [PATCH 443/535] Meridian: the phone opens beside Studio (the site's
  toolkit is heard in a split)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 18 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index 3522996c72..f45311d269 100644
+index 3522996c72c12..f45311d269f5a 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -170,17 +170,21 @@ void ToolkitTabHelper::DOMContentLoaded(content::RenderFrameHost* frame) {
@@ -54,7 +54,7 @@ index 3522996c72..f45311d269 100644
      return;
    }
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index c01b88fbe1..18fbeb0a5e 100644
+index c01b88fbe1d9d..18fbeb0a5e009 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -50,6 +50,9 @@ class ToolkitTabHelper : public content::WebContentsObserver,
@@ -68,7 +68,7 @@ index c01b88fbe1..18fbeb0a5e 100644
    void Resplit(tabs::TabHandle partner, double share);
    bool Injectable() const;
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index c95ec04e1a..130e9d3b6b 100644
+index c95ec04e1ae80..130e9d3b6b506 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -602,6 +602,10 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,

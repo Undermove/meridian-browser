@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 10:50:34 +0400
-Subject: [PATCH 275/502] Meridian: permission questions only for real reads,
+Subject: [PATCH 275/535] Meridian: permission questions only for real reads,
  answered in Mission Control
 
 The secret-file guard asked about commands that only wrote text mentioning
@@ -37,7 +37,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  19 files changed, 1305 insertions(+), 91 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 88d4b41587..2b0163baa4 100644
+index 88d4b415874bf..2b0163baa4910 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -9,6 +9,7 @@
@@ -438,7 +438,7 @@ index 88d4b41587..2b0163baa4 100644
                      .Set("summary", a.summary)
                      .Set("answerable", a.answerable)
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index aa8a52fa3c..536da0e4fc 100644
+index aa8a52fa3c860..536da0e4fcb87 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -159,15 +159,24 @@ class MissionControl : public KeyedService,
@@ -531,7 +531,7 @@ index aa8a52fa3c..536da0e4fc 100644
      std::string summary;
      bool answerable = false;
 diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
-index dff15347d9..e0a70d2240 100644
+index dff15347d9d18..e0a70d224063b 100644
 --- a/chrome/browser/meridian/mission/mission_hook.cc
 +++ b/chrome/browser/meridian/mission/mission_hook.cc
 @@ -461,6 +461,21 @@ base::DictValue FromClaudeEvent(const base::DictValue& ev) {
@@ -557,7 +557,7 @@ index dff15347d9..e0a70d2240 100644
    return out;
  }
 diff --git a/chrome/browser/meridian/workbench/guard_hook.cc b/chrome/browser/meridian/workbench/guard_hook.cc
-index c6a6a86489..d4be97c665 100644
+index c6a6a86489055..d4be97c66536c 100644
 --- a/chrome/browser/meridian/workbench/guard_hook.cc
 +++ b/chrome/browser/meridian/workbench/guard_hook.cc
 @@ -97,6 +97,32 @@ std::string AskMeridian(base::DictValue request, int wait_ms) {
@@ -675,7 +675,7 @@ index c6a6a86489..d4be97c665 100644
            .Set("paths", std::move(paths))
            .Set("command", hit->command.empty() ? base::Value()
 diff --git a/chrome/browser/meridian/workbench/guard_hook_unittest.cc b/chrome/browser/meridian/workbench/guard_hook_unittest.cc
-index c85d870aaf..8dc55462b1 100644
+index c85d870aaf565..8dc55462b1a56 100644
 --- a/chrome/browser/meridian/workbench/guard_hook_unittest.cc
 +++ b/chrome/browser/meridian/workbench/guard_hook_unittest.cc
 @@ -41,6 +41,14 @@ TEST(GuardHookTest, CatchesSecretFilesEvenBehindASymlink) {
@@ -694,7 +694,7 @@ index c85d870aaf..8dc55462b1 100644
                      ", \"tool_input\": {\"pattern\": \"**/.env\"}}"));
    EXPECT_FALSE(check("{\"tool_name\": \"WebFetch\", \"tool_input\": "
 diff --git a/chrome/browser/meridian/workbench/guard_server.cc b/chrome/browser/meridian/workbench/guard_server.cc
-index abf6100ecb..5c47821df0 100644
+index abf6100ecbbcb..5c47821df0ab4 100644
 --- a/chrome/browser/meridian/workbench/guard_server.cc
 +++ b/chrome/browser/meridian/workbench/guard_server.cc
 @@ -249,6 +249,12 @@ class GuardServer::Core : public base::RefCountedThreadSafe<Core> {
@@ -711,7 +711,7 @@ index abf6100ecb..5c47821df0 100644
          kind && *kind == "permission") {
        request.kind = *kind;
 diff --git a/chrome/browser/meridian/workbench/guard_server.h b/chrome/browser/meridian/workbench/guard_server.h
-index 8f3046b192..0fe62a53ed 100644
+index 8f3046b1925cb..0fe62a53edb13 100644
 --- a/chrome/browser/meridian/workbench/guard_server.h
 +++ b/chrome/browser/meridian/workbench/guard_server.h
 @@ -35,6 +35,10 @@ class GuardServer {
@@ -726,7 +726,7 @@ index 8f3046b192..0fe62a53ed 100644
    // "allow", "deny" or "ask", and why; for a permission also "always" or
    // "none" (the terminal decides).
 diff --git a/chrome/browser/meridian/workbench/native_dialog.h b/chrome/browser/meridian/workbench/native_dialog.h
-index cb6fd08e4b..377aef54c7 100644
+index cb6fd08e4b3ba..377aef54c72ce 100644
 --- a/chrome/browser/meridian/workbench/native_dialog.h
 +++ b/chrome/browser/meridian/workbench/native_dialog.h
 @@ -20,8 +20,10 @@ namespace meridian::workbench {
@@ -743,7 +743,7 @@ index cb6fd08e4b..377aef54c7 100644
                 const std::string& detail,
                 const std::vector<std::string>& buttons,
 diff --git a/chrome/browser/meridian/workbench/native_dialog_mac.mm b/chrome/browser/meridian/workbench/native_dialog_mac.mm
-index 0477f055e3..82202e30d2 100644
+index 0477f055e3023..82202e30d2c6e 100644
 --- a/chrome/browser/meridian/workbench/native_dialog_mac.mm
 +++ b/chrome/browser/meridian/workbench/native_dialog_mac.mm
 @@ -6,6 +6,9 @@
@@ -821,7 +821,7 @@ index 0477f055e3..82202e30d2 100644
  
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/native_dialog_views.cc b/chrome/browser/meridian/workbench/native_dialog_views.cc
-index 634241f017..df0ebb19dd 100644
+index 634241f0173bb..df0ebb19dd171 100644
 --- a/chrome/browser/meridian/workbench/native_dialog_views.cc
 +++ b/chrome/browser/meridian/workbench/native_dialog_views.cc
 @@ -8,6 +8,7 @@
@@ -890,7 +890,7 @@ index 634241f017..df0ebb19dd 100644
  
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/secret_files.cc b/chrome/browser/meridian/workbench/secret_files.cc
-index 2dd876e2a2..62e1d4cbc0 100644
+index 2dd876e2a29b7..62e1d4cbc0816 100644
 --- a/chrome/browser/meridian/workbench/secret_files.cc
 +++ b/chrome/browser/meridian/workbench/secret_files.cc
 @@ -4,9 +4,12 @@
@@ -1461,7 +1461,7 @@ index 2dd876e2a2..62e1d4cbc0 100644
  
  bool LooksLikePathOrCommand(const std::string& value) {
 diff --git a/chrome/browser/meridian/workbench/secret_files.h b/chrome/browser/meridian/workbench/secret_files.h
-index ce3a46ba7a..c50f5c98c6 100644
+index ce3a46ba7ab63..c50f5c98c6562 100644
 --- a/chrome/browser/meridian/workbench/secret_files.h
 +++ b/chrome/browser/meridian/workbench/secret_files.h
 @@ -19,9 +19,15 @@ namespace meridian::workbench {
@@ -1484,7 +1484,7 @@ index ce3a46ba7a..c50f5c98c6 100644
  
  // Does a dotenv entry hold a credential? (PORT=3000 or NODE_ENV=dev don't,
 diff --git a/chrome/browser/meridian/workbench/secret_files_unittest.cc b/chrome/browser/meridian/workbench/secret_files_unittest.cc
-index db20e19638..9cc4646c32 100644
+index db20e19638d8a..9cc4646c32a39 100644
 --- a/chrome/browser/meridian/workbench/secret_files_unittest.cc
 +++ b/chrome/browser/meridian/workbench/secret_files_unittest.cc
 @@ -33,6 +33,80 @@ TEST(SecretFilesTest, CommandsThatNameSecretFiles) {
@@ -1569,7 +1569,7 @@ index db20e19638..9cc4646c32 100644
    std::vector<DotenvEntry> e = ParseDotenv(
        "# comment\nPORT=3000\nexport OPENAI_API_KEY=\"sk-proj-abc\\\"def\"\n"
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 455fdaa3dc..8283904270 100644
+index 455fdaa3dcc5f..8283904270e12 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -78,6 +78,15 @@ namespace meridian::workbench {
@@ -1763,7 +1763,7 @@ index 455fdaa3dc..8283904270 100644
  
  void WorkbenchHandler::Info(Reply reply) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
-index 380b4ab7a9..b5be0a6a5b 100644
+index 380b4ab7a998b..b5be0a6a5b9d1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
 @@ -31,7 +31,8 @@ ${this.cards_().map(c => html`
@@ -1777,7 +1777,7 @@ index 380b4ab7a9..b5be0a6a5b 100644
        <button class="open ${c.ask.answerable ? 'quiet' : 'primary'}"
            @click="${this.onOpenClick_}">Open</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
-index 4732f30fa8..fb444ec295 100644
+index 4732f30fa8c0a..fb444ec295e40 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 @@ -101,7 +101,11 @@ export class MeridianAgentAsksElement extends CrLitElement {
@@ -1794,7 +1794,7 @@ index 4732f30fa8..fb444ec295 100644
      });
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
-index 803ad4f9ed..8a2e283a6b 100644
+index 803ad4f9ed7d6..8a2e283a6b88c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.css
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.css
 @@ -353,6 +353,51 @@ button:disabled {
@@ -1850,7 +1850,7 @@ index 803ad4f9ed..8a2e283a6b 100644
    margin-top: 14px;
    padding-top: 10px;
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index f84e8bcf92..7806ee80c6 100644
+index f84e8bcf9206f..7806ee80c6fa6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -74,6 +74,34 @@ export function getHtml(this: MeridianMissionElement) {
@@ -1889,7 +1889,7 @@ index f84e8bcf92..7806ee80c6 100644
                <div class="meta">
                  <span class="elapsed">${r.elapsed}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index 81bce1a913..56ba18a065 100644
+index 81bce1a913a35..56ba18a065308 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -86,6 +86,10 @@ export interface MissionAsk {

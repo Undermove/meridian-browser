@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:25:48 +0400
-Subject: [PATCH 236/502] Meridian: agents start by asking; stricter page
+Subject: [PATCH 236/535] Meridian: agents start by asking; stricter page
  checks
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 29 insertions(+), 19 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index a853226b20..1d32843dc6 100644
+index a853226b2088b..1d32843dc63df 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -630,8 +630,9 @@ void AgentService::AskForAccess(const std::string& client,
@@ -99,7 +99,7 @@ index a853226b20..1d32843dc6 100644
                    nav.GoBack();
                  } else if (action == "forward" && nav.CanGoForward()) {
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4bbf4ea6e5..f080c132c1 100644
+index 4bbf4ea6e5963..f080c132c1339 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1945,7 +1945,7 @@ void SidebarHandler::GrantAgentAccess() {

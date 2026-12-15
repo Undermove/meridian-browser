@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 1 Dec 2026 02:31:14 +0400
-Subject: [PATCH 465/502] Meridian: agent tools work in a hidden window and
+Subject: [PATCH 465/535] Meridian: agent tools work in a hidden window and
  with the screen locked
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 185 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index a1e058d790..3e3f5518a7 100644
+index a1e058d790ff2..3e3f5518a7171 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -13,6 +13,7 @@
@@ -229,7 +229,7 @@ index a1e058d790..3e3f5518a7 100644
      awake.release = std::make_unique<base::OneShotTimer>();
    }
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 8f18e1a281..dcd6ec4ef5 100644
+index 8f18e1a281ee6..dcd6ec4ef5398 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -194,10 +194,20 @@ class AgentService : public KeyedService {
@@ -254,19 +254,19 @@ index 8f18e1a281..dcd6ec4ef5 100644
    base::WeakPtrFactory<AgentService> weak_factory_{this};
  };
 diff --git a/ui/compositor/compositor.cc b/ui/compositor/compositor.cc
-index fb3d79edb6..7ea144ff61 100644
+index 1637ee68a1428..8285c4b894c30 100644
 --- a/ui/compositor/compositor.cc
 +++ b/ui/compositor/compositor.cc
 @@ -370,7 +370,7 @@ void Compositor::SetLayerTreeFrameSink(
          gfx::SkM44ToTransform(display_color_matrix_));
      display_private_->SetOutputIsSecure(output_is_secure_);
- #if BUILDFLAG(IS_MAC)
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 -    display_private_->SetVSyncDisplayID(display_id_);
 +    display_private_->SetVSyncDisplayID(VSyncDisplayIDForViz());
  #endif
      if (has_vsync_params_) {
        display_private_->SetDisplayVSyncParameters(vsync_timebase_,
-@@ -548,11 +548,31 @@ void Compositor::SetVSyncDisplayID(const int64_t display_id) {
+@@ -549,11 +549,31 @@ void Compositor::SetVSyncDisplayID(const int64_t display_id,
  
    display_id_ = display_id;
  
@@ -300,23 +300,23 @@ index fb3d79edb6..7ea144ff61 100644
    return display_id_;
  }
 diff --git a/ui/compositor/compositor.h b/ui/compositor/compositor.h
-index da5894c353..8bca04b225 100644
+index 14fdcfeae863e..8805d4821c360 100644
 --- a/ui/compositor/compositor.h
 +++ b/ui/compositor/compositor.h
-@@ -247,6 +247,10 @@ class COMPOSITOR_EXPORT Compositor
-   // Set the current CGDirectDisplayID and update the private client.
-   void SetVSyncDisplayID(const int64_t display_id);
+@@ -250,6 +250,10 @@ class COMPOSITOR_EXPORT Compositor
+   // changes while keeping the same display ID).
+   void SetVSyncDisplayID(const int64_t display_id, bool force_update = false);
    int64_t display_id() const;
 +  // Meridian: begin frames from a timer instead of the display's vsync while
 +  // held. macOS stops the display link while the screen is locked or the
 +  // display sleeps; an AI agent at work in the window still needs frames.
 +  [[nodiscard]] base::ScopedClosureRunner HoldTimerVSync();
- 
-   void UpdateRefreshRate(float refresh_rate);
  #endif
-@@ -638,6 +642,10 @@ class COMPOSITOR_EXPORT Compositor
+ 
  #if BUILDFLAG(IS_MAC)
-   // Current CGDirectDisplayID for the screen.
+@@ -653,6 +657,10 @@ class COMPOSITOR_EXPORT Compositor
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
+   // Current display ID for the screen.
    int64_t display_id_ = display::kInvalidDisplayId;
 +  // Meridian: HoldTimerVSync() holders; while any, Viz is told no display (so
 +  // it ticks on its timer).

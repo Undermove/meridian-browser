@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 19:16:50 +0400
-Subject: [PATCH 020/502] Meridian: private window theme (dark, one space,
+Subject: [PATCH 020/535] Meridian: private window theme (dark, one space,
  Private badge)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 64 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index d0c89b9057..42a17666a6 100644
+index d0c89b90574c6..42a17666a6893 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -71,6 +71,8 @@ struct SidebarState {
@@ -31,7 +31,7 @@ index d0c89b9057..42a17666a6 100644
    // "Open in Meridian".
    bool little;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 2c75d47a42..1c4a7b201c 100644
+index 2c75d47a4219a..1c4a7b201c89d 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -863,6 +863,7 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
@@ -43,7 +43,7 @@ index 2c75d47a42..1c4a7b201c 100644
    // automation passes) keeps it closed.
    const base::CommandLine* cl = base::CommandLine::ForCurrentProcess();
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index c59ef3f256..c023adc967 100644
+index c59ef3f2569bf..c023adc967b32 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -449,3 +449,39 @@ cr-icon-button[hidden] {
@@ -87,7 +87,7 @@ index c59ef3f256..c023adc967 100644
 +  display: none;
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 90f38b24fe..93d8d72e8f 100644
+index 90f38b24fe5e6..93d8d72e8f367 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -29,6 +29,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -120,7 +120,7 @@ index 90f38b24fe..93d8d72e8f 100644
            iron-icon="cr:more-vert" title="$i18n{appMenuTooltip}"
            @click="${this.onAppMenuClick_}">
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index c00886da88..658a2b4488 100644
+index 602b12974b908..e1b5560de6340 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -115,6 +115,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -139,7 +139,7 @@ index c00886da88..658a2b4488 100644
  
    constructor() {
      super();
-@@ -514,6 +516,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -512,6 +514,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.settings.show(this.$.tabstrip.spaces());
    }
  
@@ -151,7 +151,7 @@ index c00886da88..658a2b4488 100644
      this.sidebarRight_ = e.detail;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 11bd6c7147..4b772b3e0c 100644
+index 11bd6c71475de..4b772b3e0c485 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -255,3 +255,9 @@ button {
@@ -165,7 +165,7 @@ index 11bd6c7147..4b772b3e0c 100644
 +  visibility: hidden;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 1590da5218..78af79b142 100644
+index 1590da5218f6e..78af79b142ea8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -25,7 +25,7 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -178,7 +178,7 @@ index 1590da5218..78af79b142 100644
      <div id="pinned">
        ${repeat(this.space_.pinned, i => i.id, i => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 79de4a3566..9862453923 100644
+index 79de4a3566d2e..9862453923bfb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -77,6 +77,7 @@ export class MeridianSidebarElement extends CrLitElement implements

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 18:02:41 +0400
-Subject: [PATCH 338/502] Meridian: Resume's session titles in Russian end on a
+Subject: [PATCH 338/535] Meridian: Resume's session titles in Russian end on a
  whole letter
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 22 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
-index f4abfd45fc..1cc41a28f2 100644
+index f4abfd45fcd85..1cc41a28f20f2 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights.cc
 @@ -550,9 +550,11 @@ std::vector<ClaudeSessionFile> ClaudeSessionsIn(const base::FilePath& config,
@@ -38,7 +38,7 @@ index f4abfd45fc..1cc41a28f2 100644
          s.title = std::move(found);
          break;
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
-index 6ed9de27c3..2f9963e1cf 100644
+index 6ed9de27c35bc..2f9963e1cfd33 100644
 --- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -152,6 +152,24 @@ TEST(AgentInsightsTest, ClaudeSessionsPerAccountFolder) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 17:03:34 +0400
-Subject: [PATCH 332/502] Meridian: tabs no longer fall asleep on a timer
+Subject: [PATCH 332/535] Meridian: tabs no longer fall asleep on a timer
  unless Settings say so
 
 Auto-sleep (discarding background tabs after an hour unused) broke work
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 37 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 8b49174fac..ddc0c6eb59 100644
+index 8b49174fac815..ddc0c6eb5915e 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -60,7 +60,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -44,7 +44,7 @@ index 8b49174fac..ddc0c6eb59 100644
    registry->RegisterBooleanPref(kHideCookieBanners, true);
  }
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 3dc855f1d3..3f96419170 100644
+index 3dc855f1d39a6..3f96419170451 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -115,8 +115,13 @@ inline constexpr char kAiMainAccount[] = "meridian.ai_main_account";
@@ -63,7 +63,7 @@ index 3dc855f1d3..3f96419170 100644
  inline constexpr char kCleanLinks[] = "meridian.clean_links";
  // Cookie notices hidden (EasyList Cookie List's element hiding rules).
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 6c45d04859..d1e0a7bb0b 100644
+index 6c45d04859986..d1e0a7bb0b09c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -409,8 +409,8 @@ struct Settings {
@@ -78,7 +78,7 @@ index 6c45d04859..d1e0a7bb0b 100644
    // Copy Link and ⇧⌘C leave out tracking parameters (utm_*, fbclid…).
    bool clean_links;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index eb52addd95..2ee6a54b5d 100644
+index eb52addd95ca2..2ee6a54b5d6d5 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -341,6 +341,7 @@ SidebarHandler::SidebarHandler(
@@ -139,7 +139,7 @@ index eb52addd95..2ee6a54b5d 100644
    }
    prefs->SetBoolean(prefs::kCleanLinks, settings->clean_links);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 79ec7130ec..aaebbed0d9 100644
+index 79ec7130ec51b..aaebbed0d98e4 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -509,6 +509,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -152,7 +152,7 @@ index 79ec7130ec..aaebbed0d9 100644
    void SleepIdleTabs();
    bool KeptAwake(tabs::TabInterface* tab);
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 07ca1191c7..b19b20f66d 100644
+index 07ca1191c7474..b19b20f66d3f4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -244,7 +244,7 @@ export function getHtml(this: MeridianSettingsElement) {

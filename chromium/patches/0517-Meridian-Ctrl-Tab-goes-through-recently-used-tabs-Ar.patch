@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 9 Dec 2026 16:34:05 +0400
-Subject: [PATCH 519/519] Meridian: Ctrl+Tab goes through recently used tabs
+Subject: [PATCH 517/535] Meridian: Ctrl+Tab goes through recently used tabs
  (Arc); the command bar and Library copy through the browser
 
 ---
@@ -15,7 +15,7 @@ Subject: [PATCH 519/519] Meridian: Ctrl+Tab goes through recently used tabs
  7 files changed, 132 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 06b18a90a6..091ce64949 100644
+index 06b18a90a6e08..091ce64949155 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -288,6 +288,11 @@ enum Command {
@@ -43,7 +43,7 @@ index 06b18a90a6..091ce64949 100644
    // Passwords (passwords.h), of the current space's profile. The answer to
    // an OfferSavePassword(): "save", "notnow" or "close", with the username
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index b76be04402..4534c66ff0 100644
+index b76be04402488..4534c66ff0df4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -39,6 +39,7 @@
@@ -151,7 +151,7 @@ index b76be04402..4534c66ff0 100644
    const Item* item = service_->FindItem(item_id);
    if (!item || item->is_folder) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index cee0cb663b..4dbfee4066 100644
+index cee0cb663b8e4..4dbfee40667a1 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -179,6 +179,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -186,7 +186,7 @@ index cee0cb663b..4dbfee4066 100644
    // Tabs inserted with a pinned tab or favorite as opener, until their first
    // URL is known: the opener's URL, to decide whether they are a Peek
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 2d57772935..9d9537334f 100644
+index 2d5777293513c..9d9537334f41a 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -667,6 +667,11 @@ id MenuTargetIn(NSWindow* window, NSMenuItem* item) {
@@ -202,7 +202,7 @@ index 2d57772935..9d9537334f 100644
                                    const std::string& characters,
                                    uint32_t modifiers) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 9faca7a49b..fe08a4930d 100644
+index 9faca7a49bee4..fe08a4930d309 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -725,7 +725,8 @@ export class MeridianCommandBarElement extends CrLitElement {
@@ -216,7 +216,7 @@ index 9faca7a49b..fe08a4930d 100644
      setTimeout(() => {
        if (this.copied_) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.ts b/chrome/browser/resources/webui_browser/meridian/library.ts
-index fbd652c6bf..5291784b86 100644
+index fbd652c6bf488..5291784b86e80 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library.ts
 @@ -498,7 +498,8 @@ export class MeridianLibraryElement extends CrLitElement {
@@ -230,7 +230,7 @@ index fbd652c6bf..5291784b86 100644
      this.toastSoon_();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 5a2ac2a489..820c3f98c6 100644
+index 5a2ac2a48993d..820c3f98c67fa 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -290,6 +290,10 @@ export class MeridianSidebarElement extends CrLitElement implements

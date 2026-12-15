@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:35:41 +0400
-Subject: [PATCH 333/502] Meridian: a CLI's --version is asked with the HOME
+Subject: [PATCH 333/535] Meridian: a CLI's --version is asked with the HOME
  Meridian was given, never in the home folder
 
 agent_cli's Which() asked each copy of Claude Code its --version with
@@ -32,7 +32,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 245 insertions(+), 16 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index b6e0d4217b..1dd8e459f8 100644
+index b6e0d4217b98d..1dd8e459f8f42 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -122,12 +122,11 @@ std::string LoginPath() {
@@ -62,7 +62,7 @@ index b6e0d4217b..1dd8e459f8 100644
  
  // A variable of the person's login environment (CLAUDE_CONFIG_DIR, …).
 diff --git a/chrome/browser/meridian/ai/account_prefs.cc b/chrome/browser/meridian/ai/account_prefs.cc
-index f0d34d5342..95b755d05d 100644
+index f0d34d53423c2..95b755d05d62a 100644
 --- a/chrome/browser/meridian/ai/account_prefs.cc
 +++ b/chrome/browser/meridian/ai/account_prefs.cc
 @@ -72,7 +72,7 @@ base::DictValue* EntryFor(base::DictValue& accounts,
@@ -75,7 +75,7 @@ index f0d34d5342..95b755d05d 100644
  
  base::FilePath ManagedAccountsRoot() {
 diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
-index ab68ace7ff..14ef6b37d4 100644
+index ab68ace7ffccb..14ef6b37d469e 100644
 --- a/chrome/browser/meridian/ai/cli_versions.cc
 +++ b/chrome/browser/meridian/ai/cli_versions.cc
 @@ -5,6 +5,7 @@
@@ -171,7 +171,7 @@ index ab68ace7ff..14ef6b37d4 100644
 +
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/cli_versions.h b/chrome/browser/meridian/ai/cli_versions.h
-index 425700bfdf..36fa674dfc 100644
+index 425700bfdf970..36fa674dfc5d3 100644
 --- a/chrome/browser/meridian/ai/cli_versions.h
 +++ b/chrome/browser/meridian/ai/cli_versions.h
 @@ -46,6 +46,19 @@ std::string FindNewestProgram(const std::string& name,
@@ -195,7 +195,7 @@ index 425700bfdf..36fa674dfc 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_AI_CLI_VERSIONS_H_
 diff --git a/chrome/browser/meridian/ai/cli_versions_unittest.cc b/chrome/browser/meridian/ai/cli_versions_unittest.cc
-index 949eada5df..1e4ff8b46f 100644
+index 949eada5df3d3..1e4ff8b46f37f 100644
 --- a/chrome/browser/meridian/ai/cli_versions_unittest.cc
 +++ b/chrome/browser/meridian/ai/cli_versions_unittest.cc
 @@ -4,6 +4,14 @@
@@ -300,7 +300,7 @@ index 949eada5df..1e4ff8b46f 100644
 +
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index eda157a9bb..8ad456ad49 100644
+index eda157a9bbdf8..8ad456ad49cdd 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -9,6 +9,7 @@
@@ -407,7 +407,7 @@ index eda157a9bb..8ad456ad49 100644
          env[name] = value;
        }
 diff --git a/chrome/browser/meridian/ai/process_runner.h b/chrome/browser/meridian/ai/process_runner.h
-index c9a5041a51..0147d6ce3f 100644
+index c9a5041a51709..0147d6ce3f671 100644
 --- a/chrome/browser/meridian/ai/process_runner.h
 +++ b/chrome/browser/meridian/ai/process_runner.h
 @@ -111,6 +111,18 @@ std::vector<std::string> SandboxedArgv(

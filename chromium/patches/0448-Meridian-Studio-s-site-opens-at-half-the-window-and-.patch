@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:59:57 +0400
-Subject: [PATCH 448/502] Meridian: Studio's site opens at half the window, and
+Subject: [PATCH 448/535] Meridian: Studio's site opens at half the window, and
  Studio + its site are one split row
 
 The site Studio opens beside itself (studio-site) took Studio's chat
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 68 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 125348d074..691d0a9cbf 100644
+index 125348d074ea2..691d0a9cbfe29 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -4279,7 +4279,6 @@ void SplitBesideWorkbench(TabStripModel* model,
@@ -57,7 +57,7 @@ index 125348d074..691d0a9cbf 100644
    // (The Workbench is the pivot: it comes first, so the ratio is its share.)
    model->AddToNewSplit(
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index 59c5d6bb85..a06c241eb1 100644
+index 59c5d6bb85006..a06c241eb1ee4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -42,6 +42,9 @@ export class MeridianItemElement extends CrLitElement {
@@ -79,7 +79,7 @@ index 59c5d6bb85..a06c241eb1 100644
    protected accessor away_: boolean = false;
    protected accessor favicon_: string = '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 6af518d7ae..b95fa577f9 100644
+index 6af518d7aea41..b95fa577f9d7d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -48,10 +48,31 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -117,7 +117,7 @@ index 6af518d7ae..b95fa577f9 100644
      <div class="divider">
        <span>Today</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 33f2e9ca70..a418a7acbb 100644
+index 33f2e9ca70e85..a418a7acbbb41 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -944,7 +944,8 @@ export class MeridianSidebarElement extends CrLitElement implements

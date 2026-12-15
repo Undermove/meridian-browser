@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 14:01:58 +0400
-Subject: [PATCH 290/502] Meridian: Settings > AI > Agents can use: all spaces
+Subject: [PATCH 290/535] Meridian: Settings > AI > Agents can use: all spaces
  or only some
 
 "All spaces" (the default) or "Only these", with a switch per space
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 194 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 11de7c5739..c0a4524ca0 100644
+index 11de7c57398a3..c0a4524ca09fa 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -719,6 +719,9 @@ struct AgentService::Call {
@@ -215,7 +215,7 @@ index 11de7c5739..c0a4524ca0 100644
              bool activate = call->input.FindBool("activate").value_or(false);
              NavigateParams params(window, url, ui::PAGE_TRANSITION_LINK);
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 39aa2e7e04..abaae7e5a1 100644
+index 39aa2e7e0423d..abaae7e5a1be2 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -81,6 +81,14 @@ class AgentService : public KeyedService {
@@ -234,7 +234,7 @@ index 39aa2e7e04..abaae7e5a1 100644
    // Asks the person in the window when the access level is "ask".
    void Confirm(std::unique_ptr<Call> call,
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 12bdf2c2d1..2f22ae0d60 100644
+index 12bdf2c2d1623..2f22ae0d60c86 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -29,6 +29,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -247,7 +247,7 @@ index 12bdf2c2d1..2f22ae0d60 100644
    registry->RegisterStringPref(kAiProvider, std::string());
    registry->RegisterStringPref(kAiConsent, std::string());
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 2fef7065d7..379a33a1fa 100644
+index 2fef7065d7135..379a33a1fa1b1 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -51,6 +51,10 @@ inline constexpr char kAgentAllowJs[] = "meridian.agent_allow_js";
@@ -262,7 +262,7 @@ index 2fef7065d7..379a33a1fa 100644
  inline constexpr char kAiKey[] = "meridian.ai_key";
  // Who answers Ask and the ⌘J panel: "" (automatic), "api" (Claude on the key
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 10c82edb88..5c53b94b7a 100644
+index 10c82edb88a3b..5c53b94b7a610 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -391,6 +391,9 @@ struct Settings {
@@ -276,7 +276,7 @@ index 10c82edb88..5c53b94b7a 100644
  
  // Chat view conversations (ai/chats.h).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index cadb277d6b..dc11a83556 100644
+index cadb277d6bc22..dc11a83556a8c 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2692,6 +2692,12 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
@@ -310,7 +310,7 @@ index cadb277d6b..dc11a83556 100644
    if (consent.empty() || consent == "always" || consent == "off") {
      prefs->SetString(prefs::kAiConsent, consent);
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index ec768db0ce..a14ce70d2f 100644
+index ec768db0cec52..a14ce70d2f450 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -660,6 +660,36 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -351,7 +351,7 @@ index ec768db0ce..a14ce70d2f 100644
                  <div class="row-text">
                    <div class="row-label">Run JavaScript in pages</div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 67fb992062..af95369386 100644
+index 67fb9920625f7..af95369386145 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -746,6 +746,8 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -391,7 +391,7 @@ index 67fb992062..af95369386 100644
      this.save_({agentAllowJs: (e.target as HTMLInputElement).checked});
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
-index 28a6b433ab..6d97e4dbe7 100644
+index 28a6b433abbe0..6d97e4dbe7e6b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -71,6 +71,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [

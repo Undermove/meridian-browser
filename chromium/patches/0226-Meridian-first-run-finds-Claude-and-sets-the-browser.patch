@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 18:30:05 +0400
-Subject: [PATCH 226/502] Meridian: first run finds Claude and sets the browser
+Subject: [PATCH 226/535] Meridian: first run finds Claude and sets the browser
  up with one Yes
 
 The tour finds Claude Code, Codex and Claude Desktop, connects them on one
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  12 files changed, 792 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 769ff6ce77..a3a9104d74 100644
+index 769ff6ce77314..a3a9104d745d0 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -19,6 +19,7 @@
@@ -83,7 +83,7 @@ index 769ff6ce77..a3a9104d74 100644
    base::DictValue root;
    std::string text;
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index c6fea85673..ed3c756609 100644
+index c6fea85673050..ed3c7566091d1 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -733,6 +733,19 @@ interface SidebarHandler {
@@ -107,7 +107,7 @@ index c6fea85673..ed3c756609 100644
    IsDefaultBrowser() => (bool is_default);
    // macOS asks the person to confirm.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index d63e7ed315..d4193a42fa 100644
+index d63e7ed31564b..d4193a42fab8d 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4,6 +4,10 @@
@@ -392,7 +392,7 @@ index d63e7ed315..d4193a42fa 100644
  
  mojom::AtcPtr AtcToMojo(const base::DictValue& dict) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 2797d475dc..9b3d7280bc 100644
+index 2797d475dcdc6..9b3d7280bc55d 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -224,6 +224,12 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -428,7 +428,7 @@ index 2797d475dc..9b3d7280bc 100644
    void OnMissionChanged(const base::DictValue& snapshot) override;
    void OnMissionToast(const std::string& node_id,
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 486044a915..e34768d810 100644
+index 486044a915748..e34768d810566 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -25,6 +25,61 @@
@@ -494,7 +494,7 @@ index 486044a915..e34768d810 100644
    NSWindow* window =
        browser_->GetWindow()->GetNativeWindow().GetNativeNSWindow();
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index e23775b74e..8f31d856e6 100644
+index e23775b74ef12..8f31d856e607c 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@
@@ -507,7 +507,7 @@ index e23775b74e..8f31d856e6 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 8aaec10109..6efb40961c 100644
+index 8aaec101090a3..6efb40961c983 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -167,7 +167,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -522,10 +522,10 @@ index 8aaec10109..6efb40961c 100644
        @meridian-onboarding="${this.onMeridianOnboarding_}"
        @meridian-edit-theme="${this.onMeridianEditTheme_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index e360e4176e..4913725c7f 100644
+index 1e0df09e58073..b5f2398de7805 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -780,6 +780,27 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -782,6 +782,27 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.statusText_ = e.detail;
    }
  
@@ -554,7 +554,7 @@ index e360e4176e..4913725c7f 100644
      this.closeSiteControl_();
      this.$.onboarding.show(e.detail);
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index c69a81b31b..7278306246 100644
+index c69a81b31bb16..7278306246db1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -934,3 +934,159 @@ kbd {
@@ -718,7 +718,7 @@ index c69a81b31b..7278306246 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index ed5cf9513d..b0e030c9cc 100644
+index ed5cf9513d652..b0e030c9ccde2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -37,6 +37,28 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -819,7 +819,7 @@ index ed5cf9513d..b0e030c9cc 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 3f2926ce98..c48a18d097 100644
+index 3f2926ce983bd..c48a18d097dcf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -5,6 +5,8 @@
@@ -1105,7 +1105,7 @@ index 3f2926ce98..c48a18d097 100644
    }
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 679826d88e..3c668afb4b 100644
+index 679826d88e907..3c668afb4bf9c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1140,6 +1140,14 @@ export class MeridianSidebarElement extends CrLitElement implements

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 02:48:58 +0400
-Subject: [PATCH 050/502] Meridian: extensions from Arc
+Subject: [PATCH 050/535] Meridian: extensions from Arc
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  13 files changed, 306 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c502624c55..ff36a7f2c3 100644
+index c502624c5525e..ff36a7f2c37fb 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -269,6 +269,7 @@ source_set("meridian") {
@@ -43,7 +43,7 @@ index c502624c55..ff36a7f2c3 100644
      "//third_party/blink/public/common",
      "//ui/events:dom_keycode_converter",
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 4a4877c120..52f23be830 100644
+index 4a4877c120ad7..52f23be8308a6 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -10,10 +10,12 @@
@@ -182,7 +182,7 @@ index 4a4877c120..52f23be830 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
-index fd46d35935..216e86851c 100644
+index fd46d359352ce..216e86851c6a2 100644
 --- a/chrome/browser/meridian/arc_import.h
 +++ b/chrome/browser/meridian/arc_import.h
 @@ -57,6 +57,23 @@ std::optional<ArcSidebar> ParseArcSidebar(const base::DictValue& root);
@@ -210,7 +210,7 @@ index fd46d35935..216e86851c 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_ARC_IMPORT_H_
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
-index 728be61842..18aa1d4e36 100644
+index 728be6184278f..18aa1d4e36133 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -4,6 +4,8 @@
@@ -280,7 +280,7 @@ index 728be61842..18aa1d4e36 100644
  }  // namespace
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 7867dbe5cf..181d84bcec 100644
+index 7867dbe5cf10d..181d84bcecd5c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -145,6 +145,14 @@ struct ArcPreview {
@@ -310,7 +310,7 @@ index 7867dbe5cf..181d84bcec 100644
    // ad and tracker blocking; settings are "allow", "block" or "ask".
    GetSiteInfo() => (SiteInfo info);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index aa11582bee..e9177a7f2d 100644
+index aa11582bee647..e9177a7f2d46f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -51,6 +51,7 @@
@@ -352,7 +352,7 @@ index aa11582bee..e9177a7f2d 100644
    std::move(callback).Run(meridian::GetSiteInfo(
        browser_->GetProfile(), model()->GetActiveWebContents()));
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 944943cfa4..0591b1dff1 100644
+index 944943cfa449a..0591b1dff189b 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -140,6 +140,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -364,10 +364,10 @@ index 944943cfa4..0591b1dff1 100644
    void SetSitePermission(const std::string& type,
                           const std::string& setting) override;
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 7313eb4bcf..45dc8838cb 100644
+index eda891727a1e1..d6a3a046b79b4 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -898,6 +898,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -896,6 +896,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
          this.$.tabstrip.openUrl('https://chromewebstore.google.com/');
          break;
        case 'settings':
@@ -376,7 +376,7 @@ index 7313eb4bcf..45dc8838cb 100644
          break;
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index a9a3443677..a12d6747dd 100644
+index a9a344367747f..a12d6747dd933 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -162,6 +162,24 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -405,7 +405,7 @@ index a9a3443677..a12d6747dd 100644
                  <div class="row-text">
                    <div class="row-label">Welcome tour</div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 3fb282e6ba..e0b016e566 100644
+index 3fb282e6bad50..e0b016e566175 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -10,7 +10,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -459,7 +459,7 @@ index 3fb282e6ba..e0b016e566 100644
      this.save_({memberName: e.detail});
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index a0cde71722..8ae0c73d44 100644
+index a0cde7172259d..8ae0c73d4414b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -271,3 +271,26 @@ button.row:hover {
@@ -490,7 +490,7 @@ index a0cde71722..8ae0c73d44 100644
 +  color: var(--meridian-space);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 5db8bb3a43..69048f2169 100644
+index 5db8bb3a43d37..69048f2169b23 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -31,6 +31,11 @@ export function getHtml(this: MeridianSiteControlElement) {
@@ -506,7 +506,7 @@ index 5db8bb3a43..69048f2169 100644
    ${this.info_?.origin ? html`
      <div class="sec">${this.info_.host}</div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 637ee8f2b8..d7cfe05284 100644
+index 637ee8f2b80bc..d7cfe052846f9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -66,6 +66,7 @@ export class MeridianSiteControlElement extends CrLitElement {

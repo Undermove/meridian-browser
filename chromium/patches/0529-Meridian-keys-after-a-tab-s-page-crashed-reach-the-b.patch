@@ -1,18 +1,18 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 12:55:45 +0400
-Subject: [PATCH] Meridian: keys after a tab's page crashed reach the browser's
- shortcuts (Windows, Linux)
+Subject: [PATCH 529/535] Meridian: keys after a tab's page crashed reach the
+ browser's shortcuts (Windows, Linux)
 
 ---
  .../renderer_host/render_widget_host_view_aura.cc  | 14 ++++++++++++++
  1 file changed, 14 insertions(+)
 
 diff --git a/content/browser/renderer_host/render_widget_host_view_aura.cc b/content/browser/renderer_host/render_widget_host_view_aura.cc
-index 3b1710d3f3a87..9912168ff6b95 100644
+index 8952e18fd775e..07dbb1e7c110c 100644
 --- a/content/browser/renderer_host/render_widget_host_view_aura.cc
 +++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
-@@ -3673,6 +3673,20 @@ void RenderWidgetHostViewAura::ForwardKeyboardEventWithLatencyInfo(
+@@ -3836,6 +3836,20 @@ void RenderWidgetHostViewAura::ForwardKeyboardEventWithLatencyInfo(
    // out-of-process iframes), pick the one that should process this event.
    if (host()->delegate())
      target_host = host()->delegate()->GetFocusedRenderWidgetHost(host());

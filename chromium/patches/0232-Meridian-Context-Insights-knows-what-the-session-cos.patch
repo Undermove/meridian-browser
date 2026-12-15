@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 16:54:45 +0400
-Subject: [PATCH 232/502] Meridian: Context Insights knows what the session
+Subject: [PATCH 232/535] Meridian: Context Insights knows what the session
  cost over time
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 62 insertions(+)
 
 diff --git a/chrome/browser/meridian/workbench/context_insights.cc b/chrome/browser/meridian/workbench/context_insights.cc
-index 2d42c35feb..999c7ed79a 100644
+index 2d42c35feba25..999c7ed79a785 100644
 --- a/chrome/browser/meridian/workbench/context_insights.cc
 +++ b/chrome/browser/meridian/workbench/context_insights.cc
 @@ -285,6 +285,9 @@ void ContextInsights::FeedAssistant(const base::DictValue& entry,
@@ -89,7 +89,7 @@ index 2d42c35feb..999c7ed79a 100644
    // request after it until a compaction drops it.
    struct Carried {
 diff --git a/chrome/browser/meridian/workbench/context_insights.h b/chrome/browser/meridian/workbench/context_insights.h
-index 7c0d96688e..046cca35b6 100644
+index 7c0d96688e332..046cca35b6f34 100644
 --- a/chrome/browser/meridian/workbench/context_insights.h
 +++ b/chrome/browser/meridian/workbench/context_insights.h
 @@ -10,6 +10,7 @@

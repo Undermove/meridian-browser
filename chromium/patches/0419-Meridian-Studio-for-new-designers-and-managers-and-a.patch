@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:43:58 +0400
-Subject: [PATCH 419/502] Meridian: Studio for new designers and managers, and
+Subject: [PATCH 419/535] Meridian: Studio for new designers and managers, and
  a switch in Settings
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 53 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index cc0e8be999..cd869d9381 100644
+index cc0e8be9995d7..cd869d93816f5 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -399,6 +399,9 @@ struct Settings {
@@ -38,7 +38,7 @@ index cc0e8be999..cd869d9381 100644
    // person's name from the system), and when this profile began.
    string member_name;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7f9d24e80e..cdb5d797c4 100644
+index 7f9d24e80e907..cdb5d797c46e6 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -70,6 +70,7 @@
@@ -70,7 +70,7 @@ index 7f9d24e80e..cdb5d797c4 100644
      std::u16string name = base::UTF8ToUTF16(base::TrimWhitespaceASCII(
          settings->member_name, base::TRIM_ALL));
 diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
-index 247230238a..37502c3c3c 100644
+index 247230238abaa..37502c3c3ccee 100644
 --- a/chrome/browser/meridian/sidebar_handler_studio.cc
 +++ b/chrome/browser/meridian/sidebar_handler_studio.cc
 @@ -25,9 +25,22 @@
@@ -122,7 +122,7 @@ index 247230238a..37502c3c3c 100644
      return;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 9133af05ba..7a0cbd1652 100644
+index 9133af05baaaf..7a0cbd1652a21 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -922,6 +922,20 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -147,7 +147,7 @@ index 9133af05ba..7a0cbd1652 100644
                  <div class="row-text">
                    <div class="row-label">Show recent projects</div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 252fc3e764..93480f0d15 100644
+index 252fc3e764d8e..93480f0d153f8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -1817,6 +1817,12 @@ export class MeridianSettingsElement extends CrLitElement {

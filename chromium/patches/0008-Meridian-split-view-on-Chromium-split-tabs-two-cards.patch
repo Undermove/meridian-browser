@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 13:12:28 +0400
-Subject: [PATCH 008/502] =?UTF-8?q?Meridian:=20split=20view=20on=20Chromiu?=
+Subject: [PATCH 008/535] =?UTF-8?q?Meridian:=20split=20view=20on=20Chromiu?=
  =?UTF-8?q?m=20split=20tabs=20(two=20cards,=20divider,=20=E2=8C=83?=
  =?UTF-8?q?=E2=87=A7=3D/=E2=8C=83=E2=87=A7-,=20menu)?=
 MIME-Version: 1.0
@@ -24,7 +24,7 @@ Content-Transfer-Encoding: 8bit
  12 files changed, 286 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 40fd782ee7..378eb2ac82 100644
+index c65a48ad832cb..b9f98ea5d5a45 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -121,6 +121,8 @@
@@ -37,7 +37,7 @@ index 40fd782ee7..378eb2ac82 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/browser/global_keyboard_shortcuts_mac.mm b/chrome/browser/global_keyboard_shortcuts_mac.mm
-index 93ee619719..d9e4704505 100644
+index 93ee619719d6e..d9e4704505973 100644
 --- a/chrome/browser/global_keyboard_shortcuts_mac.mm
 +++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
 @@ -144,6 +144,10 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
@@ -52,7 +52,7 @@ index 93ee619719..d9e4704505 100644
        {false, false, true,  false, kVK_ANSI_1,            IDC_MERIDIAN_SPACE_1},
        {false, false, true,  false, kVK_ANSI_2,            IDC_MERIDIAN_SPACE_1 + 1},
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index d434e02859..d7368e5abc 100644
+index d434e0285984b..d7368e5abcc05 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -56,10 +56,12 @@ source_set("meridian") {
@@ -69,7 +69,7 @@ index d434e02859..d7368e5abc 100644
      "//ui/base",
      "//ui/gfx",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 5ce28ec107..1d9be33c2f 100644
+index 5ce28ec1072ff..1d9be33c2f686 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -38,12 +38,22 @@ struct TabInfo {
@@ -116,7 +116,7 @@ index 5ce28ec107..1d9be33c2f 100644
 +  SetSplitRatio(string split_id, double ratio);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index fca4018c88..ed44b55409 100644
+index fca4018c88472..ed44b554097d1 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -18,9 +18,13 @@
@@ -211,7 +211,7 @@ index fca4018c88..ed44b55409 100644
    const Item* item = service_->FindItem(item_id);
    tabs::TabInterface* tab = LiveTabOf(item_id);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index f7e405e17a..773bda4cd2 100644
+index f7e405e17a880..773bda4cd2c2f 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -78,6 +78,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -233,7 +233,7 @@ index f7e405e17a..773bda4cd2 100644
   private:
    TabStripModel* model();
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index a7f3504394..63e3ced049 100644
+index a7f35043945be..63e3ced0494b6 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -59,7 +59,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -258,7 +258,7 @@ index a7f3504394..63e3ced049 100644
      <side-panel id="sidePanel" @side-panel-closed="${this.onSidePanelClosed_}">
      </side-panel>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 197b7e0e3a..a294ca5d7f 100644
+index f7dfec38439e9..733f88af6c69b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -31,6 +31,7 @@ import type {SidePanelElement} from './side_panel.js';
@@ -269,7 +269,7 @@ index 197b7e0e3a..a294ca5d7f 100644
  
  const SIDEBAR_HIDDEN_KEY = 'meridian.sidebarHidden';
  
-@@ -306,6 +307,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -304,6 +305,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
      // TODO(crbug.com/537801193): store and restore focus on tab switch.
      this.$.contentRegion.activateTab(tabData.id);
@@ -278,7 +278,7 @@ index 197b7e0e3a..a294ca5d7f 100644
      this.updateUrlForActiveTab_(tabData);
      this.refreshLayout();
    }
-@@ -415,6 +418,31 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -413,6 +416,31 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.sidebarPeek_ = false;
    }
  
@@ -311,7 +311,7 @@ index 197b7e0e3a..a294ca5d7f 100644
      this.$.commandBar.show(/*newTab=*/ true, '');
    }
 diff --git a/chrome/browser/resources/webui_browser/content_region.css b/chrome/browser/resources/webui_browser/content_region.css
-index 485da70ac0..77ac3783ec 100644
+index 485da70ac05ea..77ac3783ec0e3 100644
 --- a/chrome/browser/resources/webui_browser/content_region.css
 +++ b/chrome/browser/resources/webui_browser/content_region.css
 @@ -38,3 +38,74 @@ cr-tab-webview.active {
@@ -390,7 +390,7 @@ index 485da70ac0..77ac3783ec 100644
 +  pointer-events: none;
 +}
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index 9229d35fad..6c51d26add 100644
+index 9229d35fad902..6c51d26addcbb 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -61,6 +61,7 @@ export class ContentRegionElement extends CrLitElement {
@@ -469,7 +469,7 @@ index 9229d35fad..6c51d26add 100644
      const webview = this.webviews.get(tabId);
      assert(webview);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index a549ddc42d..328ac42def 100644
+index a549ddc42d1f1..328ac42def685 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -242,6 +242,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -531,10 +531,10 @@ index a549ddc42d..328ac42def 100644
          label: 'Copy Link',
          action: () => navigator.clipboard.writeText(tab.url),
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index c7266dbb45..352d82f038 100644
+index 21be7f13b5bb9..55b1f1b6aaf5c 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -2067,7 +2067,7 @@ void BrowserCommandController::InitCommandState() {
+@@ -929,7 +929,7 @@ void BrowserCommandController::InitCommandState() {
         {IDC_MERIDIAN_TOGGLE_SIDEBAR, IDC_MERIDIAN_TOGGLE_PIN,
          IDC_MERIDIAN_NEXT_SPACE, IDC_MERIDIAN_PREVIOUS_SPACE,
          IDC_MERIDIAN_NEW_FOLDER, IDC_MERIDIAN_NEXT_TAB,

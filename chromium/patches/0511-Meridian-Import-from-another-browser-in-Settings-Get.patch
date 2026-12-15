@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 8 Dec 2026 03:04:09 +0400
-Subject: [PATCH 513/514] Meridian: Import from another browser in Settings >
+Subject: [PATCH 511/535] Meridian: Import from another browser in Settings >
  Get started; Windows' passwords file never written through a planted link
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 75 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/passwords.cc b/chrome/browser/meridian/passwords.cc
-index 3b0bfa38ee..a6bc5310e4 100644
+index 3b0bfa38ee3af..a6bc5310e4b8f 100644
 --- a/chrome/browser/meridian/passwords.cc
 +++ b/chrome/browser/meridian/passwords.cc
 @@ -27,6 +27,7 @@
@@ -43,7 +43,7 @@ index 3b0bfa38ee..a6bc5310e4 100644
                                path, std::move(csv)),
                            base::BindOnce(
 diff --git a/chrome/browser/meridian/private_file.h b/chrome/browser/meridian/private_file.h
-index 1544621fd6..097313a27e 100644
+index 1544621fd6003..097313a27eb1e 100644
 --- a/chrome/browser/meridian/private_file.h
 +++ b/chrome/browser/meridian/private_file.h
 @@ -21,6 +21,13 @@
@@ -89,7 +89,7 @@ index 1544621fd6..097313a27e 100644
    return base::WriteFile(path, data);
  #endif
 diff --git a/chrome/browser/meridian/private_file_unittest.cc b/chrome/browser/meridian/private_file_unittest.cc
-index 69298b61b2..bab00b27e5 100644
+index 69298b61b237a..bab00b27e521d 100644
 --- a/chrome/browser/meridian/private_file_unittest.cc
 +++ b/chrome/browser/meridian/private_file_unittest.cc
 @@ -75,3 +75,24 @@ TEST(PrivateFileTest, DoesNotFollowASymlink) {
@@ -118,7 +118,7 @@ index 69298b61b2..bab00b27e5 100644
 +}  // namespace meridian
 +#endif  // BUILDFLAG(IS_WIN)
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index f4bbaeac80..6eda32d360 100644
+index f4bbaeac80efb..6eda32d360ab4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -75,6 +75,15 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -138,7 +138,7 @@ index f4bbaeac80..6eda32d360 100644
                    <div class="row">
                      <div class="row-text">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 70c655127f..6722c77cea 100644
+index 70c655127f729..6722c77cea258 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -1979,6 +1979,13 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -156,7 +156,7 @@ index 70c655127f..6722c77cea 100644
      this.fire('meridian-report', {from: 'settings'});
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
-index defc02f17b..f7f353cfa2 100644
+index defc02f17b8d7..f7f353cfa28a9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -114,6 +114,10 @@ export const SETTINGS_INDEX: SettingsEntry[] = [

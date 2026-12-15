@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 10 Dec 2026 23:24:48 +0400
-Subject: [PATCH] Meridian: OSC 7577 in Workbench shells; the Workbench's zsh
- says what runs and when it ends
+Subject: [PATCH 522/535] Meridian: OSC 7577 in Workbench shells; the
+ Workbench's zsh says what runs and when it ends
 
 A shell started with a token from the page (ptyCreate resumeToken) has it in
 OSC7577_TOKEN, as the Program Resume Protocol asks; the page checks the
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 55 insertions(+)
 
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index eddf75f781..4f23375b96 100644
+index eddf75f781db8..4f23375b96f32 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -130,6 +130,13 @@ if [[ -o zle && -z $MERIDIAN_NO_AUTOSUGGEST && -r $MERIDIAN_ZSH_AUTOSUGGEST ]] &
@@ -37,7 +37,7 @@ index eddf75f781..4f23375b96 100644
  ZDOTDIR=$_meridian_zdotdir
  )";
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index f3ee73967d..d282665b69 100644
+index f3ee73967d133..d282665b6932e 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1934,6 +1934,44 @@ void WorkbenchHandler::Dispatch(const std::string& method,

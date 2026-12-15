@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 20:00:59 +0400
-Subject: [PATCH 177/502] Meridian: an agent's permission question as a card
+Subject: [PATCH 177/535] Meridian: an agent's permission question as a card
  over any page
 
 Claude Code sessions started from the Workbench get a PermissionRequest hook
@@ -39,7 +39,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index fdee349018..aca4af82a9 100644
+index fdee34901847e..aca4af82a9f28 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -183,6 +183,11 @@ MissionControl::MissionControl(Profile* profile)
@@ -173,7 +173,7 @@ index fdee349018..aca4af82a9 100644
        .Set("counts", Counts())
        .Set("notified", notified_.Clone())
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index b00ca61ede..bd14729938 100644
+index b00ca61edef11..bd147299388ea 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -148,6 +148,21 @@ class MissionControl : public KeyedService,
@@ -227,7 +227,7 @@ index b00ca61ede..bd14729938 100644
    base::ListValue notified_;
    bool quiet_ = false;
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 1f2fb3c66e..cebf74ed9e 100644
+index 1f2fb3c66e47c..cebf74ed9e552 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -765,6 +765,9 @@ interface SidebarHandler {
@@ -241,7 +241,7 @@ index 1f2fb3c66e..cebf74ed9e 100644
    // changes until the page applies it.
    TidyToday(array<TidyTab> tabs)
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index fb9a50d562..d066ae463d 100644
+index fb9a50d562b26..d066ae463dccb 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -662,6 +662,14 @@ void SidebarHandler::RevealMissionNode(const std::string& id,
@@ -260,7 +260,7 @@ index fb9a50d562..d066ae463d 100644
    if (mission::MissionControl* mission =
            mission::MissionControlFactory::GetForProfile(
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 214ef4f391..7f93ead860 100644
+index 214ef4f3912c4..7f93ead860839 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -238,6 +238,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -274,7 +274,7 @@ index 214ef4f391..7f93ead860 100644
                           const std::string& panel,
                           RevealMissionNodeCallback callback) override;
 diff --git a/chrome/browser/meridian/workbench/guard_hook.cc b/chrome/browser/meridian/workbench/guard_hook.cc
-index 7e74795105..c6a6a86489 100644
+index 7e74795105d8b..c6a6a86489055 100644
 --- a/chrome/browser/meridian/workbench/guard_hook.cc
 +++ b/chrome/browser/meridian/workbench/guard_hook.cc
 @@ -59,6 +59,110 @@ bool IsSecret(std::string p) {
@@ -458,7 +458,7 @@ index 7e74795105..c6a6a86489 100644
        base::TrimWhitespaceASCII(answer, base::TRIM_ALL), 0);
    const std::string* decision =
 diff --git a/chrome/browser/meridian/workbench/guard_server.cc b/chrome/browser/meridian/workbench/guard_server.cc
-index 617eff2210..abf6100ecb 100644
+index 617eff2210f23..abf6100ecbbcb 100644
 --- a/chrome/browser/meridian/workbench/guard_server.cc
 +++ b/chrome/browser/meridian/workbench/guard_server.cc
 @@ -249,6 +249,15 @@ class GuardServer::Core : public base::RefCountedThreadSafe<Core> {
@@ -478,7 +478,7 @@ index 617eff2210..abf6100ecb 100644
                  base::BindOnce(&Core::Answer, base::WrapRefCounted(this), conn));
      return std::nullopt;
 diff --git a/chrome/browser/meridian/workbench/guard_server.h b/chrome/browser/meridian/workbench/guard_server.h
-index adfb860511..8f3046b192 100644
+index adfb86051148f..8f3046b1925cb 100644
 --- a/chrome/browser/meridian/workbench/guard_server.h
 +++ b/chrome/browser/meridian/workbench/guard_server.h
 @@ -24,11 +24,20 @@ namespace meridian::workbench {
@@ -504,7 +504,7 @@ index adfb860511..8f3046b192 100644
                                           std::string reason)>;
    using Decide = base::RepeatingCallback<
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 39f34683af..450e0b1852 100644
+index 39f34683afd5a..450e0b1852fff 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -135,10 +135,21 @@ WorkbenchHandler::Result Wrap(base::expected<T, std::string> r) {
@@ -583,7 +583,7 @@ index 39f34683af..450e0b1852 100644
        workbench->UnregisterGuard(guard_token);
        return std::move(reply).Run(base::unexpected(kNoGuard));
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 24bf98cecd..0fdeaa851c 100644
+index 24bf98cecddab..0fdeaa851c6b9 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -152,7 +152,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -597,7 +597,7 @@ index 24bf98cecd..0fdeaa851c 100644
                       GuardServer::Request request,
                       GuardServer::Answer answer);
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index d93526f398..fd052fa3ce 100644
+index d93526f398207..fd052fa3ce892 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -47,6 +47,8 @@ build_webui("build") {
@@ -618,7 +618,7 @@ index d93526f398..fd052fa3ce 100644
      "meridian/update_sheet.css",
      "meridian/command_bar.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index a2b3a4c3b4..39e2e99ecd 100644
+index a2b3a4c3b44e8..39e2e99ecd3cb 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -182,7 +182,11 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -635,7 +635,7 @@ index a2b3a4c3b4..39e2e99ecd 100644
          class="${this.missionToast_.nodeId ? '' : 'plain'}">
        <span class="mt-title">${this.missionToast_.title}</span>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index c4de721bea..c2f2941c49 100644
+index 52602871bc2cb..335373b82aa07 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -22,6 +22,7 @@ import './meridian/ask.js';
@@ -646,7 +646,7 @@ index c4de721bea..c2f2941c49 100644
  import './meridian/ai_consent.js';
  import './meridian/update_sheet.js';
  import './meridian/site_control.js';
-@@ -837,12 +838,24 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -839,12 +840,24 @@ export class WebuiBrowserAppElement extends CrLitElement {
          () => this.missionToast_ = null, e.detail.nodeId ? 8000 : 1500);
    }
  
@@ -673,7 +673,7 @@ index c4de721bea..c2f2941c49 100644
      this.revealMission_(e.detail.id, e.detail.assistant, e.detail.panel || '');
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.css b/chrome/browser/resources/webui_browser/meridian/agent_asks.css
 new file mode 100644
-index 0000000000..f3514c16eb
+index 0000000000000..f3514c16eb61f
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.css
 @@ -0,0 +1,156 @@
@@ -835,7 +835,7 @@ index 0000000000..f3514c16eb
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
 new file mode 100644
-index 0000000000..380b4ab7a9
+index 0000000000000..380b4ab7a998b
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
 @@ -0,0 +1,41 @@
@@ -882,7 +882,7 @@ index 0000000000..380b4ab7a9
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 new file mode 100644
-index 0000000000..7349eaafcc
+index 0000000000000..7349eaafccfc6
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 @@ -0,0 +1,145 @@
@@ -1032,7 +1032,7 @@ index 0000000000..7349eaafcc
 +customElements.define(
 +    MeridianAgentAsksElement.is, MeridianAgentAsksElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index ed8b34d71c..81bce1a913 100644
+index ed8b34d71c7e8..81bce1a913a35 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -76,8 +76,21 @@ export interface MissionHistory {
@@ -1058,7 +1058,7 @@ index ed8b34d71c..81bce1a913 100644
    counts: {working: number, waiting: number, live: number};
    now: number;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index eed0701264..cbddc0e138 100644
+index eed0701264303..cbddc0e138f35 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1210,6 +1210,10 @@ export class MeridianSidebarElement extends CrLitElement implements

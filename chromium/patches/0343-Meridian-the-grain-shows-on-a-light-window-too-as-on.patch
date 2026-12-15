@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 18:14:22 +0400
-Subject: [PATCH 343/502] Meridian: the grain shows on a light window too, as
+Subject: [PATCH 343/535] Meridian: the grain shows on a light window too, as
  on a Retina Mac in Arc
 
 The grain was a flat mid grey with a noisy alpha, so its strength was the
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 14 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 28046f5585..47a3323c85 100644
+index 28046f5585b42..47a3323c859a9 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -15,6 +15,9 @@

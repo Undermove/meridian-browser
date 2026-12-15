@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 18:51:16 +0400
-Subject: [PATCH 128/502] Meridian: an agent's upload no longer crashes Windows
+Subject: [PATCH 128/535] Meridian: an agent's upload no longer crashes Windows
 
 upload_file asked the person with a message built from call->client while
 the same call's last argument moved `call` into the answer's callback. The
@@ -20,7 +20,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  2 files changed, 12 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index ca84106986..aac6c5c8b0 100644
+index ca8410698687e..aac6c5c8b0359 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1973,14 +1973,18 @@ void AgentService::UploadChecked(
@@ -46,7 +46,7 @@ index ca84106986..aac6c5c8b0 100644
                  base::BindOnce(
                      [](base::WeakPtr<AgentService> self,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 1acf09b684..c00cc34401 100644
+index 1acf09b6846cd..c00cc34401490 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -2231,6 +2231,10 @@ void WorkbenchHandler::CreateSandbox(std::string kind,

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:24:28 +0400
-Subject: [PATCH 325/502] Meridian: a click on a command bar suggestion opens
+Subject: [PATCH 325/535] Meridian: a click on a command bar suggestion opens
  it, like Return
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -34,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 132 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index b232644eab..ad21e39e55 100644
+index b232644eab12d..ad21e39e559a8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -27,7 +27,8 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -48,7 +48,7 @@ index b232644eab..ad21e39e55 100644
          <button id="quick" class="tab-row quick ${this.tabSel_ < 0 &&
                  this.quick_.action !== 'none' ? 'sel' : ''}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index f6e536a343..b6dc19e3b8 100644
+index f6e536a343333..b6dc19e3b80a1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -905,6 +905,19 @@ export class MeridianCommandBarElement extends CrLitElement {
@@ -72,7 +72,7 @@ index f6e536a343..b6dc19e3b8 100644
  
  declare global {
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
-index 5511cf7dd7..07e6753711 100644
+index 5511cf7dd7e44..07e6753711230 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 @@ -8,6 +8,7 @@ import '//resources/cr_components/searchbox/searchbox_input.js';

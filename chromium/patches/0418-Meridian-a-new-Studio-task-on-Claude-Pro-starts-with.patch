@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:43:54 +0400
-Subject: [PATCH 418/502] Meridian: a new Studio task on Claude Pro starts with
+Subject: [PATCH 418/535] Meridian: a new Studio task on Claude Pro starts with
  Sonnet
 
 Opus spends a Pro plan's limits within a few Studio tasks. A new Studio
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 84 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
-index c0cde2d14b..26b068cc9a 100644
+index c0cde2d14b5f8..26b068cc9a56c 100644
 --- a/chrome/browser/meridian/workbench/studio.h
 +++ b/chrome/browser/meridian/workbench/studio.h
 @@ -47,6 +47,13 @@ base::DictValue StudioTerms(const base::DictValue& snapshot,
@@ -37,7 +37,7 @@ index c0cde2d14b..26b068cc9a 100644
  
  // A page file Studio may open next to itself: .html, .htm or .pdf.
 diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
-index 44083b1504..992dc53bb2 100644
+index 44083b15048a1..992dc53bb2502 100644
 --- a/chrome/browser/meridian/workbench/studio_core.cc
 +++ b/chrome/browser/meridian/workbench/studio_core.cc
 @@ -13,6 +13,7 @@
@@ -76,7 +76,7 @@ index 44083b1504..992dc53bb2 100644
    const std::string lower = base::ToLowerASCII(path);
    return lower.ends_with(".html") || lower.ends_with(".htm") ||
 diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
-index b8f1b6dcaf..7486efbf1c 100644
+index b8f1b6dcaf8ad..7486efbf1c86d 100644
 --- a/chrome/browser/meridian/workbench/studio_unittest.cc
 +++ b/chrome/browser/meridian/workbench/studio_unittest.cc
 @@ -16,6 +16,21 @@
@@ -102,7 +102,7 @@ index b8f1b6dcaf..7486efbf1c 100644
    base::ScopedTempDir dir;
    ASSERT_TRUE(dir.CreateUniqueTempDir());
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 96c99deb81..f9dae35e65 100644
+index 96c99deb8171c..f9dae35e65abd 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -3087,12 +3087,21 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,

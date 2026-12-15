@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 23:00:12 +0400
-Subject: [PATCH 299/502] Meridian: the call is marked too, and the tab on air
+Subject: [PATCH 299/535] Meridian: the call is marked too, and the tab on air
  can stop sharing
 
 During a share the tab of the call that shares wears its own on-air mark
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  15 files changed, 218 insertions(+)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 87dbd1894f..82c2a4a387 100644
+index 87dbd1894f049..82c2a4a387461 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -1004,6 +1004,11 @@ interface SidebarHandler {
@@ -46,7 +46,7 @@ index 87dbd1894f..82c2a4a387 100644
  
  // A secret file agents may read without asking in one project.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 30af781d99..d74b7a8bc1 100644
+index 30af781d99c32..d74b7a8bc18e2 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -718,6 +718,23 @@ void SidebarHandler::CanShareTabInstead(const tabs_api::NodeId& tab_id,
@@ -74,7 +74,7 @@ index 30af781d99..d74b7a8bc1 100644
    if (HasTestSwitch("meridian-test-keys")) {
      chrome::ExecuteCommand(browser_, command_id);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index ad69f6b774..0f1d82794d 100644
+index ad69f6b774da8..0f1d82794d65d 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -353,6 +353,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -87,7 +87,7 @@ index ad69f6b774..0f1d82794d 100644
    void ControlMedia(const tabs_api::NodeId& tab_id,
                      const std::string& action) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
-index b48092ad73..2583e503dd 100644
+index b48092ad7360d..2583e503dde25 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 @@ -11,6 +11,7 @@ export function getHtml(this: MeridianFavElement) {
@@ -111,7 +111,7 @@ index b48092ad73..2583e503dd 100644
        <button class="fav-share ${this.sharing_ ? 'on' : ''}"
            title="${this.sharing_ ? 'Sharing this tab' : 'Share this tab instead'}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
-index 537eddcf45..2bec142f0c 100644
+index 537eddcf45bd2..2bec142f0c118 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
 @@ -42,6 +42,7 @@ export class MeridianFavElement extends CrLitElement {
@@ -151,7 +151,7 @@ index 537eddcf45..2bec142f0c 100644
      this.host?.onMuteClick(e, this.tab_!, this.audio_ !== 'muted');
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index 95e543d5f2..87d8c00e25 100644
+index 95e543d5f2b17..87d8c00e25793 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -27,6 +27,7 @@ export type IconName =
@@ -172,7 +172,7 @@ index 95e543d5f2..87d8c00e25 100644
        return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5.5L7 9H4v6h3l4 3.5z"/><path d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.5a8 8 0 0 1 0 11"/></svg>`;
      case 'mute':
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index 4877d89d7b..e90ed9720b 100644
+index 4877d89d7b44c..e90ed9720bc7d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -45,6 +45,7 @@ ${this.item?.isFolder ? html`
@@ -196,7 +196,7 @@ index 4877d89d7b..e90ed9720b 100644
        <button class="row-btn share ${this.sharing_ ? 'on' : ''}"
            title="${this.sharing_ ? 'Sharing this tab' : 'Share this tab instead'}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index d5cf3df838..79f1cab362 100644
+index d5cf3df838a9f..79f1cab3628b4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -51,6 +51,7 @@ export class MeridianItemElement extends CrLitElement {
@@ -236,7 +236,7 @@ index d5cf3df838..79f1cab362 100644
      this.host?.onMuteClick(e, this.tab_!, this.audio_ !== 'muted');
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index eb6c2b97d0..a7cf64df3d 100644
+index eb6c2b97d0e1b..a7cf64df3d2f7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -125,6 +125,38 @@ button {
@@ -279,7 +279,7 @@ index eb6c2b97d0..a7cf64df3d 100644
    position: absolute;
    top: 3px;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index f43c88853b..e7c63baef7 100644
+index f43c88853b291..e7c63baef74a3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -57,17 +57,20 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -304,7 +304,7 @@ index f43c88853b..e7c63baef7 100644
          </meridian-tab-row>`}`)}
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 6425518894..6b54d3349c 100644
+index 6425518894b84..6b54d3349c52d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -250,6 +250,9 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -415,7 +415,7 @@ index 6425518894..6b54d3349c 100644
      if (onScreen !== this.sharedOnScreen_) {
        this.sharedOnScreen_ = onScreen;
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index 87fe8eab2e..4979bf000d 100644
+index 87fe8eab2e841..4979bf000d349 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -11,6 +11,7 @@ export function getHtml(this: MeridianTabRowElement) {
@@ -439,7 +439,7 @@ index 87fe8eab2e..4979bf000d 100644
        <button class="row-btn share ${this.sharing_ ? 'on' : ''}"
            title="${this.sharing_ ? 'Sharing this tab' : 'Share this tab instead'}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index 2f7e82abcd..77d142c6d1 100644
+index 2f7e82abcd442..77d142c6d135b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -41,6 +41,7 @@ export class MeridianTabRowElement extends CrLitElement {
@@ -471,10 +471,10 @@ index 2f7e82abcd..77d142c6d1 100644
      this.host?.onMuteClick(e, this.tab!, this.audio_ !== 'muted');
    }
 diff --git a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc
-index 6b385af02d..ffe4994c40 100644
+index 99a3dc4f2c9f9..50048f8401f80 100644
 --- a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc
 +++ b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc
-@@ -521,6 +521,36 @@ void TabSharingUIViews::ShareInstead(WebContents* contents) {
+@@ -581,6 +581,36 @@ void TabSharingUIViews::ShareInstead(WebContents* contents) {
    }
  }
  
@@ -512,10 +512,10 @@ index 6b385af02d..ffe4994c40 100644
    bool is_sharing_allowed_by_policy =
        !capturer_restricted_to_same_origin_ ||
 diff --git a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h
-index fdd086d5c9..2b3bc3a11e 100644
+index 2821a88ed0375..81a093e3e90dd 100644
 --- a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h
 +++ b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h
-@@ -87,6 +87,10 @@ class TabSharingUIViews : public TabSharingUI,
+@@ -89,6 +89,10 @@ class TabSharingUIViews : public TabSharingUI,
    // Meridian: whether a share may move to |contents|, and moving it there.
    static bool CanShareInstead(content::WebContents* contents);
    static void ShareInstead(content::WebContents* contents);

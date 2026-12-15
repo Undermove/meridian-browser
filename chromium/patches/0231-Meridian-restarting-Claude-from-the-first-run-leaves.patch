@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 16:47:31 +0400
-Subject: [PATCH 231/502] Meridian: restarting Claude from the first run leaves
+Subject: [PATCH 231/535] Meridian: restarting Claude from the first run leaves
  a first request ready
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 32 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index e34768d810..bcdc3cd847 100644
+index e34768d810566..bcdc3cd8474f8 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -8,6 +8,7 @@
@@ -74,7 +74,7 @@ index e34768d810..bcdc3cd847 100644
    }
    NSString* bundle = @"com.anthropic.claudefordesktop";
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 54004163a7..b7afa0436e 100644
+index 54004163a7a66..b7afa0436eb3b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -252,7 +252,9 @@ export function getHtml(this: MeridianOnboardingElement) {

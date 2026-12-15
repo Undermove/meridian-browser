@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 13:15:41 +0400
-Subject: [PATCH 285/502] Meridian: Workbench API.md documents tab placement
+Subject: [PATCH 285/535] Meridian: Workbench API.md documents tab placement
  settings and stable selectors
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 49 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
-index 91266145b1..4b98ecb07f 100644
+index 91266145b1346..4b98ecb07f8b3 100644
 --- a/chrome/browser/meridian/workbench/customizations_texts.h
 +++ b/chrome/browser/meridian/workbench/customizations_texts.h
 @@ -82,32 +82,62 @@ with data you didn't write.

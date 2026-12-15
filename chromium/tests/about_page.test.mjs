@@ -26,7 +26,7 @@ const PUB = KEY.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).
 const EL = `(() => { const walk = (root) => { for (const el of root.querySelectorAll('*')) { if (el.localName === 'settings-about-page') return el; if (el.shadowRoot) { const f = walk(el.shadowRoot); if (f) return f; } } return null; }; return walk(document); })()`;
 // The page's own view of things: the update event its handler sent it, the
 // version line and the Relaunch button.
-const ABOUT = `(() => { const el = ${EL}; if (!el) return null; const e = el.currentUpdateStatusEvent_; return { version: el.shadowRoot.querySelector('.secondary')?.textContent.trim(), status: e ? e.status : null, updateVersion: e ? (e.version || '') : null, message: e ? (e.message || '') : null, relaunch: !el.shadowRoot.querySelector('#relaunch')?.hidden }; })()`;
+const ABOUT = `(() => { const el = ${EL}; if (!el) return null; const e = el.currentUpdateStatusEvent_; return { version: el.shadowRoot.querySelector('div.secondary')?.textContent.trim(), status: e ? e.status : null, updateVersion: e ? (e.version || '') : null, message: e ? (e.message || '') : null, relaunch: !el.shadowRoot.querySelector('#relaunch')?.hidden }; })()`;
 
 // The About page in a tab, and its state.
 async function openAbout(b) {

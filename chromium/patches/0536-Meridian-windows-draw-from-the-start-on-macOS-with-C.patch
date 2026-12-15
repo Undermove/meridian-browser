@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Tue, 15 Dec 2026 00:59:11 +0400
+Subject: [PATCH] Meridian: windows draw from the start on macOS with Chromium
+ 160
+
+Chromium 160's field-trial testing config turns on
+MacPumpTasksBeforeFinishLaunching (in WebUIReloadButtonStudy): tasks run
+before -applicationWillFinishLaunching:, so the first browser window is
+set up before Meridian's launch code there. With it, a window put in the
+background (E2E tests, --meridian-test-background) came up hidden: no
+frames, document.visibilityState "hidden", so clicks, animations, the page
+grab and bubbles all stood still. The feature is out of the study, as in
+159 (it is off by default).
+---
+ testing/variations/fieldtrial_testing_config.json | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
+index e838db8cee9..8a810d26b38 100644
+--- a/testing/variations/fieldtrial_testing_config.json
++++ b/testing/variations/fieldtrial_testing_config.json
+@@ -22060,7 +22060,6 @@
+                         "InitialWebUIWithoutTranslateForNtp",
+                         "LazyKeyedServiceInstantiation",
+                         "MacDeferInputContextUntilFirstPaint",
+-                        "MacPumpTasksBeforeFinishLaunching",
+                         "OmniboxAimPopupDeferCreation",
+                         "OmniboxWebUIPopupDeferCreation",
+                         "OptimizeVariationsIpc",
+@@ -22123,7 +22122,6 @@
+                         "InitialWebUIWithoutTranslateForNtp",
+                         "LazyKeyedServiceInstantiation",
+                         "MacDeferInputContextUntilFirstPaint",
+-                        "MacPumpTasksBeforeFinishLaunching",
+                         "OmniboxAimPopupDeferCreation",
+                         "OmniboxWebUIPopupDeferCreation",
+                         "OptimizeVariationsIpc",

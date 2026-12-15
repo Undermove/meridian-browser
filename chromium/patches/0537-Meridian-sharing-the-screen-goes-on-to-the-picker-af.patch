@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Tue, 15 Dec 2026 01:58:11 +0400
+Subject: [PATCH] Meridian: sharing the screen goes on to the picker after the
+ sheet (Chromium 160)
+
+Chromium 160 processes a screen-sharing request once
+(PendingAccessRequest::processing_started). A request Meridian holds for
+its "Sharing your screen takes one switch on your Mac" sheet came back
+already started, so after the sheet's OK the picker never came and the
+page waited for good. The flag is cleared before the request goes on.
+---
+ chrome/browser/media/webrtc/display_media_access_handler.cc | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/chrome/browser/media/webrtc/display_media_access_handler.cc b/chrome/browser/media/webrtc/display_media_access_handler.cc
+index ccd244d1427..dede8fa7ee9 100644
+--- a/chrome/browser/media/webrtc/display_media_access_handler.cc
++++ b/chrome/browser/media/webrtc/display_media_access_handler.cc
+@@ -497,6 +497,9 @@ void DisplayMediaAccessHandler::ResumeAfterExplaining(
+   if (it == pending_requests_.end() || it->second.empty()) {
+     return;
+   }
++  // Chromium 160 processes a request once (processing_started); this one
++  // stopped at the sheet and goes on from the start.
++  it->second.front()->processing_started = false;
+   ProcessQueuedAccessRequest(it->second, web_contents.get());
+ }
+ 

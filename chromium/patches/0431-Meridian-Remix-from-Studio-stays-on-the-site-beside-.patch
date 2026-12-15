@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 22:27:21 +0400
-Subject: [PATCH 431/502] =?UTF-8?q?Meridian:=20Remix=20from=20Studio=20sta?=
+Subject: [PATCH 431/535] =?UTF-8?q?Meridian:=20Remix=20from=20Studio=20sta?=
  =?UTF-8?q?ys=20on=20the=20site=20beside=20it;=20Studio=20hears=20=C2=ABth?=
  =?UTF-8?q?e=20check=20turned=20it=20down=C2=BB=20and=20can=20show=20it=20?=
  =?UTF-8?q?anyway?=
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 48 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 8d2da7dfbb..8cf06c0578 100644
+index 8d2da7dfbbb09..8cf06c0578175 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -902,11 +902,18 @@ void SidebarHandler::ShowMissionControl(Profile* profile,
@@ -73,7 +73,7 @@ index 8d2da7dfbb..8cf06c0578 100644
    BoostService* service =
        profile ? BoostServiceFactory::GetForProfile(profile) : nullptr;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index e85b5e50e4..2a84feabe6 100644
+index e85b5e50e490b..2a84feabe68bb 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -88,9 +88,12 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -110,7 +110,7 @@ index e85b5e50e4..2a84feabe6 100644
    // profile kept loaded while it shows its sidebar.
    std::string profile_id_;
 diff --git a/chrome/browser/meridian/sidebar_handler_remix.cc b/chrome/browser/meridian/sidebar_handler_remix.cc
-index 03cfc6737d..eaa5e19221 100644
+index 03cfc6737d08c..eaa5e192210b4 100644
 --- a/chrome/browser/meridian/sidebar_handler_remix.cc
 +++ b/chrome/browser/meridian/sidebar_handler_remix.cc
 @@ -377,7 +377,7 @@ void SidebarHandler::RemixAsk(const std::string& session_id,
@@ -123,7 +123,7 @@ index 03cfc6737d..eaa5e19221 100644
        target ? target->GetPrimaryMainFrame() : nullptr;
    if (!ai || !frame || !frame->IsRenderFrameLive() ||
 diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
-index 303447ce7a..a8341088e1 100644
+index 303447ce7a8ab..a8341088e1140 100644
 --- a/chrome/browser/meridian/sidebar_handler_studio.cc
 +++ b/chrome/browser/meridian/sidebar_handler_studio.cc
 @@ -113,7 +113,8 @@ void SidebarHandler::SetStudioPersonaOffered() {
@@ -137,7 +137,7 @@ index 303447ce7a..a8341088e1 100644
    }
    workbench::WorkbenchHandler::StudioRemixState(browser_->GetProfile(), state,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 26a05b4307..0cf0d7dee0 100644
+index 26a05b430755e..0cf0d7dee0ef0 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -4441,8 +4441,10 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
@@ -153,7 +153,7 @@ index 26a05b4307..0cf0d7dee0 100644
    }
    const std::string* url = message.FindString("url");
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index bb4e1f01b8..3f07e70944 100644
+index bb4e1f01b889d..3f07e7094493e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -184,7 +184,13 @@ export class MeridianRemixPanelElement extends CrLitElement {

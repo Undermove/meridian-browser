@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:12 +0400
-Subject: [PATCH 470/502] Meridian: the empty strip above the page moves the
+Subject: [PATCH 470/535] Meridian: the empty strip above the page moves the
  window, as Arc's
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 152 insertions(+)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index b2f0d787f0..244f2fa488 100644
+index b2f0d787f0c67..244f2fa48891b 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -782,6 +782,15 @@ interface SidebarHandler {
@@ -46,7 +46,7 @@ index b2f0d787f0..244f2fa488 100644
    // picture-in-picture window, frame and page (PNG, base64; empty if none).
    TestFloatingWindowShot() => (string png_base64);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4281c4b6a4..5de3d5f2b1 100644
+index 4281c4b6a4262..5de3d5f2b11cb 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -103,6 +103,7 @@
@@ -89,7 +89,7 @@ index 4281c4b6a4..5de3d5f2b1 100644
  // not a browser window), each "PictureInPicture onTop=0|1 top=<hit test 12px
  // under the top edge, mid-width> page=<hit test 40% down>". Spaces of the
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 97848119e1..1a1fb91235 100644
+index 97848119e164e..1a1fb91235464 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -203,6 +203,12 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -106,7 +106,7 @@ index 97848119e1..1a1fb91235 100644
    void SwitchKeyboardLayout(const std::string& language) override;
    void CopyLink() override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index d13e5e0106..2c94e6fd20 100644
+index d13e5e0106e6c..2c94e6fd208d0 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -30,6 +30,7 @@
@@ -216,7 +216,7 @@ index d13e5e0106..2c94e6fd20 100644
    // Test browsers leave the person's keyboard alone.
    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 8cb16831e1..47394c5a2c 100644
+index 8cb16831e1a77..47394c5a2c3f4 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -350,6 +350,21 @@ meridian-sidebar {

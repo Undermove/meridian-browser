@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 13:25:09 +0400
-Subject: [PATCH] Meridian: the agent's first click in a tab just opened in the
- background reaches the page
+Subject: [PATCH 532/535] Meridian: the agent's first click in a tab just
+ opened in the background reaches the page
 
 A tab opened or woken in the background drops mouse presses until its
 first frame: Blink defers main frame updates while the page loads and

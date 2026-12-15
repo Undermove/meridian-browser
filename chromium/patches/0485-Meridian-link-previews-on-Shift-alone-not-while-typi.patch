@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 14:13:38 +0400
-Subject: [PATCH 486/502] Meridian: link previews on Shift alone, not while
+Subject: [PATCH 485/535] Meridian: link previews on Shift alone, not while
  typing
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 131 insertions(+), 15 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index b0cd32e5a7..581007ee87 100644
+index b0cd32e5a7c4e..581007ee872c8 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -821,7 +821,8 @@ void AiService::PreviewLink(const GURL& url,
@@ -44,7 +44,7 @@ index b0cd32e5a7..581007ee87 100644
              }
              self->SummarizePage(url, page.title,
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index a5541261cf..318f6fa2a7 100644
+index a5541261cfeaf..318f6fa2a77c3 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -168,6 +168,8 @@ class AiService : public KeyedService {
@@ -57,7 +57,7 @@ index a5541261cf..318f6fa2a7 100644
    void PreviewLink(const GURL& url,
                     const std::string& space_id,
 diff --git a/chrome/browser/meridian/status_bubble.cc b/chrome/browser/meridian/status_bubble.cc
-index 41dc799824..ca67656364 100644
+index 41dc799824bbd..ca67656364e25 100644
 --- a/chrome/browser/meridian/status_bubble.cc
 +++ b/chrome/browser/meridian/status_bubble.cc
 @@ -19,6 +19,18 @@
@@ -221,7 +221,7 @@ index 41dc799824..ca67656364 100644
  
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/status_bubble.h b/chrome/browser/meridian/status_bubble.h
-index 8101e64e2f..a22d3eb2e6 100644
+index 8101e64e2ff72..a22d3eb2e6384 100644
 --- a/chrome/browser/meridian/status_bubble.h
 +++ b/chrome/browser/meridian/status_bubble.h
 @@ -9,6 +9,8 @@
@@ -274,10 +274,10 @@ index 8101e64e2f..a22d3eb2e6 100644
    int watched_process_ = -1;
    int watched_routing_ = -1;
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index ea558f0f94..ba9c287299 100644
+index 952798e46ce12..1a61861827fd8 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -1026,6 +1026,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1028,6 +1028,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
    // From a space's menu (that space) or Settings (the active one).
    protected onMeridianLinkPreview_(e: CustomEvent<LinkPreview>) {
      const p = e.detail;

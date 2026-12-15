@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 17:46:43 +0400
-Subject: [PATCH 063/502] =?UTF-8?q?Meridian:=20Arc's=20=E2=87=A7=E2=8C=A5?=
+Subject: [PATCH 063/535] =?UTF-8?q?Meridian:=20Arc's=20=E2=87=A7=E2=8C=A5?=
  =?UTF-8?q?=E2=8C=98C=20Copy=20URL=20as=20Markdown=20and=20=E2=8C=A5?=
  =?UTF-8?q?=E2=8C=98N=20New=20Little=20Window?=
 MIME-Version: 1.0
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 57 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 672e30ac1b..ae2391d5b9 100644
+index 358de15d0253e..2ce03e9095e20 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -131,6 +131,8 @@
@@ -39,7 +39,7 @@ index 672e30ac1b..ae2391d5b9 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
-index f3c50d0404..fd308ac195 100644
+index f3c50d0404ce1..fd308ac195e9c 100644
 --- a/chrome/app/meridian_strings.grdp
 +++ b/chrome/app/meridian_strings.grdp
 @@ -40,6 +40,12 @@
@@ -56,7 +56,7 @@ index f3c50d0404..fd308ac195 100644
      Chat
    </message>
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index ca2699dfcb..11a23265bd 100644
+index ca2699dfcb606..11a23265bdc77 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -259,6 +259,7 @@ source_set("meridian") {
@@ -68,7 +68,7 @@ index ca2699dfcb..11a23265bd 100644
      "//services/media_session/public/mojom",
      "//third_party/re2",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index c811b82c59..f6cbdc0d2c 100644
+index c811b82c594c9..f6cbdc0d2c527 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -509,6 +509,9 @@ interface SidebarHandler {
@@ -82,7 +82,7 @@ index c811b82c59..f6cbdc0d2c 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index c421157668..bb70c46e4e 100644
+index c421157668fd7..bb70c46e4ee4b 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -12,6 +12,7 @@
@@ -145,7 +145,7 @@ index c421157668..bb70c46e4e 100644
    int arg = 0;
    if (id >= IDC_SELECT_TAB_0 && id <= IDC_SELECT_TAB_7) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 5af3d0fde1..831ccc9f76 100644
+index 5af3d0fde1012..831ccc9f76cfa 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -147,6 +147,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -157,10 +157,10 @@ index 5af3d0fde1..831ccc9f76 100644
                      const std::string& characters,
                      uint32_t modifiers) override;
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index e0bdd82e72..14c3cc063b 100644
+index 7b6907b7a00e8..d4d8abdf0dba7 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -651,13 +651,13 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(
+@@ -522,13 +522,13 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(
  
  namespace {
  
@@ -176,7 +176,7 @@ index e0bdd82e72..14c3cc063b 100644
  }
  
  }  // namespace
-@@ -2098,7 +2098,8 @@ void BrowserCommandController::InitCommandState() {
+@@ -960,7 +960,8 @@ void BrowserCommandController::InitCommandState() {
          IDC_MERIDIAN_ARCHIVE, IDC_MERIDIAN_CLEAR_TODAY,
          IDC_MERIDIAN_WELCOME_TOUR, IDC_MERIDIAN_IMPORT_ARC,
          IDC_MERIDIAN_ASK, IDC_MERIDIAN_CHAT, IDC_MERIDIAN_WORKBENCH,
@@ -187,7 +187,7 @@ index e0bdd82e72..14c3cc063b 100644
    }
    for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
 diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-index 1b71244927..440d8d6320 100644
+index 8676d7d748011..7384dc00b9746 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 @@ -57,6 +57,10 @@ const struct AcceleratorMapping {
@@ -202,7 +202,7 @@ index 1b71244927..440d8d6320 100644
      {IDC_MERIDIAN_ASK, ui::EF_COMMAND_DOWN, ui::VKEY_J},
      {IDC_MERIDIAN_CHAT, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_J},
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 34b0502779..62e31ac619 100644
+index 34b05027799f3..62e31ac619236 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -128,6 +128,9 @@ NSMenuItem* BuildFileMenu(NSApplication* nsapp,

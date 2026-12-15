@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 03:39:33 +0400
-Subject: [PATCH 053/502] Meridian: Switch to Tab in the command bar; panels
+Subject: [PATCH 053/535] Meridian: Switch to Tab in the command bar; panels
  close each other; the chat steps aside
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 209 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 125787075e..f40167fa0b 100644
+index 125787075ef64..f40167fa0b332 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -111,7 +111,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -43,7 +43,7 @@ index 125787075e..f40167fa0b 100644
    <meridian-onboarding id="onboarding"></meridian-onboarding>
    <meridian-settings id="settings"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 45dc8838cb..15347c0767 100644
+index d6a3a046b79b4..577eb174cbd52 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -44,7 +44,7 @@ import type {MeridianArchiveElement} from './meridian/archive.js';
@@ -71,7 +71,7 @@ index 45dc8838cb..15347c0767 100644
    protected accessor tabStripInset_: number =
        loadTimeData.valueExists('tabStripInset') ?
        loadTimeData.getInteger('tabStripInset') :
-@@ -387,8 +389,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -385,8 +387,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
      // TODO(crbug.com/537801193): store and restore focus on tab switch.
      this.$.contentRegion.activateTab(tabData.id);
@@ -86,7 +86,7 @@ index 45dc8838cb..15347c0767 100644
      }
      this.activeTabId_ = tabData.id;
      this.updateSplit_();
-@@ -462,7 +469,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -460,7 +467,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
    // ⌘L and the like: the command bar, editing the current URL.
    protected setFocusToLocationBar(_isUserInitiated: boolean) {
@@ -95,7 +95,7 @@ index 45dc8838cb..15347c0767 100644
    }
  
    protected onUrlPillClick_(e: Event) {
-@@ -470,7 +477,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -468,7 +475,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
              'locationIconButton')!)) {
        return;
      }
@@ -104,7 +104,7 @@ index 45dc8838cb..15347c0767 100644
    }
  
    override updated(changed: PropertyValues<this>) {
-@@ -589,6 +596,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -587,6 +594,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianOnboarding_(e: CustomEvent<'tour'|'arc'>) {
@@ -112,7 +112,7 @@ index 45dc8838cb..15347c0767 100644
      this.$.onboarding.show(e.detail);
    }
  
-@@ -644,6 +652,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -642,6 +650,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianMission_(e: CustomEvent<string>) {
@@ -120,7 +120,7 @@ index 45dc8838cb..15347c0767 100644
      if (e.detail) {
        this.$.mission.show(e.detail);
      } else {
-@@ -694,10 +703,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -692,10 +701,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianChat_() {
@@ -133,7 +133,7 @@ index 45dc8838cb..15347c0767 100644
      this.$.tidy.show(e.detail);
    }
  
-@@ -706,6 +717,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -704,6 +715,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianEditTheme_(e: CustomEvent<Space|null>) {
@@ -141,7 +141,7 @@ index 45dc8838cb..15347c0767 100644
      const space = e.detail || this.$.tabstrip.activeSpace();
      if (space) {
        this.$.themeEditor.show(space);
-@@ -713,10 +725,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -711,10 +723,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianShowSettings_(e: CustomEvent<SectionId|undefined>) {
@@ -154,7 +154,7 @@ index 45dc8838cb..15347c0767 100644
      this.$.ask.toggle();
    }
  
-@@ -727,7 +741,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -725,7 +739,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
    protected onMeridianHomeAction_(e: CustomEvent<string>) {
      switch (e.detail) {
        case 'command-bar':
@@ -163,7 +163,7 @@ index 45dc8838cb..15347c0767 100644
          break;
        case 'edit-theme': {
          const space = this.$.tabstrip.activeSpace();
-@@ -778,11 +792,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -776,11 +790,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianShowArchive_() {
@@ -176,8 +176,8 @@ index 45dc8838cb..15347c0767 100644
 +    this.showCommandBar_(/*newTab=*/ true, '');
    }
  
-   protected setReloadStopState(isLoading: boolean) {
-@@ -908,6 +923,16 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   private setReloadStopState(isLoading: boolean) {
+@@ -906,6 +921,16 @@ export class WebuiBrowserAppElement extends CrLitElement {
      return this.linkCopied_ ? 'check' : 'link';
    }
  
@@ -195,7 +195,7 @@ index 45dc8838cb..15347c0767 100644
      e.stopPropagation();
      navigator.clipboard.writeText(this.url_);
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index 5b906743aa..f3b5f4851a 100644
+index 5b906743aa24e..f3b5f4851aff6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -140,3 +140,63 @@ webui-browser-searchbox {
@@ -263,7 +263,7 @@ index 5b906743aa..f3b5f4851a 100644
 +  text-overflow: ellipsis;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 78da6a7725..3b0ebd5c87 100644
+index 78da6a7725025..3b0ebd5c87e4f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -13,8 +13,21 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -289,7 +289,7 @@ index 78da6a7725..3b0ebd5c87 100644
        <button id="ask" class="ask" @click="${this.onAskClick_}">
          <span class="spark">✦</span> Ask Meridian
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 0edd3c47c3..7998c3da42 100644
+index 0edd3c47c3547..7998c3da4286c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -9,6 +9,7 @@
@@ -426,7 +426,7 @@ index 0edd3c47c3..7998c3da42 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index a048674ad4..7d6ca92b16 100644
+index a048674ad4133..7d6ca92b16037 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -33,6 +33,7 @@ import './tab_row.js';
@@ -462,7 +462,7 @@ index a048674ad4..7d6ca92b16 100644
    // pinned items (not inside collapsed folders), then Today.
    private navOrder_(): Array<{item?: Item, tab?: Tab}> {
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
-index a989d02fb0..1e8e89875e 100644
+index a989d02fb0395..1e8e89875e2d6 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
 @@ -14,7 +14,7 @@ export function getHtml(this: WebuiBrowserSearchboxElement) {
@@ -475,7 +475,7 @@ index a989d02fb0..1e8e89875e 100644
        ?multi-line-enabled="${this.multiLineEnabled}"
        placeholder-text="${this.computePlaceholderText_()}"
 diff --git a/ui/webui/resources/cr_components/searchbox/searchbox_input.css b/ui/webui/resources/cr_components/searchbox/searchbox_input.css
-index 1d6ef93195..75f5ed25ba 100644
+index 1d6ef93195bfc..75f5ed25ba731 100644
 --- a/ui/webui/resources/cr_components/searchbox/searchbox_input.css
 +++ b/ui/webui/resources/cr_components/searchbox/searchbox_input.css
 @@ -262,7 +262,8 @@ input::-webkit-search-cancel-button {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:08:54 +0400
-Subject: [PATCH 371/502] Meridian: hero_picker/boost_editor CSS pass the webui
+Subject: [PATCH 371/535] Meridian: hero_picker/boost_editor CSS pass the webui
  stylelint (formatting only)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 317 insertions(+), 54 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index f10484d9c8..52aee7ec8d 100644
+index f10484d9c888f..52aee7ec8d91d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -363,15 +363,15 @@ svg {
@@ -46,7 +46,7 @@ index f10484d9c8..52aee7ec8d 100644
    position: relative;
    aspect-ratio: 1;
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index c5a16bac18..61e69ff934 100644
+index c5a16bac18325..61e69ff9344d5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 @@ -7,83 +7,346 @@

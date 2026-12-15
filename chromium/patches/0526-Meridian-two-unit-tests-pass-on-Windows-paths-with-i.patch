@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 00:24:49 +0400
-Subject: [PATCH] Meridian: two unit tests pass on Windows (paths with its own
- separator)
+Subject: [PATCH 526/535] Meridian: two unit tests pass on Windows (paths with
+ its own separator)
 
 ---
  chrome/browser/meridian/workbench/chat_copies_unittest.cc | 8 ++++----

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 11:05:03 +0400
-Subject: [PATCH 002/502] Meridian: select tabs on press in the vertical list;
+Subject: [PATCH 002/535] Meridian: select tabs on press in the vertical list;
  sidebar width
 
 ---
@@ -12,7 +12,7 @@ Subject: [PATCH 002/502] Meridian: select tabs on press in the vertical list;
  4 files changed, 24 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 66df3244c8..667ce3e8bd 100644
+index 66df3244c8227..667ce3e8bd297 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -85,6 +85,7 @@
@@ -24,7 +24,7 @@ index 66df3244c8..667ce3e8bd 100644
    flex: none;
    display: flex;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 4a89ee2a45..9ca44141ca 100644
+index 4a89ee2a45206..9ca44141ca0c8 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -10,7 +10,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -46,10 +46,10 @@ index 4a89ee2a45..9ca44141ca 100644
            ?inactive-frame="${this.inactive_}" @tab-added="${this.onTabAdded_}"
            @tab-closed="${this.onTabClosed_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index f972a010b4..60867d2d55 100644
+index 47479b53bcdd4..07f0125bb2f0f 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -331,7 +331,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -329,7 +329,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
    protected onTabDragMousedown_(e: MouseEvent) {
      if (e.target instanceof TabStripElement) {
@@ -59,7 +59,7 @@ index f972a010b4..60867d2d55 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/tab_strip/tab_strip.ts b/chrome/browser/resources/webui_browser/tab_strip/tab_strip.ts
-index 0cbaa1a47e..5203afc178 100644
+index e83b6ce4f7316..a58c3d6d63949 100644
 --- a/chrome/browser/resources/webui_browser/tab_strip/tab_strip.ts
 +++ b/chrome/browser/resources/webui_browser/tab_strip/tab_strip.ts
 @@ -481,6 +481,26 @@ export class TabStripElement extends CrLitElement implements

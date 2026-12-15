@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sat, 21 Nov 2026 01:25:14 +0400
-Subject: [PATCH 213/502] Meridian: agent CLIs where they can't run: "macOS
+Subject: [PATCH 213/535] Meridian: agent CLIs where they can't run: "macOS
  only for now", not offered
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -25,7 +25,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  5 files changed, 36 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 6e461b2643..afb208bdb6 100644
+index 6e461b2643012..afb208bdb63b1 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -21,6 +21,7 @@
@@ -81,7 +81,7 @@ index 6e461b2643..afb208bdb6 100644
    r->cancel = base::MakeRefCounted<CancelFlag>();
    r->parser = MakeParser(*p);
 diff --git a/chrome/browser/meridian/ai/local_agents.h b/chrome/browser/meridian/ai/local_agents.h
-index 6ff841add0..f8689c577b 100644
+index 6ff841add00e5..f8689c577b58d 100644
 --- a/chrome/browser/meridian/ai/local_agents.h
 +++ b/chrome/browser/meridian/ai/local_agents.h
 @@ -47,6 +47,8 @@ class LocalAgents {
@@ -94,7 +94,7 @@ index 6ff841add0..f8689c577b 100644
  
    // Blocking: `<start_with> server start`, in the background; whether it
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 8760d2af97..f96ed2aacc 100644
+index 8760d2af977e4..f96ed2aaccdfb 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -446,6 +446,9 @@ struct AiProvider {
@@ -108,7 +108,7 @@ index 8760d2af97..f96ed2aacc 100644
    string docs;
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index d96dd85dec..d0ed9b7c5c 100644
+index d96dd85dec4ce..d0ed9b7c5cb55 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1148,6 +1148,7 @@ void SidebarHandler::GetAiProviders(bool fresh,
@@ -120,7 +120,7 @@ index d96dd85dec..d0ed9b7c5c 100644
                m->docs = p->docs;
                out.push_back(std::move(m));
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 6e48219ad7..988bd764fa 100644
+index 6e48219ad7f0d..988bd764fabb0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -517,7 +517,11 @@ export class MeridianSettingsElement extends CrLitElement {

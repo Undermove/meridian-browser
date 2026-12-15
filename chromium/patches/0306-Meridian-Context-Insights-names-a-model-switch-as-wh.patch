@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 04:36:44 +0400
-Subject: [PATCH 306/502] Meridian: Context Insights names a model switch as
+Subject: [PATCH 306/535] Meridian: Context Insights names a model switch as
  what made a turn cost
 
 The prompt cache is per model: after a switch (Sonnet to Opus, say) the
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 93 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
-index df41eb1440..4d078c036b 100644
+index df41eb1440cd6..4d078c036b557 100644
 --- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -427,6 +427,40 @@ TEST_F(AgentSessionsTest, OpenCodeSessionInTheDatabase) {
@@ -64,7 +64,7 @@ index df41eb1440..4d078c036b 100644
    for (const char* kind : {"codex", "qwen", "gemini", "copilot", "opencode"}) {
      EXPECT_TRUE(InsightsFormatOf(kind).has_value()) << kind;
 diff --git a/chrome/browser/meridian/workbench/context_insights.cc b/chrome/browser/meridian/workbench/context_insights.cc
-index d8d68807d4..01c00b0a5c 100644
+index d8d68807d45b4..01c00b0a5ca8a 100644
 --- a/chrome/browser/meridian/workbench/context_insights.cc
 +++ b/chrome/browser/meridian/workbench/context_insights.cc
 @@ -177,12 +177,13 @@ enum Cause {
@@ -169,7 +169,7 @@ index d8d68807d4..01c00b0a5c 100644
      }
      for (const GeminiRecord::Call& c : r.calls) {
 diff --git a/chrome/browser/meridian/workbench/context_insights.h b/chrome/browser/meridian/workbench/context_insights.h
-index c09b71b216..e6aecc91b7 100644
+index c09b71b216024..e6aecc91b7e0c 100644
 --- a/chrome/browser/meridian/workbench/context_insights.h
 +++ b/chrome/browser/meridian/workbench/context_insights.h
 @@ -72,6 +72,9 @@ class ContextInsights {

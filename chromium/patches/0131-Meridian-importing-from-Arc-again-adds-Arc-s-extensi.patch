@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 21:06:31 +0400
-Subject: [PATCH 131/502] Meridian: importing from Arc again adds Arc's
+Subject: [PATCH 131/535] Meridian: importing from Arc again adds Arc's
  extensions again
 
 Arc's extensions were added once per Arc profile: a profile gone through
@@ -22,7 +22,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  2 files changed, 22 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 250bd46346..f2e2b99700 100644
+index 250bd46346cac..f2e2b9970084a 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1880,7 +1880,7 @@ void SidebarHandler::OnArcRead(ImportArcCallback callback,
@@ -101,7 +101,7 @@ index 250bd46346..f2e2b99700 100644
    }
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 232bd0f206..fd60999a56 100644
+index 232bd0f206e52..fd60999a5678f 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -288,8 +288,11 @@ class SidebarHandler : public mojom::SidebarHandler,

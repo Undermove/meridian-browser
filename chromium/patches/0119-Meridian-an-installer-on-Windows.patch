@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 14:42:48 +0400
-Subject: [PATCH 119/502] Meridian: an installer on Windows
+Subject: [PATCH 119/535] Meridian: an installer on Windows
 
 Chromium's own installer (mini_installer) installs Meridian for the current
 user. What it needed:
@@ -22,7 +22,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  4 files changed, 43 insertions(+), 13 deletions(-)
 
 diff --git a/chrome/browser/component_updater/subresource_filter_component_installer.cc b/chrome/browser/component_updater/subresource_filter_component_installer.cc
-index 7a1ada3388..3e25b08e9d 100644
+index 7a1ada3388a7d..3e25b08e9d19c 100644
 --- a/chrome/browser/component_updater/subresource_filter_component_installer.cc
 +++ b/chrome/browser/component_updater/subresource_filter_component_installer.cc
 @@ -174,9 +174,11 @@ base::FilePath MeridianRulesetPath() {
@@ -41,7 +41,7 @@ index 7a1ada3388..3e25b08e9d 100644
  }
  
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
-index babdf1f74b..944a10f61c 100644
+index babdf1f74b716..944a10f61c03c 100644
 --- a/chrome/browser/meridian/workbench/workbench_source.cc
 +++ b/chrome/browser/meridian/workbench/workbench_source.cc
 @@ -72,10 +72,12 @@ base::FilePath WorkbenchSource::Folder() {
@@ -62,7 +62,7 @@ index babdf1f74b..944a10f61c 100644
  }
  
 diff --git a/chrome/install_static/chromium_install_modes.h b/chrome/install_static/chromium_install_modes.h
-index a049e6870f..9332813d5a 100644
+index a049e6870f536..9332813d5abcd 100644
 --- a/chrome/install_static/chromium_install_modes.h
 +++ b/chrome/install_static/chromium_install_modes.h
 @@ -67,14 +67,17 @@ inline constexpr auto kInstallModes = std::to_array<InstallConstants>({
@@ -90,7 +90,7 @@ index a049e6870f..9332813d5a 100644
                             0x6DB4,
                             0x4D6B,
 diff --git a/chrome/tools/build/win/create_installer_archive.py b/chrome/tools/build/win/create_installer_archive.py
-index d11825421e..6f97c500fa 100755
+index d11825421ef50..6f97c500fab2d 100755
 --- a/chrome/tools/build/win/create_installer_archive.py
 +++ b/chrome/tools/build/win/create_installer_archive.py
 @@ -740,6 +740,29 @@ def main(options):
