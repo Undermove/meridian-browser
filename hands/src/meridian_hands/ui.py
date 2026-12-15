@@ -73,6 +73,29 @@ class BarPanel(NSPanel):
         return False
 
 
+class WaveView(NSView):
+    """Bars that follow the microphone's level while it listens."""
+
+    def initWithFrame_(self, frame):
+        self = objc.super(WaveView, self).initWithFrame_(frame)
+        self.levels = [0.0] * 48
+        return self
+
+    def push(self, level):
+        self.levels = self.levels[1:] + [level]
+        self.setNeedsDisplay_(True)
+
+    def drawRect_(self, rect):
+        b = self.bounds()
+        n = len(self.levels)
+        step = b.size.width / n
+        violet(0.9).set()
+        for i, lv in enumerate(self.levels):
+            hgt = max(2.0, lv * b.size.height)
+            NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                NSMakeRect(i * step + 1, (b.size.height - hgt) / 2, max(1.0, step - 2), hgt), 1, 1).fill()
+
+
 class OverlayView(NSView):
     def initWithFrame_(self, frame):
         self = objc.super(OverlayView, self).initWithFrame_(frame)
@@ -121,6 +144,9 @@ class Controller(NSObject):
         self.worker = None
         self.stop_event = threading.Event()
         self.input_watch = None
+        from .voice import Recorder  # noqa: PLC0415
+
+        self.recorder = Recorder()
         self.started_at = 0.0
         self.watch_when_allowed()
         return self
@@ -141,7 +167,13 @@ class Controller(NSObject):
         content = self.bar.contentView()
         content.setWantsLayer_(True)
         content.layer().setCornerRadius_(14)
-        self.field = NSTextField.alloc().initWithFrame_(NSMakeRect(16, 44, w - 130, 28))
+        # Dictation (voice.py): the mic toggles listening, ⌘D too; a wave shows it hears.
+        self.mic = self.button("🎙", NSMakeRect(12, 44, 34, 28), "mic:")
+        self.mic.setToolTip_("Голосом: ⌘D")
+        self.wave = WaveView.alloc().initWithFrame_(NSMakeRect(52, 44, w - 166, 28))
+        self.wave.setHidden_(True)
+        content.addSubview_(self.wave)
+        self.field = NSTextField.alloc().initWithFrame_(NSMakeRect(52, 44, w - 166, 28))
         self.field.setPlaceholderString_(f"{self.hands.name}: что сделать?")
         self.field.setFont_(NSFont.systemFontOfSize_(15))
         self.field.setBezeled_(False)
@@ -211,6 +243,14 @@ class Controller(NSObject):
             if self.busy() and time.monotonic() - self.started_at > START_GRACE_S:
                 self.request_stop(f"person: {why}", pause_text=why)
 
+        def local_keys(event):
+            # ⌘D in the bar: voice on and off.
+            if event.keyCode() == 2 and event.modifierFlags() & (1 << 20):
+                AppHelper.callAfter(self.toggle_voice)
+                return None
+            return event
+
+        NSEvent.addLocalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, local_keys)
         self.input_watch = InputWatch(lambda: self.request_stop("Esc Esc"), hotkey, person)
         if not self.input_watch.start():
             log.error("input watch failed to start")
@@ -277,6 +317,64 @@ class Controller(NSObject):
         self.bar.makeKeyAndOrderFront_(None)
         self.bar.orderFrontRegardless()
         self.bar.makeFirstResponder_(self.field)
+
+    def mic_(self, _sender):
+        self.toggle_voice()
+
+    @objc.python_method
+    def toggle_voice(self):
+        """Listening on, or off: then the words go into the field and the task runs."""
+        voice = self.hands.voice
+        if voice is None or not voice.available():
+            self.say("Голос ещё готовится: напечатайте задачу")
+            return
+        if self.recorder.recording:
+            audio = self.recorder.stop()
+            self.wave.setHidden_(True)
+            self.field.setHidden_(False)
+            self.mic.setTitle_("🎙")
+            if audio is None:
+                self.say("Не расслышал, попробуйте ещё раз")
+                return
+            self.say("Распознаю…")
+
+            def work():
+                try:
+                    words = voice.text(audio)
+                except Exception as error:  # noqa: BLE001
+                    log.exception("voice failed")
+                    AppHelper.callAfter(self.say, f"Голос не сработал: {error}")
+                    return
+                AppHelper.callAfter(self.heard, words)
+
+            threading.Thread(target=work, daemon=True, name="voice").start()
+            return
+        try:
+            self.recorder.start()
+        except Exception as error:  # noqa: BLE001
+            log.exception("microphone failed")
+            self.say(f"Микрофон недоступен: {error}")
+            return
+        self.mic.setTitle_("■")
+        self.field.setHidden_(True)
+        self.wave.setHidden_(False)
+        self.say("Говорите, я слушаю… (⌘D или 🎙 ещё раз: готово)")
+        threading.Thread(target=voice.load, daemon=True, name="voice-load").start()  # warm while they speak
+        self.tick_wave()
+
+    @objc.python_method
+    def tick_wave(self):
+        if self.recorder.recording:
+            self.wave.push(self.recorder.level)
+            AppHelper.callLater(0.05, self.tick_wave)
+
+    @objc.python_method
+    def heard(self, words):
+        if not words:
+            self.say("Не расслышал, попробуйте ещё раз")
+            return
+        self.field.setStringValue_(words)
+        self.go_(None)
 
     def go_(self, _sender):
         from .safety import BRAKE  # noqa: PLC0415

@@ -61,6 +61,9 @@ def start_parent_watch(pid: int | None) -> threading.Thread | None:
     return thread
 
 
+VOICE_MODEL = "parakeet-tdt-0.6b-v3-mlx-8bit"
+
+
 class Hands:
     def __init__(self, model_dir: Path, ask=None, planner: str = "sonnet", name: str = NAME):
         self.model_dir = model_dir
@@ -68,6 +71,10 @@ class Hands:
         self.ask = ask or claude_stream(planner)  # "Кто думает" in Settings picks the planner
         self.ui = None  # set by ui.run_ui: an object with show_bar(), safe to call from any thread
         self.bar_toggles = 0  # the bar shown or hidden by the hotkey or the "bar" op
+        # Dictation's model, next to Dexter's in the models folder (prepare.sh downloads both).
+        from .voice import Transcriber  # noqa: PLC0415
+
+        self.voice = Transcriber(Path(model_dir).parent / VOICE_MODEL)
         self.engine = None
         self.task: Task | None = None
         self.lock = threading.Lock()

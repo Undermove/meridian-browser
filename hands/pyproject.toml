@@ -12,6 +12,9 @@ dependencies = [
     "pyobjc-framework-Vision>=12,<13",
     "pyobjc-framework-Cocoa>=12,<13",
     "pyobjc-framework-ApplicationServices>=12,<13",
+    # Dictation (voice.py): Parakeet on MLX, the microphone through PortAudio.
+    "parakeet-mlx==0.8.1",
+    "sounddevice==0.5.6",
 ]
 
 [project.scripts]
