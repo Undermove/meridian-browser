@@ -106,7 +106,8 @@ class Controller(NSObject):
         self.last_esc = 0.0
         self.pending_confirm = None
         self.build()
-        self.watch()
+        self.watching = False
+        self.watch_when_allowed()
         return self
 
     # windows
@@ -162,6 +163,20 @@ class Controller(NSObject):
         return b
 
     # global keys and the person's own input
+    @objc.python_method
+    def watch_when_allowed(self):
+        """The key and mouse watch starts once Accessibility is on (checked quietly every 2 s):
+        nothing here asks macOS for anything; only the person's button in Meridian does."""
+        from . import mac  # noqa: PLC0415
+
+        if self.watching:
+            return
+        if mac.permissions()["ax"]:
+            self.watching = True
+            self.watch()
+        else:
+            AppHelper.callLater(2.0, self.watch_when_allowed)
+
     @objc.python_method
     def watch(self):
         def on_key(event):

@@ -32,7 +32,11 @@ class FakeHands:
 def test_setup_ui_builds_the_bar_and_keeps_the_controller(monkeypatch):
     from meridian_hands import ui
 
+    from meridian_hands import mac
+
     monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr(mac, "permissions", lambda: {"screen": True, "ax": True})
+    FakeEvent.added = []
     hands = FakeHands()
     controller = ui.setup_ui(hands)
     assert controller in ui._ALIVE
@@ -40,3 +44,41 @@ def test_setup_ui_builds_the_bar_and_keeps_the_controller(monkeypatch):
     assert not controller.bar.isVisible()
     assert not controller.overlay.isVisible()
     assert any(kind == "global" for kind, _ in FakeEvent.added)
+
+
+def test_no_key_watch_until_accessibility_is_on(monkeypatch):
+    """Without Accessibility the sidecar asks nothing and watches nothing; it checks again later."""
+    from meridian_hands import mac, ui
+
+    monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr(mac, "permissions", lambda: {"screen": False, "ax": False})
+    later = []
+    monkeypatch.setattr(ui.AppHelper, "callLater", lambda delay, fn, *a: later.append(delay))
+    monkeypatch.setattr(mac, "request", lambda kind: pytest.fail("must not ask macOS"))
+    FakeEvent.added = []
+    controller = ui.setup_ui(FakeHands())
+    assert FakeEvent.added == []
+    assert not controller.watching
+    assert later == [2.0]
+
+
+def test_permissions_from_many_threads_at_once():
+    """PyObjC's lazy lookup raced (KeyError: 'CGPreflightScreenCaptureAccess') in the status thread."""
+    import threading
+
+    from meridian_hands import mac
+
+    errors = []
+
+    def check():
+        try:
+            mac.permissions()
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+
+    threads = [threading.Thread(target=check) for _ in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []

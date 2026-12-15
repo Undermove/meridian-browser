@@ -27,11 +27,19 @@ def _wait(start) -> tuple:
     return box["args"]
 
 
-def permissions() -> dict:
-    import ApplicationServices as AS  # noqa: PLC0415
-    import Quartz  # noqa: PLC0415
+_PREFLIGHT_LOCK = threading.Lock()
 
-    return {"screen": bool(Quartz.CGPreflightScreenCaptureAccess()), "ax": bool(AS.AXIsProcessTrusted())}
+
+def permissions() -> dict:
+    """What macOS allows now, without asking (preflight only: never a prompt).
+
+    PyObjC resolves these lazily, and two threads resolving the same name at once can fail
+    (KeyError in objc._lazyimport): one at a time."""
+    with _PREFLIGHT_LOCK:
+        import ApplicationServices as AS  # noqa: PLC0415
+        import Quartz  # noqa: PLC0415
+
+        return {"screen": bool(Quartz.CGPreflightScreenCaptureAccess()), "ax": bool(AS.AXIsProcessTrusted())}
 
 
 def request(kind: str) -> bool:
