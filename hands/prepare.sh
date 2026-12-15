@@ -326,9 +326,10 @@ download_part() { # download_part <url> <part> <size>
 }
 
 seed_for() { # seed_for <dir> <rel> <size>: a seed file of the right size, if any
-  local s="${MERIDIAN_HANDS_SEED:-}" c
+  local s="${MERIDIAN_HANDS_SEED:-}" old="" c
   [ -n "$s" ] || return 1
-  for c in "$s/$1/$2" "$( [ "$1" = Dexter-1-0.8B ] && echo "$s/$2" )"; do
+  if [ "$1" = Dexter-1-0.8B ]; then old="$s/$2"; fi
+  for c in "$s/$1/$2" "$old"; do
     if [ -n "$c" ] && [ -f "$c" ] && [ "$(fsize "$c")" = "$3" ]; then echo "$c"; return 0; fi
   done
   return 1
