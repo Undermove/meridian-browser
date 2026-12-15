@@ -516,6 +516,12 @@ def load(timeout: float = 120.0) -> None:
         _llm().load(timeout)
 
 
+def load_soon() -> None:
+    """Start loading in the background (≈1 s); a no-op without the model or once loaded."""
+    if _GEN is None and _llm().available():
+        _llm().load_soon()
+
+
 def parse(text: str, apps: list[str], timeout: float = 1.0) -> Intent | None:
     """The LLM's reading of the phrase as an Intent, or None (not loaded yet, not sure, a task for
     the planner). Never blocks on loading: the first call starts it in the background."""
