@@ -66,6 +66,10 @@ MODIFIERS = {"cmd": "kCGEventFlagMaskCommand", "command": "kCGEventFlagMaskComma
              "control": "kCGEventFlagMaskControl"}
 
 
+class Stopped(Exception):
+    """The brake is on: the step ends here."""
+
+
 class _Quartz:
     """Shared CGEvent plumbing; `post` decides where an event goes."""
 
@@ -91,6 +95,14 @@ class _Quartz:
         return self.tag(event)
 
     def post(self, event) -> None:
+        """Every event goes through the brake (safety.py): after a stop, nothing more goes out."""
+        from .safety import BRAKE  # noqa: PLC0415
+
+        if not BRAKE.allow():
+            raise Stopped(BRAKE.reason or "stopped")
+        self.post_raw(event)
+
+    def post_raw(self, event) -> None:
         raise NotImplementedError
 
     def move(self, x, y, buttons):
@@ -108,12 +120,19 @@ class _Quartz:
         kind, number = (Q.kCGEventLeftMouseDown, Q.kCGMouseButtonLeft) if button == "left" else (
             Q.kCGEventRightMouseDown, Q.kCGMouseButtonRight)
         self.post(self.mouse(kind, x, y, number, clicks))
+        from .safety import BRAKE  # noqa: PLC0415
+
+        BRAKE.held_buttons.add(button)
 
     def release(self, x, y, button, clicks):
         Q = self.Q
         kind, number = (Q.kCGEventLeftMouseUp, Q.kCGMouseButtonLeft) if button == "left" else (
             Q.kCGEventRightMouseUp, Q.kCGMouseButtonRight)
-        self.post(self.mouse(kind, x, y, number, clicks))
+        from .safety import BRAKE  # noqa: PLC0415
+
+        # A release always goes out, even after a stop: nothing stays pressed.
+        self.post_raw(self.mouse(kind, x, y, number, clicks))
+        BRAKE.held_buttons.discard(button)
 
     def scroll(self, x, y, ticks):
         Q = self.Q
@@ -152,7 +171,7 @@ class HidActuator(_Quartz):
     """The real pointer and keyboard (needs Accessibility). Source points are offset by `origin`
     (the captured window's or display's top-left in global screen points)."""
 
-    def post(self, event):
+    def post_raw(self, event):
         self.Q.CGEventPost(self.Q.kCGHIDEventTap, event)
 
 
@@ -172,5 +191,5 @@ class PidActuator(_Quartz):
                                       self.window_id)
         return event
 
-    def post(self, event):
+    def post_raw(self, event):
         self.Q.CGEventPostToPid(self.pid, event)

@@ -24,6 +24,14 @@ class FakeEvent:
         return object()
 
 
+class FakeWatch:
+    def __init__(self, *callbacks):
+        self.callbacks = callbacks
+
+    def start(self):
+        return True
+
+
 class FakeHands:
     name = "Space Dive"
     ui = None
@@ -35,6 +43,7 @@ def test_setup_ui_builds_the_bar_and_keeps_the_controller(monkeypatch):
     from meridian_hands import mac
 
     monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr("meridian_hands.safety.InputWatch", FakeWatch)
     monkeypatch.setattr(mac, "permissions", lambda: {"screen": True, "ax": True})
     FakeEvent.added = []
     hands = FakeHands()
@@ -43,7 +52,7 @@ def test_setup_ui_builds_the_bar_and_keeps_the_controller(monkeypatch):
     assert isinstance(hands.ui, ui.BarHook)
     assert not controller.bar.isVisible()
     assert not controller.overlay.isVisible()
-    assert any(kind == "global" for kind, _ in FakeEvent.added)
+    assert isinstance(controller.input_watch, FakeWatch)
 
 
 def test_no_key_watch_until_accessibility_is_on(monkeypatch):
@@ -51,13 +60,14 @@ def test_no_key_watch_until_accessibility_is_on(monkeypatch):
     from meridian_hands import mac, ui
 
     monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr("meridian_hands.safety.InputWatch", FakeWatch)
     monkeypatch.setattr(mac, "permissions", lambda: {"screen": False, "ax": False})
     later = []
     monkeypatch.setattr(ui.AppHelper, "callLater", lambda delay, fn, *a: later.append(delay))
     monkeypatch.setattr(mac, "request", lambda kind: pytest.fail("must not ask macOS"))
     FakeEvent.added = []
     controller = ui.setup_ui(FakeHands())
-    assert FakeEvent.added == []
+    assert controller.input_watch is None
     assert not controller.watching
     assert later == [2.0]
 
@@ -89,6 +99,7 @@ def test_the_bar_can_take_the_keys(monkeypatch):
     from meridian_hands import mac, ui
 
     monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr("meridian_hands.safety.InputWatch", FakeWatch)
     monkeypatch.setattr(mac, "permissions", lambda: {"screen": True, "ax": True})
     controller = ui.setup_ui(FakeHands())
     assert controller.bar.canBecomeKeyWindow()

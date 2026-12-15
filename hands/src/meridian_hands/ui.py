@@ -56,6 +56,7 @@ SPACE, ESC = 49, 53
 CTRL, ALT = 1 << 18, 1 << 19
 VIOLET = (0.545, 0.424, 1.0)
 DOUBLE_ESC_S = 1.0
+START_GRACE_S = 0.6
 
 
 def violet(alpha=1.0):
@@ -117,6 +118,10 @@ class Controller(NSObject):
         self.pending_confirm = None
         self.build()
         self.watching = False
+        self.worker = None
+        self.stop_event = threading.Event()
+        self.input_watch = None
+        self.started_at = 0.0
         self.watch_when_allowed()
         return self
 
@@ -189,34 +194,57 @@ class Controller(NSObject):
 
     @objc.python_method
     def watch(self):
-        def on_key(event):
-            code, flags = event.keyCode(), event.modifierFlags()
-            if self.ours(event):
-                return
-            if code == SPACE and flags & CTRL and flags & ALT:
-                self.hands.bar_toggles += 1
+        """A session-level listen-only event tap (safety.py), not NSEvent monitors: it sees every
+        app's input, and tells ours (tagged) from the person's."""
+        from .safety import InputWatch  # noqa: PLC0415
+
+        def hotkey():
+            self.hands.bar_toggles += 1
+            log.info("hotkey ⌃⌥Space%s", " (stops the task)" if self.busy() else "")
+            if self.busy():
+                self.request_stop("hotkey ⌃⌥Space")
+            else:
                 AppHelper.callAfter(self.toggle)
-            elif code == ESC:
-                now = time.monotonic()
-                if now - self.last_esc < DOUBLE_ESC_S:
-                    AppHelper.callAfter(self.stop_, None)
-                self.last_esc = now
-            elif self.task is not None and not self.bar.isKeyWindow():
-                AppHelper.callAfter(self.person_took_over, "вы печатаете")
 
-        def on_mouse(event):
-            if self.task is not None and not self.ours(event):
-                AppHelper.callAfter(self.person_took_over, "вы двигаете мышь")
+        def person(why):
+            # A short grace after "Поехали": the hand that pressed it is still on the mouse.
+            if self.busy() and time.monotonic() - self.started_at > START_GRACE_S:
+                self.request_stop(f"person: {why}", pause_text=why)
 
-        NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, on_key)
-        NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(
-            NSEventMaskMouseMoved | NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown, on_mouse)
+        self.input_watch = InputWatch(lambda: self.request_stop("Esc Esc"), hotkey, person)
+        if not self.input_watch.start():
+            log.error("input watch failed to start")
 
-        def local(event):
-            on_key(event)
-            return event
+    @objc.python_method
+    def busy(self) -> bool:
+        return self.worker is not None and self.worker.is_alive()
 
-        NSEvent.addLocalMonitorForEventsMatchingMask_handler_(NSEventMaskKeyDown, local)
+    @objc.python_method
+    def request_stop(self, why, pause_text=None):
+        """From any thread. The brake goes on at once, the planner ends, held input is released;
+        the watchdog makes sure the task's thread follows."""
+        from . import planner  # noqa: PLC0415
+        from .actuators import HidActuator  # noqa: PLC0415
+        from .safety import BRAKE, Watchdog, release_held  # noqa: PLC0415
+
+        if not self.busy():
+            log.info("stop requested (%s): nothing running", why)
+            return
+        if self.stop_event.is_set():
+            return
+        log.info("stop requested (%s)", why)
+        self.stop_event.set()
+        BRAKE.engage(why)
+        killed = planner.stop_planners()
+        if killed:
+            log.info("stop: ended %d planner process(es)", killed)
+        if self.task is not None:
+            self.task.stop.set()
+        poster = HidActuator((0.0, 0.0))
+        release_held(poster.post_raw)
+        AppHelper.callAfter(self.say, f"Пауза: {pause_text}. Управление у вас." if pause_text else "Остановлено")
+        AppHelper.callAfter(self.ended)
+        Watchdog().watch(self.worker, lambda: release_held(poster.post_raw), why)
 
     @objc.python_method
     def ours(self, event) -> bool:
@@ -228,8 +256,8 @@ class Controller(NSObject):
     # actions
     @objc.python_method
     def toggle(self):
-        if self.task is not None:
-            self.stop_(None)
+        if self.busy():
+            self.request_stop("hotkey ⌃⌥Space")
             return
         if self.bar.isVisible():
             self.bar.orderOut_(None)
@@ -251,15 +279,20 @@ class Controller(NSObject):
         self.bar.makeFirstResponder_(self.field)
 
     def go_(self, _sender):
+        from .safety import BRAKE  # noqa: PLC0415
+
         goal = str(self.field.stringValue()).strip()
-        if not goal or self.task is not None:
+        if not goal or self.busy():
             return
-        threading.Thread(target=self.run, args=(goal,), daemon=True).start()
+        self.stop_event = threading.Event()
+        self.started_at = time.monotonic()
+        BRAKE.release()
+        log.info("task requested: %s", goal)
+        self.worker = threading.Thread(target=self.run, args=(goal,), daemon=True, name="task")
+        self.worker.start()
 
     def stop_(self, _sender):
-        if self.task is not None:
-            self.task.stop.set()
-            self.say("Остановлено")
+        self.request_stop("Stop button")
 
     def yes_(self, _sender):
         self.answer(True)
@@ -276,9 +309,7 @@ class Controller(NSObject):
 
     @objc.python_method
     def person_took_over(self, why):
-        if self.task is not None and not self.task.pause.is_set():
-            self.task.stop.set()  # the person's input always wins; they start a new task or say "продолжи"
-            self.say(f"Пауза: {why}. Управление у вас.")
+        self.request_stop(f"person: {why}", pause_text=why)
 
     @objc.python_method
     def say(self, text):
@@ -294,22 +325,33 @@ class Controller(NSObject):
             if missing:  # no planner: say what to do before loading the model
                 AppHelper.callAfter(self.say, missing)
                 return
-            source = mac.DisplaySource(exclude_pid=os.getpid())
-            engine = self.hands.ensure_engine()
+            stop = self.stop_event
+            AppHelper.callAfter(self.started)
             AppHelper.callAfter(self.say, "Готовлюсь…")
+            source = mac.DisplaySource(exclude_pid=os.getpid())
+            log.info("task: loading the model")
+            engine = self.hands.ensure_engine()
+            if stop.is_set():
+                log.info("task stopped while loading")
+                return
             engine.warm(source)
+            if stop.is_set():
+                log.info("task stopped while warming up")
+                return
             task = Task(goal, engine, source, HidActuator(source.origin), self.hands.ask,
                         confirm=self.confirm, news=self.news)
+            task.stop = stop  # one stop for the whole run
             self.task = task
-            AppHelper.callAfter(self.started)
             result = task.run()
-            AppHelper.callAfter(self.say, result.get("say") or {"done": "Готово", "stopped": "Остановлено"}.get(
-                result["outcome"], result["outcome"]))
+            if not stop.is_set():
+                AppHelper.callAfter(self.say, result.get("say") or {"done": "Готово", "stopped": "Остановлено"}.get(
+                    result["outcome"], result["outcome"]))
         except Exception as error:  # noqa: BLE001
             log.exception("task failed")
             AppHelper.callAfter(self.say, f"Не вышло: {error}")
         finally:
             self.task = None
+            log.info("task thread ended")
             AppHelper.callAfter(self.ended)
 
     @objc.python_method

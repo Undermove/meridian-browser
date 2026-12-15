@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import ocr
-from .actuators import Actuator
+from .actuators import Actuator, Stopped
 from .engine import Engine
 from .frames import Source
 
@@ -175,6 +175,22 @@ class StepStream:
         return out
 
 
+# The planner processes running now: a stop ends them at once.
+LIVE: set = set()
+LIVE_LOCK = threading.Lock()
+
+
+def stop_planners() -> int:
+    with LIVE_LOCK:
+        procs = list(LIVE)
+    for proc in procs:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    return len(procs)
+
+
 def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     """Like claude_ask, but yields the reply's text as it is written (pipelining)."""
 
@@ -188,6 +204,8 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
                "--add-dir", str(Path(image_path).parent)]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                 env=claude_env(exe))
+        with LIVE_LOCK:
+            LIVE.add(proc)
         proc.stdin.write(f"{prompt}\n\nThe screen image: {image_path}")
         proc.stdin.close()
         deadline = time.monotonic() + timeout_s
@@ -206,6 +224,8 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
         finally:
             proc.kill()
             proc.wait()
+            with LIVE_LOCK:
+                LIVE.discard(proc)
 
     ask.streams = True
     ask.ready = planner_ready
@@ -244,10 +264,12 @@ class Task:
         missing = ready() if ready else None
         if missing:  # e.g. no Claude Code: say what to do instead of failing round after round
             return self.finish("unavailable", started, missing)
+        log.info("task start: %s", self.goal)
         for n in range(MAX_ROUNDS):
             if self.stop.is_set():
                 return self.finish("stopped", started)
             path = self.snapshot(n)
+            log.info("round %d: planner asked (frame %s)", n + 1, path)
             t = time.perf_counter()
             round_ = Round("", [])
             self.rounds.append(round_)
@@ -284,8 +306,11 @@ class Task:
 
     def step_and_report(self, step: dict, round_: Round) -> str | None:
         round_.steps.append(step)
+        t = time.perf_counter()
         outcome = self.run_step(step)
         round_.results.append(outcome)
+        log.info("step %s -> %s (%.1f s)%s", json.dumps(step, ensure_ascii=False), outcome, time.perf_counter() - t,
+                 f" pointer at {tuple(round(c) for c in self.cursor)}" if self.cursor else "")
         self.news({"kind": "step", "step": step, "outcome": outcome})
         if outcome in ("stopped", "paused", "declined"):
             return outcome
@@ -313,12 +338,22 @@ class Task:
         end = None
         first = True
         while True:
-            step = steps.get()
+            try:
+                step = steps.get(timeout=0.1)
+            except queue.Empty:
+                if self.stop.is_set():
+                    stop_planners()
+                    return {"say": "", "done": False, "steps": []}, "stopped"
+                continue
             if step is None:
                 break
+            log.info("planner step: %s", json.dumps(step, ensure_ascii=False))
             if first:
                 self.news({"kind": "plan", "say": "", "steps": [], "think_s": round(time.perf_counter() - t, 1)})
                 first = False
+            if self.stop.is_set():
+                stop_planners()
+                return {"say": "", "done": False, "steps": []}, "stopped"
             if end is None and len(round_.steps) < MAX_STEPS_PER_ROUND:
                 end = self.step_and_report(step, round_)
         try:
@@ -356,7 +391,7 @@ class Task:
                 self.actuator.scroll(float(step["x"]) * k, float(step["y"]) * k, int(step.get("ticks", -3)))
                 return "scrolled"
             if tool == "type":
-                self.actuator.type_text(str(step["text"]))
+                self.actuator.type_text(str(step["text"]))  # the brake ends it mid-word
                 return "typed"
             if tool == "key":
                 self.actuator.keys([str(k) for k in step["keys"]])
@@ -365,11 +400,14 @@ class Task:
                 time.sleep(min(float(step.get("seconds", 1)), 5.0))
                 return "waited"
             return f"failed: unknown tool {tool!r}"
+        except Stopped:
+            return "stopped"
         except Exception as error:  # noqa: BLE001 - reported to the planner, which decides
             log.exception("step failed")
             return f"failed: {error}"
 
     def finish(self, how: str, started: float, say: str = "") -> dict:
         result = {"outcome": how, "say": say, "rounds": len(self.rounds), "seconds": round(time.perf_counter() - started, 1)}
+        log.info("task end: %s", json.dumps(result, ensure_ascii=False))
         self.news({"kind": "end", **result})
         return result

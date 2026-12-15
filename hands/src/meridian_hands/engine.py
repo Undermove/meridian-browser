@@ -166,8 +166,14 @@ class Engine:
         pause: threading.Event | None = None,
         on_frame: Callable[[Image.Image, Pointer, Fit], None] | None = None,
     ) -> tuple[Result, Pointer]:
+        from .actuators import Stopped  # noqa: PLC0415
+
         with self.lock:
-            return self._play(instruction, source, actuator, cursor, end, timeout_s, until, stop, pause, on_frame)
+            try:
+                return self._play(instruction, source, actuator, cursor, end, timeout_s, until, stop, pause, on_frame)
+            except Stopped:
+                # The brake: the pointer stays, held buttons were released by the stop.
+                return Result("stopped"), Pointer(actuator, cursor or (CANVAS_W / 2, CANVAS_H / 2))
 
     def _play(self, instruction, source, actuator, cursor, end, timeout_s, until, stop, pause, on_frame):
         cfg = self.config
