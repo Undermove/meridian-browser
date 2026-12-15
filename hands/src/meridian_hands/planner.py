@@ -448,6 +448,10 @@ def routed(goal: str, fast, smart, replay=None):
     return ask
 
 
+# Controls whose press sends, deletes, buys or publishes: always asked, whatever the planner says.
+CONSEQUENTIAL = re.compile(r"\b(send|delete|buy|pay|place order|post|publish|submit|transfer|empty trash)\b|"
+                           r"\b(отправ|удал|купить|покуп|оплат|заказ|опубликов|перевест|очистить корзину)", re.I)
+
 # Steps that reach the real Mac outside the screen being driven.
 REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here"}
 
@@ -465,6 +469,7 @@ class Task:
         self.goal = goal
         self.engine = engine  # None: loaded by engine_loader at the first pointer step
         self.engine_loader = engine_loader
+        self.confirmed: set = set()  # consequential actions the person already said yes to in this task
         self.world = world  # the screen as text: ax (the real Mac) or a stand-in; None: picture only
         self.snap = None
         self.skills = skills
@@ -761,9 +766,35 @@ class Task:
             self.news({"kind": "plan", "say": reply["say"], "steps": [], "think_s": round(time.perf_counter() - t, 1)})
         return reply, end
 
+    def consequential(self, step: dict) -> str | None:
+        """What this step would send, delete, buy or post, decided in code (not by the planner):
+        a press on such a control, or Return where such a control is on screen."""
+        tool = step.get("tool")
+        label = ""
+        if tool == "ax":
+            it = (self.snap.items.get(str(step.get("id"))) if self.snap else None) or {}
+            label = it.get("label") or str(step.get("label", ""))
+        elif tool == "pointer":
+            from .ax import label_in  # noqa: PLC0415
+
+            label = label_in(str(step.get("instruction", ""))) or str(step.get("instruction", ""))
+        elif tool == "key" and [str(k).lower() for k in step.get("keys", [])] in (["return"], ["enter"], ["cmd", "return"], ["cmd", "enter"]):
+            if self.snap is not None and any(CONSEQUENTIAL.search(it["label"]) for it in self.snap.items.values()
+                                             if it["role"].lower() in ("button", "axbutton")):
+                return "Return here may send"
+            return None
+        if label and CONSEQUENTIAL.search(label):
+            return label
+        return None
+
     def run_step(self, step: dict) -> str:
         if self.stop.is_set():
             return "stopped"
+        what = self.consequential(step)
+        if what and not step.get("confirm") and what not in self.confirmed:
+            step["confirm"] = f"Подтвердите: «{what}»?"
+        if step.get("confirm") and what:
+            self.confirmed.add(what)
         problem = session_problem()
         if problem:  # a locked screen, a screensaver, another user: never type a password
             log.warning("session: %s", problem)

@@ -98,3 +98,16 @@ def test_real_mac_steps_never_run_from_a_stand_in():
     for step in ({"tool": "app", "name": "Finder"}, {"tool": "open", "target": "https://example.com"},
                  {"tool": "windows"}, {"tool": "display", "index": 1}):
         assert task.run_step(step).startswith("failed"), step
+
+
+def test_send_is_always_asked_even_if_the_planner_forgets():
+    asked = []
+    task = planner.Task("Отправь", None, FakeSource(), NullActuator(), lambda p, i: "",
+                        confirm=lambda q: asked.append(q) or False, world=FakeWorld())
+    task.snap = Snapshot({"e9": {"role": "Button", "label": "Send", "frame": (0, 0, 10, 10), "el": 9},
+                          "e10": {"role": "TextField", "label": "Message", "frame": (0, 20, 10, 10), "el": 10}})
+    assert task.run_step({"tool": "ax", "id": "e9", "do": "press"}) == "declined"
+    assert task.run_step({"tool": "key", "keys": ["return"]}) == "declined"
+    assert task.run_step({"tool": "pointer", "instruction": 'Click "Удалить навсегда"'}) == "declined"
+    assert len(asked) == 3
+    assert task.run_step({"tool": "ax", "id": "e10", "do": "click"}) != "declined"
