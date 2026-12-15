@@ -66,6 +66,13 @@ MODIFIERS = {"cmd": "kCGEventFlagMaskCommand", "command": "kCGEventFlagMaskComma
              "control": "kCGEventFlagMaskControl"}
 
 
+def frontmost_pid() -> int | None:
+    from AppKit import NSWorkspace  # noqa: PLC0415
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    return int(front.processIdentifier()) if front is not None else None
+
+
 class Stopped(Exception):
     """The brake is on: the step ends here."""
 
@@ -140,8 +147,16 @@ class _Quartz:
         Q.CGEventSetLocation(event, self.screen(x, y))
         self.post(self.tag(event))
 
+    def not_into_ourselves(self) -> None:
+        """Keys never go to Space Dive's own bar: if it's frontmost, the step fails instead."""
+        import os  # noqa: PLC0415
+
+        if frontmost_pid() == os.getpid():
+            raise RuntimeError("the keys would go to the Space Dive bar, not the app")
+
     def type_text(self, text):
         Q = self.Q
+        self.not_into_ourselves()
         for ch in text:
             for down in (True, False):
                 event = Q.CGEventCreateKeyboardEvent(self.source, 0, down)
@@ -151,6 +166,7 @@ class _Quartz:
 
     def keys(self, names):
         Q = self.Q
+        self.not_into_ourselves()
         flags = 0
         main = None
         for name in names:
@@ -177,6 +193,9 @@ class HidActuator(_Quartz):
 
 class PidActuator(_Quartz):
     """Events to one app (pid) aimed at one window, without moving the person's pointer."""
+
+    def not_into_ourselves(self) -> None:  # posted to that app's pid, never to the frontmost
+        return None
 
     def __init__(self, pid: int, window_id: int, origin: tuple[float, float]):
         super().__init__(origin)

@@ -34,6 +34,15 @@ class FakeUI:
     def show_bar(self):
         self.shown += 1
 
+    def visible(self):
+        return self.shown > 0
+
+    def running(self):
+        return False
+
+    def typing_ready(self):
+        return False
+
 
 def test_parent_watch_leaves_once_the_parent_is_gone():
     checks = iter([True, True, False])

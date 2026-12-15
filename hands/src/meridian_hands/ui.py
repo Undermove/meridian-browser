@@ -314,10 +314,34 @@ class Controller(NSObject):
     def present(self):
         """Shows the bar ready for typing: this accessory app comes forward, the bar becomes key,
         the field takes the keys."""
+        from AppKit import NSWorkspace  # noqa: PLC0415
+
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if front is not None and front.processIdentifier() != os.getpid():
+            self.previous_app = front  # where the work happens: it gets the focus back at "Поехали"
         NSApp.activateIgnoringOtherApps_(True)
         self.bar.makeKeyAndOrderFront_(None)
         self.bar.orderFrontRegardless()
+        self.bar.makeKeyWindow()  # a non-activating panel takes the keys even when we aren't active
         self.bar.makeFirstResponder_(self.field)
+        self.field.selectText_(None)  # a new task replaces the last one as the person types
+
+    @objc.python_method
+    def hand_focus_back(self):
+        """The bar stays in sight, but the keys and clicks go to the app the person was in:
+        the agent's ⌘O or typing must not land in the bar."""
+        from AppKit import NSWorkspace  # noqa: PLC0415
+
+        app = getattr(self, "previous_app", None)
+        if app is not None:
+            # macOS 14+ activation is cooperative: hand it over first, then ask, then step back.
+            if hasattr(NSApp, "yieldActivationToApplication_"):
+                NSApp.yieldActivationToApplication_(app)
+            app.activateWithOptions_(0)
+        NSApp.deactivate()
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        log.info("focus back to %s; frontmost now %s", app.localizedName() if app else "-",
+                 front.localizedName() if front else "-")
 
     def mic_(self, _sender):
         self.toggle_voice()
@@ -386,6 +410,7 @@ class Controller(NSObject):
         self.stop_event = threading.Event()
         self.started_at = time.monotonic()
         BRAKE.release()
+        self.hand_focus_back()
         log.info("task requested: %s", goal)
         self.worker = threading.Thread(target=self.run, args=(goal,), daemon=True, name="task")
         self.worker.start()
@@ -516,6 +541,20 @@ class BarHook:
     def show_bar(self):
         AppHelper.callAfter(self.controller.show_bar)
 
+    def visible(self) -> bool:
+        return bool(self.controller.bar.isVisible())
+
+    def typing_ready(self) -> bool:
+        """The bar is key and its field has the keys: what a person types lands there."""
+        bar = self.controller.bar
+        responder = bar.firstResponder()
+        field = self.controller.field
+        return bool(bar.isKeyWindow() and responder is not None and
+                    (responder == field or responder == field.currentEditor()))
+
+    def running(self) -> bool:
+        return self.controller.busy()
+
 
 # The controller lives as long as the process (NSApplication can't hold a Python attribute).
 _ALIVE: list = []
@@ -540,7 +579,7 @@ def main() -> None:
     from .server import Hands, arguments, listen, serve, start_parent_watch  # noqa: PLC0415
 
     a = arguments("Space Dive: bar + sidecar").parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s", force=True)
     start_parent_watch(a.parent_pid)
     hands = Hands(a.model, planner=a.planner, name=a.name)
     sock = listen(a.socket)  # bound before the UI, so a bad path fails at once

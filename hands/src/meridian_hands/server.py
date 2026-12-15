@@ -127,7 +127,9 @@ class Hands:
 
         if op == "status":
             send({"name": self.name, "loaded": self.engine is not None, "busy": self.task is not None,
-                  "permissions": mac.permissions(), "ui": self.ui is not None, "bar_toggles": self.bar_toggles})
+                  "permissions": mac.permissions(), "ui": self.ui is not None, "bar_toggles": self.bar_toggles,
+                  "bar_visible": bool(self.ui and self.ui.visible()),
+                  "typing_ready": bool(self.ui and self.ui.typing_ready()), "running": bool(self.ui and self.ui.running())})
         elif op == "bar":
             if self.ui is None:
                 send({"ok": False})
@@ -233,7 +235,7 @@ def arguments(description: str):
 
 def main() -> None:
     a = arguments(f"{NAME} sidecar").parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s", force=True)
     start_parent_watch(a.parent_pid)
     serve(Hands(a.model, planner=a.planner, name=a.name), a.socket)
 

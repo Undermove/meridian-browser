@@ -103,3 +103,15 @@ def test_watchdog_is_quiet_when_the_task_ends_in_time():
     safety.Watchdog(exit_process=exited.append).watch(t, lambda: released.append(True), "test")
     time.sleep(0.8)
     assert released == [] and exited == []
+
+
+def test_keys_refuse_to_go_into_our_own_bar(monkeypatch):
+    import os
+
+    from meridian_hands import actuators
+
+    monkeypatch.setattr(actuators, "frontmost_pid", lambda: os.getpid())
+    with pytest.raises(RuntimeError, match="Space Dive bar"):
+        Recorder().not_into_ourselves()
+    monkeypatch.setattr(actuators, "frontmost_pid", lambda: 1)
+    Recorder().not_into_ourselves()
