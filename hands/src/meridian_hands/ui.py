@@ -817,7 +817,7 @@ class Controller(NSObject):
             log.info("voice: filler %r ignored", words)
             return
         intent = match(words)
-        if intent is not None and intent.kind == "app" and not app_exists(intent.steps[0]["name"]):
+        if intent is not None and intent.kind == "app" and "name" in intent.steps[0] and not app_exists(intent.steps[0]["name"]):
             intent = None  # «открой <что-то>» that isn't an app: the planner
         if intent is not None and intent.kind == "stop":
             if self.busy():  # «стоп» during a task stops the task; otherwise it ends the session
@@ -832,8 +832,25 @@ class Controller(NSObject):
             if intent is None and len(rest.split()) < 3:
                 log.info("voice: %r while busy: too short to steer, ignored", words)
                 return
-            # A new command steers: the running task stops, the new one starts (same conversation).
+            # A new command steers: the running task stops, the new one starts (same conversation)
+            # once the old one has let go (it ends within ~0.5 s; before, the new one was dropped).
             self.request_stop(f"new command: {words}")
+            self.when_free(lambda: self.session_command_now(words, intent, heard_end))
+            return
+        self.session_command_now(words, intent, heard_end)
+
+    @objc.python_method
+    def when_free(self, fn, tries=40):
+        if not self.busy():
+            fn()
+        elif tries > 0:
+            AppHelper.callLater(0.05, self.when_free, fn, tries - 1)
+        else:
+            log.warning("the previous task didn't end in 2 s: the new command waits for the watchdog")
+            AppHelper.callLater(0.5, self.when_free, fn, 20)
+
+    @objc.python_method
+    def session_command_now(self, words, intent, heard_end):
         if intent is not None:
             self.run_fast(words, intent.steps, intent.say, heard_end)
         else:

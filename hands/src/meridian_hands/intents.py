@@ -10,15 +10,21 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+import os as _os
+
+# A local 2048 for the demo (MERIDIAN_HANDS_2048=<file>), opened in the default browser.
+DEMO_2048 = _os.environ.get("MERIDIAN_HANDS_2048", "")
+
 WAKE = ("меридиан", "спейс дайв", "спейсдайв", "space dive", "spacedive", "meridian")
 
 ARROW_WORDS = {
     "влево": "left", "налево": "left", "лево": "left", "left": "left",
-    "вправо": "right", "направо": "right", "право": "right", "right": "right",
+    "вправо": "right", "направо": "right", "право": "right", "right": "right", "права": "right", "prava": "right",
     "вверх": "up", "наверх": "up", "up": "up",
     "вниз": "down", "down": "down",
 }
-FILLERS = {"и", "потом", "еще", "then", "and", "again", "раз", "давай"}
+FILLERS = {"и", "потом", "еще", "then", "and", "again", "раз", "давай", "да", "супер", "ага", "окей", "ok", "теперь", "так",
+           "отлично", "хорошо", "ну", "now"}
 SINGLE_KEYS = {
     "enter": ["return"], "энтер": ["return"], "ввод": ["return"], "return": ["return"],
     "escape": ["escape"], "эскейп": ["escape"], "эскейп.": ["escape"], "esc": ["escape"],
@@ -101,6 +107,9 @@ def match(text: str) -> Intent | None:
     if m:
         down = m.group(3) in ("вниз", "down")
         return Intent("scroll", [{"tool": "scroll_here", "ticks": -8 if down else 8}], "Прокрутка " + ("↓" if down else "↑"))
+    t = t.replace("двадцать сорок восемь", "2048").replace("две тысячи сорок восемь", "2048").replace("twenty forty eight", "2048")
+    if re.fullmatch(r"(открой|запусти|давай поиграем в|поиграем в|open|launch|play)( игру| game)? 2048", t) and DEMO_2048:
+        return Intent("app", [{"tool": "open", "target": DEMO_2048}], "Открываю 2048")
     m = re.fullmatch(r"(открой|запусти|open|launch) (приложение |app )?(.+)", t)
     if m and len(m.group(3).split()) <= 3 and not re.match(
             r"(папк|файл|сайт|страниц|ссылк|документ|письм|вкладк|folder|file|site|page|link|tab|the )", m.group(3)):
