@@ -115,3 +115,32 @@ def test_keys_refuse_to_go_into_our_own_bar(monkeypatch):
         Recorder().not_into_ourselves()
     monkeypatch.setattr(actuators, "frontmost_pid", lambda: 1)
     Recorder().not_into_ourselves()
+
+
+def test_arrows_carry_fn_like_a_real_keyboard():
+    import Quartz as Q
+
+    from meridian_hands.actuators import fn_flags
+
+    assert fn_flags(124, Q) & Q.kCGEventFlagMaskSecondaryFn
+    assert fn_flags(124, Q) & Q.kCGEventFlagMaskNumericPad
+    assert fn_flags(0, Q) == 0
+
+
+def test_a_space_switch_that_changes_nothing_fails(monkeypatch):
+    import types
+
+    from meridian_hands import mac
+    from meridian_hands.planner import Task
+
+    pressed = []
+    act = types.SimpleNamespace(key_code=lambda k, f: pressed.append((k, f)), keys=lambda ks: pressed.append(ks))
+    task = Task.__new__(Task)
+    task.actuator = act
+    monkeypatch.setattr(mac, "space_hotkey", lambda d: (124, 0x840000))
+    monkeypatch.setattr(mac, "active_space", lambda: 7)
+    assert task.switch_space("right").startswith("failed")
+    assert pressed == [(124, 0x840000)]
+    spaces = iter([7, 8, 8, 8])
+    monkeypatch.setattr(mac, "active_space", lambda: next(spaces))
+    assert task.switch_space("right") == "moved to the next Space"

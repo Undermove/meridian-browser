@@ -66,6 +66,20 @@ MODIFIERS = {"cmd": "kCGEventFlagMaskCommand", "command": "kCGEventFlagMaskComma
              "control": "kCGEventFlagMaskControl"}
 
 
+ARROWS = (123, 124, 125, 126)
+FN_KEYS = (115, 116, 119, 121, 117, 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111)  # home…, F1–F12
+
+
+def fn_flags(keycode: int, Q) -> int:
+    """What a real keyboard adds to these keys: arrows carry Fn and NumericPad, the function and
+    navigation keys Fn. Without them a shortcut such as ⌃→ (move a Space) doesn't match."""
+    if keycode in ARROWS:
+        return Q.kCGEventFlagMaskSecondaryFn | Q.kCGEventFlagMaskNumericPad
+    if keycode in FN_KEYS:
+        return Q.kCGEventFlagMaskSecondaryFn
+    return 0
+
+
 def frontmost_pid() -> int | None:
     from AppKit import NSWorkspace  # noqa: PLC0415
 
@@ -186,6 +200,7 @@ class _Quartz:
                 main = KEYCODES[low]
         if main is None:
             raise ValueError(f"no key besides modifiers in {names}")
+        flags |= fn_flags(main, Q)
         for down in (True, False):
             event = Q.CGEventCreateKeyboardEvent(self.source, main, down)
             Q.CGEventSetFlags(event, flags)
@@ -195,6 +210,18 @@ class _Quartz:
 class HidActuator(_Quartz):
     """The real pointer and keyboard (needs Accessibility). Source points are offset by `origin`
     (the captured window's or display's top-left in global screen points)."""
+
+    def key_code(self, keycode: int, flags: int) -> None:
+        """One key with these exact flags (a system shortcut as the person set it)."""
+        Q = self.Q
+        self.not_into_ourselves()
+        from .safety import GUARD  # noqa: PLC0415
+
+        GUARD.check_keys(["shortcut"])
+        for down in (True, False):
+            event = Q.CGEventCreateKeyboardEvent(self.source, keycode, down)
+            Q.CGEventSetFlags(event, flags)
+            self.post(self.tag(event))
 
     def post_raw(self, event):
         self.Q.CGEventPost(self.Q.kCGHIDEventTap, event)

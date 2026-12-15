@@ -175,3 +175,32 @@ def cursor() -> tuple[float, float]:
 
     p = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
     return p.x, p.y
+
+
+def active_space() -> int | None:
+    """The current Space's id (SkyLight, private: None if it isn't there)."""
+    import ctypes  # noqa: PLC0415
+
+    try:
+        sky = ctypes.CDLL("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight")
+        sky.CGSMainConnectionID.restype = ctypes.c_int
+        sky.CGSGetActiveSpace.restype = ctypes.c_uint64
+        sky.CGSGetActiveSpace.argtypes = [ctypes.c_int]
+        return int(sky.CGSGetActiveSpace(sky.CGSMainConnectionID()))
+    except (OSError, AttributeError):
+        return None
+
+
+def space_hotkey(direction: str) -> tuple[int, int] | None:
+    """The person's own "Move left/right a space" shortcut (symbolic hotkeys 79/81): keycode and
+    flags exactly as macOS expects them; None when it's off."""
+    from Foundation import NSUserDefaults  # noqa: PLC0415
+
+    domain = NSUserDefaults.standardUserDefaults().persistentDomainForName_("com.apple.symbolichotkeys") or {}
+    entry = (domain.get("AppleSymbolicHotKeys") or {}).get("79" if direction == "left" else "81")
+    if not entry or not entry.get("enabled"):
+        return None
+    params = (entry.get("value") or {}).get("parameters") or []
+    if len(params) < 3:
+        return None
+    return int(params[1]), int(params[2])

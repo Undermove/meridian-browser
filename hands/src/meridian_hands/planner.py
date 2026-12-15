@@ -455,6 +455,26 @@ class Task:
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started)
 
+    def switch_space(self, direction: str) -> str:
+        """The person's own Space shortcut, then a check that the Space really changed."""
+        from . import mac  # noqa: PLC0415
+
+        before = mac.active_space()
+        hotkey = mac.space_hotkey(direction)
+        if hotkey is not None and hasattr(self.actuator, "key_code"):
+            self.actuator.key_code(*hotkey)
+        else:
+            self.actuator.keys(["ctrl", direction])
+        for _ in range(15):
+            time.sleep(0.1)
+            after = mac.active_space()
+            if before is None or after != before:
+                break
+        log.info("Space %s: %s -> %s", direction, before, after)
+        if before is not None and after == before:
+            return "failed: the Space didn't change (the Mission Control shortcut may be off)"
+        return f"moved to the {'next' if direction == 'right' else 'previous'} Space"
+
     def global_point(self, p, fit) -> dict:
         sx, sy = fit.to_source(p.x, p.y)
         ox, oy = getattr(self.source, "origin", (0.0, 0.0))
@@ -591,6 +611,9 @@ class Task:
                 self.actuator.type_text(str(step["text"]))  # the brake ends it mid-word
                 return "typed"
             if tool == "key":
+                keys = [str(k).lower() for k in step["keys"]]
+                if keys in (["ctrl", "right"], ["control", "right"], ["ctrl", "left"], ["control", "left"]):
+                    return self.switch_space(keys[1])
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
             if tool == "windows":
