@@ -9,6 +9,7 @@ backbone is converted to bf16, so the fp32 copy doesn't stay resident.
 from __future__ import annotations
 
 import gc
+import os
 import logging
 from pathlib import Path
 
@@ -88,6 +89,16 @@ def load_runner(model_dir: Path, *, torch_threads: int = 2):
         runner = mlx_runner.MlxRunner.load(model_dir, mx.bfloat16, CAPTURE_SIZES)
     finally:
         mlx_runner.load_heads, mlx_runner.load_backbone_weights = stock
+    bits = int(os.environ.get("MERIDIAN_HANDS_DEXTER_BITS", "8"))
+    if bits in (4, 8):
+        import mlx.nn as nn  # noqa: PLC0415
+
+        # The linear/embedding layers whose inputs divide into groups of 64; small ones and the heads stay as they are.
+        nn.quantize(runner.backbone, group_size=64, bits=bits,
+                    class_predicate=lambda path, m: not path.startswith("visual") and isinstance(m, nn.Linear)
+                    and m.weight.shape[-1] % 64 == 0 and m.weight.shape[-1] >= 256)  # the language model only
+        mx.eval(runner.backbone.parameters())
+        log.info("Dexter-1 backbone quantized to %d-bit", bits)
     gc.collect()
     mx.clear_cache()
     log.info("Dexter-1 loaded: MLX active %.0f MB", mx.get_active_memory() / 2**20)
