@@ -65,6 +65,11 @@ def presses_twice(rows) -> bool:
     return False
 
 
+def presses_again(rows) -> bool:
+    """Whether a button goes down again later in these rows (the second click of a double)."""
+    return any(r[2] >= PLAY_NUMBERS.button_threshold or r[3] >= PLAY_NUMBERS.button_threshold for r in rows)
+
+
 class Pointer:
     """The agent's mouse: model rows (canvas 0..1) -> actuator events (source points).
     Mirrors vla_client.screen.MousePolicy, the client the model was trained with."""
@@ -204,7 +209,9 @@ class Engine:
             image = source.grab()
             if fit is None or (fit.w, fit.h) != (image.width, image.height):
                 fit = Fit.of(image.width, image.height)
-            if step is not None and pointer.apply(step[1][frame - step[0]], fit, now) and end == "release":
+            if (step is not None and pointer.apply(step[1][frame - step[0]], fit, now) and end == "release"
+                    and not presses_again(step[1][frame - step[0] + 1:])):
+                # The gesture ends with its last release: a double click is two presses in one chunk.
                 result.outcome = "released"
                 image = source.grab()
                 if on_frame:

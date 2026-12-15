@@ -134,3 +134,11 @@ def test_streaming_task_runs_steps_while_planner_writes():
     out = task.run()
     assert out["outcome"] == "done" and [e for e in act.log if e[0] == "type"] == [("type", "a"), ("type", "b")]
     assert task.planner_scale == 1024 / 2000
+
+
+def test_a_double_click_is_not_cut_after_its_first_release():
+    from meridian_hands.engine import presses_again
+
+    rows = [[0, 0, .9, 0, 0], [0, 0, .1, 0, 0], [0, 0, .9, 0, 0], [0, 0, .1, 0, 0]]
+    assert presses_again(rows[2:])      # after the first release, a second press follows
+    assert not presses_again(rows[3:])  # after the second release, the gesture is over
