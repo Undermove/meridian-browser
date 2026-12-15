@@ -142,3 +142,11 @@ def test_a_double_click_is_not_cut_after_its_first_release():
     rows = [[0, 0, .9, 0, 0], [0, 0, .1, 0, 0], [0, 0, .9, 0, 0], [0, 0, .1, 0, 0]]
     assert presses_again(rows[2:])      # after the first release, a second press follows
     assert not presses_again(rows[3:])  # after the second release, the gesture is over
+
+
+def test_a_reply_can_say_the_goal_failed():
+    from meridian_hands.planner import parse_reply
+
+    r = parse_reply('{"steps":[],"say":"Второго монитора нет","done":false,"failed":true}')
+    assert r["failed"] and not r["done"]
+    assert parse_reply('{"steps":[],"say":"ok","done":true}')["failed"] is False

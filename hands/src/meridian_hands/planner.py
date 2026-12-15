@@ -40,13 +40,14 @@ SCROLL_TIMEOUT_S = 8.0
 
 SYSTEM = """You drive a Mac for the person. A fast pointer model does the clicks. You see the screen image.
 Reply with ONE JSON object, steps FIRST:
-{"steps":[...up to 8...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done, exactly as asked: the right folder, the right file>}
+{"steps":[...up to 8...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done, exactly as asked: the right folder, the right file>,"failed":<true when it can't be done: then say why; never done:true for a goal that wasn't met>}
 Steps:
 {"tool":"pointer","instruction":"Click the \\"Submit\\" button"} one target; verb first (Click/Double-click/Right-click/Drag/Scroll); quote visible text; say where if ambiguous
 {"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
 {"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
-{"tool":"display","index":1} switches which display you see and act on (the list is below; Desktop icons are on the main one)
+{"tool":"display","index":1} switches which MONITOR you see and act on (the list is below; Desktop icons are on the main one). Only with 2+ displays and words that clearly mean a monitor.
+In Russian «экран», «рабочий стол», «соседний/следующий экран» usually mean a Space (desktop): switch Spaces with {"tool":"key","keys":["ctrl","right"]} / ["ctrl","left"].
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
@@ -73,6 +74,7 @@ def parse_reply(text: str) -> dict:
         raise ValueError("steps must be a list")
     reply["steps"] = steps[:MAX_STEPS_PER_ROUND]
     reply["done"] = bool(reply.get("done"))
+    reply["failed"] = bool(reply.get("failed"))
     reply["say"] = str(reply.get("say") or "")
     return reply
 
@@ -344,6 +346,8 @@ class Task:
                 return self.finish(end, started)
             if end == "handed over":
                 return self.finish("handed over", started, HAND_OVER)
+            if reply.get("failed"):
+                return self.finish("not_done", started, round_.say)
             if not round_.steps and (reply.get("done") or end is None):
                 self.rounds.pop()
                 return self.finish("done", started, round_.say)
@@ -360,7 +364,12 @@ class Task:
         from .actuators import HidActuator  # noqa: PLC0415
 
         if not any(d["index"] == index for d in self.displays or []):
-            return f"failed: no display {index}"
+            # One monitor (or no such one): "the next screen" meant a Space; switch that way.
+            keys = ["ctrl", "right"] if index > self.display_index else ["ctrl", "left"]
+            self.actuator.keys(keys)
+            time.sleep(0.8)
+            log.info("no display %d: switched Space with %s instead", index, "+".join(keys))
+            return f"no display {index}; switched to the {'next' if keys[1] == 'right' else 'previous'} Space instead"
         self.source = mac.DisplaySource(index, exclude_pid=os.getpid())
         self.actuator = HidActuator(self.source.origin)
         self.display_index = index
