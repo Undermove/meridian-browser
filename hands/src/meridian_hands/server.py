@@ -84,6 +84,9 @@ class Hands:
         from .voice import Transcriber  # noqa: PLC0415
 
         self.voice = Transcriber(Path(model_dir).parent / VOICE_MODEL)
+        from .intents_llm import MODEL_NAME as _INTENT  # noqa: PLC0415
+
+        os.environ.setdefault("MERIDIAN_HANDS_INTENT_MODEL", str(Path(model_dir).parent / _INTENT))
         self.engine = None
         self.task: Task | None = None
         self.lock = threading.Lock()

@@ -674,6 +674,9 @@ class Controller(NSObject):
             if getattr(model, "keep", None) is not None:
                 model.keep(True)  # one conversation for the whole session
         threading.Thread(target=voice.load, daemon=True, name="voice-load").start()
+        from . import intents_llm  # noqa: PLC0415
+
+        intents_llm.load_soon()  # the command model (≈1 s)
         self.bar.orderOut_(None)  # the orb speaks during a voice session
         now = time.monotonic()
         self.session = {"start": now, "last_voice": now, "utt": None, "loud": 0.0, "arrows_done": 0,
@@ -829,6 +832,11 @@ class Controller(NSObject):
             return
         if self.pending_confirm:  # a question is open: «да» / «нет» answers it
             answer = yes_no(rest)
+            if answer is None:
+                from . import intents_llm  # noqa: PLC0415
+
+                i = intents_llm.fast_intent(words, [], confirm_open=True)
+                answer = {"yes": True, "no": False}.get(i.kind) if i else None
             if answer is not None:
                 self.answer(answer)
                 self.orb.say("Отправляю" if answer else "Не отправляю")
@@ -846,7 +854,11 @@ class Controller(NSObject):
                 self.request_stop("voice: stop")
             words = after
             rest, _ = strip_wake(words)
-        intent = match(words)
+        from . import intents_llm  # noqa: PLC0415
+
+        intent = intents_llm.fast_intent(words, app_names())  # the regex, then the local model (~60 ms)
+        if intent is not None and intent.kind in ("yes", "no"):
+            return  # a yes/no with no question open: nothing to do
         if intent is not None and intent.kind == "app" and "name" in intent.steps[0]:
             from .intents import resolve_app  # noqa: PLC0415
 
