@@ -213,3 +213,27 @@ def symbolic_hotkey(hid: int) -> tuple[int, int] | None:
     if len(params) < 3:
         return None
     return int(params[1]), int(params[2])
+
+
+def work_display() -> int:
+    """The display the person works on: the one holding the front app's focused window (not the
+    pointer, which may rest on the other screen); the pointer's display when there's no window."""
+    try:
+        import os  # noqa: PLC0415
+
+        import ApplicationServices as AS  # noqa: PLC0415
+        from AppKit import NSWorkspace  # noqa: PLC0415
+
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is not None and app.processIdentifier() != os.getpid():
+            el = AS.AXUIElementCreateApplication(app.processIdentifier())
+            err, win = AS.AXUIElementCopyAttributeValue(el, "AXFocusedWindow", None)
+            if err == 0 and win is not None:
+                _, pos = AS.AXUIElementCopyAttributeValue(win, "AXPosition", None)
+                _, size = AS.AXUIElementCopyAttributeValue(win, "AXSize", None)
+                _, p = AS.AXValueGetValue(pos, AS.kAXValueCGPointType, None)
+                _, sz = AS.AXValueGetValue(size, AS.kAXValueCGSizeType, None)
+                return display_at(p.x + sz.width / 2, p.y + sz.height / 2)
+    except Exception:  # noqa: BLE001
+        pass
+    return display_at(*cursor())

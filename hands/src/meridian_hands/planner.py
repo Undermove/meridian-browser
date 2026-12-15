@@ -595,8 +595,9 @@ class Task:
         return False
 
     def remember(self, expect) -> None:
-        """A task that worked becomes a skill (label-based steps; ids change), replayed next time."""
-        if self.skills is None:
+        """A task that worked becomes a skill (label-based steps; ids change), replayed next time.
+        Only short, clear requests whose success was checked (not complaints or long monologues)."""
+        if self.skills is None or not expect or len(self.goal.split()) > 8:
             return
         steps = [st for r in self.rounds for st, res in zip(r.steps, r.results)
                  if not str(res).startswith("failed") and st.get("tool") not in ("wait", "windows")]
@@ -925,7 +926,15 @@ class Task:
             if tool == "display":
                 return self.switch_display(int(step.get("index", 0)))
             if tool == "app":
-                return bring_forward(str(step["name"]))
+                result = bring_forward(str(step["name"]))
+                if not result.startswith("failed") and self.displays and len(self.displays) > 1:
+                    from . import mac  # noqa: PLC0415
+
+                    index = mac.work_display()  # the app's window may be on the other screen
+                    if index != self.display_index:
+                        self.switch_display(index)
+                        result += f"; now seeing display {index}, where its window is"
+                return result
             if tool == "wait":
                 time.sleep(min(float(step.get("seconds", 1)), 5.0))
                 return "waited"

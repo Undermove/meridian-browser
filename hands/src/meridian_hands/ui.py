@@ -999,7 +999,7 @@ class Controller(NSObject):
             AppHelper.callAfter(self.started)
             AppHelper.callAfter(self.say, "Готовлюсь…")
             # The display the person works on: the one under the pointer.
-            index = mac.display_at(*mac.cursor())
+            index = mac.work_display()  # where the front window is, not where the pointer rests
             log.info("displays: %s; capturing %d", [(d["index"], d["name"], int(d["width"]), int(d["height"]),
                      d["scale"], "main" if d["main"] else "") for d in mac.displays()], index)
             source = mac.DisplaySource(index, exclude_pid=os.getpid())
