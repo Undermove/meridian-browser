@@ -34,6 +34,8 @@ dexter-interfaces = { url = "https://github.com/Steelman-Labs/dexter/archive/959
 [tool.uv]
 # Space Dive runs on Apple silicon Macs only (MLX); lock just that.
 environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
+# dexter-server pins Pillow 12.1.1, which has known security holes (decoders); 13.0 fixes them.
+override-dependencies = ["pillow>=13.0.0"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/meridian_hands"]
