@@ -26,6 +26,8 @@ from AppKit import (
     NSWindowStyleMaskNonactivatingPanel,
 )
 
+# On every Space, not part of Spaces' animation, beside full-screen apps, out of ⌘` cycling.
+EVERYWHERE = (1 << 0) | (1 << 4) | (1 << 8) | (1 << 6)  # canJoinAllSpaces|stationary|fullScreenAuxiliary|ignoresCycle
 VIOLET = (0.545, 0.424, 1.0)
 GREEN = (0.19, 0.62, 0.35)
 W, H = 420, 190
@@ -119,7 +121,7 @@ class Orb:
         self.panel.setLevel_(NSStatusWindowLevel + 2)
         self.panel.setHasShadow_(False)
         self.panel.setIgnoresMouseEvents_(False)
-        self.panel.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces)
+        self.panel.setCollectionBehavior_(EVERYWHERE)
         content = self.panel.contentView()
         self.view = OrbView.alloc().initWithFrame_(NSMakeRect((W - ORB - 12) / 2, H - ORB - 12, ORB + 12, ORB + 12))
         self.view.on_click = on_click

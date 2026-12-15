@@ -156,6 +156,10 @@ class Controller(NSObject):
         self.last_esc = 0.0
         self.pending_confirm = None
         self.build()
+        from AppKit import NSWorkspace  # noqa: PLC0415
+
+        NSWorkspace.sharedWorkspace().notificationCenter().addObserver_selector_name_object_(
+            self, "spaceChanged:", "NSWorkspaceActiveSpaceDidChangeNotification", None)
         self.watching = False
         self.worker = None
         self.stop_event = threading.Event()
@@ -189,7 +193,9 @@ class Controller(NSObject):
         self.bar.setMovableByWindowBackground_(True)
         self.bar.setOpaque_(False)
         self.bar.setBackgroundColor_(NSColor.clearColor())
-        self.bar.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces)
+        from .orb import EVERYWHERE  # noqa: PLC0415
+
+        self.bar.setCollectionBehavior_(EVERYWHERE)
         self.bar.setHasShadow_(True)
         glass = NSVisualEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, w, h))
         glass.setMaterial_(6)  # popover: light in light mode, dark in dark mode
@@ -244,7 +250,7 @@ class Controller(NSObject):
         self.overlay.setBackgroundColor_(NSColor.clearColor())
         self.overlay.setIgnoresMouseEvents_(True)
         self.overlay.setLevel_(NSStatusWindowLevel)
-        self.overlay.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary)
+        self.overlay.setCollectionBehavior_(EVERYWHERE)
         self.view = OverlayView.alloc().initWithFrame_(screen)
         self.overlay.setContentView_(self.view)
 
@@ -640,6 +646,7 @@ class Controller(NSObject):
         if warm is not None:
             threading.Thread(target=warm, daemon=True, name="planner-warm").start()
         threading.Thread(target=voice.load, daemon=True, name="voice-load").start()
+        self.bar.orderOut_(None)  # the orb speaks during a voice session
         now = time.monotonic()
         self.session = {"start": now, "last_voice": now, "utt": None, "loud": 0.0, "arrows_done": 0,
                         "partial_at": 0.0, "partial": ""}
@@ -843,8 +850,23 @@ class Controller(NSObject):
 
     @objc.python_method
     def say(self, text):
+        """Status for the person: in the orb's pills during a voice session (the bar stays away),
+        in the bar otherwise."""
+        if getattr(self, "session", None) is not None and getattr(self, "orb", None) is not None:
+            if text and not text.startswith("●"):
+                self.orb.say(text)
+            return
         self.status.setStringValue_(text)
         self.bar.orderFrontRegardless()
+
+    def spaceChanged_(self, _note):
+        """macOS moved to another Space: the orb and the overlay come along at once."""
+        if getattr(self, "session", None) is not None and getattr(self, "orb", None) is not None:
+            self.orb.show()
+        if getattr(self, "worker", None) is not None and self.busy():
+            self.overlay.orderFrontRegardless()
+        if self.bar.isVisible():
+            self.bar.orderFrontRegardless()
 
     # the task (background thread)
     @objc.python_method
@@ -894,6 +916,8 @@ class Controller(NSObject):
     @objc.python_method
     def started(self):
         self.set_state("working", "Готовлюсь…")
+        if self.session is not None:
+            self.bar.orderOut_(None)
         self.view.active = True
         self.overlay.orderFrontRegardless()
         self.view.setNeedsDisplay_(True)
