@@ -62,3 +62,12 @@ def test_labels_in_pointer_instructions():
     assert label_in('Click the "C# Short Posts Chat" chat in the list') == "C# Short Posts Chat"
     assert label_in("Нажми «Отправить»") == "Отправить"
     assert label_in("Click the blue folder") is None
+
+
+def test_accessibility_is_only_used_on_the_real_screen():
+    from meridian_hands.actuators import NullActuator
+    from meridian_hands.planner import Task
+
+    task = Task.__new__(Task)
+    task.actuator = NullActuator()
+    assert task.ax_click('Click "Send"') is None  # a stand-in actuator: never the real Mac's AX

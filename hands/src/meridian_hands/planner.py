@@ -457,7 +457,7 @@ class Task:
         try:
             from . import ax  # noqa: PLC0415
 
-            ui = ax.summary()
+            ui = ax.summary() if self.on_real_screen() else ""
         except Exception:  # noqa: BLE001 - no AX: the image alone
             ui = ""
         ui = f"\nControls in the front window (Accessibility; quote these labels in pointer steps):\n{ui}" if ui else ""
@@ -513,14 +513,20 @@ class Task:
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started)
 
+    def on_real_screen(self) -> bool:
+        """The task drives the person's real screen (the HID actuator on a display source)."""
+        from .actuators import HidActuator  # noqa: PLC0415
+
+        return isinstance(self.actuator, HidActuator)
+
     def ax_click(self, instruction: str) -> str | None:
         """Accessibility first: a real control with the quoted label is pressed or clicked at its
         centre in tens of ms; None hands the step to Dexter (canvas, web without AX, no label)."""
         from . import ax  # noqa: PLC0415
 
         label = ax.label_in(instruction)
-        if not label or not hasattr(self.actuator, "press"):
-            return None
+        if not label or not self.on_real_screen():
+            return None  # a headless tab or another app's window: Accessibility of the real Mac is not ours to use
         t = time.perf_counter()
         found = ax.find(label)
         if found is None:
