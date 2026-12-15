@@ -49,7 +49,6 @@ from PyObjCTools import AppHelper
 
 from .actuators import EVENT_TAG, HidActuator
 from .planner import Task
-from .server import NAME
 
 log = logging.getLogger(__name__)
 
@@ -127,7 +126,7 @@ class Controller(NSObject):
         content.setWantsLayer_(True)
         content.layer().setCornerRadius_(14)
         self.field = NSTextField.alloc().initWithFrame_(NSMakeRect(16, 44, w - 130, 28))
-        self.field.setPlaceholderString_(f"{NAME}: что сделать?")
+        self.field.setPlaceholderString_(f"{self.hands.name}: что сделать?")
         self.field.setFont_(NSFont.systemFontOfSize_(15))
         self.field.setBezeled_(False)
         self.field.setDrawsBackground_(False)
@@ -170,6 +169,7 @@ class Controller(NSObject):
             if self.ours(event):
                 return
             if code == SPACE and flags & CTRL and flags & ALT:
+                self.hands.bar_toggles += 1
                 AppHelper.callAfter(self.toggle)
             elif code == ESC:
                 now = time.monotonic()
@@ -212,6 +212,15 @@ class Controller(NSObject):
             self.bar.makeKeyAndOrderFront_(None)
             self.bar.makeFirstResponder_(self.field)
 
+    @objc.python_method
+    def show_bar(self):
+        """The "bar" op: like the hotkey when the bar is hidden; brings it forward when it is shown."""
+        if self.bar.isVisible():
+            self.bar.orderFrontRegardless()
+            return
+        self.bar.makeKeyAndOrderFront_(None)
+        self.bar.makeFirstResponder_(self.field)
+
     def go_(self, _sender):
         goal = str(self.field.stringValue()).strip()
         if not goal or self.task is not None:
@@ -252,6 +261,10 @@ class Controller(NSObject):
         from . import mac  # noqa: PLC0415
 
         try:
+            missing = self.hands.planner_missing()
+            if missing:  # no planner: say what to do before loading the model
+                AppHelper.callAfter(self.say, missing)
+                return
             source = mac.DisplaySource(exclude_pid=os.getpid())
             engine = self.hands.ensure_engine()
             AppHelper.callAfter(self.say, "Готовлюсь…")
@@ -324,28 +337,34 @@ class Controller(NSObject):
         self.no.setHidden_(True)
 
 
+class BarHook:
+    """What the socket thread may call into the UI: every AppKit call hops to the main thread."""
+
+    def __init__(self, controller):
+        self.controller = controller
+
+    def show_bar(self):
+        AppHelper.callAfter(self.controller.show_bar)
+
+
 def run_ui(hands) -> None:
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
     controller = Controller.alloc().initWithHands_(hands)
     app.controller = controller  # keep it alive
+    hands.ui = BarHook(controller)
     AppHelper.runEventLoop()
 
 
 def main() -> None:
-    import argparse  # noqa: PLC0415
-    from pathlib import Path  # noqa: PLC0415
+    from .server import Hands, arguments, listen, serve, start_parent_watch  # noqa: PLC0415
 
-    from .server import SUPPORT, Hands, serve  # noqa: PLC0415
-
-    ap = argparse.ArgumentParser(description=f"{NAME}: bar + sidecar")
-    ap.add_argument("--model", type=Path, default=SUPPORT / "models/Dexter-1-0.8B")
-    ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock")
-    ap.add_argument("--planner", default="sonnet")
-    a = ap.parse_args()
+    a = arguments("Space Dive: bar + sidecar").parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    hands = Hands(a.model, planner=a.planner)
-    threading.Thread(target=serve, args=(hands, a.socket), daemon=True).start()
+    start_parent_watch(a.parent_pid)
+    hands = Hands(a.model, planner=a.planner, name=a.name)
+    sock = listen(a.socket)  # bound before the UI, so a bad path fails at once
+    threading.Thread(target=serve, args=(hands, a.socket, sock), daemon=True).start()
     run_ui(hands)
 
 

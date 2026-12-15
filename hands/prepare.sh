@@ -270,8 +270,9 @@ runtime_worker() {
     rsync -a "$SRC/$f" "$H/app/$f"
   done
   rsync -a --delete --exclude __pycache__ "$SRC/src/" "$H/app/src/"
+  # The app's own package always goes in again: uv would otherwise keep an older build when only src/ changed.
   log "sync: $H/venv"
-  "$UVBIN" sync --project "$H/app" --frozen --no-dev --no-editable --python "$PY" </dev/null ||
+  "$UVBIN" sync --project "$H/app" --frozen --no-dev --no-editable --reinstall-package meridian-hands --python "$PY" </dev/null ||
     fail "Не удалось установить $NAME. Проверьте интернет и попробуйте ещё раз." "uv sync failed"
   "$H/venv/bin/python" -I -c "import meridian_hands.server" </dev/null ||
     fail "Не удалось установить $NAME. Подробности в журнале." "the venv does not import meridian_hands"

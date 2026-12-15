@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -69,20 +70,58 @@ def parse_reply(text: str) -> dict:
     return reply
 
 
+NEED_CLAUDE = "Нужен Claude Code: установите его в Meridian → Настройки → AI"
+# Where Claude Code lands when PATH doesn't say (an app started from Finder has
+# PATH=/usr/bin:/bin:/usr/sbin:/sbin): its own installer, the old local install, Homebrew.
+CLAUDE_PLACES = (".local/bin/claude", ".claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude")
+
+
+def find_claude(home: Path | None = None, path: str | None = None, places: tuple = CLAUDE_PLACES) -> str | None:
+    """The `claude` executable: PATH first, then the usual install places; None when there is none."""
+    found = shutil.which("claude", path=path)
+    if found:
+        return found
+    home = home or Path.home()
+    for place in places:
+        candidate = home / place if not place.startswith("/") else Path(place)
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def claude_env(exe: str) -> dict:
+    """The environment for `claude`: PATH completed, so it finds its own tools from a Finder-started app."""
+    env = dict(os.environ)
+    parts = [str(Path(exe).parent), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    for part in env.get("PATH", "").split(os.pathsep):
+        if part and part not in parts:
+            parts.append(part)
+    env["PATH"] = os.pathsep.join(parts)
+    return env
+
+
+def planner_ready() -> str | None:
+    """None when the planner can run, else what to tell the person."""
+    return None if find_claude() else NEED_CLAUDE
+
+
 def claude_ask(model: str = "sonnet", timeout_s: float = 120.0) -> Callable[[str, str], str]:
     """The planner through Claude Code (`claude -p`), reading the frame from a file."""
-    exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 
     def ask(prompt: str, image_path: str) -> str:
+        exe = find_claude()
+        if exe is None:
+            raise RuntimeError(NEED_CLAUDE)
         cmd = [exe, "-p", "--output-format", "json", "--model", model, "--strict-mcp-config", "--allowedTools", "Read",
                "--disallowedTools", "Agent", "Task", "Bash", "Write", "Edit", "WebFetch", "WebSearch",
                "--add-dir", str(Path(image_path).parent)]
         out = subprocess.run(cmd, input=f"{prompt}\n\nThe screen image: {image_path}", capture_output=True,
-                             text=True, timeout=timeout_s, check=False)
+                             text=True, timeout=timeout_s, check=False, env=claude_env(exe))
         if out.returncode != 0:
             raise RuntimeError(f"claude -p failed: {out.stderr[-400:]}")
         return json.loads(out.stdout).get("result", "")
 
+    ask.ready = planner_ready
     return ask
 
 
@@ -138,14 +177,17 @@ class StepStream:
 
 def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     """Like claude_ask, but yields the reply's text as it is written (pipelining)."""
-    exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 
     def ask(prompt: str, image_path: str):
+        exe = find_claude()
+        if exe is None:
+            raise RuntimeError(NEED_CLAUDE)
         cmd = [exe, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--model", model, "--strict-mcp-config", "--allowedTools", "Read",
                "--disallowedTools", "Agent", "Task", "Bash", "Write", "Edit", "WebFetch", "WebSearch",
                "--add-dir", str(Path(image_path).parent)]
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                env=claude_env(exe))
         proc.stdin.write(f"{prompt}\n\nThe screen image: {image_path}")
         proc.stdin.close()
         deadline = time.monotonic() + timeout_s
@@ -166,6 +208,7 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
             proc.wait()
 
     ask.streams = True
+    ask.ready = planner_ready
     return ask
 
 
@@ -197,6 +240,10 @@ class Task:
 
     def run(self) -> dict:
         started = time.perf_counter()
+        ready = getattr(self.ask, "ready", None)
+        missing = ready() if ready else None
+        if missing:  # e.g. no Claude Code: say what to do instead of failing round after round
+            return self.finish("unavailable", started, missing)
         for n in range(MAX_ROUNDS):
             if self.stop.is_set():
                 return self.finish("stopped", started)

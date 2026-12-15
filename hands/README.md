@@ -13,5 +13,11 @@ runtime and the model are an optional download into
 - `server.py`: the local socket Meridian and its MCP tools talk to.
 - `model.py`: a leaner loader (3.6 GB footprint after load instead of 4.3, flat while acting).
 
+Install: Meridian runs `/bin/bash prepare.sh <home> <Meridian.app/Contents/Resources/hands>`:
+pinned uv and CPython, `uv sync --frozen` of `uv.lock` into `<home>/venv`, and the model files in
+`model_files.tsv` (pinned Hugging Face revision, sha256-checked), with progress in `<home>/prepare.json`.
+The script's header holds the whole contract. Then:
+`<home>/venv/bin/python -I -m meridian_hands.ui --model … --socket … [--name …] [--parent-pid <Meridian>]`.
+
 Tests: `pytest hands/tests` (no model, no screen). `tools/e2e_tab.py` runs the whole loop
 in a headless Chromium tab; `tools/dry_cases.py` checks presses on still images.

@@ -1,7 +1,8 @@
 """The Space Dive sidecar: a local socket Meridian (and its MCP tools) talk to.
 
 JSON lines over a Unix socket, one request per connection:
-  {"op":"status"}                         -> {"loaded","busy","permissions"}
+  {"op":"status"}                         -> {"name","loaded","busy","permissions","ui","bar_toggles"}
+  {"op":"bar"}                            -> shows the ⌃⌥Space bar: {"ok":true}; {"ok":false} without the UI
   {"op":"permissions","request":"screen"|"ax"} -> asks macOS (lists Meridian Agents in Settings)
   {"op":"windows"}                        -> [{"id","app","pid","title","frame"}...]
   {"op":"screenshot","window":id}         -> {"png": base64, "width","height"}
@@ -34,10 +35,39 @@ IDLE_UNLOAD_S = 600
 SUPPORT = Path.home() / "Library/Application Support/Meridian/hands"
 
 
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # exists, someone else's
+        return True
+    return True
+
+
+def watch_parent(pid: int, alive=pid_alive, leave=os._exit, sleep=time.sleep, every_s: float = 2.0) -> None:
+    """Returns (through `leave`) once `pid` is gone: Meridian quit or crashed, so the sidecar goes too."""
+    while alive(pid):
+        sleep(every_s)
+    log.info("parent %s is gone; leaving", pid)
+    leave(0)
+
+
+def start_parent_watch(pid: int | None) -> threading.Thread | None:
+    if not pid:
+        return None
+    thread = threading.Thread(target=watch_parent, args=(pid,), daemon=True, name="parent-watch")
+    thread.start()
+    return thread
+
+
 class Hands:
-    def __init__(self, model_dir: Path, ask=None, planner: str = "sonnet"):
+    def __init__(self, model_dir: Path, ask=None, planner: str = "sonnet", name: str = NAME):
         self.model_dir = model_dir
+        self.name = name
         self.ask = ask or claude_stream(planner)  # "Кто думает" in Settings picks the planner
+        self.ui = None  # set by ui.run_ui: an object with show_bar(), safe to call from any thread
+        self.bar_toggles = 0  # the bar shown or hidden by the hotkey or the "bar" op
         self.engine = None
         self.task: Task | None = None
         self.lock = threading.Lock()
@@ -80,13 +110,24 @@ class Hands:
         src = mac.WindowSource(int(window)) if window is not None else mac.DisplaySource(exclude_pid=os.getpid())
         return src, HidActuator(src.origin)
 
+    def planner_missing(self) -> str | None:
+        ready = getattr(self.ask, "ready", None)
+        return ready() if ready else None
+
     def handle(self, req: dict, send) -> None:
         op = req.get("op")
         from . import mac  # noqa: PLC0415
 
         if op == "status":
-            send({"name": NAME, "loaded": self.engine is not None, "busy": self.task is not None,
-                  "permissions": mac.permissions()})
+            send({"name": self.name, "loaded": self.engine is not None, "busy": self.task is not None,
+                  "permissions": mac.permissions(), "ui": self.ui is not None, "bar_toggles": self.bar_toggles})
+        elif op == "bar":
+            if self.ui is None:
+                send({"ok": False})
+                return
+            self.bar_toggles += 1
+            self.ui.show_bar()
+            send({"ok": True})
         elif op == "permissions":
             send({"asked": req["request"], "granted": mac.request(req["request"]), "permissions": mac.permissions()})
         elif op == "windows":
@@ -99,6 +140,10 @@ class Hands:
         elif op in ("do", "steps"):
             if self.task is not None:
                 send({"error": "busy"})
+                return
+            missing = self.planner_missing() if op == "do" else None
+            if missing:
+                send({"result": {"outcome": "unavailable", "say": missing, "rounds": 0, "seconds": 0}})
                 return
             source, actuator = self.target(req)
             engine = self.ensure_engine()
@@ -131,15 +176,23 @@ class Hands:
             send({"error": f"unknown op {op!r}"})
 
 
-def serve(hands: Hands, path: Path) -> None:
+def listen(path: Path) -> socket.socket:
+    """The socket at `path` (up to 103 bytes: macOS sun_path holds 104 with the NUL)."""
+    if len(os.fsencode(path)) > 103:
+        raise ValueError(f"socket path longer than 103 bytes: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
+    if path.exists() or path.is_symlink():
         path.unlink()
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.bind(str(path))
+    sock.bind(os.fsencode(path))
     os.chmod(path, 0o600)
     sock.listen(8)
-    log.info("%s listening on %s", NAME, path)
+    return sock
+
+
+def serve(hands: Hands, path: Path, sock: socket.socket | None = None) -> None:
+    sock = sock or listen(path)
+    log.info("%s listening on %s", hands.name, path)
     while True:
         conn, _ = sock.accept()
         threading.Thread(target=client, args=(hands, conn), daemon=True).start()
@@ -159,16 +212,23 @@ def client(hands: Hands, conn: socket.socket) -> None:
             send({"error": str(error)})
 
 
-def main() -> None:
+def arguments(description: str):
     import argparse  # noqa: PLC0415
 
-    ap = argparse.ArgumentParser(description=f"{NAME} sidecar")
+    ap = argparse.ArgumentParser(description=description)
     ap.add_argument("--model", type=Path, default=SUPPORT / "models/Dexter-1-0.8B")
-    ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock")
+    ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock", help="Unix socket, at most 103 bytes")
     ap.add_argument("--planner", default="sonnet", help="claude model for planning: sonnet (default, best) | haiku | opus")
-    a = ap.parse_args()
+    ap.add_argument("--name", default=NAME, help="the product name people see (Meridian passes its own)")
+    ap.add_argument("--parent-pid", type=int, default=None, help="leave when this process (Meridian) is gone")
+    return ap
+
+
+def main() -> None:
+    a = arguments(f"{NAME} sidecar").parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    serve(Hands(a.model, planner=a.planner), a.socket)
+    start_parent_watch(a.parent_pid)
+    serve(Hands(a.model, planner=a.planner, name=a.name), a.socket)
 
 
 if __name__ == "__main__":
