@@ -331,6 +331,11 @@ class Task:
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started)
 
+    def global_point(self, p, fit) -> dict:
+        sx, sy = fit.to_source(p.x, p.y)
+        ox, oy = getattr(self.source, "origin", (0.0, 0.0))
+        return {"gx": ox + sx, "gy": oy + sy}
+
     def switch_display(self, index: int) -> str:
         """Another display: frames and clicks move there (its own origin and size)."""
         from . import mac  # noqa: PLC0415
@@ -434,7 +439,8 @@ class Task:
                     end="status" if until else "release",
                     timeout_s=SCROLL_TIMEOUT_S if until else POINTER_TIMEOUT_S,
                     until=until, stop=self.stop, pause=self.pause,
-                    on_frame=lambda img, p, fit: self.news({"kind": "pointer", "x": p.x, "y": p.y}),
+                    on_frame=lambda img, p, fit: self.news({"kind": "pointer", "x": p.x, "y": p.y,
+                                                            **self.global_point(p, fit)}),
                 )
                 self.cursor = (pointer.x, pointer.y)
                 if until and result.outcome == "timeout":

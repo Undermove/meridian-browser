@@ -18,6 +18,7 @@ import threading
 import time
 
 import objc
+import Quartz  # noqa: F401 - makes CGColor a real type for layer colours
 from AppKit import (
     NSApp,
     NSApplication,
@@ -56,6 +57,8 @@ SPACE, ESC = 49, 53
 CTRL, ALT = 1 << 18, 1 << 19
 VIOLET = (0.545, 0.424, 1.0)
 DOUBLE_ESC_S = 1.0
+BAR_W, BAR_H = 540, 92
+IDLE_HINT = "⌘D: голосом · Esc Esc: стоп · ⌃⌥Пробел: свернуть"
 START_GRACE_S = 0.6
 
 
@@ -109,28 +112,36 @@ class OverlayView(NSView):
         return True
 
     def drawRect_(self, rect):
+        """The mockup's look: a violet edge with a soft inner glow, a ring with a halo where the
+        agent acts, and its step as a violet label."""
         if not self.active:
             return
         b = self.bounds()
-        violet(0.75).set()
-        edge = NSBezierPath.bezierPathWithRect_(NSMakeRect(1.5, 1.5, b.size.width - 3, b.size.height - 3))
-        edge.setLineWidth_(3)
-        edge.stroke()
+        for inset, width, alpha in ((1.5, 3, 0.7), (6, 10, 0.12), (14, 14, 0.06)):
+            violet(alpha).set()
+            edge = NSBezierPath.bezierPathWithRect_(NSMakeRect(inset, inset, b.size.width - 2 * inset, b.size.height - 2 * inset))
+            edge.setLineWidth_(width)
+            edge.stroke()
         if self.point:
             x, y = self.point
-            ring = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x - 22, y - 22, 44, 44))
+            violet(0.18).set()
+            halo = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x - 29, y - 29, 58, 58))
+            halo.setLineWidth_(6)
+            halo.stroke()
+            violet().set()
+            ring = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(x - 23, y - 23, 46, 46))
             ring.setLineWidth_(2.5)
             ring.stroke()
             if self.label:
-                attrs = {"NSFont": NSFont.boldSystemFontOfSize_(12), "NSColor": NSColor.whiteColor()}
+                attrs = {"NSFont": NSFont.boldSystemFontOfSize_(11.5), "NSColor": NSColor.whiteColor()}
                 from Foundation import NSString  # noqa: PLC0415
 
                 text = NSString.stringWithString_(self.label)
                 size = text.sizeWithAttributes_(attrs)
-                box = NSMakeRect(x + 28, y - 10, size.width + 14, size.height + 6)
+                box = NSMakeRect(x + 30, y - 12, size.width + 16, size.height + 6)
                 violet().set()
                 NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(box, 6, 6).fill()
-                text.drawAtPoint_withAttributes_((box.origin.x + 7, box.origin.y + 3), attrs)
+                text.drawAtPoint_withAttributes_((box.origin.x + 8, box.origin.y + 3), attrs)
 
 
 class Controller(NSObject):
@@ -149,49 +160,76 @@ class Controller(NSObject):
 
         self.recorder = Recorder()
         self.started_at = 0.0
+        self.last_outcome = ""
+        self.state = "idle"
         self.watch_when_allowed()
         return self
 
     # windows
     @objc.python_method
     def build(self):
+        """The bar from the approved mockup (v2): a translucent rounded pill at the top centre, a
+        violet hairline, a grip, the mic, a borderless field, «Поехали», and a hint line. Its states:
+        idle, listening (wave), working (step + Stop), confirm (Да/Нет), done."""
+        from AppKit import NSVisualEffectView  # noqa: PLC0415
+
         screen = NSScreen.mainScreen().frame()
-        w, h = 560, 86
+        w, h = BAR_W, BAR_H
         self.bar = BarPanel.alloc().initWithContentRect_styleMask_backing_defer_(
-            NSMakeRect((screen.size.width - w) / 2, screen.size.height - h - 40, w, h),
+            NSMakeRect((screen.size.width - w) / 2, screen.size.height - h - 36, w, h),
             NSWindowStyleMaskNonactivatingPanel | NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
         self.bar.setLevel_(NSStatusWindowLevel + 1)
         self.bar.setMovableByWindowBackground_(True)
-        self.bar.setBackgroundColor_(NSColor.windowBackgroundColor())
+        self.bar.setOpaque_(False)
+        self.bar.setBackgroundColor_(NSColor.clearColor())
         self.bar.setCollectionBehavior_(NSWindowCollectionBehaviorCanJoinAllSpaces)
         self.bar.setHasShadow_(True)
-        content = self.bar.contentView()
-        content.setWantsLayer_(True)
-        content.layer().setCornerRadius_(14)
+        glass = NSVisualEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, w, h))
+        glass.setMaterial_(6)  # popover: light in light mode, dark in dark mode
+        glass.setBlendingMode_(0)  # behind window
+        glass.setState_(1)  # always active
+        glass.setWantsLayer_(True)
+        glass.layer().setCornerRadius_(16)
+        glass.layer().setMasksToBounds_(True)
+        glass.layer().setBorderWidth_(1)
+        glass.layer().setBorderColor_(violet(0.4).CGColor())
+        self.bar.setContentView_(glass)
+        content = glass
+        grip = NSView.alloc().initWithFrame_(NSMakeRect((w - 40) / 2, h - 10, 40, 4))
+        grip.setWantsLayer_(True)
+        grip.layer().setCornerRadius_(2)
+        grip.layer().setBackgroundColor_(NSColor.tertiaryLabelColor().CGColor())
+        content.addSubview_(grip)
+        row_y = h - 50
         # Dictation (voice.py): the mic toggles listening, ⌘D too; a wave shows it hears.
-        self.mic = self.button("🎙", NSMakeRect(12, 44, 34, 28), "mic:")
+        self.mic = self.round_button("🎙", NSMakeRect(12, row_y + 4, 30, 30), "mic:")
         self.mic.setToolTip_("Голосом: ⌘D")
-        self.wave = WaveView.alloc().initWithFrame_(NSMakeRect(52, 44, w - 166, 28))
+        self.wave = WaveView.alloc().initWithFrame_(NSMakeRect(52, row_y + 4, w - 170, 30))
         self.wave.setHidden_(True)
         content.addSubview_(self.wave)
-        self.field = NSTextField.alloc().initWithFrame_(NSMakeRect(52, 44, w - 166, 28))
-        self.field.setPlaceholderString_(f"{self.hands.name}: что сделать?")
-        self.field.setFont_(NSFont.systemFontOfSize_(15))
+        self.field = NSTextField.alloc().initWithFrame_(NSMakeRect(50, row_y + 6, w - 166, 26))
+        self.field.setPlaceholderString_("Что сделать?")
+        self.field.setFont_(NSFont.systemFontOfSize_(16))
         self.field.setBezeled_(False)
+        self.field.setBordered_(False)
+        self.field.setFocusRingType_(1)  # none
         self.field.setDrawsBackground_(False)
         self.field.setTarget_(self)
         self.field.setAction_("go:")
         content.addSubview_(self.field)
-        self.go_button = self.button("Поехали", NSMakeRect(w - 108, 44, 92, 28), "go:")
-        self.status = NSTextField.labelWithString_("⌃⌥Пробел: свернуть · Esc Esc: стоп")
-        self.status.setFrame_(NSMakeRect(16, 12, w - 250, 22))
-        self.status.setTextColor_(NSColor.secondaryLabelColor())
-        content.addSubview_(self.status)
-        self.stop_button = self.button("Стоп", NSMakeRect(w - 108, 10, 92, 26), "stop:")
-        self.yes = self.button("Да", NSMakeRect(w - 220, 10, 50, 26), "yes:")
-        self.no = self.button("Нет", NSMakeRect(w - 166, 10, 50, 26), "no:")
+        self.go_button = self.pill("Поехали", NSMakeRect(w - 108, row_y + 4, 96, 30), "go:", violet())
+        self.stop_button = self.pill("Стоп", NSMakeRect(w - 108, row_y + 4, 96, 30), "stop:",
+                                     NSColor.systemRedColor())
+        self.yes = self.pill("Да", NSMakeRect(w - 168, 10, 70, 26), "yes:", violet())
+        self.no = self.pill("Нет", NSMakeRect(w - 92, 10, 80, 26), "no:", NSColor.systemGrayColor())
         for b in (self.stop_button, self.yes, self.no):
             b.setHidden_(True)
+        self.status = NSTextField.labelWithString_(IDLE_HINT)
+        self.status.setFrame_(NSMakeRect(16, 12, w - 200, 18))
+        self.status.setFont_(NSFont.systemFontOfSize_(11.5))
+        self.status.setTextColor_(NSColor.secondaryLabelColor())
+        self.status.setLineBreakMode_(4)  # truncate tail
+        content.addSubview_(self.status)
 
         self.overlay = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
             screen, NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
@@ -209,6 +247,52 @@ class Controller(NSObject):
         b.setFrame_(frame)
         self.bar.contentView().addSubview_(b)
         return b
+
+    @objc.python_method
+    def pill(self, title, frame, action, color):
+        """A filled rounded button: white text on a colour (violet for the main action)."""
+        from AppKit import NSAttributedString  # noqa: PLC0415
+
+        b = NSButton.alloc().initWithFrame_(frame)
+        b.setBordered_(False)
+        b.setWantsLayer_(True)
+        b.layer().setCornerRadius_(frame.size.height / 2)
+        b.layer().setBackgroundColor_(color.CGColor())
+        b.setAttributedTitle_(NSAttributedString.alloc().initWithString_attributes_(
+            title, {"NSColor": NSColor.whiteColor(), "NSFont": NSFont.boldSystemFontOfSize_(13)}))
+        b.setTarget_(self)
+        b.setAction_(action)
+        self.bar.contentView().addSubview_(b)
+        return b
+
+    @objc.python_method
+    def round_button(self, title, frame, action):
+        b = NSButton.alloc().initWithFrame_(frame)
+        b.setBordered_(False)
+        b.setTitle_(title)
+        b.setWantsLayer_(True)
+        b.layer().setCornerRadius_(frame.size.height / 2)
+        b.layer().setBackgroundColor_(NSColor.quaternaryLabelColor().CGColor())
+        b.setTarget_(self)
+        b.setAction_(action)
+        self.bar.contentView().addSubview_(b)
+        return b
+
+    @objc.python_method
+    def set_state(self, state, text=""):
+        """idle | listening | working | confirm | done: what the bar shows."""
+        self.state = state
+        working = state == "working"
+        self.go_button.setHidden_(working or state == "confirm")
+        self.stop_button.setHidden_(not working)
+        self.yes.setHidden_(state != "confirm")
+        self.no.setHidden_(state != "confirm")
+        self.field.setEditable_(not working)
+        self.mic.layer().setBackgroundColor_((violet() if state == "listening" else NSColor.quaternaryLabelColor()).CGColor())
+        color = {"working": violet(), "confirm": NSColor.systemOrangeColor(), "done": NSColor.systemGreenColor()}.get(
+            state, NSColor.secondaryLabelColor())
+        self.status.setTextColor_(color)
+        self.status.setStringValue_(text or IDLE_HINT)
 
     # global keys and the person's own input
     @objc.python_method
@@ -358,6 +442,7 @@ class Controller(NSObject):
             self.wave.setHidden_(True)
             self.field.setHidden_(False)
             self.mic.setTitle_("🎙")
+            self.set_state("idle")
             if audio is None:
                 self.say("Не расслышал, попробуйте ещё раз")
                 return
@@ -381,9 +466,9 @@ class Controller(NSObject):
             self.say(f"Микрофон недоступен: {error}")
             return
         self.mic.setTitle_("■")
+        self.set_state("listening", "Говорите, я слушаю… ⌘D — готово")
         self.field.setHidden_(True)
         self.wave.setHidden_(False)
-        self.say("Говорите, я слушаю… (⌘D или 🎙 ещё раз: готово)")
         threading.Thread(target=voice.load, daemon=True, name="voice-load").start()  # warm while they speak
         self.tick_wave()
 
@@ -438,6 +523,7 @@ class Controller(NSObject):
     @objc.python_method
     def say(self, text):
         self.status.setStringValue_(text)
+        self.bar.orderFrontRegardless()
 
     # the task (background thread)
     @objc.python_method
@@ -472,9 +558,14 @@ class Controller(NSObject):
             task.displays, task.display_index = mac.displays(), index
             self.task = task
             result = task.run()
+            self.last_outcome = result["outcome"]
             if not stop.is_set():
-                AppHelper.callAfter(self.say, result.get("say") or {"done": "Готово", "stopped": "Остановлено"}.get(
-                    result["outcome"], result["outcome"]))
+                steps = sum(len(r.steps) for r in task.rounds)
+                if result["outcome"] == "done":
+                    text = f"Готово · {steps} шаг. · {result['seconds']:.0f} с" + (f" — {result['say']}" if result.get("say") else "")
+                else:
+                    text = result.get("say") or {"stopped": "Остановлено"}.get(result["outcome"], result["outcome"])
+                AppHelper.callAfter(self.say, text)
         except Exception as error:  # noqa: BLE001
             log.exception("task failed")
             AppHelper.callAfter(self.say, f"Не вышло: {error}")
@@ -485,14 +576,15 @@ class Controller(NSObject):
 
     @objc.python_method
     def started(self):
-        self.stop_button.setHidden_(False)
+        self.set_state("working", "Готовлюсь…")
         self.view.active = True
         self.overlay.orderFrontRegardless()
         self.view.setNeedsDisplay_(True)
 
     @objc.python_method
     def ended(self):
-        self.stop_button.setHidden_(True)
+        if getattr(self, "state", "") == "working":
+            self.set_state("done" if self.last_outcome == "done" else "idle", self.status.stringValue())
         self.view.active = False
         self.view.point = None
         self.view.setNeedsDisplay_(True)
@@ -501,10 +593,23 @@ class Controller(NSObject):
     @objc.python_method
     def news(self, event):
         kind = event["kind"]
+        if kind == "pointer" and "gx" in event:
+            AppHelper.callAfter(self.mark_point, event["gx"], event["gy"])
+            return
         if kind == "plan":
             AppHelper.callAfter(self.say, event.get("say") or "Думаю…")
         elif kind == "step" and event["step"].get("instruction"):
             AppHelper.callAfter(self.mark, None, event["step"]["instruction"])
+            AppHelper.callAfter(self.say, "● " + str(event["step"]["instruction"])[:90])
+
+    @objc.python_method
+    def mark_point(self, gx, gy):
+        """The ring where the agent's pointer is (global points -> this overlay's flipped view)."""
+        f = self.overlay.frame()
+        main_h = NSScreen.screens()[0].frame().size.height
+        top = main_h - (f.origin.y + f.size.height)
+        self.view.point = (gx - f.origin.x, gy - top)
+        self.view.setNeedsDisplay_(True)
 
     @objc.python_method
     def mark(self, point, label):
@@ -526,15 +631,12 @@ class Controller(NSObject):
 
     @objc.python_method
     def ask_confirm(self, question):
-        self.say(f"Проверьте: {question}")
-        self.yes.setHidden_(False)
-        self.no.setHidden_(False)
+        self.set_state("confirm", f"Проверьте: {question}")
         self.bar.orderFrontRegardless()
 
     @objc.python_method
     def hide_confirm(self):
-        self.yes.setHidden_(True)
-        self.no.setHidden_(True)
+        self.set_state("working", "Продолжаю…")
 
 
 class BarHook:
