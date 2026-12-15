@@ -140,10 +140,11 @@ class Snapshot:
     """The front window as text with ids («[e7] Button «Send»»), and what each id is. The planner's
     main view of the screen; steps act by id (press / click / set) in milliseconds."""
 
-    def __init__(self, items: dict, title: str = "", app: str = "") -> None:
+    def __init__(self, items: dict, title: str = "", app: str = "", default_button: str = "") -> None:
         self.items = items  # id -> {"role", "label", "frame": (x, y, w, h) global, "el"}
         self.title = title
         self.app = app
+        self.default_button = default_button  # what Return presses in this window, if anything
 
     def text(self, limit: int = 120) -> str:
         lines = [f"[{i}] {it['role']} «{it['label']}»" for i, it in list(self.items.items())[:limit]]
@@ -194,7 +195,8 @@ def snapshot(limit: int = 150) -> Snapshot:
         if label and fr is not None:
             n += 1
             items[f"e{n}"] = {"role": "MenuBarItem", "label": label[:40], "frame": fr, "el": item}
-    return Snapshot(items, str(_attr(win, "AXTitle") or ""), name)
+    default = _attr(win, "AXDefaultButton")
+    return Snapshot(items, str(_attr(win, "AXTitle") or ""), name, _label(default) if default is not None else "")
 
 
 def act(snap: Snapshot, eid: str, do: str, value: str = "", actuator=None, origin=(0.0, 0.0)) -> str:

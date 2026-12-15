@@ -60,7 +60,7 @@ For search boxes (chat lists, Finder, Settings, mail) type the name and press Re
 Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
-When the screen-as-text is nearly empty (Electron or canvas apps such as Holst), work from the picture: name the target by its visible text, icon or shape AND its position («the "+" button at the top left of the slide panel»), prefer keyboard shortcuts and menu bar items (they are in the text even when the window isn't), and check the result in the next frame.
+When the screen-as-text is nearly empty (Electron or canvas apps such as Holst), prefer a pointer step (it finds small targets precisely) over guessing click coordinates, and work from the picture: name the target by its visible text, icon or shape AND its position («the "+" button at the top left of the slide panel»), prefer keyboard shortcuts and menu bar items (they are in the text even when the window isn't), and check the result in the next frame.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
 Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
@@ -394,6 +394,54 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     return ask
 
 
+def default_browser() -> str:
+    """The app macOS opens web links with."""
+    from AppKit import NSURL, NSFileManager, NSWorkspace  # noqa: PLC0415
+
+    app = NSWorkspace.sharedWorkspace().URLForApplicationToOpenURL_(NSURL.URLWithString_("https://example.com"))
+    return str(NSFileManager.defaultManager().displayNameAtPath_(app.path())).removesuffix(".app") if app else ""
+
+
+def _screen_state():
+    """A cheap fingerprint of what's in front: the front app and its on-screen windows (ids, sizes)."""
+    import Quartz as Q  # noqa: PLC0415
+    from AppKit import NSWorkspace  # noqa: PLC0415
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    pid = front.processIdentifier() if front is not None else 0
+    wins = Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements,
+                                        Q.kCGNullWindowID) or []
+    mine = tuple(sorted((w.get("kCGWindowNumber"), tuple((w.get("kCGWindowBounds") or {}).values()))
+                        for w in wins if w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer", 0) == 0))
+    return pid, mine
+
+
+def settle(seconds: float, real: bool = True, quiet_s: float = 0.35, step_s: float = 0.1) -> str:
+    """«wait N»: up to N seconds, but done as soon as the screen has changed (an app came forward, a
+    window or sheet opened) and then stayed still for a moment. Nothing changes: the full N."""
+    if not real:
+        time.sleep(seconds)
+        return "waited"
+    t0 = time.monotonic()
+    first = last = _screen_state()
+    still_since = None
+    while time.monotonic() - t0 < seconds:
+        time.sleep(step_s)
+        now = _screen_state()
+        if now != last:
+            last, still_since = now, None
+        elif now != first:
+            still_since = still_since or time.monotonic()
+            if time.monotonic() - still_since >= quiet_s:
+                return f"waited {time.monotonic() - t0:.1f} s (the screen changed and settled)"
+    return "waited"
+
+
+def is_url(t: str) -> bool:
+    """A link of any scheme (https:, mailto:, x-apple.systempreferences:, …), not a path."""
+    return "://" in t or bool(re.match(r"^[a-z][a-z0-9+.-]{2,}:(?![\\/])", t, re.I)) and not t.lower().startswith("file:")
+
+
 def open_target(target: str) -> str:
     """A URL, a file or a folder, opened by macOS (NSWorkspace); never an app by bundle guess."""
     from pathlib import Path as _P  # noqa: PLC0415
@@ -403,7 +451,7 @@ def open_target(target: str) -> str:
     t = target.strip()
     if not t:
         return "failed: nothing to open"
-    if "://" in t or t.startswith("mailto:"):
+    if is_url(t):
         url = NSURL.URLWithString_(t)
     else:
         p = _P(t).expanduser()
@@ -478,6 +526,9 @@ def routed(goal: str, fast, smart, replay=None):
 CONSEQUENTIAL = re.compile(r"\b(send|delete|buy|pay|place order|post|publish|submit|transfer|empty trash)\b|"
                            r"\b(отправ|удал|купить|покуп|оплат|заказ|опубликов|перевест|очистить корзину)", re.I)
 
+# What Return can do through a visible control: send or publish (never delete/buy: those need the default button).
+SENDS = re.compile(r"\b(send|post|publish|submit|reply)\b|\b(отправ|опубликов|ответить)", re.I)
+
 # Steps that reach the real Mac outside the screen being driven.
 REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here"}
 
@@ -532,6 +583,9 @@ class Task:
                 running = sorted({str(a.localizedName()) for a in NSWorkspace.sharedWorkspace().runningApplications()
                                   if a.localizedName() and a.activationPolicy() == 0})
                 ui += "\nRunning apps (use these exact names in app steps): " + ", ".join(running)
+                browser = default_browser()
+                if browser:
+                    ui += f"\nThe person's browser (\"the browser\" means this one; URLs open there): {browser}"
             except Exception:  # noqa: BLE001
                 pass
         return f"{SYSTEM}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
@@ -605,6 +659,21 @@ class Task:
             self.snap = None
         log.info("screen as text: %d elements in %.0f ms", len(self.snap.items) if self.snap else 0,
                  (time.perf_counter() - t) * 1000)
+        self.maybe_preload()
+
+    def maybe_preload(self) -> None:
+        """A window with little or no text (Electron, canvases): Dexter will likely be needed, so it
+        starts loading now, in parallel with the planner, instead of at the first pointer step."""
+        if self.engine is not None or self.engine_loader is None or getattr(self, "preloading", False):
+            return
+        if not self.on_real_screen():
+            return
+        inside = sum(1 for it in (self.snap.items.values() if self.snap else []) if it["role"] != "MenuBarItem")
+        if inside >= 15:
+            return
+        self.preloading = True
+        log.info("few elements in the window (%d): Dexter starts loading now", inside)
+        threading.Thread(target=self.engine_loader, daemon=True, name="dexter-preload").start()
 
     def expect_met(self, expect) -> bool:
         if not expect or self.world is None:
@@ -806,8 +875,14 @@ class Task:
 
             label = label_in(str(step.get("instruction", ""))) or str(step.get("instruction", ""))
         elif tool == "key" and [str(k).lower() for k in step.get("keys", [])] in (["return"], ["enter"], ["cmd", "return"], ["cmd", "enter"]):
-            if self.snap is not None and any(CONSEQUENTIAL.search(it["label"]) for it in self.snap.items.values()
-                                             if it["role"].lower() in ("button", "axbutton")):
+            # Return presses the window's default button (a «Delete» in a dialog), or sends where a Send
+            # control sits (chats). Return in a field of one's own note or event is not asked about.
+            if self.snap is None:
+                return None
+            default = getattr(self.snap, "default_button", "") or ""
+            if default and CONSEQUENTIAL.search(default):
+                return default
+            if any(SENDS.search(it["label"]) for it in self.snap.items.values() if it["role"].lower() in ("button", "axbutton")):
                 return "Return here may send"
             return None
         if label and CONSEQUENTIAL.search(label):
@@ -962,8 +1037,7 @@ class Task:
                         result += f"; now seeing display {index}, where its window is"
                 return result
             if tool == "wait":
-                time.sleep(min(float(step.get("seconds", 1)), 5.0))
-                return "waited"
+                return settle(min(float(step.get("seconds", 1)), 5.0), real=self.on_real_screen())
             return f"failed: unknown tool {tool!r}"
         except Stopped:
             return "stopped"

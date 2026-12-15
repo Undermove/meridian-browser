@@ -150,3 +150,28 @@ def test_a_reply_can_say_the_goal_failed():
     r = parse_reply('{"steps":[],"say":"Второго монитора нет","done":false,"failed":true}')
     assert r["failed"] and not r["done"]
     assert parse_reply('{"steps":[],"say":"ok","done":true}')["failed"] is False
+
+
+def _task_with(items, default=""):
+    from meridian_hands.ax import Snapshot
+
+    t = Task("x", FakeEngine(), None, NullActuator(), ask=lambda p, i: "{}")
+    t.snap = Snapshot({f"e{i}": {"role": r, "label": lab, "frame": (0, 0, 9, 9), "el": None} for i, (r, lab) in enumerate(items)},
+                      default_button=default)
+    return t
+
+
+def test_return_asks_only_when_it_can_send_or_hits_a_consequential_default():
+    ret = {"tool": "key", "keys": ["enter"]}
+    assert _task_with([("Button", "Delete"), ("TextField", "Title")]).consequential(ret) is None  # own event field
+    assert _task_with([("Button", "Send")]).consequential(ret) == "Return here may send"
+    assert _task_with([("Button", "Cancel")], default="Delete").consequential(ret) == "Delete"
+    assert _task_with([("Button", "Delete")]).consequential({"tool": "ax", "id": "e0", "do": "press"}) == "Delete"
+
+
+def test_open_takes_any_url_scheme():
+    from meridian_hands.planner import is_url
+
+    assert is_url("x-apple.systempreferences:com.apple.Appearance-Settings.extension")
+    assert is_url("https://example.com") and is_url("mailto:a@b.c")
+    assert not is_url("~/Desktop/x") and not is_url("/Users/x") and not is_url("C:\\x")
