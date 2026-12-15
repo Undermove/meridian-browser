@@ -39,12 +39,15 @@ SCROLL_TIMEOUT_S = 8.0
 
 SYSTEM = """You drive a Mac for the person. A fast pointer model does the clicks. You see the screen image.
 Reply with ONE JSON object, steps FIRST:
-{"steps":[...up to 8...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done>}
+{"steps":[...up to 8...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done, exactly as asked: the right folder, the right file>}
 Steps:
 {"tool":"pointer","instruction":"Click the \\"Submit\\" button"} one target; verb first (Click/Double-click/Right-click/Drag/Scroll); quote visible text; say where if ambiguous
 {"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
 {"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
+{"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
+Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
+If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
 Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
 Plan the whole visible path at once; you get a new image after. Never type passwords."""
 
@@ -232,6 +235,26 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     return ask
 
 
+def bring_forward(name: str) -> str:
+    """The app called `name` to the front, started if it isn't running."""
+    from AppKit import NSWorkspace  # noqa: PLC0415
+
+    ws = NSWorkspace.sharedWorkspace()
+    for app in ws.runningApplications():
+        if str(app.localizedName() or "").lower() == name.lower():
+            app.unhide()
+            app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps (ignored on 14+, harmless)
+            time.sleep(0.4)
+            front = ws.frontmostApplication()
+            ok = front is not None and front.processIdentifier() == app.processIdentifier()
+            log.info("app %s: %s", name, "in front" if ok else f"asked; frontmost is {front.localizedName() if front else '-'}")
+            return "in front" if ok else f"failed: {name} didn't come to the front"
+    if ws.launchApplication_(name):
+        time.sleep(1.0)
+        return "started"
+    return f"failed: no app called {name!r}"
+
+
 class Task:
     """One goal, run to the end (or stopped). Thread-safe stop/pause from outside."""
 
@@ -396,6 +419,8 @@ class Task:
             if tool == "key":
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
+            if tool == "app":
+                return bring_forward(str(step["name"]))
             if tool == "wait":
                 time.sleep(min(float(step.get("seconds", 1)), 5.0))
                 return "waited"
