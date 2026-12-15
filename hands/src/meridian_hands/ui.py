@@ -62,6 +62,16 @@ def violet(alpha=1.0):
     return NSColor.colorWithSRGBRed_green_blue_alpha_(*VIOLET, alpha)
 
 
+class BarPanel(NSPanel):
+    """A borderless panel says no to key status by default, so its field never got the keys."""
+
+    def canBecomeKeyWindow(self):
+        return True
+
+    def canBecomeMainWindow(self):
+        return False
+
+
 class OverlayView(NSView):
     def initWithFrame_(self, frame):
         self = objc.super(OverlayView, self).initWithFrame_(frame)
@@ -115,7 +125,7 @@ class Controller(NSObject):
     def build(self):
         screen = NSScreen.mainScreen().frame()
         w, h = 560, 86
-        self.bar = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
+        self.bar = BarPanel.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect((screen.size.width - w) / 2, screen.size.height - h - 40, w, h),
             NSWindowStyleMaskNonactivatingPanel | NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
         self.bar.setLevel_(NSStatusWindowLevel + 1)
@@ -224,16 +234,20 @@ class Controller(NSObject):
         if self.bar.isVisible():
             self.bar.orderOut_(None)
         else:
-            self.bar.makeKeyAndOrderFront_(None)
-            self.bar.makeFirstResponder_(self.field)
+            self.present()
 
     @objc.python_method
     def show_bar(self):
         """The "bar" op: like the hotkey when the bar is hidden; brings it forward when it is shown."""
-        if self.bar.isVisible():
-            self.bar.orderFrontRegardless()
-            return
+        self.present()
+
+    @objc.python_method
+    def present(self):
+        """Shows the bar ready for typing: this accessory app comes forward, the bar becomes key,
+        the field takes the keys."""
+        NSApp.activateIgnoringOtherApps_(True)
         self.bar.makeKeyAndOrderFront_(None)
+        self.bar.orderFrontRegardless()
         self.bar.makeFirstResponder_(self.field)
 
     def go_(self, _sender):

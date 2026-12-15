@@ -82,3 +82,16 @@ def test_permissions_from_many_threads_at_once():
     for t in threads:
         t.join()
     assert errors == []
+
+
+def test_the_bar_can_take_the_keys(monkeypatch):
+    """A borderless panel refuses key status unless told otherwise: the field never got the keys."""
+    from meridian_hands import mac, ui
+
+    monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr(mac, "permissions", lambda: {"screen": True, "ax": True})
+    controller = ui.setup_ui(FakeHands())
+    assert controller.bar.canBecomeKeyWindow()
+    # What present() does, minus putting a window on screen: the field is the first responder.
+    assert controller.bar.makeFirstResponder_(controller.field)
+    assert controller.bar.firstResponder() in (controller.field, controller.field.currentEditor())
