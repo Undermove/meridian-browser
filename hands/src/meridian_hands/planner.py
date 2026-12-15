@@ -616,6 +616,13 @@ class Task:
                 if until and result.outcome == "timeout":
                     return "failed: text never showed" if not ocr.shows(self.source.grab(), until_text) else "until"
                 return result.outcome
+            if tool == "scroll_here":  # the fast path: the wheel where the pointer is
+                from . import mac  # noqa: PLC0415
+
+                gx, gy = mac.cursor()
+                ox, oy = getattr(self.source, "origin", (0.0, 0.0))
+                self.actuator.scroll(gx - ox, gy - oy, int(step.get("ticks", -8)))
+                return "scrolled"
             if tool == "scroll":
                 k = 1 / getattr(self, "planner_scale", 1.0)
                 self.actuator.scroll(float(step["x"]) * k, float(step["y"]) * k, int(step.get("ticks", -3)))

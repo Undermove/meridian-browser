@@ -30,6 +30,14 @@ class Recorder:
         self.started = 0.0
         self.lock = threading.Lock()
 
+    def device_name(self) -> str:
+        try:
+            import sounddevice as sd  # noqa: PLC0415
+
+            return str(sd.query_devices(kind="input")["name"])
+        except Exception:  # noqa: BLE001
+            return "?"
+
     @property
     def recording(self) -> bool:
         return self.stream is not None

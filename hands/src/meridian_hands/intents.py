@@ -1,0 +1,118 @@
+"""The fast path: direct spoken commands become steps at once, without the planner (RU/EN).
+
+match(text) -> Intent | None. Anything it doesn't know goes to the planner. Arrow words
+are also matched on partial transcripts (act while speaking): `arrows(text)` gives every arrow
+said so far, so the caller runs only the new ones.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+WAKE = ("меридиан", "спейс дайв", "спейсдайв", "space dive", "spacedive", "meridian")
+
+ARROW_WORDS = {
+    "влево": "left", "налево": "left", "лево": "left", "left": "left",
+    "вправо": "right", "направо": "right", "право": "right", "right": "right",
+    "вверх": "up", "наверх": "up", "up": "up",
+    "вниз": "down", "down": "down",
+}
+FILLERS = {"и", "потом", "еще", "then", "and", "again", "раз", "давай"}
+SINGLE_KEYS = {
+    "enter": ["return"], "энтер": ["return"], "ввод": ["return"], "return": ["return"],
+    "escape": ["escape"], "эскейп": ["escape"], "эскейп.": ["escape"], "esc": ["escape"],
+    "пробел": ["space"], "space": ["space"], "tab": ["tab"], "таб": ["tab"],
+}
+
+
+@dataclass
+class Intent:
+    kind: str                      # keys | space | app | scroll | press | stop
+    steps: list[dict] = field(default_factory=list)
+    say: str = ""
+
+
+def clean(text: str) -> str:
+    t = text.lower().replace("ё", "е")
+    t = re.sub(r"[^\w\s'-]", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
+POLITE = re.compile(r"\b(пожалуйста|можешь|можете|мне|ка|please|can you|could you)\b")
+INFINITIVES = {"открыть": "открой", "закрыть": "закрой", "перейти": "перейди", "нажать": "нажми",
+               "прокрутить": "прокрути", "запустить": "запусти", "переключиться": "переключись", "вернуться": "вернись"}
+
+
+def strip_wake(text: str) -> tuple[str, bool]:
+    """The command without a leading wake phrase or politeness («можешь, пожалуйста, открыть мне…»),
+    and whether a wake phrase was there."""
+    t = clean(text)
+    woke = False
+    for w in WAKE:
+        if t.startswith(w):
+            t, woke = t[len(w):].strip(" ,"), True
+            break
+    t = re.sub(r"\s+", " ", POLITE.sub(" ", t)).strip()
+    t = " ".join(INFINITIVES.get(w, w) for w in t.split())
+    return t, woke
+
+
+def arrows(text: str) -> list[str]:
+    """Every arrow said in this text, in order (for acting while the person speaks)."""
+    words = [w for w in clean(text).split() if w not in FILLERS]
+    # Only a run of arrows counts: "прокрути вниз страницы" in a sentence isn't one.
+    if words and all(w in ARROW_WORDS for w in words):
+        return [ARROW_WORDS[w] for w in words]
+    return []
+
+
+def key(*names: str) -> dict:
+    return {"tool": "key", "keys": list(names)}
+
+
+def match(text: str) -> Intent | None:
+    t, _ = strip_wake(text)
+    if not t:
+        return None
+    if t in ("стоп", "stop", "хватит", "остановись", "стой"):
+        return Intent("stop", say="Стоп")
+    a = arrows(t)
+    if a:
+        return Intent("keys", [key(x) for x in a], " ".join({"left": "←", "right": "→", "up": "↑", "down": "↓"}[x] for x in a))
+    if t in SINGLE_KEYS:
+        return Intent("keys", [key(*SINGLE_KEYS[t])], t)
+    if re.fullmatch(r"(закрой|закрыть) (все|всё) окна( finder| финдера)?|close all( the)? windows", t):
+        return Intent("keys", [key("cmd", "alt", "w")], "⌘⌥W")
+    if re.fullmatch(r"(закрой|закрыть)( это)? окно|close( the| this)? window", t):
+        return Intent("keys", [key("cmd", "w")], "⌘W")
+    if re.fullmatch(r"(перейди |переключись |открой |покажи )?(на )?(соседний|следующий|правый) (рабочий стол|экран|стол)( справа)?|next (desktop|space)", t):
+        return Intent("space", [key("ctrl", "right")], "Рабочий стол →")
+    if re.fullmatch(r"(перейди |вернись |переключись )?(на )?(предыдущий|левый|прошлый) (рабочий стол|экран|стол)|previous (desktop|space)|вернись обратно", t):
+        return Intent("space", [key("ctrl", "left")], "Рабочий стол ←")
+    if t in ("назад", "back", "go back"):
+        return Intent("keys", [key("cmd", "[")], "Назад")
+    if t in ("вперед", "forward", "go forward"):
+        return Intent("keys", [key("cmd", "]")], "Вперёд")
+    m = re.fullmatch(r"(прокрути|пролистай|листай|scroll)( страницу| page)? (вниз|вверх|down|up)", t)
+    if m:
+        down = m.group(3) in ("вниз", "down")
+        return Intent("scroll", [{"tool": "scroll_here", "ticks": -8 if down else 8}], "Прокрутка " + ("↓" if down else "↑"))
+    m = re.fullmatch(r"(открой|запусти|open|launch) (приложение |app )?(.+)", t)
+    if m and len(m.group(3).split()) <= 3 and not re.match(
+            r"(папк|файл|сайт|страниц|ссылк|документ|письм|вкладк|folder|file|site|page|link|tab|the )", m.group(3)):
+        return Intent("app", [{"tool": "app", "name": m.group(3)}], f"Открываю {m.group(3)}")
+    m = re.fullmatch(r"(нажми|кликни|щелкни|click|press)( на| on)? (кнопку |button )?(.+)", t)
+    if m and len(m.group(4).split()) <= 5:
+        label = text_after(text, m.group(4))
+        return Intent("press", [{"tool": "pointer", "instruction": f'Click "{label}"'}], f"Нажимаю «{label}»")
+    return None
+
+
+def text_after(original: str, cleaned_tail: str) -> str:
+    """The label as the person said it (case kept), found in the original text."""
+    low = original.lower().replace("ё", "е")
+    i = low.find(cleaned_tail.split()[0]) if cleaned_tail else -1
+    out = original[i:] if i >= 0 else cleaned_tail
+    return out.strip(" .,!?«»\"")

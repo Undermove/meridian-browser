@@ -58,6 +58,10 @@ CTRL, ALT = 1 << 18, 1 << 19
 VIOLET = (0.545, 0.424, 1.0)
 DOUBLE_ESC_S = 1.0
 BAR_W, BAR_H = 540, 92
+VOICE_ON = 0.12            # the level that counts as speech
+END_OF_PHRASE_S = 0.6      # quiet after speech that ends a command
+SESSION_IDLE_S = 60.0      # a session ends after this long without speech
+REQUIRE_WAKE = False       # «Меридиан, …» / «Space Dive, …» needed (when others talk nearby)
 IDLE_HINT = "⌘D: голосом · Esc Esc: стоп · ⌃⌥Пробел: свернуть"
 START_GRACE_S = 0.6
 
@@ -156,6 +160,9 @@ class Controller(NSObject):
         self.worker = None
         self.stop_event = threading.Event()
         self.input_watch = None
+        self.last_hotkey = 0.0
+        self.session = None
+        self.orb = None
         from .voice import Recorder  # noqa: PLC0415
 
         self.recorder = Recorder()
@@ -320,8 +327,15 @@ class Controller(NSObject):
             log.info("hotkey ⌃⌥Space%s", " (stops the task)" if self.busy() else "")
             if self.busy():
                 self.request_stop("hotkey ⌃⌥Space")
-            else:
+                return
+            now = time.monotonic()
+            if now - self.last_hotkey < 0.4:  # twice: the typing bar
+                self.last_hotkey = 0.0
+                AppHelper.callAfter(self.stop_session, "")
                 AppHelper.callAfter(self.toggle)
+                return
+            self.last_hotkey = now
+            AppHelper.callAfter(self.toggle_session)
 
         def person(why):
             # A short grace after "Поехали": the hand that pressed it is still on the mouse.
@@ -581,7 +595,216 @@ class Controller(NSObject):
         self.field.setStringValue_(words)
         self.go_(None)
 
-    def go_(self, _sender):
+    # ---------------------------------------------------------------- the voice session (Orb v3)
+
+    @objc.python_method
+    def ensure_orb(self):
+        if self.orb is None:
+            from .orb import Orb  # noqa: PLC0415
+
+            self.orb = Orb(self.orb_clicked)
+        return self.orb
+
+    @objc.python_method
+    def orb_clicked(self, option):
+        if option:  # ⌥-click: the typing bar
+            self.stop_session("")
+            self.present()
+            return
+        self.toggle_session()
+
+    @objc.python_method
+    def toggle_session(self):
+        if self.session is not None:
+            self.stop_session("Сессия закончена")
+        else:
+            self.start_session()
+
+    @objc.python_method
+    def start_session(self):
+        """Listens until Stop or 60 s of silence; each phrase is a command: the fast path runs it
+        at once, anything else goes to the planner."""
+        voice = self.hands.voice
+        orb = self.ensure_orb()
+        orb.show()
+        if voice is None or not voice.available():
+            orb.set("idle", "Голос ещё готовится")
+            return
+        try:
+            self.recorder.start()
+        except Exception as error:  # noqa: BLE001
+            log.exception("microphone failed")
+            orb.set("idle", f"Микрофон недоступен: {error}")
+            return
+        warm = getattr(getattr(self.hands, "ask", None), "warm", None)
+        if warm is not None:
+            threading.Thread(target=warm, daemon=True, name="planner-warm").start()
+        threading.Thread(target=voice.load, daemon=True, name="voice-load").start()
+        now = time.monotonic()
+        self.session = {"start": now, "last_voice": now, "utt": None, "loud": 0.0, "arrows_done": 0,
+                        "partial_at": 0.0, "partial": ""}
+        orb.set("listen", "Слушаю")
+        orb.say("Говорите — я слушаю")
+        log.info("voice session: on (device %s)", self.recorder.device_name())
+        self.tick_session()
+
+    @objc.python_method
+    def stop_session(self, why):
+        if self.session is None:
+            return
+        self.session = None
+        if self.recorder.recording:
+            self.recorder.stop()
+        if self.orb is not None:
+            self.orb.set("idle", why or "Space Dive")
+            AppHelper.callLater(2.5, self.hide_orb_if_idle)
+        log.info("voice session: off (%s)", why or "-")
+
+    @objc.python_method
+    def hide_orb_if_idle(self):
+        if self.session is None and not self.busy() and self.orb is not None:
+            self.orb.hide()
+
+    @objc.python_method
+    def tick_session(self):
+        s = self.session
+        if s is None:
+            return
+        now = time.monotonic()
+        level = self.recorder.level
+        self.orb.tick(level if not self.busy() else None)
+        if self.busy() and self.orb.view.state != "work":
+            self.orb.set("work", "Работаю")
+        elif not self.busy() and self.orb.view.state == "work":
+            self.orb.set("listen", "Слушаю")
+        with self.recorder.lock:
+            n = len(self.recorder.chunks)
+        if level > VOICE_ON:
+            s["last_voice"] = now
+            s["loud"] = now
+            if s["utt"] is None:
+                s["utt"] = max(0, n - 6)  # a little before the first loud block
+                s["arrows_done"] = 0
+                s["partial"] = ""
+        if s["utt"] is not None:
+            if now - s["partial_at"] > 0.35:
+                s["partial_at"] = now
+                self.session_partial(s["utt"])
+            if now - s["loud"] > END_OF_PHRASE_S:
+                start, s["utt"] = s["utt"], None
+                self.session_phrase(start)
+        elif now - s["last_voice"] > SESSION_IDLE_S and not self.busy():
+            self.stop_session("Тишина 60 с — сессия закончена")
+            return
+        AppHelper.callLater(0.05, self.tick_session)
+
+    @objc.python_method
+    def utterance(self, start):
+        import numpy as np  # noqa: PLC0415
+
+        with self.recorder.lock:
+            chunks = list(self.recorder.chunks[start:])
+        return np.concatenate(chunks) if chunks else None
+
+    @objc.python_method
+    def session_partial(self, start):
+        """The words so far, and arrows acted on while the person still speaks."""
+        from .intents import arrows  # noqa: PLC0415
+
+        audio = self.utterance(start)
+        if audio is None or getattr(self, "partial_busy", False):
+            return
+        self.partial_busy = True
+
+        def work():
+            try:
+                words = self.hands.voice.text(audio)
+            except Exception:  # noqa: BLE001
+                log.exception("partial transcript")
+                return
+            finally:
+                self.partial_busy = False
+            AppHelper.callAfter(self.show_partial, words)
+            said = arrows(words)
+            s = self.session
+            if s is not None and len(said) > s["arrows_done"] and not self.busy():
+                new = said[s["arrows_done"]:]
+                s["arrows_done"] = len(said)
+                AppHelper.callAfter(self.run_fast, " ".join(new), [{"tool": "key", "keys": [k]} for k in new],
+                                    " ".join({"left": "←", "right": "→", "up": "↑", "down": "↓"}[k] for k in new), time.monotonic())
+
+        threading.Thread(target=work, daemon=True, name="voice-partial").start()
+
+    @objc.python_method
+    def show_partial(self, words):
+        if words and self.session is not None:
+            replace = bool(self.session.get("partial"))
+            self.session["partial"] = words
+            self.orb.say(f"«{words}»", accent=True, replace_last=replace)
+
+    @objc.python_method
+    def session_phrase(self, start):
+        audio = self.utterance(start)
+        heard_end = time.monotonic() - END_OF_PHRASE_S
+        if audio is None:
+            return
+        arrows_done = self.session["arrows_done"] if self.session else 0
+
+        def work():
+            try:
+                words = self.hands.voice.text(audio)
+            except Exception:  # noqa: BLE001
+                log.exception("voice failed")
+                return
+            AppHelper.callAfter(self.session_command, words, heard_end, arrows_done)
+
+        threading.Thread(target=work, daemon=True, name="voice").start()
+
+    @objc.python_method
+    def session_command(self, words, heard_end, arrows_done):
+        from .intents import arrows, match, strip_wake  # noqa: PLC0415
+
+        if self.session is None or not words.strip():
+            return
+        self.session["partial"] = ""
+        self.orb.say(f"«{words}»", accent=True, replace_last=True)
+        log.info("voice phrase: %r", words)
+        rest, woke = strip_wake(words)
+        if REQUIRE_WAKE and not woke:
+            self.orb.say("не мне — пропускаю")
+            return
+        intent = match(words)
+        if intent is not None and intent.kind == "stop":
+            self.request_stop("voice: стоп")
+            self.orb.set("listen", "Остановлено")
+            return
+        if arrows(words) and arrows_done >= len(arrows(words)):
+            return  # already done while the person spoke
+        if self.busy():
+            # A new command steers: the running task stops, the new one starts.
+            self.request_stop(f"new command: {words}")
+        if intent is not None:
+            self.run_fast(words, intent.steps, intent.say, heard_end)
+        else:
+            self.orb.set("work", "Думаю")
+            self.field.setStringValue_(words)
+            self.go_(None)
+            log.info("planner path: %.2f s from the end of the phrase to the task start", time.monotonic() - heard_end)
+
+    @objc.python_method
+    def run_fast(self, words, steps, say, heard_end):
+        """Steps straight away, through a task with a ready plan (same guards, stop and checks)."""
+        if self.busy():
+            return
+        log.info("fast path: %r -> %s", words, steps)
+        self.orb.set("work", say or "Делаю")
+        self.orb.say(say)
+        self.fast_heard_end = heard_end
+        self.fast_plan = list(steps)
+        self.field.setStringValue_(words)
+        self.go_(None, plan=list(steps))
+
+    def go_(self, _sender, plan=None):
         from .safety import BRAKE  # noqa: PLC0415
 
         goal = str(self.field.stringValue()).strip()
@@ -592,7 +815,7 @@ class Controller(NSObject):
         BRAKE.release()
         self.hand_focus_back()
         log.info("task requested: %s", goal)
-        self.worker = threading.Thread(target=self.run, args=(goal,), daemon=True, name="task")
+        self.worker = threading.Thread(target=self.run, args=(goal, plan), daemon=True, name="task")
         self.worker.start()
 
     def stop_(self, _sender):
@@ -622,7 +845,7 @@ class Controller(NSObject):
 
     # the task (background thread)
     @objc.python_method
-    def run(self, goal):
+    def run(self, goal, plan=None):
         from . import mac  # noqa: PLC0415
 
         try:
@@ -642,7 +865,8 @@ class Controller(NSObject):
             engine = self.hands.engine
             if engine is not None:
                 engine.warm(source)
-            task = Task(goal, engine, source, HidActuator(source.origin), self.hands.ask,
+            ask = self.hands.ask if plan is None else fixed_plan(plan, self)
+            task = Task(goal, engine, source, HidActuator(source.origin), ask,
                         confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine)
             task.stop = stop  # one stop for the whole run
             task.displays, task.display_index = mac.displays(), index
@@ -727,6 +951,24 @@ class Controller(NSObject):
     @objc.python_method
     def hide_confirm(self):
         self.set_state("working", "Продолжаю…")
+
+
+def fixed_plan(steps, controller):
+    """A planner that has already decided: these steps, then done (the fast path)."""
+    import json  # noqa: PLC0415
+
+    state = {"given": False}
+
+    def ask(_prompt, _image):
+        if state["given"]:
+            return json.dumps({"steps": [], "say": "", "done": True})
+        state["given"] = True
+        t = getattr(controller, "fast_heard_end", None)
+        if t:
+            log.info("fast path: %.2f s from the end of the phrase to the first step", time.monotonic() - t)
+        return json.dumps({"steps": steps, "say": "", "done": False})
+
+    return ask
 
 
 class BarHook:
