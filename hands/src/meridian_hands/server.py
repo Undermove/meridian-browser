@@ -143,7 +143,8 @@ class Hands:
             send({"name": self.name, "loaded": self.engine is not None, "busy": self.task is not None,
                   "permissions": mac.permissions(), "ui": self.ui is not None, "bar_toggles": self.bar_toggles,
                   "bar_visible": bool(self.ui and self.ui.visible()),
-                  "typing_ready": bool(self.ui and self.ui.typing_ready()), "running": bool(self.ui and self.ui.running())})
+                  "typing_ready": bool(self.ui and self.ui.typing_ready()),
+                  "confirm_open": bool(self.ui and getattr(self.ui, "confirm_open", lambda: False)()), "running": bool(self.ui and self.ui.running())})
         elif op == "bar":
             if self.ui is None:
                 send({"ok": False})
@@ -158,6 +159,19 @@ class Hands:
                 return
             self.ui.listen()
             send({"ok": True})
+        elif op == "task":
+            # A request as if typed into the bar: the same path as a spoken one (planner, skills, checks).
+            if self.ui is None or not hasattr(self.ui, "task"):
+                send({"ok": False})
+                return
+            self.ui.task(str(req.get("goal", "")))
+            send({"ok": True})
+        elif op == "answer":
+            # Answers an open confirmation (Да/Нет), as the person would.
+            if self.ui is None or not hasattr(self.ui, "answer"):
+                send({"ok": False})
+                return
+            send({"ok": bool(self.ui.answer(bool(req.get("yes"))))})
         elif op == "session":
             # The voice session, as ⌃⌥Space starts it.
             if self.ui is None or not hasattr(self.ui, "session"):

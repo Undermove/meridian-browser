@@ -1220,6 +1220,22 @@ class BarHook:
     def session(self):
         AppHelper.callAfter(self.controller.start_session)
 
+    def task(self, goal):
+        def run():
+            self.controller.field.setStringValue_(goal)
+            self.controller.go_(None)
+
+        AppHelper.callAfter(run)
+
+    def confirm_open(self) -> bool:
+        return bool(self.controller.pending_confirm)
+
+    def answer(self, yes) -> bool:
+        if not self.controller.pending_confirm:
+            return False
+        self.controller.answer(yes)
+        return True
+
     def visible(self) -> bool:
         return bool(self.controller.bar.isVisible())
 
