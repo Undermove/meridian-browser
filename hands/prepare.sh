@@ -13,7 +13,9 @@
 #   cache/                   UV_CACHE_DIR
 #   app/                     copy of SRC's pyproject.toml, uv.lock, README.md, model_files.tsv, src/
 #   venv/                    UV_PROJECT_ENVIRONMENT (run: venv/bin/python -I -m meridian_hands.ui ...)
-#   models/Dexter-1-0.8B/    the model, every file sha256-checked against model_files.tsv
+#   models/<model dir>/      the models (Dexter-1-0.8B for the pointer, parakeet-tdt-0.6b-v3-mlx-8bit
+#                            for dictation), every file sha256-checked against model_files.tsv:
+#                            <model dir>\t<relative path>\t<size>\t<sha256>, each dir at a pinned HF revision
 #   prepare.json             progress, rewritten atomically at least every second:
 #                            {"phase":"runtime"|"model"|"done"|"error","done":<bytes>,"total":<bytes>,"error":"<text>"}
 #   prepare.log              details (everything this script and its tools print)
@@ -32,8 +34,9 @@
 # Environment (all optional; dev/test shortcuts are harmless when unset):
 #   MERIDIAN_PARENT_PID=<pid>   stop the whole run (curl, uv too) once that process is gone
 #   MERIDIAN_HANDS_NAME=<name>  the product name in error texts (default "Space Dive")
-#   MERIDIAN_HANDS_SEED=<dir>   a dir holding Dexter-1-0.8B files: each file is first cloned from
-#                               there (cp -c, APFS clone) when its size matches, then sha-checked as usual
+#   MERIDIAN_HANDS_SEED=<dir>   a dir holding model dirs: each file is first cloned from
+#                               $SEED/<model dir>/<rel> (cp -c, APFS clone) when its size matches, then
+#                               sha-checked as usual; for Dexter-1-0.8B also $SEED/<rel> (the old layout)
 #   MERIDIAN_HANDS_UV_CACHE=<dir>  use it as UV_CACHE_DIR instead of H/cache
 #   MERIDIAN_HANDS_UV=<uv binary>  copy it instead of downloading (its version must still be the pin)
 #   MERIDIAN_HANDS_VENV_SEED=<venv> when H/venv doesn't exist yet, clone this venv there (cp -c -R) and
@@ -55,12 +58,18 @@ UV_VERSION="0.9.5"
 UV_URL="https://github.com/astral-sh/uv/releases/download/0.9.5/uv-aarch64-apple-darwin.tar.gz"
 UV_SHA256="dc098ff224d78ed418e121fd374f655949d2c7031a70f6f6604eaf016a130433"
 PY="cpython-3.13.9-macos-aarch64-none"
-HF_REV="145b45ae6225c1623f0da38c93705b7cb0a6a4c6"
-HF_BASE="https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/$HF_REV"
+# Each model dir in model_files.tsv comes from one Hugging Face repo at a pinned revision.
+hf_base() {
+  case "$1" in
+    Dexter-1-0.8B) echo "https://huggingface.co/SteelmanLabs/Dexter-1-0.8B/resolve/145b45ae6225c1623f0da38c93705b7cb0a6a4c6" ;;
+    parakeet-tdt-0.6b-v3-mlx-8bit) echo "https://huggingface.co/animaslabs/parakeet-tdt-0.6b-v3-mlx-8bit/resolve/18498133db8b4c8753bf98b3c5b6639b2a791be3" ;;
+    *) return 1 ;;
+  esac
+}
 RUNTIME_WEIGHT=1700000000
 NAME="${MERIDIAN_HANDS_NAME:-Space Dive}"
 
-MODEL="$H/models/Dexter-1-0.8B"
+MODELS="$H/models"
 STATE="$H/.prepare.state"
 LOCK="$H/.prepare.lock"
 UVBIN="$H/uv/uv"
@@ -166,11 +175,17 @@ TRUSTED=0
 if [ -f "$H/ready" ] && [ "$(cat "$H/ready")" = "$VERSION" ]; then TRUSTED=1; fi
 rm -f "$H/ready"
 rm -rf "$STATE"
-mkdir -p "$STATE" "$MODEL"
+mkdir -p "$STATE" "$MODELS"
 cp "$SRC/model_files.tsv" "$STATE/model_files.tsv"
 MODEL_TOTAL=0
-while IFS=$'\t' read -r rel size sha; do
-  [ -n "$rel" ] || continue
+while IFS=$'\t' read -r dir rel size sha; do
+  [ -n "$dir" ] || continue
+  if ! hf_base "$dir" >/dev/null || [ -z "$rel" ] || [ -z "$sha" ]; then
+    write_json error 0 0 "Не удалось подготовить $NAME: файлы установки повреждены"
+    log "ERROR: bad manifest line: $dir $rel"
+    FINISHED=1
+    exit 1
+  fi
   MODEL_TOTAL=$((MODEL_TOTAL + size))
 done <"$STATE/model_files.tsv"
 TOTAL=$((MODEL_TOTAL + RUNTIME_WEIGHT))
@@ -178,10 +193,10 @@ log "start: H=$H SRC=$SRC version=$VERSION trusted=$TRUSTED"
 
 # --- progress ---------------------------------------------------------------------------------
 model_bytes() {
-  local n=0 rel size sha f
-  while IFS=$'\t' read -r rel size sha; do
-    [ -n "$rel" ] || continue
-    f="$MODEL/$rel"
+  local n=0 dir rel size sha f
+  while IFS=$'\t' read -r dir rel size sha; do
+    [ -n "$dir" ] || continue
+    f="$MODELS/$dir/$rel"
     if [ -f "$f" ]; then
       n=$((n + $(fsize "$f")))
     elif [ -f "$f.part" ]; then
@@ -310,41 +325,49 @@ download_part() { # download_part <url> <part> <size>
   done
 }
 
-fetch_file() { # fetch_file <rel> <size> <sha>
-  local rel="$1" size="$2" sha="$3" f part attempt
-  f="$MODEL/$rel"
+seed_for() { # seed_for <dir> <rel> <size>: a seed file of the right size, if any
+  local s="${MERIDIAN_HANDS_SEED:-}" c
+  [ -n "$s" ] || return 1
+  for c in "$s/$1/$2" "$( [ "$1" = Dexter-1-0.8B ] && echo "$s/$2" )"; do
+    if [ -n "$c" ] && [ -f "$c" ] && [ "$(fsize "$c")" = "$3" ]; then echo "$c"; return 0; fi
+  done
+  return 1
+}
+
+fetch_file() { # fetch_file <dir> <rel> <size> <sha>
+  local dir="$1" rel="$2" size="$3" sha="$4" f part attempt seed
+  f="$MODELS/$dir/$rel"
   part="$f.part"
   for attempt in 1 2; do
-    if [ $attempt -eq 1 ] && [ -n "${MERIDIAN_HANDS_SEED:-}" ] && [ -f "$MERIDIAN_HANDS_SEED/$rel" ] &&
-      [ "$(fsize "$MERIDIAN_HANDS_SEED/$rel")" = "$size" ] && [ "$(fsize "$part")" != "$size" ]; then
+    if [ $attempt -eq 1 ] && [ "$(fsize "$part")" != "$size" ] && seed="$(seed_for "$dir" "$rel" "$size")"; then
       rm -f "$part"
-      cp -c "$MERIDIAN_HANDS_SEED/$rel" "$part" || rm -f "$part"
+      cp -c "$seed" "$part" || rm -f "$part"
     fi
-    download_part "$HF_BASE/$rel" "$part" "$size" ||
-      fail "Не удалось скачать модель $NAME. Проверьте интернет и попробуйте ещё раз." "download failed: $rel"
+    download_part "$(hf_base "$dir")/$rel" "$part" "$size" ||
+      fail "Не удалось скачать модель $NAME. Проверьте интернет и попробуйте ещё раз." "download failed: $dir/$rel"
     if [ "$(sha256 "$part")" = "$sha" ]; then
       mv -f "$part" "$f"
-      log "model: ok $rel"
+      log "model: ok $dir/$rel"
       return 0
     fi
-    log "model: sha256 mismatch for $rel (attempt $attempt)"
+    log "model: sha256 mismatch for $dir/$rel (attempt $attempt)"
     rm -f "$part"
   done
-  fail "Модель $NAME скачалась с ошибкой. Попробуйте ещё раз." "sha256 mismatch twice: $rel"
+  fail "Модель $NAME скачалась с ошибкой. Попробуйте ещё раз." "sha256 mismatch twice: $dir/$rel"
 }
 
 model_worker() {
-  local rel size sha f
-  while IFS=$'\t' read -r rel size sha; do
-    [ -n "$rel" ] || continue
-    f="$MODEL/$rel"
+  local dir rel size sha f
+  while IFS=$'\t' read -r dir rel size sha; do
+    [ -n "$dir" ] || continue
+    f="$MODELS/$dir/$rel"
     mkdir -p "$(dirname "$f")"
     if [ -f "$f" ] && [ "$(fsize "$f")" = "$size" ]; then
       if [ $TRUSTED -eq 1 ] || [ "$(sha256 "$f")" = "$sha" ]; then continue; fi
-      log "model: $rel changed; fetching again"
+      log "model: $dir/$rel changed; fetching again"
     fi
     rm -f "$f"
-    fetch_file "$rel" "$size" "$sha"
+    fetch_file "$dir" "$rel" "$size" "$sha"
   done <"$STATE/model_files.tsv"
   : >"$STATE/model.done"
   log "model: done"

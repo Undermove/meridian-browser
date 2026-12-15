@@ -81,6 +81,7 @@ class WaveView(NSView):
         self.levels = [0.0] * 48
         return self
 
+    @objc.python_method
     def push(self, level):
         self.levels = self.levels[1:] + [level]
         self.setNeedsDisplay_(True)
