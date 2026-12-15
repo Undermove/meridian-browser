@@ -47,6 +47,7 @@ Steps:
 {"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
 {"tool":"display","index":1} switches which display you see and act on (the list is below; Desktop icons are on the main one)
+{"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
@@ -236,6 +237,23 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     ask.streams = True
     ask.ready = planner_ready
     return ask
+
+
+def list_windows() -> str:
+    """The normal windows on screen now (the current Space): "App: title" (titles need Screen Recording)."""
+    import Quartz as Q  # noqa: PLC0415
+
+    seen = []
+    for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly | Q.kCGWindowListExcludeDesktopElements,
+                                          Q.kCGNullWindowID) or []:
+        if w.get("kCGWindowLayer", 0) != 0 or os.getpid() == w.get("kCGWindowOwnerPID"):
+            continue
+        b = w.get("kCGWindowBounds") or {}
+        if b.get("Width", 0) < 80 or b.get("Height", 0) < 60:
+            continue
+        seen.append(f"{w.get('kCGWindowOwnerName')}: {w.get('kCGWindowName') or '(untitled)'}")
+    log.info("windows on this Space: %s", seen)
+    return "windows: " + ("; ".join(seen[:20]) if seen else "none")
 
 
 def bring_forward(name: str) -> str:
@@ -456,6 +474,8 @@ class Task:
             if tool == "key":
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
+            if tool == "windows":
+                return list_windows()
             if tool == "display":
                 return self.switch_display(int(step.get("index", 0)))
             if tool == "app":

@@ -227,7 +227,9 @@ progress_writer() {
     fi
     phase=model
     [ -f "$STATE/runtime.done" ] || phase=runtime
-    write_json "$phase" $(($(model_bytes) + $(runtime_bytes "$venv_kb"))) "$TOTAL" ""
+    local mb rb
+    mb="$(model_bytes 2>/dev/null)"; rb="$(runtime_bytes "$venv_kb" 2>/dev/null)"
+    write_json "$phase" $(( ${mb:-0} + ${rb:-0} )) "$TOTAL" ""
     tick=$((tick + 1))
     sleep 1
   done
