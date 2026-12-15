@@ -141,6 +141,7 @@ class _Quartz:
         from .safety import GUARD  # noqa: PLC0415
 
         GUARD.check_press(*self.screen(x, y))  # never answers a system permission prompt for the person
+        GUARD.check_target(*self.screen(x, y))  # never clicks a picture of a screen or a banner
         kind, number = (Q.kCGEventLeftMouseDown, Q.kCGMouseButtonLeft) if button == "left" else (
             Q.kCGEventRightMouseDown, Q.kCGMouseButtonRight)
         self.post(self.mouse(kind, x, y, number, clicks))
@@ -172,17 +173,22 @@ class _Quartz:
             raise RuntimeError("the keys would go to the Space Dive bar, not the app")
 
     def type_text(self, text):
-        Q = self.Q
-        self.not_into_ourselves()
+        """Each character as a unicode string on its real key (keycode, shift), so apps that look at
+        the key see a real one: a run of keycode-0 events lost characters (a capital after a space)."""
+        from .pitfalls import key_for  # noqa: PLC0415
         from .safety import GUARD  # noqa: PLC0415
 
+        Q = self.Q
+        self.not_into_ourselves()
         GUARD.check_keys(None)
         for ch in text:
+            code, shift = key_for(ch)
             for down in (True, False):
-                event = Q.CGEventCreateKeyboardEvent(self.source, 0, down)
+                event = Q.CGEventCreateKeyboardEvent(self.source, code, down)
+                Q.CGEventSetFlags(event, Q.kCGEventFlagMaskShift if shift else 0)
                 Q.CGEventKeyboardSetUnicodeString(event, len(ch.encode("utf-16-le")) // 2, ch)
                 self.post(self.tag(event))
-            time.sleep(0.004)
+            time.sleep(0.006)
 
     def keys(self, names):
         Q = self.Q

@@ -8,7 +8,7 @@ from PIL import Image
 from meridian_hands.actuators import NullActuator
 from meridian_hands.engine import Pointer, presses_twice
 from meridian_hands.frames import CANVAS_H, CANVAS_W, Fit, compose
-from meridian_hands.planner import Task, parse_reply
+from meridian_hands.planner import PLANNER_MAX_SIDE, Task, parse_reply
 
 
 def test_fit_letterboxes_and_maps_back():
@@ -133,7 +133,7 @@ def test_streaming_task_runs_steps_while_planner_writes():
     task = Task("t", FakeEngine(), type("S", (), {"grab": lambda self: Image.new("RGB", (2000, 1000))})(), act, ask=ask)
     out = task.run()
     assert out["outcome"] == "done" and [e for e in act.log if e[0] == "type"] == [("type", "a"), ("type", "b")]
-    assert task.planner_scale == 1024 / 2000
+    assert task.planner_scale == PLANNER_MAX_SIDE / 2000
 
 
 def test_a_double_click_is_not_cut_after_its_first_release():

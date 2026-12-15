@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import ocr
 from .actuators import Actuator, Stopped
+from .pitfalls import NotATarget, session_problem
 from .safety import GUARD, HAND_OVER, PermissionDialog, goal_asks_to_deny
 from .engine import Engine
 from .frames import Source
@@ -34,7 +35,7 @@ log = logging.getLogger(__name__)
 
 MAX_ROUNDS = 12
 MAX_STEPS_PER_ROUND = 8
-PLANNER_MAX_SIDE = 1024
+PLANNER_MAX_SIDE = 896  # smaller frames plan faster; text stays readable at 896
 POINTER_TIMEOUT_S = 12.0
 SCROLL_TIMEOUT_S = 8.0
 
@@ -54,7 +55,8 @@ Windows that show a picture of a screen (a video, a screenshot, a remote desktop
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
 Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
 System permission or security prompts (Allow/OK/Open System Settings, passwords, Keychain): never accept them; only Don't Allow/Cancel, and only when the person asked. Otherwise reply done=false with say "Это системное разрешение — решите сами".
-Plan the whole visible path at once; you get a new image after. Never type passwords."""
+Plan the whole visible path at once; you get a new image after. Never type passwords.
+Prefer keyboard shortcuts when they are certain (⌘W, ⌘Q, ⌘⇧D in Finder, ⌘L in browsers…): they are faster than pointing."""
 
 
 @dataclass
@@ -412,6 +414,12 @@ class Task:
         return f"{SYSTEM}{screens}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
+        from .pitfalls import Awake  # noqa: PLC0415
+
+        with Awake():  # the display stays on while the task runs, never while idle
+            return self._run()
+
+    def _run(self) -> dict:
         started = time.perf_counter()
         ready = getattr(self.ask, "ready", None)
         missing = ready() if ready else None
@@ -445,7 +453,7 @@ class Task:
                         break
             round_.say = reply.get("say", "")
             if end in ("stopped", "paused", "declined"):
-                return self.finish(end, started)
+                return self.finish(end, started, getattr(self, "paused_why", "") if end == "paused" else "")
             if end == "handed over":
                 return self.finish("handed over", started, HAND_OVER)
             if reply.get("failed"):
@@ -576,6 +584,11 @@ class Task:
     def run_step(self, step: dict) -> str:
         if self.stop.is_set():
             return "stopped"
+        problem = session_problem()
+        if problem:  # a locked screen, a screensaver, another user: never type a password
+            log.warning("session: %s", problem)
+            self.paused_why = problem
+            return "paused"
         question = step.get("confirm")
         if question and not self.confirm(str(question)):
             return "declined"
@@ -614,6 +627,16 @@ class Task:
                 keys = [str(k).lower() for k in step["keys"]]
                 if keys in (["ctrl", "right"], ["control", "right"], ["ctrl", "left"], ["control", "left"]):
                     return self.switch_space(keys[1])
+                # System shortcuts as the person set them (Spotlight, Mission Control…).
+                system = {("cmd", "space"): 64, ("command", "space"): 64, ("ctrl", "up"): 32, ("control", "up"): 32}
+                hid = system.get(tuple(keys))
+                if hid is not None and hasattr(self.actuator, "key_code"):
+                    from . import mac  # noqa: PLC0415
+
+                    own = mac.symbolic_hotkey(hid)
+                    if own is not None:
+                        self.actuator.key_code(*own)
+                        return "pressed (the person's own shortcut)"
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
             if tool == "windows":
@@ -628,6 +651,9 @@ class Task:
             return f"failed: unknown tool {tool!r}"
         except Stopped:
             return "stopped"
+        except NotATarget as miss:
+            log.warning("not a target: %s", miss)
+            return f"failed: {miss}"
         except PermissionDialog as handover:
             log.warning("guardrail: %s", handover)
             self.handed_over = str(handover)

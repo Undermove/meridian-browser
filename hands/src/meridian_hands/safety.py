@@ -284,6 +284,39 @@ class SecurityGuard:
 
     def check_keys(self, keys: list[str] | None) -> None:
         decide_keys(self.dialog_up(), keys, self.deny_asked)
+        from .pitfalls import secure_input  # noqa: PLC0415
+
+        if secure_input():
+            raise PermissionDialog("Secure Event Input is on (a password field): typing is yours")
+
+    def owner_at(self, x: float, y: float) -> str | None:
+        import os  # noqa: PLC0415
+
+        import Quartz as Q  # noqa: PLC0415
+
+        for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly, Q.kCGNullWindowID) or []:
+            if w.get("kCGWindowLayer", 0) < 0 or w.get("kCGWindowOwnerPID") == os.getpid():
+                continue
+            b = w.get("kCGWindowBounds") or {}
+            if b.get("X", 0) <= x < b.get("X", 0) + b.get("Width", 0) and b.get("Y", 0) <= y < b.get("Y", 0) + b.get("Height", 0):
+                return str(w.get("kCGWindowOwnerName") or "")
+        return None
+
+    def role_at(self, x: float, y: float) -> str:
+        import ApplicationServices as AS  # noqa: PLC0415
+
+        err, element = AS.AXUIElementCopyElementAtPosition(AS.AXUIElementCreateSystemWide(), x, y, None)
+        if err != 0 or element is None:
+            return ""
+        err, role = AS.AXUIElementCopyAttributeValue(element, "AXRole", None)
+        return str(role) if err == 0 and role else ""
+
+    def check_target(self, x: float, y: float) -> None:
+        from .pitfalls import judge_target  # noqa: PLC0415
+
+        owner = self.owner_at(x, y)
+        if owner:
+            judge_target(owner, self.role_at(x, y))
 
 
 GUARD = SecurityGuard()

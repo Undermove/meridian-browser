@@ -194,10 +194,19 @@ def active_space() -> int | None:
 def space_hotkey(direction: str) -> tuple[int, int] | None:
     """The person's own "Move left/right a space" shortcut (symbolic hotkeys 79/81): keycode and
     flags exactly as macOS expects them; None when it's off."""
+    return symbolic_hotkey(79 if direction == "left" else 81)
+
+
+# macOS symbolic hotkey ids: what the person set (or the default) for these.
+HOTKEYS = {"spotlight": 64, "mission control": 32, "app windows": 33, "show desktop": 36, "screenshot area": 30}
+
+
+def symbolic_hotkey(hid: int) -> tuple[int, int] | None:
+    """(keycode, flags) of a symbolic hotkey as the person has it; None when off or unset."""
     from Foundation import NSUserDefaults  # noqa: PLC0415
 
     domain = NSUserDefaults.standardUserDefaults().persistentDomainForName_("com.apple.symbolichotkeys") or {}
-    entry = (domain.get("AppleSymbolicHotKeys") or {}).get("79" if direction == "left" else "81")
+    entry = (domain.get("AppleSymbolicHotKeys") or {}).get(str(hid))
     if not entry or not entry.get("enabled"):
         return None
     params = (entry.get("value") or {}).get("parameters") or []
