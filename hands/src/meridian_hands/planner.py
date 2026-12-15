@@ -448,6 +448,9 @@ def routed(goal: str, fast, smart, replay=None):
     return ask
 
 
+# Steps that reach the real Mac outside the screen being driven.
+REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here"}
+
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
 TEMPO = {"rate": 10.0}
 
@@ -770,6 +773,9 @@ class Task:
         if question and not self.confirm(str(question)):
             return "declined"
         tool = step.get("tool")
+        if tool in REAL_MAC_TOOLS and not self.on_real_screen():
+            # A headless tab or a stand-in: never the person's real apps, windows, Spaces or URLs.
+            return f"failed: {tool} isn't available here; use what is on this screen"
         try:
             if tool == "pointer":
                 done = self.ax_click(str(step["instruction"]))
@@ -830,12 +836,12 @@ class Task:
                 return "typed"
             if tool == "key":
                 keys = [str(k).lower() for k in step["keys"]]
-                if keys in (["ctrl", "right"], ["control", "right"], ["ctrl", "left"], ["control", "left"]):
+                if keys in (["ctrl", "right"], ["control", "right"], ["ctrl", "left"], ["control", "left"]) and self.on_real_screen():
                     return self.switch_space(keys[1])
                 # System shortcuts as the person set them (Spotlight, Mission Control…).
                 system = {("cmd", "space"): 64, ("command", "space"): 64, ("ctrl", "up"): 32, ("control", "up"): 32}
                 hid = system.get(tuple(keys))
-                if hid is not None and hasattr(self.actuator, "key_code"):
+                if hid is not None and self.on_real_screen() and hasattr(self.actuator, "key_code"):
                     from . import mac  # noqa: PLC0415
 
                     own = mac.symbolic_hotkey(hid)

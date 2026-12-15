@@ -88,3 +88,13 @@ def test_skill_keys_ignore_politeness():
     assert key("Можешь, пожалуйста, открыть чат", "Telegram") == key("открыть чат", "Telegram")
     s = Skills.__new__(Skills)
     s.lock = threading.Lock()
+
+
+def test_real_mac_steps_never_run_from_a_stand_in():
+    task = planner.Task.__new__(planner.Task)
+    task.actuator = NullActuator()
+    task.stop = threading.Event()
+    task.source = FakeSource()
+    for step in ({"tool": "app", "name": "Finder"}, {"tool": "open", "target": "https://example.com"},
+                 {"tool": "windows"}, {"tool": "display", "index": 1}):
+        assert task.run_step(step).startswith("failed"), step
