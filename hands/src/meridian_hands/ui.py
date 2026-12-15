@@ -403,6 +403,9 @@ class Controller(NSObject):
         front = NSWorkspace.sharedWorkspace().frontmostApplication()
         if front is not None and front.processIdentifier() != os.getpid():
             self.previous_app = front  # where the work happens: it gets the focus back at "Поехали"
+        warm = getattr(getattr(self.hands, "ask", None), "warm", None)
+        if warm is not None and not self.busy():
+            threading.Thread(target=warm, daemon=True, name="planner-warm").start()  # ready by «Поехали»
         NSApp.activateIgnoringOtherApps_(True)
         self.bar.makeKeyAndOrderFront_(None)
         self.bar.orderFrontRegardless()

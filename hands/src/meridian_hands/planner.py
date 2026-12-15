@@ -200,6 +200,105 @@ def stop_planners() -> int:
     return len(procs)
 
 
+class ClaudeSession:
+    """One `claude -p` that stays open (stream-json in and out): no start-up per round, and the
+    screen goes inline as an image block (no Read tool round-trip). Started ahead of time (when
+    the bar opens), one per task; `fresh()` hands out the warm one and starts the next."""
+
+    ARGS = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--include-partial-messages", "--strict-mcp-config", "--disallowedTools", "Agent", "Task", "Bash",
+            "Write", "Edit", "WebFetch", "WebSearch", "Read", "Glob", "Grep"]
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+        self.proc = None
+        self.lock = threading.Lock()
+
+    def start(self) -> None:
+        exe = find_claude()
+        if exe is None:
+            raise RuntimeError(NEED_CLAUDE)
+        cwd = tempfile.mkdtemp(prefix="hands-planner-")
+        self.proc = subprocess.Popen([exe, *self.ARGS, "--model", self.model], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                     env=claude_env(exe), cwd=cwd)
+        with LIVE_LOCK:
+            LIVE.add(self.proc)
+
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def close(self) -> None:
+        if self.proc is not None:
+            try:
+                self.proc.kill()
+                self.proc.wait(2)
+            except Exception:  # noqa: BLE001
+                pass
+            with LIVE_LOCK:
+                LIVE.discard(self.proc)
+            self.proc = None
+
+    def turn(self, prompt: str, image_path: str, timeout_s: float = 120.0):
+        """Yields the reply's text as it is written."""
+        import base64  # noqa: PLC0415
+
+        if not self.alive():
+            self.start()
+        data = base64.b64encode(Path(image_path).read_bytes()).decode()
+        message = {"type": "user", "message": {"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}},
+            {"type": "text", "text": prompt}]}}
+        self.proc.stdin.write(json.dumps(message) + "\n")
+        self.proc.stdin.flush()
+        deadline = time.monotonic() + timeout_s
+        for line in self.proc.stdout:
+            if time.monotonic() > deadline:
+                break
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("type") == "stream_event":
+                delta = event["event"].get("delta") or {}
+                if delta.get("type") == "text_delta":
+                    yield delta["text"]
+            elif event.get("type") == "result":
+                return
+
+
+def claude_session(model: str = "sonnet"):
+    """The planner as a warm, persistent session per task (see ClaudeSession)."""
+    state = {"warm": None, "current": None}
+
+    def warm():
+        """Start the next task's session now (the bar opened)."""
+        if state["warm"] is None or not state["warm"].alive():
+            s = ClaudeSession(model)
+            try:
+                s.start()
+            except RuntimeError:
+                return
+            state["warm"] = s
+
+    def new_task():
+        if state["current"] is not None:
+            state["current"].close()
+        warm()
+        state["current"], state["warm"] = state["warm"], None
+
+    def ask(prompt: str, image_path: str):
+        if state["current"] is None:
+            new_task()
+        yield from state["current"].turn(prompt, image_path)
+
+    ask.streams = True
+    ask.ready = planner_ready
+    ask.warm = warm
+    ask.new_task = new_task
+    return ask
+
+
 def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     """Like claude_ask, but yields the reply's text as it is written (pipelining)."""
 
@@ -318,6 +417,8 @@ class Task:
         if missing:  # e.g. no Claude Code: say what to do instead of failing round after round
             return self.finish("unavailable", started, missing)
         log.info("task start: %s", self.goal)
+        if hasattr(self.ask, "new_task"):
+            self.ask.new_task()
         GUARD.deny_asked = goal_asks_to_deny(self.goal)
         self.handed_over = ""
         for n in range(MAX_ROUNDS):

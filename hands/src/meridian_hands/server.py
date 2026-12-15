@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 from .actuators import HidActuator, PidActuator
-from .planner import Task, claude_stream
+from .planner import Task, claude_session, claude_stream
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +68,10 @@ class Hands:
     def __init__(self, model_dir: Path, ask=None, planner: str = "sonnet", name: str = NAME):
         self.model_dir = model_dir
         self.name = name
-        self.ask = ask or claude_stream(planner)  # "Кто думает" in Settings picks the planner
+        # "Кто думает" in Settings picks the planner. A warm persistent session by default;
+        # MERIDIAN_HANDS_PLANNER=stream: a fresh `claude -p` per round (the old way, to compare).
+        self.ask = ask or (claude_stream(planner) if os.environ.get("MERIDIAN_HANDS_PLANNER") == "stream"
+                           else claude_session(planner))
         self.ui = None  # set by ui.run_ui: an object with show_bar(), safe to call from any thread
         self.bar_toggles = 0  # the bar shown or hidden by the hotkey or the "bar" op
         # Dictation's model, next to Dexter's in the models folder (prepare.sh downloads both).
