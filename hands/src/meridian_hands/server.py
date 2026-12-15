@@ -147,6 +147,13 @@ class Hands:
                 return
             self.ui.listen()
             send({"ok": True})
+        elif op == "session":
+            # The voice session, as ⌃⌥Space starts it.
+            if self.ui is None or not hasattr(self.ui, "session"):
+                send({"ok": False})
+                return
+            self.ui.session()
+            send({"ok": True})
         elif op == "permissions":
             send({"asked": req["request"], "granted": mac.request(req["request"]), "permissions": mac.permissions()})
         elif op == "windows":

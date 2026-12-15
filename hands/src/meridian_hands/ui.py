@@ -775,8 +775,11 @@ class Controller(NSObject):
             return
         intent = match(words)
         if intent is not None and intent.kind == "stop":
-            self.request_stop("voice: стоп")
-            self.orb.set("listen", "Остановлено")
+            if self.busy():  # «стоп» during a task stops the task; otherwise it ends the session
+                self.request_stop("voice: стоп")
+                self.orb.set("listen", "Остановлено")
+            else:
+                self.stop_session("Стоп")
             return
         if arrows(words) and arrows_done >= len(arrows(words)):
             return  # already done while the person spoke
@@ -982,6 +985,9 @@ class BarHook:
 
     def listen(self):
         AppHelper.callAfter(self.controller.listen_and_run)
+
+    def session(self):
+        AppHelper.callAfter(self.controller.start_session)
 
     def visible(self) -> bool:
         return bool(self.controller.bar.isVisible())
