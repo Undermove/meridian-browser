@@ -347,12 +347,22 @@ class BarHook:
         AppHelper.callAfter(self.controller.show_bar)
 
 
-def run_ui(hands) -> None:
+# The controller lives as long as the process (NSApplication can't hold a Python attribute).
+_ALIVE: list = []
+
+
+def setup_ui(hands):
+    """The bar, the overlay and the key watch, not shown yet; returns the controller."""
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
     controller = Controller.alloc().initWithHands_(hands)
-    app.controller = controller  # keep it alive
+    _ALIVE.append(controller)
     hands.ui = BarHook(controller)
+    return controller
+
+
+def run_ui(hands) -> None:
+    setup_ui(hands)
     AppHelper.runEventLoop()
 
 
