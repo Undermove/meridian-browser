@@ -88,10 +88,19 @@ class Transcriber:
     def load(self):
         with self.lock:
             if self.model is None:
-                from parakeet_mlx import from_pretrained  # noqa: PLC0415
+                import json  # noqa: PLC0415
+
+                import mlx.nn as nn  # noqa: PLC0415
+                from parakeet_mlx.utils import from_config  # noqa: PLC0415
 
                 t = time.perf_counter()
-                self.model = from_pretrained(str(self.model_dir))
+                config = json.loads((self.model_dir / "config.json").read_text())
+                model = from_config(config)
+                q = config.get("quantization")
+                if q:  # the 8-bit weights: the layers become quantized before they load
+                    nn.quantize(model, bits=q["bits"], group_size=q["group_size"])
+                model.load_weights(str(self.model_dir / "model.safetensors"))
+                self.model = model
                 log.info("voice: model loaded in %.1f s", time.perf_counter() - t)
             return self.model
 
