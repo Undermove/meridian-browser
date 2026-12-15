@@ -452,7 +452,11 @@ class Controller(NSObject):
             stop = self.stop_event
             AppHelper.callAfter(self.started)
             AppHelper.callAfter(self.say, "Готовлюсь…")
-            source = mac.DisplaySource(exclude_pid=os.getpid())
+            # The display the person works on: the one under the pointer.
+            index = mac.display_at(*mac.cursor())
+            log.info("displays: %s; capturing %d", [(d["index"], d["name"], int(d["width"]), int(d["height"]),
+                     d["scale"], "main" if d["main"] else "") for d in mac.displays()], index)
+            source = mac.DisplaySource(index, exclude_pid=os.getpid())
             log.info("task: loading the model")
             engine = self.hands.ensure_engine()
             if stop.is_set():
@@ -465,6 +469,7 @@ class Controller(NSObject):
             task = Task(goal, engine, source, HidActuator(source.origin), self.hands.ask,
                         confirm=self.confirm, news=self.news)
             task.stop = stop  # one stop for the whole run
+            task.displays, task.display_index = mac.displays(), index
             self.task = task
             result = task.run()
             if not stop.is_set():

@@ -45,6 +45,7 @@ Steps:
 {"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
 {"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
+{"tool":"display","index":1} switches which display you see and act on (the list is below; Desktop icons are on the main one)
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
@@ -273,13 +274,20 @@ class Task:
         self.rounds: list[Round] = []
         self.cursor = None
         self.dir = Path(tempfile.mkdtemp(prefix="hands-"))
+        self.displays: list[dict] = []
+        self.display_index = 0
 
     def prompt(self) -> str:
         history = "\n".join(
             f"Round {i + 1}: planned {json.dumps(r.steps, ensure_ascii=False)} -> {r.results}"
             for i, r in enumerate(self.rounds[-4:])
         )
-        return f"{SYSTEM}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
+        screens = ""
+        if self.displays and len(self.displays) > 1:
+            screens = "\nDisplays: " + "; ".join(
+                f"{d['index']}: {d['name']} {int(d['width'])}x{int(d['height'])}{' (main, menu bar, Desktop icons)' if d['main'] else ''}"
+                f"{' <- you see this one' if d['index'] == self.display_index else ''}" for d in self.displays)
+        return f"{SYSTEM}{screens}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
         started = time.perf_counter()
@@ -316,6 +324,21 @@ class Task:
                 self.rounds.pop()
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started)
+
+    def switch_display(self, index: int) -> str:
+        """Another display: frames and clicks move there (its own origin and size)."""
+        from . import mac  # noqa: PLC0415
+        from .actuators import HidActuator  # noqa: PLC0415
+
+        if not any(d["index"] == index for d in self.displays or []):
+            return f"failed: no display {index}"
+        self.source = mac.DisplaySource(index, exclude_pid=os.getpid())
+        self.actuator = HidActuator(self.source.origin)
+        self.display_index = index
+        self.cursor = None
+        self.engine.warm(self.source)
+        log.info("now on display %d (origin %s)", index, self.source.origin)
+        return f"on display {index}"
 
     def snapshot(self, n: int) -> Path:
         """The planner's view: the frame, at most PLANNER_MAX_SIDE px (fewer tokens, faster)."""
@@ -419,6 +442,8 @@ class Task:
             if tool == "key":
                 self.actuator.keys([str(k) for k in step["keys"]])
                 return "pressed"
+            if tool == "display":
+                return self.switch_display(int(step.get("index", 0)))
             if tool == "app":
                 return bring_forward(str(step["name"]))
             if tool == "wait":

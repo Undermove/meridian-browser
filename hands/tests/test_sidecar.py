@@ -165,3 +165,16 @@ def test_socket_path_of_103_bytes_works(hands):
         for f in Path(base).iterdir():
             f.unlink()
         os.rmdir(base)
+
+
+def test_display_at_picks_the_display_holding_the_point(monkeypatch):
+    from meridian_hands import mac
+
+    layout = [  # an external main display and a Retina one to its left (negative origin)
+        {"index": 0, "x": 0, "y": 0, "width": 1920, "height": 1080, "main": True},
+        {"index": 1, "x": -1512, "y": 100, "width": 1512, "height": 982, "main": False},
+    ]
+    monkeypatch.setattr(mac, "displays", lambda: layout)
+    assert mac.display_at(100, 100) == 0
+    assert mac.display_at(-10, 500) == 1
+    assert mac.display_at(5000, 5000) == 0  # nowhere: the main one

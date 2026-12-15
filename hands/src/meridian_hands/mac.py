@@ -135,3 +135,43 @@ class DisplaySource(_Shot):
         f = d.frame()
         self.origin = (f.origin.x, f.origin.y)
         super().__init__(SCK.SCContentFilter.alloc().initWithDisplay_excludingWindows_(d, mine), f.size.width, f.size.height)
+
+
+def displays() -> list[dict]:
+    """Every active display: its index (for DisplaySource), name, frame in global points (origins
+    can be negative), backing scale and whether it has the menu bar (where the Desktop icons are)."""
+    import Quartz  # noqa: PLC0415
+    from AppKit import NSScreen  # noqa: PLC0415
+
+    names = {}
+    for screen in NSScreen.screens():
+        number = screen.deviceDescription().get("NSScreenNumber")
+        if number is not None:
+            names[int(number)] = str(screen.localizedName())
+    main = Quartz.CGMainDisplayID()
+    out = []
+    for i, d in enumerate(shareable().displays()):
+        did = int(d.displayID())
+        f = d.frame()
+        mode = Quartz.CGDisplayCopyDisplayMode(did)
+        scale = (Quartz.CGDisplayModeGetPixelWidth(mode) / Quartz.CGDisplayModeGetWidth(mode)) if mode else 1.0
+        out.append({"index": i, "id": did, "name": names.get(did, f"Display {did}"),
+                    "x": f.origin.x, "y": f.origin.y, "width": f.size.width, "height": f.size.height,
+                    "scale": scale, "main": did == main, "builtin": bool(Quartz.CGDisplayIsBuiltin(did))})
+    return out
+
+
+def display_at(x: float, y: float) -> int:
+    """The index of the display holding the global point (x, y); the main one if none does."""
+    found = displays()
+    for d in found:
+        if d["x"] <= x < d["x"] + d["width"] and d["y"] <= y < d["y"] + d["height"]:
+            return d["index"]
+    return next((d["index"] for d in found if d["main"]), 0)
+
+
+def cursor() -> tuple[float, float]:
+    import Quartz  # noqa: PLC0415
+
+    p = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+    return p.x, p.y
