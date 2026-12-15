@@ -1,6 +1,6 @@
 """Short spoken replies on this Mac (NSSpeechSynthesizer: Russian «Milena», English «Samantha»).
 While it speaks, the voice session doesn't listen (its own voice isn't a command).
-MERIDIAN_HANDS_SPEAK=0 mutes it."""
+Off by default (text pills only); MERIDIAN_HANDS_SPEAK=1 or the setting turns it on."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 class Speaker:
     def __init__(self) -> None:
         self.synth = None
-        self.muted = os.environ.get("MERIDIAN_HANDS_SPEAK", "1") == "0"
+        self.muted = os.environ.get("MERIDIAN_HANDS_SPEAK", "0") != "1"
 
     def _voice(self, text: str) -> str | None:
         from AppKit import NSSpeechSynthesizer  # noqa: PLC0415

@@ -71,3 +71,17 @@ def test_accessibility_is_only_used_on_the_real_screen():
     task = Task.__new__(Task)
     task.actuator = NullActuator()
     assert task.ax_click('Click "Send"') is None  # a stand-in actuator: never the real Mac's AX
+
+
+def test_a_long_session_rotates_and_carries_text_only(monkeypatch):
+    monkeypatch.setattr(planner, "ClaudeSession", FakeSession)
+    FakeSession.instances = []
+    ask = planner.claude_session("sonnet")
+    ask.keep(True)
+    for i in range(planner.ROTATE_AFTER + 2):
+        list(ask(planner.SYSTEM + f"\nThe person's task: phrase {i}", "/dev/null"))
+    talked = [s for s in FakeSession.instances if s.prompts]
+    assert len(talked) == 2  # one rotation
+    assert len(talked[0].prompts) == planner.ROTATE_AFTER
+    carried = talked[1].prompts[0]
+    assert "Earlier in this voice session (text only)" in carried and "phrase 0" in carried

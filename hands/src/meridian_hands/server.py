@@ -88,6 +88,7 @@ class Hands:
 
         os.environ.setdefault("MERIDIAN_HANDS_INTENT_MODEL", str(Path(model_dir).parent / _INTENT))
         self.engine = None
+        self.pinned = False  # a voice session keeps Dexter loaded until it ends
         self.task: Task | None = None
         self.lock = threading.Lock()
         self.last_used = time.monotonic()
@@ -107,7 +108,8 @@ class Hands:
         while True:
             time.sleep(30)
             with self.lock:
-                if self.engine is not None and self.task is None and time.monotonic() - self.last_used > IDLE_UNLOAD_S:
+                if (self.engine is not None and self.task is None and not self.pinned
+                        and time.monotonic() - self.last_used > IDLE_UNLOAD_S):
                     import gc  # noqa: PLC0415
 
                     import mlx.core as mx  # noqa: PLC0415

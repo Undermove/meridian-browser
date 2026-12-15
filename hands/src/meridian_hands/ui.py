@@ -678,6 +678,7 @@ class Controller(NSObject):
 
         intents_llm.load_soon()  # the command model (≈1 s)
         self.bar.orderOut_(None)  # the orb speaks during a voice session
+        self.hands.pinned = True  # once Dexter loads in this session it stays until the session ends
         now = time.monotonic()
         self.session = {"start": now, "last_voice": now, "utt": None, "loud": 0.0, "arrows_done": 0,
                         "partial_at": 0.0, "partial": ""}
@@ -691,6 +692,7 @@ class Controller(NSObject):
         if self.session is None:
             return
         self.session = None
+        self.hands.pinned = False
         for model in (getattr(self.hands, "ask", None), getattr(self.hands, "ask_fast", None)):
             if getattr(model, "keep", None) is not None:
                 model.keep(False)

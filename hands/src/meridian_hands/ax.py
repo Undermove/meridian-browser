@@ -187,6 +187,13 @@ def snapshot(limit: int = 150) -> Snapshot:
         items[f"e{n}"] = {"role": role[2:], "label": label[:60], "frame": fr, "el": e}
         if n >= limit:
             break
+    bar = _attr(root, "AXMenuBar")  # the menu bar: present even when the window itself is opaque to AX
+    for item in (_attr(bar, "AXChildren") or [])[1:16] if bar is not None else []:
+        label = _label(item)
+        fr = _frame(item)
+        if label and fr is not None:
+            n += 1
+            items[f"e{n}"] = {"role": "MenuBarItem", "label": label[:40], "frame": fr, "el": item}
     return Snapshot(items, str(_attr(win, "AXTitle") or ""), name)
 
 

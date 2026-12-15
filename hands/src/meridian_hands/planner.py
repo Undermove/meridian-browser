@@ -60,6 +60,7 @@ For search boxes (chat lists, Finder, Settings, mail) type the name and press Re
 Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
+When the screen-as-text is nearly empty (Electron or canvas apps such as Holst), work from the picture: name the target by its visible text, icon or shape AND its position («the "+" button at the top left of the slide panel»), prefer keyboard shortcuts and menu bar items (they are in the text even when the window isn't), and check the result in the next frame.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
 Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
@@ -278,6 +279,10 @@ class ClaudeSession:
                 return
 
 
+ROTATE_AFTER = 8   # turns (each with a screenshot) before a fresh conversation
+HISTORY_LINES = 24  # text lines of the session carried into the fresh one
+
+
 def claude_session(model: str = "sonnet"):
     """The planner as a warm, persistent session per task (see ClaudeSession)."""
     state = {"warm": None, "current": None}
@@ -301,6 +306,8 @@ def claude_session(model: str = "sonnet"):
         warm()
         state["current"], state["warm"] = state["warm"], None
         state["turns"] = 0
+        if not state.get("keep"):
+            state["log"] = []
 
     def keep(on: bool):
         """A voice session: keep one conversation until it ends (then a fresh one)."""
@@ -310,6 +317,13 @@ def claude_session(model: str = "sonnet"):
             state["current"] = None
 
     def ask(prompt: str, image_path: str):
+        if state["current"] is not None and state.get("turns", 0) >= ROTATE_AFTER:
+            # A long session would carry every screenshot so far (each round slower): a fresh
+            # conversation that gets the history as text only.
+            log.info("planner: conversation rotated after %d turns (history kept as text)", state["turns"])
+            state["current"].close()
+            state["current"] = None
+            state["carry"] = "\n".join(state.get("log", [])[-HISTORY_LINES:])
         if state["current"] is None or not state["current"].alive():
             state["current"] = None
             new_task()
@@ -317,7 +331,19 @@ def claude_session(model: str = "sonnet"):
         state["turns"] = turns + 1
         if turns and prompt.startswith(SYSTEM):  # the rules were sent on the first turn
             prompt = "Same rules as before." + prompt[len(SYSTEM):]
-        yield from state["current"].turn(prompt, image_path)
+        elif state.get("carry"):
+            prompt += "\n\nEarlier in this voice session (text only):\n" + state.pop("carry")
+        task_line = next((ln for ln in prompt.splitlines() if ln.startswith("The person's task:")), "")
+        reply = []
+        for chunk in state["current"].turn(prompt, image_path):
+            reply.append(chunk)
+            yield chunk
+        text = "".join(reply)
+        m = re.search(r'"say"\s*:\s*"([^"]{0,160})', text)
+        steps = re.findall(r'"tool"\s*:\s*"(\w+)"', text)
+        asked = task_line.removeprefix("The person's task: ")[:120]
+        entry = f"{asked} → steps {steps[:8]}; said: {m.group(1) if m else ''}"
+        state.setdefault("log", []).append(entry)
 
     ask.streams = True
     ask.ready = planner_ready

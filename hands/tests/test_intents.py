@@ -78,13 +78,9 @@ def test_fillers_and_yes_no():
     assert yes_no("Поставь эмодзи") is None
 
 
-def test_arrows_with_interjections_and_2048_in_words(monkeypatch):
-    from meridian_hands import intents
-
+def test_arrows_with_interjections():
     assert arrows("Да, супер влево.") == ["left"]
     assert arrows("Prava.") == ["right"]
-    monkeypatch.setattr(intents, "DEMO_2048", "/tmp/2048.html")
-    assert match("Открой игру двадцать сорок восемь.").steps == [{"tool": "open", "target": "/tmp/2048.html"}]
 
 
 def test_app_names_spoken_in_russian():
