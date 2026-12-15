@@ -5,8 +5,8 @@ description = "Space Dive: Meridian's computer-use sidecar. A planner plans, Dex
 requires-python = "==3.13.*"
 license = "MIT"
 dependencies = [
-    "dexter-server @ git+https://github.com/Steelman-Labs/dexter@959f53a545d23359ad28ee374ba9b7fcd1718692#subdirectory=server",
-    "dexter-interfaces @ git+https://github.com/Steelman-Labs/dexter@959f53a545d23359ad28ee374ba9b7fcd1718692#subdirectory=interfaces",
+    "dexter-server",
+    "dexter-interfaces",
     "pyobjc-framework-Quartz>=12,<13",
     "pyobjc-framework-ScreenCaptureKit>=12,<13",
     "pyobjc-framework-Vision>=12,<13",
@@ -24,6 +24,16 @@ dev = ["pytest>=8"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# Archive URLs, not git: a Mac without the Xcode command line tools would pop an
+# install dialog for /usr/bin/git. Pinned to Steelman-Labs/dexter@959f53a (12.12.2026).
+[tool.uv.sources]
+dexter-server = { url = "https://github.com/Steelman-Labs/dexter/archive/959f53a545d23359ad28ee374ba9b7fcd1718692.tar.gz", subdirectory = "server" }
+dexter-interfaces = { url = "https://github.com/Steelman-Labs/dexter/archive/959f53a545d23359ad28ee374ba9b7fcd1718692.tar.gz", subdirectory = "interfaces" }
+
+[tool.uv]
+# Space Dive runs on Apple silicon Macs only (MLX); lock just that.
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/meridian_hands"]
