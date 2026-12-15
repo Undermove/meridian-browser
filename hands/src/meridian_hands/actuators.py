@@ -142,6 +142,9 @@ class _Quartz:
 
         GUARD.check_press(*self.screen(x, y))  # never answers a system permission prompt for the person
         GUARD.check_target(*self.screen(x, y))  # never clicks a picture of a screen or a banner
+        hook = getattr(self, "on_press", None)
+        if hook is not None:
+            hook(*self.screen(x, y))  # the overlay's click ring and the orb's kick, in step
         kind, number = (Q.kCGEventLeftMouseDown, Q.kCGMouseButtonLeft) if button == "left" else (
             Q.kCGEventRightMouseDown, Q.kCGMouseButtonRight)
         self.post(self.mouse(kind, x, y, number, clicks))

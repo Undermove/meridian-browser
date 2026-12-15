@@ -1025,7 +1025,11 @@ class Controller(NSObject):
                     pass
                 replay = skills.find(goal, front) if skills is not None else None
                 ask = routed(goal, getattr(self.hands, "ask_fast", None), self.hands.ask, replay)
-            task = Task(goal, engine, source, HidActuator(source.origin), ask,
+            self.task_display = index
+            actuator = HidActuator(source.origin)
+            actuator.on_press = lambda gx, gy: AppHelper.callAfter(self.fx_press, gx, gy)
+            AppHelper.callAfter(self.fx_ready, index)
+            task = Task(goal, engine, source, actuator, ask,
                         confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine,
                         world=MacWorld(), skills=skills if plan is None else None)
             task.stop = stop  # one stop for the whole run
@@ -1055,18 +1059,58 @@ class Controller(NSObject):
         self.set_state("working", "Готовлюсь…")
         if self.session is not None:
             self.bar.orderOut_(None)
-        self.view.active = True
-        self.overlay.orderFrontRegardless()
-        self.view.setNeedsDisplay_(True)
+
+    # ---------------------------------------------------------------- the agent overlay (fx.py)
+
+    @objc.python_method
+    def fx_ready(self, index):
+        """The overlay on the task's display: edge glow while acting, the cursor, clicks, notes."""
+        from AppKit import NSScreen as _S  # noqa: PLC0415
+
+        from . import mac  # noqa: PLC0415
+        from .fx import Fx  # noqa: PLC0415
+
+        try:
+            did = next((d["id"] for d in mac.displays() if d["index"] == index), None)
+            screen = next((sc for sc in _S.screens()
+                           if int(sc.deviceDescription().get("NSScreenNumber", -1)) == did), _S.mainScreen())
+        except Exception:  # noqa: BLE001
+            screen = _S.mainScreen()
+        if getattr(self, "fx", None) is None or getattr(self, "fx_screen", None) != screen.frame():
+            if getattr(self, "fx", None) is not None:
+                self.fx.hide()
+            self.fx = Fx(screen.frame(), main_height=_S.screens()[0].frame().size.height)
+            self.fx_screen = screen.frame()
+        if self.orb is not None:
+            o = self.orb.view.frame() if hasattr(self.orb, "view") else None
+            del o
+        self.fx.show()
+        self.fx.edge(True)
+        if self.orb is not None and hasattr(self.orb, "acting"):
+            self.orb.acting(True)
+        self.fx_last = None
+
+    @objc.python_method
+    def fx_press(self, gx, gy):
+        if getattr(self, "fx", None) is not None:
+            self.fx.press(gx, gy)
+        if self.orb is not None and hasattr(self.orb, "click_sync"):
+            self.orb.click_sync()
 
     @objc.python_method
     def ended(self):
         if getattr(self, "state", "") == "working":
             self.set_state("done" if self.last_outcome == "done" else "idle", self.status.stringValue())
-        self.view.active = False
-        self.view.point = None
-        self.view.setNeedsDisplay_(True)
-        self.overlay.orderOut_(None)
+        if getattr(self, "fx", None) is not None:
+            self.fx.edge(False)
+            self.fx.cursor_hide()
+        if self.orb is not None and hasattr(self.orb, "acting"):
+            self.orb.acting(False)
+            if self.session is not None:
+                if self.last_outcome == "done" and hasattr(self.orb, "done"):
+                    self.orb.done("Готово")
+                elif self.last_outcome in ("not_done", "rounds", "unavailable") and hasattr(self.orb, "error"):
+                    self.orb.error("Не вышло")
 
     @objc.python_method
     def news(self, event):
@@ -1086,6 +1130,13 @@ class Controller(NSObject):
     @objc.python_method
     def annotate(self, event):
         """Text written on the screen by the planner (colour, size), until cleared."""
+        if getattr(self, "fx", None) is not None:
+            self.fx.show()
+            if event.get("clear"):
+                self.fx.clear_text()
+            else:
+                self.fx.text(event["gx"], event["gy"], event["text"], event["color"], event["size"])
+            return
         if event.get("clear"):
             self.view.notes = []
         else:
@@ -1100,7 +1151,13 @@ class Controller(NSObject):
 
     @objc.python_method
     def mark_point(self, gx, gy):
-        """The ring where the agent's pointer is (global points -> this overlay's flipped view)."""
+        """The agent's cursor travels there (fx); throttled to real moves."""
+        if getattr(self, "fx", None) is not None:
+            last = getattr(self, "fx_last", None)
+            if last is None or abs(last[0] - gx) + abs(last[1] - gy) > 24:
+                self.fx_last = (gx, gy)
+                self.fx.cursor_to(gx, gy)
+            return
         f = self.overlay.frame()
         main_h = NSScreen.screens()[0].frame().size.height
         top = main_h - (f.origin.y + f.size.height)
@@ -1135,7 +1192,10 @@ class Controller(NSObject):
     @objc.python_method
     def ask_confirm(self, question):
         if getattr(self, "session", None) is not None and self.orb is not None:
-            self.orb.set("idle", "Нужны вы")
+            if hasattr(self.orb, "confirm"):
+                self.orb.confirm("Нужны вы")
+            else:
+                self.orb.set("idle", "Нужны вы")
             self.orb.say(f"{question} Скажите «да» или «нет»")
             return
         self.set_state("confirm", f"Проверьте: {question}")
