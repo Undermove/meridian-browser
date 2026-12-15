@@ -111,7 +111,7 @@ test('Space Dive: Settings turns it on; what\'s new, permissions while it prepar
     const s1 = await until(() => readJson(path.join(tmp, 'sidecar.json')), 15000, 'the sidecar');
     assert.equal(fs.readFileSync(path.join(home, 'prepare.parent'), 'utf8').trim(), String(b.proc.pid));
     const parent = execFileSync('ps', ['-o', 'comm=', '-p', String(s1.ppid)], { encoding: 'utf8' }).trim();
-    assert.match(parent, /Meridian Agents\.app\/Contents\/MacOS\/Meridian Agents$/, parent);
+    assert.equal(parent, path.join(home, "Meridian Space Dive.app/Contents/MacOS/Meridian Space Dive"), "under its own top-level copy");
     assert.equal(s1.argv[s1.argv.indexOf('--parent-pid') + 1], String(b.proc.pid));
 
     // The shortcut: pressed in the page, or "Press it for me" (the sidecar shows its bar).
