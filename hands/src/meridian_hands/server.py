@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 from .actuators import HidActuator, PidActuator
-from .planner import Task, claude_ask
+from .planner import Task, claude_stream
 
 log = logging.getLogger(__name__)
 
@@ -35,9 +35,9 @@ SUPPORT = Path.home() / "Library/Application Support/Meridian/hands"
 
 
 class Hands:
-    def __init__(self, model_dir: Path, ask=None):
+    def __init__(self, model_dir: Path, ask=None, planner: str = "haiku"):
         self.model_dir = model_dir
-        self.ask = ask or claude_ask()
+        self.ask = ask or claude_stream(planner)  # "Кто думает" in Settings picks the planner
         self.engine = None
         self.task: Task | None = None
         self.lock = threading.Lock()
@@ -165,9 +165,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=f"{NAME} sidecar")
     ap.add_argument("--model", type=Path, default=SUPPORT / "models/Dexter-1-0.8B")
     ap.add_argument("--socket", type=Path, default=SUPPORT / "hands.sock")
+    ap.add_argument("--planner", default="haiku", help="claude model for planning: haiku | sonnet | opus")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    serve(Hands(a.model), a.socket)
+    serve(Hands(a.model, planner=a.planner), a.socket)
 
 
 if __name__ == "__main__":

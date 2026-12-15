@@ -13,7 +13,9 @@ from cdp import Tab, TabActuator  # noqa: E402
 
 from meridian_hands.engine import Engine  # noqa: E402
 from meridian_hands.model import load_runner  # noqa: E402
-from meridian_hands.planner import Task, claude_ask  # noqa: E402
+import os  # noqa: E402
+
+from meridian_hands.planner import Task, claude_ask, claude_stream  # noqa: E402
 
 TASKS = [
     ("form", 4, "Create the account: full name Dmitry Petrov, email dmitry@example.com, agree to the terms, then submit.",
@@ -29,7 +31,9 @@ def main():
     model_dir, pages = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     engine = Engine(load_runner(model_dir))
     tab = Tab()
-    ask = claude_ask()
+    model = os.environ.get('PLANNER', 'haiku')
+    ask = claude_stream(model) if os.environ.get('PIPELINE', '1') == '1' else claude_ask(model)
+    print('planner', model, 'pipelined', getattr(ask, 'streams', False), flush=True)
     try:
         only = set(sys.argv[3].split(',')) if len(sys.argv) > 3 else None
         for scene, seed, goal, check in TASKS:

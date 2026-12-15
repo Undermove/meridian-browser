@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 meridian-hands = "meridian_hands.server:main"
+meridian-hands-ui = "meridian_hands.ui:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

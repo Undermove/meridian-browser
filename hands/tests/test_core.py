@@ -59,9 +59,9 @@ def test_scroll_accumulates_ticks_and_reports():
 
 
 def test_parse_reply_takes_the_json_and_caps_steps():
-    text = 'Sure:\n{"say":"ok","done":false,"steps":[' + ",".join(['{"tool":"wait"}'] * 9) + "]}"
+    text = 'Sure:\n{"say":"ok","done":false,"steps":[' + ",".join(['{"tool":"wait"}'] * 11) + "]}"
     reply = parse_reply(text)
-    assert len(reply["steps"]) == 6 and reply["done"] is False
+    assert len(reply["steps"]) == 8 and reply["done"] is False
     with pytest.raises(ValueError):
         parse_reply("no json here")
 
@@ -107,3 +107,30 @@ def test_stop_before_a_round():
     task = Task("x", FakeEngine(), None, NullActuator(), ask=lambda p, i: "{}")
     task.stop.set()
     assert task.run()["outcome"] == "stopped"
+
+
+def test_step_stream_yields_steps_as_they_complete():
+    from meridian_hands.planner import StepStream
+
+    s = StepStream()
+    assert s.feed('{"steps":[{"tool":"pointer","instruction":"Click \\"A}\\" now"') == []
+    got = s.feed('},{"tool":"type",')
+    assert got == [{"tool": "pointer", "instruction": 'Click "A}" now'}]
+    assert s.feed('"text":"x"}],"say":"ok","done":false}') == [{"tool": "type", "text": "x"}]
+    assert s.feed("") == []
+
+
+def test_streaming_task_runs_steps_while_planner_writes():
+    from meridian_hands.planner import Task
+
+    rounds = iter([['{"steps":[{"tool":"type",', '"text":"a"},{"tool":"type","text":"b"}],"say":"","done":false}'],
+                   ['{"steps":[],"say":"done","done":true}']])
+
+    def ask(prompt, image):
+        yield from next(rounds)
+    ask.streams = True
+    act = NullActuator()
+    task = Task("t", FakeEngine(), type("S", (), {"grab": lambda self: Image.new("RGB", (2000, 1000))})(), act, ask=ask)
+    out = task.run()
+    assert out["outcome"] == "done" and [e for e in act.log if e[0] == "type"] == [("type", "a"), ("type", "b")]
+    assert task.planner_scale == 1024 / 2000
