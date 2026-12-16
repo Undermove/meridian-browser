@@ -218,6 +218,10 @@ test('Space Dive: agents ask for it over MCP (computer_do), and hear when it is 
   } finally {
     mcp.close();
     await b.close();
+    // Meridian gone: the sidecar and the Space Dive copy running it end too. Until they have, launchd
+    // holds them as orphans, which the space guard after the test would take for an app macOS started.
+    const s = readJson(path.join(tmp, 'sidecar.json'));
+    if (s) await until(() => !alive(s.pid) && !alive(s.ppid), 8000, 'the sidecar to end with Meridian');
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
