@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 17 Dec 2026 01:51:17 +0400
-Subject: [PATCH] Meridian: Space Dive's sidecar ends the moment Meridian does
+Subject: [PATCH 9/9] Meridian: Space Dive's sidecar ends the moment Meridian
+ does
 
 The Space Dive copy ran the sidecar with --run and outlived Meridian for
 about a second, as launchd's orphan, until the sidecar saw Meridian gone
@@ -96,7 +97,7 @@ index 251e230736f..2f7ea6c6e2b 100644
    }
    if (argc >= 2 && strcmp(argv[1], "--host") == 0) {
 diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
-index 28d1c9058b6..96c5c510fd0 100644
+index 2f2367b419f..3c696f8f97f 100644
 --- a/chrome/browser/meridian/space_dive.cc
 +++ b/chrome/browser/meridian/space_dive.cc
 @@ -5,6 +5,7 @@

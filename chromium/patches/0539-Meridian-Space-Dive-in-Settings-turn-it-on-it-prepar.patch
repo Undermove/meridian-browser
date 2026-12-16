@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 15 Dec 2026 15:57:14 +0400
-Subject: [PATCH] Meridian: Space Dive in Settings: turn it on, it prepares and
- its sidecar runs under Meridian Agents
+Subject: [PATCH 1/9] Meridian: Space Dive in Settings: turn it on, it prepares
+ and its sidecar runs under Meridian Agents
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -172,7 +172,7 @@ index 00000000000..2459d7c5fcf
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
 new file mode 100644
-index 00000000000..861dfb460e8
+index 00000000000..24ac6d0307b
 --- /dev/null
 +++ b/chrome/browser/meridian/space_dive.cc
 @@ -0,0 +1,626 @@
@@ -237,7 +237,7 @@ index 00000000000..861dfb460e8
 +base::FilePath Home() {
 +  base::FilePath user_data;
 +  base::PathService::Get(chrome::DIR_USER_DATA, &user_data);
-+  return user_data.Append("hands");
++  return user_data.AppendASCII("hands");
 +}
 +
 +#if BUILDFLAG(IS_MAC) && defined(ARCH_CPU_ARM64)

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 15 Dec 2026 16:40:23 +0400
-Subject: [PATCH] Meridian: Space Dive says "Meridian Space Dive" in its first
- run, "final check" at 100%, and tests never run its helper
+Subject: [PATCH 4/9] Meridian: Space Dive says "Meridian Space Dive" in its
+ first run, "final check" at 100%, and tests never run its helper
 
 A build signed ad hoc running the helper's check left macOS an
 Accessibility record tied to that build, which the signed copy then
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 23 insertions(+), 16 deletions(-)
 
 diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
-index c7fb6729970..28d1c9058b6 100644
+index 69eb63db807..2f2367b419f 100644
 --- a/chrome/browser/meridian/space_dive.cc
 +++ b/chrome/browser/meridian/space_dive.cc
 @@ -191,13 +191,17 @@ std::optional<std::string> RunTool(const std::vector<std::string>& args,

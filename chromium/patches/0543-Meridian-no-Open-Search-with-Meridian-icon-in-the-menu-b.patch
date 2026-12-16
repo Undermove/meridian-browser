@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 16 Dec 2026 14:29:31 +0400
-Subject: [PATCH] =?UTF-8?q?Meridian:=20no=20=C2=ABOpen=20Search=20with=20M?=
- =?UTF-8?q?eridian=C2=BB=20icon=20in=20the=20menu=20bar?=
+Subject: [PATCH 5/9] =?UTF-8?q?Meridian:=20no=20=C2=ABOpen=20Search=20with?=
+ =?UTF-8?q?=20Meridian=C2=BB=20icon=20in=20the=20menu=20bar?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -46,6 +46,3 @@ index 8a810d26b38..b3b9ac0a625 100644
      "OmniboxFuseboxPopupVariations": [
          {
              "platforms": [
--- 
-2.36.1
-
