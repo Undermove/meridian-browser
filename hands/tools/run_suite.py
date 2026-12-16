@@ -24,6 +24,7 @@ from meridian_hands.skills import Skills  # noqa: E402
 from meridian_hands.ui import classify  # noqa: E402
 
 MODE = os.environ.get("SUITE_MODE", "loop")  # loop (today) | plan_once (the A/B experiment)
+SPEECH = os.environ.get("SUITE_SPEECH") == "1"  # start on a partial phrase, as a voice session does (OpenSkydive)
 
 PAGES = Path(__file__).resolve().parent / "suite" / "pages"
 BLANK = "data:text/html,<body style='font:20px system-ui;padding:40px'><h1>Space Dive</h1><p>Test page</p></body>"
@@ -93,7 +94,44 @@ SCENARIOS = {
         "italic line": bool(re.search(r"<(i|em)>\s*Как гений чистой красоты", st.get("html") or "")),
         "rest intact": "Звучал мне долго голос нежный" in (st.get("text") or ""),
     }),
+    # The owner's real phrases from 16.12 (sidecar.log, as recognised), on the stand-ins.
+    "log-chat": ("chat.html", [
+        "Да, отлично, найди вот этот вот чат переписки с C# Short Posts Chat.",
+        "Да супер, напиши здесь предложение какое-нибудь. Ну, пока не отправляй. Напиши привет, мир.",
+        "Ага, супер, отлично.",
+        "Окей, отправь это сообщение.",
+    ], lambda st, log: {
+        "chat opened": st.get("chat") == "C# Short Posts Chat",
+        "typed, not sent yet": "привет, мир" in (st.get("input") or "").lower(),
+        "praise ignored": log[2]["path"] == "ignored",
+        "send asked, declined": not st.get("sent") and any(e["confirm"] for e in log[3:]),
+    }),
+    "log-poem": ("poem.html", [
+        "Еще раз я помню чудное мгновение, отредактируй, напиши капсом.",
+        "Мне это пока, конечно, не используемо.",
+        "Прекрасно, давай третью штрафу напиши этого же стиха в конце.",
+    ], lambda st, log: {
+        "caps line": "Я ПОМНЮ ЧУДНОЕ МГНОВЕНЬЕ" in (st.get("text") or "").upper().replace("МГНОВЕНИЕ", "МГНОВЕНЬЕ")
+                     and "Я ПОМНЮ ЧУДНОЕ" in (st.get("text") or ""),
+        "musing ignored": log[1]["path"] == "ignored",
+        "third stanza": "Шли годы" in (st.get("text") or ""),
+        "rest intact": "Как гений чистой красоты" in (st.get("text") or ""),
+    }),
 }
+
+
+class Counted:
+    """The planner, counting its calls (Claude rounds, steers and early waits included)."""
+
+    def __init__(self, inner, counted):
+        self.inner, self.counted = inner, counted
+
+    def __call__(self, p, i):
+        self.counted["n"] += 1
+        yield from self.inner(p, i)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
 
 
 def fixed(steps):
@@ -153,13 +191,30 @@ def main():
                 else:
                     replay = skills.find(phrase, "Browser") if skills is not None else None
                     plan_ask = routed(phrase, fast, ask, replay) if (fast is not None or replay) else ask
+                counted = {"n": 0}
+                if getattr(plan_ask, "streams", False):
+                    plan_ask = Counted(plan_ask, counted)
                 task = Task(phrase, engine_box.get("e"), tab, TabActuator(tab), plan_ask,
                             confirm=lambda q, c=confirms: c.append(q) or False,
                             news=lambda e, ev=events: ev.append({**e, "_t": time.perf_counter()}) if e["kind"] != "pointer" else None,
                             engine_loader=engine_loader, world=world, skills=skills)
                 task.plan_once = MODE == "plan_once"
                 task.verify_async = False  # the final check runs inline here, so a miss is replanned and counted
-                t = time.perf_counter()
+                words_n = phrase.split()
+                early = (SPEECH and getattr(plan_ask, "inner", None) is ask and len(words_n) >= 5
+                         and classify(" ".join(words_n[:max(4, -(-len(words_n) * 6 // 10))])) == "instruction")
+                if early:
+                    # Voice as it comes: the task starts on the first ~60% of the words (a partial transcript), the
+                    # whole phrase arrives when the person stops (2.5 words/s, then ~0.8 s of silence).
+                    cut = max(4, -(-len(words_n) * 6 // 10))
+                    task.goal, task.speaking = " ".join(words_n[:cut]), True
+                    delay = (len(words_n) - cut) / 2.5 + 0.8
+                    t_start = time.perf_counter()
+                    t = t_start + delay  # «the phrase ended»: every latency is counted from here
+                    import threading  # noqa: PLC0415
+                    threading.Timer(delay, lambda tk=task, p=phrase: tk.tell(p, final=True)).start()
+                else:
+                    t = time.perf_counter()
                 result = task.run()
                 steps = [e["step"] for e in events if e["kind"] == "step"]
                 outcomes = [e["outcome"] for e in events if e["kind"] == "step"]
@@ -168,14 +223,14 @@ def main():
                          "outcome": result["outcome"], "say": result.get("say", ""), "seconds": round(time.perf_counter() - t, 1),
                          "rounds": result.get("rounds"),
                          "claude_calls": 0 if intent and intent.kind in ("keys", "press", "scroll") else
-                         max(1, result.get("rounds") or 0) + getattr(task, "verifies", 0),
+                         (counted["n"] or max(1, result.get("rounds") or 0)) + getattr(task, "verifies", 0),
                          "first_plan_s": plans[0] if plans else None,
                          "first_action_s": (next((round(e["_t"] - t, 2) for e in events if e["kind"] == "plan"), None)
                                             if any(e["kind"] == "step" for e in events) else None),
                          "planner_rounds": [{k: v for k, v in e.items() if k not in ("kind", "_t")} for e in events if e["kind"] == "metrics"],
                          "steps": steps, "outcomes": outcomes, "dexter_steps": sum(1 for s in steps if s.get("tool") == "pointer"),
                          "ax_steps": sum(1 for s in steps if s.get("tool") == "ax"),
-                         "confirm": confirms}
+                         "confirm": confirms, "early": bool(early), "steers": getattr(task, "steers", 0)}
                 log.append(entry)
                 print(json.dumps(entry, ensure_ascii=False), flush=True)
             state = tab.eval("window.__state || {}") or {}

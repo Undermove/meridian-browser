@@ -82,6 +82,12 @@ def _note_colors():
                         "white": NSColor.whiteColor(), "violet": violet()})
 
 
+
+def _planner_steer() -> bool:
+    from . import planner as _planner  # noqa: PLC0415
+
+    return _planner.STEER
+
 class BarPanel(NSPanel):
     """A borderless panel says no to key status by default, so its field never got the keys."""
 
@@ -813,8 +819,37 @@ class Controller(NSObject):
 
             self.session["partial_fast"] = match(words) is not None
             replace = bool(self.session.get("partial"))
+            previous = self.session.get("partial")
             self.session["partial"] = words
             self.orb.say(f"«{words}»", accent=True, replace_last=replace)
+            self.maybe_start_early(words, previous)
+
+    @objc.python_method
+    def maybe_start_early(self, words, previous):
+        """OpenSkydive: start before the person finishes speaking. A partial transcript that held still for
+        one tick, reads as an instruction and isn't a fast-path phrase starts the task; the planner does only
+        what is already certain, and the whole phrase reaches the task when it ends (task.tell)."""
+        from . import planner as _planner  # noqa: PLC0415
+        from .intents import match, strip_wake  # noqa: PLC0415
+
+        if not _planner.EARLY or self.session is None or self.busy() or self.session.get("early") is not None:
+            return
+        if self.pending_confirm or getattr(self, "awaiting_answer", False) or "unsure_phrase" in self.__dict__:
+            return
+        rest, woke = strip_wake(words)
+        if REQUIRE_WAKE and not woke:
+            return
+        core = strip_lead_filler(rest)
+        if words != previous or len(core.split()) < 4 or is_junk(rest) or is_filler(rest):
+            return
+        if match(words) is not None or classify(core) != "instruction":
+            return
+        self.session["early"] = words
+        self.early_start = True
+        log.info("voice: early start on the partial %r", words)
+        self.orb.set("work", "Начинаю")
+        self.field.setStringValue_(core)
+        self.go_(None)
 
     @objc.python_method
     def session_phrase(self, start):
@@ -939,6 +974,13 @@ class Controller(NSObject):
             if not self.busy():
                 log.info("voice: %s, not an instruction: %r", kind, words)
                 return
+        if self.busy() and self.session is not None and self.session.get("early") is not None and kind != "instruction":
+            task = getattr(self, "task", None)
+            self.session.pop("early", None)
+            if task is not None and getattr(task, "speaking", False):
+                self.request_stop(f"the phrase it started on was not an instruction: {words}")
+                log.info("voice: early start dropped: %r", words)
+                return
         if self.busy():
             if intent is None and kind != "instruction":
                 # Praise, complaints, comments («Ага, супер, отлично», «Прекрасно…»): the task goes on;
@@ -947,6 +989,18 @@ class Controller(NSObject):
                 log.info("voice: %r while busy: a remark, the task goes on", words)
                 return
             task = getattr(self, "task", None)
+            early = self.session.pop("early", None) if self.session is not None else None
+            if early is not None and task is not None and getattr(task, "speaking", False) and kind != "instruction":
+                # The task started on the start of this phrase, and the whole phrase isn't for me after all.
+                self.request_stop(f"the phrase it started on was not an instruction: {words}")
+                log.info("voice: early start dropped: %r", words)
+                return
+            if intent is None and task is not None and hasattr(task, "tell") and not getattr(task, "plan_once", False) \
+                    and (kind == "instruction" or early is not None) and _planner_steer():
+                # OpenSkydive: the words reach the running task, which edits its queued steps by id; no stop.
+                task.tell(words, final=True)
+                log.info("voice: %r goes to the running task", words)
+                return
             if intent is None and task is not None and getattr(task, "plan_once", False):
                 # Plan once: the instruction joins the running plan (replanned from here), no restart.
                 self.__dict__.setdefault("remarks", []).append(f"NEW INSTRUCTION: {words[:200]}")
@@ -983,6 +1037,8 @@ class Controller(NSObject):
 
     @objc.python_method
     def session_command_now(self, words, intent, heard_end):
+        if self.session is not None:
+            self.session.pop("early", None)
         if intent is not None:
             self.run_fast(words, intent.steps, intent.say, heard_end)
         else:
@@ -1174,6 +1230,7 @@ class Controller(NSObject):
                         confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine,
                         world=MacWorld(), skills=skills if plan is None else None)
             task.stop = stop  # one stop for the whole run
+            task.speaking = bool(self.__dict__.pop("early_start", False))
             task.verify_ask = getattr(self.hands, "ask_fast", None)  # plan once: the final check off the main session
             task.displays, task.display_index = mac.displays(), index
             self.task = task

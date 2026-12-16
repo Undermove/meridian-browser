@@ -59,9 +59,9 @@ def test_scroll_accumulates_ticks_and_reports():
 
 
 def test_parse_reply_takes_the_json_and_caps_steps():
-    text = 'Sure:\n{"say":"ok","done":false,"steps":[' + ",".join(['{"tool":"wait"}'] * 11) + "]}"
+    text = 'Sure:\n{"say":"ok","done":false,"steps":[' + ",".join(['{"tool":"wait"}'] * 15) + "]}"
     reply = parse_reply(text)
-    assert len(reply["steps"]) == 8 and reply["done"] is False
+    assert len(reply["steps"]) == 12 and reply["done"] is False
     with pytest.raises(ValueError):
         parse_reply("no json here")
 

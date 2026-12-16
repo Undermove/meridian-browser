@@ -34,7 +34,7 @@ from .frames import Source
 log = logging.getLogger(__name__)
 
 MAX_ROUNDS = 12
-MAX_STEPS_PER_ROUND = 8
+MAX_STEPS_PER_ROUND = 12  # a batch may cross screens (OpenSkydive): pointer steps wait for their targets
 PLANNER_MAX_SIDE = 768  # smaller frames plan faster; the AX summary carries the labels
 PLANNER_TEXT_SIDE = 448  # when the screen reads well as text, the picture is only a glance
 POINTER_TIMEOUT_S = 12.0
@@ -42,7 +42,7 @@ SCROLL_TIMEOUT_S = 8.0
 
 SYSTEM = """You drive a Mac for the person. A fast pointer model does the clicks. You see the screen image.
 Reply with ONE JSON object, steps FIRST:
-{"steps":[...up to 8...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done, exactly as asked: the right folder, the right file>,"failed":<true when it can't be done: then say why; never done:true for a goal that wasn't met>}
+{"steps":[...up to 12...],"say":"<short, in the task's language>","done":<true only if THIS image shows the task done, exactly as asked: the right folder, the right file>,"failed":<true when it can't be done: then say why; never done:true for a goal that wasn't met>}
 Steps:
 {"tool":"pointer","instruction":"Click the \\"Submit\\" button"} one target; verb first (Click/Double-click/Right-click/Drag/Scroll); quote visible text; say where if ambiguous
 {"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
@@ -80,7 +80,11 @@ Windows that show a picture of a screen (a video, a screenshot, a remote desktop
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
 Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs only if the person agrees.
 System permission or security prompts (Allow/OK/Open System Settings, passwords, Keychain): never accept them; only Don't Allow/Cancel, and only when the person asked. Otherwise reply done=false with say "Это системное разрешение — решите сами".
-Plan the whole visible path at once; you get a new image after. Never type passwords.
+Plan the whole path at once, across screens: a control that an earlier step opens is named by its visible text in a pointer step (Dexter waits for it to show). You get a new image after the batch, or as soon as a step fails (the steps after it are dropped). Never type passwords.
+Each step starts playing the moment you finish writing it, while you write the rest: write steps in the order they play and never write a step you may want to take back (a step with "confirm" still waits for the person's «да»).
+Give every step an "id" ("s1", "s2"…; never reuse one in this task). When the person says something while your steps play, you get the steps still queued, by id, and reply {"edit":{"set":[steps],"remove":["s4"]},"say":"…"}: a step in "set" with a queued id replaces it, with a new id it goes after the queue; "remove" drops queued ids; {"edit":{}} keeps the queue; "stop":true drops the whole queue and you plan again from a new image.
+"look":{"x":…,"y":…,"w":…,"h":…} (pixels of THIS image) in a reply: your next image is that area, enlarged (check bold text, a checkbox, a small label). A reply without "look" brings back the whole screen.
+"area":{"x":…,"y":…,"w":…,"h":…} on a pointer step limits Dexter to that part of THIS image (a menu, a panel, a list), with some margin; only for a target THIS image shows.
 Prefer keyboard shortcuts when they are certain (⌘W, ⌘Q, ⌘⇧D in Finder, ⌘L in browsers…): they are faster than pointing."""
 
 
@@ -666,6 +670,63 @@ REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here", "select", 
 
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
 TEMPO = {"rate": 10.0}
+STEER = os.environ.get("MERIDIAN_HANDS_STEER", "1") != "0"  # edit the queue when the person speaks meanwhile
+EARLY = os.environ.get("MERIDIAN_HANDS_EARLY", "1") != "0"  # start on a partial phrase (voice)
+
+
+class AreaSource:
+    """Part of a source (the planner's "area" hint for Dexter): frames are that crop; its origin moves with it."""
+
+    def __init__(self, source, box: tuple[float, float, float, float]):
+        self.source, self.box = source, box
+        ox, oy = getattr(source, "origin", (0.0, 0.0))
+        self.origin = (ox + box[0], oy + box[1])
+
+    def grab(self):
+        x, y, w, h = self.box
+        return self.source.grab().crop((round(x), round(y), round(x + w), round(y + h)))
+
+    def __getattr__(self, name):
+        return getattr(self.source, name)
+
+
+class AreaActuator:
+    """The actuator for an AreaSource: points of the crop are moved back by the crop's corner."""
+
+    def __init__(self, actuator, dx: float, dy: float):
+        self.actuator, self.dx, self.dy = actuator, dx, dy
+
+    def move(self, x, y, buttons):
+        return self.actuator.move(x + self.dx, y + self.dy, buttons)
+
+    def press(self, x, y, button, clicks):
+        return self.actuator.press(x + self.dx, y + self.dy, button, clicks)
+
+    def release(self, x, y, button, clicks):
+        return self.actuator.release(x + self.dx, y + self.dy, button, clicks)
+
+    def scroll(self, x, y, ticks):
+        return self.actuator.scroll(x + self.dx, y + self.dy, ticks)
+
+    def __getattr__(self, name):
+        return getattr(self.actuator, name)
+
+
+def apply_edit(pending: list[dict], edit: dict) -> list[dict]:
+    """OpenSkydive's edit of a running batch: a step in "set" with a queued id replaces it, with a new id it
+    goes after the queue; "remove" drops queued ids. Steps that already started are not in `pending`."""
+    out = list(pending)
+    for key in edit.get("remove") or []:
+        out = [st for st in out if str(st.get("id")) != str(key)]
+    for st in edit.get("set") or []:
+        if not isinstance(st, dict) or not st.get("tool"):
+            continue
+        at = next((i for i, q in enumerate(out) if st.get("id") is not None and str(q.get("id")) == str(st["id"])), None)
+        if at is None:
+            out.append(st)
+        else:
+            out[at] = st
+    return out
 
 
 class Task:
@@ -697,6 +758,51 @@ class Task:
         self.dir = Path(tempfile.mkdtemp(prefix="hands-"))
         self.displays: list[dict] = []
         self.display_index = 0
+        self.inbox: list[str] = []  # what the person said while this task runs (newest wins)
+        self.said: list[str] = []   # those messages, once the planner has seen them
+        self.words = threading.Event()
+        self.speaking = False  # started on a partial phrase: the rest of it is still coming
+        self.steers = 0
+
+    def tell(self, words: str, final: bool = True) -> None:
+        """The person said more while the task runs: the planner gets it at once (an edit of the queued steps)
+        or at its next round, instead of a stop and a fresh start. A final phrase that grew out of the partial
+        the task started on replaces it as the task."""
+        words = str(words).strip()
+        if not words:
+            return
+        with LIVE_LOCK:
+            if self.speaking and final:
+                self.speaking = False
+                if words != self.goal:
+                    self.inbox.append(f"(the whole phrase) {words}")
+                self.goal = words
+            elif self.speaking:
+                self.goal = words  # a longer partial
+            else:
+                self.inbox.append(words)
+        log.info("task heard%s: %r", "" if final else " (partial)", words)
+        self.words.set()
+
+    def take_inbox(self) -> list[str]:
+        with LIVE_LOCK:
+            got, self.inbox = self.inbox, []
+            self.words.clear()
+        self.said.extend(got)
+        return got
+
+    def has_unread(self) -> bool:
+        return bool(self.inbox)
+
+    def wait_for_words(self, timeout_s: float = 8.0) -> bool:
+        """Started early on a partial phrase: wait for the person to finish it (or say more)."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline and not self.stop.is_set():
+            if self.words.wait(0.1):
+                self.words.clear()
+                return True
+        self.speaking = False
+        return False
 
     def prompt(self) -> str:
         history = "\n".join(
@@ -755,6 +861,15 @@ class Task:
         rules = PLAN_ONCE_RULES if self.plan_once else ""
         if not self.on_real_screen():
             rules += "\nHere select, caret and menu steps are NOT available: use pointer steps (and ax steps by id)."
+        said = self.said + self.inbox
+        if said:
+            rules += ("\nThe person said after the task (newest wins; follow corrections, drop what a later message"
+                      " cancels): " + " | ".join(f"{i + 2}: {w}" for i, w in enumerate(said[-6:])))
+        if self.speaking:
+            rules += ("\nThe person is STILL SPEAKING: the task below is the start of a phrase cut at a pause (speech"
+                      " recognition; words may be misheard, filler carries nothing). Do only the steps that are already"
+                      " certain from it and that the rest of the phrase can't change; leave the unfinished part. If no"
+                      " step is certain yet, reply with no steps and done:false: you get the rest. Never ask for it.")
         return f"{SYSTEM}{rules}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
@@ -778,6 +893,7 @@ class Task:
             if self.stop.is_set():
                 return self.finish("stopped", started)
             self.look()  # the screen as text (ids) first, the picture smaller when the text is rich
+            self.take_inbox()  # what the person said meanwhile goes into this round's prompt
             path = self.snapshot(n)
             log.info("round %d: planner asked (frame %s, %d elements)", n + 1, path, len(self.snap.items) if self.snap else 0)
             t = time.perf_counter()
@@ -797,6 +913,12 @@ class Task:
                     if end:
                         break
             round_.say = reply.get("say", "")
+            lk = reply.get("look")
+            if isinstance(lk, dict):
+                try:
+                    self.look_box = tuple(float(lk[key]) for key in ("x", "y", "w", "h"))
+                except (KeyError, TypeError, ValueError):
+                    self.look_box = None
             if end in ("stopped", "paused", "declined"):
                 return self.finish(end, started, getattr(self, "paused_why", "") if end == "paused" else "")
             if end == "handed over":
@@ -819,10 +941,20 @@ class Task:
                 self.remember(reply.get("expect"))
                 return self.finish("done", started, round_.say)
             # The script said how success looks: checked locally, no extra planner round.
-            if end is None and round_.steps and self.expect_met(reply.get("expect")):
+            if end is None and round_.steps and not self.has_unread() and self.expect_met(reply.get("expect")):
                 log.info("expectation met: %s", reply.get("expect"))
                 self.remember(reply.get("expect"))
                 return self.finish("done", started, round_.say)
+            if not round_.steps and self.look_box is not None and not reply.get("done"):
+                round_.results.append("looked closer: the next image is the area you asked for")
+                continue
+            if not round_.steps and getattr(self, "speaking", False) and not reply.get("done"):
+                # Started on a partial phrase and nothing is clear yet: wait for the rest of it.
+                if self.wait_for_words():
+                    self.rounds.pop()
+                    continue
+            if not round_.steps and self.has_unread():
+                continue  # the person said more: another round with it
             if not round_.steps and (reply.get("done") or end is None):
                 self.rounds.pop()
                 self.remember(None)
@@ -1068,10 +1200,24 @@ class Task:
             return "failed: the Space didn't change (the Mission Control shortcut may be off)"
         return f"moved to the {'next' if direction == 'right' else 'previous'} Space"
 
-    def global_point(self, p, fit) -> dict:
+    def global_point(self, p, fit, dx: float = 0.0, dy: float = 0.0) -> dict:
         sx, sy = fit.to_source(p.x, p.y)
         ox, oy = getattr(self.source, "origin", (0.0, 0.0))
-        return {"gx": ox + sx, "gy": oy + sy}
+        return {"gx": ox + sx + dx, "gy": oy + sy + dy}
+
+    def area_box(self, area) -> tuple[float, float, float, float] | None:
+        """The planner's "area" (pixels of its image) as a box of the source, or None when unusable."""
+        if not isinstance(area, dict):
+            return None
+        try:
+            x, y, w, h = (float(area[key]) for key in ("x", "y", "w", "h"))
+        except (KeyError, TypeError, ValueError):
+            return None
+        k = 1 / getattr(self, "planner_scale", 1.0)
+        lx, ly = getattr(self, "look_origin", (0.0, 0.0))
+        if w * k < 24 or h * k < 24:
+            return None  # too small for Dexter to see its target in context
+        return (max(0.0, x * k + lx), max(0.0, y * k + ly), w * k, h * k)
 
     def switch_display(self, index: int) -> str:
         """Another display: frames and clicks move there (its own origin and size)."""
@@ -1097,6 +1243,26 @@ class Task:
     def snapshot(self, n: int) -> Path:
         """The planner's view: the frame, at most PLANNER_MAX_SIDE px (fewer tokens, faster)."""
         frame = self.source.grab()
+        look, self.look_box = getattr(self, "look_box", None), None
+        prev = getattr(self, "look_origin", (0.0, 0.0))
+        self.look_origin = (0.0, 0.0)
+        if look is not None:
+            # The planner asked to look closer: that area of its last image, at full resolution, enlarged.
+            # Coordinates in the reply keep meaning pixels of THIS (zoomed) image: planner_scale and look_origin
+            # map them back.
+            k = 1 / getattr(self, "planner_scale", 1.0)
+            x0 = max(0, min(frame.width - 8, round(look[0] * k + prev[0])))
+            y0 = max(0, min(frame.height - 8, round(look[1] * k + prev[1])))
+            x1 = max(x0 + 8, min(frame.width, round((look[0] + look[2]) * k + prev[0])))
+            y1 = max(y0 + 8, min(frame.height, round((look[1] + look[3]) * k + prev[1])))
+            frame = frame.crop((x0, y0, x1, y1))
+            self.look_origin = (float(x0), float(y0))
+            self.planner_scale = PLANNER_MAX_SIDE / max(frame.width, frame.height)
+            frame = frame.resize((round(frame.width * self.planner_scale), round(frame.height * self.planner_scale)))
+            path = self.dir / f"round{n}-look.jpg"
+            frame.convert("RGB").save(path, "JPEG", quality=85)
+            log.info("look: area %s of the frame, enlarged ×%.1f", (x0, y0, x1, y1), self.planner_scale)
+            return path
         side = PLANNER_TEXT_SIDE if self.snap is not None and len(self.snap.items) >= 8 else PLANNER_MAX_SIDE
         self.planner_scale = min(1.0, side / max(frame.width, frame.height))
         if self.planner_scale < 1.0:
@@ -1113,6 +1279,7 @@ class Task:
             round_.steps.append(step)
             round_.results.append("not run: the person gave a new instruction (see «said meanwhile»); replan the rest with it")
             return "failed"
+        self.batch_moved = bool(round_.steps)  # an earlier step of this batch may have changed the screen
         round_.steps.append(step)
         t = time.perf_counter()
         outcome = self.run_step(step)
@@ -1126,9 +1293,9 @@ class Task:
             return "handed over"
         if outcome.startswith("failed"):
             return "failed"
+        if outcome in ("impossible", "timeout"):  # Dexter missed: the steps after it wait, the planner looks again
+            return "failed"
         if self.plan_once:
-            if outcome in ("impossible", "timeout"):  # Dexter's status head: the planner looks again
-                return "failed"
             check = step.get("check")
             if check and not self.check_met(check):
                 round_.results[-1] = f"{outcome}; CHECK FAILED: {json.dumps(check, ensure_ascii=False)} not seen on the screen"
@@ -1182,44 +1349,66 @@ class Task:
         threading.Thread(target=run, daemon=True, name="verify").start()
 
     def pipelined(self, path: Path, round_: Round, t: float):
-        """Runs each step as soon as the planner has written it, while it writes the rest."""
-        import queue  # noqa: PLC0415
-
-        steps: queue.Queue = queue.Queue()
+        """Runs each step as soon as the planner has written it, while it writes the rest (OpenSkydive's
+        streaming execution). The steps still queued can be edited by id when the person says something
+        meanwhile (see steer)."""
         stream = StepStream()
+        pending: list[dict] = []
+        cv = threading.Condition()
+        produced = {"done": False}
 
         def produce():
             try:
                 for chunk in self.ask(self.prompt(), str(path)):
-                    for step in stream.feed(chunk):
-                        steps.put(step)
+                    got = stream.feed(chunk)
+                    if got:
+                        with cv:
+                            pending.extend(got)
+                            cv.notify_all()
             except Exception as error:  # noqa: BLE001
                 log.warning("planner stream failed: %s", error)
-            steps.put(None)
+            with cv:
+                produced["done"] = True
+                cv.notify_all()
 
-        threading.Thread(target=produce, daemon=True).start()
+        producer = threading.Thread(target=produce, daemon=True)
+        producer.start()
         end = None
         first = True
+        stopped = ({"say": "", "done": False, "steps": []}, "stopped")
         while True:
-            try:
-                step = steps.get(timeout=0.1)
-            except queue.Empty:
-                if self.stop.is_set():
-                    stop_planners()
-                    return {"say": "", "done": False, "steps": []}, "stopped"
-                continue
+            with cv:
+                while not pending and not produced["done"]:
+                    cv.wait(0.1)
+                    if self.stop.is_set():
+                        break
+                finished = produced["done"]
+                step = pending.pop(0) if pending and end is None else None
+                if end is not None:
+                    pending.clear()
+            if self.stop.is_set():
+                stop_planners()
+                return stopped
             if step is None:
-                break
+                if finished:
+                    break
+                continue
             log.info("planner step: %s", json.dumps(step, ensure_ascii=False))
             if first:
                 self.news({"kind": "plan", "say": "", "steps": [], "think_s": round(time.perf_counter() - t, 1)})
                 round_.first_action_s = round(time.perf_counter() - t, 2)
                 first = False
-            if self.stop.is_set():
-                stop_planners()
-                return {"say": "", "done": False, "steps": []}, "stopped"
-            if end is None and len(round_.steps) < MAX_STEPS_PER_ROUND:
+            if len(round_.steps) < MAX_STEPS_PER_ROUND:
                 end = self.step_and_report(step, round_)
+            if end is None and self.has_unread() and STEER:
+                producer.join()  # the planner finishes this reply first (one conversation)
+                with cv:
+                    queued = list(pending)
+                kept = self.steer(queued, round_)
+                if kept is None:
+                    end = "steered"
+                with cv:
+                    pending[:] = kept or []
         try:
             reply = parse_reply(stream.text)
         except ValueError:
@@ -1232,7 +1421,43 @@ class Task:
         round_.metrics = metrics
         log.info("planner metrics: %s", json.dumps(metrics))
         self.news({"kind": "metrics", **metrics})
+        if end == "steered":
+            end = "failed"  # the queue was dropped: plan again from a new image (not an error)
         return reply, end
+
+    STEER_PROMPT = ("\n\nYOUR STEPS ARE PLAYING. The person just said: {said}\nSteps done this round: {done}\nSteps"
+                    " still queued (not started): {queued}\nReply with ONE JSON object: {{\"edit\":{{\"set\":[…],\"remove\":"
+                    "[…]}},\"say\":\"…\"}} to change the queue (an empty edit keeps it), or {{\"stop\":true,\"say\":\"…\"}} to drop"
+                    " it and plan again from a new image. Comments and praise change nothing: an empty edit.")
+
+    def steer(self, queued: list[dict], round_: Round) -> list[dict] | None:
+        """The person spoke while steps play: one planner call edits the queue by id (OpenSkydive), so a
+        correction doesn't stop the batch. None: the planner dropped the queue (plan again)."""
+        said = self.take_inbox()
+        self.steers += 1
+        self.look()
+        path = self.snapshot(len(self.rounds) * 10 + self.steers)
+        done = [f"{st.get('id', '?')}: {json.dumps(st, ensure_ascii=False)} -> {res}"
+                for st, res in zip(round_.steps, round_.results)]
+        prompt = self.prompt() + self.STEER_PROMPT.format(
+            said=" | ".join(said), done="; ".join(done)[-1500:] or "none",
+            queued=json.dumps(queued, ensure_ascii=False) if queued else "none")
+        t = time.perf_counter()
+        try:
+            text = "".join(self.ask(prompt, str(path)))
+            m = re.search(r"\{.*\}", text, re.S)
+            reply = json.loads(m.group(0)) if m else {}
+        except Exception as error:  # noqa: BLE001
+            log.warning("steer failed: %s", error)
+            return queued
+        log.info("steer (%.1f s) on %r: %s", time.perf_counter() - t, said, json.dumps(reply, ensure_ascii=False)[:400])
+        if reply.get("say"):
+            self.news({"kind": "plan", "say": reply["say"], "steps": [], "think_s": round(time.perf_counter() - t, 1)})
+        if reply.get("stop"):
+            return None
+        out = apply_edit(queued, reply.get("edit") or {})
+        extra = [st for st in reply.get("steps") or [] if isinstance(st, dict) and st.get("tool")]
+        return apply_edit(out, {"set": extra}) if extra else out
 
     def consequential(self, step: dict) -> str | None:
         """What this step would send, delete, buy or post, decided in code (not by the planner):
@@ -1369,28 +1594,45 @@ class Task:
                         return "stopped"
                 until_text = step.get("until_text")
                 until = (lambda img: ocr.shows(img, until_text)) if until_text else None
-                result, pointer = self.engine.play(
-                    str(step["instruction"]), self.source, self.actuator, cursor=self.cursor,
-                    end="status" if until else "release",
-                    timeout_s=SCROLL_TIMEOUT_S if until else POINTER_TIMEOUT_S,
-                    until=until, stop=self.stop, pause=self.pause,
-                    on_frame=lambda img, p, fit: self.news({"kind": "pointer", "x": p.x, "y": p.y,
-                                                            **self.global_point(p, fit)}),
-                )
-                self.cursor = (pointer.x, pointer.y)
+                source, actuator, cursor, (dx, dy) = self.source, self.actuator, self.cursor, (0.0, 0.0)
+                area = self.area_box(step.get("area"))
+                if area is not None:
+                    dx, dy = area[0], area[1]
+                    source, actuator = AreaSource(self.source, area), AreaActuator(self.actuator, dx, dy)
+                    cursor = (cursor[0] - dx, cursor[1] - dy) if cursor else None
+
+                def play():
+                    return self.engine.play(
+                        str(step["instruction"]), source, actuator, cursor=cursor,
+                        end="status" if until else "release",
+                        timeout_s=SCROLL_TIMEOUT_S if until else POINTER_TIMEOUT_S,
+                        until=until, stop=self.stop, pause=self.pause,
+                        on_frame=lambda img, p, fit: self.news({"kind": "pointer", "x": p.x, "y": p.y,
+                                                                **self.global_point(p, fit, dx, dy)}),
+                    )
+
+                result, pointer = play()
+                if result.outcome == "impossible" and not until and getattr(self, "batch_moved", False) \
+                        and not self.stop.is_set():
+                    # A target on a screen an earlier step of this batch opens may not be drawn yet: wait for
+                    # the screen to settle once, then look again (Dexter waits for its target).
+                    settle(1.5, real=self.on_real_screen(), stop=self.stop)
+                    result, pointer = play()
+                self.cursor = (pointer.x + dx, pointer.y + dy)
                 if until and result.outcome == "timeout":
                     return "failed: text never showed" if not ocr.shows(self.source.grab(), until_text) else "until"
                 return result.outcome
             if tool in ("drag", "click"):
                 k = 1 / getattr(self, "planner_scale", 1.0)
+                lx, ly = getattr(self, "look_origin", (0.0, 0.0))
                 if tool == "click":
-                    x, y = float(step["x"]) * k, float(step["y"]) * k
+                    x, y = float(step["x"]) * k + lx, float(step["y"]) * k + ly
                     self.actuator.move(x, y, frozenset())
                     self.actuator.press(x, y, "left", 1)
                     self.actuator.release(x, y, "left", 1)
                     return "clicked"
                 (x0, y0), (x1, y1) = step["from"], step["to"]
-                x0, y0, x1, y1 = float(x0) * k, float(y0) * k, float(x1) * k, float(y1) * k
+                x0, y0, x1, y1 = float(x0) * k + lx, float(y0) * k + ly, float(x1) * k + lx, float(y1) * k + ly
                 self.actuator.move(x0, y0, frozenset())
                 self.actuator.press(x0, y0, "left", 1)
                 for i in range(1, 13):
@@ -1408,7 +1650,8 @@ class Task:
                 return "scrolled"
             if tool == "scroll":
                 k = 1 / getattr(self, "planner_scale", 1.0)
-                self.actuator.scroll(float(step["x"]) * k, float(step["y"]) * k, int(step.get("ticks", -3)))
+                lx, ly = getattr(self, "look_origin", (0.0, 0.0))
+                self.actuator.scroll(float(step["x"]) * k + lx, float(step["y"]) * k + ly, int(step.get("ticks", -3)))
                 return "scrolled"
             if tool == "type":
                 # One piece: a new spoken command waits for the typing to finish (never half a text); only
@@ -1489,7 +1732,8 @@ class Task:
                 k = 1 / getattr(self, "planner_scale", 1.0)
                 ox, oy = getattr(self.source, "origin", (0.0, 0.0))
                 self.news({"kind": "annotate", "clear": bool(step.get("clear")), "text": str(step.get("text", "")),
-                           "gx": ox + float(step.get("x", 0)) * k, "gy": oy + float(step.get("y", 0)) * k,
+                           "gx": ox + float(step.get("x", 0)) * k + getattr(self, "look_origin", (0.0, 0.0))[0],
+                           "gy": oy + float(step.get("y", 0)) * k + getattr(self, "look_origin", (0.0, 0.0))[1],
                            "color": str(step.get("color", "violet")), "size": float(step.get("size", 24))})
                 return "annotated"
             if tool == "windows":
