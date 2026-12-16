@@ -64,7 +64,7 @@ Editing text by reference (documents, notes, mail, fields): {"tool":"select","te
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Stay in the window you are working in: never press buttons or shortcuts that move the page to another window, Space or browser (e.g. «Open in <Space>», ⌘O in Meridian) unless asked.
 Web apps (Google Docs, Sheets, Figma, Notion…): never guess the app's keyboard shortcuts (they differ from the desktop ones and do harm); use the app's own menus and toolbar by name. Never press ⌘⌥Z (it toggles Docs' screen-reader mode; the hands manage it).
-Google Docs editing (its page is a canvas; clicks by eye miss lines in dense text, so prefer Docs' own find): select exact words = ⌘F, type the words exactly, Return, Escape: the match stays selected (the step result says what Docs reports as selected; check it). Replace text = Правка › Найти и заменить: set «Найти» and «Заменить на» by ax steps, press «Заменить все», close the dialog (it is exact and keeps the formatting around). Several lines (a stanza) = select its first line with find, then shift+down until the step result shows the whole stanza selected; ⌘X; find the target line, Escape, press left (caret at its start); ⌘V. «над стихом / в начале» = the very top: ⌘↑, Return, up, then type. Styles: Формат › Стили абзацев › Заголовок 1 (or the «Обычный текст» style box). Then format with ⌘B/⌘I or a menu by name. Pointer steps (double-click a word, drag) only when find can't. Use ⌘Z only to undo your own last step in this task. If Docs reports no text at all, turn on Инструменты › Специальные возможности › «Включить поддержку шрифта Брайля» once.
+Google Docs editing (its page is a canvas; clicks by eye miss lines in dense text): select exact words or a whole line = {"tool":"select","text":"<the words exactly as in the document>"}: the hands walk the document by keyboard and the result says what Docs itself reports as selected (check it). Never ⌘F to select (its box often doesn't take the typing, which then lands in the text). Replace a line or words = select them, then type the new text (the selection is replaced, the rest keeps its formatting). Several lines (a stanza) = select its first line, then shift+down until the step result shows the whole stanza selected; ⌘X; select the target line, press left (caret at its start); ⌘V. «над стихом / в начале» = the very top: ⌘↑, Return, up, then type. Styles: Формат › Стили абзацев › Заголовок 1 (or the «Обычный текст» style box). Then format with ⌘B/⌘I or a menu by name. Pointer steps (double-click a word, drag) only when select fails. Undo (⌘Z, Правка › Отменить, the toolbar button) only for your own edits in this task. If Docs reports nothing, turn on Инструменты › Специальные возможности › «Включить поддержку дисплея Брайля» once.
 The task is a speech transcript and may contain mishearings: map odd words by sound and context («штрафу» → «строфу», «растишее» → «четверостишие»). Ask one short question only if it is truly ambiguous.
 After Return or Send, a step result may carry "CHECK: …": trust it over your guess, and say plainly whether it was sent. Never press ↑ in an empty message field of a chat (it edits your last message).
 Before opening anything, look at what is in front: if the target is already there (the same site, an empty new document of that kind, a tab with that title), use it instead of opening another.
@@ -278,6 +278,14 @@ class ClaudeSession:
             {"type": "text", "text": prompt}]}}
         self.proc.stdin.write(json.dumps(message) + "\n")
         self.proc.stdin.flush()
+        t0 = time.perf_counter()
+        m = self.metrics = {"ttft_s": None, "thinking_s": 0.0, "first_text_s": None, "out_tokens": None,
+                            "in_tokens": None, "gen_s": None, "done_s": None}
+        think_from = None
+
+        def at():
+            return round(time.perf_counter() - t0, 2)
+
         deadline = time.monotonic() + timeout_s
         for line in self.proc.stdout:
             if time.monotonic() > deadline:
@@ -287,10 +295,31 @@ class ClaudeSession:
             except json.JSONDecodeError:
                 continue
             if event.get("type") == "stream_event":
-                delta = event["event"].get("delta") or {}
+                ev = event["event"]
+                kind = ev.get("type")
+                if kind == "content_block_delta" and m["ttft_s"] is None:
+                    m["ttft_s"] = at()
+                if kind == "content_block_start" and (ev.get("content_block") or {}).get("type") in ("thinking", "redacted_thinking"):
+                    think_from = time.perf_counter()
+                elif kind == "content_block_stop" and think_from is not None:
+                    m["thinking_s"] += time.perf_counter() - think_from
+                    think_from = None
+                elif kind == "message_start":
+                    u = (ev.get("message") or {}).get("usage") or {}
+                    m["in_tokens"] = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) \
+                        + (u.get("cache_creation_input_tokens") or 0)
+                elif kind == "message_delta":
+                    m["out_tokens"] = ((ev.get("usage") or {}).get("output_tokens"))
+                delta = ev.get("delta") or {}
                 if delta.get("type") == "text_delta":
+                    if m["first_text_s"] is None:
+                        m["first_text_s"] = at()
                     yield delta["text"]
             elif event.get("type") == "result":
+                m["done_s"] = at()
+                m["thinking_s"] = round(m["thinking_s"], 2)
+                if m["first_text_s"] is not None:
+                    m["gen_s"] = round(m["done_s"] - m["first_text_s"], 2)
                 return
 
 
@@ -354,6 +383,7 @@ def claude_session(model: str = "sonnet"):
             reply.append(chunk)
             yield chunk
         text = "".join(reply)
+        ask.last_metrics = dict(getattr(state["current"], "metrics", {}) or {}) if state["current"] else {}
         m = re.search(r'"say"\s*:\s*"([^"]{0,160})', text)
         steps = re.findall(r'"tool"\s*:\s*"(\w+)"', text)
         asked = task_line.removeprefix("The person's task: ")[:120]
@@ -619,6 +649,8 @@ def is_undo_step(step: dict) -> bool:
         path = [str(p).strip().lower() for p in step.get("path", [])]
         return bool(path) and path[0] in EDIT_MENUS and path[-1] in ("undo", "отменить")
     if tool in ("pointer", "ax"):
+        if re.match(r"\s*(отменить|undo)\b", str(step.get("label", "")), re.I):
+            return True  # the toolbar's «Отменить (⌘Z)»
         text = str(step.get("instruction", "")) + " " + str(step.get("label", ""))
         return bool(UNDO_TEXT.search(text))
     return False
@@ -815,6 +847,59 @@ class Task:
         return bool(self.snap is not None and CANVAS_TITLES.search(str(getattr(self.snap, "title", "") or ""))
                     and front_browser().startswith("Meridian"))
 
+    def docs_key_select(self, text: str, to: str = "", max_lines: int = 80) -> str | None:
+        """Exact selection in Google Docs by keyboard, checked letter by letter against what Docs itself
+        reports (its hidden editing field, filled with braille support on): from the top, line by line,
+        until the caret's paragraph holds the words; then → to their start and ⇧→ over them.
+        None when Docs reports nothing (braille support off): the caller says so."""
+        from . import ax  # noqa: PLC0415
+
+        want = text if not to else None
+        keys = self.actuator.keys
+
+        def report():
+            time.sleep(0.08)
+            return ax.focused_selection()
+
+        keys(["cmd", "up"])
+        _, para = report()
+        if not para:
+            return None
+        seen = []
+        same = 0
+        for _ in range(max_lines):
+            if self.stop.is_set():
+                return "stopped"
+            lo = para.lower()
+            start = lo.find(text.lower())
+            if start >= 0:
+                if to:
+                    end_at = lo.find(to.lower(), start)
+                    if end_at < 0:
+                        return f"failed: «{to[:40]}» isn't after «{text[:40]}» in the same paragraph"
+                    length = end_at + len(to) - start
+                else:
+                    length = len(text)
+                keys(["cmd", "left"])
+                for _ in range(start):
+                    keys(["right"])
+                for _ in range(length):
+                    keys(["shift", "right"])
+                got, _ = report()
+                want = para[start:start + length]
+                if got.strip() == want.strip():
+                    return f"selected «{got[:80]}» (Docs confirms)"
+                return f"selection is «{got[:80]}», not «{want[:80]}»: fix it with ⇧←/⇧→"
+            seen.append(para)
+            keys(["down"])
+            _, nxt = report()
+            same = same + 1 if nxt == para else 0
+            if not nxt or same >= 6:  # the end of the document (a long paragraph repeats a few times)
+                break
+            para = nxt
+        shown = " / ".join(dict.fromkeys(seen))[:300]
+        return f"failed: «{text[:40]}» isn't in the document (paragraphs: {shown})"
+
     def page_select(self, text: str, to: str = "") -> str:
         """Exact selection on a canvas document (Google Docs), from where the page itself drew the words
         (read through Meridian's bridge): a drag from the first letter to the last, then a check of what
@@ -825,6 +910,9 @@ class Task:
             bridge = page.bridge_for_front()
             lines = page.docs_text_lines(bridge)
         except Exception as error:  # noqa: BLE001
+            keyed = self.docs_key_select(text, to)
+            if keyed is not None:
+                return keyed
             return f"failed: can't read the document through Meridian ({error}); use a pointer step"
         start = page.word_box(lines, text)
         end = page.word_box(lines, to) if to else start
@@ -1115,6 +1203,7 @@ class Task:
             log.info("planner step: %s", json.dumps(step, ensure_ascii=False))
             if first:
                 self.news({"kind": "plan", "say": "", "steps": [], "think_s": round(time.perf_counter() - t, 1)})
+                round_.first_action_s = round(time.perf_counter() - t, 2)
                 first = False
             if self.stop.is_set():
                 stop_planners()
@@ -1127,6 +1216,12 @@ class Task:
             reply = {"say": "", "done": False, "steps": []}
         if first:
             self.news({"kind": "plan", "say": reply["say"], "steps": [], "think_s": round(time.perf_counter() - t, 1)})
+        metrics = dict(getattr(self.ask, "last_metrics", {}) or {})
+        metrics["first_action_s"] = getattr(round_, "first_action_s", None)
+        metrics["round_s"] = round(time.perf_counter() - t, 2)
+        round_.metrics = metrics
+        log.info("planner metrics: %s", json.dumps(metrics))
+        self.news({"kind": "metrics", **metrics})
         return reply, end
 
     def consequential(self, step: dict) -> str | None:
@@ -1231,6 +1326,10 @@ class Task:
         keys_low = sorted(str(k).lower().replace("command", "cmd").replace("option", "alt") for k in step.get("keys", []))
         if tool == "key" and keys_low == ["alt", "cmd", "z"]:
             return "failed: refused: ⌘⌥Z toggles Docs' screen-reader mode; never press it"
+        if tool == "ax" and not step.get("label") and self.snap is not None:
+            it = self.snap.items.get(str(step.get("id")))
+            if it is not None:
+                step["label"] = it["label"]
         if (tool == "key" and keys_low == ["cmd", "z"]) or is_undo_step(step):
             if getattr(self, "undos", 0) >= getattr(self, "edits", 0):
                 return ("failed: refused: undo would undo something from before this task (this task made no edit"

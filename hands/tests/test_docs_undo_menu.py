@@ -18,3 +18,51 @@ def test_web_elements_are_found_by_walking_up_to_the_web_area(monkeypatch):
     monkeypatch.setattr(ax, "_attr", lambda e, a: tree.get(e, {}).get(a))
     assert ax.in_web("cb")
     assert not ax.in_web("btn")
+
+
+class FakeDocs:
+    """A Google Docs stand-in: paragraphs, a caret (line, col) and a selection, driven by keys; it reports
+    what the braille field would (selected text, the caret's paragraph)."""
+
+    def __init__(self, lines):
+        self.lines, self.line, self.col, self.anchor = lines, 3, 5, None
+
+    def keys(self, ks):
+        ks = [k.lower() for k in ks]
+        if ks == ["cmd", "up"]:
+            self.line, self.col, self.anchor = 0, 0, None
+        elif ks == ["down"]:
+            self.line, self.anchor = min(self.line + 1, len(self.lines) - 1), None
+            self.col = min(self.col, len(self.lines[self.line]))
+        elif ks == ["cmd", "left"]:
+            self.col, self.anchor = 0, None
+        elif ks == ["right"]:
+            self.col, self.anchor = self.col + 1, None
+        elif ks == ["shift", "right"]:
+            self.anchor = self.col if self.anchor is None else self.anchor
+            self.col += 1
+
+    def report(self):
+        p = self.lines[self.line]
+        sel = p[self.anchor:self.col] if self.anchor is not None else ""
+        return sel, p
+
+
+def test_docs_select_by_keyboard_is_confirmed_by_docs(monkeypatch):
+    from meridian_hands import ax
+    from meridian_hands.actuators import NullActuator
+    from meridian_hands.planner import Task
+    docs = FakeDocs(["Я помню чудное мгновенье:", "Передо мной явилась ты,", "", "Как гений чистой красоты."])
+    act = NullActuator()
+    act.keys = docs.keys
+    monkeypatch.setattr(ax, "focused_selection", docs.report)
+    t = Task("x", None, None, act, ask=lambda p, i: "{}")
+    assert t.docs_key_select("чудное мгновенье") == "selected «чудное мгновенье» (Docs confirms)"
+    assert t.docs_key_select("Передо мной явилась ты,").startswith("selected «Передо мной явилась ты,»")
+    assert t.docs_key_select("нет такого").startswith("failed:")
+    monkeypatch.setattr(ax, "focused_selection", lambda: ("", ""))
+    assert t.docs_key_select("чудное") is None  # braille support off: Docs reports nothing
+
+
+def test_toolbar_undo_by_ax_label_counts():
+    assert is_undo_step({"tool": "ax", "id": "e113", "do": "press", "label": "Отменить (⌘Z)"})

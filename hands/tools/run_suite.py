@@ -155,7 +155,7 @@ def main():
                     plan_ask = routed(phrase, fast, ask, replay) if (fast is not None or replay) else ask
                 task = Task(phrase, engine_box.get("e"), tab, TabActuator(tab), plan_ask,
                             confirm=lambda q, c=confirms: c.append(q) or False,
-                            news=lambda e, ev=events: ev.append(e) if e["kind"] != "pointer" else None,
+                            news=lambda e, ev=events: ev.append({**e, "_t": time.perf_counter()}) if e["kind"] != "pointer" else None,
                             engine_loader=engine_loader, world=world, skills=skills)
                 task.plan_once = MODE == "plan_once"
                 task.verify_async = False  # the final check runs inline here, so a miss is replanned and counted
@@ -170,6 +170,9 @@ def main():
                          "claude_calls": 0 if intent and intent.kind in ("keys", "press", "scroll") else
                          max(1, result.get("rounds") or 0) + getattr(task, "verifies", 0),
                          "first_plan_s": plans[0] if plans else None,
+                         "first_action_s": (next((round(e["_t"] - t, 2) for e in events if e["kind"] == "plan"), None)
+                                            if any(e["kind"] == "step" for e in events) else None),
+                         "planner_rounds": [{k: v for k, v in e.items() if k not in ("kind", "_t")} for e in events if e["kind"] == "metrics"],
                          "steps": steps, "outcomes": outcomes, "dexter_steps": sum(1 for s in steps if s.get("tool") == "pointer"),
                          "ax_steps": sum(1 for s in steps if s.get("tool") == "ax"),
                          "confirm": confirms}
