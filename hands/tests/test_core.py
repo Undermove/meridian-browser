@@ -8,7 +8,7 @@ from PIL import Image
 from meridian_hands.actuators import NullActuator
 from meridian_hands.engine import Pointer, presses_twice
 from meridian_hands.frames import CANVAS_H, CANVAS_W, Fit, compose
-from meridian_hands.planner import Task, parse_reply
+from meridian_hands.planner import PLANNER_MAX_SIDE, Task, parse_reply
 
 
 def test_fit_letterboxes_and_maps_back():
@@ -59,9 +59,9 @@ def test_scroll_accumulates_ticks_and_reports():
 
 
 def test_parse_reply_takes_the_json_and_caps_steps():
-    text = 'Sure:\n{"say":"ok","done":false,"steps":[' + ",".join(['{"tool":"wait"}'] * 11) + "]}"
+    text = 'Sure:\n{"say":"ok","done":false,"steps":[' + ",".join(['{"tool":"wait"}'] * 15) + "]}"
     reply = parse_reply(text)
-    assert len(reply["steps"]) == 8 and reply["done"] is False
+    assert len(reply["steps"]) == 12 and reply["done"] is False
     with pytest.raises(ValueError):
         parse_reply("no json here")
 
@@ -133,4 +133,45 @@ def test_streaming_task_runs_steps_while_planner_writes():
     task = Task("t", FakeEngine(), type("S", (), {"grab": lambda self: Image.new("RGB", (2000, 1000))})(), act, ask=ask)
     out = task.run()
     assert out["outcome"] == "done" and [e for e in act.log if e[0] == "type"] == [("type", "a"), ("type", "b")]
-    assert task.planner_scale == 1024 / 2000
+    assert task.planner_scale == PLANNER_MAX_SIDE / 2000
+
+
+def test_a_double_click_is_not_cut_after_its_first_release():
+    from meridian_hands.engine import presses_again
+
+    rows = [[0, 0, .9, 0, 0], [0, 0, .1, 0, 0], [0, 0, .9, 0, 0], [0, 0, .1, 0, 0]]
+    assert presses_again(rows[2:])      # after the first release, a second press follows
+    assert not presses_again(rows[3:])  # after the second release, the gesture is over
+
+
+def test_a_reply_can_say_the_goal_failed():
+    from meridian_hands.planner import parse_reply
+
+    r = parse_reply('{"steps":[],"say":"Второго монитора нет","done":false,"failed":true}')
+    assert r["failed"] and not r["done"]
+    assert parse_reply('{"steps":[],"say":"ok","done":true}')["failed"] is False
+
+
+def _task_with(items, default=""):
+    from meridian_hands.ax import Snapshot
+
+    t = Task("x", FakeEngine(), None, NullActuator(), ask=lambda p, i: "{}")
+    t.snap = Snapshot({f"e{i}": {"role": r, "label": lab, "frame": (0, 0, 9, 9), "el": None} for i, (r, lab) in enumerate(items)},
+                      default_button=default)
+    return t
+
+
+def test_return_asks_only_when_it_can_send_or_hits_a_consequential_default():
+    ret = {"tool": "key", "keys": ["enter"]}
+    assert _task_with([("Button", "Delete"), ("TextField", "Title")]).consequential(ret) is None  # own event field
+    assert _task_with([("Button", "Send")]).consequential(ret) == "Return here may send"
+    assert _task_with([("Button", "Cancel")], default="Delete").consequential(ret) == "Delete"
+    assert _task_with([("Button", "Delete")]).consequential({"tool": "ax", "id": "e0", "do": "press"}) == "Delete"
+
+
+def test_open_takes_any_url_scheme():
+    from meridian_hands.planner import is_url
+
+    assert is_url("x-apple.systempreferences:com.apple.Appearance-Settings.extension")
+    assert is_url("https://example.com") and is_url("mailto:a@b.c")
+    assert not is_url("~/Desktop/x") and not is_url("/Users/x") and not is_url("C:\\x")

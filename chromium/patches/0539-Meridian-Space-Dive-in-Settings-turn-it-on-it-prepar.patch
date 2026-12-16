@@ -1,0 +1,1958 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 15 Dec 2026 15:57:14 +0400
+Subject: [PATCH] Meridian: Space Dive in Settings: turn it on, it prepares and
+ its sidecar runs under Meridian Agents
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Settings › Space Dive turns on the Mac done for you. The first run, as in
+the approved mockup: what's new, the two permissions (asked through Meridian
+Agents, System Settings at the list, noticed by polling) while it prepares,
+the ⌃⌥Space step, done. Preparing runs hands/prepare.sh from the app's
+resources into <user data>/hands (the runtime and the model, resumable,
+sha256-checked); then the sidecar runs under Meridian Agents, starts again
+when it ends (backoff), stops when it's off and ends with Meridian.
+Advanced: the model, its size and folder, Delete. Meridian Agents gets the
+microphone and speech recognition usage strings for dictation.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   3 +
+ .../browser/meridian/agents_helper/Info.plist |   4 +
+ chrome/browser/meridian/sidebar.mojom         |   8 +
+ chrome/browser/meridian/sidebar_handler.cc    |   3 +
+ chrome/browser/meridian/sidebar_handler.h     |   6 +
+ .../meridian/sidebar_handler_space_dive.cc    |  33 +
+ chrome/browser/meridian/space_dive.cc         | 626 ++++++++++++++++++
+ chrome/browser/meridian/space_dive.h          |  73 ++
+ .../browser/resources/webui_browser/BUILD.gn  |   1 +
+ .../webui_browser/meridian/settings.css       | 369 +++++++++++
+ .../webui_browser/meridian/settings.html.ts   |  25 +
+ .../webui_browser/meridian/settings.ts        | 200 +++++-
+ .../webui_browser/meridian/space_dive.html.ts | 358 ++++++++++
+ 13 files changed, 1707 insertions(+), 2 deletions(-)
+ create mode 100644 chrome/browser/meridian/sidebar_handler_space_dive.cc
+ create mode 100644 chrome/browser/meridian/space_dive.cc
+ create mode 100644 chrome/browser/meridian/space_dive.h
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index e147662a5af..28e824e4395 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -590,6 +590,7 @@ source_set("meridian") {
+     "sidebar_handler_remix.cc",
+     "sidebar_handler_report.cc",
+     "sidebar_handler_passwords.cc",
++    "sidebar_handler_space_dive.cc",
+     "sidebar_handler_studio.cc",
+     "sidebar_service_factory.cc",
+     "sidebar_service_factory.h",
+@@ -597,6 +598,8 @@ source_set("meridian") {
+     "now_playing.h",
+     "site_control.cc",
+     "site_control.h",
++    "space_dive.cc",
++    "space_dive.h",
+     "status_bubble.cc",
+     "status_bubble.h",
+     "tab_data.cc",
+diff --git a/chrome/browser/meridian/agents_helper/Info.plist b/chrome/browser/meridian/agents_helper/Info.plist
+index 1c796f2c2ef..b575972834b 100644
+--- a/chrome/browser/meridian/agents_helper/Info.plist
++++ b/chrome/browser/meridian/agents_helper/Info.plist
+@@ -34,5 +34,9 @@
+ 	<string>Coding agents you run in Meridian’s Workbench want to open files on a removable drive.</string>
+ 	<key>NSNetworkVolumesUsageDescription</key>
+ 	<string>Coding agents you run in Meridian’s Workbench want to open files on a network drive.</string>
++	<key>NSMicrophoneUsageDescription</key>
++	<string>Space Dive listens when you dictate a task. Speech is recognised on your Mac.</string>
++	<key>NSSpeechRecognitionUsageDescription</key>
++	<string>Space Dive turns what you dictate into a task, on your Mac.</string>
+ </dict>
+ </plist>
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 61286d18789..37d7efe00ee 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -1119,6 +1119,14 @@ interface SidebarHandler {
+   DisconnectAgentCli(string id, string account_id)
+       => (bool ok, string output);
+ 
++  // Space Dive (space_dive.h), the Mac done for you: its state as JSON, on
++  // and off, the macOS permissions it needs ("screen", "ax") and its other
++  // actions (space_dive::Act).
++  GetSpaceDive() => (string json);
++  SetSpaceDive(bool on) => (string json);
++  SpaceDiveAllow(string kind) => (bool ok);
++  SpaceDiveAct(string action) => (string json);
++
+   // The built-in AI (⌘J, Ask in the command bar), with the person's
+   // Anthropic API key.
+   HasAiKey() => (bool has_key);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index e1bee2b9867..8469d124cb7 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/meridian/sidebar_handler.h"
++#include "chrome/browser/meridian/space_dive.h"
+ 
+ #include "chrome/browser/meridian/crash_reports.h"
+ #include "chrome/browser/meridian/system_asks.h"
+@@ -390,6 +391,8 @@ SidebarHandler::SidebarHandler(
+   TabStripModel::SetNextAfterClose(&SidebarHandler::NextAfterClose);
+   Updater::Get().AddObserver(this);
+   Updater::Get().Start();
++  // Space Dive, when it was on: its sidecar comes with the first window.
++  space_dive::Start();
+   // Meridian's own warnings and errors, for "Send a report".
+   report::CaptureLogs();
+   downloads_ = std::make_unique<DownloadsTracker>(
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 152e33725c9..536d2859082 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -292,6 +292,12 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void AgentControl(const std::string& work_id,
+                     const std::string& action) override;
+   void GetAgentClis(GetAgentClisCallback callback) override;
++  void GetSpaceDive(GetSpaceDiveCallback callback) override;
++  void SetSpaceDive(bool on, SetSpaceDiveCallback callback) override;
++  void SpaceDiveAllow(const std::string& kind,
++                      SpaceDiveAllowCallback callback) override;
++  void SpaceDiveAct(const std::string& action,
++                    SpaceDiveActCallback callback) override;
+   void GetCurrencyRates(GetCurrencyRatesCallback callback) override;
+   void ConnectAgentCli(const std::string& id,
+                        ConnectAgentCliCallback callback) override;
+diff --git a/chrome/browser/meridian/sidebar_handler_space_dive.cc b/chrome/browser/meridian/sidebar_handler_space_dive.cc
+new file mode 100644
+index 00000000000..2459d7c5fcf
+--- /dev/null
++++ b/chrome/browser/meridian/sidebar_handler_space_dive.cc
+@@ -0,0 +1,33 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Space Dive (space_dive.h) for Settings and its first run.
++
++#include <string>
++#include <utility>
++
++#include "chrome/browser/meridian/sidebar_handler.h"
++#include "chrome/browser/meridian/space_dive.h"
++
++namespace meridian {
++
++void SidebarHandler::GetSpaceDive(GetSpaceDiveCallback callback) {
++  space_dive::GetState(std::move(callback));
++}
++
++void SidebarHandler::SetSpaceDive(bool on, SetSpaceDiveCallback callback) {
++  space_dive::SetEnabled(on, std::move(callback));
++}
++
++void SidebarHandler::SpaceDiveAllow(const std::string& kind,
++                                    SpaceDiveAllowCallback callback) {
++  space_dive::Allow(kind, std::move(callback));
++}
++
++void SidebarHandler::SpaceDiveAct(const std::string& action,
++                                  SpaceDiveActCallback callback) {
++  space_dive::Act(action, std::move(callback));
++}
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
+new file mode 100644
+index 00000000000..861dfb460e8
+--- /dev/null
++++ b/chrome/browser/meridian/space_dive.cc
+@@ -0,0 +1,626 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/space_dive.h"
++
++#include <algorithm>
++#include <optional>
++#include <string_view>
++#include <utility>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file_enumerator.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/functional/bind.h"
++#include "base/hash/hash.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
++#include "base/logging.h"
++#include "base/no_destructor.h"
++#include "base/path_service.h"
++#include "base/process/launch.h"
++#include "base/process/process.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/task/thread_pool.h"
++#include "base/time/time.h"
++#include "build/build_config.h"
++#include "chrome/common/chrome_paths.h"
++
++#if BUILDFLAG(IS_MAC)
++#include <fcntl.h>
++#include <poll.h>
++#include <signal.h>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++#include "base/apple/bundle_locations.h"
++#include "chrome/browser/meridian/agents_helper/agents_path.h"
++#include "chrome/browser/meridian/test_switches.h"
++#include "chrome/browser/meridian/workbench/agent_permissions.h"
++#endif
++
++namespace meridian::space_dive {
++
++namespace {
++
++std::string Json(const base::DictValue& d) {
++  return base::WriteJson(d).value_or("{}");
++}
++
++}  // namespace
++
++base::FilePath Home() {
++  base::FilePath user_data;
++  base::PathService::Get(chrome::DIR_USER_DATA, &user_data);
++  return user_data.Append("hands");
++}
++
++#if BUILDFLAG(IS_MAC) && defined(ARCH_CPU_ARM64)
++
++bool Supported() {
++  return true;
++}
++
++namespace {
++
++// What prepare.sh exits with when another run holds the home.
++constexpr int kPrepareBusy = 75;
++// A sidecar that ends sooner than this after starting counts as failing;
++// after this many in a row it waits for "retry".
++constexpr base::TimeDelta kHealthyRun = base::Seconds(60);
++constexpr int kMaxQuickExits = 6;
++constexpr int64_t kMaxLogBytes = 4 << 20;
++
++base::FilePath Resources() {
++  if (HasTestSwitch("meridian-test-space-dive-resources")) {
++    return TestSwitchPath("meridian-test-space-dive-resources");
++  }
++  return base::apple::OuterBundlePath().Append("Contents/Resources/hands");
++}
++
++base::FilePath Python() {
++  return Home().Append("venv/bin/python");
++}
++
++base::FilePath ModelDir() {
++  return Home().Append("models/Dexter-1-0.8B");
++}
++
++// A unix socket's path has room for 103 bytes: a long home (a test profile
++// deep in the temp folder) gets a short one in /tmp instead.
++base::FilePath SocketPath() {
++  base::FilePath in_home = Home().Append("hands.sock");
++  if (in_home.value().size() < 100) {
++    return in_home;
++  }
++  return base::FilePath("/tmp").Append(
++      "meridian-hands-" +
++      base::NumberToString(base::PersistentHash(Home().value())) + ".sock");
++}
++
++bool Ready() {
++  return base::PathExists(Home().Append("ready")) &&
++         base::PathExists(Python()) && base::DirectoryExists(ModelDir());
++}
++
++// An fd for a child's output: `file`, appended to (started afresh when it
++// grew past kMaxLogBytes, or `fresh`).
++int OpenLog(const base::FilePath& file, bool fresh) {
++  std::optional<int64_t> size = base::GetFileSize(file);
++  const bool truncate = fresh || (size && *size > kMaxLogBytes);
++  return open(file.value().c_str(),
++              O_WRONLY | O_CREAT | O_CLOEXEC | (truncate ? O_TRUNC : O_APPEND),
++              0600);
++}
++
++// One request line to the sidecar; the lines it answers until it closes the
++// connection or `timeout` passes.
++std::vector<std::string> Exchange(const std::string& request,
++                                  base::TimeDelta timeout) {
++  std::vector<std::string> lines;
++  const std::string path = SocketPath().value();
++  base::ScopedFD fd(socket(AF_UNIX, SOCK_STREAM, 0));
++  if (!fd.is_valid() || path.size() >= sizeof(sockaddr_un::sun_path)) {
++    return lines;
++  }
++  sockaddr_un addr = {};
++  addr.sun_family = AF_UNIX;
++  std::ranges::copy(path, base::span(addr.sun_path).begin());
++  if (connect(fd.get(), reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) !=
++      0) {
++    return lines;
++  }
++  if (!base::WriteFileDescriptor(fd.get(), request + "\n")) {
++    return lines;
++  }
++  fcntl(fd.get(), F_SETFL, fcntl(fd.get(), F_GETFL) | O_NONBLOCK);
++  const base::TimeTicks deadline = base::TimeTicks::Now() + timeout;
++  std::string buf;
++  char chunk[4096];
++  while (true) {
++    const base::TimeDelta left = deadline - base::TimeTicks::Now();
++    if (left <= base::TimeDelta()) {
++      break;
++    }
++    pollfd p = {fd.get(), POLLIN, 0};
++    const int r = poll(&p, 1, static_cast<int>(left.InMilliseconds()) + 1);
++    if (r < 0 && errno == EINTR) {
++      continue;
++    }
++    if (r <= 0) {
++      break;
++    }
++    const ssize_t n = read(fd.get(), chunk, sizeof(chunk));
++    if (n < 0 && (errno == EINTR || errno == EAGAIN)) {
++      continue;
++    }
++    if (n <= 0) {
++      break;
++    }
++    buf.append(chunk, static_cast<size_t>(n));
++    if (buf.size() > (32u << 20)) {
++      break;
++    }
++  }
++  for (std::string& line : base::SplitString(
++           buf, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    lines.push_back(std::move(line));
++  }
++  return lines;
++}
++
++std::optional<base::DictValue> AskSidecar(const base::DictValue& request,
++                                          base::TimeDelta timeout) {
++  std::vector<std::string> lines = Exchange(Json(request), timeout);
++  if (lines.empty()) {
++    return std::nullopt;
++  }
++  return base::JSONReader::ReadDict(lines.back(), base::JSON_PARSE_RFC);
++}
++
++// Lives on Sequence(): the settings, the preparing and the sidecar.
++class Hands {
++ public:
++  void Start() {
++    LoadSettings();
++    if (started_) {
++      return;
++    }
++    started_ = true;
++    if (Enabled()) {
++      Prepare();
++    }
++  }
++
++  std::string SetEnabled(bool on) {
++    LoadSettings();
++    settings_.Set("enabled", on);
++    SaveSettings();
++    if (on) {
++      prep_failed_ = false;
++      sidecar_failed_ = false;
++      quick_exits_ = 0;
++      // Quick when it's prepared already; the sidecar starts after it.
++      Prepare();
++    } else {
++      StopAll();
++    }
++    return State();
++  }
++
++  std::string Act(const std::string& action) {
++    LoadSettings();
++    if (action == "introSeen" || action == "hotkeySeen") {
++      settings_.Set(action, true);
++      SaveSettings();
++      return State();
++    }
++    if (action == "bar") {
++      std::optional<base::DictValue> answer =
++          AskSidecar(base::DictValue().Set("op", "bar"), base::Seconds(2));
++      return Json(answer ? std::move(*answer)
++                         : base::DictValue().Set("ok", false));
++    }
++    if (action == "retry") {
++      prep_failed_ = false;
++      sidecar_failed_ = false;
++      quick_exits_ = 0;
++      Prepare();
++      return State();
++    }
++    if (action == "size") {
++      return Json(base::DictValue().Set(
++          "bytes", static_cast<double>(base::ComputeDirectorySize(Home()))));
++    }
++    if (action == "delete") {
++      StopAll();
++      settings_.Set("enabled", false);
++      // Everything but the settings (whether the first run was seen).
++      base::FileEnumerator each(Home(), false,
++                                base::FileEnumerator::FILES |
++                                    base::FileEnumerator::DIRECTORIES);
++      for (base::FilePath p = each.Next(); !p.empty(); p = each.Next()) {
++        if (p.BaseName().value() != "settings.json") {
++          base::DeletePathRecursively(p);
++        }
++      }
++      SaveSettings();
++      return State();
++    }
++    return Json(base::DictValue().Set("error", "unknown action"));
++  }
++
++  std::string State() {
++    LoadSettings();
++    base::DictValue d;
++    d.Set("supported", true);
++    d.Set("name", kName);
++    d.Set("enabled", Enabled());
++    d.Set("introSeen", settings_.FindBool("introSeen").value_or(false));
++    d.Set("hotkeySeen", settings_.FindBool("hotkeySeen").value_or(false));
++    d.Set("home", Home().value());
++    d.Set("preparing", prep_.IsValid());
++    d.Set("running", sidecar_.IsValid());
++    const bool ready = Ready();
++    d.Set("ready", ready);
++
++    std::string phase = ready ? "ready" : "off";
++    double progress = ready ? 1.0 : 0.0;
++    std::string error;
++    std::string text;
++    if (base::ReadFileToStringWithMaxSize(Home().Append("prepare.json"), &text,
++                                          1 << 16)) {
++      if (std::optional<base::DictValue> p =
++              base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC)) {
++        const double done = p->FindDouble("done").value_or(0);
++        const double total = p->FindDouble("total").value_or(0);
++        if (total > 0) {
++          progress = std::clamp(done / total, 0.0, 1.0);
++        }
++        if (prep_.IsValid()) {
++          const std::string* ph = p->FindString("phase");
++          phase = ph && (*ph == "runtime" || *ph == "model") ? *ph : "runtime";
++        }
++        if (const std::string* e = p->FindString("error")) {
++          error = *e;
++        }
++      }
++    }
++    if (prep_.IsValid() && phase != "runtime" && phase != "model") {
++      phase = "runtime";
++    }
++    if (!prep_.IsValid() && ready) {
++      progress = 1.0;
++      error.clear();
++    }
++    if (prep_failed_) {
++      phase = "error";
++    } else if (sidecar_failed_) {
++      phase = "error";
++      error = "sidecar";
++    }
++    d.Set("phase", phase);
++    d.Set("progress", progress);
++    d.Set("error", error);
++
++    base::DictValue all = workbench::AgentPermissionsBlocking();
++    base::DictValue permissions;
++    bool granted = false;
++    if (const base::DictValue* agents = all.FindDict("agents")) {
++      const bool screen = agents->FindBool("screen").value_or(false);
++      const bool ax = agents->FindBool("ax").value_or(false);
++      permissions.Set("screen", screen);
++      permissions.Set("ax", ax);
++      granted = screen && ax;
++    }
++    d.Set("permissions", std::move(permissions));
++    std::optional<base::DictValue> status;
++    if (sidecar_.IsValid()) {
++      status = AskSidecar(base::DictValue().Set("op", "status"),
++                          base::Milliseconds(800));
++    }
++    // Permissions given after the sidecar started reach a new process only
++    // (macOS): it starts again, once.
++    if (status && granted && !restarting_) {
++      const base::DictValue* had = status->FindDict("permissions");
++      if (had && !(had->FindBool("screen").value_or(true) &&
++                   had->FindBool("ax").value_or(true))) {
++        restarting_ = true;
++        sidecar_.Terminate(0, /*wait=*/false);
++      }
++    }
++    d.Set("sidecar", status ? base::Value(std::move(*status)) : base::Value());
++    d.Set("helper", all.FindBool("available").value_or(false));
++    return Json(d);
++  }
++
++ private:
++  bool Enabled() const { return settings_.FindBool("enabled").value_or(false); }
++
++  void LoadSettings() {
++    if (settings_loaded_) {
++      return;
++    }
++    settings_loaded_ = true;
++    std::string text;
++    if (base::ReadFileToStringWithMaxSize(Home().Append("settings.json"),
++                                          &text, 1 << 16)) {
++      if (std::optional<base::DictValue> d =
++              base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC)) {
++        settings_ = std::move(*d);
++      }
++    }
++  }
++
++  void SaveSettings() {
++    base::CreateDirectory(Home());
++    base::ImportantFileWriter::WriteFileAtomically(
++        Home().Append("settings.json"), Json(settings_));
++  }
++
++  void Prepare() {
++    if (prep_.IsValid()) {
++      return;
++    }
++    base::FilePath script = Resources().Append("prepare.sh");
++    if (HasTestSwitch("meridian-test-space-dive-prepare")) {
++      script = TestSwitchPath("meridian-test-space-dive-prepare");
++    }
++    if (!base::CreateDirectory(Home()) || !base::PathExists(script)) {
++      LOG(ERROR) << "Space Dive: can't prepare (" << script << ")";
++      prep_failed_ = true;
++      return;
++    }
++    base::LaunchOptions options;
++    options.new_process_group = true;
++    options.environment["MERIDIAN_PARENT_PID"] =
++        base::NumberToString(getpid());
++    const int log = OpenLog(Home().Append("prepare.out"), /*fresh=*/false);
++    if (log >= 0) {
++      options.fds_to_remap = {{log, STDOUT_FILENO}, {log, STDERR_FILENO}};
++    }
++    prep_ = base::LaunchProcess(
++        {"/bin/bash", script.value(), Home().value(), Resources().value()},
++        options);
++    if (log >= 0) {
++      close(log);
++    }
++    prep_failed_ = !prep_.IsValid();
++    ScheduleTick();
++  }
++
++  void LaunchSidecar() {
++    launch_scheduled_ = false;
++    if (sidecar_.IsValid() || prep_.IsValid() || !Enabled() || !Ready()) {
++      return;
++    }
++    std::vector<std::string> argv;
++    const base::FilePath helper = AgentsHelperPath();
++    if (!helper.empty()) {
++      argv = {helper.value(), "--run", "--"};
++    }
++    if (HasTestSwitch("meridian-test-space-dive-sidecar")) {
++      argv.push_back(TestSwitchPath("meridian-test-space-dive-sidecar").value());
++    } else {
++      argv.insert(argv.end(), {Python().value(), "-I", "-u", "-m",
++                               "meridian_hands.ui", "--model",
++                               ModelDir().value(), "--name", kName});
++    }
++    argv.insert(argv.end(), {"--socket", SocketPath().value(), "--parent-pid",
++                             base::NumberToString(getpid())});
++    base::LaunchOptions options;
++    // Meridian Agents is the responsible process: its Screen Recording and
++    // Accessibility are what the sidecar gets.
++    options.disclaim_responsibility = !helper.empty();
++    const int log = OpenLog(Home().Append("sidecar.log"), /*fresh=*/false);
++    if (log >= 0) {
++      options.fds_to_remap = {{log, STDOUT_FILENO}, {log, STDERR_FILENO}};
++    }
++    sidecar_ = base::LaunchProcess(argv, options);
++    if (log >= 0) {
++      close(log);
++    }
++    sidecar_started_ = base::TimeTicks::Now();
++    ScheduleTick();
++  }
++
++  void StopAll() {
++    if (sidecar_.IsValid()) {
++      sidecar_.Terminate(0, /*wait=*/true);
++      sidecar_ = base::Process();
++    }
++    if (prep_.IsValid()) {
++      // The script and its downloads (a group of their own).
++      kill(-prep_.Pid(), SIGTERM);
++      if (!prep_.WaitForExitWithTimeout(base::Seconds(5), nullptr)) {
++        kill(-prep_.Pid(), SIGKILL);
++        prep_.WaitForExitWithTimeout(base::Seconds(2), nullptr);
++      }
++      prep_ = base::Process();
++    }
++  }
++
++  void ScheduleTick() {
++    if (tick_scheduled_) {
++      return;
++    }
++    tick_scheduled_ = true;
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE, base::BindOnce(&Hands::Tick, base::Unretained(this)),
++        base::Seconds(1));
++  }
++
++  void ScheduleLaunch(base::TimeDelta delay) {
++    if (launch_scheduled_) {
++      return;
++    }
++    launch_scheduled_ = true;
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE, base::BindOnce(&Hands::LaunchSidecar, base::Unretained(this)),
++        delay);
++  }
++
++  void Tick() {
++    tick_scheduled_ = false;
++    int code = 0;
++    if (prep_.IsValid() && prep_.WaitForExitWithTimeout(base::TimeDelta(), &code)) {
++      prep_ = base::Process();
++      if (code == 0 && Ready()) {
++        prep_failed_ = false;
++        ScheduleLaunch(base::TimeDelta());
++      } else if (code == kPrepareBusy) {
++        // Another Meridian (or a previous run being stopped) holds it.
++        base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++            FROM_HERE, base::BindOnce(&Hands::Prepare, base::Unretained(this)),
++            base::Seconds(5));
++      } else if (Enabled()) {
++        LOG(ERROR) << "Space Dive: preparing ended with " << code;
++        prep_failed_ = true;
++      }
++    }
++    if (sidecar_.IsValid() &&
++        sidecar_.WaitForExitWithTimeout(base::TimeDelta(), &code)) {
++      sidecar_ = base::Process();
++      const bool healthy = restarting_ ||
++          base::TimeTicks::Now() - sidecar_started_ > kHealthyRun;
++      quick_exits_ = healthy ? 0 : quick_exits_ + 1;
++      if (!restarting_) {
++        LOG(ERROR) << "Space Dive: the sidecar ended with " << code;
++      }
++      restarting_ = false;
++      if (Enabled()) {
++        if (quick_exits_ > kMaxQuickExits) {
++          sidecar_failed_ = true;
++        } else {
++          ScheduleLaunch(base::Seconds(1 << std::min(quick_exits_, 5)));
++        }
++      }
++    }
++    if (prep_.IsValid() || sidecar_.IsValid()) {
++      ScheduleTick();
++    }
++  }
++
++  base::DictValue settings_;
++  bool settings_loaded_ = false;
++  bool started_ = false;
++  base::Process prep_;
++  bool prep_failed_ = false;
++  base::Process sidecar_;
++  base::TimeTicks sidecar_started_;
++  int quick_exits_ = 0;
++  bool sidecar_failed_ = false;
++  // Stopped on purpose, to start again at once.
++  bool restarting_ = false;
++  bool tick_scheduled_ = false;
++  bool launch_scheduled_ = false;
++};
++
++scoped_refptr<base::SequencedTaskRunner> Sequence() {
++  static base::NoDestructor<scoped_refptr<base::SequencedTaskRunner>> runner(
++      base::ThreadPool::CreateSequencedTaskRunner(
++          {base::MayBlock(), base::WithBaseSyncPrimitives(),
++           base::TaskPriority::USER_VISIBLE,
++           base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN}));
++  return *runner;
++}
++
++Hands& Get() {
++  static base::NoDestructor<Hands> hands;
++  return *hands;
++}
++
++}  // namespace
++
++void Start() {
++  Sequence()->PostTask(FROM_HERE, base::BindOnce([] { Get().Start(); }));
++}
++
++void GetState(base::OnceCallback<void(const std::string&)> done) {
++  Sequence()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce([] { return Get().State(); }), std::move(done));
++}
++
++void SetEnabled(bool on, base::OnceCallback<void(const std::string&)> done) {
++  Sequence()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce([](bool on) { return Get().SetEnabled(on); }, on),
++      std::move(done));
++}
++
++void Allow(const std::string& kind, base::OnceCallback<void(bool)> done) {
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(
++          [](std::string kind) {
++            return (kind == "screen" || kind == "ax") &&
++                   workbench::AllowForAgentsBlocking(kind);
++          },
++          kind),
++      std::move(done));
++}
++
++void Act(const std::string& action,
++         base::OnceCallback<void(const std::string&)> done) {
++  Sequence()->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce([](std::string action) { return Get().Act(action); },
++                     action),
++      std::move(done));
++}
++
++base::DictValue RequestBlocking(const base::DictValue& request,
++                                base::TimeDelta timeout) {
++  std::optional<base::DictValue> answer = AskSidecar(request, timeout);
++  if (!answer) {
++    return base::DictValue().Set(
++        "error", std::string(kName) +
++                     " isn't running: turn it on in Meridian Settings "
++                     "(Space Dive), then try again.");
++  }
++  return std::move(*answer);
++}
++
++#else  // Not Apple silicon.
++
++bool Supported() {
++  return false;
++}
++
++void Start() {}
++
++void GetState(base::OnceCallback<void(const std::string&)> done) {
++  std::move(done).Run(Json(base::DictValue()
++                               .Set("supported", false)
++                               .Set("name", kName)
++                               .Set("enabled", false)));
++}
++
++void SetEnabled(bool on, base::OnceCallback<void(const std::string&)> done) {
++  GetState(std::move(done));
++}
++
++void Allow(const std::string& kind, base::OnceCallback<void(bool)> done) {
++  std::move(done).Run(false);
++}
++
++void Act(const std::string& action,
++         base::OnceCallback<void(const std::string&)> done) {
++  GetState(std::move(done));
++}
++
++base::DictValue RequestBlocking(const base::DictValue& request,
++                                base::TimeDelta timeout) {
++  return base::DictValue().Set(
++      "error", std::string(kName) + " works on Macs with Apple silicon.");
++}
++
++#endif
++
++}  // namespace meridian::space_dive
+diff --git a/chrome/browser/meridian/space_dive.h b/chrome/browser/meridian/space_dive.h
+new file mode 100644
+index 00000000000..264a169f6fb
+--- /dev/null
++++ b/chrome/browser/meridian/space_dive.h
+@@ -0,0 +1,73 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_SPACE_DIVE_H_
++#define CHROME_BROWSER_MERIDIAN_SPACE_DIVE_H_
++
++// Space Dive: the Mac done for you. A planner (the person's agent) plans, and
++// Dexter-1 0.8B (Steelman Labs, Apache-2.0) moves the real pointer, locally.
++// Both live in "hands", a Python sidecar (meridian_hands in the repository's
++// hands/ folder) that owns the ⌃⌥Space bar and the overlay. It isn't in the
++// installer: turning Space Dive on in Settings prepares it once into
++// <user data>/hands (~/Library/Application Support/Meridian/hands): the
++// runtime (a pinned uv, Python, the locked packages) and the model, resumable
++// and sha256-checked, by hands/prepare.sh from the app's resources. Then the
++// sidecar runs under Meridian Agents (agents_helper/), whose Screen Recording
++// and Accessibility it uses, and comes back when it ends. It ends by itself
++// when Meridian does.
++//
++// Everything here runs on one background sequence; the calls answer on the
++// caller's.
++
++#include <string>
++
++#include "base/files/file_path.h"
++#include "base/functional/callback.h"
++#include "base/time/time.h"
++#include "base/values.h"
++
++namespace meridian::space_dive {
++
++// The one place the name lives on the C++ side (the page has its own).
++inline constexpr char kName[] = "Space Dive";
++
++// Whether this Mac can run it (Apple silicon).
++bool Supported();
++
++// <user data>/hands.
++base::FilePath Home();
++
++// At browser start (every window's sidebar calls it; once is enough): when it
++// was on, prepares (quick when ready) and starts the sidecar.
++void Start();
++
++// For Settings and the first run, as JSON:
++// {supported, name, enabled, introSeen, hotkeySeen, phase: "off"|"runtime"|
++//  "model"|"ready"|"error", progress: 0..1, error, running, sidecar: {...}
++//  from its status (or null), permissions: {screen, ax}, home}.
++void GetState(base::OnceCallback<void(const std::string&)> done);
++
++// On: prepares and starts it. Off: stops the sidecar and the preparing
++// (downloads resume later). Answers the new state.
++void SetEnabled(bool on, base::OnceCallback<void(const std::string&)> done);
++
++// "screen" or "ax": asks macOS through Meridian Agents and opens System
++// Settings at its list (workbench/agent_permissions.h).
++void Allow(const std::string& kind, base::OnceCallback<void(bool)> done);
++
++// "introSeen", "hotkeySeen", "bar" (shows the sidecar's bar), "retry"
++// (prepares again after an error), "size" ({bytes} of the home), "delete"
++// (stops it and removes the runtime and the model; Space Dive is off then).
++// Answers JSON.
++void Act(const std::string& action, base::OnceCallback<void(const std::string&)> done);
++
++// For agents (MCP computer_do): sends one request to the sidecar and returns
++// its last line ({"result":…} or {"error":…}), or an error when it isn't
++// running. Blocking: call it where blocking is allowed.
++base::DictValue RequestBlocking(const base::DictValue& request,
++                                  base::TimeDelta timeout);
++
++}  // namespace meridian::space_dive
++
++#endif  // CHROME_BROWSER_MERIDIAN_SPACE_DIVE_H_
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 7bfe07a4422..28a14f0a1a8 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -110,6 +110,7 @@ build_webui("build") {
+     "meridian/settings_index.ts",
+     "meridian/site_searches.ts",
+     "meridian/space_backup.ts",
++    "meridian/space_dive.html.ts",
+     "meridian/allow_mock.html.ts",
+     "meridian/allow_mock.ts",
+     "meridian/mac_ask.html.ts",
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
+index 02676fb3a0c..05bacf4dd97 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.css
++++ b/chrome/browser/resources/webui_browser/meridian/settings.css
+@@ -1193,3 +1193,372 @@ details.fold[open] summary::after {
+   padding: 14px 12px;
+   color: var(--meridian-text-muted);
+ }
++
++/* ------------------------------------------------------------ Space Dive */
++/* Its section and its first run (space_dive.html.ts), after the approved
++ * mockup: the agent's violet, a ring that fills while it prepares. */
++
++#spacedive {
++  --dive: #8b6cff;
++}
++
++.dive-prep {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  width: 100%;
++  padding: 2px 0;
++}
++
++.dive-prep-text {
++  flex: 1;
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  min-width: 0;
++}
++
++.dive-prep-text span {
++  color: var(--meridian-text-muted);
++  font-size: 11.5px;
++  line-height: 1.4;
++}
++
++.dive-orb {
++  flex: none;
++}
++
++.dive-orb .track {
++  stroke: color-mix(in srgb, var(--meridian-text) 12%, transparent);
++}
++
++.dive-orb .fill {
++  stroke: #8b6cff;
++  transition: stroke-dashoffset 0.6s ease;
++}
++
++.dive-prep.done .dive-orb .fill {
++  stroke: #2f9e5a;
++}
++
++.dive-prep.failed .dive-orb .fill {
++  stroke: #d13c3c;
++}
++
++.dive-prep:not(.done):not(.failed) .dive-orb {
++  animation: dive-breathe 2.4s ease-in-out infinite;
++}
++
++@keyframes dive-breathe {
++  50% {
++    filter: drop-shadow(0 0 5px rgba(139, 108, 255, 0.6));
++  }
++}
++
++.dive-setup {
++  display: flex;
++  justify-content: flex-end;
++  margin-top: 10px;
++}
++
++.dive-adv {
++  margin-bottom: 22px;
++}
++
++.dive-adv summary {
++  cursor: default;
++  font-size: 12px;
++  font-weight: 600;
++  color: var(--meridian-text-muted);
++  margin: 0 0 7px 12px;
++}
++
++.dive-scrim {
++  z-index: 5;
++  background: rgba(10, 8, 30, 0.35);
++}
++
++.dive-sheet {
++  position: relative;
++  width: min(520px, 88%);
++  max-height: 92%;
++  overflow: auto;
++  box-sizing: border-box;
++  padding: 24px 26px 20px;
++  border-radius: 16px;
++  background: var(--meridian-surface);
++  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35),
++      0 0 0 0.5px var(--meridian-border);
++}
++
++.dive-sheet h2 {
++  margin: 14px 0 6px;
++  font-size: 20px;
++  line-height: 1.25;
++}
++
++.dive-sheet p {
++  margin: 0;
++  color: var(--meridian-text-muted);
++  line-height: 1.5;
++}
++
++.dive-sheet .sub {
++  margin-bottom: 14px;
++}
++
++.dive-sheet .dive-prep {
++  margin: 6px 0 12px;
++  padding: 10px 12px;
++  box-sizing: border-box;
++  border-radius: 12px;
++  background: color-mix(in srgb, #8b6cff 8%, transparent);
++}
++
++.dive-x {
++  position: absolute;
++  top: 10px;
++  right: 12px;
++  font-size: 18px;
++  line-height: 1;
++  color: var(--meridian-text-muted);
++}
++
++.dive-kick {
++  margin-top: 16px;
++  font-size: 11.5px;
++  font-weight: 600;
++  letter-spacing: 0.02em;
++  color: #8b6cff;
++}
++
++.dive-acts {
++  display: flex;
++  justify-content: flex-end;
++  align-items: center;
++  gap: 8px;
++  margin-top: 18px;
++}
++
++.dive-acts.center {
++  justify-content: center;
++}
++
++.dive-acts.spread {
++  justify-content: space-between;
++}
++
++.dive-acts .note {
++  margin: 0;
++}
++
++.note.center {
++  text-align: center;
++}
++
++.dive-step {
++  display: grid;
++  grid-template-columns: 26px 1fr auto;
++  grid-template-areas: 'n t ctl' 'n d ctl';
++  align-items: center;
++  column-gap: 10px;
++  padding: 10px 12px;
++  border-radius: 12px;
++  margin-top: 6px;
++  opacity: 0.55;
++}
++
++.dive-step.cur,
++.dive-step.ok {
++  opacity: 1;
++}
++
++.dive-step.cur {
++  background: color-mix(in srgb, var(--meridian-text) 4%, transparent);
++  box-shadow: 0 0 0 0.5px var(--meridian-border);
++}
++
++.dive-step .n {
++  grid-area: n;
++  display: grid;
++  place-items: center;
++  width: 24px;
++  height: 24px;
++  border-radius: 50%;
++  font-size: 12px;
++  font-weight: 600;
++  background: color-mix(in srgb, var(--meridian-text) 10%, transparent);
++}
++
++.dive-step.ok .n {
++  background: #2f9e5a;
++  color: #fff;
++}
++
++.dive-step.cur .n {
++  background: #8b6cff;
++  color: #fff;
++}
++
++.dive-step .t {
++  grid-area: t;
++  font-weight: 600;
++}
++
++.dive-step .d {
++  grid-area: d;
++  color: var(--meridian-text-muted);
++  font-size: 11.5px;
++  line-height: 1.4;
++}
++
++.dive-step .ctl {
++  grid-area: ctl;
++}
++
++.dive-keys {
++  display: flex;
++  justify-content: center;
++  gap: 8px;
++  margin: 18px 0 10px;
++}
++
++.dive-keys kbd {
++  display: grid;
++  place-items: center;
++  min-width: 46px;
++  height: 46px;
++  padding: 0 10px;
++  box-sizing: border-box;
++  border-radius: 10px;
++  font: 600 18px system-ui;
++  background: var(--meridian-surface);
++  box-shadow: 0 0 0 0.5px var(--meridian-border), 0 3px 0 var(--meridian-border);
++  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.2s;
++}
++
++.dive-keys kbd.space {
++  min-width: 150px;
++  font-size: 14px;
++}
++
++.dive-keys.hit kbd {
++  transform: translateY(2px);
++  background: #8b6cff;
++  color: #fff;
++  box-shadow: 0 1px 0 #5b3fd6;
++}
++
++.dive-art {
++  position: relative;
++  height: 150px;
++  border-radius: 12px;
++  overflow: hidden;
++  background: radial-gradient(120% 90% at 30% 20%,
++      rgba(139, 108, 255, 0.28), transparent 60%),
++      color-mix(in srgb, var(--meridian-text) 5%, transparent);
++}
++
++.dive-win {
++  position: absolute;
++  display: flex;
++  flex-direction: column;
++  gap: 7px;
++  padding: 26px 12px 12px;
++  box-sizing: border-box;
++  border-radius: 8px;
++  background: var(--meridian-surface);
++  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
++}
++
++.dive-win b {
++  height: 7px;
++  border-radius: 4px;
++  background: color-mix(in srgb, var(--meridian-text) 12%, transparent);
++}
++
++.dive-win b.s {
++  width: 60%;
++  background: rgba(139, 108, 255, 0.5);
++}
++
++.dive-win.w1 {
++  left: 30px;
++  top: 34px;
++  width: 160px;
++  height: 96px;
++}
++
++.dive-win.w2 {
++  left: 220px;
++  top: 52px;
++  width: 190px;
++  height: 90px;
++}
++
++.dive-say {
++  position: absolute;
++  left: 50%;
++  top: 10px;
++  transform: translateX(-50%);
++  padding: 5px 12px;
++  border-radius: 999px;
++  font-size: 12px;
++  white-space: nowrap;
++  color: #fff;
++  background: #8b6cff;
++  box-shadow: 0 4px 14px rgba(139, 108, 255, 0.45);
++}
++
++.dive-ghost {
++  position: absolute;
++  left: 250px;
++  top: 82px;
++  animation: dive-glide 3.2s ease-in-out infinite;
++}
++
++.dive-ghost .ring {
++  position: absolute;
++  left: -14px;
++  top: -14px;
++  width: 30px;
++  height: 30px;
++  border-radius: 50%;
++  border: 2px solid #8b6cff;
++  animation: dive-ring 3.2s ease-out infinite;
++}
++
++@keyframes dive-glide {
++  0%,
++  100% {
++    transform: translate(-150px, 10px);
++  }
++  45%,
++  60% {
++    transform: translate(0, 0);
++  }
++}
++
++@keyframes dive-ring {
++  0%,
++  44% {
++    opacity: 0;
++    transform: scale(0.4);
++  }
++  52% {
++    opacity: 1;
++  }
++  70%,
++  100% {
++    opacity: 0;
++    transform: scale(1.3);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .dive-ghost,
++  .dive-ghost .ring,
++  .dive-prep .dive-orb {
++    animation: none;
++  }
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index bdb48143bcb..a6ec6c068d4 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -7,6 +7,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ import {agentLogo} from './agent_logos.js';
+ import {googleG, icon} from './icons.js';
+ import type {AccountGroup, MeridianSettingsElement} from './settings.js';
++import {diveFirstRun, diveGigabytes, diveSection, SPACE_DIVE} from './space_dive.html.js';
+ import {isMac, keyText} from './keys.js';
+ import {tr} from './improve_words.js';
+ import {onThisComputer, passwordsCount} from './passwords.js';
+@@ -43,6 +44,11 @@ export function getHtml(this: MeridianSettingsElement) {
+             data-id="links" role="tab" @click="${this.onTabClick_}">
+           ${icon('link', 22)}<span>Links</span>
+         </button>
++        ${this.dive_?.supported ? html`
++          <button class="tab ${this.section_ === 'spacedive' ? 'on' : ''}"
++              data-id="spacedive" role="tab" @click="${this.onTabClick_}">
++            ${icon('wand', 22)}<span>${SPACE_DIVE}</span>
++          </button>` : ''}
+         <button class="tab ${this.section_ === 'advanced' ? 'on' : ''}"
+             data-id="advanced" role="tab" @click="${this.onTabClick_}">
+           ${icon('sliders', 22)}<span>Advanced</span>
+@@ -1205,6 +1211,7 @@ export function getHtml(this: MeridianSettingsElement) {
+           </div>
+         </section>` : ''}
+ 
++      ${this.section_ === 'spacedive' && this.dive_?.supported ? diveSection.call(this) : ''}
+       ${this.settings_ && this.section_ === 'advanced' ? html`
+         <section id="advanced">
+           <div class="group">
+@@ -1360,6 +1367,24 @@ export function getHtml(this: MeridianSettingsElement) {
+           </div>
+         </div>
+       </div>` : ''}
++    ${this.diveStep_ ? diveFirstRun.call(this) : ''}
++    ${this.diveConfirmDelete_ ? html`
++      <div class="confirm">
++        <div class="confirm-card">
++          <h3>${tr('Удалить модель действий?', 'Delete the action model?')}</h3>
++          <p>${tr(`Освободится ${diveGigabytes(6.2e9)}. ${SPACE_DIVE} не будет
++              работать, пока Meridian не подготовит его снова.`,
++              `This frees ${diveGigabytes(6.2e9)}. ${SPACE_DIVE} won’t work
++              until Meridian prepares it again.`)}</p>
++          <div class="confirm-actions">
++            <button class="btn" @click="${this.onDiveDeleteCancel_}">
++              ${tr('Отмена', 'Cancel')}</button>
++            <button id="diveDeleteYes" class="btn danger"
++                @click="${this.onDiveDeleteConfirm_}">
++              ${tr('Удалить', 'Delete')}</button>
++          </div>
++        </div>
++      </div>` : ''}
+     ${this.confirmClear_ ? html`
+       <div class="confirm">
+         <div class="confirm-card">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 6722c77cea2..95524c351b0 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -19,9 +19,13 @@ import {getCss} from './settings.css.js';
+ import {getHtml} from './settings.html.js';
+ import {tr} from './improve_words.js';
+ import {isMac, keyText} from './keys.js';
++import {diveGigabytes, SPACE_DIVE} from './space_dive.html.js';
++import type {DiveStep, SpaceDiveState} from './space_dive.html.js';
++
++export type SectionId = 'member'|'general'|'links'|'ai'|'profiles'|
++    'passwords'|'spacedive'|'advanced';
++
+ 
+-export type SectionId =
+-    'member'|'general'|'links'|'ai'|'profiles'|'passwords'|'advanced';
+ 
+ // Connect rows shown even when the agent isn't installed.
+ const ALWAYS_LISTED = new Set(['claude', 'codex', 'claude-desktop', 'opencode']);
+@@ -35,6 +39,7 @@ const SECTION_LABELS: Record<SectionId, string> = {
+   general: 'General',
+   profiles: 'Profiles',
+   passwords: tr('Пароли', 'Passwords'),
++  spacedive: SPACE_DIVE,
+   ai: 'AI',
+   links: 'Links',
+   advanced: 'Advanced',
+@@ -335,6 +340,11 @@ export class MeridianSettingsElement extends CrLitElement {
+       hint_: {state: true, type: String},
+       backupNote_: {state: true, type: String},
+       update_: {state: true, type: Object},
++      dive_: {state: true, type: Object},
++      diveStep_: {state: true, type: String},
++      diveKeyHit_: {state: true, type: Boolean},
++      diveConfirmDelete_: {state: true, type: Boolean},
++      diveSize_: {state: true, type: String},
+     };
+   }
+ 
+@@ -425,6 +435,17 @@ export class MeridianSettingsElement extends CrLitElement {
+   protected accessor backupNote_: string = '';
+   protected accessor update_: UpdateState|null = null;
+   private setupPoll_: number|null = null;
++  // Space Dive: its state, the first run's step, whether the shortcut was
++  // pressed there, the delete confirmation and the size in Advanced.
++  protected accessor dive_: SpaceDiveState|null = null;
++  protected accessor diveStep_: DiveStep = '';
++  protected accessor diveKeyHit_: boolean = false;
++  protected accessor diveConfirmDelete_: boolean = false;
++  protected accessor diveSize_: string = '';
++  private divePoll_: number|null = null;
++  // The sidecar's bar count when the shortcut step opened (-1: not yet
++  // known).
++  private diveToggles_: number = -1;
+ 
+   private readonly handler_: SidebarHandlerInterface =
+       browserProxyFactory.getInstance().handler;
+@@ -499,6 +520,10 @@ export class MeridianSettingsElement extends CrLitElement {
+     this.passwordQuery_ = '';
+     this.revealed_ = new Map();
+     this.loadPasswords_();
++    this.diveStep_ = '';
++    this.diveConfirmDelete_ = false;
++    this.diveSize_ = '';
++    this.loadDive_();
+   }
+ 
+   // ----------------------------------------------------------- passwords
+@@ -762,6 +787,160 @@ export class MeridianSettingsElement extends CrLitElement {
+   hide() {
+     this.open = false;
+     this.stopSetupPoll_();
++    this.diveStep_ = '';
++    this.stopDivePoll_();
++  }
++
++  // ---------------------------------------------------------- Space Dive
++
++  private async loadDive_() {
++    const {json} = await this.handler_.getSpaceDive();
++    this.setDive_(json);
++  }
++
++  private setDive_(json: string) {
++    let state: SpaceDiveState;
++    try {
++      state = JSON.parse(json) as SpaceDiveState;
++    } catch {
++      return;
++    }
++    this.dive_ = state;
++    // The shortcut step: the sidecar counts its bar's openings.
++    const toggles = state.sidecar?.bar_toggles;
++    if (this.diveStep_ === 'hotkey' && typeof toggles === 'number') {
++      if (this.diveToggles_ < 0) {
++        this.diveToggles_ = toggles;
++      } else if (toggles > this.diveToggles_) {
++        this.diveKeyHit_ = true;
++      }
++    }
++    this.syncDivePoll_();
++  }
++
++  // Polled while its section or the first run is on screen, or while it
++  // prepares.
++  private syncDivePoll_() {
++    const want = this.open &&
++        (this.section_ === 'spacedive' || this.diveStep_ !== '');
++    if (want && this.divePoll_ === null) {
++      this.divePoll_ = setInterval(() => this.loadDive_(), 1000);
++    } else if (!want) {
++      this.stopDivePoll_();
++    }
++  }
++
++  private stopDivePoll_() {
++    if (this.divePoll_ !== null) {
++      clearInterval(this.divePoll_);
++      this.divePoll_ = null;
++    }
++  }
++
++  // The step after what's new: permissions first, then the shortcut.
++  private nextDiveStep_(): DiveStep {
++    const p = this.dive_?.permissions || {};
++    if (!p.screen || !p.ax) {
++      return 'perms';
++    }
++    return this.dive_?.hotkeySeen ? '' : 'hotkey';
++  }
++
++  protected async onDiveToggle_(e: Event) {
++    const on = (e.target as HTMLInputElement).checked;
++    const {json} = await this.handler_.setSpaceDive(on);
++    this.setDive_(json);
++    if (on) {
++      this.openDiveStep_(this.dive_?.introSeen ? this.nextDiveStep_() :
++                                                 'intro');
++    } else {
++      this.diveStep_ = '';
++    }
++  }
++
++  private openDiveStep_(step: DiveStep) {
++    this.diveStep_ = step;
++    if (step === 'hotkey') {
++      this.diveKeyHit_ = false;
++      this.diveToggles_ = this.dive_?.sidecar?.bar_toggles ?? -1;
++    }
++    this.syncDivePoll_();
++  }
++
++  protected onDiveSetupClick_() {
++    this.openDiveStep_(this.nextDiveStep_() || 'hotkey');
++  }
++
++  // What's new › Later: nothing starts.
++  protected async onDiveLater_() {
++    this.diveStep_ = '';
++    const {json} = await this.handler_.setSpaceDive(false);
++    this.setDive_(json);
++  }
++
++  protected async onDiveTry_() {
++    const {json} = await this.handler_.spaceDiveAct('introSeen');
++    this.setDive_(json);
++    this.openDiveStep_('perms');
++  }
++
++  protected onDiveAllow_(e: Event) {
++    const kind = (e.currentTarget as HTMLElement).dataset['kind'] || '';
++    this.handler_.spaceDiveAllow(kind);
++  }
++
++  protected onDivePermsNext_() {
++    this.openDiveStep_(this.dive_?.hotkeySeen ? 'done' : 'hotkey');
++  }
++
++  // "Press it for me": the bar opens as if the keys were pressed.
++  protected async onDivePressForMe_() {
++    await this.handler_.spaceDiveAct('bar');
++    this.diveKeyHit_ = true;
++  }
++
++  protected async onDiveHotkeyNext_() {
++    const {json} = await this.handler_.spaceDiveAct('hotkeySeen');
++    this.setDive_(json);
++    this.openDiveStep_('done');
++  }
++
++  protected onDiveClose_() {
++    this.diveStep_ = '';
++    this.syncDivePoll_();
++  }
++
++  protected onDiveShowBar_() {
++    this.handler_.spaceDiveAct('bar');
++  }
++
++  protected async onDiveRetry_() {
++    const {json} = await this.handler_.spaceDiveAct('retry');
++    this.setDive_(json);
++  }
++
++  protected async onDiveAdvancedToggle_(e: Event) {
++    if (!(e.currentTarget as HTMLDetailsElement).open || this.diveSize_) {
++      return;
++    }
++    const {json} = await this.handler_.spaceDiveAct('size');
++    const bytes = (JSON.parse(json) as {bytes?: number}).bytes || 0;
++    this.diveSize_ = diveGigabytes(bytes);
++  }
++
++  protected onDiveDeleteClick_() {
++    this.diveConfirmDelete_ = true;
++  }
++
++  protected onDiveDeleteCancel_() {
++    this.diveConfirmDelete_ = false;
++  }
++
++  protected async onDiveDeleteConfirm_() {
++    this.diveConfirmDelete_ = false;
++    const {json} = await this.handler_.spaceDiveAct('delete');
++    this.setDive_(json);
++    this.diveSize_ = '';
+   }
+ 
+   // Finding the CLIs goes through the login shell and can take seconds: the
+@@ -1196,6 +1375,18 @@ export class MeridianSettingsElement extends CrLitElement {
+   }
+ 
+   protected onPanelKeydown_(e: KeyboardEvent) {
++    if (this.diveStep_ === 'hotkey' && e.code === 'Space' && e.ctrlKey &&
++        e.altKey) {
++      e.preventDefault();
++      this.diveKeyHit_ = true;
++      return;
++    }
++    if (e.key === 'Escape' && (this.diveStep_ || this.diveConfirmDelete_)) {
++      e.preventDefault();
++      this.diveStep_ = '';
++      this.diveConfirmDelete_ = false;
++      return;
++    }
+     if (e.key === 'Escape') {
+       e.preventDefault();
+       if (this.confirmClear_) {
+@@ -1213,6 +1404,10 @@ export class MeridianSettingsElement extends CrLitElement {
+   protected onTabClick_(e: Event) {
+     this.section_ =
+         (e.currentTarget as HTMLElement).dataset['id'] as SectionId;
++    if (this.section_ === 'spacedive') {
++      this.loadDive_();
++    }
++    this.syncDivePoll_();
+   }
+ 
+   protected onSegmentClick_(e: Event) {
+@@ -2101,3 +2296,4 @@ declare global {
+ }
+ 
+ customElements.define(MeridianSettingsElement.is, MeridianSettingsElement);
++
+diff --git a/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts b/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
+new file mode 100644
+index 00000000000..ba42350bbc8
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
+@@ -0,0 +1,358 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Space Dive in Settings: its section and its first run (what's new, the
++// permissions while it prepares, the shortcut), as in the approved mockup
++// (meridian-mockups/computer-use.html, v2). No technical words here; the
++// model, its size and its folder are under "Advanced".
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {tr} from './improve_words.js';
++import type {MeridianSettingsElement} from './settings.js';
++
++// Space Dive (space_dive.h): the Mac done for you. Its one name for people.
++export const SPACE_DIVE = 'Space Dive';
++
++// Its state from Meridian (space_dive::GetState).
++export interface SpaceDiveState {
++  supported: boolean;
++  enabled: boolean;
++  introSeen: boolean;
++  hotkeySeen: boolean;
++  home: string;
++  preparing: boolean;
++  running: boolean;
++  ready: boolean;
++  phase: 'off'|'runtime'|'model'|'ready'|'error';
++  progress: number;
++  error: string;
++  sidecar: {bar_toggles?: number, loaded?: boolean, busy?: boolean}|null;
++  permissions: {screen?: boolean, ax?: boolean};
++  helper: boolean;
++}
++
++// The first run, as in the approved mockup: what's new, the two
++// permissions (preparing goes on meanwhile), the shortcut, done.
++export type DiveStep = ''|'intro'|'perms'|'hotkey'|'done';
++
++// "4,4 ГБ" / "4.4 GB".
++export function diveGigabytes(bytes: number): string {
++  const gb = (bytes / 1e9).toFixed(1);
++  return tr(`${gb.replace('.', ',')} ГБ`, `${gb} GB`);
++}
++
++const HOTKEY = '⌃⌥Space';
++
++function hotkeyText(): string {
++  return tr('⌃⌥Пробел', HOTKEY);
++}
++
++// The ring that fills as it prepares, and what it says.
++function prepCard(d: SpaceDiveState, retry: (e: Event) => void) {
++  const pct = Math.round(Math.max(0, Math.min(1, d.progress)) * 100);
++  const failed = d.phase === 'error';
++  const done = d.ready && !d.preparing && !failed;
++  const r = 15;
++  const c = 2 * Math.PI * r;
++  const title = done ? tr(`${SPACE_DIVE} готов`, `${SPACE_DIVE} is ready`) :
++      failed ? tr(`${SPACE_DIVE} не подготовился`,
++                  `${SPACE_DIVE} couldn’t get ready`) :
++               tr(`${SPACE_DIVE} готовится · ${pct}%`,
++                  `${SPACE_DIVE} is getting ready · ${pct}%`);
++  const text = done ?
++      tr('Всё на месте, можно начинать.', 'All set, you can start.') :
++      failed ? (d.error === 'sidecar' ?
++          tr('Не запускается. Попробуем ещё раз?',
++             'It doesn’t start. Try again?') :
++          tr('Не получилось скачать. Проверьте интернет и попробуйте ещё раз.',
++             'The download didn’t finish. Check the internet and try again.')) :
++               tr('Это один раз, обычно минут десять. Маком можно ' +
++                      'пользоваться дальше, а Настройки закрыть.',
++                  'Just once, usually about ten minutes. Keep using your ' +
++                      'Mac, and feel free to close Settings.');
++  return html`
++    <div class="dive-prep ${done ? 'done' : ''} ${failed ? 'failed' : ''}"
++        id="divePrep" data-phase="${d.phase}">
++      <svg class="dive-orb" width="38" height="38" aria-hidden="true">
++        <circle cx="19" cy="19" r="${r}" fill="none" class="track"
++            stroke-width="3"/>
++        <circle cx="19" cy="19" r="${r}" fill="none" class="fill"
++            stroke-width="3" stroke-linecap="round"
++            stroke-dasharray="${c}"
++            stroke-dashoffset="${c * (1 - (done ? 1 : pct / 100))}"
++            transform="rotate(-90 19 19)"/>
++      </svg>
++      <div class="dive-prep-text">
++        <b>${title}</b>
++        <span>${text}</span>
++      </div>
++      ${failed ? html`<button class="btn" id="diveRetry"
++          @click="${retry}">
++        ${tr('Ещё раз', 'Try again')}</button>` : ''}
++    </div>`;
++}
++
++interface PermRow {
++  kind: 'screen'|'ax';
++  title: string;
++  text: string;
++}
++
++function permRows(): PermRow[] {
++  return [
++    {
++      kind: 'screen',
++      title: tr('Видеть экран', 'See the screen'),
++      text: tr('«Запись экрана и системного аудио»: чтобы видеть, куда ' +
++                   'нажимать.',
++               '“Screen & System Audio Recording”: to see where to click.'),
++    },
++    {
++      kind: 'ax',
++      title: tr('Нажимать и печатать', 'Click and type'),
++      text: tr('«Универсальный доступ»: чтобы управлять мышью и клавиатурой.',
++               '“Accessibility”: to use the mouse and the keyboard.'),
++    },
++  ];
++}
++
++export function diveSection(this: MeridianSettingsElement) {
++  const d = this.dive_!;
++  const p = d.permissions || {};
++  const setUp = d.enabled && (!p.screen || !p.ax || !d.hotkeySeen);
++  return html`
++    <section id="spacedive">
++      <div class="group">
++        <div class="card">
++          <div class="row">
++            <div class="row-text">
++              <div class="row-label">${SPACE_DIVE}</div>
++              <div class="row-desc">${tr(
++                  'Мак делает то, что вы скажете. Двиньте мышь или начните ' +
++                      'печатать, и он встанет на паузу.',
++                  'Your Mac does what you say. Move the mouse or start ' +
++                      'typing, and it pauses.')}</div>
++            </div>
++            <label class="switch"><input type="checkbox" id="diveOn"
++                .checked="${d.enabled}"
++                @change="${this.onDiveToggle_}"><span></span></label>
++          </div>
++          ${d.enabled ? html`
++            <div class="row">${prepCard(d, this.onDiveRetry_)}</div>
++            ${permRows().map(r => html`
++              <div class="row dive-perm" data-kind="${r.kind}">
++                <div class="row-text">
++                  <div class="row-label">${r.title}</div>
++                  <div class="row-desc">${r.text}</div>
++                </div>
++                ${p[r.kind] ? html`<span class="ok">${tr('Готово', 'Done')}</span>` :
++                    html`<button class="btn" data-kind="${r.kind}"
++                        @click="${this.onDiveAllow_}">
++                      ${tr('Открыть настройки', 'Open Settings')}</button>`}
++              </div>`)}
++            <div class="row">
++              <div class="row-text">
++                <div class="row-label">${tr('Сочетание клавиш', 'Shortcut')}</div>
++                <div class="row-desc">${tr(
++                    `${hotkeyText()} в любой программе открывает строку, ` +
++                        'ещё раз сворачивает. Esc дважды за секунду ' +
++                        'останавливает.',
++                    `${HOTKEY} in any app opens the bar, again hides it. ` +
++                        'Esc twice within a second stops.')}</div>
++              </div>
++              <button class="btn" id="diveShowBar" ?disabled="${!d.running}"
++                  @click="${this.onDiveShowBar_}">
++                ${tr('Показать строку', 'Show the bar')}</button>
++            </div>` : ''}
++        </div>
++        ${setUp ? html`
++          <div class="dive-setup">
++            <button class="btn primary" id="diveSetUp"
++                @click="${this.onDiveSetupClick_}">
++              ${tr('Настроить', 'Set up')}</button>
++          </div>` : ''}
++      </div>
++      <div class="group">
++        <h2>${tr('Кто думает', 'Who plans')}</h2>
++        <div class="card">
++          <div class="row">
++            <div class="row-text">
++              <div class="row-label">Claude</div>
++              <div class="row-desc">${tr(
++                  'Решает, что сделать по шагам. Нужен Claude Code на этом ' +
++                      'Маке (Настройки → AI).',
++                  'Decides the steps. Needs Claude Code on this Mac ' +
++                      '(Settings → AI).')}</div>
++            </div>
++          </div>
++        </div>
++      </div>
++      <details class="dive-adv" @toggle="${this.onDiveAdvancedToggle_}">
++        <summary>${tr('Дополнительно', 'Advanced')}</summary>
++        <div class="card">
++          <div class="row">
++            <div class="row-text">
++              <div class="row-label">${tr('Модель действий', 'Action model')}</div>
++              <div class="row-desc" id="diveModel">${tr(
++                  'Dexter-1 0.8B от Steelman Labs, лицензия Apache 2.0. ' +
++                      'Работает на этом Маке, без интернета.',
++                  'Dexter-1 0.8B by Steelman Labs, Apache License 2.0. ' +
++                      'Runs on this Mac, offline.')}
++                ${this.diveSize_ ? html`<br>${tr(
++                    `${this.diveSize_} вместе с её окружением в ${d.home}`,
++                    `${this.diveSize_} with its runtime in ${d.home}`)}` : ''}
++              </div>
++            </div>
++            <button class="btn" id="diveDelete"
++                @click="${this.onDiveDeleteClick_}">
++              ${tr('Удалить…', 'Delete…')}</button>
++          </div>
++        </div>
++      </details>
++    </section>`;
++}
++
++function introStep(this: MeridianSettingsElement) {
++  return html`
++    <div class="dive-art" aria-hidden="true">
++      <div class="dive-win w1"><b></b><b class="s"></b><b></b></div>
++      <div class="dive-win w2"><b class="s"></b><b></b><b></b></div>
++      <div class="dive-say">${tr('«Разложи скриншоты по папкам»',
++                                 '“Sort my screenshots into folders”')}</div>
++      <div class="dive-ghost">
++        <svg width="18" height="22" viewBox="0 0 18 22"><path
++            d="M1 1l15 11-7 1 4 8-3 1-4-8-5 5z" fill="#fff"
++            stroke="#8b6cff" stroke-width="1.5"/></svg>
++        <span class="ring"></span>
++      </div>
++    </div>
++    <div class="dive-kick">${tr('Новое в Meridian', 'New in Meridian')} ·
++      ${SPACE_DIVE}</div>
++    <h2>${tr('Скажите, что сделать. Мак сделает сам.',
++             'Say what to do. Your Mac does it.')}</h2>
++    <p>${tr(
++        `${SPACE_DIVE} кликает, печатает и переходит между приложениями за ` +
++            'вас, быстро, у вас на глазах. Двиньте мышь, и управление ' +
++            'снова ваше.',
++        `${SPACE_DIVE} clicks, types and moves between apps for you, fast, ` +
++            'right before your eyes. Move the mouse, and you’re in ' +
++            'control again.')}</p>
++    <div class="dive-acts">
++      <button class="btn" id="diveLater" @click="${this.onDiveLater_}">
++        ${tr('Позже', 'Later')}</button>
++      <button class="btn primary" id="diveTry" @click="${this.onDiveTry_}">
++        ${tr('Попробовать', 'Try it')}</button>
++    </div>`;
++}
++
++function permsStep(this: MeridianSettingsElement) {
++  const d = this.dive_!;
++  const p = d.permissions || {};
++  const rows = permRows();
++  const first = rows.findIndex(r => !p[r.kind]);
++  const both = !!p.screen && !!p.ax;
++  return html`
++    <h2>${tr('Два разрешения, и всё', 'Two permissions, and that’s it')}</h2>
++    <p class="sub">${tr(
++        'macOS спросит про них по очереди. В списках Системных настроек ' +
++            'включите «Meridian Agents»: это помощник Meridian, через ' +
++            `который ${SPACE_DIVE} работает.`,
++        'macOS asks about each in turn. In the lists in System Settings, ' +
++            'turn on “Meridian Agents”: Meridian’s helper that ' +
++            `${SPACE_DIVE} works through.`)}</p>
++    ${prepCard(d, this.onDiveRetry_)}
++    ${rows.map((r, i) => html`
++      <div class="dive-step ${p[r.kind] ? 'ok' : i === first ? 'cur' : ''}"
++          data-kind="${r.kind}">
++        <span class="n">${p[r.kind] ? '✓' : i + 1}</span>
++        <span class="t">${r.title}</span>
++        <span class="d">${r.text}</span>
++        <span class="ctl">${p[r.kind] ?
++            html`<span class="ok">${tr('Готово', 'Done')}</span>` :
++            i === first ? html`<button class="btn primary"
++                data-kind="${r.kind}" @click="${this.onDiveAllow_}">
++              ${tr('Открыть настройки', 'Open Settings')}</button>` : ''}
++        </span>
++      </div>`)}
++    <div class="dive-acts spread">
++      <span class="note">${both ? '' : tr(
++          'Включите переключатель у «Meridian Agents». Meridian увидит это ' +
++              'сам.',
++          'Turn on the switch by “Meridian Agents”. Meridian notices by ' +
++              'itself.')}</span>
++      <button class="btn ${both ? 'primary' : ''}" id="divePermsNext"
++          ?disabled="${!both}" @click="${this.onDivePermsNext_}">
++        ${tr('Дальше', 'Next')}</button>
++    </div>`;
++}
++
++function hotkeyStep(this: MeridianSettingsElement) {
++  const d = this.dive_!;
++  const hit = this.diveKeyHit_;
++  return html`
++    ${d.ready && !d.preparing ? '' : prepCard(d, this.onDiveRetry_)}
++    <h2>${tr(`${SPACE_DIVE} всегда под рукой`,
++             `${SPACE_DIVE} is always at hand`)}</h2>
++    <p class="sub">${tr(
++        'Нажмите сочетание где угодно: в браузере, в Finder, в любой ' +
++            'программе. Нажмёте ещё раз, и строка свернётся.',
++        'Press the shortcut anywhere: in the browser, in Finder, in any ' +
++            'app. Press it again, and the bar hides.')}</p>
++    <div class="dive-keys ${hit ? 'hit' : ''}" id="diveKeys">
++      <kbd>⌃</kbd><kbd>⌥</kbd><kbd class="space">${tr('Пробел',
++                                                      'Space')}</kbd>
++    </div>
++    <p class="note center">${hit ? tr('Отлично!', 'Great!') :
++        tr(`Нажмите ${hotkeyText()} сейчас (или кнопку ниже)`,
++           `Press ${HOTKEY} now (or the button below)`)}</p>
++    <div class="dive-acts center">
++      ${hit ? html`<button class="btn primary" id="diveHotkeyNext"
++            @click="${this.onDiveHotkeyNext_}">${tr('Дальше', 'Next')}</button>` :
++          html`<button class="btn primary" id="divePressForMe"
++            @click="${this.onDivePressForMe_}">
++          ${tr('Нажать за меня', 'Press it for me')}</button>`}
++    </div>`;
++}
++
++function doneStep(this: MeridianSettingsElement) {
++  const d = this.dive_!;
++  const ready = d.ready && !d.preparing;
++  return html`
++    ${ready ? '' : prepCard(d, this.onDiveRetry_)}
++    <h2>${ready ? tr(`${SPACE_DIVE} готов`, `${SPACE_DIVE} is ready`) :
++                  tr('Почти готово', 'Almost there')}</h2>
++    <p class="sub">${ready ? tr(
++        `Нажмите ${hotkeyText()} в любой программе и попросите своё. ` +
++            'Например: «Включи тёмную тему».',
++        `Press ${HOTKEY} in any app and ask. For one: “Turn on Dark ` +
++            'Mode”.') :
++        tr(`Как только подготовка закончится, ${hotkeyText()} в любой ` +
++               'программе откроет строку.',
++           `Once it’s ready, ${HOTKEY} in any app opens the bar.`)}</p>
++    <div class="dive-acts center">
++      <button class="btn primary" id="diveDone"
++          @click="${this.onDiveClose_}">${tr('Отлично', 'Great')}</button>
++    </div>`;
++}
++
++export function diveFirstRun(this: MeridianSettingsElement) {
++  if (!this.dive_) {
++    return '';
++  }
++  const step = this.diveStep_;
++  const body = step === 'intro' ? introStep.call(this) :
++      step === 'perms'          ? permsStep.call(this) :
++      step === 'hotkey'         ? hotkeyStep.call(this) :
++                                  doneStep.call(this);
++  return html`
++    <div class="confirm dive-scrim">
++      <div class="dive-sheet ${step}" id="diveSheet" data-step="${step}">
++        ${step === 'intro' ? '' : html`<button class="icon-btn dive-x"
++            title="${tr('Закрыть', 'Close')}"
++            @click="${this.onDiveClose_}">×</button>`}
++        ${body}
++      </div>
++    </div>`;
++}

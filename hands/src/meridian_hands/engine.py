@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -34,6 +35,9 @@ log = logging.getLogger(__name__)
 SESSION = "hands"
 DOUBLE_CLICK_S = 0.5
 UNTIL_EVERY_FRAMES = 15
+
+
+WALL_FACTOR = 2.5  # a pointer step ends after timeout_s × this in wall time, whatever the frame count
 
 
 @dataclass
@@ -65,6 +69,15 @@ def presses_twice(rows) -> bool:
     return False
 
 
+def presses_again(rows) -> bool:
+    """Whether a button goes down again later in these rows (the second click of a double)."""
+    return any(r[2] >= PLAY_NUMBERS.button_threshold or r[3] >= PLAY_NUMBERS.button_threshold for r in rows)
+
+
+def wants_right_click(instruction: str) -> bool:
+    return bool(re.search(r"right[- ]?click|secondary click|context menu|правой кнопк|правый клик|контекстн", instruction, re.I))
+
+
 class Pointer:
     """The agent's mouse: model rows (canvas 0..1) -> actuator events (source points).
     Mirrors vla_client.screen.MousePolicy, the client the model was trained with."""
@@ -72,6 +85,7 @@ class Pointer:
     def __init__(self, actuator: Actuator, cursor: tuple[float, float]):
         self.actuator = actuator
         self.x, self.y = cursor  # canvas px
+        self.allow_right = False  # a «click» is the left button unless the instruction asks for a right-click
         self.left = self.right = False
         self.acc = 0.0
         self.unreported = 0.0
@@ -92,6 +106,8 @@ class Pointer:
         x, y, lv, rv, sv = row
         want_l = lv > PLAY_NUMBERS.button_threshold
         want_r = rv > PLAY_NUMBERS.button_threshold
+        if want_r and not self.allow_right:  # the model's right button on a plain click: the left one
+            want_l, want_r = True, False
         scroll = sv if abs(sv) >= PLAY_NUMBERS.scroll_threshold else 0.0
         released = (self.left and not want_l) or (self.right and not want_r)
         if not released:
@@ -166,8 +182,14 @@ class Engine:
         pause: threading.Event | None = None,
         on_frame: Callable[[Image.Image, Pointer, Fit], None] | None = None,
     ) -> tuple[Result, Pointer]:
+        from .actuators import Stopped  # noqa: PLC0415
+
         with self.lock:
-            return self._play(instruction, source, actuator, cursor, end, timeout_s, until, stop, pause, on_frame)
+            try:
+                return self._play(instruction, source, actuator, cursor, end, timeout_s, until, stop, pause, on_frame)
+            except Stopped:
+                # The brake: the pointer stays, held buttons were released by the stop.
+                return Result("stopped"), Pointer(actuator, cursor or (CANVAS_W / 2, CANVAS_H / 2))
 
     def _play(self, instruction, source, actuator, cursor, end, timeout_s, until, stop, pause, on_frame):
         cfg = self.config
@@ -176,6 +198,7 @@ class Engine:
         state = ConnectionState(cfg, prompt)
         state.begin(SESSION)
         pointer = Pointer(actuator, cursor or (CANVAS_W / 2, CANVAS_H / 2))
+        pointer.allow_right = wants_right_click(instruction)
         result = Result("timeout")
         steps: list[tuple[int, list]] = []
         last_req: int | None = None
@@ -186,6 +209,8 @@ class Engine:
         fit = None
         frame = 0
         while frame < timeout_s * hz:
+            if time.perf_counter() - started > timeout_s * WALL_FACTOR:
+                break  # slow inference (a busy Mac): the timeout holds in wall time too (113 s seen on 16.12)
             now = frame / hz
             if stop is not None and stop.is_set():
                 result.outcome = "stopped"
@@ -198,7 +223,9 @@ class Engine:
             image = source.grab()
             if fit is None or (fit.w, fit.h) != (image.width, image.height):
                 fit = Fit.of(image.width, image.height)
-            if step is not None and pointer.apply(step[1][frame - step[0]], fit, now) and end == "release":
+            if (step is not None and pointer.apply(step[1][frame - step[0]], fit, now) and end == "release"
+                    and not presses_again(step[1][frame - step[0] + 1:])):
+                # The gesture ends with its last release: a double click is two presses in one chunk.
                 result.outcome = "released"
                 image = source.grab()
                 if on_frame:

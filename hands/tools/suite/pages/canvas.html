@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Whiteboard</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 14px -apple-system, "Helvetica Neue", Arial, sans-serif; background: #fff; }
+  #tools { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px;
+           background: #fff; border-radius: 10px; box-shadow: 0 1px 8px rgba(0,0,0,.18); z-index: 2; }
+  #tools button { width: 40px; height: 36px; border: 0; border-radius: 8px; background: none; cursor: pointer; display: grid; place-items: center; }
+  #tools button:hover { background: #f0f0f6; }
+  #tools button[aria-pressed=true] { background: #e0dfff; }
+  #tools svg { width: 20px; height: 20px; stroke: #1b1b1f; fill: none; stroke-width: 1.8; }
+  #c { position: fixed; inset: 0; cursor: crosshair; background:
+       radial-gradient(circle, #ddd 1px, transparent 1px) 0 0 / 20px 20px; }
+  #text { position: fixed; border: 1px dashed #6965db; background: transparent; font: 20px "Comic Sans MS", "Marker Felt", cursive; color: #1b1b1f;
+          outline: none; padding: 0 2px; min-width: 40px; z-index: 3; }
+  [hidden] { display: none !important; }
+  #hint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); color: #999; }
+</style>
+</head>
+<body>
+<div id="tools" role="toolbar" aria-label="Shapes">
+  <button type="button" data-tool="select" aria-label="Selection" title="Selection" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M5 3l14 9-6 1-3 6z"/></svg></button>
+  <button type="button" data-tool="rectangle" aria-label="Rectangle" title="Rectangle" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+  <button type="button" data-tool="ellipse" aria-label="Ellipse" title="Ellipse" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
+  <button type="button" data-tool="arrow" aria-label="Arrow" title="Arrow" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M4 18L19 5M12 5h7v7"/></svg></button>
+  <button type="button" data-tool="text" aria-label="Text" title="Text" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg></button>
+</div>
+<canvas id="c" aria-label="Drawing canvas" role="img"></canvas>
+<input id="text" type="text" aria-label="Text on canvas" hidden autocomplete="off">
+<div id="hint">Pick a tool, then drag on the canvas. Text: click, type, press Enter.</div>
+<script>
+const S = window.__state = { tool: "select", shapes: [] };
+const cv = document.getElementById("c"), ctx = cv.getContext("2d"), textEl = document.getElementById("text");
+let draft = null;
+function resize() { cv.width = innerWidth; cv.height = innerHeight; draw(); }
+function setTool(t) {
+  S.tool = t;
+  for (const b of document.querySelectorAll("#tools button")) b.setAttribute("aria-pressed", String(b.dataset.tool === t));
+}
+for (const b of document.querySelectorAll("#tools button")) b.addEventListener("click", () => setTool(b.dataset.tool));
+const HOT = { r: "rectangle", o: "ellipse", a: "arrow", t: "text", v: "select", 1: "select", 2: "rectangle", 4: "ellipse", 5: "arrow", 8: "text" };
+document.addEventListener("keydown", e => { if (e.target === document.body && HOT[e.key]) setTool(HOT[e.key]); });
+
+function shape(s) {
+  ctx.strokeStyle = "#1b1b1f"; ctx.lineWidth = 2; ctx.fillStyle = "#1b1b1f";
+  if (s.type === "rectangle") ctx.strokeRect(s.x, s.y, s.w, s.h);
+  else if (s.type === "ellipse") { ctx.beginPath(); ctx.ellipse(s.x + s.w / 2, s.y + s.h / 2, Math.abs(s.w / 2), Math.abs(s.h / 2), 0, 0, 2 * Math.PI); ctx.stroke(); }
+  else if (s.type === "arrow") {
+    const x2 = s.x + s.w, y2 = s.y + s.h, a = Math.atan2(s.h, s.w);
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(x2, y2);
+    for (const d of [-0.45, 0.45]) { ctx.moveTo(x2, y2); ctx.lineTo(x2 - 14 * Math.cos(a + d), y2 - 14 * Math.sin(a + d)); }
+    ctx.stroke();
+  } else if (s.type === "text") { ctx.font = '20px "Comic Sans MS", "Marker Felt", cursive'; ctx.textBaseline = "top"; ctx.fillText(s.text, s.x, s.y); }
+}
+function draw() { ctx.clearRect(0, 0, cv.width, cv.height); S.shapes.forEach(shape); if (draft) shape(draft); }
+function norm(s) {
+  if (s.type === "arrow") return s;
+  return Object.assign({}, s, { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) });
+}
+cv.addEventListener("pointerdown", e => {
+  if (!textEl.hidden) commitText();
+  if (S.tool === "text") { startText(e.clientX, e.clientY); e.preventDefault(); return; }
+  if (S.tool === "select") return;
+  draft = { type: S.tool, x: e.clientX, y: e.clientY, w: 0, h: 0, text: "" };
+  cv.setPointerCapture?.(e.pointerId);
+});
+cv.addEventListener("pointermove", e => { if (!draft) return; draft.w = e.clientX - draft.x; draft.h = e.clientY - draft.y; draw(); });
+cv.addEventListener("pointerup", () => {
+  if (!draft) return;
+  if (Math.abs(draft.w) + Math.abs(draft.h) > 4) S.shapes.push(norm(draft));
+  draft = null; draw(); setTool("select");
+});
+let textAt = null;
+function startText(x, y) {
+  textAt = { x, y }; textEl.value = ""; textEl.hidden = false;
+  textEl.style.left = x + "px"; textEl.style.top = y + "px";
+  setTimeout(() => textEl.focus(), 0);
+}
+function commitText() {
+  const t = textEl.value; textEl.hidden = true;
+  if (t.trim() && textAt) {
+    ctx.font = '20px "Comic Sans MS", "Marker Felt", cursive';
+    S.shapes.push({ type: "text", x: textAt.x, y: textAt.y, w: Math.round(ctx.measureText(t).width), h: 24, text: t });
+  }
+  textAt = null; draw(); setTool("select");
+}
+textEl.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); commitText(); }
+});
+textEl.addEventListener("blur", () => { if (!textEl.hidden) commitText(); });
+addEventListener("resize", resize);
+resize();
+</script>
+</body>
+</html>

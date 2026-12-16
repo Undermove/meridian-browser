@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Стих — документ</title>
+<style>body{font:18px Georgia,serif;margin:0;background:#eee}.bar{background:#fff;padding:8px 16px;border-bottom:1px solid #ccc;font:14px system-ui}
+.bar button{margin-right:6px}#doc{background:#fff;width:640px;margin:24px auto;padding:48px;min-height:500px;outline:none;line-height:1.6}</style></head>
+<body><div class="bar"><b>Документ</b> &nbsp; <button onclick="document.execCommand('bold')"><b>Ж</b> Жирный</button><button onclick="document.execCommand('italic')"><i>К</i> Курсив</button><button onclick="document.execCommand('underline')"><u>Ч</u> Подчёркнутый</button></div>
+<div id="doc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Текст документа"><p>Я помню чудное мгновенье:</p><p>Передо мной явилась ты,</p><p>Как мимолетное виденье,</p><p>Как гений чистой красоты.</p><p><br></p><p>В томленьях грусти безнадежной,</p><p>В тревогах шумной суеты,</p><p>Звучал мне долго голос нежный</p><p>И снились милые черты.</p></div>
+<script>
+const doc=document.getElementById('doc');
+function upd(){window.__state={html:doc.innerHTML,text:doc.innerText};}
+doc.addEventListener('input',upd);document.addEventListener('selectionchange',upd);
+document.addEventListener('keydown',e=>{if(e.metaKey&&!e.shiftKey&&['b','i','u'].includes(e.key)){e.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[e.key]);upd();}});
+upd();
+</script></body></html>

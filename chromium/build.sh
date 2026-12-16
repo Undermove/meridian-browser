@@ -25,4 +25,6 @@ RULES="$RES/meridian_adblock.dat"
 if [ -z "$(find "$RULES" -mtime -7 2>/dev/null)" ]; then "$HERE/tools/adblock.sh"; fi
 # The Workbench page, Monaco and xterm (chrome://workbench serves them from here).
 "$HERE/tools/workbench_assets.sh" "$RES/workbench"
+# Space Dive: the sidecar's sources and prepare.sh (the runtime and the model download on first use).
+if [ "$MERIDIAN_OS" = mac ]; then "$HERE/tools/hands_assets.sh" "$RES/hands"; fi
 echo "Built: $(meridian_binary "$DIR/src/out/Release")"

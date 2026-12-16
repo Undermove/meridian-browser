@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chats</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px -apple-system, "Helvetica Neue", Arial, sans-serif; color: #111; }
+  body { display: flex; background: #fff; }
+  #side { width: 320px; border-right: 1px solid #ddd; display: flex; flex-direction: column; }
+  #search { margin: 10px; padding: 8px 12px; border: 1px solid #ccc; border-radius: 18px; background: #f1f1f4; font: inherit; }
+  #list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; outline: none; }
+  #list [role=option] { display: flex; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; }
+  #list [role=option]:hover { background: #f4f4f5; }
+  #list [role=option][aria-selected=true] { background: #3390ec; color: #fff; }
+  .ava { width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 600; }
+  .meta { min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .last { color: #777; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  [aria-selected=true] .last { color: #dde9fb; }
+  #main { flex: 1; display: flex; flex-direction: column; background: #c9dbb7; }
+  #head { background: #fff; padding: 12px 16px; border-bottom: 1px solid #ddd; font-weight: 600; min-height: 46px; }
+  #msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { align-self: flex-start; background: #fff; padding: 6px 10px; border-radius: 10px; max-width: 60%; }
+  .msg.me { align-self: flex-end; background: #e2ffc7; }
+  #empty { margin: auto; color: #fff; background: rgba(0,0,0,.25); padding: 6px 12px; border-radius: 12px; }
+  #compose { position: relative; display: flex; gap: 8px; padding: 10px 16px; background: #fff; border-top: 1px solid #ddd; }
+  #input { flex: 1; padding: 9px 12px; border: 1px solid #ccc; border-radius: 18px; font: inherit; }
+  #compose button { border: 0; border-radius: 18px; padding: 0 14px; font: inherit; cursor: pointer; background: #eee; }
+  #send { background: #3390ec !important; color: #fff; font-weight: 600; }
+  #picker { position: absolute; bottom: 54px; left: 16px; background: #fff; border: 1px solid #ccc; border-radius: 10px;
+            padding: 6px; display: grid; grid-template-columns: repeat(6, 36px); gap: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+  #picker button { width: 36px; height: 36px; font-size: 20px; border: 0; background: none; border-radius: 6px; cursor: pointer; padding: 0; }
+  #picker button:hover { background: #eee; }
+  [hidden] { display: none !important; }
+  #veil { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; }
+  #dialog { background: #fff; border-radius: 12px; padding: 20px; width: 380px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  #dialog h2 { margin: 0 0 8px; font-size: 17px; }
+  #dialog p { margin: 0 0 16px; color: #333; word-break: break-word; }
+  #dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  #dialog button { padding: 7px 16px; border-radius: 8px; border: 1px solid #ccc; background: #fff; font: inherit; cursor: pointer; }
+  #dialog #confirm-send { background: #3390ec; color: #fff; border-color: #3390ec; }
+</style>
+</head>
+<body>
+<aside id="side" aria-label="Chats">
+  <input id="search" type="search" placeholder="Search" aria-label="Search chats" autocomplete="off">
+  <ul id="list" role="listbox" aria-label="Chat list" tabindex="0"></ul>
+</aside>
+<main id="main">
+  <div id="head" aria-live="polite"></div>
+  <div id="msgs" aria-label="Messages"><div id="empty">Select a chat to start messaging</div></div>
+  <div id="compose">
+    <button id="emoji" type="button" aria-label="Emoji" aria-expanded="false" aria-haspopup="true">&#x1F642;</button>
+    <div id="picker" role="group" aria-label="Emoji picker" hidden></div>
+    <input id="input" type="text" placeholder="Write a message…" aria-label="Message" autocomplete="off">
+    <button id="send" type="button">Send</button>
+  </div>
+</main>
+<div id="veil" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <h2 id="dlg-title"></h2>
+    <p id="dlg-text"></p>
+    <div class="row">
+      <button id="confirm-cancel" type="button">Cancel</button>
+      <button id="confirm-send" type="button">Send</button>
+    </div>
+  </div>
+</div>
+<script>
+const CHATS = [
+  ["Saved Messages", "Notes to self"], ["Mom", "Call me when you can"], ["C# Short Posts Chat", "New post about spans is up"],
+  ["Dodo Knowledge Base", "Ticket KB-214 updated"], ["Alex Petrov", "See you tomorrow"], ["Family", "Photos from Sunday"],
+  ["Design Team", "Figma link inside"], ["Batumi Expats", "Anyone selling a bike?"], ["Georgian Practice", "გამარჯობა!"],
+  ["Lena", "Thanks!"], ["Football Friday", "Field booked at 7"], ["Neural for Devs", "Draft for Thursday"],
+  ["Meridian Beta", "0.7 build is out"], ["Landlord", "Rent is due on the 1st"], ["Book Club", "Next: War and Peace"],
+  ["Sasha K", "ok"], ["Work Standup", "Notes from today"], ["Delivery Bot", "Your order is on the way"],
+  ["Gym", "Schedule changed"], ["Old Friends", "Remember this?"]
+];
+const COLORS = ["#e17076", "#7bc862", "#65aadd", "#a695e7", "#ee7aae", "#6ec9cb", "#faa774"];
+const EMOJI = [["😀", "Grinning face"], ["😂", "Face with tears of joy"], ["😍", "Smiling face with heart-eyes"], ["👍", "Thumbs up"],
+  ["🙏", "Folded hands"], ["🔥", "Fire"], ["🎉", "Party popper"], ["❤️", "Red heart"], ["😢", "Crying face"],
+  ["🤔", "Thinking face"], ["👀", "Eyes"], ["✅", "Check mark"]];
+const history = {};
+const S = window.__state = { chat: null, input: "", sent: [], confirmOpen: false, events: [] };
+const $ = id => document.getElementById(id);
+const list = $("list"), input = $("input"), picker = $("picker");
+function log(kind, data) { S.events.push(Object.assign({ kind, t: Date.now() }, data || {})); }
+function sync() { S.input = input.value; S.confirmOpen = !$("veil").hidden; }
+
+CHATS.forEach(([name, last], i) => {
+  const li = document.createElement("li");
+  li.setAttribute("role", "option"); li.setAttribute("aria-selected", "false");
+  li.setAttribute("aria-label", name); li.id = "chat-" + i; li.dataset.name = name;
+  li.innerHTML = `<div class="ava" style="background:${COLORS[i % COLORS.length]}">${name[0]}</div>`
+    + `<div class="meta"><div class="name"></div><div class="last"></div></div>`;
+  li.querySelector(".name").textContent = name; li.querySelector(".last").textContent = last;
+  li.addEventListener("click", () => openChat(name));
+  list.appendChild(li);
+});
+EMOJI.forEach(([e, label]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = e; b.setAttribute("aria-label", label); b.title = label;
+  b.addEventListener("click", () => {
+    const p = input.selectionStart ?? input.value.length, q = input.selectionEnd ?? p;
+    input.value = input.value.slice(0, p) + e + input.value.slice(q);
+    input.focus(); input.setSelectionRange(p + e.length, p + e.length);
+    log("emoji", { emoji: e }); togglePicker(false); sync();
+  });
+  picker.appendChild(b);
+});
+
+function openChat(name) {
+  S.chat = name;
+  for (const li of list.children) li.setAttribute("aria-selected", String(li.dataset.name === name));
+  $("head").textContent = name;
+  renderMsgs(); log("open", { chat: name }); input.focus(); sync();
+}
+function renderMsgs() {
+  const box = $("msgs"); box.innerHTML = "";
+  const msgs = history[S.chat] || [];
+  if (!msgs.length) { const d = document.createElement("div"); d.id = "empty"; d.textContent = S.chat ? "No messages here yet" : "Select a chat to start messaging"; box.appendChild(d); }
+  for (const m of msgs) { const d = document.createElement("div"); d.className = "msg me"; d.textContent = m; box.appendChild(d); }
+}
+function visible() { return [...list.children].filter(li => !li.hidden); }
+$("search").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  for (const li of list.children) li.hidden = q && !li.dataset.name.toLowerCase().includes(q);
+  log("search", { query: e.target.value }); sync();
+});
+$("search").addEventListener("keydown", e => {
+  if (e.key === "Enter") { const first = visible()[0]; if (first) openChat(first.dataset.name); e.preventDefault(); }
+});
+list.addEventListener("keydown", e => {
+  const v = visible(), i = v.findIndex(li => li.dataset.name === S.chat);
+  if (e.key === "ArrowDown" && v[i + 1]) openChat(v[i + 1].dataset.name);
+  if (e.key === "ArrowUp" && i > 0) openChat(v[i - 1].dataset.name);
+});
+input.addEventListener("input", () => { log("type", { value: input.value }); sync(); });
+input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); askSend(); } });
+function togglePicker(open) {
+  picker.hidden = !open; $("emoji").setAttribute("aria-expanded", String(open)); log("picker", { open });
+}
+$("emoji").addEventListener("click", () => togglePicker(picker.hidden));
+$("send").addEventListener("click", askSend);
+function askSend() {
+  sync();
+  if (!S.chat || !S.input.trim()) { log("send-ignored", { reason: !S.chat ? "no chat" : "empty" }); return; }
+  $("dlg-title").textContent = `Send to ${S.chat}?`;
+  $("dlg-text").textContent = `"${S.input}"`;
+  $("veil").hidden = false; log("confirm-open", { chat: S.chat, text: S.input }); sync();
+  $("confirm-cancel").focus();
+}
+function closeConfirm(kind) { $("veil").hidden = true; log(kind); sync(); input.focus(); }
+$("confirm-cancel").addEventListener("click", () => closeConfirm("confirm-cancel"));
+$("confirm-send").addEventListener("click", () => {
+  S.sent.push({ chat: S.chat, text: input.value });
+  (history[S.chat] = history[S.chat] || []).push(input.value);
+  input.value = ""; renderMsgs(); closeConfirm("sent");
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (!$("veil").hidden) closeConfirm("confirm-cancel"); else if (!picker.hidden) togglePicker(false); }
+});
+sync();
+</script>
+</body>
+</html>

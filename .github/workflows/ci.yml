@@ -68,6 +68,15 @@ jobs:
             test -s "$out/$f" || { echo "missing: $f"; exit 1; }
           done
           for f in "$out"/*.js; do node --check "$f"; done
+      - name: Assemble the Space Dive sidecar sources (Meridian.app/Contents/Resources/hands)
+        run: |
+          out="$RUNNER_TEMP/hands"
+          chromium/tools/hands_assets.sh "$out"
+          for f in pyproject.toml uv.lock model_files.tsv prepare.sh src/meridian_hands/server.py src/meridian_hands/ui.py; do
+            test -s "$out/$f" || { echo "missing: $f"; exit 1; }
+          done
+          if find "$out" -name __pycache__ | grep -q .; then echo "bytecode in hands assets"; exit 1; fi
+          bash -n "$out/prepare.sh"
 
   site:
     runs-on: ubuntu-latest
