@@ -46,7 +46,9 @@ environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 # transformers 5.3.0 (dexter-server's pin) has GHSA-fgcw-684q-jj6r, GHSA-xrqw-3rrv-vx5w and
 # GHSA-x9r9-c232-4q39; 5.15.1 is the newest that keeps huggingface-hub/tokenizers as they are. lerobot
 # 0.5.1's GR00T policy doesn't import on it: meridian_hands/__init__.py skips that module (unused).
-override-dependencies = ["pillow>=13.0.0", "diffusers>=0.38.0", "fsspec>=2026.6.0", "transformers==5.15.1"]
+# datasets <5.0.1 (lerobot caps it below 5) has GHSA-379c-qx7v-6h59 in folder builders we never call.
+override-dependencies = ["pillow>=13.0.0", "diffusers>=0.38.0", "fsspec>=2026.6.0", "transformers==5.15.1",
+                         "datasets==5.0.1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/meridian_hands"]

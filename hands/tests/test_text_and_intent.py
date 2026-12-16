@@ -93,8 +93,9 @@ def test_open_step_does_not_open_a_second_new_doc(monkeypatch):
     assert out.startswith("not opened: it is already in front")
 
 
-def test_line_breaks_are_return_keys():
-    from meridian_hands import actuators
+def test_line_breaks_are_return_keys(monkeypatch):
+    from meridian_hands import actuators, safety
+    monkeypatch.setattr(safety.GUARD, "check_keys", lambda keys: None)  # not the real screen (a locked Mac)
     posted = []
 
     class Q:
