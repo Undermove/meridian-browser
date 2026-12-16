@@ -106,3 +106,38 @@ def test_the_bar_can_take_the_keys(monkeypatch):
     # What present() does, minus putting a window on screen: the field is the first responder.
     assert controller.bar.makeFirstResponder_(controller.field)
     assert controller.bar.firstResponder() in (controller.field, controller.field.currentEditor())
+
+
+class FakeOrb:
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        return lambda *a, **k: self.calls.append((name, *a))
+
+
+def test_typed_tasks_use_the_orb_not_the_bar(monkeypatch):
+    import threading
+
+    from meridian_hands import mac, ui
+
+    monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr("meridian_hands.safety.InputWatch", FakeWatch)
+    monkeypatch.setattr(mac, "permissions", lambda: {"screen": True, "ax": True})
+    c = ui.setup_ui(FakeHands())
+    c.orb = FakeOrb()
+    c.typed = True
+    c.say("Открываю Календарь")
+    assert ("say", "Открываю Календарь") in c.orb.calls and not c.bar.isVisible()
+    c.ask_confirm("Удалить?")
+    assert any(x[0] == "confirm" for x in c.orb.calls)
+    assert any(x[0] == "say" and "Значок — да" in x[1] for x in c.orb.calls)
+    assert not c.bar.isVisible()
+    box, done = {"ok": None}, threading.Event()
+    c.pending_confirm = (box, done)
+    c.orb_stop()  # Stop on the pill = «Нет»
+    assert box["ok"] is False and done.is_set()
+    box, done = {"ok": None}, threading.Event()
+    c.pending_confirm = (box, done)
+    c.orb_clicked(False)  # the orb = «Да»
+    assert box["ok"] is True

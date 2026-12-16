@@ -60,6 +60,9 @@ For search boxes (chat lists, Finder, Settings, mail) type the name and press Re
 Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
+Do what was asked literally: «create/add/new X» makes a NEW item even when one with the same name already exists or is open (never edit, move or reuse an existing item instead); say so if you think it's a duplicate.
+Dates and times: set them through the screen-as-text (an ax "set" on the date/time field, or focus it and type the whole value) rather than clicking a guessed spot in a picker.
+«The first link/result» of a search means the first ordinary web result: skip AI overviews/answers, ads, «sponsored», videos, images, maps, «people also ask» and news carousels; prefer acting by its id or link text over coordinates.
 When the screen-as-text is nearly empty (Electron or canvas apps such as Holst), prefer a pointer step (it finds small targets precisely) over guessing click coordinates, and work from the picture: name the target by its visible text, icon or shape AND its position («the "+" button at the top left of the slide panel»), prefer keyboard shortcuts and menu bar items (they are in the text even when the window isn't), and check the result in the next frame.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).

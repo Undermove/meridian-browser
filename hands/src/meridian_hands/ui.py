@@ -633,11 +633,27 @@ class Controller(NSObject):
         if self.orb is None:
             from .orb import Orb  # noqa: PLC0415
 
-            self.orb = Orb(self.orb_clicked)
+            self.orb = Orb(self.orb_clicked, on_stop=self.orb_stop)
         return self.orb
 
     @objc.python_method
+    def orbing(self) -> bool:
+        """The orb is the one UI while a voice session or a typed task runs (the bar only takes the typing)."""
+        return getattr(self, "session", None) is not None or bool(getattr(self, "typed", False))
+
+    @objc.python_method
+    def orb_stop(self):
+        """Stop on the orb's pill: declines an open confirmation, else stops the task."""
+        if self.pending_confirm:
+            self.answer(False)
+            return
+        self.request_stop("Stop button")
+
+    @objc.python_method
     def orb_clicked(self, option):
+        if self.pending_confirm and getattr(self, "typed", False) and not option:
+            self.answer(True)  # a typed task's confirmation: the orb is «Да», Stop is «Нет»
+            return
         if option:  # ⌥-click: the typing bar
             self.stop_session("")
             self.present()
@@ -944,6 +960,14 @@ class Controller(NSObject):
         BRAKE.release()
         self.hand_focus_back()
         log.info("task requested: %s", goal)
+        if self.session is None:
+            # A typed task: the bar goes, the orb shows the work (one UI, as in a voice session).
+            self.typed = True
+            self.bar.orderOut_(None)
+            orb = self.ensure_orb()
+            orb.show()
+            orb.set("work", "Думаю")
+            orb.say(f"«{goal[:90]}»", accent=True)
         self.worker = threading.Thread(target=self.run, args=(goal, plan), daemon=True, name="task")
         self.worker.start()
 
@@ -971,7 +995,7 @@ class Controller(NSObject):
     def say(self, text):
         """Status for the person: in the orb's pills during a voice session (the bar stays away),
         in the bar otherwise."""
-        if getattr(self, "session", None) is not None and getattr(self, "orb", None) is not None:
+        if self.orbing() and getattr(self, "orb", None) is not None:
             if text and not text.startswith("●"):
                 self.orb.say(text)
             return
@@ -980,7 +1004,7 @@ class Controller(NSObject):
 
     def spaceChanged_(self, _note):
         """macOS moved to another Space: the orb and the overlay come along at once."""
-        if getattr(self, "session", None) is not None and getattr(self, "orb", None) is not None:
+        if self.orbing() and getattr(self, "orb", None) is not None:
             self.orb.show()
         if getattr(self, "worker", None) is not None and self.busy():
             self.overlay.orderFrontRegardless()
@@ -1057,7 +1081,7 @@ class Controller(NSObject):
     @objc.python_method
     def started(self):
         self.set_state("working", "Готовлюсь…")
-        if self.session is not None:
+        if self.orbing():
             self.bar.orderOut_(None)
 
     # ---------------------------------------------------------------- the agent overlay (fx.py)
@@ -1106,11 +1130,17 @@ class Controller(NSObject):
             self.fx.cursor_hide()
         if self.orb is not None and hasattr(self.orb, "acting"):
             self.orb.acting(False)
-            if self.session is not None:
+            if self.orbing():
                 if self.last_outcome == "done" and hasattr(self.orb, "done"):
                     self.orb.done("Готово")
                 elif self.last_outcome in ("not_done", "rounds", "unavailable") and hasattr(self.orb, "error"):
                     self.orb.error("Не вышло")
+                elif hasattr(self.orb, "stopped"):
+                    self.orb.stopped("Остановлено" if self.last_outcome == "stopped" else "Не сделано")
+        if getattr(self, "typed", False) and self.session is None:
+            self.typed = False
+            orb = self.orb
+            AppHelper.callLater(4.0, lambda: orb.hide() if orb is not None and not self.orbing() and not self.busy() else None)
 
     @objc.python_method
     def news(self, event):
@@ -1191,18 +1221,22 @@ class Controller(NSObject):
 
     @objc.python_method
     def ask_confirm(self, question):
-        if getattr(self, "session", None) is not None and self.orb is not None:
+        if self.orbing() and self.orb is not None:
             if hasattr(self.orb, "confirm"):
                 self.orb.confirm("Нужны вы")
             else:
                 self.orb.set("idle", "Нужны вы")
-            self.orb.say(f"{question} Скажите «да» или «нет»")
+            how = "Скажите «да» или «нет»" if self.session is not None else "Значок — да, «Стоп» — нет"
+            self.orb.say(f"{question} {how}")
             return
         self.set_state("confirm", f"Проверьте: {question}")
         self.bar.orderFrontRegardless()
 
     @objc.python_method
     def hide_confirm(self):
+        if self.orbing() and self.orb is not None:
+            self.orb.set("work", "Продолжаю")
+            return
         self.set_state("working", "Продолжаю…")
 
 
