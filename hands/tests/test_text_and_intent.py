@@ -95,10 +95,11 @@ def test_prompt_prefers_select_then_pointer():
     ("Мне мне надо список чатов в тайме полистать вверх.", "instruction"),
 ])
 
+def test_classify_real_phrases(phrase, kind):
+    assert classify(phrase) == kind
+
 
 def test_text_range_keeps_the_final_period():
     text = "И снились милые черты.\n"
     r = find_range(text, "И снились милые черты.")
     assert text[r[0]:r[0] + r[1]] == "И снились милые черты."
-def test_classify_real_phrases(phrase, kind):
-    assert classify(phrase) == kind
