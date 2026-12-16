@@ -547,7 +547,54 @@ def parse(text: str, apps: list[str], timeout: float = 1.0) -> Intent | None:
     return from_raw(raw, rest, apps)
 
 
+LLM_MAX_WORDS = 5  # the local model only for short commands; longer or ambiguous phrases go to the planner
+STOP_WORDS = re.compile(r"\b(стоп|стой|хватит|останов\w*|прекрати\w*|отмен\w*|пауза|stop|enough|cancel|halt|pause)\b")
+INSIDE_APP = re.compile(r"\b(чат\w*|chat|канал\w*|channel|тред\w*|thread|переписк\w*|диалог\w*|спейс\w*|space|вкладк\w*|tab)\b")
+
+
+def named_in(app: str, text: str) -> bool:
+    """The app is named in the phrase itself (a word that resolves to exactly it), not guessed."""
+    t = clean(text)
+    if app.lower() in t:
+        return True
+    words = [w for w in re.findall(r"[\w-]+", t) if len(w) >= 3]
+    words += [w[:-1] for w in words if len(w) >= 5]  # «телегу» → «телег» (Russian endings)
+    chunks = words + [" ".join(p) for p in zip(words, words[1:])]
+    return any(resolve_app(c, [app]) == app for c in chunks)
+
+
+def trusted(intent: Intent | None, text: str, by_model: bool) -> Intent | None:
+    """A fast-path intent only when it's safe to act without the planner."""
+    if intent is None:
+        return None
+    t = clean(text)
+    n = len(spoken(text).split())
+    if by_model and n > LLM_MAX_WORDS:
+        plain = intent.kind in ("tempo", "scroll") or (intent.kind == "keys" and all(
+            len(st.get("keys", [])) == 1 for st in intent.steps))  # arrows and single keys, no shortcuts
+        if not plain or n > MAX_WORDS:
+            return None
+    if intent.kind == "app":
+        name = intent.steps[0].get("name")
+        if name is not None and (not named_in(name, text) or (INSIDE_APP.search(t) and name.lower() not in t)):
+            return None  # «открой чат инфраструктура» is a chat in the front app, not ChatGPT
+    if intent.kind == "stop" and not STOP_WORDS.search(t):
+        return None  # «закрой кодекс», «вернись туда, где был» are tasks, not a stop
+    if by_model and intent.kind == "press":
+        m = re.search(r'Click "(.*)"', intent.steps[0].get("instruction", ""))
+        label = clean(m.group(1)) if m else ""
+        if not label or label not in t:
+            return None
+    return intent
+
+
 def fast_intent(text: str, apps: list[str], confirm_open: bool = False) -> Intent | None:
+    intent = _fast_intent(text, apps, confirm_open)
+    by_model = getattr(intent, "_by_model", False)
+    return trusted(intent, text, by_model)
+
+
+def _fast_intent(text: str, apps: list[str], confirm_open: bool = False) -> Intent | None:
     """Regex first, then the LLM; None means the planner. An «открой X» the regex caught but no app
     matches gets a second look from the LLM («открой мне телегу»). Yes/no only while a question
     is open (`confirm_open`), otherwise they're nothing to do here."""
@@ -567,6 +614,8 @@ def fast_intent(text: str, apps: list[str], confirm_open: bool = False) -> Inten
     intent = parse(text, apps)
     if intent is not None and intent.kind in ("yes", "no") and not confirm_open:
         return None
+    if intent is not None:
+        intent._by_model = True
     return intent
 
 

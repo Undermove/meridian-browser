@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -70,6 +71,10 @@ def presses_again(rows) -> bool:
     return any(r[2] >= PLAY_NUMBERS.button_threshold or r[3] >= PLAY_NUMBERS.button_threshold for r in rows)
 
 
+def wants_right_click(instruction: str) -> bool:
+    return bool(re.search(r"right[- ]?click|secondary click|context menu|правой кнопк|правый клик|контекстн", instruction, re.I))
+
+
 class Pointer:
     """The agent's mouse: model rows (canvas 0..1) -> actuator events (source points).
     Mirrors vla_client.screen.MousePolicy, the client the model was trained with."""
@@ -77,6 +82,7 @@ class Pointer:
     def __init__(self, actuator: Actuator, cursor: tuple[float, float]):
         self.actuator = actuator
         self.x, self.y = cursor  # canvas px
+        self.allow_right = False  # a «click» is the left button unless the instruction asks for a right-click
         self.left = self.right = False
         self.acc = 0.0
         self.unreported = 0.0
@@ -97,6 +103,8 @@ class Pointer:
         x, y, lv, rv, sv = row
         want_l = lv > PLAY_NUMBERS.button_threshold
         want_r = rv > PLAY_NUMBERS.button_threshold
+        if want_r and not self.allow_right:  # the model's right button on a plain click: the left one
+            want_l, want_r = True, False
         scroll = sv if abs(sv) >= PLAY_NUMBERS.scroll_threshold else 0.0
         released = (self.left and not want_l) or (self.right and not want_r)
         if not released:
@@ -187,6 +195,7 @@ class Engine:
         state = ConnectionState(cfg, prompt)
         state.begin(SESSION)
         pointer = Pointer(actuator, cursor or (CANVAS_W / 2, CANVAS_H / 2))
+        pointer.allow_right = wants_right_click(instruction)
         result = Result("timeout")
         steps: list[tuple[int, list]] = []
         last_req: int | None = None

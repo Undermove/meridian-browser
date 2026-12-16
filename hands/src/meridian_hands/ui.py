@@ -850,18 +850,21 @@ class Controller(NSObject):
             return
         if self.pending_confirm:  # a question is open: «да» / «нет» answers it
             answer = yes_no(rest)
-            if answer is None:
-                from . import intents_llm  # noqa: PLC0415
-
-                i = intents_llm.fast_intent(words, [], confirm_open=True)
-                answer = {"yes": True, "no": False}.get(i.kind) if i else None
+            if answer is None:  # not a clear answer: the question stays open (never a guessed yes)
+                self.orb.say("Скажите просто «да» или «нет»")
+                return
             if answer is not None:
                 self.answer(answer)
                 self.orb.say("Отправляю" if answer else "Не отправляю")
                 return
-        if is_filler(rest):  # «мм», «ну», «I guess»: not a command, and never steers
+        if is_filler(rest) or not strip_lead_filler(rest):  # «мм», «Yeah.», «Ага, супер»: not a command, never steers
             log.info("voice: filler %r ignored", words)
             return
+        stripped = strip_lead_filler(words)
+        if stripped != words:
+            log.info("voice: leading filler dropped: %r -> %r", words, stripped)
+            words = stripped
+            rest, _ = strip_wake(words)
         # «Ладно, хватит играть. Давай лучше откроем холст.»: the stop and the new request in one go.
         from .intents import split_stop  # noqa: PLC0415
 
@@ -896,6 +899,12 @@ class Controller(NSObject):
             self.orb.say(f"{intent.say}: {int(_planner.TEMPO['rate'])} ходов/с")
             log.info("voice: tempo -> %.1f/s", _planner.TEMPO["rate"])
             return
+        if intent is not None and intent.kind == "back":
+            back = self.back_steps()
+            if back is None:
+                intent = None  # nowhere recorded: the planner, with the session history, decides
+            else:
+                intent.steps, intent.say = back
         if intent is not None and intent.kind == "stop":
             if self.busy():  # «стоп» during a task stops the task; otherwise it ends the session
                 self.request_stop("voice: стоп")
@@ -935,6 +944,49 @@ class Controller(NSObject):
             self.field.setStringValue_(words)
             self.go_(None)
             log.info("planner path: %.2f s from the end of the phrase to the task start", time.monotonic() - heard_end)
+
+    @objc.python_method
+    # ------------------------------------------------------------- where the session has been
+
+    @objc.python_method
+    def place_now(self):
+        from AppKit import NSWorkspace  # noqa: PLC0415
+
+        from . import mac  # noqa: PLC0415
+
+        front = NSWorkspace.sharedWorkspace().frontmostApplication()
+        app = str(front.localizedName()) if front is not None else ""
+        try:
+            space = mac.active_space()
+        except Exception:  # noqa: BLE001
+            space = None
+        return {"app": app, "space": space}
+
+    @objc.python_method
+    def remember_move(self, before, steps):
+        """After a task: if it took us to another Space or app, «вернись» can bring us back."""
+        after = self.place_now()
+        places = self.__dict__.setdefault("places", [])
+        space_keys = [st["keys"][1] for st in steps or [] if st.get("tool") == "key"
+                      and [k.lower() for k in st.get("keys", [])][:1] == ["ctrl"] and len(st["keys"]) == 2
+                      and st["keys"][1] in ("left", "right")]
+        if before.get("space") != after.get("space") and before.get("space") is not None:
+            back = {"left": "right", "right": "left"}.get(space_keys[-1]) if space_keys else None
+            places.append({"kind": "space", "dir": back, "space": before["space"]})
+        elif before.get("app") and before["app"] != after.get("app") and before["app"] != self.hands.name:
+            places.append({"kind": "app", "app": before["app"]})
+        del places[:-20]
+
+    @objc.python_method
+    def back_steps(self):
+        places = getattr(self, "places", [])
+        while places:
+            p = places.pop()
+            if p["kind"] == "space" and p.get("dir"):
+                return [{"tool": "key", "keys": ["ctrl", p["dir"]]}], "Рабочий стол " + ("←" if p["dir"] == "left" else "→")
+            if p["kind"] == "app":
+                return [{"tool": "app", "name": p["app"]}], f"Обратно в {p['app']}"
+        return None
 
     @objc.python_method
     def run_fast(self, words, steps, say, heard_end):
@@ -1059,8 +1111,14 @@ class Controller(NSObject):
             task.stop = stop  # one stop for the whole run
             task.displays, task.display_index = mac.displays(), index
             self.task = task
+            before = self.place_now()
             result = task.run()
             self.last_outcome = result["outcome"]
+            try:
+                done_steps = [st for r in task.rounds for st in getattr(r, "steps", [])] or list(plan or [])
+                self.remember_move(before, done_steps)
+            except Exception:  # noqa: BLE001
+                log.exception("place history")
             if not stop.is_set():
                 steps = sum(len(r.steps) for r in task.rounds)
                 if result["outcome"] == "done":
@@ -1246,14 +1304,37 @@ FILLER_WORDS = {"мм", "ммм", "м", "а", "ам", "эм", "э", "ну", "у�
                 "okay", "ok", "ой", "блин", "вот"}
 
 
+YES_WORDS = {"да", "ага", "угу", "отправь", "отправляй", "давай", "конечно", "ок", "окей", "подтверждаю", "можно",
+             "yes", "yeah", "yep", "ok", "okay", "send", "sure"}
+NEGATIONS = re.compile(r"\b(не|нет|ни|нельзя|стой|стоп|отмен\w*|подожди|погоди|хватит|no|not|nope|don'?t|never|"
+                       r"cancel|stop|wait)\b|n't\b", re.I)
+
+
 def yes_no(text: str):
-    t = " ".join(w.strip(" .!?,") for w in text.lower().split()).strip()
-    first = t.split()[0] if t.split() else ""
-    if t in NO or first in ("нет", "no", "не"):
+    """The answer to an open confirmation. A yes is short and standalone («да», «да, отправь»,
+    «отправляй»); anything with a negation is a no; anything else is not an answer (None)."""
+    t = " ".join(w.strip(" .!?,;:…—-«»\"") for w in text.lower().split()).strip()
+    words = [w for w in t.split() if w]
+    if not words:
+        return None
+    if NEGATIONS.search(t):
         return False
-    if t in YES or first in YES:
+    if len(words) <= 3 and all(w in YES_WORDS for w in words):
         return True
     return None
+
+
+LEAD_FILLER = FILLER_WORDS | {"супер", "отлично", "класс", "хорошо", "ладно", "окей", "ок", "yeah", "yep", "yes", "да",
+                              "ага", "угу", "mm", "mmm", "um", "uh", "hmm", "oh", "ah", "well", "so", "okay", "ok",
+                              "great", "cool", "nice", "смотри", "слушай"}
+
+
+def strip_lead_filler(text: str) -> str:
+    """«Ага, супер, открой почту» → «открой почту»; «Yeah.» → ""."""
+    words = text.split()
+    while words and words[0].lower().strip(".,!?…") in LEAD_FILLER:
+        words.pop(0)
+    return " ".join(words).lstrip(" ,.!?…—-")
 
 
 def is_filler(text: str) -> bool:

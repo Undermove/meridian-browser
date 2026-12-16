@@ -21,6 +21,8 @@ chmod 755 "$dest.tmp/prepare.sh"
     cp "$hands/$f" "$dest.tmp/$f"
   done
 test -s "$dest.tmp/src/meridian_hands/server.py"
+# When these sources were committed: prepare.sh never replaces a newer installed runtime with an older bundle.
+(cd "$hands" && git log -1 --format=%ct -- . 2>/dev/null || date +%s) >"$dest.tmp/BUILD_STAMP"
 rm -rf "$dest"
 mv "$dest.tmp" "$dest"
 echo "hands assets: $dest"

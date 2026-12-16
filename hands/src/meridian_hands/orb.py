@@ -89,7 +89,7 @@ ORB = 44                     # on-screen size, pt
 K = ORB / 48                 # the 48-unit box → pt
 W, H = 420, 290              # the panel: orb + status + three reply pills, room for rings above
 TOP = 24                     # orb top inside the panel (rings and the glow need ~20 pt above it)
-SCREEN_GAP = 30              # orb top edge below the screen top
+SCREEN_GAP = 8               # orb top edge below the usable top (under the menu bar and the notch)
 OX = (W - ORB) / 2           # orb left inside the panel
 STATUS_Y = TOP + ORB + 8
 REPLIES_Y = STATUS_Y + 24 + 6
@@ -389,11 +389,26 @@ class OrbView(NSView):
 
 
 # ------------------------------------------------------------------ the orb
+def orb_area(screen):
+    """Where the orb may sit: below the menu bar and the camera notch (visibleFrame's top, and the
+    safe-area inset where macOS reports one), across the full width."""
+    full = screen.frame()
+    top = full.origin.y + full.size.height
+    vis = screen.visibleFrame()
+    top = min(top, vis.origin.y + vis.size.height)
+    try:
+        inset = screen.safeAreaInsets().top  # the notch on built-in MacBook displays
+        top = min(top, full.origin.y + full.size.height - inset)
+    except Exception:  # noqa: BLE001 - older macOS
+        pass
+    return NSMakeRect(full.origin.x, full.origin.y, full.size.width, top - full.origin.y)
+
+
 class Orb:
     """The panel with the orb and its pills (main thread only)."""
 
     def __init__(self, on_click, on_stop=None, reduce_motion=None, screen=None) -> None:
-        frame = (screen or NSScreen.mainScreen()).frame()
+        frame = orb_area(screen or NSScreen.mainScreen())
         top_y = frame.origin.y + frame.size.height - SCREEN_GAP + TOP  # the panel's top edge (Cocoa y)
         self.panel = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
             NSMakeRect(frame.origin.x + (frame.size.width - W) / 2, top_y - H, W, H),

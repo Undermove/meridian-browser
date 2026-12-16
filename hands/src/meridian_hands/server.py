@@ -251,10 +251,20 @@ def serve(hands: Hands, path: Path, sock: socket.socket | None = None) -> None:
 
 
 def client(hands: Hands, conn: socket.socket) -> None:
+    try:
+        _client(hands, conn)
+    except (BrokenPipeError, ConnectionResetError):  # a status client that hung up early
+        pass
+
+
+def _client(hands: Hands, conn: socket.socket) -> None:
     with conn, conn.makefile("rwb") as f:
         def send(obj):
-            f.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
-            f.flush()
+            try:
+                f.write((json.dumps(obj, ensure_ascii=False) + "\n").encode())
+                f.flush()
+            except (BrokenPipeError, ConnectionResetError):  # the client went away early: nothing to tell
+                pass
 
         line = f.readline()
         try:

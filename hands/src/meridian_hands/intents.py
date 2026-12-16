@@ -93,7 +93,9 @@ def match(text: str) -> Intent | None:
         return Intent("keys", [key("cmd", "alt", "w")], "⌘⌥W")
     if re.fullmatch(r"(закрой|закрыть)( это)? окно|close( the| this)? window", t):
         return Intent("keys", [key("cmd", "w")], "⌘W")
-    if t == "вернись обратно" or re.search(r"\b(предыдущ|прошл|лев)\w* (рабоч\w* )?(стол|экран)|previous (desktop|space)", t) or (
+    if re.fullmatch(r"(вернись|верни|вернёмся|вернемся|go back|return)( обратно| назад| back)?(,? туда,? где (ты |мы |я )?(был|были|была))?", t):
+        return Intent("back", [], "Возвращаюсь")
+    if re.search(r"\b(предыдущ|прошл|лев)\w* (рабоч\w* )?(стол|экран)|previous (desktop|space)", t) or (
             re.search(r"\b(сосед|следующ)\w* \w*(рабоч\w* )?(стол|экран)", t) and re.search(r"\bслева\b|\bвлево\b", t)):
         if len(t.split()) <= 9:
             return Intent("space", [key("ctrl", "left")], "Рабочий стол ←")

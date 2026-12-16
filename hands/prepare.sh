@@ -294,8 +294,18 @@ runtime_worker() {
     mv "$H/venv.tmp" "$H/venv"
   fi
 
-  # c) the app and its venv
+  # c) the app and its venv: never older than what is installed (a newer runtime stays as it is)
   mkdir -p "$H/app"
+  local bundle_stamp installed_stamp
+  bundle_stamp="$(cat "$SRC/BUILD_STAMP" 2>/dev/null || echo 0)"
+  installed_stamp="$(cat "$H/app/BUILD_STAMP" 2>/dev/null || echo 0)"
+  if [ "$installed_stamp" -gt 0 ] && [ "$installed_stamp" -ge "$bundle_stamp" ] &&
+     "$H/venv/bin/python" -I -c "import meridian_hands.server" </dev/null 2>/dev/null; then
+    log "sync: kept the installed runtime (stamp $installed_stamp >= bundle $bundle_stamp)"
+    : >"$STATE/runtime.done"
+    log "runtime: done"
+    return 0
+  fi
   for f in pyproject.toml uv.lock README.md model_files.tsv; do
     rsync -a "$SRC/$f" "$H/app/$f"
   done
@@ -306,6 +316,7 @@ runtime_worker() {
     fail "Не удалось установить $NAME. Проверьте интернет и попробуйте ещё раз." "uv sync failed"
   "$H/venv/bin/python" -I -c "import meridian_hands.server" </dev/null ||
     fail "Не удалось установить $NAME. Подробности в журнале." "the venv does not import meridian_hands"
+  echo "$bundle_stamp" >"$H/app/BUILD_STAMP"
   : >"$STATE/runtime.done"
   log "runtime: done"
 }

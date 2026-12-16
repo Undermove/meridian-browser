@@ -141,3 +141,40 @@ def test_typed_tasks_use_the_orb_not_the_bar(monkeypatch):
     c.pending_confirm = (box, done)
     c.orb_clicked(False)  # the orb = «Да»
     assert box["ok"] is True
+
+
+def test_back_goes_where_the_session_was(monkeypatch):
+    from meridian_hands import mac, ui
+
+    monkeypatch.setattr(ui, "NSEvent", FakeEvent)
+    monkeypatch.setattr("meridian_hands.safety.InputWatch", FakeWatch)
+    monkeypatch.setattr(mac, "permissions", lambda: {"screen": True, "ax": True})
+    c = ui.setup_ui(FakeHands())
+    monkeypatch.setattr(c, "place_now", lambda: {"app": "Telegram", "space": 2})
+    c.remember_move({"app": "Telegram", "space": 1}, [{"tool": "key", "keys": ["ctrl", "right"]}])
+    assert c.back_steps() == ([{"tool": "key", "keys": ["ctrl", "left"]}], "Рабочий стол ←")
+    c.places = [{"kind": "app", "app": "Notes"}]
+    assert c.back_steps()[0] == [{"tool": "app", "name": "Notes"}]
+    assert c.back_steps() is None
+
+
+def test_orb_sits_below_the_menu_bar_and_the_notch():
+    from AppKit import NSMakeRect
+
+    from meridian_hands.orb import orb_area
+
+    class Insets:
+        top = 38.0
+
+    class NotchedScreen:
+        def frame(self):
+            return NSMakeRect(0, 0, 1512, 982)
+
+        def visibleFrame(self):
+            return NSMakeRect(0, 0, 1512, 945)  # below a 37 pt menu bar
+
+        def safeAreaInsets(self):
+            return Insets()
+
+    a = orb_area(NotchedScreen())
+    assert a.origin.y + a.size.height <= 982 - 38

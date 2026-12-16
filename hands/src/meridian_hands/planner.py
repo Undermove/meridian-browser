@@ -60,6 +60,7 @@ For search boxes (chat lists, Finder, Settings, mail) type the name and press Re
 Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
+After Return or Send, a step result may carry "CHECK: …": trust it over your guess, and say plainly whether it was sent. Never press ↑ in an empty message field of a chat (it edits your last message).
 Do what was asked literally: «create/add/new X» makes a NEW item even when one with the same name already exists or is open (never edit, move or reuse an existing item instead); say so if you think it's a duplicate.
 Dates and times: set them through the screen-as-text (an ax "set" on the date/time field, or focus it and type the whole value) rather than clicking a guessed spot in a picker.
 «The first link/result» of a search means the first ordinary web result: skip AI overviews/answers, ads, «sponsored», videos, images, maps, «people also ask» and news carousels; prefer acting by its id or link text over coordinates.
@@ -440,6 +441,15 @@ def settle(seconds: float, real: bool = True, quiet_s: float = 0.35, step_s: flo
     return "waited"
 
 
+def sent_check(before: str | None, after: str | None) -> str:
+    """Said plainly to the planner after a send-like step: the draft field before vs after."""
+    if before and before.strip() and not (after or "").strip():
+        return "CHECK: the draft field is now empty, so it WAS SENT/POSTED (do not say it wasn't)"
+    if before and after and before.strip() == after.strip():
+        return "CHECK: the draft is still in the field: not sent"
+    return "CHECK: look at the screen text to see whether it was sent before saying so"
+
+
 def is_url(t: str) -> bool:
     """A link of any scheme (https:, mailto:, x-apple.systempreferences:, …), not a path."""
     return "://" in t or bool(re.match(r"^[a-z][a-z0-9+.-]{2,}:(?![\\/])", t, re.I)) and not t.lower().startswith("file:")
@@ -526,8 +536,12 @@ def routed(goal: str, fast, smart, replay=None):
 
 
 # Controls whose press sends, deletes, buys or publishes: always asked, whatever the planner says.
-CONSEQUENTIAL = re.compile(r"\b(send|delete|buy|pay|place order|post|publish|submit|transfer|empty trash)\b|"
-                           r"\b(отправ|удал|купить|покуп|оплат|заказ|опубликов|перевест|очистить корзину)", re.I)
+CONSEQUENTIAL = re.compile(r"\b(send|delete|buy|pay|place order|post|publish|submit|transfer|empty trash|edit message|"
+                           r"edit post|save edit)\b|"
+                           r"\b(отправ|удал|купить|покуп|оплат|заказ|опубликов|перевест|очистить корзину|редактировать сообщение|"
+                           r"изменить сообщение)", re.I)
+# The screen says a posted message is being edited: typing or Return there changes it for everyone.
+EDITING = re.compile(r"\b(edit(ing)? message|editing)\b|редактирование|изменение сообщения|изменить сообщение", re.I)
 
 # What Return can do through a visible control: send or publish (never delete/buy: those need the default button).
 SENDS = re.compile(r"\b(send|post|publish|submit|reply)\b|\b(отправ|опубликов|ответить)", re.I)
@@ -877,7 +891,15 @@ class Task:
             from .ax import label_in  # noqa: PLC0415
 
             label = label_in(str(step.get("instruction", ""))) or str(step.get("instruction", ""))
-        elif tool == "key" and [str(k).lower() for k in step.get("keys", [])] in (["return"], ["enter"], ["cmd", "return"], ["cmd", "enter"]):
+        keys = [str(k).lower() for k in step.get("keys", [])] if tool == "key" else []
+        snap = getattr(self, "snap", None)
+        on_screen = list(snap.items.values()) if snap is not None else []
+        if any(EDITING.search(it["label"]) for it in on_screen) and tool in ("key", "type", "ax"):
+            return "Editing a message that is already posted"
+        if keys in (["up"], ["cmd", "up"]) and any(SENDS.search(it["label"]) for it in on_screen
+                                                    if it["role"].lower() in ("button", "axbutton")):
+            return "↑ here may edit your last sent message"
+        if tool == "key" and keys in (["return"], ["enter"], ["cmd", "return"], ["cmd", "enter"]):
             # Return presses the window's default button (a «Delete» in a dialog), or sends where a Send
             # control sits (chats). Return in a field of one's own note or event is not asked about.
             if self.snap is None:
@@ -893,6 +915,27 @@ class Task:
         return None
 
     def run_step(self, step: dict) -> str:
+        """One step; after a send-like one, what the screen says really happened."""
+        risky = self.consequential(step) is not None
+        world = self.world if self.on_real_screen() else None
+        draft = getattr(world, "focused_value", None)
+        before = None
+        if risky and draft is not None:
+            try:
+                before = draft()
+            except Exception:  # noqa: BLE001
+                before = None
+        out = self._run_step(step)
+        if risky and draft is not None and not str(out).startswith(("declined", "stopped", "failed", "paused", "handed")):
+            time.sleep(0.6)
+            try:
+                out = f"{out}; {sent_check(before, draft())}"
+            except Exception:  # noqa: BLE001
+                pass
+            log.info("after a send-like step: %s", out)
+        return out
+
+    def _run_step(self, step: dict) -> str:
         if self.stop.is_set():
             return "stopped"
         what = self.consequential(step)

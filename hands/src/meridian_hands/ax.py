@@ -253,3 +253,10 @@ class MacWorld:
 
     def act(self, snap, eid, do, value="", actuator=None, origin=(0.0, 0.0)):
         return act(snap, eid, do, value, actuator, origin)
+
+    def focused_value(self) -> str | None:
+        """The text in the focused field of the front app (a draft), or None when there isn't one."""
+        root, _ = front_app()
+        el = _attr(root, "AXFocusedUIElement") if root is not None else None
+        v = _attr(el, "AXValue") if el is not None else None
+        return v if isinstance(v, str) else None

@@ -17,7 +17,8 @@ def test_window_commands():
 def test_spaces():
     assert match("Перейди на соседний рабочий стол").kind == "space"
     assert match("следующий экран").steps == [{"tool": "key", "keys": ["ctrl", "right"]}]
-    assert match("вернись обратно").steps == [{"tool": "key", "keys": ["ctrl", "left"]}]
+    assert match("вернись обратно").kind == "back"  # where the session was before, not a fixed key
+    assert match("вернись обратно туда где ты был").kind == "back"
 
 
 def test_arrows_and_keys():
