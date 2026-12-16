@@ -676,6 +676,19 @@ class Task:
                 if places:
                     ui += ("\nWhere this session has been (oldest first; «that browser / there / on that desktop» = the"
                            f" previous place, go back there first): {places}")
+                if self.canvas_doc_in_front():
+                    try:
+                        from . import page  # noqa: PLC0415
+
+                        lines = page.docs_text_lines()
+                        if lines:
+                            ui += ("\nThe document's visible text, line by line (read from the page; select by these words"
+                                   " with {\"tool\":\"select\",\"text\":\"first words\",\"to\":\"last words\"}):\n"
+                                   + "\n".join(f"  {i + 1}: {ln['text']}" for i, ln in enumerate(lines[:60])))
+                        else:
+                            ui += "\nThe document's visible text: (empty)"
+                    except Exception as error:  # noqa: BLE001
+                        log.info("docs text through Meridian: %s", error)
                 notes = getattr(self, "session_notes", None)
                 if notes:
                     ui += ("\nThe person also said earlier, thinking aloud or commenting (context only, NOT"
@@ -776,6 +789,51 @@ class Task:
         log.info("screen as text: %d elements in %.0f ms", len(self.snap.items) if self.snap else 0,
                  (time.perf_counter() - t) * 1000)
         self.maybe_preload()
+
+    def canvas_doc_in_front(self) -> bool:
+        return bool(self.snap is not None and CANVAS_TITLES.search(str(getattr(self.snap, "title", "") or ""))
+                    and front_browser().startswith("Meridian"))
+
+    def page_select(self, text: str, to: str = "") -> str:
+        """Exact selection on a canvas document (Google Docs), from where the page itself drew the words
+        (read through Meridian's bridge): a drag from the first letter to the last, then a check of what
+        the document reports as selected."""
+        from . import ax, page  # noqa: PLC0415
+
+        try:
+            bridge = page.bridge_for_front()
+            lines = page.docs_text_lines(bridge)
+        except Exception as error:  # noqa: BLE001
+            return f"failed: can't read the document through Meridian ({error}); use a pointer step"
+        start = page.word_box(lines, text)
+        end = page.word_box(lines, to) if to else start
+        if start is None or end is None:
+            shown = " / ".join(ln["text"] for ln in lines[:12])
+            return f"failed: «{(to or text)[:40]}» isn't on the visible page (lines: {shown[:300]})"
+        root, _ = ax.front_app()
+        win = ax._attr(root, "AXFocusedWindow") if root is not None else None
+        area = ax.web_area(win, 0.4) if win is not None else None
+        frame = ax._frame(area) if area is not None else None
+        if frame is None:
+            return "failed: no page area found; use a pointer step"
+        ox, oy = getattr(self.source, "origin", (0.0, 0.0))
+        x0, y0 = frame[0] + start[0] + 1 - ox, frame[1] + start[1] + start[3] / 2 - oy
+        x1, y1 = frame[0] + end[0] + end[2] - 1 - ox, frame[1] + end[1] + end[3] / 2 - oy
+        self.actuator.move(x0, y0, frozenset())
+        self.actuator.press(x0, y0, "left", 1)
+        for i in range(1, 13):
+            self.actuator.move(x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12, frozenset({"left"}))
+            time.sleep(0.012)
+        self.actuator.release(x1, y1, "left", 1)
+        time.sleep(0.15)
+        try:
+            got = page.selected_text(bridge)
+        except Exception:  # noqa: BLE001
+            got = None
+        want = f"{text}…{to}" if to else text
+        if got is None:
+            return f"selected «{want[:60]}» by the page's own layout (not confirmed)"
+        return f"selected «{str(got).strip()[:80]}»"
 
     def window_is_opaque(self) -> bool:
         """The front window gives (almost) no text: a canvas, a game, an app drawn without Accessibility."""
@@ -1277,6 +1335,8 @@ class Task:
                 from . import ax  # noqa: PLC0415
 
                 if tool == "select":
+                    if self.canvas_doc_in_front():
+                        return self.page_select(str(step.get("text", "")), str(step.get("to", "")))
                     return ax.select_text(str(step.get("text", "")), nth=int(step.get("nth", 1) or 1))
                 if tool == "caret":
                     return ax.place_caret(after=str(step.get("after", "")), before=str(step.get("before", "")))
