@@ -243,6 +243,18 @@ def snapshot(limit: int = 150) -> Snapshot:
     return snap
 
 
+def in_web(el, depth: int = 40) -> bool:
+    """True for an element inside a web page (an AXWebArea above it). Web apps built on Closure and the like
+    (Google Docs' dialogs, checkboxes, OK) ignore AXPress yet report success, so these get a real click."""
+    for _ in range(depth):
+        if el is None:
+            return False
+        if _attr(el, "AXRole") == "AXWebArea":
+            return True
+        el = _attr(el, "AXParent")
+    return False
+
+
 def act(snap: Snapshot, eid: str, do: str, value: str = "", actuator=None, origin=(0.0, 0.0)) -> str:
     """Acts on an element of the real Mac by id: press (AXPress), click (a real click at its centre),
     set (AXValue, then focus)."""
@@ -260,7 +272,8 @@ def act(snap: Snapshot, eid: str, do: str, value: str = "", actuator=None, origi
         AS.AXUIElementSetAttributeValue(it["el"], "AXFocused", True)
         err = AS.AXUIElementSetAttributeValue(it["el"], "AXValue", value)
         return "set" if err == 0 else f"failed: couldn't set {eid}"
-    if do == "press" and AS.AXUIElementPerformAction(it["el"], "AXPress") == 0:
+    if do == "press" and not (actuator is not None and in_web(it["el"])) \
+            and AS.AXUIElementPerformAction(it["el"], "AXPress") == 0:
         return "pressed"
     if actuator is None:
         return f"failed: can't click {eid}"

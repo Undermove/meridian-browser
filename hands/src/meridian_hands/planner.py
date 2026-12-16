@@ -933,7 +933,7 @@ class Task:
         double = instruction.lower().startswith(("double-click", "double click"))
         right = instruction.lower().startswith(("right-click", "right click"))
         button = "right" if right else "left"
-        if role in ax.PRESS_ACTION and not double and not right:
+        if role in ax.PRESS_ACTION and not double and not right and not ax.in_web(element):
             import ApplicationServices as AS  # noqa: PLC0415
 
             from .safety import GUARD  # noqa: PLC0415
