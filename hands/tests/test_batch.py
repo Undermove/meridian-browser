@@ -30,10 +30,10 @@ def streamed(replies, calls, hook=None):
 
 
 def test_apply_edit_replaces_appends_and_removes_by_id():
-    q = [{"id": "s2", "tool": "type", "text": "a"}, {"id": "s3", "tool": "key", "keys": ["enter"]}]
-    out = apply_edit(q, {"set": [{"id": "s2", "tool": "type", "text": "b"}, {"id": "s9", "tool": "wait"}],
+    q = [{"sid": "s2", "tool": "type", "text": "a"}, {"sid": "s3", "tool": "key", "keys": ["enter"]}]
+    out = apply_edit(q, {"set": [{"sid": "s2", "tool": "type", "text": "b"}, {"sid": "s9", "tool": "wait"}],
                          "remove": ["s3"]})
-    assert out == [{"id": "s2", "tool": "type", "text": "b"}, {"id": "s9", "tool": "wait"}]
+    assert out == [{"sid": "s2", "tool": "type", "text": "b"}, {"sid": "s9", "tool": "wait"}]
     assert apply_edit(q, {}) == q
 
 
@@ -47,9 +47,9 @@ def test_a_correction_while_steps_play_edits_the_queue_without_a_restart():
             task.tell("нет, напиши «пока»")
     act.type_text = type_text
     replies = [
-        {"steps": [{"id": "s1", "tool": "type", "text": "привет"}, {"id": "s2", "tool": "type", "text": "мир"},
-                   {"id": "s3", "tool": "key", "keys": ["enter"]}], "say": "", "done": False},
-        {"edit": {"set": [{"id": "s2", "tool": "type", "text": "пока"}], "remove": ["s3"]}, "say": "Исправляю"},
+        {"steps": [{"sid": "s1", "tool": "type", "text": "привет"}, {"sid": "s2", "tool": "type", "text": "мир"},
+                   {"sid": "s3", "tool": "key", "keys": ["enter"]}], "say": "", "done": False},
+        {"edit": {"set": [{"sid": "s2", "tool": "type", "text": "пока"}], "remove": ["s3"]}, "say": "Исправляю"},
         {"steps": [], "say": "Готово", "done": True},
     ]
     task = Task("Напиши привет мир", None, Src(), act, ask=streamed(replies, calls))
@@ -57,7 +57,7 @@ def test_a_correction_while_steps_play_edits_the_queue_without_a_restart():
     typed = [e[1] for e in act.log if e[0] == "type"]
     assert out["outcome"] == "done" and typed == ["привет", "пока"]
     assert not any(e[0] == "keys" for e in act.log)  # the removed Return never played
-    assert "YOUR STEPS ARE PLAYING" in calls[1] and '"id": "s2"' in calls[1] and "пока" in calls[1]
+    assert "YOUR STEPS ARE PLAYING" in calls[1] and '"sid": "s2"' in calls[1] and "пока" in calls[1]
     assert task.steers == 1
 
 
@@ -69,7 +69,7 @@ def test_a_steer_that_stops_plans_again_from_a_new_image():
         act.log.append(("type", text))
         task.tell("стой, не туда")
     act.type_text = type_text
-    replies = [{"steps": [{"id": "s1", "tool": "type", "text": "a"}, {"id": "s2", "tool": "type", "text": "b"}],
+    replies = [{"steps": [{"sid": "s1", "tool": "type", "text": "a"}, {"sid": "s2", "tool": "type", "text": "b"}],
                 "say": "", "done": False},
                {"stop": True, "say": "Понял"},
                {"steps": [], "say": "Остановился", "done": True}]
@@ -133,7 +133,7 @@ def test_started_on_a_partial_it_waits_for_the_rest():
         if n == 1:
             threading.Timer(0.2, lambda: task.tell("Открой чат инфраструктура и напиши привет")).start()
     replies = [{"steps": [], "say": "", "done": False},
-               {"steps": [{"id": "s1", "tool": "type", "text": "привет"}], "say": "", "done": False},
+               {"steps": [{"sid": "s1", "tool": "type", "text": "привет"}], "say": "", "done": False},
                {"steps": [], "say": "Готово", "done": True}]
     task.ask = streamed(replies, calls, hook)
     out = task.run()

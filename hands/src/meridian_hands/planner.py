@@ -82,7 +82,7 @@ Add "confirm":"<question>" to a step that sends, posts, buys or deletes; it runs
 System permission or security prompts (Allow/OK/Open System Settings, passwords, Keychain): never accept them; only Don't Allow/Cancel, and only when the person asked. Otherwise reply done=false with say "Это системное разрешение — решите сами".
 Plan the whole path at once, across screens: a control that an earlier step opens is named by its visible text in a pointer step (Dexter waits for it to show). You get a new image after the batch, or as soon as a step fails (the steps after it are dropped). Never type passwords.
 Each step starts playing the moment you finish writing it, while you write the rest: write steps in the order they play and never write a step you may want to take back (a step with "confirm" still waits for the person's «да»).
-Give every step an "id" ("s1", "s2"…; never reuse one in this task). When the person says something while your steps play, you get the steps still queued, by id, and reply {"edit":{"set":[steps],"remove":["s4"]},"say":"…"}: a step in "set" with a queued id replaces it, with a new id it goes after the queue; "remove" drops queued ids; {"edit":{}} keeps the queue; "stop":true drops the whole queue and you plan again from a new image.
+Give every step a "sid" ("s1", "s2"…; never reuse one in this task; it is not an ax element id). When the person says something while your steps play, you get the steps still queued, by sid, and reply {"edit":{"set":[steps],"remove":["s4"]},"say":"…"}: a step in "set" with a queued sid replaces it, with a new sid it goes after the queue; "remove" drops queued sids; {"edit":{}} keeps the queue; "stop":true drops the whole queue and you plan again from a new image.
 "look":{"x":…,"y":…,"w":…,"h":…} (pixels of THIS image) in a reply: your next image is that area, enlarged (check bold text, a checkbox, a small label). A reply without "look" brings back the whole screen.
 "area":{"x":…,"y":…,"w":…,"h":…} on a pointer step limits Dexter to that part of THIS image (a menu, a panel, a list), with some margin; only for a target THIS image shows.
 Prefer keyboard shortcuts when they are certain (⌘W, ⌘Q, ⌘⇧D in Finder, ⌘L in browsers…): they are faster than pointing."""
@@ -717,11 +717,11 @@ def apply_edit(pending: list[dict], edit: dict) -> list[dict]:
     goes after the queue; "remove" drops queued ids. Steps that already started are not in `pending`."""
     out = list(pending)
     for key in edit.get("remove") or []:
-        out = [st for st in out if str(st.get("id")) != str(key)]
+        out = [st for st in out if str(st.get("sid")) != str(key)]
     for st in edit.get("set") or []:
         if not isinstance(st, dict) or not st.get("tool"):
             continue
-        at = next((i for i, q in enumerate(out) if st.get("id") is not None and str(q.get("id")) == str(st["id"])), None)
+        at = next((i for i, q in enumerate(out) if st.get("sid") is not None and str(q.get("sid")) == str(st["sid"])), None)
         if at is None:
             out.append(st)
         else:
@@ -1293,9 +1293,11 @@ class Task:
             return "handed over"
         if outcome.startswith("failed"):
             return "failed"
-        if outcome in ("impossible", "timeout"):  # Dexter missed: the steps after it wait, the planner looks again
+        if outcome == "impossible":  # Dexter found no such target: the steps after it wait, the planner looks again
             return "failed"
         if self.plan_once:
+            if outcome == "timeout":
+                return "failed"
             check = step.get("check")
             if check and not self.check_met(check):
                 round_.results[-1] = f"{outcome}; CHECK FAILED: {json.dumps(check, ensure_ascii=False)} not seen on the screen"
@@ -1437,7 +1439,7 @@ class Task:
         self.steers += 1
         self.look()
         path = self.snapshot(len(self.rounds) * 10 + self.steers)
-        done = [f"{st.get('id', '?')}: {json.dumps(st, ensure_ascii=False)} -> {res}"
+        done = [f"{st.get('sid', '?')}: {json.dumps(st, ensure_ascii=False)} -> {res}"
                 for st, res in zip(round_.steps, round_.results)]
         prompt = self.prompt() + self.STEER_PROMPT.format(
             said=" | ".join(said), done="; ".join(done)[-1500:] or "none",
