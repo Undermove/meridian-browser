@@ -910,6 +910,14 @@ class Task:
             bridge = page.bridge_for_front()
             lines = page.docs_text_lines(bridge)
         except Exception as error:  # noqa: BLE001
+            if not to:  # with braille support on, Docs' field takes a selected range directly
+                try:
+                    direct = ax.select_text(text)
+                    got, _ = ax.focused_selection()
+                    if direct.startswith("selected") and got.strip().lower() == text.strip().lower():
+                        return f"selected «{got[:80]}» (Docs confirms)"
+                except Exception:  # noqa: BLE001
+                    pass
             keyed = self.docs_key_select(text, to)
             if keyed is not None:
                 return keyed
