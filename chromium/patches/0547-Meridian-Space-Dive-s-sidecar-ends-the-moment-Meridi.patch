@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 17 Dec 2026 01:51:17 +0400
-Subject: [PATCH 9/9] Meridian: Space Dive's sidecar ends the moment Meridian
- does
+Subject: [PATCH] Meridian: Space Dive's sidecar ends the moment Meridian does
 
 The Space Dive copy ran the sidecar with --run and outlived Meridian for
 about a second, as launchd's orphan, until the sidecar saw Meridian gone
