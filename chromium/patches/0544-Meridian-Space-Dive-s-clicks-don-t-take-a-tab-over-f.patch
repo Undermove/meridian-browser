@@ -1,4 +1,4 @@
-From 50fbb4d1c73495feb2654f40f3c194dd9c941c5a Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 16 Dec 2026 22:04:27 +0400
 Subject: [PATCH] Meridian: Space Dive's clicks don't take a tab over from an
