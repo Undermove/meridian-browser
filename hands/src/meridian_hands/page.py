@@ -25,6 +25,9 @@ return {runs: out, dpr: window.devicePixelRatio, inner: [window.innerWidth, wind
 """
 
 
+RPC_TIMEOUT_S = 4.0  # a page read through Meridian must not hold up the planner
+
+
 class Bridge:
     """One `--mcp-bridge` process, started on first use, JSON-RPC over its stdin/stdout."""
 
@@ -40,14 +43,23 @@ class Bridge:
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      text=True, bufsize=1)
         self._rpc("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "space-dive", "version": "1"},
-                                 "capabilities": {}})
+                                 "capabilities": {}}, timeout_s=10.0)
 
-    def _rpc(self, method, params):
+    def _rpc(self, method, params, timeout_s: float = RPC_TIMEOUT_S):
+        import select  # noqa: PLC0415
+        import time  # noqa: PLC0415
+
         rid = self.next_id
         self.next_id += 1
         self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}) + "\n")
         self.proc.stdin.flush()
+        deadline = time.monotonic() + timeout_s
         while True:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([self.proc.stdout], [], [], left)[0]:
+                # Meridian holds calls ~20 s while «управляет человек»: don't make the planner wait for it.
+                self.quiet_until = time.monotonic() + 120
+                raise RuntimeError(f"the Meridian bridge didn't answer in {timeout_s:.0f} s")
             line = self.proc.stdout.readline()
             if not line:
                 raise RuntimeError("the Meridian bridge closed")

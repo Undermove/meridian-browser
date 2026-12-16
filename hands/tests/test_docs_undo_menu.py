@@ -86,3 +86,19 @@ def test_a_long_label_that_merely_contains_the_words_is_not_the_target(monkeypat
     assert ax.find("Заголовок 1", root="app") is None
     monkeypatch.setattr(ax, "walk", lambda root, deadline: iter(["box", "item"]))
     assert ax.find("Заголовок 1", root="app")[0] == "item"
+
+
+def test_a_silent_meridian_bridge_times_out_quickly_and_goes_quiet():
+    import subprocess
+    import time
+    import pytest
+    from meridian_hands.page import Bridge
+    b = Bridge("/nonexistent")
+    b.proc = subprocess.Popen(["/bin/sleep", "30"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        t = time.monotonic()
+        with pytest.raises(RuntimeError, match="didn't answer"):
+            b._rpc("tools/call", {}, timeout_s=0.3)
+        assert time.monotonic() - t < 2 and b.quiet_until > time.monotonic()
+    finally:
+        b.proc.kill()
