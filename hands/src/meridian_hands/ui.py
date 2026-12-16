@@ -865,6 +865,9 @@ class Controller(NSObject):
                 self.answer(answer)
                 self.orb.say("Отправляю" if answer else "Не отправляю")
                 return
+        if is_junk(rest):  # «Że to име wrzu»: the recognizer heard another language or noise
+            log.info("voice: junk transcript %r ignored", words)
+            return
         if is_filler(rest) or not strip_lead_filler(rest):  # «мм», «Yeah.», «Ага, супер»: not a command, never steers
             log.info("voice: filler %r ignored", words)
             return
@@ -952,10 +955,21 @@ class Controller(NSObject):
                 return
             # A new command steers: the running task stops, the new one starts (same conversation)
             # once the old one has let go (it ends within ~0.5 s; before, the new one was dropped).
-            self.request_stop(f"new command: {words}")
-            self.when_free(lambda: self.session_command_now(words, intent, heard_end))
+            self.after_typing(lambda: (self.request_stop(f"new command: {words}"),
+                                       self.when_free(lambda: self.session_command_now(words, intent, heard_end))))
             return
         self.session_command_now(words, intent, heard_end)
+
+    @objc.python_method
+    def after_typing(self, fn, tries=200):
+        """A type step in flight finishes first (up to ~20 s), so a new command never leaves half a text."""
+        task = getattr(self, "task", None)
+        if task is not None and getattr(task, "typing", False) and tries > 0:
+            if tries == 200:
+                log.info("voice: the new command waits for the typing to finish")
+            AppHelper.callLater(0.1, self.after_typing, fn, tries - 1)
+            return
+        fn()
 
     @objc.python_method
     def when_free(self, fn, tries=40):
@@ -1423,6 +1437,23 @@ def looks_imperative(sentence: str) -> bool:
     if sentence.rstrip().endswith("?") and re.search(r"\b(ты|вы|тебя|вас)\b", sentence, re.I):
         return True  # a question to it («ты меня слышишь?»)
     return any(w.lower() not in NOT_VERBS for w in IMPERATIVE.findall(sentence))
+
+
+FOREIGN_LETTERS = re.compile(r"[ąćęłńśźżŁŚŻŹąěščřžýůäöüßñçãõåøæ]", re.I)
+
+
+def is_junk(text: str) -> bool:
+    """A transcript in no language the person speaks to us in: letters of other alphabets, or Cyrillic
+    and Latin words mixed in a short phrase with no command in it."""
+    t = text.strip()
+    if not t:
+        return False
+    if FOREIGN_LETTERS.search(t):
+        return True
+    words = re.findall(r"\w+", t)
+    cyr = [w for w in words if re.search(r"[а-яё]", w, re.I)]
+    lat = [w for w in words if re.fullmatch(r"[a-z]+", w, re.I)]
+    return bool(cyr and lat) and len(words) <= 5 and not COMMAND.search(t) and len(lat) >= len(cyr)
 
 
 def classify(text: str) -> str:

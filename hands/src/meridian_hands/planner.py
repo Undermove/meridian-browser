@@ -66,10 +66,14 @@ Stay in the window you are working in: never press buttons or shortcuts that mov
 Web apps (Google Docs, Sheets, Figma, Notion…): never guess the app's keyboard shortcuts (they differ from the desktop ones and do harm); use the app's own menus and toolbar by name. If the document's text isn't in the screen text, the app may draw on a canvas: turn on its screen-reader/accessibility mode from its menus (Google Docs: Tools › Accessibility › Screen reader support, ⌘⌥Z) and look again.
 The task is a speech transcript and may contain mishearings: map odd words by sound and context («штрафу» → «строфу», «растишее» → «четверостишие»). Ask one short question only if it is truly ambiguous.
 After Return or Send, a step result may carry "CHECK: …": trust it over your guess, and say plainly whether it was sent. Never press ↑ in an empty message field of a chat (it edits your last message).
+Before opening anything, look at what is in front: if the target is already there (the same site, an empty new document of that kind, a tab with that title), use it instead of opening another.
+«Новый документ / новая заметка» with no app named and no answer earlier in this session: ask once «Где: TextEdit, Заметки или Google Документы?» (done:true, no steps); after that use the answer.
+Never select all (⌘A) to retype or reformat text: edit the exact range. Multi-line text: type it as it should look; each line break becomes Return.
+When an ax press reports "pressed", look at the next screen text for its result before trying another way; don't redo a step that worked.
 Do what was asked literally: «create/add/new X» makes a NEW item even when one with the same name already exists or is open (never edit, move or reuse an existing item instead); say so if you think it's a duplicate.
 Dates and times: set them through the screen-as-text (an ax "set" on the date/time field, or focus it and type the whole value) rather than clicking a guessed spot in a picker.
 «The first link/result» of a search means the first ordinary web result: skip AI overviews/answers, ads, «sponsored», videos, images, maps, «people also ask» and news carousels; prefer acting by its id or link text over coordinates.
-Selecting and pointing, in this order: (1) exact selection through the screen text when the text is there ({"tool":"select"}, ax steps); (2) pointer steps (Dexter) when the window exposes no text for the target: «Double-click the word "любил" in line 3», «Triple-click the line "Я вас любил"», «Drag from the start of "Я вас любил" to the end of that line»; then ⌘B/⌘I or a menu by name. Raw {"tool":"click","x":…,"y":…} only as a last resort: add "last_resort":true and say why.
+Selecting and pointing, in this order: (1) exact selection through the screen text when the text is there ({"tool":"select"}, ax steps); (2) pointer steps (Dexter) when the window exposes no text for the target: «Double-click the word "любил" in line 3», «Triple-click the line "Я вас любил"», «Drag from the start of "Я вас любил" to the end of that line»; then ⌘B/⌘I or a menu by name; toolbar buttons (Undo, Bold) by a pointer step naming them, or a menu by name. Raw {"tool":"click","x":…,"y":…} never on canvas pages (Google Docs and the like refuse it); elsewhere only as a last resort with "last_resort":true and a reason.
 When the screen-as-text is nearly empty (Electron or canvas apps such as Holst), prefer a pointer step (it finds small targets precisely) over guessing click coordinates, and work from the picture: name the target by its visible text, icon or shape AND its position («the "+" button at the top left of the slide panel»), prefer keyboard shortcuts and menu bar items (they are in the text even when the window isn't), and check the result in the next frame.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
@@ -408,6 +412,31 @@ BROWSERS = re.compile(r"^(meridian|google chrome|chrome|chromium|safari|arc|fire
                       r"vivaldi|orion|zen|dia|comet|yandex)", re.I)
 
 
+NEW_DOC_URL = re.compile(r"(docs?\.new|docs\.google\.com/document/(create|u/\d+/create)|sheets?\.new|slides?\.new)", re.I)
+EMPTY_DOC_TITLE = re.compile(r"^(Новый документ|Untitled document|Новая таблица|Untitled spreadsheet|Новая презентация"
+                             r"|Untitled presentation)\b", re.I)
+
+
+def already_open(target: str, front_title: str) -> str:
+    """The front window already shows what the open step would open: the same new empty document, or
+    the same site. Returns its title, else ""."""
+    if not front_title or not is_url(target):
+        return ""
+    kind = {"doc": "Документы|Docs", "sheet": "Таблицы|Sheets", "slide": "Презентации|Slides"}
+    if NEW_DOC_URL.search(target):
+        for key, names in kind.items():
+            if key in target.lower() or (key == "doc" and "document" in target.lower()):
+                if EMPTY_DOC_TITLE.search(front_title) and re.search(names, front_title, re.I):
+                    return front_title
+        return ""
+    host = re.sub(r"^www\.", "", re.sub(r"^[a-z]+://", "", target.lower()).split("/")[0])
+    site = host.split(".")[-2] if host.count(".") >= 1 else host
+    path = re.sub(r"^[a-z]+://[^/]+", "", target.lower()).strip("/")
+    if not path and site and re.search(rf"\b{re.escape(site)}\b", front_title, re.I):
+        return front_title  # the site's home page is asked for and the site is in front
+    return ""
+
+
 def front_browser() -> str:
     """The front app's name when it is a web browser, else ""."""
     from AppKit import NSWorkspace  # noqa: PLC0415
@@ -577,6 +606,9 @@ PLAN_ONCE = os.environ.get("MERIDIAN_HANDS_PLAN_ONCE", "0") == "1"
 PLAN_ONCE_RULES = """
 PLAN ONCE: your steps run back to back WITHOUT you; you are asked again only if one fails. Give ALL the steps that finish the task (3–8, more if needed) now, not just the first ones. Give each step whose effect shows as text a check: "check":{"appears":"<text that shows after it>"} or "check":{"gone":"<text that disappears>"}. Set "done":true when the plan finishes the task (it is verified afterwards)."""
 
+SELECT_ALL_ASKED = re.compile(r"\b(вс[её]|весь|всю|целиком|полностью|select all|everything)\b", re.I)
+CANVAS_TITLES = re.compile(r"Google (Docs|Документы|Sheets|Таблицы|Slides|Презентации)|Figma|Miro|Holst|Холст", re.I)
+
 REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here", "select", "caret", "menu"}
 
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
@@ -655,6 +687,8 @@ class Task:
             except Exception:  # noqa: BLE001
                 pass
         rules = PLAN_ONCE_RULES if self.plan_once else ""
+        if not self.on_real_screen():
+            rules += "\nHere select, caret and menu steps are NOT available: use pointer steps (and ax steps by id)."
         return f"{SYSTEM}{rules}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
@@ -748,6 +782,8 @@ class Task:
         snap = getattr(self, "snap", None)
         if snap is None or getattr(self, "world", None) is None:
             return False
+        if CANVAS_TITLES.search(str(getattr(snap, "title", "") or "")):
+            return True  # drawn on a canvas: its words aren't targets by id, even when some text shows
         if getattr(snap, "has_page", False):  # a browser tab: the page counts, not the browser's own buttons
             return sum(1 for it in snap.items.values() if it.get("page")) < 15
         inside = [it for it in snap.items.values() if it["role"] not in ("MenuBarItem",)]
@@ -1087,10 +1123,17 @@ class Task:
         if question and not self.confirm(str(question)):
             return "declined"
         tool = step.get("tool")
-        if tool == "click" and not step.get("last_resort") and self.window_is_opaque():
-            # A canvas with no text for the target: Dexter finds it by its words; a guessed pixel doesn't.
-            return ('failed: no screen text here, so don\'t guess pixels: use a pointer step that names the target'
-                    ' («Double-click the word "…"», «Click the "…" button»), or add "last_resort":true')
+        if tool in ("click", "drag") and self.window_is_opaque():
+            # A canvas with no text for the target (Google Docs, Figma…): Dexter finds it by its words and
+            # shape; a guessed pixel doesn't. No flag lifts this (last_resort was used as a loophole).
+            return ('failed: refused: raw pixel clicks/drags are not allowed on this canvas page. Use a pointer step'
+                    ' that names the target: «Click the "Undo" button in the toolbar», «Double-click the word "…" in'
+                    ' line 3», «Triple-click the line "…"», «Drag from the start of "…" to the end of "…"», or a menu'
+                    ' by name')
+        if tool == "key" and [str(k).lower() for k in step.get("keys", [])] in (["cmd", "a"], ["command", "a"]) \
+                and not SELECT_ALL_ASKED.search(self.goal):
+            return ("failed: refused: never select all to retype or reformat; edit the exact range (select those"
+                    " words, then type or format)")
         if tool in REAL_MAC_TOOLS and not self.on_real_screen():
             # A headless tab or a stand-in: never the person's real apps, windows, Spaces or URLs.
             return f"failed: {tool} isn't available here; use what is on this screen"
@@ -1150,7 +1193,13 @@ class Task:
                 self.actuator.scroll(float(step["x"]) * k, float(step["y"]) * k, int(step.get("ticks", -3)))
                 return "scrolled"
             if tool == "type":
-                self.actuator.type_text(str(step["text"]))  # the brake ends it mid-word
+                # One piece: a new spoken command waits for the typing to finish (never half a text); only
+                # the person's own hand (mouse, Esc) cuts it.
+                self.typing = True
+                try:
+                    self.actuator.type_text(str(step["text"]))
+                finally:
+                    self.typing = False
                 return "typed"
             if tool == "key":
                 keys = [str(k).lower() for k in step["keys"]]
@@ -1200,6 +1249,9 @@ class Task:
                 return f"repeated {done} moves at {TEMPO['rate']:.0f}/s"
             if tool == "open":
                 target = str(step.get("target", ""))
+                same = already_open(target, str(getattr(self.snap, "title", "") or "") if self.snap else "")
+                if same:
+                    return f"not opened: it is already in front ({same}); use it"
                 browser = front_browser()
                 if browser and is_url(target) and not target.lower().startswith(("mailto:", "x-apple")):
                     # A browser is in front: the link opens in a new tab of THIS window (macOS would send

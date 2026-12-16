@@ -53,20 +53,84 @@ def _docs_like_task():
 def test_raw_click_on_a_canvas_is_refused_without_last_resort():
     t = _docs_like_task()
     out = t._run_step({"tool": "click", "x": 300, "y": 150})
-    assert out.startswith("failed: no screen text here") and t.actuator.log == []
+    assert out.startswith("failed: refused") and t.actuator.log == []
 
 
-def test_raw_click_with_last_resort_goes_through(monkeypatch):
+@pytest.mark.parametrize("step", [  # the three raw clicks of 21:41–21:42 in Google Docs (the last one hit Undo)
+    {"tool": "click", "x": 300, "y": 86, "last_resort": True},
+    {"tool": "click", "x": 262, "y": 103, "last_resort": True},
+    {"tool": "click", "x": 105, "y": 37, "last_resort": True},
+    {"tool": "drag", "from": [100, 200], "to": [300, 200]},
+])
+def test_raw_pixels_on_a_docs_tab_are_refused_even_as_last_resort(step):
     t = _docs_like_task()
-    t.source = type("S", (), {"origin": (0, 0)})()
-    monkeypatch.setattr(t, "on_real_screen", lambda: False)
-    out = t._run_step({"tool": "click", "x": 300, "y": 150, "last_resort": True})
-    assert not out.startswith("failed: no screen text here")
+    t.snap.title = "Новый документ - Google Документы"
+    out = t._run_step(step)
+    assert out.startswith("failed: refused") and "pointer step" in out and t.actuator.log == []
+
+
+def test_select_all_retype_is_refused_unless_asked():
+    t = _docs_like_task()
+    assert t._run_step({"tool": "key", "keys": ["cmd", "a"]}).startswith("failed: refused")
+    t.goal = "выдели весь текст"
+    assert not t._run_step({"tool": "key", "keys": ["cmd", "a"]}).startswith("failed: refused")
+
+
+def test_open_reuses_an_empty_doc_in_front():
+    from meridian_hands.planner import already_open
+    assert already_open("https://docs.google.com/document/create", "Новый документ - Google Документы")
+    assert already_open("https://doc.new", "Untitled document - Google Docs")
+    assert not already_open("https://docs.google.com/document/create", "Стих - Google Документы")
+    assert already_open("https://www.youtube.com", "Lo-fi beats - YouTube")
+    assert not already_open("https://www.youtube.com/watch?v=x", "Lo-fi beats - YouTube")
+
+
+def test_open_step_does_not_open_a_second_new_doc(monkeypatch):
+    t = _docs_like_task()
+    monkeypatch.setattr(t, "on_real_screen", lambda: True)
+    t.snap.title = "Новый документ - Google Документы"
+    out = t._run_step({"tool": "open", "target": "https://docs.google.com/document/create"})
+    assert out.startswith("not opened: it is already in front")
+
+
+def test_line_breaks_are_return_keys():
+    from meridian_hands import actuators
+    posted = []
+
+    class Q:
+        kCGEventFlagMaskShift = 1
+
+        @staticmethod
+        def CGEventCreateKeyboardEvent(src, code, down):
+            return [code, down, None]
+
+        @staticmethod
+        def CGEventSetFlags(e, f):
+            pass
+
+        @staticmethod
+        def CGEventKeyboardSetUnicodeString(e, n, ch):
+            e[2] = ch
+
+    a = actuators._Quartz.__new__(actuators._Quartz)
+    a.Q, a.source = Q, None
+    a.post = posted.append
+    a.tag = lambda e: e
+    a.not_into_ourselves = lambda: None
+    a.type_text("ab\ncd")
+    returns = [e for e in posted if e[0] == 36]
+    assert len(returns) == 2 and all(e[2] is None for e in returns)  # down+up, no "\n" string
+
+
+def test_junk_transcripts():
+    from meridian_hands.ui import is_junk
+    assert is_junk("Że to име wrzu")
+    assert not is_junk("Нажми New game") and not is_junk("Открой Telegram")
 
 
 def test_prompt_prefers_select_then_pointer():
     p = planner.SYSTEM
-    assert '{"tool":"select"' in p and "Double-click the word" in p and '"last_resort":true' in p
+    assert '{"tool":"select"' in p and "Double-click the word" in p and "never on canvas pages" in p
     assert p.index("(1) exact selection") < p.index("(2) pointer steps")
 
 

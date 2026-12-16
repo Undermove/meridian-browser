@@ -192,6 +192,12 @@ class _Quartz:
         self.not_into_ourselves()
         GUARD.check_keys(None)
         for ch in text:
+            if ch in "\n\r":
+                # A line break is the Return key itself: web/canvas editors (Google Docs) drop a "\n" string.
+                for down in (True, False):
+                    self.post(self.tag(Q.CGEventCreateKeyboardEvent(self.source, 36, down)))
+                time.sleep(0.02)
+                continue
             code, shift = key_for(ch)
             for down in (True, False):
                 event = Q.CGEventCreateKeyboardEvent(self.source, code, down)
