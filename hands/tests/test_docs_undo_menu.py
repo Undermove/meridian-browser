@@ -66,3 +66,11 @@ def test_docs_select_by_keyboard_is_confirmed_by_docs(monkeypatch):
 
 def test_toolbar_undo_by_ax_label_counts():
     assert is_undo_step({"tool": "ax", "id": "e113", "do": "press", "label": "Отменить (⌘Z)"})
+
+
+def test_web_menus_keep_axpress_and_web_buttons_get_a_click(monkeypatch):
+    from meridian_hands import ax
+    tree = {"m": {"AXParent": "web"}, "web": {"AXRole": "AXWebArea"}}
+    monkeypatch.setattr(ax, "_attr", lambda e, a: tree.get(e, {}).get(a))
+    assert not ax.press_in_web("m", "MenuItem") and not ax.press_in_web("m", "AXPopUpButton")
+    assert ax.press_in_web("m", "CheckBox") and ax.press_in_web("m", "AXButton")

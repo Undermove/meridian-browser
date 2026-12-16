@@ -243,6 +243,17 @@ def snapshot(limit: int = 150) -> Snapshot:
     return snap
 
 
+# Web menus open on AXPress (Docs' «Формат», the style list) but not reliably on a synthetic click at their
+# centre; web checkboxes and buttons (Docs' dialogs) are the other way round.
+WEB_PRESS_ROLES = {"AXMenuItem", "AXMenuBarItem", "AXMenuButton", "AXPopUpButton", "AXComboBox"}
+
+
+def press_in_web(el, role: str) -> bool:
+    """True when this element should get a real click instead of AXPress."""
+    role = role if role.startswith("AX") else "AX" + role  # the snapshot keeps roles without "AX"
+    return role not in WEB_PRESS_ROLES and in_web(el)
+
+
 def in_web(el, depth: int = 40) -> bool:
     """True for an element inside a web page (an AXWebArea above it). Web apps built on Closure and the like
     (Google Docs' dialogs, checkboxes, OK) ignore AXPress yet report success, so these get a real click."""
@@ -272,7 +283,7 @@ def act(snap: Snapshot, eid: str, do: str, value: str = "", actuator=None, origi
         AS.AXUIElementSetAttributeValue(it["el"], "AXFocused", True)
         err = AS.AXUIElementSetAttributeValue(it["el"], "AXValue", value)
         return "set" if err == 0 else f"failed: couldn't set {eid}"
-    if do == "press" and not (actuator is not None and in_web(it["el"])) \
+    if do == "press" and not (actuator is not None and press_in_web(it["el"], str(it.get("role", "")))) \
             and AS.AXUIElementPerformAction(it["el"], "AXPress") == 0:
         return "pressed"
     if actuator is None:
