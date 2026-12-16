@@ -90,6 +90,8 @@ def find(label: str, root=None):
         if not text:
             continue
         score = 3 if text == want else 2 if text.startswith(want) else 1 if want in text else 0
+        if score < 3 and len(text) > max(2 * len(want), len(want) + 16):
+            score = 0  # «Заголовок 1» is not the style box «Список Стили. Выбран пункт Заголовок 1.»
         if not score:
             continue
         fr = _frame(e)

@@ -37,6 +37,9 @@ DOUBLE_CLICK_S = 0.5
 UNTIL_EVERY_FRAMES = 15
 
 
+WALL_FACTOR = 2.5  # a pointer step ends after timeout_s × this in wall time, whatever the frame count
+
+
 @dataclass
 class Result:
     outcome: str  # released | complete | impossible | until | timeout | stopped | paused
@@ -206,6 +209,8 @@ class Engine:
         fit = None
         frame = 0
         while frame < timeout_s * hz:
+            if time.perf_counter() - started > timeout_s * WALL_FACTOR:
+                break  # slow inference (a busy Mac): the timeout holds in wall time too (113 s seen on 16.12)
             now = frame / hz
             if stop is not None and stop.is_set():
                 result.outcome = "stopped"

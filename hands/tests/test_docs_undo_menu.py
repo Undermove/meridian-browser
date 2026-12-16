@@ -74,3 +74,15 @@ def test_web_menus_keep_axpress_and_web_buttons_get_a_click(monkeypatch):
     monkeypatch.setattr(ax, "_attr", lambda e, a: tree.get(e, {}).get(a))
     assert not ax.press_in_web("m", "MenuItem") and not ax.press_in_web("m", "AXPopUpButton")
     assert ax.press_in_web("m", "CheckBox") and ax.press_in_web("m", "AXButton")
+
+
+def test_a_long_label_that_merely_contains_the_words_is_not_the_target(monkeypatch):
+    from meridian_hands import ax
+    els = {"box": ("AXStaticText", "Список Стили. Выбран пункт Заголовок 1."), "item": ("AXMenuItem", "Заголовок 1 Ctrl+Alt+1")}
+    monkeypatch.setattr(ax, "walk", lambda root, deadline: iter(["box"]))
+    monkeypatch.setattr(ax, "_attr", lambda e, a: els[e][0] if a == "AXRole" else None)
+    monkeypatch.setattr(ax, "_label", lambda e: els[e][1])
+    monkeypatch.setattr(ax, "_frame", lambda e: (0, 0, 50, 20))
+    assert ax.find("Заголовок 1", root="app") is None
+    monkeypatch.setattr(ax, "walk", lambda root, deadline: iter(["box", "item"]))
+    assert ax.find("Заголовок 1", root="app")[0] == "item"
