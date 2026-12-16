@@ -60,6 +60,9 @@ For search boxes (chat lists, Finder, Settings, mail) type the name and press Re
 Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
+Stay in the window you are working in: never press buttons or shortcuts that move the page to another window, Space or browser (e.g. «Open in <Space>», ⌘O in Meridian) unless asked.
+Web apps (Google Docs, Sheets, Figma, Notion…): never guess the app's keyboard shortcuts (they differ from the desktop ones and do harm); use the app's own menus and toolbar by name. If the document's text isn't in the screen text, the app may draw on a canvas: turn on its screen-reader/accessibility mode from its menus (Google Docs: Tools › Accessibility › Screen reader support, ⌘⌥Z) and look again.
+The task is a speech transcript and may contain mishearings: map odd words by sound and context («штрафу» → «строфу», «растишее» → «четверостишие»). Ask one short question only if it is truly ambiguous.
 After Return or Send, a step result may carry "CHECK: …": trust it over your guess, and say plainly whether it was sent. Never press ↑ in an empty message field of a chat (it edits your last message).
 Do what was asked literally: «create/add/new X» makes a NEW item even when one with the same name already exists or is open (never edit, move or reuse an existing item instead); say so if you think it's a duplicate.
 Dates and times: set them through the screen-as-text (an ax "set" on the date/time field, or focus it and type the whole value) rather than clicking a guessed spot in a picker.
@@ -398,6 +401,19 @@ def claude_stream(model: str = "sonnet", timeout_s: float = 120.0):
     return ask
 
 
+BROWSERS = re.compile(r"^(meridian|google chrome|chrome|chromium|safari|arc|firefox|microsoft edge|brave browser|opera|"
+                      r"vivaldi|orion|zen|dia|comet|yandex)", re.I)
+
+
+def front_browser() -> str:
+    """The front app's name when it is a web browser, else ""."""
+    from AppKit import NSWorkspace  # noqa: PLC0415
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    name = str(front.localizedName() or "") if front is not None else ""
+    return name if BROWSERS.match(name) else ""
+
+
 def default_browser() -> str:
     """The app macOS opens web links with."""
     from AppKit import NSURL, NSFileManager, NSWorkspace  # noqa: PLC0415
@@ -420,16 +436,21 @@ def _screen_state():
     return pid, mine
 
 
-def settle(seconds: float, real: bool = True, quiet_s: float = 0.35, step_s: float = 0.1) -> str:
+def settle(seconds: float, real: bool = True, quiet_s: float = 0.35, step_s: float = 0.1, stop=None) -> str:
     """«wait N»: up to N seconds, but done as soon as the screen has changed (an app came forward, a
     window or sheet opened) and then stayed still for a moment. Nothing changes: the full N."""
-    if not real:
-        time.sleep(seconds)
-        return "waited"
     t0 = time.monotonic()
+    if not real:
+        while time.monotonic() - t0 < seconds:
+            if stop is not None and stop.is_set():
+                return "stopped"
+            time.sleep(min(step_s, seconds))
+        return "waited"
     first = last = _screen_state()
     still_since = None
     while time.monotonic() - t0 < seconds:
+        if stop is not None and stop.is_set():  # a stop is acknowledged within 0.1 s, even mid-wait
+            return "stopped"
         time.sleep(step_s)
         now = _screen_state()
         if now != last:
@@ -600,9 +621,21 @@ class Task:
                 running = sorted({str(a.localizedName()) for a in NSWorkspace.sharedWorkspace().runningApplications()
                                   if a.localizedName() and a.activationPolicy() == 0})
                 ui += "\nRunning apps (use these exact names in app steps): " + ", ".join(running)
+                front = front_browser()
                 browser = default_browser()
-                if browser:
+                if front:
+                    ui += (f"\nA browser is in front: {front}. «This browser» = this front window; open steps open"
+                           " links in a new tab here.")
+                elif browser:
                     ui += f"\nThe person's browser (\"the browser\" means this one; URLs open there): {browser}"
+                places = getattr(self, "places_text", "")
+                if places:
+                    ui += ("\nWhere this session has been (oldest first; «that browser / there / on that desktop» = the"
+                           f" previous place, go back there first): {places}")
+                said = getattr(self, "remarks", None)
+                if said:
+                    ui += ("\nThe person said meanwhile (comments or extra wishes for THIS task; follow any concrete"
+                           " wish, ignore praise): " + " | ".join(said[-5:]))
             except Exception:  # noqa: BLE001
                 pass
         return f"{SYSTEM}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
@@ -1060,7 +1093,17 @@ class Task:
                     time.sleep(1.0 / TEMPO["rate"])
                 return f"repeated {done} moves at {TEMPO['rate']:.0f}/s"
             if tool == "open":
-                return open_target(str(step.get("target", "")))
+                target = str(step.get("target", ""))
+                browser = front_browser()
+                if browser and is_url(target) and not target.lower().startswith(("mailto:", "x-apple")):
+                    # A browser is in front: the link opens in a new tab of THIS window (macOS would send
+                    # it to the default browser, possibly another one on another Space).
+                    self.actuator.keys(["cmd", "t"])
+                    settle(0.6, real=True, stop=self.stop)
+                    self.actuator.type_text(target)
+                    self.actuator.keys(["return"])
+                    return f"opened in a new tab of the front {browser} window"
+                return open_target(target)
             if tool == "annotate":
                 k = 1 / getattr(self, "planner_scale", 1.0)
                 ox, oy = getattr(self.source, "origin", (0.0, 0.0))
@@ -1083,7 +1126,7 @@ class Task:
                         result += f"; now seeing display {index}, where its window is"
                 return result
             if tool == "wait":
-                return settle(min(float(step.get("seconds", 1)), 5.0), real=self.on_real_screen())
+                return settle(min(float(step.get("seconds", 1)), 5.0), real=self.on_real_screen(), stop=self.stop)
             return f"failed: unknown tool {tool!r}"
         except Stopped:
             return "stopped"

@@ -915,8 +915,11 @@ class Controller(NSObject):
         if arrows(words) and arrows_done >= len(arrows(words)):
             return  # already done while the person spoke
         if self.busy():
-            if intent is None and len(rest.split()) < 3:
-                log.info("voice: %r while busy: too short to steer, ignored", words)
+            if intent is None and not is_command(rest):
+                # Praise, complaints, comments («Ага, супер, отлично», «Прекрасно…»): the task goes on;
+                # the words reach the planner as a remark at its next round.
+                self.__dict__.setdefault("remarks", []).append(words[:200])
+                log.info("voice: %r while busy: a remark, the task goes on", words)
                 return
             # A new command steers: the running task stops, the new one starts (same conversation)
             # once the old one has let go (it ends within ~0.5 s; before, the new one was dropped).
@@ -976,6 +979,17 @@ class Controller(NSObject):
         elif before.get("app") and before["app"] != after.get("app") and before["app"] != self.hands.name:
             places.append({"kind": "app", "app": before["app"]})
         del places[:-20]
+
+    @objc.python_method
+    def places_text(self) -> str:
+        out = []
+        for p in getattr(self, "places", [])[-6:]:
+            if p["kind"] == "space":
+                way = {"left": "⌃←", "right": "⌃→"}.get(p.get("dir"), "?")
+                out.append(f"was on another desktop (Space {p.get('space')}; back = {way})")
+            else:
+                out.append(f"was in {p['app']}")
+        return "; ".join(out)
 
     @objc.python_method
     def back_steps(self):
@@ -1112,6 +1126,9 @@ class Controller(NSObject):
             task.displays, task.display_index = mac.displays(), index
             self.task = task
             before = self.place_now()
+            self.remarks = []
+            task.remarks = self.remarks  # what the person says meanwhile reaches the planner
+            task.places_text = self.places_text()
             result = task.run()
             self.last_outcome = result["outcome"]
             try:
@@ -1327,6 +1344,19 @@ def yes_no(text: str):
 LEAD_FILLER = FILLER_WORDS | {"супер", "отлично", "класс", "хорошо", "ладно", "окей", "ок", "yeah", "yep", "yes", "да",
                               "ага", "угу", "mm", "mmm", "um", "uh", "hmm", "oh", "ah", "well", "so", "okay", "ok",
                               "great", "cool", "nice", "смотри", "слушай"}
+
+
+COMMAND = re.compile(
+    r"\b(открой|открыть|закрой|закрыть|создай|создать|напиши|написать|перейди|перейти|найди|найти|сделай|сделать|"
+    r"вернись|вернуться|нажми|нажать|включи|выключи|покажи|удали|добавь|запусти|переключи\w*|полистай|прокрути|"
+    r"загугли|вставь|выдели|скопируй|отправь|поставь|убери|измени|поменяй|выбери|перемести|сохрани|набери|введи|"
+    r"запиши|отформатируй|увеличь|уменьши|давай|можешь|open|close|create|write|go|find|make|click|press|type|"
+    r"search|show|delete|add|switch|scroll|select|copy|paste|send|save|move)\b", re.I)
+
+
+def is_command(text: str) -> bool:
+    """A clear request (an imperative or «можешь …»), not praise or a comment."""
+    return bool(COMMAND.search(strip_lead_filler(text)))
 
 
 def strip_lead_filler(text: str) -> str:

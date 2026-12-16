@@ -166,6 +166,37 @@ class Snapshot:
 
 
 TEXT_ROLES = PRESSABLE | {"AXHeading", "AXWindow"}
+WEB_ROLES = TEXT_ROLES | {"AXStaticText"}  # inside a page, its text is what the person refers to
+
+
+def web_area(win, budget_s: float = 0.15):
+    """The first AXWebArea in the window (a browser tab's page, an Electron app's content), or None."""
+    for e in walk(win, time.monotonic() + budget_s):
+        if _attr(e, "AXRole") == "AXWebArea":
+            return e
+    return None
+
+
+_WEB_AX_ON: set = set()
+
+
+def enable_web_ax(root, name: str) -> bool:
+    """Chromium browsers (Meridian, Chrome, Edge…) and Electron apps build the accessibility tree of
+    web content only for assistive tech: AXManualAccessibility asks for it (once per app run).
+    Returns True the first time, when the tree needs a moment to appear."""
+    import ApplicationServices as AS  # noqa: PLC0415
+    from AppKit import NSWorkspace  # noqa: PLC0415
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    pid = front.processIdentifier() if front is not None else 0
+    if not pid or pid in _WEB_AX_ON:
+        return False
+    _WEB_AX_ON.add(pid)
+    err = AS.AXUIElementSetAttributeValue(root, "AXManualAccessibility", True)
+    if err != 0:  # not Chromium/Electron; AXEnhancedUserInterface is the older switch some apps honour
+        return False
+    log.info("web accessibility on for %s (pid %d)", name, pid)
+    return True
 
 
 def snapshot(limit: int = 150) -> Snapshot:
@@ -173,21 +204,32 @@ def snapshot(limit: int = 150) -> Snapshot:
     root, name = front_app()
     if root is None:
         return Snapshot({})
+    if enable_web_ax(root, name):
+        time.sleep(0.4)  # the web content's tree is built on request
     win = _attr(root, "AXFocusedWindow") or root
-    deadline = time.monotonic() + 0.5
-    items, n = {}, 0
-    for e in walk(win, deadline):
-        role = str(_attr(e, "AXRole") or "")
-        if role not in TEXT_ROLES or role == "AXGroup":
-            continue
-        label = _label(e)
-        fr = _frame(e)
-        if not label or fr is None or fr[2] < 2 or fr[3] < 2:
-            continue
-        n += 1
-        items[f"e{n}"] = {"role": role[2:], "label": label[:60], "frame": fr, "el": e}
-        if n >= limit:
-            break
+    items, n, seen = {}, 0, set()
+    # A browser or Electron window: the page itself first (its text too), then the window's chrome.
+    page = web_area(win)
+    parts = [(page, time.monotonic() + 0.4, WEB_ROLES, limit - 40)] if page is not None else []
+    parts.append((win, None, TEXT_ROLES, limit))
+    for top, deadline, roles, cap in parts:
+        deadline = deadline or (time.monotonic() + 0.3 if page is not None else time.monotonic() + 0.5)
+        for e in walk(top, deadline):
+            if n >= cap:
+                break
+            role = str(_attr(e, "AXRole") or "")
+            if role not in roles or role == "AXGroup":
+                continue
+            label = _label(e)
+            fr = _frame(e)
+            if not label or fr is None or fr[2] < 2 or fr[3] < 2:
+                continue
+            key = (role, label[:60], tuple(round(v) for v in fr))
+            if key in seen:
+                continue
+            seen.add(key)
+            n += 1
+            items[f"e{n}"] = {"role": role[2:], "label": label[:60], "frame": fr, "el": e}
     bar = _attr(root, "AXMenuBar")  # the menu bar: present even when the window itself is opaque to AX
     for item in (_attr(bar, "AXChildren") or [])[1:16] if bar is not None else []:
         label = _label(item)
