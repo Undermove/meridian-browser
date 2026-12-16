@@ -211,7 +211,7 @@ def test_docs_steps_report_what_docs_selected(monkeypatch):
 
 def test_prompt_teaches_docs_editing():
     p = planner.SYSTEM
-    assert "Never press ⌘⌥Z" in p and "Triple-click the line" in p and "шрифта Брайля" in p
+    assert "Never press ⌘⌥Z" in p and "Найти и заменить" in p and "⌘F, type the words exactly" in p and "шрифта Брайля" in p
 
 
 def test_the_bridge_goes_quiet_after_person_in_control():
