@@ -8,7 +8,9 @@ backbone is converted to bf16, so the fp32 copy doesn't stay resident.
 
 from __future__ import annotations
 
+import contextlib
 import gc
+import json
 import os
 import logging
 from pathlib import Path
@@ -19,11 +21,34 @@ from safetensors import safe_open
 
 from dexter_server import mlx_runner
 from dexter_server.config import CAPTURE_SIZES, HEAD_MODULES, HEAD_PREFIX
+from dexter_server import runner as dexter_runner
 from dexter_server.runner import require_model_dir
 
 log = logging.getLogger(__name__)
 
 CACHE_LIMIT_BYTES = 256 << 20
+# Smaller inputs (16 still cases: 14/16 vs 12/16, 307 vs 888 ms per inference, 0.48 vs 1.68 s per click):
+# a 640x360-equivalent frame (stock 960x540) and the 224 px fovea at its native size (stock upscaled to 672).
+FRAME_PIXELS = int(os.environ.get("MERIDIAN_HANDS_DEXTER_FRAME_PIXELS", "230400"))
+FOVEA_RENDER_PX = int(os.environ.get("MERIDIAN_HANDS_DEXTER_FOVEA_PX", "224"))  # a multiple of 32
+
+
+def sized_config(config: dict) -> dict:
+    return {**config, "max_image_pixels": FRAME_PIXELS, "fovea_render_px": FOVEA_RENDER_PX}
+
+
+def checkpoint_with_sizes(stock):
+    """The stock scratch checkpoint, with our input sizes in its config (image pipeline, layout and
+    runner all read them from there)."""
+
+    @contextlib.contextmanager
+    def patched(model_dir):
+        with stock(model_dir) as scratch:
+            path = Path(scratch) / dexter_runner.PRETRAINED_DIR / dexter_runner.CONFIG_FILE
+            path.write_text(json.dumps(sized_config(json.loads(path.read_text()))))
+            yield scratch
+
+    return patched
 
 
 def load_heads_lean(config, hidden: int, weights_file: Path):
@@ -83,12 +108,13 @@ def load_runner(model_dir: Path, *, torch_threads: int = 2):
     keep_torch_on_cpu()
     torch.set_num_threads(torch_threads)
     mx.set_cache_limit(CACHE_LIMIT_BYTES)
-    stock = mlx_runner.load_heads, mlx_runner.load_backbone_weights
+    stock = mlx_runner.load_heads, mlx_runner.load_backbone_weights, mlx_runner.loadable_checkpoint
     mlx_runner.load_heads, mlx_runner.load_backbone_weights = load_heads_lean, load_backbone_lean
+    mlx_runner.loadable_checkpoint = checkpoint_with_sizes(stock[2])
     try:
         runner = mlx_runner.MlxRunner.load(model_dir, mx.bfloat16, CAPTURE_SIZES)
     finally:
-        mlx_runner.load_heads, mlx_runner.load_backbone_weights = stock
+        mlx_runner.load_heads, mlx_runner.load_backbone_weights, mlx_runner.loadable_checkpoint = stock
     bits = int(os.environ.get("MERIDIAN_HANDS_DEXTER_BITS", "8"))
     if bits in (4, 8):
         import mlx.nn as nn  # noqa: PLC0415
@@ -101,5 +127,6 @@ def load_runner(model_dir: Path, *, torch_threads: int = 2):
         log.info("Dexter-1 backbone quantized to %d-bit", bits)
     gc.collect()
     mx.clear_cache()
-    log.info("Dexter-1 loaded: MLX active %.0f MB", mx.get_active_memory() / 2**20)
+    log.info("Dexter-1 loaded: MLX active %.0f MB; frame %d px, fovea %d px (max_image_pixels=%s)",
+             mx.get_active_memory() / 2**20, FRAME_PIXELS, FOVEA_RENDER_PX, getattr(runner, "max_image_pixels", "?"))
     return runner
