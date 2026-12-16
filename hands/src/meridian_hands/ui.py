@@ -1390,14 +1390,32 @@ COMMAND = re.compile(
 
 
 MUSING = re.compile(r"давай(те)? (подумаем|посмотрим|разбер[её]мся|прикинем)|подумать|я думаю|наверное|может быть|"
-                    r"не знаю|кажется|интересно|посмотрим|хм+\b|мне (это )?(пока )?(.{0,20})?не (нужно|надо|используем)|"
+                    r"не знаю|кажется|интересно|посмотрим|хм+\b|мне (это )?(пока )?(.{0,20}\s)?не (нужно|надо|используем)|"
                     r"это провал|провал\b|пока не нужно", re.I)
 BLAME = re.compile(r"\b(зачем|почему|нафига|какого)\b.{0,12}\b(ты|вы)\b|\bты (что|чего)\b", re.I)
 SOFT_STARTS = re.compile(r"\bдавай(те)? (так|подумаем|посмотрим|разберемся|разберёмся)\b", re.I)
 
 
+IMPERATIVE = re.compile(r"\b[а-яё]{2,}(?:ай|яй|уй|ой|и|ь|ите|йте|ьте)\b", re.I)
+NOT_VERBS = {"какой", "такой", "другой", "большой", "этой", "той", "моей", "твоей", "своей", "одной", "мои", "твои",
+             "свои", "они", "или", "если", "ни", "ли", "и", "мне", "тебе", "себе", "вообще", "очень", "блин", "кстати",
+             "строки", "буквы", "слова", "стихи", "вкладки", "окна", "папки", "заметки", "ссылки", "кнопки", "чуть",
+             "почти", "опять", "здесь", "нормально", "ты", "мы", "вы", "чувак", "пожалуйста", "смотри", "слушай", "знаешь"}
+COMMENT_WORDS = re.compile(r"\b(супер|отлично|прекрасно|класс|круто|хорошо|ладно|окей|ок|спасибо|молодец|блин|провал|"
+                           r"ужас|кошмар|ага|угу|да|нет|ну|mm+|um+|yeah|ничего не понимает|тупит)\b", re.I)
+
+
+def looks_imperative(sentence: str) -> bool:
+    if COMMAND.search(sentence):
+        return True
+    if sentence.rstrip().endswith("?") and re.search(r"\b(ты|вы|тебя|вас)\b", sentence, re.I):
+        return True  # a question to it («ты меня слышишь?»)
+    return any(w.lower() not in NOT_VERBS for w in IMPERATIVE.findall(sentence))
+
+
 def classify(text: str) -> str:
-    """instruction | comment | musing | unsure: only instructions become actions."""
+    """instruction | comment | musing | unsure: only instructions become actions. Leans to instruction:
+    a phrase is set aside only on positive evidence (thinking aloud, or praise/complaint with no verb)."""
     t = strip_lead_filler(text)
     if not t:
         return "comment"
@@ -1405,7 +1423,7 @@ def classify(text: str) -> str:
     has_cmd = blamed = False
     for sent in sentences:
         core = re.sub(r"\bне (нужно|надо)\b", "", SOFT_STARTS.sub("", sent), flags=re.I)
-        if not COMMAND.search(core):
+        if not looks_imperative(core):
             continue
         has_cmd = True
         if BLAME.search(sent) or MUSING.search(sent):
@@ -1414,7 +1432,12 @@ def classify(text: str) -> str:
         return "instruction"
     if has_cmd:
         return "unsure"
-    return "musing" if MUSING.search(t) else "comment"
+    if MUSING.search(t):
+        return "musing"
+    words = re.findall(r"\w+", t)
+    if COMMENT_WORDS.search(t) or len(words) <= 2:
+        return "comment"
+    return "instruction"  # e.g. a clarification («Чат называется Меридиан Ма»): the task needs it
 
 
 def is_command(text: str) -> bool:

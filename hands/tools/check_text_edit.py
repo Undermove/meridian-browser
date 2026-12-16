@@ -1,126 +1,169 @@
-"""Text by reference on a real native app, hidden: TextEdit opens a throwaway poem with no window
-shown (hides=True, activates=False), and the AX text tools select a word, bold it (menu by name),
-replace a line and move a stanza. Skipped when TextEdit is already running (never the person's).
-Needs Accessibility (run under the Space Dive helper). usage: python -I check_text_edit.py [--visible]
-Hidden (the default) TextEdit creates no AX windows, so the real edit needs --visible (a TextEdit window
-shows for a few seconds, behind the front app): only on a GO."""
-import os
+"""Text by reference on a real TextEdit, in a NEW UNTITLED document only (never a file): select a word,
+bold it (menu by name), replace a line, move a stanza; then TextEdit quits without saving.
+Skipped when TextEdit is already running (never the person's). Aborts on any human input (this check
+sends no input events at all: everything goes through Accessibility). Needs Accessibility (run under
+the Space Dive helper). A TextEdit window shows for a few seconds: run only on a GO.
+usage: python -I check_text_edit.py --visible"""
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import ApplicationServices as AS  # noqa: E402
-from AppKit import NSURL, NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration  # noqa: E402
+import Quartz  # noqa: E402
+from AppKit import NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration  # noqa: E402
 from Foundation import NSDate, NSRunLoop  # noqa: E402
 
 from meridian_hands import ax  # noqa: E402
 
 POEM = ("Я помню чудное мгновенье:\nПередо мной явилась ты,\nКак мимолетное виденье,\nКак гений чистой красоты.\n\n"
         "В томленьях грусти безнадежной,\nВ тревогах шумной суеты,\nЗвучал мне долго голос нежный\nИ снились милые черты.\n")
+STANZA = "В томленьях грусти безнадежной,\nВ тревогах шумной суеты,\nЗвучал мне долго голос нежный\nИ снились милые черты."
 BUNDLE = "com.apple.TextEdit"
+STARTED = time.monotonic()
+
+
+class HumanInput(Exception):
+    pass
+
+
+def idle_s():
+    return Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType)
 
 
 def spin(s):
-    NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(s))
+    end = time.monotonic() + s
+    while time.monotonic() < end:
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.05))
+        if idle_s() < time.monotonic() - STARTED:
+            raise HumanInput()
 
 
 def main():
+    if "--visible" not in sys.argv:
+        print("SKIP: needs --visible (a TextEdit window shows): only on a GO")
+        return 0
     if NSRunningApplication.runningApplicationsWithBundleIdentifier_(BUNDLE):
         print("SKIP: TextEdit is already running (the person's)")
         return 0
     if not AS.AXIsProcessTrusted():
         print("SKIP: no Accessibility here")
         return 0
-    d = Path(tempfile.mkdtemp(prefix="sd-textedit-"))
-    f = d / "Space Dive test poem.txt"
-    f.write_text(POEM)
+    rows, ok_all = [], True
+
+    def step(name, fn, check):
+        nonlocal ok_all
+        t = time.perf_counter()
+        try:
+            out = fn()
+            ok = bool(check(out))
+        except HumanInput:
+            raise
+        except Exception as e:  # noqa: BLE001
+            out, ok = f"error: {e}", False
+        ms = round((time.perf_counter() - t) * 1000)
+        rows.append((name, "ok" if ok else "fail", ms, str(out)[:90]))
+        ok_all &= ok
+        spin(0.15)
+        return out
+
     ws = NSWorkspace.sharedWorkspace()
     cfg = NSWorkspaceOpenConfiguration.configuration()
     cfg.setActivates_(False)
-    cfg.setHides_("--visible" not in sys.argv)  # hidden apps' windows aren't in AX: --visible only on a GO
     cfg.setAddsToRecentItems_(False)
-    app_url = ws.URLForApplicationWithBundleIdentifier_(BUNDLE)
-    ws.openURLs_withApplicationAtURL_configuration_completionHandler_([NSURL.fileURLWithPath_(str(f))], app_url, cfg, None)
-    results, ok = {}, True
+    ws.openApplicationAtURL_configuration_completionHandler_(ws.URLForApplicationWithBundleIdentifier_(BUNDLE), cfg, None)
     try:
         pid = None
-        for _ in range(60):
+        for _ in range(100):
             spin(0.1)
             apps = NSRunningApplication.runningApplicationsWithBundleIdentifier_(BUNDLE)
             if apps:
                 pid = apps[0].processIdentifier()
                 break
         app_el = AS.AXUIElementCreateApplication(pid)
-        for _ in range(30):
+        for _ in range(100):
             spin(0.1)
-            if ax._attr(app_el, "AXMenuBar") is not None:
+            if apps[0].isFinishedLaunching() and ax._attr(app_el, "AXMenuBar") is not None:
                 break
-        if not (ax._attr(app_el, "AXWindows") or []):
-            results["new"] = ax.press_menu(["File", "New"], app_el)  # a fresh untitled document
+        spin(1.0)
+        step("new untitled document (File › New)", lambda: ax.press_menu(["File", "New"], app_el), lambda r: r.startswith("pressed"))
         area = None
-        for _ in range(150):
+        for _ in range(80):
             spin(0.1)
-            for w in ax._attr(app_el, "AXWindows") or []:
+            focused = ax._attr(app_el, "AXFocusedWindow")  # a window of an app not activated isn't in AXWindows
+            for w in (ax._attr(app_el, "AXWindows") or []) + ([focused] if focused is not None else []):
+                if ax._attr(w, "AXDocument") or ax._attr(w, "AXSubrole") != "AXStandardWindow":
+                    continue  # only our new untitled document (no file behind it), never the open panel
                 for e in ax.walk(w, time.monotonic() + 0.5):
                     if ax._attr(e, "AXRole") == "AXTextArea":
                         area = e
-                        break
             if area is not None:
-                if "чудное" not in (ax._attr(area, "AXValue") or ""):
-                    AS.AXUIElementSetAttributeValue(area, "AXValue", POEM)
-                    spin(0.2)
-                if "чудное" in (ax._attr(area, "AXValue") or ""):
-                    break
+                break
         if area is None:
-            kids = ax._attr(app_el, "AXChildren") or []
-            print("debug pid", pid, "windows", len(ax._attr(app_el, "AXWindows") or []),
-                  "children", [ax._attr(k, "AXRole") for k in kids][:8], "hidden", ax._attr(app_el, "AXHidden"), results)
-        assert area is not None, "no text area"
-
-        # 1. select a word, bold it through the menu
-        t = time.perf_counter()
-        r = ax.select_text("чудное мгновенье", el=area)
-        results["select"] = (r, ax.get_range(area), round((time.perf_counter() - t) * 1000))
-        ok &= ax.get_range(area) == (8, 16)
-        # TextEdit opens .txt as plain text: make it rich first (Format › Make Rich Text), then bold.
-        results["rich"] = ax.press_menu(["Format", "Make Rich Text"], app_el)
-        spin(0.5)
-        ax.select_text("чудное мгновенье", el=area)
-        results["bold"] = ax.press_menu(["Format", "Font", "Bold"], app_el)
-        spin(0.3)
-        rng = AS.AXValueCreate(AS.kAXValueCFRangeType, (8, 16))
-        err, attributed = AS.AXUIElementCopyParameterizedAttributeValue(area, "AXAttributedStringForRange", rng, None)
-        font = attributed.attribute_atIndex_effectiveRange_("AXFont", 0, None) if err == 0 and attributed else None
-        results["font"] = dict(font) if font else None
-        ok &= bool(font) and "bold" in str(font.get("AXFontName", "")).lower()
-
-        # 2. replace a line
-        ax.select_text("Передо мной явилась ты", el=area)
-        results["replace"] = ax.replace_selection("Передо мной возникла ты", el=area)
-        value = ax._attr(area, "AXValue")
-        ok &= "Передо мной возникла ты," in value and "явилась" not in value
-
-        # 3. move the second stanza to the top
-        stanza = "В томленьях грусти безнадежной,\nВ тревогах шумной суеты,\nЗвучал мне долго голос нежный\nИ снились милые черты."
-        ax.select_text(stanza, el=area)
-        results["cut"] = ax.replace_selection("", el=area)
-        results["caret"] = ax.place_caret(el=area, before="Я помню")
-        results["paste"] = ax.replace_selection(stanza + "\n\n", el=area)
-        value = ax._attr(area, "AXValue")
-        ok &= value.startswith("В томленьях грусти") and value.index("Я помню") > value.index("милые черты")
-        results["final"] = value
+            cg = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID)
+            print("cg windows of pid:", [(w.get("kCGWindowLayer"), w.get("kCGWindowIsOnscreen"), dict(w.get("kCGWindowBounds")))
+                                         for w in cg if w.get("kCGWindowOwnerPID") == pid])
+            print("ax children:", [(ax._attr(k, "AXRole"), ax._attr(k, "AXTitle")) for k in ax._attr(app_el, "AXChildren") or []],
+                  "focused window:", ax._attr(app_el, "AXFocusedWindow"))
+            print("windows:", [(ax._attr(w, "AXTitle"), ax._attr(w, "AXSubrole"), ax._attr(w, "AXDocument"))
+                               for w in ax._attr(app_el, "AXWindows") or []])
+        assert area is not None, "no untitled document appeared"
+        step("put the poem in (AXValue)", lambda: AS.AXUIElementSetAttributeValue(area, "AXValue", POEM),
+             lambda r: r == 0 and "чудное" in (ax._attr(area, "AXValue") or ""))
+        step("select «чудное мгновенье»", lambda: ax.select_text("чудное мгновенье", el=area),
+             lambda r: ax.get_range(area) == (8, 16))
+        step("bold (Format › Font › Bold)", lambda: ax.press_menu(["Format", "Font", "Bold"], app_el),
+             lambda r: (r.startswith("pressed") and is_bold(area, 8, 16)) or print("font:", font_at(area, 8, 16), raw_font(area)))
+        step("select line «Передо мной явилась ты»", lambda: ax.select_text("Передо мной явилась ты", el=area),
+             lambda r: r.startswith("selected"))
+        step("replace the line", lambda: ax.replace_selection("Передо мной возникла ты", el=area),
+             lambda r: "возникла ты," in (ax._attr(area, "AXValue") or "") and "явилась" not in (ax._attr(area, "AXValue") or ""))
+        step("select the 2nd stanza", lambda: ax.select_text(STANZA, el=area), lambda r: r.startswith("selected"))
+        step("cut it", lambda: ax.replace_selection("", el=area), lambda r: "томленьях" not in (ax._attr(area, "AXValue") or ""))
+        step("caret before «Я помню»", lambda: ax.place_caret(el=area, before="Я помню"), lambda r: r == "caret at 0")
+        step("paste the stanza at the top", lambda: ax.replace_selection(STANZA + "\n\n", el=area),
+             lambda r: (ax._attr(area, "AXValue") or "").startswith("В томленьях")
+             and (ax._attr(area, "AXValue") or "").index("Я помню") > (ax._attr(area, "AXValue") or "").index("милые черты."))
+        print("final text:\n" + (ax._attr(area, "AXValue") or ""))
+    except HumanInput:
+        print("ABORT: human input")
+        ok_all = False
+    except AssertionError as e:
+        print("FAIL:", e)
+        ok_all = False
     finally:
         for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(BUNDLE):
-            a.forceTerminate()  # the throwaway document is not saved
-        for p in d.iterdir():
-            p.unlink()
-        d.rmdir()
-    for k, v in results.items():
-        print(k, ":", v)
-    print("PASS" if ok else "FAIL")
-    return 0 if ok else 1
+            a.forceTerminate()  # the untitled document is never saved
+    for r in rows:
+        print(" → ".join(map(str, r[:3])), "|", r[3])
+    print("PASS" if ok_all else "FAIL")
+    return 0 if ok_all else 1
+
+
+def font_at(area, loc, length):
+    rng = AS.AXValueCreate(AS.kAXValueCFRangeType, (loc, length))
+    err, s = AS.AXUIElementCopyParameterizedAttributeValue(area, "AXAttributedStringForRange", rng, None)
+    if err != 0 or s is None:
+        return {}
+    f = s.attribute_atIndex_effectiveRange_("AXFont", 0, None)
+    if isinstance(f, tuple):
+        f = f[0]
+    return {"AXFontName": f.get("AXFontName") if hasattr(f, "get") else str(f)} if f else {}
+
+
+def raw_font(area):
+    rng = AS.AXValueCreate(AS.kAXValueCFRangeType, (8, 16))
+    err, s = AS.AXUIElementCopyParameterizedAttributeValue(area, "AXAttributedStringForRange", rng, None)
+    return err, (s.attributesAtIndex_effectiveRange_(0, None) if s is not None else None)
+
+
+def is_bold(area, loc, length):
+    return "bold" in str(font_at(area, loc, length).get("AXFontName", "")).lower()
+
+
+def is_bold_word(area, word):
+    r = ax.find_range(ax._attr(area, "AXValue") or "", word)
+    return r is not None and is_bold(area, *r)
 
 
 if __name__ == "__main__":

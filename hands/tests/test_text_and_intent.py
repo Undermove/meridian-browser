@@ -86,6 +86,19 @@ def test_prompt_prefers_select_then_pointer():
     ("Не нужно отправлять сообщения. Я же сказал, просто подредактируй.", "instruction"),
     ("Ага, супер, отлично. Теперь сделай так, чтобы строфы располагались как нужно в этом стихе. Супер.", "instruction"),
     ("Ну напиши ты вторую штрафу блин этого стиха.", "instruction"),
+    # verbs outside the old list and questions to it stay instructions (the suite caught these)
+    ("Ты меня слышишь?", "instruction"),
+    ("Подчеркни каждое слово Space Dive в тексте", "instruction"),
+    ("Поиграй сам как можно быстрее: ходов шестьдесят", "instruction"),
+    ("Нарисуй прямоугольник посередине и подпиши его Space Dive", "instruction"),
+    ("Чат называется Меридиан Ма.", "instruction"),
+    ("Мне мне надо список чатов в тайме полистать вверх.", "instruction"),
 ])
+
+
+def test_text_range_keeps_the_final_period():
+    text = "И снились милые черты.\n"
+    r = find_range(text, "И снились милые черты.")
+    assert text[r[0]:r[0] + r[1]] == "И снились милые черты."
 def test_classify_real_phrases(phrase, kind):
     assert classify(phrase) == kind

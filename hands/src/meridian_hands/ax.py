@@ -336,6 +336,9 @@ def find_range(text: str, want: str, after: int = 0):
     if k < 0:
         return None
     a, b = idx[k], idx[k + len(needle) - 1] + 1
+    tail = want.rstrip()[len(want.rstrip().rstrip(".,:;!?…»\"')")):]  # «…черты.» keeps its period
+    if tail and text[b:b + len(tail)] == tail:
+        b += len(tail)
     return a, b - a
 
 
@@ -368,7 +371,9 @@ def get_range(el):
     if v is None:
         return None
     ok, r = AS.AXValueGetValue(v, AS.kAXValueCFRangeType, None)
-    return (r.location, r.length) if ok else None
+    if not ok:
+        return None
+    return (r.location, r.length) if hasattr(r, "location") else (int(r[0]), int(r[1]))
 
 
 def select_text(want: str, el=None, nth: int = 1) -> str:
