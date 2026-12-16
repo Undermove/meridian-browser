@@ -31,6 +31,10 @@ def idle_s():
     return Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType)
 
 
+def spin_quiet(s):
+    NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(s))
+
+
 def spin(s):
     end = time.monotonic() + s
     while time.monotonic() < end:
@@ -69,7 +73,9 @@ def main():
 
     ws = NSWorkspace.sharedWorkspace()
     cfg = NSWorkspaceOpenConfiguration.configuration()
-    cfg.setActivates_(False)
+    activate = "--activate" in sys.argv  # menu commands need the key window: TextEdit in front (only on a GO)
+    before = ws.frontmostApplication()
+    cfg.setActivates_(activate)
     cfg.setAddsToRecentItems_(False)
     ws.openApplicationAtURL_configuration_completionHandler_(ws.URLForApplicationWithBundleIdentifier_(BUNDLE), cfg, None)
     try:
@@ -86,6 +92,9 @@ def main():
             if apps[0].isFinishedLaunching() and ax._attr(app_el, "AXMenuBar") is not None:
                 break
         spin(1.0)
+        if activate:
+            apps[0].activateWithOptions_(0)
+            spin(0.5)
         step("new untitled document (File › New)", lambda: ax.press_menu(["File", "New"], app_el), lambda r: r.startswith("pressed"))
         area = None
         for _ in range(80):
@@ -113,7 +122,8 @@ def main():
         step("select «чудное мгновенье»", lambda: ax.select_text("чудное мгновенье", el=area),
              lambda r: ax.get_range(area) == (8, 16))
         step("bold (Format › Font › Bold)", lambda: ax.press_menu(["Format", "Font", "Bold"], app_el),
-             lambda r: (r.startswith("pressed") and is_bold(area, 8, 16)) or print("font:", font_at(area, 8, 16), raw_font(area)))
+             lambda r: r.startswith("pressed") and is_bold(area, 8, 16))
+        print("font of «чудное мгновенье» after Bold:", font_at(area, 8, 16), "| before it was Helvetica")
         step("select line «Передо мной явилась ты»", lambda: ax.select_text("Передо мной явилась ты", el=area),
              lambda r: r.startswith("selected"))
         step("replace the line", lambda: ax.replace_selection("Передо мной возникла ты", el=area),
@@ -134,6 +144,10 @@ def main():
     finally:
         for a in NSRunningApplication.runningApplicationsWithBundleIdentifier_(BUNDLE):
             a.forceTerminate()  # the untitled document is never saved
+        if activate and before is not None and not before.isTerminated():
+            spin_quiet(0.5)
+            before.activateWithOptions_(0)  # focus back to the app that was in front
+            print("focus back to:", before.localizedName())
     for r in rows:
         print(" → ".join(map(str, r[:3])), "|", r[3])
     print("PASS" if ok_all else "FAIL")
