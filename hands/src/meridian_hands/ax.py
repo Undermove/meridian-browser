@@ -229,7 +229,7 @@ def snapshot(limit: int = 150) -> Snapshot:
                 continue
             seen.add(key)
             n += 1
-            items[f"e{n}"] = {"role": role[2:], "label": label[:60], "frame": fr, "el": e}
+            items[f"e{n}"] = {"role": role[2:], "label": label[:60], "frame": fr, "el": e, "page": top is page}
     bar = _attr(root, "AXMenuBar")  # the menu bar: present even when the window itself is opaque to AX
     for item in (_attr(bar, "AXChildren") or [])[1:16] if bar is not None else []:
         label = _label(item)
@@ -238,7 +238,9 @@ def snapshot(limit: int = 150) -> Snapshot:
             n += 1
             items[f"e{n}"] = {"role": "MenuBarItem", "label": label[:40], "frame": fr, "el": item}
     default = _attr(win, "AXDefaultButton")
-    return Snapshot(items, str(_attr(win, "AXTitle") or ""), name, _label(default) if default is not None else "")
+    snap = Snapshot(items, str(_attr(win, "AXTitle") or ""), name, _label(default) if default is not None else "")
+    snap.has_page = page is not None
+    return snap
 
 
 def act(snap: Snapshot, eid: str, do: str, value: str = "", actuator=None, origin=(0.0, 0.0)) -> str:
@@ -302,3 +304,137 @@ class MacWorld:
         el = _attr(root, "AXFocusedUIElement") if root is not None else None
         v = _attr(el, "AXValue") if el is not None else None
         return v if isinstance(v, str) else None
+
+
+# ------------------------------------------------------------------ text by reference
+def _norm_map(text: str):
+    """Lower-cased text with runs of spaces/punctuation folded to one space, plus a map from each
+    folded char back to the original index (so a match maps to an exact original range)."""
+    out, idx, prev_space = [], [], True
+    for i, ch in enumerate(text.replace("ё", "е").replace("Ё", "Е")):
+        if ch.isalnum():
+            out.append(ch.lower())
+            idx.append(i)
+            prev_space = False
+        elif not prev_space:
+            out.append(" ")
+            idx.append(i)
+            prev_space = True
+    return "".join(out), idx
+
+
+def find_range(text: str, want: str, after: int = 0):
+    """(location, length) of `want` in `text`, matching words and ignoring case and punctuation;
+    the exact original span (no trailing space). None when absent."""
+    hay, idx = _norm_map(text)
+    needle, _ = _norm_map(want)
+    needle = needle.strip()
+    if not needle:
+        return None
+    start_from = next((k for k, i in enumerate(idx) if i >= after), len(idx))
+    k = hay.find(needle, start_from)
+    if k < 0:
+        return None
+    a, b = idx[k], idx[k + len(needle) - 1] + 1
+    return a, b - a
+
+
+def focused_text(root=None):
+    """The focused editable text element of the front app (a document, a field) with its text."""
+    if root is None:
+        root, _ = front_app()
+    el = _attr(root, "AXFocusedUIElement") if root is not None else None
+    for _ in range(4):  # the focus may sit on a child of the text area
+        if el is None:
+            return None, ""
+        v = _attr(el, "AXValue")
+        if isinstance(v, str) and _attr(el, "AXSelectedTextRange") is not None:
+            return el, v
+        el = _attr(el, "AXParent")
+    return None, ""
+
+
+def set_range(el, location: int, length: int) -> bool:
+    import ApplicationServices as AS  # noqa: PLC0415
+
+    value = AS.AXValueCreate(AS.kAXValueCFRangeType, (location, length))
+    return AS.AXUIElementSetAttributeValue(el, "AXSelectedTextRange", value) == 0
+
+
+def get_range(el):
+    import ApplicationServices as AS  # noqa: PLC0415
+
+    v = _attr(el, "AXSelectedTextRange")
+    if v is None:
+        return None
+    ok, r = AS.AXValueGetValue(v, AS.kAXValueCFRangeType, None)
+    return (r.location, r.length) if ok else None
+
+
+def select_text(want: str, el=None, nth: int = 1) -> str:
+    """Selects exactly `want` (by its words) in the focused text; the nth occurrence."""
+    if el is None:
+        el, text = focused_text()
+    else:
+        text = _attr(el, "AXValue") or ""
+    if el is None:
+        return "failed: no focused text to select in (click into the text first)"
+    at, r = 0, None
+    for _ in range(max(1, nth)):
+        r = find_range(text, want, at)
+        if r is None:
+            return f"failed: «{want[:40]}» isn't in the focused text"
+        at = r[0] + r[1]
+    if not set_range(el, *r):
+        return "failed: this text doesn't take a selection through Accessibility; select with the pointer"
+    return f"selected «{text[r[0]:r[0] + r[1]][:60]}» ({r[1]} chars at {r[0]})"
+
+
+def place_caret(el=None, after: str = "", before: str = "") -> str:
+    if el is None:
+        el, text = focused_text()
+    else:
+        text = _attr(el, "AXValue") or ""
+    if el is None:
+        return "failed: no focused text"
+    if after or before:
+        r = find_range(text, after or before)
+        if r is None:
+            return f"failed: «{(after or before)[:40]}» isn't in the focused text"
+        at = r[0] + r[1] if after else r[0]
+    else:
+        at = len(text)
+    return f"caret at {at}" if set_range(el, at, 0) else "failed: can't place the caret here"
+
+
+def replace_selection(new: str, el=None) -> str:
+    """Puts `new` in place of the selection (AXSelectedText), without typing."""
+    import ApplicationServices as AS  # noqa: PLC0415
+
+    if el is None:
+        el, _ = focused_text()
+    if el is None:
+        return "failed: no focused text"
+    ok = AS.AXUIElementSetAttributeValue(el, "AXSelectedText", new) == 0
+    return "replaced" if ok else "failed: type the new text instead"
+
+
+def press_menu(path: list[str], app_el=None) -> str:
+    """Presses a menu item by its names (["Format", "Font", "Bold"]) in the front app's menu bar."""
+    if app_el is None:
+        app_el, _ = front_app()
+    bar = _attr(app_el, "AXMenuBar") if app_el is not None else None
+    node = bar
+    for depth, name in enumerate(path):
+        want = norm(name)
+        kids = _attr(node, "AXChildren") or []
+        if depth > 0 and len(kids) == 1 and _attr(kids[0], "AXRole") == "AXMenu":
+            kids = _attr(kids[0], "AXChildren") or []
+        hit = next((k for k in kids if norm(_label(k)) == want), None) or \
+            next((k for k in kids if norm(_label(k)).startswith(want)), None)
+        if hit is None:
+            return f"failed: no menu item «{name}» (have: {', '.join(_label(k) for k in kids[:12])})"
+        node = hit
+    import ApplicationServices as AS  # noqa: PLC0415
+
+    return "pressed " + " › ".join(path) if AS.AXUIElementPerformAction(node, "AXPress") == 0 else "failed: menu item didn't press"

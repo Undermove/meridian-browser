@@ -58,6 +58,8 @@ For search boxes (chat lists, Finder, Settings, mail) type the name and press Re
 {"tool":"repeat","keys":["left","down","right","down"],"moves":60,"rate":10} plays a key cycle fast with no thinking in between (games, repeated presses); check the result in the next frame and send another repeat. «быстрее/медленнее» change its pace live.
 {"tool":"ax","id":"e7","do":"press|click|set","value":"…"} acts on an element of the screen-as-text by id in milliseconds: press buttons, click rows/cells, set text fields. PREFER these over pointer steps; pointer (Dexter) only for things not in the list (canvas, games, video).
 Add "expect":{"text":"<a label or title that shows when it worked>"} to the reply: when it appears after your steps the task ends with no extra round. Plan the whole script at once.
+Editing text by reference (documents, notes, mail, fields): {"tool":"select","text":"чудное мгновенье","nth":1} selects exactly those words in the focused text (click into the text first); then type to replace it, or format it ({"tool":"key","keys":["cmd","b"]} bold, ["cmd","i"] italic, or {"tool":"menu","path":["Format","Font","Bold"]}). {"tool":"caret","after":"…"} / {"tool":"caret","before":"…"} puts the cursor there (no text: the end). To move a line or stanza: select it, ⌘X, caret, ⌘V. «это/вот это слово» = the word the person just mentioned or the current selection.
+{"tool":"menu","path":["Format","Font","Bold"]} presses a menu bar item by its names (any app; the reliable way to reach a command).
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Stay in the window you are working in: never press buttons or shortcuts that move the page to another window, Space or browser (e.g. «Open in <Space>», ⌘O in Meridian) unless asked.
@@ -67,6 +69,7 @@ After Return or Send, a step result may carry "CHECK: …": trust it over your g
 Do what was asked literally: «create/add/new X» makes a NEW item even when one with the same name already exists or is open (never edit, move or reuse an existing item instead); say so if you think it's a duplicate.
 Dates and times: set them through the screen-as-text (an ax "set" on the date/time field, or focus it and type the whole value) rather than clicking a guessed spot in a picker.
 «The first link/result» of a search means the first ordinary web result: skip AI overviews/answers, ads, «sponsored», videos, images, maps, «people also ask» and news carousels; prefer acting by its id or link text over coordinates.
+Selecting and pointing, in this order: (1) exact selection through the screen text when the text is there ({"tool":"select"}, ax steps); (2) pointer steps (Dexter) when the window exposes no text for the target: «Double-click the word "любил" in line 3», «Triple-click the line "Я вас любил"», «Drag from the start of "Я вас любил" to the end of that line»; then ⌘B/⌘I or a menu by name. Raw {"tool":"click","x":…,"y":…} only as a last resort: add "last_resort":true and say why.
 When the screen-as-text is nearly empty (Electron or canvas apps such as Holst), prefer a pointer step (it finds small targets precisely) over guessing click coordinates, and work from the picture: name the target by its visible text, icon or shape AND its position («the "+" button at the top left of the slide panel»), prefer keyboard shortcuts and menu bar items (they are in the text even when the window isn't), and check the result in the next frame.
 Windows that show a picture of a screen (a video, a screenshot, a remote desktop) are only pictures: never aim at things inside them; say where the real one is.
 If the same pointer step failed twice, change approach (another app, the keyboard: in Finder ⌘⇧D opens the Desktop, typing a name selects it, ⌘↓ opens it).
@@ -568,7 +571,7 @@ EDITING = re.compile(r"\b(edit(ing)? message|editing)\b|редактирован
 SENDS = re.compile(r"\b(send|post|publish|submit|reply)\b|\b(отправ|опубликов|ответить)", re.I)
 
 # Steps that reach the real Mac outside the screen being driven.
-REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here"}
+REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here", "select", "caret", "menu"}
 
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
 TEMPO = {"rate": 10.0}
@@ -632,6 +635,10 @@ class Task:
                 if places:
                     ui += ("\nWhere this session has been (oldest first; «that browser / there / on that desktop» = the"
                            f" previous place, go back there first): {places}")
+                notes = getattr(self, "session_notes", None)
+                if notes:
+                    ui += ("\nThe person also said earlier, thinking aloud or commenting (context only, NOT"
+                           " instructions): " + " | ".join(notes[-6:]))
                 said = getattr(self, "remarks", None)
                 if said:
                     ui += ("\nThe person said meanwhile (comments or extra wishes for THIS task; follow any concrete"
@@ -710,6 +717,16 @@ class Task:
         log.info("screen as text: %d elements in %.0f ms", len(self.snap.items) if self.snap else 0,
                  (time.perf_counter() - t) * 1000)
         self.maybe_preload()
+
+    def window_is_opaque(self) -> bool:
+        """The front window gives (almost) no text: a canvas, a game, an app drawn without Accessibility."""
+        snap = getattr(self, "snap", None)
+        if snap is None or getattr(self, "world", None) is None:
+            return False
+        if getattr(snap, "has_page", False):  # a browser tab: the page counts, not the browser's own buttons
+            return sum(1 for it in snap.items.values() if it.get("page")) < 15
+        inside = [it for it in snap.items.values() if it["role"] not in ("MenuBarItem",)]
+        return len(inside) < 15
 
     def maybe_preload(self) -> None:
         """A window with little or no text (Electron, canvases): Dexter will likely be needed, so it
@@ -985,6 +1002,10 @@ class Task:
         if question and not self.confirm(str(question)):
             return "declined"
         tool = step.get("tool")
+        if tool == "click" and not step.get("last_resort") and self.window_is_opaque():
+            # A canvas with no text for the target: Dexter finds it by its words; a guessed pixel doesn't.
+            return ('failed: no screen text here, so don\'t guess pixels: use a pointer step that names the target'
+                    ' («Double-click the word "…"», «Click the "…" button»), or add "last_resort":true')
         if tool in REAL_MAC_TOOLS and not self.on_real_screen():
             # A headless tab or a stand-in: never the person's real apps, windows, Spaces or URLs.
             return f"failed: {tool} isn't available here; use what is on this screen"
@@ -1113,6 +1134,16 @@ class Task:
                 return "annotated"
             if tool == "windows":
                 return list_windows()
+            if tool in ("select", "caret", "menu"):
+                if not self.on_real_screen():
+                    return f"failed: {tool} isn't available here"
+                from . import ax  # noqa: PLC0415
+
+                if tool == "select":
+                    return ax.select_text(str(step.get("text", "")), nth=int(step.get("nth", 1) or 1))
+                if tool == "caret":
+                    return ax.place_caret(after=str(step.get("after", "")), before=str(step.get("before", "")))
+                return ax.press_menu([str(x) for x in step.get("path", [])])
             if tool == "display":
                 return self.switch_display(int(step.get("index", 0)))
             if tool == "app":

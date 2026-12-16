@@ -1,0 +1,91 @@
+"""Items 6–7 of 16.12: editing text by reference; instructions vs thinking aloud; pointer before pixels."""
+import pytest
+
+from meridian_hands import ax, planner
+from meridian_hands.actuators import NullActuator
+from meridian_hands.ax import Snapshot, find_range
+from meridian_hands.planner import Task
+from meridian_hands.ui import classify
+
+POEM = "Я помню чудное мгновенье:\nПередо мной явилась ты,\nКак мимолетное виденье,\n\nВ томленьях грусти безнадежной"
+
+
+# 6 — exact ranges by words
+def test_find_range_by_words():
+    r = find_range(POEM, "чудное мгновенье")
+    assert POEM[r[0]:r[0] + r[1]] == "чудное мгновенье"
+    r = find_range(POEM, "мимолётное")  # ё/е, case, punctuation
+    assert POEM[r[0]:r[0] + r[1]] == "мимолетное"
+    r = find_range(POEM, "Передо мной явилась ты")
+    assert POEM[r[0]:r[0] + r[1]] == "Передо мной явилась ты"
+    assert find_range(POEM, "нет такого") is None
+
+
+def test_second_occurrence():
+    text = "раз и раз и раз"
+    first = find_range(text, "раз")
+    second = find_range(text, "раз", first[0] + first[1])
+    assert second == (6, 3)
+
+
+def test_select_tool_routes_to_ax(monkeypatch):
+    t = Task("x", None, None, NullActuator(), ask=lambda p, i: "{}")
+    monkeypatch.setattr(t, "on_real_screen", lambda: True)
+    monkeypatch.setattr(ax, "select_text", lambda text, nth=1: f"selected «{text}»")
+    monkeypatch.setattr(ax, "press_menu", lambda path: "pressed " + " › ".join(path))
+    assert t._run_step({"tool": "select", "text": "чудное мгновенье"}) == "selected «чудное мгновенье»"
+    assert t._run_step({"tool": "menu", "path": ["Format", "Font", "Bold"]}) == "pressed Format › Font › Bold"
+
+
+# Pointer before pixels on a canvas (Google Docs: 161 elements, all of them browser chrome)
+def _docs_like_task():
+    t = Task("сделай жирным слово любил", None, None, NullActuator(), ask=lambda p, i: "{}")
+    chrome = {f"e{i}": {"role": "Button", "label": f"tab {i}", "frame": (0, 0, 9, 9), "el": None, "page": False}
+              for i in range(150)}
+    page = {f"p{i}": {"role": "StaticText", "label": "Untitled document", "frame": (0, 0, 9, 9), "el": None, "page": True}
+            for i in range(3)}
+    t.snap = Snapshot({**chrome, **page})
+    t.snap.has_page = True
+    t.world = object()
+    return t
+
+
+def test_raw_click_on_a_canvas_is_refused_without_last_resort():
+    t = _docs_like_task()
+    out = t._run_step({"tool": "click", "x": 300, "y": 150})
+    assert out.startswith("failed: no screen text here") and t.actuator.log == []
+
+
+def test_raw_click_with_last_resort_goes_through(monkeypatch):
+    t = _docs_like_task()
+    t.source = type("S", (), {"origin": (0, 0)})()
+    monkeypatch.setattr(t, "on_real_screen", lambda: False)
+    out = t._run_step({"tool": "click", "x": 300, "y": 150, "last_resort": True})
+    assert not out.startswith("failed: no screen text here")
+
+
+def test_prompt_prefers_select_then_pointer():
+    p = planner.SYSTEM
+    assert '{"tool":"select"' in p and "Double-click the word" in p and '"last_resort":true' in p
+    assert p.index("(1) exact selection") < p.index("(2) pointer steps")
+
+
+# 7 — real phrases from the 16.12 log
+@pytest.mark.parametrize("phrase,kind", [
+    ("так, ну ладно, давай подумаем…", "musing"),
+    ("блин, это провал", "musing"),
+    ("мне это пока не нужно", "musing"),
+    ("Мне это пока, конечно, не используемо.", "musing"),
+    ("Блин, какой вообще просто ничего не понимает.", "comment"),
+    ("Прекрасно…", "comment"),
+    ("Блин, слушай, чувак, ну кажется, что это провал. Блин, а ты можешь, пожалуйста, зачем ты открыл, найти и заменить?", "unsure"),
+    ("а теперь вот это слово сделай жирным", "instruction"),
+    ("Просто можешь отформатировать нормально стих, который вот тут написан.", "instruction"),
+    ("Ну, ты неправильно отредактировал. Редактируй корректно, как я попросил.", "instruction"),
+    ("Нет, ты открыл новый чат. А надо просто кликнуть уже по существующему списке.", "instruction"),
+    ("Не нужно отправлять сообщения. Я же сказал, просто подредактируй.", "instruction"),
+    ("Ага, супер, отлично. Теперь сделай так, чтобы строфы располагались как нужно в этом стихе. Супер.", "instruction"),
+    ("Ну напиши ты вторую штрафу блин этого стиха.", "instruction"),
+])
+def test_classify_real_phrases(phrase, kind):
+    assert classify(phrase) == kind

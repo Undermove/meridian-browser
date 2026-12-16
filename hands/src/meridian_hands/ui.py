@@ -848,6 +848,14 @@ class Controller(NSObject):
         if REQUIRE_WAKE and not woke:
             self.orb.say("не мне — пропускаю")
             return
+        unsure = self.__dict__.pop("unsure_phrase", None)
+        if unsure is not None and yes_no(rest) is not None:  # the answer to «Это мне?»
+            if yes_no(rest):
+                log.info("voice: «Это мне?» — yes: %r", unsure)
+                words, rest = unsure, strip_wake(unsure)[0]
+            else:
+                self.orb.say("Хорошо, не трогаю")
+                return
         if self.pending_confirm:  # a question is open: «да» / «нет» answers it
             answer = yes_no(rest)
             if answer is None:  # not a clear answer: the question stays open (never a guessed yes)
@@ -914,8 +922,22 @@ class Controller(NSObject):
             return
         if arrows(words) and arrows_done >= len(arrows(words)):
             return  # already done while the person spoke
+        kind = "instruction" if intent is not None or getattr(self, "awaiting_answer", False) else classify(rest)
+        self.awaiting_answer = False
+        if kind != "instruction":
+            notes = self.__dict__.setdefault("session_notes", [])
+            notes.append(f"({kind}) {words[:160]}")
+            del notes[:-8]
+            if kind == "unsure" and not self.busy():
+                self.unsure_phrase = words
+                self.orb.say("Это мне?")
+                log.info("voice: unsure whether %r is for me: asked", words)
+                return
+            if not self.busy():
+                log.info("voice: %s, not an instruction: %r", kind, words)
+                return
         if self.busy():
-            if intent is None and not is_command(rest):
+            if intent is None and kind != "instruction":
                 # Praise, complaints, comments («Ага, супер, отлично», «Прекрасно…»): the task goes on;
                 # the words reach the planner as a remark at its next round.
                 self.__dict__.setdefault("remarks", []).append(words[:200])
@@ -1129,8 +1151,10 @@ class Controller(NSObject):
             self.remarks = []
             task.remarks = self.remarks  # what the person says meanwhile reaches the planner
             task.places_text = self.places_text()
+            task.session_notes = list(getattr(self, "session_notes", []))
             result = task.run()
             self.last_outcome = result["outcome"]
+            self.awaiting_answer = str(result.get("say") or "").rstrip().endswith("?")
             try:
                 done_steps = [st for r in task.rounds for st in getattr(r, "steps", [])] or list(plan or [])
                 self.remember_move(before, done_steps)
@@ -1350,8 +1374,39 @@ COMMAND = re.compile(
     r"\b(открой|открыть|закрой|закрыть|создай|создать|напиши|написать|перейди|перейти|найди|найти|сделай|сделать|"
     r"вернись|вернуться|нажми|нажать|включи|выключи|покажи|удали|добавь|запусти|переключи\w*|полистай|прокрути|"
     r"загугли|вставь|выдели|скопируй|отправь|поставь|убери|измени|поменяй|выбери|перемести|сохрани|набери|введи|"
-    r"запиши|отформатируй|увеличь|уменьши|давай|можешь|open|close|create|write|go|find|make|click|press|type|"
+    r"запиши|отформатируй|увеличь|уменьши|давай|можешь|можете|редактируй|отредактируй|подредактируй|исправь|"
+    r"продолжи|кликни|кликнуть|тыкни|нажмите|замени|заменить|сделай|выдели|выделить|переставь|перенеси|"
+    r"надо|нужно|"
+    r"open|close|create|write|go|find|make|click|press|type|"
     r"search|show|delete|add|switch|scroll|select|copy|paste|send|save|move)\b", re.I)
+
+
+MUSING = re.compile(r"давай(те)? (подумаем|посмотрим|разбер[её]мся|прикинем)|подумать|я думаю|наверное|может быть|"
+                    r"не знаю|кажется|интересно|посмотрим|хм+\b|мне (это )?(пока )?(.{0,20})?не (нужно|надо|используем)|"
+                    r"это провал|провал\b|пока не нужно", re.I)
+BLAME = re.compile(r"\b(зачем|почему|нафига|какого)\b.{0,12}\b(ты|вы)\b|\bты (что|чего)\b", re.I)
+SOFT_STARTS = re.compile(r"\bдавай(те)? (так|подумаем|посмотрим|разберемся|разберёмся)\b", re.I)
+
+
+def classify(text: str) -> str:
+    """instruction | comment | musing | unsure: only instructions become actions."""
+    t = strip_lead_filler(text)
+    if not t:
+        return "comment"
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?…])\s+", t) if x.strip()]
+    has_cmd = blamed = False
+    for sent in sentences:
+        core = re.sub(r"\bне (нужно|надо)\b", "", SOFT_STARTS.sub("", sent), flags=re.I)
+        if not COMMAND.search(core):
+            continue
+        has_cmd = True
+        if BLAME.search(sent) or MUSING.search(sent):
+            blamed = True
+            continue
+        return "instruction"
+    if has_cmd:
+        return "unsure"
+    return "musing" if MUSING.search(t) else "comment"
 
 
 def is_command(text: str) -> bool:
