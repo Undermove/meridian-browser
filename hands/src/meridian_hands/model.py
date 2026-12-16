@@ -29,8 +29,8 @@ log = logging.getLogger(__name__)
 CACHE_LIMIT_BYTES = 256 << 20
 # Smaller inputs (16 still cases: 14/16 vs 12/16, 307 vs 888 ms per inference, 0.48 vs 1.68 s per click):
 # a 640x360-equivalent frame (stock 960x540) and the 224 px fovea at its native size (stock upscaled to 672).
-FRAME_PIXELS = int(os.environ.get("MERIDIAN_HANDS_DEXTER_FRAME_PIXELS", "230400"))
-FOVEA_RENDER_PX = int(os.environ.get("MERIDIAN_HANDS_DEXTER_FOVEA_PX", "224"))  # a multiple of 32
+FRAME_PIXELS = int(os.environ.get("MERIDIAN_HANDS_DEXTER_FRAME_PIXELS", "518400"))
+FOVEA_RENDER_PX = int(os.environ.get("MERIDIAN_HANDS_DEXTER_FOVEA_PX", "672"))  # a multiple of 32
 
 
 def sized_config(config: dict) -> dict:
@@ -115,7 +115,7 @@ def load_runner(model_dir: Path, *, torch_threads: int = 2):
         runner = mlx_runner.MlxRunner.load(model_dir, mx.bfloat16, CAPTURE_SIZES)
     finally:
         mlx_runner.load_heads, mlx_runner.load_backbone_weights, mlx_runner.loadable_checkpoint = stock
-    bits = int(os.environ.get("MERIDIAN_HANDS_DEXTER_BITS", "8"))
+    bits = int(os.environ.get("MERIDIAN_HANDS_DEXTER_BITS", "0"))
     if bits in (4, 8):
         import mlx.nn as nn  # noqa: PLC0415
 
