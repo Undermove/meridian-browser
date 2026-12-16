@@ -62,3 +62,12 @@ def test_final_verify_runs_off_the_main_session():
             break
         time.sleep(0.02)
     assert len(calls) == 1 and seen and "VERIFY ONLY" in seen[0]
+
+
+def test_inline_verify_replans_a_false_done():
+    task, calls = _task([PLAN, {"steps": [], "say": "жирного нет", "done": False},
+                         {**PLAN, "steps": [PLAN["steps"][1]]}, {"steps": [], "say": "ok", "done": True}])
+    task.verify_async = False
+    result = task.run()
+    assert result["outcome"] == "done"
+    assert "VERIFY ONLY" in calls[1] and "NOT done yet" in calls[2] and task.verifies == 2

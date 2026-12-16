@@ -158,7 +158,7 @@ def main():
                             news=lambda e, ev=events: ev.append(e) if e["kind"] != "pointer" else None,
                             engine_loader=engine_loader, world=world, skills=skills)
                 task.plan_once = MODE == "plan_once"
-                task.verify_ask = None  # the background check is counted, not run (it's off the person's clock)
+                task.verify_async = False  # the final check runs inline here, so a miss is replanned and counted
                 t = time.perf_counter()
                 result = task.run()
                 steps = [e["step"] for e in events if e["kind"] == "step"]
@@ -168,7 +168,7 @@ def main():
                          "outcome": result["outcome"], "say": result.get("say", ""), "seconds": round(time.perf_counter() - t, 1),
                          "rounds": result.get("rounds"),
                          "claude_calls": 0 if intent and intent.kind in ("keys", "press", "scroll") else
-                         max(1, result.get("rounds") or 0) + (1 if task.plan_once and result["outcome"] == "done" else 0),
+                         max(1, result.get("rounds") or 0) + getattr(task, "verifies", 0),
                          "first_plan_s": plans[0] if plans else None,
                          "steps": steps, "outcomes": outcomes, "dexter_steps": sum(1 for s in steps if s.get("tool") == "pointer"),
                          "ax_steps": sum(1 for s in steps if s.get("tool") == "ax"),

@@ -1066,6 +1066,14 @@ class Controller(NSObject):
         self.worker = threading.Thread(target=self.run, args=(goal, plan), daemon=True, name="task")
         self.worker.start()
 
+    @objc.python_method
+    def follow_up(self, goal, why):
+        if not goal or self.busy() or (self.stop_event is not None and self.stop_event.is_set()):
+            return
+        log.info("plan once: not done after all (%s): continuing", why)
+        self.field.setStringValue_(f"{goal} — проверка показала, что не доделано ({why[:160]}). Доделай с текущего места.")
+        self.go_(None)
+
     def stop_(self, _sender):
         self.request_stop("Stop button")
 
@@ -1257,6 +1265,10 @@ class Controller(NSObject):
             return
         if kind == "pointer" and "gx" in event:
             AppHelper.callAfter(self.mark_point, event["gx"], event["gy"])
+            return
+        if kind == "verify" and not event.get("ok"):
+            # Plan once: the background check found the task not done: it continues from here.
+            AppHelper.callAfter(self.follow_up, event.get("goal", ""), event.get("say", ""))
             return
         if kind == "plan":
             AppHelper.callAfter(self.say, event.get("say") or "Думаю…")

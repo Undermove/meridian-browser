@@ -704,12 +704,20 @@ class Task:
             if reply.get("failed"):
                 return self.finish("not_done", started, round_.say)
             if self.plan_once and end is None and round_.steps:
-                # Every step ran and every check held: done now; the planner verifies in the background.
-                self.remember(reply.get("expect"))
-                result = self.finish("done", started, round_.say)
+                # Every step ran and every check held: done now; the planner verifies in the background
+                # (live), or right here (headless suite, verify_async off): a miss replans from this point.
                 if self.verify_async and self.verify_ask is not None:
+                    self.remember(reply.get("expect"))
+                    result = self.finish("done", started, round_.say)
                     self.verify_later(round_.say)
-                return result
+                    return result
+                if not self.verify_async:
+                    ok, why = self.verify_now()
+                    if not ok:
+                        round_.results[-1] = f"{round_.results[-1]}; VERIFY: the task is NOT done yet: {why}"
+                        continue
+                self.remember(reply.get("expect"))
+                return self.finish("done", started, round_.say)
             # The script said how success looks: checked locally, no extra planner round.
             if end is None and round_.steps and self.expect_met(reply.get("expect")):
                 log.info("expectation met: %s", reply.get("expect"))
@@ -934,17 +942,27 @@ class Task:
                 return False
             time.sleep(0.15)
 
+    VERIFY_PROMPT = ("\n\nVERIFY ONLY: the plan has run. Is the task done exactly as asked on THIS screen (check the"
+                     " text itself: formatting, replaced words)? Reply with no steps: done true/false, say why briefly.")
+
+    def verify_now(self) -> tuple[bool, str]:
+        self.look()
+        path = self.snapshot(len(self.rounds))
+        self.verifies = getattr(self, "verifies", 0) + 1
+        reply = parse_reply("".join(self.ask(self.prompt() + self.VERIFY_PROMPT, str(path))))
+        ok = bool(reply.get("done")) and not reply.get("failed")
+        log.info("plan once: verified %s — %s", "done" if ok else "NOT done", reply.get("say", ""))
+        return ok, str(reply.get("say", ""))
+
     def verify_later(self, say: str) -> None:
         """Plan once: the final state is checked by the planner in the background, after «done»."""
         def run():
             try:
                 path = self.snapshot(len(self.rounds))
-                reply = parse_reply("".join(self.verify_ask(self.prompt() + "\n\nVERIFY ONLY: the plan has run. Is the task done as"
-                                                     " asked on THIS screen? Reply with no steps: done true/false, say why"
-                                                     " briefly.", str(path))))
+                reply = parse_reply("".join(self.verify_ask(self.prompt() + self.VERIFY_PROMPT, str(path))))
                 ok = bool(reply.get("done")) and not reply.get("failed")
                 log.info("plan once: verified %s — %s", "done" if ok else "NOT done", reply.get("say", ""))
-                self.news({"kind": "verify", "ok": ok, "say": reply.get("say", "")})
+                self.news({"kind": "verify", "ok": ok, "say": reply.get("say", ""), "goal": self.goal})
             except Exception as error:  # noqa: BLE001
                 log.warning("plan once: verify failed: %s", error)
 
