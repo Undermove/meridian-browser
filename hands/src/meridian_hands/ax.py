@@ -443,3 +443,17 @@ def press_menu(path: list[str], app_el=None) -> str:
     import ApplicationServices as AS  # noqa: PLC0415
 
     return "pressed " + " › ".join(path) if AS.AXUIElementPerformAction(node, "AXPress") == 0 else "failed: menu item didn't press"
+
+
+def focused_selection(root=None) -> tuple[str, str]:
+    """(selected text, the focused field's text) of the front app's focused element: for Google Docs, its
+    hidden editing field, which holds the selection (and the paragraph, with braille support on)."""
+    if root is None:
+        root, _ = front_app()
+    el = _attr(root, "AXFocusedUIElement") if root is not None else None
+    if el is None:
+        return "", ""
+    sel = _attr(el, "AXSelectedText")
+    val = _attr(el, "AXValue")
+    clean = lambda t: str(t or "").replace("\u200b", "").strip()  # noqa: E731
+    return clean(sel), clean(val) if isinstance(val, str) else ""

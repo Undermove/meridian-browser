@@ -63,7 +63,8 @@ Editing text by reference (documents, notes, mail, fields): {"tool":"select","te
 {"tool":"windows"} lists the windows on the current Space (app: title); its result comes back to you in the next round
 {"tool":"app","name":"Finder"} brings that app to the front (starts it if needed). Keys and typing go to the FRONTMOST app (its name is in the menu bar): bring the right one forward first.
 Stay in the window you are working in: never press buttons or shortcuts that move the page to another window, Space or browser (e.g. «Open in <Space>», ⌘O in Meridian) unless asked.
-Web apps (Google Docs, Sheets, Figma, Notion…): never guess the app's keyboard shortcuts (they differ from the desktop ones and do harm); use the app's own menus and toolbar by name. If the document's text isn't in the screen text, the app may draw on a canvas: turn on its screen-reader/accessibility mode from its menus (Google Docs: Tools › Accessibility › Screen reader support, ⌘⌥Z) and look again.
+Web apps (Google Docs, Sheets, Figma, Notion…): never guess the app's keyboard shortcuts (they differ from the desktop ones and do harm); use the app's own menus and toolbar by name. Never press ⌘⌥Z (it toggles Docs' screen-reader mode; the hands manage it).
+Google Docs editing (its page is a canvas): select with pointer steps: «Double-click the word \"любил\" in line 3» (a word), «Triple-click the line \"…\"» (a line), «Drag from the start of \"В томленьях\" to the end of \"милые черты.\"» (several lines). After each selection the step result says what Docs reports as selected: check it before you type or format. Then type the replacement (its formatting is cleared for you), or ⌘B/⌘I, or a menu by name (Формат › Стили абзацев › Заголовок 1). To move text: select it, ⌘X, click at the start of the target line, ⌘V. Use ⌘Z only to undo your own last step in this task. If Docs reports no text at all, turn on Инструменты › Специальные возможности › «Включить поддержку шрифта Брайля» once.
 The task is a speech transcript and may contain mishearings: map odd words by sound and context («штрафу» → «строфу», «растишее» → «четверостишие»). Ask one short question only if it is truly ambiguous.
 After Return or Send, a step result may carry "CHECK: …": trust it over your guess, and say plainly whether it was sent. Never press ↑ in an empty message field of a chat (it edits your last message).
 Before opening anything, look at what is in front: if the target is already there (the same site, an empty new document of that kind, a tab with that title), use it instead of opening another.
@@ -606,6 +607,9 @@ PLAN_ONCE = os.environ.get("MERIDIAN_HANDS_PLAN_ONCE", "0") == "1"
 PLAN_ONCE_RULES = """
 PLAN ONCE: your steps run back to back WITHOUT you; you are asked again only if one fails. Give ALL the steps that finish the task (3–8, more if needed) now, not just the first ones. Give each step whose effect shows as text a check: "check":{"appears":"<text that shows after it>"} or "check":{"gone":"<text that disappears>"}. Set "done":true when the plan finishes the task (it is verified afterwards)."""
 
+EDIT_KEYS = {"backspace", "delete", "forwarddelete", "enter", "return", "tab"}
+EDIT_CHORDS = [["cmd", "x"], ["cmd", "v"], ["b", "cmd"], ["cmd", "i"], ["cmd", "u"], ["alt", "cmd", "1"], ["alt", "cmd", "2"],
+               ["alt", "cmd", "0"]]
 SELECT_ALL_ASKED = re.compile(r"\b(вс[её]|весь|всю|целиком|полностью|select all|everything)\b", re.I)
 CANVAS_TITLES = re.compile(r"Google (Docs|Документы|Sheets|Таблицы|Slides|Презентации)|Figma|Miro|Holst|Холст", re.I)
 
@@ -1162,7 +1166,26 @@ class Task:
             except Exception:  # noqa: BLE001
                 pass
             log.info("after a send-like step: %s", out)
+        if step.get("tool") in ("pointer", "key", "select") and not str(out).startswith(("failed", "stopped", "declined")) \
+                and self.on_real_screen() and self.canvas_doc_in_front():
+            out = f"{out}; {self.docs_report()}"
         return out
+
+    def docs_report(self) -> str:
+        """What Google Docs itself says about the caret and selection, read from its hidden editing field
+        (filled in screen-reader/braille mode): the check after each step on a canvas document."""
+        from . import ax  # noqa: PLC0415
+
+        time.sleep(0.15)
+        try:
+            selected, around = ax.focused_selection()
+        except Exception:  # noqa: BLE001
+            return "Docs reports: (unreadable)"
+        if selected:
+            return f"Docs reports selected: «{selected[:120]}»"
+        if around:
+            return f"Docs reports no selection; the caret's paragraph: «{around[:120]}»"
+        return "Docs reports nothing (turn on braille support once if this repeats)"
 
     def _run_step(self, step: dict) -> str:
         if self.stop.is_set():
@@ -1188,6 +1211,17 @@ class Task:
                     ' that names the target: «Click the "Undo" button in the toolbar», «Double-click the word "…" in'
                     ' line 3», «Triple-click the line "…"», «Drag from the start of "…" to the end of "…"», or a menu'
                     ' by name')
+        keys_low = sorted(str(k).lower().replace("command", "cmd").replace("option", "alt") for k in step.get("keys", []))
+        if tool == "key" and keys_low == ["alt", "cmd", "z"]:
+            return "failed: refused: ⌘⌥Z toggles Docs' screen-reader mode; never press it"
+        if tool == "key" and keys_low == ["cmd", "z"]:
+            if getattr(self, "undos", 0) >= getattr(self, "edits", 0):
+                return ("failed: refused: undo would undo something from before this task (this task made no edit"
+                        " left to undo); fix it by editing the range instead")
+            self.undos = getattr(self, "undos", 0) + 1
+        elif tool in ("type", "ax") or (tool == "key" and (keys_low[-1:] and keys_low[-1] in EDIT_KEYS or keys_low in EDIT_CHORDS)):
+            if tool != "ax" or step.get("do") == "set":
+                self.edits = getattr(self, "edits", 0) + 1
         if tool == "key" and [str(k).lower() for k in step.get("keys", [])] in (["cmd", "a"], ["command", "a"]) \
                 and not SELECT_ALL_ASKED.search(self.goal):
             return ("failed: refused: never select all to retype or reformat; edit the exact range (select those"
@@ -1255,7 +1289,12 @@ class Task:
                 # the person's own hand (mouse, Esc) cuts it.
                 self.typing = True
                 try:
-                    self.actuator.type_text(str(step["text"]))
+                    text = str(step["text"])
+                    if self.canvas_doc_in_front() and "\n" not in text and not step.get("keep_format"):
+                        # A replacement takes the formatting next to it (bold leaks into new words): clear it first.
+                        self.actuator.keys(["cmd", "\\"])
+                        time.sleep(0.05)
+                    self.actuator.type_text(text)
                 finally:
                     self.typing = False
                 return "typed"

@@ -167,3 +167,48 @@ def test_text_range_keeps_the_final_period():
     text = "И снились милые черты.\n"
     r = find_range(text, "И снились милые черты.")
     assert text[r[0]:r[0] + r[1]] == "И снились милые черты."
+
+
+# Docs run 1 (21:58): undo wiped an earlier task's edit; ⌘⌥Z toggled screen-reader mode; bold leaked.
+def _docs_real(monkeypatch):
+    t = _docs_like_task()
+    t.snap.title = "Новый документ - Google Документы"
+    monkeypatch.setattr(t, "canvas_doc_in_front", lambda: True)
+    return t
+
+
+def test_undo_is_capped_by_this_tasks_own_edits(monkeypatch):
+    t = _docs_real(monkeypatch)
+    assert t._run_step({"tool": "key", "keys": ["cmd", "z"]}).startswith("failed: refused: undo")
+    t._run_step({"tool": "type", "text": "стояла"})
+    assert not t._run_step({"tool": "key", "keys": ["cmd", "z"]}).startswith("failed")
+    assert t._run_step({"tool": "key", "keys": ["cmd", "z"]}).startswith("failed: refused: undo")  # 2nd: not ours
+
+
+def test_screen_reader_toggle_is_refused(monkeypatch):
+    t = _docs_real(monkeypatch)
+    for keys in (["cmd", "alt", "z"], ["command", "option", "z"]):
+        assert t._run_step({"tool": "key", "keys": keys}).startswith("failed: refused")
+    assert t.actuator.log == []
+
+
+def test_a_docs_replacement_clears_inherited_formatting(monkeypatch):
+    t = _docs_real(monkeypatch)
+    t._run_step({"tool": "type", "text": "Передо мной стояла ты,"})
+    assert t.actuator.log[0] == ("keys", ("cmd", "\\")) and t.actuator.log[1] == ("type", "Передо мной стояла ты,")
+    t.actuator.log.clear()
+    t._run_step({"tool": "type", "text": "строка 1\nстрока 2"})  # writing a whole poem: no clearing
+    assert t.actuator.log == [("type", "строка 1\nстрока 2")]
+
+
+def test_docs_steps_report_what_docs_selected(monkeypatch):
+    t = _docs_real(monkeypatch)
+    monkeypatch.setattr(t, "on_real_screen", lambda: True)
+    monkeypatch.setattr(ax, "focused_selection", lambda: ("чудное мгновенье", "Я помню чудное мгновенье:"))
+    monkeypatch.setattr(t, "_run_step", lambda step: "released")
+    assert t.run_step({"tool": "pointer", "instruction": "Double-click …"}).endswith("Docs reports selected: «чудное мгновенье»")
+
+
+def test_prompt_teaches_docs_editing():
+    p = planner.SYSTEM
+    assert "Never press ⌘⌥Z" in p and "Triple-click the line" in p and "шрифта Брайля" in p
