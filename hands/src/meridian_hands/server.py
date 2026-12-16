@@ -166,6 +166,14 @@ class Hands:
                 return
             self.ui.task(str(req.get("goal", "")))
             send({"ok": True})
+        elif op == "mode":
+            # The A/B setting: plan once (one planner call per task) or the planner in the loop (default).
+            from . import planner  # noqa: PLC0415
+
+            if "plan_once" in req:
+                planner.PLAN_ONCE = bool(req["plan_once"])
+                log.info("mode: plan_once=%s", planner.PLAN_ONCE)
+            send({"ok": True, "plan_once": planner.PLAN_ONCE})
         elif op == "decline":
             # Declines an open confirmation. There is deliberately no socket op that says yes:
             # send/delete/buy are confirmed only by the person (voice or the button).

@@ -943,6 +943,13 @@ class Controller(NSObject):
                 self.__dict__.setdefault("remarks", []).append(words[:200])
                 log.info("voice: %r while busy: a remark, the task goes on", words)
                 return
+            task = getattr(self, "task", None)
+            if intent is None and task is not None and getattr(task, "plan_once", False):
+                # Plan once: the instruction joins the running plan (replanned from here), no restart.
+                self.__dict__.setdefault("remarks", []).append(f"NEW INSTRUCTION: {words[:200]}")
+                task.replan_now = True
+                log.info("voice: %r merges into the running plan", words)
+                return
             # A new command steers: the running task stops, the new one starts (same conversation)
             # once the old one has let go (it ends within ~0.5 s; before, the new one was dropped).
             self.request_stop(f"new command: {words}")
@@ -1145,6 +1152,7 @@ class Controller(NSObject):
                         confirm=self.confirm, news=self.news, engine_loader=self.hands.ensure_engine,
                         world=MacWorld(), skills=skills if plan is None else None)
             task.stop = stop  # one stop for the whole run
+            task.verify_ask = getattr(self.hands, "ask_fast", None)  # plan once: the final check off the main session
             task.displays, task.display_index = mac.displays(), index
             self.task = task
             before = self.place_now()

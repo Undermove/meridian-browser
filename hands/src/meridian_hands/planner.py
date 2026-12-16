@@ -571,6 +571,12 @@ EDITING = re.compile(r"\b(edit(ing)? message|editing)\b|редактирован
 SENDS = re.compile(r"\b(send|post|publish|submit|reply)\b|\b(отправ|опубликов|ответить)", re.I)
 
 # Steps that reach the real Mac outside the screen being driven.
+# Plan once (A/B): one planner call writes the whole plan with a visible check per step; the hands run it
+# without the planner, which is called again only when a check fails, a step is impossible or times out.
+PLAN_ONCE = os.environ.get("MERIDIAN_HANDS_PLAN_ONCE", "0") == "1"
+PLAN_ONCE_RULES = """
+PLAN ONCE: your steps run back to back WITHOUT you; you are asked again only if one fails. Give ALL the steps that finish the task (3–8, more if needed) now, not just the first ones. Give each step whose effect shows as text a check: "check":{"appears":"<text that shows after it>"} or "check":{"gone":"<text that disappears>"}. Set "done":true when the plan finishes the task (it is verified afterwards)."""
+
 REAL_MAC_TOOLS = {"app", "open", "windows", "display", "scroll_here", "select", "caret", "menu"}
 
 # The tempo of a running "repeat" step, changed live by «быстрее» / «медленнее».
@@ -590,6 +596,9 @@ class Task:
         self.confirmed: set = set()  # consequential actions the person already said yes to in this task
         self.world = world  # the screen as text: ax (the real Mac) or a stand-in; None: picture only
         self.snap = None
+        self.plan_once = PLAN_ONCE
+        self.verify_async = True
+        self.verify_ask = None  # a separate planner session for the background check (never the busy one)
         self.skills = skills
         self.source = source
         self.actuator = actuator
@@ -645,7 +654,8 @@ class Task:
                            " wish, ignore praise): " + " | ".join(said[-5:]))
             except Exception:  # noqa: BLE001
                 pass
-        return f"{SYSTEM}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
+        rules = PLAN_ONCE_RULES if self.plan_once else ""
+        return f"{SYSTEM}{rules}{screens}{ui}\n\nThe person's task: {self.goal}\n{('So far:\n' + history) if history else ''}"
 
     def run(self) -> dict:
         from .pitfalls import Awake  # noqa: PLC0415
@@ -693,6 +703,13 @@ class Task:
                 return self.finish("handed over", started, HAND_OVER)
             if reply.get("failed"):
                 return self.finish("not_done", started, round_.say)
+            if self.plan_once and end is None and round_.steps:
+                # Every step ran and every check held: done now; the planner verifies in the background.
+                self.remember(reply.get("expect"))
+                result = self.finish("done", started, round_.say)
+                if self.verify_async and self.verify_ask is not None:
+                    self.verify_later(round_.say)
+                return result
             # The script said how success looks: checked locally, no extra planner round.
             if end is None and round_.steps and self.expect_met(reply.get("expect")):
                 log.info("expectation met: %s", reply.get("expect"))
@@ -868,6 +885,13 @@ class Task:
         return path
 
     def step_and_report(self, step: dict, round_: Round) -> str | None:
+        if self.plan_once and getattr(self, "replan_now", False):
+            # The person added an instruction mid-plan: the rest of the plan is rewritten with it.
+            self.replan_now = False
+            log.info("plan once: a new instruction merges into the plan")
+            round_.steps.append(step)
+            round_.results.append("not run: the person gave a new instruction (see «said meanwhile»); replan the rest with it")
+            return "failed"
         round_.steps.append(step)
         t = time.perf_counter()
         outcome = self.run_step(step)
@@ -881,7 +905,50 @@ class Task:
             return "handed over"
         if outcome.startswith("failed"):
             return "failed"
+        if self.plan_once:
+            if outcome in ("impossible", "timeout"):  # Dexter's status head: the planner looks again
+                return "failed"
+            check = step.get("check")
+            if check and not self.check_met(check):
+                round_.results[-1] = f"{outcome}; CHECK FAILED: {json.dumps(check, ensure_ascii=False)} not seen on the screen"
+                log.info("plan once: check failed after %s", json.dumps(step, ensure_ascii=False))
+                return "failed"
         return None
+
+    def check_met(self, check: dict, timeout_s: float = 2.0) -> bool:
+        """A step's visible result, read from the screen text (no planner): text appeared or went away."""
+        if self.world is None or not isinstance(check, dict):
+            return True  # nothing to check against: trust the step
+        appears, gone = check.get("appears") or check.get("text"), check.get("gone")
+        deadline = time.monotonic() + timeout_s
+        while True:
+            try:
+                snap = self.world.snapshot()
+            except Exception:  # noqa: BLE001
+                return True
+            ok = (not appears or snap.has(str(appears))) and (not gone or not snap.has(str(gone)))
+            if ok:
+                self.snap = snap
+                return True
+            if time.monotonic() > deadline or self.stop.is_set():
+                return False
+            time.sleep(0.15)
+
+    def verify_later(self, say: str) -> None:
+        """Plan once: the final state is checked by the planner in the background, after «done»."""
+        def run():
+            try:
+                path = self.snapshot(len(self.rounds))
+                reply = parse_reply("".join(self.verify_ask(self.prompt() + "\n\nVERIFY ONLY: the plan has run. Is the task done as"
+                                                     " asked on THIS screen? Reply with no steps: done true/false, say why"
+                                                     " briefly.", str(path))))
+                ok = bool(reply.get("done")) and not reply.get("failed")
+                log.info("plan once: verified %s — %s", "done" if ok else "NOT done", reply.get("say", ""))
+                self.news({"kind": "verify", "ok": ok, "say": reply.get("say", "")})
+            except Exception as error:  # noqa: BLE001
+                log.warning("plan once: verify failed: %s", error)
+
+        threading.Thread(target=run, daemon=True, name="verify").start()
 
     def pipelined(self, path: Path, round_: Round, t: float):
         """Runs each step as soon as the planner has written it, while it writes the rest."""

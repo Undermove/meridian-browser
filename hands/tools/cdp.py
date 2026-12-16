@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import glob
 import itertools
 import json
 import os
@@ -15,8 +16,9 @@ import urllib.request
 from PIL import Image
 from websockets.sync.client import connect
 
-HEADLESS = os.path.expanduser(
-    "~/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell")
+HEADLESS = os.environ.get("HANDS_HEADLESS") or next(iter(sorted(glob.glob(os.path.expanduser(
+    "~/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-mac-arm64/chrome-headless-shell")),
+    reverse=True)), "chrome-headless-shell")
 
 
 class Tab:
