@@ -33,8 +33,11 @@ jobs:
         with:
           fail-on-severity: moderate
           fail-on-scopes: runtime, unknown
+          # Permissive licenses under their own names: MIT-CMU (Pillow), LicenseRef-scancode-protobuf
+          # (protobuf, a BSD-3-Clause variant), CNRI-Python (regex), Python-2.0.1 (typing-extensions).
           allow-licenses: >-
             MIT, MIT-0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, MPL-2.0, Unlicense,
-            CC0-1.0, CC-BY-3.0, CC-BY-4.0, BlueOak-1.0.0, Zlib, Python-2.0, BSL-1.0
+            CC0-1.0, CC-BY-3.0, CC-BY-4.0, BlueOak-1.0.0, Zlib, Python-2.0, BSL-1.0,
+            MIT-CMU, LicenseRef-scancode-protobuf, CNRI-Python, Python-2.0.1
           comment-summary-in-pr: on-failure
           show-patched-versions: true
