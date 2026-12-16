@@ -909,6 +909,8 @@ class Task:
         try:
             bridge = page.bridge_for_front()
             lines = page.docs_text_lines(bridge)
+            if not lines:  # the page draws on a plain canvas (no text layer): the braille field instead
+                raise RuntimeError("no text layer on this page")
         except Exception as error:  # noqa: BLE001
             if not to:  # with braille support on, Docs' field takes a selected range directly
                 try:
