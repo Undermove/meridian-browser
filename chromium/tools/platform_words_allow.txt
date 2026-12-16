@@ -9,3 +9,4 @@ chrome/browser/resources/webui_browser/meridian/onboarding.html.ts:Your Mac will
 chrome/browser/resources/webui_browser/meridian/onboarding.html.ts:the password you unlock your Mac with   # the same isMac && confirmLogins_ block
 chrome/browser/resources/webui_browser/meridian/onboarding.ts:System Settings › Privacy & Security › Full Disk   # accessText_(): shown only under `isMac && this.arc_.needsAccess` (onboarding.html.ts)
 chrome/browser/resources/webui_browser/meridian/sidebar.html.ts:J opens them too). -->   # the end of an HTML comment, never shown
+chrome/browser/resources/webui_browser/meridian/space_dive.html.ts   # platform-ok: Space Dive is Mac-only, the page never shows on Windows: settings.html.ts renders its tab, section and first run only under `isMac && …`, and space_dive.cc reports supported:false off Apple silicon Macs
