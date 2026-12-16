@@ -212,3 +212,16 @@ def test_docs_steps_report_what_docs_selected(monkeypatch):
 def test_prompt_teaches_docs_editing():
     p = planner.SYSTEM
     assert "Never press ⌘⌥Z" in p and "Triple-click the line" in p and "шрифта Брайля" in p
+
+
+def test_the_bridge_goes_quiet_after_person_in_control():
+    from meridian_hands.page import Bridge
+    b = Bridge("/nonexistent")
+    b.proc = type("P", (), {"poll": lambda self: None})()
+    calls = []
+    b._rpc = lambda m, p: calls.append(m) or {"result": {"isError": True, "content": [{"text": "управляет человек — …"}]}}
+    with pytest.raises(RuntimeError):
+        b.call("run_javascript", {"code": "1"})
+    with pytest.raises(RuntimeError, match="not asking again"):
+        b.call("run_javascript", {"code": "1"})
+    assert len(calls) == 1

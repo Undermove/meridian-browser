@@ -31,6 +31,7 @@ class Bridge:
     def __init__(self, binary: str, profile: str | None = None):
         self.binary, self.profile = binary, profile
         self.proc = None
+        self.quiet_until = 0.0
         self.next_id = 1
         self.lock = threading.Lock()
 
@@ -55,12 +56,19 @@ class Bridge:
                 return msg
 
     def call(self, name: str, args: dict | None = None):
+        import time  # noqa: PLC0415
+
+        if time.monotonic() < self.quiet_until:
+            raise RuntimeError("Meridian answered «управляет человек» a moment ago: not asking again yet")
         with self.lock:
             if self.proc is None or self.proc.poll() is not None:
                 self._start()
             res = self._rpc("tools/call", {"name": name, "arguments": args or {}}).get("result", {})
         text = (res.get("content") or [{}])[0].get("text", "")
         if res.get("isError"):
+            if "управляет человек" in text:
+                # The person holds the browser (or Meridian thinks so): each call would wait 20 s.
+                self.quiet_until = time.monotonic() + 120
             raise RuntimeError(text)
         try:
             return json.loads(text)
