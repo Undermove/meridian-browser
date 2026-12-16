@@ -48,7 +48,9 @@ environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 # 0.5.1's GR00T policy doesn't import on it: meridian_hands/__init__.py skips that module (unused).
 # datasets <5.0.1 (lerobot caps it below 5) has GHSA-379c-qx7v-6h59 in folder builders we never call.
 override-dependencies = ["pillow>=13.0.0", "diffusers>=0.38.0", "fsspec>=2026.6.0", "transformers==5.15.1",
-                         "datasets==5.0.1"]
+                         "datasets==5.0.1", "setuptools>=84.1.0"]
+# setuptools: lerobot caps it below 81 for pkg_resources, which nothing on our path imports;
+# <83 has GHSA-h35f-9h28-mq5c.
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/meridian_hands"]
