@@ -607,6 +607,23 @@ PLAN_ONCE = os.environ.get("MERIDIAN_HANDS_PLAN_ONCE", "0") == "1"
 PLAN_ONCE_RULES = """
 PLAN ONCE: your steps run back to back WITHOUT you; you are asked again only if one fails. Give ALL the steps that finish the task (3–8, more if needed) now, not just the first ones. Give each step whose effect shows as text a check: "check":{"appears":"<text that shows after it>"} or "check":{"gone":"<text that disappears>"}. Set "done":true when the plan finishes the task (it is verified afterwards)."""
 
+UNDO_TEXT = re.compile(r"\bundo\b|«отменить»|\"отменить\"|отменить действие|отмените", re.I)
+EDIT_MENUS = {"правка", "edit"}
+
+
+def is_undo_step(step: dict) -> bool:
+    """An undo by another road (the Edit menu's item, the toolbar's Undo button), so it counts against the
+    same cap as ⌘Z: the cap was dodged in a 16.12 run by clicking Правка › Отменить three times."""
+    tool = step.get("tool")
+    if tool == "menu":
+        path = [str(p).strip().lower() for p in step.get("path", [])]
+        return bool(path) and path[0] in EDIT_MENUS and path[-1] in ("undo", "отменить")
+    if tool in ("pointer", "ax"):
+        text = str(step.get("instruction", "")) + " " + str(step.get("label", ""))
+        return bool(UNDO_TEXT.search(text))
+    return False
+
+
 EDIT_KEYS = {"backspace", "delete", "forwarddelete", "enter", "return", "tab"}
 EDIT_CHORDS = [["cmd", "x"], ["cmd", "v"], ["b", "cmd"], ["cmd", "i"], ["cmd", "u"], ["alt", "cmd", "1"], ["alt", "cmd", "2"],
                ["alt", "cmd", "0"]]
@@ -1214,7 +1231,7 @@ class Task:
         keys_low = sorted(str(k).lower().replace("command", "cmd").replace("option", "alt") for k in step.get("keys", []))
         if tool == "key" and keys_low == ["alt", "cmd", "z"]:
             return "failed: refused: ⌘⌥Z toggles Docs' screen-reader mode; never press it"
-        if tool == "key" and keys_low == ["cmd", "z"]:
+        if (tool == "key" and keys_low == ["cmd", "z"]) or is_undo_step(step):
             if getattr(self, "undos", 0) >= getattr(self, "edits", 0):
                 return ("failed: refused: undo would undo something from before this task (this task made no edit"
                         " left to undo); fix it by editing the range instead")
