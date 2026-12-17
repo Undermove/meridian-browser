@@ -110,7 +110,12 @@ for (const answer of ['Keep Downloading', 'Close Anyway']) {
     const url = `http://127.0.0.1:${s.address().port}/`;
     const { profile, dir } = profileWithDownloads();
     const b = await launch([url], { profile, args: ['--incognito', `--meridian-test-dialog-answer=${answer}`] });
-    const windows = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.url.startsWith('chrome://webui-browser')).length;
+    // On Windows (and Linux) closing the last window quits Meridian: no answer at all means no windows.
+    const windows = async () => {
+      try {
+        return (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.url.startsWith('chrome://webui-browser')).length;
+      } catch { return 0; }
+    };
     try {
       await b.waitFor(`app.hasAttribute('private')`);
       await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'Files')`);
