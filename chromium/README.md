@@ -78,7 +78,8 @@ Not there yet outside macOS:
 
 A release is made from `main` as a GitHub **draft**: `package.sh` (notarized `.dmg`, `.zip`, deltas
 and signed `SHA256SUMS.txt`), `tools/upload_symbols.sh` (the build's symbols to Sentry, below),
-`tools/verify_release.mjs`, then the draft with the Mac assets (and the Windows ones,
+`tools/verify_release.mjs`, `tools/update_rehearsal.mjs` (a copy of the previous release really takes
+the new files, by delta and whole), then the draft with the Mac assets (and the Windows ones,
 `package_win.sh` + `tools/upload_symbols.sh` + `tools/sign_win_sums.sh`). The gate before it is
 `RELEASE_CHECKLIST.md` (`tools/quality_gate.sh`).
 
