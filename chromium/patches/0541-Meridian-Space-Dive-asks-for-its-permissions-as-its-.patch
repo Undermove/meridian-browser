@@ -118,7 +118,7 @@ index 00000000000..5577162244d
 +</dict>
 +</plist>
 diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
-index 861dfb460e8..c7fb6729970 100644
+index 24ac6d0307b..69eb63db807 100644
 --- a/chrome/browser/meridian/space_dive.cc
 +++ b/chrome/browser/meridian/space_dive.cc
 @@ -43,7 +43,6 @@

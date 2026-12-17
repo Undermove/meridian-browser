@@ -48,7 +48,12 @@ environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
 # 0.5.1's GR00T policy doesn't import on it: meridian_hands/__init__.py skips that module (unused).
 # datasets <5.0.1 (lerobot caps it below 5) has GHSA-379c-qx7v-6h59 in folder builders we never call.
 override-dependencies = ["pillow>=13.0.0", "diffusers>=0.38.0", "fsspec>=2026.6.0", "transformers==5.15.1",
-                         "datasets==5.0.1", "setuptools>=84.1.0"]
+                         "datasets==5.0.1", "setuptools>=84.1.0",
+                         "torch==2.13.0", "torchvision==0.28.0", "torchcodec==0.13.0"]
+# torch: lerobot caps it below 2.11, and 2.10.0 has CVE-2025-3000 (torch.jit.script, fixed in 2.13.0)
+# and CVE-2026-4538 (pt2 loading); torchvision and torchcodec move with it. Its macOS 14 floor is
+# MLX's already. Dexter's clicks drift 1-2 px with it (98-case harness 73/98 vs 74/98); the owner
+# accepted that on 17.12.2026. Drop these three when lerobot allows torch >= 2.13 (1.11.1 backlog).
 # setuptools: lerobot caps it below 81 for pkg_resources, which nothing on our path imports;
 # <83 has GHSA-h35f-9h28-mq5c.
 

@@ -1,0 +1,182 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 17 Dec 2026 01:51:17 +0400
+Subject: [PATCH] Meridian: Space Dive's sidecar ends the moment Meridian does
+
+The Space Dive copy ran the sidecar with --run and outlived Meridian for
+about a second, as launchd's orphan, until the sidecar saw Meridian gone
+(the release gate's space guard took it for an app macOS started). It
+now runs it with --run-tied: a kqueue on its parent ends both at once.
+Meridian also tells it to end when the app terminates.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/agents_helper/agents_main.mm     | 35 ++++++++++++++++++-
+ chrome/browser/meridian/space_dive.cc         | 25 ++++++++++++-
+ 2 files changed, 58 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/agents_helper/agents_main.mm b/chrome/browser/meridian/agents_helper/agents_main.mm
+index 251e230736f..2f7ea6c6e2b 100644
+--- a/chrome/browser/meridian/agents_helper/agents_main.mm
++++ b/chrome/browser/meridian/agents_helper/agents_main.mm
+@@ -8,6 +8,9 @@
+ //   --run -- <program> <args…>  runs it (in a terminal: the terminal becomes
+ //                               the controlling one first), passes on hangup
+ //                               and termination, exits as it did
++//   --run-tied -- <program> …   as --run, and ends it and itself the moment
++//                               Meridian does (Space Dive's sidecar): never
++//                               left behind as launchd's orphan
+ //   --check                     prints {"screen":…,"ax":…,"fda":…}: what
+ //                               macOS lets the agents do
+ //   --request screen|ax         asks macOS for it, which lists Meridian
+@@ -41,11 +44,13 @@
+ #include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <pthread.h>
+ #include <signal.h>
+ #include <spawn.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <sys/event.h>
+ #include <sys/ioctl.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
+@@ -65,6 +70,27 @@ void Forward(int sig) {
+   }
+ }
+ 
++// --run-tied: when the process that started this one ends, the program is
++// told to end and this one goes at once (a kqueue on the parent: no polling).
++void* WatchParent(void* arg) {
++  const pid_t parent = static_cast<pid_t>(reinterpret_cast<intptr_t>(arg));
++  const int kq = kqueue();
++  struct kevent change;
++  EV_SET(&change, parent, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0,
++         nullptr);
++  struct kevent event;
++  const bool watched = kq >= 0 && kevent(kq, &change, 1, nullptr, 0, nullptr) == 0;
++  if (watched) {
++    while (kevent(kq, nullptr, 0, &event, 1, nullptr) < 0 && errno == EINTR) {
++    }
++  }
++  // Gone already (ESRCH) or gone now.
++  if (g_child > 0) {
++    kill(g_child, SIGTERM);
++  }
++  _exit(0);
++}
++
+ int Run(int argc, char** argv) {
+   // argv: --run -- program args…
+   if (argc < 4 || strcmp(argv[2], "--") != 0) {
+@@ -111,6 +137,12 @@ int Run(int argc, char** argv) {
+     return error == ENOENT ? 127 : 126;
+   }
+   g_child = pid;
++  if (strcmp(argv[1], "--run-tied") == 0) {
++    pthread_t watcher;
++    pthread_create(&watcher, nullptr, WatchParent,
++                   reinterpret_cast<void*>(static_cast<intptr_t>(getppid())));
++    pthread_detach(watcher);
++  }
+   int status = 0;
+   while (waitpid(pid, &status, 0) < 0) {
+     if (errno != EINTR) {
+@@ -840,7 +872,8 @@ int RunForNotification() {
+ }  // namespace
+ 
+ int main(int argc, char** argv) {
+-  if (argc >= 2 && strcmp(argv[1], "--run") == 0) {
++  if (argc >= 2 && (strcmp(argv[1], "--run") == 0 ||
++                    strcmp(argv[1], "--run-tied") == 0)) {
+     return Run(argc, argv);
+   }
+   if (argc >= 2 && strcmp(argv[1], "--host") == 0) {
+diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
+index 2f2367b419f..3c696f8f97f 100644
+--- a/chrome/browser/meridian/space_dive.cc
++++ b/chrome/browser/meridian/space_dive.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/meridian/space_dive.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <optional>
+ #include <string_view>
+ #include <utility>
+@@ -41,6 +42,7 @@
+ #include <unistd.h>
+ 
+ #include "base/apple/bundle_locations.h"
++#include "chrome/browser/lifetime/termination_notification.h"
+ #include "chrome/browser/meridian/agents_helper/agents_path.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #endif
+@@ -69,6 +71,20 @@ bool Supported() {
+ 
+ namespace {
+ 
++// The running sidecar's process (Meridian Space Dive's copy, which runs it),
++// for the app's last moments: told to end while Meridian is still there, so
++// it never outlives Meridian as launchd's orphan.
++std::atomic<pid_t> g_sidecar_pid{0};
++
++void EndSidecarWithMeridian() {
++  const pid_t pid = g_sidecar_pid.exchange(0);
++  if (pid > 0) {
++    // The copy passes it on to the sidecar and ends with it.
++    kill(pid, SIGTERM);
++  }
++}
++
++
+ // What prepare.sh exits with when another run holds the home.
+ constexpr int kPrepareBusy = 75;
+ // A sidecar that ends sooner than this after starting counts as failing;
+@@ -552,7 +568,8 @@ class Hands {
+       helper = AgentsHelperPath();
+     }
+     if (!helper.empty()) {
+-      argv = {helper.value(), "--run", "--"};
++      // Tied: the copy and the sidecar end the moment Meridian does.
++      argv = {helper.value(), "--run-tied", "--"};
+     }
+     if (HasTestSwitch("meridian-test-space-dive-sidecar")) {
+       argv.push_back(TestSwitchPath("meridian-test-space-dive-sidecar").value());
+@@ -572,6 +589,7 @@ class Hands {
+       options.fds_to_remap = {{log, STDOUT_FILENO}, {log, STDERR_FILENO}};
+     }
+     sidecar_ = base::LaunchProcess(argv, options);
++    g_sidecar_pid = sidecar_.IsValid() ? sidecar_.Pid() : 0;
+     if (log >= 0) {
+       close(log);
+     }
+@@ -580,6 +598,7 @@ class Hands {
+   }
+ 
+   void StopAll() {
++    g_sidecar_pid = 0;
+     if (sidecar_.IsValid()) {
+       sidecar_.Terminate(0, /*wait=*/true);
+       sidecar_ = base::Process();
+@@ -635,6 +654,7 @@ class Hands {
+     }
+     if (sidecar_.IsValid() &&
+         sidecar_.WaitForExitWithTimeout(base::TimeDelta(), &code)) {
++      g_sidecar_pid = 0;
+       sidecar_ = base::Process();
+       const bool healthy = restarting_ ||
+           base::TimeTicks::Now() - sidecar_started_ > kHealthyRun;
+@@ -688,6 +708,9 @@ Hands& Get() {
+ }  // namespace
+ 
+ void Start() {
++  static base::NoDestructor<base::CallbackListSubscription> on_exit(
++      browser_shutdown::AddAppTerminatingCallback(
++          base::BindOnce(&EndSidecarWithMeridian)));
+   Sequence()->PostTask(FROM_HERE, base::BindOnce([] { Get().Start(); }));
+ }
+ 

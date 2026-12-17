@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Thu, 17 Dec 2026 02:40:23 +0400
+Subject: [PATCH] Meridian: a video in full screen on Windows has the whole
+ screen, without the top bar
+
+Windows's top bar (back, forward, reload, the address and the window
+buttons) stayed over a page in full screen, and the room kept for it made
+the video shorter, with black strips at its sides. In a tab's full screen
+the bar and its room go, as the sidebar does.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ chrome/browser/resources/webui_browser/app.css | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 10e0a430ea3e1..880ac98ba6b1d 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -1071,6 +1071,17 @@ cr-icon-button[hidden] {
+   -webkit-app-region: drag;
+ }
+ 
++/* Tab full screen (a video) on Windows: the page alone, the whole screen.
++ * The bar and the room kept for it go too, or the video stays under the bar,
++ * shorter, with black strips at its sides. */
++:host([os-win][fullscreen-mode='tab']) #rootContainer {
++  padding-top: 0;
++}
++
++:host([os-win][fullscreen-mode='tab']) #winTopBar {
++  display: none;
++}
++
+ /* As wide as the sidebar: the menu and Hide Sidebar at its left, Back,
+  * Forward and Reload at its right edge. */
+ #winTopLeft {
