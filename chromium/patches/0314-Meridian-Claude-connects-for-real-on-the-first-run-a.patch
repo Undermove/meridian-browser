@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:42:14 +0400
-Subject: [PATCH 314/502] Meridian: Claude connects for real on the first run,
+Subject: [PATCH 314/535] Meridian: Claude connects for real on the first run,
  and every AI state is told right
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -68,7 +68,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/ai/cli_versions_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index a9ca81eac1..55c05b87ec 100644
+index a9ca81eac19db..55c05b87ecc6d 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -162,6 +162,8 @@ source_set("ai_providers") {
@@ -97,7 +97,7 @@ index a9ca81eac1..55c05b87ec 100644
      "ai/process_runner_unittest.cc",
      "ai/providers_unittest.cc",
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 4467baed63..594c599fd4 100644
+index 4467baed63736..594c599fd4180 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -20,8 +20,11 @@
@@ -537,7 +537,7 @@ index 4467baed63..594c599fd4 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index 4332cd448a..68dcb058f9 100644
+index 4332cd448aa4d..68dcb058f9f42 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -5,6 +5,7 @@
@@ -587,7 +587,7 @@ index 4332cd448a..68dcb058f9 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_CLI_H_
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
-index 59d08122c1..2abb71d412 100644
+index 59d08122c16a0..2abb71d412fb0 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.cc
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -23,6 +23,7 @@
@@ -635,7 +635,7 @@ index 59d08122c1..2abb71d412 100644
            id, base::DictValue()
                    .Set("protocolVersion", version ? *version : "2025-06-18")
 diff --git a/chrome/browser/meridian/ai/accounts.cc b/chrome/browser/meridian/ai/accounts.cc
-index 8c7ced0240..c90592b9b6 100644
+index 8c7ced0240937..c90592b9b65b8 100644
 --- a/chrome/browser/meridian/ai/accounts.cc
 +++ b/chrome/browser/meridian/ai/accounts.cc
 @@ -449,16 +449,27 @@ base::DictValue SuggestAccounts(
@@ -669,7 +669,7 @@ index 8c7ced0240..c90592b9b6 100644
  
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/accounts.h b/chrome/browser/meridian/ai/accounts.h
-index 76c9458693..e80db5e320 100644
+index 76c9458693706..e80db5e320900 100644
 --- a/chrome/browser/meridian/ai/accounts.h
 +++ b/chrome/browser/meridian/ai/accounts.h
 @@ -130,9 +130,16 @@ base::DictValue SuggestAccounts(
@@ -691,7 +691,7 @@ index 76c9458693..e80db5e320 100644
  }  // namespace meridian::ai
  
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 6d9e6272f0..a5c52fa5aa 100644
+index 6d9e6272f02be..a5c52fa5aaf29 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -874,6 +874,31 @@ void AiService::WhenDetected(base::OnceClosure done) {
@@ -746,7 +746,7 @@ index 6d9e6272f0..a5c52fa5aa 100644
    }
    if (provider != "api") {
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index 044661b21f..ac827b1cdc 100644
+index 044661b21f355..ac827b1cdcc27 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -92,6 +92,10 @@ class AiService : public KeyedService {
@@ -762,7 +762,7 @@ index 044661b21f..ac827b1cdc 100644
    // on this computer): the person said yes once this run, or always; or AI
 diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
 new file mode 100644
-index 0000000000..c06a93f248
+index 0000000000000..c06a93f24878b
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/cli_versions.cc
 @@ -0,0 +1,164 @@
@@ -932,7 +932,7 @@ index 0000000000..c06a93f248
 +}  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/cli_versions.h b/chrome/browser/meridian/ai/cli_versions.h
 new file mode 100644
-index 0000000000..425700bfdf
+index 0000000000000..425700bfdf970
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/cli_versions.h
 @@ -0,0 +1,51 @@
@@ -989,7 +989,7 @@ index 0000000000..425700bfdf
 +#endif  // CHROME_BROWSER_MERIDIAN_AI_CLI_VERSIONS_H_
 diff --git a/chrome/browser/meridian/ai/cli_versions_unittest.cc b/chrome/browser/meridian/ai/cli_versions_unittest.cc
 new file mode 100644
-index 0000000000..949eada5df
+index 0000000000000..949eada5df3d3
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/cli_versions_unittest.cc
 @@ -0,0 +1,28 @@
@@ -1022,7 +1022,7 @@ index 0000000000..949eada5df
 +
 +}  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 5700c00ee1..81f51c9781 100644
+index 5700c00ee195f..81f51c9781bbb 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -27,6 +27,7 @@
@@ -1144,7 +1144,7 @@ index 5700c00ee1..81f51c9781 100644
  bool LocalAgents::StartServerBlocking(const std::string& start_with) {
    std::map<std::string, std::string> env = ChildEnv();
 diff --git a/chrome/browser/meridian/ai/local_agents.h b/chrome/browser/meridian/ai/local_agents.h
-index 7961833515..ffe43a7839 100644
+index 796183351586e..ffe43a7839300 100644
 --- a/chrome/browser/meridian/ai/local_agents.h
 +++ b/chrome/browser/meridian/ai/local_agents.h
 @@ -16,6 +16,7 @@
@@ -1190,7 +1190,7 @@ index 7961833515..ffe43a7839 100644
    // ("stopped" when the person stopped it) or "error".
    using EventCallback =
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index 96b6f60645..60f69d6380 100644
+index 96b6f606451e6..60f69d6380c3e 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -799,6 +799,15 @@ std::string FriendlyCliError(const Provider& p,
@@ -1210,7 +1210,7 @@ index 96b6f60645..60f69d6380 100644
    if (p.id == "claude-code") {
      return AuthCheck{{"auth", "status"}, ClaudeCodeAuth};
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 39241847d0..739393b5aa 100644
+index 39241847d0540..739393b5aa5db 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -158,6 +158,11 @@ struct AuthCheck {
@@ -1226,7 +1226,7 @@ index 39241847d0..739393b5aa 100644
  
  // Which cloud providers a pasted key could belong to, most likely first
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index 5a356ec7c4..94a472aadb 100644
+index 5a356ec7c4adf..94a472aadbbef 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -16,6 +16,7 @@
@@ -1253,7 +1253,7 @@ index 5a356ec7c4..94a472aadb 100644
      return;
    }
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index d6fe6e65c8..41c7d1925e 100644
+index d6fe6e65c8a96..41c7d1925e3eb 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -339,6 +339,10 @@ struct BoostState {
@@ -1345,7 +1345,7 @@ index d6fe6e65c8..41c7d1925e 100644
    // The built-in AI (⌘J, Ask in the command bar), with the person's
    // Anthropic API key.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index c77c5da311..acfff79abb 100644
+index c77c5da311712..acfff79abba60 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -23,6 +23,7 @@
@@ -1880,7 +1880,7 @@ index c77c5da311..acfff79abb 100644
                      [](SignInAiAccountCallback callback, bool ok) {
                        std::move(callback).Run(
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 9d6cf9f9ae..346033b1d5 100644
+index 9d6cf9f9ae47b..346033b1d5fe6 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -41,6 +41,9 @@ std::string SystemUserFullName();
@@ -1909,7 +1909,7 @@ index 9d6cf9f9ae..346033b1d5 100644
                      OpenInClaudeCallback callback) override;
    void GetPersona(GetPersonaCallback callback) override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 1031ab8510..b87de0bdb6 100644
+index 1031ab8510320..b87de0bdb63c3 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -95,13 +95,41 @@ void OpenClaude(NSURL* url,
@@ -1991,7 +1991,7 @@ index 1031ab8510..b87de0bdb6 100644
    NSRunningApplication* app = [NSRunningApplication
        runningApplicationsWithBundleIdentifier:base::SysUTF8ToNSString(
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index dc9ed817e9..6b1fee8508 100644
+index dc9ed817e957f..6b1fee8508a8c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -113,7 +113,7 @@ ${this.boost_ ? html`
@@ -2004,7 +2004,7 @@ index dc9ed817e9..6b1fee8508 100644
        ${this.note_ ? html`
          <div id="note" class="note ${this.noteError_ ? 'err' : ''}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index c050749a1a..d4772ed286 100644
+index c050749a1add8..d4772ed2860c5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -67,6 +67,9 @@ export class MeridianBoostEditorElement extends CrLitElement {
@@ -2124,7 +2124,7 @@ index c050749a1a..d4772ed286 100644
      this.before_ = {...this.boost_};
      this.improving_ = true;
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index b429f62ea1..3fc27bda70 100644
+index b429f62ea1068..3fc27bda7007f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -1087,6 +1087,61 @@ kbd {
@@ -2190,7 +2190,7 @@ index b429f62ea1..3fc27bda70 100644
    flex: none;
    padding: 6px 14px;
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index b958a7539e..bb58f6a234 100644
+index b958a7539eb40..bb58f6a2348ba 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -59,6 +59,24 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -2253,7 +2253,7 @@ index b958a7539e..bb58f6a234 100644
        ${this.step_ === 'hello' ? html`${icon('arrowRight', 18)}` :
                                   html`${this.nextLabel_}`}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index d04014bd23..a7045787e9 100644
+index d04014bd235e4..a7045787e9ad4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -17,7 +17,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -2541,7 +2541,7 @@ index d04014bd23..a7045787e9 100644
      this.advance_();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 3b5c56b903..345cb4253b 100644
+index 3b5c56b9039b4..345cb4253beb3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -850,3 +850,108 @@ details.fold summary::after {
@@ -2654,7 +2654,7 @@ index 3b5c56b903..345cb4253b 100644
 +  display: inline;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 7cae620aa5..4aa64675c5 100644
+index 7cae620aa52af..4aa64675c5eeb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -516,10 +516,18 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -2749,7 +2749,7 @@ index 7cae620aa5..4aa64675c5 100644
              </div>
              <p class="note">${this.connectResult_}</p>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 1b473d3761..f051320f15 100644
+index 1b473d3761ff1..f051320f15194 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -103,6 +103,11 @@ export interface AiAccount {

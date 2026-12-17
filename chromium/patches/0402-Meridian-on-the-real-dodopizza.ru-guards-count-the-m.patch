@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 13:41:35 +0400
-Subject: [PATCH 402/502] =?UTF-8?q?Meridian:=20=D0=A0=D0=B5=D0=BC=D0=B8?=
+Subject: [PATCH 402/535] =?UTF-8?q?Meridian:=20=D0=A0=D0=B5=D0=BC=D0=B8?=
  =?UTF-8?q?=D0=BA=D1=81=20on=20the=20real=20dodopizza.ru=20=E2=80=94=20gua?=
  =?UTF-8?q?rds=20count=20the=20menu,=20the=20first=20mix=20always=20rebuil?=
  =?UTF-8?q?ds,=20pictures=20never=20cut;=20popular=20sources;=20a=20calmer?=
@@ -53,7 +53,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 451 insertions(+), 42 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index 2420ae0cab..6e767702ad 100644
+index 2420ae0cab818..6e767702ada88 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -1029,6 +1029,47 @@ svg {
@@ -105,7 +105,7 @@ index 2420ae0cab..6e767702ad 100644
   * pressed while it works; under it what it did, line by line. */
  .line.primary,
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index 4a6e8cb732..ec1a002b37 100644
+index 4a6e8cb732e5e..ec1a002b371d0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -74,12 +74,14 @@ ${this.boost_ ? html`
@@ -129,7 +129,7 @@ index 4a6e8cb732..ec1a002b37 100644
  
        <div id="pad" class="pad ${this.dragging_ ? 'drag' : ''} ${this.boost_.tint < 0 ? 'grey' : ''}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
-index 2a52dd750b..c0540ffcaa 100644
+index 2a52dd750b801..c0540ffcaaa3c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 @@ -161,7 +161,16 @@ const LIB = String.raw`const rmx = (() => {
@@ -638,7 +638,7 @@ index 2a52dd750b..c0540ffcaa 100644
 +  return res(asked ? 'ИИ ответил не ремиксом. Попробуйте ещё раз.' : 'Ремикс не получился.');
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
-index dfb789d3bb..5bbdf26890 100644
+index dfb789d3bbe75..5bbdf2689079b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 @@ -245,6 +245,24 @@ textarea:focus {
@@ -667,7 +667,7 @@ index dfb789d3bb..5bbdf26890 100644
    display: flex;
    flex-direction: column;
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-index 3bce871df0..582c8f5c9d 100644
+index 3bce871df0b11..582c8f5c9d74c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 @@ -35,6 +35,16 @@ export function getHtml(this: MeridianRemixPanelElement) {
@@ -698,7 +698,7 @@ index 3bce871df0..582c8f5c9d 100644
        ${this.remix_ && !this.busy_ ? html`
          <div class="quiet-actions">
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 2e37ad2f58..6ec58f5e76 100644
+index 2e37ad2f58c2a..6ec58f5e76730 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -17,7 +17,7 @@ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
@@ -872,7 +872,7 @@ index 2e37ad2f58..6ec58f5e76 100644
          this.steps_[this.steps_.length - 1]!.summary = res.summary;
          this.steps_ = [...this.steps_];
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index ae49622533..076a88dcf9 100644
+index ae49622533f97..076a88dcf9954 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -735,6 +735,56 @@ button.row:hover {
@@ -933,7 +933,7 @@ index ae49622533..076a88dcf9 100644
    position: absolute;
    top: 50%;
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 056a75e8a4..fc1819e071 100644
+index 056a75e8a4fca..fc1819e071bf1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -56,7 +56,16 @@ export function getHtml(this: MeridianSiteControlElement) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 00:22:38 +0400
-Subject: [PATCH 440/502] Meridian: Arc moves in without spaces nobody asked
+Subject: [PATCH 440/535] Meridian: Arc moves in without spaces nobody asked
  for; Studio's app runs beside the chat
 
 Onboarding's suggested spaces (from the apps or the AI) are off when the
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  11 files changed, 152 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
-index 8f830565d1..b4360ae743 100644
+index 8f830565d1963..b4360ae743ae8 100644
 --- a/chrome/browser/meridian/arc_data.cc
 +++ b/chrome/browser/meridian/arc_data.cc
 @@ -742,11 +742,14 @@ ArcDataRead ReadArcData(ImportSource source,
@@ -59,7 +59,7 @@ index 8f830565d1..b4360ae743 100644
      if (source.kind != "arc") {
        p.since_pref = DataImportedAtPref(source.kind);
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 74412f5a2e..48a15b0e64 100644
+index 74412f5a2eccd..48a15b0e6419a 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -199,6 +199,14 @@ std::string ProfileIdForArcDir(const std::string& dir) {
@@ -78,7 +78,7 @@ index 74412f5a2e..48a15b0e64 100644
  ArcSidebar::ArcSidebar(ArcSidebar&&) = default;
  ArcSidebar& ArcSidebar::operator=(ArcSidebar&&) = default;
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
-index f5e989fc03..0e75771580 100644
+index f5e989fc0354c..0e7577158042a 100644
 --- a/chrome/browser/meridian/arc_import.h
 +++ b/chrome/browser/meridian/arc_import.h
 @@ -7,6 +7,7 @@
@@ -103,7 +103,7 @@ index f5e989fc03..0e75771580 100644
  // with --meridian-arc-dir (tests).
  base::FilePath ArcDataDir();
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
-index 6fed523a81..11da63005b 100644
+index 6fed523a811e1..11da63005bc86 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -229,6 +229,24 @@ TEST(ArcImportTest, ReadsArcExtensionsOncePerProfileByNameWithoutThemes) {
@@ -132,7 +132,7 @@ index 6fed523a81..11da63005b 100644
    base::ScopedTempDir arc;
    ASSERT_TRUE(arc.CreateUniqueTempDir());
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index d303c26bf1..e6c51155e5 100644
+index d303c26bf1b18..e6c51155e53df 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -9,6 +9,7 @@
@@ -163,7 +163,7 @@ index d303c26bf1..e6c51155e5 100644
        bool read = ReadProfile(p.cookies, key, seen[target],
                                out.cookies[target], out.result.failed,
 diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
-index 992dc53bb2..0fd0a7b099 100644
+index 992dc53bb2502..0fd0a7b0990ff 100644
 --- a/chrome/browser/meridian/workbench/studio_core.cc
 +++ b/chrome/browser/meridian/workbench/studio_core.cc
 @@ -69,7 +69,15 @@ std::string StudioRules() {
@@ -184,7 +184,7 @@ index 992dc53bb2..0fd0a7b099 100644
  
  base::DictValue StudioTerms(const base::DictValue& snapshot,
 diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
-index 7486efbf1c..f7f58977c2 100644
+index 7486efbf1c86d..f7f58977c2252 100644
 --- a/chrome/browser/meridian/workbench/studio_unittest.cc
 +++ b/chrome/browser/meridian/workbench/studio_unittest.cc
 @@ -127,6 +127,10 @@ TEST(StudioTest, RulesKeepOriginalsAndAvoidJargon) {
@@ -199,7 +199,7 @@ index 7486efbf1c..f7f58977c2 100644
  
  // A new task's folder: its words and the date, nothing a file system minds,
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 96341d3cd2..0c588abe17 100644
+index 96341d3cd2bef..0c588abe177fa 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -355,7 +355,7 @@ export class MeridianOnboardingElement extends CrLitElement {
@@ -261,7 +261,7 @@ index 96341d3cd2..0c588abe17 100644
      await new Promise(r => setTimeout(r, 1000));
      if (this.open && this.step_ === 'tailor') {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 543ef46547..cd12f7d55b 100644
+index 543ef46547357..cd12f7d55bc26 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -288,6 +288,33 @@ button {
@@ -299,7 +299,7 @@ index 543ef46547..cd12f7d55b 100644
    flex: 1;
    display: flex;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 56d2849a58..4862e74dea 100644
+index 56d2849a58222..4862e74dead58 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -177,10 +177,18 @@ ${this.nowPlaying_ ? html`
@@ -323,7 +323,7 @@ index 56d2849a58..4862e74dea 100644
            @contextmenu="${this.onSpaceDotContextmenu_}">
          ${s.icon ? html`<span class="emoji">${s.icon}</span>` :
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 302bb70c6f..a2c2f79583 100644
+index 302bb70c6f547..a2c2f79583b85 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -45,6 +45,9 @@ import {setWorkbenchChats} from './workbench_badge.js';

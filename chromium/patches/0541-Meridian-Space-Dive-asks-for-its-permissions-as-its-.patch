@@ -1,0 +1,353 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 15 Dec 2026 16:23:49 +0400
+Subject: [PATCH] Meridian: Space Dive asks for its permissions as its own
+ top-level app
+
+macOS lists a program under Screen Recording by itself only when it isn't
+inside another app's bundle: Meridian Agents (in the framework's Helpers)
+gets a prompt that leads nowhere. "Meridian Space Dive" is the same program
+with its own name and id; Meridian copies it out (ditto, signature whole)
+to <user data>/hands when Space Dive prepares, refreshes it when Meridian's
+differs, and runs Space Dive's checks, requests and sidecar through it.
+Workbench keeps Meridian Agents.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/BUILD.gn                               |   2 +
+ .../browser/meridian/agents_helper/BUILD.gn   |  19 ++
+ .../agents_helper/SpaceDive-Info.plist        |  42 ++++
+ chrome/browser/meridian/space_dive.cc         | 181 +++++++++++++++---
+ 4 files changed, 222 insertions(+), 22 deletions(-)
+ create mode 100644 chrome/browser/meridian/agents_helper/SpaceDive-Info.plist
+
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index a5091328518..2b32d7b863b 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -1010,6 +1010,7 @@ if (is_win) {
+       "$root_out_dir/chrome_crashpad_handler",
+       "$root_out_dir/web_app_shortcut_copier",
+       "$root_out_dir/Meridian Agents.app",
++      "$root_out_dir/Meridian Space Dive.app",
+     ]
+ 
+     outputs = [ "{{bundle_contents_dir}}/Helpers/{{source_file_part}}" ]
+@@ -1017,6 +1018,7 @@ if (is_win) {
+     public_deps = [
+       "//chrome/app_shim:app_mode_loader",
+       "//chrome/browser/meridian/agents_helper:meridian_agents",
++      "//chrome/browser/meridian/agents_helper:meridian_space_dive",
+       "//chrome/browser/web_applications/os_integration/mac:web_app_shortcut_copier",
+       "//components/crash/core/app:chrome_crashpad_handler",
+     ]
+diff --git a/chrome/browser/meridian/agents_helper/BUILD.gn b/chrome/browser/meridian/agents_helper/BUILD.gn
+index 25a2f0cadb1..10e94dd60b1 100644
+--- a/chrome/browser/meridian/agents_helper/BUILD.gn
++++ b/chrome/browser/meridian/agents_helper/BUILD.gn
+@@ -22,3 +22,22 @@ mac_app_bundle("meridian_agents") {
+     "UserNotifications.framework",
+   ]
+ }
++
++# "Meridian Space Dive": the same program for Space Dive (space_dive.h), with
++# its own name and bundle id. Meridian copies it out to <user data>/hands as a
++# top-level app: macOS lists a program under Screen Recording by itself only
++# when it isn't inside another app's bundle. Space Dive's permissions and its
++# sidecar go through that copy; Workbench keeps Meridian Agents.
++mac_app_bundle("meridian_space_dive") {
++  output_name = "Meridian Space Dive"
++  info_plist = "SpaceDive-Info.plist"
++  sources = [ "agents_main.mm" ]
++  frameworks = [
++    "AppKit.framework",
++    "ApplicationServices.framework",
++    "CoreFoundation.framework",
++    "CoreGraphics.framework",
++    "Foundation.framework",
++    "UserNotifications.framework",
++  ]
++}
+diff --git a/chrome/browser/meridian/agents_helper/SpaceDive-Info.plist b/chrome/browser/meridian/agents_helper/SpaceDive-Info.plist
+new file mode 100644
+index 00000000000..5577162244d
+--- /dev/null
++++ b/chrome/browser/meridian/agents_helper/SpaceDive-Info.plist
+@@ -0,0 +1,42 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++	<key>CFBundleInfoDictionaryVersion</key>
++	<string>6.0</string>
++	<key>CFBundleIdentifier</key>
++	<string>dev.meridian.browser.spacedive</string>
++	<key>CFBundleDisplayName</key>
++	<string>Meridian Space Dive</string>
++	<key>CFBundleName</key>
++	<string>Meridian Space Dive</string>
++	<key>CFBundleExecutable</key>
++	<string>${EXECUTABLE_NAME}</string>
++	<key>CFBundlePackageType</key>
++	<string>APPL</string>
++	<key>CFBundleShortVersionString</key>
++	<string>1.0</string>
++	<key>CFBundleVersion</key>
++	<string>1.0</string>
++	<key>LSMinimumSystemVersion</key>
++	<string>${MACOSX_DEPLOYMENT_TARGET}</string>
++	<key>LSUIElement</key>
++	<true/>
++	<key>NSAppleEventsUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to control another app.</string>
++	<key>NSDesktopFolderUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files on your Desktop (screenshots, for one).</string>
++	<key>NSDocumentsFolderUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files in your Documents folder.</string>
++	<key>NSDownloadsFolderUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files in your Downloads folder.</string>
++	<key>NSRemovableVolumesUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files on a removable drive.</string>
++	<key>NSNetworkVolumesUsageDescription</key>
++	<string>Coding agents you run in Meridian’s Workbench want to open files on a network drive.</string>
++	<key>NSMicrophoneUsageDescription</key>
++	<string>Space Dive listens when you dictate a task. Speech is recognised on your Mac.</string>
++	<key>NSSpeechRecognitionUsageDescription</key>
++	<string>Space Dive turns what you dictate into a task, on your Mac.</string>
++</dict>
++</plist>
+diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
+index 24ac6d0307b..69eb63db807 100644
+--- a/chrome/browser/meridian/space_dive.cc
++++ b/chrome/browser/meridian/space_dive.cc
+@@ -43,7 +43,6 @@
+ #include "base/apple/bundle_locations.h"
+ #include "chrome/browser/meridian/agents_helper/agents_path.h"
+ #include "chrome/browser/meridian/test_switches.h"
+-#include "chrome/browser/meridian/workbench/agent_permissions.h"
+ #endif
+ 
+ namespace meridian::space_dive {
+@@ -93,6 +92,151 @@ base::FilePath ModelDir() {
+   return Home().Append("models/Dexter-1-0.8B");
+ }
+ 
++// "Meridian Space Dive" (agents_helper/BUILD.gn), shipped beside Meridian
++// Agents, and its copy in the home: a top-level app, so macOS lists it under
++// Screen Recording by itself when it asks (a helper inside Meridian.app only
++// gets a prompt that leads nowhere). Its permissions are Space Dive's.
++base::FilePath BundledTool() {
++  const base::FilePath agents = AgentsHelperPath();
++  if (agents.empty()) {
++    return base::FilePath();
++  }
++  // …/Helpers/Meridian Agents.app/Contents/MacOS/Meridian Agents
++  return agents.DirName().DirName().DirName().DirName().Append(
++      "Meridian Space Dive.app");
++}
++
++base::FilePath ToolApp() {
++  return Home().Append("Meridian Space Dive.app");
++}
++
++base::FilePath ToolExe() {
++  return ToolApp().Append("Contents/MacOS/Meridian Space Dive");
++}
++
++// The copy, made or refreshed when Meridian's own differs (an update): with
++// ditto, so its signature stays whole. The path to run, or empty.
++base::FilePath InstallTool() {
++  const base::FilePath bundled = BundledTool();
++  if (bundled.empty() || !base::DirectoryExists(bundled)) {
++    return base::FilePath();
++  }
++  const base::FilePath exe_rel("Contents/MacOS/Meridian Space Dive");
++  const base::FilePath sig_rel("Contents/_CodeSignature/CodeResources");
++  const bool same =
++      base::PathExists(ToolExe()) &&
++      base::ContentsEqual(bundled.Append(exe_rel), ToolExe()) &&
++      base::ContentsEqual(bundled.Append("Contents/Info.plist"),
++                          ToolApp().Append("Contents/Info.plist")) &&
++      (!base::PathExists(bundled.Append(sig_rel)) ||
++       base::ContentsEqual(bundled.Append(sig_rel), ToolApp().Append(sig_rel)));
++  if (same) {
++    return ToolExe();
++  }
++  base::CreateDirectory(Home());
++  base::DeletePathRecursively(ToolApp());
++  int code = -1;
++  base::Process ditto = base::LaunchProcess(
++      {"/usr/bin/ditto", bundled.value(), ToolApp().value()},
++      base::LaunchOptions());
++  if (!ditto.IsValid() ||
++      !ditto.WaitForExitWithTimeout(base::Seconds(30), &code) || code != 0 ||
++      !base::PathExists(ToolExe())) {
++    LOG(ERROR) << "Space Dive: couldn't copy " << bundled;
++    return base::FilePath();
++  }
++  return ToolExe();
++}
++
++// Runs the copy as its own responsible process (as Meridian Agents runs);
++// what it printed.
++std::optional<std::string> RunTool(const std::vector<std::string>& args,
++                                   base::TimeDelta timeout,
++                                   bool install = true) {
++  const base::FilePath tool =
++      install ? InstallTool()
++              : (base::PathExists(ToolExe()) ? ToolExe() : base::FilePath());
++  if (tool.empty()) {
++    return std::nullopt;
++  }
++  std::vector<std::string> argv = {tool.value()};
++  argv.insert(argv.end(), args.begin(), args.end());
++  base::LaunchOptions options;
++  options.disclaim_responsibility = true;
++  int fds[2];
++  if (pipe(fds) != 0) {
++    return std::nullopt;
++  }
++  options.fds_to_remap = {{fds[1], STDOUT_FILENO}};
++  base::Process process = base::LaunchProcess(argv, options);
++  close(fds[1]);
++  if (!process.IsValid()) {
++    close(fds[0]);
++    return std::nullopt;
++  }
++  if (!process.WaitForExitWithTimeout(timeout, nullptr)) {
++    process.Terminate(1, false);
++  }
++  std::string out;
++  char buf[256];
++  ssize_t n;
++  while ((n = read(fds[0], buf, sizeof(buf))) > 0 && out.size() < 4096) {
++    out.append(buf, static_cast<size_t>(n));
++  }
++  close(fds[0]);
++  return out;
++}
++
++// {screen, ax} for Space Dive, asking nothing (preflight in the copy, when
++// there is one: nothing is copied while it's off). Tests: from
++// --meridian-test-agent-permissions' file, as for Workbench.
++base::DictValue ToolPermissions() {
++  std::optional<std::string> out =
++      RunTool({"--check"}, base::Seconds(5), /*install=*/false);
++  if (std::string answer;
++      HasTestSwitch("meridian-test-agent-permissions") &&
++      base::ReadFileToString(TestSwitchPath("meridian-test-agent-permissions"),
++                             &answer)) {
++    out = answer;
++  }
++  std::optional<base::DictValue> d =
++      out ? base::JSONReader::ReadDict(*out, base::JSON_PARSE_RFC)
++          : std::nullopt;
++  base::DictValue p;
++  p.Set("screen", d ? d->FindBool("screen").value_or(false) : false);
++  p.Set("ax", d ? d->FindBool("ax").value_or(false) : false);
++  p.Set("helper", !BundledTool().empty() && base::DirectoryExists(BundledTool()));
++  return p;
++}
++
++// The person's button: macOS asks once about the copy (which lists it), and
++// System Settings opens at that list.
++bool AllowTool(const std::string& kind) {
++  std::string pane;
++  if (kind == "screen") {
++    pane = "Privacy_ScreenCapture";
++  } else if (kind == "ax") {
++    pane = "Privacy_Accessibility";
++  } else {
++    return false;
++  }
++  if (InstallTool().empty()) {
++    return false;
++  }
++  if (HasTestSwitch("meridian-test-agent-permissions")) {
++    const base::FilePath log =
++        TestSwitchPath("meridian-test-agent-permissions").AddExtension("log");
++    return base::PathExists(log) ? base::AppendToFile(log, kind + "\n")
++                                 : base::WriteFile(log, kind + "\n");
++  }
++  RunTool({"--request", kind}, base::Seconds(2));
++  base::LaunchProcess(
++      {"/usr/bin/open",
++       "x-apple.systempreferences:com.apple.preference.security?" + pane},
++      base::LaunchOptions());
++  return true;
++}
++
+ // A unix socket's path has room for 103 bytes: a long home (a test profile
+ // deep in the temp folder) gets a short one in /tmp instead.
+ base::FilePath SocketPath() {
+@@ -310,16 +454,11 @@ class Hands {
+     d.Set("progress", progress);
+     d.Set("error", error);
+ 
+-    base::DictValue all = workbench::AgentPermissionsBlocking();
+-    base::DictValue permissions;
+-    bool granted = false;
+-    if (const base::DictValue* agents = all.FindDict("agents")) {
+-      const bool screen = agents->FindBool("screen").value_or(false);
+-      const bool ax = agents->FindBool("ax").value_or(false);
+-      permissions.Set("screen", screen);
+-      permissions.Set("ax", ax);
+-      granted = screen && ax;
+-    }
++    base::DictValue permissions = ToolPermissions();
++    const bool helper = permissions.FindBool("helper").value_or(false);
++    permissions.Remove("helper");
++    const bool granted = permissions.FindBool("screen").value_or(false) &&
++                         permissions.FindBool("ax").value_or(false);
+     d.Set("permissions", std::move(permissions));
+     std::optional<base::DictValue> status;
+     if (sidecar_.IsValid()) {
+@@ -337,7 +476,7 @@ class Hands {
+       }
+     }
+     d.Set("sidecar", status ? base::Value(std::move(*status)) : base::Value());
+-    d.Set("helper", all.FindBool("available").value_or(false));
++    d.Set("helper", helper);
+     return Json(d);
+   }
+ 
+@@ -369,6 +508,7 @@ class Hands {
+     if (prep_.IsValid()) {
+       return;
+     }
++    InstallTool();
+     base::FilePath script = Resources().Append("prepare.sh");
+     if (HasTestSwitch("meridian-test-space-dive-prepare")) {
+       script = TestSwitchPath("meridian-test-space-dive-prepare");
+@@ -402,7 +542,11 @@ class Hands {
+       return;
+     }
+     std::vector<std::string> argv;
+-    const base::FilePath helper = AgentsHelperPath();
++    // Under the copy (its permissions); Meridian Agents if there's none.
++    base::FilePath helper = InstallTool();
++    if (helper.empty()) {
++      helper = AgentsHelperPath();
++    }
+     if (!helper.empty()) {
+       argv = {helper.value(), "--run", "--"};
+     }
+@@ -555,15 +699,8 @@ void SetEnabled(bool on, base::OnceCallback<void(const std::string&)> done) {
+ }
+ 
+ void Allow(const std::string& kind, base::OnceCallback<void(bool)> done) {
+-  base::ThreadPool::PostTaskAndReplyWithResult(
+-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+-      base::BindOnce(
+-          [](std::string kind) {
+-            return (kind == "screen" || kind == "ax") &&
+-                   workbench::AllowForAgentsBlocking(kind);
+-          },
+-          kind),
+-      std::move(done));
++  Sequence()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&AllowTool, kind), std::move(done));
+ }
+ 
+ void Act(const std::string& action,

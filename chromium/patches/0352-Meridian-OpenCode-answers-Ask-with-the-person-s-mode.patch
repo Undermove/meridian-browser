@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 22:27:28 +0400
-Subject: [PATCH 352/502] Meridian: OpenCode answers Ask with the person's
+Subject: [PATCH 352/535] Meridian: OpenCode answers Ask with the person's
  model; Connect adds --text-only for a model without images
 
 - Ask: `opencode run` without -m doesn't take the model picked in OpenCode's
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 354 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 1dd8e459f8..45204c340e 100644
+index 1dd8e459f8f42..45204c340e758 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -24,6 +24,7 @@
@@ -119,7 +119,7 @@ index 1dd8e459f8..45204c340e 100644
  
  std::vector<AgentCli> DetectAgentClis() {
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index 07ed749c7f..19f83b5cac 100644
+index 07ed749c7ff69..19f83b5cace5f 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -119,6 +119,15 @@ bool AddAgentServer(const std::string& id,
@@ -139,7 +139,7 @@ index 07ed749c7f..19f83b5cac 100644
                                const std::string& program,
                                std::string* output) {
 diff --git a/chrome/browser/meridian/agent/agent_cli_unittest.cc b/chrome/browser/meridian/agent/agent_cli_unittest.cc
-index 3551f76dcf..8765a6497b 100644
+index 3551f76dcf8d0..8765a6497b08b 100644
 --- a/chrome/browser/meridian/agent/agent_cli_unittest.cc
 +++ b/chrome/browser/meridian/agent/agent_cli_unittest.cc
 @@ -149,6 +149,89 @@ TEST_F(OpenCodeConnectTest, NeverTouchesJsonc) {
@@ -233,7 +233,7 @@ index 3551f76dcf..8765a6497b 100644
    ASSERT_TRUE(base::CreateDirectory(dir_));
    ASSERT_TRUE(base::WriteFile(json(), "  \n"));
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index c7f12ab8c9..dc6d73ca4c 100644
+index c7f12ab8c985e..dc6d73ca4c686 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -455,13 +455,31 @@ CliOutcome RunCliBlocking(std::string provider_id,
@@ -279,7 +279,7 @@ index c7f12ab8c9..dc6d73ca4c 100644
      prepared.private_server = OpenCodeWantsPrivateServer(
          bin, contained({bin, "run", "--help"}), env, dir.AsUTF8Unsafe(), cancel);
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index 06869cfbd5..abc16fd1e8 100644
+index 06869cfbd55b6..abc16fd1e8da4 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -559,6 +559,95 @@ bool OpenCodeNeedsPrivateServer(const std::string& run_help) {
@@ -394,7 +394,7 @@ index 06869cfbd5..abc16fd1e8 100644
      return p.label +
             " hit a usage limit. Try again later or pick another agent.";
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 42eebd3124..316199eccd 100644
+index 42eebd3124e7a..316199eccd6ca 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -126,6 +126,22 @@ struct Turn {
@@ -421,7 +421,7 @@ index 42eebd3124..316199eccd 100644
  CommandSpec BuildCommand(const Provider& provider,
                           const Turn& turn,
 diff --git a/chrome/browser/meridian/ai/providers_unittest.cc b/chrome/browser/meridian/ai/providers_unittest.cc
-index cd005ed89b..1d72900d85 100644
+index cd005ed89b046..1d72900d856a6 100644
 --- a/chrome/browser/meridian/ai/providers_unittest.cc
 +++ b/chrome/browser/meridian/ai/providers_unittest.cc
 @@ -4,6 +4,8 @@

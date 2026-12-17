@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 1 Dec 2026 16:55:32 +0400
-Subject: [PATCH 466/502] Meridian: favorite tiles show the page's largest icon
+Subject: [PATCH 466/535] Meridian: favorite tiles show the page's largest icon
 
 A site whose favicon is only 16 px (Gmail, for one) looked soft on its
 favorite tile, drawn at 20 px. Many such sites declare a bigger icon
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 132 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 2ffb7e616e..c5bf7f5678 100644
+index 2ffb7e616e215..c5bf7f5678069 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -1053,6 +1053,11 @@ interface SidebarHandler {
@@ -42,7 +42,7 @@ index 2ffb7e616e..c5bf7f5678 100644
    // The mini player: what plays (or was paused) in another tab, if anything,
    // and its buttons: "play", "pause", "next", "previous" or "pip".
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 80344a94b6..fc2d736994 100644
+index 80344a94b674e..fc2d736994371 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -173,6 +173,11 @@
@@ -141,7 +141,7 @@ index 80344a94b6..fc2d736994 100644
    std::vector<tabs_api::NodeId> ids;
    for (content::WebContents* contents : TabSharingUIViews::Capturers()) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 39836b6288..4ffadb0f1e 100644
+index 39836b628829f..4ffadb0f1e736 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -406,6 +406,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -154,7 +154,7 @@ index 39836b6288..4ffadb0f1e 100644
                            CanShareTabInsteadCallback callback) override;
    void CallTabs(CallTabsCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
-index bf44e1a4c0..c67fe979e0 100644
+index bf44e1a4c0ce4..c67fe979e05e8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
 @@ -66,7 +66,7 @@ export class MeridianFavElement extends CrLitElement {
@@ -167,7 +167,7 @@ index bf44e1a4c0..c67fe979e0 100644
      const alerts = this.tab_?.alertStates || [];
      this.audio_ = alerts.includes(TabAlertState.kAudioMuting) ? 'muted' :
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index f74ee3b634..b0266264e4 100644
+index f74ee3b63495e..b0266264e458e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -608,11 +608,12 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -221,10 +221,10 @@ index f74ee3b634..b0266264e4 100644
    private aiAccounts_: AiAccounts|null = null;
    private loadAiAccounts_ = () => {
 diff --git a/chrome/browser/ui/webui/favicon_source.cc b/chrome/browser/ui/webui/favicon_source.cc
-index cc2a84cf07..fb968be35e 100644
+index 9a7f2f97739e5..4d61f02712013 100644
 --- a/chrome/browser/ui/webui/favicon_source.cc
 +++ b/chrome/browser/ui/webui/favicon_source.cc
-@@ -213,8 +213,19 @@ void FaviconSource::StartDataRequest(
+@@ -217,8 +217,19 @@ void FaviconSource::StartDataRequest(
        base::UmaHistogramBoolean(kDefaultResponseHistogramName, false);
        // Request from local storage only.
        const bool fallback_to_host = true;

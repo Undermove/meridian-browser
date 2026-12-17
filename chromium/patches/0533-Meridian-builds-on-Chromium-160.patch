@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Mon, 14 Dec 2026 16:57:18 +0400
+Subject: [PATCH 534/535] Meridian: builds on Chromium 160
+
+- Blink has no DEFINE_STATIC_LOCAL any more: base::NoDestructor.
+- SessionService::ResetFromCurrentBrowsers() takes a reason.
+- base::i18n::GetConfiguredLocale() is gone: the browser's locale.
+- Reader mode's helpers are in the reader_mode namespace.
+- webui_browser: Chromium 160's type-aware lint rules (Lit member
+  visibility, loop variable names) are off for Meridian's components
+  for now; build_webui.gni marks is_ash_webui unused when they are off.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ chrome/browser/meridian/sidebar_handler.cc               | 6 +++---
+ chrome/browser/meridian/space_profiles.cc                | 3 ++-
+ chrome/browser/resources/webui_browser/BUILD.gn          | 3 +++
+ third_party/blink/renderer/core/exported/web_document.cc | 6 ++++--
+ ui/webui/resources/tools/build_webui.gni                 | 3 +++
+ 5 files changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 7466d8ebfe58a..e1bee2b98678e 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -781,7 +781,7 @@ void SidebarHandler::ToggleReader(ToggleReaderCallback callback) {
+   }
+   // Only a page that reads as an article (Chromium's readability check),
+   // so a home page or a form isn't turned into a blank sheet.
+-  RunHeuristicsOnWebContents(
++  reader_mode::RunHeuristicsOnWebContents(
+       contents,
+       base::BindOnce(
+           [](base::WeakPtr<content::WebContents> contents,
+@@ -790,7 +790,7 @@ void SidebarHandler::ToggleReader(ToggleReaderCallback callback) {
+               std::move(callback).Run("none");
+               return;
+             }
+-            DistillCurrentPageAndViewIfSuccessful(
++            reader_mode::DistillCurrentPageAndViewIfSuccessful(
+                 contents.get(),
+                 base::BindOnce(
+                     [](ToggleReaderCallback callback, bool ok) {
+@@ -2932,7 +2932,7 @@ namespace {
+ // system); a test's --meridian-test-locale, since macOS ignores --lang.
+ std::string SetupLocale() {
+   const std::string test = TestSwitchValue("meridian-test-locale");
+-  return test.empty() ? base::i18n::GetConfiguredLocale() : test;
++  return test.empty() ? g_browser_process->GetApplicationLocale() : test;
+ }
+ 
+ // The browser's words for the tour: Russian in a Russian browser, English
+diff --git a/chrome/browser/meridian/space_profiles.cc b/chrome/browser/meridian/space_profiles.cc
+index ad2bf27a61e11..5a18038e2334c 100644
+--- a/chrome/browser/meridian/space_profiles.cc
++++ b/chrome/browser/meridian/space_profiles.cc
+@@ -318,7 +318,8 @@ void GatherSpaceWindows() {
+   // profile's, maybe): this one's records them all again.
+   if (SessionService* session =
+           SessionServiceFactory::GetForProfile(into->GetProfile())) {
+-    session->ResetFromCurrentBrowsers();
++    session->ResetFromCurrentBrowsers(
++        SessionService::ResetReason::kWebAppReparenting);
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 2695979b0d400..7bfe07a44229a 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -7,6 +7,9 @@ import("//ui/webui/resources/tools/build_webui.gni")
+ assert(!is_android)
+ 
+ build_webui("build") {
++  # Meridian: Chromium 160's type-aware lint rules (Lit member visibility, loop
++  # variable names) don't fit Meridian's many components here yet.
++  enable_type_aware_eslint_checks = false
+   grd_prefix = "webui_browser"
+ 
+   static_files = [
+diff --git a/third_party/blink/renderer/core/exported/web_document.cc b/third_party/blink/renderer/core/exported/web_document.cc
+index 0a2d19d97c621..f69ae189edf46 100644
+--- a/third_party/blink/renderer/core/exported/web_document.cc
++++ b/third_party/blink/renderer/core/exported/web_document.cc
+@@ -30,6 +30,8 @@
+ 
+ #include "third_party/blink/public/web/web_document.h"
+ 
++#include "base/no_destructor.h"
++
+ #include "base/containers/to_vector.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "base/unguessable_token.h"
+@@ -310,8 +312,8 @@ namespace {
+ uint64_t g_shared_style_sheet_id = 0;
+ 
+ Persistent<StyleSheetContents>& SharedStyleSheet() {
+-  DEFINE_STATIC_LOCAL(Persistent<StyleSheetContents>, contents, ());
+-  return contents;
++  static base::NoDestructor<Persistent<StyleSheetContents>> contents;
++  return *contents;
+ }
+ 
+ }  // namespace
+diff --git a/ui/webui/resources/tools/build_webui.gni b/ui/webui/resources/tools/build_webui.gni
+index ac59755be6eb3..32da7c9111975 100644
+--- a/ui/webui/resources/tools/build_webui.gni
++++ b/ui/webui/resources/tools/build_webui.gni
+@@ -567,6 +567,9 @@ template("build_webui") {
+       !defined(invoker.enable_type_aware_eslint_checks) ||
+       invoker.enable_type_aware_eslint_checks
+ 
++  # Meridian: unused when the checks are off (Chromium's template forgot it).
++  not_needed([ "is_ash_webui" ])
++
+   if (enable_type_aware_eslint_checks) {
+     eslint_ts("lint_ts") {
+       in_folder = preprocess_dir

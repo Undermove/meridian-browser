@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 09:46:35 +0400
-Subject: [PATCH 199/502] Meridian: version 0.6.13
+Subject: [PATCH 199/535] Meridian: version 0.6.13
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
@@ -10,7 +10,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 3983d48554..18af36c30a 100644
+index 3983d48554e84..18af36c30afcb 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@

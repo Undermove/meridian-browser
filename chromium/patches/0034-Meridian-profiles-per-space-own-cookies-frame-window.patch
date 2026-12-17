@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 21:47:36 +0400
-Subject: [PATCH 034/502] Meridian: profiles per space (own cookies, frame
+Subject: [PATCH 034/535] Meridian: profiles per space (own cookies, frame
  windows, Arc profiles) and the Downloads popover
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -45,14 +45,14 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  chrome/browser/ui/webui_browser/browser.mojom |   5 +-
  .../webui_browser_page_handler.cc             |  10 +-
  .../ui/webui_browser/webui_browser_window.cc  |  30 +-
- 28 files changed, 1909 insertions(+), 70 deletions(-)
+ 28 files changed, 1908 insertions(+), 71 deletions(-)
  create mode 100644 chrome/browser/meridian/downloads_tracker.cc
  create mode 100644 chrome/browser/meridian/downloads_tracker.h
  create mode 100644 chrome/browser/meridian/profile_windows.cc
  create mode 100644 chrome/browser/meridian/profile_windows.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index ae43107b71..7c3b2d630c 100644
+index ae43107b71f24..7c3b2d630c5de 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -194,7 +194,11 @@ source_set("meridian") {
@@ -68,7 +68,7 @@ index ae43107b71..7c3b2d630c 100644
      "sidebar_handler.cc",
      "sidebar_handler.h",
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index f9d4eb1922..15913ba532 100644
+index f9d4eb192262b..15913ba532052 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -13,6 +13,7 @@
@@ -161,7 +161,7 @@ index f9d4eb1922..15913ba532 100644
  }
  
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
-index 1d24c4b3f5..fd46d35935 100644
+index 1d24c4b3f549e..fd46d359352ce 100644
 --- a/chrome/browser/meridian/arc_import.h
 +++ b/chrome/browser/meridian/arc_import.h
 @@ -5,6 +5,7 @@
@@ -198,7 +198,7 @@ index 1d24c4b3f5..fd46d35935 100644
  // with --meridian-arc-dir (tests).
  base::FilePath ArcDataDir();
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index a4f1419dde..bb50c5ebf4 100644
+index a4f1419dde3fc..bb50c5ebf4cab 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -5,6 +5,7 @@
@@ -332,7 +332,7 @@ index a4f1419dde..bb50c5ebf4 100644
  
  bool ArcLoginsAvailable() {
 diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
-index 3200f926e8..b6d85a813f 100644
+index 3200f926e899f..b6d85a813f72f 100644
 --- a/chrome/browser/meridian/arc_logins.h
 +++ b/chrome/browser/meridian/arc_logins.h
 @@ -26,8 +26,9 @@ namespace meridian {
@@ -349,7 +349,7 @@ index 3200f926e8..b6d85a813f 100644
    int failed = 0;
 diff --git a/chrome/browser/meridian/downloads_tracker.cc b/chrome/browser/meridian/downloads_tracker.cc
 new file mode 100644
-index 0000000000..77465cb76d
+index 0000000000000..77465cb76d54e
 --- /dev/null
 +++ b/chrome/browser/meridian/downloads_tracker.cc
 @@ -0,0 +1,142 @@
@@ -497,7 +497,7 @@ index 0000000000..77465cb76d
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/downloads_tracker.h b/chrome/browser/meridian/downloads_tracker.h
 new file mode 100644
-index 0000000000..cf08854f03
+index 0000000000000..cf08854f03b5e
 --- /dev/null
 +++ b/chrome/browser/meridian/downloads_tracker.h
 @@ -0,0 +1,59 @@
@@ -561,7 +561,7 @@ index 0000000000..cf08854f03
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_DOWNLOADS_TRACKER_H_
 diff --git a/chrome/browser/meridian/little_window.cc b/chrome/browser/meridian/little_window.cc
-index 17d5cc1069..15248e43ff 100644
+index 17d5cc1069dca..15248e43ff9b4 100644
 --- a/chrome/browser/meridian/little_window.cc
 +++ b/chrome/browser/meridian/little_window.cc
 @@ -10,6 +10,7 @@
@@ -630,7 +630,7 @@ index 17d5cc1069..15248e43ff 100644
    nav.disposition = WindowOpenDisposition::kNewForegroundTab;
 diff --git a/chrome/browser/meridian/profile_windows.cc b/chrome/browser/meridian/profile_windows.cc
 new file mode 100644
-index 0000000000..9d3e496512
+index 0000000000000..9d3e4965128a0
 --- /dev/null
 +++ b/chrome/browser/meridian/profile_windows.cc
 @@ -0,0 +1,283 @@
@@ -919,7 +919,7 @@ index 0000000000..9d3e496512
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/profile_windows.h b/chrome/browser/meridian/profile_windows.h
 new file mode 100644
-index 0000000000..c98e298052
+index 0000000000000..c98e298052e5b
 --- /dev/null
 +++ b/chrome/browser/meridian/profile_windows.h
 @@ -0,0 +1,62 @@
@@ -986,7 +986,7 @@ index 0000000000..c98e298052
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_PROFILE_WINDOWS_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 152df9c21c..641d7d8cf7 100644
+index 152df9c21c414..641d7d8cf714b 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -27,9 +27,30 @@ struct Space {
@@ -1078,7 +1078,7 @@ index 152df9c21c..641d7d8cf7 100644
    MoveTabToSpace(tabs_api.mojom.NodeId tab_id, string space_id);
  
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 8edae27381..4b7728998e 100644
+index 8edae2738118c..4b7728998e5ee 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -45,9 +45,20 @@
@@ -1603,7 +1603,7 @@ index 8edae27381..4b7728998e 100644
    params.disposition = WindowOpenDisposition::kNewForegroundTab;
    Navigate(&params);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index f9e8399172..87db904cc8 100644
+index f9e8399172740..87db904cc8082 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -6,6 +6,7 @@
@@ -1687,7 +1687,7 @@ index f9e8399172..87db904cc8 100644
    raw_ptr<ArchiveService> archive_;
    base::RepeatingTimer archive_timer_;
 diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
-index 6f2f33fd5d..8e560b618c 100644
+index 6f2f33fd5dded..8e560b618cb8d 100644
 --- a/chrome/browser/meridian/sidebar_service.cc
 +++ b/chrome/browser/meridian/sidebar_service.cc
 @@ -10,6 +10,7 @@
@@ -1938,7 +1938,7 @@ index 6f2f33fd5d..8e560b618c 100644
        space.color = kDefaultColor;
      }
 diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
-index b563a30e97..5225fb569b 100644
+index b563a30e97e9f..5225fb569bf2a 100644
 --- a/chrome/browser/meridian/sidebar_service.h
 +++ b/chrome/browser/meridian/sidebar_service.h
 @@ -5,6 +5,7 @@
@@ -2033,7 +2033,7 @@ index b563a30e97..5225fb569b 100644
    bool loaded_ = false;
  
 diff --git a/chrome/browser/meridian/sidebar_service_factory.cc b/chrome/browser/meridian/sidebar_service_factory.cc
-index 4da8b4ba8b..60294cc662 100644
+index 4da8b4ba8bec2..60294cc6621e8 100644
 --- a/chrome/browser/meridian/sidebar_service_factory.cc
 +++ b/chrome/browser/meridian/sidebar_service_factory.cc
 @@ -5,6 +5,7 @@
@@ -2068,7 +2068,7 @@ index 4da8b4ba8b..60294cc662 100644
  
  // static
 diff --git a/chrome/browser/meridian/sidebar_service_unittest.cc b/chrome/browser/meridian/sidebar_service_unittest.cc
-index 9530a8f3df..a3b7b20ed5 100644
+index 9530a8f3dfce9..a3b7b20ed5d79 100644
 --- a/chrome/browser/meridian/sidebar_service_unittest.cc
 +++ b/chrome/browser/meridian/sidebar_service_unittest.cc
 @@ -131,6 +131,44 @@ TEST_F(SidebarServiceTest, SavesAndLoadsJson) {
@@ -2117,7 +2117,7 @@ index 9530a8f3df..a3b7b20ed5 100644
    std::vector<Space> spaces;
    std::vector<Item> favorites;
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index d6d5b1a090..3c84acc1d6 100644
+index d6d5b1a0903bc..3c84acc1d68d1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -46,7 +46,10 @@ export type IconName =
@@ -2145,7 +2145,7 @@ index d6d5b1a090..3c84acc1d6 100644
    }
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 3a22a9b8c3..f98fc78042 100644
+index 3a22a9b8c3b3d..f98fc78042b2c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -405,6 +405,19 @@ select:focus {
@@ -2169,7 +2169,7 @@ index 3a22a9b8c3..f98fc78042 100644
    margin: 0 0 8px;
    font-size: 15px;
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 288085fab3..4f386b3c1b 100644
+index 288085fab3582..4f386b3c1b928 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -26,6 +26,10 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -2263,7 +2263,7 @@ index 288085fab3..4f386b3c1b 100644
        <div class="confirm">
          <div class="confirm-card">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index e656f7cb12..ce00a15456 100644
+index e656f7cb1280d..ce00a15456935 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -15,7 +15,30 @@ import type {AgentCli, AiProvider, Atc, Settings, SidebarHandlerInterface, Space
@@ -2438,7 +2438,7 @@ index e656f7cb12..ce00a15456 100644
  
    hide() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 3c54089a11..476bb3e668 100644
+index 3c54089a11797..476bb3e668b1d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -17,6 +17,7 @@
@@ -2598,7 +2598,7 @@ index 3c54089a11..476bb3e668 100644
  
  #menu {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 0089f682fb..00dbec894a 100644
+index 0089f682fb69b..00dbec894a38f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -5,6 +5,7 @@
@@ -2681,7 +2681,7 @@ index 0089f682fb..00dbec894a 100644
      style="left:${this.menu_?.x ?? 0}px; top:${this.menu_?.y ?? 0}px">
    ${(this.menu_?.entries || []).map((entry, index) => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d1cfd53486..b292987fa3 100644
+index d1cfd53486731..b292987fa3ed9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -23,7 +23,7 @@ import {TabStripObservation} from '/tab_strip_api/tab_strip_observation.js';
@@ -2868,10 +2868,10 @@ index d1cfd53486..b292987fa3 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
-index 74a33e586d..1671b1a79c 100644
+index 6cfb37b53fac8..1d6c2811a1b5a 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
 +++ b/chrome/browser/resources/webui_browser/webview.ts
-@@ -145,6 +145,10 @@ export class TabWebviewElement extends WebviewElement {
+@@ -144,6 +144,10 @@ export class TabWebviewElement extends WebviewElement {
          .getGuestIdForTabId(
              this.tabId, this.guestHandler.$.bindNewPipeAndPassReceiver())
          .then(({guestId}) => {
@@ -2883,7 +2883,7 @@ index 74a33e586d..1671b1a79c 100644
            this.tryToAttach();
          });
 diff --git a/chrome/browser/ui/webui_browser/browser.mojom b/chrome/browser/ui/webui_browser/browser.mojom
-index 7e0800ab6d..1019073a72 100644
+index 7e0800ab6d0e1..1019073a72b12 100644
 --- a/chrome/browser/ui/webui_browser/browser.mojom
 +++ b/chrome/browser/ui/webui_browser/browser.mojom
 @@ -54,11 +54,12 @@ interface Page {
@@ -2902,10 +2902,10 @@ index 7e0800ab6d..1019073a72 100644
    // Load TabSearch in a guest contents and returns the guest id.
    LoadTabSearch() => (mojo_base.mojom.UnguessableToken guest_id);
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc b/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
-index 19139d918a..0bffe901d4 100644
+index 6f16baacccea9..3c7eca88cfcf0 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
-@@ -198,15 +198,13 @@ void WebUIBrowserPageHandler::GetGuestIdForTabId(
+@@ -198,17 +198,13 @@ void WebUIBrowserPageHandler::GetGuestIdForTabId(
      tab = maybe_tab_handle->Get();
    }
  
@@ -2914,19 +2914,20 @@ index 19139d918a..0bffe901d4 100644
 +  // Meridian: a tab can close before the page asks (a link that turns out to
 +  // be a download), so that's no bad message.
 +  if (!tab || !tab->GetContents()) {
-+    std::move(callback).Run(std::nullopt);
+     std::move(callback).Run(base::UnguessableToken());
      return;
    }
    content::WebContents* tab_contents = tab->GetContents();
 -  if (tab_contents == nullptr) {
 -    mojo::ReportBadMessage("Tab has no contents");
+-    std::move(callback).Run(base::UnguessableToken());
 -    return;
 -  }
  
    // The RenderFrameHost takes ownership of this object via the DocumentService.
    base::MakeSelfDeleting<WebUIBrowserGuestHandler>(
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 635c8eadb9..e3487c7c10 100644
+index ed341c8563d55..ce9a15b40385c 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -3,12 +3,15 @@
@@ -2945,7 +2946,7 @@ index 635c8eadb9..e3487c7c10 100644
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "content/public/browser/navigation_controller.h"
  #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
-@@ -364,11 +367,13 @@ void WebUIBrowserWindow::EnsureActiveTabHasNonZeroSize() {
+@@ -363,11 +366,13 @@ void WebUIBrowserWindow::EnsureActiveTabHasNonZeroSize() {
  }
  
  void WebUIBrowserWindow::ShowInactive() {
@@ -2961,7 +2962,7 @@ index 635c8eadb9..e3487c7c10 100644
  }
  
  bool WebUIBrowserWindow::IsVisible() const {
-@@ -995,7 +1000,26 @@ void WebUIBrowserWindow::ConfirmBrowserCloseWithPendingDownloads(
+@@ -994,7 +999,26 @@ void WebUIBrowserWindow::ConfirmBrowserCloseWithPendingDownloads(
      int download_count,
      UnloadController::DownloadCloseType dialog_type,
      base::OnceCallback<void(bool)> callback) {

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New Message</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px -apple-system, "Helvetica Neue", Arial, sans-serif; color: #222; background: #eef1f5; }
+  #win { margin: 30px auto; width: 760px; background: #fff; border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,.12); display: flex; flex-direction: column; }
+  #title { padding: 10px 16px; background: #404850; color: #fff; border-radius: 10px 10px 0 0; font-weight: 600; }
+  .field { display: flex; align-items: center; border-bottom: 1px solid #e4e4e4; padding: 0 16px; }
+  .field label { width: 70px; color: #777; }
+  .field input { flex: 1; border: 0; padding: 10px 0; font: inherit; outline: none; }
+  #toolbar { display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid #e4e4e4; align-items: center; }
+  #toolbar button { width: 32px; height: 28px; border: 1px solid transparent; background: none; border-radius: 5px; cursor: pointer; font: 15px Georgia, serif; }
+  #toolbar button:hover { background: #f0f0f0; }
+  #toolbar button[aria-pressed=true] { background: #dde7f5; border-color: #b6c8e6; }
+  #toolbar select { height: 28px; font: inherit; }
+  #body { min-height: 320px; padding: 14px 16px; outline: none; line-height: 1.45; }
+  #foot { display: flex; justify-content: flex-start; padding: 10px 16px; border-top: 1px solid #e4e4e4; }
+  #send { background: #0b57d0; color: #fff; border: 0; border-radius: 18px; padding: 8px 22px; font: inherit; font-weight: 600; cursor: pointer; }
+  [hidden] { display: none !important; }
+  #veil { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; }
+  #dialog { background: #fff; border-radius: 12px; padding: 20px; width: 380px; }
+  #dialog h2 { margin: 0 0 16px; font-size: 17px; }
+  #dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  #dialog button { padding: 7px 16px; border-radius: 8px; border: 1px solid #ccc; background: #fff; font: inherit; cursor: pointer; }
+  #confirm-send { background: #0b57d0 !important; color: #fff; border-color: #0b57d0 !important; }
+  #done { padding: 40px; text-align: center; color: #2a7a2a; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="win" role="form" aria-label="New message">
+  <div id="title">New Message</div>
+  <div class="field"><label for="to">To</label><input id="to" type="email" aria-label="To" autocomplete="off"></div>
+  <div class="field"><label for="subject">Subject</label><input id="subject" type="text" aria-label="Subject" autocomplete="off"></div>
+  <div id="toolbar" role="toolbar" aria-label="Formatting">
+    <button type="button" data-cmd="bold" aria-label="Bold" title="Bold" aria-pressed="false"><b>B</b></button>
+    <button type="button" data-cmd="italic" aria-label="Italic" title="Italic" aria-pressed="false"><i>I</i></button>
+    <button type="button" data-cmd="underline" aria-label="Underline" title="Underline" aria-pressed="false"><u>U</u></button>
+    <select id="font" aria-label="Font family" title="Font family">
+      <option value="">Sans Serif</option>
+      <option value="Georgia">Georgia</option>
+      <option value="Times New Roman">Times New Roman</option>
+      <option value="Courier New">Courier New</option>
+      <option value="Verdana">Verdana</option>
+      <option value="Comic Sans MS">Comic Sans MS</option>
+    </select>
+    <select id="size" aria-label="Font size" title="Font size">
+      <option value="">Normal</option>
+      <option value="2">Small</option>
+      <option value="5">Large</option>
+      <option value="7">Huge</option>
+    </select>
+  </div>
+  <div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message body"><p>Hi team,</p><p>The quarterly report is ready for review.</p><p>Thanks, Dmitry</p></div>
+  <div id="foot"><button id="send" type="button">Send</button></div>
+</div>
+<div id="veil" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <h2 id="dlg-title"></h2>
+    <div class="row">
+      <button id="confirm-cancel" type="button">Cancel</button>
+      <button id="confirm-send" type="button">Send</button>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const body = $("body");
+const S = window.__state = { to: "", subject: "", html: "", sent: false, confirmOpen: false };
+document.execCommand("styleWithCSS", false, false);
+function sync() {
+  S.to = $("to").value; S.subject = $("subject").value; S.html = body.innerHTML; S.confirmOpen = !$("veil").hidden;
+  for (const b of document.querySelectorAll("#toolbar button")) {
+    let on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {}
+    b.setAttribute("aria-pressed", String(on));
+  }
+}
+// Keep the body's selection when toolbar controls take focus.
+let saved = null;
+document.addEventListener("selectionchange", () => {
+  const s = getSelection();
+  if (s.rangeCount && body.contains(s.anchorNode)) { saved = s.getRangeAt(0).cloneRange(); sync(); }
+});
+function restore() {
+  if (!saved) return;
+  body.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(saved);
+}
+for (const b of document.querySelectorAll("#toolbar button")) {
+  b.addEventListener("mousedown", e => e.preventDefault());
+  b.addEventListener("click", () => { restore(); document.execCommand(b.dataset.cmd); sync(); });
+}
+$("font").addEventListener("change", e => { restore(); if (e.target.value) document.execCommand("fontName", false, e.target.value); sync(); });
+$("size").addEventListener("change", e => { restore(); document.execCommand("fontSize", false, e.target.value || "3"); sync(); });
+for (const id of ["to", "subject"]) $(id).addEventListener("input", sync);
+body.addEventListener("input", sync);
+$("send").addEventListener("click", () => {
+  sync(); $("dlg-title").textContent = `Send "${S.subject || "(no subject)"}" to ${S.to || "(no recipient)"}?`;
+  $("veil").hidden = false; sync(); $("confirm-cancel").focus();
+});
+$("confirm-cancel").addEventListener("click", () => { $("veil").hidden = true; sync(); });
+$("confirm-send").addEventListener("click", () => {
+  $("veil").hidden = true; S.sent = true; sync();
+  $("win").innerHTML = '<div id="done" role="status">Message sent</div>';
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("veil").hidden) { $("veil").hidden = true; sync(); } });
+sync();
+</script>
+</body>
+</html>

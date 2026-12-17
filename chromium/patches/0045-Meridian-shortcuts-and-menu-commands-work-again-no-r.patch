@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 21:04:10 +0400
-Subject: [PATCH 045/502] Meridian: shortcuts and menu commands work again; no
+Subject: [PATCH 045/535] Meridian: shortcuts and menu commands work again; no
  rubber band; greeting font
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -34,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 93 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 615618a64c..14ebda03b7 100644
+index 615618a64cc22..14ebda03b77dc 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -436,6 +436,10 @@ interface SidebarHandler {
@@ -49,7 +49,7 @@ index 615618a64c..14ebda03b7 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index c9b581dd8a..bc8e378de9 100644
+index c9b581dd8af53..bc8e378de920e 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -137,6 +137,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -63,7 +63,7 @@ index c9b581dd8a..bc8e378de9 100644
    void Unsplit() override;
    void SetSplitRatio(const std::string& split_id, double ratio) override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 85aa0d32bc..92c6ac16fd 100644
+index 85aa0d32bca28..92c6ac16fda50 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -6,6 +6,9 @@
@@ -114,7 +114,7 @@ index 85aa0d32bc..92c6ac16fd 100644
  
  bool IsDefault() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index 7732789db7..3a39cf0720 100644
+index 7732789db7b96..3a39cf0720bb2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -399,6 +399,13 @@ kbd {
@@ -132,7 +132,7 @@ index 7732789db7..3a39cf0720 100644
    from {
      clip-path: inset(-20% 100% -20% -15%);
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index adcf22a822..9bbd9809ab 100644
+index adcf22a822738..9bbd9809ab53b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -22,7 +22,8 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -146,7 +146,7 @@ index adcf22a822..9bbd9809ab 100644
              <div class="hello-mark">
                <svg width="26" height="26" viewBox="0 7 64 64" class="logo">
 diff --git a/chrome/browser/resources/webui_browser/webui_browser.html b/chrome/browser/resources/webui_browser/webui_browser.html
-index ee0269e0ba..2ffc113027 100644
+index ee0269e0ba709..2ffc113027ead 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser.html
 +++ b/chrome/browser/resources/webui_browser/webui_browser.html
 @@ -6,6 +6,10 @@
@@ -161,10 +161,10 @@ index ee0269e0ba..2ffc113027 100644
      * {
        font-family: system-ui;
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 894876ec16..850ee826ec 100644
+index dc3c34de6e00c..fecc675a87d68 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
-@@ -357,6 +357,19 @@ constexpr int kReservedCommandIds[] = {
+@@ -362,6 +362,19 @@ constexpr int kReservedCommandIds[] = {
      IDC_CYCLE_TO_NEXT_TAB,
      IDC_CYCLE_TO_PREV_TAB,
      IDC_EXIT,
@@ -185,10 +185,10 @@ index 894876ec16..850ee826ec 100644
  
  std::vector<AcceleratorMapping>* GetAcceleratorsPointer() {
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 759c363a37..e0bdd82e72 100644
+index 483cf040f836b..7b6907b7a00e8 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -649,11 +649,30 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(
+@@ -520,11 +520,30 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(
  ////////////////////////////////////////////////////////////////////////////////
  // BrowserCommandController, CommandUpdater implementation:
  
@@ -219,7 +219,7 @@ index 759c363a37..e0bdd82e72 100644
    return command_updater_->IsCommandEnabled(id);
  }
  
-@@ -666,6 +685,14 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -537,6 +556,14 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
      return false;
    }
  

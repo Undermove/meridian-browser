@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 50 insertions(+), 8 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
-index a00ce51d43..f27d4a6d84 100644
+index d4a3c8f219..b3cbd3217a 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -3,6 +3,52 @@

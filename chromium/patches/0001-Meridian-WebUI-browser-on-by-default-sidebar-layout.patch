@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 10:48:01 +0400
-Subject: [PATCH 001/502] Meridian: WebUI browser on by default, sidebar layout
+Subject: [PATCH 001/535] Meridian: WebUI browser on by default, sidebar layout
 
 ---
  .../browser/resources/webui_browser/app.css   | 276 +++++++++---------
@@ -13,7 +13,7 @@ Subject: [PATCH 001/502] Meridian: WebUI browser on by default, sidebar layout
  6 files changed, 214 insertions(+), 235 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index efe9bfc066..66df3244c8 100644
+index efe9bfc0661c9..66df3244c8227 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -10,212 +10,222 @@
@@ -373,7 +373,7 @@ index efe9bfc066..66df3244c8 100644
 +  background: var(--meridian-surface);
  }
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index e28cfcdb8e..4a89ee2a45 100644
+index e28cfcdb8ef73..4a89ee2a45206 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -9,15 +9,8 @@ import type {WebuiBrowserAppElement} from './app.js';
@@ -442,7 +442,7 @@ index e28cfcdb8e..4a89ee2a45 100644
            iron-icon="webui-browser:bookmark-filled"
            @click="${this.onBookmarksClick_}">
 diff --git a/chrome/browser/resources/webui_browser/tab_strip/tab.css b/chrome/browser/resources/webui_browser/tab_strip/tab.css
-index 2038cab489..6eebc990ea 100644
+index 2038cab489fef..6eebc990eaa16 100644
 --- a/chrome/browser/resources/webui_browser/tab_strip/tab.css
 +++ b/chrome/browser/resources/webui_browser/tab_strip/tab.css
 @@ -9,47 +9,29 @@
@@ -565,7 +565,7 @@ index 2038cab489..6eebc990ea 100644
 +    display: none;
  }
 diff --git a/chrome/browser/resources/webui_browser/tab_strip/tab_strip.css b/chrome/browser/resources/webui_browser/tab_strip/tab_strip.css
-index 0fbaf6ce35..77d15d65fd 100644
+index 0fbaf6ce352ca..77d15d65fdb21 100644
 --- a/chrome/browser/resources/webui_browser/tab_strip/tab_strip.css
 +++ b/chrome/browser/resources/webui_browser/tab_strip/tab_strip.css
 @@ -12,34 +12,44 @@
@@ -630,7 +630,7 @@ index 0fbaf6ce35..77d15d65fd 100644
 +  background: var(--meridian-row-hover, rgba(255, 255, 255, 0.35));
  }
 diff --git a/chrome/browser/resources/webui_browser/tab_strip/tab_strip.html.ts b/chrome/browser/resources/webui_browser/tab_strip/tab_strip.html.ts
-index b748fc6e52..95ab80a522 100644
+index b748fc6e52727..95ab80a522145 100644
 --- a/chrome/browser/resources/webui_browser/tab_strip/tab_strip.html.ts
 +++ b/chrome/browser/resources/webui_browser/tab_strip/tab_strip.html.ts
 @@ -22,9 +22,10 @@ export function getHtml(this: TabStripElement) {
@@ -648,11 +648,11 @@ index b748fc6e52..95ab80a522 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/common/chrome_features.cc b/chrome/common/chrome_features.cc
-index 208db5dbc2..bfb90baa0d 100644
+index a355d7f2c62e7..5cdd0427ef9d6 100644
 --- a/chrome/common/chrome_features.cc
 +++ b/chrome/common/chrome_features.cc
-@@ -1952,7 +1952,7 @@ BASE_FEATURE(kWebAppUpgradeToDatabaseVersion6,
-              base::FEATURE_ENABLED_BY_DEFAULT);
+@@ -2017,7 +2017,7 @@ BASE_FEATURE(kWebUIToolbarFrameEvictionOptOut,
+ BASE_FEATURE(kTopChromeWebUISharedRenderer, base::FEATURE_DISABLED_BY_DEFAULT);
  
  #if !BUILDFLAG(IS_ANDROID)
 -BASE_FEATURE(kWebium, base::FEATURE_DISABLED_BY_DEFAULT);

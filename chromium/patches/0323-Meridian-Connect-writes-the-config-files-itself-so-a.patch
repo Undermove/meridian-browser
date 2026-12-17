@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 14:35:32 +0400
-Subject: [PATCH 323/502] Meridian: Connect writes the config files itself, so
+Subject: [PATCH 323/535] Meridian: Connect writes the config files itself, so
  an editor extension alone connects
 
 Someone with only VS Code and its GitHub Copilot or Codex extension, and no
@@ -38,7 +38,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 498 insertions(+), 57 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 08996cdb11..b6e0d4217b 100644
+index 08996cdb1157a..b6e0d4217b98d 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -8,6 +8,7 @@
@@ -530,7 +530,7 @@ index 08996cdb11..b6e0d4217b 100644
                "\"meridian\" from its MCP servers there.";
      return false;
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index 68dcb058f9..07ed749c7f 100644
+index 68dcb058f9f42..07ed749c7ff69 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -15,8 +15,11 @@ namespace meridian {
@@ -604,7 +604,7 @@ index 68dcb058f9..07ed749c7f 100644
                         const std::map<std::string, std::string>& env,
                         std::string* output);
 diff --git a/chrome/browser/meridian/agent/agent_cli_unittest.cc b/chrome/browser/meridian/agent/agent_cli_unittest.cc
-index 24aa1d552f..3551f76dcf 100644
+index 24aa1d552f566..3551f76dcf8d0 100644
 --- a/chrome/browser/meridian/agent/agent_cli_unittest.cc
 +++ b/chrome/browser/meridian/agent/agent_cli_unittest.cc
 @@ -202,6 +202,108 @@ TEST_F(AgentConfigTest, CursorAndWindsurfUseMcpServers) {
@@ -717,7 +717,7 @@ index 24aa1d552f..3551f76dcf 100644
    ASSERT_TRUE(base::CreateDirectory(dir_));
    const std::string before =
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 8d119b0eea..35fb19e7be 100644
+index 8d119b0eeaa53..35fb19e7becaa 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -544,6 +544,10 @@ struct AgentCli {
@@ -732,7 +732,7 @@ index 8d119b0eea..35fb19e7be 100644
  
  // A starting setup for the welcome tour (setup_profile.h).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ea202820bb..ddc75c991e 100644
+index ea202820bb435..ddc75c991e87e 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1560,6 +1560,7 @@ void SidebarHandler::GetAgentClis(GetAgentClisCallback callback) {
@@ -744,7 +744,7 @@ index ea202820bb..ddc75c991e 100644
              }
              std::move(callback).Run(std::move(out));
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 3b22e02f57..07ca1191c7 100644
+index 3b22e02f5732f..07ca1191c7474 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -579,7 +579,7 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -770,7 +770,7 @@ index 3b22e02f57..07ca1191c7 100644
                        <summary>Details</summary>
                        <div class="row-desc mono">${cli.details}</div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 1917a0950a..22feb73925 100644
+index 1917a0950a324..22feb73925735 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -176,6 +176,9 @@ export interface ConnectRow {

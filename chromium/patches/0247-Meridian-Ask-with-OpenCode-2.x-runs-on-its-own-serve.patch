@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 10:32:09 +0400
-Subject: [PATCH 247/502] Meridian: Ask with OpenCode 2.x runs on its own
+Subject: [PATCH 247/535] Meridian: Ask with OpenCode 2.x runs on its own
  server
 
 OpenCode 2.x run joins its background service when one is up; that service
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 194 insertions(+), 19 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 4776188fd8..81b0a30d60 100644
+index 4776188fd84d5..81b0a30d607f7 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -10,6 +10,7 @@
@@ -249,7 +249,7 @@ index 4776188fd8..81b0a30d60 100644
      // Its own sign-in (the plan), not a key from the environment or the
      // session of a Claude Code that started Meridian.
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index 759efa7805..d1b627b5c9 100644
+index 759efa780557b..d1b627b5c9b13 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -526,6 +526,10 @@ const Provider* FindProvider(const std::string& id) {
@@ -276,7 +276,7 @@ index 759efa7805..d1b627b5c9 100644
        spec.args.push_back("--agent");
        spec.args.push_back("meridian");
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 18bd652c4b..cbdd2e4827 100644
+index 18bd652c4b637..cbdd2e4827d8c 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -87,8 +87,17 @@ struct Turn {

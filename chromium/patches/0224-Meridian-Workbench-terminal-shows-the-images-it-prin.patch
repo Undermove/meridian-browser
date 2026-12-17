@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 16:20:52 +0400
-Subject: [PATCH 224/502] Meridian: Workbench terminal shows the images it
+Subject: [PATCH 224/535] Meridian: Workbench terminal shows the images it
  prints
 
 A path a terminal prints can be read as an image only if it is a regular
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/term_images.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index a64a2cff40..4bc970aae7 100644
+index a64a2cff40a0e..4bc970aae73c7 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -144,6 +144,8 @@ source_set("workbench_core") {
@@ -33,7 +33,7 @@ index a64a2cff40..4bc970aae7 100644
      "workbench/hubs_texts.h",
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
 new file mode 100644
-index 0000000000..b72819c5f3
+index 0000000000000..b72819c5f3fe5
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -0,0 +1,136 @@
@@ -175,7 +175,7 @@ index 0000000000..b72819c5f3
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
 new file mode 100644
-index 0000000000..9199e30024
+index 0000000000000..9199e300243f4
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/term_images.h
 @@ -0,0 +1,28 @@
@@ -208,7 +208,7 @@ index 0000000000..9199e30024
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_IMAGES_H_
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 7ff03c453a..124608ad61 100644
+index 7ff03c453abae..124608ad61552 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -45,6 +45,7 @@

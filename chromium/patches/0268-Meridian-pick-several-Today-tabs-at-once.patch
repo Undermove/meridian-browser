@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 06:30:11 +0400
-Subject: [PATCH 268/502] Meridian: pick several Today tabs at once
+Subject: [PATCH 268/535] Meridian: pick several Today tabs at once
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 198 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 5d8a6f6ef7..e25cc28c31 100644
+index 5d8a6f6ef75f4..e25cc28c317e7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -48,6 +48,14 @@ button {
@@ -41,7 +41,7 @@ index 5d8a6f6ef7..e25cc28c31 100644
   * shows the selection; the focused half only a little. */
  :host([half]) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index e385fc269b..112bf77366 100644
+index e385fc269b6e7..112bf77366879 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -55,14 +55,17 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -66,7 +66,7 @@ index e385fc269b..112bf77366 100644
      </div>
    ` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d787884446..6d3a99924f 100644
+index d787884446af8..6d3a99924f540 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -38,7 +38,7 @@ import type {CommandBarTab} from './command_bar.js';
@@ -343,7 +343,7 @@ index d787884446..6d3a99924f 100644
    private muteMenu_(tab: Tab): MenuEntry[] {
      const alerts = tab.alertStates || [];
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index f5fe7fb0dd..e924cf4f27 100644
+index f5fe7fb0dd5c2..e924cf4f279ad 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -37,6 +37,8 @@ export class MeridianTabRowElement extends CrLitElement {

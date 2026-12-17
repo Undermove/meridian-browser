@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 19:21:47 +0400
-Subject: [PATCH 070/502] Meridian: after a layout fix, macOS types the rest in
+Subject: [PATCH 070/535] Meridian: after a layout fix, macOS types the rest in
  that layout
 
 The command bar asks SwitchKeyboardLayout for an enabled input source of
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 44 insertions(+)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 11a23265bd..c4dac7ed5f 100644
+index 11a23265bdc77..c4dac7ed5f6bd 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -241,6 +241,7 @@ source_set("meridian") {
@@ -32,7 +32,7 @@ index 11a23265bd..c4dac7ed5f 100644
      ]
    }
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index ba603b70bb..9780d84e95 100644
+index ba603b70bb9f8..9780d84e950b0 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -634,4 +634,9 @@ interface SidebarHandler {
@@ -46,7 +46,7 @@ index ba603b70bb..9780d84e95 100644
 +  SwitchKeyboardLayout(string language);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 42c891d677..3d79735691 100644
+index 42c891d677945..3d797356915f3 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2394,6 +2394,8 @@ void SidebarHandler::ResetItemToHome(const std::string& item_id) {
@@ -59,7 +59,7 @@ index 42c891d677..3d79735691 100644
    return std::string();
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 950e316e14..ae42c546ae 100644
+index 950e316e14fe1..ae42c546ae945 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -151,6 +151,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -71,7 +71,7 @@ index 950e316e14..ae42c546ae 100644
                      const std::string& characters,
                      uint32_t modifiers) override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 816d94c3f9..512a63ae58 100644
+index 816d94c3f9e31..512a63ae589db 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -3,9 +3,11 @@
@@ -124,7 +124,7 @@ index 816d94c3f9..512a63ae58 100644
                                    const std::string& characters,
                                    uint32_t modifiers) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 0f2d761e02..c2ce4e6ecf 100644
+index 0f2d761e0259a..c2ce4e6ecf625 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -106,6 +106,9 @@ export class MeridianCommandBarElement extends CrLitElement {

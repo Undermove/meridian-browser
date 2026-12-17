@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 00:01:29 +0400
-Subject: [PATCH 194/502] Meridian: background tests: every window see-through
+Subject: [PATCH 194/535] Meridian: background tests: every window see-through
  and click-through
 
 Some windows go on screen though the app is never active (a tab opened over
@@ -15,10 +15,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 26 insertions(+)
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 8f316cc012..0942e9788e 100644
+index ee278f6273d48..1d62eb4189309 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
-@@ -939,6 +939,32 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -936,6 +936,32 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
    // goes to the pages over the DevTools protocol, not through macOS.
    if (meridian::HasTestSwitch("meridian-test-background")) {
      [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];

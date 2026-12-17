@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 15 Nov 2026 17:41:00 +0400
-Subject: [PATCH 127/502] =?UTF-8?q?Meridian:=20the=20Mac=20build=20compile?=
+Subject: [PATCH 127/535] =?UTF-8?q?Meridian:=20the=20Mac=20build=20compile?=
  =?UTF-8?q?s=20again;=20=E2=8C=83=201=E2=80=939=20is=20two=20key=20caps=20?=
  =?UTF-8?q?on=20the=20Mac?=
 MIME-Version: 1.0
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 5 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index 6db8bc9ea4..ef172318a8 100644
+index 6db8bc9ea46a2..ef172318a883b 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -33,6 +33,7 @@
@@ -44,7 +44,7 @@ index 6db8bc9ea4..ef172318a8 100644
  
  namespace meridian::ai {
 diff --git a/chrome/browser/meridian/mission/event_channel.cc b/chrome/browser/meridian/mission/event_channel.cc
-index 95aaf8b62c..bec47513bf 100644
+index 95aaf8b62cc2d..bec47513bf60b 100644
 --- a/chrome/browser/meridian/mission/event_channel.cc
 +++ b/chrome/browser/meridian/mission/event_channel.cc
 @@ -246,7 +246,7 @@ class EventChannel::Server : public base::RefCountedThreadSafe<Server> {
@@ -57,7 +57,7 @@ index 95aaf8b62c..bec47513bf 100644
        }
        if (st.st_ino != t.ino || st.st_size < t.offset) {
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
-index 944a10f61c..197151ad3b 100644
+index 944a10f61c03c..197151ad3b01a 100644
 --- a/chrome/browser/meridian/workbench/workbench_source.cc
 +++ b/chrome/browser/meridian/workbench/workbench_source.cc
 @@ -9,6 +9,7 @@
@@ -77,7 +77,7 @@ index 944a10f61c..197151ad3b 100644
  
  namespace meridian::workbench {
 diff --git a/chrome/browser/resources/webui_browser/meridian/keys.ts b/chrome/browser/resources/webui_browser/meridian/keys.ts
-index 258d87c855..c025ba0ad9 100644
+index 258d87c8550e8..c025ba0ad9c42 100644
 --- a/chrome/browser/resources/webui_browser/meridian/keys.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/keys.ts
 @@ -68,7 +68,8 @@ export function keyText(text: string): string {

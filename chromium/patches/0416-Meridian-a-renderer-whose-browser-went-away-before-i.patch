@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:32:35 +0400
-Subject: [PATCH 416/502] Meridian: a renderer whose browser went away before
+Subject: [PATCH 416/535] Meridian: a renderer whose browser went away before
  its sandbox policy leaves quietly
 
 A helper started right before the browser quit or was killed read EOF
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 8 insertions(+)
 
 diff --git a/content/app/aperitif_mac.cc b/content/app/aperitif_mac.cc
-index e6b4967aab..7288ff6f53 100644
+index e6b4967aab209..7288ff6f53d2b 100644
 --- a/content/app/aperitif_mac.cc
 +++ b/content/app/aperitif_mac.cc
 @@ -16,6 +16,7 @@

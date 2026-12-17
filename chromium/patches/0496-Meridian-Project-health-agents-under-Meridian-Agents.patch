@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 4 Dec 2026 23:48:40 +0400
-Subject: [PATCH 497/502] Meridian: Project health, agents under Meridian
+Subject: [PATCH 496/535] Meridian: Project health, agents under Meridian
  Agents (macOS permissions), Mission Control folds subagents
 
 ---
@@ -31,10 +31,10 @@ Subject: [PATCH 497/502] Meridian: Project health, agents under Meridian
  create mode 100644 chrome/browser/meridian/workbench/agent_permissions_other.cc
 
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 88f840b9be..9d784eb997 100644
+index 343b5e2701a4c..a509132851861 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
-@@ -1076,12 +1076,14 @@ if (is_win) {
+@@ -1009,12 +1009,14 @@ if (is_win) {
        "$root_out_dir/app_mode_loader",
        "$root_out_dir/chrome_crashpad_handler",
        "$root_out_dir/web_app_shortcut_copier",
@@ -50,7 +50,7 @@ index 88f840b9be..9d784eb997 100644
        "//components/crash/core/app:chrome_crashpad_handler",
      ]
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c0548aee8f..6370c458ec 100644
+index c0548aee8f11e..6370c458ec84b 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -496,6 +496,7 @@ source_set("meridian") {
@@ -85,7 +85,7 @@ index c0548aee8f..6370c458ec 100644
    }
 diff --git a/chrome/browser/meridian/agents_helper/BUILD.gn b/chrome/browser/meridian/agents_helper/BUILD.gn
 new file mode 100644
-index 0000000000..b02e21c65a
+index 0000000000000..b02e21c65a913
 --- /dev/null
 +++ b/chrome/browser/meridian/agents_helper/BUILD.gn
 @@ -0,0 +1,21 @@
@@ -112,7 +112,7 @@ index 0000000000..b02e21c65a
 +}
 diff --git a/chrome/browser/meridian/agents_helper/Info.plist b/chrome/browser/meridian/agents_helper/Info.plist
 new file mode 100644
-index 0000000000..e1744da47b
+index 0000000000000..e1744da47b955
 --- /dev/null
 +++ b/chrome/browser/meridian/agents_helper/Info.plist
 @@ -0,0 +1,28 @@
@@ -146,7 +146,7 @@ index 0000000000..e1744da47b
 +</plist>
 diff --git a/chrome/browser/meridian/agents_helper/agents_main.cc b/chrome/browser/meridian/agents_helper/agents_main.cc
 new file mode 100644
-index 0000000000..24551cde5f
+index 0000000000000..24551cde5f6fa
 --- /dev/null
 +++ b/chrome/browser/meridian/agents_helper/agents_main.cc
 @@ -0,0 +1,162 @@
@@ -314,7 +314,7 @@ index 0000000000..24551cde5f
 +}
 diff --git a/chrome/browser/meridian/agents_helper/agents_path.h b/chrome/browser/meridian/agents_helper/agents_path.h
 new file mode 100644
-index 0000000000..a2ef7d1421
+index 0000000000000..a2ef7d1421bfa
 --- /dev/null
 +++ b/chrome/browser/meridian/agents_helper/agents_path.h
 @@ -0,0 +1,46 @@
@@ -365,7 +365,7 @@ index 0000000000..a2ef7d1421
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENTS_HELPER_AGENTS_PATH_H_
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index 89bbe8b5d1..fa365ee02d 100644
+index 89bbe8b5d101c..fa365ee02d143 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -4,6 +4,8 @@
@@ -404,7 +404,7 @@ index 89bbe8b5d1..fa365ee02d 100644
    err_write.reset();
 diff --git a/chrome/browser/meridian/workbench/agent_permissions.h b/chrome/browser/meridian/workbench/agent_permissions.h
 new file mode 100644
-index 0000000000..8521a268a9
+index 0000000000000..8521a268a998e
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agent_permissions.h
 @@ -0,0 +1,28 @@
@@ -438,7 +438,7 @@ index 0000000000..8521a268a9
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_PERMISSIONS_H_
 diff --git a/chrome/browser/meridian/workbench/agent_permissions_mac.mm b/chrome/browser/meridian/workbench/agent_permissions_mac.mm
 new file mode 100644
-index 0000000000..de9af3b1ea
+index 0000000000000..de9af3b1ea53e
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agent_permissions_mac.mm
 @@ -0,0 +1,145 @@
@@ -589,7 +589,7 @@ index 0000000000..de9af3b1ea
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/agent_permissions_other.cc b/chrome/browser/meridian/workbench/agent_permissions_other.cc
 new file mode 100644
-index 0000000000..e7efc60c75
+index 0000000000000..e7efc60c75766
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agent_permissions_other.cc
 @@ -0,0 +1,18 @@
@@ -612,7 +612,7 @@ index 0000000000..e7efc60c75
 +
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index 05ac8b1b00..f9a65e6e7f 100644
+index 05ac8b1b00802..f9a65e6e7f882 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -17,6 +17,10 @@
@@ -663,7 +663,7 @@ index 05ac8b1b00..f9a65e6e7f 100644
                                    spawn_argv.data(), envp.data());
      posix_spawnattr_destroy(&attr);
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 7e999a725d..281bad8ccb 100644
+index 7e999a725d4b0..281bad8ccb278 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -29,6 +29,7 @@
@@ -808,7 +808,7 @@ index 7e999a725d..281bad8ccb 100644
    const TabData* data = TabData::Get(web_ui()->GetWebContents());
    return data && !data->space_id().empty()
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index c85d8e46ea..2c9f14a5f5 100644
+index c85d8e46ea741..2c9f14a5f533b 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -293,6 +293,7 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -820,7 +820,7 @@ index c85d8e46ea..2c9f14a5f5 100644
    int chats_owner_ = 0;
    base::CallbackListSubscription custom_subscription_;
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
-index e41f6aec8a..d9470ea2bd 100644
+index e41f6aec8a255..d9470ea2bdf20 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.css
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.css
 @@ -677,3 +677,121 @@ button:disabled {
@@ -946,7 +946,7 @@ index e41f6aec8a..d9470ea2bd 100644
 +  background: var(--meridian-text-muted);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index a00964f101..b4a3cffc30 100644
+index a00964f101e8b..b4a3cffc301a4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -51,9 +51,17 @@ export function getHtml(this: MeridianMissionElement) {
@@ -1000,7 +1000,7 @@ index a00964f101..b4a3cffc30 100644
                    <div class="ask" data-kind="${r.ask.kind || 'permission'}"
                        @click="${this.onAskAreaClick_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index 3d37506b46..2dc42ea6ad 100644
+index 3d37506b4686d..2dc42ea6ad420 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -156,6 +156,22 @@ export interface MissionRow {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 11:42:05 +0400
-Subject: [PATCH 276/502] Meridian: agent socket path stays short with a long
+Subject: [PATCH 276/535] Meridian: agent socket path stays short with a long
  profile path
 
 A unix socket path must fit ~104 bytes. With a long profile folder (and a
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/agent/socket_path_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index ce01eadbda..59ffc39d1e 100644
+index ce01eadbda521..59ffc39d1e5f4 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -293,6 +293,19 @@ source_set("agent_cli") {
@@ -74,7 +74,7 @@ index ce01eadbda..59ffc39d1e 100644
      ":currency_parse",
      ":guard_hook",
 diff --git a/chrome/browser/meridian/agent/agent_server.cc b/chrome/browser/meridian/agent/agent_server.cc
-index 9aa914e1ac..ba65c50c04 100644
+index 9aa914e1ac14a..ba65c50c04fbe 100644
 --- a/chrome/browser/meridian/agent/agent_server.cc
 +++ b/chrome/browser/meridian/agent/agent_server.cc
 @@ -32,6 +32,7 @@
@@ -119,7 +119,7 @@ index 9aa914e1ac..ba65c50c04 100644
  #endif
 diff --git a/chrome/browser/meridian/agent/socket_path.cc b/chrome/browser/meridian/agent/socket_path.cc
 new file mode 100644
-index 0000000000..20879dd700
+index 0000000000000..20879dd70020c
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/socket_path.cc
 @@ -0,0 +1,78 @@
@@ -203,7 +203,7 @@ index 0000000000..20879dd700
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/socket_path.h b/chrome/browser/meridian/agent/socket_path.h
 new file mode 100644
-index 0000000000..effd001c37
+index 0000000000000..effd001c37b90
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/socket_path.h
 @@ -0,0 +1,26 @@
@@ -235,7 +235,7 @@ index 0000000000..effd001c37
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_SOCKET_PATH_H_
 diff --git a/chrome/browser/meridian/agent/socket_path_unittest.cc b/chrome/browser/meridian/agent/socket_path_unittest.cc
 new file mode 100644
-index 0000000000..f35e783db7
+index 0000000000000..f35e783db7cf2
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/socket_path_unittest.cc
 @@ -0,0 +1,95 @@

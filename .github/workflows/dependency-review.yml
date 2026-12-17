@@ -33,8 +33,20 @@ jobs:
         with:
           fail-on-severity: moderate
           fail-on-scopes: runtime, unknown
+          # Permissive licenses under their own names: MIT-CMU (Pillow), LicenseRef-scancode-protobuf
+          # (protobuf, a BSD-3-Clause variant), CNRI-Python (regex), Python-2.0.1 (typing-extensions).
           allow-licenses: >-
             MIT, MIT-0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, MPL-2.0, Unlicense,
-            CC0-1.0, CC-BY-3.0, CC-BY-4.0, BlueOak-1.0.0, Zlib, Python-2.0, BSL-1.0
+            CC0-1.0, CC-BY-3.0, CC-BY-4.0, BlueOak-1.0.0, Zlib, Python-2.0, BSL-1.0,
+            MIT-CMU, LicenseRef-scancode-protobuf, CNRI-Python, Python-2.0.1
+          # Three copyleft packages, allowed by name only: lerobot (pinned by Steelman's dexter-server
+          # for Space Dive) pulls them in through hands/uv.lock. They are not in the installer: uv
+          # downloads them unmodified from PyPI, with their source and license, into the user's
+          # ~/Library/Application Support/Meridian/hands when Space Dive is turned on. Meridian is
+          # MIT, which is GPL-compatible. pynput is LGPL-3.0 (importing it is allowed), python-xlib
+          # is Linux-only (never installed on macOS/Windows), pyyaml-include is GPL-3.0 (to be
+          # dropped in 1.11.1, hands/notes/1.11.1-backlog.md). Decided by the owner on 17.12.2026.
+          allow-dependencies-licenses: >-
+            pkg:pypi/pynput, pkg:pypi/python-xlib, pkg:pypi/pyyaml-include
           comment-summary-in-pr: on-failure
           show-patched-versions: true

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 4 Dec 2026 17:19:42 +0400
-Subject: [PATCH 492/502] Meridian: Resume lists Claude Code sessions by their
+Subject: [PATCH 491/535] Meridian: Resume lists Claude Code sessions by their
  names
 
 A session renamed (/rename, or its tab renamed in Meridian) is listed by that
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 235 insertions(+), 47 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
-index 546f2fb285..c6ea0c8ea4 100644
+index 546f2fb285f2f..c6ea0c8ea4373 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights.cc
 @@ -472,6 +472,129 @@ std::optional<AgentSession> FindAgentSession(AgentFormat format,
@@ -226,7 +226,7 @@ index 546f2fb285..c6ea0c8ea4 100644
      }
    }
 diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
-index a437bbc9b0..329e08cf7a 100644
+index a437bbc9b0b2b..329e08cf7ac21 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.h
 +++ b/chrome/browser/meridian/workbench/agent_insights.h
 @@ -11,6 +11,7 @@
@@ -260,7 +260,7 @@ index a437bbc9b0..329e08cf7a 100644
  // config folder (`config`/projects/<root, non-alphanumerics as ->/*.jsonl),
  // the newest first, at most `limit`. Sessions are per config folder, so a
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
-index 5a5f9fb280..a52948929d 100644
+index 5a5f9fb280821..a52948929dc5e 100644
 --- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -10,6 +10,7 @@
@@ -370,7 +370,7 @@ index 5a5f9fb280..a52948929d 100644
    ContextInsights ci(AgentFormat::kCodex);
    ci.ReadMore(Fixture("codex-rollout.jsonl"));
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 3f10fd7e80..eac1960307 100644
+index 3f10fd7e80865..eac1960307553 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1037,7 +1037,9 @@ void WorkbenchHandler::Dispatch(const std::string& method,

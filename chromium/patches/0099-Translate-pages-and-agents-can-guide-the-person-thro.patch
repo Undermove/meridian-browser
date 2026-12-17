@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 6 Nov 2026 14:41:44 +0400
-Subject: [PATCH 099/502] Translate pages, and agents can guide the person
+Subject: [PATCH 099/535] Translate pages, and agents can guide the person
  through a site
 
 The site controls get Translate to <your language> (Chromium's built-in
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  13 files changed, 519 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 3def9ef5f0..6ddb943714 100644
+index 3def9ef5f0004..6ddb943714950 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -268,6 +268,8 @@ source_set("meridian") {
@@ -42,7 +42,7 @@ index 3def9ef5f0..6ddb943714 100644
      "//components/password_manager/core/browser/password_store:password_store_interface",
      "//chrome/browser/search_engines",
 diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
-index 4cbe6401c8..5b664bfd57 100644
+index 4cbe6401c8f48..5b664bfd571e7 100644
 --- a/chrome/browser/meridian/agent/agent_page.js
 +++ b/chrome/browser/meridian/agent/agent_page.js
 @@ -284,6 +284,93 @@
@@ -140,7 +140,7 @@ index 4cbe6401c8..5b664bfd57 100644
        if (selector) {
          try { if (deepOne(selector)) return true; } catch { return 'bad-selector'; }
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 3698250956..35ad7c14c8 100644
+index 3698250956c39..35ad7c14c887a 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -35,6 +35,9 @@
@@ -367,7 +367,7 @@ index 3698250956..35ad7c14c8 100644
    tabs::TabInterface* tab = TabFor(*call);
    if (!tab) {
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 8f5028b81d..5b29e65199 100644
+index 8f5028b81dbfe..5b29e65199e8f 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -102,6 +102,10 @@ class AgentService : public KeyedService {
@@ -382,7 +382,7 @@ index 8f5028b81d..5b29e65199 100644
    void UploadFile(std::unique_ptr<Call> call);
    void StartUpload(tabs::TabHandle handle,
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index a99801f357..a3dc756631 100644
+index a99801f357e72..a3dc756631686 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -362,6 +362,100 @@
@@ -487,7 +487,7 @@ index a99801f357..a3dc756631 100644
    "name": "organize_tab",
    "access": "write",
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
-index 7803f3bed3..0e142c45b0 100644
+index 7803f3bed3a70..0e142c45b0cb5 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.cc
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -263,7 +263,11 @@ int RunMcpBridge(int argc, const char** argv) {
@@ -504,7 +504,7 @@ index 7803f3bed3..0e142c45b0 100644
        Write(Result(id, base::DictValue()));
      } else if (*method == "tools/list") {
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 2019e5d653..e8ea642a8b 100644
+index 2019e5d653621..e8ea642a8b7ca 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -247,6 +247,12 @@ struct SiteInfo {
@@ -531,7 +531,7 @@ index 2019e5d653..e8ea642a8b 100644
    ClearSiteData() => ();
  
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 5905d06f8a..e5e090402b 100644
+index 5905d06f8a8f8..e5e090402b829 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2712,6 +2712,10 @@ void SidebarHandler::ZoomSite(int32_t step) {
@@ -546,7 +546,7 @@ index 5905d06f8a..e5e090402b 100644
    meridian::ClearSiteData(ActiveTabProfile(), model()->GetActiveWebContents(),
                            std::move(callback));
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 3cdfb39aa3..042960d478 100644
+index 3cdfb39aa3bed..042960d478a72 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -152,6 +152,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -558,7 +558,7 @@ index 3cdfb39aa3..042960d478 100644
    void SetWindowControlsVisible(bool visible) override;
    void TestCommand(int32_t command_id) override;
 diff --git a/chrome/browser/meridian/site_control.cc b/chrome/browser/meridian/site_control.cc
-index a59e66371a..d0f0654d1a 100644
+index a59e66371a341..d0f0654d1a21f 100644
 --- a/chrome/browser/meridian/site_control.cc
 +++ b/chrome/browser/meridian/site_control.cc
 @@ -37,6 +37,10 @@
@@ -632,7 +632,7 @@ index a59e66371a..d0f0654d1a 100644
                     content::WebContents* contents,
                     base::OnceClosure done) {
 diff --git a/chrome/browser/meridian/site_control.h b/chrome/browser/meridian/site_control.h
-index 75ad12c9a8..85c123b1fe 100644
+index 75ad12c9a8ae2..85c123b1fe904 100644
 --- a/chrome/browser/meridian/site_control.h
 +++ b/chrome/browser/meridian/site_control.h
 @@ -36,6 +36,15 @@ void SetSitePermission(Profile* profile,
@@ -652,7 +652,7 @@ index 75ad12c9a8..85c123b1fe 100644
  // space's: a window holds tabs of every profile), with their icon and badge
  // for that tab, by name.
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 21bfaf61d2..54773e7860 100644
+index 21bfaf61d2ae8..54773e7860f1b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -70,6 +70,17 @@ export function getHtml(this: MeridianSiteControlElement) {
@@ -674,7 +674,7 @@ index 21bfaf61d2..54773e7860 100644
        <span class="row-ic">${icon('search', 16)}</span>
        <span class="row-text">
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index c486f84775..f19d161c14 100644
+index c486f847752e9..f19d161c14d86 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -214,6 +214,55 @@ export class MeridianSiteControlElement extends CrLitElement {

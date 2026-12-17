@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:17:21 +0400
-Subject: [PATCH 407/502] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20St?=
+Subject: [PATCH 407/535] =?UTF-8?q?Meridian=20beta5.3=20(QA=2028.11):=20St?=
  =?UTF-8?q?udio=20follows=20the=20browser's=20language;=20sites=20from=20S?=
  =?UTF-8?q?tudio=20never=20open=20as=20a=20Peek;=20the=20example's=20copy?=
  =?UTF-8?q?=20brings=20its=20fonts;=20the=20beta=20says=20plainly=20why=20?=
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 48 insertions(+), 14 deletions(-)
 
 diff --git a/chrome/browser/meridian/beta.h b/chrome/browser/meridian/beta.h
-index 8f05a0329d..2d11a05ff2 100644
+index 8f05a0329d76c..2d11a05ff2334 100644
 --- a/chrome/browser/meridian/beta.h
 +++ b/chrome/browser/meridian/beta.h
 @@ -20,7 +20,7 @@ bool IsBeta();
@@ -38,7 +38,7 @@ index 8f05a0329d..2d11a05ff2 100644
  // Tests only.
  void SetBetaForTesting(bool beta);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 6394dae9af..91fd15268d 100644
+index 6394dae9af061..91fd15268d72f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3104,9 +3104,9 @@ void SidebarHandler::CheckAiConnections(CheckAiConnectionsCallback callback) {
@@ -55,7 +55,7 @@ index 6394dae9af..91fd15268d 100644
                        out.push_back(Check(
                            "claude-code", kName, "ok",
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 0e186b4586..cd34b0a099 100644
+index 0e186b4586e6f..cd34b0a099a07 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -16,6 +16,7 @@
@@ -106,7 +106,7 @@ index 0e186b4586..cd34b0a099 100644
                src, dir, name),
            base::BindOnce(
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index aec051405c..6d76209100 100644
+index aec051405c82d..6d76209100e07 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -4129,11 +4129,15 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
@@ -129,7 +129,7 @@ index aec051405c..6d76209100 100644
      studio_point()->SetSite(params.navigated_or_inserted_contents);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index 9b34e8cb3a..664b36fc94 100644
+index 9b34e8cb3aa02..664b36fc94bd4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 @@ -230,6 +230,9 @@ h2 { font: 800 clamp(28px, 5.4vh, 48px)/1 'Alegreya SC', Georgia, serif;
@@ -143,7 +143,7 @@ index 9b34e8cb3a..664b36fc94 100644
   color: rgba(233,229,255,.75);
   z-index: 3; }
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 42e7751cd6..64f3ed7423 100644
+index 42e7751cd6490..64f3ed742394f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -117,8 +117,10 @@ export const HERO_TEXT = RU ?
@@ -160,7 +160,7 @@ index 42e7751cd6..64f3ed7423 100644
  export function heroCta(persona: string): string {
    return HEROES.find(h => h.id === persona)?.cta || HEROES[1]!.cta;
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index ac948153ed..fdbd3ff9f3 100644
+index ac948153edead..fdbd3ff9f34f7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -749,10 +749,13 @@ export class MeridianOnboardingElement extends CrLitElement {

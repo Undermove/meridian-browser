@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 17:51:15 +0400
-Subject: [PATCH 507/507] =?UTF-8?q?Meridian:=20a=20Little=20window's=20Ope?=
+Subject: [PATCH 506/535] =?UTF-8?q?Meridian:=20a=20Little=20window's=20Ope?=
  =?UTF-8?q?n=20in=20takes=20=E2=8C=98O,=20its=20space=20menu=20=E2=8C=A5?=
  =?UTF-8?q?=E2=8C=98O=20(Arc's=20keys)?=
 MIME-Version: 1.0
@@ -22,7 +22,7 @@ Content-Transfer-Encoding: 8bit
  10 files changed, 80 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 502bf568a0..cfe1705633 100644
+index 5c2bbac46de28..94f6594b9dd82 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -145,6 +145,8 @@
@@ -44,7 +44,7 @@ index 502bf568a0..cfe1705633 100644
  #define IDC_ADD_NEW_TAB_TO_GROUP      34100
  #define IDC_CREATE_NEW_TAB_GROUP      34101
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 8c6f9b933e..1c9a8dadf0 100644
+index 8c6f9b933ebbb..1c9a8dadf0a94 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -282,8 +282,12 @@ enum Command {
@@ -62,7 +62,7 @@ index 8c6f9b933e..1c9a8dadf0 100644
  
  // The sidebar's mini player: media in a tab other than the active one.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 989d5f83a5..47d8dc4a51 100644
+index 989d5f83a5b17..47d8dc4a51e63 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1291,6 +1291,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
@@ -90,7 +90,7 @@ index 989d5f83a5..47d8dc4a51 100644
      switch (id) {
        case IDC_SELECT_LAST_TAB:
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 555029f5a7..10e0a430ea 100644
+index 555029f5a76d5..10e0a430ea3e1 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -685,12 +685,32 @@ cr-icon-button[hidden] {
@@ -127,7 +127,7 @@ index 555029f5a7..10e0a430ea 100644
    border-start-end-radius: 0;
    border-end-end-radius: 0;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 53dc9045a0..88c318c6c2 100644
+index 53dc9045a0841..88c318c6c29b8 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -161,6 +161,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -167,7 +167,7 @@ index 53dc9045a0..88c318c6c2 100644
              @click="${this.onLittleSpaceClick_}"
              @keydown="${this.onLittleSpaceKeydown_}">
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index cebc5617f0..2d03d501f3 100644
+index ea9a0aa31a1e8..faa17c6338824 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -220,6 +220,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -188,7 +188,7 @@ index cebc5617f0..2d03d501f3 100644
    // A Peek's "Open as Tab ▾" menu: the other spaces, under the ▾.
    protected accessor peekMenu_:
        {tab: string, x: number, y: number, spaces: Space[]}|null = null;
-@@ -1379,6 +1383,28 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1381,6 +1385,28 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.tabstrip.openInMeridian();
    }
  
@@ -218,7 +218,7 @@ index cebc5617f0..2d03d501f3 100644
    protected onMeridianShowLibrary_(e: CustomEvent<LibrarySection>) {
      this.showLibrary_(e.detail || 'media');
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index a262c928d6..5a2ac2a489 100644
+index a262c928d6429..5a2ac2a48993d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1275,6 +1275,9 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -232,10 +232,10 @@ index a262c928d6..5a2ac2a489 100644
          this.fire('meridian-show-settings');
          break;
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index ef073c00ee..821dcf492d 100644
+index a67be42dff169..62f2ebae7dc8f 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
-@@ -190,6 +190,8 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
+@@ -197,6 +197,8 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
       IDC_MERIDIAN_ARCHIVE},
      {ui::VKEY_N, ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
       IDC_MERIDIAN_LITTLE_WINDOW},
@@ -244,7 +244,7 @@ index ef073c00ee..821dcf492d 100644
      {ui::VKEY_N,
       ui::EF_SHIFT_DOWN | ui::EF_ALT_DOWN | ui::EF_PLATFORM_ACCELERATOR,
       IDC_MERIDIAN_NEW_FOLDER},
-@@ -458,6 +460,7 @@ constexpr int kReservedCommandIds[] = {
+@@ -465,6 +467,7 @@ constexpr int kReservedCommandIds[] = {
      IDC_MERIDIAN_MISSION,
      IDC_MERIDIAN_COPY_MARKDOWN,
      IDC_MERIDIAN_LITTLE_WINDOW,
@@ -253,10 +253,10 @@ index ef073c00ee..821dcf492d 100644
  };
  
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 1c5787f3f1..9dc23e60d8 100644
+index 8d7bc9301e741..f1c22d372b539 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -2123,7 +2123,7 @@ void BrowserCommandController::InitCommandState() {
+@@ -979,7 +979,7 @@ void BrowserCommandController::InitCommandState() {
          IDC_MERIDIAN_WELCOME_TOUR, IDC_MERIDIAN_IMPORT_ARC,
          IDC_MERIDIAN_IMPORT_OTHER, IDC_MERIDIAN_ASK, IDC_MERIDIAN_CHAT, IDC_MERIDIAN_WORKBENCH,
          IDC_MERIDIAN_MISSION, IDC_MERIDIAN_COPY_MARKDOWN,
@@ -266,7 +266,7 @@ index 1c5787f3f1..9dc23e60d8 100644
    }
    for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
 diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-index 440d8d6320..700cd25d3c 100644
+index 7384dc00b9746..af9ec90735b5e 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 @@ -61,6 +61,8 @@ const struct AcceleratorMapping {

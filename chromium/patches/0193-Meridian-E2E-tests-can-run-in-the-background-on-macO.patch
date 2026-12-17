@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 23:52:49 +0400
-Subject: [PATCH 193/502] Meridian: E2E tests can run in the background on
+Subject: [PATCH 193/535] Meridian: E2E tests can run in the background on
  macOS
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -14,14 +14,14 @@ the person working on the Mac; their input goes over DevTools.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
 ---
- chrome/browser/app_controller_mac.mm | 7 +++++++
- 1 file changed, 7 insertions(+)
+ chrome/browser/app_controller_mac.mm | 8 ++++++++
+ 1 file changed, 8 insertions(+)
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index bfd4137678..8f316cc012 100644
+index 09cc890bd88d5..ee278f6273d48 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
-@@ -84,6 +84,7 @@
+@@ -83,6 +83,7 @@
  #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
  #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
  #include "chrome/browser/meridian/little_window.h"
@@ -29,16 +29,17 @@ index bfd4137678..8f316cc012 100644
  #include "chrome/browser/meridian/sidebar_handler.h"
  #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
  #include "chrome/browser/ui/chrome_pages.h"
-@@ -933,6 +934,12 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -930,6 +931,13 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+ // (NSApplicationDelegate protocol) This is the Apple-approved place to override
  // the default handlers.
  - (void)applicationWillFinishLaunching:(NSNotification*)notification {
-   NSWindow.allowsAutomaticWindowTabbing = NO;
 +  // Meridian: E2E tests run in the background, beside the person working on
 +  // this Mac: never the active app (no focus taken, no Dock icon). Their input
 +  // goes to the pages over the DevTools protocol, not through macOS.
 +  if (meridian::HasTestSwitch("meridian-test-background")) {
 +    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
 +  }
- 
++
    [self initShareMenu];
  }
+ 

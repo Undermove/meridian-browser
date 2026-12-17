@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 00:48:13 +0400
-Subject: [PATCH 357/502] Meridian Beta: its own app next to Meridian (beta.h);
+Subject: [PATCH 357/535] Meridian Beta: its own app next to Meridian (beta.h);
  no updates, no move to Applications, no agent config written; new features on
 
 Only an app whose Info.plist has MeridianBeta = true takes these paths.
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/beta_unittest.cc
 
 diff --git a/chrome/browser/mac/install_from_dmg.mm b/chrome/browser/mac/install_from_dmg.mm
-index 6178d47646..0715fd1018 100644
+index 6178d4764667b..0715fd1018fe3 100644
 --- a/chrome/browser/mac/install_from_dmg.mm
 +++ b/chrome/browser/mac/install_from_dmg.mm
 @@ -43,6 +43,7 @@
@@ -52,7 +52,7 @@ index 6178d47646..0715fd1018 100644
      // Meridian: not only from a disk image. Started from the Downloads folder
      // (or wherever it was unzipped after downloading) it offers to move
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 37c9f0121f..3668fb5756 100644
+index 37c9f0121faf1..3668fb5756f49 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -35,6 +35,19 @@ source_set("platform") {
@@ -92,7 +92,7 @@ index 37c9f0121f..3668fb5756 100644
      "agent/mcp_result_unittest.cc",
      "agent/socket_path_unittest.cc",
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 45204c340e..658063f02d 100644
+index 45204c340e758..658063f02d0aa 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -25,6 +25,7 @@
@@ -222,7 +222,7 @@ index 45204c340e..658063f02d 100644
          !base::CommandLine::ForCurrentProcess()->HasSwitch(
 diff --git a/chrome/browser/meridian/beta.cc b/chrome/browser/meridian/beta.cc
 new file mode 100644
-index 0000000000..ee44c0ffff
+index 0000000000000..ee44c0ffffbf5
 --- /dev/null
 +++ b/chrome/browser/meridian/beta.cc
 @@ -0,0 +1,48 @@
@@ -276,7 +276,7 @@ index 0000000000..ee44c0ffff
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/beta.h b/chrome/browser/meridian/beta.h
 new file mode 100644
-index 0000000000..8f05a0329d
+index 0000000000000..8f05a0329d76c
 --- /dev/null
 +++ b/chrome/browser/meridian/beta.h
 @@ -0,0 +1,30 @@
@@ -312,7 +312,7 @@ index 0000000000..8f05a0329d
 +#endif  // CHROME_BROWSER_MERIDIAN_BETA_H_
 diff --git a/chrome/browser/meridian/beta_mac.mm b/chrome/browser/meridian/beta_mac.mm
 new file mode 100644
-index 0000000000..439028b5fe
+index 0000000000000..439028b5fee66
 --- /dev/null
 +++ b/chrome/browser/meridian/beta_mac.mm
 @@ -0,0 +1,25 @@
@@ -343,7 +343,7 @@ index 0000000000..439028b5fe
 +}  // namespace meridian::internal
 diff --git a/chrome/browser/meridian/beta_unittest.cc b/chrome/browser/meridian/beta_unittest.cc
 new file mode 100644
-index 0000000000..6639614370
+index 0000000000000..66396143706de
 --- /dev/null
 +++ b/chrome/browser/meridian/beta_unittest.cc
 @@ -0,0 +1,71 @@
@@ -419,7 +419,7 @@ index 0000000000..6639614370
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 05da6182b9..d13e5e0106 100644
+index 05da6182b9557..d13e5e0106e6c 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -5,6 +5,7 @@
@@ -442,7 +442,7 @@ index 05da6182b9..d13e5e0106 100644
        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
        base::BindOnce([] {
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index d336988dae..452a0de962 100644
+index d336988dae2a4..452a0de962e2b 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -16,6 +16,7 @@
@@ -464,7 +464,7 @@ index d336988dae..452a0de962 100644
            "enable-meridian-toolkit") ||
        HasTestSwitch("meridian-toolkit")) {
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
-index fb844e19ea..93d71ab699 100644
+index fb844e19eae2b..93d71ab69997a 100644
 --- a/chrome/browser/meridian/updater.cc
 +++ b/chrome/browser/meridian/updater.cc
 @@ -4,6 +4,7 @@
@@ -520,7 +520,7 @@ index fb844e19ea..93d71ab699 100644
      return false;
    }
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index d613c39550..e182e25345 100644
+index d613c39550f35..e182e25345533 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -12,6 +12,7 @@
@@ -552,7 +552,7 @@ index d613c39550..e182e25345 100644
        return std::move(reply).Run(base::Value(std::move(info)));
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
-index 9cfcb5f747..32e9243e8c 100644
+index 9cfcb5f7476c3..32e9243e8c220 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
 @@ -2,6 +2,8 @@
@@ -577,7 +577,7 @@ index 9cfcb5f747..32e9243e8c 100644
  
  // The Remix's boost is found by this name.
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
-index 54f2bfb60e..b25e75fae6 100644
+index 54f2bfb60e045..b25e75fae6bc4 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 @@ -10,6 +10,7 @@

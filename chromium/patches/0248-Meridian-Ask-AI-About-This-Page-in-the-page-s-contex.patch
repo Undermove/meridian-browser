@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 19:33:38 +0400
-Subject: [PATCH 248/502] Meridian: Ask AI About This Page in the page's
+Subject: [PATCH 248/535] Meridian: Ask AI About This Page in the page's
  context menu
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 50 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index ae2391d5b9..af9ad121d9 100644
+index 2ce03e9095e20..7c0e3f896696d 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -133,6 +133,8 @@
@@ -39,7 +39,7 @@ index ae2391d5b9..af9ad121d9 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
-index fd308ac195..0407233f3a 100644
+index fd308ac195e9c..0407233f3adb8 100644
 --- a/chrome/app/meridian_strings.grdp
 +++ b/chrome/app/meridian_strings.grdp
 @@ -34,6 +34,9 @@
@@ -53,7 +53,7 @@ index fd308ac195..0407233f3a 100644
      Workbench
    </message>
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index bfec765409..4cd169079a 100644
+index bfec7654093d9..4cd169079a4e2 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -842,6 +842,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
@@ -69,10 +69,10 @@ index bfec765409..4cd169079a 100644
          command = mojom::Command::kChat;
          break;
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 70d13eabe6..f365fcaa9e 100644
+index 153960cb89bfb..50e089a59b3b9 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -1728,6 +1728,10 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
+@@ -1736,6 +1736,10 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
  }
  
  void RenderViewContextMenu::RecordUsedItem(int id) {
@@ -83,7 +83,7 @@ index 70d13eabe6..f365fcaa9e 100644
    // Log general ID.
  
    int enum_id =
-@@ -1843,6 +1847,9 @@ void RenderViewContextMenu::RecordUsedItem(int id) {
+@@ -1851,6 +1855,9 @@ void RenderViewContextMenu::RecordUsedItem(int id) {
  }
  
  void RenderViewContextMenu::RecordShownItem(int id, bool is_submenu) {
@@ -93,7 +93,7 @@ index 70d13eabe6..f365fcaa9e 100644
    // The "RenderViewContextMenu.Shown" histogram is not recorded for submenus.
    if (is_submenu) {
      return;
-@@ -2687,6 +2694,8 @@ void RenderViewContextMenu::AppendPageItems() {
+@@ -2694,6 +2701,8 @@ void RenderViewContextMenu::AppendPageItems() {
      menu_model_.AddItemWithStringId(IDC_RELOAD, IDS_CONTENT_CONTEXT_RELOAD);
      menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
  
@@ -102,7 +102,7 @@ index 70d13eabe6..f365fcaa9e 100644
      if (!glic_search_above_save_and_print) {
        // Save as & Print
        menu_model_.AddItemWithStringId(IDC_SAVE_PAGE,
-@@ -2770,6 +2779,7 @@ void RenderViewContextMenu::AppendPageItems() {
+@@ -2777,6 +2786,7 @@ void RenderViewContextMenu::AppendPageItems() {
    menu_model_.AddItemWithStringId(IDC_FORWARD, IDS_CONTENT_CONTEXT_FORWARD);
    menu_model_.AddItemWithStringId(IDC_RELOAD, IDS_CONTENT_CONTEXT_RELOAD);
    menu_model_.AddSeparator(ui::NORMAL_SEPARATOR);
@@ -110,7 +110,7 @@ index 70d13eabe6..f365fcaa9e 100644
    if (!glic_below_search) {
      MaybeAppendOpenGlicItem();
    }
-@@ -3554,6 +3564,17 @@ void RenderViewContextMenu::AppendLiveCaptionItem() {
+@@ -3558,6 +3568,17 @@ void RenderViewContextMenu::AppendLiveCaptionItem() {
    }
  }
  
@@ -128,7 +128,7 @@ index 70d13eabe6..f365fcaa9e 100644
  // Menu delegate functions -----------------------------------------------------
  
  bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
-@@ -3668,6 +3689,9 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+@@ -3672,6 +3693,9 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
      case IDC_LIVE_CAPTION:
        return true;
  
@@ -138,7 +138,7 @@ index 70d13eabe6..f365fcaa9e 100644
      case IDC_VIEW_SOURCE:
      case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE:
        return IsViewSourceEnabled();
-@@ -4331,6 +4355,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4336,6 +4360,12 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        ExecLiveCaption();
        break;
  
@@ -152,10 +152,10 @@ index 70d13eabe6..f365fcaa9e 100644
        ExecReloadPackagedApp();
        break;
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.h b/chrome/browser/renderer_context_menu/render_view_context_menu.h
-index c306d7d723..084723e5a7 100644
+index 0eb0f5d64c8ef..6ef72741818fc 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.h
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.h
-@@ -391,6 +391,8 @@ class RenderViewContextMenu
+@@ -392,6 +392,8 @@ class RenderViewContextMenu
    void AppendSharingItems();
    void AppendRegionSearchItem();
    void AppendLiveCaptionItem();
@@ -165,10 +165,10 @@ index c306d7d723..084723e5a7 100644
    bool AppendQRCodeGeneratorItem(bool for_image,
                                   bool draw_icon,
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 6d94bb66bd..067c7459b9 100644
+index 05dea02cb3325..03857e4ed145b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -973,8 +973,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -975,8 +975,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.settings.show(this.$.tabstrip.spaces(), e.detail || 'member');
    }
  
@@ -182,7 +182,7 @@ index 6d94bb66bd..067c7459b9 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 42bf0715c4..870732a540 100644
+index 42bf0715c435a..870732a540ed7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1025,7 +1025,8 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -196,10 +196,10 @@ index 42bf0715c4..870732a540 100644
        case Command.kChat:
          this.fire('meridian-chat');
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 064c40228a..fcaa584a4b 100644
+index 18d4142ba022a..a38615c451144 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -651,13 +651,13 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(
+@@ -522,13 +522,13 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(
  
  namespace {
  

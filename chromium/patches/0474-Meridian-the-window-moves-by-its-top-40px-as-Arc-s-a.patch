@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 21:23:48 +0400
-Subject: [PATCH 474/502] Meridian: the window moves by its top ~40px as Arc's,
+Subject: [PATCH 474/535] Meridian: the window moves by its top ~40px as Arc's,
  and a click there is still the page's
 
 1.5.7's 20px strip was still too thin next to Arc. The window now moves by a
@@ -40,7 +40,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 415 insertions(+), 23 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index b09c3ac991..074988ef6a 100644
+index b09c3ac991a3d..074988ef6ac11 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -771,6 +771,13 @@ interface SidebarHandler {
@@ -77,7 +77,7 @@ index b09c3ac991..074988ef6a 100644
    // events through AppKit; the window's frame before and after
    // ("x,y,w,h", "min" when in the Dock). Not on Windows and Linux.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 77ffebc627..d881c0211a 100644
+index 77ffebc62706b..d881c0211a61d 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -5317,6 +5317,13 @@ void SidebarHandler::ResetItemToHome(const std::string& item_id) {
@@ -110,7 +110,7 @@ index 77ffebc627..d881c0211a 100644
  // not a browser window), each "PictureInPicture onTop=0|1 top=<hit test 12px
  // under the top edge, mid-width> page=<hit test 40% down>". Spaces of the
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 0225713540..3d6f0040b1 100644
+index 0225713540bca..3d6f0040b14d2 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -200,6 +200,10 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -137,7 +137,7 @@ index 0225713540..3d6f0040b1 100644
    void SwitchKeyboardLayout(const std::string& language) override;
    void CopyLink() override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 2c94e6fd20..b970e82a5d 100644
+index 2c94e6fd208d0..b970e82a5de67 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -5,6 +5,10 @@
@@ -259,7 +259,7 @@ index 2c94e6fd20..b970e82a5d 100644
  
  void SidebarHandler::TestWindowDoubleClick(
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 0663578a8c..99237703ad 100644
+index 0663578a8c418..99237703adb2e 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -350,23 +350,50 @@ meridian-sidebar {
@@ -320,10 +320,10 @@ index 0663578a8c..99237703ad 100644
    border-radius: var(--meridian-radius);
    overflow: hidden;
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 722c06c796..dcb6c5397b 100644
+index f1b2b7e3c0ef2..830ec0cd8d65b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -639,6 +639,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -641,6 +641,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
    protected override firstUpdated() {
      this.setSidebarWidth_(readSidebarWidth());
@@ -331,7 +331,7 @@ index 722c06c796..dcb6c5397b 100644
      browserProxyFactory.getInstance()
          .callbackRouter.setFocusToLocationBar.addListener(
              this.setFocusToLocationBar.bind(this));
-@@ -693,6 +694,79 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -695,6 +696,79 @@ export class WebuiBrowserAppElement extends CrLitElement {
            this.little_ || !this.sidebarHidden_ || this.sidebarPeek_ ||
            this.fullscreenMode_ === 'browser');
      }
@@ -412,7 +412,7 @@ index 722c06c796..dcb6c5397b 100644
  
    protected onSidebarToggleClick_() {
 diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
-index 174ebd93d0..8bd260f32e 100644
+index 174ebd93d094a..8bd260f32e27e 100644
 --- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
 +++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.h
 @@ -148,6 +148,28 @@ REMOTE_COCOA_APP_SHIM_EXPORT
@@ -445,10 +445,10 @@ index 174ebd93d0..8bd260f32e 100644
  
  namespace remote_cocoa {
 diff --git a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
-index 3676d824d9..c3727d4d11 100644
+index 07e2cfbd058ea..31f42b2fab70c 100644
 --- a/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
 +++ b/components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm
-@@ -230,6 +230,13 @@ struct NSEdgeAndCornerThicknesses {
+@@ -246,6 +246,13 @@ struct NSEdgeAndCornerThicknesses {
    BOOL _miniaturizationInProgress;
    BOOL _inSetFrameFromAdjustment;
    std::unique_ptr<NativeWidgetMacNSWindowHeadlessInfo> _headless_info;
@@ -462,7 +462,7 @@ index 3676d824d9..c3727d4d11 100644
  }
  @synthesize bridgedNativeWidgetId = _bridgedNativeWidgetId;
  @synthesize bridge = _bridge;
-@@ -240,6 +247,10 @@ struct NSEdgeAndCornerThicknesses {
+@@ -256,6 +263,10 @@ struct NSEdgeAndCornerThicknesses {
  @synthesize childWindowRemovedHandler = _childWindowRemovedHandler;
  @synthesize childWindowKeyChangedHandler = _childWindowKeyChangedHandler;
  @synthesize commandDispatchParentOverride = _commandDispatchParentOverride;
@@ -473,7 +473,7 @@ index 3676d824d9..c3727d4d11 100644
  
  - (instancetype)initWithContentRect:(NSRect)contentRect
                            styleMask:(NSUInteger)windowStyle
-@@ -739,6 +750,151 @@ struct NSEdgeAndCornerThicknesses {
+@@ -777,6 +788,151 @@ struct NSEdgeAndCornerThicknesses {
    return [super hasKeyAppearance];
  }
  
@@ -625,7 +625,7 @@ index 3676d824d9..c3727d4d11 100644
  // Override sendEvent to intercept window drag events and allow key events to be
  // forwarded to a toolkit-views menu while it is active, and while still
  // allowing any native subview to retain firstResponder status.
-@@ -753,6 +909,10 @@ struct NSEdgeAndCornerThicknesses {
+@@ -791,6 +947,10 @@ struct NSEdgeAndCornerThicknesses {
      return;
    }
  
@@ -636,7 +636,7 @@ index 3676d824d9..c3727d4d11 100644
    NSEventType type = [event type];
  
    // Handle double-click on custom draggable regions outside the native
-@@ -769,17 +929,7 @@ struct NSEdgeAndCornerThicknesses {
+@@ -807,17 +967,7 @@ struct NSEdgeAndCornerThicknesses {
          NSPointInRect(event.locationInWindow, self.contentLayoutRect) &&
          [[self contentView] hitTest:event.locationInWindow] == nil;
      if (hitCustomDraggableArea) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 02:01:02 +0400
-Subject: [PATCH 028/502] =?UTF-8?q?Meridian:=20Workbench=20(chrome://workb?=
+Subject: [PATCH 028/535] =?UTF-8?q?Meridian:=20Workbench=20(chrome://workb?=
  =?UTF-8?q?ench)=20=E2=80=94=20project=20files,=20Monaco,=20terminals,=20a?=
  =?UTF-8?q?gents=20with=20browser=20tools?=
 MIME-Version: 1.0
@@ -60,7 +60,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/workbench_ui.h
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index e5893b6956..113ebba12c 100644
+index 9176845ad52ef..d09d5e72c498d 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -129,6 +129,7 @@
@@ -72,7 +72,7 @@ index e5893b6956..113ebba12c 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
-index 104fa1d01a..74581b53a7 100644
+index 104fa1d01a46e..74581b53a7b70 100644
 --- a/chrome/app/meridian_strings.grdp
 +++ b/chrome/app/meridian_strings.grdp
 @@ -34,6 +34,9 @@
@@ -86,7 +86,7 @@ index 104fa1d01a..74581b53a7 100644
      Chat
    </message>
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index a79b1d0224..9fe8e6945d 100644
+index a79b1d0224f06..9fe8e6945d11d 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -64,6 +64,25 @@ source_set("ai_providers") {
@@ -152,7 +152,7 @@ index a79b1d0224..9fe8e6945d 100644
      "//base/test:test_support",
      "//testing/gtest",
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 80b7775b7f..fc2726dabb 100644
+index 80b7775b7fba2..fc2726dabb1f1 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -74,83 +74,18 @@ const base::CommandLine& Switches() {
@@ -247,7 +247,7 @@ index 80b7775b7f..fc2726dabb 100644
  
  std::string Which(const std::string& name, const std::string& path) {
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index e2a86931fe..8e7de55140 100644
+index e2a86931fe350..8e7de55140bfe 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -11,7 +11,13 @@
@@ -347,7 +347,7 @@ index e2a86931fe..8e7de55140 100644
 +
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/process_runner.h b/chrome/browser/meridian/ai/process_runner.h
-index f232a03f46..79189caeac 100644
+index f232a03f4632f..79189caeac702 100644
 --- a/chrome/browser/meridian/ai/process_runner.h
 +++ b/chrome/browser/meridian/ai/process_runner.h
 @@ -70,6 +70,13 @@ std::string CaptureOutput(const std::vector<std::string>& argv,
@@ -365,7 +365,7 @@ index f232a03f46..79189caeac 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_AI_PROCESS_RUNNER_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index c95f33fd94..1b7fe4f030 100644
+index c95f33fd94b48..1b7fe4f030898 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -125,6 +125,8 @@ enum Command {
@@ -378,7 +378,7 @@ index c95f33fd94..1b7fe4f030 100644
  
  // Air Traffic Control (atc.h): where links from other apps go.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1f63dcc969..5362909954 100644
+index 1f63dcc969524..5362909954bae 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -357,6 +357,9 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
@@ -393,7 +393,7 @@ index 1f63dcc969..5362909954 100644
      }
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
 new file mode 100644
-index 0000000000..c51aac230e
+index 0000000000000..c51aac230e59d
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -0,0 +1,217 @@
@@ -616,7 +616,7 @@ index 0000000000..c51aac230e
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
 new file mode 100644
-index 0000000000..d1f75a12d8
+index 0000000000000..d1f75a12d8375
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agents.h
 @@ -0,0 +1,57 @@
@@ -679,7 +679,7 @@ index 0000000000..d1f75a12d8
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_H_
 diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
 new file mode 100644
-index 0000000000..42595035eb
+index 0000000000000..42595035eb807
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agents_unittest.cc
 @@ -0,0 +1,54 @@
@@ -739,7 +739,7 @@ index 0000000000..42595035eb
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/project_fs.cc b/chrome/browser/meridian/workbench/project_fs.cc
 new file mode 100644
-index 0000000000..610e96f128
+index 0000000000000..610e96f1285b3
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/project_fs.cc
 @@ -0,0 +1,383 @@
@@ -1128,7 +1128,7 @@ index 0000000000..610e96f128
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/project_fs.h b/chrome/browser/meridian/workbench/project_fs.h
 new file mode 100644
-index 0000000000..c00fe97c14
+index 0000000000000..c00fe97c14f3d
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/project_fs.h
 @@ -0,0 +1,73 @@
@@ -1207,7 +1207,7 @@ index 0000000000..c00fe97c14
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_PROJECT_FS_H_
 diff --git a/chrome/browser/meridian/workbench/project_fs_mac.mm b/chrome/browser/meridian/workbench/project_fs_mac.mm
 new file mode 100644
-index 0000000000..b7ea8cefd1
+index 0000000000000..b7ea8cefd1f62
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/project_fs_mac.mm
 @@ -0,0 +1,20 @@
@@ -1233,7 +1233,7 @@ index 0000000000..b7ea8cefd1
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/project_fs_unittest.cc b/chrome/browser/meridian/workbench/project_fs_unittest.cc
 new file mode 100644
-index 0000000000..8a9e85b22b
+index 0000000000000..8a9e85b22b36d
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/project_fs_unittest.cc
 @@ -0,0 +1,83 @@
@@ -1322,7 +1322,7 @@ index 0000000000..8a9e85b22b
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
 new file mode 100644
-index 0000000000..47a8fe7e23
+index 0000000000000..47a8fe7e236cc
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -0,0 +1,271 @@
@@ -1599,7 +1599,7 @@ index 0000000000..47a8fe7e23
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
 new file mode 100644
-index 0000000000..e9ecadc41f
+index 0000000000000..e9ecadc41fadd
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/terminal.h
 @@ -0,0 +1,72 @@
@@ -1677,7 +1677,7 @@ index 0000000000..e9ecadc41f
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERMINAL_H_
 diff --git a/chrome/browser/meridian/workbench/terminal_unittest.cc b/chrome/browser/meridian/workbench/terminal_unittest.cc
 new file mode 100644
-index 0000000000..289cbf21ff
+index 0000000000000..289cbf21ff665
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/terminal_unittest.cc
 @@ -0,0 +1,89 @@
@@ -1772,7 +1772,7 @@ index 0000000000..289cbf21ff
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
 new file mode 100644
-index 0000000000..7d97666cee
+index 0000000000000..7d97666cee76b
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -0,0 +1,768 @@
@@ -2546,7 +2546,7 @@ index 0000000000..7d97666cee
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
 new file mode 100644
-index 0000000000..41a7db8422
+index 0000000000000..41a7db8422b41
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -0,0 +1,111 @@
@@ -2663,7 +2663,7 @@ index 0000000000..41a7db8422
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_WORKBENCH_HANDLER_H_
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
 new file mode 100644
-index 0000000000..d284ddab97
+index 0000000000000..d284ddab97b47
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/workbench_source.cc
 @@ -0,0 +1,136 @@
@@ -2805,7 +2805,7 @@ index 0000000000..d284ddab97
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_source.h b/chrome/browser/meridian/workbench/workbench_source.h
 new file mode 100644
-index 0000000000..859a8dcb0a
+index 0000000000000..859a8dcb0a2ba
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/workbench_source.h
 @@ -0,0 +1,43 @@
@@ -2854,7 +2854,7 @@ index 0000000000..859a8dcb0a
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_WORKBENCH_SOURCE_H_
 diff --git a/chrome/browser/meridian/workbench/workbench_ui.cc b/chrome/browser/meridian/workbench/workbench_ui.cc
 new file mode 100644
-index 0000000000..2aa5ca7f20
+index 0000000000000..2aa5ca7f2003f
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/workbench_ui.cc
 @@ -0,0 +1,36 @@
@@ -2896,7 +2896,7 @@ index 0000000000..2aa5ca7f20
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_ui.h b/chrome/browser/meridian/workbench/workbench_ui.h
 new file mode 100644
-index 0000000000..8195f2c364
+index 0000000000000..8195f2c3649b9
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/workbench_ui.h
 @@ -0,0 +1,35 @@
@@ -2936,7 +2936,7 @@ index 0000000000..8195f2c364
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_WORKBENCH_UI_H_
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 58bc1b2d12..33f3124eb6 100644
+index 58bc1b2d12446..33f3124eb658a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -55,6 +55,10 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -2951,7 +2951,7 @@ index 58bc1b2d12..33f3124eb6 100644
      ${repeat(this.state_?.spaces || [], s => s.id, s => html`
        <button class="space-dot ${s.id === this.space_?.id ? 'active' : ''}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 812102c570..1ee395173d 100644
+index 812102c5701ee..1ee395173d845 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -690,6 +690,9 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -2987,10 +2987,10 @@ index 812102c570..1ee395173d 100644
    openUrl(url: string) {
      this.tabStripService_.createTabAt(null, url);
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index dccafb55d2..513034c665 100644
+index bd454c80abfe3..433a577a424fa 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -2070,7 +2070,7 @@ void BrowserCommandController::InitCommandState() {
+@@ -932,7 +932,7 @@ void BrowserCommandController::InitCommandState() {
          IDC_MERIDIAN_PREVIOUS_TAB, IDC_MERIDIAN_SPLIT, IDC_MERIDIAN_UNSPLIT,
          IDC_MERIDIAN_ARCHIVE, IDC_MERIDIAN_CLEAR_TODAY,
          IDC_MERIDIAN_WELCOME_TOUR, IDC_MERIDIAN_IMPORT_ARC,
@@ -3000,7 +3000,7 @@ index dccafb55d2..513034c665 100644
    }
    for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
 diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-index cc835e58a7..cbb81b241e 100644
+index 36699c0229456..43ceda8c4501d 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 @@ -60,6 +60,8 @@ const struct AcceleratorMapping {
@@ -3013,7 +3013,7 @@ index cc835e58a7..cbb81b241e 100644
       ui::VKEY_K},
      {IDC_SHOW_BOOKMARK_BAR, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN,
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 899ed64fb8..36df90d288 100644
+index 899ed64fb81b4..36df90d288a96 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -305,6 +305,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
@@ -3027,10 +3027,10 @@ index 899ed64fb8..36df90d288 100644
                    .command_id(IDC_SHOW_BOOKMARK_BAR)
                    .remove_if(is_pwa),
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 4503ab6e34..6c64a925c7 100644
+index 85d248f624c1b..c04332f1755ac 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-@@ -90,6 +90,7 @@
+@@ -91,6 +91,7 @@
  #include "chrome/browser/contextual_cueing/internals/contextual_cueing_internals_ui.h"
  #include "chrome/browser/ui/tabs/tab_group_home/tab_group_home_ui.h"
  #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_ui.h"
@@ -3038,7 +3038,7 @@ index 4503ab6e34..6c64a925c7 100644
  #include "chrome/browser/ui/webui_browser/webui_browser_ui.h"
  #if !BUILDFLAG(IS_CHROMEOS)
  #include "chrome/browser/ui/webui/app_home/app_home_ui.h"
-@@ -421,6 +422,7 @@ void RegisterChromeWebUIConfigs() {
+@@ -417,6 +418,7 @@ void RegisterChromeWebUIConfigs() {
    map.AddWebUIConfig(std::make_unique<WebNNInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<IndigoInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<WebUIBrowserUIConfig>());

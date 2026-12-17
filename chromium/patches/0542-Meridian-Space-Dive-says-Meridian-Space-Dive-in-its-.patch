@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 15 Dec 2026 16:40:23 +0400
+Subject: [PATCH] Meridian: Space Dive says "Meridian Space Dive" in its first
+ run, "final check" at 100%, and tests never run its helper
+
+A build signed ad hoc running the helper's check left macOS an
+Accessibility record tied to that build, which the signed copy then
+couldn't use. Tests read their permissions from the test file only.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/space_dive.cc         | 18 +++++++++-------
+ .../webui_browser/meridian/space_dive.html.ts | 21 +++++++++++--------
+ 2 files changed, 23 insertions(+), 16 deletions(-)
+
+diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
+index 69eb63db807..2f2367b419f 100644
+--- a/chrome/browser/meridian/space_dive.cc
++++ b/chrome/browser/meridian/space_dive.cc
+@@ -191,13 +191,17 @@ std::optional<std::string> RunTool(const std::vector<std::string>& args,
+ // there is one: nothing is copied while it's off). Tests: from
+ // --meridian-test-agent-permissions' file, as for Workbench.
+ base::DictValue ToolPermissions() {
+-  std::optional<std::string> out =
+-      RunTool({"--check"}, base::Seconds(5), /*install=*/false);
+-  if (std::string answer;
+-      HasTestSwitch("meridian-test-agent-permissions") &&
+-      base::ReadFileToString(TestSwitchPath("meridian-test-agent-permissions"),
+-                             &answer)) {
+-    out = answer;
++  // Tests never run the copy: a build signed ad hoc would leave macOS a
++  // record tied to that one build, which a later signed copy can't use.
++  std::optional<std::string> out;
++  if (HasTestSwitch("meridian-test-agent-permissions")) {
++    std::string answer;
++    if (base::ReadFileToString(
++            TestSwitchPath("meridian-test-agent-permissions"), &answer)) {
++      out = answer;
++    }
++  } else {
++    out = RunTool({"--check"}, base::Seconds(5), /*install=*/false);
+   }
+   std::optional<base::DictValue> d =
+       out ? base::JSONReader::ReadDict(*out, base::JSON_PARSE_RFC)
+diff --git a/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts b/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
+index ba42350bbc8..6fc06416048 100644
+--- a/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
+@@ -51,7 +51,10 @@ function hotkeyText(): string {
+ 
+ // The ring that fills as it prepares, and what it says.
+ function prepCard(d: SpaceDiveState, retry: (e: Event) => void) {
+-  const pct = Math.round(Math.max(0, Math.min(1, d.progress)) * 100);
++  // The last step (checking what's there) runs at 100%: say so, not "100%".
++  const raw = Math.round(Math.max(0, Math.min(1, d.progress)) * 100);
++  const finishing = d.preparing && raw >= 99;
++  const pct = finishing ? 99 : raw;
+   const failed = d.phase === 'error';
+   const done = d.ready && !d.preparing && !failed;
+   const r = 15;
+@@ -59,6 +62,8 @@ function prepCard(d: SpaceDiveState, retry: (e: Event) => void) {
+   const title = done ? tr(`${SPACE_DIVE} готов`, `${SPACE_DIVE} is ready`) :
+       failed ? tr(`${SPACE_DIVE} не подготовился`,
+                   `${SPACE_DIVE} couldn’t get ready`) :
++      finishing ? tr(`${SPACE_DIVE}: последняя проверка…`,
++                     `${SPACE_DIVE}: final check…`) :
+                tr(`${SPACE_DIVE} готовится · ${pct}%`,
+                   `${SPACE_DIVE} is getting ready · ${pct}%`);
+   const text = done ?
+@@ -257,11 +262,9 @@ function permsStep(this: MeridianSettingsElement) {
+     <h2>${tr('Два разрешения, и всё', 'Two permissions, and that’s it')}</h2>
+     <p class="sub">${tr(
+         'macOS спросит про них по очереди. В списках Системных настроек ' +
+-            'включите «Meridian Agents»: это помощник Meridian, через ' +
+-            `который ${SPACE_DIVE} работает.`,
++            'включите «Meridian Space Dive».',
+         'macOS asks about each in turn. In the lists in System Settings, ' +
+-            'turn on “Meridian Agents”: Meridian’s helper that ' +
+-            `${SPACE_DIVE} works through.`)}</p>
++            'turn on “Meridian Space Dive”.')}</p>
+     ${prepCard(d, this.onDiveRetry_)}
+     ${rows.map((r, i) => html`
+       <div class="dive-step ${p[r.kind] ? 'ok' : i === first ? 'cur' : ''}"
+@@ -278,10 +281,10 @@ function permsStep(this: MeridianSettingsElement) {
+       </div>`)}
+     <div class="dive-acts spread">
+       <span class="note">${both ? '' : tr(
+-          'Включите переключатель у «Meridian Agents». Meridian увидит это ' +
+-              'сам.',
+-          'Turn on the switch by “Meridian Agents”. Meridian notices by ' +
+-              'itself.')}</span>
++          'Включите переключатель у «Meridian Space Dive». Meridian увидит ' +
++              'это сам.',
++          'Turn on the switch by “Meridian Space Dive”. Meridian notices ' +
++              'by itself.')}</span>
+       <button class="btn ${both ? 'primary' : ''}" id="divePermsNext"
+           ?disabled="${!both}" @click="${this.onDivePermsNext_}">
+         ${tr('Дальше', 'Next')}</button>

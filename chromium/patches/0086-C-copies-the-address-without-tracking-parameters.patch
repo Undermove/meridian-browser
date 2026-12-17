@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 01:55:44 +0400
-Subject: [PATCH 086/502] =?UTF-8?q?=E2=87=A7=E2=8C=98C=20copies=20the=20ad?=
+Subject: [PATCH 086/535] =?UTF-8?q?=E2=87=A7=E2=8C=98C=20copies=20the=20ad?=
  =?UTF-8?q?dress=20without=20tracking=20parameters?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/clean_url_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 19a06fcaf6..93ff6c828e 100644
+index 19a06fcaf6286..93ff6c828ee67 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -33,6 +33,8 @@ source_set("model") {
@@ -58,7 +58,7 @@ index 19a06fcaf6..93ff6c828e 100644
      "update_check_unittest.cc",
 diff --git a/chrome/browser/meridian/clean_url.cc b/chrome/browser/meridian/clean_url.cc
 new file mode 100644
-index 0000000000..1962df51ca
+index 0000000000000..1962df51ca2d4
 --- /dev/null
 +++ b/chrome/browser/meridian/clean_url.cc
 @@ -0,0 +1,67 @@
@@ -131,7 +131,7 @@ index 0000000000..1962df51ca
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/clean_url.h b/chrome/browser/meridian/clean_url.h
 new file mode 100644
-index 0000000000..40152d14a2
+index 0000000000000..40152d14a2729
 --- /dev/null
 +++ b/chrome/browser/meridian/clean_url.h
 @@ -0,0 +1,18 @@
@@ -155,7 +155,7 @@ index 0000000000..40152d14a2
 +#endif  // CHROME_BROWSER_MERIDIAN_CLEAN_URL_H_
 diff --git a/chrome/browser/meridian/clean_url_unittest.cc b/chrome/browser/meridian/clean_url_unittest.cc
 new file mode 100644
-index 0000000000..fbb2f8ce3b
+index 0000000000000..fbb2f8ce3bf08
 --- /dev/null
 +++ b/chrome/browser/meridian/clean_url_unittest.cc
 @@ -0,0 +1,33 @@
@@ -193,7 +193,7 @@ index 0000000000..fbb2f8ce3b
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index d672cd34be..80e0aef344 100644
+index d672cd34beb2d..80e0aef344564 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -642,4 +642,8 @@ interface SidebarHandler {
@@ -206,7 +206,7 @@ index d672cd34be..80e0aef344 100644
 +  CopyLink();
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index a700a830b6..d485cdcc92 100644
+index a700a830b61c3..d485cdcc9262e 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -41,6 +41,7 @@
@@ -259,7 +259,7 @@ index a700a830b6..d485cdcc92 100644
    // ⇧⌥⌘C: "[title](url)" of the page (Arc's Copy URL as Markdown).
    if (id == IDC_MERIDIAN_COPY_MARKDOWN) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index a73785e5c6..ae6f3d6503 100644
+index a73785e5c6b13..ae6f3d650376e 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -153,6 +153,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -271,10 +271,10 @@ index a73785e5c6..ae6f3d6503 100644
                      const std::string& characters,
                      uint32_t modifiers) override;
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 6bb6972325..2bb3e29cd6 100644
+index 7ddafeadd4c4f..ab79ad55ebd0f 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -981,7 +981,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -979,7 +979,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
  
    protected onCopyLinkClick_(e: Event) {
      e.stopPropagation();
@@ -284,7 +284,7 @@ index 6bb6972325..2bb3e29cd6 100644
      setTimeout(() => this.linkCopied_ = false, 1400);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 104d91a0c5..00403fd42e 100644
+index 104d91a0c59d4..00403fd42e932 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -726,6 +726,11 @@ export class MeridianSidebarElement extends CrLitElement implements

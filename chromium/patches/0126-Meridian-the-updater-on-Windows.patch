@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 17:37:19 +0400
-Subject: [PATCH 126/502] Meridian: the updater on Windows
+Subject: [PATCH 126/535] Meridian: the updater on Windows
 
 Off macOS Settings only showed the version. On Windows Meridian now updates
 itself as on the Mac: it asks GitHub for the latest release a little after
@@ -29,7 +29,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/browser/meridian/updater_win.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 5213c7992c..99d15c1fa8 100644
+index 5213c7992c179..99d15c1fa8492 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -315,14 +315,19 @@ source_set("meridian") {
@@ -55,7 +55,7 @@ index 5213c7992c..99d15c1fa8 100644
      ]
    }
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
-index 8bcfb49dc4..2edea63cf0 100644
+index 8bcfb49dc442e..2edea63cf0091 100644
 --- a/chrome/browser/meridian/update_check.cc
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -86,9 +86,22 @@ bool IsAllowedDownloadUrl(std::string_view url, bool test_feed) {
@@ -169,7 +169,7 @@ index 8bcfb49dc4..2edea63cf0 100644
                                     std::string_view name) {
    for (std::string_view line : base::SplitStringPiece(
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index f0cb3da071..0153674283 100644
+index f0cb3da071304..0153674283e09 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -75,6 +75,21 @@ std::optional<Release> ParseRelease(std::string_view json,
@@ -195,7 +195,7 @@ index f0cb3da071..0153674283 100644
  // nullopt.
  std::optional<std::array<uint8_t, 32>> ParsePublicKey(std::string_view base64);
 diff --git a/chrome/browser/meridian/update_check_unittest.cc b/chrome/browser/meridian/update_check_unittest.cc
-index 2329ee4da9..a0876a9fde 100644
+index 2329ee4da99f3..a0876a9fdeb90 100644
 --- a/chrome/browser/meridian/update_check_unittest.cc
 +++ b/chrome/browser/meridian/update_check_unittest.cc
 @@ -8,6 +8,9 @@
@@ -275,7 +275,7 @@ index 2329ee4da9..a0876a9fde 100644
  }  // namespace meridian::update
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
 new file mode 100644
-index 0000000000..c9db7834f6
+index 0000000000000..c9db7834f6d78
 --- /dev/null
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -0,0 +1,472 @@

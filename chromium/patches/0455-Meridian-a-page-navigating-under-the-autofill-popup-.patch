@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 12:49:49 +0400
-Subject: [PATCH 455/502] Meridian: a page navigating under the autofill popup
+Subject: [PATCH 455/535] Meridian: a page navigating under the autofill popup
  no longer crashes the browser
 
 WebContentsImpl::CreateDisallowCustomCursorScope null-checked the page's
@@ -21,10 +21,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 39 insertions(+)
 
 diff --git a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
-index a8f780e503..30a5e93c59 100644
+index 923a1dccd1188..c0727a5b31650 100644
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc
-@@ -13474,7 +13474,12 @@ base::ScopedClosureRunner WebContentsImpl::CreateDisallowCustomCursorScope(
+@@ -13585,7 +13585,12 @@ base::ScopedClosureRunner WebContentsImpl::CreateDisallowCustomCursorScope(
      return base::ScopedClosureRunner();
    }
  
@@ -38,10 +38,10 @@ index a8f780e503..30a5e93c59 100644
  }
  
 diff --git a/content/browser/web_contents/web_contents_impl_unittest.cc b/content/browser/web_contents/web_contents_impl_unittest.cc
-index 6bd631ef6a..fcee4b9099 100644
+index e1c9f0d469ec9..fbef071f9549c 100644
 --- a/content/browser/web_contents/web_contents_impl_unittest.cc
 +++ b/content/browser/web_contents/web_contents_impl_unittest.cc
-@@ -495,6 +495,40 @@ TEST_F(WebContentsImplTest, ShouldDoLearningUsesUserBrowserContext) {
+@@ -502,6 +502,40 @@ TEST_F(WebContentsImplTest, ShouldDoLearningUsesUserBrowserContext) {
    EXPECT_FALSE(contents()->ShouldDoLearning());
  }
  

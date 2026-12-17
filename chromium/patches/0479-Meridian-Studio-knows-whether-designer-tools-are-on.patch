@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 02:03:14 +0400
-Subject: [PATCH 479/502] Meridian: Studio knows whether designer tools are on
+Subject: [PATCH 479/535] Meridian: Studio knows whether designer tools are on
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 3 insertions(+)
 
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 90fd562b42..f1f3a04523 100644
+index 90fd562b4206d..f1f3a04523d89 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -166,6 +166,9 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,

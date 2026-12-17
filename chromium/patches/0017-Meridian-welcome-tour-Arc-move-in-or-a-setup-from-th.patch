@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 19:01:23 +0400
-Subject: [PATCH 017/502] Meridian: welcome tour (Arc move-in or a setup from
+Subject: [PATCH 017/535] Meridian: welcome tour (Arc move-in or a setup from
  the installed apps, default browser), Help > Welcome Tour, Import from Arc
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -44,7 +44,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/onboarding.ts
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 1e4664488f..07c686f1a9 100644
+index 67c3c68fa2c7a..7cfb7e7c1c888 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -125,6 +125,8 @@
@@ -57,7 +57,7 @@ index 1e4664488f..07c686f1a9 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
-index e9ca709c14..c4d7ef27c0 100644
+index e9ca709c14979..c4d7ef27c0ba5 100644
 --- a/chrome/app/meridian_strings.grdp
 +++ b/chrome/app/meridian_strings.grdp
 @@ -25,4 +25,10 @@
@@ -72,7 +72,7 @@ index e9ca709c14..c4d7ef27c0 100644
 +  </message>
  </grit-part>
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 7d4a50fcc0..679ff7f518 100644
+index 7d4a50fcc0250..679ff7f518cb8 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -24,6 +24,10 @@ source_set("model") {
@@ -95,7 +95,7 @@ index 7d4a50fcc0..679ff7f518 100644
    ]
    deps = [
 diff --git a/chrome/browser/meridian/atc.cc b/chrome/browser/meridian/atc.cc
-index 27044b9f89..72d4f9bd37 100644
+index 27044b9f89c74..72d4f9bd3730b 100644
 --- a/chrome/browser/meridian/atc.cc
 +++ b/chrome/browser/meridian/atc.cc
 @@ -7,7 +7,6 @@
@@ -118,7 +118,7 @@ index 27044b9f89..72d4f9bd37 100644
    if (!url.SchemeIsHTTPOrHTTPS()) {
      return false;
 diff --git a/chrome/browser/meridian/atc.h b/chrome/browser/meridian/atc.h
-index 81c71de799..d1312a8f4a 100644
+index 81c71de7999f2..d1312a8f4aa5d 100644
 --- a/chrome/browser/meridian/atc.h
 +++ b/chrome/browser/meridian/atc.h
 @@ -13,10 +13,6 @@
@@ -144,7 +144,7 @@ index 81c71de799..d1312a8f4a 100644
  bool AtcRuleMatches(std::string_view pattern, const GURL& url);
  
 diff --git a/chrome/browser/meridian/little_window.cc b/chrome/browser/meridian/little_window.cc
-index 6ea8c51202..17d5cc1069 100644
+index 6ea8c51202ade..17d5cc1069dca 100644
 --- a/chrome/browser/meridian/little_window.cc
 +++ b/chrome/browser/meridian/little_window.cc
 @@ -9,6 +9,7 @@
@@ -166,7 +166,7 @@ index 6ea8c51202..17d5cc1069 100644
      return;
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
 new file mode 100644
-index 0000000000..0a6f033f4f
+index 0000000000000..0a6f033f4fdd8
 --- /dev/null
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -0,0 +1,17 @@
@@ -189,7 +189,7 @@ index 0000000000..0a6f033f4f
 +}  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
 new file mode 100644
-index 0000000000..e53f4cd4e8
+index 0000000000000..e53f4cd4e8d15
 --- /dev/null
 +++ b/chrome/browser/meridian/prefs.h
 @@ -0,0 +1,25 @@
@@ -220,7 +220,7 @@ index 0000000000..e53f4cd4e8
 +#endif  // CHROME_BROWSER_MERIDIAN_PREFS_H_
 diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
 new file mode 100644
-index 0000000000..20119adddd
+index 0000000000000..20119adddd195
 --- /dev/null
 +++ b/chrome/browser/meridian/setup_profile.cc
 @@ -0,0 +1,203 @@
@@ -429,7 +429,7 @@ index 0000000000..20119adddd
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/setup_profile.h b/chrome/browser/meridian/setup_profile.h
 new file mode 100644
-index 0000000000..ebb05c15b2
+index 0000000000000..ebb05c15b2877
 --- /dev/null
 +++ b/chrome/browser/meridian/setup_profile.h
 @@ -0,0 +1,44 @@
@@ -479,7 +479,7 @@ index 0000000000..ebb05c15b2
 +#endif  // CHROME_BROWSER_MERIDIAN_SETUP_PROFILE_H_
 diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
 new file mode 100644
-index 0000000000..4fb6402e9a
+index 0000000000000..4fb6402e9a0a5
 --- /dev/null
 +++ b/chrome/browser/meridian/setup_profile_unittest.cc
 @@ -0,0 +1,52 @@
@@ -536,7 +536,7 @@ index 0000000000..4fb6402e9a
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 003e85ea7b..0009481490 100644
+index 003e85ea7b6a7..0009481490030 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -67,6 +67,8 @@ struct SidebarState {
@@ -589,7 +589,7 @@ index 003e85ea7b..0009481490 100644
    ExpandPeek(tabs_api.mojom.NodeId tab_id);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 9b555fe9b9..7f4eeb2eee 100644
+index 9b555fe9b9160..7f4eeb2eeee72 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -9,21 +9,22 @@
@@ -751,7 +751,7 @@ index 9b555fe9b9..7f4eeb2eee 100644
  }
  
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 0d5a7e6694..37ee5af85c 100644
+index 0d5a7e669479c..37ee5af85c6f5 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -98,6 +98,13 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -769,7 +769,7 @@ index 0d5a7e6694..37ee5af85c 100644
  
    // ArchiveService::Observer:
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 24cf1032a1..85aa0d32bc 100644
+index 24cf1032a1ce7..85aa0d32bca28 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -5,6 +5,11 @@
@@ -831,19 +831,19 @@ index 24cf1032a1..85aa0d32bc 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 73d6bc7ab8..a3083576df 100644
+index 4c9fc7b659f02..8e28bdc227d97 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
-@@ -44,7 +44,7 @@
+@@ -43,7 +43,7 @@
+ #include "chrome/browser/intranet_redirect_detector.h"
  #include "chrome/browser/lifetime/browser_shutdown.h"
- #include "chrome/browser/login_detection/login_detection_prefs.h"
  #include "chrome/browser/media/media_engagement_service.h"
 -#include "chrome/browser/meridian/atc.h"
 +#include "chrome/browser/meridian/prefs.h"
  #include "chrome/browser/media/media_storage_id_salt.h"
  #include "chrome/browser/media/prefs/capture_device_ranking.h"
  #include "chrome/browser/media/unified_autoplay_config.h"
-@@ -2116,7 +2116,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
+@@ -2156,7 +2156,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
    AccessibilityLabelsService::RegisterProfilePrefs(registry);
    registry->RegisterBooleanPref(prefs::kRendererAccessibilityEnabled, true);
    AccessibilityUIMessageHandler::RegisterProfilePrefs(registry);
@@ -853,7 +853,7 @@ index 73d6bc7ab8..a3083576df 100644
    ttc::AiOverlayDialogController::RegisterProfilePrefs(registry);
  #endif
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index fd4ba9afe8..81a8ca4bd7 100644
+index fd4ba9afe8025..81a8ca4bd7151 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -36,6 +36,8 @@ build_webui("build") {
@@ -874,7 +874,7 @@ index fd4ba9afe8..81a8ca4bd7 100644
      "meridian/sidebar.css",
      "side_panel.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index fb8c5582a4..5e1ba04d07 100644
+index fb8c5582a4e93..5e1ba04d0768a 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -66,7 +66,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -896,7 +896,7 @@ index fb8c5582a4..5e1ba04d07 100644
      <span class="host">${this.urlHost_}</span>
      <button id="openInMeridian" title="Open in Meridian"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index b118ea2d23..7aa38e82dd 100644
+index 30666598a39e9..720e902ce36c0 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -12,6 +12,7 @@ import './meridian/sidebar.js';
@@ -923,7 +923,7 @@ index b118ea2d23..7aa38e82dd 100644
      urlPill: HTMLElement,
      appMenuButton: HTMLElement,
      avatarButton: HTMLElement,
-@@ -487,6 +490,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -485,6 +488,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.statusText_ = e.detail;
    }
  
@@ -935,7 +935,7 @@ index b118ea2d23..7aa38e82dd 100644
      this.little_ = e.detail;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index b69a689cc4..3c51f44a34 100644
+index b69a689cc46cf..3c51f44a34467 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -5,7 +5,7 @@
@@ -991,7 +991,7 @@ index b69a689cc4..3c51f44a34 100644
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 new file mode 100644
-index 0000000000..7732789db7
+index 0000000000000..7732789db7b96
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -0,0 +1,925 @@
@@ -1922,7 +1922,7 @@ index 0000000000..7732789db7
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 new file mode 100644
-index 0000000000..0dd60deee8
+index 0000000000000..0dd60deee8826
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -0,0 +1,186 @@
@@ -2114,7 +2114,7 @@ index 0000000000..0dd60deee8
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 new file mode 100644
-index 0000000000..066a576e9b
+index 0000000000000..066a576e9bf1a
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -0,0 +1,430 @@
@@ -2549,7 +2549,7 @@ index 0000000000..066a576e9b
 +
 +customElements.define(MeridianOnboardingElement.is, MeridianOnboardingElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index adc35227f5..4f3ac80b6f 100644
+index adc35227f5104..4f3ac80b6f709 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -107,6 +107,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -2586,10 +2586,10 @@ index adc35227f5..4f3ac80b6f 100644
          if (space) {
            this.addFolder_(space.id, '');
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 090215aeb8..3ba38a1ac4 100644
+index f1d5ca242e711..ad6557ba3d2a8 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -2068,7 +2068,8 @@ void BrowserCommandController::InitCommandState() {
+@@ -930,7 +930,8 @@ void BrowserCommandController::InitCommandState() {
          IDC_MERIDIAN_NEXT_SPACE, IDC_MERIDIAN_PREVIOUS_SPACE,
          IDC_MERIDIAN_NEW_FOLDER, IDC_MERIDIAN_NEXT_TAB,
          IDC_MERIDIAN_PREVIOUS_TAB, IDC_MERIDIAN_SPLIT, IDC_MERIDIAN_UNSPLIT,
@@ -2600,7 +2600,7 @@ index 090215aeb8..3ba38a1ac4 100644
    }
    for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 1909c64612..a7adfe3137 100644
+index 1909c64612d58..a7adfe313703b 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -72,6 +72,9 @@ NSMenuItem* BuildAppMenu(NSApplication* nsapp,

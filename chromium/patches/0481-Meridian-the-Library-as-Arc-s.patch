@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 02:24:38 +0400
-Subject: [PATCH 481/502] Meridian: the Library, as Arc's
+Subject: [PATCH 481/535] Meridian: the Library, as Arc's
 
 The whole window from the Library button by Downloads (and the command
 bar): Media, Downloads, Easels, Spaces, Boosts and Archived Tabs, each with
@@ -39,7 +39,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/library_util.ts
 
 diff --git a/chrome/browser/meridian/downloads_tracker.cc b/chrome/browser/meridian/downloads_tracker.cc
-index 3547dd7147..89701a4e02 100644
+index 3547dd7147eb0..89701a4e028d0 100644
 --- a/chrome/browser/meridian/downloads_tracker.cc
 +++ b/chrome/browser/meridian/downloads_tracker.cc
 @@ -5,8 +5,19 @@
@@ -252,7 +252,7 @@ index 3547dd7147..89701a4e02 100644
    }
    ids_.insert(ids_.begin(), item->GetGuid());
 diff --git a/chrome/browser/meridian/downloads_tracker.h b/chrome/browser/meridian/downloads_tracker.h
-index 9b4a349bf4..2dc32f29a3 100644
+index 9b4a349bf44e7..2dc32f29a3b7b 100644
 --- a/chrome/browser/meridian/downloads_tracker.h
 +++ b/chrome/browser/meridian/downloads_tracker.h
 @@ -40,6 +40,15 @@ class DownloadsTracker : public download::AllDownloadItemNotifier::Observer {
@@ -272,7 +272,7 @@ index 9b4a349bf4..2dc32f29a3 100644
  
    // download::AllDownloadItemNotifier::Observer:
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 2492558822..1ece9379f4 100644
+index 2492558822e49..1ece9379f4c5d 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -55,6 +55,26 @@ struct Download {
@@ -317,7 +317,7 @@ index 2492558822..1ece9379f4 100644
    // Updates.
    GetUpdateState() => (UpdateState state);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index b0ce8cedf0..9f3fe00536 100644
+index b0ce8cedf031d..9f3fe00536ba0 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4425,6 +4425,21 @@ void SidebarHandler::ClearDownloads() {
@@ -343,7 +343,7 @@ index b0ce8cedf0..9f3fe00536 100644
    std::move(callback).Run(Updater::Get().State());
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 546a90d3c1..91b3d563ff 100644
+index 546a90d3c1ca3..91b3d563ffc29 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -133,6 +133,11 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -359,7 +359,7 @@ index 546a90d3c1..91b3d563ff 100644
    void CheckForUpdates() override;
    void InstallUpdate(InstallUpdateCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 56a06a82c9..20f4088c8c 100644
+index 56a06a82c96ca..20f4088c8c9bd 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -49,6 +49,9 @@ build_webui("build") {
@@ -381,7 +381,7 @@ index 56a06a82c9..20f4088c8c 100644
      "meridian/tidy.css",
      "meridian/menu.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 65e4c85bd4..ce38ce0c69 100644
+index 65e4c85bd46d1..ce38ce0c699dd 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -147,6 +147,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -404,7 +404,7 @@ index 65e4c85bd4..ce38ce0c69 100644
        @meridian-password-key="${this.onMeridianPasswordKey_}"
        @meridian-show-settings="${this.onPasswordsMeridianShowSettings_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 5309e9eed4..772a1436d0 100644
+index 7258c855d0af4..359efd129a179 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -12,6 +12,9 @@ import './meridian/sidebar.js';
@@ -425,7 +425,7 @@ index 5309e9eed4..772a1436d0 100644
      tidy: MeridianTidyElement,
      chat: MeridianChatElement,
      mission: MeridianMissionElement,
-@@ -1365,6 +1369,16 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1367,6 +1371,16 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.tabstrip.openInMeridian();
    }
  
@@ -442,7 +442,7 @@ index 5309e9eed4..772a1436d0 100644
    protected onMeridianShowArchive_() {
      this.closeSiteControl_();
      this.$.archive.show();
-@@ -1665,6 +1679,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1667,6 +1681,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
        case 'passwords':
          this.$.settings.show(this.$.tabstrip.spaces(), 'passwords');
          break;
@@ -453,7 +453,7 @@ index 5309e9eed4..772a1436d0 100644
          run(Command.kImportArc);
          break;
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index f490586598..9faca7a49b 100644
+index f490586598a14..9faca7a49bee4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -147,6 +147,11 @@ export const FEATURES: CommandBarFeature[] = [
@@ -470,7 +470,7 @@ index f490586598..9faca7a49b 100644
  // Shown to developers only.
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.css b/chrome/browser/resources/webui_browser/meridian/library.css
 new file mode 100644
-index 0000000000..e054dbfc66
+index 0000000000000..e054dbfc669f7
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/library.css
 @@ -0,0 +1,940 @@
@@ -1416,7 +1416,7 @@ index 0000000000..e054dbfc66
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.html.ts b/chrome/browser/resources/webui_browser/meridian/library.html.ts
 new file mode 100644
-index 0000000000..00a8f3aa09
+index 0000000000000..00a8f3aa09e47
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/library.html.ts
 @@ -0,0 +1,362 @@
@@ -1784,7 +1784,7 @@ index 0000000000..00a8f3aa09
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.ts b/chrome/browser/resources/webui_browser/meridian/library.ts
 new file mode 100644
-index 0000000000..bd13da6fd9
+index 0000000000000..bd13da6fd94ef
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/library.ts
 @@ -0,0 +1,646 @@
@@ -2436,7 +2436,7 @@ index 0000000000..bd13da6fd9
 +customElements.define(MeridianLibraryElement.is, MeridianLibraryElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/library_util.ts b/chrome/browser/resources/webui_browser/meridian/library_util.ts
 new file mode 100644
-index 0000000000..0861de857b
+index 0000000000000..0861de857b6dd
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/library_util.ts
 @@ -0,0 +1,114 @@
@@ -2555,7 +2555,7 @@ index 0000000000..0861de857b
 +}
 +
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 1f3c71c102..3fec3a844c 100644
+index 1f3c71c102db6..3fec3a844c23e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -5,6 +5,7 @@
@@ -2577,7 +2577,7 @@ index 1f3c71c102..3fec3a844c 100644
    <!-- Workbench and Mission Control live in the + menu; Mission Control
         shows here too while agents run. -->
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index efaa50ab24..2df915f6a2 100644
+index efaa50ab24345..2df915f6a24e0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1638,6 +1638,11 @@ export class MeridianSidebarElement extends CrLitElement implements

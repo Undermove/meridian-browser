@@ -90,6 +90,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
+  .s12{--bg:#C7B8FF;--ink:#1A0B4A;--g1:#E4DBFF;--g2:#8F7BFF}
   .s11{--bg:#2B1240;--ink:#FFB8E0;--g1:#4A1F6B;--g2:#1A0A28}
   .s10{--bg:#FF5A4E;--ink:#2A0604;--g1:#FF9A7A;--g2:#D62A45}
   .s9{--bg:#FFF0D9;--ink:#120E22}
@@ -308,13 +309,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <div>
       <h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i></span></h1>
       <ul class="jump">
-        <li style="--i:0"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:1"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:2"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:3"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:4"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:5"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:6"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:7"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:8"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:9"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:10"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:1"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:2"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:3"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:4"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:5"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:6"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:7"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:8"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:9"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:10"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:11"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.9.0"><i>Latest</i><b>1.9.0</b><small>Dec 12</small><span>The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</span></a>
-      <a class="s3" style="--i:1" href="#v1.8.0"><b>1.8.0</b><small>Dec 11</small><span>Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span></a>
-      <a class="s2" style="--i:2" href="#v1.7.3"><b>1.7.3</b><small>Dec 10</small><span>Workbench picks up after the usage limit, Ctrl+Tab goes through recent tabs as in Arc, and a crashed page says so.</span></a>
+      <a class="s0" style="--i:0" href="#v1.10.0"><i>Latest</i><b>1.10.0</b><small>Dec 15</small><span>Meridian now runs on Chromium 160, with Chrome’s latest security fixes.</span></a>
+      <a class="s3" style="--i:1" href="#v1.9.0"><b>1.9.0</b><small>Dec 12</small><span>The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</span></a>
+      <a class="s2" style="--i:2" href="#v1.8.0"><b>1.8.0</b><small>Dec 11</small><span>Workbench 1.8: a chat can work in its own copy of the project, you can comment on lines of a diff, and a closed chat comes back with ⇧⌘T.</span></a>
     </div>
   </div>
 </header>
@@ -322,12 +323,28 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 
 <main>
 
+<div class="line s12" id="line-1-10">
+  <div class="side"><p class="ln">1.10</p></div>
+  <div class="rels">
+
+<section class="release" id="v1.10.0">
+  <div class="rhead"><h2><a href="#v1.10.0">1.10.0</a></h2><span class="date">December 15, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Meridian now runs on Chromium 160, with Chrome’s latest security fixes.</p>
+  <ul class="items">
+    <li><b>Chromium 160.</b> Meridian moves to Chromium 160.0.8195.42 and gets every security fix in Chrome’s current stable release. Your tabs, spaces, agents and settings stay as they were.</li>
+    <li><b>The agent’s first click in a background tab works (Windows).</b> When an agent opened a tab in the background and clicked right away, the first click sometimes didn’t reach the page. Now it waits for the page to draw and the click lands.</li>
+  </ul>
+</section>
+
+  </div>
+</div>
+
 <div class="line s11" id="line-1-9">
   <div class="side"><p class="ln">1.9</p></div>
   <div class="rels">
 
 <section class="release" id="v1.9.0">
-  <div class="rhead"><h2><a href="#v1.9.0">1.9.0</a></h2><span class="date">December 12, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.9.0">1.9.0</a></h2><span class="date">December 12, 2026</span></div>
   <p class="summary">The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</p>
   <ul class="items">
     <li><b>The agent’s own tabs.</b> Tabs an agent opens are marked with ✳ and grouped in the sidebar as “Claude · task”, with “N of 5”. A sixth tab replaces the agent’s oldest one, so it can’t flood your sidebar.</li>

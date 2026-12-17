@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:04:09 +0400
-Subject: [PATCH 415/502] Meridian: agents show their makers' marks; a missing
+Subject: [PATCH 415/535] Meridian: agents show their makers' marks; a missing
  agent installs with one button
 
 - Agent marks (agent_logos.ts, generated from the Meridian repo's
@@ -41,7 +41,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/agent_logos.ts
 
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index cf82a7d966..68fbad6569 100644
+index cf82a7d966913..68fbad656959f 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -29,6 +29,9 @@ struct Agent {
@@ -147,7 +147,7 @@ index cf82a7d966..68fbad6569 100644
    for (const Agent& a : Agents()) {
      if (kind == a.id) {
 diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
-index 2c63110384..87ff316f59 100644
+index 2c6311038408b..87ff316f59f89 100644
 --- a/chrome/browser/meridian/workbench/agents.h
 +++ b/chrome/browser/meridian/workbench/agents.h
 @@ -53,7 +53,11 @@ struct McpBridge {
@@ -164,7 +164,7 @@ index 2c63110384..87ff316f59 100644
      const std::string& kind,
      const std::string& search_path,
 diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
-index 90b8c88f4d..5911b30c52 100644
+index 90b8c88f4d8de..5911b30c52c28 100644
 --- a/chrome/browser/meridian/workbench/agents_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agents_unittest.cc
 @@ -102,6 +102,35 @@ base::FilePath StandIn(const base::FilePath& dir,
@@ -204,7 +204,7 @@ index 90b8c88f4d..5911b30c52 100644
    OnlyTestFolders only;
    base::ScopedTempDir temp;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index b430142fe3..96c99deb81 100644
+index b430142fe3c8c..96c99deb8171c 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -7,6 +7,7 @@
@@ -411,7 +411,7 @@ index b430142fe3..96c99deb81 100644
      // The chats list (a preview): which session is on screen, in what order.
      tabs::TabInterface* tab =
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index d7551ecfcc..790199e7ab 100644
+index d7551ecfccf29..790199e7abfd0 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -149,6 +149,13 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -429,7 +429,7 @@ index d7551ecfcc..790199e7ab 100644
    // Docker sandboxes.
    void CreateSandbox(std::string kind,
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index d68aab0628..da4da588c6 100644
+index d68aab0628569..da4da588c600a 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -87,6 +87,7 @@ build_webui("build") {
@@ -442,7 +442,7 @@ index d68aab0628..da4da588c6 100644
      "meridian/item.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_logos.ts b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
 new file mode 100644
-index 0000000000..a00d4f44ca
+index 0000000000000..a00d4f44ca336
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_logos.ts
 @@ -0,0 +1,82 @@
@@ -529,7 +529,7 @@ index 0000000000..a00d4f44ca
 +  return DRAW[small]!(size, 'al' + (++seq));
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
-index 7738aa89b4..deb96f3928 100644
+index 7738aa89b403b..deb96f3928b24 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.css
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.css
 @@ -425,6 +425,12 @@ button.who:hover {
@@ -546,7 +546,7 @@ index 7738aa89b4..deb96f3928 100644
    background: var(--meridian-row-hover);
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
-index 749599f686..34572b6899 100644
+index 749599f686288..34572b68994bc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 @@ -5,6 +5,7 @@
@@ -567,7 +567,7 @@ index 749599f686..34572b6899 100644
              @click="${this.onConnectMoreClick_}">Connect another AI…</button>
        </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index 13170db7b2..6aff4dc0ce 100644
+index 13170db7b2609..6aff4dc0ce3e1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -64,6 +64,8 @@ export interface BoostResult {
@@ -594,7 +594,7 @@ index 13170db7b2..6aff4dc0ce 100644
      this.menuOpen_ = true;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index bb151eb733..3d37506b46 100644
+index bb151eb733c29..3d37506b4686d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -14,6 +14,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
@@ -622,7 +622,7 @@ index bb151eb733..3d37506b46 100644
            live: !n.endedAt &&
                ['starting', 'thinking', 'tool', 'background'].includes(
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 4cee606cb6..9c8a709abc 100644
+index 4cee606cb66ff..9c8a709abc4ff 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -4,6 +4,7 @@
@@ -643,7 +643,7 @@ index 4cee606cb6..9c8a709abc 100644
              <button id="aiYes" class="btn primary big"
                  ?disabled="${!!this.busy_}" @click="${this.onAiYesClick_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index e8aeea604f..eaa4e89c2f 100644
+index e8aeea604f82a..eaa4e89c2f98f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -757,6 +757,19 @@ details.more-ai[open] summary h2::after {
@@ -676,7 +676,7 @@ index e8aeea604f..eaa4e89c2f 100644
 +  margin-top: 1px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 7c2c3cef5e..9133af05ba 100644
+index 7c2c3cef5ea8d..9133af05baaaf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -4,6 +4,7 @@
@@ -733,7 +733,7 @@ index 7c2c3cef5e..9133af05ba 100644
                      <div class="row-head"><span class="row-label">${cli.name}</span>${
                        cli.status ? html`<span
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 11e386dde5..252fc3e764 100644
+index 11e386dde5ee0..252fc3e764d8e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -85,8 +85,9 @@ export interface AiRow {

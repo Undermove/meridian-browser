@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 4 Dec 2026 21:04:45 +0400
-Subject: [PATCH 494/502] Meridian: a chat's MCP servers, Remote Control link
+Subject: [PATCH 493/535] Meridian: a chat's MCP servers, Remote Control link
  and its QR code for the Workbench
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -24,7 +24,7 @@ link, and only of such a link, with Chromium's own generator.
  create mode 100644 chrome/browser/meridian/workbench/term_images_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index bf30256d1a..c0548aee8f 100644
+index bf30256d1a63e..c0548aee8f11e 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -749,6 +749,7 @@ test("meridian_unittests") {
@@ -36,7 +36,7 @@ index bf30256d1a..c0548aee8f 100644
    deps = [
      ":agent_cli",
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
-index 1bd457f040..65edb8e436 100644
+index 1bd457f040acc..65edb8e4369ea 100644
 --- a/chrome/browser/meridian/workbench/term_images.cc
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -187,11 +187,16 @@ std::string AnswerInLine(std::string_view line) {
@@ -207,7 +207,7 @@ index 1bd457f040..65edb8e436 100644
  
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
-index 6d0672da8d..30ab081995 100644
+index 6d0672da8d799..30ab081995388 100644
 --- a/chrome/browser/meridian/workbench/term_images.h
 +++ b/chrome/browser/meridian/workbench/term_images.h
 @@ -6,6 +6,8 @@
@@ -249,7 +249,7 @@ index 6d0672da8d..30ab081995 100644
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_IMAGES_H_
 diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
 new file mode 100644
-index 0000000000..b24f76698c
+index 0000000000000..b24f76698cc2c
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
 @@ -0,0 +1,81 @@
@@ -335,7 +335,7 @@ index 0000000000..b24f76698c
 +}  // namespace
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index eac1960307..031e14e230 100644
+index eac1960307553..031e14e230311 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -62,6 +62,7 @@
@@ -550,7 +550,7 @@ index eac1960307..031e14e230 100644
    project_.reset();
    watcher_.Reset();
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index ececab3dd7..c85d8e46ea 100644
+index ececab3dd75f8..c85d8e46ea741 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -10,6 +10,8 @@

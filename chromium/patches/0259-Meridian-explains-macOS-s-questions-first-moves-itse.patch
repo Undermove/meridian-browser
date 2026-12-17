@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 00:52:50 +0400
-Subject: [PATCH 259/502] Meridian: explains macOS's questions first, moves
+Subject: [PATCH 259/535] Meridian: explains macOS's questions first, moves
  itself into Applications, moves in from Chrome
 
 - Before macOS asks about the camera, the microphone, the location,
@@ -79,7 +79,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/system_ask.ts
 
 diff --git a/chrome/browser/mac/BUILD.gn b/chrome/browser/mac/BUILD.gn
-index 031f1606ca..1b95b04507 100644
+index dde93f7332e9e..3ab6b4905e6ef 100644
 --- a/chrome/browser/mac/BUILD.gn
 +++ b/chrome/browser/mac/BUILD.gn
 @@ -91,6 +91,8 @@ source_set("impl") {
@@ -92,7 +92,7 @@ index 031f1606ca..1b95b04507 100644
      "//chrome/browser/profiles:profile",
      "//chrome/browser/ui:browser_tabstrip",
 diff --git a/chrome/browser/mac/install_from_dmg.mm b/chrome/browser/mac/install_from_dmg.mm
-index b822ec667f..6178d47646 100644
+index b822ec667f7a0..6178d4764667b 100644
 --- a/chrome/browser/mac/install_from_dmg.mm
 +++ b/chrome/browser/mac/install_from_dmg.mm
 @@ -15,6 +15,8 @@
@@ -518,7 +518,7 @@ index b822ec667f..6178d47646 100644
    }
  }
 diff --git a/chrome/browser/media/webrtc/BUILD.gn b/chrome/browser/media/webrtc/BUILD.gn
-index 7660259f17..84cd835acc 100644
+index 9ce20f6ebf81a..09507a9cd7ce1 100644
 --- a/chrome/browser/media/webrtc/BUILD.gn
 +++ b/chrome/browser/media/webrtc/BUILD.gn
 @@ -149,6 +149,7 @@ source_set("webrtc") {
@@ -530,7 +530,7 @@ index 7660259f17..84cd835acc 100644
      "//chrome/browser/permissions/system",
      "//chrome/browser/picture_in_picture",
 diff --git a/chrome/browser/media/webrtc/display_media_access_handler.cc b/chrome/browser/media/webrtc/display_media_access_handler.cc
-index 0e56181234..b33d9c5a01 100644
+index 5887ed522cf33..ccd244d142784 100644
 --- a/chrome/browser/media/webrtc/display_media_access_handler.cc
 +++ b/chrome/browser/media/webrtc/display_media_access_handler.cc
 @@ -23,6 +23,7 @@
@@ -541,7 +541,7 @@ index 0e56181234..b33d9c5a01 100644
  #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
  #include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/ui/url_identity.h"
-@@ -474,6 +475,28 @@ void DisplayMediaAccessHandler::ProcessQueuedAccessRequest(
+@@ -444,6 +445,28 @@ void DisplayMediaAccessHandler::ProcessQueuedAccessRequest(
      return;
    }
  
@@ -570,7 +570,7 @@ index 0e56181234..b33d9c5a01 100644
    UpdateTrusted(pending_request.request, false /* is_trusted */);
  
    const GURL& request_origin = pending_request.request.security_origin;
-@@ -495,6 +518,18 @@ void DisplayMediaAccessHandler::ProcessQueuedAccessRequest(
+@@ -465,6 +488,18 @@ void DisplayMediaAccessHandler::ProcessQueuedAccessRequest(
    }
  }
  
@@ -587,24 +587,24 @@ index 0e56181234..b33d9c5a01 100644
 +}
 +
  void DisplayMediaAccessHandler::ProcessQueuedPickerRequest(
-     const PendingAccessRequest& pending_request,
+     PendingAccessRequest& pending_request,
      WebContents* web_contents,
 diff --git a/chrome/browser/media/webrtc/display_media_access_handler.h b/chrome/browser/media/webrtc/display_media_access_handler.h
-index c57ca2eb4d..b81afa68f1 100644
+index c05002d2c7a64..f7cd793a28a52 100644
 --- a/chrome/browser/media/webrtc/display_media_access_handler.h
 +++ b/chrome/browser/media/webrtc/display_media_access_handler.h
 @@ -82,6 +82,9 @@ class DisplayMediaAccessHandler : public CaptureAccessHandlerBase,
-   void ProcessQueuedAccessRequest(const RequestsQueue& queue,
+   void ProcessQueuedAccessRequest(RequestsQueue& queue,
                                    content::WebContents* web_contents);
  
 +  // Meridian: after its sheet about recording the screen, the picker.
 +  void ResumeAfterExplaining(base::WeakPtr<content::WebContents> web_contents);
 +
-   void ProcessQueuedPickerRequest(const PendingAccessRequest& pending_request,
+   void ProcessQueuedPickerRequest(PendingAccessRequest& pending_request,
                                    content::WebContents* web_contents,
                                    AllowedScreenCaptureLevel capture_level,
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 20e1e854d6..bfb017426b 100644
+index 20e1e854d66ed..bfb017426b729 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -47,6 +47,27 @@ source_set("test_switches") {
@@ -668,7 +668,7 @@ index 20e1e854d6..bfb017426b 100644
      "//base/test:run_all_unittests",
      "//base/test:test_support",
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index 9cb08ecfd5..b7debd260b 100644
+index 9cb08ecfd58b7..b7debd260b3d7 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -889,6 +889,29 @@ bool ArcPasswordsAvailable(const ImportSource& source) {
@@ -702,7 +702,7 @@ index 9cb08ecfd5..b7debd260b 100644
    return ArcLoginsAvailable(ArcSource());
  }
 diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
-index 58314effac..73fc3e64a6 100644
+index 58314effac08a..73fc3e64a6eb3 100644
 --- a/chrome/browser/meridian/arc_logins.h
 +++ b/chrome/browser/meridian/arc_logins.h
 @@ -70,6 +70,9 @@ struct ImportSource;
@@ -716,7 +716,7 @@ index 58314effac..73fc3e64a6 100644
  // `source`'s profiles.
  void ImportLogins(Profile* profile,
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 03752c2a29..9cace191a4 100644
+index 03752c2a29c94..9cace191a4111 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -37,6 +37,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -728,7 +728,7 @@ index 03752c2a29..9cace191a4 100644
    registry->RegisterBooleanPref(kAiLinkPreview, false);
    registry->RegisterBooleanPref(kMissionNotify, true);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 1660e56a77..2fef7065d7 100644
+index 1660e56a77e42..2fef7065d7135 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -90,6 +90,9 @@ inline constexpr char kArcExtensionsAdded[] = "meridian.arc_extensions_added";
@@ -743,7 +743,7 @@ index 1660e56a77..2fef7065d7 100644
  
 diff --git a/chrome/browser/meridian/self_install.cc b/chrome/browser/meridian/self_install.cc
 new file mode 100644
-index 0000000000..04908c71cc
+index 0000000000000..04908c71cc9e5
 --- /dev/null
 +++ b/chrome/browser/meridian/self_install.cc
 @@ -0,0 +1,79 @@
@@ -828,7 +828,7 @@ index 0000000000..04908c71cc
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/self_install.h b/chrome/browser/meridian/self_install.h
 new file mode 100644
-index 0000000000..f410e52d18
+index 0000000000000..f410e52d188ad
 --- /dev/null
 +++ b/chrome/browser/meridian/self_install.h
 @@ -0,0 +1,71 @@
@@ -905,7 +905,7 @@ index 0000000000..f410e52d18
 +#endif  // CHROME_BROWSER_MERIDIAN_SELF_INSTALL_H_
 diff --git a/chrome/browser/meridian/self_install_unittest.cc b/chrome/browser/meridian/self_install_unittest.cc
 new file mode 100644
-index 0000000000..5ef3f15fcd
+index 0000000000000..5ef3f15fcdf5e
 --- /dev/null
 +++ b/chrome/browser/meridian/self_install_unittest.cc
 @@ -0,0 +1,85 @@
@@ -995,7 +995,7 @@ index 0000000000..5ef3f15fcd
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 5c46952f8c..e2da8e2619 100644
+index 5c46952f8cf96..e2da8e261934f 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -153,6 +153,9 @@ struct ArcPreview {
@@ -1031,7 +1031,7 @@ index 5c46952f8c..e2da8e2619 100644
    // Brings Arc's spaces, pinned tabs, folders and favorites in; Arc's open
    // tabs come in as Today tabs that load when first opened.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e5f600fa3a..9e4c457f48 100644
+index e5f600fa3a85a..9e4c457f48683 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4,6 +4,13 @@
@@ -1182,7 +1182,7 @@ index e5f600fa3a..9e4c457f48 100644
                  [&](const std::vector<Item>& items) {
                    int n = 0;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index d85c5fd5a4..af33184b38 100644
+index d85c5fd5a441d..af33184b38dfe 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -13,6 +13,7 @@
@@ -1223,7 +1223,7 @@ index d85c5fd5a4..af33184b38 100644
    static void AskAgent(BrowserWindowInterface* browser,
                         const std::string& client,
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 93a69956ea..995d21ec3e 100644
+index 93a69956ea58f..995d21ec3ee41 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -11,7 +11,9 @@
@@ -1250,7 +1250,7 @@ index 93a69956ea..995d21ec3e 100644
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/system_asks.cc b/chrome/browser/meridian/system_asks.cc
 new file mode 100644
-index 0000000000..0704abea2a
+index 0000000000000..0704abea2a51e
 --- /dev/null
 +++ b/chrome/browser/meridian/system_asks.cc
 @@ -0,0 +1,53 @@
@@ -1309,7 +1309,7 @@ index 0000000000..0704abea2a
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/system_asks.h b/chrome/browser/meridian/system_asks.h
 new file mode 100644
-index 0000000000..54dffa9750
+index 0000000000000..54dffa9750b17
 --- /dev/null
 +++ b/chrome/browser/meridian/system_asks.h
 @@ -0,0 +1,44 @@
@@ -1358,10 +1358,10 @@ index 0000000000..54dffa9750
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_SYSTEM_ASKS_H_
 diff --git a/chrome/browser/notifications/BUILD.gn b/chrome/browser/notifications/BUILD.gn
-index e382933576..a36806c1f1 100644
+index 7406a8e4bf995..8f01e4230a787 100644
 --- a/chrome/browser/notifications/BUILD.gn
 +++ b/chrome/browser/notifications/BUILD.gn
-@@ -189,6 +189,7 @@ source_set("impl") {
+@@ -191,6 +191,7 @@ source_set("impl") {
    public_deps = [ ":notifications" ]
  
    deps = [
@@ -1370,7 +1370,7 @@ index e382933576..a36806c1f1 100644
      "//chrome/browser:browser_features",
      "//chrome/browser/content_settings:content_settings_factory",
 diff --git a/chrome/browser/notifications/notification_permission_context.cc b/chrome/browser/notifications/notification_permission_context.cc
-index a2b8508b7e..dc540903b6 100644
+index a2b8508b7e313..dc540903b6138 100644
 --- a/chrome/browser/notifications/notification_permission_context.cc
 +++ b/chrome/browser/notifications/notification_permission_context.cc
 @@ -4,6 +4,9 @@
@@ -1397,7 +1397,7 @@ index a2b8508b7e..dc540903b6 100644
      return;
    }
 diff --git a/chrome/browser/permissions/system/BUILD.gn b/chrome/browser/permissions/system/BUILD.gn
-index ae97d6144d..2621e2ae15 100644
+index ae97d6144da21..2621e2ae15d8c 100644
 --- a/chrome/browser/permissions/system/BUILD.gn
 +++ b/chrome/browser/permissions/system/BUILD.gn
 @@ -51,6 +51,7 @@ source_set("system") {
@@ -1409,7 +1409,7 @@ index ae97d6144d..2621e2ae15 100644
      ]
    } else if (is_chromeos) {
 diff --git a/chrome/browser/permissions/system/system_media_capture_permissions_mac.mm b/chrome/browser/permissions/system/system_media_capture_permissions_mac.mm
-index 71bfc30a77..2db792627e 100644
+index 71bfc30a77e3b..2db792627e19f 100644
 --- a/chrome/browser/permissions/system/system_media_capture_permissions_mac.mm
 +++ b/chrome/browser/permissions/system/system_media_capture_permissions_mac.mm
 @@ -16,6 +16,7 @@
@@ -1479,7 +1479,7 @@ index 71bfc30a77..2db792627e 100644
    if (g_is_screen_capture_allowed_for_testing) {
      return g_is_screen_capture_allowed_for_testing.value();
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index bb588b1c0c..0d11869110 100644
+index bb588b1c0c5fb..0d11869110d25 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -74,6 +74,11 @@ build_webui("build") {
@@ -1504,7 +1504,7 @@ index bb588b1c0c..0d11869110 100644
      "meridian/try_claude.css",
      "meridian/report.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index d5089e9922..6f89343a67 100644
+index d5089e99226ea..6f89343a6728e 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -189,6 +189,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -1516,7 +1516,7 @@ index d5089e9922..6f89343a67 100644
        @meridian-open-url="${this.onMeridianOpenUrl_}">
    </meridian-update-sheet>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index e0cf377bc5..a0a659abd3 100644
+index 7786305776bf1..360dc8ef17c7b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -25,6 +25,7 @@ import './meridian/mission.js';
@@ -1545,7 +1545,7 @@ index e0cf377bc5..a0a659abd3 100644
      settings: MeridianSettingsElement,
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.css b/chrome/browser/resources/webui_browser/meridian/mac_ask.css
 new file mode 100644
-index 0000000000..f3843b7bc5
+index 0000000000000..f3843b7bc5280
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.css
 @@ -0,0 +1,199 @@
@@ -1750,7 +1750,7 @@ index 0000000000..f3843b7bc5
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
 new file mode 100644
-index 0000000000..7c1e12f57f
+index 0000000000000..7c1e12f57f04b
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
 @@ -0,0 +1,26 @@
@@ -1782,7 +1782,7 @@ index 0000000000..7c1e12f57f
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 new file mode 100644
-index 0000000000..5a1174d7f4
+index 0000000000000..5a1174d7f4a78
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 @@ -0,0 +1,136 @@
@@ -1924,7 +1924,7 @@ index 0000000000..5a1174d7f4
 +customElements.define(MeridianMacAskElement.is, MeridianMacAskElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask_glyphs.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask_glyphs.ts
 new file mode 100644
-index 0000000000..bd91091ccb
+index 0000000000000..bd91091ccbded
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask_glyphs.ts
 @@ -0,0 +1,22 @@
@@ -1951,7 +1951,7 @@ index 0000000000..bd91091ccb
 +  return glyphs[name] || glyphs['key']!;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index 1388a0f9bf..c644806fdb 100644
+index 1388a0f9bfbb5..c644806fdb94b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -880,6 +880,7 @@ kbd {
@@ -2009,7 +2009,7 @@ index 1388a0f9bf..c644806fdb 100644
 +  color: #66655f;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 4d3dc0a9ab..5d0390c9bb 100644
+index 4d3dc0a9abdac..5d0390c9bbc38 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -60,6 +60,15 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -2064,7 +2064,7 @@ index 4d3dc0a9ab..5d0390c9bb 100644
            <button id="confirmCancel" class="btn ghost"
                @click="${this.onConfirmCancelClick_}">Cancel</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 25e0a2742c..4ed29a9a02 100644
+index 25e0a2742c815..4ed29a9a02ba8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -20,6 +20,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
@@ -2211,7 +2211,7 @@ index 25e0a2742c..4ed29a9a02 100644
          (s, index) => ({index, name: s.name, icon: s.icon,
 diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.css b/chrome/browser/resources/webui_browser/meridian/system_ask.css
 new file mode 100644
-index 0000000000..f0e63aeea6
+index 0000000000000..f0e63aeea62a2
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/system_ask.css
 @@ -0,0 +1,109 @@
@@ -2326,7 +2326,7 @@ index 0000000000..f0e63aeea6
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts
 new file mode 100644
-index 0000000000..27c1f89fcf
+index 0000000000000..27c1f89fcf45d
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts
 @@ -0,0 +1,32 @@
@@ -2364,7 +2364,7 @@ index 0000000000..27c1f89fcf
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.ts b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
 new file mode 100644
-index 0000000000..678758a46a
+index 0000000000000..678758a46a501
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
 @@ -0,0 +1,204 @@
@@ -2573,7 +2573,7 @@ index 0000000000..678758a46a
 +
 +customElements.define(MeridianSystemAskElement.is, MeridianSystemAskElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.css b/chrome/browser/resources/webui_browser/meridian/update_sheet.css
-index ae9f6a1402..812c7732b2 100644
+index ae9f6a14025a2..812c7732b288d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.css
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.css
 @@ -145,3 +145,22 @@ a:hover {
@@ -2600,7 +2600,7 @@ index ae9f6a1402..812c7732b2 100644
 +  color: var(--meridian-space);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
-index a3821d4396..791317bb16 100644
+index a3821d4396e20..791317bb165d0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 @@ -21,6 +21,10 @@ export function getHtml(this: MeridianUpdateSheetElement) {
@@ -2615,7 +2615,7 @@ index a3821d4396..791317bb16 100644
        ${!this.notes_() ? html`
          <p class="muted">Fixes and improvements.</p>` :
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
-index 8100476e3d..604c06b2a4 100644
+index 8100476e3dfb2..604c06b2a4a28 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 @@ -54,6 +54,16 @@ export class MeridianUpdateSheetElement extends CrLitElement {
@@ -2636,7 +2636,7 @@ index 8100476e3d..604c06b2a4 100644
      // GitHub's release notes; the first heading repeats the version.
      return (this.state_?.notes || '')
 diff --git a/services/device/public/cpp/geolocation/system_geolocation_source_apple.h b/services/device/public/cpp/geolocation/system_geolocation_source_apple.h
-index 11d9e10fa1..39ee281d55 100644
+index 11d9e10fa1778..39ee281d55fb8 100644
 --- a/services/device/public/cpp/geolocation/system_geolocation_source_apple.h
 +++ b/services/device/public/cpp/geolocation/system_geolocation_source_apple.h
 @@ -41,6 +41,11 @@ class COMPONENT_EXPORT(GEOLOCATION) SystemGeolocationSourceApple
@@ -2661,7 +2661,7 @@ index 11d9e10fa1..39ee281d55 100644
    bool position_received_ = false;
    // Stores the result of the CoreLocation session. This will hold the first
 diff --git a/services/device/public/cpp/geolocation/system_geolocation_source_apple.mm b/services/device/public/cpp/geolocation/system_geolocation_source_apple.mm
-index 1b71f49414..0ee27608de 100644
+index 1b71f49414a8d..0ee27608de513 100644
 --- a/services/device/public/cpp/geolocation/system_geolocation_source_apple.mm
 +++ b/services/device/public/cpp/geolocation/system_geolocation_source_apple.mm
 @@ -4,6 +4,8 @@

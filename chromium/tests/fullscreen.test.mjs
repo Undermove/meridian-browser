@@ -16,11 +16,11 @@ const esc = (b) => b.eval(`${T}.handler_.testKeyPress(53, '\\u001b', 0)`);
 
 // Where the sidebar and the page are, in the browser window.
 const layout = (b) => b.eval(`(() => {
-  const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width) }; };
+  const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), y: Math.round(r.y), h: Math.round(r.height) }; };
   const sb = app.shadowRoot.getElementById('sidebar');
   const st = getComputedStyle(sb);
   return {
-    mode: app.fullscreenMode_, win: innerWidth, screen: screen.width,
+    mode: app.fullscreenMode_, win: innerWidth, winH: innerHeight, screen: screen.width,
     // The sidebar is seen: laid out, opaque and inside the window.
     sidebarSeen: st.display !== 'none' && Number(st.opacity) > 0.5 && box(sb).w > 0 && box(sb).x >= 0,
     sidebar: box(sb), page: box(app.shadowRoot.querySelector('content-region')),
@@ -158,6 +158,8 @@ for (const fromFullscreen of [false, true]) {
       await videoFullscreen(b, page);
       const video = await settled(b, () => layout(b), (l) => l.mode === 'tab' && l.win === l.screen && !l.sidebarSeen && l.page.x === 0 && l.page.w === l.win,
           'the video: only the page, edge to edge');
+      // Top to bottom too: nothing over it (Windows's top bar went once) and no room kept above it.
+      assert.deepEqual([video.page.y, video.page.h], [0, video.winH], 'the page is as tall as the window, from its top');
       assert.equal(await page.eval('innerWidth'), video.win, 'the page is as wide as the screen');
       assert.ok(await page.eval('!!document.fullscreenElement'));
 

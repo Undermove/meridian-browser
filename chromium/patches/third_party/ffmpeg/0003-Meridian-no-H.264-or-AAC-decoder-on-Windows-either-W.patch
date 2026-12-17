@@ -20,7 +20,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  7 files changed, 10 insertions(+), 15 deletions(-)
 
 diff --git a/BUILD.gn b/BUILD.gn
-index f0938e61e1..64b5621bbe 100644
+index c2a8be9960..f2d4fb373d 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
 @@ -4,9 +4,10 @@

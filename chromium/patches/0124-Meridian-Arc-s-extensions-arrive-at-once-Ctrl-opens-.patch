@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 16:36:03 +0400
-Subject: [PATCH 124/502] Meridian: Arc's extensions arrive at once; Ctrl+,
+Subject: [PATCH 124/535] Meridian: Arc's extensions arrive at once; Ctrl+,
  opens Meridian's Settings
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -19,12 +19,11 @@ opens Meridian's Settings panel, as ⌘, does on macOS from the app menu.
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 ---
- chrome/browser/meridian/sidebar_handler.cc     | 18 +++++++++++++++---
- .../browser/ui/browser_command_controller.cc   |  8 ++++++++
- 2 files changed, 23 insertions(+), 3 deletions(-)
+ chrome/browser/meridian/sidebar_handler.cc | 18 +++++++++++++++---
+ 1 file changed, 15 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 19371e7c12..250bd46346 100644
+index 19371e7c12dee..250bd46346cac 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -72,6 +72,7 @@
@@ -60,22 +59,3 @@ index 19371e7c12..250bd46346 100644
    }
    if (!now_done.empty()) {
      ScopedListPrefUpdate update(prefs, prefs::kArcExtensionsAdded);
-diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 14c3cc063b..4716046ad3 100644
---- a/chrome/browser/ui/browser_command_controller.cc
-+++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -1388,6 +1388,14 @@ void BrowserCommandController::HandleCommandWithDisposition(
-                           chrome::kPerformanceSubPage);
-       break;
-     case IDC_OPTIONS:
-+#if !BUILDFLAG(IS_MAC)
-+      // Meridian: Settings is Meridian's own panel, as on macOS, where ⌘,
-+      // reaches it from the app menu (app_controller_mac.mm). Chromium's
-+      // settings pages are opened from there.
-+      if (meridian::SidebarHandler::ShowSettings(browser_)) {
-+        break;
-+      }
-+#endif
-       ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
-       break;
-     case IDC_EDIT_SEARCH_ENGINES:

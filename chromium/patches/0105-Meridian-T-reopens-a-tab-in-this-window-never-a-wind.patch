@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 8 Nov 2026 20:57:44 +0400
-Subject: [PATCH 105/502] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98T=20reope?=
+Subject: [PATCH 105/535] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98T=20reope?=
  =?UTF-8?q?ns=20a=20tab=20in=20this=20window,=20never=20a=20window,=20as?=
  =?UTF-8?q?=20in=20Arc;=20a=20closed=20Peek=20comes=20back=20as=20a=20Peek?=
  =?UTF-8?q?;=20=E2=8C=98Z=20outside=20a=20text=20field=20does=20the=20same?=
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 102 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index af21cea527..fac7616299 100644
+index af21cea527fdb..fac7616299397 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1968,6 +1968,16 @@ void SidebarHandler::OnTabStripModelChanged(
@@ -49,7 +49,7 @@ index af21cea527..fac7616299 100644
    }
    // A closed Today tab goes to the archive (not when the window closes).
 diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
-index 61209caaff..454c2f4935 100644
+index 61209caaffcb2..454c2f493532a 100644
 --- a/chrome/browser/meridian/tab_data.cc
 +++ b/chrome/browser/meridian/tab_data.cc
 @@ -4,6 +4,8 @@
@@ -107,7 +107,7 @@ index 61209caaff..454c2f4935 100644
  
  // static
 diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
-index 1327eade80..4d447508e7 100644
+index 1327eade80695..4d447508e71f8 100644
 --- a/chrome/browser/meridian/tab_data.h
 +++ b/chrome/browser/meridian/tab_data.h
 @@ -51,6 +51,13 @@ class TabData : public content::WebContentsUserData<TabData> {
@@ -133,7 +133,7 @@ index 1327eade80..4d447508e7 100644
    WEB_CONTENTS_USER_DATA_KEY_DECL();
  };
 diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
-index 9655f2ec9d..95976add3e 100644
+index 665c699519603..51aa0d106db2d 100644
 --- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 +++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 @@ -7,6 +7,7 @@
@@ -164,10 +164,10 @@ index 9655f2ec9d..95976add3e 100644
                                   consumed:(BOOL)consumed {
    [_historySwiper rendererHandledGestureScrollEvent:event consumed:consumed];
 diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
-index 0598216b94..8ad23dd5ee 100644
+index e5fbd02e3cbe3..df108b0458530 100644
 --- a/chrome/browser/ui/browser_live_tab_context.cc
 +++ b/chrome/browser/ui/browser_live_tab_context.cc
-@@ -205,6 +205,10 @@ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
+@@ -207,6 +207,10 @@ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
    glic::PopulateGlicExtraData(tab, &extra_data);
    // Meridian: its space, so ⇧⌘T brings it back there, in its profile.
    extra_data.merge(meridian::TabData::ExtraDataOf(tab->GetContents()));
@@ -179,7 +179,7 @@ index 0598216b94..8ad23dd5ee 100644
            contextual_tasks::ContextualTasksPanelController::From(
                &browser_.get())) {
 diff --git a/chrome/browser/ui/browser_tab_restorer.cc b/chrome/browser/ui/browser_tab_restorer.cc
-index 28f3976af5..98e091d99d 100644
+index 28f3976af5226..98e091d99dffb 100644
 --- a/chrome/browser/ui/browser_tab_restorer.cc
 +++ b/chrome/browser/ui/browser_tab_restorer.cc
 @@ -6,6 +6,7 @@
@@ -229,10 +229,10 @@ index 28f3976af5..98e091d99d 100644
      // are moved to a different browser as part of the restore. Do not attempt
      // to access `browser` after this.
 diff --git a/components/sessions/core/tab_restore_service_helper.cc b/components/sessions/core/tab_restore_service_helper.cc
-index 8d8dca48de..868d8725f4 100644
+index fddf2d92e877a..0b31d029de3f3 100644
 --- a/components/sessions/core/tab_restore_service_helper.cc
 +++ b/components/sessions/core/tab_restore_service_helper.cc
-@@ -1655,10 +1655,14 @@ LiveTabContext* TabRestoreServiceHelper::RestoreTab(
+@@ -1657,10 +1657,14 @@ LiveTabContext* TabRestoreServiceHelper::RestoreTab(
      restored_tab = context->ReplaceRestoredTab(tab);
    } else {
      // We only respect the tab's original browser if there's no disposition.
@@ -250,10 +250,10 @@ index 8d8dca48de..868d8725f4 100644
  
      // Restore a grouped tab into its original group, even if the group has
 diff --git a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
-index 30860e09d2..928cb51a23 100644
+index 593a58f174e8a..0dcc64254df70 100644
 --- a/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
 +++ b/content/app_shim_remote_cocoa/render_widget_host_view_cocoa.mm
-@@ -3043,6 +3043,11 @@ extern NSString* NSTextInputReplacementRangeAttributeName;
+@@ -3146,6 +3146,11 @@ extern NSString* NSTextInputReplacementRangeAttributeName;
  }
  
  - (void)undo:(id)sender {
@@ -266,7 +266,7 @@ index 30860e09d2..928cb51a23 100644
  }
  
 diff --git a/content/public/browser/render_widget_host_view_mac_delegate.h b/content/public/browser/render_widget_host_view_mac_delegate.h
-index 80b1083ebd..7907ed36e4 100644
+index 80b1083ebd1d8..7907ed36e4aab 100644
 --- a/content/public/browser/render_widget_host_view_mac_delegate.h
 +++ b/content/public/browser/render_widget_host_view_mac_delegate.h
 @@ -73,6 +73,11 @@ enum class AcceptTooltipEvents {
