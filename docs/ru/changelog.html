@@ -90,6 +90,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
+  .s13{--bg:#0B1E3F;--ink:#7DF9E9;--g1:#173A6E;--g2:#050F24}
   .s12{--bg:#C7B8FF;--ink:#1A0B4A;--g1:#E4DBFF;--g2:#8F7BFF}
   .s11{--bg:#2B1240;--ink:#FFB8E0;--g1:#4A1F6B;--g2:#1A0A28}
   .s10{--bg:#FF5A4E;--ink:#2A0604;--g1:#FF9A7A;--g2:#D62A45}
@@ -179,7 +180,7 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   /* a release: a slab on a side wall */
   /* a slab is lighter than its world; on the dark worlds it leans to the world's ink */
   .line { --card: color-mix(in srgb, var(--bg) 72%, #fff); }
-  .line.s3, .line.s6, .line.s8, .line.s11 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
+  .line.s3, .line.s6, .line.s8, .line.s11, .line.s13 { --card: color-mix(in srgb, var(--bg) 84%, var(--ink)); }
   .rels { display: grid; gap: 34px; align-content: start; }
   .release { position: relative; padding: 30px 34px 26px; border-radius: 28px; scroll-margin-top: 110px;
     background: var(--card); box-shadow: 0 8px 0 color-mix(in srgb, var(--bg) 62%, #000);
@@ -309,13 +310,13 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
     <div>
       <h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1>
       <ul class="jump">
-        <li style="--i:0"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:1"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:2"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:3"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:4"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:5"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:6"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:7"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:8"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:9"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:10"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:11"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s13" href="#line-1-11">1.11</a></li><li style="--i:1"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:2"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:3"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:4"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:5"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:6"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:7"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:8"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:9"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:10"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:11"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:12"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.10.0"><i>Последняя</i><b>1.10.0</b><small>15 дек</small><span>Meridian теперь работает на Chromium 160 со свежими исправлениями безопасности Chrome.</span></a>
-      <a class="s3" style="--i:1" href="#v1.9.0"><b>1.9.0</b><small>12 дек</small><span>Рабочее место агента: агент работает в своих вкладках, показывает, что делает, закрывает их, когда закончил, а управление можно забрать в любой момент.</span></a>
-      <a class="s2" style="--i:2" href="#v1.8.0"><b>1.8.0</b><small>11 дек</small><span>Workbench 1.8: чат может работать в своей копии проекта, строки диффа можно комментировать, а закрытый чат возвращается по ⇧⌘T.</span></a>
+      <a class="s0" style="--i:0" href="#v1.11.0"><i>Последняя</i><b>1.11.0</b><small>17 дек</small><span>Space Dive: скажите, что сделать на Маке, и Meridian сделает это за вас.</span></a>
+      <a class="s3" style="--i:1" href="#v1.10.0"><b>1.10.0</b><small>15 дек</small><span>Meridian теперь работает на Chromium 160 со свежими исправлениями безопасности Chrome.</span></a>
+      <a class="s2" style="--i:2" href="#v1.9.0"><b>1.9.0</b><small>12 дек</small><span>Рабочее место агента: агент работает в своих вкладках, показывает, что делает, закрывает их, когда закончил, а управление можно забрать в любой момент.</span></a>
     </div>
   </div>
 </header>
@@ -323,12 +324,34 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
 
 <main>
 
+<div class="line s13" id="line-1-11">
+  <div class="side"><p class="ln">1.11</p></div>
+  <div class="rels">
+
+<section class="release" id="v1.11.0">
+  <div class="rhead"><h2><a href="#v1.11.0">1.11.0</a></h2><span class="date">17 декабря 2026</span><span class="tag">Последняя</span></div>
+  <p class="summary">Space Dive: скажите, что сделать на Маке, и Meridian сделает это за вас.</p>
+  <ul class="items">
+    <li><b>Space Dive: весь Мак голосом.</b> Нажмите ⌃⌥Space и скажите, что нужно: «напиши заметку в TextEdit», «создай папку на рабочем столе», «сделай первую строку в документе жирной». Space Dive работает в любом приложении на Маке, а не только в браузере. Шаги планирует ИИ, которым вы уже пользуетесь в Meridian, с любой моделью, а указателем двигает и кликает Dexter-1 — небольшая модель от Steelman Labs, которая работает прямо на Маке. Спасибо Steelman Labs, что открыли Dexter-1.</li>
+    <li><b>Главный — вы.</b> Двиньте мышь или дважды нажмите Esc, и Space Dive сразу остановится. Прежде чем отправить сообщение, что-то удалить или купить, он спрашивает и ждёт вашего «да».</li>
+    <li><b>Включается в Настройках.</b> Откройте Настройки › Space Dive и включите. В первый раз он сам скачает свои модели. Ставить ничего не нужно.</li>
+    <li><b>Начинает, пока вы ещё говорите.</b> Space Dive берётся за дело по первой понятной части фразы и дослушивает остальное на ходу, так что первый шаг часто случается раньше, чем вы договорите.</li>
+    <li><b>Правит текст по вашим словам.</b> В TextEdit и Google Документах скажите «сделай эти слова жирными», «замени эту строку на…» или «перенеси вторую строфу в начало». Space Dive найдёт текст и поправит его.</li>
+    <li><b>Без значка «Open Search with Meridian» в строке меню.</b> Экспериментальный поиск Chromium поверх всех приложений приносил свой значок в строку меню. Его больше нет.</li>
+    <li><b>Видео на весь экран в Windows занимает весь экран.</b> Верхняя панель больше не висит поверх видео, а само видео не сжимается с чёрными полосами по бокам.</li>
+    <li><b>Ограничения.</b> Space Dive работает только на Маках с Apple Silicon. Некоторые шаги пока медленные: выбор стиля в меню Google Документов или рисование в графических приложениях может занять минуту и больше.</li>
+  </ul>
+</section>
+
+  </div>
+</div>
+
 <div class="line s12" id="line-1-10">
   <div class="side"><p class="ln">1.10</p></div>
   <div class="rels">
 
 <section class="release" id="v1.10.0">
-  <div class="rhead"><h2><a href="#v1.10.0">1.10.0</a></h2><span class="date">15 декабря 2026</span><span class="tag">Последняя</span></div>
+  <div class="rhead"><h2><a href="#v1.10.0">1.10.0</a></h2><span class="date">15 декабря 2026</span></div>
   <p class="summary">Meridian теперь работает на Chromium 160 со свежими исправлениями безопасности Chrome.</p>
   <ul class="items">
     <li><b>Chromium 160.</b> Meridian переходит на Chromium 160.0.8195.42 и получает все исправления безопасности из текущей стабильной версии Chrome. Вкладки, спейсы, агенты и настройки остаются как были.</li>
