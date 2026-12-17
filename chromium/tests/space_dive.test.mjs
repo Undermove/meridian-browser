@@ -42,7 +42,7 @@ const net = require('net'), fs = require('fs');
 const arg = (k) => process.argv[process.argv.indexOf(k) + 1];
 const sock = arg('--socket');
 let toggles = 0;
-fs.writeFileSync(${JSON.stringify(path.join(dir, 'sidecar.json'))}, JSON.stringify({ pid: process.pid, ppid: process.ppid, argv: process.argv.slice(2) }));
+fs.writeFileSync(${JSON.stringify(path.join(dir, 'sidecar.json'))}, JSON.stringify({ pid: process.pid, ppid: process.ppid, argv: process.argv.slice(2), claude: process.env.CLAUDE_CONFIG_DIR ?? null }));
 try { fs.unlinkSync(sock); } catch {}
 net.createServer((c) => {
   let buf = '';
@@ -200,7 +200,8 @@ test('Space Dive: agents ask for it over MCP (computer_do), and hear when it is 
   const side = path.join(tmp, 'sidecar.js');
   fs.writeFileSync(side, fakeSidecar(tmp), { mode: 0o755 });
   const b = await launch(['about:blank'], { profile, args: ['--lang=en-US',
-    `--meridian-test-space-dive-prepare=${prep}`, `--meridian-test-space-dive-sidecar=${side}`] });
+    `--meridian-test-space-dive-prepare=${prep}`, `--meridian-test-space-dive-sidecar=${side}`,
+    `--meridian-test-login-env=CLAUDE_CONFIG_DIR=${path.join(tmp, 'claude-mine')}`] });
   const mcp = bridge(profile);
   try {
     await mcp.request('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'test-client', version: '1' }, capabilities: {} });
@@ -212,7 +213,9 @@ test('Space Dive: agents ask for it over MCP (computer_do), and hear when it is 
     await b.waitFor('!!app.$.settings');
     await b.eval(`app.$.settings.show([], 'spacedive')`);
     await b.click(q('#diveOn'));
-    await until(() => readJson(path.join(tmp, 'sidecar.json')), 15000, 'the sidecar');
+    const started = await until(() => readJson(path.join(tmp, 'sidecar.json')), 15000, 'the sidecar');
+    // The Claude account of the person's shell profile, which a browser started from the Dock doesn't have itself.
+    assert.equal(started.claude, path.join(tmp, 'claude-mine'));
     const r = await mcp.call('computer_do', { goal: 'Turn on Dark Mode' });
     assert.deepEqual(r.value, { outcome: 'done', say: 'Done: Turn on Dark Mode', allow: false });
   } finally {

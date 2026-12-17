@@ -47,7 +47,7 @@ Steps:
 {"tool":"pointer","instruction":"Click the \\"Submit\\" button"} one target; verb first (Click/Double-click/Right-click/Drag/Scroll); quote visible text; say where if ambiguous
 {"tool":"pointer","instruction":"Scroll down the \\"Country\\" list","until_text":"Uruguay"} scrolling to find something: always until_text
 {"tool":"scroll","x":420,"y":300,"ticks":-5} wheel at a pixel of THIS image, negative = down
-{"tool":"drag","from":[300,200],"to":[520,340]} press, move and release between pixels of THIS image (drawing shapes, sliders, moving things); {"tool":"click","x":420,"y":300} one click at a pixel, for canvases and spots without a label
+{"tool":"drag","from":[300,200],"to":[520,340]} press, move and release between pixels of THIS image (drawing shapes, sliders, moving things); {"tool":"click","x":420,"y":300} one click at a pixel, for canvases and spots without a label; {"tool":"move","x":420,"y":300} moves the mouse pointer there without clicking (hover; «наведи/передвинь мышку»: the mouse, never arrow keys; its position is given below)
 {"tool":"type","text":"hi"} into the focused field (click it first) | {"tool":"key","keys":["enter"]} | {"tool":"wait","seconds":1}
 {"tool":"display","index":1} switches which MONITOR you see and act on (the list is below; Desktop icons are on the main one). Only with 2+ displays and words that clearly mean a monitor.
 In Russian «экран», «рабочий стол», «соседний/следующий экран» usually mean a Space (desktop): switch Spaces with {"tool":"key","keys":["ctrl","right"]} / ["ctrl","left"].
@@ -143,6 +143,24 @@ def claude_env(exe: str) -> dict:
 def planner_ready() -> str | None:
     """None when the planner can run, else what to tell the person."""
     return None if find_claude() else NEED_CLAUDE
+
+
+class PlannerError(RuntimeError):
+    """Claude didn't answer; the text is what the person is told."""
+
+
+def planner_trouble(text: str) -> str:
+    """What to tell the person when Claude Code answers with an error instead of a plan."""
+    t = text.lower()
+    if re.search(r"authenticat|oauth|log ?in|logged|api key|401", t):
+        return "Claude просит войти заново: Meridian → Настройки → AI"
+    if re.search(r"usage limit|hit your .*limit|limit reached|out of .*usage|credit balance", t):
+        return "Лимит Claude исчерпан, попробуйте позже"
+    if re.search(r"overloaded|rate.?limit|\b(429|5\d\d)\b", t):
+        return "Claude сейчас перегружен, попробуйте через минуту"
+    if re.search(r"connect|network|timed? ?out|enotfound|socket|fetch failed", t):
+        return "Нет связи с Claude: проверьте интернет"
+    return "Claude не ответил" + (f": {text.strip()[:140]}" if text.strip() else "")
 
 
 def claude_ask(model: str = "sonnet", timeout_s: float = 120.0) -> Callable[[str, str], str]:
@@ -320,11 +338,18 @@ class ClaudeSession:
                         m["first_text_s"] = at()
                     yield delta["text"]
             elif event.get("type") == "result":
+                if event.get("is_error"):
+                    # «OAuth session expired», a usage limit…: an answer with no plan in it is not "done".
+                    raw = str(event.get("result") or event.get("subtype") or "")
+                    log.warning("planner: claude answered with an error: %s", raw[:300])
+                    raise PlannerError(planner_trouble(raw))
                 m["done_s"] = at()
                 m["thinking_s"] = round(m["thinking_s"], 2)
                 if m["first_text_s"] is not None:
                     m["gen_s"] = round(m["done_s"] - m["first_text_s"], 2)
                 return
+        log.warning("planner: claude ended without an answer (exit code %s)", self.proc.poll() if self.proc else "-")
+        raise PlannerError(planner_trouble(""))
 
 
 ROTATE_AFTER = 8   # turns (each with a screenshot) before a fresh conversation
@@ -383,9 +408,19 @@ def claude_session(model: str = "sonnet"):
             prompt += "\n\nEarlier in this voice session (text only):\n" + state.pop("carry")
         task_line = next((ln for ln in prompt.splitlines() if ln.startswith("The person's task:")), "")
         reply = []
-        for chunk in state["current"].turn(prompt, image_path):
-            reply.append(chunk)
-            yield chunk
+        try:
+            for chunk in state["current"].turn(prompt, image_path):
+                reply.append(chunk)
+                yield chunk
+        except (PlannerError, OSError):
+            # The next phrase gets a new process (it reads a fresh sign-in), not this one again.
+            if state["current"] is not None:
+                state["current"].close()
+            state["current"] = None
+            if state["warm"] is not None:
+                state["warm"].close()
+            state["warm"] = None
+            raise
         text = "".join(reply)
         ask.last_metrics = dict(getattr(state["current"], "metrics", {}) or {}) if state["current"] else {}
         m = re.search(r'"say"\s*:\s*"([^"]{0,160})', text)
@@ -581,6 +616,34 @@ def list_windows() -> str:
     return "windows: " + ("; ".join(seen[:20]) if seen else "none")
 
 
+def step_trouble(step: dict) -> str:
+    """A failed step of the fast path, in the person's words."""
+    if step.get("tool") == "app":
+        return f"{step.get('name', 'приложение')} не открывается"
+    if [str(k).lower() for k in step.get("keys", [])][:1] == ["ctrl"]:
+        return "дальше рабочих столов нет, или переключение по ⌃← ⌃→ выключено"
+    return "шаг не сработал"
+
+
+def wait_front(ws, pid: int, seconds: float) -> bool:
+    """Whether the app is frontmost within `seconds` (a switch to its Space takes most of a second)."""
+    end = time.monotonic() + seconds
+    while True:
+        front = ws.frontmostApplication()
+        if front is not None and front.processIdentifier() == pid:
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.05)
+
+
+def ax_front(pid: int) -> None:
+    """Accessibility's own way to the front: macOS 14+ may ignore an activation asked by a background app."""
+    import ApplicationServices as AS  # noqa: PLC0415
+
+    AS.AXUIElementSetAttributeValue(AS.AXUIElementCreateApplication(pid), "AXFrontmost", True)
+
+
 def bring_forward(name: str) -> str:
     """The app called `name` to the front, started if it isn't running."""
     from AppKit import NSWorkspace  # noqa: PLC0415
@@ -589,12 +652,22 @@ def bring_forward(name: str) -> str:
     for app in ws.runningApplications():
         if str(app.localizedName() or "").lower() == name.lower():
             app.unhide()
-            app.activateWithOptions_(1 << 1)  # NSApplicationActivateIgnoringOtherApps (ignored on 14+, harmless)
-            time.sleep(0.4)
+            pid = app.processIdentifier()
+            url = app.bundleURL()
+            ways = [("activate", lambda: app.activateWithOptions_(1 << 1)), ("accessibility", lambda: ax_front(pid))]
+            if url is not None:  # as a click in the Dock: also opens a window when there is none
+                ways.append(("open", lambda: ws.openURL_(url)))
+            for how, go in ways:
+                try:
+                    go()
+                except Exception:  # noqa: BLE001
+                    log.exception("app %s: %s", name, how)
+                if wait_front(ws, pid, 0.8):
+                    log.info("app %s: in front (%s)", name, how)
+                    return "in front"
             front = ws.frontmostApplication()
-            ok = front is not None and front.processIdentifier() == app.processIdentifier()
-            log.info("app %s: %s", name, "in front" if ok else f"asked; frontmost is {front.localizedName() if front else '-'}")
-            return "in front" if ok else f"failed: {name} didn't come to the front"
+            log.info("app %s: asked; frontmost is %s", name, front.localizedName() if front else "-")
+            return f"failed: {name} didn't come to the front"
     if ws.launchApplication_(name):
         time.sleep(1.0)
         return "started"
@@ -824,6 +897,11 @@ class Task:
                 running = sorted({str(a.localizedName()) for a in NSWorkspace.sharedWorkspace().runningApplications()
                                   if a.localizedName() and a.activationPolicy() == 0})
                 ui += "\nRunning apps (use these exact names in app steps): " + ", ".join(running)
+                from . import mac  # noqa: PLC0415
+
+                (gx, gy), (ox, oy) = mac.cursor(), getattr(self.source, "origin", (0.0, 0.0))
+                (lx, ly), k = getattr(self, "look_origin", (0.0, 0.0)), getattr(self, "planner_scale", 1.0)
+                ui += f"\nThe mouse pointer is at x={round((gx - ox - lx) * k)}, y={round((gy - oy - ly) * k)} of THIS image"
                 front = front_browser()
                 browser = default_browser()
                 if front:
@@ -957,6 +1035,9 @@ class Task:
                 continue  # the person said more: another round with it
             if not round_.steps and (reply.get("done") or end is None):
                 self.rounds.pop()
+                last = self.rounds[-1].results[-1:] if self.rounds else []
+                if getattr(self.ask, "fixed", False) and last and str(last[0]).startswith("failed"):
+                    return self.finish("not_done", started, "Не получилось: " + step_trouble(self.rounds[-1].steps[-1]))
                 self.remember(None)
                 return self.finish("done", started, round_.say)
         return self.finish("rounds", started, f"Сделал {MAX_ROUNDS} раундов и остановился, чтобы не делать лишнего. Скажите, продолжать ли.")
@@ -1369,6 +1450,7 @@ class Task:
                             cv.notify_all()
             except Exception as error:  # noqa: BLE001
                 log.warning("planner stream failed: %s", error)
+                produced["error"] = str(error) if isinstance(error, PlannerError) else planner_trouble(str(error))
             with cv:
                 produced["done"] = True
                 cv.notify_all()
@@ -1411,10 +1493,17 @@ class Task:
                     end = "steered"
                 with cv:
                     pending[:] = kept or []
+        if self.stop.is_set():  # ended by a stop, not by Claude
+            return stopped
         try:
             reply = parse_reply(stream.text)
         except ValueError:
             reply = {"say": "", "done": False, "steps": []}
+            if not round_.steps and end is None and not getattr(self, "speaking", False):
+                log.warning("planner gave no plan: %r", stream.text[:200])
+                reply.update(failed=True, say="Claude ответил без плана, повторите команду")
+        if produced.get("error") and end is None:
+            reply.update(failed=True, done=False, say=produced["error"])
         if first:
             self.news({"kind": "plan", "say": reply["say"], "steps": [], "think_s": round(time.perf_counter() - t, 1)})
         metrics = dict(getattr(self.ask, "last_metrics", {}) or {})
@@ -1624,9 +1713,14 @@ class Task:
                 if until and result.outcome == "timeout":
                     return "failed: text never showed" if not ocr.shows(self.source.grab(), until_text) else "until"
                 return result.outcome
-            if tool in ("drag", "click"):
+            if tool in ("drag", "click", "move"):
                 k = 1 / getattr(self, "planner_scale", 1.0)
                 lx, ly = getattr(self, "look_origin", (0.0, 0.0))
+                if tool == "move":
+                    x, y = float(step["x"]) * k + lx, float(step["y"]) * k + ly
+                    self.actuator.move(x, y, frozenset())
+                    self.cursor = (x, y)
+                    return "pointer moved"
                 if tool == "click":
                     x, y = float(step["x"]) * k + lx, float(step["y"]) * k + ly
                     self.actuator.move(x, y, frozenset())

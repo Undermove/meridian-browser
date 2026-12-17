@@ -549,6 +549,7 @@ def parse(text: str, apps: list[str], timeout: float = 1.0) -> Intent | None:
 
 LLM_MAX_WORDS = 5  # the local model only for short commands; longer or ambiguous phrases go to the planner
 STOP_WORDS = re.compile(r"\b(стоп|стой|хватит|останов\w*|прекрати\w*|отмен\w*|пауза|stop|enough|cancel|halt|pause)\b")
+POINTER_WORDS = re.compile(r"\b(мыш[ькеиуо]\w*|курсор\w*|mouse|cursor|pointer)\b")
 INSIDE_APP = re.compile(r"\b(чат\w*|chat|канал\w*|channel|тред\w*|thread|переписк\w*|диалог\w*|спейс\w*|space|вкладк\w*|tab)\b")
 
 
@@ -568,6 +569,8 @@ def trusted(intent: Intent | None, text: str, by_model: bool) -> Intent | None:
     if intent is None:
         return None
     t = clean(text)
+    if intent.kind in ("keys", "scroll") and POINTER_WORDS.search(t):
+        return None  # «переведи мышку влево»: the mouse, not the arrow keys; the planner moves it
     n = len(spoken(text).split())
     if by_model and n > LLM_MAX_WORDS:
         plain = intent.kind in ("tempo", "scroll") or (intent.kind == "keys" and all(

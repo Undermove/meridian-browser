@@ -1593,6 +1593,7 @@ def fixed_plan(steps, controller):
             log.info("fast path: %.2f s from the end of the phrase to the first step", time.monotonic() - t)
         return json.dumps({"steps": steps, "say": "", "done": False})
 
+    ask.fixed = True  # no planner behind it: a failed step ends the task as "not done"
     return ask
 
 
