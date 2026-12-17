@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 18:26:31 +0400
-Subject: [PATCH 387/502] =?UTF-8?q?Meridian:=20Remix=20on=20every=20Dodo?=
+Subject: [PATCH 387/535] =?UTF-8?q?Meridian:=20Remix=20on=20every=20Dodo?=
  =?UTF-8?q?=20country=20site,=20and=20a=20one-time=20=C2=AB=D0=9F=D0=BE?=
  =?UTF-8?q?=D0=BF=D1=80=D0=BE=D0=B1=D1=83=D0=B9=D1=82=D0=B5=20=D0=A0=D0=B5?=
  =?UTF-8?q?=D0=BC=D0=B8=D0=BA=D1=81=C2=BB=20hint?=
@@ -37,10 +37,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 173 insertions(+), 21 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index df32fa9191..d6974734d6 100644
+index 2fd0a4fab4899..f4ab2e205bacc 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -1409,6 +1409,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1411,6 +1411,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
          // "boost:<id>": that boost in the editor ("boost:": a new one).
          if (e.detail.startsWith('boost:')) {
            this.$.boostEditor.show(e.detail.slice('boost:'.length));
@@ -51,7 +51,7 @@ index df32fa9191..d6974734d6 100644
      }
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index e33aca2159..4a6e8cb732 100644
+index e33aca2159490..4a6e8cb732e5e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -68,6 +68,20 @@ ${this.boost_ ? html`
@@ -96,7 +96,7 @@ index e33aca2159..4a6e8cb732 100644
        <button id="improve" aria-busy="${this.improving_}"
            title="${this.improveTitle_()}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index 1e3ae73fff..d004c5daba 100644
+index 1e3ae73fffa16..d004c5daba373 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -1005,8 +1005,51 @@ export class MeridianBoostEditorElement extends CrLitElement {
@@ -153,7 +153,7 @@ index 1e3ae73fff..d004c5daba 100644
        name: REMIX_NAME,
        enabled: true,
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
-index 32e9243e8c..9c7f76bb5d 100644
+index 32e9243e8c220..9c7f76bb5d6b5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
 @@ -36,19 +36,51 @@ export function remixEnabled(): boolean {
@@ -216,7 +216,7 @@ index 32e9243e8c..9c7f76bb5d 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index 9b1b0136a3..a8b497bf22 100644
+index 9b1b0136a385b..a8b497bf22e14 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -718,3 +718,44 @@ button.row:hover {
@@ -265,7 +265,7 @@ index 9b1b0136a3..a8b497bf22 100644
 +  .remix-hint { animation: none; }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 190eff6a1a..1c25c83eaf 100644
+index 190eff6a1a6ae..1c25c83eafecb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -53,6 +53,18 @@ export function getHtml(this: MeridianSiteControlElement) {
@@ -288,7 +288,7 @@ index 190eff6a1a..1c25c83eaf 100644
        <div class="sec">Boosts</div>
        ${this.boosts_.length ? html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 3829367fb3..1aae1afc50 100644
+index 3829367fb3b3c..1aae1afc5031d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -17,6 +17,7 @@ import {angleOf, hueAt} from './boost_editor.js';

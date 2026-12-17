@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 02:17:06 +0400
-Subject: [PATCH 263/502] Meridian: Context Insights reads Codex, OpenCode,
+Subject: [PATCH 263/535] Meridian: Context Insights reads Codex, OpenCode,
  Qwen, Gemini and Copilot
 
 Context Insights showed only Claude Code sessions. Now the Workbench finds
@@ -60,7 +60,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/test_data/agent_sessions/qwen-chat.jsonl
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index bfb017426b..9c3c0e6c29 100644
+index bfb017426b729..9c3c0e6c29c24 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -188,6 +188,8 @@ source_set("workbench_core") {
@@ -101,7 +101,7 @@ index bfb017426b..9c3c0e6c29 100644
  }
 diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
 new file mode 100644
-index 0000000000..a6d3de0f65
+index 0000000000000..a6d3de0f65893
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agent_insights.cc
 @@ -0,0 +1,455 @@
@@ -562,7 +562,7 @@ index 0000000000..a6d3de0f65
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
 new file mode 100644
-index 0000000000..ff31e6b389
+index 0000000000000..ff31e6b3899e9
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agent_insights.h
 @@ -0,0 +1,51 @@
@@ -619,7 +619,7 @@ index 0000000000..ff31e6b389
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_INSIGHTS_H_
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 new file mode 100644
-index 0000000000..11055f6681
+index 0000000000000..11055f66815a4
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -0,0 +1,436 @@
@@ -1060,7 +1060,7 @@ index 0000000000..11055f6681
 +}  // namespace
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/context_insights.cc b/chrome/browser/meridian/workbench/context_insights.cc
-index de483171cd..d8d68807d4 100644
+index de483171cd142..d8d68807d45b4 100644
 --- a/chrome/browser/meridian/workbench/context_insights.cc
 +++ b/chrome/browser/meridian/workbench/context_insights.cc
 @@ -10,6 +10,7 @@
@@ -2465,7 +2465,7 @@ index de483171cd..d8d68807d4 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/context_insights.h b/chrome/browser/meridian/workbench/context_insights.h
-index c95b3aa0c6..c09b71b216 100644
+index c95b3aa0c678d..c09b71b216024 100644
 --- a/chrome/browser/meridian/workbench/context_insights.h
 +++ b/chrome/browser/meridian/workbench/context_insights.h
 @@ -18,13 +18,25 @@
@@ -2623,7 +2623,7 @@ index c95b3aa0c6..c09b71b216 100644
    std::vector<std::string> call_order_;
 diff --git a/chrome/browser/meridian/workbench/test_data/agent_sessions/codex-rollout.jsonl b/chrome/browser/meridian/workbench/test_data/agent_sessions/codex-rollout.jsonl
 new file mode 100644
-index 0000000000..73e92e8337
+index 0000000000000..73e92e83372e1
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/test_data/agent_sessions/codex-rollout.jsonl
 @@ -0,0 +1,31 @@
@@ -2660,7 +2660,7 @@ index 0000000000..73e92e8337
 +{"timestamp":"2026-11-25T09:59:26.000Z","ordinal":15,"type":"response_item","payload":{"type":"message","id":"msg_2","role":"assistant","content":[{"type":"output_text","text":"Hello from mock."}],"internal_chat_message_metadata_passthrough":{"turn_id":"01a20f83-32c3-7d61-904e-c551a284e083","content_item_kinds":["unknown"]}},"metadata":{"retained_source":{"id":{"message_id":"msg_2","turn_id":"01a20f83-32c3-7d61-904e-c551a284e083","role":"assistant"},"revision":"retained_01a20f83-3495-7792-a70c-415b3d9ae723","complete":true},"client_authored":false,"user_input_order":2}}
 diff --git a/chrome/browser/meridian/workbench/test_data/agent_sessions/copilot-events.jsonl b/chrome/browser/meridian/workbench/test_data/agent_sessions/copilot-events.jsonl
 new file mode 100644
-index 0000000000..6ba1795cc3
+index 0000000000000..6ba1795cc3639
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/test_data/agent_sessions/copilot-events.jsonl
 @@ -0,0 +1,10 @@
@@ -2676,7 +2676,7 @@ index 0000000000..6ba1795cc3
 +{"type":"assistant.turn_end","data":{"turnId":"1"},"id":"e010","timestamp":"2026-11-25T09:46:53.000Z","parentId":"fd1f10be-641e-4758-97c6-e63cb9531190"}
 diff --git a/chrome/browser/meridian/workbench/test_data/agent_sessions/gemini-session.jsonl b/chrome/browser/meridian/workbench/test_data/agent_sessions/gemini-session.jsonl
 new file mode 100644
-index 0000000000..8ae08e0c3b
+index 0000000000000..8ae08e0c3bc7b
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/test_data/agent_sessions/gemini-session.jsonl
 @@ -0,0 +1,16 @@
@@ -2698,7 +2698,7 @@ index 0000000000..8ae08e0c3b
 +{"id":"g011","timestamp":"2026-11-25T09:47:22.000Z","type":"gemini","content":"Hello from mock.","thoughts":[],"tokens":{"input":28000,"output":400,"cached":27700,"thoughts":200,"tool":0,"total":28600},"model":"gemini-2.5-pro"}
 diff --git a/chrome/browser/meridian/workbench/test_data/agent_sessions/opencode.sql b/chrome/browser/meridian/workbench/test_data/agent_sessions/opencode.sql
 new file mode 100644
-index 0000000000..fe98d3929f
+index 0000000000000..fe98d3929f2f4
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/test_data/agent_sessions/opencode.sql
 @@ -0,0 +1,27 @@
@@ -2731,7 +2731,7 @@ index 0000000000..fe98d3929f
 +INSERT INTO part (id,message_id,session_id,time_created,time_updated,data) VALUES ('prt_child','msg_20f84b7a7001M92rbpNSKY2idq','ses_child0000000000000000000',1795600000792,1795600000792,'{"type":"step-finish","reason":"tool-calls","snapshot":"f01f98fe8df6d3d0ec41c9066540abc003f15f04","cost":0.0123,"tokens":{"total":11050,"input":11000,"output":50,"reasoning":0,"cache":{"read":0,"write":0}}}');
 diff --git a/chrome/browser/meridian/workbench/test_data/agent_sessions/qwen-chat.jsonl b/chrome/browser/meridian/workbench/test_data/agent_sessions/qwen-chat.jsonl
 new file mode 100644
-index 0000000000..5b226024e1
+index 0000000000000..5b226024e11ad
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/test_data/agent_sessions/qwen-chat.jsonl
 @@ -0,0 +1,11 @@
@@ -2747,7 +2747,7 @@ index 0000000000..5b226024e1
 +{"uuid":"q010","parentUuid":null,"sessionId":"3819b512-ad99-4933-b33a-5bc195128845","timestamp":"2026-11-25T09:47:01.000Z","type":"user","provenance":"real_user","cwd":"/work/shop","version":"0.28.4","executionContext":{"modelId":"mock-model","authType":"openai","approvalMode":"auto"},"message":{"role":"user","parts":[{"text":"And the tests?"}]},"promptId":"3819b512-ad99-4933-b33a-5bc195128845########0"}
 +{"uuid":"q011","parentUuid":"27dda683-ce08-4d41-b8be-5bb3e9277758","sessionId":"3819b512-ad99-4933-b33a-5bc195128845","timestamp":"2026-11-25T09:47:03.000Z","type":"assistant","provenance":"assistant_output","cwd":"/work/shop","version":"0.28.4","model":"qwen3-coder-plus","message":{"role":"model","parts":[{"text":"Hello from mock."}]},"usageMetadata":{"promptTokenCount":4500,"candidatesTokenCount":200,"thoughtsTokenCount":0,"totalTokenCount":4700,"cachedContentTokenCount":0},"contextWindowSize":131072}
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 1e491b2d8d..455fdaa3dc 100644
+index 1e491b2d8d313..455fdaa3dcc5f 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -4,6 +4,7 @@
@@ -2910,7 +2910,7 @@ index 1e491b2d8d..455fdaa3dc 100644
              term.cleanup = launch.cleanup;
              if (made.mount) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 698e504275..05f5eb98dd 100644
+index 698e50427550d..05f5eb98dd304 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -20,6 +20,7 @@

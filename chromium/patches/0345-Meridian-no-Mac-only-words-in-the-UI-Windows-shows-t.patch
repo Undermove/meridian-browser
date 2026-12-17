@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 21:36:47 +0400
-Subject: [PATCH 345/502] Meridian: no Mac-only words in the UI Windows shows
+Subject: [PATCH 345/535] Meridian: no Mac-only words in the UI Windows shows
  too
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 69 insertions(+), 26 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 0a9d6cde0c..72b1efa9fa 100644
+index 0a9d6cde0c13f..72b1efa9fab2f 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -19,6 +19,7 @@
@@ -64,7 +64,7 @@ index 0a9d6cde0c..72b1efa9fa 100644
                    }
                    self->profile_->GetPrefs()->SetString(
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index e09fb2406b..c7f12ab8c9 100644
+index e09fb2406bb19..c7f12ab8c985e 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -1442,8 +1442,14 @@ void LocalAgents::AddCloudKey(
@@ -100,7 +100,7 @@ index e09fb2406b..c7f12ab8c9 100644
                    }
                    self->profile_->GetPrefs()->SetString(prefs::kAiCustomBase,
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 0002c8767c..1981985c55 100644
+index 0002c8767c431..1981985c5509e 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -20,6 +20,7 @@
@@ -139,7 +139,7 @@ index 0002c8767c..1981985c55 100644
    node.status = "idle";
    node.status_text = "Ready";
 diff --git a/chrome/browser/meridian/workbench/vault.cc b/chrome/browser/meridian/workbench/vault.cc
-index e3bda67217..f6a135078c 100644
+index e3bda672173f1..f6a135078c706 100644
 --- a/chrome/browser/meridian/workbench/vault.cc
 +++ b/chrome/browser/meridian/workbench/vault.cc
 @@ -135,7 +135,11 @@ std::string Vault::UnavailableReason() const {
@@ -170,7 +170,7 @@ index e3bda67217..f6a135078c 100644
      target->Set("enc", base::Base64Encode(sealed));
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index 5ad3c1c74e..19f5171d35 100644
+index 5ad3c1c74e460..19f5171d35f59 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -15,6 +15,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
@@ -191,7 +191,7 @@ index 5ad3c1c74e..19f5171d35 100644
    mcp: 'MCP client',
    assistant: 'Built-in assistant',
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 217887c616..348ca7e69a 100644
+index 217887c616b5c..348ca7e69a94b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -63,7 +63,7 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -222,7 +222,7 @@ index 217887c616..348ca7e69a 100644
        <div class="card">
          <h3>Your Mac will ask for permission</h3>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 8d563a8ae5..77069a4ecc 100644
+index 8d563a8ae50bb..77069a4eccc31 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -6,7 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -274,7 +274,7 @@ index 8d563a8ae5..77069a4ecc 100644
                      sites below.</div>
                  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 1777292a5e..46cbd51fcf 100644
+index 1777292a5eb45..46cbd51fcf455 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -17,7 +17,7 @@ import {arcDataSummary} from './arc_summary.js';
@@ -317,7 +317,7 @@ index 1777292a5e..46cbd51fcf 100644
  
    protected onCustomKeydown_(e: KeyboardEvent) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 14c882d693..56d2849a58 100644
+index 14c882d693ae2..56d2849a58222 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -7,7 +7,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';

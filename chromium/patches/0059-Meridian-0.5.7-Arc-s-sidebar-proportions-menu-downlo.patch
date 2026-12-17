@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 16:38:15 +0400
-Subject: [PATCH 059/502] Meridian 0.5.7: Arc's sidebar proportions, + menu,
+Subject: [PATCH 059/535] Meridian 0.5.7: Arc's sidebar proportions, + menu,
  downloads in the corner
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 129 insertions(+), 56 deletions(-)
 
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index bbbf0539f4..6e860d8790 100644
+index bbbf0539f4e7a..6e860d8790d33 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -17,7 +17,7 @@
@@ -41,7 +41,7 @@ index bbbf0539f4..6e860d8790 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 4927d72491..799b7b776c 100644
+index 4927d724912a7..799b7b776c7c3 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -17,7 +17,7 @@
@@ -54,7 +54,7 @@ index 4927d72491..799b7b776c 100644
    --meridian-text-muted: rgba(29, 29, 34, 0.55);
    --meridian-border: rgba(0, 0, 0, 0.08);
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index f40167fa0b..38014e2641 100644
+index f40167fa0b332..38014e2641ed1 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -96,7 +96,10 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -70,7 +70,7 @@ index f40167fa0b..38014e2641 100644
            @click="${this.onAppMenuClick_}">
        </cr-icon-button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index da7f11b1f8..102d08d8a4 100644
+index da7f11b1f8330..102d08d8a4638 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -27,8 +27,10 @@ button {
@@ -142,7 +142,7 @@ index da7f11b1f8..102d08d8a4 100644
  
  input.rename {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index b34ad9af36..0bef1bf699 100644
+index b34ad9af36e05..0bef1bf699f80 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -36,9 +36,10 @@ button {
@@ -198,7 +198,7 @@ index b34ad9af36..0bef1bf699 100644
  
  /* ------------------------------------------------------------ bottom */
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 144d28078e..eb2a4e0387 100644
+index 144d28078e4ec..eb2a4e038789e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -84,29 +84,28 @@ ${this.updateReady_() ? html`
@@ -266,7 +266,7 @@ index 144d28078e..eb2a4e0387 100644
    <slot name="bottom-end"></slot>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 721c41ab47..160a11b801 100644
+index 721c41ab47e7d..160a11b8017de 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -54,6 +54,8 @@ export interface OpenMenu {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 21:21:32 +0400
-Subject: [PATCH 183/502] Meridian: agents see and answer the page's own
+Subject: [PATCH 183/535] Meridian: agents see and answer the page's own
  dialogs (handle_dialog)
 
 list_tabs shows pending_dialog {type, message, buttons} for a tab whose page
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 272 insertions(+), 10 deletions(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 7e241cbc07..10a5d5598b 100644
+index 7e241cbc078d6..10a5d5598b5d8 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -353,6 +353,7 @@ source_set("meridian") {
@@ -36,7 +36,7 @@ index 7e241cbc07..10a5d5598b 100644
      ":agent_embed",
      ":arc_staged",
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 3fd7e63c73..1f46c35d56 100644
+index 3fd7e63c7315b..1f46c35d56079 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -67,6 +67,11 @@
@@ -312,7 +312,7 @@ index 3fd7e63c73..1f46c35d56 100644
  
  void AgentService::GetBoost(std::unique_ptr<Call> call) {
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 17fb1746be..0286a39fb2 100644
+index 17fb1746be105..0286a39fb2a52 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -129,6 +129,7 @@ class AgentService : public KeyedService {
@@ -324,7 +324,7 @@ index 17fb1746be..0286a39fb2 100644
  
    raw_ptr<Profile> profile_;
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index a80844c151..f9ff1a4f18 100644
+index a80844c151fb7..f9ff1a4f18244 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -11,7 +11,7 @@
@@ -372,7 +372,7 @@ index a80844c151..f9ff1a4f18 100644
    "name": "translate_page",
    "access": "read",
 diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.cc b/components/javascript_dialogs/tab_modal_dialog_manager.cc
-index a2a9830baf..9536c2a719 100644
+index a2a9830baf3de..9536c2a719a86 100644
 --- a/components/javascript_dialogs/tab_modal_dialog_manager.cc
 +++ b/components/javascript_dialogs/tab_modal_dialog_manager.cc
 @@ -177,6 +177,8 @@ void TabModalDialogManager::RunJavaScriptDialog(
@@ -411,7 +411,7 @@ index a2a9830baf..9536c2a719 100644
    }
  
 diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.h b/components/javascript_dialogs/tab_modal_dialog_manager.h
-index f588de09f3..699e266afc 100644
+index f588de09f3bec..699e266afc12f 100644
 --- a/components/javascript_dialogs/tab_modal_dialog_manager.h
 +++ b/components/javascript_dialogs/tab_modal_dialog_manager.h
 @@ -6,6 +6,8 @@

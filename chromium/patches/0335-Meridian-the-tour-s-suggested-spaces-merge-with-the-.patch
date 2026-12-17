@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:35:48 +0400
-Subject: [PATCH 335/502] Meridian: the tour's suggested spaces merge with the
+Subject: [PATCH 335/535] Meridian: the tour's suggested spaces merge with the
  ones moved in from Arc
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 145 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 55c05b87ec..a336c5c2b0 100644
+index 55c05b87ecc6d..a336c5c2b0371 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -129,6 +129,7 @@ source_set("model") {
@@ -41,7 +41,7 @@ index 55c05b87ec..a336c5c2b0 100644
  }
  
 diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
-index df53187ad9..c56110aad9 100644
+index df53187ad91e6..c56110aad9dc3 100644
 --- a/chrome/browser/meridian/setup_profile.cc
 +++ b/chrome/browser/meridian/setup_profile.cc
 @@ -13,7 +13,11 @@
@@ -106,7 +106,7 @@ index df53187ad9..c56110aad9 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/setup_profile.h b/chrome/browser/meridian/setup_profile.h
-index 04a678c89e..357bad8904 100644
+index 04a678c89ea99..357bad8904ec6 100644
 --- a/chrome/browser/meridian/setup_profile.h
 +++ b/chrome/browser/meridian/setup_profile.h
 @@ -53,6 +53,19 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
@@ -130,7 +130,7 @@ index 04a678c89e..357bad8904 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_SETUP_PROFILE_H_
 diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
-index ca6654a237..f823af63b9 100644
+index ca6654a23713a..f823af63b9384 100644
 --- a/chrome/browser/meridian/setup_profile_unittest.cc
 +++ b/chrome/browser/meridian/setup_profile_unittest.cc
 @@ -62,5 +62,58 @@ TEST(SetupProfileTest, PersonaOverridesTheGuess) {
@@ -193,7 +193,7 @@ index ca6654a237..f823af63b9 100644
  }  // namespace
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 2ee6a54b5d..b966dcc77c 100644
+index 2ee6a54b5d6d5..b966dcc77c747 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2461,7 +2461,10 @@ void SidebarHandler::ProposeSetup(bool use_apps,

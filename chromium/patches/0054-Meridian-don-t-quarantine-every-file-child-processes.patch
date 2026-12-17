@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 10:57:24 +0400
-Subject: [PATCH 054/502] Meridian: don't quarantine every file child processes
+Subject: [PATCH 054/535] Meridian: don't quarantine every file child processes
  write
 
 LSFileQuarantineEnabled made files written by Workbench terminals and local
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/app/app-Info.plist b/chrome/app/app-Info.plist
-index 6fada0a2b1..4f9092a2ef 100644
+index 6fada0a2b1a1f..4f9092a2ef5f7 100644
 --- a/chrome/app/app-Info.plist
 +++ b/chrome/app/app-Info.plist
 @@ -207,8 +207,10 @@

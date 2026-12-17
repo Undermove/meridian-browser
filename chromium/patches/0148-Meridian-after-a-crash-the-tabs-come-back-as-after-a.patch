@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 19:27:26 +0400
-Subject: [PATCH 148/502] Meridian: after a crash the tabs come back, as after
+Subject: [PATCH 148/535] Meridian: after a crash the tabs come back, as after
  a quit
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,10 +11,10 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 4 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
-index 3d036df0ca..f8374fb6b3 100644
+index e9687f7f8b507..9670627a8dd35 100644
 --- a/chrome/browser/ui/startup/startup_browser_creator.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator.cc
-@@ -1672,11 +1672,10 @@ bool StartupBrowserCreator::ActivatedProfile() {
+@@ -1769,11 +1769,10 @@ bool StartupBrowserCreator::ActivatedProfile() {
  }
  
  bool HasPendingUncleanExit(Profile* profile) {

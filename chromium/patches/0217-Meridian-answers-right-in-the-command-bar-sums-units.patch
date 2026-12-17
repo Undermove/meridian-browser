@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 02:00:26 +0400
-Subject: [PATCH 217/502] Meridian: answers right in the command bar (sums,
+Subject: [PATCH 217/535] Meridian: answers right in the command bar (sums,
  units, currencies, times); Return copies
 
 As in Brk/Raycast: "2+2*3", "15% of 240", "5 km in miles", "100 f to c",
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index cf84edf43c..a64a2cff40 100644
+index cf84edf43c3d4..a64a2cff40a0e 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -322,6 +322,8 @@ source_set("meridian") {
@@ -44,7 +44,7 @@ index cf84edf43c..a64a2cff40 100644
      "sidebar_service_factory.cc",
 diff --git a/chrome/browser/meridian/currency_rates.cc b/chrome/browser/meridian/currency_rates.cc
 new file mode 100644
-index 0000000000..464f48ed89
+index 0000000000000..464f48ed89fe8
 --- /dev/null
 +++ b/chrome/browser/meridian/currency_rates.cc
 @@ -0,0 +1,140 @@
@@ -190,7 +190,7 @@ index 0000000000..464f48ed89
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/currency_rates.h b/chrome/browser/meridian/currency_rates.h
 new file mode 100644
-index 0000000000..9048740f1c
+index 0000000000000..9048740f1cb85
 --- /dev/null
 +++ b/chrome/browser/meridian/currency_rates.h
 @@ -0,0 +1,32 @@
@@ -227,7 +227,7 @@ index 0000000000..9048740f1c
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_CURRENCY_RATES_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index f96ed2aacc..448154977a 100644
+index f96ed2aaccdfb..448154977a68d 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -741,6 +741,9 @@ interface SidebarHandler {
@@ -241,7 +241,7 @@ index f96ed2aacc..448154977a 100644
  
    // The built-in AI (⌘J, Ask in the command bar), with the person's
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index d0ed9b7c5c..b1aef175fb 100644
+index d0ed9b7c5cb55..b1aef175fb3b9 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -32,6 +32,7 @@
@@ -273,7 +273,7 @@ index d0ed9b7c5c..b1aef175fb 100644
    base::ThreadPool::PostTaskAndReplyWithResult(
        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index b652b2e0c1..59bc46b17b 100644
+index b652b2e0c13b1..59bc46b17b3ca 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -219,6 +219,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -285,7 +285,7 @@ index b652b2e0c1..59bc46b17b 100644
                         ConnectAgentCliCallback callback) override;
    void HasAiKey(HasAiKeyCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index fd052fa3ce..7be5ebed3d 100644
+index fd052fa3ce892..7be5ebed3dc0a 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -56,6 +56,7 @@ build_webui("build") {
@@ -297,7 +297,7 @@ index fd052fa3ce..7be5ebed3d 100644
      "meridian/layout_fix.ts",
      "meridian/fav.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index c5661335af..f58fd78472 100644
+index c5661335af920..f58fd78472a35 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -297,3 +297,19 @@ webui-browser-searchbox::part(searchbox-dropdown) {
@@ -321,7 +321,7 @@ index c5661335af..f58fd78472 100644
 +  white-space: nowrap;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 025ecff9f1..17887887d7 100644
+index 025ecff9f12ce..17887887d746a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -18,6 +18,18 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -344,7 +344,7 @@ index 025ecff9f1..17887887d7 100644
          <button id="layoutFix" class="tab-row fix" slot="before-matches"
              title="Typed in the other keyboard layout? (⇥)"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 62719981fa..1c0e29d3ff 100644
+index 62719981fa477..1c0e29d3ff27e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -12,6 +12,8 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -442,7 +442,7 @@ index 62719981fa..1c0e29d3ff 100644
      if (e.key === 'Enter' && this.tabSel_ >= 0 &&
          this.tabSel_ < features + this.tabRows_.length) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index da44c9873e..379ec753b1 100644
+index da44c9873e9cd..379ec753b17fe 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -40,6 +40,7 @@ export type IconName =
@@ -464,7 +464,7 @@ index da44c9873e..379ec753b1 100644
      case 'sparkles':
 diff --git a/chrome/browser/resources/webui_browser/meridian/quick_answers.ts b/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 new file mode 100644
-index 0000000000..aed2be5f12
+index 0000000000000..aed2be5f12407
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 @@ -0,0 +1,422 @@

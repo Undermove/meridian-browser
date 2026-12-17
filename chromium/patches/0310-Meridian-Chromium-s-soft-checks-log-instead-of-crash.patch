@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 11:39:02 +0400
-Subject: [PATCH 310/502] Meridian: Chromium's soft checks log instead of
+Subject: [PATCH 310/535] Meridian: Chromium's soft checks log instead of
  crashing
 
 Meridian's releases are not OFFICIAL_BUILD, and outside official builds
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/soft_checks_unittest.cc
 
 diff --git a/base/check.cc b/base/check.cc
-index f935dbad04..c195d283e1 100644
+index f935dbad049bd..c195d283e12c6 100644
 --- a/base/check.cc
 +++ b/base/check.cc
 @@ -60,14 +60,13 @@ constexpr char kCheckFailureMessageSeparator[] =
@@ -46,7 +46,7 @@ index f935dbad04..c195d283e1 100644
  
  LogSeverity GetNotFatalUntilSeverity(base::NotFatalUntil fatal_milestone) {
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 174c027f3a..a9ca81eac1 100644
+index 174c027f3a443..a9ca81eac19db 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -581,6 +581,7 @@ test("meridian_unittests") {
@@ -59,7 +59,7 @@ index 174c027f3a..a9ca81eac1 100644
      "ai/accounts_unittest.cc",
 diff --git a/chrome/browser/meridian/soft_checks_unittest.cc b/chrome/browser/meridian/soft_checks_unittest.cc
 new file mode 100644
-index 0000000000..e078f1024b
+index 0000000000000..e078f1024b4eb
 --- /dev/null
 +++ b/chrome/browser/meridian/soft_checks_unittest.cc
 @@ -0,0 +1,30 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 21:51:48 +0400
-Subject: [PATCH 251/502] Meridian: Connect Cursor, VS Code, Windsurf, Copilot
+Subject: [PATCH 251/535] Meridian: Connect Cursor, VS Code, Windsurf, Copilot
  CLI, Gemini CLI, Qwen Code, Goose, Amp and Factory Droid
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -48,7 +48,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 985 insertions(+), 223 deletions(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 6fc293db56..4b5917cea2 100644
+index 6fc293db565da..4b5917cea2efa 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -226,7 +226,7 @@ source_set("mission_hook") {
@@ -61,7 +61,7 @@ index 6fc293db56..4b5917cea2 100644
    sources = [
      "agent/agent_cli.cc",
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index ed8e9853c4..3bc7802362 100644
+index ed8e9853c4faf..3bc7802362eaa 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -4,19 +4,21 @@
@@ -1059,7 +1059,7 @@ index ed8e9853c4..3bc7802362 100644
  }
  
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index 37314168b2..e0b7804a4e 100644
+index 37314168b28b0..e0b7804a4e514 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -12,16 +12,18 @@
@@ -1147,7 +1147,7 @@ index 37314168b2..e0b7804a4e 100644
  
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_cli_unittest.cc b/chrome/browser/meridian/agent/agent_cli_unittest.cc
-index 8a13740a48..eff73bbc16 100644
+index 8a13740a48908..eff73bbc16858 100644
 --- a/chrome/browser/meridian/agent/agent_cli_unittest.cc
 +++ b/chrome/browser/meridian/agent/agent_cli_unittest.cc
 @@ -156,5 +156,239 @@ TEST_F(OpenCodeConnectTest, EmptyFileCountsAsNone) {
@@ -1391,7 +1391,7 @@ index 8a13740a48..eff73bbc16 100644
  }  // namespace
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index e4e23d50f1..a90f9c89bc 100644
+index e4e23d50f1e02..a90f9c89bceb6 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -465,18 +465,18 @@ struct SearchKeyword {
@@ -1421,7 +1421,7 @@ index e4e23d50f1..a90f9c89bc 100644
  };
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index b7afa0436e..3fad4904ba 100644
+index b7afa0436eb3b..3fad4904baeb7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -198,6 +198,10 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -1436,7 +1436,7 @@ index b7afa0436e..3fad4904ba 100644
                <button id="undoSetup" class="link"
                    @click="${this.onUndoSetupClick_}">Undo this setup</button>` :
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 3df4517285..d190643ef8 100644
+index 3df451728572d..d190643ef8b2f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -22,6 +22,17 @@ import {getHtml} from './onboarding.html.js';
@@ -1529,7 +1529,7 @@ index 3df4517285..d190643ef8 100644
        this.note_ = `${failed.join(' and ')} wasn’t connected. You can try ` +
            'again in Settings › AI.';
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index d425f062bf..afc7f52eab 100644
+index d425f062bf62c..afc7f52eabf0e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -684,7 +684,7 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -1553,7 +1553,7 @@ index d425f062bf..afc7f52eab 100644
          </section>` : ''}
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 6c9f3f8f77..b456d77009 100644
+index 6c9f3f8f77e66..b456d77009b6d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -20,6 +20,13 @@ import {keyText} from './keys.js';

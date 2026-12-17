@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 01:41:38 +0400
-Subject: [PATCH 260/502] Meridian: Context Insights says why each turn cost
+Subject: [PATCH 260/535] Meridian: Context Insights says why each turn cost
  what it did
 
 Each main request gets a cause only when the transcript proves it, else
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 218 insertions(+), 18 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/context_insights.cc b/chrome/browser/meridian/workbench/context_insights.cc
-index 999c7ed79a..de483171cd 100644
+index 999c7ed79a785..de483171cd142 100644
 --- a/chrome/browser/meridian/workbench/context_insights.cc
 +++ b/chrome/browser/meridian/workbench/context_insights.cc
 @@ -5,6 +5,7 @@
@@ -305,7 +305,7 @@ index 999c7ed79a..de483171cd 100644
      out.Set("moneySeries", std::move(list));
    }
 diff --git a/chrome/browser/meridian/workbench/context_insights.h b/chrome/browser/meridian/workbench/context_insights.h
-index 046cca35b6..c95b3aa0c6 100644
+index 046cca35b6f34..c95b3aa0c678d 100644
 --- a/chrome/browser/meridian/workbench/context_insights.h
 +++ b/chrome/browser/meridian/workbench/context_insights.h
 @@ -47,6 +47,10 @@ class ContextInsights {

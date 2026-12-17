@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:18:38 +0400
-Subject: [PATCH 446/502] Meridian: a light trackpad tap at moments of our own
+Subject: [PATCH 446/535] Meridian: a light trackpad tap at moments of our own
  UI (macOS)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -39,7 +39,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/haptics_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c51f85e8e0..c524ada476 100644
+index c51f85e8e0049..c524ada476a56 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -48,6 +48,20 @@ source_set("beta") {
@@ -89,7 +89,7 @@ index c51f85e8e0..c524ada476 100644
      ":model",
 diff --git a/chrome/browser/meridian/haptics.cc b/chrome/browser/meridian/haptics.cc
 new file mode 100644
-index 0000000000..26e13a153f
+index 0000000000000..26e13a153f651
 --- /dev/null
 +++ b/chrome/browser/meridian/haptics.cc
 @@ -0,0 +1,109 @@
@@ -204,7 +204,7 @@ index 0000000000..26e13a153f
 +}  // namespace meridian::haptics
 diff --git a/chrome/browser/meridian/haptics.h b/chrome/browser/meridian/haptics.h
 new file mode 100644
-index 0000000000..fd3e124e3f
+index 0000000000000..fd3e124e3fd21
 --- /dev/null
 +++ b/chrome/browser/meridian/haptics.h
 @@ -0,0 +1,71 @@
@@ -281,7 +281,7 @@ index 0000000000..fd3e124e3f
 +#endif  // CHROME_BROWSER_MERIDIAN_HAPTICS_H_
 diff --git a/chrome/browser/meridian/haptics_mac.mm b/chrome/browser/meridian/haptics_mac.mm
 new file mode 100644
-index 0000000000..b9b6f2e327
+index 0000000000000..b9b6f2e327f5f
 --- /dev/null
 +++ b/chrome/browser/meridian/haptics_mac.mm
 @@ -0,0 +1,30 @@
@@ -317,7 +317,7 @@ index 0000000000..b9b6f2e327
 +}  // namespace meridian::haptics::internal
 diff --git a/chrome/browser/meridian/haptics_unittest.cc b/chrome/browser/meridian/haptics_unittest.cc
 new file mode 100644
-index 0000000000..c07aa9cd17
+index 0000000000000..c07aa9cd17a8b
 --- /dev/null
 +++ b/chrome/browser/meridian/haptics_unittest.cc
 @@ -0,0 +1,89 @@
@@ -411,7 +411,7 @@ index 0000000000..c07aa9cd17
 +}  // namespace
 +}  // namespace meridian::haptics
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 4d5d3ad3bb..2ffb7e616e 100644
+index 4d5d3ad3bb65b..2ffb7e616e215 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -1122,6 +1122,15 @@ interface SidebarHandler {
@@ -431,7 +431,7 @@ index 4d5d3ad3bb..2ffb7e616e 100644
    // URL from now on (its first items right away); an empty URL stops it.
    // `error` says why not ("" when it worked).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7705c44ada..d879b77686 100644
+index 7705c44ada4b7..d879b77686695 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -54,6 +54,7 @@
@@ -460,7 +460,7 @@ index 7705c44ada..d879b77686 100644
      const std::string& state,
      TestSetWindowVisibilityCallback callback) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 89ab5eca07..39836b6288 100644
+index 89ab5eca07058..39836b628829f 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -377,6 +377,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -473,7 +473,7 @@ index 89ab5eca07..39836b6288 100644
                       const GURL& url,
                       SetFolderLiveCallback callback) override;
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index ab81a69078..d4739ad37d 100644
+index ab81a69078276..d4739ad37d807 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -704,8 +704,19 @@ function create(adapter = {}) {
@@ -524,7 +524,7 @@ index ab81a69078..d4739ad37d 100644
    }
  
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 8cb85f5e9e..b9675a8726 100644
+index 8cb85f5e9ee3a..b9675a872640b 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -77,6 +77,9 @@
@@ -538,7 +538,7 @@ index 8cb85f5e9e..b9675a8726 100644
        async get(key) { return store[key]; },
        async set(key, value) { store[key] = value; call('store', {key, value}); },
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index f45311d269..db7ce5892f 100644
+index f45311d269f5a..db7ce5892f314 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -19,6 +19,7 @@
@@ -563,7 +563,7 @@ index f45311d269..db7ce5892f 100644
      }
    }
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 0cf0d7dee0..125348d074 100644
+index 0cf0d7dee0ef0..125348d074ea2 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -25,6 +25,7 @@
@@ -585,7 +585,7 @@ index 0cf0d7dee0..125348d074 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 0c588abe17..2c03a09999 100644
+index 0c588abe177fa..2c03a0999971f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -670,6 +670,8 @@ export class MeridianOnboardingElement extends CrLitElement {

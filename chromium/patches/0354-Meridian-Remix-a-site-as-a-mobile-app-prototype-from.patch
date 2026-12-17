@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 23:44:28 +0400
-Subject: [PATCH 354/502] Meridian: Remix, a site as a mobile-app prototype
+Subject: [PATCH 354/535] Meridian: Remix, a site as a mobile-app prototype
  from its own data (behind a flag, off)
 
 Remix (localStorage meridian.remix = '1'; off by default) adds "Remix as a
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/remix.ts
 
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 4f21e74a8e..b805f0092f 100644
+index 4f21e74a8e0f9..b805f0092f8d2 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -45,6 +45,7 @@ build_webui("build") {
@@ -39,7 +39,7 @@ index 4f21e74a8e..b805f0092f 100644
      "meridian/chat.ts",
      "meridian/mission.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 44fc9afb8b..b60a6a9e26 100644
+index 44fc9afb8b597..b60a6a9e26f27 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -111,7 +111,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -53,7 +53,7 @@ index 44fc9afb8b..b60a6a9e26 100644
      <meridian-boost-magic id="boostMagic"></meridian-boost-magic>
      <meridian-sidebar id="tabstrip" ?private="${this.private_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index 18b87d4e5d..780fa44b00 100644
+index 18b87d4e5db87..780fa44b00acf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -728,3 +728,12 @@ textarea:focus {
@@ -70,7 +70,7 @@ index 18b87d4e5d..780fa44b00 100644
 +  margin: 2px 12px 8px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index d26cde7814..912f5e76cb 100644
+index d26cde78142a7..912f5e76cbe33 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -143,6 +143,20 @@ ${this.boost_ ? html`
@@ -95,7 +95,7 @@ index d26cde7814..912f5e76cb 100644
        @click="${this.onImproveToggleClick_}">
      <span class="grow">Improve with AI</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index 4b621a93eb..135dcb1485 100644
+index 4b621a93eb18b..135dcb1485171 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -17,6 +17,7 @@ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
@@ -192,7 +192,7 @@ index 4b621a93eb..135dcb1485 100644
        this.confirmDelete_ = true;
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
 new file mode 100644
-index 0000000000..9cfcb5f747
+index 0000000000000..9cfcb5f7476c3
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
 @@ -0,0 +1,49 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 24 Nov 2026 00:02:13 +0400
-Subject: [PATCH 242/502] Meridian: Windows updater: stricter install checks
+Subject: [PATCH 242/535] Meridian: Windows updater: stricter install checks
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -12,7 +12,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  4 files changed, 256 insertions(+), 49 deletions(-)
 
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
-index 55b7e123d4..fd5e4eff68 100644
+index 55b7e123d44a9..fd5e4eff68d65 100644
 --- a/chrome/browser/meridian/update_check.cc
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -196,21 +196,24 @@ std::string WindowsInstallScript(int pid,
@@ -46,7 +46,7 @@ index 55b7e123d4..fd5e4eff68 100644
      script += "start \"\" " + quoted(browser) + "\r\n";
    }
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 8846dadbab..6bf5c04c1b 100644
+index 8846dadbab0e9..6bf5c04c1b05a 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -71,6 +71,9 @@ struct Release {
@@ -84,7 +84,7 @@ index 8846dadbab..6bf5c04c1b 100644
                                   const base::FilePath& setup,
                                   const base::FilePath& browser);
 diff --git a/chrome/browser/meridian/update_check_unittest.cc b/chrome/browser/meridian/update_check_unittest.cc
-index a0876a9fde..b9bdf0be3a 100644
+index a0876a9fdeb90..b9bdf0be3a8f7 100644
 --- a/chrome/browser/meridian/update_check_unittest.cc
 +++ b/chrome/browser/meridian/update_check_unittest.cc
 @@ -5,6 +5,8 @@
@@ -179,7 +179,7 @@ index a0876a9fde..b9bdf0be3a 100644
  #endif
  
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
-index e524ef5d5b..7f87588e90 100644
+index e524ef5d5b445..7f87588e90272 100644
 --- a/chrome/browser/meridian/updater_win.cc
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -4,6 +4,8 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 19:20:01 +0400
-Subject: [PATCH 163/502] Meridian: no crash where Chromium reaches for a
+Subject: [PATCH 163/535] Meridian: no crash where Chromium reaches for a
  toolbar or BrowserView the WebUI window hasn't got
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -22,26 +22,24 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  chrome/browser/ui/browser_commands.cc         |   7 +-
  .../ios_promos_utils.cc                       |   6 ++
  .../sharing_hub_window_controller.cc          |   7 +-
- .../ui/signin/signin_view_controller.cc       |  11 +-
  .../views/accessibility/accessibility_util.cc |   7 +-
- .../autofill/autofill_bubble_handler_impl.cc  | 102 +++++++++++++-----
+ .../autofill/autofill_bubble_handler_impl.cc  | 100 +++++++++++++-----
  .../autofill/autofill_bubble_handler_impl.h   |   3 +
  .../ui/views/bubble_anchor_util_views.cc      |  13 +++
  .../ui/views/bubble_anchor_util_views.h       |   8 ++
  chrome/browser/ui/views/frame/browser_view.cc |  12 ++-
  ...cation_controller_platform_impl_desktop.cc |   4 +
  .../relaunch_recommended_bubble_view.cc       |  15 ++-
- .../send_tab_to_self_bubble_controller.cc     |  17 ++-
+ .../send_tab_to_self_bubble_controller.cc     |  21 ++--
  .../sharing/sharing_window_controller.cc      |   4 +-
  .../storage/storage_pressure_bubble_view.cc   |  15 ++-
  .../web_applications/web_app_launch_utils.cc  |   3 +-
- .../webui/downloads/downloads_dom_handler.cc  |  14 ++-
  .../ui/webui_browser/webui_browser_window.cc  |  12 ++-
  .../ui/webui_browser/webui_browser_window.h   |   7 ++
- 21 files changed, 220 insertions(+), 66 deletions(-)
+ 19 files changed, 203 insertions(+), 60 deletions(-)
 
 diff --git a/chrome/browser/profiles/batch_upload/batch_upload_service.cc b/chrome/browser/profiles/batch_upload/batch_upload_service.cc
-index 77ad5fe9b1..31fb6fad6b 100644
+index 77ad5fe9b110b..31fb6fad6b018 100644
 --- a/chrome/browser/profiles/batch_upload/batch_upload_service.cc
 +++ b/chrome/browser/profiles/batch_upload/batch_upload_service.cc
 @@ -378,9 +378,13 @@ void BatchUploadService::TriggerAvatarButtonSavingDataText(
@@ -61,7 +59,7 @@ index 77ad5fe9b1..31fb6fad6b 100644
            ->SetExplicitButtonState(
                l10n_util::GetStringUTF16(
 diff --git a/chrome/browser/ui/autofill/address_bubbles_controller.cc b/chrome/browser/ui/autofill/address_bubbles_controller.cc
-index f422e81db8..8a34348247 100644
+index 6afb315f3869f..a4316bfb4854a 100644
 --- a/chrome/browser/ui/autofill/address_bubbles_controller.cc
 +++ b/chrome/browser/ui/autofill/address_bubbles_controller.cc
 @@ -27,6 +27,7 @@
@@ -72,7 +70,7 @@ index f422e81db8..8a34348247 100644
  #include "chrome/browser/ui/browser_window.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.h"
-@@ -313,10 +314,14 @@ void AddressBubblesController::SetUpBubble(
+@@ -322,10 +323,14 @@ void AddressBubblesController::SetUpBubble(
  }
  
  void AddressBubblesController::MaybeShowIOSDektopAddressPromo() {
@@ -91,10 +89,10 @@ index f422e81db8..8a34348247 100644
    // Verify if user is eligible for iOS promo, and attempt showing if they are.
    ios_promos_utils::VerifyIOSPromoEligibility(
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 99a8ccd83b..a481a95e55 100644
+index 9d29638d02116..715657276cf5e 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -1509,10 +1509,11 @@ void CloseTab(BrowserWindowInterface* browser) {
+@@ -1565,10 +1565,11 @@ void CloseTab(BrowserWindowInterface* browser) {
  
    // If all selected tabs are pinned, show a confirmation toast if one isn't
    // already shown.
@@ -110,10 +108,10 @@ index 99a8ccd83b..a481a95e55 100644
      CHECK(
          browser_view->GetAcceleratorForCommandId(IDC_CLOSE_TAB, &accelerator));
 diff --git a/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc b/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc
-index 0c96916fa8..82b58fd31d 100644
+index 3c9aed1cff005..983454abe1dc9 100644
 --- a/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc
 +++ b/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc
-@@ -161,6 +161,12 @@ void OnIOSPromoClassificationResult(
+@@ -184,6 +184,12 @@ void OnIOSPromoClassificationResult(
    // TODO(https://crbug.com/511194274): Convert this to a scoped handle that
    // prevents other promos until the promo dialog is closed. This was originally
    // released in `IOSPromoBubble::IOSPromoBubbleDelegate::OnDismissal()`.
@@ -127,7 +125,7 @@ index 0c96916fa8..82b58fd31d 100644
        feature_engagement::NonIphPromo::RequestPermissionToShow(
            browser->GetProfile(),
 diff --git a/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc b/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
-index dd8784f81c..f5e96d7bb5 100644
+index dd8784f81c36e..f5e96d7bb57de 100644
 --- a/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
 +++ b/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
 @@ -11,6 +11,7 @@
@@ -160,34 +158,11 @@ index dd8784f81c..f5e96d7bb5 100644
    auto bubble = std::make_unique<ScreenshotCapturedBubble>(
        anchor, contents, image,
        Profile::FromBrowserContext(contents->GetBrowserContext()));
-diff --git a/chrome/browser/ui/signin/signin_view_controller.cc b/chrome/browser/ui/signin/signin_view_controller.cc
-index 3acf6ca809..8d43b9a30e 100644
---- a/chrome/browser/ui/signin/signin_view_controller.cc
-+++ b/chrome/browser/ui/signin/signin_view_controller.cc
-@@ -573,9 +573,16 @@ void SigninViewController::CreateInterceptionBubble(
-     const WebSigninInterceptor::Delegate::BubbleParameters& bubble_parameters,
-     base::OnceCallback<void(SigninInterceptionResult)> callback) {
-   CHECK(!intercept_bubble_);
-+  // Meridian: no avatar button in the WebUI browser (this crashed); the
-+  // bubble isn't shown.
-+  BrowserView* browser_view =
-+      BrowserView::GetBrowserViewForBrowser(&browser_.get());
-+  if (!browser_view) {
-+    std::move(callback).Run(SigninInterceptionResult::kNotDisplayed);
-+    return;
-+  }
-   views::BubbleAnchor anchor =
--      BrowserView::GetBrowserViewForBrowser(&browser_.get())
--          ->toolbar_button_provider()
-+      browser_view->toolbar_button_provider()
-           ->GetAvatarToolbarButtonInterface()
-           ->GetBubbleAnchor(*browser_);
-   intercept_bubble_ = DiceWebSigninInterceptionBubbleView::CreateBubble(
 diff --git a/chrome/browser/ui/views/accessibility/accessibility_util.cc b/chrome/browser/ui/views/accessibility/accessibility_util.cc
-index 88025a3032..5e3b50daf9 100644
+index 70bb37569b2af..cdd3364b793a6 100644
 --- a/chrome/browser/ui/views/accessibility/accessibility_util.cc
 +++ b/chrome/browser/ui/views/accessibility/accessibility_util.cc
-@@ -37,7 +37,8 @@ void AnnounceInActiveBrowser(const std::u16string& message) {
+@@ -38,7 +38,8 @@ void AnnounceInActiveBrowser(const std::u16string& message) {
      return;
    }
  
@@ -200,10 +175,10 @@ index 88025a3032..5e3b50daf9 100644
 +  }
  }
 diff --git a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc
-index 7afe3769f3..67eb96f74d 100644
+index f816db57036e7..0df1102beb255 100644
 --- a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc
 +++ b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc
-@@ -35,7 +35,9 @@
+@@ -37,7 +37,9 @@
  #include "chrome/browser/ui/views/autofill/save_address_profile_view.h"
  #include "chrome/browser/ui/views/autofill/update_address_profile_view.h"
  #include "chrome/browser/ui/views/bubble_anchor_util_views.h"
@@ -213,7 +188,7 @@ index 7afe3769f3..67eb96f74d 100644
  #include "components/autofill/core/browser/foundations/autofill_client.h"
  #include "components/autofill/core/browser/payments/virtual_card_enrollment_manager.h"
  #include "components/autofill/core/browser/ui/payments/virtual_card_enroll_bubble_controller.h"
-@@ -51,19 +53,51 @@ namespace autofill {
+@@ -53,19 +55,51 @@ namespace autofill {
  
  namespace {
  
@@ -268,7 +243,7 @@ index 7afe3769f3..67eb96f74d 100644
      bubble->SetHighlightedElement(highlight_element);
    }
  
-@@ -84,10 +118,11 @@ View* ShowBubble(ToolbarButtonProvider* toolbar_button_provider,
+@@ -86,10 +120,11 @@ View* ShowBubble(ToolbarButtonProvider* toolbar_button_provider,
  
  template <typename View, typename... Args>
    requires std::derived_from<View, AutofillLocationBarBubble>
@@ -282,7 +257,7 @@ index 7afe3769f3..67eb96f74d 100644
                            kActionShowAddressesBubbleOrPage,
                            kAutofillAddressPageActionElementId, is_user_gesture,
                            std::forward<Args>(args)...);
-@@ -98,7 +133,8 @@ View* ShowAddressProfileBubble(ToolbarButtonProvider* toolbar_button_provider,
+@@ -100,7 +135,8 @@ View* ShowAddressProfileBubble(ToolbarButtonProvider* toolbar_button_provider,
  AutofillBubbleHandlerImpl::AutofillBubbleHandlerImpl(
      BrowserWindowInterface* browser,
      ToolbarButtonProvider* toolbar_button_provider)
@@ -292,7 +267,7 @@ index 7afe3769f3..67eb96f74d 100644
        scoped_user_data_(browser->GetUnownedUserDataHost(), *this) {}
  
  AutofillBubbleHandlerImpl::~AutofillBubbleHandlerImpl() = default;
-@@ -115,12 +151,12 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveCreditCardBubble(
+@@ -117,12 +153,12 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveCreditCardBubble(
      case PaymentsBubbleType::kUploadCardholderNameUpdate:
      case PaymentsBubbleType::kUploadInProgress:
        return ShowBubble<SaveCardOfferBubbleViews>(
@@ -307,7 +282,7 @@ index 7afe3769f3..67eb96f74d 100644
            kAutofillSavePaymentsPageActionElementId, is_user_gesture,
            web_contents, controller);
      case PaymentsBubbleType::kUploadComplete:
-@@ -140,12 +176,12 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowIbanBubble(
+@@ -142,12 +178,12 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowIbanBubble(
      case IbanBubbleType::kUploadSave:
      case IbanBubbleType::kUploadInProgress:
        return ShowBubble<SaveIbanBubbleView>(
@@ -322,7 +297,7 @@ index 7afe3769f3..67eb96f74d 100644
            kAutofillSavePaymentsPageActionElementId, is_user_gesture,
            web_contents, controller);
      case IbanBubbleType::kUploadCompleted:
-@@ -160,7 +196,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowOfferNotificationBubble(
+@@ -162,7 +198,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowOfferNotificationBubble(
      OfferNotificationBubbleController* controller,
      bool is_user_gesture) {
    return ShowBubble<OfferNotificationBubbleViews>(
@@ -331,7 +306,7 @@ index 7afe3769f3..67eb96f74d 100644
        kOfferNotificationChipElementId, is_user_gesture, web_contents,
        controller);
  }
-@@ -170,7 +206,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveAddressProfileBubble(
+@@ -172,7 +208,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveAddressProfileBubble(
      std::unique_ptr<SaveAddressBubbleController> controller,
      bool is_user_gesture) {
    return ShowAddressProfileBubble<SaveAddressProfileView>(
@@ -340,23 +315,18 @@ index 7afe3769f3..67eb96f74d 100644
        web_contents);
  }
  
-@@ -178,11 +214,13 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveAddressProfileBubble(
- AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowAddressSignInPromo(
-     content::WebContents* web_contents,
-     const AutofillProfile& autofill_profile) {
--  views::BubbleAnchor anchor = toolbar_button_provider_->GetBubbleAnchor(
-+  views::BubbleAnchor anchor = AnchorFor(browser_, toolbar_button_provider_, 
-       kActionShowAddressesBubbleOrPage);
-   AddressSignInPromoView* bubble =
-       new AddressSignInPromoView(anchor, web_contents, autofill_profile);
--  if (!bubble_anchor_util::IsHighlightable(anchor)) {
-+  if (!toolbar_button_provider_) {
-+    PlaceWithoutToolbar(bubble, browser_);
-+  } else if (!bubble_anchor_util::IsHighlightable(anchor)) {
-     bubble->SetHighlightedElement(kAutofillAddressPageActionElementId);
-   }
+@@ -182,8 +218,8 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowAddressSignInPromo(
+     const AutofillProfile& autofill_profile,
+     base::OnceClosure on_bubble_closed_callback) {
+   return ShowAddressProfileBubble<AddressSignInPromoView>(
+-      toolbar_button_provider_, /*is_user_gesture=*/false, web_contents,
+-      autofill_profile, std::move(on_bubble_closed_callback));
++      browser_, toolbar_button_provider_, /*is_user_gesture=*/false,
++      web_contents, autofill_profile, std::move(on_bubble_closed_callback));
+ }
+ #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
  
-@@ -196,7 +234,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveAutofillAiDataBubble(
+@@ -191,7 +227,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveAutofillAiDataBubble(
      content::WebContents* web_contents,
      AutofillAiImportDataController* controller) {
    return ShowBubble<AutofillAiImportDataBubbleView>(
@@ -365,7 +335,7 @@ index 7afe3769f3..67eb96f74d 100644
        kAutofillAddressPageActionElementId, /*is_user_gesture=*/false,
        web_contents, controller);
  }
-@@ -206,7 +244,7 @@ AutofillBubbleHandlerImpl::ShowAutofillAiLocalSaveNotification(
+@@ -201,7 +237,7 @@ AutofillBubbleHandlerImpl::ShowAutofillAiLocalSaveNotification(
      content::WebContents* web_contents,
      AutofillAiImportDataController* controller) {
    return ShowBubble<AutofillAiLocalSaveNotificationView>(
@@ -374,7 +344,7 @@ index 7afe3769f3..67eb96f74d 100644
        kAutofillAddressPageActionElementId, /*is_user_gesture=*/false,
        web_contents, controller);
  }
-@@ -216,7 +254,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowUpdateAddressProfileBubble(
+@@ -211,7 +247,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowUpdateAddressProfileBubble(
      std::unique_ptr<UpdateAddressBubbleController> controller,
      bool is_user_gesture) {
    return ShowAddressProfileBubble<UpdateAddressProfileView>(
@@ -383,7 +353,7 @@ index 7afe3769f3..67eb96f74d 100644
        web_contents);
  }
  
-@@ -225,7 +263,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowFilledCardInformationBubble(
+@@ -220,7 +256,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowFilledCardInformationBubble(
      FilledCardInformationBubbleController* controller,
      bool is_user_gesture) {
    return ShowBubble<FilledCardInformationBubbleViews>(
@@ -392,7 +362,7 @@ index 7afe3769f3..67eb96f74d 100644
        kAutofillFilledCardInformationPageActionElementId, is_user_gesture,
        web_contents, controller);
  }
-@@ -235,9 +273,12 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowVirtualCardEnrollBubble(
+@@ -230,9 +266,12 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowVirtualCardEnrollBubble(
      VirtualCardEnrollBubbleController* controller,
      bool is_user_gesture) {
    views::BubbleAnchor anchor =
@@ -406,7 +376,7 @@ index 7afe3769f3..67eb96f74d 100644
  
    views::BubbleDialogDelegateView::CreateBubble(bubble);
  
-@@ -251,7 +292,8 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowVirtualCardEnrollBubble(
+@@ -246,7 +285,8 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowVirtualCardEnrollBubble(
    bubble->ShowForReason(is_user_gesture
                              ? VirtualCardEnrollBubbleViews::USER_GESTURE
                              : VirtualCardEnrollBubbleViews::AUTOMATIC);
@@ -416,7 +386,7 @@ index 7afe3769f3..67eb96f74d 100644
      bubble->SetHighlightedElement(
          kAutofillVirtualCardEnrollPageActionElementId);
    }
-@@ -264,7 +306,7 @@ AutofillBubbleHandlerImpl::ShowVirtualCardEnrollConfirmationBubble(
+@@ -259,7 +299,7 @@ AutofillBubbleHandlerImpl::ShowVirtualCardEnrollConfirmationBubble(
      content::WebContents* web_contents,
      VirtualCardEnrollBubbleController* controller) {
    views::BubbleAnchor anchor =
@@ -425,7 +395,7 @@ index 7afe3769f3..67eb96f74d 100644
    base::OnceCallback<void(PaymentsUiClosedReason)> callback =
        controller->GetOnBubbleClosedCallback();
    const SavePaymentMethodAndVirtualCardEnrollConfirmationUiParams& ui_params =
-@@ -281,7 +323,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowMandatoryReauthBubble(
+@@ -276,7 +316,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowMandatoryReauthBubble(
      bool is_user_gesture,
      MandatoryReauthBubbleType bubble_type) {
    auto anchor =
@@ -434,7 +404,7 @@ index 7afe3769f3..67eb96f74d 100644
  
    switch (bubble_type) {
      case MandatoryReauthBubbleType::kOptIn: {
-@@ -313,7 +355,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowMandatoryReauthBubble(
+@@ -308,7 +348,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowMandatoryReauthBubble(
  AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveCardConfirmationBubble(
      content::WebContents* web_contents,
      SaveCardBubbleController* controller) {
@@ -443,7 +413,7 @@ index 7afe3769f3..67eb96f74d 100644
        kActionShowPaymentsBubbleOrPage);
    base::OnceCallback<void(PaymentsUiClosedReason)> callback =
        controller->GetOnBubbleClosedCallback();
-@@ -329,7 +371,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveCardConfirmationBubble(
+@@ -324,7 +364,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveCardConfirmationBubble(
  AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowSaveIbanConfirmationBubble(
      content::WebContents* web_contents,
      IbanBubbleController* controller) {
@@ -452,7 +422,7 @@ index 7afe3769f3..67eb96f74d 100644
        kActionShowPaymentsBubbleOrPage);
    base::OnceCallback<void(PaymentsUiClosedReason)> callback =
        controller->GetOnBubbleClosedCallback();
-@@ -344,7 +386,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowOmniboxAutofillBubble(
+@@ -339,7 +379,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowOmniboxAutofillBubble(
      content::WebContents* web_contents,
      OmniboxAutofillBubbleController* controller) {
    return ShowBubble<OmniboxAutofillBubbleView>(
@@ -461,7 +431,7 @@ index 7afe3769f3..67eb96f74d 100644
        kAutofillPaymentIconElementId, /*is_user_gesture=*/true, web_contents,
        controller);
  }
-@@ -354,7 +396,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowPaymentsChurnedUsersBubble(
+@@ -349,7 +389,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowPaymentsChurnedUsersBubble(
      PaymentsChurnedUsersBubbleController* controller,
      bool is_user_gesture) {
    return ShowBubble<PaymentsChurnedUsersBubbleView>(
@@ -470,7 +440,7 @@ index 7afe3769f3..67eb96f74d 100644
        kPaymentsChurnedUsersBubbleId, is_user_gesture, web_contents, controller);
  }
  
-@@ -362,7 +404,7 @@ AutofillBubbleBase*
+@@ -357,7 +397,7 @@ AutofillBubbleBase*
  AutofillBubbleHandlerImpl::ShowPaymentsChurnedUsersConfirmationBubble(
      content::WebContents* web_contents,
      PaymentsChurnedUsersBubbleController* controller) {
@@ -479,7 +449,7 @@ index 7afe3769f3..67eb96f74d 100644
        kActionShowPaymentsChurnedUsersBubble);
    base::OnceCallback<void(PaymentsUiClosedReason)> callback =
        controller->GetConfirmationBubbleClosedCallback();
-@@ -377,7 +419,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowWalletReminderNoticeBubble(
+@@ -372,7 +412,7 @@ AutofillBubbleBase* AutofillBubbleHandlerImpl::ShowWalletReminderNoticeBubble(
      WalletReminderNoticeBubbleController* controller,
      bool is_user_gesture) {
    return ShowBubble<WalletReminderNoticeBubbleView>(
@@ -488,7 +458,7 @@ index 7afe3769f3..67eb96f74d 100644
        kPageActionWalletReminderNoticeElementId, is_user_gesture, web_contents,
        controller);
  }
-@@ -394,7 +436,9 @@ AutofillBubbleHandlerImpl::ShowSaveCardAndVirtualCardEnrollConfirmationBubble(
+@@ -389,7 +429,9 @@ AutofillBubbleHandlerImpl::ShowSaveCardAndVirtualCardEnrollConfirmationBubble(
            anchor, web_contents, std::move(controller_hide_callback),
            std::move(ui_params));
  
@@ -500,10 +470,10 @@ index 7afe3769f3..67eb96f74d 100644
    }
    views::BubbleDialogDelegateView::CreateBubble(bubble);
 diff --git a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h
-index ccc8c38791..c288ff34a1 100644
+index 822f8c2fa0341..6bf948939476f 100644
 --- a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h
 +++ b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h
-@@ -121,6 +121,9 @@ class AutofillBubbleHandlerImpl : public AutofillBubbleHandler {
+@@ -122,6 +122,9 @@ class AutofillBubbleHandlerImpl : public AutofillBubbleHandler {
        ui::ElementIdentifier highlight_element,
        SavePaymentMethodAndVirtualCardEnrollConfirmationUiParams ui_params);
  
@@ -514,7 +484,7 @@ index ccc8c38791..c288ff34a1 100644
  
    ui::ScopedUnownedUserData<AutofillBubbleHandler> scoped_user_data_;
 diff --git a/chrome/browser/ui/views/bubble_anchor_util_views.cc b/chrome/browser/ui/views/bubble_anchor_util_views.cc
-index a312081a42..30b24838a0 100644
+index a312081a42d45..30b24838a086a 100644
 --- a/chrome/browser/ui/views/bubble_anchor_util_views.cc
 +++ b/chrome/browser/ui/views/bubble_anchor_util_views.cc
 @@ -26,6 +26,7 @@
@@ -543,7 +513,7 @@ index a312081a42..30b24838a0 100644
 +
  }  // namespace bubble_anchor_util
 diff --git a/chrome/browser/ui/views/bubble_anchor_util_views.h b/chrome/browser/ui/views/bubble_anchor_util_views.h
-index 657cdf813a..3b22ca46ee 100644
+index 657cdf813a590..3b22ca46ee097 100644
 --- a/chrome/browser/ui/views/bubble_anchor_util_views.h
 +++ b/chrome/browser/ui/views/bubble_anchor_util_views.h
 @@ -8,6 +8,7 @@
@@ -569,10 +539,10 @@ index 657cdf813a..3b22ca46ee 100644
  // must not be null.
  AnchorConfiguration GetPermissionPromptBubbleAnchorConfiguration(
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 2ca24c27bc..b2cc697876 100644
+index fed1f80f285ee..07d2308ef0067 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1195,12 +1195,16 @@ BrowserWindow* BrowserWindow::FindBrowserWindowWithWebContents(
+@@ -965,12 +965,16 @@ BrowserWindow* BrowserWindow::FindBrowserWindowWithWebContents(
    // level NativeView.
    if (const auto* widget = views::Widget::GetTopLevelWidgetForNativeView(
            web_contents->GetNativeView())) {
@@ -594,7 +564,7 @@ index 2ca24c27bc..b2cc697876 100644
  
  // static
 diff --git a/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc b/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc
-index e51c2e15d3..1a64428bf9 100644
+index 343c915ca203e..a2bb4fc871caf 100644
 --- a/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc
 +++ b/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc
 @@ -58,6 +58,10 @@ void RelaunchNotificationControllerPlatformImpl::NotifyRelaunchRecommended(
@@ -609,7 +579,7 @@ index e51c2e15d3..1a64428bf9 100644
    // Monitor the widget so that |widget_| can be cleared on close.
    widget_->AddObserver(this);
 diff --git a/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc b/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc
-index e19737242e..b121f9ee63 100644
+index e19737242e0db..b121f9ee63dc7 100644
 --- a/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc
 +++ b/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc
 @@ -2,6 +2,7 @@
@@ -643,7 +613,7 @@ index e19737242e..b121f9ee63 100644
                                                          std::move(on_accept));
    if (anchor) {
 diff --git a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc
-index 7f63d3f893..dd37985713 100644
+index f6d20afdf1116..9103716d1547e 100644
 --- a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc
 +++ b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc
 @@ -1,6 +1,7 @@
@@ -653,15 +623,11 @@ index 7f63d3f893..dd37985713 100644
 +#include "chrome/browser/ui/views/bubble_anchor_util_views.h"
  #include "chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.h"
  
- #include <utility>
-@@ -143,9 +144,15 @@ void SendTabToSelfBubbleController::ShowBubbleImpl(
-                          weak_ptr_factory_.GetWeakPtr(), reason,
-                          browser_weak_ptr));
-       return;
--    } else {
--      anchor = ToolbarButtonProvider::From(browser)->GetBubbleAnchor(
--          kActionSendTabToSelf);
-+    }
+ #include <optional>
+@@ -168,6 +169,15 @@ void SendTabToSelfBubbleController::ShowBubbleImpl(
+                    ToolbarButtonProvider::From(browser)) {
+       anchor = toolbar_button_provider->GetBubbleAnchor(kActionSendTabToSelf);
+     }
 +    // Meridian: no toolbar in the WebUI browser (this crashed on "Send to
 +    // your devices"): where page info would show.
 +    if (anchor.IsNull()) {
@@ -670,22 +636,31 @@ index 7f63d3f893..dd37985713 100644
 +    }
 +    if (anchor.IsNull()) {
 +      return;
-     }
++    }
    }
  
-@@ -162,8 +169,8 @@ void SendTabToSelfBubbleController::ShowBubbleWithAnchor(
-     }
-     // PinnedToolbarActions failed to find an anchor. Try ToolbarButtonProvider
-     // as it has fallback anchor logic.
--    auto new_anchor = ToolbarButtonProvider::From(browser.get())
--                          ->GetBubbleAnchor(kActionSendTabToSelf);
-+    auto new_anchor = bubble_anchor_util::GetToolbarOrPageInfoAnchor(
-+        browser.get(), kActionSendTabToSelf);
+   ShowBubbleWithAnchor(reason, browser_weak_ptr, std::move(anchor));
+@@ -217,13 +227,12 @@ void SendTabToSelfBubbleController::ShowBubbleWithAnchor(
+     BubbleAnchorResult anchor) {
+   if (!anchor.has_value()) {
+     // `PinnedToolbarActions` or `AvatarToolbarButtonInterface` failed to find
+-    // an anchor. Try `ToolbarButtonProvider` as it has fallback anchor logic.
+-    ToolbarButtonProvider* toolbar_button_provider =
+-        browser ? ToolbarButtonProvider::From(browser.get()) : nullptr;
++    // an anchor. Try the toolbar's fallback anchor logic, or (Meridian, no
++    // toolbar in the WebUI browser) where page info would show.
+     views::BubbleAnchor new_anchor =
+-        toolbar_button_provider
+-            ? toolbar_button_provider->GetBubbleAnchor(kActionSendTabToSelf)
+-            : views::BubbleAnchor();
++        browser ? bubble_anchor_util::GetToolbarOrPageInfoAnchor(
++                      browser.get(), kActionSendTabToSelf)
++                : views::BubbleAnchor();
      if (new_anchor.IsNull()) {
-       return;
-     }
+       if (!IsBubbleShown()) {
+         entry_point_ = std::nullopt;
 diff --git a/chrome/browser/ui/views/sharing/sharing_window_controller.cc b/chrome/browser/ui/views/sharing/sharing_window_controller.cc
-index bb2c4ee387..ff3ec7dd47 100644
+index bb2c4ee387229..ff3ec7dd47377 100644
 --- a/chrome/browser/ui/views/sharing/sharing_window_controller.cc
 +++ b/chrome/browser/ui/views/sharing/sharing_window_controller.cc
 @@ -2,6 +2,7 @@
@@ -708,7 +683,7 @@ index bb2c4ee387..ff3ec7dd47 100644
        std::move(anchor), contents, std::move(data));
    auto* dialog_view_ptr = dialog_view.get();
 diff --git a/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc b/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
-index d5a5fa8724..992b6c63be 100644
+index d5a5fa872414a..992b6c63bee27 100644
 --- a/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
 +++ b/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
 @@ -2,6 +2,7 @@
@@ -742,10 +717,10 @@ index d5a5fa8724..992b6c63be 100644
        new StoragePressureBubbleView(anchor, bwi, origin);
    views::BubbleDialogDelegateView::CreateBubble(bubble)->Show();
 diff --git a/chrome/browser/ui/web_applications/web_app_launch_utils.cc b/chrome/browser/ui/web_applications/web_app_launch_utils.cc
-index 5daa48d6b1..397bff9506 100644
+index 08f320d44d5aa..cdf1e22cad9a1 100644
 --- a/chrome/browser/ui/web_applications/web_app_launch_utils.cc
 +++ b/chrome/browser/ui/web_applications/web_app_launch_utils.cc
-@@ -984,7 +984,8 @@ void FocusAppContainer(BrowserWindowInterface* browser, int tab_index) {
+@@ -986,7 +986,8 @@ void FocusAppContainer(BrowserWindowInterface* browser, int tab_index) {
      tab_strip_model->ActivateTabAt(tab_index);
    }
    // This call will un-minimize the window.
@@ -755,33 +730,8 @@ index 5daa48d6b1..397bff9506 100644
  }
  
  }  // namespace web_app
-diff --git a/chrome/browser/ui/webui/downloads/downloads_dom_handler.cc b/chrome/browser/ui/webui/downloads/downloads_dom_handler.cc
-index 049825d73c..fcaba8cfe5 100644
---- a/chrome/browser/ui/webui/downloads/downloads_dom_handler.cc
-+++ b/chrome/browser/ui/webui/downloads/downloads_dom_handler.cc
-@@ -141,11 +141,15 @@ void PromptForScanningInBubble(content::WebContents* web_contents,
-   if (!browser) {
-     return;
-   }
--  BrowserWindow::FromBrowser(browser)
--      ->GetDownloadBubbleUIController()
--      ->GetDownloadDisplayController()
--      ->OpenSecuritySubpage(
--          OfflineItemUtils::GetContentIdForDownload(download));
-+  // Meridian: the WebUI browser has no download bubble (this crashed on
-+  // "Deep scan").
-+  DownloadBubbleUIController* bubble =
-+      BrowserWindow::FromBrowser(browser)->GetDownloadBubbleUIController();
-+  if (!bubble || !bubble->GetDownloadDisplayController()) {
-+    return;
-+  }
-+  bubble->GetDownloadDisplayController()->OpenSecuritySubpage(
-+      OfflineItemUtils::GetContentIdForDownload(download));
- #endif
- }
- 
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 400d513cdd..305d40d497 100644
+index 8bab39e5cb71c..125bc5eebc8fe 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -4,6 +4,7 @@
@@ -818,7 +768,7 @@ index 400d513cdd..305d40d497 100644
  
  LocationBar* WebUIBrowserWindow::GetLocationBar() const {
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 72376af1e5..cf758873ee 100644
+index 9f5bc8bd82e24..240041bd5a493 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -39,6 +39,10 @@ class Widget;
@@ -832,7 +782,7 @@ index 72376af1e5..cf758873ee 100644
  class WebUIToolbarExtensionsContainer;
  class WebUIBrowserModalDialogHost;
  class WebUIBrowserSidePanelUI;
-@@ -308,6 +312,9 @@ class WebUIBrowserWindow : public BrowserWindow,
+@@ -307,6 +311,9 @@ class WebUIBrowserWindow : public BrowserWindow,
    raw_ptr<views::WebView> web_view_ = nullptr;
    std::unique_ptr<WebUIStubLocationBar> location_bar_;
    std::unique_ptr<StatusBubble> status_bubble_;

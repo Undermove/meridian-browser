@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 17:30:54 +0400
-Subject: [PATCH 233/502] Meridian: tighten agent and Workbench checks
+Subject: [PATCH 233/535] Meridian: tighten agent and Workbench checks
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 130 insertions(+), 10 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
-index 1a5b2eb3e3..75b2779d67 100644
+index 1a5b2eb3e38ba..75b2779d6720d 100644
 --- a/chrome/browser/meridian/agent/agent_page.js
 +++ b/chrome/browser/meridian/agent/agent_page.js
 @@ -86,7 +86,7 @@
@@ -79,7 +79,7 @@ index 1a5b2eb3e3..75b2779d67 100644
      },
  
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 5e85ae7038..a853226b20 100644
+index 5e85ae7038167..a853226b2088b 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -75,6 +75,7 @@
@@ -156,7 +156,7 @@ index 5e85ae7038..a853226b20 100644
    RunInPage(
        contents, expr,
 diff --git a/chrome/browser/meridian/workbench/git_command.cc b/chrome/browser/meridian/workbench/git_command.cc
-index 6b2e450e4e..d0ebc2067e 100644
+index 6b2e450e4e620..d0ebc2067ed5b 100644
 --- a/chrome/browser/meridian/workbench/git_command.cc
 +++ b/chrome/browser/meridian/workbench/git_command.cc
 @@ -279,12 +279,100 @@ base::ListValue FindGitRepos(const base::FilePath& project,

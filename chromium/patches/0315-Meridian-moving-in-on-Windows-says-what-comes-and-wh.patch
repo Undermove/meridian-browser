@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:20:28 +0400
-Subject: [PATCH 315/502] Meridian: moving in on Windows says what comes and
+Subject: [PATCH 315/535] Meridian: moving in on Windows says what comes and
  what can't, without the Mac's keychain question
 
 Windows showed the Mac's "Your Mac will ask for permission" card with its
@@ -25,7 +25,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 36 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index bb58f6a234..217887c616 100644
+index bb58f6a2348ba..217887c616b5c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -6,7 +6,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -66,7 +66,7 @@ index bb58f6a234..217887c616 100644
                <button class="try" data-try="ask" @click="${this.onTryClick_}">
                  <span class="try-ic">${icon('sparkles', 17)}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index a7045787e9..d0face13ea 100644
+index a7045787e9ad4..d0face13ea412 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -24,6 +24,7 @@ import './mac_ask.js';

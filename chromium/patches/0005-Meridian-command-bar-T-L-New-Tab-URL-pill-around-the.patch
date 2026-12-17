@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 12:33:46 +0400
-Subject: [PATCH 005/502] =?UTF-8?q?Meridian:=20command=20bar=20(=E2=8C=98T?=
+Subject: [PATCH 005/535] =?UTF-8?q?Meridian:=20command=20bar=20(=E2=8C=98T?=
  =?UTF-8?q?,=20=E2=8C=98L,=20New=20Tab,=20URL=20pill)=20around=20the=20omn?=
  =?UTF-8?q?ibox?=
 MIME-Version: 1.0
@@ -22,14 +22,14 @@ Content-Transfer-Encoding: 8bit
  .../webui_browser/meridian/sidebar.ts         | 17 +++-
  .../webui_browser/webui_browser_searchbox.ts  | 42 +++++++++
  chrome/browser/ui/BUILD.gn                    |  1 +
- .../browser/ui/browser_command_controller.cc  |  6 ++
- 14 files changed, 362 insertions(+), 52 deletions(-)
+ chrome/browser/ui/browser_actions.cc          |  7 ++
+ 14 files changed, 363 insertions(+), 52 deletions(-)
  create mode 100644 chrome/browser/resources/webui_browser/meridian/command_bar.css
  create mode 100644 chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
  create mode 100644 chrome/browser/resources/webui_browser/meridian/command_bar.ts
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index d335af6d00..f5beb21a60 100644
+index d335af6d003b0..f5beb21a6017c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -63,6 +63,10 @@ interface SidebarPage {
@@ -44,7 +44,7 @@ index d335af6d00..f5beb21a60 100644
  
  interface SidebarHandler {
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index bbb5a3a159..8e0f28e02a 100644
+index bbb5a3a1592ea..8e0f28e02a6eb 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -7,6 +7,7 @@
@@ -99,7 +99,7 @@ index bbb5a3a159..8e0f28e02a 100644
  
  TabStripModel* SidebarHandler::model() {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index a40e8ee166..6e737c0d79 100644
+index a40e8ee166cc9..6e737c0d79b0a 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -38,6 +38,10 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -114,7 +114,7 @@ index a40e8ee166..6e737c0d79 100644
    void GetState(GetStateCallback callback) override;
    void CreateSpace(const std::string& name,
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 19368bf732..8b5c4653ef 100644
+index 19368bf732f2d..8b5c4653ef422 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -27,6 +27,8 @@ build_webui("build") {
@@ -135,7 +135,7 @@ index 19368bf732..8b5c4653ef 100644
      "meridian/sidebar.css",
      "side_panel.css",
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 51a4e38ff0..d432877066 100644
+index 51a4e38ff0ccc..d432877066755 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -26,6 +26,7 @@
@@ -238,7 +238,7 @@ index 51a4e38ff0..d432877066 100644
    shape-rendering: geometricPrecision;
  }
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index c13fca1caa..1a87f95e7c 100644
+index c13fca1caa29b..1a87f95e7c550 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -44,18 +44,20 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -274,7 +274,7 @@ index c13fca1caa..1a87f95e7c 100644
      <content-region id="contentRegion"
          ?showing-side-panel="${this.showingSidePanel_}">
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 5174001655..c438337f62 100644
+index cddf5a00c437c..9b69ef74d6401 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -10,7 +10,7 @@ import './side_panel.js';
@@ -345,7 +345,7 @@ index 5174001655..c438337f62 100644
      this.trackedElementManager_.startTracking(
          this.$.appMenuButton, 'kToolbarAppMenuButtonElementId');
      this.trackedElementManager_.startTracking(
-@@ -303,7 +324,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -301,7 +322,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
        }
      }
      this.showLocationIconButton_ = !isNTP;
@@ -355,11 +355,11 @@ index 5174001655..c438337f62 100644
      this.$.contentRegion.classList.toggle('modalScrim', active.isBlocked);
    }
  
-@@ -335,18 +357,21 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -333,18 +355,21 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.style.setProperty('--meridian-space2', e.detail.color2);
    }
  
--  protected setFocusToLocationBar(isUserInitiated: boolean) {
+-  private setFocusToLocationBar(isUserInitiated: boolean) {
 -    this.$.address.focusInput();
 +  // ⌘L and the like: the command bar, editing the current URL.
 +  protected setFocusToLocationBar(_isUserInitiated: boolean) {
@@ -386,10 +386,10 @@ index 5174001655..c438337f62 100644
 +    this.$.commandBar.show(/*newTab=*/ true, '');
    }
  
-   protected setReloadStopState(isLoading: boolean) {
+   private setReloadStopState(isLoading: boolean) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 new file mode 100644
-index 0000000000..4fe7cd28ce
+index 0000000000000..4fe7cd28cee7b
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -0,0 +1,75 @@
@@ -470,7 +470,7 @@ index 0000000000..4fe7cd28ce
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 new file mode 100644
-index 0000000000..d4c2eb189a
+index 0000000000000..d4c2eb189ae41
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -0,0 +1,21 @@
@@ -497,7 +497,7 @@ index 0000000000..d4c2eb189a
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 new file mode 100644
-index 0000000000..6d25745f9b
+index 0000000000000..6d25745f9b0fe
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -0,0 +1,94 @@
@@ -596,7 +596,7 @@ index 0000000000..6d25745f9b
 +
 +customElements.define(MeridianCommandBarElement.is, MeridianCommandBarElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 1837c754e2..eb45f62e17 100644
+index 1837c754e290a..eb45f62e17213 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -104,6 +104,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -647,7 +647,7 @@ index 1837c754e2..eb45f62e17 100644
  
    startRenaming(id: string) {
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
-index 18f4f8cfa8..ffcbf2a15e 100644
+index 18f4f8cfa892a..ffcbf2a15e9ae 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 @@ -106,9 +106,51 @@ export class WebuiBrowserSearchboxElement extends
@@ -703,38 +703,39 @@ index 18f4f8cfa8..ffcbf2a15e 100644
    accessor searchboxChromeRefreshTheming: boolean =
        loadTimeData.getBoolean('searchboxCr23Theming');
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index f72090747f..902a75abc7 100644
+index a145c6587419d..08c1ba8aa7de8 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -690,6 +690,7 @@ if (!is_android) {
-       ":singleton_tabs",
-       ":ui_features",
+@@ -673,6 +673,7 @@ if (!is_android) {
+       ":browser_window_header",
+       ":browser_window_state",
        "//base",
 +      "//chrome/browser/meridian",
        "//chrome/app:command_ids",
        "//chrome/browser:browser_process",
        "//chrome/browser/actor/ui:actor_overlay",
-diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 9c46985bfe..4890645c4c 100644
---- a/chrome/browser/ui/browser_command_controller.cc
-+++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -2,6 +2,7 @@
- // Use of this source code is governed by a BSD-style license that can be
- // found in the LICENSE file.
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 120fdf2b9c85c..f2096b300f987 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/browser_actions.h"
  
 +#include "chrome/browser/meridian/sidebar_handler.h"
- #include "chrome/browser/ui/browser_command_controller.h"
- 
- #include <stddef.h>
-@@ -785,6 +786,11 @@ void BrowserCommandController::HandleCommandWithDisposition(
-       CloseWindow(browser_);
-       break;
-     case IDC_NEW_TAB: {
-+      // Meridian: the command bar opens instead; the tab opens once a site
-+      // or search is picked.
-+      if (meridian::SidebarHandler::ShowCommandBar(browser_)) {
-+        break;
-+      }
-       NewTab(browser_, NewTabTypes::kNewTabCommand);
-       break;
-     }
++
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -1410,6 +1412,11 @@ void BrowserActions::InitializeChromeMenuActions() {
+                             chrome::ActionInvocationSource::kViewButton
+                         ? NewTabTypes::kNewTabButton
+                         : NewTabTypes::kNewTabCommand;
++                // Meridian: the command bar opens instead; the tab opens once
++                // a site or search is picked.
++                if (meridian::SidebarHandler::ShowCommandBar(bwi)) {
++                  return;
++                }
+                 chrome::NewTab(bwi, new_tab_type);
+               },
+               bwi))

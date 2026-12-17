@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 13:49:50 +0400
-Subject: [PATCH 011/502] Meridian: loading indicators (row favicon pulse, URL
+Subject: [PATCH 011/535] Meridian: loading indicators (row favicon pulse, URL
  pill bar)
 
 ---
@@ -15,7 +15,7 @@ Subject: [PATCH 011/502] Meridian: loading indicators (row favicon pulse, URL
  7 files changed, 53 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 9bd3ac152d..1258be062c 100644
+index 9bd3ac152d02e..1258be062c059 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -148,6 +148,7 @@ cr-icon-button {
@@ -56,7 +56,7 @@ index 9bd3ac152d..1258be062c 100644
    background: var(--meridian-row-active);
  }
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index eed6fd2cf5..eea0032f61 100644
+index eed6fd2cf55e1..eea0032f61405 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -46,6 +46,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -68,7 +68,7 @@ index eed6fd2cf5..eea0032f61 100644
        <cr-button id="locationIconButton" type="button"
            ?hidden="${!this.showLocationIconButton_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index 1f3a5cfb92..498e4ec79f 100644
+index 1f3a5cfb92805..498e4ec79f79c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -35,7 +35,8 @@ ${this.item?.isFolder ? html`
@@ -82,7 +82,7 @@ index 1f3a5cfb92..498e4ec79f 100644
        data-parent="${this.parentId}" title="${this.title_}"
        @mousedown="${this.onRowMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index b4fb0043cd..11fd5785c5 100644
+index b4fb0043cd615..11fd5785c5ece 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -9,6 +9,8 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -121,7 +121,7 @@ index b4fb0043cd..11fd5785c5 100644
          this.tab_.title :
          item.title || this.tab_?.title || item.url;
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index f29ae0560b..321bd5c009 100644
+index f29ae0560bb65..321bd5c009000 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -193,3 +193,14 @@ input.rename {
@@ -140,7 +140,7 @@ index f29ae0560b..321bd5c009 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index 1e90070929..cd69aeee0e 100644
+index 1e90070929125..cd69aeee0e00f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -10,7 +10,8 @@ import type {MeridianTabRowElement} from './tab_row.js';
@@ -154,7 +154,7 @@ index 1e90070929..cd69aeee0e 100644
        @mousedown="${this.onRowMousedown_}"
        @contextmenu="${this.onRowContextmenu_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index c1ecb2f627..3f72f469d6 100644
+index c1ecb2f62797c..3f72f469d6263 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -8,6 +8,8 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';

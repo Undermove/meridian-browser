@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 14 Nov 2026 20:01:39 +0400
-Subject: [PATCH 114/502] Meridian: Today's order by drag and drop; the
+Subject: [PATCH 114/535] Meridian: Today's order by drag and drop; the
  Workbench stays overnight and its closed sessions leave Mission Control; the
  agent's tab glows
 
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 98 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index eed0be4cf4..2e37c38ec1 100644
+index eed0be4cf4e06..2e37c38ec128d 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -517,6 +517,10 @@ interface SidebarHandler {
@@ -41,7 +41,7 @@ index eed0be4cf4..2e37c38ec1 100644
    // Pins a live tab: it becomes the live tab of a new item at `position`,
    // named `title` (empty: the page's title).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ddf718f236..62deb6fca4 100644
+index ddf718f236c46..62deb6fca4ad5 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -108,6 +108,7 @@
@@ -93,7 +93,7 @@ index ddf718f236..62deb6fca4 100644
    std::move(callback).Run(downloads_->List());
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4c636b6781..232bd0f206 100644
+index 4c636b67810f0..232bd0f206e52 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -129,6 +129,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -107,7 +107,7 @@ index 4c636b6781..232bd0f206 100644
                mojom::ItemPositionPtr position,
                const std::string& title) override;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index d5c4102355..261c47f587 100644
+index d5c4102355fd9..261c47f587291 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -251,10 +251,17 @@ WorkbenchHandler::~WorkbenchHandler() {
@@ -164,7 +164,7 @@ index d5c4102355..261c47f587 100644
            [](base::WeakPtr<WorkbenchHandler> self, std::string kind, int cols,
               int rows, mission::MissionControl::Registration registration,
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 392ce38a28..bb313cb258 100644
+index 392ce38a28f21..bb313cb258155 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -609,6 +609,10 @@ export class MeridianSidebarElement extends CrLitElement implements

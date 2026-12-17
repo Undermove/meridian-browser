@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 21:42:46 +0400
-Subject: [PATCH 206/502] Meridian: fewer browser crashes, and a reopen after
+Subject: [PATCH 206/535] Meridian: fewer browser crashes, and a reopen after
  one
 
 - LoadWaiter finished (and DeleteSoon'ed itself) more than once: a double free
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/crash_watcher_mac.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 77f73257cd..07fa7b3b8c 100644
+index 77f73257cd8bd..07fa7b3b8c28a 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -245,6 +245,12 @@ source_set("helper_modes") {
@@ -44,7 +44,7 @@ index 77f73257cd..07fa7b3b8c 100644
  
  source_set("meridian") {
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 5addb54053..4862043bd5 100644
+index 5addb54053ec8..4862043bd5e96 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -129,6 +129,14 @@ class LoadWaiter : public content::WebContentsObserver {
@@ -84,7 +84,7 @@ index 5addb54053..4862043bd5 100644
        host_ = nullptr;
 diff --git a/chrome/browser/meridian/crash_watcher_mac.cc b/chrome/browser/meridian/crash_watcher_mac.cc
 new file mode 100644
-index 0000000000..6c1201038d
+index 0000000000000..6c1201038d596
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_watcher_mac.cc
 @@ -0,0 +1,218 @@
@@ -308,7 +308,7 @@ index 0000000000..6c1201038d
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/crash_watcher_mac.h b/chrome/browser/meridian/crash_watcher_mac.h
 new file mode 100644
-index 0000000000..21d9fcb3de
+index 0000000000000..21d9fcb3de15c
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_watcher_mac.h
 @@ -0,0 +1,27 @@
@@ -340,7 +340,7 @@ index 0000000000..21d9fcb3de
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_CRASH_WATCHER_MAC_H_
 diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
-index 7bf21d81f3..c48eedfbba 100644
+index 7bf21d81f3dd4..c48eedfbba7d6 100644
 --- a/chrome/browser/meridian/helper_modes.cc
 +++ b/chrome/browser/meridian/helper_modes.cc
 @@ -5,6 +5,9 @@
@@ -368,19 +368,19 @@ index 7bf21d81f3..c48eedfbba 100644
  }
  
 diff --git a/components/performance_manager/graph/frame_node_impl.cc b/components/performance_manager/graph/frame_node_impl.cc
-index f9c09f4734..8f6acaec3d 100644
+index 5381a7dc42a4f..c209909081bfe 100644
 --- a/components/performance_manager/graph/frame_node_impl.cc
 +++ b/components/performance_manager/graph/frame_node_impl.cc
-@@ -492,9 +492,9 @@ void FrameNodeImpl::SetViewportIntersection(
-   // The outermost main frame or embedder is always fully intersecting with the
-   // viewport, so it is not tracked.
-   if (!parent_or_outer_document_or_embedder()) {
+@@ -1083,9 +1083,9 @@ bool FrameNodeImpl::CanSetViewportIntersection() const {
+           base::FeatureList::IsEnabled(blink::features::kPersistentWidgetAPI));
+       return false;
+     }
 -    mojo::ReportBadMessage(
--        "The viewport intersection is never sent for the outermost main "
+-        "Viewport intersection state is never sent for the outermost main "
 -        "frame.");
 +    // Meridian: SurfaceEmbedConnector::Detach also lands here, when a tab
 +    // embedded in the browser UI is detached (not a message from a renderer):
 +    // ReportBadMessage outside a mojo dispatch crashed the whole browser.
-     return;
+     return false;
    }
- 
+   return true;

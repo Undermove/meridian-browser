@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 4 Dec 2026 17:19:48 +0400
-Subject: [PATCH 493/502] Meridian: Arc import says what it couldn't bring
+Subject: [PATCH 492/535] Meridian: Arc import says what it couldn't bring
 
 - A wrong or changed "Arc Safe Storage" key: error "decrypt", nothing
   imported (what a wrong key opens by chance is garbage), said in Settings
@@ -35,7 +35,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  14 files changed, 269 insertions(+), 27 deletions(-)
 
 diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
-index b4360ae743..5a3a1934c2 100644
+index b4360ae743ae8..5a3a1934c285d 100644
 --- a/chrome/browser/meridian/arc_data.cc
 +++ b/chrome/browser/meridian/arc_data.cc
 @@ -1143,6 +1143,40 @@ bool ArcDataAvailable() {
@@ -80,7 +80,7 @@ index b4360ae743..5a3a1934c2 100644
    return !source.user_data.empty() && base::DirectoryExists(source.user_data);
  }
 diff --git a/chrome/browser/meridian/arc_data.h b/chrome/browser/meridian/arc_data.h
-index d0d1a7ed48..c0881af302 100644
+index d0d1a7ed48bd7..c0881af30280c 100644
 --- a/chrome/browser/meridian/arc_data.h
 +++ b/chrome/browser/meridian/arc_data.h
 @@ -57,6 +57,9 @@ struct ImportSource;
@@ -94,7 +94,7 @@ index d0d1a7ed48..c0881af302 100644
                  const ImportSource& source,
                  base::OnceCallback<void(ArcDataResult)> done);
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 48a15b0e64..18ab146496 100644
+index 48a15b0e6419a..18ab146496a68 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -106,8 +106,12 @@ class Converter {
@@ -140,7 +140,7 @@ index 48a15b0e64..18ab146496 100644
      std::vector<ArcSidebar::Tab> today;
      std::string unpinned = ContainerId(ids, "unpinned");
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
-index 0e75771580..e6436f32fe 100644
+index 0e7577158042a..e6436f32fea61 100644
 --- a/chrome/browser/meridian/arc_import.h
 +++ b/chrome/browser/meridian/arc_import.h
 @@ -43,6 +43,9 @@ struct ArcSidebar {
@@ -154,7 +154,7 @@ index 0e75771580..e6436f32fe 100644
  
  // The Meridian profile for an Arc profile folder: "" (the main one) for
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index af0ab625a0..216bd00fd9 100644
+index af0ab625a040c..216bd00fd9350 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -176,6 +176,26 @@ std::string ArcPassword(const ImportSource& source, std::string* error) {
@@ -322,7 +322,7 @@ index af0ab625a0..216bd00fd9 100644
    // Windows: while Arc is open nobody else can read its cookie databases,
    // not even to copy them. The person is told to quit Arc and try again,
 diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
-index 73fc3e64a6..003749cd44 100644
+index 73fc3e64a6eb3..003749cd44ad9 100644
 --- a/chrome/browser/meridian/arc_logins.h
 +++ b/chrome/browser/meridian/arc_logins.h
 @@ -59,8 +59,9 @@ struct ArcLoginsResult {
@@ -338,7 +338,7 @@ index 73fc3e64a6..003749cd44 100644
  };
  
 diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
-index ebbeb500ad..e178e21400 100644
+index ebbeb500ad12a..e178e214004c8 100644
 --- a/chrome/browser/meridian/chrome_import.cc
 +++ b/chrome/browser/meridian/chrome_import.cc
 @@ -342,6 +342,75 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
@@ -418,7 +418,7 @@ index ebbeb500ad..e178e21400 100644
    if (source.user_data.empty() || !base::DirectoryExists(source.user_data)) {
      return std::nullopt;
 diff --git a/chrome/browser/meridian/chrome_import.h b/chrome/browser/meridian/chrome_import.h
-index 392064b5ce..09d71f5ac9 100644
+index 392064b5cedaf..09d71f5ac9575 100644
 --- a/chrome/browser/meridian/chrome_import.h
 +++ b/chrome/browser/meridian/chrome_import.h
 @@ -24,6 +24,12 @@ struct ImportSource;
@@ -435,7 +435,7 @@ index 392064b5ce..09d71f5ac9 100644
  // A Bookmarks file's root -> pinned items (web pages and their folders).
  std::vector<Item> ChromeBookmarks(const base::DictValue& root);
 diff --git a/chrome/browser/meridian/other_import.cc b/chrome/browser/meridian/other_import.cc
-index 0f0b05cd96..0d5b1c1bfd 100644
+index 0f0b05cd96d30..0d5b1c1bfd166 100644
 --- a/chrome/browser/meridian/other_import.cc
 +++ b/chrome/browser/meridian/other_import.cc
 @@ -475,8 +475,14 @@ std::optional<ArcSidebar> ReadSidebarOf(const ImportSource& source) {
@@ -456,7 +456,7 @@ index 0f0b05cd96..0d5b1c1bfd 100644
  }
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 078d4cd161..8c6f9b933e 100644
+index 078d4cd161025..8c6f9b933ebbb 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -194,9 +194,12 @@ struct ArcPreview {
@@ -492,7 +492,7 @@ index 078d4cd161..8c6f9b933e 100644
                          string error);
    // Arc's saved passwords and cards only (the ones already here stay as they
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index df5d9a811e..bd8ec80fba 100644
+index df5d9a811ed93..bd8ec80fba6dc 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2654,9 +2654,10 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
@@ -536,7 +536,7 @@ index df5d9a811e..bd8ec80fba 100644
  
  void SidebarHandler::ClearToday() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
-index 5285fffd66..14d2c61c3b 100644
+index 5285fffd66d7a..14d2c61c3b118 100644
 --- a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
 @@ -32,3 +32,22 @@ export function arcDataSummary(r: ArcDataResult): string {
@@ -563,7 +563,7 @@ index 5285fffd66..14d2c61c3b 100644
 +            'before December 22.');
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 251a939f72..7b5ad23de5 100644
+index 251a939f722e4..7b5ad23de5342 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -24,6 +24,7 @@ import './hero_picker.js';
@@ -642,7 +642,7 @@ index 251a939f72..7b5ad23de5 100644
      // Yandex Browser keeps its passwords under a key of its own: nothing
      // to read them with. Said as it is, with the file way (if it gives one).
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 91e4acf4c9..cdfbef712c 100644
+index 91e4acf4c96a3..cdfbef712cc87 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -13,7 +13,7 @@ import {browserProxyFactory, UpdateStatus} from '../sidebar.mojom-webui.js';

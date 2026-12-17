@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 22:27:27 +0400
-Subject: [PATCH 351/502] Meridian: the first 1.x window on a 0.x profile
+Subject: [PATCH 351/535] Meridian: the first 1.x window on a 0.x profile
  explains the keychain question
 
 From 0.x (signed by Meridian itself) to 1.x (Apple's Developer ID) macOS
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 84 insertions(+), 36 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index b51b7c696c..e2bcf72a28 100644
+index b51b7c696c05c..e2bcf72a28cfd 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3901,6 +3901,16 @@ void SidebarHandler::MaybeShowWhatsNew() {
@@ -51,7 +51,7 @@ index b51b7c696c..e2bcf72a28 100644
    if (TestSwitchesAllowed()) {
      // Tests: only one that asks for it.
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
-index ba514b7dc5..6e2ceabe7b 100644
+index ba514b7dc53a3..6e2ceabe7b7db 100644
 --- a/chrome/browser/meridian/update_check.cc
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -82,6 +82,22 @@ bool IsNewer(std::string_view latest, std::string_view current) {
@@ -78,7 +78,7 @@ index ba514b7dc5..6e2ceabe7b 100644
    GURL gurl(url);
    return gurl.is_valid() &&
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index c81c4a0ad6..4eca5a9f28 100644
+index c81c4a0ad63ab..4eca5a9f2888c 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -52,6 +52,16 @@ std::string TrustedRequirement(const std::string& running);
@@ -99,7 +99,7 @@ index c81c4a0ad6..4eca5a9f28 100644
  // checksums it is verified against and their signature (empty when the
  // release has none), and the page for doing it by hand.
 diff --git a/chrome/browser/meridian/update_check_unittest.cc b/chrome/browser/meridian/update_check_unittest.cc
-index 650cda905c..4cd69191c9 100644
+index 650cda905c68d..4cd69191c9612 100644
 --- a/chrome/browser/meridian/update_check_unittest.cc
 +++ b/chrome/browser/meridian/update_check_unittest.cc
 @@ -26,6 +26,21 @@
@@ -125,7 +125,7 @@ index 650cda905c..4cd69191c9 100644
    const std::string team =
        "(anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] "
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
-index 5a1174d7f4..a6e003778c 100644
+index 5a1174d7f4a78..a6e003778c15f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 @@ -78,6 +78,18 @@ export function macAskLook(kind: string, app = 'Chrome'): MacAskLook {
@@ -148,7 +148,7 @@ index 5a1174d7f4..a6e003778c 100644
      default:
        return {
 diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts
-index 27c1f89fcf..be5a604904 100644
+index 27c1f89fcf45d..be5a604904deb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/system_ask.html.ts
 @@ -19,8 +19,9 @@ export function getHtml(this: MeridianSystemAskElement) {
@@ -164,7 +164,7 @@ index 27c1f89fcf..be5a604904 100644
      <footer>
        <button id="ok" class="btn primary" @click="${this.onOkClick_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.ts b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
-index 678758a46a..2233efe0d8 100644
+index 678758a46a501..2233efe0d817d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/system_ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
 @@ -3,7 +3,8 @@
@@ -201,7 +201,7 @@ index 678758a46a..2233efe0d8 100644
      default:
        return {
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.css b/chrome/browser/resources/webui_browser/meridian/update_sheet.css
-index 812c7732b2..ae9f6a1402 100644
+index 812c7732b288d..ae9f6a14025a2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.css
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.css
 @@ -145,22 +145,3 @@ a:hover {
@@ -228,7 +228,7 @@ index 812c7732b2..ae9f6a1402 100644
 -  color: var(--meridian-space);
 -}
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
-index 791317bb16..a3821d4396 100644
+index 791317bb165d0..a3821d4396e20 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 @@ -21,10 +21,6 @@ export function getHtml(this: MeridianUpdateSheetElement) {
@@ -243,7 +243,7 @@ index 791317bb16..a3821d4396 100644
        ${!this.notes_() ? html`
          <p class="muted">Fixes and improvements.</p>` :
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
-index 604c06b2a4..8100476e3d 100644
+index 604c06b2a4a28..8100476e3dfb2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 @@ -54,16 +54,6 @@ export class MeridianUpdateSheetElement extends CrLitElement {

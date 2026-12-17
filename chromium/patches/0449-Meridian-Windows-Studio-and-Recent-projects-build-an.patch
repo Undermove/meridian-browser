@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 30 Nov 2026 03:03:51 +0400
-Subject: [PATCH 449/502] Meridian: Windows: Studio and Recent projects build
+Subject: [PATCH 449/535] Meridian: Windows: Studio and Recent projects build
  and pass their tests
 
 Studio's folder paths use AppendASCII (a char literal isn't a Windows path), and the Recent projects tests expect the paths the way the code reports them, with Windows separators.
@@ -12,7 +12,7 @@ Studio's folder paths use AppendASCII (a char literal isn't a Windows path), and
  3 files changed, 5 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/recent_projects_unittest.cc b/chrome/browser/meridian/workbench/recent_projects_unittest.cc
-index be5beb984e..cd8d995d29 100644
+index be5beb984ee96..cd8d995d29bac 100644
 --- a/chrome/browser/meridian/workbench/recent_projects_unittest.cc
 +++ b/chrome/browser/meridian/workbench/recent_projects_unittest.cc
 @@ -35,7 +35,8 @@ class RecentProjectsTest : public testing::Test {
@@ -26,7 +26,7 @@ index be5beb984e..cd8d995d29 100644
      return p;
    }
 diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
-index 0fd0a7b099..a8e196f55b 100644
+index 0fd0a7b0990ff..a8e196f55bccb 100644
 --- a/chrome/browser/meridian/workbench/studio_core.cc
 +++ b/chrome/browser/meridian/workbench/studio_core.cc
 @@ -335,9 +335,9 @@ base::FilePath StudioHomeDir() {
@@ -42,7 +42,7 @@ index 0fd0a7b099..a8e196f55b 100644
  
  std::string StudioTaskFolderName(std::string_view title,
 diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
-index f7f58977c2..eb3b2b6b9f 100644
+index f7f58977c2252..eb3b2b6b9f68d 100644
 --- a/chrome/browser/meridian/workbench/studio_unittest.cc
 +++ b/chrome/browser/meridian/workbench/studio_unittest.cc
 @@ -156,7 +156,7 @@ TEST(StudioTest, TaskFolders) {

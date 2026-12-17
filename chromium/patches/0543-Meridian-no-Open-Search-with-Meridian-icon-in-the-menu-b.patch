@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 16 Dec 2026 14:29:31 +0400
+Subject: [PATCH] =?UTF-8?q?Meridian:=20no=20=C2=ABOpen=20Search=20with=20M?=
+ =?UTF-8?q?eridian=C2=BB=20icon=20in=20the=20menu=20bar?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Chromium's experimental Omnibox Everywhere (a search box over every app
+from the menu bar or tray) was switched on by the testing field trial
+config. It is off by default upstream; drop it from the config so new
+and existing users don't get the extra search icon.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../variations/fieldtrial_testing_config.json   | 17 -----------------
+ 1 file changed, 17 deletions(-)
+
+diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
+index 8a810d26b38..b3b9ac0a625 100644
+--- a/testing/variations/fieldtrial_testing_config.json
++++ b/testing/variations/fieldtrial_testing_config.json
+@@ -14357,23 +14357,6 @@
+             ]
+         }
+     ],
+-    "OmniboxEverywhere": [
+-        {
+-            "platforms": [
+-                "mac",
+-                "windows"
+-            ],
+-            "experiments": [
+-                {
+-                    "name": "Enabled",
+-                    "enable_features": [
+-                        "IPH_OmniboxEverywhereLensPromo",
+-                        "OmniboxEverywhere"
+-                    ]
+-                }
+-            ]
+-        }
+-    ],
+     "OmniboxFuseboxPopupVariations": [
+         {
+             "platforms": [

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 25 Nov 2026 07:39:35 +0400
-Subject: [PATCH 273/502] Meridian: 1.2.0's unit tests build and pass on
+Subject: [PATCH 273/535] Meridian: 1.2.0's unit tests build and pass on
  Windows
 
 The self-install, agent input and Insights tests made paths from string
@@ -17,7 +17,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 40 insertions(+), 32 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_input_unittest.cc b/chrome/browser/meridian/agent/agent_input_unittest.cc
-index e8ffd57ed6..c6056411df 100644
+index e8ffd57ed62cb..c6056411df777 100644
 --- a/chrome/browser/meridian/agent/agent_input_unittest.cc
 +++ b/chrome/browser/meridian/agent/agent_input_unittest.cc
 @@ -96,8 +96,8 @@ TEST(AgentInputTest, OfferedFileGoesToTheNextChooserOnce) {
@@ -81,7 +81,7 @@ index e8ffd57ed6..c6056411df 100644
                             &heard));
    Withdraw(&tab);
 diff --git a/chrome/browser/meridian/self_install_unittest.cc b/chrome/browser/meridian/self_install_unittest.cc
-index 5ef3f15fcd..904e298522 100644
+index 5ef3f15fcdf5e..904e2985221fd 100644
 --- a/chrome/browser/meridian/self_install_unittest.cc
 +++ b/chrome/browser/meridian/self_install_unittest.cc
 @@ -11,10 +11,10 @@ namespace {
@@ -130,7 +130,7 @@ index 5ef3f15fcd..904e298522 100644
  }
  
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
-index 11055f6681..df41eb1440 100644
+index 11055f66815a4..df41eb1440cd6 100644
 --- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -333,14 +333,21 @@ class AgentSessionsTest : public testing::Test {

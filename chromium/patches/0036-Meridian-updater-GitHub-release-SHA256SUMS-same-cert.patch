@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 23:23:20 +0400
-Subject: [PATCH 036/502] Meridian: updater (GitHub release, SHA256SUMS,
+Subject: [PATCH 036/535] Meridian: updater (GitHub release, SHA256SUMS,
  same-certificate check, swap and relaunch)
 
 A little after start and daily, Meridian asks GitHub for its latest
@@ -38,7 +38,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/updater.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 7c3b2d630c..53eee7472d 100644
+index 7c3b2d630c5de..53eee7472d66b 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -30,6 +30,8 @@ source_set("model") {
@@ -68,7 +68,7 @@ index 7c3b2d630c..53eee7472d 100644
      "ai/page_text_unittest.cc",
      "ai/process_runner_unittest.cc",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 083601ca45..45ec79f376 100644
+index 083601ca45120..45ec79f376669 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -44,6 +44,32 @@ struct Download {
@@ -128,7 +128,7 @@ index 083601ca45..45ec79f376 100644
    // bubbles and dialogs open on this window, by view class, after `action`
    // on the newest one: "" (none), "accept" or "cancel". Shown or not: macOS
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1e25dbdea0..236bbe0429 100644
+index 1e25dbdea02da..236bbe04298d7 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -177,6 +177,8 @@ SidebarHandler::SidebarHandler(
@@ -174,7 +174,7 @@ index 1e25dbdea0..236bbe0429 100644
                                   TestBubblesCallback callback) {
    std::vector<std::string> names;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index c53e7dd114..c9b581dd8a 100644
+index c53e7dd11496a..c9b581dd8af53 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -17,6 +17,7 @@
@@ -210,7 +210,7 @@ index c53e7dd114..c9b581dd8a 100644
    void AddProfile(const std::string& name,
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
 new file mode 100644
-index 0000000000..00624b6c0c
+index 0000000000000..00624b6c0ca11
 --- /dev/null
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -0,0 +1,167 @@
@@ -383,7 +383,7 @@ index 0000000000..00624b6c0c
 +}  // namespace meridian::update
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
 new file mode 100644
-index 0000000000..4c7f98b5cd
+index 0000000000000..4c7f98b5cd8b0
 --- /dev/null
 +++ b/chrome/browser/meridian/update_check.h
 @@ -0,0 +1,62 @@
@@ -451,7 +451,7 @@ index 0000000000..4c7f98b5cd
 +#endif  // CHROME_BROWSER_MERIDIAN_UPDATE_CHECK_H_
 diff --git a/chrome/browser/meridian/update_check_unittest.cc b/chrome/browser/meridian/update_check_unittest.cc
 new file mode 100644
-index 0000000000..98f0100ebb
+index 0000000000000..98f0100ebb33e
 --- /dev/null
 +++ b/chrome/browser/meridian/update_check_unittest.cc
 @@ -0,0 +1,103 @@
@@ -560,7 +560,7 @@ index 0000000000..98f0100ebb
 +}  // namespace meridian::update
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
 new file mode 100644
-index 0000000000..bfc826fa53
+index 0000000000000..bfc826fa53879
 --- /dev/null
 +++ b/chrome/browser/meridian/updater.cc
 @@ -0,0 +1,435 @@
@@ -1001,7 +1001,7 @@ index 0000000000..bfc826fa53
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/updater.h b/chrome/browser/meridian/updater.h
 new file mode 100644
-index 0000000000..b8b94da0f1
+index 0000000000000..b8b94da0f137e
 --- /dev/null
 +++ b/chrome/browser/meridian/updater.h
 @@ -0,0 +1,95 @@
@@ -1101,7 +1101,7 @@ index 0000000000..b8b94da0f1
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_UPDATER_H_
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 4f386b3c1b..91b610c08b 100644
+index 4f386b3c1b928..91b610c08bec5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -166,6 +166,29 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -1135,7 +1135,7 @@ index 4f386b3c1b..91b610c08b 100644
              <h2>Chromium</h2>
              <div class="card">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index ce00a15456..00f3a83fef 100644
+index ce00a15456935..00f3a83fefdbc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -9,8 +9,8 @@
@@ -1239,7 +1239,7 @@ index ce00a15456..00f3a83fef 100644
  
    // ---------------------------------------------------------- profiles
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 476bb3e668..c67d3adb8c 100644
+index 476bb3e668b1d..c67d3adb8c54b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -193,6 +193,25 @@ button {
@@ -1269,7 +1269,7 @@ index 476bb3e668..c67d3adb8c 100644
  
  .icon-btn.downloads {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 00dbec894a..8e08ec71c1 100644
+index 00dbec894a38f..8e08ec71c1a7a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -54,6 +54,13 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -1287,7 +1287,7 @@ index 00dbec894a..8e08ec71c1 100644
    <slot name="bottom-start"></slot>
    <button id="workbenchButton" class="icon-btn" title="Workbench (⇧⌘E)"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index b292987fa3..0f32475c19 100644
+index b292987fa3ed9..0f32475c19a8b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -22,8 +22,8 @@ import type {NodeId} from '/tab_strip_api/tab_strip_api_types.mojom-webui.js';

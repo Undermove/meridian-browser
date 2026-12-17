@@ -52,8 +52,12 @@ sign_all() {
   # without a prompt unless it may send them.
   cp "$ent/plain.plist" "$ent/agents.plist"
   /usr/libexec/PlistBuddy -c "Add :com.apple.security.automation.apple-events bool true" "$ent/agents.plist"
+  # Meridian Space Dive (Space Dive's own copy of the helper) listens for dictation: under the
+  # hardened runtime the microphone is refused, with no prompt at all, without this.
+  cp "$ent/agents.plist" "$ent/spacedive.plist"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.security.device.audio-input bool true" "$ent/spacedive.plist"
   if [ -z "$TEAM" ]; then
-    for f in app jit plain agents; do
+    for f in app jit plain agents spacedive; do
       /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$ent/$f.plist"
     done
   else
@@ -74,6 +78,7 @@ sign_all() {
     case "$(basename "$helper")" in
       *Renderer*|*GPU*) "${cs[@]}" --options "${restrict}kill,runtime" --entitlements "$ent/jit.plist" "$helper" ;;
       *" Agents.app") "${cs[@]}" --options runtime --entitlements "$ent/agents.plist" "$helper" ;;
+      *" Space Dive.app") "${cs[@]}" --options runtime --entitlements "$ent/spacedive.plist" "$helper" ;;
       *) "${cs[@]}" --options runtime --entitlements "$ent/plain.plist" "$helper" ;;
     esac
   done

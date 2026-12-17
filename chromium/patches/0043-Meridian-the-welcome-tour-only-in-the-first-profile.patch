@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 19:15:51 +0400
-Subject: [PATCH 043/502] Meridian: the welcome tour only in the first profile
+Subject: [PATCH 043/535] Meridian: the welcome tour only in the first profile
 
 Bringing Arc over during the tour can make a profile for another Arc profile;
 its window opened in the same frame with a tour of its own, so people saw the
@@ -14,7 +14,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 236bbe0429..238e2ad0f5 100644
+index 236bbe04298d7..238e2ad0f5cc5 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -57,6 +57,7 @@

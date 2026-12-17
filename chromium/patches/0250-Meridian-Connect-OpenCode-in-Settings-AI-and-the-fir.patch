@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 20:03:19 +0400
-Subject: [PATCH 250/502] =?UTF-8?q?Meridian:=20Connect=20OpenCode=20in=20S?=
+Subject: [PATCH 250/535] =?UTF-8?q?Meridian:=20Connect=20OpenCode=20in=20S?=
  =?UTF-8?q?ettings=20=E2=80=BA=20AI=20and=20the=20first=20run?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/agent/agent_cli_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 4bc970aae7..6fc293db56 100644
+index 4bc970aae73c7..6fc293db565da 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -226,6 +226,19 @@ source_set("mission_hook") {
@@ -88,7 +88,7 @@ index 4bc970aae7..6fc293db56 100644
      ":guard_hook",
      ":mission_hook",
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index a3a9104d74..ed8e9853c4 100644
+index a3a9104d745d0..ed8e9853c4faf 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -241,8 +241,146 @@ bool ConnectDesktop(std::string* output) {
@@ -275,7 +275,7 @@ index a3a9104d74..ed8e9853c4 100644
      if (cli.id != id) {
        continue;
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index 0720716ce2..37314168b2 100644
+index 0720716ce2f1e..37314168b28b0 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -8,6 +8,8 @@
@@ -324,7 +324,7 @@ index 0720716ce2..37314168b2 100644
  bool ConnectAgentCli(const std::string& id, std::string* output);
 diff --git a/chrome/browser/meridian/agent/agent_cli_unittest.cc b/chrome/browser/meridian/agent/agent_cli_unittest.cc
 new file mode 100644
-index 0000000000..8a13740a48
+index 0000000000000..8a13740a48908
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_cli_unittest.cc
 @@ -0,0 +1,160 @@
@@ -489,7 +489,7 @@ index 0000000000..8a13740a48
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index a2f8e3ba8d..e4e23d50f1 100644
+index a2f8e3ba8d754..e4e23d50f1e02 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -467,15 +467,16 @@ struct SearchKeyword {
@@ -513,7 +513,7 @@ index a2f8e3ba8d..e4e23d50f1 100644
  };
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 1311cc1dcc..3df4517285 100644
+index 1311cc1dcce67..3df451728572d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -232,8 +232,10 @@ export class MeridianOnboardingElement extends CrLitElement {
@@ -539,7 +539,7 @@ index 1311cc1dcc..3df4517285 100644
        }
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index cb23097a46..d425f062bf 100644
+index cb23097a46eb4..d425f062bf62c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -787,10 +787,10 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -558,7 +558,7 @@ index cb23097a46..d425f062bf 100644
                ${this.connecting_.name}'s MCP servers:</p>`}
            <pre class="command">${this.connecting_.command}</pre>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index e706828d5d..6c9f3f8f77 100644
+index e706828d5daa1..6c9f3f8f77e66 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -778,10 +778,14 @@ export class MeridianSettingsElement extends CrLitElement {

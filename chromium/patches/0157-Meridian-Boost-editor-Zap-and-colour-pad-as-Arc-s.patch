@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 17 Nov 2026 21:59:14 +0400
-Subject: [PATCH 157/502] Meridian: Boost editor, Zap and colour pad as Arc's
+Subject: [PATCH 157/535] Meridian: Boost editor, Zap and colour pad as Arc's
 
 The editor is a card at the right of the page: a colour pad with a rim of
 hues and two knobs (the colour, and the page's dark in it), dark or light,
@@ -39,7 +39,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index f79cf60331..8d9976c549 100644
+index f79cf60331b6f..8d9976c549d99 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1738,7 +1738,8 @@ void AgentService::SetBoost(std::unique_ptr<Call> call) {
@@ -53,7 +53,7 @@ index f79cf60331..8d9976c549 100644
                  value.Set(key, v->Clone());
                }
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index fb9ceb5e58..a80844c151 100644
+index fb9ceb5e58d58..a80844c151fb7 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -633,6 +633,26 @@
@@ -84,7 +84,7 @@ index fb9ceb5e58..a80844c151 100644
       "type": "boolean",
       "description": "Delete the site's boost."
 diff --git a/chrome/browser/meridian/boosts/boost_service.cc b/chrome/browser/meridian/boosts/boost_service.cc
-index 1c5927ae5b..27e84b9a3a 100644
+index 1c5927ae5bb71..27e84b9a3a7c0 100644
 --- a/chrome/browser/meridian/boosts/boost_service.cc
 +++ b/chrome/browser/meridian/boosts/boost_service.cc
 @@ -109,7 +109,15 @@ base::DictValue Boost::ToValue() const {
@@ -219,7 +219,7 @@ index 1c5927ae5b..27e84b9a3a 100644
    std::string host = BoostHostFor(url);
    std::vector<const Boost*> out;
 diff --git a/chrome/browser/meridian/boosts/boost_service.h b/chrome/browser/meridian/boosts/boost_service.h
-index 6a3759c6c1..a20d94e690 100644
+index 6a3759c6c1dd8..a20d94e69075b 100644
 --- a/chrome/browser/meridian/boosts/boost_service.h
 +++ b/chrome/browser/meridian/boosts/boost_service.h
 @@ -42,10 +42,25 @@ struct Boost {
@@ -259,7 +259,7 @@ index 6a3759c6c1..a20d94e690 100644
    std::vector<const Boost*> ForUrl(const GURL& url) const;
    // Adds it, or replaces the one with its id. A new one gets an id. Returns
 diff --git a/chrome/browser/meridian/boosts/boost_service_unittest.cc b/chrome/browser/meridian/boosts/boost_service_unittest.cc
-index 1c9c30cbe2..c0c3733536 100644
+index 1c9c30cbe2c2f..c0c3733536456 100644
 --- a/chrome/browser/meridian/boosts/boost_service_unittest.cc
 +++ b/chrome/browser/meridian/boosts/boost_service_unittest.cc
 @@ -68,6 +68,38 @@ TEST(BoostServiceTest, PageCssHasZapsHueAndFont) {
@@ -302,7 +302,7 @@ index 1c9c30cbe2..c0c3733536 100644
    base::test::TaskEnvironment env;
    BoostService service{base::FilePath()};
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index ed0caf93b1..0991ff4d58 100644
+index ed0caf93b12ba..0991ff4d58395 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -44,33 +44,68 @@ constexpr char kApplyCss[] = R"((css) => {
@@ -674,7 +674,7 @@ index ed0caf93b1..0991ff4d58 100644
              }
              s->Set(std::move(boost));
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.h b/chrome/browser/meridian/boosts/boost_tab_helper.h
-index 80b4d1d020..3f02c97b3e 100644
+index 80b4d1d020911..3f02c97b3ea6a 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.h
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.h
 @@ -33,13 +33,16 @@ class BoostTabHelper : public content::WebContentsObserver,
@@ -715,7 +715,7 @@ index 80b4d1d020..3f02c97b3e 100644
  
    WEB_CONTENTS_USER_DATA_KEY_DECL();
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 5deab2e444..323cccbdad 100644
+index 5deab2e444340..323cccbdad588 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -291,13 +291,28 @@ struct Boost {
@@ -760,7 +760,7 @@ index 5deab2e444..323cccbdad 100644
    // macOS: hides the window's traffic lights while the sidebar is hidden (they
    // come back with it), like Arc.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1b64130240..0f06b8bfd2 100644
+index 1b64130240217..0f06b8bfd2c04 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2954,6 +2954,14 @@ mojom::BoostPtr ToMojom(const Boost& b) {
@@ -834,7 +834,7 @@ index 1b64130240..0f06b8bfd2 100644
            [](ImproveBoostCallback callback, std::string error,
               std::string summary) { std::move(callback).Run(error, summary); },
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index fa86b7b70d..70ea7d7b7d 100644
+index fa86b7b70d875..70ea7d7b7d677 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -163,8 +163,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -850,7 +850,7 @@ index fa86b7b70d..70ea7d7b7d 100644
    void SetWindowControlsVisible(bool visible) override;
    void TestCommand(int32_t command_id) override;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 362d20b7c5..eea197b1e9 100644
+index 362d20b7c5ca2..eea197b1e9ee1 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -41,6 +41,8 @@ build_webui("build") {
@@ -871,7 +871,7 @@ index 362d20b7c5..eea197b1e9 100644
      "meridian/mission.css",
      "meridian/command_bar.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index ae1d3f3f58..485da425f9 100644
+index ae1d3f3f58be4..485da425f9728 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -110,6 +110,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -884,7 +884,7 @@ index ae1d3f3f58..485da425f9 100644
          @tab-added="${this.onTabAdded_}"
          @tab-closed="${this.onTabClosed_}" @tab-updated="${this.onTabUpdated_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 5d240235a2..e40cac77b3 100644
+index 599caf71db1af..9ba32f40cf6b6 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -23,6 +23,7 @@ import './meridian/tidy.js';
@@ -911,7 +911,7 @@ index 5d240235a2..e40cac77b3 100644
      contentRegion: ContentRegionElement,
      sidePanel: SidePanelElement,
      tabstrip: MeridianSidebarElement,
-@@ -1082,6 +1085,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1084,6 +1087,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
        case 'arc-extensions':
          this.$.settings.show(this.$.tabstrip.spaces(), 'member');
          break;
@@ -925,7 +925,7 @@ index 5d240235a2..e40cac77b3 100644
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 new file mode 100644
-index 0000000000..5ac25d03d4
+index 0000000000000..5ac25d03d43ce
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -0,0 +1,429 @@
@@ -1360,7 +1360,7 @@ index 0000000000..5ac25d03d4
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 new file mode 100644
-index 0000000000..4ccd22f2db
+index 0000000000000..4ccd22f2db682
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -0,0 +1,132 @@
@@ -1498,7 +1498,7 @@ index 0000000000..4ccd22f2db
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 new file mode 100644
-index 0000000000..fe71a690f4
+index 0000000000000..fe71a690f44a3
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -0,0 +1,511 @@
@@ -2014,7 +2014,7 @@ index 0000000000..fe71a690f4
 +customElements.define(
 +    MeridianBoostEditorElement.is, MeridianBoostEditorElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index d296f2ff9e..da44c9873e 100644
+index d296f2ff9e6f3..da44c9873e9cd 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -90,7 +90,8 @@ export type IconName =
@@ -2037,7 +2037,7 @@ index d296f2ff9e..da44c9873e 100644
        return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><rect x="11.5" y="11.5" width="6.5" height="5" rx="1" fill="currentColor" stroke="none"/></svg>`;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index fe5b256970..94459df879 100644
+index fe5b2569707a1..94459df879d59 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -356,222 +356,34 @@ button.row:hover {
@@ -2278,7 +2278,7 @@ index fe5b256970..94459df879 100644
 +  color: var(--meridian-text);
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 8e9709719a..5a4622b9c2 100644
+index 8e9709719ab96..5a4622b9c2fd5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -11,88 +11,6 @@ export function getHtml(this: MeridianSiteControlElement) {
@@ -2436,7 +2436,7 @@ index 8e9709719a..5a4622b9c2 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index c637913477..6017e2727f 100644
+index c63791347713a..6017e2727fed0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -67,15 +67,8 @@ export class MeridianSiteControlElement extends CrLitElement {

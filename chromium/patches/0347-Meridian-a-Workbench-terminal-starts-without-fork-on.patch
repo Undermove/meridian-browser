@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 00:36:02 +0400
-Subject: [PATCH 347/502] Meridian: a Workbench terminal starts without fork on
+Subject: [PATCH 347/535] Meridian: a Workbench terminal starts without fork on
  the Mac
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -44,7 +44,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 243 insertions(+)
 
 diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
-index 66f5e58c65..81c28ed348 100644
+index 66f5e58c656f0..81c28ed3486da 100644
 --- a/chrome/browser/meridian/helper_modes.cc
 +++ b/chrome/browser/meridian/helper_modes.cc
 @@ -14,6 +14,7 @@
@@ -70,7 +70,7 @@ index 66f5e58c65..81c28ed348 100644
      return workbench::RunSecretGuard(argc, argv);
    }
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index d7e064589f..05ac8b1b00 100644
+index d7e064589feb8..05ac8b1b00802 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -15,10 +15,16 @@
@@ -223,7 +223,7 @@ index d7e064589f..05ac8b1b00 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
-index 48c3c41162..dca556a5f4 100644
+index 48c3c4116287b..dca556a5f4d8f 100644
 --- a/chrome/browser/meridian/workbench/terminal.h
 +++ b/chrome/browser/meridian/workbench/terminal.h
 @@ -83,6 +83,13 @@ class Terminal {
@@ -241,7 +241,7 @@ index 48c3c41162..dca556a5f4 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERMINAL_H_
 diff --git a/chrome/browser/meridian/workbench/terminal_unittest.cc b/chrome/browser/meridian/workbench/terminal_unittest.cc
-index da45517de7..7ef255a6cd 100644
+index da45517de7388..7ef255a6cd536 100644
 --- a/chrome/browser/meridian/workbench/terminal_unittest.cc
 +++ b/chrome/browser/meridian/workbench/terminal_unittest.cc
 @@ -5,14 +5,35 @@

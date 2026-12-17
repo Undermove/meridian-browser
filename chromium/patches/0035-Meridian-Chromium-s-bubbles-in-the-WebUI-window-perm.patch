@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 23:07:26 +0400
-Subject: [PATCH 035/502] Meridian: Chromium's bubbles in the WebUI window
+Subject: [PATCH 035/535] Meridian: Chromium's bubbles in the WebUI window
  (permissions, multiple downloads, save password)
 
 There's no toolbar or location bar: the stub location bar reports itself
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 91 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 641d7d8cf7..083601ca45 100644
+index 641d7d8cf714b..083601ca45120 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -352,6 +352,12 @@ interface SidebarHandler {
@@ -40,7 +40,7 @@ index 641d7d8cf7..083601ca45 100644
        => (string space_id);
    UpdateSpace(string space_id, string name, string icon, string color,
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4b7728998e..1e25dbdea0 100644
+index 4b7728998e5ee..1e25dbdea02da 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -78,6 +78,9 @@
@@ -96,7 +96,7 @@ index 4b7728998e..1e25dbdea0 100644
                                  AddProfileCallback callback) {
    std::vector<std::string> taken;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 87db904cc8..c53e7dd114 100644
+index 87db904cc8082..c53e7dd11496a 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -100,6 +100,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -109,7 +109,7 @@ index 87db904cc8..c53e7dd114 100644
                    AddProfileCallback callback) override;
    void RenameProfile(const std::string& profile_id,
 diff --git a/chrome/browser/ui/views/bubble_anchor_util_views.cc b/chrome/browser/ui/views/bubble_anchor_util_views.cc
-index 97995fe36d..a312081a42 100644
+index 97995fe36d686..a312081a42d45 100644
 --- a/chrome/browser/ui/views/bubble_anchor_util_views.cc
 +++ b/chrome/browser/ui/views/bubble_anchor_util_views.cc
 @@ -138,6 +138,11 @@ AnchorConfiguration GetPageInfoAnchorConfiguration(
@@ -144,12 +144,12 @@ index 97995fe36d..a312081a42 100644
    int x_within_browser_view = browser_view->GetMirroredXInView(
        bubble_anchor_util::kNoToolbarLeftOffset);
 diff --git a/chrome/browser/ui/views/passwords/password_bubble_view_base.cc b/chrome/browser/ui/views/passwords/password_bubble_view_base.cc
-index eaa797c6a1..94398b25e6 100644
+index 5efb3b8d513a2..a0c25510a5b75 100644
 --- a/chrome/browser/ui/views/passwords/password_bubble_view_base.cc
 +++ b/chrome/browser/ui/views/passwords/password_bubble_view_base.cc
-@@ -6,7 +6,10 @@
- 
+@@ -10,7 +10,10 @@
  #include "base/functional/bind.h"
+ #include "base/not_fatal_until.h"
  #include "base/notreached.h"
 +#include "chrome/browser/platform_util.h"
  #include "chrome/browser/profiles/profile.h"
@@ -158,8 +158,8 @@ index eaa797c6a1..94398b25e6 100644
  #include "chrome/browser/ui/actions/chrome_action_id.h"
  #include "chrome/browser/ui/browser_actions.h"
  #include "chrome/browser/ui/browser_element_identifiers.h"
-@@ -64,12 +67,16 @@ void PasswordBubbleViewBase::ShowBubble(content::WebContents* web_contents,
-          !g_manage_passwords_bubble_->GetWidget()->IsVisible());
+@@ -65,12 +68,16 @@ void PasswordBubbleViewBase::ShowBubble(content::WebContents* web_contents,
+   CHECK(!g_manage_passwords_bubble_, base::NotFatalUntil::M162);
  
    auto* button_provider = ToolbarButtonProvider::From(browser);
 +  // Meridian (WebUI browser): no toolbar, so the bubble sits where page info
@@ -178,7 +178,7 @@ index eaa797c6a1..94398b25e6 100644
  
    PasswordBubbleViewBase* bubble = CreateBubble(web_contents, anchor, reason);
    CHECK(bubble, base::NotFatalUntil::M162);
-@@ -85,7 +92,21 @@ void PasswordBubbleViewBase::ShowBubble(content::WebContents* web_contents,
+@@ -86,7 +93,21 @@ void PasswordBubbleViewBase::ShowBubble(content::WebContents* web_contents,
    // (e.g. a button), it will automatically be used as the
    // highlighted button by BubbleDialogDelegate. If not, we set the page action
    // icon as the highlighted button here.
@@ -202,7 +202,7 @@ index eaa797c6a1..94398b25e6 100644
          kPasswordsOmniboxKeyIconElementId);
    }
 diff --git a/chrome/browser/ui/webui_browser/webui_stub_location_bar.cc b/chrome/browser/ui/webui_browser/webui_stub_location_bar.cc
-index 4d17c35698..df0b11f3f3 100644
+index 4d17c35698f8c..df0b11f3f34f6 100644
 --- a/chrome/browser/ui/webui_browser/webui_stub_location_bar.cc
 +++ b/chrome/browser/ui/webui_browser/webui_stub_location_bar.cc
 @@ -142,8 +142,9 @@ bool WebUIStubLocationBar::IsVisible() const {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 14:58:21 +0400
-Subject: [PATCH 405/502] =?UTF-8?q?Meridian=20beta5.3:=20Studio=20beside?=
+Subject: [PATCH 405/535] =?UTF-8?q?Meridian=20beta5.3:=20Studio=20beside?=
  =?UTF-8?q?=20a=20site=20keeps=20its=20chat's=20share=20(remembered=20when?=
  =?UTF-8?q?=20dragged);=20the=20phone=20takes=20the=20page's=20place=20in?=
  =?UTF-8?q?=20Studio's=20split=20and=20gives=20it=20back;=20no=20touch=20c?=
@@ -37,7 +37,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 254 insertions(+), 27 deletions(-)
 
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index af2c7bb7f1..531a9c6b77 100644
+index af2c7bb7f11da..531a9c6b77a32 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -65,6 +65,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -49,7 +49,7 @@ index af2c7bb7f1..531a9c6b77 100644
    registry->RegisterBooleanPref(kStudioFigma, false);
    registry->RegisterBooleanPref(kStudioPersonaOffered, false);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 1696c0ca01..e43f2b3fa6 100644
+index 1696c0ca01dcf..e43f2b3fa613d 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -130,6 +130,9 @@ inline constexpr char kCleanLinks[] = "meridian.clean_links";
@@ -63,7 +63,7 @@ index 1696c0ca01..e43f2b3fa6 100644
  // manager, everyday); "" until they pick.
  inline constexpr char kStudioPersona[] = "meridian.studio.persona";
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 362e9a02c0..6394dae9af 100644
+index 362e9a02c0694..6394dae9af061 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -5072,6 +5072,21 @@ void SidebarHandler::SetSplitRatio(const std::string& split_id, double ratio) {
@@ -89,7 +89,7 @@ index 362e9a02c0..6394dae9af 100644
      }
    }
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index 081fac05b2..e8bcfba8fc 100644
+index 081fac05b2d29..e8bcfba8fc6bb 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -12,6 +12,8 @@
@@ -284,7 +284,7 @@ index 081fac05b2..e8bcfba8fc 100644
           base::DictValue().Set("userAgent", d.ua).Set("platform", d.platform));
    s.Send("Emulation.setEmulatedMedia",
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index 6ac4269042..40ef7c0db3 100644
+index 6ac4269042954..40ef7c0db3fe3 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -12,6 +12,7 @@
@@ -331,7 +331,7 @@ index 6ac4269042..40ef7c0db3 100644
    base::WeakPtrFactory<ToolkitTabHelper> weak_factory_{this};
  
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 4e9e6b0da9..15faadc8e7 100644
+index 4e9e6b0da93ad..15faadc8e7f15 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -23,6 +23,7 @@
@@ -361,7 +361,7 @@ index 4e9e6b0da9..15faadc8e7 100644
        // `name` is the tool: system, contrast, lens, camera, phone, or shot (a
        // snapshot of the element marked data-demo-shot, as a bug card).
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index f4a1e034f6..aec051405c 100644
+index f4a1e034f621b..aec051405c82d 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -4,6 +4,8 @@
@@ -476,7 +476,7 @@ index f4a1e034f6..aec051405c 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
-index 8a2e283a6b..e41f6aec8a 100644
+index 8a2e283a6b88c..e41f6aec8a255 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.css
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.css
 @@ -624,16 +624,17 @@ button:disabled {
@@ -516,7 +516,7 @@ index 8a2e283a6b..e41f6aec8a 100644
 +  color: var(--waiting);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index 185db3ca49..a00964f101 100644
+index 185db3ca49e4e..a00964f101e8b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -62,10 +62,14 @@ export function getHtml(this: MeridianMissionElement) {
@@ -538,7 +538,7 @@ index 185db3ca49..a00964f101 100644
                  </div>
                  <div class="line2">
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index 19f5171d35..bb151eb733 100644
+index 19f5171d35f59..bb151eb733c29 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -123,6 +123,11 @@ export interface MissionSpaceChip {

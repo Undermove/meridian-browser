@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 18:12:54 +0400
-Subject: [PATCH 203/502] Meridian: agents get a clear refusal for file:// URLs
+Subject: [PATCH 203/535] Meridian: agents get a clear refusal for file:// URLs
  instead of https://file///
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index fe9f48d616..9c52bf2dd3 100644
+index fe9f48d6167ac..9c52bf2dd3a6a 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1247,6 +1247,15 @@ GURL ToUrl(Profile* profile, const std::string& text) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 02:03:34 +0400
-Subject: [PATCH 089/502] =?UTF-8?q?A=20=E2=87=A7-clicked=20link=20opens=20?=
+Subject: [PATCH 089/535] =?UTF-8?q?A=20=E2=87=A7-clicked=20link=20opens=20?=
  =?UTF-8?q?in=20Peek,=20as=20in=20Arc?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 26 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/space_profiles.cc b/chrome/browser/meridian/space_profiles.cc
-index 3a7e949f34..dd2fae6cb3 100644
+index 3a7e949f345e9..dd2fae6cb3c49 100644
 --- a/chrome/browser/meridian/space_profiles.cc
 +++ b/chrome/browser/meridian/space_profiles.cc
 @@ -157,6 +157,12 @@ bool HoldsSpaceTabs(BrowserWindowInterface* browser) {
@@ -36,7 +36,7 @@ index 3a7e949f34..dd2fae6cb3 100644
    Profile* own = browser->GetProfile();
    if (!HoldsSpaceTabs(browser)) {
 diff --git a/chrome/browser/meridian/space_profiles.h b/chrome/browser/meridian/space_profiles.h
-index dd949ee851..69d837cadd 100644
+index dd949ee8513fa..69d837cadd17f 100644
 --- a/chrome/browser/meridian/space_profiles.h
 +++ b/chrome/browser/meridian/space_profiles.h
 @@ -50,6 +50,10 @@ void PreloadSpaceProfiles(Profile* main);
@@ -51,7 +51,7 @@ index dd949ee851..69d837cadd 100644
  // is opened from) if it has one, else the active space's. The browser's own
  // for any other window.
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index 80a6a3b850..f4030c0979 100644
+index a7a688a80f11e..7f5031ee416a4 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -5,6 +5,7 @@
@@ -62,7 +62,7 @@ index 80a6a3b850..f4030c0979 100644
  
  #include <algorithm>
  #include <memory>
-@@ -1303,8 +1304,22 @@ base::WeakPtr<content::NavigationHandle> ShowTabModalPopup(
+@@ -1339,8 +1340,22 @@ base::WeakPtr<content::NavigationHandle> ShowTabModalPopup(
  }  // namespace internal
  
  base::WeakPtr<content::NavigationHandle> Navigate(NavigateParams* params) {

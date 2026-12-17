@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 11:01:09 +0400
-Subject: [PATCH 369/502] Meridian: the site controls' sliders sit centred in
+Subject: [PATCH 369/535] Meridian: the site controls' sliders sit centred in
  their square
 
 The sliders at the end of the URL pill are a cr-button; their glyph sat on
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index c8628fc3d2..8cb16831e1 100644
+index c8628fc3d2021..8cb16831e1a77 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -298,10 +298,21 @@ cr-icon-button {
@@ -62,7 +62,7 @@ index c8628fc3d2..8cb16831e1 100644
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs b/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs
 new file mode 100644
-index 0000000000..49d14d902b
+index 0000000000000..49d14d902b3bf
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs
 @@ -0,0 +1,221 @@

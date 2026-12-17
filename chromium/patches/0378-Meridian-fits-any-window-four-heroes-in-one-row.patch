@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 13:54:09 +0400
-Subject: [PATCH 378/502] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+Subject: [PATCH 378/535] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
  =?UTF-8?q?=D0=B2=D1=8B=3F=C2=BB=20fits=20any=20window,=20four=20heroes=20?=
  =?UTF-8?q?in=20one=20row?=
 MIME-Version: 1.0
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 132 insertions(+), 33 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index 61e69ff934..9b34e8cb3a 100644
+index 61e69ff9344d5..9b34e8cb3aa02 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 @@ -10,12 +10,22 @@
@@ -222,7 +222,7 @@ index 61e69ff934..9b34e8cb3a 100644
  .pc:focus-visible { outline: none; }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
-index 5ea5eae02f..af575714e9 100644
+index 5ea5eae02fec2..af575714e9dc7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.html.ts
 @@ -12,7 +12,7 @@ export function getHtml(this: MeridianHeroPickerElement) {
@@ -257,7 +257,7 @@ index 5ea5eae02f..af575714e9 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 9ad4ef9de5..42e7751cd6 100644
+index 9ad4ef9de5d1e..42e7751cd6490 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -112,6 +112,14 @@ export const HERO_TEXT = RU ?
@@ -337,7 +337,7 @@ index 9ad4ef9de5..42e7751cd6 100644
      return `meridian/persona/hero-${h.k}.webp`;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index 29c82d67fb..0fc0ff998d 100644
+index 29c82d67fbfd9..0fc0ff998d2c0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -1242,5 +1242,8 @@ kbd {

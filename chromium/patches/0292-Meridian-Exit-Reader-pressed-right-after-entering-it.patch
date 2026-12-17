@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 14:17:35 +0400
-Subject: [PATCH 292/502] Meridian: Exit Reader pressed right after entering it
+Subject: [PATCH 292/535] Meridian: Exit Reader pressed right after entering it
  leaves too
 
 The reading view still on its way in (visible but not committed, or coming
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 22 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index b2318e9213..c1b63ff79b 100644
+index b2318e9213eaf..c1b63ff79bfef 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -575,7 +575,11 @@ void SidebarHandler::ToggleReader(ToggleReaderCallback callback) {

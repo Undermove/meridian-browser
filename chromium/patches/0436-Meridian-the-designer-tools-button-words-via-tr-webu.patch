@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:28:16 +0400
-Subject: [PATCH 436/502] Meridian: the designer tools' button words via tr()
+Subject: [PATCH 436/535] Meridian: the designer tools' button words via tr()
  (webui lint: no variables in a template file)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 3 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 644187bf05..70562de1f0 100644
+index 644187bf05334..70562de1f000f 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -6,12 +6,9 @@ import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';

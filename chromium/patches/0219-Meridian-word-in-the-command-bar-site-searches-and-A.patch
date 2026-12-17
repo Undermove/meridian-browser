@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 02:59:51 +0400
-Subject: [PATCH 219/502] =?UTF-8?q?Meridian:=20"word=20=E2=87=A5"=20in=20t?=
+Subject: [PATCH 219/535] =?UTF-8?q?Meridian:=20"word=20=E2=87=A5"=20in=20t?=
  =?UTF-8?q?he=20command=20bar:=20site=20searches=20and=20AIs;=20"keyword?=
  =?UTF-8?q?=20words"=20searches=20that=20site?=
 MIME-Version: 1.0
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 266 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index e94e7e4547..8bca13a196 100644
+index e94e7e454713a..8bca13a1968e6 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -928,8 +928,10 @@ void AiService::OnConsent(const std::string& choice) {
@@ -48,7 +48,7 @@ index e94e7e4547..8bca13a196 100644
          provider,
          base::BindOnce(&AiService::Chat, weak_factory_.GetWeakPtr(),
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 448154977a..242174ae20 100644
+index 448154977a68d..242174ae20d11 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -453,6 +453,12 @@ struct AiProvider {
@@ -81,7 +81,7 @@ index 448154977a..242174ae20 100644
    AiReset(string session_id);
    // Can anything answer, and who ("Claude", "Ollama"…).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index b1aef175fb..c780babf7c 100644
+index b1aef175fb3b9..c780babf7cd86 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -33,6 +33,9 @@
@@ -156,7 +156,7 @@ index b1aef175fb..c780babf7c 100644
    GURL url = contents ? contents->GetLastCommittedURL() : GURL();
    if (!with_page || !contents || !url.SchemeIsHTTPOrHTTPS()) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 59bc46b17b..fda7b0b269 100644
+index 59bc46b17b3ca..fda7b0b269ddd 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -225,6 +225,15 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -176,7 +176,7 @@ index 59bc46b17b..fda7b0b269 100644
                const std::string& text,
                const std::string& mode,
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 39e2e99ecd..cb0b2cc676 100644
+index 39e2e99ecd3cb..cb0b2cc67635f 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -160,6 +160,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -189,10 +189,10 @@ index 39e2e99ecd..cb0b2cc676 100644
        @command-bar-reload="${this.onCommandBarReload_}">
    </meridian-command-bar>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 02729f4792..972dcca131 100644
+index 712b20d7489b2..1c8168dd7b0cc 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -1184,6 +1184,18 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -1186,6 +1186,18 @@ export class WebuiBrowserAppElement extends CrLitElement {
      this.$.contentRegion.activeWebview?.focusContent();
    }
  
@@ -212,7 +212,7 @@ index 02729f4792..972dcca131 100644
      this.$.tabstrip.activateTab(e.detail);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index 38d679f8d9..6445193942 100644
+index 38d679f8d9497..6445193942267 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -85,6 +85,30 @@ export class MeridianAskElement extends CrLitElement {
@@ -247,7 +247,7 @@ index 38d679f8d9..6445193942 100644
      this.open = !this.open;
      if (this.open) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index f58fd78472..b6ceec5148 100644
+index f58fd78472a35..b6ceec51484ff 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -313,3 +313,23 @@ webui-browser-searchbox::part(searchbox-dropdown) {
@@ -275,7 +275,7 @@ index f58fd78472..b6ceec5148 100644
 +  color: var(--meridian-text-muted, #888);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 17887887d7..ef5ea81812 100644
+index 17887887d746a..ef5ea81812682 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -12,6 +12,14 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -294,7 +294,7 @@ index 17887887d7..ef5ea81812 100644
      <webui-browser-searchbox id="address" ?new-tab="${this.newTab}"
          .newTab="${this.newTab}" .inlineDropdown="${true}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 1c0e29d3ff..5a0d7d16c3 100644
+index 1c0e29d3ff27e..5a0d7d16c3225 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -47,6 +47,36 @@ export interface CommandBarFeature {

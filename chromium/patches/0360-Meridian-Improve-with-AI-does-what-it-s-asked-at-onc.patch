@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 10:47:20 +0400
-Subject: [PATCH 360/502] Meridian: Improve with AI does what it's asked at
+Subject: [PATCH 360/535] Meridian: Improve with AI does what it's asked at
  once, says what it did; a redesign only when asked
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -60,7 +60,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  16 files changed, 958 insertions(+), 59 deletions(-)
 
 diff --git a/chrome/browser/meridian/boosts/boost_improve.cc b/chrome/browser/meridian/boosts/boost_improve.cc
-index 698c1b8ac9..e146948c19 100644
+index 698c1b8ac9a38..e146948c19355 100644
 --- a/chrome/browser/meridian/boosts/boost_improve.cc
 +++ b/chrome/browser/meridian/boosts/boost_improve.cc
 @@ -10,10 +10,12 @@
@@ -340,7 +340,7 @@ index 698c1b8ac9..e146948c19 100644
 +
  }  // namespace meridian::boost_ai
 diff --git a/chrome/browser/meridian/boosts/boost_improve.h b/chrome/browser/meridian/boosts/boost_improve.h
-index b9f6a8312e..c73b2ea1e7 100644
+index b9f6a8312e1fa..c73b2ea1e7ae8 100644
 --- a/chrome/browser/meridian/boosts/boost_improve.h
 +++ b/chrome/browser/meridian/boosts/boost_improve.h
 @@ -42,12 +42,41 @@ struct CssCheck {
@@ -399,7 +399,7 @@ index b9f6a8312e..c73b2ea1e7 100644
    bool done = false;
  };
 diff --git a/chrome/browser/meridian/boosts/boost_improve_unittest.cc b/chrome/browser/meridian/boosts/boost_improve_unittest.cc
-index 3b68a135ac..f966540eb6 100644
+index 3b68a135aca5f..f966540eb60a0 100644
 --- a/chrome/browser/meridian/boosts/boost_improve_unittest.cc
 +++ b/chrome/browser/meridian/boosts/boost_improve_unittest.cc
 @@ -228,4 +228,104 @@ TEST(BoostImproveTest, ParsesAnswers) {
@@ -508,7 +508,7 @@ index 3b68a135ac..f966540eb6 100644
 +
  }  // namespace meridian::boost_ai
 diff --git a/chrome/browser/meridian/boosts/boost_improver.cc b/chrome/browser/meridian/boosts/boost_improver.cc
-index cf299df848..f3f42eb6b0 100644
+index cf299df84876e..f3f42eb6b0393 100644
 --- a/chrome/browser/meridian/boosts/boost_improver.cc
 +++ b/chrome/browser/meridian/boosts/boost_improver.cc
 @@ -224,10 +224,49 @@ constexpr char kContext[] = R"JS((() => {
@@ -926,7 +926,7 @@ index cf299df848..f3f42eb6b0 100644
    if (AiService* ai = this->ai()) {
      ai->Stop(session_);
 diff --git a/chrome/browser/meridian/boosts/boost_improver.h b/chrome/browser/meridian/boosts/boost_improver.h
-index d1670d330a..a71f161881 100644
+index d1670d330ade4..a71f16188197d 100644
 --- a/chrome/browser/meridian/boosts/boost_improver.h
 +++ b/chrome/browser/meridian/boosts/boost_improver.h
 @@ -26,7 +26,11 @@ class AiService;
@@ -996,7 +996,7 @@ index d1670d330a..a71f161881 100644
    // The round being asked.
    std::string session_;
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index 3306572063..b31c36cf65 100644
+index 3306572063ee2..b31c36cf656b5 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -9,6 +9,7 @@
@@ -1054,7 +1054,7 @@ index 3306572063..b31c36cf65 100644
    return improver_ ? improver_->progress() : std::string();
  }
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.h b/chrome/browser/meridian/boosts/boost_tab_helper.h
-index a33753a4b2..7b39cb285b 100644
+index a33753a4b24f5..7b39cb285b74f 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.h
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.h
 @@ -50,6 +50,11 @@ class BoostTabHelper : public content::WebContentsObserver,
@@ -1070,7 +1070,7 @@ index a33753a4b2..7b39cb285b 100644
    std::string improve_progress() const;
    // The last Improve's (nullptr: none yet).
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 50e11acc6d..e5070ebb32 100644
+index 50e11acc6d884..e5070ebb32c1f 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -730,8 +730,10 @@ interface SidebarHandler {
@@ -1109,7 +1109,7 @@ index 50e11acc6d..e5070ebb32 100644
    // macOS: hides the window's traffic lights while the sidebar is hidden (they
    // come back with it), like Arc.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7378c49248..715482dddf 100644
+index 7378c49248870..715482dddfdb8 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4908,15 +4908,27 @@ void SidebarHandler::ImproveBoost(const std::string& boost_id,
@@ -1177,7 +1177,7 @@ index 7378c49248..715482dddf 100644
  
  void SidebarHandler::SplitWith(const tabs_api::NodeId& other) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 09f19ac49f..210306bdc7 100644
+index 09f19ac49f81c..210306bdc7c63 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -188,6 +188,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1190,7 +1190,7 @@ index 09f19ac49f..210306bdc7 100644
    void TestCommand(int32_t command_id) override;
    void TestWindowState(TestWindowStateCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index c456777361..13170db7b2 100644
+index c456777361e2c..13170db7b2609 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -612,11 +612,21 @@ export class MeridianAskElement extends CrLitElement {
@@ -1227,7 +1227,7 @@ index c456777361..13170db7b2 100644
      });
      finish({
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index 780fa44b00..6060c4a693 100644
+index 780fa44b00acf..6060c4a693482 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -683,6 +683,50 @@ textarea:focus {
@@ -1282,7 +1282,7 @@ index 780fa44b00..6060c4a693 100644
    background: none;
    color: var(--meridian-text-muted);
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index 912f5e76cb..c0008deffa 100644
+index 912f5e76cbe33..c0008deffa14c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -165,16 +165,40 @@ ${this.boost_ ? html`
@@ -1329,7 +1329,7 @@ index 912f5e76cb..c0008deffa 100644
      </div>` : ''}
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index 135dcb1485..0b55f11747 100644
+index 135dcb1485171..0b55f11747992 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -91,6 +91,16 @@ interface PadAt {
@@ -1515,7 +1515,7 @@ index 135dcb1485..0b55f11747 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts
-index fb45458867..8e5099e2d3 100644
+index fb45458867ba3..8e5099e2d3238 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts
 @@ -19,11 +19,14 @@ export function getHtml(this: MeridianBoostMagicElement) {
@@ -1536,7 +1536,7 @@ index fb45458867..8e5099e2d3 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
-index c84471e3d2..56c5869ba9 100644
+index c84471e3d2337..56c5869ba9a04 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
 @@ -18,6 +18,11 @@ export interface BoostMagicState {

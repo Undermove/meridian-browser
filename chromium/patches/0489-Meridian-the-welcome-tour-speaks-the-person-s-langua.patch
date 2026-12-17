@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 20:39:48 +0400
-Subject: [PATCH 490/502] Meridian: the welcome tour speaks the person's
+Subject: [PATCH 489/535] Meridian: the welcome tour speaks the person's
  language; Safari's open tabs come over
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -44,7 +44,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  17 files changed, 800 insertions(+), 279 deletions(-)
 
 diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
-index 3952aea723..ebbeb500ad 100644
+index 3952aea723d61..ebbeb500ad12a 100644
 --- a/chrome/browser/meridian/chrome_import.cc
 +++ b/chrome/browser/meridian/chrome_import.cc
 @@ -18,6 +18,7 @@
@@ -65,7 +65,7 @@ index 3952aea723..ebbeb500ad 100644
      if (dirs.size() == 1 && (space.name.starts_with("Person ") ||
                               space.name.starts_with("Profile "))) {
 diff --git a/chrome/browser/meridian/import_source.cc b/chrome/browser/meridian/import_source.cc
-index 4419278d6e..1bebbd3559 100644
+index 4419278d6eaf9..1bebbd3559e4a 100644
 --- a/chrome/browser/meridian/import_source.cc
 +++ b/chrome/browser/meridian/import_source.cc
 @@ -107,6 +107,10 @@ ImportSource SourceOf(const Known& k) {
@@ -92,7 +92,7 @@ index 4419278d6e..1bebbd3559 100644
  #else
    base::FilePath home;
 diff --git a/chrome/browser/meridian/import_source.h b/chrome/browser/meridian/import_source.h
-index 810b260833..94f8b61ac4 100644
+index 810b260833987..94f8b61ac4325 100644
 --- a/chrome/browser/meridian/import_source.h
 +++ b/chrome/browser/meridian/import_source.h
 @@ -42,6 +42,9 @@ struct ImportSource {
@@ -106,7 +106,7 @@ index 810b260833..94f8b61ac4 100644
    std::string keychain_service;
    std::string keychain_account;
 diff --git a/chrome/browser/meridian/live_folders.cc b/chrome/browser/meridian/live_folders.cc
-index fbf8cf4ba6..3def93cba2 100644
+index fbf8cf4ba69ce..3def93cba2f75 100644
 --- a/chrome/browser/meridian/live_folders.cc
 +++ b/chrome/browser/meridian/live_folders.cc
 @@ -18,6 +18,7 @@
@@ -127,7 +127,7 @@ index fbf8cf4ba6..3def93cba2 100644
  
  void Finish(SidebarService* service,
 diff --git a/chrome/browser/meridian/other_import.cc b/chrome/browser/meridian/other_import.cc
-index aad9e4f541..0f0b05cd96 100644
+index aad9e4f541bcb..0f0b05cd96d30 100644
 --- a/chrome/browser/meridian/other_import.cc
 +++ b/chrome/browser/meridian/other_import.cc
 @@ -18,6 +18,7 @@
@@ -253,7 +253,7 @@ index aad9e4f541..0f0b05cd96 100644
  }
  
 diff --git a/chrome/browser/meridian/other_import.h b/chrome/browser/meridian/other_import.h
-index 77eaa51bf7..925c85f33e 100644
+index 77eaa51bf7f81..925c85f33e87f 100644
 --- a/chrome/browser/meridian/other_import.h
 +++ b/chrome/browser/meridian/other_import.h
 @@ -20,13 +20,16 @@ struct ImportSource;
@@ -287,7 +287,7 @@ index 77eaa51bf7..925c85f33e 100644
  std::optional<base::Value> ReadPlist(const base::FilePath& file);
  }  // namespace internal
 diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
-index c56110aad9..d9a537e878 100644
+index c56110aad9dc3..d9a537e8785b6 100644
 --- a/chrome/browser/meridian/setup_profile.cc
 +++ b/chrome/browser/meridian/setup_profile.cc
 @@ -13,6 +13,7 @@
@@ -350,7 +350,7 @@ index c56110aad9..d9a537e878 100644
                           const std::vector<Space>& existing) {
    std::set<std::string> taken;
 diff --git a/chrome/browser/meridian/setup_profile.h b/chrome/browser/meridian/setup_profile.h
-index 357bad8904..50220987b0 100644
+index 357bad8904ec6..50220987b06ff 100644
 --- a/chrome/browser/meridian/setup_profile.h
 +++ b/chrome/browser/meridian/setup_profile.h
 @@ -66,6 +66,17 @@ std::string SpaceNameKey(std::string_view name);
@@ -372,7 +372,7 @@ index 357bad8904..50220987b0 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_SETUP_PROFILE_H_
 diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
-index f823af63b9..fba02fa170 100644
+index f823af63b9384..fba02fa17081a 100644
 --- a/chrome/browser/meridian/setup_profile_unittest.cc
 +++ b/chrome/browser/meridian/setup_profile_unittest.cc
 @@ -4,6 +4,8 @@
@@ -421,7 +421,7 @@ index f823af63b9..fba02fa170 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 9f0ca4c557..df5d9a811e 100644
+index 9f0ca4c5570cb..df5d9a811ed93 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2773,6 +2773,23 @@ void SidebarHandler::ImportArcData(const std::string& kind,
@@ -740,7 +740,7 @@ index 9f0ca4c557..df5d9a811e 100644
  
  void SidebarHandler::DeleteProfile(const std::string& profile_id,
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
-index 7c1e12f57f..3f4abbe1e6 100644
+index 7c1e12f57f04b..3f4abbe1e6b3a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
 @@ -4,6 +4,7 @@
@@ -761,7 +761,7 @@ index 7c1e12f57f..3f4abbe1e6 100644
    <div class="acts">
      ${this.look_.buttons.map(b => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
-index a6e003778c..3b5ec63985 100644
+index a6e003778c15f..3b5ec639859f2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 @@ -10,6 +10,7 @@
@@ -816,7 +816,7 @@ index a6e003778c..3b5ec63985 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index a9bbd8211a..4d7e25aa3b 100644
+index a9bbd8211aedb..4d7e25aa3bcd3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -799,6 +799,8 @@ kbd {
@@ -843,7 +843,7 @@ index a9bbd8211a..4d7e25aa3b 100644
    background: rgba(255, 255, 255, 0.6);
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 9c8a709abc..64f9c1ffc9 100644
+index 9c8a709abc4ff..64f9c1ffc90b0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -7,6 +7,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -1373,7 +1373,7 @@ index 9c8a709abc..64f9c1ffc9 100644
        </div>
      </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index f33b80b6e5..251a939f72 100644
+index f33b80b6e5995..251a939f722e4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -25,6 +25,7 @@ import './mac_ask.js';
@@ -1897,7 +1897,7 @@ index f33b80b6e5..251a939f72 100644
      const favorites: Item[] =
          p.favorites.filter((_, i) => this.pickedFavorites_[i]);
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
-index 453c29c244..b0232a1860 100644
+index 453c29c244c6a..b0232a1860511 100644
 --- a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 @@ -6,7 +6,8 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -1946,7 +1946,7 @@ index 453c29c244..b0232a1860 100644
                @input="${this.onTopicInput_}">` : html`
            <em>${c.text}</em>`}
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.ts b/chrome/browser/resources/webui_browser/meridian/showcase.ts
-index 464fb4b81a..7251e6599b 100644
+index 464fb4b81a0e5..7251e6599b4b2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/showcase.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.ts
 @@ -14,6 +14,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';

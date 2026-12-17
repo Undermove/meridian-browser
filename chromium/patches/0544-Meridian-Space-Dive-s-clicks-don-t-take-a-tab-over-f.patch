@@ -1,0 +1,217 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 16 Dec 2026 22:04:27 +0400
+Subject: [PATCH] Meridian: Space Dive's clicks don't take a tab over from an
+ agent
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Space Dive posts real system events for the person, tagged MHND in their
+source user data. A local NSEvent monitor notes tagged downs; a page
+interaction within 400 ms of one is Space Dive's, so the agent's work in
+that tab keeps going instead of flipping to «You're in control».
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |  8 ++-
+ .../browser/meridian/agent/agent_service.cc   |  7 +++
+ .../meridian/agent/space_dive_input.cc        | 16 ++++++
+ .../browser/meridian/agent/space_dive_input.h | 28 +++++++++
+ .../meridian/agent/space_dive_input_mac.mm    | 57 +++++++++++++++++++
+ 5 files changed, 115 insertions(+), 1 deletion(-)
+ create mode 100644 chrome/browser/meridian/agent/space_dive_input.cc
+ create mode 100644 chrome/browser/meridian/agent/space_dive_input.h
+ create mode 100644 chrome/browser/meridian/agent/space_dive_input_mac.mm
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 28e824e4395..bf4c888cfa7 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -563,6 +563,7 @@ source_set("meridian") {
+     "agent/agent_service.h",
+     "agent/agent_service_factory.cc",
+     "agent/agent_service_factory.h",
++    "agent/space_dive_input.h",
+     "agent/tab_frame_capture.cc",
+     "agent/tab_frame_capture.h",
+     "arc_data.cc",
+@@ -612,6 +613,7 @@ source_set("meridian") {
+   ]
+   if (is_mac) {
+     sources += [
++      "agent/space_dive_input_mac.mm",
+       "arc_logins_mac.mm",
+       "mission/mission_platform_mac.mm",
+       "other_import_mac.mm",
+@@ -632,13 +634,17 @@ source_set("meridian") {
+   } else {
+     if (is_win) {
+       sources += [
++        "agent/space_dive_input.cc",
+         "arc_logins_win.cc",
+         "updater_win.cc",
+       ]
+       libs = [ "crypt32.lib" ]
+     } else {
+       # Linux: no updater yet (Settings shows the version).
+-      sources += [ "updater_stub.cc" ]
++      sources += [
++        "agent/space_dive_input.cc",
++        "updater_stub.cc",
++      ]
+     }
+ 
+     # Windows and Linux: the same things with Chromium's own UI toolkit.
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index ceccfd2f621..2f45f8e46b8 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -31,6 +31,7 @@
+ #include "base/json/json_writer.h"
+ #include "base/no_destructor.h"
+ #include "base/strings/string_number_conversions.h"
++#include "chrome/browser/meridian/agent/space_dive_input.h"
+ #include "chrome/browser/meridian/agent/tab_frame_capture.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "base/strings/string_util.h"
+@@ -1092,6 +1093,11 @@ class AgentService::TabWatch
+                           .PositionInWidget())) {
+       return;
+     }
++    // Space Dive's clicks act for the person by voice; they aren't the person
++    // taking the tab over from an agent.
++    if (meridian::RecentSpaceDiveInput()) {
++      return;
++    }
+     service_->PersonClicked(tab_);
+   }
+   void WebContentsDestroyed() override {
+@@ -1159,6 +1165,7 @@ class AgentService::TabWatch
+ };
+ 
+ AgentService::AgentService(Profile* profile) : profile_(profile) {
++  meridian::WatchSpaceDiveInput();
+   prefs_.Init(profile->GetPrefs());
+   prefs_.Add(prefs::kAgentAccess,
+              base::BindRepeating(&AgentService::OnAccessChanged,
+diff --git a/chrome/browser/meridian/agent/space_dive_input.cc b/chrome/browser/meridian/agent/space_dive_input.cc
+new file mode 100644
+index 00000000000..d3e83420b8b
+--- /dev/null
++++ b/chrome/browser/meridian/agent/space_dive_input.cc
+@@ -0,0 +1,16 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/space_dive_input.h"
++
++namespace meridian {
++
++// Not Mac: Space Dive doesn't post system events here.
++void WatchSpaceDiveInput() {}
++
++bool RecentSpaceDiveInput() {
++  return false;
++}
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/agent/space_dive_input.h b/chrome/browser/meridian/agent/space_dive_input.h
+new file mode 100644
+index 00000000000..3c6aa5ad4dc
+--- /dev/null
++++ b/chrome/browser/meridian/agent/space_dive_input.h
+@@ -0,0 +1,28 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_AGENT_SPACE_DIVE_INPUT_H_
++#define CHROME_BROWSER_MERIDIAN_AGENT_SPACE_DIVE_INPUT_H_
++
++namespace meridian {
++
++// Space Dive (the hands sidecar) posts real system mouse and key events for
++// the person, each tagged in its source user data. Those are not the person
++// taking over an agent's tab: the watch below lets the agent service tell
++// them apart. On other systems there are no such events.
++
++// The tag Space Dive's actuators set (meridian_hands/actuators.py EVENT_TAG,
++// "MHND").
++inline constexpr long long kSpaceDiveEventTag = 0x4D484E44;
++
++// Starts watching the app's own input for tagged events (once; Mac only).
++void WatchSpaceDiveInput();
++
++// True when a tagged mouse down or key down arrived in the last moment: the
++// page interaction being looked at now came from Space Dive.
++bool RecentSpaceDiveInput();
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_AGENT_SPACE_DIVE_INPUT_H_
+diff --git a/chrome/browser/meridian/agent/space_dive_input_mac.mm b/chrome/browser/meridian/agent/space_dive_input_mac.mm
+new file mode 100644
+index 00000000000..1e0eee4aa5f
+--- /dev/null
++++ b/chrome/browser/meridian/agent/space_dive_input_mac.mm
+@@ -0,0 +1,57 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/space_dive_input.h"
++
++#import <AppKit/AppKit.h>
++#include <CoreGraphics/CoreGraphics.h>
++
++#include "base/time/time.h"
++
++namespace meridian {
++
++namespace {
++
++// How long after a tagged event the page's interaction still counts as
++// Space Dive's (the event reaches the renderer and comes back as
++// DidGetUserInteraction within a frame or two).
++constexpr base::TimeDelta kWindow = base::Milliseconds(400);
++
++base::TimeTicks& LastTagged() {
++  static base::TimeTicks last;
++  return last;
++}
++
++}  // namespace
++
++void WatchSpaceDiveInput() {
++  static bool watching = false;
++  if (watching) {
++    return;
++  }
++  watching = true;
++  const NSEventMask mask = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
++                           NSEventMaskOtherMouseDown | NSEventMaskKeyDown;
++  // A local monitor sees the app's own events before they're dispatched and
++  // passes them on untouched.
++  [NSEvent addLocalMonitorForEventsMatchingMask:mask
++                                        handler:^NSEvent*(NSEvent* event) {
++                                          CGEventRef cg = [event CGEvent];
++                                          if (cg &&
++                                              CGEventGetIntegerValueField(
++                                                  cg, kCGEventSourceUserData) ==
++                                                  kSpaceDiveEventTag) {
++                                            LastTagged() =
++                                                base::TimeTicks::Now();
++                                          }
++                                          return event;
++                                        }];
++}
++
++bool RecentSpaceDiveInput() {
++  const base::TimeTicks last = LastTagged();
++  return !last.is_null() && base::TimeTicks::Now() - last < kWindow;
++}
++
++}  // namespace meridian

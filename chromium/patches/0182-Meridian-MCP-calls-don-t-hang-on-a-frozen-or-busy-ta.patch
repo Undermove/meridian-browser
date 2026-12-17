@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 21:16:48 +0400
-Subject: [PATCH 182/502] Meridian: MCP calls don't hang on a frozen or busy
+Subject: [PATCH 182/535] Meridian: MCP calls don't hang on a frozen or busy
  tab, nor wait in line
 
 The tab an agent works in is woken and kept awake (not frozen or throttled
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 151 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 7e7c2390f3..3fd7e63c73 100644
+index 7e7c2390f3b3d..3fd7e63c7315b 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -419,6 +419,13 @@ struct AgentService::Call {
@@ -138,7 +138,7 @@ index 7e7c2390f3..3fd7e63c73 100644
    };
    Poll::Step(weak_factory_.GetWeakPtr(), tab->GetContents()->GetWeakPtr(), expr,
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index d22579d0a4..17fb1746be 100644
+index d22579d0a47bb..17fb1746be105 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -14,6 +14,9 @@
@@ -185,7 +185,7 @@ index d22579d0a4..17fb1746be 100644
    base::WeakPtrFactory<AgentService> weak_factory_{this};
  };
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
-index 93ad237188..a67394ccba 100644
+index 93ad237188c3b..a67394ccbaf27 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.cc
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -19,6 +19,8 @@

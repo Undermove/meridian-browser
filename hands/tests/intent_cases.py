@@ -1,0 +1,128 @@
+"""The labelled phrases for the fast path (regex + local LLM): RU and EN, free phrasing, ASR noise,
+and tasks that must go to the planner (None). Shapes as in intents_llm.summary.
+
+Each case: (phrase, expected, confirm_open). confirm_open=True: a yes/no question is open.
+Used by tools/eval_intents.py against the real model; not run by pytest (no model in CI).
+"""
+
+APPS = ["Telegram", "Google Chrome", "Safari", "Finder", "Notes", "Mail", "Calendar", "Terminal",
+        "System Settings", "Meridian", "Holst", "Slack", "zoom.us", "Music", "Photos",
+        "Visual Studio Code", "WhatsApp", "Spotify", "Preview"]
+
+
+def K(*keys):
+    return ("keys", tuple(keys))
+
+
+CASES = [
+    # arrows and keys
+    ("а давай-ка налево и потом два раза вниз", K("left", "down", "down"), False),
+    ("влево", K("left"), False),
+    ("два раза вправо", K("right", "right"), False),
+    ("вверх вверх влево", K("up", "up", "left"), False),
+    ("налево потом направо", K("left", "right"), False),
+    ("три раза вниз", K("down", "down", "down"), False),
+    ("так, теперь пару раз влево", K("left", "left"), False),
+    ("ну давай вниз пожалуйста", K("down"), False),
+    ("go right twice", K("right", "right"), False),
+    ("move up then right", K("up", "right"), False),
+    ("down down down", K("down", "down", "down"), False),
+    ("лева, права", K("left", "right"), False),
+    ("на лево", K("left"), False),
+    ("в низ", K("down"), False),
+    ("вниз и ещё раз вниз", K("down", "down"), False),
+    ("нажми энтер", K("return"), False),
+    ("жми ввод", K("return"), False),
+    ("эскейп", K("escape"), False),
+    ("нажми пробел", K("space"), False),
+    ("вправо-вправо", K("right", "right"), False),
+    ("давай-ка вверх", K("up"), False),
+    ("а давай на лева", K("left"), False),
+    ("в права два раза", K("right", "right"), False),
+    ("Меридиан, а теперь вниз", K("down"), False),
+    ("закрой окно", K("cmd+w"), False),
+    ("закрой-ка это окошко", K("cmd+w"), False),
+    ("close all windows", K("cmd+alt+w"), False),
+    ("назад", K("cmd+["), False),
+    ("вернись на страницу назад", K("cmd+["), False),
+    # desktops
+    ("следующий рабочий стол", ("space", "right"), False),
+    ("переключись на правый стол", ("space", "right"), False),
+    ("go to the previous desktop", ("space", "left"), False),
+    ("перейди на рабочий стол слева", ("space", "left"), False),
+    ("switch to the desktop on the right", ("space", "right"), False),
+    ("на соседний экран вправо", ("space", "right"), False),
+    # apps
+    ("открой мне телегу", ("app", "Telegram"), False),
+    ("запусти хром", ("app", "Google Chrome"), False),
+    ("открой хромчик", ("app", "Google Chrome"), False),
+    ("открой заметки", ("app", "Notes"), False),
+    ("open spotify", ("app", "Spotify"), False),
+    ("а открой-ка вотсап", ("app", "WhatsApp"), False),
+    ("запусти терминальчик", ("app", "Terminal"), False),
+    ("open the finder", ("app", "Finder"), False),
+    ("откройте леграм", ("app", "Telegram"), False),
+    ("открой слак", ("app", "Slack"), False),
+    ("can you open safari for me", ("app", "Safari"), False),
+    # scroll
+    ("прокрути вниз", ("scroll", "down"), False),
+    ("листни чуть ниже", ("scroll", "down"), False),
+    ("scroll down a bit", ("scroll", "down"), False),
+    ("прокрути наверх", ("scroll", "up"), False),
+    ("пролистай страницу вверх", ("scroll", "up"), False),
+    ("полистай пониже", ("scroll", "down"), False),
+    # press
+    ("Нажми New game", ("press", "New game"), False),
+    ("кликни на кнопку Отправить", ("press", "Отправить"), False),
+    ("тыкни в Продолжить", ("press", "Продолжить"), False),
+    ("click Sign in", ("press", "Sign in"), False),
+    ("нажми на кнопку новая игра", ("press", "новая игра"), False),
+    # stop
+    ("стоп", ("stop",), False),
+    ("не то, отмени", ("stop",), False),
+    ("остановись пожалуйста", ("stop",), False),
+    ("всё, хватит", ("stop",), False),
+    ("стоп стоп стоп", ("stop",), False),
+    ("stop it", ("stop",), False),
+    ("подожди, не надо", ("stop",), False),
+    ("cancel that", ("stop",), False),
+    # tempo
+    ("быстрее", ("tempo", "faster"), False),
+    ("чуть быстрее", ("tempo", "faster"), False),
+    ("давай побыстрее", ("tempo", "faster"), False),
+    ("помедленней", ("tempo", "slower"), False),
+    ("slow down", ("tempo", "slower"), False),
+    ("speed up", ("tempo", "faster"), False),
+    ("не так быстро", ("tempo", "slower"), False),
+    # yes / no while a question is open
+    ("да, отправляй", ("yes",), True),
+    ("ага, давай", ("yes",), True),
+    ("нет, не надо", ("no",), True),
+    ("не, не отправляй", ("no",), True),
+    ("yes please", ("yes",), True),
+    ("конечно, шли", ("yes",), True),
+    ("погоди, нет", ("no",), True),
+    # the planner
+    ("Напиши Андрею, что созвон переносится", None, False),
+    ("найди в почте письмо от Маши", None, False),
+    ("открой папку Прогон доклада", None, False),
+    ("закажи пиццу на вечер", None, False),
+    ("какая погода завтра в Батуми", None, False),
+    ("поставь будильник на семь", None, False),
+    ("сделай скриншот и отправь его Лёше", None, False),
+    ("найди в интернете рецепт хачапури", None, False),
+    ("переведи эту страницу на русский", None, False),
+    ("напиши в телегу маме что я скоро буду", None, False),
+    ("сохрани эту картинку на рабочий стол", None, False),
+    ("прочитай вслух что на экране", None, False),
+    ("move this window to the left half", None, False),
+    ("what's on my screen right now", None, False),
+    ("удали все письма со спамом", None, False),
+    ("добавь встречу в календарь на пятницу", None, False),
+    ("скачай последнюю версию меридиана", None, False),
+    ("ответь Саше в слаке что всё ок", None, False),
+    ("открой сайт ютуба", None, False),
+    ("открой последнее письмо от Маши", None, False),
+    ("прокрути вниз до раздела с ценами", None, False),
+    ("send the last photo to Lyosha on whatsapp", None, False),
+]

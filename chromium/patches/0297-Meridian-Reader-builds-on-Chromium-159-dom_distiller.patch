@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 21:52:07 +0400
-Subject: [PATCH 297/502] Meridian: Reader builds on Chromium 159
+Subject: [PATCH 297/535] Meridian: Reader builds on Chromium 159
  (dom_distiller is web_distiller and reader_mode now)
 
 Chromium 159 renamed components/dom_distiller to components/web_distiller and
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 8 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index f9d73280b7..30af781d99 100644
+index f9d73280b7373..30af781d99c32 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -144,9 +144,9 @@

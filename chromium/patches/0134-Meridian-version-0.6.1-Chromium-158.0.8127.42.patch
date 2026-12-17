@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 23:43:17 +0400
-Subject: [PATCH 134/502] Meridian: version 0.6.1 (Chromium 158.0.8127.42)
+Subject: [PATCH 134/535] Meridian: version 0.6.1 (Chromium 158.0.8127.42)
 
 The command bar finds Settings.
 
@@ -11,7 +11,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 0153674283..5b25e5cc1d 100644
+index 0153674283e09..5b25e5cc1dbd7 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -17,7 +17,7 @@

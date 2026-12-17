@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 8 Nov 2026 14:01:06 +0400
-Subject: [PATCH 104/502] Meridian: DevTools dock inside the window (right,
+Subject: [PATCH 104/535] Meridian: DevTools dock inside the window (right,
  bottom, left) and undock into their own window, as in Arc
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 232 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/devtools/devtools_ui_controller.cc b/chrome/browser/devtools/devtools_ui_controller.cc
-index f2a3fe25fe..00bde65a7c 100644
+index f2a3fe25fe45f..00bde65a7c64a 100644
 --- a/chrome/browser/devtools/devtools_ui_controller.cc
 +++ b/chrome/browser/devtools/devtools_ui_controller.cc
 @@ -43,6 +43,7 @@ void DevtoolsUIController::TearDown() {
@@ -44,7 +44,7 @@ index f2a3fe25fe..00bde65a7c 100644
    return can_dock_devtools_;
  }
 diff --git a/chrome/browser/devtools/devtools_ui_controller.h b/chrome/browser/devtools/devtools_ui_controller.h
-index aecb3609bf..1e3d8ad241 100644
+index aecb3609bfa9a..1e3d8ad241969 100644
 --- a/chrome/browser/devtools/devtools_ui_controller.h
 +++ b/chrome/browser/devtools/devtools_ui_controller.h
 @@ -47,6 +47,12 @@ class DevtoolsUIController {
@@ -70,7 +70,7 @@ index aecb3609bf..1e3d8ad241 100644
  };
  
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 2444396277..6a912a75c1 100644
+index 4a5baf280c021..6fc12c21387c4 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -37,6 +37,7 @@ import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -93,7 +93,7 @@ index 2444396277..6a912a75c1 100644
  
    override async connectedCallback() {
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index 02b0b3f609..28504e059a 100644
+index 02b0b3f609466..28504e059af2a 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -9,6 +9,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -141,7 +141,7 @@ index 02b0b3f609..28504e059a 100644
      this.requestUpdate();
    }
 diff --git a/chrome/browser/resources/webui_browser/webview.css b/chrome/browser/resources/webui_browser/webview.css
-index 29f27d1e33..b84cb00ca3 100644
+index 29f27d1e33bbc..b84cb00ca3166 100644
 --- a/chrome/browser/resources/webui_browser/webview.css
 +++ b/chrome/browser/resources/webui_browser/webview.css
 @@ -23,3 +23,19 @@
@@ -165,7 +165,7 @@ index 29f27d1e33..b84cb00ca3 100644
 +  z-index: 1;
 +}
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
-index 503c58e2f2..6417ec6006 100644
+index 5a712e7bcc6d1..3f967e69bee38 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
 +++ b/chrome/browser/resources/webui_browser/webview.ts
 @@ -8,7 +8,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -177,7 +177,7 @@ index 503c58e2f2..6417ec6006 100644
  import {getCss} from './webview.css.js';
  import {getHtml} from './webview.html.js';
  
-@@ -107,6 +107,8 @@ export class TabWebviewElement extends WebviewElement {
+@@ -106,6 +106,8 @@ export class TabWebviewElement extends WebviewElement {
  
    override updated(changedProperties: PropertyValues<this>) {
      super.updated(changedProperties);
@@ -186,7 +186,7 @@ index 503c58e2f2..6417ec6006 100644
      // Focus the content element when guestId is set and the tab is active.
      if (this.classList.contains('active') && changedProperties.has('guestId')) {
        const content = this.shadowRoot.querySelector<HTMLElement>('.content');
-@@ -131,6 +133,79 @@ export class TabWebviewElement extends WebviewElement {
+@@ -130,6 +132,79 @@ export class TabWebviewElement extends WebviewElement {
      this.shadowRoot.querySelector<HTMLElement>('.content')?.focus();
    }
  
@@ -267,10 +267,10 @@ index 503c58e2f2..6417ec6006 100644
      this.guestHandler.openPageInfoMenu();
    }
 diff --git a/chrome/browser/ui/browser_window/internal/browser_window_features.cc b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
-index e17f060cb0..fb9bb390fb 100644
+index b6230cf12dd58..ef8f4f9b203b7 100644
 --- a/chrome/browser/ui/browser_window/internal/browser_window_features.cc
 +++ b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
-@@ -782,6 +782,13 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
+@@ -807,6 +807,13 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
      devtools_ui_controller_ =
          GetUserDataFactory().CreateInstance<DevtoolsUIController>(
              *browser, browser_, browser_view->GetContentsContainerViews());
@@ -283,9 +283,9 @@ index e17f060cb0..fb9bb390fb 100644
 +            std::vector<raw_ptr<ContentsContainerView, DanglingUntriaged>>());
    }
  
-   // Must be before exclusive_access_manager_ (whose construction calls
+   // Must be before exclusive_access_manager_, which borrows this context.
 diff --git a/chrome/browser/ui/webui_browser/browser.mojom b/chrome/browser/ui/webui_browser/browser.mojom
-index 1019073a72..20d9bb5f2d 100644
+index 1019073a72b12..20d9bb5f2de3d 100644
 --- a/chrome/browser/ui/webui_browser/browser.mojom
 +++ b/chrome/browser/ui/webui_browser/browser.mojom
 @@ -27,6 +27,20 @@ enum FullscreenContext {
@@ -321,7 +321,7 @@ index 1019073a72..20d9bb5f2d 100644
  
  // Browser-side handler for requests from WebUI page.
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 9a0f7ea1d7..bb407333c9 100644
+index a6275a0b133c3..7d6ee70f04324 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -14,6 +14,9 @@
@@ -343,7 +343,7 @@ index 9a0f7ea1d7..bb407333c9 100644
  #include "chrome/browser/ui/unload_controller.h"
  #include "chrome/browser/ui/views/find_bar_host.h"
  #include "chrome/browser/ui/views/find_bar_owner.h"
-@@ -57,8 +62,11 @@
+@@ -56,8 +61,11 @@
  #include "chrome/common/channel_info.h"
  #include "chrome/common/chrome_render_frame.mojom.h"
  #include "chrome/common/webui_url_constants.h"
@@ -355,7 +355,7 @@ index 9a0f7ea1d7..bb407333c9 100644
  #include "components/version_info/channel.h"
  #include "components/version_info/version_info.h"
  #include "components/web_modal/web_contents_modal_dialog_manager.h"
-@@ -293,6 +301,13 @@ WebUIBrowserWindow* WebUIBrowserWindow::FromNativeWindow(
+@@ -292,6 +300,13 @@ WebUIBrowserWindow* WebUIBrowserWindow::FromNativeWindow(
  // The code about Browser's activation state is copied from
  // BrowserView::Show().
  void WebUIBrowserWindow::Show() {
@@ -369,7 +369,7 @@ index 9a0f7ea1d7..bb407333c9 100644
  #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
    // The Browser associated with this browser window must become the active
    // browser at the time Show() is called. This is the natural behavior under
-@@ -687,6 +702,62 @@ void WebUIBrowserWindow::SyncFullscreenMode() {
+@@ -686,6 +701,62 @@ void WebUIBrowserWindow::SyncFullscreenMode() {
    }
  }
  
@@ -433,7 +433,7 @@ index 9a0f7ea1d7..bb407333c9 100644
    delete this;
  }
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 5ff91ae1b5..72376af1e5 100644
+index c93bfaefc3214..9f5bc8bd82e24 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -5,6 +5,7 @@
@@ -452,7 +452,7 @@ index 5ff91ae1b5..72376af1e5 100644
  #include "content/public/browser/web_contents.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/interaction/element_tracker.h"
-@@ -327,6 +329,13 @@ class WebUIBrowserWindow : public BrowserWindow,
+@@ -326,6 +328,13 @@ class WebUIBrowserWindow : public BrowserWindow,
  
    base::CallbackListSubscription zoom_changed_subscription_;
  

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 26 Nov 2026 02:32:27 +0400
-Subject: [PATCH 303/502] Meridian: Reader pressed again within a second stays
+Subject: [PATCH 303/535] Meridian: Reader pressed again within a second stays
  as pressed
 
 Exit Reader leaves a check for a second later: a reading view still
@@ -17,7 +17,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 11 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4c09dc41b7..5b5f579b5f 100644
+index 4c09dc41b7fb5..5b5f579b5fcf8 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -581,6 +581,8 @@ void SidebarHandler::PutTabToSleep(const tabs_api::NodeId& tab_id,
@@ -54,7 +54,7 @@ index 4c09dc41b7..5b5f579b5f 100644
              static_cast<void (*)(content::WebContents*, const GURL&)>(load)),
          base::Seconds(1));
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 2ec7b2b589..9d6cf9f9ae 100644
+index 2ec7b2b589db8..9d6cf9f9ae47b 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -533,6 +533,8 @@ class SidebarHandler : public mojom::SidebarHandler,

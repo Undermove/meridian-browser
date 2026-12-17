@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 23:17:42 +0400
-Subject: [PATCH 208/502] Meridian: Claude Code sessions outlive a crash of the
+Subject: [PATCH 208/535] Meridian: Claude Code sessions outlive a crash of the
  browser
 
 - A terminal host (the browser's binary, --meridian-term-host) keeps a second
@@ -38,7 +38,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/term_host.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 8d689fa53a..cf84edf43c 100644
+index 8d689fa53a86a..cf84edf43c3d4 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -115,6 +115,12 @@ source_set("ai_providers") {
@@ -63,7 +63,7 @@ index 8d689fa53a..cf84edf43c 100644
    ]
    if (is_mac) {
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
-index a67394ccba..59d08122c1 100644
+index a67394ccbaf27..59d08122c16a0 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.cc
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -21,6 +21,7 @@
@@ -131,7 +131,7 @@ index a67394ccba..59d08122c1 100644
    if (const std::string* e = response->FindString("error")) {
      return Text(*e, true);
 diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
-index ce7fd3d42d..f4cf93bc5a 100644
+index ce7fd3d42d692..f4cf93bc5a602 100644
 --- a/chrome/browser/meridian/helper_modes.cc
 +++ b/chrome/browser/meridian/helper_modes.cc
 @@ -12,6 +12,9 @@
@@ -157,7 +157,7 @@ index ce7fd3d42d..f4cf93bc5a 100644
    if (IsCrashWatcher(argc, argv)) {
      return RunCrashWatcher(argc, argv);
 diff --git a/chrome/browser/meridian/mission/event_channel.cc b/chrome/browser/meridian/mission/event_channel.cc
-index bec47513bf..2273b5e556 100644
+index bec47513bf60b..2273b5e55676f 100644
 --- a/chrome/browser/meridian/mission/event_channel.cc
 +++ b/chrome/browser/meridian/mission/event_channel.cc
 @@ -27,6 +27,9 @@
@@ -266,7 +266,7 @@ index bec47513bf..2273b5e556 100644
    server_->Unregister(token);
  }
 diff --git a/chrome/browser/meridian/mission/event_channel.h b/chrome/browser/meridian/mission/event_channel.h
-index 54e84cc58b..36d6387dc6 100644
+index 54e84cc58b9dc..36d6387dc6300 100644
 --- a/chrome/browser/meridian/mission/event_channel.h
 +++ b/chrome/browser/meridian/mission/event_channel.h
 @@ -41,11 +41,17 @@ class EventChannel {
@@ -296,7 +296,7 @@ index 54e84cc58b..36d6387dc6 100644
    std::vector<base::OnceCallback<void(base::FilePath)>> waiting_;
    base::WeakPtrFactory<EventChannel> weak_factory_{this};
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 9b459ccc4b..000a80aacc 100644
+index 9b459ccc4bebf..000a80aacc8e9 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -174,6 +174,7 @@ MissionControl::MissionControl(Profile* profile)
@@ -344,7 +344,7 @@ index 9b459ccc4b..000a80aacc 100644
      token_hashes_[base::HexEncodeLower(
                        crypto::hash::Sha256(base::as_byte_span(out.token)))
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index bfe2792693..bb958c8501 100644
+index bfe27926932d1..bb958c8501428 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -92,7 +92,8 @@ class MissionControl : public KeyedService,
@@ -359,7 +359,7 @@ index bfe2792693..bb958c8501 100644
    // the events file the browser follows. Blocking (writes files);
 diff --git a/chrome/browser/meridian/workbench/term_host.cc b/chrome/browser/meridian/workbench/term_host.cc
 new file mode 100644
-index 0000000000..83670b46ab
+index 0000000000000..83670b46ab06a
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/term_host.cc
 @@ -0,0 +1,549 @@
@@ -914,7 +914,7 @@ index 0000000000..83670b46ab
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/term_host.h b/chrome/browser/meridian/workbench/term_host.h
 new file mode 100644
-index 0000000000..6476c220e8
+index 0000000000000..6476c220e8bda
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/term_host.h
 @@ -0,0 +1,64 @@
@@ -983,7 +983,7 @@ index 0000000000..6476c220e8
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_HOST_H_
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index b118215e6f..ed3a5f5692 100644
+index b118215e6fbf2..ed3a5f5692d5d 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -140,10 +140,11 @@ class Terminal::Io : public base::RefCountedThreadSafe<Terminal::Io> {
@@ -1058,7 +1058,7 @@ index b118215e6f..ed3a5f5692 100644
  
  Terminal::~Terminal() {
 diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
-index 075c93e2bb..04d44d8cef 100644
+index 075c93e2bb624..04d44d8cef198 100644
 --- a/chrome/browser/meridian/workbench/terminal.h
 +++ b/chrome/browser/meridian/workbench/terminal.h
 @@ -42,6 +42,13 @@ class Terminal {
@@ -1087,7 +1087,7 @@ index 075c93e2bb..04d44d8cef 100644
    class Io;
    explicit Terminal(int pid);
 diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
-index 42b201dce4..416832421c 100644
+index 42b201dce4a26..416832421cb21 100644
 --- a/chrome/browser/meridian/workbench/terminal_win.cc
 +++ b/chrome/browser/meridian/workbench/terminal_win.cc
 @@ -317,4 +317,14 @@ void Terminal::Kill() {
@@ -1106,7 +1106,7 @@ index 42b201dce4..416832421c 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 8321ccf56e..26cc508f4d 100644
+index 8321ccf56e468..26cc508f4d1a3 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -17,6 +17,7 @@
@@ -1342,7 +1342,7 @@ index 8321ccf56e..26cc508f4d 100644
    exited.Set("code", code);
    exited.Set("signal", signal ? base::Value(signal) : base::Value());
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 0fdeaa851c..f3ce24d47c 100644
+index 0fdeaa851c6b9..f3ce24d47cff1 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -24,6 +24,7 @@

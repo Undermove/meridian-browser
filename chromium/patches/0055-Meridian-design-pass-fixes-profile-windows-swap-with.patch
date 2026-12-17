@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 15:38:15 +0400
-Subject: [PATCH 055/502] Meridian: design pass fixes; profile windows swap
+Subject: [PATCH 055/535] Meridian: design pass fixes; profile windows swap
  without a blank frame
 
 - Command bar: readable suggestions in the dark theme (Meridian's colours);
@@ -34,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  12 files changed, 118 insertions(+), 14 deletions(-)
 
 diff --git a/chrome/browser/meridian/profile_windows.cc b/chrome/browser/meridian/profile_windows.cc
-index 82fd55d065..f6454fe1eb 100644
+index 82fd55d065c8b..f6454fe1eb0b4 100644
 --- a/chrome/browser/meridian/profile_windows.cc
 +++ b/chrome/browser/meridian/profile_windows.cc
 @@ -8,9 +8,12 @@
@@ -145,7 +145,7 @@ index 82fd55d065..f6454fe1eb 100644
              }
              if (done) {
 diff --git a/chrome/browser/meridian/profile_windows_mac.h b/chrome/browser/meridian/profile_windows_mac.h
-index ff834d08d3..645119add1 100644
+index ff834d08d36f4..645119add1cbf 100644
 --- a/chrome/browser/meridian/profile_windows_mac.h
 +++ b/chrome/browser/meridian/profile_windows_mac.h
 @@ -18,6 +18,9 @@ void SetOverFullscreen(BrowserWindowInterface* browser, bool over);
@@ -159,7 +159,7 @@ index ff834d08d3..645119add1 100644
  }  // namespace meridian
  
 diff --git a/chrome/browser/meridian/profile_windows_mac.mm b/chrome/browser/meridian/profile_windows_mac.mm
-index cc1ce477f4..6f4a5472a9 100644
+index cc1ce477f4ca5..6f4a5472a912a 100644
 --- a/chrome/browser/meridian/profile_windows_mac.mm
 +++ b/chrome/browser/meridian/profile_windows_mac.mm
 @@ -58,4 +58,17 @@ void OnFullscreenExit(BrowserWindowInterface* browser,
@@ -181,7 +181,7 @@ index cc1ce477f4..6f4a5472a9 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 7172bf1a48..8f12df734b 100644
+index 7172bf1a482d4..8f12df734bf2b 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -252,7 +252,9 @@ struct Settings {
@@ -195,7 +195,7 @@ index 7172bf1a48..8f12df734b 100644
    string ai_provider;
    // "Other agents" (Codex, Cursor…) are offered.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e9177a7f2d..cff190c1ae 100644
+index e9177a7f2d46f..cff190c1ae500 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -29,6 +29,7 @@
@@ -217,7 +217,7 @@ index e9177a7f2d..cff190c1ae 100644
        [](GetSettingsCallback callback, mojom::SettingsPtr settings,
           bool is_default) {
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 15347c0767..778a7b8878 100644
+index 577eb174cbd52..d15895c4856cf 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -76,6 +76,14 @@ function hostForPill(url: string): string {
@@ -235,7 +235,7 @@ index 15347c0767..778a7b8878 100644
    } catch {
      // Not a URL; show it as is.
    }
-@@ -495,6 +503,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -493,6 +501,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
    }
  
    protected onMeridianToggleSidebar_() {
@@ -244,7 +244,7 @@ index 15347c0767..778a7b8878 100644
      this.sidebarHidden_ = !this.sidebarHidden_;
      this.sidebarPeek_ = false;
      try {
-@@ -537,6 +547,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -535,6 +545,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
          this.closePeekSoon_();
          return;
        }
@@ -253,7 +253,7 @@ index 15347c0767..778a7b8878 100644
      }, 450);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index f3b5f4851a..3d68278357 100644
+index f3b5f4851aff6..3d682783578d9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -67,6 +67,21 @@ webui-browser-searchbox {
@@ -279,7 +279,7 @@ index f3b5f4851a..3d68278357 100644
    /* The card grows with the suggestions (the stock box has a fixed height
     * and lets them overflow). */
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 3b0ebd5c87..53521287bc 100644
+index 3b0ebd5c87e4f..53521287bc207 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -22,7 +22,8 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -293,7 +293,7 @@ index 3b0ebd5c87..53521287bc 100644
              <span class="tab-title">${t.title || t.url}</span>
              <span class="tab-host">${this.tabHost_(t.url)}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 7998c3da42..c01002ad9f 100644
+index 7998c3da4286c..c01002ad9f188 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -89,6 +89,12 @@ export class MeridianCommandBarElement extends CrLitElement {
@@ -310,7 +310,7 @@ index 7998c3da42..c01002ad9f 100644
      this.switchTo_((e.currentTarget as HTMLElement).dataset['id']!);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.ts b/chrome/browser/resources/webui_browser/meridian/home.ts
-index b00d2a4c51..53d7654cad 100644
+index b00d2a4c51010..53d7654caddf5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.ts
 @@ -91,7 +91,7 @@ const CARDS: HomeCard[] = [
@@ -323,7 +323,7 @@ index b00d2a4c51..53d7654cad 100644
    },
  ];
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index a12d6747dd..2a31b7e3ea 100644
+index a12d6747dd933..2a31b7e3ea2fc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -612,7 +612,8 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -347,7 +347,7 @@ index a12d6747dd..2a31b7e3ea 100644
                  </div>
                  <button class="btn" data-page="help"
 diff --git a/chrome/browser/resources/webui_browser/meridian/theme_editor.css b/chrome/browser/resources/webui_browser/meridian/theme_editor.css
-index a9943fc7b3..ea24a8c571 100644
+index a9943fc7b3da5..ea24a8c571926 100644
 --- a/chrome/browser/resources/webui_browser/meridian/theme_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/theme_editor.css
 @@ -246,6 +246,13 @@ button:disabled {

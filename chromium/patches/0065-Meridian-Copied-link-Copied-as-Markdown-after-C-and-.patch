@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 18:21:04 +0400
-Subject: [PATCH 065/502] =?UTF-8?q?Meridian:=20"Copied=20link"=20/=20"Copi?=
+Subject: [PATCH 065/535] =?UTF-8?q?Meridian:=20"Copied=20link"=20/=20"Copi?=
  =?UTF-8?q?ed=20as=20Markdown"=20after=20=E2=87=A7=E2=8C=98C=20and=20?=
  =?UTF-8?q?=E2=87=A7=E2=8C=A5=E2=8C=98C?=
 MIME-Version: 1.0
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 28 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index f6cbdc0d2c..b05484441c 100644
+index f6cbdc0d2c527..b05484441c9d9 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -406,6 +406,8 @@ interface SidebarPage {
@@ -34,7 +34,7 @@ index f6cbdc0d2c..b05484441c 100644
    RunCommand(Command command, int32 arg);
  
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index bb70c46e4e..18197d3a5b 100644
+index bb70c46e4ee4b..18197d3a5b100 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -237,6 +237,15 @@ bool SidebarHandler::ShowCommandBar(BrowserWindowInterface* browser) {
@@ -74,7 +74,7 @@ index bb70c46e4e..18197d3a5b 100644
    }
    // ⌥⌘N: a Little Window (Arc's Little Arc) on a new tab page.
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 831ccc9f76..04392359c6 100644
+index 831ccc9f76cfa..04392359c6c7e 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -57,6 +57,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -87,10 +87,10 @@ index 831ccc9f76..04392359c6 100644
    // Handles the tab / space / pin commands (IDC_*) for `browser` through its
    // sidebar. False if the command isn't one of them or the window has no
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 252f32e58b..c6ae2109df 100644
+index c6d2f44ec7c8d..b3c571df90f4b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
-@@ -681,8 +681,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+@@ -679,8 +679,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
      if (this.missionToastTimer_ !== null) {
        clearTimeout(this.missionToastTimer_);
      }
@@ -103,7 +103,7 @@ index 252f32e58b..c6ae2109df 100644
  
    protected onMissionToastShowClick_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 07928149e9..4d8fb17249 100644
+index 07928149e9520..4d8fb1724998c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -232,6 +232,7 @@ export class MeridianSidebarElement extends CrLitElement implements
