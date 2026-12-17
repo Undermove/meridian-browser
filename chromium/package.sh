@@ -1,7 +1,6 @@
 #!/bin/bash
-# Release packaging (macOS, this Mac's architecture). Signs the built app with the "Meridian Signing"
-# certificate (the first time, macOS asks to let codesign use its key: Always Allow), then writes to
-# chromium/dist/:
+# Release packaging (macOS, this Mac's architecture). Signs the built app with Meridian's Developer ID,
+# has Apple notarize it, then writes to chromium/dist/:
 #   Meridian-<version>-mac-<arch>.dmg   drag to Applications
 #   Meridian-<version>-mac-<arch>.zip   for install.sh and the in-app updater
 #   Meridian-<old>-to-<version>-mac-<arch>.delta   updates from the last few releases (upload them too)
@@ -9,21 +8,30 @@
 #   SHA256SUMS.txt.sig                  the updater trusts no checksum without it (upload it too)
 #   Meridian-mac-<arch>.dmg             the same .dmg for the site's download button
 # Every release must be signed with the same certificate: the updater only takes an app signed like
-# the one running, and the Keychain's "Always Allow" survives updates. (Moving to a Developer ID
-# needs one release first that trusts its Team ID too: see SECURITY.md.)
-# MERIDIAN_SIGN_ID: another identity, e.g. "Developer ID Application: Name (TEAMID)".
+# the one running, and the Keychain's "Always Allow" survives updates. Since 1.0 that is the Developer
+# ID, so anything else stops here: 1.11.0 first went out self-signed and no Mac could update to it.
+# MERIDIAN_SIGN_ID: another identity; not the Developer ID only with MERIDIAN_NOT_A_RELEASE=1.
+# MERIDIAN_NOTARY_PROFILE: the notarytool profile (default meridian-notary).
 #   chromium/package.sh [--unsigned]   (--unsigned: an ad-hoc build, for trying the packaging only)
 set -euo pipefail
 DIR="${CHROMIUM_DIR:-$HOME/repos/chromium}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$DIR/src/out/Release/Meridian.app"
-ID="${MERIDIAN_SIGN_ID:-Meridian Signing}"
+RELEASE_TEAM=323MYL73WD
+ID="${MERIDIAN_SIGN_ID:-Developer ID Application: Dmitrii Afonchenko ($RELEASE_TEAM)}"
+NOTARY="${MERIDIAN_NOTARY_PROFILE:-meridian-notary}"
 VERSION="$(sed -n 's/.*kVersion\[\] = "\(.*\)";/\1/p' "$DIR/src/chrome/browser/meridian/update_check.h")"
 ARCH="$(uname -m)"; [ "$ARCH" = x86_64 ] && ARCH=x64
 NAME="Meridian-$VERSION-mac-$ARCH"
 OUT="$HERE/dist"
 [ -n "$VERSION" ] || { echo "No version in update_check.h" >&2; exit 1; }
 [ -d "$SRC" ] || { echo "Build first: $SRC is missing" >&2; exit 1; }
+if [ "${1:-}" != "--unsigned" ] && [ -z "${MERIDIAN_NOT_A_RELEASE:-}" ]; then
+  case "$ID" in
+    "Developer ID Application:"*"($RELEASE_TEAM)") ;;
+    *) echo "\"$ID\" isn't Meridian's Developer ID: no installed Meridian would take this update." >&2; exit 1 ;;
+  esac
+fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT/stage/dmg"
@@ -111,11 +119,11 @@ rm -rf "$OUT/stage"
 
 # Notarized (Developer ID only): MERIDIAN_NOTARY_PROFILE names a profile saved with
 #   xcrun notarytool store-credentials <name> --apple-id … --team-id … --password <app-specific>
-if [ -n "$TEAM" ] && [ -n "${MERIDIAN_NOTARY_PROFILE:-}" ]; then
+if [ -n "$TEAM" ]; then
   # The disk image carries its own signature, so Gatekeeper checks it before mounting.
   codesign --force --timestamp -s "$ID" "$OUT/$NAME.dmg"
   echo "Notarizing (a few minutes)…"
-  xcrun notarytool submit "$OUT/$NAME.dmg" --keychain-profile "$MERIDIAN_NOTARY_PROFILE" --wait
+  xcrun notarytool submit "$OUT/$NAME.dmg" --keychain-profile "$NOTARY" --wait
   xcrun stapler staple "$OUT/$NAME.dmg"
   # The zip carries the app: staple it too and zip it again.
   T="$(mktemp -d)"; ditto -x -k "$OUT/$NAME.zip" "$T"

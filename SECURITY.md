@@ -59,7 +59,7 @@ without stranding them:
 1. Add the Team ID to `kTrustedTeams` in `chrome/browser/meridian/update_check.h` and ship a release
    still signed with "Meridian Signing".
 2. From the next release on, sign with the Developer ID
-   (`MERIDIAN_SIGN_ID="Developer ID Application: … (TEAMID)" MERIDIAN_NOTARY_PROFILE=… chromium/package.sh`),
+   (`chromium/package.sh`; it refuses any other certificate for a release),
    which also notarizes it and keeps library validation on.
 
 ## What Meridian adds to Chromium, and how it's guarded

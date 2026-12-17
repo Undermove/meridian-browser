@@ -55,11 +55,13 @@ jobs:
           MERIDIAN_RELEASE_API="https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
             MERIDIAN_INSTALL_DIR="$RUNNER_TEMP/apps" MERIDIAN_NO_OPEN=1 bash docs/install.sh
           codesign --verify --deep --strict "$RUNNER_TEMP/apps/Meridian.app"
-          # Meridian's Developer ID (from 1.0), or the self-signed "Meridian Signing" of 0.x releases.
-          req="$(codesign -d -r- "$RUNNER_TEMP/apps/Meridian.app" 2>&1)"
-          echo "$req" | grep -q 'certificate leaf\[subject.OU\] = "323MYL73WD"' \
-            || echo "$req" | grep -q 'certificate root = H"3c14fc1c2294761dfa79fdb55d0dd53cb819186b"' \
-            || { echo "Not signed with Meridian's Developer ID or Meridian Signing"; exit 1; }
+          # What an installed Meridian asks of an update since 1.0: the Developer ID, nothing else
+          # (1.11.0 first went out with the old self-signed certificate and this step let it through).
+          codesign --verify --deep --strict -R='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "323MYL73WD" and identifier "dev.meridian.browser"' \
+            "$RUNNER_TEMP/apps/Meridian.app" \
+            || { echo "Not signed with Meridian's Developer ID: no installed Meridian would update to it"; exit 1; }
+          # Notarized, so a fresh download opens.
+          xcrun stapler validate "$RUNNER_TEMP/apps/Meridian.app"
       - name: The Mac updater takes this release
         run: |
           # What the in-app updater checks: SHA256SUMS.txt signed with the release key, listing the
