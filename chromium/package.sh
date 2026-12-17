@@ -69,12 +69,14 @@ sign_all() {
     [ -e "$vd/Helpers/$tool" ] && "${cs[@]}" --options runtime --entitlements "$ent/plain.plist" "$vd/Helpers/$tool"
   done
   # restrict: no DYLD_ variables, and @executable_path library paths only under library validation,
-  # which a certificate without a Team ID can't have. So the Aperitif helpers (they load
-  # libaperitif.dylib by such a path) go without it then.
-  local restrict
+  # which a certificate without a Team ID can't have. So a helper that loads a library by such a
+  # path goes without it then: the Aperitif helpers up to Chromium 159, and from 160 the Renderer
+  # and GPU helpers themselves (libaperitif.dylib), whose pages never drew otherwise.
+  local restrict exe
   for helper in "$vd"/Helpers/*.app; do
     restrict=restrict,
-    case "$(basename "$helper")" in *Aperitif*) [ -z "$TEAM" ] && restrict= ;; esac
+    exe="$helper/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$helper/Contents/Info.plist")"
+    [ -z "$TEAM" ] && LC_ALL=C grep -q '@executable_path/' "$exe" && restrict=  # (not otool: it reads "(Renderer)" as an archive member)
     case "$(basename "$helper")" in
       *Renderer*|*GPU*) "${cs[@]}" --options "${restrict}kill,runtime" --entitlements "$ent/jit.plist" "$helper" ;;
       *" Agents.app") "${cs[@]}" --options runtime --entitlements "$ent/agents.plist" "$helper" ;;
