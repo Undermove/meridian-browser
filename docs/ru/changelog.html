@@ -314,9 +314,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.11.0"><i>Последняя</i><b>1.11.0</b><small>17 дек</small><span>Space Dive: скажите, что сделать на Маке, и Meridian сделает это за вас.</span></a>
-      <a class="s3" style="--i:1" href="#v1.10.0"><b>1.10.0</b><small>15 дек</small><span>Meridian теперь работает на Chromium 160 со свежими исправлениями безопасности Chrome.</span></a>
-      <a class="s2" style="--i:2" href="#v1.9.0"><b>1.9.0</b><small>12 дек</small><span>Рабочее место агента: агент работает в своих вкладках, показывает, что делает, закрывает их, когда закончил, а управление можно забрать в любой момент.</span></a>
+      <a class="s0" style="--i:0" href="#v1.11.1"><i>Последняя</i><b>1.11.1</b><small>18 дек</small><span>Исправления: Space Dive из Dock, Resume в любом окне, чаты Workbench больше не двоятся.</span></a>
+      <a class="s3" style="--i:1" href="#v1.11.0"><b>1.11.0</b><small>17 дек</small><span>Space Dive: скажите, что сделать на Маке, и Meridian сделает это за вас.</span></a>
+      <a class="s2" style="--i:2" href="#v1.10.0"><b>1.10.0</b><small>15 дек</small><span>Meridian теперь работает на Chromium 160 со свежими исправлениями безопасности Chrome.</span></a>
     </div>
   </div>
 </header>
@@ -328,8 +328,20 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.11</p></div>
   <div class="rels">
 
+<section class="release" id="v1.11.1">
+  <div class="rhead"><h2><a href="#v1.11.1">1.11.1</a></h2><span class="date">18 декабря 2026</span><span class="tag">Последняя</span></div>
+  <p class="summary">Исправления: Space Dive из Dock, Resume в любом окне, чаты Workbench больше не двоятся.</p>
+  <ul class="items">
+    <li><b>Space Dive работает, когда Meridian открыт из Dock.</b> Теперь он берёт ваш аккаунт Claude, тот же, что в терминале, и говорит, что пошло не так, а не пишет «Готово».</li>
+    <li><b>Resume виден в любом окне.</b> Когда вы останавливаете агентов, полоска «Agents are paused» с кнопкой Resume появляется во всех окнах, и в новых тоже, и снова, как только агент пытается что-то сделать.</li>
+    <li><b>Агент получает управление обратно.</b> Если вы перехватили вкладку агента и закрыли её, агент продолжает работу в других своих вкладках, а не ждёт вас вечно.</li>
+    <li><b>Чаты Workbench больше не двоятся.</b> Когда страница Workbench перезагружается, она подхватывает идущие чаты и никогда не запускает тот же чат второй раз.</li>
+    <li><b>Корейский в приветственном туре.</b> Шаг настройки ИИ в приветственном туре теперь на корейском. Спасибо @geonha-gorgeous за перевод.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.11.0">
-  <div class="rhead"><h2><a href="#v1.11.0">1.11.0</a></h2><span class="date">17 декабря 2026</span><span class="tag">Последняя</span></div>
+  <div class="rhead"><h2><a href="#v1.11.0">1.11.0</a></h2><span class="date">17 декабря 2026</span></div>
   <p class="summary">Space Dive: скажите, что сделать на Маке, и Meridian сделает это за вас.</p>
   <ul class="items">
     <li><b>Space Dive: весь Мак голосом.</b> Нажмите ⌃⌥Space и скажите, что нужно: «напиши заметку в TextEdit», «создай папку на рабочем столе», «сделай первую строку в документе жирной». Space Dive работает в любом приложении на Маке, а не только в браузере. Шаги планирует ИИ, которым вы уже пользуетесь в Meridian, с любой моделью, а указателем двигает и кликает Dexter-1 — небольшая модель от Steelman Labs, которая работает прямо на Маке. Спасибо Steelman Labs, что открыли Dexter-1.</li>
