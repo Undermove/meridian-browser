@@ -314,9 +314,9 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
       </ul>
     </div>
     <div class="tickets">
-      <a class="s0" style="--i:0" href="#v1.11.0"><i>Latest</i><b>1.11.0</b><small>Dec 17</small><span>Space Dive: say what you want done on your Mac, and Meridian does it for you.</span></a>
-      <a class="s3" style="--i:1" href="#v1.10.0"><b>1.10.0</b><small>Dec 15</small><span>Meridian now runs on Chromium 160, with Chrome’s latest security fixes.</span></a>
-      <a class="s2" style="--i:2" href="#v1.9.0"><b>1.9.0</b><small>Dec 12</small><span>The agent’s workplace: an agent works in its own tabs, says what it’s doing, closes them when it’s done, and you can take over at any moment.</span></a>
+      <a class="s0" style="--i:0" href="#v1.11.1"><i>Latest</i><b>1.11.1</b><small>Dec 18</small><span>Fixes: Space Dive from the Dock, Resume in every window, no doubled Workbench chats.</span></a>
+      <a class="s3" style="--i:1" href="#v1.11.0"><b>1.11.0</b><small>Dec 17</small><span>Space Dive: say what you want done on your Mac, and Meridian does it for you.</span></a>
+      <a class="s2" style="--i:2" href="#v1.10.0"><b>1.10.0</b><small>Dec 15</small><span>Meridian now runs on Chromium 160, with Chrome’s latest security fixes.</span></a>
     </div>
   </div>
 </header>
@@ -328,8 +328,20 @@ html:not(.kin) .nav{top:0;left:0;right:0;padding:10px 28px 8px;background:var(--
   <div class="side"><p class="ln">1.11</p></div>
   <div class="rels">
 
+<section class="release" id="v1.11.1">
+  <div class="rhead"><h2><a href="#v1.11.1">1.11.1</a></h2><span class="date">December 18, 2026</span><span class="tag">Latest</span></div>
+  <p class="summary">Fixes: Space Dive from the Dock, Resume in every window, no doubled Workbench chats.</p>
+  <ul class="items">
+    <li><b>Space Dive works when Meridian starts from the Dock.</b> It now uses your own Claude account, the one your terminal uses, and tells you when something goes wrong instead of saying “Done”.</li>
+    <li><b>Resume shows wherever you are.</b> After you stop the agents, the “Agents are paused” bar with Resume appears in every window, also in ones you open later, and again whenever an agent tries to act.</li>
+    <li><b>Agents get control back.</b> If you take over an agent’s tab and then close it, the agent goes on in its other tabs instead of waiting for you forever.</li>
+    <li><b>No more doubled Workbench chats.</b> When the Workbench page reloads, it picks up the chats that are running and never starts the same chat a second time.</li>
+    <li><b>Korean in the welcome tour.</b> The AI setup step of the welcome tour speaks Korean. Thanks to @geonha-gorgeous for the translation.</li>
+  </ul>
+</section>
+
 <section class="release" id="v1.11.0">
-  <div class="rhead"><h2><a href="#v1.11.0">1.11.0</a></h2><span class="date">December 17, 2026</span><span class="tag">Latest</span></div>
+  <div class="rhead"><h2><a href="#v1.11.0">1.11.0</a></h2><span class="date">December 17, 2026</span></div>
   <p class="summary">Space Dive: say what you want done on your Mac, and Meridian does it for you.</p>
   <ul class="items">
     <li><b>Space Dive: your whole Mac by voice.</b> Press ⌃⌥Space and say what you need: “write a note in TextEdit”, “make a folder on the desktop”, “bold the first line in this document”. Space Dive works in any app on your Mac, not only in the browser. The AI you already use in Meridian plans the steps, with any model you like, and Dexter-1, a small model by Steelman Labs that runs on your Mac, moves the pointer and clicks. Thanks to Steelman Labs for making Dexter-1 open.</li>
