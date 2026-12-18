@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 17 Dec 2026 22:43:27 +0400
+Subject: [PATCH 549/550] Meridian: Space Dive uses the person's own Claude
+ account
+
+Started from the Dock, Meridian doesn't have what the person's shell
+profile sets, and Space Dive's sidecar inherited that: `claude` ran with
+the default config folder instead of their CLAUDE_CONFIG_DIR, where the
+sign-in had expired, so nothing it was asked to plan was done. The sidecar
+now gets CLAUDE_CONFIG_DIR, PATH, the proxies and ANTHROPIC_* from the
+login environment, as Meridian's other agent CLIs do.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ chrome/browser/meridian/space_dive.cc | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/chrome/browser/meridian/space_dive.cc b/chrome/browser/meridian/space_dive.cc
+index 3c696f8f97f..566f403ac83 100644
+--- a/chrome/browser/meridian/space_dive.cc
++++ b/chrome/browser/meridian/space_dive.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <map>
+ #include <optional>
+ #include <string_view>
+ #include <utility>
+@@ -27,6 +28,7 @@
+ #include "base/process/process.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
+@@ -44,6 +46,7 @@
+ #include "base/apple/bundle_locations.h"
+ #include "chrome/browser/lifetime/termination_notification.h"
+ #include "chrome/browser/meridian/agents_helper/agents_path.h"
++#include "chrome/browser/meridian/ai/process_runner.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #endif
+ 
+@@ -104,6 +107,16 @@ base::FilePath Python() {
+   return Home().Append("venv/bin/python");
+ }
+ 
++// What of the person's login environment their Claude Code needs.
++bool ForPlanner(const std::string& name) {
++  const std::string upper = base::ToUpperASCII(name);
++  return upper == "CLAUDE_CONFIG_DIR" || upper == "NODE_EXTRA_CA_CERTS" ||
++         upper == "HTTP_PROXY" || upper == "HTTPS_PROXY" ||
++         upper == "ALL_PROXY" || upper == "NO_PROXY" ||
++         upper.starts_with("ANTHROPIC_") ||
++         upper == "PATH";
++}
++
+ base::FilePath ModelDir() {
+   return Home().Append("models/Dexter-1-0.8B");
+ }
+@@ -584,6 +597,17 @@ class Hands {
+     // Meridian Agents is the responsible process: its Screen Recording and
+     // Accessibility are what the sidecar gets.
+     options.disclaim_responsibility = !helper.empty();
++    // Space Dive plans through the person's Claude Code. A Meridian started
++    // from the Dock doesn't have what their shell profile sets, so without
++    // this it would run `claude` with another account (CLAUDE_CONFIG_DIR), or
++    // not find it at all (PATH).
++    const std::map<std::string, std::string> login =
++        TestSwitchesAllowed() ? ai::TestLoginEnv() : ai::LoginEnvironment();
++    for (const auto& [name, value] : login) {
++      if (ForPlanner(name)) {
++        options.environment[name] = value;
++      }
++    }
+     const int log = OpenLog(Home().Append("sidecar.log"), /*fresh=*/false);
+     if (log >= 0) {
+       options.fds_to_remap = {{log, STDOUT_FILENO}, {log, STDERR_FILENO}};

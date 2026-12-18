@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 17 Dec 2026 22:43:30 +0400
+Subject: [PATCH 550/550] Meridian: closing the tab where the person took
+ control gives it back
+
+Only that tab's bar has the button that gives control back. When the tab
+closed, the agent's work stayed in the person's hands and every action
+waited and failed. Now the work goes on, its waiting actions first.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../browser/meridian/agent/agent_service.cc   | 21 +++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 2f45f8e46b8..9b39c2d3991 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -1008,6 +1008,9 @@ struct AgentService::Work {
+   tabs::TabHandle current;
+   std::string mode = "run";
+   std::string reason;
++  // The tab where the person got control: only its bar gives control back, so
++  // when it closes the agent goes on by itself.
++  int32_t control_tab = tabs::TabHandle::Null().raw_value();
+   std::string tool;
+   std::string target;
+   std::string host;
+@@ -4803,6 +4806,7 @@ void AgentService::PersonClicked(int32_t tab) {
+   // A click in the page while the agent works: the person takes over.
+   if (work->mode == "run" && !paused_) {
+     work->mode = "you";
++    work->control_tab = tab;
+     ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
+       SidebarHandler::AgentNote(window, "took_over", work->id, work->client, 0,
+                                 0);
+@@ -4828,6 +4832,7 @@ void AgentService::SiteAsks(int32_t tab, const std::string& kind) {
+   // to them, on that tab.
+   work->mode = "asks";
+   work->reason = kind;
++  work->control_tab = tab;
+   if (tabs::TabInterface* t = tabs::TabHandle(tab).Get()) {
+     if (BrowserWindowInterface* window = t->GetBrowserWindowInterface()) {
+       if (!t->IsActivated()) {
+@@ -4854,11 +4859,26 @@ void AgentService::SiteAnswered(int32_t tab, bool allowed) {
+ void AgentService::TabGone(int32_t tab) {
+   watches_.erase(tab);
+   bool changed = false;
++  std::vector<std::string> handed_back;
+   for (auto& [id, work] : works_) {
+     changed |= std::erase_if(work->tabs, [&](const tabs::TabHandle& t) {
+                  return t.raw_value() == tab;
+                }) > 0;
+     work->touched.erase(tab);
++    if (work->mode != "run" &&
++        (work->control_tab == tab || work->current.raw_value() == tab)) {
++      // The bar with «hand back» went with the tab.
++      work->mode = "run";
++      work->reason.clear();
++      handed_back.push_back(id);
++      changed = true;
++    }
++  }
++  // Running the waiting actions may change works_.
++  for (const std::string& id : handed_back) {
++    if (auto it = works_.find(id); it != works_.end()) {
++      Unpark(*it->second);
++    }
+   }
+   if (changed) {
+     NotifyWorks();
+@@ -4990,6 +5010,7 @@ void AgentService::WorkControl(const std::string& work_id,
+   Work& work = *it->second;
+   if (action == "take") {
+     work.mode = "you";
++    work.control_tab = work.current.raw_value();
+   } else if (action == "back") {
+     work.mode = "run";
+     work.reason.clear();

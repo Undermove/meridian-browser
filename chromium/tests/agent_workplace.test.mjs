@@ -244,6 +244,38 @@ test('the bar: what it does, its pointer; take over (button or a click in the pa
   } finally { await done(); s.server.close(); }
 });
 
+test('closing the tab where the person took control gives it back: the waiting action answers, the agent goes on in other tabs', async () => {
+  const s = await site();
+  const { b, mcp, done } = await start(s);
+  try {
+    const other = (await mcp.call('open_tab', { url: s.url('/form?other') })).value.tab_id;
+    for (const how of ['button', 'click']) {
+      const row = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === 'Page ${how}')`;
+      assert.ok(!(await mcp.call('open_tab', { url: s.url(`/${how}`), activate: true })).error);
+      const page = await b.page(s.url(`/${how}`));
+      await b.waitFor(`${row}?.tab.isActive && ${AG}.getElementById('agentBar')?.className === 'run'`);
+      if (how === 'button') {
+        await b.click(`${AG}.getElementById('take')`);
+      } else {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await page.cdp.send('Input.dispatchMouseEvent', { type, x: 300, y: 200, button: 'left', clickCount: 1 });
+        }
+      }
+      await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'you'`);
+      let answered = false;
+      const waiting = mcp.call('click', { tab_id: other, selector: '#next' }).then((r) => { answered = true; return r; });
+      await sleep(700);
+      assert.equal(answered, false, `${how}: it waits while the person is in control`);
+      const t0 = Date.now();
+      await b.click(`${row}.shadowRoot.querySelector('.close')`);
+      await b.waitFor(`!${row}`);
+      assert.equal((await waiting).error, null, `${how}: the waiting action ran`);
+      assert.ok(Date.now() - t0 < 10000, `${how}: at once, not after the wait for the person`);
+      assert.equal((await mcp.call('click', { tab_id: other, selector: '#next' })).error, null, `${how}: the next one too`);
+    }
+  } finally { await done(); s.server.close(); }
+});
+
 test('a site asks a permission question in the agent\'s tab: the person gets control and the reason; the agent never answers it', async () => {
   const s = await site();
   const { b, mcp, done } = await start(s, { args: ['--meridian-test-bubbles'] });
