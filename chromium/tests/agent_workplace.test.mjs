@@ -2,9 +2,10 @@
 // «Claude · <task>», «N из 5», a sixth replaces the oldest) and Meridian closes them when it finishes
 // (`finish`, or its client disconnects), keeping the ones the person touched, with «Вернуть» in the
 // toast; it can't close the person's tabs. Over the page of its tab a bar says what it does, with
-// «Управлять самому» and Stop; a click in the page takes over too; while the person controls, the
-// agent's actions wait and then answer «управляет человек». A site's permission question hands
-// control to the person. The agent's pointer shows where it clicks. meridian_guide tells agents to
+// «Управлять самому» and Stop. A click in the page is not taking over (18.12: agents got stuck
+// whenever the person read their page); while the person controls a tab, the agent's actions in that
+// tab wait, its other tabs go on, and control comes back by itself a minute after the person's last
+// click there. A site's permission question hands that tab to the person until they answer. The agent's pointer shows where it clicks. meridian_guide tells agents to
 // check the signed-in account first.
 //
 // SHOTS=<dir>: screenshots of each state, light and dark, in Russian, saved there.
@@ -156,9 +157,10 @@ test('agent tabs: marked and grouped, at most 5, closed when it finishes (the to
   } finally { await done(); s.server.close(); }
 });
 
-test('the bar: what it does, its pointer; take over (button or a click in the page) and hand back; actions wait meanwhile; Stop', async () => {
+test('the bar: what it does, its pointer; take over (button only, never a click in the page) and hand back, also by itself; actions in that tab wait meanwhile; Stop', async () => {
   const s = await site();
-  const { b, mcp, done } = await start(s);
+  // Control comes back by itself 4 s after the person's last click (a minute for people).
+  const { b, mcp, done } = await start(s, { args: ['--meridian-test-hand-back-ms=4000'] });
   try {
     await russian(b);
     const { tab_id } = (await mcp.call('open_tab', { url: s.url('/form'), activate: true, task: 'заказать пиццу' })).value;
@@ -193,7 +195,7 @@ test('the bar: what it does, its pointer; take over (button or a click in the pa
     await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'you'`);
     st = await bar(b);
     assert.match(st.who, /^(Управляете вы|You’re in control)$/);
-    assert.match(st.doing, /^(Claude ждёт и ничего не делает на страницах, пока вы не вернёте управление\.|Claude is waiting)/);
+    assert.match(st.doing, /^(Claude ждёт в этой вкладке, в остальных работает\. Управление вернётся само через минуту без ваших действий\.|Claude waits in this tab)/);
     assert.deepEqual(st.buttons, ['back']);
     assert.equal(await b.eval(`!!${AG}.getElementById('pointer')`), false, 'no pointer while the person controls');
     await shoot(b, 'bar-you');
@@ -206,24 +208,24 @@ test('the bar: what it does, its pointer; take over (button or a click in the pa
     assert.equal(await page.eval('window.clicks'), 2, 'then goes on');
     await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'run'`);
 
-    // Nobody hands back: «управляет человек».
+    // Nobody hands back: control comes back by itself, and the waiting action goes on.
     await b.click(`${AG}.getElementById('take')`);
+    await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'you'`);
     const t0 = Date.now();
-    const refused = await mcp.call('click', { tab_id, selector: '#next' });
-    assert.match(refused.error || '', /управляет человек/);
-    assert.ok(Date.now() - t0 > 15000, 'after waiting for the person');
-    await b.click(`${AG}.getElementById('back')`);
+    const later = await mcp.call('click', { tab_id, selector: '#next' });
+    assert.equal(later.error, null, 'it ran once control came back');
+    assert.ok(Date.now() - t0 > 2500, 'after the person had the tab');
     await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'run'`);
 
-    // A click in the page while it works: the person takes over.
+    // A click in the page is the person reading or scrolling, not taking over: the agent goes on.
     for (const type of ['mousePressed', 'mouseReleased']) {
       await page.cdp.send('Input.dispatchMouseEvent', { type, x: 300, y: 200, button: 'left', clickCount: 1 });
     }
-    await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'you'`);
-    assert.match((await toast(b)).text, /^(Вы кликнули по странице: управление у вас, Claude ждёт\.|You clicked the page)/);
-    await shoot(b, 'took-over-toast');
-    await b.click(`${AG}.getElementById('back')`);
-    await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'run'`);
+    await sleep(500);
+    assert.equal((await bar(b)).mode, 'run', 'a click in the page keeps the agent working');
+    const t1 = Date.now();
+    assert.equal((await mcp.call('click', { tab_id, selector: '#next' })).error, null);
+    assert.ok(Date.now() - t1 < 5000, 'at once');
     // The agent's own clicks don't count as the person's.
     assert.ok(!(await mcp.call('click', { tab_id, selector: '#next' })).error);
     await sleep(500);
@@ -256,35 +258,48 @@ test('the bar: what it does, its pointer; take over (button or a click in the pa
   } finally { await done(); s.server.close(); }
 });
 
-test('closing the tab where the person took control gives it back: the waiting action answers, the agent goes on in other tabs', async () => {
+test('while the person has one tab, the agent goes on in its others; closing that tab gives it back at once', async () => {
   const s = await site();
   const { b, mcp, done } = await start(s);
   try {
     const other = (await mcp.call('open_tab', { url: s.url('/form?other') })).value.tab_id;
-    for (const how of ['button', 'click']) {
-      const row = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === 'Page ${how}')`;
-      assert.ok(!(await mcp.call('open_tab', { url: s.url(`/${how}`), activate: true })).error);
-      const page = await b.page(s.url(`/${how}`));
-      await b.waitFor(`${row}?.tab.isActive && ${AG}.getElementById('agentBar')?.className === 'run'`);
-      if (how === 'button') {
-        await b.click(`${AG}.getElementById('take')`);
-      } else {
-        for (const type of ['mousePressed', 'mouseReleased']) {
-          await page.cdp.send('Input.dispatchMouseEvent', { type, x: 300, y: 200, button: 'left', clickCount: 1 });
-        }
-      }
-      await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'you'`);
-      let answered = false;
-      const waiting = mcp.call('click', { tab_id: other, selector: '#next' }).then((r) => { answered = true; return r; });
-      await sleep(700);
-      assert.equal(answered, false, `${how}: it waits while the person is in control`);
-      const t0 = Date.now();
-      await b.click(`${row}.shadowRoot.querySelector('.close')`);
-      await b.waitFor(`!${row}`);
-      assert.equal((await waiting).error, null, `${how}: the waiting action ran`);
-      assert.ok(Date.now() - t0 < 10000, `${how}: at once, not after the wait for the person`);
-      assert.equal((await mcp.call('click', { tab_id: other, selector: '#next' })).error, null, `${how}: the next one too`);
-    }
+    const row = `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === 'Page button')`;
+    const mine = (await mcp.call('open_tab', { url: s.url('/button'), activate: true })).value.tab_id;
+    await b.page(s.url('/button'));
+    await b.waitFor(`${row}?.tab.isActive && ${AG}.getElementById('agentBar')?.className === 'run'`);
+    await b.click(`${AG}.getElementById('take')`);
+    await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'you'`);
+    // Its other tab: at once.
+    const t0 = Date.now();
+    assert.equal((await mcp.call('click', { tab_id: other, selector: '#next' })).error, null, 'the other tab works');
+    assert.ok(Date.now() - t0 < 5000, 'without waiting for the person');
+    // The person's tab: waits.
+    let answered = false;
+    const waiting = mcp.call('click', { tab_id: mine, selector: 'body' }).then((r) => { answered = true; return r; });
+    await sleep(700);
+    assert.equal(answered, false, 'it waits in the tab the person has');
+    const t1 = Date.now();
+    await b.click(`${row}.shadowRoot.querySelector('.close')`);
+    await b.waitFor(`!${row}`);
+    const went = await waiting;
+    assert.ok(Date.now() - t1 < 10000, 'answered at once, not after the wait for the person');
+    assert.doesNotMatch(went.error || '', /управляет человек/);
+    assert.equal((await mcp.call('click', { tab_id: other, selector: '#next' })).error, null, 'and goes on');
+  } finally { await done(); s.server.close(); }
+});
+
+test('Stop pauses the agents for a while, not for good: they resume by themselves', async () => {
+  const s = await site();
+  // 3 s here; 5 minutes for people.
+  const { b, mcp, done } = await start(s, { args: ['--meridian-test-resume-ms=3000'] });
+  try {
+    assert.ok(!(await mcp.call('open_tab', { url: s.url('/form'), activate: true, task: 'stop' })).error);
+    await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'run'`);
+    await b.click(`${AG}.getElementById('stop')`);
+    assert.match((await mcp.call('list_tabs')).error || '', /stopped the agents.*5 minutes/s);
+    assert.ok(await b.eval(`!!${AG}.getElementById('resume')`), 'Resume shows meanwhile');
+    await b.waitFor(`!${AG}.getElementById('resume')`, 8000);
+    assert.equal((await mcp.call('list_tabs')).error, null, 'the agents work again');
   } finally { await done(); s.server.close(); }
 });
 
@@ -302,7 +317,7 @@ test('a site asks a permission question in the agent\'s tab: the person gets con
     await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'asks'`, 15000);
     const st = await bar(b);
     assert.match(st.who, /^✳ Claude (ждёт вас|is waiting for you)$/);
-    assert.match(st.doing, /^(Сайт спрашивает геолокацию\. Агент не отвечает за вас на вопросы сайтов: решите сами, потом верните управление\.|The site is asking for your location\.)/);
+    assert.match(st.doing, /^(Сайт спрашивает геолокацию\. Агент не отвечает за вас на вопросы сайтов: ответьте сами, и он продолжит\.|The site is asking for your location\.)/);
     assert.deepEqual(st.buttons, ['back']);
     assert.ok((await b.eval(`app.$.tabstrip.handler_.testBubbles('').then((r) => r.bubbles)`)).includes('PermissionPromptBubbleBaseView'));
     await shoot(b, 'bar-asks');
@@ -319,17 +334,14 @@ test('a site asks a permission question in the agent\'s tab: the person gets con
     const waiting = mcp.call('click', { tab_id: second, selector: '#next' });
     await sleep(800);
     assert.equal(await page2.eval('window.clicks || 0'), 0, 'it waits');
-    // The person answers (allows), then hands back; the waiting action goes on.
+    // The person answers (allows): control comes back by itself, and the waiting action goes on.
     await b.eval(`app.$.tabstrip.handler_.testBubbles('accept')`);
     await page2.waitFor(`window.notif === 'granted'`);
     await b.waitFor(`!!${AG}.getElementById('agentToast')`);
-    assert.match((await toast(b)).text, /^(Вы разрешили\. Теперь верните управление Claude кнопкой сверху\.|You allowed it\.)/);
+    assert.match((await toast(b)).text, /^(Вы разрешили\. Claude продолжает\.|You allowed it\. Claude goes on\.)/);
     await shoot(b, 'allowed-toast');
-    assert.equal((await bar(b)).mode, 'asks', 'still the person\'s until they hand back');
-    // (A DOM click: right after a bubble closes, the window's first mouse click goes to the bubble's
-    // window going away, in tests as for people.)
-    await b.eval(`${AG}.getElementById('back').click()`);
     const went = await waiting;
+    await b.waitFor(`${AG}.getElementById('agentBar')?.className === 'run'`);
     assert.ok(!went.error, went.error);
     assert.equal(await page2.eval('window.clicks'), 1);
   } finally { await done(); s.server.close(); }
