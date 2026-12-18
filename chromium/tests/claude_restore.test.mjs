@@ -144,3 +144,46 @@ test('after a restart the Workbench opens its Claude Code tabs again, resumed in
     for (const d of [project, bin, profile]) fs.rmSync(d, { recursive: true, force: true });
   }
 });
+
+test('the Workbench page reloaded (several times, quickly) shows its running chats again and never starts them a second time', async () => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-cr-')));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
+  // Each start of the stand-in leaves a line: a second copy of a chat shows here.
+  const starts = path.join(project, '.starts');
+  standIn(bin, 'claude', `require('fs').appendFileSync(${JSON.stringify(starts)}, process.argv.slice(2).join(' ') + '\\n');\n` + FAKE_CLAUDE);
+  // In the session host, as on a person's Mac (tests keep terminals in the browser unless asked).
+  const args = [`--meridian-test-project=${project}`, `--meridian-agents-path=${bin}`, '--meridian-no-notify', '--meridian-term-host-test'];
+  let b, wb;
+  try {
+    b = await launch(['about:blank'], { profile, args });
+    wb = await openWorkbench(b);
+    await wb.waitFor(`!document.querySelector('#welcome').hidden`, 15000);
+    await click(wb, `document.querySelector('#open-folder')`);
+    await wb.waitFor('!!S.project');
+    for (const n of [1, 2]) {
+      await wb.eval(`launch('claude').then((t) => !!t)`);
+      await wb.waitFor(`${tabNames}.length === ${n} && ${tabNames}[${n - 1}] === 'Session s${n}'`, 15000);
+    }
+    await sleep(1500);  // the sessions are saved
+    // Reloaded three times in a row (as a crash, ⌘R or an update of its page does).
+    for (let i = 0; i < 3; i++) {
+      await wb.cdp.send('Page.reload', {});
+      await sleep(i < 2 ? 150 : 0);
+    }
+    wb.close();
+    wb = await b.page('chrome://workbench');
+    await wb.waitFor('!!S.project && !S.termsLoading', 15000);
+    await wb.waitFor(`${tabNames}.length === 2`, 15000);
+    await sleep(3000);  // a restore that went wrong would have started its copies by now
+    assert.equal(await wb.eval(`${tabNames}.length`), 2, 'two chats, not four');
+    const lines = fs.readFileSync(starts, 'utf8').trim().split('\n');
+    assert.equal(lines.filter((l) => l.includes('--resume')).length, 0, `no chat started again: ${lines.join(' | ')}`);
+    assert.ok((await wb.eval(termText(0))).includes('NEW s1'), 'the first chat is the running one');
+  } finally {
+    try { wb?.close(); } catch {}
+    await b?.close();
+    try { (await import('node:child_process')).execFileSync('pkill', ['-f', `meridian-session-token=${fs.realpathSync(profile)}`]); } catch {}
+    for (const d of [project, bin, profile]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});

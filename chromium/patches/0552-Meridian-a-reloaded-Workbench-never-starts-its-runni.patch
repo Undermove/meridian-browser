@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 18 Dec 2026 12:39:20 +0400
+Subject: [PATCH 552/553] Meridian: a reloaded Workbench never starts its
+ running chats a second time
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/workbench_handler.cc   | 78 ++++++++++++++-----
+ .../meridian/workbench/workbench_handler.h    |  3 +
+ 2 files changed, 62 insertions(+), 19 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 2e9b0e6bf9f..82fb57e3388 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -118,6 +118,13 @@ struct SecretGate {
+ };
+ 
+ // The live handlers, by the page they serve.
++// Every Workbench handler alive, also one whose page is being replaced (a
++// reload makes the new one before the old one goes).
++std::set<WorkbenchHandler*>& Everyone() {
++  static base::NoDestructor<std::set<WorkbenchHandler*>> all;
++  return *all;
++}
++
+ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {
+   static base::NoDestructor<std::map<content::WebContents*, WorkbenchHandler*>>
+       handlers;
+@@ -401,6 +408,7 @@ WorkbenchHandler::WorkbenchHandler(Profile* profile)
+           {base::MayBlock(), base::WithBaseSyncPrimitives(),
+            base::TaskPriority::USER_VISIBLE,
+            base::TaskShutdownBehavior::BLOCK_SHUTDOWN})) {
++  Everyone().insert(this);
+   if (mission::MissionControl* mission =
+           mission::MissionControlFactory::GetForProfile(profile)) {
+     mission_observation_.Observe(mission);
+@@ -1100,6 +1108,7 @@ void WorkbenchHandler::OnJavascriptAllowed() {
+ }
+ 
+ WorkbenchHandler::~WorkbenchHandler() {
++  Everyone().erase(this);
+   std::erase_if(Handlers(), [&](const auto& kv) { return kv.second == this; });
+   // Agents waiting on the page get an answer.
+   for (auto& [req, reply] : std::exchange(page_ops_, {})) {
+@@ -1114,6 +1123,31 @@ WorkbenchHandler::~WorkbenchHandler() {
+   if (mission && chats_owner_) {
+     mission->SetChatsView(chats_owner_, false, std::string(), {});
+   }
++  ParkTerms();
++  for (auto& [id, term] : terms_) {
++    cleanup.insert(cleanup.end(), term.cleanup.begin(), term.cleanup.end());
++    // Live containers go with the page, like its terminals.
++    StopSandbox(term);
++    // Its agent sessions stop with it: Mission Control lets them go, as after
++    // the session's own Stop.
++    if (mission && !term.mission_node.empty()) {
++      mission->TerminalExit(term.mission_token, term.mission_node, 0, true);
++    }
++    EndProgramStatus(term, 0);
++  }
++  terms_.clear();
++  files_->PostTask(FROM_HERE, base::BindOnce(
++                                  [](std::vector<base::FilePath> paths) {
++                                    for (const base::FilePath& p : paths) {
++                                      base::DeletePathRecursively(p);
++                                    }
++                                  },
++                                  std::move(cleanup)));
++}
++
++void WorkbenchHandler::ParkTerms() {
++  mission::MissionControl* mission =
++      mission::MissionControlFactory::GetForProfile(profile_);
+   // Closing the Workbench's tab doesn't stop what runs in its terminals
+   // (agents mid-work): they go on, kept by the profile's Workbench service,
+   // and the next Workbench that opens their project shows them again.
+@@ -1141,25 +1175,6 @@ WorkbenchHandler::~WorkbenchHandler() {
+     service->ParkTerminal(root, std::make_unique<Parked>(std::move(term)));
+     it = terms_.erase(it);
+   }
+-  for (auto& [id, term] : terms_) {
+-    cleanup.insert(cleanup.end(), term.cleanup.begin(), term.cleanup.end());
+-    // Live containers go with the page, like its terminals.
+-    StopSandbox(term);
+-    // Its agent sessions stop with it: Mission Control lets them go, as after
+-    // the session's own Stop.
+-    if (mission && !term.mission_node.empty()) {
+-      mission->TerminalExit(term.mission_token, term.mission_node, 0, true);
+-    }
+-    EndProgramStatus(term, 0);
+-  }
+-  terms_.clear();
+-  files_->PostTask(FROM_HERE, base::BindOnce(
+-                                  [](std::vector<base::FilePath> paths) {
+-                                    for (const base::FilePath& p : paths) {
+-                                      base::DeletePathRecursively(p);
+-                                    }
+-                                  },
+-                                  std::move(cleanup)));
+ }
+ 
+ base::FilePath WorkbenchHandler::StorePath() const {
+@@ -2055,6 +2070,15 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+     return std::move(reply).Run(base::Value(true));
+   }
+   if (method == "ptyList") {
++    // The page was reloaded and its previous handler isn't gone yet: its
++    // terminals come here now. (Otherwise this page saw none, and started
++    // every saved chat a second time next to the running one: 17.12.)
++    for (WorkbenchHandler* other : Everyone()) {
++      if (other != this && other->profile_ == profile_ && other->web_ui() &&
++          other->web_ui()->GetWebContents() == web_ui()->GetWebContents()) {
++        other->ParkTerms();
++      }
++    }
+     TakeParked();
+ #if BUILDFLAG(IS_POSIX)
+     if (project_ && UseTermHost() &&
+@@ -4304,6 +4328,22 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+       mission::IsSessionId(*sid)) {
+     resume_id = *sid;
+   }
++  // Reopening a chat after a restart: never a second copy of one that runs
++  // (in another Workbench tab of the profile, say).
++  if (!resume_id.empty() && opts.FindBool("resumeContinue").value_or(false)) {
++    for (WorkbenchHandler* h : Everyone()) {
++      if (h->profile_ != profile_) {
++        continue;
++      }
++      for (const auto& [tid, t] : h->terms_) {
++        const std::string* sid = t.meta.FindString("sessionId");
++        if (t.terminal && t.exited.is_none() && sid && *sid == resume_id) {
++          return std::move(reply).Run(
++              base::unexpected("This chat is already running"));
++        }
++      }
++    }
++  }
+   // Claude Code's: the permission mode it was in, its model, and whether
+   // Remote Control was on.
+   std::string resume_mode;
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index cf82a692bb0..a7e7edae6e6 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -351,6 +351,9 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   std::string chat_to_open_;
+   // Terminals left running by a Workbench tab that closed: taken back.
+   void TakeParked();
++  // Its terminals that keep running go to the Workbench service, for the
++  // next page of their project (the tab closed or reloaded).
++  void ParkTerms();
+   struct Parked;
+   // Output and end of terminal `id` to this page, through its sink.
+   void AttachSink(const std::string& id);

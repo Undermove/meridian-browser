@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 18 Dec 2026 12:39:18 +0400
+Subject: [PATCH 551/553] Meridian: agents stopped show Resume in every window,
+ and again when one tries to act
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 31 ++++++++++++++-----
+ chrome/browser/meridian/agent/agent_service.h |  2 ++
+ chrome/browser/meridian/sidebar_handler.cc    |  9 ++++++
+ 3 files changed, 35 insertions(+), 7 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 9b39c2d3991..b9b16e76f3e 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -114,6 +114,13 @@
+ 
+ namespace meridian {
+ 
++namespace {
++constexpr char kPausedError[] =
++    "The person stopped the agents in Meridian. Ask them to press Resume on "
++    "the \"Agents are paused\" bar at the bottom of the Meridian window (it "
++    "shows now in every window).";
++}  // namespace
++
+ namespace {
+ 
+ // Takes back an approved upload offer when its tab's WebContents goes.
+@@ -1213,15 +1220,27 @@ void AgentService::OnAccessChanged() {
+   }
+ }
+ 
++namespace {
++template <typename Fn>
++void ForEachWindow(Profile* profile, Fn fn);
++}  // namespace
++
+ void AgentService::SetPaused(bool paused) {
+   paused_ = paused;
+   if (paused) {
+     task_grants_.clear();
+   }
+-  if (BrowserWindowInterface* window = Window()) {
++  ShowPaused();
++}
++
++void AgentService::ShowPaused() {
++  // Every window: the pill with Resume must be in the one the person looks
++  // at (it used to go to the main window only, and from the others, or after
++  // that window's page reloaded, there was no way to resume).
++  ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
+     SidebarHandler::AgentActivity(window, std::string(), std::string(),
+                                   std::string(), std::string(), paused_);
+-  }
++  });
+ }
+ 
+ BrowserWindowInterface* AgentService::Window() {
+@@ -1359,8 +1378,8 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+         "access level.");
+   }
+   if (paused_) {
+-    return call->Fail(
+-        "The person stopped the agents in Meridian. Ask them to press Resume.");
++    ShowPaused();  // the pill with Resume shows again, in every window
++    return call->Fail(kPausedError);
+   }
+   if ((needs == "write" || needs == "js") && Rank(access) < kAsk) {
+     return call->Fail(kReadOnly);
+@@ -4977,9 +4996,7 @@ void AgentService::Unpark(Work& work) {
+   work.parked.clear();
+   for (auto& [id, call] : parked) {
+     if (paused_) {
+-      call->Fail(
+-          "The person stopped the agents in Meridian. Ask them to press "
+-          "Resume.");
++      call->Fail(kPausedError);
+     } else {
+       Run(std::move(call));
+     }
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 533f425f651..15a309b51fa 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -61,6 +61,8 @@ class AgentService : public KeyedService {
+   // The window's Stop / Resume.
+   void SetPaused(bool paused);
+   bool paused() const { return paused_; }
++  // Tells every window whether agents are paused (the Resume pill).
++  void ShowPaused();
+ 
+   // A request from AgentServer; also used by tests.
+   void Handle(base::DictValue request, Reply reply);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 8469d124cb7..11f1ec3d305 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -421,6 +421,15 @@ SidebarHandler::SidebarHandler(
+   if (service_->loaded()) {
+     OnSidebarChanged();
+   }
++  // Agents stopped before this window opened (or its page reloaded): its
++  // pill with Resume shows here too, or there would be nothing to press.
++  if (AgentService* agents =
++          AgentServiceFactory::GetForProfile(browser->GetProfile());
++      agents && agents->paused()) {
++    auto activity = mojom::AgentActivity::New();
++    activity->paused = true;
++    page_->OnAgentActivity(std::move(activity));
++  }
+ }
+ 
+ SidebarHandler::~SidebarHandler() {

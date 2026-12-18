@@ -2113,7 +2113,8 @@ function layoutTerminals() { renderTermTabs(); fitActive(); }
 
 async function reattachTerminals() {
   let list = [];
-  try { list = await wb.ptyList(); } catch { return 0; }
+  // Not knowing isn't "none": no saved chat starts again next to a running one.
+  try { list = await wb.ptyList(); } catch { return -1; }
   for (const info of list) {
     if (S.terms.some((t) => t.id === info.id)) continue;
     // Closed by hand while this page was away (⇧⌘T's minute, chat-reopen.js): stopped now.
