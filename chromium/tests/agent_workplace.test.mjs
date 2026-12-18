@@ -239,7 +239,19 @@ test('the bar: what it does, its pointer; take over (button or a click in the pa
     await shoot(b, 'stopped-toast');
     await b.click(`${AG}.getElementById('toastButton')`);
     await b.waitFor(`![...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'Pizza Flow')`);
-    await b.eval(`${AG}.getElementById('resume').click()`);
+    // Paused, in a window opened after Stop: its pill with Resume shows there too (it used to show
+    // in the main window only, and there was nothing to press anywhere else).
+    const { webSocketDebuggerUrl } = await (await fetch(`${b.base}/json/version`)).json();
+    await new Promise((r) => { const ws = new WebSocket(webSocketDebuggerUrl); ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: s.url('/second'), newWindow: true } })); ws.onmessage = () => { ws.close(); r(); }; });
+    let second;
+    for (let i = 0; i < 50 && !second; i++) { second = (await b.otherWindows().catch(() => []))[0]; if (!second) await sleep(100); }
+    assert.ok(second, 'a second window');
+    const pill = `!!app.$.agent.shadowRoot.getElementById('resume')`;
+    for (let i = 0; i < 50 && !(await second.eval(pill).catch(() => false)); i++) await sleep(100);
+    assert.ok(await second.eval(pill), 'Resume in the second window');
+    assert.match((await mcp.call('list_tabs')).error || '', /Resume/);
+    await second.eval(`app.$.agent.shadowRoot.getElementById('resume').click()`);
+    second.close();
     assert.equal((await mcp.call('list_tabs')).error, null);
   } finally { await done(); s.server.close(); }
 });
