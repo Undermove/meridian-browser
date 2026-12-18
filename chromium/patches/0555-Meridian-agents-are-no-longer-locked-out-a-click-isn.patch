@@ -1,0 +1,312 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 18 Dec 2026 14:49:00 +0400
+Subject: [PATCH] Meridian: agents are no longer locked out: a click isn't
+ taking over, only that tab waits, control and Stop come back by themselves
+
+A click in an agent's page (reading, scrolling) no longer takes control; only
+Take over does. While the person has a tab, only the agent's actions in that
+tab wait; its other tabs and new ones go on. Control comes back by itself a
+minute after the person's last click there, at once when they answer a site's
+permission question or close the tab. Stop pauses agents for 5 minutes, then
+they resume by themselves (Resume still does it at once).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 128 +++++++++++++++---
+ chrome/browser/meridian/agent/agent_service.h |   6 +
+ .../resources/webui_browser/meridian/agent.ts |  26 ++--
+ 3 files changed, 126 insertions(+), 34 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index b9b16e76f3e..b1567899dc3 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -115,10 +115,12 @@
+ namespace meridian {
+ 
+ namespace {
++base::TimeDelta ResumeAfter();  // (below)
+ constexpr char kPausedError[] =
+     "The person stopped the agents in Meridian. Ask them to press Resume on "
+     "the \"Agents are paused\" bar at the bottom of the Meridian window (it "
+-    "shows now in every window).";
++    "shows in every window), or try again in 5 minutes: they resume by "
++    "themselves then";
+ }  // namespace
+ 
+ namespace {
+@@ -1018,6 +1020,9 @@ struct AgentService::Work {
+   // The tab where the person got control: only its bar gives control back, so
+   // when it closes the agent goes on by itself.
+   int32_t control_tab = tabs::TabHandle::Null().raw_value();
++  // Each hand-over starts a new count: the timer of an earlier one does
++  // nothing (see HandBackLater).
++  int control_seq = 0;
+   std::string tool;
+   std::string target;
+   std::string host;
+@@ -1227,8 +1232,22 @@ void ForEachWindow(Profile* profile, Fn fn);
+ 
+ void AgentService::SetPaused(bool paused) {
+   paused_ = paused;
++  ++pause_seq_;
+   if (paused) {
+     task_grants_.clear();
++    // Stop stops what runs now; it doesn't lock the agents out for good (they
++    // were, until Resume, and nobody found Resume): they may go on after a
++    // while by themselves.
++    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++        FROM_HERE,
++        base::BindOnce(
++            [](base::WeakPtr<AgentService> self, int seq) {
++              if (self && self->paused_ && self->pause_seq_ == seq) {
++                self->SetPaused(false);
++              }
++            },
++            weak_factory_.GetWeakPtr(), pause_seq_),
++        ResumeAfter());
+   }
+   ShowPaused();
+ }
+@@ -1426,7 +1445,10 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+       work->tool = call->tool;
+       work->target.clear();
+     }
+-    if (acts && work->mode != "run" && call->tool != "finish") {
++    // Only what it does in the tab the person has: its other tabs go on, and
++    // so do new ones.
++    if (acts && work->mode != "run" && call->tool != "finish" &&
++        call->tool != "open_tab" && TargetTab(*work, *call) == work->control_tab) {
+       return Park(*work, std::move(call));
+     }
+     NotifyWorks();
+@@ -2160,7 +2182,7 @@ FOR DEVELOPERS
+ TIPS FOR AGENTS
+ - Before you change anything on a site (send, post, buy, save, delete, change a setting), check which account is signed in there (the name, email or avatar in the page's header or account menu) and that it's the one the person means. If it isn't, or you can't tell, ask them first.
+ - Your tabs: the tabs you open with open_tab (give it a task, a few words naming the job) are marked as yours and grouped in the sidebar, at most 5 at a time (a sixth replaces your oldest). Call finish when your browser work is done: Meridian closes your tabs, except ones the person clicked in or pinned. It also closes them when you disconnect. You can't close the person's tabs.
+-- The person can take over at any moment (a button, or a click in the page): your actions then wait up to 20 s and answer "управляет человек" (a person is in control) until they hand control back. When a site asks a permission question (location, notifications, camera, microphone), Meridian hands control to the person: you never answer it for them.
++- The person can take over one of your tabs (Meridian's Take over button; a click in the page is not taking over): your actions in that tab then wait up to 20 s and answer "управляет человек" (a person is in control); your other tabs keep working, and control comes back by itself a minute after their last click there. When a site asks a permission question (location, notifications, camera, microphone), Meridian hands control to the person: you never answer it for them.
+ - run_steps does several actions in one tab in one call, for example: steps = [{"tool": "type_text", "args": {"selector": "#q", "value": "shoes"}}, {"tool": "press_key", "args": {"key": "Enter"}}, {"tool": "wait_for", "args": {"selector": ".results"}}]. The steps run in order and stop at the first one that fails; the answer says which step failed and why. Each step is checked, and asked about, as if you called it alone. Up to 20 steps.
+ - After click, press_key, type_text with submit, and each step of run_steps, a "receipt" says what else happened: a new tab or window (with its tab id), a dialog the page opened, a download, or a new URL. No receipt means none of that happened.
+ - wait_for can wait until text or an element appears, or until it is gone (gone: true); until the URL contains url or matches url_regex; or until a JavaScript expression (js) is true (it sees the page's DOM, not its JS variables). It waits 10 s by default (timeout_ms, up to 30 s).)";
+@@ -4702,12 +4724,36 @@ constexpr size_t kMaxAgentTabs = 5;
+ // hand back, then answers that a person is in control.
+ constexpr base::TimeDelta kParkWait = base::Seconds(20);
+ 
++// How long Stop pauses the agents before they may go on (tests: the
++// --meridian-test-resume-ms switch).
++base::TimeDelta ResumeAfter() {
++  int ms = 0;
++  if (base::StringToInt(
++          meridian::TestSwitchValue("meridian-test-resume-ms"), &ms) &&
++      ms > 0) {
++    return base::Milliseconds(ms);
++  }
++  return base::Minutes(5);
++}
++
++// How long the person keeps a tab after their last click in it (tests: the
++// --meridian-test-hand-back-ms switch).
++base::TimeDelta HandBackAfter() {
++  int ms = 0;
++  if (base::StringToInt(meridian::TestSwitchValue("meridian-test-hand-back-ms"), &ms) &&
++      ms > 0) {
++    return base::Milliseconds(ms);
++  }
++  return base::Minutes(1);
++}
++
+ constexpr char kPersonInControl[] =
+-    "управляет человек — the person is in control of the browser now: they "
+-    "took over in Meridian (or a site asked them a permission question, "
+-    "which only they answer). Nothing was done. Wait for them to hand "
+-    "control back (Meridian's bar: Вернуть Claude), then try again; don't "
+-    "act on pages until then.";
++    "управляет человек — the person is in control of this tab now (they "
++    "pressed Take over in Meridian, or a site there asked them a permission "
++    "question, which only they answer). Nothing was done in it. Control comes "
++    "back by itself within a minute, as soon as they answer the site or close "
++    "the tab; your other tabs keep working. Try this tab again in a minute; "
++    "don't act on it until then.";
+ 
+ // The name the window shows for an MCP client ("claude-code": Claude).
+ std::string AgentName(const std::string& client) {
+@@ -4822,14 +4868,11 @@ void AgentService::PersonClicked(int32_t tab) {
+   if (work->Owns(tab)) {
+     work->touched.insert(tab);
+   }
+-  // A click in the page while the agent works: the person takes over.
+-  if (work->mode == "run" && !paused_) {
+-    work->mode = "you";
+-    work->control_tab = tab;
+-    ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
+-      SidebarHandler::AgentNote(window, "took_over", work->id, work->client, 0,
+-                                0);
+-    });
++  // A click in the page is not taking over (it was, and agents got stuck
++  // whenever the person read or scrolled their page): only Take over is.
++  // While the person has the tab, their clicks there keep it a minute more.
++  if (work->mode != "run" && work->control_tab == tab) {
++    HandBackLater(*work);
+   }
+   NotifyWorks();
+ }
+@@ -4852,6 +4895,7 @@ void AgentService::SiteAsks(int32_t tab, const std::string& kind) {
+   work->mode = "asks";
+   work->reason = kind;
+   work->control_tab = tab;
++  HandBackLater(*work);
+   if (tabs::TabInterface* t = tabs::TabHandle(tab).Get()) {
+     if (BrowserWindowInterface* window = t->GetBrowserWindowInterface()) {
+       if (!t->IsActivated()) {
+@@ -4873,6 +4917,9 @@ void AgentService::SiteAnswered(int32_t tab, bool allowed) {
+     SidebarHandler::AgentNote(window, allowed ? "allowed" : "blocked",
+                               work->id, work->client, 0, 0);
+   });
++  // Answered: the agent goes on.
++  HandBack(*work);
++  NotifyWorks();
+ }
+ 
+ void AgentService::TabGone(int32_t tab) {
+@@ -5003,6 +5050,50 @@ void AgentService::Unpark(Work& work) {
+   }
+ }
+ 
++// The tab an action is for: the tab_id it names, else the one it works in.
++int32_t AgentService::TargetTab(const Work& work, const Call& call) {
++  if (const std::string* id = call.input.FindString("tab_id")) {
++    int32_t tab = 0;
++    if (base::StringToInt(*id, &tab)) {
++      return tab;
++    }
++  }
++  return work.current.raw_value();
++}
++
++void AgentService::HandBack(Work& work) {
++  ++work.control_seq;
++  if (work.mode == "run") {
++    return;
++  }
++  work.mode = "run";
++  work.reason.clear();
++  work.control_tab = tabs::TabHandle::Null().raw_value();
++  Unpark(work);
++}
++
++// Control goes back to the agent by itself a minute after the person last
++// did something in that tab: nobody has to find a bar to give it back.
++void AgentService::HandBackLater(Work& work) {
++  const int seq = ++work.control_seq;
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](base::WeakPtr<AgentService> self, std::string id, int seq) {
++            if (!self) {
++              return;
++            }
++            auto it = self->works_.find(id);
++            if (it == self->works_.end() || it->second->control_seq != seq) {
++              return;
++            }
++            self->HandBack(*it->second);
++            self->NotifyWorks();
++          },
++          weak_factory_.GetWeakPtr(), work.id, seq),
++      HandBackAfter());
++}
++
+ void AgentService::WorkControl(const std::string& work_id,
+                                const std::string& action) {
+   if (action == "reopen") {
+@@ -5028,10 +5119,9 @@ void AgentService::WorkControl(const std::string& work_id,
+   if (action == "take") {
+     work.mode = "you";
+     work.control_tab = work.current.raw_value();
++    HandBackLater(work);
+   } else if (action == "back") {
+-    work.mode = "run";
+-    work.reason.clear();
+-    Unpark(work);
++    HandBack(work);
+   } else if (action == "stop") {
+     // Stop pauses the agents until Resume; their tabs stay.
+     work.mode = "run";
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 15a309b51fa..32153a80bc6 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -114,6 +114,11 @@ class AgentService : public KeyedService {
+   void Park(Work& work, std::unique_ptr<Call> call);
+   void ParkTimeout(std::string work_id, int park_id);
+   void Unpark(Work& work);
++  // Control back to the agent now, or a minute after the person's last click
++  // in the tab they have.
++  void HandBack(Work& work);
++  void HandBackLater(Work& work);
++  static int32_t TargetTab(const Work& work, const Call& call);
+   void NotifyWorks();
+   void ShowPointer(const Call& call,
+                    tabs::TabInterface* tab,
+@@ -238,6 +243,7 @@ class AgentService : public KeyedService {
+   PrefChangeRegistrar prefs_;
+   std::unique_ptr<AgentServer> server_;
+   bool paused_ = false;
++  int pause_seq_ = 0;
+   std::vector<std::pair<base::DictValue, Reply>> waiting_for_access_;
+   // "Allow for this task": an agent's connection (client name and bridge
+   // process) acts without asking until then. Gone with Stop, a change of
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index 6e7980ecc35..9b0ed53e39e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -342,17 +342,17 @@ export class MeridianAgentElement extends CrLitElement {
+     if (w.mode === 'asks') {
+       return tr(
+           `Сайт спрашивает ${askedFor(w.reason)}. Агент не отвечает за ` +
+-              'вас на вопросы сайтов: решите сами, потом верните управление.',
++              'вас на вопросы сайтов: ответьте сами, и он продолжит.',
+           `The site is asking ${askedFor(w.reason)}. The agent doesn’t ` +
+-              'answer sites’ questions for you: decide yourself, then hand ' +
+-              'control back.');
++              'answer sites’ questions for you: answer it, and the agent ' +
++              'goes on.');
+     }
+     if (w.mode === 'you') {
+       return tr(
+-          `${w.client} ждёт и ничего не делает на страницах, пока вы не ` +
+-              'вернёте управление.',
+-          `${w.client} is waiting and does nothing on pages until you hand ` +
+-              'control back.');
++          `${w.client} ждёт в этой вкладке, в остальных работает. ` +
++              'Управление вернётся само через минуту без ваших действий.',
++          `${w.client} waits in this tab and works in its others. Control ` +
++              'goes back by itself after a minute without your input.');
+     }
+     return doingText(w);
+   }
+@@ -450,17 +450,13 @@ export class MeridianAgentElement extends CrLitElement {
+           '', () => {});
+     } else if (kind === 'allowed') {
+       this.showToast_(
+-          tr(`Вы разрешили. Теперь верните управление ${client} кнопкой ` +
+-                 'сверху.',
+-             `You allowed it. Now hand control back to ${client} with the ` +
+-                 'button above.'),
++          tr(`Вы разрешили. ${client} продолжает.`,
++             `You allowed it. ${client} goes on.`),
+           '', () => {});
+     } else if (kind === 'blocked') {
+       this.showToast_(
+-          tr(`Вы запретили. ${client} узнает об этом, когда вы вернёте ` +
+-                 'управление.',
+-             `You blocked it. ${client} will find out when you hand control ` +
+-                 'back.'),
++          tr(`Вы запретили. ${client} продолжает и узнает об этом.`,
++             `You blocked it. ${client} goes on and will know.`),
+           '', () => {});
+     }
+   }
