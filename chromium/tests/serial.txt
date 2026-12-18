@@ -1,0 +1,24 @@
+# Test files that run one at a time, after the others (which run side by side: run.sh,
+# tools/quality_gate.sh). Each passes alone and failed next to other files (18.12), or touches what
+# every browser shares. One per line: the file, then why.
+agent_asks.test.mjs         a permission card waits on timing other browsers' load throws off
+boosts.test.mjs             colour pad drags and paint timing
+harness_clean.test.mjs      cleans the shared temp folder of other runs' leftovers
+hero_layout.test.mjs        measures main-thread time per update
+perm_ux.test.mjs            Mission Control session timing
+screen_share.test.mjs       screen capture picker and the system's sharing state
+secret_optout.test.mjs      Mission Control session timing
+source_control.test.mjs     git and agent work timing
+space_dive.test.mjs         the system-wide ⌃⌥Space key
+studio.test.mjs             long real-click demos
+terminal_attachments.test.mjs  the system pasteboard
+update.test.mjs             updater copies of the app in the temp folder
+agents_background.test.mjs  quitting with chats: timing under load (red beside others in the 18.12 gate)
+ai_subscriptions.test.mjs   a sign-in run's timing under load
+customize.test.mjs          seeded prompts' timing under load
+devtools.test.mjs           DevTools windows per tab under load
+downloads.test.mjs          private window close prompts under load
+haptics.test.mjs            taps timed to 80 ms
+image_search.test.mjs       a context menu and a new tab under load
+providers.test.mjs          a stand-in CLI's answer timing under load
+workbench_customize_panel.test.mjs  the panel's animations under load

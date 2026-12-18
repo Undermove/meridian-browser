@@ -47,10 +47,12 @@ packaged app). Run it when no build or other test run is going on (`pgrep -f aut
 3. **Onboarding alone** — `node --test onboarding.test.mjs onboard_claude.test.mjs
    platform_words.test.mjs` on its own, not only inside the full run (a leftover state from an
    earlier file must not be what makes it pass).
-4. **The full suite in two halves** — the sorted test files, first half then second half, each
-   its own `node --test` run (a half that hangs doesn't take the other down; a file that only
-   passes after another one shows up). All green, or every red one explained: re-run alone, and
-   checked against the installed build.
+4. **The full suite** — the files that may run side by side in two halves (`tests/suite.sh
+   parallel-1`, `parallel-2`), each its own `node --test` run with `tests/jobs.sh` files at a time
+   (3, or `MERIDIAN_TEST_JOBS`; one when the disk has under 15 GB free) under `nice`, then the files
+   of `tests/serial.txt` one at a time. All green, or every red one explained: re-run alone, and
+   checked against the installed build. A file that fails only beside others goes into
+   `serial.txt` with the reason (18.12: the gate went from 47 minutes to about 20).
 5. **The isolation guard is green** — every test file hashes the owner's real AI configs before
    and after (`tests/isolation.mjs`: `~/.claude.json`, `~/.claude-personal/.claude.json`,
    `~/.codex/config.toml`, Claude Desktop's `claude_desktop_config.json`, VS Code's user `mcp.json`,

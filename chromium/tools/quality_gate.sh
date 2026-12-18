@@ -7,7 +7,8 @@
 #   2b. the release with no feature switches and a fresh profile: every finished feature on
 #       (release_no_flags.test.mjs; with MERIDIAN_APP, the packaged app itself)
 #   3. the onboarding tests alone
-#   4. the full suite in two halves (one browser at a time)
+#   4. the full suite: two halves of files side by side (tests/jobs.sh, under nice), then the
+#      files of tests/serial.txt one at a time
 #   5. crash reports of the test build written meanwhile
 # Every test file also runs the isolation guard (tests/isolation.mjs): a file that touched the
 # owner's real AI configs fails by name.
@@ -26,8 +27,9 @@ step() {  # name, command…
 }
 cd "$HERE/tests" || exit 1
 tests=(--test --test-force-exit --test-concurrency=1 --test-timeout=180000 --test-reporter=tap)
-all=(./*.test.mjs)  # a glob comes sorted
-half=$(( (${#all[@]} + 1) / 2 ))
+jobs="$(./jobs.sh)"
+side=(--test --test-force-exit --test-concurrency="$jobs" --test-timeout=180000 --test-reporter=tap)
+group() { ./suite.sh "$1" | tr '\n' ' '; }
 
 # Any open security alert (code scanning, Dependabot, secret scanning) stops the release; alerts
 # that can't be read too.
@@ -37,8 +39,12 @@ step lint node "$HERE/tools/lint_platform_words.mjs"
 step journey env MERIDIAN_QG_OUT="$LOGS/journey" node "${tests[@]}" ./journey.test.mjs
 step no-flags node "${tests[@]}" ./release_no_flags.test.mjs
 step onboarding node "${tests[@]}" ./onboarding.test.mjs ./onboard_claude.test.mjs ./platform_words.test.mjs
-step suite-1 node "${tests[@]}" "${all[@]:0:$half}"
-step suite-2 node "${tests[@]}" "${all[@]:$half}"
+# shellcheck disable=SC2046  # file names without spaces
+step suite-1 nice -n 10 node "${side[@]}" $(group parallel-1)
+# shellcheck disable=SC2046
+step suite-2 nice -n 10 node "${side[@]}" $(group parallel-2)
+# shellcheck disable=SC2046
+step suite-serial node "${tests[@]}" $(group serial)
 step crashes node "$HERE/tools/test_crashes.mjs" --since "$started"
 "$HERE/tools/clean_temp.sh" >/dev/null 2>&1 || true
 

@@ -1,7 +1,7 @@
 // Drives the built Meridian (Chromium) over the DevTools protocol. The browser's own UI is the page
 // chrome://webui-browser, so tests evaluate in it and send real mouse/keyboard input to it.
 import { afterEach, beforeEach } from 'node:test';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -194,6 +194,16 @@ export function cleanAbandoned({ olderThanMs = 3600_000, dryRun = false } = {}) 
     if (!dryRun) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
   }
   return removed;
+}
+// Whether a running process has something open under `p` (a browser's socket, its app copy's
+// executable): such a folder belongs to a browser still running. Not known (no lsof): in use.
+function inUse(p) {
+  if (process.platform === 'win32') return false;
+  try {
+    const r = spawnSync('/usr/sbin/lsof', ['-t', '+D', p], { encoding: 'utf8', timeout: 5000 });
+    if (r.error) return true;
+    return r.stdout.trim().length > 0;
+  } catch { return true; }
 }
 // For harness_clean.test.mjs: a folder this process removes on its way out, as launch()'s are.
 export const _trackForTest = (dir) => leftovers.add(dir);
@@ -514,17 +524,19 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
       if (!keep) fs.rmSync(profile, { recursive: true, force: true });
       fs.rmSync(empty, { recursive: true, force: true });
       leftovers.delete(profile); leftovers.delete(empty);
-      // What the browser left in the temp folder (downloads in progress, sockets) when killed.
+      // What the browser left in the temp folder (downloads in progress, sockets) when killed. Not
+      // what another browser still uses: test files run side by side (run.sh -j), and one's leftovers
+      // since its start were also the sockets and app copy of the browser next to it.
       for (const name of fs.readdirSync(os.tmpdir())) {
         if (!name.startsWith('dev.meridian.browser.')) continue;
         const p = path.join(os.tmpdir(), name);
-        try { if (fs.statSync(p).mtimeMs >= started - 1000) fs.rmSync(p, { recursive: true, force: true }); } catch {}
+        try { if (fs.statSync(p).mtimeMs >= started - 1000 && !inUse(p)) fs.rmSync(p, { recursive: true, force: true }); } catch {}
       }
       // The app copy Chromium makes at launch (code_sign_clone) and only removes on a normal quit.
       const clones = path.join(path.dirname(os.tmpdir()), 'X', 'dev.meridian.browser.code_sign_clone');
       for (const name of fs.existsSync(clones) ? fs.readdirSync(clones) : []) {
         const p = path.join(clones, name);
-        try { if (fs.statSync(p).birthtimeMs >= started - 1000) fs.rmSync(p, { recursive: true, force: true }); } catch {}
+        try { if (fs.statSync(p).birthtimeMs >= started - 1000 && !inUse(p)) fs.rmSync(p, { recursive: true, force: true }); } catch {}
       }
     },
   };
