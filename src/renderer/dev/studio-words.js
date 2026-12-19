@@ -430,9 +430,268 @@
     },
   };
 
+  // Keep fallback strings separate: forPlatform replaces shortcuts in place.
+  const korean = {
+    studio: '스튜디오', workbench: '워크벤치', tasks: '작업', newTask: '새 작업',
+    placeholder: '할 일을 입력하세요…', send: '보내기', stop: '중지', you: '나',
+    minutes: n => n < 1 ? '방금' : n < 60 ? `${n}분` : `${Math.floor(n / 60)}시간`,
+    ago: n => n < 1 ? '방금' : n < 60 ? `${n}분 전` : n < 1440 ? `${Math.floor(n / 60)}시간 전` : n < 2880 ? '어제' : `${Math.floor(n / 1440)}일 전`,
+    earlier: '이전 내용 보기', allFiles: n => `전체 보기 (${n}개)`,
+    homeFailed: '작업 폴더를 만들지 못했습니다', retry: '다시 시도',
+    ownFiles: '내 파일로 작업하기…', ownChange: '다른 폴더…', backHome: 'Meridian 스튜디오로 돌아가기',
+    ownTitle: '내 파일로 작업하기', ownHint: '파일이 있는 폴더를 선택하세요. Claude는 복사본으로 작업하며 원본은 그대로 둡니다.', ownPick: '폴더 선택',
+    inFolder: n => `‘${n}’ 폴더`, reveal: '{finder}에서 보기', more: '더보기',
+    emptyTitle: '무엇을 만들까요?', helloTitle: '무엇부터 <em>시작할까요?</em>', emptyHint: '원하는 작업을 편하게 설명하세요. Claude가 각 단계를 보여 주고 내용을 바꾸기 전에 허락을 구합니다.',
+    roles: { designer: '디자이너', manager: '업무 관리', developer: '개발자', everyday: '사용해 보기' },
+    tour: {
+      remixW: '이 페이지를 YouTube 스타일로 바꿔 주세요', afterRemix: '원본 사이트는 그대로입니다. 나에게만 보이는 리믹스는 내 리믹스에 저장됩니다. <b>앱</b>을 누르면 스크롤하고 탭할 수 있는 모바일 앱 시제품이 만들어집니다.',
+      appW: '이 사이트를 모바일 앱으로 만들어 주세요', appOn: '스크롤하거나 카드를 열어 보세요. 리믹스로 돌아가려면 앱을 다시 누르세요.',
+      point: '<b>선택하고 설명하기</b>를 누른 뒤 제목, 카드, 버튼 등을 클릭하세요. 원하는 변경 사항을 설명하거나 크기, 모서리, 색상, 삭제 중 하나를 선택하세요.',
+      pointW: '제목을 키워 주세요', wipeW: '원래 모습을 보여 주세요', contrastW: '대비를 검사해 주세요',
+      contrastBad: n => `읽기 어려운 텍스트 ${n}곳을 빨간색으로 표시했습니다. 표시 위에 마우스를 올리면 수치가 보입니다. {OPT} 키를 누른 채 마우스를 올리면 색상과 글꼴을 확인할 수 있습니다.`,
+      contrastOk: '대비 검사 결과 모든 텍스트를 읽기 쉽습니다. {OPT} 키를 누른 채 요소에 마우스를 올리면 색상과 글꼴이 보입니다.',
+      contrastMaybe: '읽기 어려운 텍스트에 빨간색 표시가 나타납니다. 마우스를 올리면 수치가 보입니다. {OPT} 키를 누른 채 마우스를 올리면 색상과 글꼴도 확인할 수 있습니다.',
+      brand: '<b>시스템</b>을 눌러 사이트의 색상과 글꼴을 가져오세요. 브랜드로 저장하면 Claude가 이 색상과 글꼴을 사용합니다.',
+      brandW: '이 사이트에서 브랜드를 가져와 주세요', brandSaved: '브랜드를 저장했습니다. 채팅 위 <b>브랜드</b> 탭에서 확인할 수 있습니다. 이제 Claude가 이 색상과 글꼴을 사용합니다.',
+      end: '일반 탭에서도 주소 표시줄 오른쪽의 <b>리믹스</b>와 <b>돋보기</b>를 사용할 수 있습니다. 도구({SX})에서 휴대폰 화면도 열 수 있습니다.',
+      endOff: '스튜디오에서는 항상 디자인 도구를 사용할 수 있습니다. 일반 탭에서도 사용하려면 설정 › 디자인 도구에서 켜세요. {SX}로 도구를 열고 {OPT}로 돋보기를 표시합니다.',
+      endFigma: '이제 <b>Claude가 스튜디오 옆에서 Figma 파일을 열고 작업</b>할 수 있습니다. ‘내 Figma를 열고 화면을 그려 주세요’라고 입력하세요. 일반 탭에서도 주소 표시줄 오른쪽 돋보기({SX})로 도구를 열 수 있습니다.',
+      tries: [['내 Figma 열기', '내 Figma를 열어 주세요'], ['따뜻한 색감', '사이트 색감을 따뜻하게 바꿔 주세요'], ['다크 모드', '사이트를 어둡게 바꿔 주세요'], ['대비 검사', '대비를 검사해 주세요']],
+      name: '스튜디오 둘러보기', ask: '스튜디오 둘러보기', start: '스튜디오 둘러보기',
+      offer: '실제 사이트에서 스튜디오 기능을 직접 사용해 보시겠어요? 약 3분 걸립니다.',
+      show: '둘러보기', later: '나중에', laterToast: '입력란 아래의 ‘스튜디오 둘러보기’에서 다시 시작할 수 있습니다.',
+      pick: '약 3분 동안 실제 사이트에서 직접 버튼을 눌러 보세요. 누를 버튼을 표시해 드립니다. <b>어떤 사이트에서 해볼까요?</b> 아래에서 선택하거나 주소를 붙여넣거나 채팅에 입력하세요.',
+      wiki: '위키백과', addr: '사이트 주소', go: '열기', urlCoach: '여기에 주소를 붙여넣어도 됩니다', badSite: 'wikipedia.org 같은 사이트 주소를 입력하세요',
+      hint: '채팅에 직접 입력할 수도 있습니다.', skip: '건너뛰기', next: '다음', finish: '마치기',
+      here: h => `스튜디오 옆에 ${h} 사이트를 열었습니다.`,
+      rxOffer: '마지막으로 다른 사이트의 스타일이나 아이디어를 섞는 <b>리믹스</b>를 해볼까요? 구독 중인 AI를 사용하며 약 1분 걸립니다.', rxShow: '리믹스 보기',
+      remix: h => `${h}에 다른 사이트의 스타일이나 아이디어를 적용해 보세요. 내용은 유지하고 배치와 스타일만 바꿉니다. 강조된 <b>리믹스</b> 버튼을 누르세요.`,
+      pointOn: '사이트에 마우스를 올리면 요소가 강조됩니다. 원하는 요소를 클릭하세요.',
+      pointSaid: 'Claude가 선택한 요소만 수정합니다. 변경하기 전에 이 채팅에서 권한을 요청합니다.',
+      wipe: '<b>변경 전 / 후</b>를 누르면 원래 사이트가 보입니다. 다시 누르면 수정한 화면으로 돌아갑니다. 화살표 버튼으로 변경을 취소할 수 있습니다.',
+      kit: '<b>디자인 도구</b>로 대비, 색상과 글꼴, 돋보기, 휴대폰 화면을 확인할 수 있습니다. AI 없이 모든 사이트에서 사용할 수 있습니다. <b>도구</b>를 누르세요.',
+      done: '완료했습니다. 다음에는 무엇을 해볼까요?', noRemix: '리믹스를 적용하지 못했습니다. 다음 단계로 넘어갑니다.',
+    },
+    dock: {
+      remix: '리믹스', remixTitle: '다른 사이트의 스타일이나 아이디어 섞기', app: '앱', appTitle: '리믹스를 모바일 앱으로 실행하기',
+      tools: '도구', toolsTitle: '디자인 도구 · 대비, 시스템, 돋보기, 휴대폰 · {SX}', ba: '변경 전 / 후', baTitle: '원래 사이트와 변경된 모습 비교',
+      inTab: '탭에서 열기', close: '사이트 닫기', contrast: '대비', system: '시스템', lens: '돋보기', phone: '휴대폰', saveBrand: '브랜드로 저장',
+      toolFailed: '도구가 응답하지 않습니다. 사이트를 새로고침하고 다시 시도하세요.',
+      closeTitle: '스튜디오 옆 사이트를 닫습니다. 입력란 위의 ‘도구’ 또는 {DK}로 다시 열 수 있습니다.',
+      unfold: '도구 ▸', unfoldTitle: '사이트와 도구 다시 열기 · {DK}',
+      rxOn: '리믹스 적용 중', rxOrig: '원본 보기', rxOrigTitle: '스튜디오 옆에 리믹스를 적용하지 않은 원본 표시',
+      rxOff: '원본 표시 중', rxBack: '리믹스 다시 보기',
+      phoneRemix: '휴대폰에도 스튜디오 옆의 리믹스가 표시됩니다. 원본은 ‘원본 보기’를 누르세요.', phoneOriginal: '휴대폰에도 원본 사이트가 표시됩니다.',
+    },
+    rx: {
+      steps: name => [name ? `${name} 스타일 분석 중` : '아이디어 분석 중', '페이지 구성과 이미지, 링크 확인 중', '그리드와 헤더 재구성 중', '대비와 누락된 이미지 확인 중'],
+      appSteps: ['리믹스 불러오는 중', '화면과 하단 탭 구성 중', '카드에 터치 동작 추가 중'],
+      done: (h, name) => `${h}에 ${name || '요청한'} 스타일을 적용했습니다. 내 리믹스에 저장했습니다.`,
+      appDone: '앱을 만들었습니다. 스크롤하고 탭해 보세요.', appOff: '리믹스로 돌아왔습니다.', appNeedsRemix: '리믹스로 앱을 만듭니다. 먼저 리믹스를 누르세요.',
+      slow: '아직 리믹스가 진행 중입니다. 사이트 옆 패널을 확인하세요.', failed: '리믹스가 응답하지 않습니다. 주소 표시줄에서 리믹스 아이콘을 여세요.',
+      taskName: (h,n,app) => app ? `앱 · ${h}` : `리믹스 · ${h}${n ? ` × ${n}` : ''}`,
+      needWebsite: '리믹스를 사용하려면 스튜디오 옆에 웹사이트를 여세요.', original: '원본 보기', remove: '리믹스 삭제', removed: '리믹스를 삭제했습니다',
+      anyway: '그대로 보기', rejected: e => `리믹스 결과가 검사를 통과하지 못했습니다${e.trim() ? ` (${e.trim()})` : ''}. 그래도 확인할 수 있습니다.`,
+      connect: 'Claude 연결', opening: '사이트 옆에 리믹스를 여는 중', failedWhy: e => `리믹스 실패 · ${e}`,
+      target: { site: '사이트', mobile: '모바일 앱' }, you: name => `${name} 스타일로 섞기`, opened: h => `스튜디오 옆에 ${h} 사이트를 열었습니다.`,
+      needSite: '먼저 스튜디오 옆에 사이트를 여세요. wikipedia.org처럼 주소를 입력하세요.',
+      busy: 'Claude가 작업 중입니다. 응답을 기다리거나 새 작업을 시작한 뒤 리믹스를 실행하세요.',
+      title: h => `리믹스 · ${h}`, q: '무엇과 섞을까요?', popular: '인기 사이트', tabs: '내 탭', words: '원하는 스타일을 설명하세요. 예를 들어 ‘잡지처럼’ 또는 ‘어두운 배경에 큰 사진’',
+      cost: '구독 중인 AI를 사용하며 약 1분 걸립니다. 원본 사이트는 바뀌지 않으며 리믹스는 나에게만 보입니다.', go: '섞기', close: '닫기', mixing: '섞는 중…',
+    },
+    who: {
+      title: '작업할 에이전트', more: '더보기…', own: '에이전트에 설정된 모델 사용', signIn: '로그인 필요 · 에이전트 창이 열립니다',
+      newTaskHint: '새 작업 시작', newTask: n => `새 작업 · ${n}`, install: '설치 · 워크벤치가 열립니다',
+      note: 'Claude Code 외의 에이전트는 자체 설정된 모델을 사용합니다. 작업을 시작한 에이전트가 계속 담당합니다.',
+      screenNote: '에이전트 화면에 표시된 응답입니다. 이 컴퓨터에 기록을 남기지 않습니다.',
+    },
+    cc: {
+      edit: '수정', editTitle: '이 메시지로 돌아가 수정하기', editQ: '이 메시지로 돌아갈까요?',
+      editWhat: '이후 Claude가 수행한 작업 단계, 응답, 파일 변경 사항이 모두 취소됩니다.',
+      editGo: '돌아가서 수정', editCancel: '취소', editBusy: '돌아가는 중…',
+      edited: n => `메시지로 돌아가 ${n}단계와 파일 변경을 취소했습니다. 내용을 수정한 뒤 전송하세요.`,
+      editFailed: 'Claude Code가 메시지 목록을 열지 못했습니다. 작업이 끝나면 다시 시도하세요.',
+      modes: { ask: '먼저 묻기', edits: '자동 수정', plan: '계획 먼저', auto: '자동' },
+      modeHints: { ask: '변경할 때마다 묻습니다', edits: '작업 파일은 묻지 않고 수정하고 그 외 변경은 먼저 묻습니다', plan: '계획을 먼저 제안하고 동의하기 전까지 변경하지 않습니다', auto: '무엇을 물어볼지 직접 판단합니다' },
+      modelHints: { opus: '성능이 가장 높고 한도를 빨리 소진합니다', sonnet: '빠르고 성능이 우수한 Pro 기본 모델입니다', haiku: '가장 빠르고 간단한 수정에 적합합니다' },
+      modelTitle: '이 작업의 Claude 모델', modelLater: 'Claude의 작업이 끝나면 모델을 변경합니다',
+      screenAskTitle: 'Claude가 답변을 기다리고 있습니다', screenAllow: '허용', screenDeny: '거부', screenTerm: '터미널 보기',
+      answerFirst: '위의 Claude 질문에 먼저 답하세요. 메시지는 입력란에 보관됩니다.',
+      modeTitle: '이 작업에서 Claude가 작업하는 방식', attached: n => `이미지 ${n}`,
+      attachNo: 'PNG, JPG, GIF 또는 WebP 이미지를 선택하세요.', unattach: '삭제',
+    },
+    demos: {
+      kicker: '사용해 보기', title: '스튜디오 기능을 직접 사용해 보세요', lead: '선택한 사이트에서 예시를 실행합니다. 내 파일은 변경되지 않습니다.',
+      exSite: '예시에 사용할 사이트', exAddr: '다른 주소', exGo: '열기', exBad: 'apple.com 같은 사이트 주소를 입력하세요',
+      exNeed: '먼저 예시에 사용할 사이트를 선택하세요.', tools: '도구', again: '다시 하기', all: '모든 예시', noAi: 'AI 미사용',
+      failed: '예시를 실행하지 못했습니다. 다시 시도하세요.', phoneFailed: '휴대폰 화면을 열지 못했습니다. 사이트를 새로고침하고 다시 시도하세요.', siteSlow: '사이트를 여는 중입니다…',
+      list: [
+        { id: 'remix', label: '리믹스 · 위키백과 × YouTube', meta: '약 1분', ai: true },
+        { id: 'point', label: '선택하고 설명하기', meta: '20초', ai: true },
+        { id: 'system', label: '사이트 디자인 시스템 가져오기', meta: '즉시' },
+        { id: 'lens', label: '돋보기와 대비', meta: '즉시' },
+        { id: 'shot', label: '스냅샷으로 오류 신고하기', meta: '즉시' },
+        { id: 'app', label: '사이트를 모바일 앱으로 만들기', meta: '약 1분', ai: true },
+        { id: 'phone', label: '휴대폰으로 보기', meta: '스튜디오 옆 사이트를 휴대폰 화면에 표시' },
+      ],
+      remix: {
+        says: '위키백과에 YouTube의 피드와 큰 썸네일을 적용합니다. 내용은 그대로 유지됩니다.',
+        cost: 'Meridian에 연결한 AI를 두 번 호출하며 약 1분 걸립니다. 변경 사항은 나에게만 표시됩니다.',
+        go: '섞기', opening: '스튜디오 옆에 위키백과를 여는 중', mixing: '리믹스 적용 중 · 오른쪽을 확인하세요',
+        slow: '아직 리믹스가 진행 중입니다. 오른쪽 패널에서 진행 상황을 확인하세요.',
+        done: '위키백과에 YouTube 스타일을 적용했습니다. 원래대로 돌아가려면 리믹스를 삭제하세요.',
+      },
+      point: { name: '선택하고 설명하기 예시', says: '스튜디오 옆 사이트에서 요소를 선택하고 무엇을 바꿀지 설명하세요.' },
+      keysOff: '일반 탭에서 사용하려면 설정 › 디자인 도구에서 켜세요.',
+      system: { says: '사이트의 색상과 글꼴 등 디자인 체계를 확인합니다.', after: '오른쪽 페이지에서 디자인 시스템을 확인하고 복사할 수 있습니다.', keys: '어느 사이트에서나 {SX}를 누른 다음 G를 누르세요.' },
+      lens: { says: '전체 페이지의 대비를 검사합니다. 빨간색은 AA 기준에 미달하는 부분입니다. 마우스를 올려 수치를 확인하세요.', after: '{OPT} 키를 누른 채 요소에 마우스를 올리면 실제 픽셀과 색상, 글꼴이 표시됩니다.', keys: '대비는 {SX}를 누른 다음 C, 돋보기는 {OPT}를 사용하세요.' },
+      shot: { says: '주소와 크기를 포함해 카드의 스냅샷을 찍습니다.', after: '문제를 설명하고 스냅샷과 함께 오류를 신고하세요.', keys: '{SX}를 누른 다음 S를 누르세요.' },
+      phone: { says: '같은 페이지를 옆에 있는 휴대폰 화면에서 확인합니다.', after: 'iPhone, Pixel, iPad로 전환하거나 다크 모드와 화면 방향을 바꿔 보세요.', keys: '{SX}를 누른 다음 P를 누르세요.' },
+    },
+    busy: 'Claude가 아직 작업 중입니다. 작업이 끝나면 보냅니다.', startedInWorkbench: '워크벤치에서 시작한 작업입니다. Claude가 초안을 만들지 않고 파일을 직접 수정합니다.',
+    pageAlongside: '스튜디오 옆에서 열기 · 작업과 함께 바뀝니다', splitterHint: '드래그하면 너비를 바꾸고 두 번 클릭하면 초기화합니다.',
+    resultEmpty: '작업 결과인 사이트, 이미지와 파일이 여기에 표시됩니다.',
+    handChip: (n, h) => `직접 변경한 항목 ${n}개 · ${h}`, aboutChip: (n, h) => `선택한 요소 ${n}개 · ${h}`,
+    brandReplaceQ: (a,b) => `현재 브랜드 ‘${a}’을 ‘${b}’로 교체할까요?`,
+    pickTitle: '페이지에서 요소를 선택하면 해당 요소에 대해 메시지를 보낼 수 있습니다.', handNext: '다음 메시지를 보낼 때 Claude에게 전달됩니다.',
+    driftTitle: n => `브랜드와 다른 사이트 색상 ${n}개`, figmaLinkHint: '색상과 글꼴이 담긴 파일의 링크를 붙여넣으세요.',
+    figmaHow: '이 컴퓨터에서 Figma를 열고 Figma 메뉴 → Preferences → Dev Mode MCP Server를 켜세요. 스튜디오는 디자인을 읽기만 합니다.',
+    figmaBadLink: 'https://www.figma.com/… 형식의 링크가 필요합니다.', handoffHint: '개발자에게 전달할 설명과 변경 사항을 정리합니다.',
+    starterGo: '시작', starterOther: '다른 주소…', starterNoTabs: '탭에서 사이트를 열거나 주소를 붙여넣으세요', starterCancel: '취소',
+    allow: '허용', once: '이번만 허용', no: '아니요', allowed: '허용됨', denied: '거부됨',
+    answerInWorkbench: '워크벤치에서 답하세요', openWorkbench: '워크벤치 열기', inTab: '탭에서 열기', trustFailed: '폴더 접근 요청에 답하지 못했습니다',
+    allowOnce: '허용', allowTask: '이 작업에서 항상 허용', allowTaskAdds: '이 작업에서 항상 허용하면 다음 규칙이 추가됩니다.',
+    whyAsk: '왜 묻나요?', qAsks: 'Claude의 질문', qOwn: '워크벤치에서 직접 답하기', qSend: '답변 보내기', qAnswered: '답변',
+    filesTitle: '이 작업의 파일', created: '새 파일', changed: '변경됨', shot: '스크린샷', shots: '스냅샷', shotBefore: '변경 전', shotAfter: '변경 후',
+    wipeHint: '변경 전 ← 드래그 → 변경 후', siteBar: '결과', showSite: '사이트를 옆에 열기', siteShow: '사이트 보기', siteHide: '사이트 숨기기',
+    siteRight: h => `오른쪽에 ${h} 사이트를 열었습니다`, lastShot: '최신 스냅샷', boostUndo: '부스트 · 실행 취소 가능', boostUndone: '원래대로 복원했습니다',
+    before: '변경 전', after: '변경 후', undo: '실행 취소', undoTitle: '변경 전 사이트로 복원',
+    place: { app: '앱 실행 중', appFile: '앱 준비 완료', open: '열기', liveBeside: '오른쪽에서 실행 중', phone: '휴대폰 화면', full: '전체 너비', figma: 'Claude가 Figma 파일에서 작업 중입니다', figmaOpen: 'Figma에서 열기', besideHint: '작업 중인 Figma 파일, 사이트 또는 앱이 오른쪽에 표시됩니다.' },
+    viewer: { shot: 'Claude가 찍은 스크린샷', notes: 'Claude의 메모', picture: 'Claude가 만든 이미지', file: 'Claude가 작성한 파일', notesLine: n => `Claude의 작업 메모 · ${n}`, reveal: '{finder}에서 보기', copy: '복사', copied: '복사됨', close: '닫기', showPage: '옆에 열기' },
+    live: { starting: 'Claude 시작 중…', thinking: '답변 준비 중', after: x => `${x} 이후 생각 중`, secs: n => n < 60 ? `${n}초` : `${Math.floor(n / 60)}분 ${n % 60}초`, stuckTitle: 'Claude가 아직 답하지 않았습니다', stuckText: '메시지가 전달되지 않았거나 Claude Code가 터미널에서 입력을 기다리고 있습니다.', stuckRetry: '다시 보내기', stuckTerm: '터미널 보기' },
+    working: '작업 중…', waiting: '응답 필요', done: '완료', idle: '완료', queued: '대기 중', showPage: '옆에 열기',
+    outsideFolder: '작업 폴더 밖에 있는 파일입니다', splitter: '채팅 너비', tasksSplitter: '작업 목록 너비', taskView: '작업', step: (i,n) => `전체 ${n}단계 중 ${i}단계`,
+    noFiles: 'Claude가 만들거나 변경한 파일이 여기에 표시됩니다.', openFile: '폴더에서 보기', taskFallback: '제목 없음', notStarted: 'Claude를 시작하지 못했습니다', details: '세부 정보',
+    consent: 'Anthropic의 Claude가 작업을 수행합니다. 입력한 내용과 Claude가 열어 보는 파일은 Anthropic에 전송됩니다.', consentOk: '확인하고 시작',
+    point: '선택하고 설명하기', pointTitle: '페이지에서 변경할 대상 선택', pointNoSite: '먼저 사이트를 옆에 여세요', tasksShow: '작업 목록',
+    rename: '이름 변경', deleteTask: '삭제', undoDelete: '실행 취소', renameHint: '클릭하여 이름 변경', pastTasks: '지난 작업', pastNone: '지난 작업이 없습니다', pastOpen: '다시 열기',
+    dot: { needs: '답변 대기 중', work: 'Claude 작업 중', done: '완료 · 미확인' }, deleted: n => `‘${n}’ 작업을 삭제했습니다`,
+    anElement: '요소', brandClear: '지우기', brandCleared: n => `‘${n}’ 브랜드를 지웠습니다`, brandReplace: '교체', brandKeep: '유지',
+    pointChip: '페이지에서 보기', unpick: '선택 해제', andMore: n => `외 ${n}개`, handTitle: '직접 변경한 항목',
+    brand: '브랜드', fromSite: '사이트에서 가져옴', readOnly: '읽기 전용', palette: '색상표', fonts: '글꼴', fontSample: '새로운 아이디어', headings: '제목', bodyText: '본문', remove: '삭제',
+    brandNone: '브랜드 없음', brandNoneHint: '스튜디오는 브랜드 색상만 사용하고 사이트에서 다른 색상을 찾아냅니다.',
+    brandFromSite: h => `${h}에서 색상과 글꼴 가져오기`, brandNeedSite: '먼저 작업에서 사이트를 여세요', brandRetake: '사이트에서 다시 가져오기',
+    brandNoColors: '페이지에서 색상을 찾지 못했습니다', brandCheck: '사이트와 브랜드 비교', brandAllGood: '페이지가 브랜드와 일치합니다',
+    driftFix: '모두 교체', driftWhere: '위치 보기', driftKeep: '유지', figmaOff: '연결되지 않음', figmaOn: '연결됨', figmaNotRunning: 'Figma가 실행 중이 아닙니다',
+    figmaOpen: 'Figma 열기', siteAddress: '사이트 주소', takeFromSite: '사이트에서 가져오기', siteBad: 'wikipedia.org 같은 사이트 주소를 입력하세요',
+    figmaConnect: 'Figma 연결', figmaLink: 'Figma 브랜드 파일 링크', figmaTake: '브랜드 가져오기',
+    cards: '카드', chat: '채팅', allTasks: '모든 작업', all: '전체', inWork: '작업 중', look: '보기', handoff: '개발자에게 전달', ownWords: '직접 입력하세요…',
+    taskCount: n => `작업 ${n}개`, needsCount: n => `응답 필요 ${n}개`, filesCount: n => `파일 ${n}개`,
+    whoTitle: '어떤 일을 하시나요?', whoLead: '역할을 선택하면 Meridian이 그에 맞게 설정됩니다.', skip: '건너뛰기', whoNote: '이 컴퓨터에 설치된 앱을 바탕으로 추천합니다. 외부로 전송되는 정보는 없습니다.',
+    whoChange: '처음 열리는 화면만 정합니다. 스튜디오와 워크벤치는 언제든 전환할 수 있습니다.', guess: '추천', roleChange: '역할 변경',
+    trustTitle: '이 폴더에서 Claude의 작업을 허용할까요?', trustDetail: n => `Claude가 ${n} 폴더의 파일을 확인하고 변경하기 전에 허락을 요청합니다.`,
+  };
+  function withFallback(en, local) {
+    if (Array.isArray(en)) return local ?? en.map(x => withFallback(x));
+    if (en && typeof en === 'object') {
+      return Object.fromEntries(Object.entries(en).map(([k, v]) => [k, withFallback(v, local?.[k])]));
+    }
+    return local ?? en;
+  }
+  T.ko = withFallback(T.en, korean);
+  // Keep the same action IDs, input kinds and agent prompts for all locales.
+  const starterLabels = {
+    restyle: ['사이트에 브랜드 적용하기', '어떤 사이트인가요?'],
+    board: ['참고 자료 모아 보드 만들기', '보드 주제가 무엇인가요?', '북유럽풍 서점'],
+    audit: ['페이지에서 일관되지 않은 부분 찾기', '어떤 페이지를 확인할까요?'],
+    report: ['작업 목록으로 주간 보고서 작성하기', '작업 목록이 어디에 있나요?', '보드 링크 또는 간단한 설명'],
+    compare: ['문서 두 개 비교하기', '어떤 문서를 비교할까요?', '링크 또는 파일 이름'],
+    agenda: ['회의 안건 준비하기', '어떤 회의인가요?', '주제와 참석자'],
+    bug: ['페이지 오류 찾아 수정하기', '어떤 페이지인가요?'], explain: ['프로젝트 동작 방식 설명하기'],
+    read: ['사이트 가독성 개선하기', '어떤 사이트인가요?'], notes: ['페이지 핵심 내용 정리하기', '어떤 페이지인가요?'],
+  };
+  for (const [role, items] of Object.entries(T.ko.starters)) {
+    for (const item of items) {
+      const labels = starterLabels[item.id];
+      if (!labels) continue;
+      item.label = labels[0];
+      if (labels[1]) item.ask = labels[1];
+      if (labels[2]) item.placeholder = labels[2];
+    }
+    T.ko.chips[role] = items.map(item => item.label);
+  }
+  const personas = {
+    developer: ['개발자', '코드와 에이전트', '워크벤치의 코드와 터미널', '에이전트로 브라우저 제어', '미션 컨트롤에서 모든 에이전트 확인'],
+    designer: ['디자이너', '목업과 사이트', '말로 사이트 수정', 'Figma 브랜드 유지', '모든 변경 실행 취소 가능'],
+    manager: ['업무 관리', '작업과 보고서', '작업으로 보고서 작성', '승인한 내용만 전송', '업무와 개인 용도 분리'],
+    everyday: ['일상용', '사이트와 메일', '탭 자동 정리', '열린 탭 검색', '요청할 때만 AI 사용'],
+  };
+  for (const [role, [name, description, ...perks]] of Object.entries(personas)) {
+    const p = T.ko.personas[role];
+    p.name = name;
+    p.role = description;
+    p.perks.forEach((perk, i) => { perk[1] = perks[i]; });
+    p.gets = role === 'developer' ? '<b>워크벤치</b> 열기' : '<b>스튜디오</b> 열기';
+    p.cta = `${name} 선택 후 계속`;
+  }
+
+
   const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   const base = (p) => String(p || '').split('/').filter(Boolean).pop() || String(p || '');
   const clip = (s, n = 60) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+  function koreanStep(tool, i, f, site) {
+    const pair = (icon, text) => [icon, text + ' 완료', text + ' 중'];
+    const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool);
+    if (mcp) {
+      const server = mcp[1].toLowerCase(), name = mcp[2];
+      if (server.includes('figma')) return pair('palette', 'Figma 파일 확인');
+      if (!server.includes('meridian')) return pair('puzzle', server.replace(/^claude_ai_/, '').replace(/[_-]+/g, ' ') + ' 사용');
+      const step = {
+        navigate: ['globe', `${site || '사이트'} 열기`], open_tab: ['globe', `${site || '사이트'} 열기`],
+        screenshot: ['camera', '스크린샷 촬영'], read_page: ['file', '페이지 읽기'], get_interactive_elements: ['file', '페이지 요소 확인'],
+        set_boost: ['palette', '사이트 스타일 변경'], get_boost: ['palette', '사이트 스타일 확인'], click: ['sparkles', '페이지 클릭'],
+        type_text: ['pencil', '텍스트 입력'], scroll: ['sparkles', '페이지 스크롤'], list_tabs: ['layers', '열린 탭 확인'],
+        search_tabs: ['layers', '탭 검색'], split_view: ['layers', '분할 보기 열기'], translate_page: ['globe', '페이지 번역'],
+        wait_for: ['history', '페이지 로드 대기'],
+      }[name];
+      if (Array.isArray(step)) return pair(...step);
+      const action = {
+        activate_tab: '탭 전환', close_tab: '탭 닫기', hover: '마우스 올리기', press_key: `${clip(i.key,16)} 키 입력`.trim(),
+        history_nav: '이전 페이지 이동', highlight: '요소 강조', clear_highlights: '강조 해제', upload_file: '파일 업로드',
+        handle_dialog: '대화상자 응답', run_javascript: '스크립트 실행', search_history: '방문 기록 검색',
+        organize_tab: '탭 정리', wait_for_user: '사용자 응답 대기',
+      }[name];
+      return pair('globe', (site ? site + ' · ' : '') + (typeof action === 'string' ? action : '브라우저 작업'));
+    }
+    switch (tool) {
+      case 'Read': case 'NotebookRead': return pair('file', `${f || '파일'} 확인`);
+      case 'Write': return pair('pencil', `${f || '파일'} 생성`);
+      case 'Edit': case 'MultiEdit': case 'NotebookEdit': return pair('pencil', `${f || '파일'} 수정`);
+      case 'Artifact': return pair('globe', '페이지 게시');
+      case 'ArtifactComments': return pair('chat', '페이지 댓글 확인');
+      case 'ArtifactData': return pair('layers', '페이지 데이터 업데이트');
+      case 'Skill': return pair('sparkles', `${clip(i.skill,30) || '스킬'} 사용`);
+      case 'ToolSearch': return pair('search', '도구 준비');
+      case 'BashOutput': case 'KillShell': case 'KillBash': case 'TaskOutput': case 'TaskStop': return pair('history', '진행 상황 확인');
+      case 'TaskCreate': case 'TaskUpdate': case 'TaskList': case 'TaskGet': return pair('layers', '작업 계획 업데이트');
+      case 'Glob': case 'Grep': case 'LS': return pair('search', '파일 검색');
+      case 'WebFetch': return pair('globe', `${site || '페이지'} 열기`);
+      case 'WebSearch': return pair('search', `${clip(i.query,40)} 웹 검색`.trim());
+      case 'TodoWrite': return pair('layers', '계획 작성');
+      case 'Task': case 'Agent': return pair('sparkles', `도움 요청 · ${clip(i.description,40)}`);
+      case 'Bash': case 'PowerShell': case 'SlashCommand': {
+        const d = clip(i.description,56);
+        return d ? ['wand', d, d] : pair('wand', '명령 실행');
+      }
+      case 'ExitPlanMode': return pair('layers', '계획 제안');
+      case 'AskUserQuestion': {
+        const q = clip(questionsOf(i)[0]?.question,70);
+        return q ? ['chat', `질문 · ${q}`, `질문 중 · ${q}`] : pair('chat','질문');
+      }
+      default: return ['sparkles', '작업 완료', '작업 중'];
+    }
+  }
 
   // [icon, done text, doing text] for a step, in `lang`.
   function stepWords(tool, input, lang) {
@@ -440,6 +699,7 @@
     const i = input || {};
     const f = base(i.file_path || i.notebook_path || i.path);
     const site = host(i.url);
+    if (lang === 'ko') return koreanStep(tool, i, f, site);
     const say = (icon, r, e, rNow, eNow) => [icon, ru ? r : e, ru ? (rNow || r) : (eNow || e)];
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool);
     if (mcp) {
@@ -550,6 +810,29 @@
     const folder = parts.length > 1 ? parts[parts.length - 2] : '';
     const file = clip(parts[parts.length - 1] || '', 60);
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool || '');
+    if (lang === 'ko') {
+      const request = (what, hint = '') => [`${what} 권한을 허용할까요?`, hint];
+      const location = folder ? ` · 폴더 ${folder}` : '';
+      if (tool === 'Write') return request(`파일 생성 ${file}`.trim(), '새 파일만 만듭니다.' + location);
+      if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool)) return request(`파일 수정 ${file}`.trim(), '원래대로 되돌릴 수 있습니다.' + location);
+      if (tool === 'Read') return request(`파일 읽기 ${file}`.trim(), '파일은 변경되지 않습니다.' + location);
+      if (mcp && mcp[1].toLowerCase().includes('meridian')) {
+        const name = mcp[2];
+        if (name === 'set_boost') return request('사이트 스타일 변경', '부스트는 내 브라우저에서만 적용되며 되돌릴 수 있습니다.');
+        if (name === 'navigate' || name === 'open_tab') return request(`${host(s) || '사이트'} 열기`, s);
+        if (name === 'click') return request('페이지 클릭');
+        if (name === 'type_text') return request('페이지에 텍스트 입력');
+        return request(`브라우저 작업 ${name.replace(/_/g, ' ')}`, host(s));
+      }
+      if (mcp && mcp[1].toLowerCase().includes('figma')) return request('Figma 디자인 읽기', '읽기만 하며 Figma 파일은 변경하지 않습니다.');
+      if (tool === 'Bash' || tool === 'PowerShell') return request('명령 실행', clip(s,160));
+      if (tool === 'WebFetch') return request(`${host(s) || '페이지'} 열기`, s);
+      if (tool === 'WebSearch') return request(`‘${clip(s,40)}’ 검색`);
+      if (tool === 'ExitPlanMode') return ['Claude가 제안한 계획을 실행할까요?', ''];
+      if (mcp) return request(`${mcp[1].replace(/^claude_ai_/, '').replace(/[_-]+/g,' ')} 사용`);
+      if (tool === 'Task' || tool === 'Agent') return request('도움 요청', clip(s,160));
+      return ['다음 단계를 허용할까요?', clip(s,160)];
+    }
     const ask = (r, e) => (ru ? `Разрешить: ${r}?` : `Allow: ${e}?`);
     const where = folder ? (ru ? ` Папка ${folder}.` : ` Folder ${folder}.`) : '';
     if (tool === 'Write') {
@@ -590,11 +873,11 @@
     const ru = lang === 'ru';
     const out = [];
     for (const [p, v] of Object.entries(props || {})) {
-      if (p === 'background-color' || p === 'color') out.push(`${ru ? 'цвет' : 'colour'} ${v}`);
-      else if (p === 'font-size') out.push(`${ru ? 'текст' : 'text'} ${v}`);
-      else if (p === 'border-radius') out.push(`${ru ? 'скругление' : 'corners'} ${v}`);
-      else if (/^padding-(left|right)$/.test(p)) { const t = `${ru ? 'отступы по бокам' : 'side spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
-      else if (/^padding-(top|bottom)$/.test(p)) { const t = `${ru ? 'отступы сверху и снизу' : 'top and bottom spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
+      if (p === 'background-color' || p === 'color') out.push(`${ru ? 'цвет' : lang === 'ko' ? '색상' : 'colour'} ${v}`);
+      else if (p === 'font-size') out.push(`${ru ? 'текст' : lang === 'ko' ? '글자 크기' : 'text'} ${v}`);
+      else if (p === 'border-radius') out.push(`${ru ? 'скругление' : lang === 'ko' ? '모서리 반경' : 'corners'} ${v}`);
+      else if (/^padding-(left|right)$/.test(p)) { const t = `${ru ? 'отступы по бокам' : lang === 'ko' ? '좌우 여백' : 'side spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
+      else if (/^padding-(top|bottom)$/.test(p)) { const t = `${ru ? 'отступы сверху и снизу' : lang === 'ko' ? '상하 여백' : 'top and bottom spacing'} ${v}`; if (!out.includes(t)) out.push(t); }
       else out.push(`${p} ${v}`);
     }
     return out;
@@ -610,6 +893,20 @@
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool || '');
     const reason = clip(String(why || '').replace(/[.!…]+$/, ''), 140);
     const end = /[.!?…]$/.test(reason) ? '' : '.';
+    if (lang === 'ko') {
+      const card = (kind, icon, title, safe, whyAsk) => ({ kind, icon, title, safe, whyAsk, why: reason ? `요청 이유 · ${reason}${end}` : '' });
+      const target = file ? `‘${file}’ 파일` : '파일';
+      if (tool === 'Write') return card('create', 'file', `Claude가 ${target}을 만들려고 합니다`, '이 작업의 폴더 안에서만 변경됩니다.', '모르는 사이에 파일이 생성되지 않도록 매번 확인합니다.');
+      if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool)) return card('edit', 'pencil', `Claude가 ${target}을 수정하려고 합니다`, '작업 폴더의 복사본만 수정합니다. 원본은 그대로이며 실행을 취소할 수 있습니다.', '파일 변경 사항을 미리 확인할 수 있도록 묻습니다.');
+      if (tool === 'Bash' || tool === 'PowerShell') return card('run', 'terminal', 'Claude가 이 컴퓨터에서 명령을 실행하려고 합니다', '세부 정보에서 명령을 확인하세요. 낯선 명령이면 거부하세요. Claude가 다른 방법을 찾습니다.', '명령이 컴퓨터 전반에 영향을 줄 수 있어 새 명령마다 확인합니다.');
+      const meridian = mcp && mcp[1].toLowerCase().includes('meridian');
+      if (tool === 'WebFetch' || (meridian && /^(navigate|open_tab)$/.test(mcp[2]))) return card('web', 'globe', `Claude가 ${host(s) || '사이트'} 페이지를 열려고 합니다`, '페이지만 확인하며 제출하거나 구매하지 않습니다.', '사이트에서 방문 사실을 알 수 있어 새 주소를 열기 전에 확인합니다.');
+      if (meridian && mcp[2] === 'set_boost') return card('style', 'palette', 'Claude가 사이트 스타일을 바꾸려고 합니다', '내 브라우저에서만 바뀌며 버튼으로 되돌릴 수 있습니다.', '다른 사람에게 보이는 화면과 달라질 수 있어 확인합니다.');
+      if (meridian) return card('browser', 'globe', 'Claude가 열린 페이지에서 작업하려고 합니다', '이 페이지에서만 클릭하거나 입력합니다.', '클릭으로 정보가 전송될 수 있어 확인합니다.');
+      if (mcp && mcp[1].toLowerCase().includes('figma')) return card('figma', 'palette', 'Claude가 Figma 파일을 보려고 합니다', '읽기만 하며 Figma 파일은 변경하지 않습니다.', '디자인을 읽기 전에 허락을 구합니다.');
+      if (tool === 'Read') return card('read', 'eye', `Claude가 ${target}을 읽으려고 합니다`, '읽기만 하며 파일을 변경하지 않습니다.', '작업 폴더 밖의 파일이라 확인합니다.');
+      return card('other', 'sparkles', askWords(tool, summary, lang)[0], '', '변경하기 전에 확인합니다.');
+    }
     const so = reason ? (ru ? `Зачем: ${lowerFirst(reason)}${end}` : `Why: ${lowerFirst(reason)}${end}`) : '';
     const inFolder = ru ? 'Меняется только папка этой задачи — ничего за её пределами.' : 'Only this task’s folder changes — nothing outside it.';
     const W = (kind, icon, title, safe, whyAsk) => ({ kind, icon, title, why: so, safe, whyAsk });
@@ -678,8 +975,8 @@
     { id: 'github', re: /github|гитхаб/i, name: 'GitHub', url: 'https://github.com/' },
     { id: 'mdn', re: /\bmdn\b/i, name: 'MDN', url: 'https://developer.mozilla.org/' },
   ];
-  const siteName = (s, lang) => (typeof s.name === 'string' ? s.name : s.name[lang === 'en' ? 'en' : 'ru']);
-  const siteUrl = (s, lang) => (typeof s.url === 'string' ? s.url : s.url[lang === 'en' ? 'en' : 'ru']);
+  const siteName = (s, lang) => (typeof s.name === 'string' ? s.name : s.name[(lang === 'en' || lang === 'ko') ? 'en' : 'ru']);
+  const siteUrl = (s, lang) => (typeof s.url === 'string' ? s.url : s.url[(lang === 'en' || lang === 'ko') ? 'en' : 'ru']);
   const DOMAIN = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s«»"]*)?)/gi;
   // The sites named in a message, in the order they come: {id?, name, url}.
   function sitesIn(text, lang) {
@@ -773,7 +1070,7 @@
   // Keys and the file manager as this computer calls them: tokens in the words above ({SX}, {OPT},
   // {finder}) become ⇧⌘X / ⌥ / Finder on a Mac, Ctrl+Shift+X / Alt / «папке» elsewhere. Once, at start.
   const keysFor = (isMac, lang) => (isMac ? { '{SX}': '⇧⌘X', '{OPT}': '⌥', '{DK}': '⌥⌘K', '{finder}': 'Finder' }
-    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{DK}': 'Ctrl+Alt+K', '{finder}': lang === 'en' ? 'folder' : 'папке' });
+    : { '{SX}': 'Ctrl+Shift+X', '{OPT}': 'Alt', '{DK}': 'Ctrl+Alt+K', '{finder}': lang === 'ko' ? '폴더' : lang === 'en' ? 'folder' : 'папке' });
   function forPlatform(isMac) {
     for (const lang of Object.keys(T)) {
       const map = keysFor(!!isMac, lang);

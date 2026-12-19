@@ -23,6 +23,8 @@ function page() {
 
 // What chats.js uses from workbench.js, context-insights.js and terminal code.
 const STANDINS = `
+const WB_KO = false;
+const wbLabel = (label) => label;
 const wb = { platform: 'darwin', onHostCommand(fn) { window.__host = fn; }, toHost() {}, termLastAnswer: async () => '', ptyWrite(id, data) { window.__writes.push([id, data]); }, menu: async () => window.__menuChoice };
 window.__writes = []; window.__menuChoice = null;
 const $ = (s, root = document) => root.querySelector(s);

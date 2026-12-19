@@ -90,10 +90,10 @@ function chatShowFiles(t) {
 
 // The file goes into the chat's prompt as Claude Code's @-mention, not sent.
 function chatAskAbout(t, projectPath) {
-  if (!t || t.exited) { toast('That chat has ended'); return; }
+  if (!t || t.exited) { toast(wbLabel('That chat has ended')); return; }
   chgOpenChat(t);
   wb.ptyWrite(t.id, `\x1b[200~@${String(projectPath).replace(/[\x00-\x1f\x7f-\x9f]/g, '')} \x1b[201~`);
-  toast('The file is in the chat’s prompt');
+  toast(wbLabel('The file is in the chat’s prompt'));
 }
 
 // ------------------------------------------------------------ the Chats list
@@ -105,7 +105,7 @@ function chatFilesLink(t) {
   const a = document.createElement('button');
   a.className = 'chat-files';
   a.textContent = `${n} file${n === 1 ? '' : 's'}`;
-  a.title = 'What this chat changed';
+  a.title = wbLabel('What this chat changed');
   a.addEventListener('click', (e) => { e.stopPropagation(); chatShowFiles(t); });
   return a;
 }
@@ -118,7 +118,7 @@ function chatTreeMark(row, path) {
   if (!c) return;
   const d = document.createElement('span');
   d.className = 'chg-tree-dot';
-  d.title = `Changed by “${termName(c.t)}”`;
+  d.title = WB_KO ? `‘${termName(c.t)}’에서 변경함` : `Changed by “${termName(c.t)}”`;
   row.querySelector('.label')?.after(d);
 }
 

@@ -171,7 +171,7 @@ function termStripRender() {
   const close = document.createElement('button');
   close.id = 'term-strip-close';
   close.className = 'icon-btn small';
-  close.title = 'Hide these images';
+  close.title = wbLabel('Hide these images');
   close.innerHTML = icon('x', 11);
   close.addEventListener('click', () => { t.stripClosed = true; termStripRender(); t.xterm.focus(); });
   strip.replaceChildren(...thumbs, close);
@@ -189,10 +189,10 @@ function viewerEl() {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Image');
   el.innerHTML = `<div class="iv-bar"><span class="iv-name"></span><span class="iv-size muted"></span><span class="grow"></span>
-    <button class="btn small" id="iv-zoom-out" title="Zoom out (−)">−</button><button class="btn small" id="iv-zoom-fit" title="Fit (0)">Fit</button><button class="btn small" id="iv-zoom-in" title="Zoom in (+)">+</button>
+    <button class="btn small" id="iv-zoom-out" title="${wbLabel("Zoom out (−)")}">−</button><button class="btn small" id="iv-zoom-fit" title="${wbLabel("Fit (0)")}">${wbLabel("Fit")}</button><button class="btn small" id="iv-zoom-in" title="${wbLabel("Zoom in (+)")}">+</button>
     <span class="iv-sep"></span>
-    <button class="btn small" id="iv-copy-image">Copy Image</button><button class="btn small" id="iv-copy-path">Copy Path</button><button class="btn small" id="iv-reveal">${IS_MAC ? 'Show in Finder' : 'Show in Folder'}</button>
-    <button class="icon-btn" id="iv-close" title="Close (Esc)">${icon('x', 14)}</button></div>
+    <button class="btn small" id="iv-copy-image">${wbLabel("Copy Image")}</button><button class="btn small" id="iv-copy-path">${wbLabel("Copy Path")}</button><button class="btn small" id="iv-reveal">${IS_MAC ? 'Show in Finder' : 'Show in Folder'}</button>
+    <button class="icon-btn" id="iv-close" title="${wbLabel("Close (Esc)")}">${icon('x', 14)}</button></div>
     <div class="iv-stage"><img alt=""></div>`;
   document.body.append(el);
   VIEWER.el = el;
@@ -281,8 +281,8 @@ async function viewerCopyImage() {
     c.getContext('2d').drawImage(img, 0, 0);
     const blob = await new Promise((done) => c.toBlob(done, 'image/png'));
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-    toast('Copied');
-  } catch { toast('Could not copy'); }
+    toast(wbLabel('Copied'));
+  } catch { toast(wbLabel('Could not copy')); }
 }
 
 // ------------------------------------------------------------------ the right click
@@ -323,7 +323,7 @@ async function termPasteFromMenu(t) {
       return;
     }
   } catch {}
-  toast('Nothing to paste');
+  toast(wbLabel('Nothing to paste'));
 }
 
 function termMenus(t, provider) {

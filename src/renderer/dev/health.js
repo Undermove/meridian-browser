@@ -291,13 +291,13 @@ async function healthFix(f) {
   typeRequest(t, f.fix);
   HEALTH.fixed.add(f.k);
   if (typeof chatsOpen === 'function' && !CHATS.open) chatsOpen(true);
-  toast('New chat started with the fix');
+  toast(wbLabel('New chat started with the fix'));
   healthRender();
 }
 
 function healthIgnore(f) {
   healthSetIgnored([...new Set([...healthIgnored(), f.k])]);
-  toast('Ignored for this project · undo in Customize');
+  toast(wbLabel('Ignored for this project · undo in Customize'));
   healthRender();
   if (typeof PRO !== 'undefined' && PRO.activePanel === 'customize') renderPanel();
 }
@@ -309,7 +309,7 @@ function healthChip() {
   if (!chip) {
     chip = document.createElement('button');
     chip.id = 'health-chip';
-    chip.title = 'Project health: how this project is set up for Claude Code';
+    chip.title = wbLabel('Project health: how this project is set up for Claude Code');
     chip.addEventListener('click', () => (HEALTH.open ? healthClose() : healthOpen()));
     $('#tree-pane').appendChild(chip);
   }
@@ -342,13 +342,13 @@ function healthRender() {
   const title = h('div', 'grow');
   title.append(h('h2', '', 'Project health'), h('p', 'muted', 'How this project is set up for Claude Code, checked against Anthropic’s current best practices. Files only; the CLAUDE.md check uses Claude on this computer when you ask.'));
   const close = h('button', 'icon-btn health-close');
-  close.title = 'Close';
+  close.title = wbLabel('Close');
   close.innerHTML = icon('x', 13);
   close.addEventListener('click', healthClose);
   head.append(title, close);
   const score = h('div', 'health-score');
   for (const [v, l] of [[n('risk'), 'risks'], [n('warn'), 'to improve'], [live.filter((f) => f.lvl === 'ok').length, 'fine']]) { const d = h('div'); d.append(h('b', '', String(v)), document.createTextNode(l)); score.append(d); }
-  score.append(h('span', 'grow'), btn(HEALTH.running ? 'Checking…' : 'Check again', 'health-again', async () => { HEALTH.fixed.clear(); await healthRun(); toast('Checked again'); }));
+  score.append(h('span', 'grow'), btn(HEALTH.running ? 'Checking…' : 'Check again', 'health-again', async () => { HEALTH.fixed.clear(); await healthRun(); toast(wbLabel('Checked again')); }));
   const rows = live.map((f) => {
     const r = h('div', `health-row${HEALTH.fixed.has(f.k) ? ' fixed' : ''}`);
     r.dataset.k = f.k;

@@ -8,6 +8,469 @@
  * relative to the project root; main re-checks them.
  */
 
+// Localize the initial markup before any project, terminal or plugin data arrives.
+const WB_KO = /^ko(?:-|$)/i.test(navigator.language || '');
+const WB_LABELS = new Map([
+  ['Only this project is visible to it, nothing else on this computer.', '이 컴퓨터에서 현재 프로젝트에만 접근할 수 있습니다.'],
+  ['It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.', '요금제의 사용량 한도에 도달했습니다. 한도가 초기화되면 Meridian이 ‘continue’를 입력해 작업을 이어갑니다.'],
+  ['Claude Code asks before it reads .env, keys or credentials files.', 'Claude Code가 .env, 키 또는 인증 정보 파일을 읽기 전에 묻습니다.'],
+  ['Turn it on to continue this session on your phone or at claude.ai/code.', '켜면 휴대전화나 claude.ai/code에서 이 세션을 이어갈 수 있습니다.'],
+  ['Claude Code is connecting it; the tab’s RC fills in when it’s on.', 'Claude Code가 연결 중입니다. 연결되면 탭의 RC 표시가 채워집니다.'],
+  ['Continue this session on your phone (the Claude app) or at claude.ai/code.', '휴대전화의 Claude 앱이나 claude.ai/code에서 이 세션을 이어갈 수 있습니다.'],
+  [' It can be switched after the session’s first answer.', ' 첫 답변을 받은 후 변경할 수 있습니다.'],
+  [' Switching restarts the session where it left off.', ' 변경하면 중단한 지점에서 세션을 다시 시작합니다.'],
+  ['This session can’t see or use the browser.', '이 세션에서는 브라우저를 보거나 사용할 수 없습니다.'],
+  ['Session settings: account, browser tools, permissions, secrets', '세션 설정 · 계정, 브라우저 도구, 권한, 보안 정보'],
+  ['Browser tools: full control, it acts in the browser without asking', '브라우저 모든 권한 · 묻지 않고 브라우저를 조작합니다.'],
+  ['Bypass: it runs commands and changes files without asking', '승인 절차 생략 · 묻지 않고 명령을 실행하고 파일을 변경합니다.'],
+  ['Session settings', '세션 설정'],
+  ['Turn Remote Control on', '원격 제어 켜기'],
+  ['Turn Remote Control off', '원격 제어 끄기'],
+  ['Usage limit', '사용량 한도'],
+  ['Guarded', '보호 중'],
+  ['Secret files', '보안 정보 파일'],
+  ['Vault secrets', '보관소의 보안 정보'],
+  ['Connecting…', '연결 중…'],
+  ['Remote Control', '원격 제어'],
+  ['Permissions', '권한'],
+  ['Not connected', '연결되지 않음'],
+  ['Default', '기본값'],
+  ['Account', '계정'],
+  ['Show in Finder', 'Finder에서 보기'], // platform-ok: the caller checks IS_MAC.
+  ['Everything lives in one folder: plugins/ (add-ons, one file each), user.css (styles), settings.json (fonts, theme, layout), AGENTS.md (instructions for the AI) and API.md (the reference). You can edit them yourself.', '한 폴더에서 plugins/(플러그인당 파일 하나), user.css(스타일), settings.json(글꼴, 테마, 레이아웃), AGENTS.md(AI 지침), API.md(참조 문서)를 직접 편집할 수 있습니다.'],
+  ['Screen Recording', '화면 기록'],
+  ['Accessibility', '손쉬운 사용'],
+  ['Files and Folders', '파일 및 폴더'],
+  ['Full Disk Access', '전체 디스크 접근 권한'],
+  ['Automation', '자동화'],
+  ['Screenshots of other apps or the desktop (screencapture).', '다른 앱이나 데스크탑을 캡처합니다(screencapture).'],
+  ['Clicking and typing in other apps (osascript System Events).', '다른 앱에서 클릭하거나 텍스트를 입력합니다(osascript System Events).'],
+  ['Your Desktop, Documents and Downloads folders (screenshots, for one). macOS asks for each the first time.', '스크린샷 등이 있는 데스크탑, 문서, 다운로드 폴더에 접근합니다. macOS에서 폴더마다 처음 접근할 때 허용 여부를 묻습니다.'],
+  ['Reading Mail, Messages, Safari data and other protected folders.', 'Mail, 메시지, Safari 데이터와 보호된 다른 폴더를 읽습니다.'],
+  ['Telling other apps what to do with AppleScript. macOS asks for each app the first time.', 'AppleScript로 다른 앱을 제어합니다. macOS에서 앱마다 처음 제어할 때 허용 여부를 묻습니다.'],
+  ['Asks per app', '앱별로 묻기'],
+  ['Agents can', '에이전트 허용됨'],
+  ['Needed now', '지금 필요함'],
+  ['Asks per folder', '폴더별로 묻기'],
+  ['Allow for agents', '에이전트에 허용'],
+  ['Agent permissions', '에이전트 권한'],
+  ['Not available in this build.', '이 빌드에서는 사용할 수 없습니다.'],
+  ['Agents run under Meridian Agents, so macOS asks about it, not about each agent. One switch in System Settings covers them all and survives their updates.', '모든 에이전트가 Meridian Agents로 실행되므로 macOS에서 권한을 한 번에 요청합니다. 시스템 설정에서 한 번 허용하면 에이전트를 업데이트해도 권한이 유지됩니다.'], // platform-ok: apermOn checks for darwin.
+  ['Like a desktop code editor: files on the left, tabs on top, the terminal below, a status bar.', '일반 코드 편집기처럼 왼쪽에 파일 목록, 위쪽에 탭, 아래쪽에 터미널과 상태 표시줄을 배치합니다.'],
+  ['Soft: a regular font in the editor, warm colours, rounded corners. Light or dark, as Meridian is.', '일반 글꼴과 따뜻한 색상, 둥근 모서리를 사용합니다. 밝기는 Meridian 테마를 따릅니다.'],
+  ['The editor and the agents: no status bar, hairline borders, the file tools on hover.', '상태 표시줄을 숨기고 얇은 테두리를 사용합니다. 파일에 마우스를 올리면 도구가 표시됩니다.'],
+  ['Agents can read this file. Keep it out of the project if you can.', '에이전트가 이 파일을 읽을 수 있습니다. 가능하면 프로젝트 밖에 보관하세요.'],
+  ['Sandbox network on (needed for Claude Code / Codex to reach their APIs)', '샌드박스 네트워크를 켰습니다. Claude Code와 Codex가 API에 연결할 때 필요합니다.'],
+  ['Sandbox network off — containers start with no network', '샌드박스 네트워크를 껐습니다. 컨테이너를 시작하면 네트워크가 차단됩니다.'],
+  ['Agents read these conventions before working here. Click a heading to jump to it.', '에이전트는 작업을 시작하기 전에 이 규칙을 읽습니다. 제목을 클릭하면 해당 항목으로 이동합니다.'],
+  ['Run agents in a container — install OrbStack or Docker Desktop', '컨테이너에서 에이전트를 실행하려면 OrbStack이나 Docker Desktop을 설치하세요.'],
+  ['Run Claude Code, Codex or a shell in a Docker sandbox', 'Docker 샌드박스에서 Claude Code, Codex 또는 셸 실행'],
+  ['Install OrbStack or Docker Desktop to run Claude Code, Codex or a shell in a container that only sees this project — no home folder, no SSH keys, no Docker socket.', 'OrbStack이나 Docker Desktop을 설치하면 이 프로젝트에만 접근할 수 있는 컨테이너에서 Claude Code, Codex 또는 셸을 실행할 수 있습니다. 홈 폴더, SSH 키, Docker 소켓에는 접근할 수 없습니다.'],
+  ['Network access', '네트워크 접근'],
+  ['(on by default: agents need it to reach their API — it also lets them reach any site)', '(기본값은 켜짐입니다. 에이전트가 API에 연결하려면 필요하며 다른 모든 사이트에도 접속할 수 있습니다.)'],
+  ['A folder for your posts, notes or code that you work on with agents. Meridian creates the structure, AGENTS.md / CLAUDE.md conventions and a git repository.', '에이전트와 함께 글, 메모, 코드를 작성하는 폴더입니다. Meridian이 폴더 구조와 AGENTS.md 및 CLAUDE.md 규칙 파일을 만들고 Git 저장소를 설정합니다.'],
+  ['Initialize a git repository', 'Git 저장소 초기화'],
+  ['Add a starter Claude Code skill (.claude/skills/)', 'Claude Code 기본 스킬 추가 (.claude/skills/)'],
+  ['e.g. a “Run tests” button', '‘테스트 실행’ 버튼 만들기'],
+  ['e.g. a checklist on the right', '오른쪽에 체크리스트 표시'],
+  ['e.g. a “Deploy” button: npm run deploy', 'npm run deploy를 실행하는 ‘배포’ 버튼 만들기'],
+  ['e.g. a colour palette that copies hex', '색상 코드를 복사하는 팔레트 만들기'],
+  ['Your own styles (user.css)', '내 스타일 (user.css)'],
+  ['Your own settings (settings.json)', '내 설정 (settings.json)'],
+  ['No sessions running. Start one with + or from the toolbar.', '실행 중인 세션이 없습니다. + 버튼이나 도구 모음에서 시작하세요.'],
+  ['Open a project to start a session.', '프로젝트를 열면 세션을 시작할 수 있습니다.'],
+  ['Exited', '종료됨'],
+  ['Shell', '셸'],
+  ['Starting', '시작 중'],
+  ['Agent', '에이전트'],
+  ['Bring changes into the project…', '프로젝트에 변경 사항 반영…'],
+  ['Merge', '병합'],
+  ['Open pull request', '풀 리퀘스트 열기'],
+  ['Delete copy and changes', '복사본과 변경 사항 삭제'],
+  ['Delete the copy', '복사본 삭제'],
+  ['double-click', '더블 클릭'],
+  ['Mark as Read', '읽음으로 표시'],
+  ['Mark as Unread', '읽지 않음으로 표시'],
+  ['Unmute', '알림 켜기'],
+  ['Mute', '알림 끄기'],
+  ['Restart shell', '셸 다시 시작'],
+  ['Open on phone', '휴대전화에서 열기'],
+  ['Chat settings…', '채팅 설정…'],
+  ['Done, restart and retry', '완료 후 다시 시작하고 재시도'],
+  ['Agent sessions', '에이전트 세션'],
+  ['Agents can use this browser', '에이전트가 이 브라우저를 사용할 수 있습니다'],
+  ['Chats', '채팅'],
+  ['Check again', '다시 확인'],
+  ['Checked again', '다시 확인했습니다'],
+  ['Claude Code hasn’t shown this chat’s link yet. Type /remote-control in the chat to see it.', 'Claude Code에서 아직 채팅 링크를 표시하지 않았습니다. 채팅에 /remote-control을 입력하면 링크를 확인할 수 있습니다.'],
+  ['Claude Code isn’t installed — install it, or edit the files here yourself', 'Claude Code를 설치하거나 여기에서 직접 파일을 수정하세요.'],
+  ['Claude Code’s own list…', 'Claude Code의 세션 목록…'],
+  ['Clear', '비우기'],
+  ['Click a bar or drag across several to see the turns and what made them cost.', '막대를 클릭하거나 여러 막대를 드래그하면 해당 대화와 사용량이 발생한 원인을 확인할 수 있습니다.'],
+  ['Close (Esc)', '닫기 (Esc)'],
+  ['Comment', '댓글'],
+  ['Context Insights', '컨텍스트 분석'],
+  ['Context window', '컨텍스트 창'],
+  ['Copy Image', '이미지 복사'],
+  ['Copy link', '링크 복사'],
+  ['Could not copy', '복사하지 못했습니다'],
+  ['Docker isn’t running', 'Docker가 실행 중이지 않습니다'],
+  ['Don’t bring programs back here', '여기에서 프로그램 복원 안 함'],
+  ['Don’t continue', '계속하지 않기'],
+  ['Enter an http(s) URL, e.g. http://localhost:3000', 'http://localhost:3000과 같이 http 또는 https로 시작하는 주소를 입력하세요.'],
+  ['Find a chat or start one…', '채팅 검색 또는 시작…'],
+  ['Fit', '화면에 맞추기'],
+  ['Fit (0)', '화면에 맞추기 (0)'],
+  ['Free space', '여유 공간'],
+  ['Get OrbStack', 'OrbStack 다운로드'],
+  ['Hide these images', '이미지 숨기기'],
+  ['Ignored for this project · undo in Customize', '이 프로젝트에서 무시합니다. 맞춤 설정에서 되돌릴 수 있습니다.'],
+  ['Insights', '분석'],
+  ['Invalid name', '사용할 수 없는 이름입니다'],
+  ['Its site isn’t running', '사이트가 실행 중이지 않습니다'],
+  ['Keep it as it is now', '현재 상태 유지'],
+  ['Keep mine', '내 변경 사항 유지'],
+  ['Keep the copy', '복사본 유지'],
+  ['Later', '나중에'],
+  ['Load disk version', '디스크에 저장된 버전 불러오기'],
+  ['Manage', '관리'],
+  ['More in Settings › AI', '설정 › AI에서 더 보기'],
+  ['Muted', '알림 끔'],
+  ['NEW', '신규'],
+  ['New chat', '새 채팅'],
+  ['New chat started with the fix', '수정 요청으로 새 채팅을 시작했습니다'],
+  ['No sessions in this project yet', '아직 이 프로젝트에 세션이 없습니다'],
+  ['No turns of the main session here.', '여기에는 기본 세션의 대화가 없습니다.'],
+  ['Not now', '나중에'],
+  ['Nothing to paste', '붙여넣을 내용이 없습니다'],
+  ['Nothing was added; Claude Code’s answer is in its terminal', '추가된 항목이 없습니다. Claude Code의 답변은 터미널에서 확인하세요.'],
+  ['Open next to the chat', '채팅 옆에 열기'],
+  ['Open on your phone', '휴대전화에서 열기'],
+  ['Own copy of the project', '별도 프로젝트 복사본'],
+  ['Pick up a recent Claude Code session in this project', '이 프로젝트의 최근 Claude Code 세션 이어가기'],
+  ['Point the phone camera', '휴대전화 카메라로 스캔하세요'],
+  ['Programs in this chat won’t come back after a restart', '다시 시작하면 이 채팅의 프로그램은 복원되지 않습니다'],
+  ['Project health: how this project is set up for Claude Code', 'Claude Code용 프로젝트 설정 점검'],
+  ['Read the session again', '세션 다시 읽기'],
+  ['Reading the session…', '세션 읽는 중…'],
+  ['Recent', '최근 항목'],
+  ['Remove from list', '목록에서 삭제'],
+  ['Remove this comment', '댓글 삭제'],
+  ['Restart session', '세션 다시 시작'],
+  ['Restart this session in another permission mode', '다른 권한 모드로 이 세션 다시 시작'],
+  ['Restart with bypass permissions?', '권한 확인을 건너뛰도록 다시 시작할까요?'],
+  ['Restore as it was', '이전 상태로 복원'],
+  ['Resume', '이어가기'],
+  ['Resume Claude Code', 'Claude Code 이어가기'],
+  ['Resume Claude Code…', 'Claude Code 이어가기…'],
+  ['Resume a recent Claude Code session', '최근 Claude Code 세션 이어가기'],
+  ['Run agents in a sandbox', '샌드박스에서 에이전트 실행'],
+  ['Safe Mode on. Reload the Workbench to fully stop plugins that already ran.', '안전 모드를 켰습니다. 이미 실행한 플러그인을 완전히 중지하려면 워크벤치를 새로고침하세요.'],
+  ['Sandbox', '샌드박스'],
+  ['Sessions', '세션'],
+  ['Start', '시작'],
+  ['Start OrbStack or Docker Desktop, then check again.', 'OrbStack 또는 Docker Desktop을 실행한 다음 다시 확인하세요.'],
+  ['Start a chat to send them', '채팅을 시작하면 보낼 수 있습니다'],
+  ['Start an agent in this project', '이 프로젝트에서 에이전트 시작'],
+  ['Symlink', '심볼릭 링크'],
+  ['Symlink to a location outside the project — not opened', '프로젝트 외부를 가리키는 심볼릭 링크라 열지 않았습니다'],
+  ['That chat has ended', '종료된 채팅입니다'],
+  ['The editor failed to load', '편집기를 불러오지 못했습니다'],
+  ['The file is in the chat’s prompt', '채팅 입력창에 파일을 추가했습니다'],
+  ['This file changed on disk while you have unsaved edits.', '저장하지 않은 변경 사항이 있는 동안 디스크의 파일이 변경되었습니다.'],
+  ['This file was deleted on disk. Save to recreate it.', '디스크에서 파일이 삭제되었습니다. 저장하면 다시 만들어집니다.'],
+  ['Turn on and show the code', '켜고 코드 보기'],
+  ['Unread', '읽지 않음'],
+  ['Usage limits', '사용량 한도'],
+  ['Waiting for Claude Code’s link…', 'Claude Code 링크 대기 중…'],
+  ['What should change here?', '어떤 부분을 변경할까요?'],
+  ['What this chat changed', '이 채팅에서 변경한 내용'],
+  ['Where the usage went', '사용량 내역'],
+  ['Zoom in (+)', '확대 (+)'],
+  ['Zoom out (−)', '축소 (−)'],
+  ['Calm', '차분한 테마'],
+  ['Familiar', '기본형'],
+  ['Minimal', '간결한 테마'],
+  ['New or changed secrets reach terminals started after you save. Claude Code sessions started here also ask you before reading .env, keys or credentials files. File tools are checked by path (symlinks resolved); shell commands only by a name match — a command that reads a secret indirectly isn’t caught.', '수정하거나 추가한 보안 정보는 저장 후 새로 연 터미널에 전달됩니다. 여기에서 시작한 Claude Code 세션은 .env, 키 또는 인증 정보 파일을 읽기 전에 허가를 요청합니다. 파일 도구는 심볼릭 링크를 해석한 실제 경로를 검사합니다. 셸 명령은 파일명만 비교하므로 보안 정보를 간접적으로 읽는 명령은 감지하지 못합니다.'],
+  ['Write yourself a plugin right here…', '여기에서 플러그인 만들기…'],
+  ['Your changes', '내 변경 사항'],
+  ['Your own look', '내 테마'],
+  [' — start without plugins, user.css and settings.json. Use it if an add-on breaks the Workbench.', ' · 플러그인, user.css, settings.json 없이 시작합니다. 추가 기능 때문에 워크벤치에 문제가 생기면 사용하세요.'],
+  ['(leave empty to keep the current value)', '(비워 두면 현재 값이 유지됩니다)'],
+  ['(project secrets only)', '(프로젝트 보안 정보만 해당)'],
+  ['A name like fix-login', '예: fix-login'],
+  ['API keys and tokens, encrypted with your system’s secure storage. Terminals and agents started here get them as environment variables; agents never see them as text.', 'API 키와 토큰은 시스템 보안 저장소를 통해 암호화됩니다. 여기서 시작한 터미널과 에이전트에는 환경 변수로 전달되며 에이전트에 텍스트로 노출되지 않습니다.'],
+  ['Add', '추가'],
+  ['Add a secret', '보안 정보 추가'],
+  ['Add to Favorites', '즐겨찾기에 추가'],
+  ['Add to vault', '보관소에 추가'],
+  ['Added', '추가됨'],
+  ['Add…', '추가…'],
+  ['Advanced', '고급'],
+  ['All projects', '모든 프로젝트'],
+  ['Allow…', '허용…'],
+  ['As it was', '원래대로'],
+  ['Available in', '사용 범위'],
+  ['Back to your own look', '내 테마로 돌아가기'],
+  ['Checking for Docker…', 'Docker 확인 중…'],
+  ['Choose where to create it', '생성할 위치 선택'],
+  ['Choose…', '선택…'],
+  ['Claude Code is writing it…', 'Claude Code가 작성 중입니다…'],
+  ['Claude Code skills', 'Claude Code 스킬'],
+  ['Claude’s review', 'Claude의 리뷰'],
+  ['Close the diff', '변경 사항 비교 닫기'],
+  ['Close the pull request', '풀 리퀘스트 닫기'],
+  ['Commit', '커밋'],
+  ['Commit All', '모두 커밋'],
+  ['Committed', '커밋 완료'],
+  ['Committing…', '커밋 중…'],
+  ['Conflict', '충돌'],
+  ['Copied', '복사됨'],
+  ['Create AGENTS.md + CLAUDE.md', 'AGENTS.md와 CLAUDE.md 생성'],
+  ['Create a pull request for this branch (gh pr create --fill)', '이 브랜치로 풀 리퀘스트 생성 (gh pr create --fill)'],
+  ['Create hub', '허브 만들기'],
+  ['Creating the branch…', '브랜치 생성 중…'],
+  ['Creating the pull request…', '풀 리퀘스트 생성 중…'],
+  ['Customization changed', '맞춤 설정 변경됨'],
+  ['Customizations are off (Safe Mode). Click to manage.', '안전 모드에서 맞춤 설정이 꺼져 있습니다. 클릭하여 관리하세요.'],
+  ['Customize', '맞춤 설정'],
+  ['Customizing is unavailable right now.', '현재 맞춤 설정을 사용할 수 없습니다.'],
+  ['Delete', '삭제'],
+  ['Deleted', '삭제됨'],
+  ['Discard changes', '변경 사항 삭제'],
+  ['Discarding…', '변경 사항 삭제 중…'],
+  ['Dismiss', '닫기'],
+  ['Docker is installed but not running', 'Docker가 설치되어 있지만 실행 중이 아닙니다'],
+  ['Done', '완료'],
+  ['Edit', '수정'],
+  ['Edit secret', '보안 정보 수정'],
+  ['Encrypted with your system’s secure storage. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.', '시스템 보안 저장소를 통해 암호화됩니다. 이 컴퓨터에서 Meridian이 시작한 터미널과 에이전트에 지정한 이름의 환경 변수로 전달되며 파일이나 채팅에 텍스트로 입력되지 않습니다. 샌드박스에는 시작할 때 선택한 보안 정보만 전달됩니다.'],
+  ['Example', '예시'],
+  ['Failed to load', '불러오지 못했습니다'],
+  ['Give the hub a name', '허브 이름 입력'],
+  ['Hide', '숨기기'],
+  ['Hide what it changes', '변경 사항 숨기기'],
+  ['Hub', '허브'],
+  ['Initialize Repository', '저장소 초기화'],
+  ['Initializing…', '초기화 중…'],
+  ['Keep', '유지'],
+  ['Loading…', '불러오는 중…'],
+  ['Location', '위치'],
+  ['Meridian example', 'Meridian 예시'],
+  ['Modified', '수정됨'],
+  ['Move to vault', '보관소로 이동'],
+  ['My change', '내 변경 사항'],
+  ['Name', '이름'],
+  ['New Branch…', '새 브랜치…'],
+  ['New branch name', '새 브랜치 이름'],
+  ['New hub', '새 허브'],
+  ['New or changed code: Meridian asks you once before it runs', 'Meridian은 새 코드나 변경된 코드를 실행하기 전에 한 번 승인을 요청합니다'],
+  ['New — approve it to run it', '새 플러그인입니다. 승인하면 실행됩니다.'],
+  ['No changes.', '변경 사항이 없습니다.'],
+  ['No chat to send it to', '전송할 채팅이 없습니다'],
+  ['No files yet.', '아직 파일이 없습니다.'],
+  ['No main branch to compare with.', '비교할 기본 브랜치가 없습니다.'],
+  ['No open pull requests.', '열린 풀 리퀘스트가 없습니다.'],
+  ['No secret files found', '보안 정보 파일을 찾지 못했습니다'],
+  ['No secrets yet. Paste a key into a terminal and Meridian will offer to store it, or click Add.', '아직 보안 정보가 없습니다. 터미널에 키를 붙여넣으면 저장 여부를 묻습니다. ‘추가’를 클릭해 직접 저장할 수도 있습니다.'],
+  ['None found (.env, keys, credentials files).', '.env, 키 또는 인증 정보 파일을 찾지 못했습니다.'],
+  ['Not chosen', '선택 안 함'],
+  ['Not committed', '커밋하지 않음'],
+  ['Note — where it’s used', '메모 · 사용처'],
+  ['Nothing found.', '찾은 항목이 없습니다.'],
+  ['Nothing this chat changed is left uncommitted.', '이 채팅에서 변경한 내용은 모두 커밋했습니다.'],
+  ['Off', '끔'],
+  ['Off — click to turn on', '꺼짐 · 클릭하여 켜기'],
+  ['On', '켬'],
+  ['On — click to turn off', '켜짐 · 클릭하여 끄기'],
+  ['Open Customize', '맞춤 설정 열기'],
+  ['Open File', '파일 열기'],
+  ['Open a project first', '먼저 프로젝트를 여세요'],
+  ['Open folder', '폴더 열기'],
+  ['Open its code', '코드 열기'],
+  ['Open on GitHub', 'GitHub에서 열기'],
+  ['Open this chat', '이 채팅 열기'],
+  ['Other changes', '기타 변경 사항'],
+  ['Pass to sandboxed agents in this project by default', '기본적으로 이 프로젝트의 샌드박스 에이전트에 전달'],
+  ['Paste anyway', '그대로 붙여넣기'],
+  ['Pin this workbench tab in the sidebar', '이 워크벤치 탭을 사이드바에 고정'],
+  ['Pin to sidebar', '사이드바에 고정'],
+  ['Plugin', '플러그인'],
+  ['Plugin name', '플러그인 이름'],
+  ['Project', '프로젝트'],
+  ['Publish this branch (git push --set-upstream origin)', '이 브랜치 게시 (git push --set-upstream origin)'],
+  ['Pull', '풀'],
+  ['Pull requests', '풀 리퀘스트'],
+  ['Pulled', '가져오기 완료'],
+  ['Pulling…', '가져오는 중…'],
+  ['Push', '푸시'],
+  ['Pushed', '푸시 완료'],
+  ['Pushing…', '푸시 중…'],
+  ['Reading the pull request…', '풀 리퀘스트 확인 중…'],
+  ['Reading the repository…', '저장소 확인 중…'],
+  ['Recent commits', '최근 커밋'],
+  ['Recent files', '최근 파일'],
+  ['Reload now', '지금 다시 불러오기'],
+  ['Reload the Workbench to stop plugins?', '플러그인을 중지하려면 워크벤치를 다시 불러올까요?'],
+  ['Renamed', '이름 변경됨'],
+  ['Replaces the stored value with this name.', '이 이름으로 저장한 값을 바꿉니다.'],
+  ['Rescan', '다시 검사'],
+  ['Reveal', '표시'],
+  ['Review', '검토'],
+  ['Review again', '다시 검토'],
+  ['Review changes', '변경 사항 검토'],
+  ['Review chat started', '리뷰 채팅을 시작했습니다'],
+  ['Review with Claude', 'Claude로 검토'],
+  ['Reviewing…', '검토 중…'],
+  ['Review…', '검토…'],
+  ['Safe Mode', '안전 모드'],
+  ['Safe Mode is on: none of your changes apply.', '안전 모드에서는 변경 사항이 적용되지 않습니다.'],
+  ['Safe Mode off — customizations loaded', '안전 모드를 끄고 맞춤 설정을 불러왔습니다'],
+  ['Safe Mode on — no plugins, user.css or settings.json', '안전 모드에서는 플러그인, user.css, settings.json을 사용하지 않습니다'],
+  ['Safe Mode: customizations are off', '안전 모드에서 맞춤 설정이 꺼져 있습니다'],
+  ['Save', '저장'],
+  ['Save &amp; paste reference', '저장 후 참조 붙여넣기'],
+  ['Secret files in this project', '이 프로젝트의 보안 정보 파일'],
+  ['Secrets vault', '보안 정보 보관소'],
+  ['Send to a chat', '채팅으로 보내기'],
+  ['Send to which chat?', '어느 채팅으로 보낼까요?'],
+  ['Setting', '설정'],
+  ['Show in Customize', '맞춤 설정에서 보기'],
+  ['Show in folder', '폴더에서 보기'],
+  ['Show the value for 20 seconds', '20초 동안 값 표시'],
+  ['Show what it changes', '변경 사항 보기'],
+  ['Stage', '스테이징'],
+  ['Stage all', '모두 스테이징'],
+  ['Staged', '스테이징된 변경 사항'],
+  ['Staging…', '스테이징 중…'],
+  ['Start Claude Code here', '여기에서 Claude Code 시작'],
+  ['Stop waiting (Claude Code keeps its terminal)', '대기 중지 (Claude Code 터미널은 유지됩니다)'],
+  ['Style', '스타일'],
+  ['Switch or create a branch', '브랜치 전환 또는 생성'],
+  ['Switching…', '전환 중…'],
+  ['Template', '템플릿'],
+  ['Terminals started from now on won’t get it. This can’t be undone.', '이제 새로 여는 터미널에 전달되지 않습니다. 이 작업은 취소할 수 없습니다.'],
+  ['The current branch', '현재 브랜치'],
+  ['The file is not in git: it goes to the Trash.', 'Git에서 추적하지 않는 파일이므로 휴지통으로 이동합니다.'],
+  ['This branch', '이 브랜치'],
+  ['This branch has no commits of its own.', '이 브랜치에서 추가한 커밋이 없습니다.'],
+  ['This brings back the last committed version. It can’t be undone.', '마지막으로 커밋한 버전으로 복원합니다. 이 작업은 취소할 수 없습니다.'],
+  ['This folder isn’t a git repository.', '이 폴더는 Git 저장소가 아닙니다.'],
+  ['This looks like a secret', '보안 정보로 보입니다'],
+  ['This plugin didn’t register anything', '이 플러그인이 등록한 항목이 없습니다'],
+  ['This project only', '이 프로젝트만'],
+  ['Turn off Safe Mode', '안전 모드 끄기'],
+  ['Type changed', '유형 변경됨'],
+  ['Undo', '실행 취소'],
+  ['Undo this change', '변경 취소'],
+  ['Unstage', '스테이징 해제'],
+  ['Unstage all', '모두 스테이징 해제'],
+  ['Unstaging…', '스테이징 해제 중…'],
+  ['Untracked', '추적 안 함'],
+  ['Use it', '사용하기'],
+  ['Used by sandboxed agents', '샌드박스 에이전트에서 사용 중'],
+  ['Value', '값'],
+  ['Viewing only: this repository is outside the project.', '프로젝트 외부 저장소는 조회만 가능합니다.'],
+  ['Write a commit message', '커밋 메시지 입력'],
+  ['Write yourself a plugin', '내 플러그인 만들기'],
+  ['Checking…', '확인 중…'],
+  ['Installed', '설치됨'],
+  ['Installing…', '설치 중…'],
+  ['Not installed', '설치되지 않음'],
+  ['Ready', '준비됨'],
+  ['Sign in', '로그인'],
+  ['Install…', '설치…'],
+  ['Install', '설치'],
+  ['Cancel', '취소'],
+  ['OK', '확인'],
+  ['Usage', '사용량'],
+  ['Agents on this computer', '이 컴퓨터의 에이전트'],
+  ['The folder and everything in it can be restored from the Trash.', '폴더와 그 안의 모든 항목은 휴지통에서 복원할 수 있습니다.'],
+  ['You can restore it from the Trash.', '휴지통에서 복원할 수 있습니다.'],
+  ['Workbench', '워크벤치'],
+  ['Switch project', '프로젝트 전환'],
+  ['No project', '선택한 프로젝트 없음'],
+  ['Start an agent', '에이전트 시작'],
+  ['Plugin buttons', '플러그인 버튼'],
+  ['Open your dev server next to the workbench', '워크벤치 옆에 개발 서버 열기'],
+  ['Preview URL', '미리보기 주소'],
+  ['Preview', '미리보기'],
+  ['Panels', '패널'],
+  ['Hub: conventions and recent files', '허브 규칙 및 최근 파일'],
+  ['Your keys, kept safe for agents', '에이전트가 사용할 키를 안전하게 보관합니다'],
+  ['Secrets', '보안 정보'],
+  ['Customize the Workbench', '워크벤치 맞춤 설정'],
+  ['Your coding agent lives in a browser tab, with your site right next to it.', '브라우저 탭에서 코딩 에이전트와 작업하며 옆에서 사이트를 확인할 수 있습니다.'],
+  ['Meridian keeps your keys safe and keeps an eye on every agent for you.', 'Meridian이 키를 안전하게 보관하고 각 에이전트의 상태를 확인합니다.'],
+  ['Open a project folder', '프로젝트 폴더 열기'],
+  ['Writing notes or posts with agents? A hub is a folder set up for that.', '허브는 에이전트와 함께 메모나 글을 작성할 수 있도록 설정한 폴더입니다.'],
+  ['Create one', '허브 만들기'],
+  ['Files or changes', '파일 또는 변경 사항'],
+  ['Files', '파일'],
+  ['Changes', '변경 사항'],
+  ['New file', '새 파일'],
+  ['Show hidden folders (.git, node_modules)', '숨김 폴더 표시 (.git, node_modules)'],
+  ['Refresh', '새로고침'],
+  ['Open a file from the tree', '파일 목록에서 파일을 여세요'],
+  ['save', '저장'],
+  ['New shell', '새 셸'],
+  ['Images in this terminal', '이 터미널의 이미지'],
+  ['Hide terminal', '터미널 숨기기'],
+  ['Or start any agent or a shell from the toolbar above.', '위 도구 모음에서 에이전트나 셸을 시작할 수도 있습니다.'],
+  ['Close panel', '패널 닫기'],
+  ['Browser tools', '브라우저 도구'],
+  ['Discard unsaved changes?', '저장하지 않은 변경 사항을 삭제할까요?'],
+  ['Switching projects closes the open files.', '프로젝트를 전환하면 열려 있는 파일이 닫힙니다.'],
+  ['Discard', '변경 사항 삭제'],
+  ['New File…', '새 파일…'],
+  ['New Folder…', '새 폴더…'],
+  ['Rename…', '이름 변경…'],
+  ['Move to Trash', '휴지통으로 이동'],
+  ['Copy Path', '경로 복사'],
+  ['New folder', '새 폴더'],
+  ['In the project root', '프로젝트 최상위 폴더'],
+  ['Rename', '이름 변경'],
+  ['Your changes will be lost.', '변경 사항이 사라집니다.'],
+  ['Don’t save', '저장 안 함'],
+  ['Close', '닫기'],
+  ['Stop and close', '중지하고 닫기'],
+  ['Show terminal', '터미널 표시'],
+  ['Open site', '사이트 열기'],
+  ['Another address…', '다른 주소…'],
+  ['More', '더보기'],
+  ['Open Folder…', '폴더 열기…'],
+  ['New Hub…', '새 허브…'],
+  ['Open Existing Folder as Hub…', '기존 폴더를 허브로 열기…'],
+  ['Hub: Show Conventions and Recent Files', '허브 규칙 및 최근 파일 보기'],
+  ['Secrets: Open Vault', '보안 정보 보관소 열기'],
+  ['Secrets: Add a Secret…', '보안 정보 추가…'],
+  ['Secrets: Scan Project for Secret Files', '프로젝트에서 보안 정보 파일 찾기'],
+  ['Customize Workbench with AI', 'AI로 워크벤치 맞춤 설정'],
+  ['Customize: Looks, Plugins and Safe Mode', '맞춤 설정 · 모양, 플러그인 및 안전 모드'],
+  ['Customize: Reload Customizations', '맞춤 설정 다시 불러오기'],
+  ['Safe Mode: Turn Off (load customizations)', '안전 모드 끄기 (맞춤 설정 불러오기)'],
+  ['Safe Mode: Turn On (no customizations)', '안전 모드 켜기 (맞춤 설정 사용 안 함)'],
+  ['Terminal: New Shell', '터미널에서 새 셸 열기'],
+  ['Type a command…', '명령어 입력…'],
+  ['No matching commands', '일치하는 명령어가 없습니다'],
+]);
+const wbLabel = (label) => WB_KO ? WB_LABELS.get(label) ?? label : label;
+if (WB_KO) {
+  document.documentElement.lang = 'ko';
+  document.title = wbLabel(document.title);
+  for (const el of document.body.querySelectorAll('[title], [aria-label]')) {
+    for (const attr of ['title', 'aria-label']) {
+      if (el.hasAttribute(attr)) el.setAttribute(attr, wbLabel(el.getAttribute(attr)));
+    }
+  }
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    const label = text.data.trim();
+    if (WB_LABELS.has(label)) text.data = text.data.replace(label, wbLabel(label));
+  }
+}
+
 const wb = window.workbench;
 const $ = (s, root = document) => root.querySelector(s);
 const IS_MAC = wb.platform === 'darwin';
@@ -46,9 +509,14 @@ const agentKinds = () => ['claude', 'codex', 'gemini', ...Object.keys(AGENT_UI).
 // Workbench Pro: events for workbench-pro.js and plugins ('project', 'file-open', 'file-save', 'info').
 const bus = new EventTarget();
 const emit = (type, detail) => bus.dispatchEvent(new CustomEvent(type, { detail }));
-const ACCESS_LABEL = { off: 'Off', read: 'Read only', ask: 'Ask before acting', full: 'Full control' };
+const ACCESS_LABEL = WB_KO ? { off: '꺼짐', read: '읽기 전용', ask: '동작 전 묻기', full: '모든 권한' } : { off: 'Off', read: 'Read only', ask: 'Ask before acting', full: 'Full control' };
 // The agent access levels in words (as in Settings › AI).
-const ACCESS_DETAIL = {
+const ACCESS_DETAIL = WB_KO ? {
+  off: '에이전트가 브라우저를 보거나 조작할 수 없습니다.',
+  read: '에이전트가 탭 목록과 페이지를 보고 화면을 캡처할 수 있습니다.',
+  ask: '에이전트가 페이지 이동, 클릭, 입력도 할 수 있습니다. 동작마다 승인을 요청합니다.',
+  full: '에이전트가 승인 없이 브라우저를 조작합니다. 신뢰하는 에이전트에만 허용하세요.',
+} : {
   off: 'Agents can’t see or touch the browser.',
   read: 'Agents can list tabs, read pages and take screenshots.',
   ask: 'Agents can also navigate, click and type — you confirm every action.',
@@ -57,12 +525,12 @@ const ACCESS_DETAIL = {
 // Claude Code's permission modes: the ones a session can be restarted in (`pick`), and the others
 // its hooks may report.
 const PERMISSION_MODES = {
-  default: { label: 'Ask before acting', detail: 'It asks before it runs commands or changes files.', pick: true },
-  acceptEdits: { label: 'Accept file edits', detail: 'It changes files without asking, and asks before running commands.', pick: true },
-  auto: { label: 'Auto', detail: 'Claude Code decides what is safe to run; it asks about the rest.', pick: true },
-  bypassPermissions: { label: 'Bypass: never ask', detail: 'It runs commands and changes files without asking.', pick: true, risky: true },
-  plan: { label: 'Plan only', detail: 'It reads and plans, and changes nothing until you approve the plan.' },
-  dontAsk: { label: 'Don’t ask', detail: 'It does only what is allowed in advance and skips the rest.' },
+  default: { label: (WB_KO ? '동작 전 묻기' : 'Ask before acting'), detail: (WB_KO ? '명령 실행이나 파일 변경 전에 묻습니다.' : 'It asks before it runs commands or changes files.'), pick: true },
+  acceptEdits: { label: (WB_KO ? '파일 수정 허용' : 'Accept file edits'), detail: (WB_KO ? '파일은 묻지 않고 변경하며 명령 실행 전에는 묻습니다.' : 'It changes files without asking, and asks before running commands.'), pick: true },
+  auto: { label: (WB_KO ? '자동' : 'Auto'), detail: (WB_KO ? 'Claude Code가 안전하다고 판단한 작업만 바로 실행하고 나머지는 묻습니다.' : 'Claude Code decides what is safe to run; it asks about the rest.'), pick: true },
+  bypassPermissions: { label: (WB_KO ? '승인 절차 건너뛰기' : 'Bypass: never ask'), detail: (WB_KO ? '묻지 않고 명령을 실행하고 파일을 변경합니다.' : 'It runs commands and changes files without asking.'), pick: true, risky: true },
+  plan: { label: (WB_KO ? '계획만 작성' : 'Plan only'), detail: (WB_KO ? '내용을 읽고 계획을 세웁니다. 계획을 승인할 때까지 변경하지 않습니다.' : 'It reads and plans, and changes nothing until you approve the plan.') },
+  dontAsk: { label: (WB_KO ? '묻지 않기' : 'Don’t ask'), detail: (WB_KO ? '미리 허용한 작업만 수행하고 나머지는 건너뜁니다.' : 'It does only what is allowed in advance and skips the rest.') },
 };
 
 const S = {
@@ -114,7 +582,7 @@ function modal(html, onMount) {
 function askText(title, value = '', hint = '') {
   return new Promise((resolve) => {
     modal(`<h3>${esc(title)}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}<input id="ask" spellcheck="false" value="${esc(value)}">
-      <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="ok">OK</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="ok">${wbLabel('OK')}</button></div>`, (m, close) => {
       const input = $('#ask', m);
       input.focus();
       // Select the name part (not the extension), like Finder.
@@ -147,7 +615,7 @@ async function agentConsent(kind) {
   return new Promise((resolve) => {
     modal(`<h3>${esc(label)} sends what you type and the project's files to ${esc(to)}</h3>
       <p>Nothing has been sent yet. Choose once: Meridian remembers it (Settings › AI).</p>
-      <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn" data-a="always">Always start, don't ask</button><button class="btn accent" data-a="ok">Start</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn" data-a="always">Always start, don't ask</button><button class="btn accent" data-a="ok">${wbLabel("Start")}</button></div>`, (m, close) => {
       setTimeout(() => $('[data-a="cancel"]', m).focus(), 0);
       const done = (a) => {
         close();
@@ -165,7 +633,7 @@ async function agentConsent(kind) {
 function confirmBox(title, detail, okLabel = 'OK', danger = false) {
   return new Promise((resolve) => {
     modal(`<h3>${esc(title)}</h3>${detail ? `<p>${esc(detail)}</p>` : ''}
-      <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn ${danger ? 'danger' : 'accent'}" data-a="ok">${esc(okLabel)}</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn ${danger ? 'danger' : 'accent'}" data-a="ok">${esc(okLabel)}</button></div>`, (m, close) => {
       setTimeout(() => $('[data-a="cancel"]', m).focus(), 0);
       m.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) { close(); resolve(a === 'ok'); } });
       m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); resolve(false); } });
@@ -191,7 +659,7 @@ function popover(anchor, html, onMount) {
 }
 
 function copyText(text) {
-  navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('Could not copy'));
+  navigator.clipboard.writeText(text).then(() => toast(wbLabel('Copied')), () => toast(wbLabel('Could not copy')));
 }
 
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -249,7 +717,7 @@ async function resumeRecent(r) {
 async function setProject(p, { reattach = false } = {}) {
   const switching = S.project && S.project.root !== p.root;
   if (switching) {
-    if (S.tabs.some(isDirty) && !(await confirmBox('Discard unsaved changes?', 'Switching projects closes the open files.', 'Discard', true))) return;
+    if (S.tabs.some(isDirty) && !(await confirmBox(wbLabel('Discard unsaved changes?'), wbLabel('Switching projects closes the open files.'), wbLabel('Discard'), true))) return;
     for (const t of [...S.tabs]) closeTab(t, { force: true });
   }
   S.project = p;
@@ -293,7 +761,7 @@ async function projectMenu() {
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}
     <div id="pop-recents"></div>
-    <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? 'Show in Finder' : 'Show in folder'}</button><button class="btn small accent" data-a="open">Open folder…</button></div>`, (pop, closeIt) => {
+    <div class="row"><button class="btn small" data-a="reveal" ${S.project ? '' : 'disabled'}>${IS_MAC ? (WB_KO ? 'Finder에서 보기' : 'Show in Finder') : wbLabel('Show in folder')}</button><button class="btn small accent" data-a="open">${WB_KO ? '폴더 열기…' : 'Open folder…'}</button></div>`, (pop, closeIt) => {
     const list = $('#pop-recents', pop);
     for (const r of recents) list.appendChild(recentRow(r, () => { closeIt(); openRecent(r.path); }, false, () => { closeIt(); resumeRecent(r); }));
     pop.addEventListener('click', (e) => {
@@ -310,7 +778,7 @@ function recentRow(r, onOpen, forgettable = true, onResume = null) {
   b.className = 'recent';
   b.dataset.path = r.path;
   const canResume = r.resume === 'claude' || r.resume === 'codex';
-  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span>${r.branch ? '<span class="branch"><span class="ic-slot" data-icon="branch" data-size="11"></span><span class="branch-name"></span></span>' : ''}<span class="path"></span><span class="meta"></span><span class="acts">${canResume ? '<span class="btn small resume" role="button">Resume</span>' : ''}${forgettable ? '<span class="icon-btn small forget" title="Remove from list"><span class="ic-slot" data-icon="x" data-size="12"></span></span>' : ''}</span>`;
+  b.innerHTML = `<span class="ic-slot" data-icon="folder"></span><span class="name"></span>${r.branch ? '<span class="branch"><span class="ic-slot" data-icon="branch" data-size="11"></span><span class="branch-name"></span></span>' : ''}<span class="path"></span><span class="meta"></span><span class="acts">${canResume ? `<span class="btn small resume" role="button">${wbLabel("Resume")}</span>` : ''}${forgettable ? `<span class="icon-btn small forget" title="${wbLabel("Remove from list")}"><span class="ic-slot" data-icon="x" data-size="12"></span></span>` : ''}</span>`;
   $('.name', b).textContent = r.name;
   // (Marks keep "~/…" reading left to right in the right-to-left box that cuts long paths at their start.)
   $('.path', b).textContent = `\u200e${r.shown || r.path}\u200e`;
@@ -341,7 +809,7 @@ function renderRecents() {
   recents.innerHTML = '';
   const list = mergedRecents(8);
   if (list.length) {
-    recents.innerHTML = '<h2>Recent</h2>';
+    recents.innerHTML = `<h2>${wbLabel("Recent")}</h2>`;
     for (const r of list) recents.appendChild(recentRow(r, () => openRecent(r.path)));
   }
 }
@@ -353,7 +821,7 @@ function renderWelcome() {
   renderRecents();
   if (!S.project) loadElsewhere().then(() => { if (!S.project) renderRecents(); });
   const agents = $('#welcome-agents');
-  agents.innerHTML = '<h2>Agents on this computer</h2><div class="agent-list"></div>';
+  agents.innerHTML = `<h2>${wbLabel('Agents on this computer')}</h2><div class="agent-list"></div>`;
   const list = agents.querySelector('.agent-list');
   for (const id of agentKinds()) {
     const a = info.agents?.[id];
@@ -367,9 +835,9 @@ function renderWelcome() {
     // Only what was really found: until the handler has looked, it says so. Missing: one button that
     // installs it (or, when its installer can't run here, opens its maker's install page).
     const running = [...S.installs.values()].some((x) => x.agent === id && !x.exited);
-    if (!info.agents) st.textContent = 'Checking…';
-    else if (a?.installed) { st.textContent = 'Installed'; st.classList.add('ok'); }
-    else if (running) st.textContent = 'Installing…';
+    if (!info.agents) st.textContent = wbLabel('Checking…');
+    else if (a?.installed) { st.textContent = wbLabel('Installed'); st.classList.add('ok'); }
+    else if (running) st.textContent = wbLabel('Installing…');
     else row.appendChild(installButton(id, 'btn small install-btn'));
     list.appendChild(row);
   }
@@ -423,7 +891,7 @@ function renderLauncher() {
   caret.dataset.icon = 'chevronDown';
   caret.dataset.size = '12';
   b.append(agentMark(kind), label, caret);
-  b.title = 'Start an agent in this project';
+  b.title = wbLabel('Start an agent in this project');
   b.addEventListener('click', () => agentMenu(b));
   bar.replaceChildren(b);
   iconize(bar);
@@ -442,12 +910,12 @@ async function refreshSignIns(force = false) {
 function agentState(kind) {
   if (kind === 'shell') return { ready: true, text: '' };
   const a = S.info?.agents?.[kind];
-  if (!S.info?.agents) return { text: 'Checking…' };
+  if (!S.info?.agents) return { text: wbLabel('Checking…') };
   if (!a?.installed) return [...S.installs.values(), ...S.terms].some((x) => x.kind === `install:${kind}` && !x.exited)
-    ? { text: 'Installing…' } : { install: true, text: a?.needs ? `Needs ${a.needs.replace(/ \(.*\)$/, '')}` : 'Not installed' };
+    ? { text: wbLabel('Installing…') } : { install: true, text: a?.needs ? `Needs ${a.needs.replace(/ \(.*\)$/, '')}` : wbLabel('Not installed') };
   const signed = S.signIns?.[kind];
   if (signed === false) return { signIn: true, text: 'Not signed in' };
-  return { ready: true, text: signed === true ? 'Ready' : '' };
+  return { ready: true, text: signed === true ? wbLabel('Ready') : '' };
 }
 
 // `from` 'chats': opened by Chats «+», with the «Own copy of the project» switch (chat-copy.js).
@@ -521,7 +989,7 @@ function drawAgentMenu(pop, close) {
     if (st.signIn) {
       const b = document.createElement('button');
       b.className = 'btn small am-act';
-      b.textContent = 'Sign in';
+      b.textContent = wbLabel('Sign in');
       b.title = `${AGENT_UI[kind].label} opens in a terminal here and asks you to sign in`;
       b.addEventListener('click', () => { close(); rememberAgent(kind); renderLauncher(); signInAgent(kind); });
       row.appendChild(b);
@@ -529,7 +997,7 @@ function drawAgentMenu(pop, close) {
     if (kind === 'claude' && st.ready) {
       const b = document.createElement('button');
       b.className = 'icon-btn am-resume';
-      b.title = 'Resume a recent Claude Code session';
+      b.title = wbLabel('Resume a recent Claude Code session');
       b.setAttribute('aria-label', b.title);
       b.innerHTML = '<span class="ic-slot" data-icon="history" data-size="14"></span>';
       b.addEventListener('click', () => { close(); resumeClaude(); });
@@ -552,12 +1020,12 @@ function drawAgentMenu(pop, close) {
 function drawAccess(box) {
   const access = S.info?.agentAccess || 'off';
   const on = access !== 'off';
-  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">Agents can use this browser</span>
+  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">${wbLabel("Agents can use this browser")}</span>
     <span class="am-sub"></span></span><span class="switch"><input type="checkbox" id="agent-access"${on ? ' checked' : ''}><span></span></span></label>`;
-  $('.am-sub', box).textContent = on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : 'Off: agents started here can’t see or touch your tabs.';
+  $('.am-sub', box).textContent = WB_KO ? ACCESS_DETAIL[access] : on ? `${ACCESS_LABEL[access]}: ${ACCESS_DETAIL[access].replace(/^Agents /, 'they ')}` : 'Off: agents started here can’t see or touch your tabs.';
   const more = document.createElement('button');
   more.className = 'link am-settings';
-  more.textContent = 'More in Settings › AI';
+  more.textContent = wbLabel('More in Settings › AI');
   more.addEventListener('click', () => wb.toHost({ type: 'settings-ai' }));
   box.appendChild(more);
   $('#agent-access', box).addEventListener('change', async (e) => {
@@ -588,8 +1056,10 @@ function installButton(kind, className, before) {
   const b = document.createElement('button');
   b.className = className;
   b.dataset.install = kind;
-  b.textContent = a.needs ? 'Install…' : 'Install';
-  b.title = a.needs ? `${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`
+  b.textContent = a.needs ? wbLabel('Install…') : wbLabel('Install');
+  b.title = WB_KO ? (a.needs ?
+    `${AGENT_UI[kind].label} 설치에 필요한 ${a.needs}이(가) 없어 설치 페이지를 엽니다` :
+    `터미널에서 ${a.install || '설치 프로그램'} 실행`) : a.needs ? `${AGENT_UI[kind].label}’s installer needs ${a.needs}, which isn’t on this computer: opens its install page`
     : `Runs ${a.install || 'its installer'} in a terminal here`;
   b.addEventListener('click', (e) => { e.stopPropagation(); before?.(); installAgent(kind); });
   return b;
@@ -624,7 +1094,7 @@ async function installAgent(kind) {
   head.className = 'install-head';
   const title = document.createElement('span');
   title.className = 'install-title';
-  title.textContent = `Installing ${label}…`;
+  title.textContent = WB_KO ? `${label} 설치 중…` : `Installing ${label}…`;
   const state = document.createElement('span');
   state.className = 'install-state';
   head.append(agentMark(kind), title, state);
@@ -669,6 +1139,13 @@ function renderBrowserTools() {
   const el = $('#browser-tools');
   const access = S.info?.agentAccess || 'off';
   el.className = `status-chip ${access}`;
+  if (WB_KO) {
+    $('.label', el).textContent = access === 'off' ? '에이전트용 브라우저 도구 꺼짐' : `브라우저 도구 · ${ACCESS_LABEL[access] || access}`;
+    el.title = '여기서 시작한 Claude Code와 Codex는 해당 세션에서만 Meridian 브라우저 도구(MCP)를 사용할 수 있습니다.\n' +
+      'Meridian 설정의 AI 항목에서 지정한 에이전트 권한이 적용됩니다.' +
+      (access === 'off' ? ' 현재는 꺼져 있어 에이전트가 브라우저를 볼 수 없습니다.' : '');
+    return;
+  }
   $('.label', el).textContent = access === 'off' ? 'Browser tools off for agents' : `Browser tools: ${ACCESS_LABEL[access] || access}`;
   el.title = 'Claude Code and Codex started from this workbench get Meridian’s browser tools (MCP) for that session only.\n' +
     'They follow the agent access level in Meridian → Settings → AI' + (access === 'off' ? ' — currently off, so they can’t see the browser.' : '.');
@@ -704,8 +1181,8 @@ function renderTree() {
       row.setAttribute('role', 'treeitem');
       row.innerHTML = `<span class="twisty">${isDir ? icon('forward', 12) : ''}</span><span class="kind">${icon(isDir ? 'folder' : 'file', 14)}</span><span class="label"></span>`;
       $('.label', row).textContent = e.name;
-      if (e.outside) row.title = 'Symlink to a location outside the project — not opened';
-      else if (e.link) row.title = 'Symlink';
+      if (e.outside) row.title = wbLabel('Symlink to a location outside the project — not opened');
+      else if (e.link) row.title = wbLabel('Symlink');
       const tab = S.tabs.find((t) => t.path === e.path);
       if (tab && isDirty(tab)) row.insertAdjacentHTML('beforeend', '<span class="dirty-dot"></span>');
       if (!isDir && typeof chatTreeMark === 'function') chatTreeMark(row, e.path);
@@ -783,11 +1260,11 @@ function initTree() {
     if (row) selectNode(rel);
     const base = isDir ? rel : dirname(rel);
     const items = [
-      { id: 'new-file', label: 'New File…' },
-      { id: 'new-dir', label: 'New Folder…' },
+      { id: 'new-file', label: wbLabel('New File…') },
+      { id: 'new-dir', label: wbLabel('New Folder…') },
       { type: 'separator' },
-      ...(row ? [{ id: 'rename', label: 'Rename…' }, { id: 'delete', label: 'Move to Trash' }, { type: 'separator' }] : []),
-      { id: 'copy-path', label: 'Copy Path' },
+      ...(row ? [{ id: 'rename', label: wbLabel('Rename…') }, { id: 'delete', label: wbLabel('Move to Trash') }, { type: 'separator' }] : []),
+      { id: 'copy-path', label: wbLabel('Copy Path') },
       { id: 'copy-rel', label: 'Copy Relative Path', enabled: !!row },
       { id: 'reveal', label: IS_MAC ? 'Reveal in Finder' : 'Show in Folder' },
     ];
@@ -824,11 +1301,11 @@ function validName(name) {
 }
 
 async function createEntry(dir, kind) {
-  const name = await askText(kind === 'dir' ? 'New folder' : 'New file', '', dir ? `In ${dir}/` : 'In the project root');
+  const name = await askText(kind === 'dir' ? wbLabel('New folder') : wbLabel('New file'), '', dir ? (WB_KO ? `${dir}/ 안에 만들기` : `In ${dir}/`) : wbLabel('In the project root'));
   if (!name) return;
   // Allow "src/utils/new.js" style paths for files: create intermediate folders one by one.
   const parts = name.split('/').filter(Boolean);
-  if (!parts.length || !parts.every(validName)) return toast('Invalid name');
+  if (!parts.length || !parts.every(validName)) return toast(wbLabel('Invalid name'));
   try {
     let cur = dir;
     for (let i = 0; i < parts.length - 1; i++) {
@@ -848,9 +1325,9 @@ async function createEntry(dir, kind) {
 }
 
 async function renameEntry(rel) {
-  const name = await askText('Rename', basename(rel));
+  const name = await askText(wbLabel('Rename'), basename(rel));
   if (!name || name === basename(rel)) return;
-  if (!validName(name)) return toast('Invalid name');
+  if (!validName(name)) return toast(wbLabel('Invalid name'));
   const to = joinPath(dirname(rel), name);
   try {
     await wb.rename(rel, to);
@@ -863,7 +1340,7 @@ async function renameEntry(rel) {
 }
 
 async function deleteEntry(rel, isDir) {
-  if (!(await confirmBox(`Move “${basename(rel)}” to the Trash?`, isDir ? 'The folder and everything in it can be restored from the Trash.' : 'You can restore it from the Trash.', 'Move to Trash', true))) return;
+  if (!(await confirmBox(WB_KO ? `‘${basename(rel)}’ 항목을 휴지통으로 이동할까요?` : `Move “${basename(rel)}” to the Trash?`, isDir ? wbLabel('The folder and everything in it can be restored from the Trash.') : wbLabel('You can restore it from the Trash.'), wbLabel('Move to Trash'), true))) return;
   try {
     await wb.remove(rel);
     for (const t of [...S.tabs]) if (t.path === rel || t.path.startsWith(rel + '/')) closeTab(t, { force: true });
@@ -908,7 +1385,7 @@ function loadMonaco() {
     emit('editor-ready', S.editor);
     return monaco;
   });
-  monacoReady.catch((err) => { console.error('Monaco failed to load', err); toast('The editor failed to load'); });
+  monacoReady.catch((err) => { console.error('Monaco failed to load', err); toast(wbLabel('The editor failed to load')); });
   return monacoReady;
 }
 
@@ -1006,7 +1483,7 @@ function renderTabs() {
     el.className = `etab wb-editor-tab${t === S.activeTab ? ' active' : ''}${isDirty(t) ? ' dirty' : ''}${t.state === 'deleted' ? ' deleted' : ''}`;
     el.setAttribute('role', 'tab');
     el.title = t.path + (t.state === 'deleted' ? ' (deleted on disk)' : '');
-    el.innerHTML = `<span class="name"></span>${dupName(t) ? '<span class="hint"></span>' : ''}<button class="tab-close" title="Close">${icon('x', 12)}</button>`;
+    el.innerHTML = `<span class="name"></span>${dupName(t) ? '<span class="hint"></span>' : ''}<button class="tab-close" title="${wbLabel("Close")}">${icon('x', 12)}</button>`;
     const name = $('.name', el);
     name.textContent = basename(t.path);
     if (t.preview) name.style.fontStyle = 'italic';
@@ -1026,7 +1503,7 @@ function markTreeDirty() { clearTimeout(treeDirtyTimer); treeDirtyTimer = setTim
 
 async function closeTab(tab, { force = false } = {}) {
   if (!force && isDirty(tab)) {
-    if (!(await confirmBox(`Close “${basename(tab.path)}” without saving?`, 'Your changes will be lost.', 'Don’t save', true))) return;
+    if (!(await confirmBox((WB_KO ? `‘${basename(tab.path)}’ 파일을 저장하지 않고 닫을까요?` : `Close “${basename(tab.path)}” without saving?`), wbLabel('Your changes will be lost.'), wbLabel('Don’t save'), true))) return;
   }
   const i = S.tabs.indexOf(tab);
   if (i < 0) return;
@@ -1080,8 +1557,8 @@ function renderBanner() {
   if (!t || (t.state !== 'conflict' && t.state !== 'deleted')) { banner.hidden = true; return; }
   banner.hidden = false;
   banner.innerHTML = t.state === 'deleted'
-    ? `<span class="msg">This file was deleted on disk. Save to recreate it.</span><button class="btn small" data-a="close">Close</button>`
-    : `<span class="msg">This file changed on disk while you have unsaved edits.</span><button class="btn small" data-a="reload">Load disk version</button><button class="btn small" data-a="keep">Keep mine</button>`;
+    ? `<span class="msg">${wbLabel("This file was deleted on disk. Save to recreate it.")}</span><button class="btn small" data-a="close">${wbLabel("Close")}</button>`
+    : `<span class="msg">${wbLabel("This file changed on disk while you have unsaved edits.")}</span><button class="btn small" data-a="reload">${wbLabel("Load disk version")}</button><button class="btn small" data-a="keep">${wbLabel("Keep mine")}</button>`;
   banner.onclick = async (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'close') closeTab(t, { force: true });
@@ -1497,7 +1974,7 @@ function fitTerm(t) {
 }
 
 async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '', copy = '' } = {}) {
-  if (!S.project) { toast('Open a project first'); return null; }
+  if (!S.project) { toast(wbLabel('Open a project first')); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
   if (!resumeId && !(await agentConsent(kind))) return null;
@@ -1542,7 +2019,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     t.sessionId = resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
     // Picked up under another account than the space's, where its history is.
     if (accountId) t.accountId = accountId;
-    if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast(`Resumed with ${accountLabel}`); }
+    if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast((WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : `Resumed with ${accountLabel}`)); }
     // Started with its state already: nothing to offer to restore.
     t.restoredFrom = resumeId;
     // (Claude Code has it already, or got it with --name: no /rename typed.)
@@ -1550,10 +2027,10 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     syncTermMeta(t);
   }
   for (const n of info.notes || []) t.xterm.writeln(`\x1b[2m${n}\x1b[0m`);
-  if (t.secrets.length && !t.sandbox) t.xterm.writeln(`\x1b[2mVault: ${t.secrets.join(', ')} ${t.secrets.length === 1 ? 'is' : 'are'} set in this session’s environment (values hidden).\x1b[0m`);
+  if (t.secrets.length && !t.sandbox) t.xterm.writeln(WB_KO ? `\x1b[2m보관소의 ${t.secrets.join(", ")} 항목을 세션 환경 변수로 설정했습니다. 값은 숨깁니다.\x1b[0m` : `\x1b[2mVault: ${t.secrets.join(', ')} ${t.secrets.length === 1 ? 'is' : 'are'} set in this session’s environment (values hidden).\x1b[0m`);
   // (A shell tab gets them too, for Claude Code started there: no notes in a plain shell.)
-  if (t.guard && kind !== 'shell') t.xterm.writeln('\x1b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\x1b[0m');
-  if (info.browserTools && kind !== 'shell') t.xterm.writeln(`\x1b[2mMeridian browser tools are connected for this session (access: ${ACCESS_LABEL[S.info?.agentAccess] || 'off'} — change it in Settings → AI).\x1b[0m`);
+  if (t.guard && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2mClaude Code가 .env, 키, 인증 정보를 읽기 전에 허용 여부를 묻습니다. 파일 도구는 경로를 검사하지만 셸 명령은 이름만 비교해 일부 접근을 감지하지 못할 수 있습니다.\x1b[0m` : '\x1b[2mSecret-file guard: Meridian asks before Claude Code reads .env, keys or credentials (file tools by path; shell commands only by a name match, so it is a safety net, not a wall).\x1b[0m');
+  if (info.browserTools && kind !== 'shell') t.xterm.writeln(WB_KO ? `\x1b[2m이 세션에 브라우저 도구가 연결되었습니다. 현재 권한은 ${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}입니다. 설정 › AI에서 변경할 수 있습니다.\x1b[0m` : `\x1b[2mMeridian browser tools are connected for this session (access: ${ACCESS_LABEL[S.info?.agentAccess] || 'off'} — change it in Settings → AI).\x1b[0m`);
   activateTerm(t);
   if (restored) continueAfterRestart(t);
   return t;
@@ -1576,7 +2053,7 @@ async function restartTerm(t) {
 async function restartWithMode(t, mode) {
   if (t.kind !== 'claude' || !t.sessionId || !PERMISSION_MODES[mode]) return false;
   const ok = mode === 'bypassPermissions'
-    ? await confirmBox('Restart with bypass permissions?',
+    ? await confirmBox(wbLabel('Restart with bypass permissions?'),
       'This Claude Code session continues, but it stops asking before it runs commands or changes files. Anything it is doing now is interrupted.',
       'Restart without asking', true)
     : await confirmBox(`Restart in “${PERMISSION_MODES[mode].label}”?`,
@@ -1866,7 +2343,7 @@ function renderTermTabs() {
     // Its ⋯ menu (chat-actions.js): rename, restart, open on phone, settings, close.
     if (typeof chatMoreButton === 'function') el.appendChild(chatMoreButton(t, 'strip'));
     const x = document.createElement('button');
-    x.className = 'tab-close'; x.title = t.exited ? 'Close' : 'Stop and close'; x.innerHTML = icon('x', 12);
+    x.className = 'tab-close'; x.title = t.exited ? wbLabel('Close') : wbLabel('Stop and close'); x.innerHTML = icon('x', 12);
     el.appendChild(x);
     // A double click renames: told by the click count, since the first click redraws the tabs.
     el.addEventListener('pointerdown', (e) => dragTermTab(el, t, e));
@@ -1899,8 +2376,8 @@ function renderTermTabs() {
 // What is risky about how a session runs, in words (a dot on its tab says so).
 function termRisks(t) {
   const out = [];
-  if (t.permissionMode === 'bypassPermissions') out.push('Bypass: it runs commands and changes files without asking');
-  if (t.browserTools && S.info?.agentAccess === 'full') out.push('Browser tools: full control, it acts in the browser without asking');
+  if (t.permissionMode === 'bypassPermissions') out.push(wbLabel('Bypass: it runs commands and changes files without asking'));
+  if (t.browserTools && S.info?.agentAccess === 'full') out.push(wbLabel('Browser tools: full control, it acts in the browser without asking'));
   return out;
 }
 
@@ -1916,8 +2393,8 @@ function termSettingsButton(t) {
   b.className = `tab-settings${risks.length ? ' risky' : ''}`;
   b.hidden = !termHasSettings(t);
   b.innerHTML = `${icon('sliders', 12)}<span class="risk-dot"></span>`;
-  b.title = (risks.length ? `${risks.join('\n')}\n\n` : '') + 'Session settings: account, browser tools, permissions, secrets';
-  b.setAttribute('aria-label', risks.length ? `Session settings (${risks.length === 1 ? 'one risky setting' : 'risky settings'} on)` : 'Session settings');
+  b.title = (risks.length ? `${risks.join('\n')}\n\n` : '') + wbLabel('Session settings: account, browser tools, permissions, secrets');
+  b.setAttribute('aria-label', risks.length ? (WB_KO ? `세션 설정 (위험한 설정 ${risks.length}개 사용 중)` : `Session settings (${risks.length === 1 ? 'one risky setting' : 'risky settings'} on)`) : wbLabel('Session settings'));
   return b;
 }
 
@@ -1938,13 +2415,13 @@ function termSettings(t, anchor) {
     `<div class="ts-row${risky ? ' risky' : ''}" data-row="${key}"><div class="ts-main"><span class="ts-label">${esc(label)}</span>${control || `<span class="ts-val">${esc(value)}</span>`}</div>${detail ? `<div class="ts-detail">${detail}</div>` : ''}</div>`);
   if (agent) {
     const acct = termAccount(t);
-    row('account', 'Account', acct || 'Default', t.resumedWith
-      ? `Resumed with ${esc(acct)}: the account this session’s history is under, not this space’s.`
+    row('account', wbLabel('Account'), acct || wbLabel('Default'), t.resumedWith
+      ? (WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : `Resumed with ${esc(acct)}: the account this session’s history is under, not this space’s.`)
       : acct
-        ? `Runs as your ${esc(acct)} account: this space’s choice in Settings › AI.`
-        : `Runs as ${esc(AGENT_UI[t.kind]?.label || 'the agent')}’s own sign-in. A space can pick another account in Settings › AI.`);
-    row('browser', 'Browser tools', t.browserTools ? ACCESS_LABEL[access] || access : 'Not connected',
-      t.browserTools ? `${esc(ACCESS_DETAIL[access] || '')} For all agents: change it in Settings › AI.` : 'This session can’t see or use the browser.',
+        ? (WB_KO ? `설정 › AI에서 이 스페이스에 지정한 ${esc(acct)} 계정으로 실행합니다.` : `Runs as your ${esc(acct)} account: this space’s choice in Settings › AI.`)
+        : (WB_KO ? `${esc(AGENT_UI[t.kind]?.label || "에이전트")}에 로그인한 계정으로 실행합니다. 설정 › AI에서 스페이스별로 다른 계정을 선택할 수 있습니다.` : `Runs as ${esc(AGENT_UI[t.kind]?.label || 'the agent')}’s own sign-in. A space can pick another account in Settings › AI.`));
+    row('browser', wbLabel('Browser tools'), t.browserTools ? ACCESS_LABEL[access] || access : wbLabel('Not connected'),
+      t.browserTools ? (WB_KO ? `${esc(ACCESS_DETAIL[access] || "")} 설정 › AI에서 모든 에이전트의 권한을 변경할 수 있습니다.` : `${esc(ACCESS_DETAIL[access] || '')} For all agents: change it in Settings › AI.`) : wbLabel('This session can’t see or use the browser.'),
       { risky: t.browserTools && access === 'full' });
   }
   if (claude) {
@@ -1953,37 +2430,37 @@ function termSettings(t, anchor) {
     const canSwitch = t.kind === 'claude' && !!t.sessionId && !t.exited;
     const options = Object.entries(PERMISSION_MODES).filter(([id, m]) => m.pick || id === mode)
       .map(([id, m]) => `<option value="${id}"${id === mode ? ' selected' : ''}${m.pick ? '' : ' disabled'}>${esc(m.label)}</option>`).join('');
-    row('mode', 'Permissions', info.label, `${esc(info.detail)}${canSwitch ? ' Switching restarts the session where it left off.' : t.kind === 'claude' ? ' It can be switched after the session’s first answer.' : ''}`,
-      { risky: !!info.risky, control: canSwitch ? `<select class="ts-select" data-setting="mode" title="Restart this session in another permission mode">${options}</select>` : '' });
+    row('mode', wbLabel('Permissions'), info.label, `${esc(info.detail)}${canSwitch ? wbLabel(' Switching restarts the session where it left off.') : t.kind === 'claude' ? wbLabel(' It can be switched after the session’s first answer.') : ''}`,
+      { risky: !!info.risky, control: canSwitch ? `<select class="ts-select" data-setting="mode" title="${wbLabel("Restart this session in another permission mode")}">${options}</select>` : '' });
   }
   if (claude && !t.exited) {
     const on = t.rc === 'on', pending = !on && (t.rcPending || (t.remote && t.rc !== 'off'));
-    row('remote', 'Remote Control', on ? 'On' : pending ? 'Connecting…' : 'Off',
-      on ? 'Continue this session on your phone (the Claude app) or at claude.ai/code.'
-        : pending ? 'Claude Code is connecting it; the tab’s RC fills in when it’s on.'
-        : 'Turn it on to continue this session on your phone or at claude.ai/code.',
-      { control: `<span class="ts-val">${on ? 'On' : pending ? 'Connecting…' : 'Off'}</span><button class="ts-switch${on || pending ? ' on' : ''}" role="switch" aria-checked="${on || pending}" data-a="rc" title="${on || pending ? 'Turn Remote Control off' : 'Turn Remote Control on'}"><i></i></button>` });
+    row('remote', wbLabel('Remote Control'), on ? wbLabel('On') : pending ? wbLabel('Connecting…') : wbLabel('Off'),
+      on ? wbLabel('Continue this session on your phone (the Claude app) or at claude.ai/code.')
+        : pending ? wbLabel('Claude Code is connecting it; the tab’s RC fills in when it’s on.')
+        : wbLabel('Turn it on to continue this session on your phone or at claude.ai/code.'),
+      { control: `<span class="ts-val">${on ? wbLabel('On') : pending ? wbLabel('Connecting…') : wbLabel('Off')}</span><button class="ts-switch${on || pending ? ' on' : ''}" role="switch" aria-checked="${on || pending}" data-a="rc" title="${on || pending ? wbLabel('Turn Remote Control off') : wbLabel('Turn Remote Control on')}"><i></i></button>` });
   }
   if (t.secrets?.length) {
-    row('secrets', 'Vault secrets', `${t.secrets.length} in this session`,
-      `Passed in as environment variables, values hidden: ${t.secrets.map(esc).join(', ')}.`,
-      { control: `<span class="ts-val">${t.secrets.length}</span><button class="btn small ts-link" data-a="vault">Manage</button>` });
+    row('secrets', wbLabel('Vault secrets'), (WB_KO ? `이 세션에서 ${t.secrets.length}개 사용 중` : `${t.secrets.length} in this session`),
+      (WB_KO ? `환경 변수로 전달하며 값은 숨깁니다. ${t.secrets.map(esc).join(", ")}` : `Passed in as environment variables, values hidden: ${t.secrets.map(esc).join(', ')}.`),
+      { control: `<span class="ts-val">${t.secrets.length}</span><button class="btn small ts-link" data-a="vault">${wbLabel("Manage")}</button>` });
   }
-  if (t.guard) row('guard', 'Secret files', 'Guarded', 'Claude Code asks before it reads .env, keys or credentials files.');
+  if (t.guard) row('guard', wbLabel('Secret files'), wbLabel('Guarded'), wbLabel('Claude Code asks before it reads .env, keys or credentials files.'));
   const paused = typeof limitPaused === 'function' ? limitPaused(t) : null;
   if (paused) {
-    row('limit', 'Usage limit', paused.words, 'It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.',
-      { control: `<span class="ts-val">${esc(paused.words)}</span><button class="btn small ts-link" data-a="nolimit">Don’t continue</button>` });
+    row('limit', wbLabel('Usage limit'), paused.words, wbLabel('It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.'),
+      { control: `<span class="ts-val">${esc(paused.words)}</span><button class="btn small ts-link" data-a="nolimit">${wbLabel("Don’t continue")}</button>` });
   }
-  if (t.sandbox) row('sandbox', 'Sandbox', 'Docker', 'Only this project is visible to it, nothing else on this computer.');
+  if (t.sandbox) row('sandbox', wbLabel('Sandbox'), 'Docker', wbLabel('Only this project is visible to it, nothing else on this computer.'));
   if (t.restoreOffer) {
     const diffs = restoreDiffs(t, t.restoreOffer);
-    if (diffs.length) rows.unshift(`<div class="ts-row ts-restore" data-row="restore"><div class="ts-main"><span class="ts-label">Last time: ${esc(diffs.map((d) => d.text).join(' · '))}</span><button class="btn small accent" data-a="restore">Restore as it was</button></div>${restoreNotes(t, t.restoreOffer).map((n) => `<div class="ts-detail">${esc(n)}</div>`).join('')}</div>`);
+    if (diffs.length) rows.unshift(`<div class="ts-row ts-restore" data-row="restore"><div class="ts-main"><span class="ts-label">${WB_KO ? '이전 설정 · ' : 'Last time: '}${esc(diffs.map((d) => d.text).join(' · '))}</span><button class="btn small accent" data-a="restore">${wbLabel("Restore as it was")}</button></div>${restoreNotes(t, t.restoreOffer).map((n) => `<div class="ts-detail">${esc(n)}</div>`).join('')}</div>`);
   }
   const insights = agent && typeof openPanel === 'function';
   const close = popover(anchor, `<div class="ts"><div class="ts-head"><b>${esc(termName(t))}</b><span class="muted">${esc(AGENT_UI[t.kind]?.label || 'Terminal')}${t.model ? ` · ${esc(t.model)}` : ''}</span></div>
     ${rows.join('')}
-    <div class="ts-foot">${insights ? '<button class="btn small" data-a="insights">Context Insights</button>' : ''}<button class="btn small" data-a="rename">Rename</button></div></div>`, (p, done) => {
+    <div class="ts-foot">${insights ? `<button class="btn small" data-a="insights">${wbLabel("Context Insights")}</button>` : ''}<button class="btn small" data-a="rename">${wbLabel("Rename")}</button></div></div>`, (p, done) => {
     p.classList.add('term-settings');
     // On the panel's content (new each time), not on the popover, which stays.
     $('.ts', p).addEventListener('click', async (e) => {
@@ -2046,9 +2523,9 @@ function resumeButton(className) {
   mark.dataset.icon = 'history';
   mark.dataset.size = '15';
   const label = document.createElement('span');
-  label.textContent = 'Resume Claude Code…';
+  label.textContent = wbLabel('Resume Claude Code…');
   b.append(mark, label);
-  b.title = 'Pick up a recent Claude Code session in this project';
+  b.title = wbLabel('Pick up a recent Claude Code session in this project');
   b.addEventListener('click', () => resumeClaude());
   return b;
 }
@@ -2078,14 +2555,14 @@ async function resumeClaude() {
       <span class="resume-text"><span class="resume-title">${esc(x.title || `Session ${x.id.slice(0, 8)}`)}</span>${x.firstMessage && x.firstMessage !== x.title ? `<span class="resume-first">${esc(x.firstMessage)}</span>` : ''}</span>
       <span class="resume-when">${esc(sessionWhen(x.modified))}</span></button>`;
   const group = (a, head) => `<div class="resume-group" data-account="${esc(a.id)}"><div class="resume-head">${esc(head)}</div>
-      ${a.sessions.slice(0, 10).map((x) => item(a, x)).join('') || '<div class="resume-none">No sessions in this project yet</div>'}</div>`;
+      ${a.sessions.slice(0, 10).map((x) => item(a, x)).join('') || `<div class="resume-none">${wbLabel("No sessions in this project yet")}</div>`}</div>`;
   return new Promise((resolve) => {
-    modal(`<h3>Resume Claude Code</h3>
+    modal(`<h3>${wbLabel("Resume Claude Code")}</h3>
       <div class="resume-list">
         ${cur ? group(cur, cur.label) : ''}
         ${others.map((a) => group(a, `Earlier sessions under ${a.label}`)).join('')}
       </div>
-      <div class="modal-actions"><button class="btn" data-a="native">Claude Code’s own list…</button><button class="btn" data-a="cancel">Cancel</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="native">${wbLabel("Claude Code’s own list…")}</button><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button></div>`, (m, close) => {
       m.classList.add('wide');
       // (#modal is shared: this list's listeners must not answer the next modal.)
       let done = false;
@@ -2350,8 +2827,8 @@ function restoreDiffs(t, h) {
 // What Meridian can't put back from here (the space's account, the browser access level): said, not done.
 function restoreNotes(t, h) {
   const out = [];
-  if ((h.account || '') !== termAccount(t)) out.push(`It ran as ${h.account || 'the default'} account (now ${termAccount(t) || 'the default'}; Resume lists each account’s sessions, and a space’s account is set in Settings › AI).`);
-  if (h.access && t.browserTools && h.access !== (S.info?.agentAccess || '')) out.push(`Browser tools were “${ACCESS_LABEL[h.access] || h.access}” (now “${ACCESS_LABEL[S.info?.agentAccess] || 'Off'}”; change it in Settings › AI).`);
+  if ((h.account || '') !== termAccount(t)) out.push((WB_KO ? `이전 계정은 ‘${h.account || "기본 계정"}’, 현재 계정은 ‘${termAccount(t) || "기본 계정"}’입니다. 재개 목록은 계정별로 표시됩니다. 설정 › AI에서 스페이스 계정을 변경할 수 있습니다.` : `It ran as ${h.account || 'the default'} account (now ${termAccount(t) || 'the default'}; Resume lists each account’s sessions, and a space’s account is set in Settings › AI).`));
+  if (h.access && t.browserTools && h.access !== (S.info?.agentAccess || '')) out.push((WB_KO ? `이전 브라우저 도구 권한은 ‘${ACCESS_LABEL[h.access] || h.access}’입니다. 현재 권한은 ‘${ACCESS_LABEL[S.info?.agentAccess] || "꺼짐"}’이며 설정 › AI에서 변경할 수 있습니다.` : `Browser tools were “${ACCESS_LABEL[h.access] || h.access}” (now “${ACCESS_LABEL[S.info?.agentAccess] || 'Off'}”; change it in Settings › AI).`));
   return out;
 }
 
@@ -2380,12 +2857,12 @@ function showRestoreBar(t) {
   const go = document.createElement('button');
   go.className = 'btn small accent';
   go.dataset.a = 'restore';
-  go.textContent = 'Restore as it was';
+  go.textContent = wbLabel('Restore as it was');
   go.addEventListener('click', () => restoreAsItWas(t));
   const x = document.createElement('button');
   x.className = 'icon-btn small';
   x.dataset.a = 'dismiss';
-  x.title = 'Keep it as it is now';
+  x.title = wbLabel('Keep it as it is now');
   x.innerHTML = icon('x', 12);
   x.addEventListener('click', () => { t.restoreOffer = null; hideRestoreBar(t); saveClaudeSessions(); t.xterm.focus(); });
   bar.append(msg, go, x);
@@ -2480,7 +2957,7 @@ function initTerminals() {
   $('#term-toggle').addEventListener('click', () => {
     const area = $('#term-area');
     area.classList.toggle('collapsed');
-    $('#term-toggle').title = area.classList.contains('collapsed') ? 'Show terminal' : 'Hide terminal';
+    $('#term-toggle').title = area.classList.contains('collapsed') ? wbLabel('Show terminal') : wbLabel('Hide terminal');
     fitActive();
   });
   new ResizeObserver(() => fitActive()).observe($('#term-host'));
@@ -2551,9 +3028,9 @@ function renderDevSite() {
   try { host = new URL(url).host; } catch {}
   box.hidden = !host;
   $('#dev-sep').hidden = !host && $('#preview-form').hidden;
-  $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : 'Open site'} · ${host}` : '';
-  $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : `Your site from the terminal (${url}) — opens next to the Workbench`;
-  $('#dev-more').title = DEV_RU ? 'Другой адрес…' : 'Another address…';
+  $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : wbLabel('Open site')} · ${host}` : '';
+  $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : WB_KO ? `터미널의 사이트(${url})를 워크벤치 옆에 엽니다` : `Your site from the terminal (${url}) — opens next to the Workbench`;
+  $('#dev-more').title = DEV_RU ? 'Другой адрес…' : wbLabel('Another address…');
   fitTopbar();
 }
 
@@ -2598,7 +3075,7 @@ function openTopMore() {
 }
 function initPreview() {
   const more = $('#top-more');
-  more.title = DEV_RU ? 'Ещё' : 'More';
+  more.title = DEV_RU ? 'Ещё' : wbLabel('More');
   more.addEventListener('click', openTopMore);
   new ResizeObserver(queueFitTopbar).observe($('#topbar'));
   new MutationObserver(queueFitTopbar).observe($('#topbar'), { childList: true, subtree: true, characterData: true });
@@ -2615,7 +3092,7 @@ function initPreview() {
     let url = $('#preview-url').value.trim();
     if (/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?(\/.*)?$/i.test(url)) url = 'http://' + url;
     if (/^:\d+/.test(url)) url = 'http://localhost' + url;
-    if (!/^https?:\/\/\S+$/i.test(url)) return toast('Enter an http(s) URL, e.g. http://localhost:3000');
+    if (!/^https?:\/\/\S+$/i.test(url)) return toast(wbLabel('Enter an http(s) URL, e.g. http://localhost:3000'));
     $('#preview-url').value = url;
     if (S.project) wb.setPreviewUrl(url).catch(() => {});
     wb.toHost({ type: 'preview', url });

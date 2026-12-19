@@ -35,9 +35,9 @@ function prParseFindings(answer) {
 }
 
 // gh's statusCheckRollup in words: { text, state: 'ok'|'fail'|'pending'|'none' }.
-function prChecks(rollup) {
+function prChecks(rollup, korean = false) {
   const list = Array.isArray(rollup) ? rollup : [];
-  if (!list.length) return { text: 'No checks', state: 'none' };
+  if (!list.length) return { text: korean ? '검사 항목 없음' : 'No checks', state: 'none' };
   let ok = 0, fail = 0, pending = 0;
   for (const c of list) {
     const v = String(c?.conclusion || c?.state || '').toUpperCase();
@@ -47,9 +47,9 @@ function prChecks(rollup) {
     else if (st === 'COMPLETED' && !v) ok++;
     else pending++;
   }
-  if (fail) return { text: `${fail} of ${list.length} check${list.length === 1 ? '' : 's'} failing`, state: 'fail' };
-  if (pending) return { text: `${pending} check${pending === 1 ? '' : 's'} running · ${ok} passed`, state: 'pending' };
-  return { text: `${ok}/${list.length} checks passed`, state: 'ok' };
+  if (fail) return { text: korean ? `검사 ${list.length}개 중 ${fail}개 실패` : `${fail} of ${list.length} check${list.length === 1 ? '' : 's'} failing`, state: 'fail' };
+  if (pending) return { text: korean ? `검사 ${pending}개 진행 중 · ${ok}개 통과` : `${pending} check${pending === 1 ? '' : 's'} running · ${ok} passed`, state: 'pending' };
+  return { text: korean ? `검사 ${ok}개 모두 통과` : `${ok}/${list.length} checks passed`, state: 'ok' };
 }
 
 // gh pr diff's unified diff, per file: { path: { before, after } } with only the hunks' lines.
@@ -193,7 +193,7 @@ async function prReview() {
   saveTermName(t, `Review #${pr.number}`);
   PRV.reviews.set(pr.number, { termId: t.id, state: 'running', findings: null, at: Date.now() });
   typeRequest(t, prReviewPrompt(pr));
-  toast('Review chat started');
+  toast(wbLabel('Review chat started'));
   prRender();
 }
 
@@ -218,8 +218,8 @@ async function prSend(pr, findings) {
   let t = prAuthor(pr);
   if (!t || t.exited) {
     const live = S.terms.filter((x) => !x.exited && termIsClaude(x) && x.id !== PRV.reviews.get(pr.number)?.termId);
-    if (!live.length) { toast('No chat to send it to'); return; }
-    const choice = await wb.menu([{ id: '', label: 'Send to which chat?', enabled: false }, { type: 'separator' }, ...live.map((x) => ({ id: x.id, label: termName(x) }))]);
+    if (!live.length) { toast(wbLabel('No chat to send it to')); return; }
+    const choice = await wb.menu([{ id: '', label: wbLabel('Send to which chat?'), enabled: false }, { type: 'separator' }, ...live.map((x) => ({ id: x.id, label: termName(x) }))]);
     t = live.find((x) => x.id === choice);
     if (!t) return;
   }
@@ -227,7 +227,7 @@ async function prSend(pr, findings) {
   // Nothing in the text may end the paste early: ESC (7-bit ESC [201~) and the 8-bit C1 controls
   // (\x9b is CSI on its own) are taken out.
   wb.ptyWrite(t.id, `\x1b[200~${prFindingsMessage(pr, findings).replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
-  toast(`Pasted into “${termName(t)}”’s prompt`);
+  toast(WB_KO ? `‘${termName(t)}’ 입력창에 붙여넣었습니다` : `Pasted into “${termName(t)}”’s prompt`);
 }
 
 function prRender() {
@@ -242,27 +242,27 @@ function prRender() {
   pane.hidden = false;
   const pr = PRV.pr;
   const head = pane.querySelector('.pr-head');
-  const checks = pr.statusCheckRollup ? prChecks(pr.statusCheckRollup) : null;
+  const checks = pr.statusCheckRollup ? prChecks(pr.statusCheckRollup, WB_KO) : null;
   const rev = PRV.reviews.get(pr.number);
   const title = h('span', 'pr-title');
   title.append(h('b', '', `#${pr.number}`), document.createTextNode(` ${pr.title || ''}`));
   const items = [title];
   if (checks) { const c = h('span', `pr-checks ${checks.state}`, checks.text); items.push(c); }
   items.push(h('span', 'grow'));
-  if (pr.url) items.push(btn('Open on GitHub', 'pr-gh', () => wb.toHost({ type: 'link', url: pr.url })));
-  const review = btn(rev?.state === 'running' ? 'Reviewing…' : rev?.state === 'done' ? 'Review again' : 'Review with Claude', 'primary pr-review-btn', prReview,
+  if (pr.url) items.push(btn(wbLabel('Open on GitHub'), 'pr-gh', () => wb.toHost({ type: 'link', url: pr.url })));
+  const review = btn(rev?.state === 'running' ? wbLabel('Reviewing…') : rev?.state === 'done' ? wbLabel('Review again') : wbLabel('Review with Claude'), 'primary pr-review-btn', prReview,
     'Starts a fresh Claude Code chat that didn’t write this code and asks it to review the PR');
   review.disabled = rev?.state === 'running' || PRV.loading || !!PRV.error;
   items.push(review);
   const close = h('button', 'icon-btn pr-close');
-  close.title = 'Close the pull request';
+  close.title = wbLabel('Close the pull request');
   close.innerHTML = icon('x', 13);
   close.addEventListener('click', prClose);
   items.push(close);
   head.replaceChildren(...items);
 
   const files = pane.querySelector('.pr-files');
-  if (PRV.loading) files.replaceChildren(h('p', 'muted', 'Reading the pull request…'));
+  if (PRV.loading) files.replaceChildren(h('p', 'muted', wbLabel('Reading the pull request…')));
   else if (PRV.error) files.replaceChildren(h('p', 'warn-box', PRV.error));
   else files.replaceChildren(...PRV.files.map((f) => {
     const r = h('div', 'scm-row pr-file' + (f.path === PRV.file ? ' active' : ''));
@@ -278,9 +278,9 @@ function prRender() {
   const parts = [];
   if (rev?.state === 'done') {
     const top = h('div', 'pr-review-head');
-    top.append(h('b', '', 'Claude’s review'), h('span', 'muted', ` · a fresh chat that didn’t write this code`));
+    top.append(h('b', '', wbLabel('Claude’s review')), h('span', 'muted', ` · a fresh chat that didn’t write this code`));
     parts.push(top);
-    if (!rev.findings.length) parts.push(h('div', 'pr-finding ok', 'Nothing found.'));
+    if (!rev.findings.length) parts.push(h('div', 'pr-finding ok', wbLabel('Nothing found.')));
     for (const f of rev.findings) {
       const d = h('div', `pr-finding ${f.severity}`);
       if (f.file) d.append(h('b', '', `${f.file}${f.line ? ':' + f.line : ''} `));
@@ -288,13 +288,13 @@ function prRender() {
       parts.push(d);
     }
     if (rev.findings.length) {
-      const send = btn(author ? `Send to “${termName(author)}”` : 'Send to a chat', 'pr-send', () => prSend(pr, rev.findings),
+      const send = btn(author ? `Send to “${termName(author)}”` : wbLabel('Send to a chat'), 'pr-send', () => prSend(pr, rev.findings),
         'Pastes the findings into that chat’s prompt; you send them');
       parts.push(send);
     }
   } else if (rev?.state === 'running') {
     const t = S.terms.find((x) => x.id === rev.termId);
-    parts.push(h('span', 'muted', `“${t ? termName(t) : 'Review'}” is reviewing; its findings show here when it’s done.`));
+    parts.push(h('span', 'muted', `“${t ? termName(t) : wbLabel('Review')}” is reviewing; its findings show here when it’s done.`));
   } else if (!PRV.loading && !PRV.error) {
     const add = PRV.files.reduce((n, f) => n + f.additions, 0), del = PRV.files.reduce((n, f) => n + f.deletions, 0);
     parts.push(h('span', 'muted', `${PRV.files.length} file${PRV.files.length === 1 ? '' : 's'} · +${add} −${del}${author ? ` · made by the chat “${termName(author)}”` : ''}. Review with Claude starts a fresh chat that didn’t write the code.`));

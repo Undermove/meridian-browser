@@ -73,7 +73,7 @@ function unreadDecorate(row, t) {
   if (t.muted) {
     const bell = document.createElement('span');
     bell.className = 'chat-bell';
-    bell.title = 'Muted';
+    bell.title = wbLabel('Muted');
     bell.setAttribute('aria-label', 'Muted');
     bell.textContent = '🔕';
     row.querySelector('.chat-name')?.after(bell);
@@ -81,7 +81,7 @@ function unreadDecorate(row, t) {
   if (t.unread) {
     const dot = document.createElement('span');
     dot.className = 'chat-unread-dot';
-    dot.title = 'Unread';
+    dot.title = wbLabel('Unread');
     // Before the time on its first line (the second line's right end is the context gauge's).
     const when = row.querySelector('.chat-when');
     if (when) when.before(dot); else row.querySelector('.chat-top')?.appendChild(dot);

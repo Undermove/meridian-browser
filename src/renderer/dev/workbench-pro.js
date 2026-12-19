@@ -41,23 +41,23 @@ const DEFAULTS = {
 const UI_SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif';
 const PRESETS = {
   familiar: {
-    label: 'Familiar',
-    about: 'Like a desktop code editor: files on the left, tabs on top, the terminal below, a status bar.',
+    label: wbLabel('Familiar'),
+    about: wbLabel('Like a desktop code editor: files on the left, tabs on top, the terminal below, a status bar.'),
     settings: { editor: { fontFamily: '', minimap: true }, layout: { showTree: true, showStatusBar: true, editorTabs: 'top', terminalTabs: 'top', terminalHeight: '30%' }, ui: { look: 'default' } },
   },
   calm: {
-    label: 'Calm',
-    about: 'Soft: a regular font in the editor, warm colours, rounded corners. Light or dark, as Meridian is.',
+    label: wbLabel('Calm'),
+    about: wbLabel('Soft: a regular font in the editor, warm colours, rounded corners. Light or dark, as Meridian is.'),
     // The editor follows Meridian's light or dark, as the rest of the look does.
     settings: { editor: { fontFamily: UI_SANS, minimap: false }, ui: { look: 'soft' } },
   },
   minimal: {
-    label: 'Minimal',
-    about: 'The editor and the agents: no status bar, hairline borders, the file tools on hover.',
+    label: wbLabel('Minimal'),
+    about: wbLabel('The editor and the agents: no status bar, hairline borders, the file tools on hover.'),
     settings: { editor: { minimap: false }, layout: { showStatusBar: false }, ui: { look: 'minimal' } },
   },
 };
-const lookName = (id) => PRESETS[id]?.label || 'Your own look';
+const lookName = (id) => PRESETS[id]?.label || wbLabel('Your own look');
 // 'designer' was Calm's name before 1.5.4.
 function activePreset() { const id = load('preset') === 'designer' ? 'calm' : load('preset'); return PRESETS[id] ? id : ''; }
 function mergeSettings(base, over) {
@@ -75,7 +75,7 @@ async function setPreset(id, { quiet = false } = {}) {
   // Familiar shows the files in the left pane (it may have been on Changes or Chats).
   if (activePreset() === 'familiar' && before !== 'familiar') $('#view-files')?.click();
   if (!quiet && before !== activePreset()) {
-    toastAction(activePreset() ? `${lookName(activePreset())} applied` : 'Back to your own look', 'Undo', () => setPreset(before, { quiet: true }));
+    toastAction(activePreset() ? `${lookName(activePreset())} applied` : wbLabel('Back to your own look'), wbLabel('Undo'), () => setPreset(before, { quiet: true }));
   }
   if (PRO.activePanel === 'customize') renderPanel();
 }
@@ -197,7 +197,7 @@ async function reloadCustom({ quiet = false } = {}) {
     const hadPlugins = PRO.plugins.size > 0;
     PRO.pluginSig = sig;
     await loadPlugins();
-    if (!quiet && Date.now() >= (PRO.quietUntil || 0) && (hadPlugins || PRO.plugins.size)) toast(st.safeMode ? 'Safe Mode: customizations are off' : `Plugins reloaded (${[...PRO.plugins.values()].filter((p) => p.status === 'active').length} active)`);
+    if (!quiet && Date.now() >= (PRO.quietUntil || 0) && (hadPlugins || PRO.plugins.size)) toast(st.safeMode ? wbLabel('Safe Mode: customizations are off') : `Plugins reloaded (${[...PRO.plugins.values()].filter((p) => p.status === 'active').length} active)`);
   }
   renderCustomStatus();
   // Drawn again only when something it shows changed (a reload that changes nothing, like the one
@@ -210,15 +210,15 @@ async function reloadCustom({ quiet = false } = {}) {
   const assets = st.safeMode || st.unavailable ? [] : (st.assets || []).filter((a) => !a.approved);
   if (pending.length) {
     notice('plugins-pending', `${pending.length === 1 ? `Plugin ${pending[0].file} is` : `${pending.length} plugins are`} waiting for your approval before ${pending.length === 1 ? 'it runs' : 'they run'}${assets.length ? ` (and ${assets.length} style file${assets.length === 1 ? '' : 's'})` : ''}.`, [
-      { label: 'Review…', accent: true, run: approvePlugins },
-      { label: 'Customize', run: () => openPanel('customize') },
+      { label: wbLabel('Review…'), accent: true, run: approvePlugins },
+      { label: wbLabel('Customize'), run: () => openPanel('customize') },
     ]);
   } else if (assets.length && PRO.noticeKey === 'custom-change') {
     // The change card for that style asks already ("Use it").
   } else if (assets.length) {
     notice('plugins-pending', `${assets.length === 1 ? `${assets[0].file} is` : `${assets.length} style files are`} waiting for your approval before the Workbench uses ${assets.length === 1 ? 'it' : 'them'}.`, [
-      { label: 'Review…', accent: true, run: approvePlugins },
-      { label: 'Customize', run: () => openPanel('customize') },
+      { label: wbLabel('Review…'), accent: true, run: approvePlugins },
+      { label: wbLabel('Customize'), run: () => openPanel('customize') },
     ]);
   } else hideNotice('plugins-pending');
 }
@@ -244,7 +244,7 @@ async function loadPluginsInner() {
     const rec = { file: p.file, id: p.file, name: p.file.replace(/\.js$/, ''), status: 'loading', error: null, disposers: [] };
     PRO.plugins.set(p.file, rec);
     if ((st.disabled || []).includes(p.file)) { rec.status = 'off'; continue; }
-    if (!p.approved) { rec.status = 'pending'; rec.error = p.everApproved ? 'Changed since you approved it — approve again to run it' : 'New — approve it to run it'; continue; }
+    if (!p.approved) { rec.status = 'pending'; rec.error = p.everApproved ? 'Changed since you approved it — approve again to run it' : wbLabel('New — approve it to run it'); continue; }
     PRO.everLoadedPlugins = true;
     // The page's start runs plugin code from here on: a start that ends here counts as failed.
     if (PRO.bootGuard && !PRO.bootGuard.armed) {
@@ -256,7 +256,7 @@ async function loadPluginsInner() {
       el.dataset.plugin = p.file;
       el.src = `/custom/plugins/${encodeURIComponent(p.file)}?v=${Math.round(p.mtimeMs)}`;
       el.onload = () => { if (rec.status === 'loading') { rec.status = 'inactive'; rec.error = 'The file didn’t call workbenchPlugin(...)'; } resolve(); };
-      el.onerror = () => { rec.status = 'error'; rec.error = rec.error || 'Failed to load'; resolve(); };
+      el.onerror = () => { rec.status = 'error'; rec.error = rec.error || wbLabel('Failed to load'); resolve(); };
       document.body.appendChild(el);
     });
   }
@@ -394,7 +394,7 @@ function renderPluginToolbar() {
     el.className = 'launch plugin-btn';
     const review = isReview(k, b);
     el.title = review ? (ru ? 'Claude посмотрит ваши незакоммиченные правки' : 'Claude looks over your uncommitted changes') : `${b.title}\n(plugin: ${b.plugin.name})`;
-    const label = review ? `${ru ? 'Проверить изменения' : 'Review changes'} (${changed})` : b.label;
+    const label = review ? `${ru ? 'Проверить изменения' : wbLabel('Review changes')} (${changed})` : b.label;
     if (b.icon) { const i = document.createElement('span'); i.className = 'ic-slot'; i.dataset.icon = b.icon; el.appendChild(i); el.classList.add('has-icon'); }
     if (label) { const l = document.createElement('span'); l.className = 'pl-label'; l.textContent = label; el.appendChild(l); }
     // Short of room (fitTopbar): the icon and the count, the whole label on hover.
@@ -467,12 +467,12 @@ function builtinCommands() {
     c.push({ id: 'sandbox-net', title: `Sandbox: Turn Network ${PRO.info?.sandboxNetwork === false ? 'On' : 'Off'}`, run: () => setSandboxNetwork(PRO.info?.sandboxNetwork === false) });
   }
   for (const [id, l] of PRO.reg.launchers) c.push({ id, title: `Run: ${l.label} (${l.command.slice(0, 40)})`, run: () => runInShell(l.command, { title: l.label }) });
-  return c;
+  return c.map(cmd => ({ ...cmd, displayTitle: wbLabel(cmd.title) }));
 }
 
 function commandPalette() {
   const all = [...builtinCommands(), ...[...PRO.reg.commands.values()].map((x) => ({ ...x, title: x.title, hint: x.plugin.name }))];
-  modal(`<input id="pal-input" spellcheck="false" placeholder="Type a command…"><div id="pal-list" class="pal-list"></div>`, (m, close) => {
+  modal(`<input id="pal-input" spellcheck="false" placeholder="${wbLabel('Type a command…')}"><div id="pal-list" class="pal-list"></div>`, (m, close) => {
     m.classList.add('palette');
     const input = $('#pal-input', m);
     const list = $('#pal-list', m);
@@ -480,17 +480,17 @@ function commandPalette() {
     let shown = [];
     const draw = () => {
       const q = input.value.trim().toLowerCase();
-      shown = all.filter((c) => !q || q.split(/\s+/).every((w) => c.title.toLowerCase().includes(w))).slice(0, 14);
+      shown = all.filter((c) => !q || q.split(/\s+/).every((w) => c.title.toLowerCase().includes(w) || c.displayTitle?.toLowerCase().includes(w))).slice(0, 14);
       idx = Math.min(idx, Math.max(0, shown.length - 1));
       list.replaceChildren(...shown.map((c, i) => {
         const row = document.createElement('div');
         row.className = 'pal-row' + (i === idx ? ' active' : '');
-        const t = document.createElement('span'); t.textContent = c.title; row.appendChild(t);
+        const t = document.createElement('span'); t.textContent = c.displayTitle ?? c.title; row.appendChild(t);
         if (c.hint) { const h = document.createElement('span'); h.className = 'hint'; h.textContent = c.hint; row.appendChild(h); }
         row.addEventListener('mousedown', (e) => { e.preventDefault(); run(c); });
         return row;
       }));
-      if (!shown.length) list.innerHTML = '<div class="pal-empty muted">No matching commands</div>';
+      if (!shown.length) list.innerHTML = `<div class="pal-empty muted">${wbLabel('No matching commands')}</div>`;
     };
     const run = (c) => { close(); setTimeout(() => c.run(), 0); };
     input.addEventListener('input', () => { idx = 0; draw(); });
@@ -519,15 +519,15 @@ function initProKeys() {
 // ======================================================================== side panels
 
 const BUILTIN_PANELS = {
-  hub: { title: 'Hub', icon: 'layers', render: renderHubPanel },
-  secrets: { title: 'Secrets', icon: 'lock', render: renderSecretsPanel },
-  customize: { title: 'Customize', icon: 'settings', render: renderCustomizePanel },
+  hub: { title: wbLabel('Hub'), icon: 'layers', render: renderHubPanel },
+  secrets: { title: wbLabel('Secrets'), icon: 'lock', render: renderSecretsPanel },
+  customize: { title: wbLabel('Customize'), icon: 'settings', render: renderCustomizePanel },
 };
 
 function panelById(id) { return BUILTIN_PANELS[id] || PRO.reg.panels.get(id); }
 
 function openPanel(id) {
-  if (!S.project && id !== 'customize' && id !== 'secrets') { toast('Open a project first'); return; }
+  if (!S.project && id !== 'customize' && id !== 'secrets') { toast(wbLabel('Open a project first')); return; }
   if (!S.project) { $('#welcome').hidden = true; $('#main').hidden = false; }
   if (!panelById(id)) return;
   PRO.activePanel = id;
@@ -621,7 +621,7 @@ function notice(key, text, actions = [], { icon: ic = 'shield', closable = true 
   for (const a of actions) bar.appendChild(btn(a.label, a.accent ? 'accent' : '', () => { if (!a.keep) hideNotice(key); a.run(); }));
   if (closable) {
     const x = h('button', 'icon-btn small');
-    x.title = 'Dismiss';
+    x.title = wbLabel('Dismiss');
     x.innerHTML = icon('x', 12);
     x.addEventListener('click', () => { hideNotice(key); try { localStorage.setItem('wb.dismiss.' + key, '1'); } catch {} });
     bar.appendChild(x);
@@ -655,14 +655,14 @@ function editSecret(existing = null, preset = {}) {
   const unavailable = PRO.vault.unavailable;
   if (unavailable) { toast(unavailable, 5000); return; }
   const hasProject = !!S.project;
-  modal(`<h3>${existing ? 'Edit secret' : 'Add a secret'}</h3>
-    <label class="field"><span>Name</span><input id="sec-name" spellcheck="false" placeholder="OPENAI_API_KEY"></label>
-    <label class="field"><span>Value${existing ? ' <em class="muted">(leave empty to keep the current value)</em>' : ''}</span><input id="sec-value" type="password" spellcheck="false" autocomplete="off"></label>
-    <label class="field"><span>Available in</span><select id="sec-scope"><option value="project">This project only</option><option value="global">All projects</option></select></label>
-    <label class="field"><span>Note — where it’s used</span><input id="sec-note" spellcheck="false" placeholder="e.g. deploy script, Claude in sandbox"></label>
-    <label class="check"><input type="checkbox" id="sec-sandbox"> Pass to sandboxed agents in this project by default <span class="muted small">(project secrets only)</span></label>
-    <p class="muted small">Encrypted with your system’s secure storage. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.</p>
-    <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="ok">${existing ? 'Save' : 'Add to vault'}</button></div>`, (m, close) => {
+  modal(`<h3>${existing ? wbLabel('Edit secret') : wbLabel('Add a secret')}</h3>
+    <label class="field"><span>${wbLabel('Name')}</span><input id="sec-name" spellcheck="false" placeholder="OPENAI_API_KEY"></label>
+    <label class="field"><span>${wbLabel('Value')}${existing ? ` <em class="muted">${wbLabel('(leave empty to keep the current value)')}</em>` : ''}</span><input id="sec-value" type="password" spellcheck="false" autocomplete="off"></label>
+    <label class="field"><span>${wbLabel('Available in')}</span><select id="sec-scope"><option value="project">${wbLabel('This project only')}</option><option value="global">${wbLabel('All projects')}</option></select></label>
+    <label class="field"><span>${wbLabel('Note — where it’s used')}</span><input id="sec-note" spellcheck="false" placeholder="${WB_KO ? '예: 배포 스크립트, 샌드박스의 Claude' : 'e.g. deploy script, Claude in sandbox'}"></label>
+    <label class="check"><input type="checkbox" id="sec-sandbox">${wbLabel('Pass to sandboxed agents in this project by default')} <span class="muted small">${wbLabel('(project secrets only)')}</span></label>
+    <p class="muted small">${wbLabel('Encrypted with your system’s secure storage. It reaches terminals and agents that Meridian starts on this computer as the environment variable of this name — never as text in files or chat. Sandboxes only get the secrets you pick when you start one.')}</p>
+    <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="ok">${existing ? wbLabel('Save') : wbLabel('Add to vault')}</button></div>`, (m, close) => {
     const name = $('#sec-name', m), value = $('#sec-value', m), scope = $('#sec-scope', m), note = $('#sec-note', m);
     name.value = existing?.name || preset.name || '';
     note.value = existing?.note || preset.note || '';
@@ -693,30 +693,30 @@ function editSecret(existing = null, preset = {}) {
 function renderSecretsPanel(el) {
   const v = PRO.vault;
   const head = h('div', 'panel-head');
-  head.append(h('h2', '', 'Secrets vault'), btn('Add…', 'accent', () => editSecret()));
+  head.append(h('h2', '', wbLabel('Secrets vault')), btn(wbLabel('Add…'), 'accent', () => editSecret()));
   el.appendChild(head);
-  el.appendChild(h('p', 'muted small', 'API keys and tokens, encrypted with your system’s secure storage. Terminals and agents started here get them as environment variables; agents never see them as text.'));
+  el.appendChild(h('p', 'muted small', wbLabel('API keys and tokens, encrypted with your system’s secure storage. Terminals and agents started here get them as environment variables; agents never see them as text.')));
   if (v.unavailable) el.appendChild(h('p', 'warn-box', v.unavailable));
   const list = h('div', 'sec-list');
-  if (!v.items?.length && !v.unavailable) list.appendChild(h('div', 'empty muted', 'No secrets yet. Paste a key into a terminal and Meridian will offer to store it, or click Add.'));
+  if (!v.items?.length && !v.unavailable) list.appendChild(h('div', 'empty muted', wbLabel('No secrets yet. Paste a key into a terminal and Meridian will offer to store it, or click Add.')));
   for (const it of v.items || []) {
     const row = h('div', 'sec-row');
     const top = h('div', 'sec-top');
-    top.append(h('span', 'sec-name', it.name), h('span', `badge ${it.scope}`, it.scope === 'project' ? 'project' : 'all projects'));
+    top.append(h('span', 'sec-name', it.name), h('span', `badge ${it.scope}`, it.scope === 'project' ? (WB_KO ? '프로젝트' : 'project') : (WB_KO ? '모든 프로젝트' : 'all projects')));
     const actions = h('div', 'sec-actions');
     const val = h('div', 'sec-value', '••••••••••••');
     let timer = null;
-    const reveal = btn('Reveal', '', async () => {
-      if (val.classList.contains('shown')) { val.textContent = '••••••••••••'; val.classList.remove('shown'); reveal.textContent = 'Reveal'; clearTimeout(timer); return; }
+    const reveal = btn(wbLabel('Reveal'), '', async () => {
+      if (val.classList.contains('shown')) { val.textContent = '••••••••••••'; val.classList.remove('shown'); reveal.textContent = wbLabel('Reveal'); clearTimeout(timer); return; }
       try {
         val.textContent = await wb.vaultReveal(it.id);
         val.classList.add('shown');
-        reveal.textContent = 'Hide';
-        timer = setTimeout(() => { val.textContent = '••••••••••••'; val.classList.remove('shown'); reveal.textContent = 'Reveal'; }, 20000);
+        reveal.textContent = wbLabel('Hide');
+        timer = setTimeout(() => { val.textContent = '••••••••••••'; val.classList.remove('shown'); reveal.textContent = wbLabel('Reveal'); }, 20000);
       } catch (err) { toast(cleanErr(err)); }
-    }, 'Show the value for 20 seconds');
-    actions.append(reveal, btn('Edit', '', () => editSecret(it)), btn('Delete', '', async () => {
-      if (!(await confirmBox(`Delete ${it.name}?`, 'Terminals started from now on won’t get it. This can’t be undone.', 'Delete', true))) return;
+    }, wbLabel('Show the value for 20 seconds'));
+    actions.append(reveal, btn(wbLabel('Edit'), '', () => editSecret(it)), btn(wbLabel('Delete'), '', async () => {
+      if (!(await confirmBox(WB_KO ? `‘${it.name}’ 항목을 삭제할까요?` : `Delete ${it.name}?`, wbLabel('Terminals started from now on won’t get it. This can’t be undone.'), wbLabel('Delete'), true))) return;
       try { await wb.vaultDelete(it.id); refreshVault(); } catch (err) { toast(cleanErr(err)); }
     }));
     row.append(top, val);
@@ -729,9 +729,9 @@ function renderSecretsPanel(el) {
   if (S.project) {
     const files = h('div', 'section');
     const fh = h('div', 'panel-head');
-    fh.append(h('h3', '', 'Secret files in this project'), btn('Rescan', '', () => scanSecrets({ announce: true })));
+    fh.append(h('h3', '', wbLabel('Secret files in this project')), btn(wbLabel('Rescan'), '', () => scanSecrets({ announce: true })));
     files.appendChild(fh);
-    if (!PRO.secretFiles.length) files.appendChild(h('div', 'empty muted small', 'None found (.env, keys, credentials files).'));
+    if (!PRO.secretFiles.length) files.appendChild(h('div', 'empty muted small', wbLabel('None found (.env, keys, credentials files).')));
     for (const f of PRO.secretFiles) {
       const row = h('div', 'file-row');
       const name = h('button', 'link mono', f.path);
@@ -739,13 +739,13 @@ function renderSecretsPanel(el) {
       row.appendChild(name);
       if (f.dotenv) {
         row.appendChild(h('span', 'muted small', `${f.keys.length} key${f.keys.length === 1 ? '' : 's'}: ${f.keys.slice(0, 4).join(', ')}${f.keys.length > 4 ? '…' : ''}`));
-        row.appendChild(btn('Move to vault', 'accent', () => migrateFile(f)));
-      } else row.appendChild(h('span', 'muted small', 'Agents can read this file. Keep it out of the project if you can.'));
+        row.appendChild(btn(wbLabel('Move to vault'), 'accent', () => migrateFile(f)));
+      } else row.appendChild(h('span', 'muted small', wbLabel('Agents can read this file. Keep it out of the project if you can.')));
       files.appendChild(row);
     }
     el.appendChild(files);
   }
-  el.appendChild(h('p', 'muted small foot', 'New or changed secrets reach terminals started after you save. Claude Code sessions started here also ask you before reading .env, keys or credentials files. File tools are checked by path (symlinks resolved); shell commands only by a name match — a command that reads a secret indirectly isn’t caught.'));
+  el.appendChild(h('p', 'muted small foot', wbLabel('New or changed secrets reach terminals started after you save. Claude Code sessions started here also ask you before reading .env, keys or credentials files. File tools are checked by path (symlinks resolved); shell commands only by a name match — a command that reads a secret indirectly isn’t caught.')));
 }
 
 async function scanSecrets({ announce = false } = {}) {
@@ -759,16 +759,16 @@ async function scanSecrets({ announce = false } = {}) {
   if (dotenvs.length && (announce || !dismissed(key))) {
     const n = dotenvs.reduce((a, f) => a + f.keys.length, 0);
     notice(key, `${dotenvs.map((f) => f.path).join(', ')} ${dotenvs.length === 1 ? 'has' : 'have'} ${n} key${n === 1 ? '' : 's'} in plain text that coding agents can read. Move them into the vault? Agents then get them as environment variables.`, [
-      { label: 'Move to vault', accent: true, run: async () => { for (const f of dotenvs) await migrateFile(f, { confirm: false }); } },
-      { label: 'Review', run: () => openPanel('secrets') },
+      { label: wbLabel('Move to vault'), accent: true, run: async () => { for (const f of dotenvs) await migrateFile(f, { confirm: false }); } },
+      { label: wbLabel('Review'), run: () => openPanel('secrets') },
     ]);
-  } else if (announce && !PRO.secretFiles.length) toast('No secret files found');
+  } else if (announce && !PRO.secretFiles.length) toast(wbLabel('No secret files found'));
   else if (!dotenvs.length) hideNotice(PRO.noticeKey?.startsWith('secrets:') ? PRO.noticeKey : null);
 }
 
 async function migrateFile(f, { confirm = true } = {}) {
   if (PRO.vault.unavailable) { toast(PRO.vault.unavailable, 5000); return; }
-  if (confirm && !(await confirmBox(`Move the keys in ${f.path} to the vault?`, `${f.keys.join(', ')} will be stored encrypted (this project only) and left empty in ${f.path}. Terminals and agents started from now on get them as environment variables. Apps that read ${f.path} with dotenv keep working inside Meridian’s terminals.`, 'Move to vault'))) return;
+  if (confirm && !(await confirmBox(`Move the keys in ${f.path} to the vault?`, `${f.keys.join(', ')} will be stored encrypted (this project only) and left empty in ${f.path}. Terminals and agents started from now on get them as environment variables. Apps that read ${f.path} with dotenv keep working inside Meridian’s terminals.`, wbLabel('Move to vault')))) return;
   try {
     const res = await wb.secretMigrate(f.path);
     toast(`Moved ${res.imported.length} key${res.imported.length === 1 ? '' : 's'} to the vault${res.gitignored ? `; ${f.path} added to .gitignore` : ''}${res.skipped.length ? ` (skipped: ${res.skipped.join(', ')})` : ''}`, 5000);
@@ -795,12 +795,12 @@ function pasteSecretDialog(t, text, found) {
   const win = IS_MAC ? false : (S.info?.platform === 'win32');
   const ref = (n) => (win && t.kind === 'shell' ? `$env:${n}` : `$${n}`);
   const names = found.map((f) => MeridianSecrets.cleanName(f.name));
-  modal(`<h3>This looks like a secret</h3>
-    <p>Pasting it into ${esc(t.title)} puts it in the scrollback${t.kind !== 'shell' && !t.kind.endsWith('shell') ? ' and sends it to the agent’s model' : ' and maybe your shell history'}. Store it in the vault and paste a reference instead?</p>
+  modal(`<h3>${wbLabel('This looks like a secret')}</h3>
+    <p>${WB_KO ? `${esc(t.title)}에 붙여넣으면 터미널 기록에 남고 ${t.kind !== 'shell' && !t.kind.endsWith('shell') ? '에이전트의 모델에도 전송됩니다.' : '셸 기록에도 저장될 수 있습니다.'} 보관소에 저장한 후 참조를 붙여넣을까요?` : `Pasting it into ${esc(t.title)} puts it in the scrollback${t.kind !== 'shell' && !t.kind.endsWith('shell') ? ' and sends it to the agent’s model' : ' and maybe your shell history'}. Store it in the vault and paste a reference instead?`}</p>
     <div id="paste-items"></div>
-    ${S.project ? '<label class="field inline"><span>Available in</span><select id="paste-scope"><option value="project">This project only</option><option value="global">All projects</option></select></label>' : ''}
+    ${S.project ? `<label class="field inline"><span>${wbLabel('Available in')}</span><select id="paste-scope"><option value="project">${wbLabel('This project only')}</option><option value="global">${wbLabel('All projects')}</option></select></label>` : ''}
     ${unavailable ? `<p class="warn-box">${esc(unavailable)}</p>` : ''}
-    <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn" data-a="anyway">Paste anyway</button><button class="btn accent" data-a="save" ${unavailable ? 'disabled' : ''}>Save &amp; paste reference</button></div>`, (m, close) => {
+    <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn" data-a="anyway">${wbLabel('Paste anyway')}</button><button class="btn accent" data-a="save" ${unavailable ? 'disabled' : ''}>${wbLabel('Save &amp; paste reference')}</button></div>`, (m, close) => {
     const items = $('#paste-items', m);
     found.forEach((f, i) => {
       const row = h('div', 'paste-item');
@@ -812,7 +812,7 @@ function pasteSecretDialog(t, text, found) {
       const existsNote = h('div', 'small muted', '');
       const sync = () => {
         input.value = input.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
-        existsNote.textContent = (PRO.vault.items || []).some((x) => x.name === input.value) ? 'Replaces the stored value with this name.' : `Pastes ${ref(input.value || 'NAME')}`;
+        existsNote.textContent = (PRO.vault.items || []).some((x) => x.name === input.value) ? wbLabel('Replaces the stored value with this name.') : `Pastes ${ref(input.value || 'NAME')}`;
       };
       input.addEventListener('input', sync);
       sync();
@@ -856,7 +856,7 @@ async function setSandboxNetwork(on) {
   await wb.sandboxNetwork(on);
   if (PRO.info) PRO.info.sandboxNetwork = on;
   if (S.info) S.info.sandboxNetwork = on;
-  toast(on ? 'Sandbox network on (needed for Claude Code / Codex to reach their APIs)' : 'Sandbox network off — containers start with no network');
+  toast(on ? wbLabel('Sandbox network on (needed for Claude Code / Codex to reach their APIs)') : wbLabel('Sandbox network off — containers start with no network'));
 }
 
 // Called from renderLauncher(): the sandbox menu and plugin launchers.
@@ -880,8 +880,8 @@ function proLauncherExtras(bar) {
   const b = document.createElement('button');
   b.className = 'launch sandbox-btn' + (st?.running ? '' : ' missing');
   b.id = 'sandbox-btn';
-  b.innerHTML = `<span class="ic-slot" data-icon="shield"></span><span>Sandbox</span><span class="ic-slot caret" data-icon="chevronDown" data-size="12"></span>`;
-  b.title = !st ? 'Checking for Docker…' : !st.installed ? 'Run agents in a container — install OrbStack or Docker Desktop' : !st.running ? 'Docker is installed but not running' : 'Run Claude Code, Codex or a shell in a Docker sandbox';
+  b.innerHTML = `<span class="ic-slot" data-icon="shield"></span><span>${wbLabel("Sandbox")}</span><span class="ic-slot caret" data-icon="chevronDown" data-size="12"></span>`;
+  b.title = !st ? wbLabel('Checking for Docker…') : !st.installed ? wbLabel('Run agents in a container — install OrbStack or Docker Desktop') : !st.running ? wbLabel('Docker is installed but not running') : wbLabel('Run Claude Code, Codex or a shell in a Docker sandbox');
   b.addEventListener('click', () => sandboxMenu(b));
   bar.appendChild(b);
 }
@@ -891,9 +891,9 @@ async function sandboxMenu(anchor) {
   // The button itself, unless it's in the top bar's More menu.
   anchor = ($('#sandbox-btn')?.offsetParent && $('#sandbox-btn')) || anchor;
   if (!st || !st.installed) {
-    popover(anchor, `<h3>Run agents in a sandbox</h3>
-      <p>Install OrbStack or Docker Desktop to run Claude Code, Codex or a shell in a container that only sees this project — no home folder, no SSH keys, no Docker socket.</p>
-      <div class="row"><button class="btn small" data-a="docker">Docker Desktop</button><button class="btn small accent" data-a="orb">Get OrbStack</button></div>`, (pop, close) => {
+    popover(anchor, `<h3>${wbLabel("Run agents in a sandbox")}</h3>
+      <p>${wbLabel('Install OrbStack or Docker Desktop to run Claude Code, Codex or a shell in a container that only sees this project — no home folder, no SSH keys, no Docker socket.')}</p>
+      <div class="row"><button class="btn small" data-a="docker">Docker Desktop</button><button class="btn small accent" data-a="orb">${wbLabel("Get OrbStack")}</button></div>`, (pop, close) => {
       pop.addEventListener('click', (e) => {
         const a = e.target.closest('[data-a]')?.dataset.a;
         if (a === 'orb') { close(); wb.toHost({ type: 'open-url', url: 'https://orbstack.dev/download' }); }
@@ -903,8 +903,8 @@ async function sandboxMenu(anchor) {
     return;
   }
   if (!st.running) {
-    popover(anchor, `<h3>Docker isn’t running</h3><p>Start OrbStack or Docker Desktop, then check again.</p><code></code>
-      <div class="row"><button class="btn small accent" data-a="recheck">Check again</button></div>`, (pop, close) => {
+    popover(anchor, `<h3>${wbLabel("Docker isn’t running")}</h3><p>${wbLabel("Start OrbStack or Docker Desktop, then check again.")}</p><code></code>
+      <div class="row"><button class="btn small accent" data-a="recheck">${wbLabel("Check again")}</button></div>`, (pop, close) => {
       $('code', pop).textContent = st.error || 'docker info failed';
       pop.addEventListener('click', (e) => { if (e.target.closest('[data-a]')) { close(); sandboxMenu(anchor); } });
     });
@@ -912,10 +912,10 @@ async function sandboxMenu(anchor) {
   }
   const names = new Set((PRO.vault.items || []).map((i) => i.name));
   const net = S.info?.sandboxNetwork !== false;
-  popover(anchor, `<h3>Sandbox</h3>
-    <p>Only <b>this project</b> is mounted (read-write, at /workspace) — except .git, .claude, .vscode and other files your computer runs automatically, which are read-only. No home folder, no Docker socket, non-root user, 2 CPUs / 4 GB. You pick which vault secrets go in each time.</p>
+  popover(anchor, `<h3>${wbLabel("Sandbox")}</h3>
+    <p>${WB_KO ? `읽기와 쓰기가 가능한 <b>현재 프로젝트</b>만 /workspace에 연결됩니다. .git, .claude, .vscode 등 컴퓨터가 자동 실행하는 파일은 읽기 전용입니다. 홈 폴더와 Docker 소켓에 접근할 수 없고 루트 권한도 없습니다. CPU 2개와 메모리 4GB를 사용합니다. 실행할 때마다 전달할 보안 정보를 선택합니다.` : `Only <b>this project</b> is mounted (read-write, at /workspace) — except .git, .claude, .vscode and other files your computer runs automatically, which are read-only. No home folder, no Docker socket, non-root user, 2 CPUs / 4 GB. You pick which vault secrets go in each time.`}</p>
     <div class="sbx-list"></div>
-    <label class="check"><input type="checkbox" id="sbx-net" ${net ? 'checked' : ''}> Network access <span class="muted small">(on by default: agents need it to reach their API — it also lets them reach any site)</span></label>
+    <label class="check"><input type="checkbox" id="sbx-net" ${net ? 'checked' : ''}> ${wbLabel('Network access')} <span class="muted small">${wbLabel('(on by default: agents need it to reach their API — it also lets them reach any site)')}</span></label>
     <p class="muted small sbx-image"></p>`, (pop, close) => {
     const list = $('.sbx-list', pop);
     for (const [k, need] of [['sandbox-claude', 'ANTHROPIC_API_KEY'], ['sandbox-codex', 'OPENAI_API_KEY'], ['sandbox-shell', null]]) {
@@ -923,18 +923,18 @@ async function sandboxMenu(anchor) {
       row.appendChild(agentMark(k));
       row.appendChild(h('span', 'label', AGENT_UI[k].label));
       if (need && !names.has(need)) {
-        const warn = h('span', 'need small', `needs ${need}`);
-        warn.title = `Add ${need} to the vault (Secrets panel) so the CLI can sign in inside the container.`;
+        const warn = h('span', 'need small', (WB_KO ? `${need} 필요` : `needs ${need}`));
+        warn.title = (WB_KO ? `컨테이너에서 CLI로 로그인하려면 보안 정보 보관소에 ${need} 항목을 추가하세요.` : `Add ${need} to the vault (Secrets panel) so the CLI can sign in inside the container.`);
         row.appendChild(warn);
       }
       row.addEventListener('click', (e) => {
-        if (e.target.closest('.need')) { close(); editSecret(null, { name: need, scope: 'global', note: 'Used by sandboxed agents' }); return; }
+        if (e.target.closest('.need')) { close(); editSecret(null, { name: need, scope: 'global', note: wbLabel('Used by sandboxed agents') }); return; }
         close();
         launch(k);
       });
       list.appendChild(row);
     }
-    $('.sbx-image', pop).textContent = st.imagePresent ? `Image ${st.image} is ready.` : `First start builds ${st.image} (a few minutes, shown in the terminal).`;
+    $('.sbx-image', pop).textContent = st.imagePresent ? (WB_KO ? `${st.image} 이미지가 준비되었습니다.` : `Image ${st.image} is ready.`) : (WB_KO ? `처음 실행하면 ${st.image} 이미지를 빌드합니다. 몇 분 정도 걸리며 터미널에서 진행 상황을 볼 수 있습니다.` : `First start builds ${st.image} (a few minutes, shown in the terminal).`);
     $('#sbx-net', pop).addEventListener('change', (e) => setSandboxNetwork(e.target.checked));
   });
 }
@@ -954,10 +954,10 @@ function proPickSandboxSecrets(kind) {
   return new Promise((resolve) => {
     let settled = false;
     const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    modal(`<h3>Secrets for ${esc(AGENT_UI[kind]?.label || 'the sandbox')}</h3>
-      <p class="muted small">Only the checked secrets are passed into this container (as environment variables of the agent, not visible in <code>docker inspect</code>). Network is <b>${net ? 'on' : 'off'}</b>${net ? ': the agent can send anything it has to any site' : ''}.</p>
+    modal(`<h3>${WB_KO ? `${esc(AGENT_UI[kind]?.label || '샌드박스')}에 전달할 보안 정보` : `Secrets for ${esc(AGENT_UI[kind]?.label || 'the sandbox')}`}</h3>
+      <p class="muted small">${WB_KO ? `선택한 보안 정보만 에이전트의 환경 변수로 전달되며 <code>docker inspect</code>에는 표시되지 않습니다. ${net ? "네트워크가 켜져 있어 에이전트가 보유한 모든 정보를 어떤 사이트로든 전송할 수 있습니다." : "네트워크가 꺼져 있습니다."}` : `Only the checked secrets are passed into this container (as environment variables of the agent, not visible in <code>docker inspect</code>). Network is <b>${net ? 'on' : 'off'}</b>${net ? ': the agent can send anything it has to any site' : ''}.`}</p>
       <div class="sbx-secrets"></div>
-      <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="ok">Start sandbox</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="ok">${WB_KO ? '샌드박스 시작' : 'Start sandbox'}</button></div>`, (m, close) => {
       const list = $('.sbx-secrets', m);
       for (const i of [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))) {
         const lab = h('label', 'check');
@@ -984,14 +984,14 @@ function proPickSandboxSecrets(kind) {
 function newHubWizard() {
   const templates = PRO.info?.hubTemplates || [];
   let parent = null;
-  modal(`<h3>New hub</h3>
-    <p>A folder for your posts, notes or code that you work on with agents. Meridian creates the structure, AGENTS.md / CLAUDE.md conventions and a git repository.</p>
-    <label class="field"><span>Name</span><input id="hub-name" spellcheck="false" placeholder="my-hub"></label>
-    <div class="field"><span>Location</span><div class="loc-row"><span id="hub-parent" class="muted">Not chosen</span><button class="btn small" data-a="pick">Choose…</button></div></div>
-    <div class="field"><span>Template</span><div id="hub-templates" class="tpl-list"></div></div>
-    <label class="check"><input type="checkbox" id="hub-git" checked> Initialize a git repository</label>
-    <label class="check"><input type="checkbox" id="hub-skills" checked> Add a starter Claude Code skill (.claude/skills/)</label>
-    <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="create">Create hub</button></div>`, (m, close) => {
+  modal(`<h3>${wbLabel('New hub')}</h3>
+    <p>${wbLabel('A folder for your posts, notes or code that you work on with agents. Meridian creates the structure, AGENTS.md / CLAUDE.md conventions and a git repository.')}</p>
+    <label class="field"><span>${wbLabel('Name')}</span><input id="hub-name" spellcheck="false" placeholder="my-hub"></label>
+    <div class="field"><span>${wbLabel('Location')}</span><div class="loc-row"><span id="hub-parent" class="muted">${wbLabel('Not chosen')}</span><button class="btn small" data-a="pick">${wbLabel('Choose…')}</button></div></div>
+    <div class="field"><span>${wbLabel('Template')}</span><div id="hub-templates" class="tpl-list"></div></div>
+    <label class="check"><input type="checkbox" id="hub-git" checked> ${wbLabel('Initialize a git repository')}</label>
+    <label class="check"><input type="checkbox" id="hub-skills" checked> ${wbLabel('Add a starter Claude Code skill (.claude/skills/)')}</label>
+    <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel('Cancel')}</button><button class="btn accent" data-a="create">${wbLabel('Create hub')}</button></div>`, (m, close) => {
     m.classList.add('wide');
     const list = $('#hub-templates', m);
     templates.forEach((t, i) => {
@@ -1012,8 +1012,8 @@ function newHubWizard() {
       }
       if (a === 'create') {
         const name = $('#hub-name', m).value.trim();
-        if (!name) { toast('Give the hub a name'); return; }
-        if (!parent) { toast('Choose where to create it'); return; }
+        if (!name) { toast(wbLabel('Give the hub a name')); return; }
+        if (!parent) { toast(wbLabel('Choose where to create it')); return; }
         const template = m.querySelector('input[name="tpl"]:checked')?.value;
         try {
           const res = await wb.hubCreate({ name, template, git: $('#hub-git', m).checked, skills: $('#hub-skills', m).checked });
@@ -1023,8 +1023,8 @@ function newHubWizard() {
           openPanel('hub');
           const gitNote = res.git ? (res.committed ? 'git repository with a first commit' : 'git repository (first commit skipped — set git user.name/email)') : `no git (${res.gitReason || 'off'})`;
           notice('hub-created:' + res.project.root, `Hub “${res.project.name}” is ready: ${gitNote}. Keep it one click away?`, [
-            { label: 'Pin to sidebar', accent: true, run: () => wb.toHost({ type: 'pin-hub', where: 'pinned' }) },
-            { label: 'Add to Favorites', run: () => wb.toHost({ type: 'pin-hub', where: 'fav' }) },
+            { label: wbLabel('Pin to sidebar'), accent: true, run: () => wb.toHost({ type: 'pin-hub', where: 'pinned' }) },
+            { label: wbLabel('Add to Favorites'), run: () => wb.toHost({ type: 'pin-hub', where: 'fav' }) },
           ]);
         } catch (err) { toast(cleanErr(err), 5000); }
       }
@@ -1058,13 +1058,13 @@ function renderHubPanel(el) {
     el.replaceChildren();
     const hub = PRO.hub;
     const head = h('div', 'panel-head');
-    head.append(h('h2', '', S.project?.name || 'Hub'), btn('Pin to sidebar', '', () => wb.toHost({ type: 'pin-hub', where: 'pinned' }), 'Pin this workbench tab in the sidebar'));
+    head.append(h('h2', '', S.project?.name || wbLabel('Hub')), btn(wbLabel('Pin to sidebar'), '', () => wb.toHost({ type: 'pin-hub', where: 'pinned' }), wbLabel('Pin this workbench tab in the sidebar')));
     el.appendChild(head);
-    if (!hub) { el.appendChild(h('div', 'empty muted', 'Loading…')); return; }
+    if (!hub) { el.appendChild(h('div', 'empty muted', wbLabel('Loading…'))); return; }
     if (!hub.isHub) {
       el.appendChild(h('p', 'muted small', 'This folder has no AGENTS.md or CLAUDE.md yet. Those files tell coding agents how to work here (where things go, naming, what not to touch).'));
-      el.appendChild(btn('Create AGENTS.md + CLAUDE.md', 'accent', createConventions));
-    } else el.appendChild(h('p', 'muted small', 'Agents read these conventions before working here. Click a heading to jump to it.'));
+      el.appendChild(btn(wbLabel('Create AGENTS.md + CLAUDE.md'), 'accent', createConventions));
+    } else el.appendChild(h('p', 'muted small', wbLabel('Agents read these conventions before working here. Click a heading to jump to it.')));
     for (const c of hub.conventions) {
       const sec = h('div', 'conv');
       const name = h('button', 'link conv-file', c.path);
@@ -1080,7 +1080,7 @@ function renderHubPanel(el) {
     }
     if (hub.skills.length) {
       const s = h('div', 'section');
-      s.appendChild(h('h3', '', 'Claude Code skills'));
+      s.appendChild(h('h3', '', wbLabel('Claude Code skills')));
       for (const sk of hub.skills) {
         const r = h('button', 'link file-link', sk);
         r.addEventListener('click', () => openFile(`.claude/skills/${sk}/SKILL.md`, { focus: true }));
@@ -1089,17 +1089,17 @@ function renderHubPanel(el) {
       el.appendChild(s);
     }
     const rec = h('div', 'section');
-    rec.appendChild(h('h3', '', 'Recent files'));
+    rec.appendChild(h('h3', '', wbLabel('Recent files')));
     for (const f of hub.recent) {
       const r = h('button', 'link file-link recent-file');
       r.append(h('span', 'fname', f.path), h('span', 'muted small', fmtTime(f.mtimeMs)));
       r.addEventListener('click', () => openFile(f.path, { focus: true }));
       rec.appendChild(r);
     }
-    if (!hub.recent.length) rec.appendChild(h('div', 'empty muted small', 'No files yet.'));
+    if (!hub.recent.length) rec.appendChild(h('div', 'empty muted small', wbLabel('No files yet.')));
     el.appendChild(rec);
     const go = h('div', 'section row-actions');
-    go.append(btn('Start Claude Code here', 'accent', () => launch('claude')), btn('Refresh', '', async () => { await refreshHub(); draw(); }));
+    go.append(btn(wbLabel('Start Claude Code here'), 'accent', () => launch('claude')), btn(wbLabel('Refresh'), '', async () => { await refreshHub(); draw(); }));
     el.appendChild(go);
   };
   draw();
@@ -1111,7 +1111,7 @@ function renderHubPanel(el) {
 }
 
 async function createConventions() {
-  const name = S.project?.name || 'Project';
+  const name = S.project?.name || wbLabel('Project');
   try {
     const agents = `# ${name} — instructions for agents\n\nDescribe what this folder is for and how an agent should work here.\n\n## Where things live\n\n- \n\n## Conventions\n\n- Keep the user's wording; don't invent facts.\n- Never delete files without asking.\n- Secrets come from environment variables Meridian injects from its vault — never write them into files.\n`;
     const st = await wb.stat('AGENTS.md');
@@ -1134,9 +1134,9 @@ async function customizeWithClaude() {
       if (S.project?.root !== p.root) return; // the user kept their unsaved files
     }
     openPanel('customize');
-    if (PRO.custom?.safeMode) notice('custom-safe', 'Safe Mode is on, so changes won’t show up live. Turn it off to see them.', [{ label: 'Turn off Safe Mode', accent: true, run: () => setSafeMode(false) }]);
+    if (PRO.custom?.safeMode) notice('custom-safe', 'Safe Mode is on, so changes won’t show up live. Turn it off to see them.', [{ label: wbLabel('Turn off Safe Mode'), accent: true, run: () => setSafeMode(false) }]);
     const claude = S.info?.agents?.claude;
-    if (!claude?.installed) { toast('Claude Code isn’t installed — install it, or edit the files here yourself', 5000); return; }
+    if (!claude?.installed) { toast(wbLabel('Claude Code isn’t installed — install it, or edit the files here yourself'), 5000); return; }
     const t = await launch('claude');
     if (t) t.xterm.writeln('\x1b[2mTell Claude what to change, e.g. “make the editor font 15px” or “add a Deploy button that runs npm run deploy”. Changes apply live.\x1b[0m');
     return t;
@@ -1149,7 +1149,7 @@ async function setSafeMode(on) {
   try { sessionStorage.removeItem(BOOT_KEY); } catch {}
   PRO.pluginSig = null;
   await reloadCustom({ quiet: true });
-  if (!on) toast('Safe Mode off — customizations loaded');
+  if (!on) toast(wbLabel('Safe Mode off — customizations loaded'));
   // on: main broadcasts the change to every Workbench page, which then reloads (reloadForSafeMode).
 }
 
@@ -1164,10 +1164,10 @@ async function reloadForSafeMode() {
 }
 async function reloadForSafeModeInner() {
   const ranPlugins = PRO.everLoadedPlugins || [...PRO.plugins.values()].some((p) => p.status !== 'off' && p.status !== 'pending');
-  if (!ranPlugins) { toast('Safe Mode on — no plugins, user.css or settings.json'); return; }
+  if (!ranPlugins) { toast(wbLabel('Safe Mode on — no plugins, user.css or settings.json')); return; }
   const dirty = (S.tabs || []).filter((t) => typeof isDirty === 'function' && isDirty(t));
-  if (dirty.length && !(await confirmBox('Reload the Workbench to stop plugins?', `Safe Mode is on. Plugins that already ran may still have timers or listeners; a reload stops them (terminals keep running). Unsaved changes in ${dirty.length} file${dirty.length === 1 ? '' : 's'} will be lost.`, 'Reload now', true))) {
-    toast('Safe Mode on. Reload the Workbench to fully stop plugins that already ran.', 5000);
+  if (dirty.length && !(await confirmBox(wbLabel('Reload the Workbench to stop plugins?'), `Safe Mode is on. Plugins that already ran may still have timers or listeners; a reload stops them (terminals keep running). Unsaved changes in ${dirty.length} file${dirty.length === 1 ? '' : 's'} will be lost.`, wbLabel('Reload now'), true))) {
+    toast(wbLabel('Safe Mode on. Reload the Workbench to fully stop plugins that already ran.'), 5000);
     return;
   }
   location.reload();
@@ -1193,18 +1193,18 @@ function renderCustomStatus() {
   el.hidden = !st.safeMode && !all.length && !st.settingsError;
   el.className = 'status-chip link-chip' + (st.safeMode ? ' safe' : broken || st.settingsError ? ' bad' : '');
   el.innerHTML = `${icon(st.safeMode ? 'shield' : 'settings', 11)}<span></span>`;
-  el.lastChild.textContent = st.safeMode ? 'Safe Mode' : `${active} plugin${active === 1 ? '' : 's'}${broken ? `, ${broken} failing` : ''}${st.settingsError ? ' · settings.json error' : ''}`;
-  el.title = st.safeMode ? 'Customizations are off (Safe Mode). Click to manage.' : `Active plugins:\n${all.filter((p) => p.status === 'active').map((p) => `${p.name} (${p.file})`).join('\n') || 'none'}`;
+  el.lastChild.textContent = st.safeMode ? wbLabel('Safe Mode') : `${active} plugin${active === 1 ? '' : 's'}${broken ? `, ${broken} failing` : ''}${st.settingsError ? ' · settings.json error' : ''}`;
+  el.title = st.safeMode ? wbLabel('Customizations are off (Safe Mode). Click to manage.') : `Active plugins:\n${all.filter((p) => p.status === 'active').map((p) => `${p.name} (${p.file})`).join('\n') || 'none'}`;
 }
 
 // The hint in «Write yourself a plugin»: the phrase, then short real examples, one at a time.
 const PLUGIN_HINTS = [
-  'Write yourself a plugin right here…',
-  'e.g. a “Run tests” button',
-  IS_MAC ? 'e.g. ⌘⌥T opens a new terminal' : 'e.g. Ctrl+Alt+T opens a new terminal', // platform-ok: behind IS_MAC
-  'e.g. a checklist on the right',
-  'e.g. a “Deploy” button: npm run deploy',
-  'e.g. a colour palette that copies hex',
+  wbLabel('Write yourself a plugin right here…'),
+  wbLabel('e.g. a “Run tests” button'),
+  WB_KO ? `${IS_MAC ? '⌘⌥T' : 'Ctrl+Alt+T'}로 새 터미널 열기` : IS_MAC ? 'e.g. ⌘⌥T opens a new terminal' : 'e.g. Ctrl+Alt+T opens a new terminal', // platform-ok: behind IS_MAC
+  wbLabel('e.g. a checklist on the right'),
+  wbLabel('e.g. a “Deploy” button: npm run deploy'),
+  wbLabel('e.g. a colour palette that copies hex'),
 ];
 
 // Sends a request to Claude Code in the customization folder: the session already open there, else a new one.
@@ -1219,7 +1219,7 @@ async function askToCustomize(request) {
 
 // api.agent.ask(): Claude Code in the open project (Meridian's own launch, with its guard), given a request.
 async function askAgent(text) {
-  if (!S.project) throw new Error('Open a project first');
+  if (!S.project) throw new Error(wbLabel('Open a project first'));
   const t = await launch('claude');
   if (t) typeRequest(t, String(text).slice(0, 4000));
   return !!t;
@@ -1260,9 +1260,9 @@ function typeRequest(t, text, { enter = true } = {}) {
 // its plugin not run); the files stay as they are. Which rows are off is kept with the plugins'
 // (main's "disabledPlugins", st.disabled).
 const CHANGE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
-const KIND_LABEL = { plugin: 'Plugin', style: 'Style', setting: 'Setting' };
-const OWN_STYLES = 'Your own styles (user.css)';
-const OWN_SETTINGS = 'Your own settings (settings.json)';
+const KIND_LABEL = { plugin: wbLabel('Plugin'), style: wbLabel('Style'), setting: wbLabel('Setting') };
+const OWN_STYLES = wbLabel('Your own styles (user.css)');
+const OWN_SETTINGS = wbLabel('Your own settings (settings.json)');
 
 // The key="value" pairs of a signature (the first of each wins).
 function changeAttrs(text) {
@@ -1440,7 +1440,7 @@ function customChanges(st) {
   const plugins = [...(st.plugins || [])].sort((a, b) => Number(!!b.builtin) - Number(!!a.builtin));
   for (const p of plugins) {
     const sign = changeAttrs(p.sign);
-    const who = changeWho(sign.by) || (p.builtin ? 'Meridian example' : '');
+    const who = changeWho(sign.by) || (p.builtin ? wbLabel('Meridian example') : '');
     rows.push({ kind: 'plugin', key: p.file, file: p.file, plugin: p, name: pluginName(p.file), sub: whoWhen(who, changeWhen(sign.at) || changeWhen(p.mtimeMs)), off: off.has(p.file) });
   }
   const segs = parseUserCss(st.css);
@@ -1520,8 +1520,8 @@ function noticeCustomChange(st) {
   const added = prevFiles ? [...files].filter((f) => !prevFiles.has(f)) : [];
   if (fresh.length) { changeCard(fresh.at(-1)); return; }
   if (added.length === 1 && !gone.length) { changeCard(added[0]); return; }
-  const text = gone.length === 1 ? `Removed “${PRO.knownNames.get(gone[0]) || gone[0].replace(/\.js$/, '')}”` : 'Customization changed';
-  if (before) toastAction(text, 'Undo', () => undoCustom(before.id));
+  const text = gone.length === 1 ? `Removed “${PRO.knownNames.get(gone[0]) || gone[0].replace(/\.js$/, '')}”` : wbLabel('Customization changed');
+  if (before) toastAction(text, wbLabel('Undo'), () => undoCustom(before.id));
 }
 
 // The card for a change that just arrived: «Style Context pills: a filling gauge», Keep · Undo · Show in Customize.
@@ -1531,9 +1531,9 @@ function changeCard(key) {
   // A style written outside Meridian (by an agent) applies once the person approves it in Meridian's own dialog.
   const waiting = row.kind === 'style' && PRO.custom?.cssPending;
   notice('custom-change', '', [
-    waiting ? { label: 'Use it', accent: true, run: approvePlugins } : { label: 'Keep', accent: true, run: () => {} },
-    { label: 'Undo', run: () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); } },
-    { label: 'Show in Customize', run: () => showInCustomize(key) },
+    waiting ? { label: wbLabel('Use it'), accent: true, run: approvePlugins } : { label: wbLabel('Keep'), accent: true, run: () => {} },
+    { label: wbLabel('Undo'), run: () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); } },
+    { label: wbLabel('Show in Customize'), run: () => showInCustomize(key) },
   ], { icon: 'settings', closable: false });
   const msg = $('#notice .msg');
   msg.classList.add('change-card');
@@ -1561,7 +1561,7 @@ async function undoCustom(id) {
 // The name a change written from the field gets: the request itself, short, on one line.
 function requestName(request) {
   const t = String(request || '').replace(/["\\\s]+/g, ' ').trim().slice(0, 60).trim();
-  return t ? t[0].toUpperCase() + t.slice(1) : 'My change';
+  return t ? t[0].toUpperCase() + t.slice(1) : wbLabel('My change');
 }
 
 // What the field sends: the request, and that whatever it becomes is signed with that name, so it is a
@@ -1597,16 +1597,16 @@ function finishBuilding({ file, key, undoTo, failed } = {}) {
   if (file) {
     PRO.arrived = file;
     setTimeout(() => { if (PRO.arrived === file) PRO.arrived = null; }, 1800);
-    toastAction(`Added “${pluginName(file)}”`, 'Undo', () => deletePlugin(file, { quiet: true }));
+    toastAction(`Added “${pluginName(file)}”`, wbLabel('Undo'), () => deletePlugin(file, { quiet: true }));
   } else if (key) {
     const row = customChanges(PRO.custom).find((r) => r.key === key);
     PRO.arrived = key;
     setTimeout(() => { if (PRO.arrived === key) PRO.arrived = null; }, 1800);
-    if (row) toastAction(`Added “${row.name}”`, 'Undo', () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); });
+    if (row) toastAction(`Added “${row.name}”`, wbLabel('Undo'), () => { const now = customChanges(PRO.custom).find((r) => r.key === key); if (now) undoChange(now); });
   } else if (!failed && undoTo) {
-    toastAction('Done', 'Undo', () => undoCustom(undoTo));
+    toastAction(wbLabel('Done'), wbLabel('Undo'), () => undoCustom(undoTo));
   } else if (failed) {
-    toast('Nothing was added; Claude Code’s answer is in its terminal', 4000);
+    toast(wbLabel('Nothing was added; Claude Code’s answer is in its terminal'), 4000);
   }
   if (PRO.activePanel === 'customize') renderPanel();
 }
@@ -1684,15 +1684,15 @@ function toggleChange(row, on) {
   if (row.kind === 'plugin') quietCustom(2000);
   else if (row.kind === 'style') applyUserCss(st);
   else { const prev = PRO.settings; PRO.settings = effectiveSettings(st.safeMode ? null : activeSettings(st)); applySettings(prev); }
-  toast(`${on ? 'On' : 'Off'}: ${row.name}`);
+  toast(`${on ? wbLabel('On') : wbLabel('Off')}: ${row.name}`);
   wb.customTogglePlugin(row.key, on).catch((err) => toast(cleanErr(err)));
 }
 
 function exampleRow(ex) {
   const row = h('div', 'pexample');
   row.dataset.file = ex.file;
-  const add = h('button', 'add', 'Add');
-  add.title = `Add the example plugin “${ex.name}”`;
+  const add = h('button', 'add', wbLabel('Add'));
+  add.title = (WB_KO ? `예제 플러그인 ‘${ex.name}’ 추가` : `Add the example plugin “${ex.name}”`);
   add.addEventListener('click', async () => {
     add.disabled = true;
     PRO.knownNames.set(ex.file, ex.name);
@@ -1700,9 +1700,9 @@ function exampleRow(ex) {
     try { await wb.customAddExample(ex.file); } catch (err) { add.disabled = false; toast(cleanErr(err), 5000); return; }
     PRO.arrived = ex.file;
     setTimeout(() => { if (PRO.arrived === ex.file) PRO.arrived = null; }, 1800);
-    toastAction(`Added “${ex.name}”`, 'Undo', () => deletePlugin(ex.file, { quiet: true }));
+    toastAction((WB_KO ? `‘${ex.name}’ 추가 완료` : `Added “${ex.name}”`), wbLabel('Undo'), () => deletePlugin(ex.file, { quiet: true }));
   });
-  row.append(h('span', 'ptag', 'Example'), h('span', 'pname', ex.name), add);
+  row.append(h('span', 'ptag', wbLabel('Example')), h('span', 'pname', ex.name), add);
   return row;
 }
 
@@ -1719,7 +1719,7 @@ function renamePlugin(row, file) {
   input.type = 'text';
   input.value = pluginName(file);
   input.maxLength = 80;
-  input.setAttribute('aria-label', 'Plugin name');
+  input.setAttribute('aria-label', wbLabel('Plugin name'));
   nameEl.replaceWith(input);
   PRO.renaming = true;
   input.focus();
@@ -1761,13 +1761,13 @@ function openPluginMenu(row, change, anchor) {
     menu.appendChild(b);
   };
   const shown = PRO.showCode?.has(change.key);
-  item(shown ? 'Hide what it changes' : 'Show what it changes', 'show', () => showChangeCode(change.key, !shown));
-  item('Undo this change', 'undo', () => { row.classList.add('leaving'); setTimeout(() => undoChange(change), 180); });
+  item(shown ? wbLabel('Hide what it changes') : wbLabel('Show what it changes'), 'show', () => showChangeCode(change.key, !shown));
+  item(wbLabel('Undo this change'), 'undo', () => { row.classList.add('leaving'); setTimeout(() => undoChange(change), 180); });
   // A plugin also keeps what its menu had before: Rename, Open its code.
   if (change.kind === 'plugin') {
     menu.appendChild(h('hr'));
-    item('Rename', 'rename', () => renamePlugin(row, change.file));
-    item('Open its code', 'code', () => openPluginCode(change.file));
+    item(wbLabel('Rename'), 'rename', () => renamePlugin(row, change.file));
+    item(wbLabel('Open its code'), 'code', () => openPluginCode(change.file));
   }
   row.appendChild(menu);
   anchor.classList.add('open');
@@ -1815,13 +1815,13 @@ function changeRow(c, st) {
   sw.setAttribute('role', 'switch');
   sw.setAttribute('aria-checked', String(!off));
   sw.disabled = !!st.safeMode;
-  sw.title = off ? 'Off — click to turn on' : 'On — click to turn off';
+  sw.title = off ? wbLabel('Off — click to turn on') : wbLabel('On — click to turn off');
   sw.setAttribute('aria-label', c.name);
   sw.addEventListener('click', () => {
     const on = sw.getAttribute('aria-checked') !== 'true';
     sw.classList.toggle('on', on);
     sw.setAttribute('aria-checked', String(on));
-    sw.title = on ? 'On — click to turn off' : 'Off — click to turn on';
+    sw.title = on ? wbLabel('On — click to turn off') : wbLabel('Off — click to turn on');
     row.classList.toggle('off', !on);
     toggleChange(c, on);
   });
@@ -1834,24 +1834,24 @@ function changeRow(c, st) {
   row.append(sw, mid);
   if (p && (status === 'error' || status === 'inactive') && !off) {
     const dot = h('span', 'perr-dot');
-    dot.title = rec?.error || 'This plugin didn’t register anything';
+    dot.title = rec?.error || wbLabel('This plugin didn’t register anything');
     name.title = dot.title;
     row.appendChild(dot);
   }
   if (p && !p.approved && !off && !st.safeMode) {
-    const allow = h('button', 'allow', 'Allow…');
-    allow.title = 'New or changed code: Meridian asks you once before it runs';
+    const allow = h('button', 'allow', wbLabel('Allow…'));
+    allow.title = wbLabel('New or changed code: Meridian asks you once before it runs');
     allow.addEventListener('click', approvePlugins);
     row.appendChild(allow);
   }
   const more = h('button', 'more');
-  more.title = 'More';
-  more.setAttribute('aria-label', `More for ${c.name}`);
+  more.title = wbLabel('More');
+  more.setAttribute('aria-label', (WB_KO ? `${c.name} 더보기` : `More for ${c.name}`));
   more.innerHTML = icon('more', 16);
   more.addEventListener('click', (e) => { e.stopPropagation(); if (more.classList.contains('open')) closePluginMenu(); else openPluginMenu(row, c, more); });
   row.appendChild(more);
   if (PRO.showCode?.has(c.key)) {
-    const code = h('pre', 'pcode', p ? 'Loading…' : c.code || '');
+    const code = h('pre', 'pcode', p ? wbLabel('Loading…') : c.code || '');
     if (p) pluginCode(p).then((t) => { code.textContent = t; });
     row.appendChild(code);
   }
@@ -1864,9 +1864,9 @@ function buildingRow(b) {
   const pill = h('span', 'bpill');
   pill.append(h('i'), h('i'), h('i'));
   const name = h('span', 'pname', b.request);
-  name.title = 'Claude Code is writing it…';
+  name.title = wbLabel('Claude Code is writing it…');
   const x = h('button', 'more stop');
-  x.title = 'Stop waiting (Claude Code keeps its terminal)';
+  x.title = wbLabel('Stop waiting (Claude Code keeps its terminal)');
   x.setAttribute('aria-label', x.title);
   x.innerHTML = icon('x', 12);
   x.addEventListener('click', () => finishBuilding({ failed: false }));
@@ -1880,7 +1880,7 @@ function pluginWriteField() {
   plus.innerHTML = icon('plus', 14);
   const field = h('input');
   field.type = 'text';
-  field.setAttribute('aria-label', 'Write yourself a plugin');
+  field.setAttribute('aria-label', wbLabel('Write yourself a plugin'));
   field.maxLength = 2000;
   const hint = h('span', 'hint');
   hint.setAttribute('aria-hidden', 'true');
@@ -1914,9 +1914,9 @@ function renderCustomizePanel(el) {
   const st = PRO.custom || {};
   closePluginMenu();
   const head = h('div', 'panel-head');
-  head.append(h('h2', '', 'Customize'));
+  head.append(h('h2', '', wbLabel('Customize')));
   el.appendChild(head);
-  if (st.unavailable) { el.appendChild(h('p', 'warn-box', 'Customizing is unavailable right now.')); return; }
+  if (st.unavailable) { el.appendChild(h('p', 'warn-box', wbLabel('Customizing is unavailable right now.'))); return; }
 
   // 1. The look: three pictures in a row, one click each; the one in use is marked.
   const looks = h('div', 'custom-looks');
@@ -1933,7 +1933,7 @@ function renderCustomizePanel(el) {
   }
   el.appendChild(looks);
   if (current) {
-    const back = h('button', 'link look-back small', 'As it was');
+    const back = h('button', 'link look-back small', wbLabel('As it was'));
     back.addEventListener('click', () => setPreset(''));
     el.appendChild(back);
   }
@@ -1941,8 +1941,8 @@ function renderCustomizePanel(el) {
 
   // 2. Your changes: every plugin, style and setting, one row each; under them, write yourself one.
   const pl = h('div', 'custom-plugins');
-  pl.appendChild(h('h3', '', 'Your changes'));
-  if (st.safeMode) pl.appendChild(h('p', 'muted small', 'Safe Mode is on: none of your changes apply.'));
+  pl.appendChild(h('h3', '', wbLabel('Your changes')));
+  if (st.safeMode) pl.appendChild(h('p', 'muted small', wbLabel('Safe Mode is on: none of your changes apply.')));
   const list = h('div', 'plugin-list');
   for (const c of customChanges(st)) list.appendChild(changeRow(c, st));
   if (PRO.building) list.appendChild(buildingRow(PRO.building));
@@ -1960,10 +1960,10 @@ function renderCustomizePanel(el) {
 
   // Advanced: the folder and its files, Safe Mode.
   const adv = h('details', 'section advanced');
-  adv.appendChild(h('summary', '', 'Advanced'));
-  adv.appendChild(h('p', 'muted small', 'Everything lives in one folder: plugins/ (add-ons, one file each), user.css (styles), settings.json (fonts, theme, layout), AGENTS.md (instructions for the AI) and API.md (the reference). You can edit them yourself.'));
+  adv.appendChild(h('summary', '', wbLabel('Advanced')));
+  adv.appendChild(h('p', 'muted small', wbLabel('Everything lives in one folder: plugins/ (add-ons, one file each), user.css (styles), settings.json (fonts, theme, layout), AGENTS.md (instructions for the AI) and API.md (the reference). You can edit them yourself.')));
   const aa = h('div', 'row-actions');
-  aa.append(btn('Open folder', '', async () => { try { await setProject(await wb.customOpen()); openPanel('customize'); } catch (err) { toast(cleanErr(err)); } }), btn(IS_MAC ? 'Show in Finder' : 'Show in folder', '', () => wb.customReveal()));
+  aa.append(btn(wbLabel('Open folder'), '', async () => { try { await setProject(await wb.customOpen()); openPanel('customize'); } catch (err) { toast(cleanErr(err)); } }), btn(IS_MAC ? wbLabel('Show in Finder') : wbLabel('Show in folder'), '', () => wb.customReveal()));
   adv.appendChild(aa);
   adv.appendChild(h('div', 'path mono small', st.root || ''));
   const safe = h('label', 'switch-row');
@@ -1972,7 +1972,7 @@ function renderCustomizePanel(el) {
   cb.checked = !!st.safeMode;
   cb.addEventListener('change', () => setSafeMode(cb.checked));
   const txt = h('span');
-  txt.append(h('b', '', 'Safe Mode'), h('span', 'muted small', ' — start without plugins, user.css and settings.json. Use it if an add-on breaks the Workbench.'));
+  txt.append(h('b', '', wbLabel('Safe Mode')), h('span', 'muted small', wbLabel(' — start without plugins, user.css and settings.json. Use it if an add-on breaks the Workbench.')));
   safe.append(cb, txt);
   adv.appendChild(safe);
   if (st.safeMode) adv.open = true;
@@ -2007,7 +2007,7 @@ async function proBoot() {
     try { sessionStorage.removeItem(BOOT_KEY); } catch {}
     PRO.bootGuard = null;
     await wb.customSafeMode(true).catch(() => {});
-    setTimeout(() => notice('crash-safe', 'The Workbench didn’t finish starting twice in a row, so it started in Safe Mode (no plugins). Check the Customize panel.', [{ label: 'Open Customize', accent: true, run: () => openPanel('customize') }]), 500);
+    setTimeout(() => notice('crash-safe', 'The Workbench didn’t finish starting twice in a row, so it started in Safe Mode (no plugins). Check the Customize panel.', [{ label: wbLabel('Open Customize'), accent: true, run: () => openPanel('customize') }]), 500);
   }
   PRO.settings = effectiveSettings(null);
   initSidePane();

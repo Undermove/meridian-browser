@@ -84,7 +84,7 @@ function lcDraw() {
       t.textContent = c.text;
       const x = document.createElement('button');
       x.className = 'lc-x';
-      x.title = 'Remove this comment';
+      x.title = wbLabel('Remove this comment');
       x.setAttribute('aria-label', 'Remove this comment');
       x.textContent = '✕';
       x.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); LC.comments.splice(i, 1); lcDraw(); });
@@ -94,7 +94,7 @@ function lcDraw() {
     if (LC.open) {
       const box = document.createElement('div');
       box.className = 'lc-box';
-      box.innerHTML = '<textarea placeholder="What should change here?"></textarea><div class="lc-acts"><span class="lc-where"></span><span class="grow"></span><button class="btn small lc-cancel">Cancel</button><button class="btn small accent lc-add">Comment</button></div>';
+      box.innerHTML = `<textarea placeholder="${wbLabel("What should change here?")}"></textarea><div class="lc-acts"><span class="lc-where"></span><span class="grow"></span><button class="btn small lc-cancel">${wbLabel("Cancel")}</button><button class="btn small accent lc-add">${wbLabel("Comment")}</button></div>`;
       box.querySelector('.lc-where').textContent = lcLines(LC.open);
       const ta = box.querySelector('textarea');
       const add = () => {
@@ -148,13 +148,13 @@ function lcBar() {
   grow.className = 'grow';
   const clear = document.createElement('button');
   clear.className = 'btn small';
-  clear.textContent = 'Clear';
+  clear.textContent = wbLabel('Clear');
   clear.addEventListener('click', () => { LC.comments = []; lcDraw(); });
   bar.append(p, grow, clear);
   if (!chats.length) {
     const none = document.createElement('span');
     none.className = 'lc-none';
-    none.textContent = 'Start a chat to send them';
+    none.textContent = wbLabel('Start a chat to send them');
     bar.append(none);
     return;
   }
@@ -187,7 +187,7 @@ function lcMessage() {
 
 function lcSend() {
   const t = (S.terms || []).find((x) => x.id === LC.to);
-  if (!t || t.exited) { toast('That chat has ended'); lcBar(); return; }
+  if (!t || t.exited) { toast(wbLabel('That chat has ended')); lcBar(); return; }
   const n = LC.comments.length;
   wb.ptyWrite(t.id, `\x1b[200~${lcMessage()}\x1b[201~`);
   setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);

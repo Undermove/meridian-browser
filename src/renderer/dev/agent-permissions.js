@@ -46,11 +46,11 @@ function apermRow(p, st, needed) {
   const r = h('div', 'aperm-row');
   r.dataset.k = p.k;
   const pill = p.k === 'auto' ? ['no', 'Asks per app'] : can ? ['ok', 'Agents can'] : needed === p.k ? ['warn', 'Needed now'] : p.k === 'files' ? ['no', 'Asks per folder'] : ['no', 'Off'];
-  r.append(h('span', 'aperm-ic', can ? '✓' : '·'), h('b', '', p.name), h('span', `pill ${pill[0]}`, pill[1]));
-  const own = p.k === 'auto' || p.k === 'files' ? '' : ` Meridian: ${st?.meridian?.[p.k] ? 'allowed' : 'off'}.`;
-  r.append(h('span', 'why', p.why + own));
+  r.append(h('span', 'aperm-ic', can ? '✓' : '·'), h('b', '', wbLabel(p.name)), h('span', `pill ${pill[0]}`, wbLabel(pill[1])));
+  const own = p.k === 'auto' || p.k === 'files' ? '' : WB_KO ? ` Meridian 권한은 ${st?.meridian?.[p.k] ? '허용' : '꺼짐'} 상태입니다.` : ` Meridian: ${st?.meridian?.[p.k] ? 'allowed' : 'off'}.`;
+  r.append(h('span', 'why', wbLabel(p.why) + own));
   if (!can) {
-    const b = btn('Allow for agents', `aperm-allow${needed === p.k ? ' accent' : ''}`, () => apermAllow(p.k));
+    const b = btn(wbLabel('Allow for agents'), `aperm-allow${needed === p.k ? ' accent' : ''}`, () => apermAllow(p.k));
     r.append(b);
   }
   return r;
@@ -60,7 +60,7 @@ async function apermAllow(k) {
   const name = AGENT_PERMS.find((p) => p.k === k)?.name || k;
   let ok = false;
   try { ok = await wb.agentAllow(k); } catch {}
-  toast(ok ? `System Settings opened · switch on Meridian Agents under ${name}` : 'Couldn’t open System Settings');
+  toast(WB_KO ? (ok ? `시스템 설정의 ‘${wbLabel(name)}’에서 Meridian Agents를 켜세요.` : '시스템 설정을 열 수 없습니다.') : ok ? `System Settings opened · switch on Meridian Agents under ${name}` : 'Couldn’t open System Settings');
 }
 
 // The sheet: one agent hit one refusal.
@@ -72,11 +72,17 @@ function apermSheet(t, k) {
     const list = m.querySelector('.aperm-list');
     list.replaceChildren(...AGENT_PERMS.map((x) => apermRow(x, st, k)));
   };
-  modal(`<div class="aperm-sheet"><h3>An agent needs ${esc(p.name)}</h3>
+  modal(`<div class="aperm-sheet">${WB_KO ? `<h3>에이전트에 ‘${esc(wbLabel(p.name))}’ 권한이 필요합니다</h3>
+    <p class="muted">macOS에서 ‘${esc(termName(t))}’의 요청을 거부했습니다. 워크벤치 에이전트는 별도 프로그램으로 실행되므로 Meridian에 허용한 권한도 따로 허용해야 합니다.</p>
+    <div class="aperm-list"></div>
+    <div class="aperm-steps"><b>‘에이전트에 허용’을 누른 후 진행 방법</b><ol>
+      <li>시스템 설정 › 개인정보 보호 및 보안 › ${esc(wbLabel(p.name))} 항목이 열립니다.</li>
+      <li>${k === 'files' ? 'macOS에서 폴더마다 접근 권한을 요청하면 허용을 누르세요. 이미 거부했다면 파일 및 폴더에서 <b>Meridian Agents</b>를 켜세요.' : `${k === 'fda' ? 'Finder에 표시된 앱을 목록으로 드래그하세요. ' : ''}목록에서 <b>Meridian Agents</b>를 켜세요.`} Claude Code와 Codex를 포함한 모든 에이전트에 적용되며 업데이트 후에도 유지됩니다.</li>
+      <li>새 채팅부터 권한이 적용됩니다. 완료를 누르면 현재 채팅도 중단한 지점에서 다시 시작합니다.</li></ol></div>` : `<h3>An agent needs ${esc(p.name)}</h3>
     <p class="muted">“${esc(termName(t))}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.</p>
     <div class="aperm-list"></div>
-    <div class="aperm-steps"><b>What “Allow for agents” does</b><ol><li>Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.</li><li>${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.</li><li>macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.</li></ol></div>
-    <div class="modal-actions"><button class="btn" data-a="later">Not now</button><button class="btn accent" data-a="retry">Done, restart and retry</button></div></div>`, (m, close) => {
+    <div class="aperm-steps"><b>What “Allow for agents” does</b><ol><li>Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.</li><li>${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.</li><li>macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.</li></ol></div>`}
+    <div class="modal-actions"><button class="btn" data-a="later">${wbLabel("Not now")}</button><button class="btn accent" data-a="retry">${wbLabel('Done, restart and retry')}</button></div></div>`, (m, close) => {
     APERM.sheet = m;
     draw(m);
     const end = () => { clearInterval(APERM.poll); APERM.sheet = null; close(); };
@@ -106,7 +112,7 @@ async function apermRetry(t, name) {
   if (t.sessionId && typeof restartSession === 'function') next = await restartSession(t);
   const to = next || t;
   if (!to.exited && !to.closed) typeRequest(to, text);
-  toast(next ? `Restarted the chat with ${name} on; told it to try again` : `Told the agent: ${name} is on, try again`);
+  toast(WB_KO ? (next ? `‘${wbLabel(name)}’ 권한으로 채팅을 다시 시작하고 재시도를 요청했습니다.` : `‘${wbLabel(name)}’ 권한을 허용했다고 알리고 재시도를 요청했습니다.`) : next ? `Restarted the chat with ${name} on; told it to try again` : `Told the agent: ${name} is on, try again`);
 }
 
 // Terminal output: the last bit of each terminal's, looked at for a refusal.
@@ -131,12 +137,12 @@ async function apermSaw(id, data) {
 function apermCustomizeSection() {
   if (!apermOn()) return null;
   const sec = h('div', 'section agent-perms');
-  sec.append(h('h3', '', 'Agent permissions'));
-  sec.append(h('p', 'muted small', 'Agents run under Meridian Agents, so macOS asks about it, not about each agent. One switch in System Settings covers them all and survives their updates.'));
+  sec.append(h('h3', '', wbLabel('Agent permissions')));
+  sec.append(h('p', 'muted small', wbLabel('Agents run under Meridian Agents, so macOS asks about it, not about each agent. One switch in System Settings covers them all and survives their updates.')));
   const list = h('div', 'aperm-list');
   sec.append(list);
   const fill = (st) => {
-    if (!st?.available) { list.replaceChildren(h('p', 'muted small', 'Not available in this build.')); return; }
+    if (!st?.available) { list.replaceChildren(h('p', 'muted small', wbLabel('Not available in this build.'))); return; }
     list.replaceChildren(...AGENT_PERMS.map((p) => apermRow(p, st, '')));
   };
   if (APERM.state) fill(APERM.state);

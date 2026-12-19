@@ -190,34 +190,40 @@ const SessionStatus = (() => {
     return { kind: best, count: best ? count : 0 };
   }
 
+  const korean = typeof WB_KO !== 'undefined' && WB_KO;
   function words(id) {
     const s = get(id);
     const k = kind(id);
     switch (k) {
       case 'permission': {
         const what = s.ask?.tool ? call(s.ask.tool, s.ask.summary) : s.tool?.name ? call(s.tool.name, s.tool.summary) : '';
+        if (korean) return what ? `권한 요청 · ${what}` : s.text && !/^Needs permission/.test(s.text) ? `권한 요청 · ${s.text}` : '권한 요청';
         return what ? `Needs permission: ${what}` : s.text && !/^Needs permission/.test(s.text) ? `Needs permission · ${s.text}` : 'Needs permission';
       }
       case 'question': {
         const what = s.ask?.tool === 'AskUserQuestion' ? s.ask.summary : s.tool?.name === 'AskUserQuestion' ? s.tool.summary : s.text;
+        if (korean) return what ? `질문 · ${what}` : '응답 대기 중';
         return what ? `Asks: ${what}` : 'Asks you something';
       }
-      case 'error': return s.turn.error ? 'Error: the turn failed' : 'Error: its last step failed';
-      case 'pr': return `${linkOf(id).label} ready for review`;
+      case 'error':
+        if (korean) return s.turn.error ? '요청 처리 실패' : '마지막 단계 실패';
+        return s.turn.error ? 'Error: the turn failed' : 'Error: its last step failed';
+      case 'pr': return korean ? `${linkOf(id).label} 검토 준비 완료` : `${linkOf(id).label} ready for review`;
       case 'result': {
         const l = linkOf(id);
         const more = l.type === 'file' && s.turn.files.length > 1 ? ` +${s.turn.files.length - 1} file${s.turn.files.length > 2 ? 's' : ''}` : '';
+        if (korean) return `결과 · ${l.label}${more ? ` 외 파일 ${s.turn.files.length - 1}개` : ''}`;
         return `Result: ${l.label}${more}`;
       }
       case 'working': {
         const what = s.tool?.name ? call(s.tool.name, s.tool.summary) : '';
-        return `Working${what ? ' · ' + what : ''}`;
+        return `${korean ? '작업 중' : 'Working'}${what ? ' · ' + what : ''}`;
       }
       case 'done': {
         const a = answers.get(String(id))?.line;
-        return `Done${a ? ' · ' + a : ''}`;
+        return `${korean ? '완료' : 'Done'}${a ? ' · ' + a : ''}`;
       }
-      default: return s.state === 'idle' ? 'Idle' : '';
+      default: return s.state === 'idle' ? (korean ? '대기 중' : 'Idle') : '';
     }
   }
 
@@ -245,7 +251,7 @@ const SessionStatus = (() => {
     result: '<path d="M11 3.5l1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8-4.8-1.7 4.8-1.7z"/><path d="M18 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
     done: '<path d="M5.5 12.6l4.2 4.2 8.8-9.3"/>',
   };
-  const TITLES = { permission: 'Needs permission', question: 'Asks you something', error: 'Error', pr: 'Pull request to review', result: 'Result ready', done: 'Done — not seen yet', working: 'Working' };
+  const TITLES = korean ? { permission: '권한 요청', question: '응답 대기 중', error: '오류', pr: '풀 리퀘스트 검토 요청', result: '결과 준비 완료', done: '완료 · 아직 확인하지 않음', working: '작업 중' } : { permission: 'Needs permission', question: 'Asks you something', error: 'Error', pr: 'Pull request to review', result: 'Result ready', done: 'Done — not seen yet', working: 'Working' };
 
   function icon(k, size = 12) {
     if (!TITLES[k]) return null;

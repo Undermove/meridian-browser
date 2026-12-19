@@ -21,6 +21,13 @@ function missionChip({ working = 0, waiting = 0, live = 0 } = {}) {
   chip.hidden = false;
   chip.classList.toggle('busy', working > 0);
   chip.classList.toggle('waiting', waiting > 0);
+  if (WB_KO) {
+    chip.querySelector('.mtext').textContent = waiting
+      ? `응답 대기 ${waiting}개${working ? ` · 작업 중 ${working}개` : ''}`
+      : working ? `작업 중인 에이전트 ${working}개` : live ? `대기 중인 에이전트 ${live}개` : '미션 컨트롤';
+    chip.title = '미션 컨트롤 열기';
+    return;
+  }
   chip.querySelector('.mtext').textContent = waiting
     ? `${waiting} waiting for you${working ? ` · ${working} working` : ''}`
     : working ? `${working} agent${working === 1 ? '' : 's'} working` : live ? `${live} agent${live === 1 ? '' : 's'} idle` : 'Mission Control';

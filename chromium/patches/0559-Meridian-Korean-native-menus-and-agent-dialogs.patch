@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 02:03:57 +0900
+Subject: [PATCH] Meridian: localize native menus, agent prompts and notifications in Korean
+
+---
+ chrome/app/resources/generated_resources_ko.xtb | 43 +++++++++++++++++++++++++
+ 1 file changed, 43 insertions(+)
+
+diff --git a/chrome/app/resources/generated_resources_ko.xtb b/chrome/app/resources/generated_resources_ko.xtb
+index 8fe1098..cc82bf5 100644
+--- a/chrome/app/resources/generated_resources_ko.xtb
++++ b/chrome/app/resources/generated_resources_ko.xtb
+@@ -7581,4 +7581,47 @@
+ <translation id="998347228911661591">탭 그룹 동기화</translation>
+ <translation id="998747458861718449">검사(&amp;N)</translation>
+ <translation id="998852291477823323">구성된 정책에 따라 작업이 거부되었습니다.</translation>
++<translation id="1294783719996204698">창을 닫거나 브라우저를 업데이트해도, 브라우저가 예기치 않게 종료돼도 에이전트의 작업은 유지됩니다.</translation>
++<translation id="1449392852304391854">Meridian 열기</translation>
++<translation id="2033742885880013036">다른 브라우저에서 가져오기…</translation>
++<translation id="2159799792534311761">이 페이지에 관해 AI에 질문하기</translation>
++<translation id="2206963808801133116">Meridian이 에이전트 <ph name="COUNT" />개를 관리 중입니다</translation>
++<translation id="2275087169209347135">다음 스페이스</translation>
++<translation id="2355462919167951933">탭 고정 또는 해제</translation>
++<translation id="2989894833285045442">모든 에이전트 중지…</translation>
++<translation id="3271575887397309724">이전 스페이스</translation>
++<translation id="3326655241685890930">스페이스</translation>
++<translation id="3388758211963476019">보관함 보기</translation>
++<translation id="3534169351826451254">답변 대기 중</translation>
++<translation id="3572862902964933446">브라우저를 종료해도 에이전트는 계속 작업합니다</translation>
++<translation id="3808465175633180395">Arc에서 가져오기…</translation>
++<translation id="4213813780190793183">작업을 유지하고 종료</translation>
++<translation id="4272262954702094190">에이전트가 작업을 마치거나 Meridian을 열면 아이콘이 사라집니다.</translation>
++<translation id="4327566864668232761">에이전트 <ph name="COUNT" />개를 중지할까요? 지금까지의 작업은 유지되며 나중에 채팅을 이어갈 수 있습니다.</translation>
++<translation id="4397170862035547792">다시 묻지 않기 (설정 → 워크벤치에서 변경 가능)</translation>
++<translation id="4410418962268162651">작업 중지 후 종료</translation>
++<translation id="4839034919588603496">작업 중</translation>
++<translation id="5269164350724311675">브라우저를 닫은 후에도 작업이 계속되고 있습니다.</translation>
++<translation id="5665782720525068136">현재 에이전트 <ph name="COUNT" />개가 작업 중입니다. 브라우저를 닫아도 Meridian이 백그라운드에서 작업을 이어갑니다.</translation>
++<translation id="6187065185557150870">채팅</translation>
++<translation id="6747694540072675436">에이전트가 ‘<ph name="COMMAND" />’ 명령을 실행하려고 합니다.</translation>
++<translation id="6797792753374566433">에이전트가 이번 작업을 완료하지 못했습니다.</translation>
++<translation id="686857459462808336">Meridian이 에이전트 <ph name="COUNT" />개를 관리 중입니다</translation>
++<translation id="7043710209751450355">‘<ph name="CHAT" />’에서 응답을 기다리고 있습니다</translation>
++<translation id="7046817465594163359">워크벤치</translation>
++<translation id="7452278295023160330">미션 컨트롤</translation>
++<translation id="7577317585367652195">에이전트가 작업하는 동안 요금제의 사용량이 차감되고 프로젝트 파일이 변경됩니다. 언제든 시계 옆의 Meridian 아이콘에서 ‘모든 에이전트 중지’를 선택할 수 있습니다.</translation>
++<translation id="7821572531235913961">오늘 탭 모두 보관</translation>
++<translation id="7955756611450490208">변경한 파일 <ph name="COUNT" />개</translation>
++<translation id="7965097600963329596">에이전트 <ph name="COUNT" />개를 중지할까요? 지금까지의 작업은 유지되며 나중에 채팅을 이어갈 수 있습니다.</translation>
++<translation id="8029374726263995362">권한 요청 중</translation>
++<translation id="8058501404431596170">URL을 마크다운으로 복사</translation>
++<translation id="8291593914882961594">Meridian에 질문하기</translation>
++<translation id="8718019337981758076">새 작은 창</translation>
++<translation id="8792868537084422400">에이전트가 권한을 요청했습니다 · <ph name="TOOL" /></translation>
++<translation id="8906569594072556752">시작 가이드</translation>
++<translation id="9066236099698130868">에이전트 중지 후 종료</translation>
++<translation id="9093530332006431208">에이전트 작업 완료 · <ph name="CHAT" /></translation>
++<translation id="9191338038518226120">사이드바 표시 또는 숨기기</translation>
++<translation id="925779355833815735">작업 완료, 확인 대기 중</translation>
+ </translationbundle>
+\ No newline at end of file

@@ -17,8 +17,8 @@ function chatsStart() {
   btn.id = 'view-chats';
   btn.className = 'left-view';
   btn.setAttribute('role', 'tab');
-  btn.title = 'Agent sessions';
-  btn.innerHTML = `<span class="ic-slot">${icon('chat', 14)}</span><span>Chats</span><span id="chats-count"></span>`;
+  btn.title = wbLabel('Agent sessions');
+  btn.innerHTML = `<span class="ic-slot">${icon('chat', 14)}</span><span>${wbLabel("Chats")}</span><span id="chats-count"></span>`;
   views.insertBefore(btn, views.firstChild);
   // The list: its own header (with "+"), the sessions, then the ended ones folded away.
   const view = document.createElement('div');
@@ -27,11 +27,11 @@ function chatsStart() {
   head.className = 'chats-head';
   const label = document.createElement('span');
   label.className = 'chats-head-label';
-  label.textContent = 'Sessions';
+  label.textContent = wbLabel('Sessions');
   const add = document.createElement('button');
   add.className = 'icon-btn small';
   add.id = 'chats-new';
-  add.title = 'New chat';
+  add.title = wbLabel('New chat');
   add.setAttribute('aria-label', 'New chat');
   add.setAttribute('aria-haspopup', 'menu');
   add.innerHTML = icon('plus', 14);
@@ -126,6 +126,8 @@ function chatsRefresh() {
 function chatsWhen(ms) {
   if (!ms) return '';
   const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (WB_KO) return s < 60 ? '방금' : s < 3600 ? `${Math.floor(s / 60)}분 전` :
+    s < 86400 ? `${Math.floor(s / 3600)}시간 전` : `${Math.floor(s / 86400)}일 전`;
   if (s < 60) return 'now';
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
@@ -134,10 +136,10 @@ function chatsWhen(ms) {
 
 // The second line when no hook tells the state.
 function chatsQuietWords(t) {
-  if (t.exited) return 'Exited';
-  if (t.kind === 'shell' && !t.sessionId) return 'Shell';
-  if (termIsClaude(t)) return 'Starting';
-  return AGENT_UI[t.kind]?.label || 'Agent';
+  if (t.exited) return wbLabel('Exited');
+  if (t.kind === 'shell' && !t.sessionId) return wbLabel('Shell');
+  if (termIsClaude(t)) return wbLabel('Starting');
+  return AGENT_UI[t.kind]?.label || wbLabel('Agent');
 }
 
 function chatsRender() {
@@ -153,12 +155,12 @@ function chatsRender() {
   if (!running.length) {
     const empty = document.createElement('div');
     empty.id = 'chats-empty';
-    empty.textContent = S.project ? 'No sessions running. Start one with + or from the toolbar.' : 'Open a project to start a session.';
+    empty.textContent = S.project ? wbLabel('No sessions running. Start one with + or from the toolbar.') : wbLabel('Open a project to start a session.');
     list.replaceChildren(empty);
   } else list.replaceChildren(...running.map(chatsRow));
   // Ended sessions: at the bottom, folded unless opened (or the one on screen is there).
   ended.hidden = !over.length;
-  summary.textContent = `Ended · ${over.length}`;
+  summary.textContent = WB_KO ? `종료됨 · ${over.length}` : `Ended · ${over.length}`;
   if (over.includes(S.activeTerm)) ended.open = true;
   endedList.replaceChildren(...over.map(chatsRow));
 }
@@ -202,7 +204,7 @@ function chatsRow(t) {
     const key = document.createElement('span');
     key.className = 'chat-key';
     key.textContent = `${wb.platform === 'darwin' ? '⌘' : 'Ctrl+'}${n + 1}`;
-    key.title = `Press ${key.textContent} to switch to this chat`;
+    key.title = WB_KO ? `${key.textContent} 키로 이 채팅으로 이동` : `Press ${key.textContent} to switch to this chat`;
     top.appendChild(key);
   }
   const sub = document.createElement('div');
@@ -220,7 +222,7 @@ function chatsRow(t) {
   words.title = words.textContent;
   // A PR or a result: its words open it.
   const link = kind === 'pr' || kind === 'result' ? SessionStatus.info(t.id).link : null;
-  if (link) { words.classList.add('chat-link'); words.title = `Open ${link.href || link.path}`; }
+  if (link) { words.classList.add('chat-link'); words.title = WB_KO ? `${link.href || link.path} 열기` : `Open ${link.href || link.path}`; }
   sub.appendChild(words);
   // What it changed and isn't committed (chat-changes.js): opens Changes with just those files.
   const files = typeof chatFilesLink === 'function' ? chatFilesLink(t) : null;

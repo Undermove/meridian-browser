@@ -47,19 +47,19 @@ function chatMenu(t, at, from = 'strip') {
   const agent = chatIsAgent(t);
   const blocked = chatRestartBlocked(t);
   const items = [
-    { a: 'rename', label: 'Rename', hint: 'double-click' },
+    { a: 'rename', label: wbLabel('Rename'), hint: wbLabel('double-click') },
     // Its own copy of the project: bring its changes in, its site, the folder (chat-copy.js).
     ...(typeof copyMenuItems === 'function' ? copyMenuItems(t) : []),
     // Unread and Mute (chat-unread.js).
     ...(typeof chatSetUnread === 'function' ? [
-      { a: 'unread', label: t.unread ? 'Mark as Read' : 'Mark as Unread', fresh: true },
-      { a: 'mute', label: t.muted ? 'Unmute' : 'Mute', fresh: true },
+      { a: 'unread', label: t.unread ? wbLabel('Mark as Read') : wbLabel('Mark as Unread'), fresh: true },
+      { a: 'mute', label: t.muted ? wbLabel('Unmute') : wbLabel('Mute'), fresh: true },
     ] : []),
-    { a: 'restart', label: agent ? 'Restart session' : 'Restart shell', disabled: blocked },
-    ...(termIsClaude(t) && !t.exited ? [{ a: 'phone', label: 'Open on phone' }] : []),
+    { a: 'restart', label: agent ? wbLabel('Restart session') : wbLabel('Restart shell'), disabled: blocked },
+    ...(termIsClaude(t) && !t.exited ? [{ a: 'phone', label: wbLabel('Open on phone') }] : []),
     { sep: true },
-    ...(agent && termHasSettings(t) && !t.exited ? [{ a: 'settings', label: 'Chat settings…' }] : []),
-    { a: 'close', label: 'Close' },
+    ...(agent && termHasSettings(t) && !t.exited ? [{ a: 'settings', label: wbLabel('Chat settings…') }] : []),
+    { a: 'close', label: wbLabel('Close') },
   ];
   const el = document.createElement('div');
   el.className = 'chat-menu';
@@ -71,7 +71,7 @@ function chatMenu(t, at, from = 'strip') {
     b.className = 'chat-menu-item';
     b.setAttribute('role', 'menuitem');
     b.dataset.a = it.a;
-    b.innerHTML = `<span class="cm-label">${esc(it.label)}</span>${it.hint ? `<span class="cm-hint">${esc(it.hint)}</span>` : it.fresh ? '<span class="cm-new">NEW</span>' : ''}`;
+    b.innerHTML = `<span class="cm-label">${esc(it.label)}</span>${it.hint ? `<span class="cm-hint">${esc(it.hint)}</span>` : it.fresh ? `<span class="cm-new">${wbLabel("NEW")}</span>` : ''}`;
     if (it.disabled) { b.disabled = true; b.title = it.disabled; }
     el.appendChild(b);
   }
@@ -130,7 +130,7 @@ function chatMenuDo(t, a, from, at) {
 function chatMoreButton(t, from) {
   const b = document.createElement('button');
   b.className = from === 'list' ? 'chat-more' : 'tab-more';
-  b.title = 'More';
+  b.title = wbLabel('More');
   b.setAttribute('aria-label', `More for ${termName(t)}`);
   b.setAttribute('aria-haspopup', 'menu');
   b.setAttribute('aria-expanded', 'false');
@@ -272,7 +272,7 @@ function chatBannerRender() {
   bar.dataset.key = key;
   bar.dataset.term = t.id;
   bar.innerHTML = `<p><b>MCP ${esc(quoteNames(names))} connected.</b> This session started before ${names.length > 1 ? 'them' : 'it'}, so Claude doesn’t see ${names.length > 1 ? 'them' : 'it'} yet. A restart keeps the conversation.</p>
-    <button class="btn small accent" data-a="restart">Restart session</button><button class="btn small" data-a="later">Later</button>`;
+    <button class="btn small accent" data-a="restart">${wbLabel("Restart session")}</button><button class="btn small" data-a="later">${wbLabel("Later")}</button>`;
   bar.onclick = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (!a) return;
@@ -335,11 +335,11 @@ function qrSvg(code) {
 // `name`: the chat's name when its tab was just replaced by a restart (the new one learns it shortly).
 function chatPhone(t, { name = termName(t) } = {}) {
   if (!t || t.closed || !termIsClaude(t)) return;
-  const intro = `<h3>Open on your phone</h3><p class="sub">This chat in the Claude app on iPhone or Android, through Anthropic’s Remote Control. Nothing on ${IS_MAC ? 'your Mac' : 'this computer'} is opened to the internet.</p>`;
+  const intro = `<h3>${wbLabel("Open on your phone")}</h3><p class="sub">This chat in the Claude app on iPhone or Android, through Anthropic’s Remote Control. Nothing on ${IS_MAC ? 'your Mac' : 'this computer'} is opened to the internet.</p>`;
   if (!chatRcOn(t)) {
     const canRestart = !chatRestartBlocked(t);
     modal(`${intro}<p class="phone-off">Remote Control is off for this chat. ${canRestart ? 'Turning it on restarts the session with the same conversation.' : 'Turning it on asks Claude Code to start it in this session.'}</p>
-      <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="rc-on">Turn on and show the code</button></div>`, (m, close) => {
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel("Cancel")}</button><button class="btn accent" data-a="rc-on">${wbLabel("Turn on and show the code")}</button></div>`, (m, close) => {
       m.classList.add('phone-modal');
       setTimeout(() => $('[data-a="rc-on"]', m)?.focus(), 0);
       m.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
@@ -358,9 +358,9 @@ function chatPhone(t, { name = termName(t) } = {}) {
   }
   const token = {};
   CA.phone = token;
-  modal(`${intro}<div class="phone"><div class="qr-box" aria-busy="true"><span class="qr-wait">Waiting for Claude Code’s link…</span></div>
-      <ol><li><b>Point the phone camera</b> at the code.</li><li>It opens <b>${esc(name)}</b> in the Claude app (sign in with the same account).</li><li>Type there; answers show up here too.</li></ol></div>
-      <div class="modal-actions"><button class="btn" data-a="copy" disabled>Copy link</button><button class="btn accent" data-a="done">Done</button></div>`, (m, close) => {
+  modal(`${intro}<div class="phone"><div class="qr-box" aria-busy="true"><span class="qr-wait">${wbLabel("Waiting for Claude Code’s link…")}</span></div>
+      <ol><li><b>${wbLabel("Point the phone camera")}</b> at the code.</li><li>It opens <b>${esc(name)}</b> in the Claude app (sign in with the same account).</li><li>Type there; answers show up here too.</li></ol></div>
+      <div class="modal-actions"><button class="btn" data-a="copy" disabled>${wbLabel("Copy link")}</button><button class="btn accent" data-a="done">${wbLabel("Done")}</button></div>`, (m, close) => {
     m.classList.add('phone-modal', 'wide');
     const stop = () => { if (CA.phone === token) CA.phone = null; };
     $('#modal-overlay').addEventListener('dismiss', stop, { once: true });
@@ -396,7 +396,7 @@ function chatPhone(t, { name = termName(t) } = {}) {
       }
     } else if (!url && Date.now() - started > 20000) {
       const wait = $('#modal .qr-wait');
-      if (wait) wait.textContent = 'Claude Code hasn’t shown this chat’s link yet. Type /remote-control in the chat to see it.';
+      if (wait) wait.textContent = wbLabel('Claude Code hasn’t shown this chat’s link yet. Type /remote-control in the chat to see it.');
     }
     setTimeout(look, Date.now() - started < 20000 ? 1000 : 4000);
   };
