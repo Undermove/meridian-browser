@@ -206,7 +206,7 @@ function scmRenderCount() {
   c.textContent = n;
   // (The built-in Review button shows only with changes, and says how many.)
   if (n !== SCM.shownCount) { SCM.shownCount = n; if (typeof renderPluginToolbar === 'function') renderPluginToolbar(); }
-  $('#view-scm').title = SCM.repo ? `Changes on ${SCM.branch || 'no branch'}${n ? `: ${n}` : ''}` : 'Changes';
+  $('#view-scm').title = SCM.repo ? WB_KO ? `${SCM.branch || '브랜치 없음'} 변경 사항${n ? ' ' + n + '개' : ''}` : `Changes on ${SCM.branch || 'no branch'}${n ? `: ${n}` : ''}` : wbLabel('Changes');
 }
 
 async function scmRun(label, fn) {
@@ -225,14 +225,14 @@ async function scmMust(args, opts) {
   return r;
 }
 
-const scmStage = (paths) => scmRun('Staging…', () => scmMust(['add', '--', ...paths]));
-const scmUnstage = (paths) => scmRun('Unstaging…', () => scmMust(['restore', '--staged', '--', ...paths]));
+const scmStage = (paths) => scmRun(wbLabel('Staging…'), () => scmMust(['add', '--', ...paths]));
+const scmUnstage = (paths) => scmRun(wbLabel('Unstaging…'), () => scmMust(['restore', '--staged', '--', ...paths]));
 
 async function scmDiscard(file) {
   const ok = await confirmBox(file.untracked ? `Delete ${file.path}?` : `Discard the changes to ${file.path}?`,
-    file.untracked ? 'The file is not in git: it goes to the Trash.' : 'This brings back the last committed version. It can’t be undone.', file.untracked ? 'Move to Trash' : 'Discard', true);
+    file.untracked ? wbLabel('The file is not in git: it goes to the Trash.') : wbLabel('This brings back the last committed version. It can’t be undone.'), file.untracked ? wbLabel('Move to Trash') : wbLabel('Discard'), true);
   if (!ok) return;
-  await scmRun('Discarding…', async () => {
+  await scmRun(wbLabel('Discarding…'), async () => {
     if (file.untracked) await wb.remove(file.path);
     else await scmMust(['restore', '--worktree', '--', file.path]);
   });
@@ -241,14 +241,14 @@ async function scmDiscard(file) {
 async function scmCommit() {
   const box = document.getElementById('scm-message');
   const message = box?.value.trim() || '';
-  if (!message) { box?.focus(); toast('Write a commit message'); return; }
-  await scmRun('Committing…', async () => {
+  if (!message) { box?.focus(); toast(wbLabel('Write a commit message')); return; }
+  await scmRun(wbLabel('Committing…'), async () => {
     // Nothing staged: everything that changed, as VS Code offers.
     if (!SCM.staged.length) await scmMust(['add', '-A']);
     await scmMust(['commit', '-F', '-'], { stdin: message + '\n' });
     SCM.message = '';
     if (box) box.value = '';
-    toast('Committed');
+    toast(wbLabel('Committed'));
   });
 }
 
@@ -258,24 +258,24 @@ async function scmBranchMenu() {
   const items = [
     ...branches.map((b) => ({ id: 'b:' + b, label: b === SCM.branch ? `✓ ${b}` : b })),
     { type: 'separator' },
-    { id: 'new', label: 'New Branch…' },
+    { id: 'new', label: wbLabel('New Branch…') },
   ];
   const choice = await wb.menu(items);
   if (!choice) return;
   if (choice === 'new') {
-    const name = await askText('New branch name', '', 'A name like fix-login');
+    const name = await askText(wbLabel('New branch name'), '', wbLabel('A name like fix-login'));
     if (!name) return;
-    await scmRun('Creating the branch…', () => scmMust(['switch', '-c', name.trim()]));
+    await scmRun(wbLabel('Creating the branch…'), () => scmMust(['switch', '-c', name.trim()]));
   } else if (choice.startsWith('b:') && choice.slice(2) !== SCM.branch) {
-    await scmRun('Switching…', () => scmMust(['switch', choice.slice(2)]));
+    await scmRun(wbLabel('Switching…'), () => scmMust(['switch', choice.slice(2)]));
   }
 }
 
-const scmPull = () => scmRun('Pulling…', async () => { await scmMust(['pull', '--ff-only']); toast('Pulled'); });
-const scmPush = () => scmRun('Pushing…', async () => {
+const scmPull = () => scmRun(wbLabel('Pulling…'), async () => { await scmMust(['pull', '--ff-only']); toast(wbLabel('Pulled')); });
+const scmPush = () => scmRun(wbLabel('Pushing…'), async () => {
   if (SCM.upstream) await scmMust(['push']);
   else await scmMust(['push', '--set-upstream', 'origin', SCM.branch]);
-  toast('Pushed');
+  toast(wbLabel('Pushed'));
 });
 
 async function scmLoadPrs() {
@@ -287,7 +287,7 @@ async function scmLoadPrs() {
   if (SCM.open) scmRenderPane();
 }
 
-const scmCreatePr = () => scmRun('Creating the pull request…', async () => {
+const scmCreatePr = () => scmRun(wbLabel('Creating the pull request…'), async () => {
   if (!SCM.upstream) await scmMust(['push', '--set-upstream', 'origin', SCM.branch]);
   const r = await wb.gh(['pr', 'create', '--fill']);
   if (r.code !== 0) throw new Error((r.stderr || 'gh pr create failed').trim().split('\n').slice(-2).join('\n'));
@@ -326,7 +326,7 @@ async function scmShowDiff(file, staged) {
   if (!host) {
     host = document.createElement('div');
     host.id = 'diff-pane';
-    host.innerHTML = '<div class="diff-head"><span class="diff-title"></span><span class="grow"></span><button class="btn small" id="diff-open">Open File</button><button class="icon-btn" id="diff-close" title="Close the diff"></button></div><div id="diff-host"></div>';
+    host.innerHTML = `<div class="diff-head"><span class="diff-title"></span><span class="grow"></span><button class="btn small" id="diff-open">${wbLabel('Open File')}</button><button class="icon-btn" id="diff-close" title="${wbLabel('Close the diff')}"></button></div><div id="diff-host"></div>`;
     $('#editor-area').appendChild(host);
     host.querySelector('#diff-close').innerHTML = icon('x', 13);
     host.querySelector('#diff-close').addEventListener('click', scmCloseDiff);
@@ -369,16 +369,16 @@ function scmRow(file, staged) {
   const name = h('span', 'scm-name', file.path.split('/').pop());
   const dir = h('span', 'scm-dir', file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '');
   const code = h('span', `scm-code c-${file.code}`, file.code);
-  code.title = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', '!': 'Conflict', T: 'Type changed', C: 'Copied' }[file.code] || file.code;
+  code.title = { M: wbLabel('Modified'), A: wbLabel('Added'), D: wbLabel('Deleted'), R: wbLabel('Renamed'), U: wbLabel('Untracked'), '!': wbLabel('Conflict'), T: wbLabel('Type changed'), C: wbLabel('Copied') }[file.code] || file.code;
   row.append(name, dir, h('span', 'grow'));
   const st = !staged && !file.committed ? SCM.stats.get(file.path) : null;
   if (st && st.add != null) row.append(h('span', 'scm-stat', `+${st.add} −${st.del}`));
   const act = (label, title, fn, cls) => { const b = h('button', `icon-btn scm-act ${cls}`, label); b.title = title; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); return b; };
   if (SCM.root || file.committed) { /* viewing only */ }
-  else if (staged) row.append(act('−', 'Unstage', () => scmUnstage([file.path]), 'unstage'));
+  else if (staged) row.append(act('−', wbLabel('Unstage'), () => scmUnstage([file.path]), 'unstage'));
   else {
-    row.append(act('↺', file.untracked ? 'Delete' : 'Discard changes', () => scmDiscard(file), 'discard'));
-    row.append(act('+', 'Stage', () => scmStage([file.path]), 'stage'));
+    row.append(act('↺', file.untracked ? wbLabel('Delete') : wbLabel('Discard changes'), () => scmDiscard(file), 'discard'));
+    row.append(act('+', wbLabel('Stage'), () => scmStage([file.path]), 'stage'));
   }
   row.append(code);
   row.addEventListener('click', () => scmShowDiff(file, staged));
@@ -412,7 +412,7 @@ function scmRepoPicker(el) {
 
 function scmModes(el) {
   const m = h('div', 'scm-modes');
-  for (const [id, label] of [['changes', 'Not committed'], ['branch', 'This branch']]) {
+  for (const [id, label] of [['changes', wbLabel('Not committed')], ['branch', wbLabel('This branch')]]) {
     const b = h('button', 'scm-mode' + (SCM.mode === id ? ' on' : ''), label);
     b.dataset.mode = id;
     b.addEventListener('click', () => scmSetMode(id));
@@ -432,37 +432,43 @@ function scmModes(el) {
 
 function renderScmPanel(el) {
   scmRepoPicker(el);
-  if (!SCM.loaded) { el.append(h('p', 'muted', 'Reading the repository…')); scmRefresh(); return; }
-  if (!SCM.info?.git) { el.append(h('p', 'muted', 'git isn’t installed on this computer. Install it (on a Mac: xcode-select --install) to use Source Control.')); return; }
+  if (!SCM.loaded) { el.append(h('p', 'muted', wbLabel('Reading the repository…'))); scmRefresh(); return; }
+  if (!SCM.info?.git) {
+    const help = IS_MAC ? ' (xcode-select --install)' : '';
+    el.append(h('p', 'muted', WB_KO ?
+      `소스 제어를 사용하려면 이 컴퓨터에 Git을 설치하세요${help}.` :
+      `git isn’t installed on this computer. Install it${help} to use Source Control.`));
+    return;
+  }
   if (!SCM.repo) {
-    el.append(h('p', 'muted', 'This folder isn’t a git repository.'));
-    if (!SCM.root) el.append(btn('Initialize Repository', 'primary', () => scmRun('Initializing…', () => scmMust(['init']))));
+    el.append(h('p', 'muted', wbLabel('This folder isn’t a git repository.')));
+    if (!SCM.root) el.append(btn(wbLabel('Initialize Repository'), 'primary', () => scmRun(wbLabel('Initializing…'), () => scmMust(['init']))));
     return;
   }
   // Branch, pull, push.
   const head = h('div', 'scm-head');
-  const branch = btn('', 'scm-branch-btn', () => { if (!SCM.root) scmBranchMenu(); }, SCM.root ? 'The current branch' : 'Switch or create a branch');
+  const branch = btn('', 'scm-branch-btn', () => { if (!SCM.root) scmBranchMenu(); }, SCM.root ? wbLabel('The current branch') : wbLabel('Switch or create a branch'));
   branch.innerHTML = `${icon('branch', 13)}<span></span>`;
   branch.querySelector('span').textContent = SCM.branch || 'detached';
   head.append(branch, h('span', 'grow'));
   if (!SCM.root && (SCM.upstream || SCM.branch)) {
-    const pull = btn(`Pull${SCM.behind ? ` ↓${SCM.behind}` : ''}`, 'scm-pull', scmPull, 'git pull --ff-only');
-    const push = btn(`Push${SCM.ahead ? ` ↑${SCM.ahead}` : ''}`, 'scm-push', scmPush, SCM.upstream ? 'git push' : 'Publish this branch (git push --set-upstream origin)');
+    const pull = btn(`${wbLabel('Pull')}${SCM.behind ? ` ↓${SCM.behind}` : ''}`, 'scm-pull', scmPull, 'git pull --ff-only');
+    const push = btn(`${wbLabel('Push')}${SCM.ahead ? ` ↑${SCM.ahead}` : ''}`, 'scm-push', scmPush, SCM.upstream ? 'git push' : wbLabel('Publish this branch (git push --set-upstream origin)'));
     head.append(pull, push);
   }
   el.append(head);
   scmModes(el);
-  if (SCM.root) el.append(h('p', 'scm-readonly', 'Viewing only: this repository is outside the project.'));
+  if (SCM.root) el.append(h('p', 'scm-readonly', wbLabel('Viewing only: this repository is outside the project.')));
   if (SCM.busy) el.append(h('p', 'muted scm-busy', SCM.busy));
   if (SCM.error) el.append(h('p', 'warn-box', SCM.error));
   if (SCM.mode === 'branch') {
-    if (!SCM.base) el.append(h('p', 'muted', 'No main branch to compare with.'));
+    if (!SCM.base) el.append(h('p', 'muted', wbLabel('No main branch to compare with.')));
     else {
       const g = h('div', 'scm-group');
       g.append(h('div', 'scm-group-title', `Against ${SCM.base} (${SCM.branchFiles.length})`));
       g.append(...SCM.branchFiles.map((f) => scmRow(f, false)));
       el.append(g);
-      if (!SCM.branchFiles.length) el.append(h('p', 'muted', 'This branch has no commits of its own.'));
+      if (!SCM.branchFiles.length) el.append(h('p', 'muted', wbLabel('This branch has no commits of its own.')));
     }
     return;
   }
@@ -475,7 +481,7 @@ function renderScmPanel(el) {
   msg.value = SCM.message || '';
   msg.addEventListener('input', () => { SCM.message = msg.value; });
   msg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); scmCommit(); } });
-  const commit = btn(SCM.staged.length ? 'Commit' : 'Commit All', 'primary scm-commit', scmCommit);
+  const commit = btn(SCM.staged.length ? wbLabel('Commit') : wbLabel('Commit All'), 'primary scm-commit', scmCommit);
   commit.disabled = !SCM.staged.length && !SCM.changes.length;
   if (!SCM.root) el.append(msg, commit);
   // Changes.
@@ -484,28 +490,28 @@ function renderScmPanel(el) {
     const t = h('div', 'scm-group-title', `${title} (${files.length})`);
     if (files.length && !SCM.root) {
       const all = h('button', 'icon-btn scm-act', staged ? '−' : '+');
-      all.title = staged ? 'Unstage all' : 'Stage all';
+      all.title = staged ? wbLabel('Unstage all') : wbLabel('Stage all');
       all.addEventListener('click', () => (staged ? scmUnstage(files.map((f) => f.path)) : scmStage(files.map((f) => f.path))));
       t.append(all);
     }
     g.append(t, ...files.map((f) => scmRow(f, staged)));
     return g;
   };
-  if (SCM.staged.length && !SCM.only) el.append(group('Staged', SCM.staged, true));
+  if (SCM.staged.length && !SCM.only) el.append(group(wbLabel('Staged'), SCM.staged, true));
   scmChatGroups(el, group);
-  if (!SCM.staged.length && !SCM.changes.length) el.append(h('p', 'muted', 'No changes.'));
+  if (!SCM.staged.length && !SCM.changes.length) el.append(h('p', 'muted', wbLabel('No changes.')));
   // Pull requests (GitHub CLI).
   if (SCM.info.gh) {
     const g = h('div', 'scm-group scm-prs');
-    const t = h('div', 'scm-group-title', 'Pull requests');
+    const t = h('div', 'scm-group-title', wbLabel('Pull requests'));
     const create = h('button', 'icon-btn scm-act', '+');
-    create.title = 'Create a pull request for this branch (gh pr create --fill)';
+    create.title = wbLabel('Create a pull request for this branch (gh pr create --fill)');
     create.addEventListener('click', scmCreatePr);
     if (!SCM.root) t.append(create);
     g.append(t);
-    if (SCM.prs === null) { g.append(h('p', 'muted', 'Loading…')); scmLoadPrs(); }
+    if (SCM.prs === null) { g.append(h('p', 'muted', wbLabel('Loading…'))); scmLoadPrs(); }
     else if (SCM.prs.error) g.append(h('p', 'muted', SCM.prs.error));
-    else if (!SCM.prs.length) g.append(h('p', 'muted', 'No open pull requests.'));
+    else if (!SCM.prs.length) g.append(h('p', 'muted', wbLabel('No open pull requests.')));
     else for (const pr of SCM.prs) {
       const row = h('div', 'scm-row scm-pr');
       row.append(h('span', 'scm-num', `#${pr.number}`), h('span', 'scm-name', pr.title), h('span', 'grow'), h('span', 'scm-dir', pr.headRefName));
@@ -519,7 +525,7 @@ function renderScmPanel(el) {
   // Recent commits.
   if (SCM.log.length) {
     const g = h('div', 'scm-group');
-    g.append(h('div', 'scm-group-title', 'Recent commits'));
+    g.append(h('div', 'scm-group-title', wbLabel('Recent commits')));
     for (const c of SCM.log) {
       const row = h('div', 'scm-row scm-commit-row');
       row.append(h('span', 'scm-hash', c.hash), h('span', 'scm-name', c.subject), h('span', 'grow'), h('span', 'scm-dir', c.when));
@@ -557,21 +563,21 @@ function scmChatGroups(el, group) {
     g.dataset.term = t.id;
     const title = h('div', 'scm-group-title scm-chat-title');
     const name = h('button', 'scm-chat-name', termName(t));
-    name.title = 'Open this chat';
+    name.title = wbLabel('Open this chat');
     name.addEventListener('click', () => chgOpenChat(t));
     title.append(chgMark(t), name, h('span', 'scm-chat-count', ` (${files.length})`));
     const stage = h('button', 'icon-btn scm-act scm-stage-chat', '+');
-    stage.title = `Stage the files “${termName(t)}” changed`;
+    stage.title = WB_KO ? `‘${termName(t)}’에서 변경한 파일 스테이징` : `Stage the files “${termName(t)}” changed`;
     stage.addEventListener('click', () => scmStage(files.map((f) => f.path)));
     title.append(stage);
     g.append(title, ...files.map((f) => scmRow(f, false)));
     el.append(g);
   }
   if (only) {
-    if (!byChat.has(only)) el.append(h('p', 'muted', 'Nothing this chat changed is left uncommitted.'));
+    if (!byChat.has(only)) el.append(h('p', 'muted', wbLabel('Nothing this chat changed is left uncommitted.')));
     return;
   }
-  if (rest.length || !byChat.size) el.append(group(byChat.size ? 'Other changes' : 'Changes', rest, false));
+  if (rest.length || !byChat.size) el.append(group(byChat.size ? wbLabel('Other changes') : wbLabel('Changes'), rest, false));
 }
 
 // The project's repository: read when a project opens and after files change.

@@ -111,8 +111,8 @@ function renderLimitsChip() {
   const l = ciLimits();
   chip.classList.toggle('on', PRO.activePanel === 'insights');
   if (!l) {
-    chip.innerHTML = `${icon('clock', 13)}<span>Usage</span>`;
-    chip.title = 'Usage limits and Context Insights (the limits show after a Claude Code session’s first answer)';
+    chip.innerHTML = `${icon('clock', 13)}<span>${wbLabel('Usage')}</span>`;
+    chip.title = WB_KO ? '사용량 한도와 컨텍스트 분석 (한도는 Claude Code가 처음 답변한 뒤 표시됩니다)' : 'Usage limits and Context Insights (the limits show after a Claude Code session’s first answer)';
     return;
   }
   const bits = [];
@@ -199,7 +199,7 @@ function renderInsightsPanel(el) {
   const parts = [];
   const bar = (label, pct, reset, sub) => `<div class="ci-limit"><div class="ci-row"><span>${label}</span><b>${Math.round(pct)}%</b></div><div class="ci-bar ${ciLevel(pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><div class="muted small">${sub || (reset ? `Resets in ${ciIn(reset)}` : '')}</div></div>`;
 
-  parts.push(`<div class="panel-head"><h2>Context Insights</h2>${t ? `<button class="icon-btn small" id="ci-refresh" title="Read the session again">${icon('reload', 13)}</button>` : ''}</div>`);
+  parts.push(`<div class="panel-head"><h2>${wbLabel("Context Insights")}</h2>${t ? `<button class="icon-btn small" id="ci-refresh" title="${wbLabel("Read the session again")}">${icon('reload', 13)}</button>` : ''}</div>`);
   const model = u.model || d?.model;
   const accounts = ciAccounts();
   if (accounts.length > 1) {
@@ -209,7 +209,7 @@ function renderInsightsPanel(el) {
 
   // Usage limits: Claude Code's from its status line; Codex's plan limits from its record.
   if (claude) {
-    parts.push('<div class="section"><div class="panel-head"><h3>Usage limits</h3></div>');
+    parts.push(`<div class="section"><div class="panel-head"><h3>${wbLabel("Usage limits")}</h3></div>`);
     if (l) {
       if (l.five_hour_pct != null) parts.push(bar('5-hour window', l.five_hour_pct, l.five_hour_reset));
       if (l.seven_day_pct != null) parts.push(bar('Week', l.seven_day_pct, l.seven_day_reset).replace('Resets in', 'Resets'));
@@ -219,7 +219,7 @@ function renderInsightsPanel(el) {
     }
     parts.push('</div>');
   } else if (d?.limits?.length) {
-    parts.push(`<div class="section"><div class="panel-head"><h3>Usage limits</h3><span class="muted small">${ciEsc(agent)}’s plan</span></div>`);
+    parts.push(`<div class="section"><div class="panel-head"><h3>${wbLabel("Usage limits")}</h3><span class="muted small">${ciEsc(agent)}’s plan</span></div>`);
     for (const x of d.limits) {
       const label = x.minutes === 300 ? '5-hour window' : x.minutes === 10080 ? 'Week' : x.minutes ? `${Math.round(x.minutes / 60)}-hour window` : 'Limit';
       const html = bar(label, x.pct, x.resetsAt && x.resetsAt > Date.now() / 1000 ? x.resetsAt : 0);
@@ -244,7 +244,7 @@ function renderInsightsPanel(el) {
 
   // Another agent's session not read yet (or not begun): one line, not empty gauges.
   if (!claude && !d) {
-    parts.push(`<div class="section"><div class="panel-head"><h3>Context window</h3></div><p class="muted">${ciEsc(CI.error || 'Reading the session…')}</p></div>`);
+    parts.push(`<div class="section"><div class="panel-head"><h3>${wbLabel("Context window")}</h3></div><p class="muted">${ciEsc(CI.error || 'Reading the session…')}</p></div>`);
     el.innerHTML = parts.join('');
     el.querySelector('#ci-refresh')?.addEventListener('click', () => ciFetch());
     return () => {};
@@ -254,7 +254,7 @@ function renderInsightsPanel(el) {
   const size = u.context_size || d?.contextSize || 0;
   const used = u.context_tokens ?? d?.contextTokens ?? 0;
   const pct = u.context_pct ?? (size ? (used / size) * 100 : 0);
-  parts.push(`<div class="section"><div class="panel-head"><h3>Context window</h3><span class="muted small">${size ? `${ciK(used)} / ${ciK(size)}` : ''}</span></div>`);
+  parts.push(`<div class="section"><div class="panel-head"><h3>${wbLabel("Context window")}</h3><span class="muted small">${size ? `${ciK(used)} / ${ciK(size)}` : ''}</span></div>`);
   if (d?.contextSizeGuessed && !u.context_size) parts.push(`<p class="muted small">${ciEsc(CI.agent)} doesn’t record its window here: ${ciK(size)} is a guess.</p>`);
   parts.push(`<div class="ci-big ${ciLevel(pct)}">${Math.round(pct)}<small>% used</small></div>`);
   if (d?.breakdown && size) {
@@ -266,7 +266,7 @@ function renderInsightsPanel(el) {
     parts.push('<div class="ci-legend">' + CI_PARTS.filter(([k]) => b[k] > 0).map(([k, label, c]) => {
       const v = b[k];
       return `<div class="ci-row"><span><i class="sw" style="background:${c}"></i>${label}</span><span class="muted">${ciK(v)} · ${((v / size) * 100).toFixed(1)}%</span></div>`;
-    }).join('') + `<div class="ci-row"><span><i class="sw free"></i>Free space</span><span class="muted">${ciK(Math.max(0, size - used))} · ${(Math.max(0, size - used) / size * 100).toFixed(1)}%</span></div></div>`);
+    }).join('') + `<div class="ci-row"><span><i class="sw free"></i>${wbLabel("Free space")}</span><span class="muted">${ciK(Math.max(0, size - used))} · ${(Math.max(0, size - used) / size * 100).toFixed(1)}%</span></div></div>`);
     parts.push(`<p class="muted small">The parts are estimated from the session’s text (about 4 characters a token); the total is ${ciEsc(CI.agent)}’s own count.</p>`);
   }
   const comp = d?.compactions?.length ?? u.compactions ?? 0;
@@ -281,9 +281,9 @@ function renderInsightsPanel(el) {
   parts.push('</div>');
 
   // Insights
-  parts.push('<div class="section"><div class="panel-head"><h3>Insights</h3></div>');
+  parts.push(`<div class="section"><div class="panel-head"><h3>${wbLabel("Insights")}</h3></div>`);
   if (CI.error) parts.push(`<p class="muted">${ciEsc(CI.error)}</p>`);
-  else if (!d) parts.push('<p class="muted">Reading the session…</p>');
+  else if (!d) parts.push(`<p class="muted">${wbLabel("Reading the session…")}</p>`);
   else if (!d.insights.length) parts.push('<p class="muted">Nothing stands out: the tokens go where they should.</p>');
   else parts.push(d.insights.map((i) => `<div class="ci-insight ci-${i.level}"><div class="t">${ciEsc(i.title)}</div><div class="muted">${ciEsc(i.detail)}</div></div>`).join(''));
   const cache = u.cache;
@@ -297,7 +297,7 @@ function renderInsightsPanel(el) {
   if (d && d.requests) {
     const w = d.spend.weights;
     const kinds = CI_SPEND;
-    parts.push(`<div class="section"><div class="panel-head"><h3>Where the usage went</h3><span class="muted small">${d.requests} requests${d.costUsd ? ` · ≈$${d.costUsd.toFixed(2)}` : ''}</span></div>`);
+    parts.push(`<div class="section"><div class="panel-head"><h3>${wbLabel("Where the usage went")}</h3><span class="muted small">${d.requests} requests${d.costUsd ? ` · ≈$${d.costUsd.toFixed(2)}` : ''}</span></div>`);
     const tokens = d.unit === 'tokens';
     parts.push('<div class="ci-stack">' + kinds.map(([k, , c]) => `<i style="width:${(w[k] || 0) * 100}%;background:${c}"></i>`).join('') + '</div>');
     parts.push('<div class="ci-legend">' + kinds.filter(([k]) => w[k] > 0.005).map(([k, label, c]) => `<div class="ci-row"><span><i class="sw" style="background:${c}"></i>${label}</span><span class="muted">${ciPct(w[k])}</span></div>`).join('') + '</div>');
@@ -368,7 +368,7 @@ function ciMoney(series) {
     <div class="ci-row muted small"><span>${ciTime(series[0].ts)}</span><span>${ciTime(series[series.length - 1].ts)}</span></div>
     <div class="ci-legend">${legend}</div>
     ${ciSpikesHtml(series)}
-    ${range ? ciRange(series, range) : '<p class="muted small">Click a bar or drag across several to see the turns and what made them cost.</p>'}
+    ${range ? ciRange(series, range) : `<p class="muted small">${wbLabel("Click a bar or drag across several to see the turns and what made them cost.")}</p>`}
     <p class="muted small">${note}</p>`;
 }
 
@@ -446,8 +446,8 @@ function ciRange(series, { from, to }) {
     const at = t.ts ? ` · ${ciClock(t.ts)}` : '';
     return `<div class="ci-turn${hot.has(t.index) ? ' hot' : ''}${focus ? ' focus' : ''}" data-turn="${t.index}"><div class="ci-row"><span><i class="sw" style="background:${colour}"></i>Turn ${t.index}${at} · ${ciEsc(ciCauseName(t.cause))}</span><b>${ciAmt(t.usd)}</b></div>${t.why ? `<div class="muted small">${ciEsc(t.why)}</div>` : ''}${t.prompt ? `<div class="muted small ci-path" title="${ciEsc(t.prompt)}">${ciEsc(t.prompt)}</div>` : ''}</div>`;
   }).join('');
-  return `<div class="ci-range"><div class="ci-range-head"><b>${when} · ${count} ${count === 1 ? 'turn' : 'turns'} · ${ciAmt(total)}</b><button class="ci-range-clear">Clear</button></div>
-    <div class="ci-legend">${causes}</div>${turns || '<p class="muted small">No turns of the main session here.</p>'}
+  return `<div class="ci-range"><div class="ci-range-head"><b>${when} · ${count} ${count === 1 ? 'turn' : 'turns'} · ${ciAmt(total)}</b><button class="ci-range-clear">${wbLabel("Clear")}</button></div>
+    <div class="ci-legend">${causes}</div>${turns || `<p class="muted small">${wbLabel("No turns of the main session here.")}</p>`}
     ${rest > 0 ? `<p class="muted small">And ${rest} smaller ${rest === 1 ? 'turn' : 'turns'}, ${ciAmt(restUsd)}.</p>` : ''}</div>`;
 }
 

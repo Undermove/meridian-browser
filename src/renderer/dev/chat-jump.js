@@ -25,7 +25,7 @@ function jumpMatches() {
 }
 
 function jumpOpen() {
-  if (!S.project) { toast('Open a project first'); return; }
+  if (!S.project) { toast(wbLabel('Open a project first')); return; }
   if (JUMP.el) { JUMP.el.querySelector('input').select(); return; }
   JUMP.back = document.activeElement;
   JUMP.q = '';
@@ -39,7 +39,7 @@ function jumpOpen() {
   box.setAttribute('aria-label', 'Jump to chat');
   const input = document.createElement('input');
   input.id = 'jump-q';
-  input.placeholder = 'Find a chat or start one…';
+  input.placeholder = wbLabel('Find a chat or start one…');
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('aria-label', 'Find a chat or start one');
@@ -176,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('button');
     b.id = 'jump-btn';
     b.className = 'chip jump-chip';
-    b.title = `Jump to chat (${jumpKeyText('J')})`;
+    b.title = WB_KO ? `채팅으로 이동 (${jumpKeyText('J')})` : `Jump to chat (${jumpKeyText('J')})`;
     b.append(h('span', 'jump-label', 'Jump to chat'), h('kbd', '', jumpKeyText('J')));
     b.addEventListener('click', jumpOpen);
     head.querySelector('#chats-new')?.before(b);

@@ -1,0 +1,157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 05:31:29 +0900
+Subject: [PATCH] Meridian: name new default spaces in Korean for Korean profiles
+
+---
+diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
+index d9a537e878..a208c4c511 100644
+--- a/chrome/browser/meridian/setup_profile.cc
++++ b/chrome/browser/meridian/setup_profile.cc
+@@ -183,8 +183,9 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
+                            bool strong_dev) {
+   bool ru = base::StartsWith(locale, "ru") || base::StartsWith(locale, "uk") ||
+             base::StartsWith(locale, "be") || base::StartsWith(locale, "kk");
+-  auto t = [ru](const char* en, const char* ru_text) {
+-    return ru ? ru_text : en;
++  const bool ko = locale.starts_with("ko");
++  auto t = [ru, ko](const char* en, const char* ru_text, const char* ko_text) {
++    return ko ? ko_text : (ru ? ru_text : en);
+   };
+   std::string pick(persona);
+   if (pick != "developer" && pick != "designer" && pick != "manager" &&
+@@ -198,24 +199,24 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
+   if (pick == "developer") {
+     p.mode = "developer";
+     p.color = "#7f7fd5";
+-    p.title = t("Set up for building things", "Для разработчика");
+-    p.spaces = {MakeSpace(t("Work", "Работа"), "💼", "#7f7fd5"),
+-                MakeSpace(t("Personal", "Личное"), "🏠", "#43cea2")};
++    p.title = t("Set up for building things", "Для разработчика", "개발용으로 설정");
++    p.spaces = {MakeSpace(t("Work", "Работа", "업무용"), "💼", "#7f7fd5"),
++                MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#43cea2")};
+     favorites = {"github", "linear", slack ? "slack" : "gmail", "claude"};
+   } else if (pick == "designer") {
+     p.mode = "creative";
+     p.color = "#c471f5";
+-    p.title = t("Set up for design work", "Для дизайнера");
+-    p.spaces = {MakeSpace(t("Projects", "Проекты"), "🎨", "#c471f5"),
+-                MakeSpace(t("Inspiration", "Вдохновение"), "💡", "#f7b267"),
+-                MakeSpace(t("Personal", "Личное"), "🏠", "#43cea2")};
++    p.title = t("Set up for design work", "Для дизайнера", "디자인용으로 설정");
++    p.spaces = {MakeSpace(t("Projects", "Проекты", "프로젝트"), "🎨", "#c471f5"),
++                MakeSpace(t("Inspiration", "Вдохновение", "아이디어"), "💡", "#f7b267"),
++                MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#43cea2")};
+     favorites = {"figma", "dribbble", "pinterest", slack ? "slack" : "gmail"};
+   } else if (pick == "manager") {
+     p.mode = "creative";
+     p.color = "#4facfe";
+-    p.title = t("Set up for teamwork", "Для работы с командой");
+-    p.spaces = {MakeSpace(t("Work", "Работа"), "💼", "#4facfe"),
+-                MakeSpace(t("Personal", "Личное"), "🏠", "#43cea2")};
++    p.title = t("Set up for teamwork", "Для работы с командой", "협업용으로 설정");
++    p.spaces = {MakeSpace(t("Work", "Работа", "업무용"), "💼", "#4facfe"),
++                MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#43cea2")};
+     bool outlook = std::ranges::any_of(apps, [](const std::string& a) {
+       return a.find("Outlook") != std::string::npos;
+     });
+@@ -225,8 +226,8 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
+   } else {
+     p.mode = "everyday";
+     p.color = "#8a8fe0";
+-    p.title = t("Set up for everyday browsing", "Для каждого дня");
+-    p.spaces = {MakeSpace(t("Personal", "Личное"), "🏠", "#8a8fe0")};
++    p.title = t("Set up for everyday browsing", "Для каждого дня", "일상용으로 설정");
++    p.spaces = {MakeSpace(t("Personal", "Личное", "개인용"), "🏠", "#8a8fe0")};
+     favorites = {"gmail", "youtube", "maps", ru ? "telegram" : "whatsapp"};
+   }
+   for (std::string_view id : favorites) {
+diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
+index fba02fa170..19953878a3 100644
+--- a/chrome/browser/meridian/setup_profile_unittest.cc
++++ b/chrome/browser/meridian/setup_profile_unittest.cc
+@@ -83,6 +83,13 @@ std::vector<std::string> Names(const std::vector<Space>& spaces) {
+   return out;
+ }
+ 
++TEST(SetupProfileTest, KoreanSetupNames) {
++  EXPECT_EQ(Names(ProposeSetup({}, "ko-KR", "manager").spaces),
++            (std::vector<std::string>{"업무용", "개인용"}));
++  EXPECT_EQ(Names(ProposeSetup({}, "ko", "everyday").spaces),
++            (std::vector<std::string>{"개인용"}));
++}
++
+ TEST(SetupProfileTest, SpaceNamesCompareWithoutCaseOrEmoji) {
+   EXPECT_EQ(SpaceNameKey("Work"), "work");
+   EXPECT_EQ(SpaceNameKey("💼 Work"), SpaceNameKey("work"));
+diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
+index 8622d25676..a45f3f4481 100644
+--- a/chrome/browser/meridian/sidebar_service.cc
++++ b/chrome/browser/meridian/sidebar_service.cc
+@@ -206,8 +206,10 @@ class SidebarService::Serializer
+   raw_ptr<SidebarService> service_;
+ };
+ 
+-SidebarService::SidebarService(const base::FilePath& profile_path)
+-    : serializer_(std::make_unique<Serializer>(this)) {
++SidebarService::SidebarService(const base::FilePath& profile_path,
++                               std::string default_space_name)
++    : default_space_name_(std::move(default_space_name)),
++      serializer_(std::make_unique<Serializer>(this)) {
+   if (profile_path.empty()) {
+     OnLoaded(std::nullopt);
+     return;
+@@ -280,7 +282,7 @@ void SidebarService::EnsureDefaultSpace() {
+   if (spaces_.empty()) {
+     Space space;
+     space.id = NewId();
+-    space.name = "Personal";
++    space.name = default_space_name_;
+     space.color = kDefaultColor;
+     space.color2 = kDefaultColor;
+     spaces_.push_back(std::move(space));
+diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
+index 62cee1025b..abac6231a5 100644
+--- a/chrome/browser/meridian/sidebar_service.h
++++ b/chrome/browser/meridian/sidebar_service.h
+@@ -91,7 +91,8 @@ class SidebarService : public KeyedService {
+   };
+ 
+   // `profile_path` empty: nothing is read or written.
+-  explicit SidebarService(const base::FilePath& profile_path);
++  explicit SidebarService(const base::FilePath& profile_path,
++                          std::string default_space_name = "Personal");
+   SidebarService(const SidebarService&) = delete;
+   SidebarService& operator=(const SidebarService&) = delete;
+   ~SidebarService() override;
+@@ -197,6 +198,7 @@ class SidebarService : public KeyedService {
+   std::vector<const std::vector<Item>*> FavoriteLists() const;
+   void Changed();
+ 
++  const std::string default_space_name_;
+   std::vector<Space> spaces_;
+   std::vector<Item> favorites_;
+   std::string main_profile_name_ = "Default";
+diff --git a/chrome/browser/meridian/sidebar_service_factory.cc b/chrome/browser/meridian/sidebar_service_factory.cc
+index ee42090c52..a3787ce16a 100644
+--- a/chrome/browser/meridian/sidebar_service_factory.cc
++++ b/chrome/browser/meridian/sidebar_service_factory.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/meridian/sidebar_service_factory.h"
+ 
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/archive_service.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/sidebar_service.h"
+@@ -39,7 +40,9 @@ SidebarServiceFactory::BuildServiceInstanceForBrowserContext(
+     content::BrowserContext* context) const {
+   Profile* profile = Profile::FromBrowserContext(context);
+   return std::make_unique<SidebarService>(
+-      profile->IsOffTheRecord() ? base::FilePath() : profile->GetPath());
++      profile->IsOffTheRecord() ? base::FilePath() : profile->GetPath(),
++      g_browser_process->GetApplicationLocale().starts_with("ko") ? "개인용"
++                                                                  : "Personal");
+ }
+ 
+ // static

@@ -17,7 +17,7 @@ if (typeof ICON_PATHS === 'object' && !ICON_PATHS.camera) {
 
 const ST = {
   on: false,
-  lang: /^ru\b/i.test(document.documentElement.lang || navigator.language || '') ? 'ru' : 'en',
+  lang: WB_KO ? 'ko' : /^ru\b/i.test(document.documentElement.lang || navigator.language || '') ? 'ru' : 'en',
   persona: 'designer',
   view: 'studio',        // 'studio' | 'workbench'
   current: '',           // the task (terminal id) shown
@@ -200,7 +200,8 @@ async function studioBoot() {
   if (!info?.enabled) return;
   ST.on = true;
   ST.info = info;
-  if (info.lang === 'ru' || info.lang === 'en') ST.lang = info.lang;
+  if (WB_KO || info.lang === 'ko') ST.lang = 'ko';
+  else if (info.lang === 'ru' || info.lang === 'en') ST.lang = info.lang;
   document.documentElement.lang = ST.lang;
   if (['designer', 'manager', 'developer', 'everyday'].includes(info.persona)) ST.persona = info.persona;
   // One view (the separate «Cards» board is gone).

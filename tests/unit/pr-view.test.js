@@ -54,3 +54,13 @@ test('the review prompt asks for the json block; the message to the author lists
 test('findings written on one line, as the prompt shows them', () => {
   assert.deepEqual(plain(ctx.prParseFindings('Done. ```json {"findings":[{"file":"a.js","line":1,"severity":"risk","text":"t"}]} ```')), [{ file: 'a.js', line: 1, severity: 'risk', text: 't' }]);
 });
+
+test('Korean check summaries preserve the status and counts', () => {
+  const pass = { conclusion: 'SUCCESS' };
+  const fail = { conclusion: 'FAILURE' };
+  const pending = { status: 'IN_PROGRESS' };
+  assert.deepEqual(plain(ctx.prChecks([], true)), { text: '검사 항목 없음', state: 'none' });
+  assert.deepEqual(plain(ctx.prChecks([pass], true)), { text: '검사 1개 모두 통과', state: 'ok' });
+  assert.deepEqual(plain(ctx.prChecks([pass, pending], true)), { text: '검사 1개 진행 중 · 1개 통과', state: 'pending' });
+  assert.deepEqual(plain(ctx.prChecks([pass, fail], true)), { text: '검사 2개 중 1개 실패', state: 'fail' });
+});

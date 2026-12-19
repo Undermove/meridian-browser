@@ -32,7 +32,7 @@ function copyMenuSwitch(pop) {
   if (pop.dataset.from !== 'chats') return;
   const box = document.createElement('div');
   box.className = 'am-copy';
-  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">Own copy of the project</span>
+  box.innerHTML = `<label class="am-switch"><span class="am-text"><span class="am-name">${wbLabel("Own copy of the project")}</span>
     <span class="am-sub"></span></span><span class="switch copy-switch"><input type="checkbox" id="chat-copy-on"${COPY.on ? ' checked' : ''}><span></span></span></label>`;
   const sub = box.querySelector('.am-sub');
   const say = () => { sub.textContent = COPY.on
@@ -130,12 +130,12 @@ function copySiteSeen(t, url) {
 
 function copySiteOpen(t) {
   const c = copyOf(t);
-  if (!c?.site) { toast('Its site isn’t running'); return; }
+  if (!c?.site) { toast(wbLabel('Its site isn’t running')); return; }
   wb.toHost({ type: 'preview', url: c.site });
   c.siteLater = true;
   let host = c.site;
   try { host = new URL(c.site).host; } catch {}
-  toast(`Opened ${host} next to “${copyShown(t)}”`);
+  toast(WB_KO ? `‘${copyShown(t)}’ 옆에 ${host} 사이트를 열었습니다` : `Opened ${host} next to “${copyShown(t)}”`);
   if (typeof chatBannerRender === 'function') chatBannerRender();
 }
 
@@ -149,7 +149,7 @@ function copySiteBanner(t) {
     key: `copy|${t.id}|${c.site}`,
     cls: 'copy-site',
     html: `<p>Its site is up: <b class="copy-mono">${esc(host)}</b> (this chat’s copy).</p>
-      <button class="btn small accent" data-a="site-open">Open next to the chat</button><button class="btn small" data-a="site-later">Not now</button>`,
+      <button class="btn small accent" data-a="site-open">${wbLabel("Open next to the chat")}</button><button class="btn small" data-a="site-later">${wbLabel("Not now")}</button>`,
     act: (a) => {
       if (a === 'site-open') copySiteOpen(t);
       if (a === 'site-later') { c.siteLater = true; chatBannerRender(); t.xterm.focus(); }
@@ -163,9 +163,9 @@ function copyMenuItems(t) {
   const c = copyOf(t);
   if (!c) return [];
   return [
-    { a: 'copy-bring', label: 'Bring changes into the project…' },
-    { a: 'copy-site', label: `Open its site${c.site ? '' : ' (not running)'}` },
-    { a: 'copy-reveal', label: `Show the copy in ${copyFolderApp()}` },
+    { a: 'copy-bring', label: wbLabel('Bring changes into the project…') },
+    { a: 'copy-site', label: WB_KO ? `사이트 열기${c.site ? '' : ' (실행 중지됨)'}` : `Open its site${c.site ? '' : ' (not running)'}` },
+    { a: 'copy-reveal', label: WB_KO ? `${copyFolderApp()}에서 복사본 보기` : `Show the copy in ${copyFolderApp()}` },
   ];
 }
 
@@ -198,7 +198,7 @@ async function copyBring(t) {
       m.innerHTML = `<h3>Bring “${esc(name)}” into the project</h3>
         <p>${info.files ? `${files(info.files)} changed` : 'Nothing changed yet'} on <span class="copy-mono">${esc(c.branch)}</span>. Uncommitted changes are committed first with the chat’s summary.</p>
         <div class="copy-opts" role="radiogroup">${opts.map(([k, title, sub]) => `<label class="copy-opt${pick === k ? ' on' : ''}"><input type="radio" name="copy-bring" value="${k}"${pick === k ? ' checked' : ''}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`).join('')}</div>
-        <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn accent" data-a="go">${pick === 'merge' ? 'Merge' : pick === 'pr' ? 'Open pull request' : 'Done'}</button></div>`;
+        <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel("Cancel")}</button><button class="btn accent" data-a="go">${pick === 'merge' ? wbLabel('Merge') : pick === 'pr' ? wbLabel('Open pull request') : wbLabel('Done')}</button></div>`;
       for (const i of m.querySelectorAll('input[name=copy-bring]')) i.addEventListener('change', () => { pick = i.value; draw(); });
     };
     draw();
@@ -224,7 +224,7 @@ async function copyBringGo(t, pick, into, count) {
     let r;
     try { r = await wb.chatCopy('merge', { slug: c.slug }); } catch (err) { toast(clean(err), 6000); return; }
     if (r.ok) {
-      toast(`Merged into ${into} · ${r.files} file${r.files === 1 ? '' : 's'}`);
+      toast(WB_KO ? `${into} 브랜치에 병합했습니다 · 파일 ${r.files}개` : `Merged into ${into} · ${r.files} file${r.files === 1 ? '' : 's'}`);
       t.copy.merged = true;
       if (typeof scmRefresh === 'function') scmRefresh();
       return;
@@ -235,7 +235,7 @@ async function copyBringGo(t, pick, into, count) {
       toast(`${into} changed too: “${copyShown(t)}” resolves the clash and asks you first`, 5000);
       return;
     }
-    toast(`Couldn’t merge: ${r.error || 'git merge failed'}`, 6000);
+    toast(WB_KO ? `병합하지 못했습니다. ${r.error || 'Git 병합 오류'}` : `Couldn’t merge: ${r.error || 'git merge failed'}`, 6000);
     return;
   }
   // A pull request: the branch pushed, then gh.
@@ -265,7 +265,7 @@ async function copyCloseAsk(t) {
   return new Promise((resolve) => {
     modal(`<h3>Close “${esc(copyShown(t))}”</h3>
       <p>${left ? `Its copy has <b>${left} changed file${left === 1 ? '' : 's'}</b> not in your project yet.` : 'Its changes are in your project.'} What about the copy?</p>
-      <div class="modal-actions"><button class="btn" data-a="cancel">Cancel</button><button class="btn" data-a="keep">Keep the copy</button><button class="btn ${left ? 'danger' : 'accent'}" data-a="delete">${left ? 'Delete copy and changes' : 'Delete the copy'}</button></div>
+      <div class="modal-actions"><button class="btn" data-a="cancel">${wbLabel("Cancel")}</button><button class="btn" data-a="keep">${wbLabel("Keep the copy")}</button><button class="btn ${left ? 'danger' : 'accent'}" data-a="delete">${left ? wbLabel('Delete copy and changes') : wbLabel('Delete the copy')}</button></div>
       <p class="copy-note">A kept copy comes back with the chat, and its branch stays in git either way.</p>`, (m, close) => {
       m.classList.add('copy-modal');
       setTimeout(() => $('[data-a="cancel"]', m)?.focus(), 0);
@@ -279,6 +279,6 @@ async function copyCloseAsk(t) {
 async function copyRemove(t) {
   try {
     await wb.chatCopy('remove', { slug: t.copy.slug });
-    toast(`Chat closed · copy deleted (branch ${t.copy.branch} stays in git)`);
+    toast(WB_KO ? `채팅을 닫고 복사본을 삭제했습니다. ${t.copy.branch} 브랜치는 Git에 남아 있습니다.` : `Chat closed · copy deleted (branch ${t.copy.branch} stays in git)`);
   } catch (err) { toast(`Couldn’t delete the copy: ${String(err.message).replace(/^Error: /, '')}`, 6000); }
 }

@@ -1,0 +1,76 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {launch, SB} from './harness.mjs';
+
+test('Korean WebUI keeps English command names searchable', async () => {
+  const b = await launch([]);
+  try {
+    await b.waitFor(`${SB}.getElementById('newTabButton')`);
+    for (const lang of ['ko', 'ko-KR', 'en', 'fr', 'ru']) {
+      const korean = lang.startsWith('ko');
+      const result = await b.eval(`(async () => {
+        document.documentElement.lang = '${lang}';
+        const sidebar = app.$.tabstrip;
+        sidebar.requestUpdate();
+        await sidebar.updateComplete;
+        const {FEATURES, SETTINGS_FEATURES, featureMatch} =
+            await import('./meridian/command_bar.js');
+        const {settingLabel} = await import('./meridian/settings_index.js');
+        const library = FEATURES.find(f => f.id === 'library');
+        const theme = SETTINGS_FEATURES.find(f => f.id === 'set:theme');
+        return [settingLabel('Air Traffic Control'), settingLabel('Mission Control'),
+                ${SB}.getElementById('tidyToday').textContent.trim(),
+                ${SB}.getElementById('newTabButton').textContent.trim(),
+                featureMatch(library, 'library'), featureMatch(library, '라이브러리'),
+                featureMatch(theme, 'theme'), featureMatch(theme, '테마')];
+      })()`);
+      assert.deepEqual(result, [
+        korean ? '링크 열기 규칙' : 'Air Traffic Control',
+        korean ? '미션 컨트롤' : 'Mission Control',
+        korean ? '자동 정리' : 'Tidy',
+        korean ? '새 탭' : 'New Tab', 3, korean ? 3 : 0, 3, korean ? 3 : 0,
+      ]);
+    }
+  } finally {
+    await b.close();
+  }
+});
+
+test('Korean command search opens the library and keeps the English alias', async () => {
+  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const bar = 'app.$.commandBar';
+  const result = `${bar}.shadowRoot.querySelector('[data-id="library"]')`;
+  try {
+    await b.waitFor(`${SB}.getElementById('newTabButton')`);
+    assert.match(await b.eval('document.documentElement.lang'), /^ko(-|$)/i);
+    await b.waitFor(`${SB}.querySelector('.space-name')?.textContent.trim() === '개인용'`);
+    for (const query of ['library', '라이브러리']) {
+      await b.eval(`${bar}.show(true, '${query}')`);
+      await b.waitFor(`${result}?.textContent.includes('라이브러리')`);
+    }
+    await b.click(result);
+    await b.waitFor("app.$.library.open && app.hasAttribute('library-open')");
+    assert.match(await b.eval('app.$.library.shadowRoot.textContent'), /다운로드/);
+  } finally {
+    await b.close();
+  }
+});
+
+test('Korean Workbench localizes static controls without changing command IDs', async () => {
+  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  let page;
+  try {
+    await b.waitFor(`${SB}.getElementById('newTabButton')`);
+    await b.eval('app.$.tabstrip.runCommand(16, 0)');
+    page = await b.page('chrome://workbench');
+    await page.waitFor("!document.querySelector('#welcome').hidden", 15000);
+    assert.equal(await page.eval("document.querySelector('#open-folder').textContent.trim()"), '프로젝트 폴더 열기');
+    await page.waitFor("document.querySelector('#browser-tools .label')?.textContent.includes('브라우저 도구')");
+    assert.equal(await page.eval("document.querySelector('#term-new').title"), '새 셸');
+    assert.equal(await page.eval("builtinCommands().find(c => c.id === 'shell').displayTitle"),
+                 '터미널에서 새 셸 열기');
+  } finally {
+    page?.close();
+    await b.close();
+  }
+});
