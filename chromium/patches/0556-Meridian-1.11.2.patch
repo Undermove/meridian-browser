@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Sat, 19 Dec 2026 12:37:37 +0400
+Subject: [PATCH] Meridian 1.11.2
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/update_check.h | 2 +-
+ third_party/ffmpeg                     | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
+index 575ba504957..b8b9ec36d45 100644
+--- a/chrome/browser/meridian/update_check.h
++++ b/chrome/browser/meridian/update_check.h
+@@ -18,7 +18,7 @@
+ namespace meridian::update {
+ 
+ // This build's version (the release tag without "v").
+-inline constexpr char kVersion[] = "1.11.1";
++inline constexpr char kVersion[] = "1.11.2";
+ 
+ // GitHub's latest release of Meridian.
+ inline constexpr char kFeed[] =
+diff --git a/third_party/ffmpeg b/third_party/ffmpeg
+index 69fcec9338c..aa95d18c91b 160000
+--- a/third_party/ffmpeg
++++ b/third_party/ffmpeg
+@@ -1 +1 @@
+-Subproject commit 69fcec9338cdd9f1c48ee80851c2edbb337328b7
++Subproject commit aa95d18c91bfd31b33252bcaf7a130253539fc17
