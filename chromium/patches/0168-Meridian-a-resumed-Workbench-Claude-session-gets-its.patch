@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 00:47:28 +0400
-Subject: [PATCH 168/535] Meridian: a resumed Workbench Claude session gets its
+Subject: [PATCH 168/558] Meridian: a resumed Workbench Claude session gets its
  permission mode back
 
 The hooks' permission_mode reaches Mission Control and the Workbench; it is
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 49 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 499a80fdd1a2c..cc304bd867a62 100644
+index 499a80fdd1a..cc304bd867a 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -135,6 +135,11 @@ base::Value OptString(const std::string& s) {
@@ -55,7 +55,7 @@ index 499a80fdd1a2c..cc304bd867a62 100644
    }
    return base::DictValue()
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index f76451870b4a8..8602dce67eaac 100644
+index f76451870b4..8602dce67ea 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -34,6 +34,10 @@ namespace meridian::mission {
@@ -79,7 +79,7 @@ index f76451870b4a8..8602dce67eaac 100644
  
    Node* AddNode(Node node);
 diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
-index 95ae4b8068c4a..dff15347d9d18 100644
+index 95ae4b8068c..dff15347d9d 100644
 --- a/chrome/browser/meridian/mission/mission_hook.cc
 +++ b/chrome/browser/meridian/mission/mission_hook.cc
 @@ -429,6 +429,9 @@ base::DictValue FromClaudeEvent(const base::DictValue& ev) {
@@ -93,7 +93,7 @@ index 95ae4b8068c4a..dff15347d9d18 100644
    SetIf(out, "tool_use_id", Str(ev.Find("tool_use_id"), 80));
    if (tool) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 6034c5fbe5739..a9ddfdfdfe893 100644
+index 6034c5fbe57..a9ddfdfdfe8 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -680,12 +680,19 @@ void WorkbenchHandler::Dispatch(const std::string& method,

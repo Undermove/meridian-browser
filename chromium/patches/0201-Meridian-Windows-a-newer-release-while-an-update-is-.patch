@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 20 Nov 2026 10:45:41 +0400
-Subject: [PATCH 201/535] Meridian: Windows: a newer release while an update is
+Subject: [PATCH 201/558] Meridian: Windows: a newer release while an update is
  ready replaces it
 
 As on macOS (0200): the Windows updater stopped checking once an installer was
@@ -17,7 +17,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 68 insertions(+), 25 deletions(-)
 
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
-index 683a82365f3d7..ab9a2e1f516a3 100644
+index 683a82365f3..ab9a2e1f516 100644
 --- a/chrome/browser/meridian/updater_win.cc
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -264,15 +264,19 @@ void Updater::CheckNow() {

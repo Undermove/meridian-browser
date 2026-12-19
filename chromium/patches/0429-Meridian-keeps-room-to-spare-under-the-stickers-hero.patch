@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 22:00:58 +0400
-Subject: [PATCH 429/535] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+Subject: [PATCH 429/558] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
  =?UTF-8?q?=D0=B2=D1=8B=3F=C2=BB=20keeps=20room=20to=20spare=20under=20the?=
  =?UTF-8?q?=20stickers=20(hero=5Flayout=201280=C3=97800:=20the=20note=202?=
  =?UTF-8?q?=20px=20over)?=
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 3b176e5e941e4..e718da3713176 100644
+index 3b176e5e941..e718da37131 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -258,6 +258,8 @@ export class MeridianHeroPickerElement extends CrLitElement {

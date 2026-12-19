@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 12:22:11 +0400
-Subject: [PATCH 280/535] Meridian: tests in the background keep every window
+Subject: [PATCH 280/558] Meridian: tests in the background keep every window
  there
 
 During profiles.test.mjs a window showing a Work-profile space came to
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 131 insertions(+), 13 deletions(-)
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 5a57882041bad..8703d61e1da85 100644
+index 5a57882041b..8703d61e1da 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -944,16 +944,69 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
@@ -158,7 +158,7 @@ index 5a57882041bad..8703d61e1da85 100644
      [NSTimer scheduledTimerWithTimeInterval:0.05
                                      repeats:YES
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 4c621aa27c360..c44a160c4bad6 100644
+index 4c621aa27c3..c44a160c4ba 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -961,4 +961,11 @@ interface SidebarHandler {
@@ -174,7 +174,7 @@ index 4c621aa27c360..c44a160c4bad6 100644
 +                            int32 may_switch_space, int32 windows);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 6f1ca45342fd6..e5aa237b7c4cf 100644
+index 6f1ca45342f..e5aa237b7c4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4189,6 +4189,11 @@ void SidebarHandler::TestWindowState(TestWindowStateCallback callback) {
@@ -190,7 +190,7 @@ index 6f1ca45342fd6..e5aa237b7c4cf 100644
  // not a browser window), each "PictureInPicture onTop=0|1 top=<hit test 12px
  // under the top edge, mid-width> page=<hit test 40% down>". Spaces of the
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 95ce8a45f8703..04055b3b6a6c6 100644
+index 95ce8a45f87..04055b3b6a6 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -325,6 +325,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -202,7 +202,7 @@ index 95ce8a45f8703..04055b3b6a6c6 100644
    void CanShareTabInstead(const tabs_api::NodeId& tab_id,
                            CanShareTabInsteadCallback callback) override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 995d21ec3ee41..1031ab8510320 100644
+index 995d21ec3ee..1031ab85103 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -266,6 +266,33 @@ void SidebarHandler::TestWindowState(TestWindowStateCallback callback) {

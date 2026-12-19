@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 19:11:21 +0400
-Subject: [PATCH 018/535] =?UTF-8?q?Meridian:=20settings=20(General,=20Link?=
+Subject: [PATCH 018/558] =?UTF-8?q?Meridian:=20settings=20(General,=20Link?=
  =?UTF-8?q?s/Air=20Traffic=20Control,=20Advanced),=20sidebar=20on=20the=20?=
  =?UTF-8?q?right,=20=E2=8C=98,=20opens=20them?=
 MIME-Version: 1.0
@@ -35,7 +35,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/settings.ts
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 21b42db962b74..09cc890bd88d5 100644
+index 21b42db962b..09cc890bd88 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -83,6 +83,7 @@
@@ -59,7 +59,7 @@ index 21b42db962b74..09cc890bd88d5 100644
      chrome::OpenOptionsWindow(profile);
    }
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 679ff7f518cb8..c073af2b5b9a9 100644
+index 679ff7f518c..c073af2b5b9 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -78,6 +78,7 @@ source_set("meridian") {
@@ -79,7 +79,7 @@ index 679ff7f518cb8..c073af2b5b9a9 100644
      "//services/network/public/mojom",
      "//sql",
 diff --git a/chrome/browser/meridian/atc.cc b/chrome/browser/meridian/atc.cc
-index 72d4f9bd3730b..ab6b08b6d7584 100644
+index 72d4f9bd373..ab6b08b6d75 100644
 --- a/chrome/browser/meridian/atc.cc
 +++ b/chrome/browser/meridian/atc.cc
 @@ -121,11 +121,51 @@ AtcRoute RouteLink(const base::DictValue& atc,
@@ -136,7 +136,7 @@ index 72d4f9bd3730b..ab6b08b6d7584 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/atc.h b/chrome/browser/meridian/atc.h
-index d1312a8f4aa5d..8fb11f958619b 100644
+index d1312a8f4aa..8fb11f95861 100644
 --- a/chrome/browser/meridian/atc.h
 +++ b/chrome/browser/meridian/atc.h
 @@ -5,6 +5,7 @@
@@ -163,7 +163,7 @@ index d1312a8f4aa5d..8fb11f958619b 100644
                     const GURL& url,
                     const std::vector<std::string>& space_ids);
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 0a6f033f4fdd8..e6bdbb8eb4c1d 100644
+index 0a6f033f4fd..e6bdbb8eb4c 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -12,6 +12,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -176,7 +176,7 @@ index 0a6f033f4fdd8..e6bdbb8eb4c1d 100644
  
  }  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index e53f4cd4e8d15..fa8d1a127411e 100644
+index e53f4cd4e8d..fa8d1a12741 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -17,6 +17,10 @@ inline constexpr char kAtc[] = "meridian.atc";
@@ -191,7 +191,7 @@ index e53f4cd4e8d15..fa8d1a127411e 100644
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 0009481490030..d0c89b90574c6 100644
+index 00094814900..d0c89b90574 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -69,6 +69,8 @@ struct SidebarState {
@@ -260,7 +260,7 @@ index 0009481490030..d0c89b90574c6 100644
    ExpandPeek(tabs_api.mojom.NodeId tab_id);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7f4eeb2eeee72..2c75d47a4219a 100644
+index 7f4eeb2eeee..2c75d47a421 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -18,6 +18,10 @@
@@ -498,7 +498,7 @@ index 7f4eeb2eeee72..2c75d47a4219a 100644
    // automation passes) keeps it closed.
    const base::CommandLine* cl = base::CommandLine::ForCurrentProcess();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 37ee5af85c6f5..f90e0cc295d6a 100644
+index 37ee5af85c6..f90e0cc295d 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -12,6 +12,7 @@
@@ -555,7 +555,7 @@ index 37ee5af85c6f5..f90e0cc295d6a 100644
    mojo::Remote<mojom::SidebarPage> page_;
    mojo::Receiver<mojom::SidebarHandler> receiver_;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 81a8ca4bd7151..e41e5d131f071 100644
+index 81a8ca4bd71..e41e5d131f0 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -38,6 +38,8 @@ build_webui("build") {
@@ -576,7 +576,7 @@ index 81a8ca4bd7151..e41e5d131f071 100644
      "meridian/sidebar.css",
      "side_panel.css",
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index b733509c767ed..c59ef3f2569bf 100644
+index b733509c767..c59ef3f2569 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -401,3 +401,51 @@ cr-icon-button[hidden] {
@@ -632,7 +632,7 @@ index b733509c767ed..c59ef3f2569bf 100644
 +  padding: var(--meridian-gap);
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 5e1ba04d0768a..bb6035b227340 100644
+index 5e1ba04d076..bb6035b2273 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -67,7 +67,9 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -657,7 +657,7 @@ index 5e1ba04d0768a..bb6035b227340 100644
      <span class="host">${this.urlHost_}</span>
      <button id="openInMeridian" title="Open in Meridian"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 720e902ce36c0..c857cfd2dd917 100644
+index 720e902ce36..c857cfd2dd9 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -13,6 +13,7 @@ import './webview.js';
@@ -716,7 +716,7 @@ index 720e902ce36c0..c857cfd2dd917 100644
      this.little_ = e.detail;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index 3c51f44a34467..0706a9386ffbc 100644
+index 3c51f44a344..0706a9386ff 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -21,6 +21,7 @@ export type IconName =
@@ -738,7 +738,7 @@ index 3c51f44a34467..0706a9386ffbc 100644
      case 'pin':
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
 new file mode 100644
-index 0000000000000..313f7fd69cb95
+index 00000000000..313f7fd69cb
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -0,0 +1,424 @@
@@ -1168,7 +1168,7 @@ index 0000000000000..313f7fd69cb95
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 new file mode 100644
-index 0000000000000..567eec0e68d79
+index 00000000000..567eec0e68d
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -0,0 +1,320 @@
@@ -1494,7 +1494,7 @@ index 0000000000000..567eec0e68d79
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
 new file mode 100644
-index 0000000000000..db19375db9c43
+index 00000000000..db19375db9c
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -0,0 +1,302 @@
@@ -1801,7 +1801,7 @@ index 0000000000000..db19375db9c43
 +
 +customElements.define(MeridianSettingsElement.is, MeridianSettingsElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 4f3ac80b6f709..342f9ec4cf7c0 100644
+index 4f3ac80b6f7..342f9ec4cf7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -248,6 +248,7 @@ export class MeridianSidebarElement extends CrLitElement implements

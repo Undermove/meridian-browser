@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 15:12:49 +0400
-Subject: [PATCH 327/535] Meridian: the report scrubber's test makes its fake
+Subject: [PATCH 327/558] Meridian: the report scrubber's test makes its fake
  keys at run time
 
 GitHub's secret scanning took the Google API key shaped string in
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 16 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/meridian/report_unittest.cc b/chrome/browser/meridian/report_unittest.cc
-index 4dfe42b8bb39b..6e0bf97097ffc 100644
+index 4dfe42b8bb3..6e0bf97097f 100644
 --- a/chrome/browser/meridian/report_unittest.cc
 +++ b/chrome/browser/meridian/report_unittest.cc
 @@ -60,19 +60,23 @@ TEST(ReportScrubTest, NoAddresses) {

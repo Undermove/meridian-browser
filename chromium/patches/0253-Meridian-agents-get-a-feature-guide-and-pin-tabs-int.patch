@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 22:13:24 +0400
-Subject: [PATCH 253/535] Meridian: agents get a feature guide and pin tabs
+Subject: [PATCH 253/558] Meridian: agents get a feature guide and pin tabs
  into a folder
 
 meridian_guide (read-only) returns a short guide to what Meridian can do,
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 119 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index ef3bf76b139cc..b0e7f5b32e0c0 100644
+index ef3bf76b139..b0e7f5b32e0 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -791,6 +791,7 @@ void AgentService::Run(std::unique_ptr<Call> call) {
@@ -168,7 +168,7 @@ index ef3bf76b139cc..b0e7f5b32e0c0 100644
  
  void AgentService::UploadFile(std::unique_ptr<Call> call) {
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index ba295e2bdec28..e36498667b669 100644
+index ba295e2bdec..e36498667b6 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -96,6 +96,7 @@ class AgentService : public KeyedService {
@@ -180,7 +180,7 @@ index ba295e2bdec28..e36498667b669 100644
    void SearchTabs(std::unique_ptr<Call> call);
    void SearchHistory(std::unique_ptr<Call> call);
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index c5599a4e0930d..d5e45674347f1 100644
+index c5599a4e093..d5e45674347 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -487,7 +487,7 @@

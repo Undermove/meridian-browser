@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:46:06 +0400
-Subject: [PATCH 414/535] Meridian beta5.3: a demo's end closes the toolkit's
+Subject: [PATCH 414/558] Meridian beta5.3: a demo's end closes the toolkit's
  panels on the example too
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index cd34b0a099a07..d696b0c8aa461 100644
+index cd34b0a099a..d696b0c8aa4 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -559,7 +559,15 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,

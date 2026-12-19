@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 15 Dec 2026 15:59:40 +0400
-Subject: [PATCH] Meridian: computer_do over MCP: agents ask Space Dive to do
- something on the Mac
+Subject: [PATCH 540/558] Meridian: computer_do over MCP: agents ask Space Dive
+ to do something on the Mac
 
 The goal goes to the Space Dive sidecar's socket; its result comes back.
 When Space Dive is off, the agent hears so at once.

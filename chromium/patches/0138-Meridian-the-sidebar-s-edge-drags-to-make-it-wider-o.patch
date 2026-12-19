@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 16 Nov 2026 01:11:00 +0400
-Subject: [PATCH 138/535] Meridian: the sidebar's edge drags to make it wider
+Subject: [PATCH 138/558] Meridian: the sidebar's edge drags to make it wider
  or narrower
 
 Arc's sidebar resizes; Meridian's was 276 px and nothing else. Its inner
@@ -23,7 +23,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  3 files changed, 119 insertions(+)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 35d2a488aae13..b2b5763775916 100644
+index 35d2a488aae..b2b57637759 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -93,6 +93,43 @@
@@ -71,7 +71,7 @@ index 35d2a488aae13..b2b5763775916 100644
    app-region: drag;
    -webkit-app-region: drag;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 558f483b62886..a631ec5547345 100644
+index 558f483b628..a631ec55473 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -150,6 +150,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -84,7 +84,7 @@ index 558f483b62886..a631ec5547345 100644
    <meridian-command-bar id="commandBar" .tabs="${this.commandBarTabs_}"
        @command-bar-switch-tab="${this.onCommandBarSwitchTab_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index c7c937661a978..c718473fa1d4c 100644
+index c7c937661a9..c718473fa1d 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -61,6 +61,20 @@ import {isWindows} from './meridian/keys.js';

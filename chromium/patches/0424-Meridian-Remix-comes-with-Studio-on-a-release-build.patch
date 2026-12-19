@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 20:43:36 +0400
-Subject: [PATCH 424/535] Meridian: Remix comes with Studio on a release build
+Subject: [PATCH 424/558] Meridian: Remix comes with Studio on a release build
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 11 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
-index 615619c1ca9b0..78cec4a7b0a2e 100644
+index 615619c1ca9..78cec4a7b0a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
 @@ -17,6 +17,12 @@ const FLAG_KEY = 'meridian.remix';
@@ -45,7 +45,7 @@ index 615619c1ca9b0..78cec4a7b0a2e 100644
         loadTimeData.getBoolean('meridianBeta'));
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index fb05d7d716155..128f609704260 100644
+index fb05d7d7161..128f6097042 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -18,7 +18,7 @@ import type {IconName} from './icons.js';

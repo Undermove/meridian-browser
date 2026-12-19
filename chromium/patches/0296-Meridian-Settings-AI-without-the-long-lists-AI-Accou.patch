@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 16:12:35 +0400
-Subject: [PATCH 296/535] =?UTF-8?q?Meridian:=20Settings=20=E2=80=BA=20AI?=
+Subject: [PATCH 296/558] =?UTF-8?q?Meridian:=20Settings=20=E2=80=BA=20AI?=
  =?UTF-8?q?=20without=20the=20long=20lists;=20AI=20Accounts=20in=20a=20spa?=
  =?UTF-8?q?ce's=20menu;=20the=20offer=20to=20put=20subscriptions=20in=20th?=
  =?UTF-8?q?eir=20spaces?=
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 695 insertions(+), 59 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 355070b591154..f9d73280b7373 100644
+index 355070b5911..f9d73280b73 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4673,7 +4673,9 @@ void SidebarHandler::SignInAiAccount(const std::string& vendor_id,
@@ -40,7 +40,7 @@ index 355070b591154..f9d73280b7373 100644
                        return OpenInTerminal(command, title);
                      },
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 38ae6e45e555c..a681485fe68f4 100644
+index 38ae6e45e55..a681485fe68 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -637,3 +637,198 @@ select:focus {
@@ -243,7 +243,7 @@ index 38ae6e45e555c..a681485fe68f4 100644
 +  content: '⌄';
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 253a4cf4bae10..1d38b400ebb39 100644
+index 253a4cf4bae..1d38b400ebb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -405,91 +405,175 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -498,7 +498,7 @@ index 253a4cf4bae10..1d38b400ebb39 100644
  }
 +
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index d7d02a99583c3..67d5ed1f86aa2 100644
+index d7d02a99583..67d5ed1f86a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -90,8 +90,66 @@ export interface AiRow {
@@ -858,7 +858,7 @@ index d7d02a99583c3..67d5ed1f86aa2 100644
      this.handler_.forgetAiConsent(
          (e.currentTarget as HTMLElement).dataset['id'] || '');
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 4136004af6c2f..6425518894b84 100644
+index 4136004af6c..6425518894b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -33,6 +33,7 @@ import './tab_row.js';

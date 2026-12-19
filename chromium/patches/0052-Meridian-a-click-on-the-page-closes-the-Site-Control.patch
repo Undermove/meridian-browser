@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 03:30:05 +0400
-Subject: [PATCH 052/535] Meridian: a click on the page closes the Site Control
+Subject: [PATCH 052/558] Meridian: a click on the page closes the Site Control
  Center; hand cursor on buttons; no Sound row
 
 The page's own process got the click, so the controls stayed open; a layer
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  15 files changed, 56 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 181d84bcecd5c..7172bf1a482d4 100644
+index 181d84bcecd..7172bf1a482 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -198,7 +198,7 @@ enum Command {
@@ -43,7 +43,7 @@ index 181d84bcecd5c..7172bf1a482d4 100644
    string type;
    string label;
 diff --git a/chrome/browser/meridian/site_control.cc b/chrome/browser/meridian/site_control.cc
-index 3b41709014475..8f69b7d00a1e9 100644
+index 3b417090144..8f69b7d00a1 100644
 --- a/chrome/browser/meridian/site_control.cc
 +++ b/chrome/browser/meridian/site_control.cc
 @@ -49,7 +49,6 @@ constexpr Kind kKinds[] = {
@@ -55,7 +55,7 @@ index 3b41709014475..8f69b7d00a1e9 100644
       false},
      {"downloads", "Automatic downloads",
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
-index 7246c4bba7a95..d49e002bad2c2 100644
+index 7246c4bba7a..d49e002bad2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.css
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.css
 @@ -23,6 +23,10 @@ button {
@@ -70,7 +70,7 @@ index 7246c4bba7a95..d49e002bad2c2 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
-index c0f94d703fc20..ce066eccc6fe8 100644
+index c0f94d703fc..ce066eccc6f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.css
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.css
 @@ -29,6 +29,10 @@ button {
@@ -85,7 +85,7 @@ index c0f94d703fc20..ce066eccc6fe8 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/chat.css b/chrome/browser/resources/webui_browser/meridian/chat.css
-index 3a0d9d6398296..e6bd4c4a15b2d 100644
+index 3a0d9d63982..e6bd4c4a15b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/chat.css
 +++ b/chrome/browser/resources/webui_browser/meridian/chat.css
 @@ -33,6 +33,10 @@ button {
@@ -100,7 +100,7 @@ index 3a0d9d6398296..e6bd4c4a15b2d 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index c0f5002c8aa3a..5b906743aa24e 100644
+index c0f5002c8aa..5b906743aa2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -88,7 +88,7 @@ webui-browser-searchbox {
@@ -113,7 +113,7 @@ index c0f5002c8aa3a..5b906743aa24e 100644
  
  .ask:hover {
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.css b/chrome/browser/resources/webui_browser/meridian/home.css
-index dfb901dc17cb8..3321671316fe8 100644
+index dfb901dc17c..3321671316f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.css
 +++ b/chrome/browser/resources/webui_browser/meridian/home.css
 @@ -33,6 +33,10 @@ button {
@@ -128,7 +128,7 @@ index dfb901dc17cb8..3321671316fe8 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.css b/chrome/browser/resources/webui_browser/meridian/mission.css
-index 15a4f16f18fd7..e9d7dd73584a4 100644
+index 15a4f16f18f..e9d7dd73584 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.css
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.css
 @@ -29,6 +29,10 @@ button {
@@ -143,7 +143,7 @@ index 15a4f16f18fd7..e9d7dd73584a4 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index 3a39cf0720bb2..c69a81b31bb16 100644
+index 3a39cf0720b..c69a81b31bb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -31,6 +31,10 @@ button {
@@ -158,7 +158,7 @@ index 3a39cf0720bb2..c69a81b31bb16 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index f98fc78042b2c..1efa7008ae4cc 100644
+index f98fc78042b..1efa7008ae4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -37,6 +37,10 @@ button {
@@ -173,7 +173,7 @@ index f98fc78042b2c..1efa7008ae4cc 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index 8ae0c73d4414b..611f92d0ae211 100644
+index 8ae0c73d441..611f92d0ae2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -27,15 +27,25 @@ button {
@@ -204,7 +204,7 @@ index 8ae0c73d4414b..611f92d0ae211 100644
    max-height: calc(100vh - var(--y, 0px) - 16px);
    overflow-y: auto;
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 69048f2169b23..e3c31e511799f 100644
+index 69048f2169b..e3c31e51179 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -9,6 +9,7 @@ import type {MeridianSiteControlElement} from './site_control.js';
@@ -216,7 +216,7 @@ index 69048f2169b23..e3c31e511799f 100644
    <div class="quick">
      <button class="q" data-action="copy" @click="${this.onQuickClick_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index d7cfe052846f9..5af5be39186a8 100644
+index d7cfe052846..5af5be39186 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -32,7 +32,6 @@ const ICONS: Record<string, IconName> = {
@@ -241,7 +241,7 @@ index d7cfe052846f9..5af5be39186a8 100644
      this.fire('site-control-action', 'page-info');
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/theme_editor.css b/chrome/browser/resources/webui_browser/meridian/theme_editor.css
-index d7aa6c252c37f..a9943fc7b3da5 100644
+index d7aa6c252c3..a9943fc7b3d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/theme_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/theme_editor.css
 @@ -31,6 +31,10 @@ button {
@@ -256,7 +256,7 @@ index d7aa6c252c37f..a9943fc7b3da5 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/tidy.css b/chrome/browser/resources/webui_browser/meridian/tidy.css
-index 69d08420b7d64..e17da920ae525 100644
+index 69d08420b7d..e17da920ae5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tidy.css
 +++ b/chrome/browser/resources/webui_browser/meridian/tidy.css
 @@ -24,6 +24,10 @@ button {

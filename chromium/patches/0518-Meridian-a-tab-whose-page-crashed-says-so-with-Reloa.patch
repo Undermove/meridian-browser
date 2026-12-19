@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 10 Dec 2026 10:40:20 +0400
-Subject: [PATCH 518/535] Meridian: a tab whose page crashed says so, with
+Subject: [PATCH 518/558] Meridian: a tab whose page crashed says so, with
  Reload (Little windows looked stuck)
 
 ---
@@ -17,7 +17,7 @@ Subject: [PATCH 518/535] Meridian: a tab whose page crashed says so, with
  9 files changed, 122 insertions(+)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 091ce64949155..f1a5daccbeac8 100644
+index 091ce649491..f1a5daccbea 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -124,6 +124,9 @@ struct TabInfo {
@@ -31,7 +31,7 @@ index 091ce64949155..f1a5daccbeac8 100644
  
  // Two tabs side by side (Chromium split tabs), `start` on the left.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4534c66ff0df4..0621185b77550 100644
+index 4534c66ff0d..0621185b775 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -571,6 +571,11 @@ void SidebarHandler::OnTabChangedAt(tabs::TabInterface* tab,
@@ -60,7 +60,7 @@ index 4534c66ff0df4..0621185b77550 100644
      // Each split once, from its first tab.
      std::optional<split_tabs::SplitTabId> split_id = tab->GetSplit();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4dbfee40667a1..b30fa2442ce80 100644
+index 4dbfee40667..b30fa2442ce 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -553,6 +553,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -73,7 +73,7 @@ index 4dbfee40667a1..b30fa2442ce80 100644
    // mission::MissionControl::Observer:
    void OnMissionChanged(const base::DictValue& snapshot) override;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index b1c44f6566372..1b319a499c928 100644
+index b1c44f65663..1b319a499c9 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -149,6 +149,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -85,7 +85,7 @@ index b1c44f6566372..1b319a499c928 100644
          @meridian-little-changed="${this.onMeridianLittleChanged_}"
          @meridian-little-space="${this.onMeridianLittleSpace_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index a9b78d851d535..fdf165cdf6f67 100644
+index a9b78d851d5..fdf165cdf6f 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -908,6 +908,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -101,7 +101,7 @@ index a9b78d851d535..fdf165cdf6f67 100644
        e: CustomEvent<Array<{tab: string, opener: string}>>) {
      this.peeks_ = e.detail;
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index 58fbaf3554e3e..48bb44a02fe27 100644
+index 58fbaf3554e..48bb44a02fe 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -82,6 +82,18 @@ export class ContentRegionElement extends CrLitElement {
@@ -132,7 +132,7 @@ index 58fbaf3554e3e..48bb44a02fe27 100644
        this.activateTab(tabId);
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 820c3f98c67fa..7252ebeaaee40 100644
+index 820c3f98c67..7252ebeaaee 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -536,6 +536,8 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -145,7 +145,7 @@ index 820c3f98c67fa..7252ebeaaee40 100644
                state.tabs.filter(t => t.peek && t.openerId)
                    .map(t => ({tab: t.tabId, opener: t.openerId!})));
 diff --git a/chrome/browser/resources/webui_browser/webview.css b/chrome/browser/resources/webui_browser/webview.css
-index cdda7ac00a83f..f73a3792af90e 100644
+index cdda7ac00a8..f73a3792af9 100644
 --- a/chrome/browser/resources/webui_browser/webview.css
 +++ b/chrome/browser/resources/webui_browser/webview.css
 @@ -107,3 +107,54 @@
@@ -204,7 +204,7 @@ index cdda7ac00a83f..f73a3792af90e 100644
 +  opacity: 0.8;
 +}
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
-index d9f5c58c4d1f9..017f7016985bf 100644
+index d9f5c58c4d1..017f7016985 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
 +++ b/chrome/browser/resources/webui_browser/webview.ts
 @@ -294,6 +294,40 @@ export class TabWebviewElement extends WebviewElement {

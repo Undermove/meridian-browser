@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 09:39:36 +0400
-Subject: [PATCH 198/535] Meridian: updates download only the difference from
+Subject: [PATCH 198/558] Meridian: updates download only the difference from
  the installed version
 
 A release may carry Meridian-<from>-to-<version>-mac-<arch>.delta (listed in
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/update_delta.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index a99a854f3a21e..77f73257cd8bd 100644
+index a99a854f3a2..77f73257cd8 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -322,6 +322,8 @@ source_set("meridian") {
@@ -49,7 +49,7 @@ index a99a854f3a21e..77f73257cd8bd 100644
      "//media/capture/mojom:video_capture_buffer",
      "//components/zoom",
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
-index 8cc419a0174e3..55b7e123d44a9 100644
+index 8cc419a0174..55b7e123d44 100644
 --- a/chrome/browser/meridian/update_check.cc
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -140,6 +140,16 @@ std::optional<Release> ParseFor(std::string_view json,
@@ -70,7 +70,7 @@ index 8cc419a0174e3..55b7e123d44a9 100644
          release.zip_url = *url;
        } else if (*name == names.sums || *name == names.sums_other) {
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 10dcbd05aafe8..3983d48554e84 100644
+index 10dcbd05aaf..3983d48554e 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -7,6 +7,7 @@
@@ -97,7 +97,7 @@ index 10dcbd05aafe8..3983d48554e84 100644
  // Whether the updater may download `url`: https only, or also http from a
 diff --git a/chrome/browser/meridian/update_delta.cc b/chrome/browser/meridian/update_delta.cc
 new file mode 100644
-index 0000000000000..6f92f492b4f49
+index 00000000000..6f92f492b4f
 --- /dev/null
 +++ b/chrome/browser/meridian/update_delta.cc
 @@ -0,0 +1,283 @@
@@ -386,7 +386,7 @@ index 0000000000000..6f92f492b4f49
 +}  // namespace meridian::update
 diff --git a/chrome/browser/meridian/update_delta.h b/chrome/browser/meridian/update_delta.h
 new file mode 100644
-index 0000000000000..79ff565c9638d
+index 00000000000..79ff565c963
 --- /dev/null
 +++ b/chrome/browser/meridian/update_delta.h
 @@ -0,0 +1,31 @@
@@ -422,7 +422,7 @@ index 0000000000000..79ff565c9638d
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_UPDATE_DELTA_H_
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
-index 9b6fb8ed57b41..528f58f7aeed8 100644
+index 9b6fb8ed57b..528f58f7aee 100644
 --- a/chrome/browser/meridian/updater.cc
 +++ b/chrome/browser/meridian/updater.cc
 @@ -26,6 +26,7 @@
@@ -564,7 +564,7 @@ index 9b6fb8ed57b41..528f58f7aeed8 100644
      return;
    }
 diff --git a/chrome/browser/meridian/updater.h b/chrome/browser/meridian/updater.h
-index 46fc777c6fe62..10bd30ec006fb 100644
+index 46fc777c6fe..10bd30ec006 100644
 --- a/chrome/browser/meridian/updater.h
 +++ b/chrome/browser/meridian/updater.h
 @@ -83,6 +83,9 @@ class Updater : public base::PowerSuspendObserver {

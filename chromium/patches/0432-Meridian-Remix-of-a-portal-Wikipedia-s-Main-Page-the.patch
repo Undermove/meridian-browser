@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 22:52:51 +0400
-Subject: [PATCH 432/535] Meridian: Remix of a portal (Wikipedia's Main Page):
+Subject: [PATCH 432/558] Meridian: Remix of a portal (Wikipedia's Main Page):
  the cards are the real articles
 
 A front page's cards are the articles it features (its bold links on the
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 70 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
-index d9392f2dcffd1..13f6472fda6c0 100644
+index d9392f2dcff..13f6472fda6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 @@ -216,7 +216,8 @@ const LIB = String.raw`const rmx = (() => {

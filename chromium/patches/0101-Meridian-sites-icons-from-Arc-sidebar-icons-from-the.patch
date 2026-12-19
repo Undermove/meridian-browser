@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 7 Nov 2026 18:26:29 +0400
-Subject: [PATCH 101/535] Meridian: sites' icons from Arc; sidebar icons from
+Subject: [PATCH 101/558] Meridian: sites' icons from Arc; sidebar icons from
  the space's profile; clicking a visible row doesn't scroll
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 209 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c2b269a874a70..c9085a0d69da6 100644
+index c2b269a874a..c9085a0d69d 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -286,6 +286,7 @@ source_set("meridian") {
@@ -28,7 +28,7 @@ index c2b269a874a70..c9085a0d69da6 100644
      "//chrome/browser/password_manager/factories",
      "//chrome/browser/translate",
 diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
-index 6d02c59598555..2994ae8cccbbf 100644
+index 6d02c595985..2994ae8cccb 100644
 --- a/chrome/browser/meridian/arc_data.cc
 +++ b/chrome/browser/meridian/arc_data.cc
 @@ -5,6 +5,7 @@
@@ -246,7 +246,7 @@ index 6d02c59598555..2994ae8cccbbf 100644
      if (scoped_refptr<autofill::AutofillWebDataService> web_data =
              WebDataServiceFactory::GetAutofillWebDataForProfile(
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index b59a615efbb70..491ce7df94e9e 100644
+index b59a615efbb..491ce7df94e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -393,6 +393,7 @@ export class MeridianOnboardingElement extends CrLitElement {
@@ -258,7 +258,7 @@ index b59a615efbb70..491ce7df94e9e 100644
          this.note_ = [this.note_, 'Your history and the rest came too.']
                           .filter(x => x)
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 772786faa6c9e..a356d0279c70d 100644
+index 772786faa6c..a356d0279c7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -609,6 +609,7 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -270,7 +270,7 @@ index 772786faa6c9e..a356d0279c70d 100644
                                         arcDataSummary(result);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 2725308cdf419..9437af0c0d460 100644
+index 2725308cdf4..9437af0c0d4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -302,6 +302,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -359,7 +359,7 @@ index 2725308cdf419..9437af0c0d460 100644
      });
    }
 diff --git a/chrome/browser/ui/webui/favicon_source.cc b/chrome/browser/ui/webui/favicon_source.cc
-index 047e68971f782..9a7f2f97739e5 100644
+index 047e68971f7..9a7f2f97739 100644
 --- a/chrome/browser/ui/webui/favicon_source.cc
 +++ b/chrome/browser/ui/webui/favicon_source.cc
 @@ -12,11 +12,13 @@

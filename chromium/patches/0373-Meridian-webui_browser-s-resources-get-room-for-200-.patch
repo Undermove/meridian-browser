@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:11:12 +0400
-Subject: [PATCH 373/535] Meridian: webui_browser's resources get room for 200
+Subject: [PATCH 373/558] Meridian: webui_browser's resources get room for 200
  ids (the persona art)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/tools/gritsettings/resource_ids.spec b/tools/gritsettings/resource_ids.spec
-index 33b18136a9dec..8357917ac3efa 100644
+index 33b18136a9d..8357917ac3e 100644
 --- a/tools/gritsettings/resource_ids.spec
 +++ b/tools/gritsettings/resource_ids.spec
 @@ -913,7 +913,7 @@

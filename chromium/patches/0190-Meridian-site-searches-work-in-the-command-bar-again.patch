@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 23:05:18 +0400
-Subject: [PATCH 190/535] Meridian: site searches work in the command bar again
+Subject: [PATCH 190/558] Meridian: site searches work in the command bar again
  ("kiwi pear")
 
 The command bar's searchbox enters keyword mode when a keyword and a space
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 11 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/ui/webui/searchbox/realbox_handler.cc b/chrome/browser/ui/webui/searchbox/realbox_handler.cc
-index 41dbce894ef8f..98657d06e3058 100644
+index 41dbce894ef..98657d06e30 100644
 --- a/chrome/browser/ui/webui/searchbox/realbox_handler.cc
 +++ b/chrome/browser/ui/webui/searchbox/realbox_handler.cc
 @@ -150,7 +150,8 @@ RealboxHandler::RealboxHandler(
@@ -43,7 +43,7 @@ index 41dbce894ef8f..98657d06e3058 100644
      const gfx::VectorIcon& icon) const {
    // The default icon for contextual suggestions is the subdirectory arrow right
 diff --git a/chrome/browser/ui/webui/searchbox/realbox_handler.h b/chrome/browser/ui/webui/searchbox/realbox_handler.h
-index a2498a508ee31..904e6f0555a0e 100644
+index a2498a508ee..904e6f0555a 100644
 --- a/chrome/browser/ui/webui/searchbox/realbox_handler.h
 +++ b/chrome/browser/ui/webui/searchbox/realbox_handler.h
 @@ -45,8 +45,13 @@ class RealboxHandler : public ContextualSearchboxHandler {

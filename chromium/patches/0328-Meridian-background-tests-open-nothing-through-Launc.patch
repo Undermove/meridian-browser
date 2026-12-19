@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:19:35 +0400
-Subject: [PATCH 328/535] Meridian: background tests open nothing through
+Subject: [PATCH 328/558] Meridian: background tests open nothing through
  Launch Services
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 78 insertions(+)
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 701895d93fb87..afbbc545d09ce 100644
+index 701895d93fb..afbbc545d09 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -20,6 +20,7 @@
@@ -113,7 +113,7 @@ index 701895d93fb87..afbbc545d09ce 100644
        for (NSWindow* window in NSApp.windows) {
          keep_back(window);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ddc75c991e87e..71a84fcb7172b 100644
+index ddc75c991e8..71a84fcb717 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -38,6 +38,7 @@

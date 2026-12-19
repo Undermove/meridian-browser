@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 13:56:08 +0400
-Subject: [PATCH 289/535] Meridian: a sleeping tab looks asleep in the sidebar
+Subject: [PATCH 289/558] Meridian: a sleeping tab looks asleep in the sidebar
 
 A tab put to sleep (discarded) shows a dimmed favicon with a small moon in
 its corner, in Today and as a pinned tab, until it loads again. The state
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 83 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index c44a160c4bad6..10c82edb88a3b 100644
+index c44a160c4ba..10c82edb88a 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -97,6 +97,8 @@ struct TabInfo {
@@ -37,7 +37,7 @@ index c44a160c4bad6..10c82edb88a3b 100644
  
  // Two tabs side by side (Chromium split tabs), `start` on the left.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 24b415293f0d9..cadb277d6bc22 100644
+index 24b415293f0..cadb277d6bc 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -465,6 +465,22 @@ void SidebarHandler::OnTabChangedAt(tabs::TabInterface* tab,
@@ -94,7 +94,7 @@ index 24b415293f0d9..cadb277d6bc22 100644
      // Each split once, from its first tab.
      std::optional<split_tabs::SplitTabId> split_id = tab->GetSplit();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 04055b3b6a6c6..b98574095cc4b 100644
+index 04055b3b6a6..b98574095cc 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -7,6 +7,7 @@
@@ -124,7 +124,7 @@ index 04055b3b6a6c6..b98574095cc4b 100644
    // mission::MissionControl::Observer:
    void OnMissionChanged(const base::DictValue& snapshot) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index 274c65af9a5fc..b6591269f1583 100644
+index 274c65af9a5..b6591269f15 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -38,7 +38,8 @@ ${this.item?.isFolder ? html`
@@ -146,7 +146,7 @@ index 274c65af9a5fc..b6591269f1583 100644
      ${this.renaming === this.item.id ? html`
        <input class="rename" .value="${this.item.title}" spellcheck="false"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index 6756f504dfdf4..4bf5346bd9f7c 100644
+index 6756f504dfd..4bf5346bd9f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -43,6 +43,7 @@ export class MeridianItemElement extends CrLitElement {
@@ -175,7 +175,7 @@ index 6756f504dfdf4..4bf5346bd9f7c 100644
          (this.tab_.networkState === TabNetworkState.kLoading ||
           this.tab_.networkState === TabNetworkState.kWaiting);
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index e25cc28c317e7..f71a87baf9d7b 100644
+index e25cc28c317..f71a87baf9d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -323,6 +323,32 @@ input.rename {
@@ -212,7 +212,7 @@ index e25cc28c317e7..f71a87baf9d7b 100644
  .row.loading .favicon {
    animation: pulse 1s ease-in-out infinite;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 112bf77366879..f43c88853b291 100644
+index 112bf773668..f43c88853b2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -56,15 +56,18 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -235,7 +235,7 @@ index 112bf77366879..f43c88853b291 100644
          </meridian-tab-row>`}`)}
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index feac27314c768..1b65020ba0f98 100644
+index feac27314c7..1b65020ba0f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -552,6 +552,11 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -251,7 +251,7 @@ index feac27314c768..1b65020ba0f98 100644
      if (tab && tab.favicon.dataUrl) {
        return tab.favicon.dataUrl;
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index fbf98f2bc83ea..87fe8eab2e841 100644
+index fbf98f2bc83..87fe8eab2e8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -12,7 +12,8 @@ export function getHtml(this: MeridianTabRowElement) {
@@ -273,7 +273,7 @@ index fbf98f2bc83ea..87fe8eab2e841 100644
      ${this.renaming_() ? html`
        <input class="rename" .value="${this.tab.title || this.tab.url}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index e924cf4f279ad..2f7e82abcd442 100644
+index e924cf4f279..2f7e82abcd4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -39,6 +39,8 @@ export class MeridianTabRowElement extends CrLitElement {

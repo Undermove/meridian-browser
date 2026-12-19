@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 17 Dec 2026 02:40:23 +0400
-Subject: [PATCH] Meridian: a video in full screen on Windows has the whole
- screen, without the top bar
+Subject: [PATCH 548/558] Meridian: a video in full screen on Windows has the
+ whole screen, without the top bar
 
 Windows's top bar (back, forward, reload, the address and the window
 buttons) stayed over a page in full screen, and the room kept for it made
@@ -15,7 +15,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 11 insertions(+)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 10e0a430ea3e1..880ac98ba6b1d 100644
+index 10e0a430ea3..880ac98ba6b 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -1071,6 +1071,17 @@ cr-icon-button[hidden] {

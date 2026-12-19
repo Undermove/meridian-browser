@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 00:24:49 +0400
-Subject: [PATCH 526/535] Meridian: two unit tests pass on Windows (paths with
+Subject: [PATCH 526/558] Meridian: two unit tests pass on Windows (paths with
  its own separator)
 
 ---
@@ -10,7 +10,7 @@ Subject: [PATCH 526/535] Meridian: two unit tests pass on Windows (paths with
  2 files changed, 8 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/chat_copies_unittest.cc b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
-index a0220a3b51ec4..b5d9cb4e2e858 100644
+index a0220a3b51e..b5d9cb4e2e8 100644
 --- a/chrome/browser/meridian/workbench/chat_copies_unittest.cc
 +++ b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
 @@ -27,10 +27,10 @@ TEST(ChatCopiesTest, SlugFromName) {
@@ -29,7 +29,7 @@ index a0220a3b51ec4..b5d9cb4e2e858 100644
  
  TEST(ChatCopiesTest, CarriesSettingsOnly) {
 diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
-index e92989e1acbe2..22b66233774e1 100644
+index e92989e1acb..22b66233774 100644
 --- a/chrome/browser/meridian/workbench/term_images_unittest.cc
 +++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
 @@ -57,7 +57,8 @@ TEST(RemoteControlUrlTest, TranscriptBySessionId) {

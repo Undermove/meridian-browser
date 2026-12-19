@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 21:10:11 +0400
-Subject: [PATCH 509/535] Meridian 1.7.2
+Subject: [PATCH 509/558] Meridian 1.7.2
 
 Version 1.7.2.
 
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 4b4070e475f01..f3313f07e7155 100644
+index 4b4070e475f..f3313f07e71 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@

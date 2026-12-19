@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 14:13:30 +0400
-Subject: [PATCH 118/535] Meridian: Import from Arc on Windows
+Subject: [PATCH 118/558] Meridian: Import from Arc on Windows
 
 Arc for Windows is a packaged app: what macOS keeps in Application
 Support/Arc is in its package's folder under %LOCALAPPDATA%\Packages,
@@ -30,7 +30,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/browser/meridian/arc_logins_win.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 32848671099ce..5213c7992c179 100644
+index 32848671099..5213c7992c1 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -314,6 +314,11 @@ source_set("meridian") {
@@ -46,7 +46,7 @@ index 32848671099ce..5213c7992c179 100644
      sources += [
        "mission/mission_platform_views.cc",
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 7bd8468bc7cca..a8159c1e274a0 100644
+index 7bd8468bc7c..a8159c1e274 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -14,6 +14,7 @@
@@ -93,7 +93,7 @@ index 7bd8468bc7cca..a8159c1e274a0 100644
  
  std::optional<ArcSidebar> ParseArcSidebar(const base::DictValue& root) {
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index 9cce092b46ded..38366bd1dd51b 100644
+index 9cce092b46d..38366bd1dd5 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -43,6 +43,7 @@
@@ -223,7 +223,7 @@ index 9cce092b46ded..38366bd1dd51b 100644
  }
  
 diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
-index e6fbeca58ca36..b0aaa8e8d6136 100644
+index e6fbeca58ca..b0aaa8e8d61 100644
 --- a/chrome/browser/meridian/arc_logins.h
 +++ b/chrome/browser/meridian/arc_logins.h
 @@ -27,7 +27,7 @@ namespace meridian {
@@ -269,7 +269,7 @@ index e6fbeca58ca36..b0aaa8e8d6136 100644
  bool OpenCopy(const base::FilePath& db_file,
 diff --git a/chrome/browser/meridian/arc_logins_win.cc b/chrome/browser/meridian/arc_logins_win.cc
 new file mode 100644
-index 0000000000000..ee91e97ce655d
+index 00000000000..ee91e97ce65
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_logins_win.cc
 @@ -0,0 +1,71 @@
@@ -345,7 +345,7 @@ index 0000000000000..ee91e97ce655d
 +
 +}  // namespace meridian::internal
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 491ce7df94e9e..1aaa266ad9400 100644
+index 491ce7df94e..1aaa266ad94 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -385,6 +385,8 @@ export class MeridianOnboardingElement extends CrLitElement {

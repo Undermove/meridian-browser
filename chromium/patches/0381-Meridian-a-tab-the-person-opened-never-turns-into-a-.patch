@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 15:12:10 +0400
-Subject: [PATCH 381/535] Meridian: a tab the person opened never turns into a
+Subject: [PATCH 381/558] Meridian: a tab the person opened never turns into a
  Peek later
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 41 insertions(+), 23 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 715482dddfdb8..1d1c3636b11f4 100644
+index 715482dddfd..1d1c3636b11 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -442,31 +442,40 @@ tabs::TabInterface* SidebarHandler::LiveTabOf(const std::string& item_id) {
@@ -129,7 +129,7 @@ index 715482dddfdb8..1d1c3636b11f4 100644
    if (change.type() == TabStripModelChange::kRemoved &&
        !tab_strip_model->closing_all()) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 3be476ea4fbe9..1632a14c75c3c 100644
+index 3be476ea4fb..1632a14c75c 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -505,6 +505,7 @@ class SidebarHandler : public mojom::SidebarHandler,

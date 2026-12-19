@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 21:33:30 +0400
-Subject: [PATCH 185/535] Meridian: a Windows shell tab is named cmd or
+Subject: [PATCH 185/558] Meridian: a Windows shell tab is named cmd or
  PowerShell
 
 Until the shell sets a title, a shell tab is named after the shell; on
@@ -15,7 +15,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 28 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index 5b2c4e54a8421..a558deefe76bb 100644
+index 5b2c4e54a84..a558deefe76 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -199,6 +199,26 @@ base::DictValue DetectAgents(const std::string& search_path) {
@@ -55,7 +55,7 @@ index 5b2c4e54a8421..a558deefe76bb 100644
      // (cmd.exe and PowerShell have no login mode.)
      spec.argv = {shell};
 diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
-index d0a6a441cc20f..1064237631a40 100644
+index d0a6a441cc2..1064237631a 100644
 --- a/chrome/browser/meridian/workbench/agents_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agents_unittest.cc
 @@ -58,6 +58,13 @@ TEST(WorkbenchAgentsTest, MissingAgentSaysHowToInstall) {

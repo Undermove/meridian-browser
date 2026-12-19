@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 13:15:39 +0400
-Subject: [PATCH 284/535] Meridian: Workbench agents survive closing its tab
+Subject: [PATCH 284/558] Meridian: Workbench agents survive closing its tab
  and come back after a restart with the same flags
 
 Closing the Workbench tab no longer ends its terminals: they are kept by the
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 420 insertions(+), 14 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 2b0163baa4910..4eff38851efa3 100644
+index 2b0163baa49..4eff38851ef 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -198,6 +198,19 @@ bool IsResumablePermissionMode(std::string_view mode) {
@@ -99,7 +99,7 @@ index 2b0163baa4910..4eff38851efa3 100644
        root->transcript = path->substr(0, 1024);
      }
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 536da0e4fcb87..37508c2acda4c 100644
+index 536da0e4fcb..37508c2acda 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -37,6 +37,9 @@ bool IsSessionId(std::string_view id);
@@ -125,7 +125,7 @@ index 536da0e4fcb87..37508c2acda4c 100644
    // (terminal id -> name).
    // How many background commands each session of the Workbench in
 diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
-index e0a70d224063b..7fc21feb568aa 100644
+index e0a70d22406..7fc21feb568 100644
 --- a/chrome/browser/meridian/mission/mission_hook.cc
 +++ b/chrome/browser/meridian/mission/mission_hook.cc
 @@ -353,6 +353,7 @@ base::DictValue FromStatusLine(const base::DictValue& in) {
@@ -137,7 +137,7 @@ index e0a70d224063b..7fc21feb568aa 100644
    // Its own transcript: read by Meridian for Context Insights, on this
    // computer; never shown.
 diff --git a/chrome/browser/meridian/mission/mission_hook_unittest.cc b/chrome/browser/meridian/mission/mission_hook_unittest.cc
-index fb8abc772a7d0..f0fe94de3ac8d 100644
+index fb8abc772a7..f0fe94de3ac 100644
 --- a/chrome/browser/meridian/mission/mission_hook_unittest.cc
 +++ b/chrome/browser/meridian/mission/mission_hook_unittest.cc
 @@ -50,6 +50,17 @@ TEST(MissionHookTest, SummarizesWithoutInputs) {
@@ -159,7 +159,7 @@ index fb8abc772a7d0..f0fe94de3ac8d 100644
    base::DictValue line = FromCodexEvent(
        R"({"type": "agent-turn-complete", "thread-id": "t9", "cwd": "/x/site"})");
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 8283904270e12..67b8efad92b95 100644
+index 8283904270e..67b8efad92b 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -264,6 +264,25 @@ WorkbenchHandler::Term::Term(Term&&) = default;
@@ -513,7 +513,7 @@ index 8283904270e12..67b8efad92b95 100644
    auto it = terms_.find(id);
    if (it == terms_.end()) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 05f5eb98dd304..a152c16663899 100644
+index 05f5eb98dd3..a152c166638 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -26,6 +26,7 @@
@@ -550,7 +550,7 @@ index 05f5eb98dd304..a152c16663899 100644
    bool UseTermHost() const;
    void OnAdopted(Reply reply,
 diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
-index e653d545f0f7f..0d76244572e32 100644
+index e653d545f0f..0d76244572e 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.cc
 +++ b/chrome/browser/meridian/workbench/workbench_service.cc
 @@ -57,6 +57,70 @@ WorkbenchService::WorkbenchService(Profile* profile)
@@ -680,7 +680,7 @@ index e653d545f0f7f..0d76244572e32 100644
  }
  
 diff --git a/chrome/browser/meridian/workbench/workbench_service.h b/chrome/browser/meridian/workbench/workbench_service.h
-index 742edfe3d87f3..1e2b9169db771 100644
+index 742edfe3d87..1e2b9169db7 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.h
 +++ b/chrome/browser/meridian/workbench/workbench_service.h
 @@ -9,6 +9,7 @@

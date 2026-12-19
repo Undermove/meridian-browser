@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 11:49:00 +0400
-Subject: [PATCH 091/535] =?UTF-8?q?=E2=8C=98=E2=8C=A5=E2=86=91/=E2=86=93?=
+Subject: [PATCH 091/558] =?UTF-8?q?=E2=8C=98=E2=8C=A5=E2=86=91/=E2=86=93?=
  =?UTF-8?q?=20beat=20the=20page;=20the=20sidebar=20follows=20a=20pinned=20?=
  =?UTF-8?q?tab=20into=20its=20folder?=
 MIME-Version: 1.0
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 21 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index ad09561783b0b..3d04359d7f403 100644
+index ad09561783b..3d04359d7f4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -207,8 +207,9 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -79,7 +79,7 @@ index ad09561783b0b..3d04359d7f403 100644
    }
  
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index fecc675a87d68..93252ece1c274 100644
+index fecc675a87d..93252ece1c2 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -362,10 +362,12 @@ constexpr int kReservedCommandIds[] = {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 19:27:54 +0400
-Subject: [PATCH 395/535] Meridian: Studio's first-run tour starts Remix on the
+Subject: [PATCH 395/558] Meridian: Studio's first-run tour starts Remix on the
  person's site
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 71 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 9530f162eb154..73146abcb4670 100644
+index 9530f162eb1..73146abcb46 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -626,6 +626,9 @@ interface SidebarPage {
@@ -41,7 +41,7 @@ index 9530f162eb154..73146abcb4670 100644
    // "leave" when the pointer leaves the link.
    OnLinkPreview(string phase, string url, string title, string summary,
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ffb16700066b6..362e9a02c0694 100644
+index ffb16700066..362e9a02c06 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -892,6 +892,20 @@ void SidebarHandler::ShowMissionControl(Profile* profile,
@@ -66,7 +66,7 @@ index ffb16700066b6..362e9a02c0694 100644
                                      bool favorite,
                                      const GURL& url,
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index e3a9c707e69ed..c243d6796fdb7 100644
+index e3a9c707e69..c243d6796fd 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -85,6 +85,11 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -82,7 +82,7 @@ index e3a9c707e69ed..c243d6796fdb7 100644
    // (or a favorite) that opens `url`. A tab that already is a pinned item
    // only moves to Favorites when asked. False without a sidebar for it.
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 27f312afaae37..470a26de5d045 100644
+index 27f312afaae..470a26de5d0 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -3992,6 +3992,28 @@ void WorkbenchHandler::ToHost(const base::DictValue& message) {
@@ -115,7 +115,7 @@ index 27f312afaae37..470a26de5d045 100644
    if (!type || !url) {
      return;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index bd1dca61a0104..2b8792fbeb03c 100644
+index bd1dca61a01..2b8792fbeb0 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -151,6 +151,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -127,7 +127,7 @@ index bd1dca61a0104..2b8792fbeb03c 100644
          @meridian-mission-state="${this.onMeridianMissionState_}"
          @meridian-mission-toast="${this.onMeridianMissionToast_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index cecb37f38d665..1f9d2228d87e4 100644
+index cecb37f38d6..1f9d2228d87 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -987,6 +987,15 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -147,7 +147,7 @@ index cecb37f38d665..1f9d2228d87e4 100644
      this.closeSiteControl_();
      if (e.detail) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 080c04b770825..5e9947204edf1 100644
+index 080c04b7708..5e9947204ed 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -124,7 +124,10 @@ export class MeridianRemixPanelElement extends CrLitElement {
@@ -180,7 +180,7 @@ index 080c04b770825..5e9947204edf1 100644
  
    close() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 6e9a8528f1866..302bb70c6f547 100644
+index 6e9a8528f18..302bb70c6f5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -322,6 +322,9 @@ export class MeridianSidebarElement extends CrLitElement implements

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 18:21:53 +0400
-Subject: [PATCH 204/535] =?UTF-8?q?Meridian:=20Settings=20=E2=80=BA=20AI?=
+Subject: [PATCH 204/558] =?UTF-8?q?Meridian:=20Settings=20=E2=80=BA=20AI?=
  =?UTF-8?q?=20=E2=80=BA=20Connect=20Claude=20Desktop?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 185 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index afb7232726998..769ff6ce77314 100644
+index afb72327269..769ff6ce773 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -7,6 +7,11 @@
@@ -197,7 +197,7 @@ index afb7232726998..769ff6ce77314 100644
      if (cli.id != id) {
        continue;
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index 3fa00e62f700f..0720716ce2f1e 100644
+index 3fa00e62f70..0720716ce2f 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -15,14 +15,21 @@ namespace meridian {
@@ -225,7 +225,7 @@ index 3fa00e62f700f..0720716ce2f1e 100644
  // counts as connected.
  bool ConnectAgentCli(const std::string& id, std::string* output);
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 47b0ba172897c..8760d2af977e4 100644
+index 47b0ba17289..8760d2af977 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -457,8 +457,11 @@ struct AgentCli {
@@ -242,7 +242,7 @@ index 47b0ba172897c..8760d2af977e4 100644
  
  // A starting setup for the welcome tour (setup_profile.h).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 0806af20f9041..d96dd85dec4ce 100644
+index 0806af20f90..d96dd85dec4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1007,6 +1007,7 @@ void SidebarHandler::GetAgentClis(GetAgentClisCallback callback) {
@@ -254,7 +254,7 @@ index 0806af20f9041..d96dd85dec4ce 100644
              }
              std::move(callback).Run(std::move(out));
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 019d760f33221..38ae6e45e555c 100644
+index 019d760f332..38ae6e45e55 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -630,3 +630,10 @@ select:focus {
@@ -269,7 +269,7 @@ index 019d760f33221..38ae6e45e555c 100644
 +  overflow-wrap: anywhere;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index fa4da92189f04..dd7ca3f342674 100644
+index fa4da92189f..dd7ca3f3426 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -680,7 +680,7 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -306,7 +306,7 @@ index fa4da92189f04..dd7ca3f342674 100644
          </div>
        </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index b826f6c2ba16d..6e48219ad7f0d 100644
+index b826f6c2ba1..6e48219ad7f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -761,9 +761,16 @@ export class MeridianSettingsElement extends CrLitElement {

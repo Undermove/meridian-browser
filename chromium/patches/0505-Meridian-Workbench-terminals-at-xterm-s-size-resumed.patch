@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 14:40:31 +0400
-Subject: [PATCH 505/535] Meridian: Workbench terminals at xterm's size,
+Subject: [PATCH 505/558] Meridian: Workbench terminals at xterm's size,
  resumed chats go on without typing, zsh history and suggestions
 
 - A redraw on reattach no longer runs at the old page's size (the page redraws
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 322 insertions(+), 27 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
-index 3186459a94b50..a1ecd5c2c463b 100644
+index 3186459a94b..a1ecd5c2c46 100644
 --- a/chrome/browser/meridian/ai/cli_versions.cc
 +++ b/chrome/browser/meridian/ai/cli_versions.cc
 @@ -7,6 +7,7 @@
@@ -144,7 +144,7 @@ index 3186459a94b50..a1ecd5c2c463b 100644
  
  std::string CodexInVsCodeExtension() {
 diff --git a/chrome/browser/meridian/ai/cli_versions.h b/chrome/browser/meridian/ai/cli_versions.h
-index c83421b25f558..3d96715daf873 100644
+index c83421b25f5..3d96715daf8 100644
 --- a/chrome/browser/meridian/ai/cli_versions.h
 +++ b/chrome/browser/meridian/ai/cli_versions.h
 @@ -7,6 +7,7 @@
@@ -173,7 +173,7 @@ index c83421b25f558..3d96715daf873 100644
  // extension (~/.vscode/extensions/openai.chatgpt-<version>-<platform>/bin/
  // <platform>/codex, codex.exe on Windows): the same Codex CLI, signed in the
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index 00547928224c6..eddf75f781db8 100644
+index 00547928224..eddf75f781d 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -106,8 +106,30 @@ constexpr char kZshProfile[] = R"(ZDOTDIR=$MERIDIAN_USER_ZDOTDIR
@@ -220,7 +220,7 @@ index 00547928224c6..eddf75f781db8 100644
          spec.env["MERIDIAN_PATH_FIRST"] = base::JoinString(first, kSeparator);
        }
 diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
-index 0f44c83aabd50..68d678a051d3e 100644
+index 0f44c83aabd..68d678a051d 100644
 --- a/chrome/browser/meridian/workbench/agents_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agents_unittest.cc
 @@ -10,8 +10,11 @@
@@ -368,7 +368,7 @@ index 0f44c83aabd50..68d678a051d3e 100644
  // Studio works through any agent: each gets Meridian's tools and Studio's
  // rules for the one session by its own means, and the model picked in
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index 2a01822510b1d..2a5dfe6d7c206 100644
+index 2a01822510b..2a5dfe6d7c2 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -208,6 +208,12 @@ class Terminal::Io : public base::RefCountedThreadSafe<Terminal::Io> {
@@ -429,7 +429,7 @@ index 2a01822510b1d..2a5dfe6d7c206 100644
    base::Lock lock_;
    bool closed_ GUARDED_BY(lock_) = false;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index c331ae7306fff..704bae6784d61 100644
+index c331ae7306f..704bae6784d 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -32,6 +32,7 @@

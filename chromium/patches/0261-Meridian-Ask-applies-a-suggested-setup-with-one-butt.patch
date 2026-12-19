@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 10:37:05 +0400
-Subject: [PATCH 261/535] Meridian: Ask applies a suggested setup with one
+Subject: [PATCH 261/558] Meridian: Ask applies a suggested setup with one
  button
 
 The setup suggestion ends with a block Meridian reads: new spaces and link
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 252 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
-index fe291e7c73c7e..48d5e24196fcd 100644
+index fe291e7c73c..48d5e24196f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.css
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.css
 @@ -452,3 +452,31 @@ button.who:hover {
@@ -53,7 +53,7 @@ index fe291e7c73c7e..48d5e24196fcd 100644
 +  margin-top: 4px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
-index db819ac7da211..9086d82d44e71 100644
+index db819ac7da2..9086d82d44e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 @@ -74,6 +74,33 @@ export function getHtml(this: MeridianAskElement) {
@@ -91,7 +91,7 @@ index db819ac7da211..9086d82d44e71 100644
              <button class="report-link" data-error="${m.error}"
                  @click="${this.onReportClick_}">Send a report</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index 1eb22b84276cb..dbd3ee6cc9598 100644
+index 1eb22b84276..dbd3ee6cc95 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -24,8 +24,26 @@ export interface Message {

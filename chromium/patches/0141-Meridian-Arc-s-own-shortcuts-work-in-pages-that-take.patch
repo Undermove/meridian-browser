@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 12:46:11 +0400
-Subject: [PATCH 141/535] Meridian: Arc's own shortcuts work in pages that take
+Subject: [PATCH 141/558] Meridian: Arc's own shortcuts work in pages that take
  every key
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 19 insertions(+)
 
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 698ca8b1afbd0..f915a7b383aca 100644
+index 698ca8b1afb..f915a7b383a 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -443,6 +443,25 @@ constexpr int kReservedCommandIds[] = {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 21:49:47 +0400
-Subject: [PATCH 349/535] Meridian: Studio, the Workbench's Claude Code session
+Subject: [PATCH 349/558] Meridian: Studio, the Workbench's Claude Code session
  as a chat for designers (behind a flag, off)
 
 Studio (meridian.studio.enabled, or --enable-meridian-studio; off by
@@ -40,7 +40,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/studio_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 85d531d0b8555..41f5f72bff015 100644
+index 85d531d0b85..41f5f72bff0 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -222,6 +222,8 @@ source_set("workbench_core") {
@@ -87,7 +87,7 @@ index 85d531d0b8555..41f5f72bff015 100644
      "workbench/terminal_unittest.cc",
    ]
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index ddc0c6eb5915e..f9976563a6037 100644
+index ddc0c6eb591..f9976563a60 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -63,6 +63,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -101,7 +101,7 @@ index ddc0c6eb5915e..f9976563a6037 100644
  }
  
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 3f96419170451..2dfc407095c2a 100644
+index 3f964191704..2dfc407095c 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -124,6 +124,14 @@ inline constexpr char kSleepAfterMinutes[] = "meridian.sleep_after_minutes";
@@ -120,7 +120,7 @@ index 3f96419170451..2dfc407095c2a 100644
  inline constexpr char kHideCookieBanners[] = "meridian.hide_cookie_banners";
  
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index 32517b979b97d..cf82a7d966913 100644
+index 32517b979b9..cf82a7d9669 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -399,13 +399,17 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
@@ -148,7 +148,7 @@ index 32517b979b97d..cf82a7d966913 100644
          // A variadic flag: keep it last.
          spec.argv.push_back("--mcp-config");
 diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
-index e019d3a2859d4..2c6311038408b 100644
+index e019d3a2859..2c631103840 100644
 --- a/chrome/browser/meridian/workbench/agents.h
 +++ b/chrome/browser/meridian/workbench/agents.h
 @@ -48,6 +48,9 @@ struct McpBridge {
@@ -163,7 +163,7 @@ index e019d3a2859d4..2c6311038408b 100644
  // `kind`: "shell" or an agent id. Blocking (writes temp files).
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
 new file mode 100644
-index 0000000000000..d613c39550f35
+index 00000000000..d613c39550f
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -0,0 +1,350 @@
@@ -519,7 +519,7 @@ index 0000000000000..d613c39550f35
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
 new file mode 100644
-index 0000000000000..b4025d719fba4
+index 00000000000..b4025d719fb
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio.h
 @@ -0,0 +1,48 @@
@@ -573,7 +573,7 @@ index 0000000000000..b4025d719fba4
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_STUDIO_H_
 diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
 new file mode 100644
-index 0000000000000..33eb550d391d7
+index 00000000000..33eb550d391
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio_core.cc
 @@ -0,0 +1,172 @@
@@ -751,7 +751,7 @@ index 0000000000000..33eb550d391d7
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/studio_point.cc b/chrome/browser/meridian/workbench/studio_point.cc
 new file mode 100644
-index 0000000000000..c93c1cec282f9
+index 00000000000..c93c1cec282
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio_point.cc
 @@ -0,0 +1,137 @@
@@ -894,7 +894,7 @@ index 0000000000000..c93c1cec282f9
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/studio_point.h b/chrome/browser/meridian/workbench/studio_point.h
 new file mode 100644
-index 0000000000000..d374faf99a82b
+index 00000000000..d374faf99a8
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio_point.h
 @@ -0,0 +1,69 @@
@@ -969,7 +969,7 @@ index 0000000000000..d374faf99a82b
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_STUDIO_POINT_H_
 diff --git a/chrome/browser/meridian/workbench/studio_point.js b/chrome/browser/meridian/workbench/studio_point.js
 new file mode 100644
-index 0000000000000..d0a28f01f53f0
+index 00000000000..d0a28f01f53
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio_point.js
 @@ -0,0 +1,494 @@
@@ -1469,7 +1469,7 @@ index 0000000000000..d0a28f01f53f0
 +})();
 diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
 new file mode 100644
-index 0000000000000..54a1a02f9388d
+index 00000000000..54a1a02f938
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/studio_unittest.cc
 @@ -0,0 +1,70 @@
@@ -1544,7 +1544,7 @@ index 0000000000000..54a1a02f9388d
 +}  // namespace
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 38b299dc4dc57..d8ec2fd009567 100644
+index 38b299dc4dc..d8ec2fd0095 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -48,6 +48,8 @@
@@ -1649,7 +1649,7 @@ index 38b299dc4dc57..d8ec2fd009567 100644
      int workbench = model->GetIndexOfWebContents(web_ui()->GetWebContents());
      int preview =
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index fc2948f6afbbd..239fec77e2261 100644
+index fc2948f6afb..239fec77e22 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -35,6 +35,7 @@ class Profile;

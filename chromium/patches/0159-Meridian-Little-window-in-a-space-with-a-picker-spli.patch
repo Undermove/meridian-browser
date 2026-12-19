@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 16:36:20 +0400
-Subject: [PATCH 159/535] Meridian: Little window in a space with a picker;
+Subject: [PATCH 159/558] Meridian: Little window in a space with a picker;
  splits as one sidebar row, made by dropping a tab on another
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  14 files changed, 433 insertions(+), 24 deletions(-)
 
 diff --git a/chrome/browser/meridian/little_window.cc b/chrome/browser/meridian/little_window.cc
-index 9a001bd3ea2f1..8daa39c844f3f 100644
+index 9a001bd3ea2..8daa39c844f 100644
 --- a/chrome/browser/meridian/little_window.cc
 +++ b/chrome/browser/meridian/little_window.cc
 @@ -22,6 +22,9 @@
@@ -142,7 +142,7 @@ index 9a001bd3ea2f1..8daa39c844f3f 100644
      Profile* profile,
      const BrowserWindowInterface* except) {
 diff --git a/chrome/browser/meridian/little_window.h b/chrome/browser/meridian/little_window.h
-index 48d44bccdaf64..cbad409442b1b 100644
+index 48d44bccdaf..cbad409442b 100644
 --- a/chrome/browser/meridian/little_window.h
 +++ b/chrome/browser/meridian/little_window.h
 @@ -5,6 +5,8 @@
@@ -180,7 +180,7 @@ index 48d44bccdaf64..cbad409442b1b 100644
  // `except`), or a new one.
  BrowserWindowInterface* FindOrCreateMainWindow(
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 323cccbdad588..f688b2de477aa 100644
+index 323cccbdad5..f688b2de477 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -135,6 +135,8 @@ struct SidebarState {
@@ -214,7 +214,7 @@ index 323cccbdad588..f688b2de477aa 100644
    // Arc's sidebar on this computer (null if there is none).
    GetArcPreview() => (ArcPreview? preview);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 0f06b8bfd2c04..4bc07ccd31b34 100644
+index 0f06b8bfd2c..4bc07ccd31b 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1477,6 +1477,11 @@ void SidebarHandler::OpenInMeridian() {
@@ -323,7 +323,7 @@ index 0f06b8bfd2c04..4bc07ccd31b34 100644
    for (int i = 0; i < model()->count(); ++i) {
      std::optional<split_tabs::SplitTabId> id =
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 70ea7d7b7d677..85798d165f15c 100644
+index 70ea7d7b7d6..85798d165f1 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -179,6 +179,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -345,7 +345,7 @@ index 70ea7d7b7d677..85798d165f15c 100644
    void ImportArc(ImportArcCallback callback) override;
    void ImportArcLogins(ImportArcLoginsCallback callback) override;
 diff --git a/chrome/browser/meridian/space_profiles.cc b/chrome/browser/meridian/space_profiles.cc
-index e29947f06ba4e..8a154c34d0876 100644
+index e29947f06ba..8a154c34d08 100644
 --- a/chrome/browser/meridian/space_profiles.cc
 +++ b/chrome/browser/meridian/space_profiles.cc
 @@ -165,6 +165,17 @@ bool LinkOpensInPeek(content::WebContents* source) {
@@ -376,7 +376,7 @@ index e29947f06ba4e..8a154c34d0876 100644
        profile = own;
      }
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 2779547c5c5cb..21ff0ccb9b9f2 100644
+index 2779547c5c5..21ff0ccb9b9 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -512,6 +512,7 @@ cr-icon-button[hidden] {
@@ -473,7 +473,7 @@ index 2779547c5c5cb..21ff0ccb9b9f2 100644
    font: inherit;
    font-size: 12px;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 485da425f9728..50635d73c92f5 100644
+index 485da425f97..50635d73c92 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -123,6 +123,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -518,7 +518,7 @@ index 485da425f9728..50635d73c92f5 100644
    <div id="main">
      <content-region id="contentRegion"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 9ba32f40cf6b6..ad099139ddcc0 100644
+index 9ba32f40cf6..ad099139ddc 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -182,6 +182,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -584,7 +584,7 @@ index 9ba32f40cf6b6..ad099139ddcc0 100644
      this.$.tabstrip.openInMeridian();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 102d08d8a4638..1919b6346f95b 100644
+index 102d08d8a46..1919b6346f9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -48,6 +48,23 @@ button {
@@ -612,7 +612,7 @@ index 102d08d8a4638..1919b6346f95b 100644
    flex: 1;
    white-space: nowrap;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index b3e1e65a5bc23..806e8bdf8547f 100644
+index b3e1e65a5bc..806e8bdf854 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -545,6 +545,32 @@ button {
@@ -649,7 +649,7 @@ index b3e1e65a5bc23..806e8bdf8547f 100644
    min-height: 34px;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 1a9d15d45e346..e385fc269b6e7 100644
+index 1a9d15d45e3..e385fc269b6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -51,10 +51,19 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -676,7 +676,7 @@ index 1a9d15d45e346..e385fc269b6e7 100644
    ` : ''}
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index f0086f99ce8e9..d45ff3df95a3d 100644
+index f0086f99ce8..d45ff3df95a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -24,7 +24,7 @@ import type {TabStripObserver} from '/tab_strip_api/tab_strip_observer.js';
@@ -797,7 +797,7 @@ index f0086f99ce8e9..d45ff3df95a3d 100644
          icon: 'split',
          enabled: !tab.isActive,
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index eb85c952a038a..7ba314385e795 100644
+index eb85c952a03..7ba314385e7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -35,6 +35,8 @@ export class MeridianTabRowElement extends CrLitElement {

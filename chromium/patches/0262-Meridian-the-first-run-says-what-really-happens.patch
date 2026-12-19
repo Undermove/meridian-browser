@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 01:14:44 +0400
-Subject: [PATCH 262/535] Meridian: the first run says what really happens
+Subject: [PATCH 262/558] Meridian: the first run says what really happens
 
 The setup step tells apart local and AI suggestions, the preview keeps
 the spaces you already have in view and says click, and counts of one
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 62 insertions(+), 10 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index c644806fdb94b..4566296f66f19 100644
+index c644806fdb9..4566296f66f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -806,6 +806,11 @@ kbd {
@@ -33,7 +33,7 @@ index c644806fdb94b..4566296f66f19 100644
    display: flex;
    flex-direction: column;
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 5d0390c9bbc38..2cf5eb4e49103 100644
+index 5d0390c9bbc..2cf5eb4e491 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -124,9 +124,14 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -75,7 +75,7 @@ index 5d0390c9bbc38..2cf5eb4e49103 100644
          ${this.step_ === 'claude' ? html`
            <div class="claude-step">
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 4ed29a9a02ba8..f7fb122f5ff0c 100644
+index 4ed29a9a02b..f7fb122f5ff 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -145,6 +145,8 @@ export class MeridianOnboardingElement extends CrLitElement {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 12:46:19 +0400
-Subject: [PATCH 144/535] Meridian: picture in picture as in Arc: every space,
+Subject: [PATCH 144/558] Meridian: picture in picture as in Arc: every space,
  its links, its header
 
 - Both kinds of picture-in-picture window show on full screen spaces too
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  12 files changed, 101 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index a922a6a081480..09ffa7a64bfb8 100644
+index a922a6a0814..09ffa7a64bf 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -581,6 +581,10 @@ interface SidebarHandler {
@@ -46,7 +46,7 @@ index a922a6a081480..09ffa7a64bfb8 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index a15978bd4144a..e888d60c0f10b 100644
+index a15978bd414..e888d60c0f1 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2924,6 +2924,11 @@ void SidebarHandler::TestWindowState(TestWindowStateCallback callback) {
@@ -62,7 +62,7 @@ index a15978bd4144a..e888d60c0f10b 100644
    return std::string();
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 6b8cdb82e5b09..6eff0e37a4052 100644
+index 6b8cdb82e5b..6eff0e37a40 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -162,6 +162,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -74,7 +74,7 @@ index 6b8cdb82e5b09..6eff0e37a4052 100644
    void CopyLink() override;
    void TestKeyPress(uint16_t key_code,
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 532ec20165628..f20e3ef1e611c 100644
+index 532ec201656..f20e3ef1e61 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -20,6 +20,8 @@
@@ -124,7 +124,7 @@ index 532ec20165628..f20e3ef1e611c 100644
    // Test browsers leave the person's keyboard alone.
    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
 diff --git a/chrome/browser/picture_in_picture/picture_in_picture_window_manager.cc b/chrome/browser/picture_in_picture/picture_in_picture_window_manager.cc
-index d96d3a7b969eb..16bf127db9a31 100644
+index d96d3a7b969..16bf127db9a 100644
 --- a/chrome/browser/picture_in_picture/picture_in_picture_window_manager.cc
 +++ b/chrome/browser/picture_in_picture/picture_in_picture_window_manager.cc
 @@ -198,6 +198,9 @@ void PictureInPictureWindowManager::EnterDocumentPictureInPicture(
@@ -138,10 +138,10 @@ index d96d3a7b969eb..16bf127db9a31 100644
    // Show the new window. As a side effect, this also first closes any
    // pre-existing PictureInPictureWindowController's window (if any).
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index dd434c2ad88cd..6bf4d72750de6 100644
+index 76e5027e9bb..39a3032a356 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -56,6 +56,8 @@
+@@ -57,6 +57,8 @@
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/frame/contents_web_view.h"
  #include "chrome/browser/ui/views/status_bubble_views.h"
@@ -150,7 +150,7 @@ index dd434c2ad88cd..6bf4d72750de6 100644
  #include "chrome/browser/ui/web_applications/app_browser_controller.h"
  #include "chrome/browser/web_applications/web_app_provider.h"
  #include "chrome/browser/web_applications/web_app_registrar.h"
-@@ -1036,6 +1038,13 @@ void BrowserWebContentsDelegate::DraggableRegionsChanged(
+@@ -1040,6 +1042,13 @@ void BrowserWebContentsDelegate::DraggableRegionsChanged(
    if (app_browser_controller_) {
      app_browser_controller_->DraggableRegionsChanged(regions, contents);
    }
@@ -165,7 +165,7 @@ index dd434c2ad88cd..6bf4d72750de6 100644
  
  std::vector<blink::mojom::RelatedApplicationPtr>
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index ad5756346bfce..fcda5f932f26f 100644
+index ad5756346bf..fcda5f932f2 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -368,6 +368,20 @@ std::tuple<BrowserWindowInterface*, int> GetBrowserAndTabForDisposition(
@@ -190,7 +190,7 @@ index ad5756346bfce..fcda5f932f26f 100644
        // Find a compatible window and re-execute this command in it. Otherwise
        // re-run with NEW_WINDOW.
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 27d263869758b..fed1f80f285ee 100644
+index 27d26386975..fed1f80f285 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -4697,6 +4697,15 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
@@ -210,7 +210,7 @@ index 27d263869758b..fed1f80f285ee 100644
    // we're in an app defined draggable region so we can return `HTCAPTION`.
    web_app::AppBrowserController* controller =
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 4145694c0e7cd..a755a48409c09 100644
+index 4145694c0e7..a755a48409c 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -63,6 +63,7 @@
@@ -245,7 +245,7 @@ index 4145694c0e7cd..a755a48409c09 100644
  };
  
 diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
-index 9cf7eea938627..790355e135006 100644
+index 9cf7eea9386..790355e1350 100644
 --- a/chrome/browser/ui/views/frame/browser_widget.cc
 +++ b/chrome/browser/ui/views/frame/browser_widget.cc
 @@ -249,6 +249,12 @@ void BrowserWidget::InitBrowserWidget() {
@@ -262,7 +262,7 @@ index 9cf7eea938627..790355e135006 100644
    if (!base::FeatureList::IsEnabled(
            views::features::kSkipRedundantSetNativeThemeUpdate)) {
 diff --git a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
-index b402f16f5c694..78effdd0ad50b 100644
+index b402f16f5c6..78effdd0ad5 100644
 --- a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
 +++ b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
 @@ -1798,6 +1798,9 @@ void VideoOverlayWindowViews::ShowInactive() {
@@ -276,7 +276,7 @@ index b402f16f5c694..78effdd0ad50b 100644
    non_client_view()->frame_view()->UpdateWindowRoundedCorners();
  #endif
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index c4dd5fa5d487c..29140df63f024 100644
+index c4dd5fa5d48..29140df63f0 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -462,14 +462,15 @@ gfx::NativeWindow WebUIBrowserWindow::GetNativeWindow() const {

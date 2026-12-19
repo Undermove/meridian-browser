@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 17:27:53 +0400
-Subject: [PATCH 012/535] Meridian: link status bubble at the bottom of the
+Subject: [PATCH 012/558] Meridian: link status bubble at the bottom of the
  page
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/status_bubble.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 93f24c8f3807c..0b4c933048e49 100644
+index 93f24c8f380..0b4c933048e 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -37,6 +37,8 @@ source_set("meridian") {
@@ -55,7 +55,7 @@ index 93f24c8f3807c..0b4c933048e49 100644
      "//ui/base",
      "//ui/gfx",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 13fe893a00473..55c1efc6b5b0e 100644
+index 13fe893a004..55c1efc6b5b 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -115,6 +115,9 @@ interface SidebarPage {
@@ -69,7 +69,7 @@ index 13fe893a00473..55c1efc6b5b0e 100644
  
  interface SidebarHandler {
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 9bd2686abc63f..37e721e2dc458 100644
+index 9bd2686abc6..37e721e2dc4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -185,6 +185,15 @@ void SidebarHandler::Adopt(tabs::TabInterface* tab) {
@@ -89,7 +89,7 @@ index 9bd2686abc63f..37e721e2dc458 100644
  bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
                                     int id) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index cfa9f3ae15794..742a04569b310 100644
+index cfa9f3ae157..742a04569b3 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -50,6 +50,10 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -105,7 +105,7 @@ index cfa9f3ae15794..742a04569b310 100644
    void CreateSpace(const std::string& name,
 diff --git a/chrome/browser/meridian/status_bubble.cc b/chrome/browser/meridian/status_bubble.cc
 new file mode 100644
-index 0000000000000..51df447298513
+index 00000000000..51df4472985
 --- /dev/null
 +++ b/chrome/browser/meridian/status_bubble.cc
 @@ -0,0 +1,55 @@
@@ -166,7 +166,7 @@ index 0000000000000..51df447298513
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/status_bubble.h b/chrome/browser/meridian/status_bubble.h
 new file mode 100644
-index 0000000000000..82045ebc35d42
+index 00000000000..82045ebc35d
 --- /dev/null
 +++ b/chrome/browser/meridian/status_bubble.h
 @@ -0,0 +1,44 @@
@@ -215,7 +215,7 @@ index 0000000000000..82045ebc35d42
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_STATUS_BUBBLE_H_
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 1258be062c059..4079bf5c1a0e9 100644
+index 1258be062c0..4079bf5c1a0 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -232,6 +232,7 @@ meridian-sidebar {
@@ -254,7 +254,7 @@ index 1258be062c059..4079bf5c1a0e9 100644
 +  display: none;
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index eea0032f61405..0cefe96121cbd 100644
+index eea0032f614..0cefe96121c 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -63,7 +63,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -276,7 +276,7 @@ index eea0032f61405..0cefe96121cbd 100644
  </div>
  
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 4d0fad23fdbec..8890f8f39c38c 100644
+index 4d0fad23fdb..8890f8f39c3 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -102,6 +102,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -307,7 +307,7 @@ index 4d0fad23fdbec..8890f8f39c38c 100644
      this.$.archive.show();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 28a1de0f40547..2ae5b705605ad 100644
+index 28a1de0f405..2ae5b705605 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -106,6 +106,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -337,7 +337,7 @@ index 28a1de0f40547..2ae5b705605ad 100644
          sidebarProxyFactory.getInstance().callbackRouter.removeListener(id);
        }
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
-index 7dbf9fb2fdb74..e57acd00952f7 100644
+index 7dbf9fb2fdb..e57acd00952 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
 +++ b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
 @@ -12,6 +12,7 @@ if (!is_android) {
@@ -349,7 +349,7 @@ index 7dbf9fb2fdb74..e57acd00952f7 100644
        "//chrome/browser:file_select_helper",
        "//chrome/browser:repost_form_warning_controller",
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 5b0f5bb4ff93e..dd434c2ad88cd 100644
+index c1b315e96e2..76e5027e9bb 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 @@ -2,6 +2,7 @@
@@ -360,7 +360,7 @@ index 5b0f5bb4ff93e..dd434c2ad88cd 100644
  #include "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h"
  
  #include "base/check_deref.h"
-@@ -870,6 +871,16 @@ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
+@@ -874,6 +875,16 @@ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
                                                   const GURL& url) {
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
@@ -377,7 +377,7 @@ index 5b0f5bb4ff93e..dd434c2ad88cd 100644
    for (StatusBubble* status_bubble : status_bubbles) {
      StatusBubbleViews* status_bubble_views =
          static_cast<StatusBubbleViews*>(status_bubble);
-@@ -897,6 +908,17 @@ void BrowserWebContentsDelegate::ContentsMouseEvent(
+@@ -901,6 +912,17 @@ void BrowserWebContentsDelegate::ContentsMouseEvent(
    // Mouse motion events update the status bubble, if it exists.
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
@@ -396,7 +396,7 @@ index 5b0f5bb4ff93e..dd434c2ad88cd 100644
      StatusBubbleViews* status_bubble_views =
          static_cast<StatusBubbleViews*>(status_bubble);
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index d6a5e2eafcbfe..ed341c8563d55 100644
+index d6a5e2eafcb..ed341c8563d 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -2,6 +2,7 @@
@@ -422,7 +422,7 @@ index d6a5e2eafcbfe..ed341c8563d55 100644
  
  void WebUIBrowserWindow::UpdateTitleBar() {
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 7ee19874168a9..34b1278b7aa45 100644
+index 7ee19874168..34b1278b7aa 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -294,6 +294,7 @@ class WebUIBrowserWindow : public BrowserWindow,

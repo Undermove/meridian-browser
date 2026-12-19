@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 17:33:55 +0400
-Subject: [PATCH 161/535] Meridian: version 0.6.6 (Chromium 158.0.8127.42)
+Subject: [PATCH 161/558] Meridian: version 0.6.6 (Chromium 158.0.8127.42)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
@@ -10,7 +10,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 097132fdf4bc8..8f2bd742d8d5c 100644
+index 097132fdf4b..8f2bd742d8d 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -17,7 +17,7 @@

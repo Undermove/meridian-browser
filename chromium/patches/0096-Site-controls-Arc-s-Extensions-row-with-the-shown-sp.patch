@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 6 Nov 2026 12:12:34 +0400
-Subject: [PATCH 096/535] Site controls: Arc's Extensions row with the shown
+Subject: [PATCH 096/558] Site controls: Arc's Extensions row with the shown
  space's extensions
 
 Every extension with a toolbar action of the active tab's profile (a
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 284 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/extensions/extension_view_host_factory.cc b/chrome/browser/extensions/extension_view_host_factory.cc
-index 2934be242c4b0..1dd3fc4e99829 100644
+index 2934be242c4..1dd3fc4e998 100644
 --- a/chrome/browser/extensions/extension_view_host_factory.cc
 +++ b/chrome/browser/extensions/extension_view_host_factory.cc
 @@ -15,6 +15,7 @@
@@ -61,7 +61,7 @@ index 2934be242c4b0..1dd3fc4e99829 100644
                                   std::move(delegate));
  }
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 6b30462cb954c..5419ed0ea3103 100644
+index 6b30462cb95..5419ed0ea31 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -155,6 +155,17 @@ struct ArcExtension {
@@ -95,7 +95,7 @@ index 6b30462cb954c..5419ed0ea3103 100644
    // The Site Control Center, for the active tab's site. `type` "ads" is the
    // ad and tracker blocking; settings are "allow", "block" or "ask".
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 6568b7b09df31..6d9f39a8cc8f0 100644
+index 6568b7b09df..6d9f39a8cc8 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2575,6 +2575,17 @@ void SidebarHandler::GetArcExtensions(GetArcExtensionsCallback callback) {
@@ -117,7 +117,7 @@ index 6568b7b09df31..6d9f39a8cc8f0 100644
    Profile* main = MainProfileFor(browser_->GetProfile());
    const Space* space = service_->FindSpace(service_->active_space_id());
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 23bdde29778c8..fdef5f632f1a9 100644
+index 23bdde29778..fdef5f632f1 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -145,6 +145,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -131,7 +131,7 @@ index 23bdde29778c8..fdef5f632f1a9 100644
    void SetSitePermission(const std::string& type,
                           const std::string& setting) override;
 diff --git a/chrome/browser/meridian/site_control.cc b/chrome/browser/meridian/site_control.cc
-index 8f69b7d00a1e9..a59e66371a341 100644
+index 8f69b7d00a1..a59e66371a3 100644
 --- a/chrome/browser/meridian/site_control.cc
 +++ b/chrome/browser/meridian/site_control.cc
 @@ -4,12 +4,35 @@
@@ -281,7 +281,7 @@ index 8f69b7d00a1e9..a59e66371a341 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/site_control.h b/chrome/browser/meridian/site_control.h
-index a13c57c2d08c8..75ad12c9a8ae2 100644
+index a13c57c2d08..75ad12c9a8a 100644
 --- a/chrome/browser/meridian/site_control.h
 +++ b/chrome/browser/meridian/site_control.h
 @@ -6,10 +6,12 @@
@@ -317,7 +317,7 @@ index a13c57c2d08c8..75ad12c9a8ae2 100644
  void ClearSiteData(Profile* profile,
                     content::WebContents* contents,
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index ab79ad55ebd0f..aaaebb4c83bd9 100644
+index ab79ad55ebd..aaaebb4c83b 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -943,6 +943,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -331,7 +331,7 @@ index ab79ad55ebd0f..aaaebb4c83bd9 100644
          this.$.settings.show(this.$.tabstrip.spaces(), 'general');
          break;
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index 611f92d0ae211..2f79f5c82da46 100644
+index 611f92d0ae2..2f79f5c82da 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -119,6 +119,57 @@ svg {
@@ -393,7 +393,7 @@ index 611f92d0ae211..2f79f5c82da46 100644
    display: inline-flex;
    align-items: center;
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index e3c31e511799f..21bfaf61d2ae8 100644
+index e3c31e51179..21bfaf61d2a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -26,12 +26,23 @@ export function getHtml(this: MeridianSiteControlElement) {
@@ -423,7 +423,7 @@ index e3c31e511799f..21bfaf61d2ae8 100644
      <button id="arcExtensions" class="arc-hint" @click="${this.onArcClick_}">
        ${icon('puzzle', 14)}<span>${this.arcLabel_()}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 5af5be39186a8..c486f847752e9 100644
+index 5af5be39186..c486f847752 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -11,7 +11,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';

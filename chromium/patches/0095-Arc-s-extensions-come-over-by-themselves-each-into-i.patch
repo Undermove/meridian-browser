@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 5 Nov 2026 13:41:54 +0400
-Subject: [PATCH 095/535] Arc's extensions come over by themselves, each into
+Subject: [PATCH 095/558] Arc's extensions come over by themselves, each into
  its Arc profile's spaces
 
 Added from the Chrome Web Store the way sync adds an account's extensions,
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 209 insertions(+), 15 deletions(-)
 
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 7297dbec7857f..166ab7457c0a4 100644
+index 7297dbec785..166ab7457c0 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -400,7 +400,6 @@ std::vector<ArcExtension> ReadArcExtensions() {
@@ -58,7 +58,7 @@ index 7297dbec7857f..166ab7457c0a4 100644
    });
    return out;
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
-index 216e86851c6a2..9e6dff8fb274e 100644
+index 216e86851c6..9e6dff8fb27 100644
 --- a/chrome/browser/meridian/arc_import.h
 +++ b/chrome/browser/meridian/arc_import.h
 @@ -62,10 +62,13 @@ std::optional<ArcSidebar> ReadArcSidebar();
@@ -78,7 +78,7 @@ index 216e86851c6a2..9e6dff8fb274e 100644
  // The same in another Arc data folder.
  std::vector<ArcExtension> ReadArcExtensionsIn(const base::FilePath& arc_dir);
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
-index e635760e8911e..f9b607bfb583e 100644
+index e635760e891..f9b607bfb58 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -187,7 +187,7 @@ void WriteExtension(const base::FilePath& profile,
@@ -109,7 +109,7 @@ index e635760e8911e..f9b607bfb583e 100644
  
  TEST(ArcImportTest, NoArcMeansNoExtensions) {
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index ddc11f35d1061..8c7e7db918113 100644
+index ddc11f35d10..8c7e7db9181 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -29,6 +29,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -122,7 +122,7 @@ index ddc11f35d1061..8c7e7db918113 100644
  
  }  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 7c4107e355b11..5b617dd0b3840 100644
+index 7c4107e355b..5b617dd0b38 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -52,6 +52,11 @@ inline constexpr char kMissionNotify[] = "meridian.mission_notify";
@@ -138,7 +138,7 @@ index 7c4107e355b11..5b617dd0b3840 100644
  
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e286c3cd00e2b..6568b7b09df31 100644
+index e286c3cd00e..6568b7b09df 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -5,12 +5,15 @@
@@ -388,7 +388,7 @@ index e286c3cd00e2b..6568b7b09df31 100644
  Profile* SidebarHandler::ActiveTabProfile() {
    content::WebContents* contents = model()->GetActiveWebContents();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 66c7aeea6edd8..23bdde29778c8 100644
+index 66c7aeea6ed..23bdde29778 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -276,6 +276,13 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -406,7 +406,7 @@ index 66c7aeea6edd8..23bdde29778c8 100644
    void ScheduleNotify();
    void Notify();
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index abcd52c2f2f7e..65f91dd828322 100644
+index abcd52c2f2f..65f91dd8283 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -71,8 +71,8 @@ export function getHtml(this: MeridianSettingsElement) {

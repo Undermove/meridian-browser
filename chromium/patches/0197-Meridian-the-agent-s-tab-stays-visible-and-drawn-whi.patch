@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 02:53:59 +0400
-Subject: [PATCH 197/535] Meridian: the agent's tab stays visible and drawn
+Subject: [PATCH 197/558] Meridian: the agent's tab stays visible and drawn
  while it works in it
 
 An agent's tab in the background, or in a covered or minimized window, is now
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/agent/tab_frame_capture.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 71e164e78d2e3..a99a854f3a21e 100644
+index 71e164e78d2..a99a854f3a2 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -291,6 +291,8 @@ source_set("meridian") {
@@ -48,7 +48,7 @@ index 71e164e78d2e3..a99a854f3a21e 100644
      "//extensions/browser",
      "//skia",
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 1f46c35d56079..fe9f48d6167ac 100644
+index 1f46c35d560..fe9f48d6167 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -23,6 +23,8 @@
@@ -207,7 +207,7 @@ index 1f46c35d56079..fe9f48d6167ac 100644
  
  // ------------------------------------------------------------------ write
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 0286a39fb2a52..210b7f1ab7adb 100644
+index 0286a39fb2a..210b7f1ab7a 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -9,6 +9,7 @@
@@ -228,7 +228,7 @@ index 0286a39fb2a52..210b7f1ab7adb 100644
    void OnAccessChanged();
 diff --git a/chrome/browser/meridian/agent/tab_frame_capture.cc b/chrome/browser/meridian/agent/tab_frame_capture.cc
 new file mode 100644
-index 0000000000000..65f869ce257ee
+index 00000000000..65f869ce257
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/tab_frame_capture.cc
 @@ -0,0 +1,113 @@
@@ -347,7 +347,7 @@ index 0000000000000..65f869ce257ee
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/tab_frame_capture.h b/chrome/browser/meridian/agent/tab_frame_capture.h
 new file mode 100644
-index 0000000000000..91da7fbfc1ea5
+index 00000000000..91da7fbfc1e
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/tab_frame_capture.h
 @@ -0,0 +1,26 @@

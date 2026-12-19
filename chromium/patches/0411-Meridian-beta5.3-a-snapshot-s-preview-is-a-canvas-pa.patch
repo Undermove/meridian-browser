@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:23:26 +0400
-Subject: [PATCH 411/535] Meridian beta5.3: a snapshot's preview is a canvas
+Subject: [PATCH 411/558] Meridian beta5.3: a snapshot's preview is a canvas
  (pages whose CSP refuses blob: images showed it broken); the bug card never
  covers the block it shows
 
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 9 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index 56e08b47ff9f3..5ffb1cf7f386d 100644
+index 56e08b47ff9..5ffb1cf7f38 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -361,7 +361,7 @@ button { font: inherit; color: inherit; }

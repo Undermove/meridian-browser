@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 13 Nov 2026 13:13:49 +0400
-Subject: [PATCH 113/535] Meridian: a document picture-in-picture window in its
+Subject: [PATCH 113/558] Meridian: a document picture-in-picture window in its
  page's profile
 
 A page in a space of another profile than the window's opened its
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index 321dd6e36bc8d..ad5756346bfce 100644
+index 321dd6e36bc..ad5756346bf 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -391,10 +391,14 @@ std::tuple<BrowserWindowInterface*, int> GetBrowserAndTabForDisposition(

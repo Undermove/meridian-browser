@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 10:58:36 +0400
-Subject: [PATCH 090/535] Arc import: a space's tabs in its Arc profile's
+Subject: [PATCH 090/558] Arc import: a space's tabs in its Arc profile's
  profile
 
 Onboarding imports the sidebar before the sign-ins, so the open tabs of a
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 79 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e06ae18ed6732..db8b447ad5f84 100644
+index e06ae18ed67..db8b447ad5f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -81,6 +81,7 @@
@@ -126,7 +126,7 @@ index e06ae18ed6732..db8b447ad5f84 100644
        }
        content::WebContents* contents = removed.contents;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 88b90a8d4a072..feaf2d965f721 100644
+index 88b90a8d4a0..feaf2d965f7 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -284,6 +284,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -149,7 +149,7 @@ index 88b90a8d4a072..feaf2d965f721 100644
    base::OneShotTimer downloads_timer_;
    raw_ptr<SidebarService> service_;
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index 7f5031ee416a4..321dd6e36bc8d 100644
+index 7f5031ee416..321dd6e36bc 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -592,11 +592,18 @@ std::unique_ptr<content::WebContents> CreateTargetContents(

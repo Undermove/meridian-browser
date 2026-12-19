@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 14:27:23 +0400
-Subject: [PATCH 322/535] Meridian: AI subscriptions by the person's names,
+Subject: [PATCH 322/558] Meridian: AI subscriptions by the person's names,
  with a picker per space and New spaces
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -52,7 +52,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  16 files changed, 953 insertions(+), 333 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index eebd21e11ea15..a8923eb90a9c1 100644
+index eebd21e11ea..a8923eb90a9 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -3428,9 +3428,10 @@ void AgentService::SetSpaceAiAccount(std::unique_ptr<Call> call) {
@@ -92,7 +92,7 @@ index eebd21e11ea15..a8923eb90a9c1 100644
                      self, space_id, vendor_id, std::move(account)));
            },
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 34d7989e80e1f..815c49d20185c 100644
+index 34d7989e80e..815c49d2018 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -748,7 +748,7 @@
@@ -123,7 +123,7 @@ index 34d7989e80e1f..815c49d20185c 100644
     },
     "required": [
 diff --git a/chrome/browser/meridian/ai/account_prefs.cc b/chrome/browser/meridian/ai/account_prefs.cc
-index 8f2b28e08f552..f0d34d53423c2 100644
+index 8f2b28e08f5..f0d34d53423 100644
 --- a/chrome/browser/meridian/ai/account_prefs.cc
 +++ b/chrome/browser/meridian/ai/account_prefs.cc
 @@ -7,6 +7,7 @@
@@ -382,7 +382,7 @@ index 8f2b28e08f552..f0d34d53423c2 100644
        }
      }
 diff --git a/chrome/browser/meridian/ai/account_prefs.h b/chrome/browser/meridian/ai/account_prefs.h
-index 23ffe5fbe84b3..32cb735d73d93 100644
+index 23ffe5fbe84..32cb735d73d 100644
 --- a/chrome/browser/meridian/ai/account_prefs.h
 +++ b/chrome/browser/meridian/ai/account_prefs.h
 @@ -22,22 +22,30 @@ namespace meridian::ai {
@@ -457,7 +457,7 @@ index 23ffe5fbe84b3..32cb735d73d93 100644
  base::DictValue AccountsToDict(Profile* profile,
                                 const std::vector<Account>& accounts,
 diff --git a/chrome/browser/meridian/ai/accounts.cc b/chrome/browser/meridian/ai/accounts.cc
-index 86c121e048575..bf56f735164d8 100644
+index 86c121e0485..bf56f735164 100644
 --- a/chrome/browser/meridian/ai/accounts.cc
 +++ b/chrome/browser/meridian/ai/accounts.cc
 @@ -11,6 +11,7 @@
@@ -674,7 +674,7 @@ index 86c121e048575..bf56f735164d8 100644
            score = s;
            best = a;
 diff --git a/chrome/browser/meridian/ai/accounts.h b/chrome/browser/meridian/ai/accounts.h
-index e80db5e320900..aea75551a2325 100644
+index e80db5e3209..aea75551a23 100644
 --- a/chrome/browser/meridian/ai/accounts.h
 +++ b/chrome/browser/meridian/ai/accounts.h
 @@ -49,6 +49,10 @@ struct AccountVendor {
@@ -748,7 +748,7 @@ index e80db5e320900..aea75551a2325 100644
  // with an account's label (Work and "work", Personal and "Home") gets that
  // account. Only vendors with two accounts or more; spaces that match nothing
 diff --git a/chrome/browser/meridian/ai/accounts_unittest.cc b/chrome/browser/meridian/ai/accounts_unittest.cc
-index 539e23a8dbb03..ff6a6b7a45a3a 100644
+index 539e23a8dbb..ff6a6b7a45a 100644
 --- a/chrome/browser/meridian/ai/accounts_unittest.cc
 +++ b/chrome/browser/meridian/ai/accounts_unittest.cc
 @@ -49,9 +49,10 @@ TEST_F(AccountsTest, FindsDefaultAndSiblingsByNamesOnly) {
@@ -877,7 +877,7 @@ index 539e23a8dbb03..ff6a6b7a45a3a 100644
    Make(".claude", "settings.json");
    Make(".claude-work", "settings.json");
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 7197e369e3337..8b49174fac815 100644
+index 7197e369e33..8b49174fac8 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -58,6 +58,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -889,7 +889,7 @@ index 7197e369e3337..8b49174fac815 100644
    registry->RegisterIntegerPref(kSleepAfterMinutes, 60);
    registry->RegisterBooleanPref(kCleanLinks, true);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index bd85542ebc36a..3dc855f1d39a6 100644
+index bd85542ebc3..3dc855f1d39 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -106,8 +106,12 @@ inline constexpr char kWorkbenchSecretOptOuts[] =
@@ -907,7 +907,7 @@ index bd85542ebc36a..3dc855f1d39a6 100644
  // "dismissed" or "applied".
  inline constexpr char kAiAccountsHint[] = "meridian.ai_accounts_hint";
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 41c7d1925e3eb..8d119b0eeaa53 100644
+index 41c7d1925e3..8d119b0eeaa 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -841,7 +841,8 @@ interface SidebarHandler {
@@ -944,7 +944,7 @@ index 41c7d1925e3eb..8d119b0eeaa53 100644
    // sees it).
    SignInAiAccount(string vendor, string id) => (bool ok, string error);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 5c117077e29b3..ea202820bb435 100644
+index 5c117077e29..ea202820bb4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -5064,10 +5064,33 @@ void SidebarHandler::GetAiAccountStates(
@@ -1069,7 +1069,7 @@ index 5c117077e29b3..ea202820bb435 100644
                                       const std::string& id,
                                       SignInAiAccountCallback callback) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 346033b1d5fe6..79ec7130ec51b 100644
+index 346033b1d5f..79ec7130ec5 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -359,6 +359,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1083,7 +1083,7 @@ index 346033b1d5fe6..79ec7130ec51b 100644
                         const std::string& id,
                         SignInAiAccountCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 345cb4253beb3..c7086edcb8ad3 100644
+index 345cb4253be..c7086edcb8a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -655,70 +655,11 @@ select:focus {
@@ -1338,7 +1338,7 @@ index 345cb4253beb3..c7086edcb8ad3 100644
 +  font-style: italic;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 4aa64675c5eeb..3b22e02f5732f 100644
+index 4aa64675c5e..3b22e02f573 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -5,7 +5,7 @@
@@ -1533,7 +1533,7 @@ index 4aa64675c5eeb..3b22e02f5732f 100644
                  <div class="row" id="aiNone">
                    <div class="row-text">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index f051320f15194..1917a0950a324 100644
+index f051320f151..1917a0950a3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -98,44 +98,64 @@ export interface AiRow {
@@ -2046,7 +2046,7 @@ index f051320f15194..1917a0950a324 100644
      await this.loadAccounts_();
      this.fire('meridian-ai-accounts-changed');
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 89d1f8035a6a3..336dc9e2ee1f2 100644
+index 89d1f8035a6..336dc9e2ee1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -621,15 +621,14 @@ export class MeridianSidebarElement extends CrLitElement implements

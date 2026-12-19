@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 23:16:36 +0400
-Subject: [PATCH 191/535] Meridian: git in the Workbench (Source Control)
+Subject: [PATCH 191/558] Meridian: git in the Workbench (Source Control)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/git_command.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 543518387368c..71e164e78d2e3 100644
+index 54351838736..71e164e78d2 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -136,6 +136,8 @@ source_set("workbench_core") {
@@ -41,7 +41,7 @@ index 543518387368c..71e164e78d2e3 100644
      "workbench/hubs_texts.h",
 diff --git a/chrome/browser/meridian/workbench/git_command.cc b/chrome/browser/meridian/workbench/git_command.cc
 new file mode 100644
-index 0000000000000..1436d6e31b5f3
+index 00000000000..1436d6e31b5
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/git_command.cc
 @@ -0,0 +1,186 @@
@@ -233,7 +233,7 @@ index 0000000000000..1436d6e31b5f3
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/git_command.h b/chrome/browser/meridian/workbench/git_command.h
 new file mode 100644
-index 0000000000000..a6beb41ef9626
+index 00000000000..a6beb41ef96
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/git_command.h
 @@ -0,0 +1,36 @@
@@ -274,7 +274,7 @@ index 0000000000000..a6beb41ef9626
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_GIT_COMMAND_H_
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 5428d1a17e1b3..8321ccf56e468 100644
+index 5428d1a17e1..8321ccf56e4 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -33,6 +33,7 @@

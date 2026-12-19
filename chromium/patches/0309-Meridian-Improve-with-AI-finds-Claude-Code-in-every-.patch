@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 11:11:39 +0400
-Subject: [PATCH 309/535] Meridian: Improve with AI finds Claude Code in every
+Subject: [PATCH 309/558] Meridian: Improve with AI finds Claude Code in every
  space
 
 The boost editor asked the active tab's profile for the AI, so in a space
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 226 insertions(+), 15 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index a8f54bccf0fc7..6d9e6272f02be 100644
+index a8f54bccf0f..6d9e6272f02 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -833,16 +833,45 @@ void AiService::RemoveKey() {
@@ -98,7 +98,7 @@ index a8f54bccf0fc7..6d9e6272f02be 100644
    if (std::string provider = request.provider.empty() ? CurrentProvider()
                                                        : request.provider;
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index b18d69f6deef5..044661b21f355 100644
+index b18d69f6dee..044661b21f3 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -82,8 +82,13 @@ class AiService : public KeyedService {
@@ -117,7 +117,7 @@ index b18d69f6deef5..044661b21f355 100644
    // up.
    std::string CurrentLabel() const;
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index c0dafffb702ea..5700c00ee195f 100644
+index c0dafffb702..5700c00ee19 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -652,6 +652,33 @@ LocalAgents::~LocalAgents() {
@@ -155,7 +155,7 @@ index c0dafffb702ea..5700c00ee195f 100644
                         base::OnceCallback<void(std::vector<Status>)> done) {
    if (!fresh && cache_ &&
 diff --git a/chrome/browser/meridian/ai/local_agents.h b/chrome/browser/meridian/ai/local_agents.h
-index f8689c577b58d..796183351586e 100644
+index f8689c577b5..79618335158 100644
 --- a/chrome/browser/meridian/ai/local_agents.h
 +++ b/chrome/browser/meridian/ai/local_agents.h
 @@ -68,6 +68,12 @@ class LocalAgents {
@@ -180,7 +180,7 @@ index f8689c577b58d..796183351586e 100644
        models_;
    base::WeakPtrFactory<LocalAgents> weak_factory_{this};
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index d1b627b5c9b13..96b6f606451e6 100644
+index d1b627b5c9b..96b6f606451 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -505,6 +505,35 @@ std::optional<bool> OpenCodeAuth(const std::string& out, std::string*) {
@@ -220,7 +220,7 @@ index d1b627b5c9b13..96b6f606451e6 100644
    static const base::NoDestructor<std::vector<Provider>> providers(
        MakeProviders());
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 877635344502b..39241847d0540 100644
+index 87763534450..39241847d05 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -71,6 +71,28 @@ struct Provider {
@@ -253,7 +253,7 @@ index 877635344502b..39241847d0540 100644
  struct CommandSpec {
    std::vector<std::string> args;
 diff --git a/chrome/browser/meridian/ai/providers_unittest.cc b/chrome/browser/meridian/ai/providers_unittest.cc
-index 9a88f8c1e4381..09d8980634070 100644
+index 9a88f8c1e43..09d89806340 100644
 --- a/chrome/browser/meridian/ai/providers_unittest.cc
 +++ b/chrome/browser/meridian/ai/providers_unittest.cc
 @@ -152,5 +152,63 @@ TEST(ProvidersTest, FriendlyErrors) {
@@ -321,7 +321,7 @@ index 9a88f8c1e4381..09d8980634070 100644
  }  // namespace
  }  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index e029dce4dbf34..5a356ec7c4adf 100644
+index e029dce4dbf..5a356ec7c4a 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -18,6 +18,7 @@
@@ -344,7 +344,7 @@ index e029dce4dbf34..5a356ec7c4adf 100644
    struct Run {
      std::string answer;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 5b5f579b5fcf8..c77c5da311712 100644
+index 5b5f579b5fc..c77c5da3117 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1718,8 +1718,16 @@ void SidebarHandler::AiChatWith(const std::string& session_id,
@@ -396,7 +396,7 @@ index 5b5f579b5fcf8..c77c5da311712 100644
  
  void SidebarHandler::GetBoosts(GetBoostsCallback callback) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index a710545703f77..00cefa3c9aa19 100644
+index a710545703f..00cefa3c9aa 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -444,7 +444,8 @@ export function getHtml(this: MeridianSettingsElement) {

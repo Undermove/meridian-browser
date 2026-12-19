@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 19:16:00 +0400
-Subject: [PATCH 069/535] Meridian: the command bar reads text typed in the
+Subject: [PATCH 069/558] Meridian: the command bar reads text typed in the
  wrong keyboard layout
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/layout_fix.ts
 
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index e2e3cd349cc55..7c3d7c4645456 100644
+index e2e3cd349cc..7c3d7c46454 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -47,6 +47,7 @@ build_webui("build") {
@@ -37,7 +37,7 @@ index e2e3cd349cc55..7c3d7c4645456 100644
      "meridian/fav.ts",
      "meridian/home.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index ebe332d2731bd..8a36247da3aae 100644
+index ebe332d2731..8a36247da3a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -241,3 +241,13 @@ webui-browser-searchbox {
@@ -55,7 +55,7 @@ index ebe332d2731bd..8a36247da3aae 100644
 +  font-weight: 600;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 914061a171fc9..8efddd025e39c 100644
+index 914061a171f..8efddd025e3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -17,6 +17,16 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -76,7 +76,7 @@ index 914061a171fc9..8efddd025e39c 100644
          <div id="tabs" class="tabs" slot="before-matches">
            ${this.tabRows_.map((t, i) => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index e771119ee5876..0f2d761e0259a 100644
+index e771119ee58..0f2d761e025 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -18,6 +18,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
@@ -156,7 +156,7 @@ index e771119ee5876..0f2d761e0259a 100644
          (e.key === 'ArrowDown' || e.key === 'ArrowUp' ||
 diff --git a/chrome/browser/resources/webui_browser/meridian/layout_fix.ts b/chrome/browser/resources/webui_browser/meridian/layout_fix.ts
 new file mode 100644
-index 0000000000000..069098ac23b36
+index 00000000000..069098ac23b
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/layout_fix.ts
 @@ -0,0 +1,123 @@

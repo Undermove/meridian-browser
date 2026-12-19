@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 20:21:25 +0400
-Subject: [PATCH 129/535] Meridian: Ctrl+, really opens Meridian's Settings on
+Subject: [PATCH 129/558] Meridian: Ctrl+, really opens Meridian's Settings on
  Windows and Linux
 
 0124 put the check in the IDC_OPTIONS case of the command switch, which
@@ -15,7 +15,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  1 file changed, 9 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index d4d8abdf0dba7..18d4142ba022a 100644
+index d4d8abdf0db..18d4142ba02 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -563,6 +563,15 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(

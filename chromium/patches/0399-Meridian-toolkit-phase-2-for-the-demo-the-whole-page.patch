@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 22:30:29 +0400
-Subject: [PATCH 399/535] =?UTF-8?q?Meridian:=20toolkit=20phase=202=20for?=
+Subject: [PATCH 399/558] =?UTF-8?q?Meridian:=20toolkit=20phase=202=20for?=
  =?UTF-8?q?=20the=20demo=20=E2=80=94=20the=20whole=20page=20screen=20by=20?=
  =?UTF-8?q?screen=20(a=20sticky=20header=20once),=20a=20quiet=20phone=20pa?=
  =?UTF-8?q?nel,=20bug=20text=20each=20tracker=20reads?=
@@ -39,7 +39,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 75 insertions(+), 158 deletions(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index 2ab47c28613ec..486e3ae2e4254 100644
+index 2ab47c28613..486e3ae2e42 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -309,7 +309,8 @@ button { font: inherit; color: inherit; }
@@ -233,7 +233,7 @@ index 2ab47c28613ec..486e3ae2e4254 100644
        if (b.dataset.a === 'bug') doBug(S.lastBugTarget);
        if (b.dataset.bug) doBug(b.dataset.bug);
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 5ab0f4a48f780..9050d7e6f4992 100644
+index 5ab0f4a48f7..9050d7e6f49 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -58,38 +58,12 @@
@@ -306,7 +306,7 @@ index 5ab0f4a48f780..9050d7e6f4992 100644
        call('phone', {op: 'set', ...phone});
        renderPhone();
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index 242748a8ca794..081fac05b2d29 100644
+index 242748a8ca7..081fac05b2d 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -5,7 +5,6 @@
@@ -413,7 +413,7 @@ index 242748a8ca794..081fac05b2d29 100644
    const std::string* op = args.FindString("op");
    if (!op) {
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index e81ca4b447c40..6ac4269042954 100644
+index e81ca4b447c..6ac42690429 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -62,13 +62,6 @@ class ToolkitTabHelper : public content::WebContentsObserver,

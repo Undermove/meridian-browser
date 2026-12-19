@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sat, 5 Dec 2026 14:34:26 +0400
-Subject: [PATCH 499/535] Meridian: Workbench chats run in a session host
+Subject: [PATCH 499/558] Meridian: Workbench chats run in a session host
  (survive quit, update, crash); OSC 7501 program status; Workbench tools over
  MCP
 
@@ -49,7 +49,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/session_host.h
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 20955e8600fe6..5c2bbac46de28 100644
+index 20955e8600f..5c2bbac46de 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -143,6 +143,8 @@
@@ -71,7 +71,7 @@ index 20955e8600fe6..5c2bbac46de28 100644
  #define IDC_ADD_NEW_TAB_TO_GROUP      34100
  #define IDC_CREATE_NEW_TAB_GROUP      34101
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
-index 126263625019c..d1664bd40282f 100644
+index 12626362501..d1664bd4028 100644
 --- a/chrome/app/meridian_strings.grdp
 +++ b/chrome/app/meridian_strings.grdp
 @@ -34,6 +34,9 @@
@@ -85,7 +85,7 @@ index 126263625019c..d1664bd40282f 100644
      Ask Meridian
    </message>
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 6370c458ec84b..5f103c1c24c0d 100644
+index 6370c458ec8..5f103c1c24c 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -280,6 +280,8 @@ source_set("workbench_core") {
@@ -120,7 +120,7 @@ index 6370c458ec84b..5f103c1c24c0d 100644
    ]
    deps = [
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 3e3f5518a7171..b64f2837cea01 100644
+index 3e3f5518a71..b64f2837cea 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -57,6 +57,7 @@
@@ -224,7 +224,7 @@ index 3e3f5518a7171..b64f2837cea01 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index dcd6ec4ef5398..d53c711b7c0b1 100644
+index dcd6ec4ef53..d53c711b7c0 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -90,6 +90,8 @@ class AgentService : public KeyedService {
@@ -237,7 +237,7 @@ index dcd6ec4ef5398..d53c711b7c0b1 100644
    void Confirm(std::unique_ptr<Call> call,
                 std::string summary,
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 3d3ae90305662..983b19bb288a6 100644
+index 3d3ae903056..983b19bb288 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -779,5 +779,186 @@
@@ -428,7 +428,7 @@ index 3d3ae90305662..983b19bb288a6 100644
   }
  ]
 diff --git a/chrome/browser/meridian/commands_unittest.cc b/chrome/browser/meridian/commands_unittest.cc
-index 9e42aefa8ecc5..b2f695aa2d4ec 100644
+index 9e42aefa8ec..b2f695aa2d4 100644
 --- a/chrome/browser/meridian/commands_unittest.cc
 +++ b/chrome/browser/meridian/commands_unittest.cc
 @@ -25,6 +25,7 @@ static_assert(IsMeridianCommand(IDC_MERIDIAN_ASK_PAGE));
@@ -440,7 +440,7 @@ index 9e42aefa8ecc5..b2f695aa2d4ec 100644
  // Every `#define IDC_MERIDIAN_<NAME> <number>` in chrome_command_ids.h, as
  // the file says it (a new command needs no change here).
 diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
-index 81c28ed3486da..b5c5e7cc45b63 100644
+index 81c28ed3486..b5c5e7cc45b 100644
 --- a/chrome/browser/meridian/helper_modes.cc
 +++ b/chrome/browser/meridian/helper_modes.cc
 @@ -13,6 +13,7 @@
@@ -466,7 +466,7 @@ index 81c28ed3486da..b5c5e7cc45b63 100644
      return workbench::RunTermHost(argc, argv);
    }
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 8d727d216baef..2173e77a2b4a8 100644
+index 8d727d216ba..2173e77a2b4 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -507,6 +507,77 @@ std::vector<std::string> MissionControl::TranscriptsOf(int owner_tab) const {
@@ -564,7 +564,7 @@ index 8d727d216baef..2173e77a2b4a8 100644
    }
    bool needs = root.status == "waiting";
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 18fd6ef55c4c7..01c3a261e5987 100644
+index 18fd6ef55c4..01c3a261e59 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -133,6 +133,25 @@ class MissionControl : public KeyedService,
@@ -604,7 +604,7 @@ index 18fd6ef55c4c7..01c3a261e5987 100644
      // cache, cost) and its transcript (for Context Insights).
      struct Usage {
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index bd8ec80fba6dc..878d32de4712d 100644
+index bd8ec80fba6..878d32de471 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1258,6 +1258,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
@@ -621,7 +621,7 @@ index bd8ec80fba6dc..878d32de4712d 100644
    // address bar, the sidebar), unlike a key the page listens for.
 diff --git a/chrome/browser/meridian/workbench/program_status.cc b/chrome/browser/meridian/workbench/program_status.cc
 new file mode 100644
-index 0000000000000..4bb5543e76bc3
+index 00000000000..4bb5543e76b
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/program_status.cc
 @@ -0,0 +1,372 @@
@@ -999,7 +999,7 @@ index 0000000000000..4bb5543e76bc3
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/program_status.h b/chrome/browser/meridian/workbench/program_status.h
 new file mode 100644
-index 0000000000000..9a5efd84ed466
+index 00000000000..9a5efd84ed4
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/program_status.h
 @@ -0,0 +1,124 @@
@@ -1129,7 +1129,7 @@ index 0000000000000..9a5efd84ed466
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_PROGRAM_STATUS_H_
 diff --git a/chrome/browser/meridian/workbench/program_status_unittest.cc b/chrome/browser/meridian/workbench/program_status_unittest.cc
 new file mode 100644
-index 0000000000000..0bc1a7e69258e
+index 00000000000..0bc1a7e6925
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/program_status_unittest.cc
 @@ -0,0 +1,153 @@
@@ -1288,7 +1288,7 @@ index 0000000000000..0bc1a7e69258e
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/session_host.cc b/chrome/browser/meridian/workbench/session_host.cc
 new file mode 100644
-index 0000000000000..0bf52b6d3ecbd
+index 00000000000..0bf52b6d3ec
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/session_host.cc
 @@ -0,0 +1,1272 @@
@@ -2566,7 +2566,7 @@ index 0000000000000..0bf52b6d3ecbd
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/session_host.h b/chrome/browser/meridian/workbench/session_host.h
 new file mode 100644
-index 0000000000000..a478e95e630e4
+index 00000000000..a478e95e630
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/session_host.h
 @@ -0,0 +1,119 @@
@@ -2690,7 +2690,7 @@ index 0000000000000..a478e95e630e4
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_SESSION_HOST_H_
 diff --git a/chrome/browser/meridian/workbench/term_host.cc b/chrome/browser/meridian/workbench/term_host.cc
-index 83670b46ab06a..251b3c2905f8e 100644
+index 83670b46ab0..251b3c2905f 100644
 --- a/chrome/browser/meridian/workbench/term_host.cc
 +++ b/chrome/browser/meridian/workbench/term_host.cc
 @@ -4,62 +4,21 @@
@@ -3230,7 +3230,7 @@ index 83670b46ab06a..251b3c2905f8e 100644
 -
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/term_host.h b/chrome/browser/meridian/workbench/term_host.h
-index 6476c220e8bda..eeb1e6087c708 100644
+index 6476c220e8b..eeb1e6087c7 100644
 --- a/chrome/browser/meridian/workbench/term_host.h
 +++ b/chrome/browser/meridian/workbench/term_host.h
 @@ -6,23 +6,13 @@
@@ -3296,7 +3296,7 @@ index 6476c220e8bda..eeb1e6087c708 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_HOST_H_
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index f9a65e6e7f882..3ba8cbe0aaaaa 100644
+index f9a65e6e7f8..3ba8cbe0aaa 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -41,6 +41,12 @@ extern "C" int responsibility_spawnattrs_setdisclaim(posix_spawnattr_t attrs,
@@ -3608,7 +3608,7 @@ index f9a65e6e7f882..3ba8cbe0aaaaa 100644
      return;
    }
 diff --git a/chrome/browser/meridian/workbench/terminal.h b/chrome/browser/meridian/workbench/terminal.h
-index dca556a5f4d8f..a7eeeca10c529 100644
+index dca556a5f4d..a7eeeca10c5 100644
 --- a/chrome/browser/meridian/workbench/terminal.h
 +++ b/chrome/browser/meridian/workbench/terminal.h
 @@ -15,14 +15,22 @@
@@ -3709,7 +3709,7 @@ index dca556a5f4d8f..a7eeeca10c529 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERMINAL_H_
 diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
-index 5d4c8786871f6..666174b4b7f5c 100644
+index 5d4c8786871..666174b4b7f 100644
 --- a/chrome/browser/meridian/workbench/terminal_win.cc
 +++ b/chrome/browser/meridian/workbench/terminal_win.cc
 @@ -315,16 +315,10 @@ void Terminal::Kill() {
@@ -3733,7 +3733,7 @@ index 5d4c8786871f6..666174b4b7f5c 100644
  
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 281bad8ccb278..813daa9881545 100644
+index 281bad8ccb2..813daa98815 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -23,6 +23,8 @@
@@ -4948,7 +4948,7 @@ index 281bad8ccb278..813daa9881545 100644
    StopSandbox(it->second);
    if (!it->second.guard_token.empty()) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 2c9f14a5f533b..c6d6a2019a722 100644
+index 2c9f14a5f53..c6d6a2019a7 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -24,22 +24,26 @@
@@ -5110,7 +5110,7 @@ index 2c9f14a5f533b..c6d6a2019a722 100644
    scoped_refptr<ui::SelectFileDialog> dialog_;
    Reply pick_reply_;
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index f0a8f0f76920c..ad2f1bc95acf9 100644
+index f0a8f0f7692..ad2f1bc95ac 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -104,6 +104,11 @@ NSMenuItem* BuildAppMenu(NSApplication* nsapp,

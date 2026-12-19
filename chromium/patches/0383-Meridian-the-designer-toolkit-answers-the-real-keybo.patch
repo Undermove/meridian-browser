@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 18:21:23 +0400
-Subject: [PATCH 383/535] =?UTF-8?q?Meridian:=20the=20designer=20toolkit=20?=
+Subject: [PATCH 383/558] =?UTF-8?q?Meridian:=20the=20designer=20toolkit=20?=
  =?UTF-8?q?answers=20the=20real=20keyboard=20and=20right=20click=20?=
  =?UTF-8?q?=E2=80=94=20=E2=87=A7=E2=8C=98X=20in=20the=20browser,=20?=
  =?UTF-8?q?=E2=8C=A5=20from=20the=20pointer,=20the=20menu's=20point=20from?=
@@ -50,7 +50,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  15 files changed, 102 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index c4e51c1af726e..e2959e4d20ec7 100644
+index c4e51c1af72..e2959e4d20e 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -141,6 +141,8 @@
@@ -63,7 +63,7 @@ index c4e51c1af726e..e2959e4d20ec7 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/browser/global_keyboard_shortcuts_mac.mm b/chrome/browser/global_keyboard_shortcuts_mac.mm
-index d9e4704505973..d7ceb56562a19 100644
+index d9e47045059..d7ceb56562a 100644
 --- a/chrome/browser/global_keyboard_shortcuts_mac.mm
 +++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
 @@ -161,6 +161,8 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
@@ -76,7 +76,7 @@ index d9e4704505973..d7ceb56562a19 100644
        {true,  true,  false, true,  kVK_ANSI_A,            IDC_FOCUS_INACTIVE_POPUP_FOR_ACCESSIBILITY},
        {true,  false, false, true,  kVK_ANSI_R,            IDC_SHOW_READING_MODE_KEYBOARD},
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index b647ced794095..78da8d60918a2 100644
+index b647ced7940..78da8d60918 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -1037,6 +1037,12 @@ interface SidebarHandler {
@@ -93,7 +93,7 @@ index b647ced794095..78da8d60918a2 100644
    OpenLittleWindow();
  
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1d1c3636b11f4..ffb16700066b6 100644
+index 1d1c3636b11..ffb16700066 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -54,6 +54,7 @@
@@ -139,7 +139,7 @@ index 1d1c3636b11f4..ffb16700066b6 100644
    if (id == IDC_MERIDIAN_COPY_MARKDOWN) {
      tabs::TabInterface* tab = browser->GetActiveTabInterface();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 1632a14c75c3c..be94d8bcc6e2d 100644
+index 1632a14c75c..be94d8bcc6e 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -197,6 +197,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -152,7 +152,7 @@ index 1632a14c75c3c..be94d8bcc6e2d 100644
                      const std::string& characters,
                      uint32_t modifiers) override;
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index e689647671670..1a9697af2b71b 100644
+index e6896476716..1a9697af2b7 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -1036,8 +1036,12 @@ function create(adapter = {}) {
@@ -218,7 +218,7 @@ index e689647671670..1a9697af2b71b 100644
      if (altClean && quick) { if (now - lastAltUp < 350) { lastAltUp = 0; activate(); setMode('lens'); return; } lastAltUp = now; }
    }, true);
 diff --git a/chrome/browser/meridian/toolkit/toolkit_menu.h b/chrome/browser/meridian/toolkit/toolkit_menu.h
-index f5996920f4428..cb212678fcc6d 100644
+index f5996920f44..cb212678fcc 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_menu.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_menu.h
 @@ -25,6 +25,8 @@ bool Enabled(Profile* profile);
@@ -231,7 +231,7 @@ index f5996920f4428..cb212678fcc6d 100644
                     const std::string& kind,
                     int x,
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 46577374bdfd7..ad478bac296db 100644
+index 46577374bdf..ad478bac296 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -78,7 +78,9 @@
@@ -246,7 +246,7 @@ index 46577374bdfd7..ad478bac296db 100644
    };
  })();
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index fba7f0ca3fe32..f32c791f089e2 100644
+index fba7f0ca3fe..f32c791f089 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -297,6 +297,10 @@ bool ContextAction(content::WebContents* contents,
@@ -261,7 +261,7 @@ index fba7f0ca3fe32..f32c791f089e2 100644
  
  }  // namespace meridian::toolkit
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index a5201e4843643..2f02e4a58d12e 100644
+index a5201e48436..2f02e4a58d1 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -92,6 +92,12 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -278,7 +278,7 @@ index a5201e4843643..2f02e4a58d12e 100644
            ?hidden="${!this.showLocationIconButton_}"
            @click="${this.onCopyLinkClick_}">
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 8ab2b8ebe3bd2..2fd0a4fab4899 100644
+index 8ab2b8ebe3b..2fd0a4fab48 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -193,6 +193,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -322,7 +322,7 @@ index 8ab2b8ebe3bd2..2fd0a4fab4899 100644
      e.stopPropagation();
      this.$.tabstrip.copyLink();
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index 87d8c00e25793..df04a03da5aa8 100644
+index 87d8c00e257..df04a03da5a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -23,6 +23,7 @@ export type IconName =
@@ -343,7 +343,7 @@ index 87d8c00e25793..df04a03da5aa8 100644
        return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/></svg>`;
      case 'download':
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 172480d70fe34..6e9a8528f1866 100644
+index 172480d70fe..6e9a8528f18 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -983,6 +983,16 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -364,7 +364,7 @@ index 172480d70fe34..6e9a8528f1866 100644
    activeProfileId(): string {
      return this.state_?.profileId ?? '';
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index f915a7b383aca..a67be42dff169 100644
+index f915a7b383a..a67be42dff1 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -203,6 +203,9 @@ constexpr AcceleratorMapping kDesktopOnlyAcceleratorMap[] = {
@@ -386,7 +386,7 @@ index f915a7b383aca..a67be42dff169 100644
  
  std::vector<AcceleratorMapping>* GetAcceleratorsPointer() {
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index a1426959f9773..394c541d314be 100644
+index a1426959f97..394c541d314 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -5,6 +5,7 @@

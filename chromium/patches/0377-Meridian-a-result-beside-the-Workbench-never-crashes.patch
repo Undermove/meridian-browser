@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 13:54:07 +0400
-Subject: [PATCH 377/535] Meridian: a result beside the Workbench never crashes
+Subject: [PATCH 377/558] Meridian: a result beside the Workbench never crashes
  the browser
 
 Studio's result (and the Workbench's preview) opened as a new split even
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 42 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 58a7dd9798563..70f537499000f 100644
+index 58a7dd97985..70f53749900 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -3878,6 +3878,45 @@ void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {

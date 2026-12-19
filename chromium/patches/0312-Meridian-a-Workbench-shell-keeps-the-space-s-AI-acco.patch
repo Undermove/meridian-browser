@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Thu, 26 Nov 2026 11:35:08 +0400
-Subject: [PATCH 312/535] Meridian: a Workbench shell keeps the space's AI
+Subject: [PATCH 312/558] Meridian: a Workbench shell keeps the space's AI
  account over the person's .zshrc
 
 A shell tab runs zsh -l, whose startup files ran after Meridian set
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 26 insertions(+)
 
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index a558deefe76bb..e20fc67249113 100644
+index a558deefe76..e20fc672491 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -121,9 +121,23 @@ claude() {
@@ -45,7 +45,7 @@ index a558deefe76bb..e20fc67249113 100644
  
  void AddShellClaude(LaunchSpec& spec, const McpBridge& bridge) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index f3a808201c69a..0a185745c58a7 100644
+index f3a808201c6..0a185745c58 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -2752,6 +2752,18 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,

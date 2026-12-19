@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 21:02:03 +0400
-Subject: [PATCH 181/535] Meridian: Claude Code started by hand in a Workbench
+Subject: [PATCH 181/558] Meridian: Claude Code started by hand in a Workbench
  shell tab reports too
 
 A shell tab's zsh gets Meridian's startup files (ZDOTDIR): the person's own
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 175 insertions(+), 14 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index aca4af82a9f28..9b459ccc4bebf 100644
+index aca4af82a9f..9b459ccc4be 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -293,7 +293,8 @@ MissionControl::Registration MissionControl::RegisterTerminal(
@@ -122,7 +122,7 @@ index aca4af82a9f28..9b459ccc4bebf 100644
      for (const LogEntry& e : n.log) {
        log.Append(base::DictValue()
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index bd147299388ea..bfe27926932d1 100644
+index bd147299388..bfe27926932 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -86,10 +86,13 @@ class MissionControl : public KeyedService,
@@ -151,7 +151,7 @@ index bd147299388ea..bfe27926932d1 100644
      std::string where;   // local, sandbox, mcp, assistant
      std::string label;
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index 82d727776b691..5b2c4e54a8421 100644
+index 82d727776b6..5b2c4e54a84 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -76,6 +76,99 @@ std::string Toml(const std::string& s) {
@@ -266,7 +266,7 @@ index 82d727776b691..5b2c4e54a8421 100644
      return spec;
    }
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 5cc90a209e242..5428d1a17e1b3 100644
+index 5cc90a209e2..5428d1a17e1 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1950,6 +1950,15 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,

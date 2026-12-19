@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 22:13:30 +0400
-Subject: [PATCH 254/535] Meridian: Try with Claude, for designers and everyone
+Subject: [PATCH 254/558] Meridian: Try with Claude, for designers and everyone
  else
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -66,7 +66,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/try_claude.ts
 
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
-index 3bc7802362eaa..4467baed63736 100644
+index 3bc7802362e..4467baed637 100644
 --- a/chrome/browser/meridian/agent/agent_cli.cc
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -350,6 +350,24 @@ bool ConnectDesktop(std::string* output) {
@@ -104,7 +104,7 @@ index 3bc7802362eaa..4467baed63736 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
-index e0b7804a4e514..4332cd448aa4d 100644
+index e0b7804a4e5..4332cd448aa 100644
 --- a/chrome/browser/meridian/agent/agent_cli.h
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -34,6 +34,17 @@ std::vector<AgentCli> DetectAgentClis();
@@ -126,7 +126,7 @@ index e0b7804a4e514..4332cd448aa4d 100644
  // tests never see the person's real one; in a test without it the agent is
  // never found.
 diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
-index 1906e44c561be..48537cf51f775 100644
+index 1906e44c561..48537cf51f7 100644
 --- a/chrome/browser/meridian/setup_profile.cc
 +++ b/chrome/browser/meridian/setup_profile.cc
 @@ -11,6 +11,7 @@
@@ -202,7 +202,7 @@ index 1906e44c561be..48537cf51f775 100644
    bool slack = HasApp(apps, {"Slack"});
    SetupProposal p;
 diff --git a/chrome/browser/meridian/setup_profile.h b/chrome/browser/meridian/setup_profile.h
-index ebb05c15b2877..04a678c89ea99 100644
+index ebb05c15b28..04a678c89ea 100644
 --- a/chrome/browser/meridian/setup_profile.h
 +++ b/chrome/browser/meridian/setup_profile.h
 @@ -34,10 +34,24 @@ struct SetupProposal {
@@ -233,7 +233,7 @@ index ebb05c15b2877..04a678c89ea99 100644
  }  // namespace meridian
  
 diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
-index 4fb6402e9a0a5..ca6654a23713a 100644
+index 4fb6402e9a0..ca6654a2371 100644
 --- a/chrome/browser/meridian/setup_profile_unittest.cc
 +++ b/chrome/browser/meridian/setup_profile_unittest.cc
 @@ -43,6 +43,20 @@ TEST(SetupProfileTest, EverydayInTheirLanguage) {
@@ -258,7 +258,7 @@ index 4fb6402e9a0a5..ca6654a23713a 100644
    EXPECT_EQ(ProposeSetup({"Xcode"}, "en", "designer").persona, "designer");
    EXPECT_EQ(ProposeSetup({"Xcode"}, "en", "bogus").persona, "developer");
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index a90f9c89bceb6..b2df819d1539f 100644
+index a90f9c89bce..b2df819d153 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -748,6 +748,20 @@ interface SidebarHandler {
@@ -283,7 +283,7 @@ index a90f9c89bceb6..b2df819d1539f 100644
    // the page can't see (macOS).
    IsPointerOverWindowControls() => (bool over);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 4cd169079a4e2..7bfa7fdddc07c 100644
+index 4cd169079a4..7bfa7fdddc0 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1842,7 +1842,7 @@ void SidebarHandler::ProposeSetup(bool use_apps,
@@ -360,7 +360,7 @@ index 4cd169079a4e2..7bfa7fdddc07c 100644
      RestartClaudeDesktopCallback callback) {
    if (HasTestSwitch("meridian-test-ai-consent")) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 5e5aa38ec7958..8bebf8c3c428c 100644
+index 5e5aa38ec79..8bebf8c3c42 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -36,6 +36,10 @@ namespace meridian {
@@ -386,7 +386,7 @@ index 5e5aa38ec7958..8bebf8c3c428c 100644
        IsPointerOverWindowControlsCallback callback) override;
    void HasAiKey(HasAiKeyCallback callback) override;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index f49e8ce8a3494..93a69956ea58f 100644
+index f49e8ce8a34..93a69956ea5 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -12,6 +12,9 @@
@@ -585,7 +585,7 @@ index f49e8ce8a3494..93a69956ea58f 100644
  
  void SidebarHandler::SetWindowControlsVisible(bool visible) {
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 7be5ebed3dc0a..29d3bbb087372 100644
+index 7be5ebed3dc..29d3bbb0873 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -72,6 +72,12 @@ build_webui("build") {
@@ -612,7 +612,7 @@ index 7be5ebed3dc0a..29d3bbb087372 100644
      "meridian/sidebar.css",
      "side_panel.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 8b58e21c07fcd..711e7da105545 100644
+index 8b58e21c07f..711e7da1055 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -113,6 +113,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -652,7 +652,7 @@ index 8b58e21c07fcd..711e7da105545 100644
          @meridian-preset="${this.onMeridianPreset_}">
      </meridian-home>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 03857e4ed145b..2df18b5308d38 100644
+index 03857e4ed14..2df18b5308d 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -27,6 +27,7 @@ import './meridian/ai_consent.js';
@@ -754,7 +754,7 @@ index 03857e4ed145b..2df18b5308d38 100644
          break;
 diff --git a/chrome/browser/resources/webui_browser/meridian/allow_mock.css b/chrome/browser/resources/webui_browser/meridian/allow_mock.css
 new file mode 100644
-index 0000000000000..5aeca48e22930
+index 00000000000..5aeca48e229
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/allow_mock.css
 @@ -0,0 +1,98 @@
@@ -858,7 +858,7 @@ index 0000000000000..5aeca48e22930
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts b/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts
 new file mode 100644
-index 0000000000000..cb08a9db3cb1e
+index 00000000000..cb08a9db3cb
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts
 @@ -0,0 +1,21 @@
@@ -885,7 +885,7 @@ index 0000000000000..cb08a9db3cb1e
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/allow_mock.ts b/chrome/browser/resources/webui_browser/meridian/allow_mock.ts
 new file mode 100644
-index 0000000000000..768b92d843726
+index 00000000000..768b92d8437
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/allow_mock.ts
 @@ -0,0 +1,33 @@
@@ -923,7 +923,7 @@ index 0000000000000..768b92d843726
 +
 +customElements.define(MeridianAllowMockElement.is, MeridianAllowMockElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 7c62cbfb54acb..35cfbe7f0e105 100644
+index 7c62cbfb54a..35cfbe7f0e1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -88,6 +88,11 @@ export const FEATURES: CommandBarFeature[] = [
@@ -978,7 +978,7 @@ index 7c62cbfb54acb..35cfbe7f0e105 100644
                           .concat(found.filter(x => !(x.setting && x.m === 3)));
      this.featureRows_ = features.map(x => x.f);
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.css b/chrome/browser/resources/webui_browser/meridian/home.css
-index 6d2d3dbbfaf3f..5b8b6129adfbb 100644
+index 6d2d3dbbfaf..5b8b6129adf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.css
 +++ b/chrome/browser/resources/webui_browser/meridian/home.css
 @@ -154,6 +154,20 @@ kbd {
@@ -1003,7 +1003,7 @@ index 6d2d3dbbfaf3f..5b8b6129adfbb 100644
    display: flex;
    align-items: baseline;
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.html.ts b/chrome/browser/resources/webui_browser/meridian/home.html.ts
-index b8e7db99531d5..1c705bb79c9ff 100644
+index b8e7db99531..1c705bb79c9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.html.ts
 @@ -27,15 +27,25 @@ export function getHtml(this: MeridianHomeElement) {
@@ -1037,7 +1037,7 @@ index b8e7db99531d5..1c705bb79c9ff 100644
      <section class="section">
        <div class="head">
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.ts b/chrome/browser/resources/webui_browser/meridian/home.ts
-index 38d746c32cea0..fe81520c80959 100644
+index 38d746c32ce..fe81520c809 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.ts
 @@ -9,6 +9,8 @@
@@ -1089,7 +1089,7 @@ index 38d746c32cea0..fe81520c80959 100644
      const h = new Date().getHours();
      return h < 5 ? 'Good night' :
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index 7278306246db1..1388a0f9bfbb5 100644
+index 7278306246d..1388a0f9bfb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -1090,3 +1090,37 @@ kbd {
@@ -1131,7 +1131,7 @@ index 7278306246db1..1388a0f9bfbb5 100644
 +  justify-content: center;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 3fad4904baeb7..28a828afdb98b 100644
+index 3fad4904bae..28a828afdb9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -152,6 +152,39 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -1213,7 +1213,7 @@ index 3fad4904baeb7..28a828afdb98b 100644
        ${this.step_ === 'hello' ? html`${icon('arrowRight', 18)}` :
                                   html`${this.nextLabel_}`}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index d190643ef8b2f..25e0a2742c815 100644
+index d190643ef8b..25e0a2742c8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -5,8 +5,10 @@
@@ -1327,7 +1327,7 @@ index d190643ef8b2f..25e0a2742c815 100644
      this.canUndo_ = false;
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.css b/chrome/browser/resources/webui_browser/meridian/showcase.css
 new file mode 100644
-index 0000000000000..44ec53d853c67
+index 00000000000..44ec53d853c
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.css
 @@ -0,0 +1,150 @@
@@ -1483,7 +1483,7 @@ index 0000000000000..44ec53d853c67
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 new file mode 100644
-index 0000000000000..04e19da85857d
+index 00000000000..04e19da8585
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 @@ -0,0 +1,43 @@
@@ -1532,7 +1532,7 @@ index 0000000000000..04e19da85857d
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.ts b/chrome/browser/resources/webui_browser/meridian/showcase.ts
 new file mode 100644
-index 0000000000000..5dbbfa31552de
+index 00000000000..5dbbfa31552
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.ts
 @@ -0,0 +1,201 @@
@@ -1738,7 +1738,7 @@ index 0000000000000..5dbbfa31552de
 +
 +customElements.define(MeridianShowcaseElement.is, MeridianShowcaseElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 870732a540ed7..57ec0c775fcee 100644
+index 870732a540e..57ec0c775fc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -149,6 +149,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -1813,7 +1813,7 @@ index 870732a540ed7..57ec0c775fcee 100644
    protected onMenuContextmenu_(e: Event) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/try_claude.css b/chrome/browser/resources/webui_browser/meridian/try_claude.css
 new file mode 100644
-index 0000000000000..0016c7b69e777
+index 00000000000..0016c7b69e7
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/try_claude.css
 @@ -0,0 +1,214 @@
@@ -2033,7 +2033,7 @@ index 0000000000000..0016c7b69e777
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts b/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts
 new file mode 100644
-index 0000000000000..21cf1b2b8be72
+index 00000000000..21cf1b2b8be
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts
 @@ -0,0 +1,60 @@
@@ -2099,7 +2099,7 @@ index 0000000000000..21cf1b2b8be72
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/try_claude.ts b/chrome/browser/resources/webui_browser/meridian/try_claude.ts
 new file mode 100644
-index 0000000000000..57415d6114107
+index 00000000000..57415d61141
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/try_claude.ts
 @@ -0,0 +1,166 @@

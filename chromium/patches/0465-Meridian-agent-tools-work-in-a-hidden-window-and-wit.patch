@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 1 Dec 2026 02:31:14 +0400
-Subject: [PATCH 465/535] Meridian: agent tools work in a hidden window and
+Subject: [PATCH 465/558] Meridian: agent tools work in a hidden window and
  with the screen locked
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 185 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index a1e058d790ff2..3e3f5518a7171 100644
+index a1e058d790f..3e3f5518a71 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -13,6 +13,7 @@
@@ -229,7 +229,7 @@ index a1e058d790ff2..3e3f5518a7171 100644
      awake.release = std::make_unique<base::OneShotTimer>();
    }
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 8f18e1a281ee6..dcd6ec4ef5398 100644
+index 8f18e1a281e..dcd6ec4ef53 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -194,10 +194,20 @@ class AgentService : public KeyedService {
@@ -254,7 +254,7 @@ index 8f18e1a281ee6..dcd6ec4ef5398 100644
    base::WeakPtrFactory<AgentService> weak_factory_{this};
  };
 diff --git a/ui/compositor/compositor.cc b/ui/compositor/compositor.cc
-index 1637ee68a1428..8285c4b894c30 100644
+index 1637ee68a14..8285c4b894c 100644
 --- a/ui/compositor/compositor.cc
 +++ b/ui/compositor/compositor.cc
 @@ -370,7 +370,7 @@ void Compositor::SetLayerTreeFrameSink(
@@ -300,7 +300,7 @@ index 1637ee68a1428..8285c4b894c30 100644
    return display_id_;
  }
 diff --git a/ui/compositor/compositor.h b/ui/compositor/compositor.h
-index 14fdcfeae863e..8805d4821c360 100644
+index 14fdcfeae86..8805d4821c3 100644
 --- a/ui/compositor/compositor.h
 +++ b/ui/compositor/compositor.h
 @@ -250,6 +250,10 @@ class COMPOSITOR_EXPORT Compositor

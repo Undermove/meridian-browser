@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 23:13:57 +0400
-Subject: [PATCH 073/535] Meridian: profiles per space the Arc way, one window
+Subject: [PATCH 073/558] Meridian: profiles per space the Arc way, one window
  for every profile
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -53,7 +53,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/space_profiles.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c4dac7ed5f6bd..19a06fcaf6286 100644
+index c4dac7ed5f6..19a06fcaf62 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -214,8 +214,8 @@ source_set("meridian") {
@@ -77,7 +77,7 @@ index c4dac7ed5f6bd..19a06fcaf6286 100644
      ]
      frameworks = [
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index bb634da53ee80..28c8e7a267682 100644
+index bb634da53ee..28c8e7a2676 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -24,7 +24,7 @@
@@ -90,7 +90,7 @@ index bb634da53ee80..28c8e7a267682 100644
  #include "chrome/browser/profiles/profile_manager.h"
  #include "chrome/browser/profiles/profile.h"
 diff --git a/chrome/browser/meridian/downloads_tracker.cc b/chrome/browser/meridian/downloads_tracker.cc
-index 9c7765ca37251..3547dd7147eb0 100644
+index 9c7765ca372..3547dd7147e 100644
 --- a/chrome/browser/meridian/downloads_tracker.cc
 +++ b/chrome/browser/meridian/downloads_tracker.cc
 @@ -66,15 +66,31 @@ std::string DangerOf(download::DownloadItem* item) {
@@ -131,7 +131,7 @@ index 9c7765ca37251..3547dd7147eb0 100644
  
  std::vector<mojom::DownloadPtr> DownloadsTracker::List() {
 diff --git a/chrome/browser/meridian/downloads_tracker.h b/chrome/browser/meridian/downloads_tracker.h
-index 049a56f1a0975..9b4a349bf44e7 100644
+index 049a56f1a09..9b4a349bf44 100644
 --- a/chrome/browser/meridian/downloads_tracker.h
 +++ b/chrome/browser/meridian/downloads_tracker.h
 @@ -5,6 +5,7 @@
@@ -163,7 +163,7 @@ index 049a56f1a0975..9b4a349bf44e7 100644
  };
  
 diff --git a/chrome/browser/meridian/little_window.cc b/chrome/browser/meridian/little_window.cc
-index 15248e43ff9b4..9a001bd3ea2f1 100644
+index 15248e43ff9..9a001bd3ea2 100644
 --- a/chrome/browser/meridian/little_window.cc
 +++ b/chrome/browser/meridian/little_window.cc
 @@ -10,7 +10,7 @@
@@ -231,7 +231,7 @@ index 15248e43ff9b4..9a001bd3ea2f1 100644
  }
  
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 0780ff49758af..ddc11f35d1061 100644
+index 0780ff49758..ddc11f35d10 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -13,6 +13,7 @@ namespace meridian::prefs {
@@ -243,7 +243,7 @@ index 0780ff49758af..ddc11f35d1061 100644
    registry->RegisterBooleanPref(kSidebarRight, false);
    registry->RegisterIntegerPref(kArchiveAfterHours, 12);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 61832eae4f978..7c4107e355b11 100644
+index 61832eae4f9..7c4107e355b 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -15,6 +15,9 @@ namespace meridian::prefs {
@@ -258,7 +258,7 @@ index 61832eae4f978..7c4107e355b11 100644
  // The sidebar on the right of the window.
 diff --git a/chrome/browser/meridian/profile_windows.cc b/chrome/browser/meridian/profile_windows.cc
 deleted file mode 100644
-index 1102c8e0abed4..0000000000000
+index 1102c8e0abe..00000000000
 --- a/chrome/browser/meridian/profile_windows.cc
 +++ /dev/null
 @@ -1,400 +0,0 @@
@@ -664,7 +664,7 @@ index 1102c8e0abed4..0000000000000
 -}  // namespace meridian
 diff --git a/chrome/browser/meridian/profile_windows.h b/chrome/browser/meridian/profile_windows.h
 deleted file mode 100644
-index c98e298052e5b..0000000000000
+index c98e298052e..00000000000
 --- a/chrome/browser/meridian/profile_windows.h
 +++ /dev/null
 @@ -1,62 +0,0 @@
@@ -732,7 +732,7 @@ index c98e298052e5b..0000000000000
 -#endif  // CHROME_BROWSER_MERIDIAN_PROFILE_WINDOWS_H_
 diff --git a/chrome/browser/meridian/profile_windows_mac.h b/chrome/browser/meridian/profile_windows_mac.h
 deleted file mode 100644
-index daaca7a15104b..0000000000000
+index daaca7a1510..00000000000
 --- a/chrome/browser/meridian/profile_windows_mac.h
 +++ /dev/null
 @@ -1,31 +0,0 @@
@@ -769,7 +769,7 @@ index daaca7a15104b..0000000000000
 -#endif  // CHROME_BROWSER_MERIDIAN_PROFILE_WINDOWS_MAC_H_
 diff --git a/chrome/browser/meridian/profile_windows_mac.mm b/chrome/browser/meridian/profile_windows_mac.mm
 deleted file mode 100644
-index bd43a844d5757..0000000000000
+index bd43a844d57..00000000000
 --- a/chrome/browser/meridian/profile_windows_mac.mm
 +++ /dev/null
 @@ -1,100 +0,0 @@
@@ -874,7 +874,7 @@ index bd43a844d5757..0000000000000
 -
 -}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 8e1595ec14af8..2e15c29c07523 100644
+index 8e1595ec14a..2e15c29c075 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -53,7 +53,7 @@
@@ -1152,7 +1152,7 @@ index 8e1595ec14af8..2e15c29c07523 100644
  }
  
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 8cfccd51c68c2..a73785e5c6b13 100644
+index 8cfccd51c68..a73785e5c6b 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -279,9 +279,14 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1182,7 +1182,7 @@ index 8cfccd51c68c2..a73785e5c6b13 100644
    base::OneShotTimer downloads_timer_;
    raw_ptr<SidebarService> service_;
 diff --git a/chrome/browser/meridian/sidebar_service_factory.cc b/chrome/browser/meridian/sidebar_service_factory.cc
-index 60294cc6621e8..ee42090c52149 100644
+index 60294cc6621..ee42090c521 100644
 --- a/chrome/browser/meridian/sidebar_service_factory.cc
 +++ b/chrome/browser/meridian/sidebar_service_factory.cc
 @@ -5,7 +5,7 @@
@@ -1196,7 +1196,7 @@ index 60294cc6621e8..ee42090c52149 100644
  
 diff --git a/chrome/browser/meridian/space_profiles.cc b/chrome/browser/meridian/space_profiles.cc
 new file mode 100644
-index 0000000000000..3a7e949f345e9
+index 00000000000..3a7e949f345
 --- /dev/null
 +++ b/chrome/browser/meridian/space_profiles.cc
 @@ -0,0 +1,305 @@
@@ -1507,7 +1507,7 @@ index 0000000000000..3a7e949f345e9
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/space_profiles.h b/chrome/browser/meridian/space_profiles.h
 new file mode 100644
-index 0000000000000..dd949ee8513fa
+index 00000000000..dd949ee8513
 --- /dev/null
 +++ b/chrome/browser/meridian/space_profiles.h
 @@ -0,0 +1,77 @@
@@ -1589,7 +1589,7 @@ index 0000000000000..dd949ee8513fa
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_SPACE_PROFILES_H_
 diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
-index 1d985484b7293..61209caaffcb2 100644
+index 1d985484b72..61209caaffc 100644
 --- a/chrome/browser/meridian/tab_data.cc
 +++ b/chrome/browser/meridian/tab_data.cc
 @@ -4,9 +4,12 @@
@@ -1679,7 +1679,7 @@ index 1d985484b7293..61209caaffcb2 100644
  
  WEB_CONTENTS_USER_DATA_KEY_IMPL(TabData);
 diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
-index 324537332f474..1327eade80695 100644
+index 324537332f4..1327eade806 100644
 --- a/chrome/browser/meridian/tab_data.h
 +++ b/chrome/browser/meridian/tab_data.h
 @@ -29,6 +29,20 @@ class TabData : public content::WebContentsUserData<TabData> {
@@ -1704,7 +1704,7 @@ index 324537332f474..1327eade80695 100644
    const std::string& item_id() const { return item_id_; }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index a5784e3b449ab..d9b9fd1e7ed94 100644
+index a5784e3b449..d9b9fd1e7ed 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1285,8 +1285,8 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -1719,7 +1719,7 @@ index a5784e3b449ab..d9b9fd1e7ed94 100644
      this.slideReset_ = setTimeout(() => this.resetSlide_(), 1500);
    }
 diff --git a/chrome/browser/sessions/BUILD.gn b/chrome/browser/sessions/BUILD.gn
-index 0314f32cc625f..af92e1cc0d153 100644
+index 0314f32cc62..af92e1cc0d1 100644
 --- a/chrome/browser/sessions/BUILD.gn
 +++ b/chrome/browser/sessions/BUILD.gn
 @@ -139,6 +139,7 @@ source_set("impl") {
@@ -1731,7 +1731,7 @@ index 0314f32cc625f..af92e1cc0d153 100644
        "//chrome/browser/content_settings:content_settings_factory",
        "//chrome/browser/devtools",
 diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
-index 225084e894915..aaa330f595986 100644
+index 225084e8949..aaa330f5959 100644
 --- a/chrome/browser/sessions/session_service_base.cc
 +++ b/chrome/browser/sessions/session_service_base.cc
 @@ -23,6 +23,7 @@
@@ -1756,7 +1756,7 @@ index 225084e894915..aaa330f595986 100644
    content::SessionStorageNamespaceHandle* session_storage_namespace =
        tab->GetController().GetDefaultSessionStorageNamespace();
 diff --git a/chrome/browser/sessions/session_tab_helper_factory.cc b/chrome/browser/sessions/session_tab_helper_factory.cc
-index e634ae6fb0f06..89d1e8189e40c 100644
+index e634ae6fb0f..89d1e8189e4 100644
 --- a/chrome/browser/sessions/session_tab_helper_factory.cc
 +++ b/chrome/browser/sessions/session_tab_helper_factory.cc
 @@ -14,6 +14,8 @@
@@ -1784,7 +1784,7 @@ index e634ae6fb0f06..89d1e8189e40c 100644
        Profile::FromBrowserContext(web_contents->GetBrowserContext()));
  }
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 08c1ba8aa7de8..0f5d28f75d9f9 100644
+index 08c1ba8aa7d..0f5d28f75d9 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
 @@ -537,6 +537,7 @@ if (!is_android) {
@@ -1796,7 +1796,7 @@ index 08c1ba8aa7de8..0f5d28f75d9f9 100644
        ":browser_init_state",
        ":browser_tab_strip",
 diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
-index 96d3d1acef115..e5fbd02e3cbe3 100644
+index 96d3d1acef1..e5fbd02e3cb 100644
 --- a/chrome/browser/ui/browser_live_tab_context.cc
 +++ b/chrome/browser/ui/browser_live_tab_context.cc
 @@ -8,6 +8,8 @@
@@ -1818,7 +1818,7 @@ index 96d3d1acef115..e5fbd02e3cbe3 100644
            contextual_tasks::ContextualTasksPanelController::From(
                &browser_.get())) {
 diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
-index e4ce89fd15bdb..718853d917c10 100644
+index e4ce89fd15b..718853d917c 100644
 --- a/chrome/browser/ui/browser_tabrestore.cc
 +++ b/chrome/browser/ui/browser_tabrestore.cc
 @@ -2,9 +2,11 @@
@@ -1878,7 +1878,7 @@ index e4ce89fd15bdb..718853d917c10 100644
    blink::UserAgentOverride ua_override;
    ua_override.ua_string_override = user_agent_override.ua_string_override;
 diff --git a/chrome/browser/ui/navigator/BUILD.gn b/chrome/browser/ui/navigator/BUILD.gn
-index f94b043006ddd..8f26f54fd8478 100644
+index f94b043006d..8f26f54fd84 100644
 --- a/chrome/browser/ui/navigator/BUILD.gn
 +++ b/chrome/browser/ui/navigator/BUILD.gn
 @@ -89,6 +89,7 @@ source_set("impl") {
@@ -1890,7 +1890,7 @@ index f94b043006ddd..8f26f54fd8478 100644
        "//chrome/browser/ui:browser_window_header",
        "//chrome/browser/ui:singleton_tabs",
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index a0b70b956954e..a7a688a80f11e 100644
+index a0b70b95695..a7a688a80f1 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -4,6 +4,8 @@
@@ -1938,7 +1938,7 @@ index a0b70b956954e..a7a688a80f11e 100644
      // source information that may cause state to be shared.
      params->opener = nullptr;
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index ce9a15b40385c..b28e62ed97a4c 100644
+index ce9a15b4038..b28e62ed97a 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -369,8 +369,6 @@ void WebUIBrowserWindow::ShowInactive() {

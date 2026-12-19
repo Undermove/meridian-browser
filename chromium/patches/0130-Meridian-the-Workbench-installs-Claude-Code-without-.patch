@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 20:21:27 +0400
-Subject: [PATCH 130/535] Meridian: the Workbench installs Claude Code without
+Subject: [PATCH 130/558] Meridian: the Workbench installs Claude Code without
  Node.js
 
 The install hint for Claude Code was "npm install -g ...", which does
@@ -24,7 +24,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  2 files changed, 38 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index ef172318a883b..087b238817095 100644
+index ef172318a88..087b2388170 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -456,6 +456,15 @@ std::map<std::string, std::string> LoginEnvironment() {
@@ -59,7 +59,7 @@ index ef172318a883b..087b238817095 100644
      env.erase("TERM");
  #endif  // BUILDFLAG(IS_WIN)
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index ff084e52a8312..82d727776b691 100644
+index ff084e52a83..82d727776b6 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -5,6 +5,8 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 7 Nov 2026 19:02:23 +0400
-Subject: [PATCH 102/535] =?UTF-8?q?Meridian:=20a=20clicked=20row=20keeps?=
+Subject: [PATCH 102/558] =?UTF-8?q?Meridian:=20a=20clicked=20row=20keeps?=
  =?UTF-8?q?=20the=20list=20still=20only=20for=20itself;=20=E2=8C=98?=
  =?UTF-8?q?=E2=8C=A5=E2=86=93=20right=20after=20still=20scrolls=20along?=
 MIME-Version: 1.0
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 30 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 9437af0c0d460..76c2e195daa7e 100644
+index 9437af0c0d4..76c2e195daa 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -939,7 +939,7 @@ export class MeridianSidebarElement extends CrLitElement implements

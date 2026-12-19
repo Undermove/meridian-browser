@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 18:37:11 +0400
-Subject: [PATCH 016/535] Meridian: import Arc's sign-ins (cookies), with the
+Subject: [PATCH 016/558] Meridian: import Arc's sign-ins (cookies), with the
  keychain asked first
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/arc_logins_mac.mm
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 8f0f48341ec32..7d4a50fcc0250 100644
+index 8f0f48341ec..7d4a50fcc02 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -38,6 +38,8 @@ source_set("model") {
@@ -62,7 +62,7 @@ index 8f0f48341ec32..7d4a50fcc0250 100644
      "//ui/display",
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
 new file mode 100644
-index 0000000000000..a4f1419dde3fc
+index 00000000000..a4f1419dde3
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -0,0 +1,402 @@
@@ -470,7 +470,7 @@ index 0000000000000..a4f1419dde3fc
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
 new file mode 100644
-index 0000000000000..3200f926e899f
+index 00000000000..3200f926e89
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_logins.h
 @@ -0,0 +1,53 @@
@@ -529,7 +529,7 @@ index 0000000000000..3200f926e899f
 +#endif  // CHROME_BROWSER_MERIDIAN_ARC_LOGINS_H_
 diff --git a/chrome/browser/meridian/arc_logins_mac.mm b/chrome/browser/meridian/arc_logins_mac.mm
 new file mode 100644
-index 0000000000000..96439c6813a79
+index 00000000000..96439c6813a
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_logins_mac.mm
 @@ -0,0 +1,28 @@
@@ -562,7 +562,7 @@ index 0000000000000..96439c6813a79
 +
 +}  // namespace meridian::internal
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 533dbfaf2f95d..003e85ea7b6a7 100644
+index 533dbfaf2f9..003e85ea7b6 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -80,6 +80,8 @@ struct ArcPreview {
@@ -586,7 +586,7 @@ index 533dbfaf2f95d..003e85ea7b6a7 100644
    // Turns a Peek into an ordinary Today tab.
    ExpandPeek(tabs_api.mojom.NodeId tab_id);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 05dd984dd9194..9b555fe9b9160 100644
+index 05dd984dd91..9b555fe9b91 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -15,6 +15,7 @@
@@ -639,7 +639,7 @@ index 05dd984dd9194..9b555fe9b9160 100644
                                 std::optional<ArcSidebar> arc) {
    if (!arc || arc->spaces.empty()) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 0eaba0deb6beb..0d5a7e669479c 100644
+index 0eaba0deb6b..0d5a7e66947 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -97,6 +97,7 @@ class SidebarHandler : public mojom::SidebarHandler,

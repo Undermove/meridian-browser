@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 11:07:21 +0400
-Subject: [PATCH 368/535] Meridian: Studio never asks for a folder; each task
+Subject: [PATCH 368/558] Meridian: Studio never asks for a folder; each task
  gets its own
 
 Studio opens ~/Documents/Meridian Studio by itself (studioHome); a new task
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 227 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 8543cae2cf2a3..27bf423a60fc1 100644
+index 8543cae2cf2..27bf423a60f 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -9,9 +9,11 @@
@@ -107,7 +107,7 @@ index 8543cae2cf2a3..27bf423a60fc1 100644
      // The Figma app, to switch its server on.
      platform_util::OpenExternal(GURL("figma://"));
 diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
-index 6798309e22b13..c0cde2d14b5f8 100644
+index 6798309e22b..c0cde2d14b5 100644
 --- a/chrome/browser/meridian/workbench/studio.h
 +++ b/chrome/browser/meridian/workbench/studio.h
 @@ -11,6 +11,7 @@
@@ -146,7 +146,7 @@ index 6798309e22b13..c0cde2d14b5f8 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_STUDIO_H_
 diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
-index 9c2e0a8247833..e0e8a0023d0ea 100644
+index 9c2e0a82478..e0e8a0023d0 100644
 --- a/chrome/browser/meridian/workbench/studio_core.cc
 +++ b/chrome/browser/meridian/workbench/studio_core.cc
 @@ -12,6 +12,12 @@
@@ -249,7 +249,7 @@ index 9c2e0a8247833..e0e8a0023d0ea 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/studio_unittest.cc b/chrome/browser/meridian/workbench/studio_unittest.cc
-index fdf335c8fe3aa..b8f1b6dcaf8ad 100644
+index fdf335c8fe3..b8f1b6dcaf8 100644
 --- a/chrome/browser/meridian/workbench/studio_unittest.cc
 +++ b/chrome/browser/meridian/workbench/studio_unittest.cc
 @@ -8,6 +8,9 @@
@@ -302,7 +302,7 @@ index fdf335c8fe3aa..b8f1b6dcaf8ad 100644
  }  // namespace
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index d6c1b223d22eb..58a7dd9798563 100644
+index d6c1b223d22..58a7dd97985 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1002,6 +1002,14 @@ void WorkbenchHandler::Dispatch(const std::string& method,

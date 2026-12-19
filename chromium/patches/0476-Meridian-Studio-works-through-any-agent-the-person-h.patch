@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 2 Dec 2026 13:11:31 +0400
-Subject: [PATCH 476/535] Meridian: Studio works through any agent the person
+Subject: [PATCH 476/558] Meridian: Studio works through any agent the person
  has
 
 Studio started tasks only with Claude Code (studio && kind == "claude").
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 657 insertions(+), 49 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
-index 2f9963e1cfd33..5a5f9fb280821 100644
+index 2f9963e1cfd..5a5f9fb2808 100644
 --- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -20,7 +20,9 @@
@@ -93,7 +93,7 @@ index 2f9963e1cfd33..5a5f9fb280821 100644
  }  // namespace
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index 68fbad656959f..9719ac6cd8b14 100644
+index 68fbad65695..9719ac6cd8b 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -58,7 +58,7 @@ const std::vector<Agent>& Agents() {
@@ -375,7 +375,7 @@ index 68fbad656959f..9719ac6cd8b14 100644
    } else {
      spec.notes.push_back(std::string(agent->label) +
 diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
-index 87ff316f59f89..5733917ca27f7 100644
+index 87ff316f59f..5733917ca27 100644
 --- a/chrome/browser/meridian/workbench/agents.h
 +++ b/chrome/browser/meridian/workbench/agents.h
 @@ -8,6 +8,7 @@
@@ -438,7 +438,7 @@ index 87ff316f59f89..5733917ca27f7 100644
  inline constexpr char kInstallPrefix[] = "install:";
  
 diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
-index 5911b30c52c28..abd91a943b64f 100644
+index 5911b30c52c..abd91a943b6 100644
 --- a/chrome/browser/meridian/workbench/agents_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agents_unittest.cc
 @@ -4,6 +4,8 @@
@@ -599,7 +599,7 @@ index 5911b30c52c28..abd91a943b64f 100644
  }  // namespace
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index d716b81d954b6..90fd562b4206d 100644
+index d716b81d954..90fd562b420 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -9,6 +9,7 @@
@@ -749,7 +749,7 @@ index d716b81d954b6..90fd562b4206d 100644
              },
              std::move(reply)));
 diff --git a/chrome/browser/meridian/workbench/studio.h b/chrome/browser/meridian/workbench/studio.h
-index cbf055ee844d5..abd93520e6699 100644
+index cbf055ee844..abd93520e66 100644
 --- a/chrome/browser/meridian/workbench/studio.h
 +++ b/chrome/browser/meridian/workbench/studio.h
 @@ -13,6 +13,7 @@
@@ -781,7 +781,7 @@ index cbf055ee844d5..abd93520e6699 100644
  // ~/Documents/Meridian Studio (a test may point it elsewhere). Studio never
  // asks for a folder: it opens this one.
 diff --git a/chrome/browser/meridian/workbench/studio_core.cc b/chrome/browser/meridian/workbench/studio_core.cc
-index b41a5d4c65b78..abf280b57dd85 100644
+index b41a5d4c65b..abf280b57dd 100644
 --- a/chrome/browser/meridian/workbench/studio_core.cc
 +++ b/chrome/browser/meridian/workbench/studio_core.cc
 @@ -14,6 +14,7 @@
@@ -919,7 +919,7 @@ index b41a5d4c65b78..abf280b57dd85 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index c162143ec0905..3f10fd7e80865 100644
+index c162143ec09..3f10fd7e808 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1274,6 +1274,7 @@ void WorkbenchHandler::Dispatch(const std::string& method,
@@ -1034,7 +1034,7 @@ index c162143ec0905..3f10fd7e80865 100644
  
  void WorkbenchHandler::AgentInsights(const std::string& term_id,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index b0189dc8691c5..ececab3dd75f8 100644
+index b0189dc8691..ececab3dd75 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -23,6 +23,7 @@

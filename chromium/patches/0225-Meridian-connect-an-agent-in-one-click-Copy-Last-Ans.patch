@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 18:06:52 +0400
-Subject: [PATCH 225/535] Meridian: connect an agent in one click; Copy Last
+Subject: [PATCH 225/558] Meridian: connect an agent in one click; Copy Last
  Answer; 0.6.21
 
 Connect gives the agent control unless the person chose a level. An agent
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  12 files changed, 234 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 4862043bd5e96..684a9049e2be8 100644
+index 4862043bd5e..684a9049e2b 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -554,6 +554,9 @@ AgentService::AgentService(Profile* profile) : profile_(profile) {
@@ -130,7 +130,7 @@ index 4862043bd5e96..684a9049e2be8 100644
      return call->Fail(
          "Agent access is off. Open Meridian > Settings > AI to choose an "
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 49c7a6f779ec0..ba295e2bdec28 100644
+index 49c7a6f779e..ba295e2bdec 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -6,6 +6,8 @@
@@ -162,7 +162,7 @@ index 49c7a6f779ec0..ba295e2bdec28 100644
    std::map<std::string, tabs::TabHandle> current_tab_;
    // Tabs an agent works in stay awake (not frozen or throttled in the
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index d85fc1c123fb7..03752c2a29c94 100644
+index d85fc1c123f..03752c2a29c 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -23,6 +23,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -174,7 +174,7 @@ index d85fc1c123fb7..03752c2a29c94 100644
    registry->RegisterBooleanPref(kAgentAllowJs, false);
    registry->RegisterStringPref(kAgentUploads, "ask");
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index c188847e0c8ef..1660e56a77e42 100644
+index c188847e0c8..1660e56a77e 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -37,6 +37,9 @@ inline constexpr char kChromeImported[] = "meridian.chrome_imported";
@@ -188,7 +188,7 @@ index c188847e0c8ef..1660e56a77e42 100644
  // {id, name}, reopened with `claude --resume` after the browser restarts.
  inline constexpr char kWorkbenchClaudeSessions[] =
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 18d197fe15cb2..d63e7ed31564b 100644
+index 18d197fe15c..d63e7ed3156 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2001,7 +2001,12 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
@@ -205,7 +205,7 @@ index 18d197fe15cb2..d63e7ed31564b 100644
    prefs->SetBoolean(prefs::kAgentAllowJs, settings->agent_allow_js);
    const std::string& consent = settings->ai_consent;
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 7076ed84ff927..e23775b74ef12 100644
+index 7076ed84ff9..e23775b74ef 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@
@@ -218,7 +218,7 @@ index 7076ed84ff927..e23775b74ef12 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
-index b72819c5f3fe5..1bd457f040acc 100644
+index b72819c5f3f..1bd457f040a 100644
 --- a/chrome/browser/meridian/workbench/term_images.cc
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -4,6 +4,7 @@
@@ -331,7 +331,7 @@ index b72819c5f3fe5..1bd457f040acc 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
-index 9199e300243f4..6d0672da8d799 100644
+index 9199e300243..6d0672da8d7 100644
 --- a/chrome/browser/meridian/workbench/term_images.h
 +++ b/chrome/browser/meridian/workbench/term_images.h
 @@ -23,6 +23,10 @@ base::expected<base::DictValue, std::string> ReadTerminalImage(
@@ -346,7 +346,7 @@ index 9199e300243f4..6d0672da8d799 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_TERM_IMAGES_H_
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 124608ad61552..b94517f0bbce6 100644
+index 124608ad615..b94517f0bbc 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -615,6 +615,31 @@ void WorkbenchHandler::Dispatch(const std::string& method,
@@ -382,7 +382,7 @@ index 124608ad61552..b94517f0bbce6 100644
        method == "termImageReveal") {
      // A path a terminal printed: only ever a real image (term_images.h).
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 517cdde37817d..fd6b33ca34e24 100644
+index 517cdde3781..fd6b33ca34e 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -137,8 +137,17 @@
@@ -422,7 +422,7 @@ index 517cdde37817d..fd6b33ca34e24 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 1eb9cf4cfc024..cb23097a46eb4 100644
+index 1eb9cf4cfc0..cb23097a46e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -794,12 +794,17 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -445,7 +445,7 @@ index 1eb9cf4cfc024..cb23097a46eb4 100644
          </div>
        </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 3237f6e1adcd3..e706828d5daa1 100644
+index 3237f6e1adc..e706828d5da 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -772,7 +772,13 @@ export class MeridianSettingsElement extends CrLitElement {

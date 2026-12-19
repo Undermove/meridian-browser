@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 06:33:12 +0400
-Subject: [PATCH 269/535] Meridian: Put to Sleep in a tab's menu
+Subject: [PATCH 269/558] Meridian: Put to Sleep in a tab's menu
 
 Discards the tab with Chromium's lifecycle unit to free its memory (it
 reloads when opened), after Meridian's own check: never the open tab, a
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 110 insertions(+)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 70c2c3d5e799e..449b7762b1b88 100644
+index 70c2c3d5e79..449b7762b1b 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -924,4 +924,11 @@ interface SidebarHandler {
@@ -35,7 +35,7 @@ index 70c2c3d5e799e..449b7762b1b88 100644
 +  PutTabToSleep(tabs_api.mojom.NodeId tab_id) => (string reason);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 204a781dbe854..b3162bd37abc4 100644
+index 204a781dbe8..b3162bd37ab 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -139,6 +139,12 @@
@@ -119,7 +119,7 @@ index 204a781dbe854..b3162bd37abc4 100644
    if (tabs::TabInterface* tab = TabFor(tab_id)) {
      TabSharingUIViews::ShareInstead(tab->GetContents());
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index d1255331762b0..e83a9cc9ac05a 100644
+index d1255331762..e83a9cc9ac0 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -311,6 +311,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -132,7 +132,7 @@ index d1255331762b0..e83a9cc9ac05a 100644
    void CanShareTabInstead(const tabs_api::NodeId& tab_id,
                            CanShareTabInsteadCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 6d3a99924f540..b499d4af0d926 100644
+index 6d3a99924f5..b499d4af0d9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -2115,6 +2115,7 @@ export class MeridianSidebarElement extends CrLitElement implements

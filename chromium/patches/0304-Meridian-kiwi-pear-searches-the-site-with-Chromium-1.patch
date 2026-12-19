@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 26 Nov 2026 02:32:28 +0400
-Subject: [PATCH 304/535] Meridian: "kiwi pear" searches the site with Chromium
+Subject: [PATCH 304/558] Meridian: "kiwi pear" searches the site with Chromium
  159's keyword chip
 
 Chromium 159's field turns "kiwi " into its keyword chip, leaving only
@@ -15,7 +15,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 14 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 04c3998134070..8730f96dbc920 100644
+index 04c39981340..8730f96dbc9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -533,8 +533,13 @@ export class MeridianCommandBarElement extends CrLitElement {

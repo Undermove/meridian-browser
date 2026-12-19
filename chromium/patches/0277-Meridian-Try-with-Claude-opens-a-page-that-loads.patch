@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 11:42:17 +0400
-Subject: [PATCH 277/535] Meridian: "Try with Claude" opens a page that loads
+Subject: [PATCH 277/558] Meridian: "Try with Claude" opens a page that loads
 
 "Give this site a new look" on an empty tab opened the first website at
 CERN, whose certificate expired: the person saw "Your connection is not
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/reachable.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 59ffc39d1e5f4..bb0afc7ab2619 100644
+index 59ffc39d1e5..bb0afc7ab26 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -406,6 +406,8 @@ source_set("meridian") {
@@ -41,7 +41,7 @@ index 59ffc39d1e5f4..bb0afc7ab2619 100644
      "sidebar_handler_report.cc",
 diff --git a/chrome/browser/meridian/reachable.cc b/chrome/browser/meridian/reachable.cc
 new file mode 100644
-index 0000000000000..4076e38418b09
+index 00000000000..4076e38418b
 --- /dev/null
 +++ b/chrome/browser/meridian/reachable.cc
 @@ -0,0 +1,145 @@
@@ -192,7 +192,7 @@ index 0000000000000..4076e38418b09
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/reachable.h b/chrome/browser/meridian/reachable.h
 new file mode 100644
-index 0000000000000..c84fbde4c67a6
+index 00000000000..c84fbde4c67
 --- /dev/null
 +++ b/chrome/browser/meridian/reachable.h
 @@ -0,0 +1,29 @@
@@ -226,7 +226,7 @@ index 0000000000000..c84fbde4c67a6
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_REACHABLE_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 5170eb44f6c2e..748c1c2c61d12 100644
+index 5170eb44f6c..748c1c2c61d 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -941,4 +941,9 @@ interface SidebarHandler {
@@ -240,7 +240,7 @@ index 5170eb44f6c2e..748c1c2c61d12 100644
 +  FirstReachableUrl(array<url.mojom.Url> urls) => (url.mojom.Url url);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 25c66238c1123..7e9878db6dd5d 100644
+index 25c66238c11..7e9878db6dd 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -87,6 +87,7 @@
@@ -265,7 +265,7 @@ index 25c66238c1123..7e9878db6dd5d 100644
                                     const std::string& title,
                                     const GURL& url,
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index d368a6055b373..b7af59f4dc3bf 100644
+index d368a6055b3..b7af59f4dc3 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -318,6 +318,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -278,7 +278,7 @@ index d368a6055b373..b7af59f4dc3bf 100644
    void CanShareTabInstead(const tabs_api::NodeId& tab_id,
                            CanShareTabInsteadCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.ts b/chrome/browser/resources/webui_browser/meridian/showcase.ts
-index 5dbbfa31552de..464fb4b81a0e5 100644
+index 5dbbfa31552..464fb4b81a0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/showcase.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.ts
 @@ -42,25 +42,35 @@ export const SHOWCASE: ShowcaseCard[] = [
@@ -328,7 +328,7 @@ index 5dbbfa31552de..464fb4b81a0e5 100644
  
  // "Reply in Russian." for a person whose Meridian isn't in English.
 diff --git a/chrome/browser/resources/webui_browser/meridian/try_claude.ts b/chrome/browser/resources/webui_browser/meridian/try_claude.ts
-index 57415d6114107..26e7d0335cb62 100644
+index 57415d61141..26e7d0335cb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/try_claude.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/try_claude.ts
 @@ -96,8 +96,9 @@ export class MeridianTryClaudeElement extends CrLitElement {

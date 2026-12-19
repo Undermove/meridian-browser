@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:02:11 +0400
-Subject: [PATCH 445/535] Meridian: closing the designer tools takes their
+Subject: [PATCH 445/558] Meridian: closing the designer tools takes their
  first-time hint with them
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index 903d1319491c3..ab81a69078276 100644
+index 903d1319491..ab81a690782 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -1107,8 +1107,10 @@ function create(adapter = {}) {

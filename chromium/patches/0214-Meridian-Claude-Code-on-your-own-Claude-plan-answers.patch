@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 01:30:07 +0400
-Subject: [PATCH 214/535] =?UTF-8?q?Meridian:=20Claude=20Code=20on=20your?=
+Subject: [PATCH 214/558] =?UTF-8?q?Meridian:=20Claude=20Code=20on=20your?=
  =?UTF-8?q?=20own=20Claude=20plan=20answers=20=E2=8C=98J=20and=20Ask;=20up?=
  =?UTF-8?q?dates=20are=20looked=20for=20every=2020=20minutes?=
 MIME-Version: 1.0
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 107 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index afb208bdb63b1..4ab4cc9241662 100644
+index afb208bdb63..4ab4cc92416 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -169,7 +169,7 @@ std::vector<LocalAgents::Status> ListBlocking() {
@@ -70,7 +70,7 @@ index afb208bdb63b1..4ab4cc9241662 100644
      Finish(run_id, "error",
             p->label + " answers Ask on " + kMacOnly +
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index adf5d07f90bda..759efa780557b 100644
+index adf5d07f90b..759efa78055 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -99,6 +99,16 @@ std::vector<Provider> MakeProviders() {
@@ -206,7 +206,7 @@ index adf5d07f90bda..759efa780557b 100644
      return AuthCheck{{"login", "status"}, CodexAuth};
    }
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index 20e2a96af1f6a..18bd652c4b637 100644
+index 20e2a96af1f..18bd652c4b6 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -60,6 +60,10 @@ struct Provider {
@@ -221,7 +221,7 @@ index 20e2a96af1f6a..18bd652c4b637 100644
    std::string base;
  };
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
-index e6176c27f8d82..92cfcbeb0d2ca 100644
+index e6176c27f8d..92cfcbeb0d2 100644
 --- a/chrome/browser/meridian/updater.cc
 +++ b/chrome/browser/meridian/updater.cc
 @@ -41,8 +41,9 @@ namespace meridian {
@@ -237,7 +237,7 @@ index e6176c27f8d82..92cfcbeb0d2ca 100644
  
  constexpr net::NetworkTrafficAnnotationTag kAnnotation =
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
-index ab9a2e1f516a3..e524ef5d5b445 100644
+index ab9a2e1f516..e524ef5d5b4 100644
 --- a/chrome/browser/meridian/updater_win.cc
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -52,8 +52,9 @@ namespace meridian {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:20:52 +0400
-Subject: [PATCH 435/535] Meridian: a tab shown as an ordinary tab never goes
+Subject: [PATCH 435/558] Meridian: a tab shown as an ordinary tab never goes
  over the Workbench later
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 54 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 05dfd7d0ecf64..ed893ad65423b 100644
+index 05dfd7d0ecf..ed893ad6542 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1845,6 +1845,10 @@ void AgentService::OpenTab(std::unique_ptr<Call> call) {
@@ -40,7 +40,7 @@ index 05dfd7d0ecf64..ed893ad65423b 100644
                  tabs::TabInterface::GetFromContents(contents);
              if (space && service->FindSpace(*space)) {
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e221f21cadc46..c141214f78ea7 100644
+index e221f21cadc..c141214f78e 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -467,10 +467,21 @@ void SidebarHandler::AddPeekCandidate(tabs::TabInterface* tab) {
@@ -110,7 +110,7 @@ index e221f21cadc46..c141214f78ea7 100644
    peek_candidates_.erase(candidate);
    if (peek) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 3e6b3d58e42b4..8ade4b9d2463e 100644
+index 3e6b3d58e42..8ade4b9d246 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -591,8 +591,14 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -131,7 +131,7 @@ index 3e6b3d58e42b4..8ade4b9d2463e 100644
    std::map<std::string, tabs::TabHandle> last_active_;
    bool notify_pending_ = false;
 diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
-index 16736aabc2ecd..c7351251d3a49 100644
+index 16736aabc2e..c7351251d3a 100644
 --- a/chrome/browser/meridian/tab_data.cc
 +++ b/chrome/browser/meridian/tab_data.cc
 @@ -80,6 +80,14 @@ void TabData::SetPeek(content::WebContents* contents, bool peek) {
@@ -150,7 +150,7 @@ index 16736aabc2ecd..c7351251d3a49 100644
  std::map<std::string, std::string> TabData::PeekExtraDataOf(
      content::WebContents* contents,
 diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
-index ff3585a6ea8e8..144330e50ed6a 100644
+index ff3585a6ea8..144330e50ed 100644
 --- a/chrome/browser/meridian/tab_data.h
 +++ b/chrome/browser/meridian/tab_data.h
 @@ -61,6 +61,9 @@ class TabData : public content::WebContentsUserData<TabData> {

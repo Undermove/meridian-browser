@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 15:09:02 +0400
-Subject: [PATCH 318/535] Meridian: a page that saves on the way out isn't put
+Subject: [PATCH 318/558] Meridian: a page that saves on the way out isn't put
  to sleep (Discord stays signed in)
 
 Discord takes its sign-in out of localStorage while it is open and writes it
@@ -24,7 +24,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 10 insertions(+)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index acfff79abba60..5c117077e29b3 100644
+index acfff79abba..5c117077e29 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -555,6 +555,15 @@ std::string SidebarHandler::WhyAwake(tabs::TabInterface* tab) {
@@ -44,7 +44,7 @@ index acfff79abba60..5c117077e29b3 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 07c319f19652a..9dbabd163a989 100644
+index 07c319f1965..9dbabd163a9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -2448,6 +2448,7 @@ export class MeridianSidebarElement extends CrLitElement implements

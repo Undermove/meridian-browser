@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 22:33:28 +0400
-Subject: [PATCH 430/535] Meridian: Remix on an article (Wikipedia) passes the
+Subject: [PATCH 430/558] Meridian: Remix on an article (Wikipedia) passes the
  check and keeps live links
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 165 insertions(+), 31 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
-index 92d85ee65cfc9..d9392f2dcffd1 100644
+index 92d85ee65cf..d9392f2dcff 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 @@ -217,9 +217,35 @@ const LIB = String.raw`const rmx = (() => {
@@ -301,7 +301,7 @@ index 92d85ee65cfc9..d9392f2dcffd1 100644
    return res(asked ? 'ИИ ответил не ремиксом. Попробуйте ещё раз.' : 'Ремикс не получился.');
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.css b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
-index 5bbdf2689079b..d59f7bb45f4dd 100644
+index 5bbdf268907..d59f7bb45f4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.css
 @@ -482,6 +482,20 @@ textarea:focus {
@@ -326,7 +326,7 @@ index 5bbdf2689079b..d59f7bb45f4dd 100644
    border: 0;
    background: transparent;
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-index e5ffe28e785d7..b6937c854f6cf 100644
+index e5ffe28e785..b6937c854f6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 @@ -98,8 +98,16 @@ export function getHtml(this: MeridianRemixPanelElement) {
@@ -349,7 +349,7 @@ index e5ffe28e785d7..b6937c854f6cf 100644
        ${this.remix_ && !this.busy_ ? html`
          <div class="quiet-actions">
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 7dbeccf4b170f..bb4e1f01b889d 100644
+index 7dbeccf4b17..bb4e1f01b88 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -119,6 +119,7 @@ export class MeridianRemixPanelElement extends CrLitElement {

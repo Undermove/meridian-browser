@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 18:21:13 +0400
-Subject: [PATCH 386/535] =?UTF-8?q?Meridian:=20Studio's=20starters=20ask?=
+Subject: [PATCH 386/558] =?UTF-8?q?Meridian:=20Studio's=20starters=20ask?=
  =?UTF-8?q?=20=C2=ABWhich=20site=3F=C2=BB=20with=20the=20open=20tabs?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 29 insertions(+)
 
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 27bf423a60fc1..78c08848f961c 100644
+index 27bf423a60f..78c08848f96 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -12,6 +12,7 @@

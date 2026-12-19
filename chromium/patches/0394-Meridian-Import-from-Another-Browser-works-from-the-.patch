@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 20:24:07 +0400
-Subject: [PATCH 394/535] Meridian: Import from Another Browser works from the
+Subject: [PATCH 394/558] Meridian: Import from Another Browser works from the
  menu; every Meridian command is in its range
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -37,7 +37,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/commands_unittest.cc
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index e2959e4d20ec7..20955e8600fe6 100644
+index e2959e4d20e..20955e8600f 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -146,6 +146,12 @@
@@ -54,7 +54,7 @@ index e2959e4d20ec7..20955e8600fe6 100644
  #define IDC_ADD_NEW_TAB_TO_GROUP      34100
  #define IDC_CREATE_NEW_TAB_GROUP      34101
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index f0656d5de0860..69abead4c5f1a 100644
+index f0656d5de08..69abead4c5f 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -531,6 +531,7 @@ source_set("meridian") {
@@ -106,7 +106,7 @@ index f0656d5de0860..69abead4c5f1a 100644
  }
 diff --git a/chrome/browser/meridian/commands.h b/chrome/browser/meridian/commands.h
 new file mode 100644
-index 0000000000000..069a4295f88a1
+index 00000000000..069a4295f88
 --- /dev/null
 +++ b/chrome/browser/meridian/commands.h
 @@ -0,0 +1,23 @@
@@ -135,7 +135,7 @@ index 0000000000000..069a4295f88a1
 +#endif  // CHROME_BROWSER_MERIDIAN_COMMANDS_H_
 diff --git a/chrome/browser/meridian/commands_unittest.cc b/chrome/browser/meridian/commands_unittest.cc
 new file mode 100644
-index 0000000000000..9e42aefa8ecc5
+index 00000000000..9e42aefa8ec
 --- /dev/null
 +++ b/chrome/browser/meridian/commands_unittest.cc
 @@ -0,0 +1,79 @@
@@ -219,7 +219,7 @@ index 0000000000000..9e42aefa8ecc5
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index b2d7c550cbf83..3fd92760c71c9 100644
+index b2d7c550cbf..3fd92760c71 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -4,6 +4,7 @@

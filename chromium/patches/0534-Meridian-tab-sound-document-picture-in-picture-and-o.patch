@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 14 Dec 2026 18:08:22 +0400
-Subject: [PATCH 535/535] Meridian: tab sound, document picture-in-picture and
+Subject: [PATCH 534/558] Meridian: tab sound, document picture-in-picture and
  open-tab import on Chromium 160
 
 - A tab that starts or stops playing sends a full tab update again: Chromium
@@ -23,7 +23,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 3 insertions(+), 42 deletions(-)
 
 diff --git a/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc b/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc
-index d3482689d87a9..cc3b96861c4fb 100644
+index d3482689d87..cc3b96861c4 100644
 --- a/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc
 +++ b/chrome/browser/ui/browser_ui_controller/browser_ui_controller.cc
 @@ -227,6 +227,9 @@ void BrowserUiController::ProcessPendingUIUpdates() {
@@ -37,7 +37,7 @@ index d3482689d87a9..cc3b96861c4fb 100644
  
      // Update the bookmark bar and PWA install icon. It may happen that the tab
 diff --git a/testing/variations/fieldtrial_testing_config.json b/testing/variations/fieldtrial_testing_config.json
-index 9008cd9a03489..e838db8cee994 100644
+index 9008cd9a034..e838db8cee9 100644
 --- a/testing/variations/fieldtrial_testing_config.json
 +++ b/testing/variations/fieldtrial_testing_config.json
 @@ -7906,24 +7906,6 @@

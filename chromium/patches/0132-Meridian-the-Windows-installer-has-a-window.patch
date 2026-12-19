@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 22:24:53 +0400
-Subject: [PATCH 132/535] Meridian: the Windows installer has a window
+Subject: [PATCH 132/558] Meridian: the Windows installer has a window
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -40,7 +40,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/installer/mini_installer/meridian_progress.h
 
 diff --git a/chrome/installer/mini_installer/BUILD.gn b/chrome/installer/mini_installer/BUILD.gn
-index df9408bb1666c..a9588ae38c7d9 100644
+index df9408bb166..a9588ae38c7 100644
 --- a/chrome/installer/mini_installer/BUILD.gn
 +++ b/chrome/installer/mini_installer/BUILD.gn
 @@ -258,7 +258,12 @@ action("mini_installer_archive") {
@@ -74,7 +74,7 @@ index df9408bb1666c..a9588ae38c7d9 100644
        ":copy_signing",
 diff --git a/chrome/installer/mini_installer/meridian_progress.cc b/chrome/installer/mini_installer/meridian_progress.cc
 new file mode 100644
-index 0000000000000..af55383f6518f
+index 00000000000..af55383f651
 --- /dev/null
 +++ b/chrome/installer/mini_installer/meridian_progress.cc
 @@ -0,0 +1,457 @@
@@ -537,7 +537,7 @@ index 0000000000000..af55383f6518f
 +}  // namespace mini_installer
 diff --git a/chrome/installer/mini_installer/meridian_progress.h b/chrome/installer/mini_installer/meridian_progress.h
 new file mode 100644
-index 0000000000000..cc2bb8bcb779b
+index 00000000000..cc2bb8bcb77
 --- /dev/null
 +++ b/chrome/installer/mini_installer/meridian_progress.h
 @@ -0,0 +1,38 @@
@@ -580,7 +580,7 @@ index 0000000000000..cc2bb8bcb779b
 +
 +#endif  // CHROME_INSTALLER_MINI_INSTALLER_MERIDIAN_PROGRESS_H_
 diff --git a/chrome/installer/mini_installer/mini_installer.rc b/chrome/installer/mini_installer/mini_installer.rc
-index fff6a53c69130..42b07084cf8eb 100644
+index fff6a53c691..42b07084cf8 100644
 --- a/chrome/installer/mini_installer/mini_installer.rc
 +++ b/chrome/installer/mini_installer/mini_installer.rc
 @@ -29,7 +29,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
@@ -594,7 +594,7 @@ index fff6a53c69130..42b07084cf8eb 100644
  #ifdef APSTUDIO_INVOKED
  /////////////////////////////////////////////////////////////////////////////
 diff --git a/chrome/installer/mini_installer/mini_installer_exe_main.cc b/chrome/installer/mini_installer/mini_installer_exe_main.cc
-index ba2febbbbb2b0..04c3c9769760d 100644
+index ba2febbbbb2..04c3c976976 100644
 --- a/chrome/installer/mini_installer/mini_installer_exe_main.cc
 +++ b/chrome/installer/mini_installer/mini_installer_exe_main.cc
 @@ -7,14 +7,23 @@

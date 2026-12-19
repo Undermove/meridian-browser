@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 00:22:28 +0400
-Subject: [PATCH 167/535] Meridian: Workbench Claude Code tabs come back after
+Subject: [PATCH 167/558] Meridian: Workbench Claude Code tabs come back after
  a restart
 
 The status line's session id reaches the Workbench; each project's open
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 85 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index d1554f8c9d122..499a80fdd1a2c 100644
+index d1554f8c9d1..499a80fdd1a 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -15,6 +15,7 @@
@@ -62,7 +62,7 @@ index d1554f8c9d122..499a80fdd1a2c 100644
        usage.Set("model", model);
      }
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 57f104467d1fd..f76451870b4a8 100644
+index 57f104467d1..f76451870b4 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -9,6 +9,7 @@
@@ -85,7 +85,7 @@ index 57f104467d1fd..f76451870b4a8 100644
  struct NamedSecret;
  
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index d35cb3293691e..ada6503927f36 100644
+index d35cb329369..ada6503927f 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -20,6 +20,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -97,7 +97,7 @@ index d35cb3293691e..ada6503927f36 100644
    registry->RegisterStringPref(kAgentUploads, "ask");
    registry->RegisterListPref(kAgentUploadSites);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 2bbcbab8c57ec..ecee7335b7b71 100644
+index 2bbcbab8c57..ecee7335b7b 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -30,6 +30,10 @@ inline constexpr char kArcDataImportedAt[] = "meridian.arc_data_imported_at";
@@ -112,7 +112,7 @@ index 2bbcbab8c57ec..ecee7335b7b71 100644
  inline constexpr char kAgentAllowJs[] = "meridian.agent_allow_js";
  // Files agents upload from the computer: "ask" (each one, unless its site is
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index fefec0ba91fc2..6034c5fbe5739 100644
+index fefec0ba91f..6034c5fbe57 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -52,6 +52,7 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:50:35 +0400
-Subject: [PATCH 421/535] =?UTF-8?q?Meridian:=20tests=20of=20the=20rest=20o?=
+Subject: [PATCH 421/558] =?UTF-8?q?Meridian:=20tests=20of=20the=20rest=20o?=
  =?UTF-8?q?f=20the=20first-run=20tour=20can=20leave=20=C2=AB=D0=9A=D1=82?=
  =?UTF-8?q?=D0=BE=20=D0=B2=D1=8B=3F=C2=BB=20out?=
 MIME-Version: 1.0
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 6 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
-index 37502c3c3ccee..65f29ee947cb9 100644
+index 37502c3c3cc..65f29ee947c 100644
 --- a/chrome/browser/meridian/sidebar_handler_studio.cc
 +++ b/chrome/browser/meridian/sidebar_handler_studio.cc
 @@ -32,8 +32,12 @@ namespace {

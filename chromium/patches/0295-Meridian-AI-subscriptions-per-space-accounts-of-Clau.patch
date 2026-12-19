@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 16:02:14 +0400
-Subject: [PATCH 295/535] Meridian: AI subscriptions per space: accounts of
+Subject: [PATCH 295/558] Meridian: AI subscriptions per space: accounts of
  Claude Code, Codex, Copilot CLI and Gemini CLI
 
 Each account is a config folder of the CLI, set by its own variable
@@ -43,7 +43,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/ai/accounts_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index da462ca2aa28e..722df7cec8d0e 100644
+index da462ca2aa2..722df7cec8d 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -158,6 +158,8 @@ source_set("ai_providers") {
@@ -73,7 +73,7 @@ index da462ca2aa28e..722df7cec8d0e 100644
      "ai/page_text_unittest.cc",
      "ai/process_runner_unittest.cc",
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index c0a4524ca09fa..4e6f95f19350c 100644
+index c0a4524ca09..4e6f95f1935 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -4,6 +4,9 @@
@@ -212,7 +212,7 @@ index c0a4524ca09fa..4e6f95f19350c 100644
    tabs::TabInterface* tab = TabFor(*call);
    if (!tab) {
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index abaae7e5a1be2..be7b9e6a9e74c 100644
+index abaae7e5a1b..be7b9e6a9e7 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -155,6 +155,8 @@ class AgentService : public KeyedService {
@@ -225,7 +225,7 @@ index abaae7e5a1be2..be7b9e6a9e74c 100644
    void GetBoost(std::unique_ptr<Call> call);
    void HandleDialog(std::unique_ptr<Call> call);
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 5d928f5bcf484..361cb5b81ecca 100644
+index 5d928f5bcf4..361cb5b81ec 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -740,5 +740,40 @@
@@ -271,7 +271,7 @@ index 5d928f5bcf484..361cb5b81ecca 100644
  ]
 diff --git a/chrome/browser/meridian/ai/account_prefs.cc b/chrome/browser/meridian/ai/account_prefs.cc
 new file mode 100644
-index 0000000000000..80db869bac69f
+index 00000000000..80db869bac6
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/account_prefs.cc
 @@ -0,0 +1,328 @@
@@ -605,7 +605,7 @@ index 0000000000000..80db869bac69f
 +}  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/account_prefs.h b/chrome/browser/meridian/ai/account_prefs.h
 new file mode 100644
-index 0000000000000..23ffe5fbe84b3
+index 00000000000..23ffe5fbe84
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/account_prefs.h
 @@ -0,0 +1,87 @@
@@ -698,7 +698,7 @@ index 0000000000000..23ffe5fbe84b3
 +#endif  // CHROME_BROWSER_MERIDIAN_AI_ACCOUNT_PREFS_H_
 diff --git a/chrome/browser/meridian/ai/accounts.cc b/chrome/browser/meridian/ai/accounts.cc
 new file mode 100644
-index 0000000000000..09fb7b3e25ee5
+index 00000000000..09fb7b3e25e
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/accounts.cc
 @@ -0,0 +1,461 @@
@@ -1165,7 +1165,7 @@ index 0000000000000..09fb7b3e25ee5
 +}  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/accounts.h b/chrome/browser/meridian/ai/accounts.h
 new file mode 100644
-index 0000000000000..3e3156850069b
+index 00000000000..3e315685006
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/accounts.h
 @@ -0,0 +1,135 @@
@@ -1306,7 +1306,7 @@ index 0000000000000..3e3156850069b
 +#endif  // CHROME_BROWSER_MERIDIAN_AI_ACCOUNTS_H_
 diff --git a/chrome/browser/meridian/ai/accounts_unittest.cc b/chrome/browser/meridian/ai/accounts_unittest.cc
 new file mode 100644
-index 0000000000000..a432c925c6edb
+index 00000000000..a432c925c6e
 --- /dev/null
 +++ b/chrome/browser/meridian/ai/accounts_unittest.cc
 @@ -0,0 +1,157 @@
@@ -1468,7 +1468,7 @@ index 0000000000000..a432c925c6edb
 +}  // namespace
 +}  // namespace meridian::ai
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 97187049985d4..a8f54bccf0fc7 100644
+index 97187049985..a8f54bccf0f 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -21,6 +21,7 @@
@@ -1489,7 +1489,7 @@ index 97187049985d4..a8f54bccf0fc7 100644
        id, provider, std::move(turn),
        base::BindRepeating(
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index b7c6776fcef16..b18d69f6deef5 100644
+index b7c6776fcef..b18d69f6dee 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -65,6 +65,8 @@ class AiService : public KeyedService {
@@ -1502,7 +1502,7 @@ index b7c6776fcef16..b18d69f6deef5 100644
  
    explicit AiService(Profile* profile);
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 0ed7d29fc58a0..c0dafffb702ea 100644
+index 0ed7d29fc58..c0dafffb702 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -26,6 +26,7 @@
@@ -1534,7 +1534,7 @@ index 0ed7d29fc58a0..c0dafffb702ea 100644
    base::FilePath user_data;
    if (base::PathService::Get(chrome::DIR_USER_DATA, &user_data)) {
 diff --git a/chrome/browser/meridian/ai/providers.h b/chrome/browser/meridian/ai/providers.h
-index cbdd2e4827d8c..877635344502b 100644
+index cbdd2e4827d..87763534450 100644
 --- a/chrome/browser/meridian/ai/providers.h
 +++ b/chrome/browser/meridian/ai/providers.h
 @@ -91,6 +91,9 @@ struct Turn {
@@ -1548,7 +1548,7 @@ index cbdd2e4827d8c..877635344502b 100644
  
  // From the output of `opencode run --help`: whether this OpenCode needs
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index d2489350a45e4..729a92cea58f2 100644
+index d2489350a45..729a92cea58 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -56,6 +56,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -1562,7 +1562,7 @@ index d2489350a45e4..729a92cea58f2 100644
  
  }  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 480cea35e0066..4444fed57d3cf 100644
+index 480cea35e00..4444fed57d3 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -102,6 +102,16 @@ inline constexpr char kExplainedSystemAsks[] = "meridian.explained_system_asks";
@@ -1583,7 +1583,7 @@ index 480cea35e0066..4444fed57d3cf 100644
  
  }  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 1f8dcd8ee596b..87dbd1894f049 100644
+index 1f8dcd8ee59..87dbd1894f0 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -984,6 +984,26 @@ interface SidebarHandler {
@@ -1614,7 +1614,7 @@ index 1f8dcd8ee596b..87dbd1894f049 100644
  
  // A secret file agents may read without asking in one project.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 264492b5bf367..355070b591154 100644
+index 264492b5bf3..355070b5911 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -57,6 +57,8 @@
@@ -1883,7 +1883,7 @@ index 264492b5bf367..355070b591154 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index f1f172c097ebf..ad69f6b774da8 100644
+index f1f172c097e..ad69f6b774d 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -330,6 +330,26 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1914,7 +1914,7 @@ index f1f172c097ebf..ad69f6b774da8 100644
    void CanShareTabInstead(const tabs_api::NodeId& tab_id,
                            CanShareTabInsteadCallback callback) override;
 diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
-index a6d3de0f65893..21816fcadef7c 100644
+index a6d3de0f658..21816fcadef 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights.cc
 @@ -4,6 +4,8 @@
@@ -2007,7 +2007,7 @@ index a6d3de0f65893..21816fcadef7c 100644
      case AgentFormat::kOpenCode: {
        const base::FilePath data =
 diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
-index ff31e6b3899e9..6c54107da8dc9 100644
+index ff31e6b3899..6c54107da8d 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.h
 +++ b/chrome/browser/meridian/workbench/agent_insights.h
 @@ -5,6 +5,7 @@
@@ -2044,7 +2044,7 @@ index ff31e6b3899e9..6c54107da8dc9 100644
  }  // namespace meridian::workbench
  
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 14b5aaf1eb445..f3a808201c69a 100644
+index 14b5aaf1eb4..f3a808201c6 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -22,6 +22,8 @@
@@ -2168,7 +2168,7 @@ index 14b5aaf1eb445..f3a808201c69a 100644
  
  bool WorkbenchHandler::UseTermHost() const {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index a152c16663899..2d07347e2fb7c 100644
+index a152c166638..2d07347e2fb 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -112,6 +112,10 @@ class WorkbenchHandler : public content::WebUIMessageHandler,

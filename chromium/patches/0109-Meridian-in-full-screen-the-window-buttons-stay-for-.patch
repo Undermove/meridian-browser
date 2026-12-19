@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 9 Nov 2026 14:32:00 +0400
-Subject: [PATCH 109/535] Meridian: in full screen the window buttons stay for
+Subject: [PATCH 109/558] Meridian: in full screen the window buttons stay for
  macOS's top bar, also with the sidebar hidden
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 17 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index e4b297fccdf5d..eed0be4cf4e06 100644
+index e4b297fccdf..eed0be4cf4e 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -568,7 +568,10 @@ interface SidebarHandler {
@@ -37,7 +37,7 @@ index e4b297fccdf5d..eed0be4cf4e06 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index fac7616299397..ddf718f236c46 100644
+index fac76162993..ddf718f236c 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2804,7 +2804,7 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {}
@@ -50,7 +50,7 @@ index fac7616299397..ddf718f236c46 100644
  
  std::string SystemUserFullName() {
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index cb3f8da20dbed..532ec20165628 100644
+index cb3f8da20db..532ec201656 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -36,13 +36,17 @@ void SidebarHandler::TestWindowState(TestWindowStateCallback callback) {
@@ -74,7 +74,7 @@ index cb3f8da20dbed..532ec20165628 100644
  
  void SidebarHandler::SwitchKeyboardLayout(const std::string& language) {
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 9b4fa7624a3fb..dce990fe1f544 100644
+index 9b4fa7624a3..dce990fe1f5 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -512,9 +512,13 @@ export class WebuiBrowserAppElement extends CrLitElement {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 13:56:27 +0400
-Subject: [PATCH 170/535] Meridian: no crash where Lens, reading mode and other
+Subject: [PATCH 170/558] Meridian: no crash where Lens, reading mode and other
  Chromium features reach for Chrome's window
 
 Lens's overlay (a user's crash: OverlayBaseController::ShowOverlay CHECKed
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 112 insertions(+), 24 deletions(-)
 
 diff --git a/chrome/browser/indigo/indigo_page_action_controller.cc b/chrome/browser/indigo/indigo_page_action_controller.cc
-index 214fc9040807c..e1574c5e19c28 100644
+index 214fc904080..e1574c5e19c 100644
 --- a/chrome/browser/indigo/indigo_page_action_controller.cc
 +++ b/chrome/browser/indigo/indigo_page_action_controller.cc
 @@ -545,6 +545,9 @@ void IndigoPageActionController::ShowToolbar() {
@@ -61,7 +61,7 @@ index 214fc9040807c..e1574c5e19c28 100644
    return contents_container->indigo_overlay_view();
  }
 diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
-index f2096b300f987..95ba2700ac1d3 100644
+index f2096b300f9..95ba2700ac1 100644
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
 @@ -971,7 +971,8 @@ void BrowserActions::InitializePageActionIconActions() {
@@ -167,7 +167,7 @@ index f2096b300f987..95ba2700ac1d3 100644
                bwi))
            .SetActionId(actions::kActionPaste)
 diff --git a/chrome/browser/ui/lens/overlay_base_controller.cc b/chrome/browser/ui/lens/overlay_base_controller.cc
-index 194572bf116f7..146b0c45a6db7 100644
+index 194572bf116..146b0c45a6d 100644
 --- a/chrome/browser/ui/lens/overlay_base_controller.cc
 +++ b/chrome/browser/ui/lens/overlay_base_controller.cc
 @@ -708,7 +708,15 @@ void OverlayBaseController::ShowOverlay() {
@@ -218,7 +218,7 @@ index 194572bf116f7..146b0c45a6db7 100644
    render_process_host_observation_.Reset();
  
 diff --git a/chrome/browser/ui/performance_controls/memory_saver_bubble_controller.cc b/chrome/browser/ui/performance_controls/memory_saver_bubble_controller.cc
-index d85e05ca658c6..17622122f1d41 100644
+index d85e05ca658..17622122f1d 100644
 --- a/chrome/browser/ui/performance_controls/memory_saver_bubble_controller.cc
 +++ b/chrome/browser/ui/performance_controls/memory_saver_bubble_controller.cc
 @@ -49,7 +49,10 @@ void MemorySaverBubbleController::InvokeAction(BrowserWindowInterface* bwi,
@@ -234,7 +234,7 @@ index d85e05ca658c6..17622122f1d41 100644
        browser_view->toolbar_button_provider()->GetBubbleAnchor(std::nullopt);
    bubble_ = MemorySaverBubbleView::ShowBubble(bwi, anchor, this);
 diff --git a/chrome/browser/ui/read_anything/read_anything_controller.cc b/chrome/browser/ui/read_anything/read_anything_controller.cc
-index b4ad62d81dade..38de7dfe048e0 100644
+index b4ad62d81da..38de7dfe048 100644
 --- a/chrome/browser/ui/read_anything/read_anything_controller.cc
 +++ b/chrome/browser/ui/read_anything/read_anything_controller.cc
 @@ -472,6 +472,16 @@ void ReadAnythingController::MaybeUpdateFindBarController() {
@@ -255,7 +255,7 @@ index b4ad62d81dade..38de7dfe048e0 100644
    // that the user can still see the page. Skip this when the WebUI is going to
    // be recreated, since the new WebUI will distill the page again.
 diff --git a/chrome/browser/ui/sad_tab_controller.cc b/chrome/browser/ui/sad_tab_controller.cc
-index 7a1dfbc6e416b..7fb8cf1f4456d 100644
+index 7a1dfbc6e41..7fb8cf1f445 100644
 --- a/chrome/browser/ui/sad_tab_controller.cc
 +++ b/chrome/browser/ui/sad_tab_controller.cc
 @@ -29,7 +29,11 @@ ContentsWebView* FindContentsWebView(content::WebContents* web_contents) {
@@ -272,7 +272,7 @@ index 7a1dfbc6e416b..7fb8cf1f4456d 100644
    for (auto* contents_view : browser_view->GetAllVisibleContentsWebViews()) {
      if (contents_view->web_contents() == web_contents) {
 diff --git a/chrome/browser/ui/views/file_system_access/file_system_access_usage_bubble_view.cc b/chrome/browser/ui/views/file_system_access/file_system_access_usage_bubble_view.cc
-index 08fb7504248ef..5d7417c0957a4 100644
+index 08fb7504248..5d7417c0957 100644
 --- a/chrome/browser/ui/views/file_system_access/file_system_access_usage_bubble_view.cc
 +++ b/chrome/browser/ui/views/file_system_access/file_system_access_usage_bubble_view.cc
 @@ -455,8 +455,13 @@ void FileSystemAccessUsageBubbleView::ShowBubble(
@@ -309,7 +309,7 @@ index 08fb7504248ef..5d7417c0957a4 100644
      return {};
    }
 diff --git a/chrome/browser/ui/views/idle_bubble.cc b/chrome/browser/ui/views/idle_bubble.cc
-index eb92e98e828c2..6d5c0706f487f 100644
+index eb92e98e828..6d5c0706f48 100644
 --- a/chrome/browser/ui/views/idle_bubble.cc
 +++ b/chrome/browser/ui/views/idle_bubble.cc
 @@ -64,9 +64,12 @@ void ShowIdleBubble(BrowserWindowInterface* bwi,
@@ -329,7 +329,7 @@ index eb92e98e828c2..6d5c0706f487f 100644
        control ? control->GetAnchor() : views::BubbleAnchor();
  
 diff --git a/chrome/browser/ui/views/side_panel/history_clusters/history_clusters_side_panel_controller.cc b/chrome/browser/ui/views/side_panel/history_clusters/history_clusters_side_panel_controller.cc
-index 42fa2ac015771..4f919fb0d9709 100644
+index 42fa2ac0157..4f919fb0d97 100644
 --- a/chrome/browser/ui/views/side_panel/history_clusters/history_clusters_side_panel_controller.cc
 +++ b/chrome/browser/ui/views/side_panel/history_clusters/history_clusters_side_panel_controller.cc
 @@ -21,7 +21,9 @@ void HistoryClustersSidePanelController::ShowJourneysSidePanel(
@@ -345,7 +345,7 @@ index 42fa2ac015771..4f919fb0d9709 100644
    }
  }
 diff --git a/chrome/browser/ui/views/tab_search_bubble_host.cc b/chrome/browser/ui/views/tab_search_bubble_host.cc
-index 350220b5877df..340d05057c8fb 100644
+index 350220b5877..340d05057c8 100644
 --- a/chrome/browser/ui/views/tab_search_bubble_host.cc
 +++ b/chrome/browser/ui/views/tab_search_bubble_host.cc
 @@ -241,7 +241,8 @@ BrowserWindowInterface* TabSearchBubbleHost::GetBrowser() {

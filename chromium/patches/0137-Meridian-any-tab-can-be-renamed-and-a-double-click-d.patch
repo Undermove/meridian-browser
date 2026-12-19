@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 16 Nov 2026 00:33:50 +0400
-Subject: [PATCH 137/535] Meridian: any tab can be renamed, and a double click
+Subject: [PATCH 137/558] Meridian: any tab can be renamed, and a double click
  does it
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -33,7 +33,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  11 files changed, 136 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 2e37c38ec128d..a922a6a081480 100644
+index 2e37c38ec12..a922a6a0814 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -90,6 +90,8 @@ struct TabInfo {
@@ -56,7 +56,7 @@ index 2e37c38ec128d..a922a6a081480 100644
    SetItemUrl(string item_id, url.mojom.Url url);
    SetFolderOpen(string item_id, bool open);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index f2e2b9970084a..a15978bd4144a 100644
+index f2e2b997008..a15978bd414 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2098,6 +2098,7 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
@@ -89,7 +89,7 @@ index f2e2b9970084a..a15978bd4144a 100644
                                  const GURL& url) {
    if (url.SchemeIsHTTPOrHTTPS()) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index fd60999a5678f..6b8cdb82e5b09 100644
+index fd60999a567..6b8cdb82e5b 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -144,6 +144,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -102,7 +102,7 @@ index fd60999a5678f..6b8cdb82e5b09 100644
    void OpenItem(const std::string& item_id) override;
    void ResetItemToHome(const std::string& item_id) override;
 diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
-index 454c2f493532a..3f4a83af0031f 100644
+index 454c2f49353..3f4a83af003 100644
 --- a/chrome/browser/meridian/tab_data.cc
 +++ b/chrome/browser/meridian/tab_data.cc
 @@ -23,6 +23,8 @@ constexpr char kItemKey[] = "meridian.item";
@@ -164,7 +164,7 @@ index 454c2f493532a..3f4a83af0031f 100644
        window_id, tab_id, kProfileKey,
        meridian::ProfileIdOf(
 diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
-index 4d447508e71f8..f8bd6ba57cfe0 100644
+index 4d447508e71..f8bd6ba57cf 100644
 --- a/chrome/browser/meridian/tab_data.h
 +++ b/chrome/browser/meridian/tab_data.h
 @@ -46,6 +46,13 @@ class TabData : public content::WebContentsUserData<TabData> {
@@ -190,7 +190,7 @@ index 4d447508e71f8..f8bd6ba57cfe0 100644
    std::string restored_peek_;
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index 888d14f7120a6..2067dcbf57234 100644
+index 888d14f7120..2067dcbf572 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -14,6 +14,7 @@ ${this.item?.isFolder ? html`
@@ -210,7 +210,7 @@ index 888d14f7120a6..2067dcbf57234 100644
      ${this.away_ ? html`
        <button class="row-btn reset" title="Back to the pinned page"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index 0b21bc741ba8c..e32739f211c4e 100644
+index 0b21bc741ba..e32739f211c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -122,6 +122,11 @@ export class MeridianItemElement extends CrLitElement {
@@ -226,7 +226,7 @@ index 0b21bc741ba8c..e32739f211c4e 100644
      const tab = this.tab_;
      if (tab) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 9c6d65205bf9e..1a9d15d45e346 100644
+index 9c6d65205bf..1a9d15d45e3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -53,7 +53,8 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -240,7 +240,7 @@ index 9c6d65205bf9e..1a9d15d45e346 100644
    ` : ''}
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 1bf09bd10b13a..f0086f99ce8e9 100644
+index 1bf09bd10b1..f0086f99ce8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -496,7 +496,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -335,7 +335,7 @@ index 1bf09bd10b13a..f0086f99ce8e9 100644
        {
          label: 'Close Tab',
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index 1406f5a79737f..2f43ca1dd01be 100644
+index 1406f5a7973..2f43ca1dd01 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -14,11 +14,16 @@ ${this.tab ? html`
@@ -357,7 +357,7 @@ index 1406f5a79737f..2f43ca1dd01be 100644
        <button class="row-btn audio" title="${this.audioTitle_}"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index af6b6448b7a75..eb85c952a038a 100644
+index af6b6448b7a..eb85c952a03 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -35,6 +35,8 @@ export class MeridianTabRowElement extends CrLitElement {

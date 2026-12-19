@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 06:26:47 +0400
-Subject: [PATCH 267/535] Meridian: !bangs in the command bar
+Subject: [PATCH 267/558] Meridian: !bangs in the command bar
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 107 insertions(+), 13 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index df64ff03dbf97..b232644eab12d 100644
+index df64ff03dbf..b232644eab1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -44,6 +44,18 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -42,7 +42,7 @@ index df64ff03dbf97..b232644eab12d 100644
          <button id="siteHint" class="tab-row site-hint" slot="before-matches"
              @mousedown="${this.onTabRowMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 763079ac4abc3..d887d6c72fd2a 100644
+index 763079ac4ab..d887d6c72fd 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -27,8 +27,8 @@ import {fixLayout} from './layout_fix.js';
@@ -142,7 +142,7 @@ index 763079ac4abc3..d887d6c72fd2a 100644
      // site (Chromium's own keyword mode let go of it: the bug Meridian had).
      if (e.key === 'Enter' && !this.mode_ && this.tabSel_ < 0 &&
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_searches.ts b/chrome/browser/resources/webui_browser/meridian/site_searches.ts
-index 9aeadc4a4b1f0..10dc469977b84 100644
+index 9aeadc4a4b1..10dc469977b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_searches.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_searches.ts
 @@ -15,6 +15,8 @@ export interface SiteSearch {

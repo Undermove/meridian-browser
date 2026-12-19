@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 20:35:43 +0400
-Subject: [PATCH 022/535] Meridian: block ads and trackers on every site
+Subject: [PATCH 022/558] Meridian: block ads and trackers on every site
  (EasyList/EasyPrivacy via the subresource filter), toggle in Settings
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 176 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/component_updater/subresource_filter_component_installer.cc b/chrome/browser/component_updater/subresource_filter_component_installer.cc
-index 715225a76e086..f11a6a61e6bfc 100644
+index 715225a76e0..f11a6a61e6b 100644
 --- a/chrome/browser/component_updater/subresource_filter_component_installer.cc
 +++ b/chrome/browser/component_updater/subresource_filter_component_installer.cc
 @@ -12,6 +12,8 @@
@@ -143,7 +143,7 @@ index 715225a76e086..f11a6a61e6bfc 100644
  
  }  // namespace component_updater
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c073af2b5b9a9..63866f2d08248 100644
+index c073af2b5b9..63866f2d082 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -76,6 +76,7 @@ source_set("meridian") {
@@ -163,7 +163,7 @@ index c073af2b5b9a9..63866f2d08248 100644
      "//components/sessions",
      "//components/split_tabs",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 427166a37bd82..6075afc701934 100644
+index 427166a37bd..6075afc7019 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -145,6 +145,8 @@ struct Settings {
@@ -176,7 +176,7 @@ index 427166a37bd82..6075afc701934 100644
    bool is_default_browser;
    string version;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index f42933cba70df..3eb3ac4fb22ce 100644
+index f42933cba70..3eb3ac4fb22 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -18,7 +18,9 @@
@@ -214,7 +214,7 @@ index f42933cba70df..3eb3ac4fb22ce 100644
      if (std::optional<base::DictValue> atc =
              SanitizeAtc(AtcFromMojo(*settings->atc))) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 313f7fd69cb95..6f4fc26680505 100644
+index 313f7fd69cb..6f4fc266805 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -422,3 +422,47 @@ select:focus {
@@ -266,7 +266,7 @@ index 313f7fd69cb95..6f4fc26680505 100644
 +  transform: translateX(14px);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 48af3dd8ba9ff..b313ec8252b42 100644
+index 48af3dd8ba9..b313ec8252b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -281,6 +281,21 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -292,7 +292,7 @@ index 48af3dd8ba9ff..b313ec8252b42 100644
              <h2>Data</h2>
              <div class="card">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index a4b3ced502a67..13ece09d249ed 100644
+index a4b3ced502a..13ece09d249 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -173,6 +173,10 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -307,7 +307,7 @@ index a4b3ced502a67..13ece09d249ed 100644
      this.save_(
          {archiveAfterHours: Number((e.target as HTMLSelectElement).value)});
 diff --git a/components/subresource_filter/core/browser/subresource_filter_features.cc b/components/subresource_filter/core/browser/subresource_filter_features.cc
-index 888b6549b864a..06cef11ce7197 100644
+index 888b6549b86..06cef11ce71 100644
 --- a/components/subresource_filter/core/browser/subresource_filter_features.cc
 +++ b/components/subresource_filter/core/browser/subresource_filter_features.cc
 @@ -129,7 +129,9 @@ std::vector<Configuration> FillEnabledPresetConfigurations(
@@ -345,7 +345,7 @@ index 888b6549b864a..06cef11ce7197 100644
  Configuration::Configuration(mojom::ActivationLevel activation_level,
                               ActivationScope activation_scope,
 diff --git a/components/subresource_filter/core/browser/subresource_filter_features.h b/components/subresource_filter/core/browser/subresource_filter_features.h
-index f1935c1bfaf4f..34533665949e6 100644
+index f1935c1bfaf..34533665949 100644
 --- a/components/subresource_filter/core/browser/subresource_filter_features.h
 +++ b/components/subresource_filter/core/browser/subresource_filter_features.h
 @@ -125,6 +125,8 @@ struct Configuration {

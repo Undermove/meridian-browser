@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 8 Nov 2026 14:01:06 +0400
-Subject: [PATCH 104/535] Meridian: DevTools dock inside the window (right,
+Subject: [PATCH 104/558] Meridian: DevTools dock inside the window (right,
  bottom, left) and undock into their own window, as in Arc
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 232 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/devtools/devtools_ui_controller.cc b/chrome/browser/devtools/devtools_ui_controller.cc
-index f2a3fe25fe45f..00bde65a7c64a 100644
+index f2a3fe25fe4..00bde65a7c6 100644
 --- a/chrome/browser/devtools/devtools_ui_controller.cc
 +++ b/chrome/browser/devtools/devtools_ui_controller.cc
 @@ -43,6 +43,7 @@ void DevtoolsUIController::TearDown() {
@@ -44,7 +44,7 @@ index f2a3fe25fe45f..00bde65a7c64a 100644
    return can_dock_devtools_;
  }
 diff --git a/chrome/browser/devtools/devtools_ui_controller.h b/chrome/browser/devtools/devtools_ui_controller.h
-index aecb3609bfa9a..1e3d8ad241969 100644
+index aecb3609bfa..1e3d8ad2419 100644
 --- a/chrome/browser/devtools/devtools_ui_controller.h
 +++ b/chrome/browser/devtools/devtools_ui_controller.h
 @@ -47,6 +47,12 @@ class DevtoolsUIController {
@@ -70,7 +70,7 @@ index aecb3609bfa9a..1e3d8ad241969 100644
  };
  
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 4a5baf280c021..6fc12c21387c4 100644
+index 4a5baf280c0..6fc12c21387 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -37,6 +37,7 @@ import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -93,7 +93,7 @@ index 4a5baf280c021..6fc12c21387c4 100644
  
    override async connectedCallback() {
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index 02b0b3f609466..28504e059af2a 100644
+index 02b0b3f6094..28504e059af 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -9,6 +9,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -141,7 +141,7 @@ index 02b0b3f609466..28504e059af2a 100644
      this.requestUpdate();
    }
 diff --git a/chrome/browser/resources/webui_browser/webview.css b/chrome/browser/resources/webui_browser/webview.css
-index 29f27d1e33bbc..b84cb00ca3166 100644
+index 29f27d1e33b..b84cb00ca31 100644
 --- a/chrome/browser/resources/webui_browser/webview.css
 +++ b/chrome/browser/resources/webui_browser/webview.css
 @@ -23,3 +23,19 @@
@@ -165,7 +165,7 @@ index 29f27d1e33bbc..b84cb00ca3166 100644
 +  z-index: 1;
 +}
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
-index 5a712e7bcc6d1..3f967e69bee38 100644
+index 5a712e7bcc6..3f967e69bee 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
 +++ b/chrome/browser/resources/webui_browser/webview.ts
 @@ -8,7 +8,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -267,7 +267,7 @@ index 5a712e7bcc6d1..3f967e69bee38 100644
      this.guestHandler.openPageInfoMenu();
    }
 diff --git a/chrome/browser/ui/browser_window/internal/browser_window_features.cc b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
-index b6230cf12dd58..ef8f4f9b203b7 100644
+index b6230cf12dd..ef8f4f9b203 100644
 --- a/chrome/browser/ui/browser_window/internal/browser_window_features.cc
 +++ b/chrome/browser/ui/browser_window/internal/browser_window_features.cc
 @@ -807,6 +807,13 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
@@ -285,7 +285,7 @@ index b6230cf12dd58..ef8f4f9b203b7 100644
  
    // Must be before exclusive_access_manager_, which borrows this context.
 diff --git a/chrome/browser/ui/webui_browser/browser.mojom b/chrome/browser/ui/webui_browser/browser.mojom
-index 1019073a72b12..20d9bb5f2de3d 100644
+index 1019073a72b..20d9bb5f2de 100644
 --- a/chrome/browser/ui/webui_browser/browser.mojom
 +++ b/chrome/browser/ui/webui_browser/browser.mojom
 @@ -27,6 +27,20 @@ enum FullscreenContext {
@@ -321,7 +321,7 @@ index 1019073a72b12..20d9bb5f2de3d 100644
  
  // Browser-side handler for requests from WebUI page.
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index a6275a0b133c3..7d6ee70f04324 100644
+index a6275a0b133..7d6ee70f043 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -14,6 +14,9 @@
@@ -433,7 +433,7 @@ index a6275a0b133c3..7d6ee70f04324 100644
    delete this;
  }
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index c93bfaefc3214..9f5bc8bd82e24 100644
+index c93bfaefc32..9f5bc8bd82e 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -5,6 +5,7 @@

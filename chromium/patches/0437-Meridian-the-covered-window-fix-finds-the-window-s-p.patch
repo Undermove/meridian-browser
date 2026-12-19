@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:40:47 +0400
-Subject: [PATCH 437/535] Meridian: the covered-window fix finds the window's
+Subject: [PATCH 437/558] Meridian: the covered-window fix finds the window's
  page (tabs are embedded, not guests)
 
 The tab on screen in a webui_browser window is its own WebContents drawn
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 31 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index ed893ad65423b..6b502a04ceaec 100644
+index ed893ad6542..6b502a04cea 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1364,10 +1364,20 @@ void AgentService::KeepAwake(tabs::TabInterface* tab) {
@@ -47,7 +47,7 @@ index ed893ad65423b..6b502a04ceaec 100644
      awake.outer_capture.RunAndReset();
      awake.outer.reset();
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index c141214f78ea7..291be36e0767e 100644
+index c141214f78e..291be36e076 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1450,6 +1450,17 @@ SidebarHandler* SidebarHandler::For(BrowserWindowInterface* browser) {
@@ -87,7 +87,7 @@ index c141214f78ea7..291be36e0767e 100644
      std::move(callback).Run(std::string());
      return;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 8ade4b9d2463e..89ab5eca07058 100644
+index 8ade4b9d246..89ab5eca070 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -425,6 +425,11 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -111,7 +111,7 @@ index 8ade4b9d2463e..89ab5eca07058 100644
    base::WeakPtr<content::WebContents> studio_remix_target_;
    // The Meridian profile of this window ("" for the main one), and the main
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
-index b25e75fae6bc4..3113ce8d21138 100644
+index b25e75fae6b..3113ce8d211 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 @@ -258,6 +258,7 @@ void WebUIBrowserUI::CreateSidebarHandler(

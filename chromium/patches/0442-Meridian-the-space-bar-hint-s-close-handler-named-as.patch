@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 00:56:07 +0400
-Subject: [PATCH 442/535] Meridian: the space-bar hint's close handler named as
+Subject: [PATCH 442/558] Meridian: the space-bar hint's close handler named as
  webui lint wants
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 4862e74dead58..6af518d7aea41 100644
+index 4862e74dead..6af518d7aea 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -182,7 +182,7 @@ ${this.nowPlaying_ ? html`
@@ -25,7 +25,7 @@ index 4862e74dead58..6af518d7aea41 100644
    <div id="spaceDots">
      ${repeat(this.state_?.spaces || [], s => s.id, s => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index a2c2f79583b85..33f2e9ca70e85 100644
+index a2c2f79583b..33f2e9ca70e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1661,7 +1661,7 @@ export class MeridianSidebarElement extends CrLitElement implements

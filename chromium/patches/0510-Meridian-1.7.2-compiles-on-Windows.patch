@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Tue, 8 Dec 2026 03:17:56 +0400
-Subject: [PATCH 510/535] Meridian: 1.7.2 compiles on Windows
+Subject: [PATCH 510/558] Meridian: 1.7.2 compiles on Windows
 
 agents_background.cc's quit sheet helpers are only used where the session
 host is (POSIX); ReadablePathForDrop compares a wide path on Windows; the
@@ -13,7 +13,7 @@ macOS-thumbnail test runs where those paths exist.
  3 files changed, 8 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agents_background.cc b/chrome/browser/meridian/workbench/agents_background.cc
-index 8a82cbcff98c9..fe45bb6877129 100644
+index 8a82cbcff98..fe45bb68771 100644
 --- a/chrome/browser/meridian/workbench/agents_background.cc
 +++ b/chrome/browser/meridian/workbench/agents_background.cc
 @@ -48,6 +48,7 @@ namespace {
@@ -49,7 +49,7 @@ index 8a82cbcff98c9..fe45bb6877129 100644
  }  // namespace
  
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
-index 5c585812043d0..f702135738e05 100644
+index 5c585812043..f702135738e 100644
 --- a/chrome/browser/meridian/workbench/term_images.cc
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -354,7 +354,8 @@ std::vector<std::string> ClaudeMcpServerNames(const base::FilePath& claude_json,
@@ -63,7 +63,7 @@ index 5c585812043d0..f702135738e05 100644
      return path;
    }
 diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
-index ce26e8b4f8573..1798b4b965691 100644
+index ce26e8b4f85..1798b4b9656 100644
 --- a/chrome/browser/meridian/workbench/term_images_unittest.cc
 +++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
 @@ -9,6 +9,7 @@

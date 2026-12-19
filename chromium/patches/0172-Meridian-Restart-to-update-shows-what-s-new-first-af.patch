@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 14:04:48 +0400
-Subject: [PATCH 172/535] Meridian: Restart to update shows what's new first;
+Subject: [PATCH 172/558] Meridian: Restart to update shows what's new first;
  after an update, the changelog
 
 The sidebar's pill and Settings' Restart to Update open a sheet with the
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index ada6503927f36..3a29b1156894f 100644
+index ada6503927f..3a29b115689 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -14,6 +14,7 @@ namespace meridian::prefs {
@@ -48,7 +48,7 @@ index ada6503927f36..3a29b1156894f 100644
    registry->RegisterStringPref(kMode, "everyday");
    registry->RegisterBooleanPref(kSidebarRight, false);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index ecee7335b7b71..604a57b404235 100644
+index ecee7335b7b..604a57b4042 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -15,6 +15,8 @@ namespace meridian::prefs {
@@ -61,7 +61,7 @@ index ecee7335b7b71..604a57b404235 100644
  // gathered into one (once).
  inline constexpr char kWindowsGathered[] = "meridian.windows_gathered";
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index af99a132a5b11..39fcfe1b555e7 100644
+index af99a132a5b..39fcfe1b555 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -75,6 +75,8 @@ struct UpdateState {
@@ -74,7 +74,7 @@ index af99a132a5b11..39fcfe1b555e7 100644
  
  // A Meridian profile: its own cookies, logins and site data. The main one
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7350873236ece..c5e7b74638b78 100644
+index 7350873236e..c5e7b74638b 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2268,6 +2268,34 @@ void SidebarHandler::Notify() {
@@ -113,7 +113,7 @@ index 7350873236ece..c5e7b74638b78 100644
  
  void SidebarHandler::CreateSpace(const std::string& name,
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 17eb395adc31f..a4a127d9249e2 100644
+index 17eb395adc3..a4a127d9249 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -315,6 +315,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -125,7 +125,7 @@ index 17eb395adc31f..a4a127d9249e2 100644
    void ScheduleNotify();
    void Notify();
 diff --git a/chrome/browser/meridian/update_check.cc b/chrome/browser/meridian/update_check.cc
-index 2edea63cf0091..8cc419a0174e3 100644
+index 2edea63cf00..8cc419a0174 100644
 --- a/chrome/browser/meridian/update_check.cc
 +++ b/chrome/browser/meridian/update_check.cc
 @@ -121,6 +121,9 @@ std::optional<Release> ParseFor(std::string_view json,
@@ -139,7 +139,7 @@ index 2edea63cf0091..8cc419a0174e3 100644
        {"Meridian-", release.version, names.system, arch, names.ending});
    if (const base::ListValue* assets = dict.FindList("assets")) {
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 7634545ee3d66..3b74ee6f17514 100644
+index 7634545ee3d..3b74ee6f175 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -61,6 +61,8 @@ struct Release {
@@ -152,7 +152,7 @@ index 7634545ee3d66..3b74ee6f17514 100644
  
  // Whether the updater may download `url`: https only, or also http from a
 diff --git a/chrome/browser/meridian/updater.cc b/chrome/browser/meridian/updater.cc
-index 1346b7b291820..50c04157734f8 100644
+index 1346b7b2918..50c04157734 100644
 --- a/chrome/browser/meridian/updater.cc
 +++ b/chrome/browser/meridian/updater.cc
 @@ -512,6 +512,7 @@ mojom::UpdateStatePtr Updater::State() const {
@@ -164,7 +164,7 @@ index 1346b7b291820..50c04157734f8 100644
  }
  
 diff --git a/chrome/browser/meridian/updater_win.cc b/chrome/browser/meridian/updater_win.cc
-index b49c23ee5a57c..19752587f878c 100644
+index b49c23ee5a5..19752587f87 100644
 --- a/chrome/browser/meridian/updater_win.cc
 +++ b/chrome/browser/meridian/updater_win.cc
 @@ -456,6 +456,7 @@ mojom::UpdateStatePtr Updater::State() const {
@@ -176,7 +176,7 @@ index b49c23ee5a57c..19752587f878c 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index eea197b1e9ee1..e4173351619bb 100644
+index eea197b1e9e..e4173351619 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -47,6 +47,8 @@ build_webui("build") {
@@ -197,7 +197,7 @@ index eea197b1e9ee1..e4173351619bb 100644
      "meridian/home.css",
      "meridian/onboarding.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 50635d73c92f5..f8ccf7af1d34a 100644
+index 50635d73c92..f8ccf7af1d3 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -133,6 +133,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -222,7 +222,7 @@ index 50635d73c92f5..f8ccf7af1d34a 100644
    <meridian-mission id="mission" .snapshot="${this.missionSnapshot_}"
        @meridian-mission-reveal="${this.onMeridianMissionReveal_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index ea002a9ad5c58..b1b08759e85c9 100644
+index ea002a9ad5c..b1b08759e85 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -22,6 +22,7 @@ import './meridian/ask.js';
@@ -272,7 +272,7 @@ index ea002a9ad5c58..b1b08759e85c9 100644
      this.$.tabstrip.openWorkbench();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index ac0ff080a7803..c95050532f03c 100644
+index ac0ff080a78..c95050532f0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -350,7 +350,10 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -288,7 +288,7 @@ index ac0ff080a7803..c95050532f03c 100644
  
    protected onReleasePageClick_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index f2cb81920b61e..eed0701264303 100644
+index f2cb81920b6..eed07012643 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1248,7 +1248,10 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -305,7 +305,7 @@ index f2cb81920b61e..eed0701264303 100644
    protected onClearDownloadsClick_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.css b/chrome/browser/resources/webui_browser/meridian/update_sheet.css
 new file mode 100644
-index 0000000000000..ae9f6a14025a2
+index 00000000000..ae9f6a14025
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.css
 @@ -0,0 +1,147 @@
@@ -458,7 +458,7 @@ index 0000000000000..ae9f6a14025a2
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 new file mode 100644
-index 0000000000000..a3821d4396e20
+index 00000000000..a3821d4396e
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 @@ -0,0 +1,42 @@
@@ -506,7 +506,7 @@ index 0000000000000..a3821d4396e20
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 new file mode 100644
-index 0000000000000..8100476e3dfb2
+index 00000000000..8100476e3df
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.ts
 @@ -0,0 +1,101 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 22:34:42 +0400
-Subject: [PATCH 023/535] Meridian: AI agents over MCP (C++ agent server,
+Subject: [PATCH 023/558] Meridian: AI agents over MCP (C++ agent server,
  Meridian --mcp-bridge, access levels, ask/stop, activity bar, Settings > AI)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -62,7 +62,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/agent.ts
 
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 6149578b26303..9eff2c8d17208 100644
+index 6149578b263..9eff2c8d172 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
 @@ -1289,6 +1289,7 @@ if (is_win) {
@@ -74,7 +74,7 @@ index 6149578b26303..9eff2c8d17208 100644
        "//build:chromeos_buildflags",
        "//chrome/app:chrome_crash_user_streams",
 diff --git a/chrome/app/chrome_main.cc b/chrome/app/chrome_main.cc
-index ac59e8bc08e22..33cd075363e14 100644
+index ac59e8bc08e..33cd075363e 100644
 --- a/chrome/app/chrome_main.cc
 +++ b/chrome/app/chrome_main.cc
 @@ -21,6 +21,9 @@
@@ -102,7 +102,7 @@ index ac59e8bc08e22..33cd075363e14 100644
    PossiblyDetermineFallbackChromeChannel(argv[0]);
  #endif
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 63866f2d08248..58aa4163bc661 100644
+index 63866f2d082..58aa4163bc6 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -40,8 +40,43 @@ source_set("model") {
@@ -170,7 +170,7 @@ index 63866f2d08248..58aa4163bc661 100644
      "//chrome/browser/themes",
 diff --git a/chrome/browser/meridian/agent/agent_cli.cc b/chrome/browser/meridian/agent/agent_cli.cc
 new file mode 100644
-index 0000000000000..0c4efcc50fd32
+index 00000000000..0c4efcc50fd
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_cli.cc
 @@ -0,0 +1,126 @@
@@ -302,7 +302,7 @@ index 0000000000000..0c4efcc50fd32
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_cli.h b/chrome/browser/meridian/agent/agent_cli.h
 new file mode 100644
-index 0000000000000..3fa00e62f700f
+index 00000000000..3fa00e62f70
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_cli.h
 @@ -0,0 +1,32 @@
@@ -340,7 +340,7 @@ index 0000000000000..3fa00e62f700f
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_CLI_H_
 diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
 new file mode 100644
-index 0000000000000..0c62174105c71
+index 00000000000..0c62174105c
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_page.js
 @@ -0,0 +1,259 @@
@@ -605,7 +605,7 @@ index 0000000000000..0c62174105c71
 +})();
 diff --git a/chrome/browser/meridian/agent/agent_server.cc b/chrome/browser/meridian/agent/agent_server.cc
 new file mode 100644
-index 0000000000000..507e85d8dbe57
+index 00000000000..507e85d8dbe
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_server.cc
 @@ -0,0 +1,324 @@
@@ -935,7 +935,7 @@ index 0000000000000..507e85d8dbe57
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_server.h b/chrome/browser/meridian/agent/agent_server.h
 new file mode 100644
-index 0000000000000..226084d1a65b3
+index 00000000000..226084d1a65
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_server.h
 @@ -0,0 +1,57 @@
@@ -998,7 +998,7 @@ index 0000000000000..226084d1a65b3
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_SERVER_H_
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
 new file mode 100644
-index 0000000000000..5589c8627bbb7
+index 00000000000..5589c8627bb
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -0,0 +1,1556 @@
@@ -2560,7 +2560,7 @@ index 0000000000000..5589c8627bbb7
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
 new file mode 100644
-index 0000000000000..7d6e349873249
+index 00000000000..7d6e3498732
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -0,0 +1,113 @@
@@ -2679,7 +2679,7 @@ index 0000000000000..7d6e349873249
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_SERVICE_H_
 diff --git a/chrome/browser/meridian/agent/agent_service_factory.cc b/chrome/browser/meridian/agent/agent_service_factory.cc
 new file mode 100644
-index 0000000000000..7ec70887a4b43
+index 00000000000..7ec70887a4b
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_service_factory.cc
 @@ -0,0 +1,50 @@
@@ -2735,7 +2735,7 @@ index 0000000000000..7ec70887a4b43
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/agent_service_factory.h b/chrome/browser/meridian/agent/agent_service_factory.h
 new file mode 100644
-index 0000000000000..b4ca4c8777125
+index 00000000000..b4ca4c87771
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_service_factory.h
 @@ -0,0 +1,37 @@
@@ -2778,7 +2778,7 @@ index 0000000000000..b4ca4c8777125
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_SERVICE_FACTORY_H_
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
 new file mode 100644
-index 0000000000000..9ec93352e5961
+index 00000000000..9ec93352e59
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -0,0 +1,461 @@
@@ -3245,7 +3245,7 @@ index 0000000000000..9ec93352e5961
 +]
 diff --git a/chrome/browser/meridian/agent/embed.py b/chrome/browser/meridian/agent/embed.py
 new file mode 100644
-index 0000000000000..190b48061fe08
+index 00000000000..190b48061fe
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/embed.py
 @@ -0,0 +1,22 @@
@@ -3273,7 +3273,7 @@ index 0000000000000..190b48061fe08
 +open(out, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
 new file mode 100644
-index 0000000000000..cc20c949cb58f
+index 00000000000..cc20c949cb5
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -0,0 +1,278 @@
@@ -3557,7 +3557,7 @@ index 0000000000000..cc20c949cb58f
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.h b/chrome/browser/meridian/agent/mcp_bridge.h
 new file mode 100644
-index 0000000000000..911f036605a3b
+index 00000000000..911f036605a
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/mcp_bridge.h
 @@ -0,0 +1,19 @@
@@ -3581,7 +3581,7 @@ index 0000000000000..911f036605a3b
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_MCP_BRIDGE_H_
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index e6bdbb8eb4c1d..67d340d250da2 100644
+index e6bdbb8eb4c..67d340d250d 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -14,6 +14,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -3594,7 +3594,7 @@ index e6bdbb8eb4c1d..67d340d250da2 100644
  
  }  // namespace meridian::prefs
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index fa8d1a127411e..077a7b3bf6caa 100644
+index fa8d1a12741..077a7b3bf6c 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -21,6 +21,11 @@ inline constexpr char kMode[] = "meridian.mode";
@@ -3610,7 +3610,7 @@ index fa8d1a127411e..077a7b3bf6caa 100644
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 6075afc701934..27aa2b7946f91 100644
+index 6075afc7019..27aa2b7946f 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -147,11 +147,25 @@ struct Settings {
@@ -3683,7 +3683,7 @@ index 6075afc701934..27aa2b7946f91 100644
    ExpandPeek(tabs_api.mojom.NodeId tab_id);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 3eb3ac4fb22ce..18cef7a961416 100644
+index 3eb3ac4fb22..18cef7a9614 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -17,7 +17,11 @@
@@ -3816,7 +3816,7 @@ index 3eb3ac4fb22ce..18cef7a961416 100644
    // exceptions stay as the person set them).
    HostContentSettingsMapFactory::GetForProfile(browser_->GetProfile())
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4ca3a8eb8f3fb..b5a29adce700e 100644
+index 4ca3a8eb8f3..b5a29adce70 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -115,6 +115,10 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -3853,7 +3853,7 @@ index 4ca3a8eb8f3fb..b5a29adce700e 100644
    void OnSidebarChanged() override;
  
 diff --git a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
-index 2b9ee098bfc2b..6b2c9e7d75171 100644
+index 2b9ee098bfc..6b2c9e7d751 100644
 --- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 +++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 @@ -130,6 +130,7 @@
@@ -3873,7 +3873,7 @@ index 2b9ee098bfc2b..6b2c9e7d75171 100644
    meridian::SidebarServiceFactory::GetInstance();
    PinnedToolbarActionsModelFactory::GetInstance();
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 6bc8fc5ba1fa5..f56038652b0da 100644
+index 6bc8fc5ba1f..f56038652b0 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -27,6 +27,8 @@ build_webui("build") {
@@ -3894,7 +3894,7 @@ index 6bc8fc5ba1fa5..f56038652b0da 100644
      "meridian/command_bar.css",
      "meridian/home.css",
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 401f451107d68..532bf0594f071 100644
+index 401f451107d..532bf0594f0 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -499,3 +499,15 @@ cr-icon-button[hidden] {
@@ -3914,7 +3914,7 @@ index 401f451107d68..532bf0594f071 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 000360176783a..3b65b6bf419ee 100644
+index 00036017678..3b65b6bf419 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -112,6 +112,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -3927,7 +3927,7 @@ index 000360176783a..3b65b6bf419ee 100644
          @meridian-home-action="${this.onMeridianHomeAction_}"
          @meridian-preset="${this.onMeridianPreset_}">
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 3404b3f898a73..8f0f35b595d43 100644
+index 3404b3f898a..8f0f35b595d 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -16,6 +16,7 @@ import './meridian/onboarding.js';
@@ -3969,7 +3969,7 @@ index 3404b3f898a73..8f0f35b595d43 100644
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
 new file mode 100644
-index 0000000000000..7246c4bba7a95
+index 00000000000..7246c4bba7a
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.css
 @@ -0,0 +1,149 @@
@@ -4124,7 +4124,7 @@ index 0000000000000..7246c4bba7a95
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 new file mode 100644
-index 0000000000000..0ec0668ac3b93
+index 00000000000..0ec0668ac3b
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 @@ -0,0 +1,36 @@
@@ -4166,7 +4166,7 @@ index 0000000000000..0ec0668ac3b93
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
 new file mode 100644
-index 0000000000000..ef51cd1cf8cbb
+index 00000000000..ef51cd1cf8c
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
 @@ -0,0 +1,161 @@
@@ -4332,7 +4332,7 @@ index 0000000000000..ef51cd1cf8cbb
 +
 +customElements.define(MeridianAgentElement.is, MeridianAgentElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 321bd5c009000..356b74dfc1131 100644
+index 321bd5c0090..356b74dfc11 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -204,3 +204,8 @@ input.rename {
@@ -4345,7 +4345,7 @@ index 321bd5c009000..356b74dfc1131 100644
 +  box-shadow: inset 0 0 0 1.5px #8b6cff, 0 0 12px rgba(139, 108, 255, 0.35);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 6f4fc26680505..e1e66a3001e5a 100644
+index 6f4fc266805..e1e66a3001e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -466,3 +466,21 @@ select:focus {
@@ -4371,7 +4371,7 @@ index 6f4fc26680505..e1e66a3001e5a 100644
 +  opacity: 0.45;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index b313ec8252b42..daa1e96bfc7a8 100644
+index b313ec8252b..daa1e96bfc7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -22,6 +22,10 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -4481,7 +4481,7 @@ index b313ec8252b42..daa1e96bfc7a8 100644
        <div class="confirm">
          <div class="confirm-card">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 13ece09d249ed..9568a52c8b26b 100644
+index 13ece09d249..9568a52c8b2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -10,12 +10,12 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -4571,7 +4571,7 @@ index 13ece09d249ed..9568a52c8b26b 100644
      this.save_({adblock: (e.target as HTMLInputElement).checked});
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 78af79b142ea8..62b0fc6c251c2 100644
+index 78af79b142e..62b0fc6c251 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -45,7 +45,8 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -4585,7 +4585,7 @@ index 78af79b142ea8..62b0fc6c251c2 100644
    ` : ''}
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index fc8378eaf0ebd..58987a0437dd4 100644
+index fc8378eaf0e..58987a0437d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -78,6 +78,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -4622,7 +4622,7 @@ index fc8378eaf0ebd..58987a0437dd4 100644
    spaces(): Space[] {
      return this.state_?.spaces || [];
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index 3f72f469d6263..d73bab27ebfdf 100644
+index 3f72f469d62..d73bab27ebf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -31,18 +31,24 @@ export class MeridianTabRowElement extends CrLitElement {

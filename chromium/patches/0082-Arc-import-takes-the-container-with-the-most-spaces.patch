@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 3 Nov 2026 23:31:28 +0400
-Subject: [PATCH 082/535] Arc import takes the container with the most spaces
+Subject: [PATCH 082/558] Arc import takes the container with the most spaces
 
 Arc sometimes keeps a second, partial container of items next to the full
 one. The import took the first it met; when that was the partial one, it
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 29 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index 52f23be8308a6..7297dbec7857f 100644
+index 52f23be8308..7297dbec785 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -220,12 +220,20 @@ base::FilePath ArcDataDir() {
@@ -42,7 +42,7 @@ index 52f23be8308a6..7297dbec7857f 100644
      }
    }
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
-index 18aa1d4e36133..e635760e8911e 100644
+index 18aa1d4e361..e635760e891 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -78,6 +78,25 @@ TEST(ArcImportTest, ReadsSpacesPinsFoldersTodayAndFavorites) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 20 Nov 2026 21:55:31 +0400
-Subject: [PATCH 207/535] Meridian: Windows: a reopen after a crash too
+Subject: [PATCH 207/558] Meridian: Windows: a reopen after a crash too
 
 As on macOS (0206): the browser process starts a watcher (meridian.exe itself,
 --meridian-crash-watcher=<pid>, no windows) that waits on the browser's
@@ -24,7 +24,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100644 chrome/browser/meridian/crash_watcher_win.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 07fa7b3b8c28a..8d689fa53a86a 100644
+index 07fa7b3b8c2..8d689fa53a8 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -251,6 +251,12 @@ source_set("helper_modes") {
@@ -42,7 +42,7 @@ index 07fa7b3b8c28a..8d689fa53a86a 100644
  source_set("meridian") {
 diff --git a/chrome/browser/meridian/crash_watcher_win.cc b/chrome/browser/meridian/crash_watcher_win.cc
 new file mode 100644
-index 0000000000000..34f8b5bdab773
+index 00000000000..34f8b5bdab7
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_watcher_win.cc
 @@ -0,0 +1,275 @@
@@ -323,7 +323,7 @@ index 0000000000000..34f8b5bdab773
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/crash_watcher_win.h b/chrome/browser/meridian/crash_watcher_win.h
 new file mode 100644
-index 0000000000000..4a421feaef657
+index 00000000000..4a421feaef6
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_watcher_win.h
 @@ -0,0 +1,29 @@
@@ -357,7 +357,7 @@ index 0000000000000..4a421feaef657
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_CRASH_WATCHER_WIN_H_
 diff --git a/chrome/browser/meridian/helper_modes.cc b/chrome/browser/meridian/helper_modes.cc
-index c48eedfbba7d6..ce7fd3d42d692 100644
+index c48eedfbba7..ce7fd3d42d6 100644
 --- a/chrome/browser/meridian/helper_modes.cc
 +++ b/chrome/browser/meridian/helper_modes.cc
 @@ -7,6 +7,8 @@

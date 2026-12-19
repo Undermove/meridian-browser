@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 12:41:43 +0400
-Subject: [PATCH 527/535] Meridian: the tests' key presses work on Windows and
+Subject: [PATCH 527/558] Meridian: the tests' key presses work on Windows and
  Linux
 
 ---
@@ -9,7 +9,7 @@ Subject: [PATCH 527/535] Meridian: the tests' key presses work on Windows and
  1 file changed, 117 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 0621185b77550..86a09b863f420 100644
+index 0621185b775..86a09b863f4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -48,6 +48,14 @@

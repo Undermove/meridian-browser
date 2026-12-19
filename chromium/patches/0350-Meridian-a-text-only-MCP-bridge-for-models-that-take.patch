@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 22:14:02 +0400
-Subject: [PATCH 350/535] Meridian: a text-only MCP bridge for models that take
+Subject: [PATCH 350/558] Meridian: a text-only MCP bridge for models that take
  no images; results compact and capped
 
 An agent on an OpenAI-compatible provider (OpenCode with a corporate
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/agent/mcp_result_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 41f5f72bff015..cb25258e88802 100644
+index 41f5f72bff0..cb25258e888 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -322,6 +322,14 @@ source_set("agent_socket_path") {
@@ -73,7 +73,7 @@ index 41f5f72bff015..cb25258e88802 100644
      ":model",
      ":report",
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
-index 2abb71d412fb0..5977c6a887752 100644
+index 2abb71d412f..5977c6a8877 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.cc
 +++ b/chrome/browser/meridian/agent/mcp_bridge.cc
 @@ -10,6 +10,7 @@
@@ -166,7 +166,7 @@ index 2abb71d412fb0..5977c6a887752 100644
                          .Set("name", *t.FindString("name"))
                          .Set("description", *t.FindString("description"))
 diff --git a/chrome/browser/meridian/agent/mcp_bridge.h b/chrome/browser/meridian/agent/mcp_bridge.h
-index 911f036605a3b..edddb0f5dd5a7 100644
+index 911f036605a..edddb0f5dd5 100644
 --- a/chrome/browser/meridian/agent/mcp_bridge.h
 +++ b/chrome/browser/meridian/agent/mcp_bridge.h
 @@ -11,6 +11,8 @@ namespace meridian {
@@ -180,7 +180,7 @@ index 911f036605a3b..edddb0f5dd5a7 100644
  
 diff --git a/chrome/browser/meridian/agent/mcp_result.cc b/chrome/browser/meridian/agent/mcp_result.cc
 new file mode 100644
-index 0000000000000..90be8bd7a1241
+index 00000000000..90be8bd7a12
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/mcp_result.cc
 @@ -0,0 +1,43 @@
@@ -229,7 +229,7 @@ index 0000000000000..90be8bd7a1241
 +}  // namespace meridian::mcp
 diff --git a/chrome/browser/meridian/agent/mcp_result.h b/chrome/browser/meridian/agent/mcp_result.h
 new file mode 100644
-index 0000000000000..31bd32a8d413c
+index 00000000000..31bd32a8d41
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/mcp_result.h
 @@ -0,0 +1,46 @@
@@ -281,7 +281,7 @@ index 0000000000000..31bd32a8d413c
 +#endif  // CHROME_BROWSER_MERIDIAN_AGENT_MCP_RESULT_H_
 diff --git a/chrome/browser/meridian/agent/mcp_result_unittest.cc b/chrome/browser/meridian/agent/mcp_result_unittest.cc
 new file mode 100644
-index 0000000000000..ae18aea5cefeb
+index 00000000000..ae18aea5cef
 --- /dev/null
 +++ b/chrome/browser/meridian/agent/mcp_result_unittest.cc
 @@ -0,0 +1,65 @@

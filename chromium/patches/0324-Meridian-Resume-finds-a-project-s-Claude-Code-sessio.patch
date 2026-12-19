@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 14:41:52 +0400
-Subject: [PATCH 324/535] Meridian: Resume finds a project's Claude Code
+Subject: [PATCH 324/558] Meridian: Resume finds a project's Claude Code
  sessions under every account
 
 Claude Code keeps its sessions per config folder. Once the owner's Work
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 254 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agent_insights.cc b/chrome/browser/meridian/workbench/agent_insights.cc
-index 21816fcadef7c..f4abfd45fcd85 100644
+index 21816fcadef..f4abfd45fcd 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights.cc
 @@ -17,6 +17,7 @@
@@ -136,7 +136,7 @@ index 21816fcadef7c..f4abfd45fcd85 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/agent_insights.h b/chrome/browser/meridian/workbench/agent_insights.h
-index 6c54107da8dc9..0245c41fbbe6b 100644
+index 6c54107da8d..0245c41fbbe 100644
 --- a/chrome/browser/meridian/workbench/agent_insights.h
 +++ b/chrome/browser/meridian/workbench/agent_insights.h
 @@ -9,6 +9,7 @@
@@ -171,7 +171,7 @@ index 6c54107da8dc9..0245c41fbbe6b 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENT_INSIGHTS_H_
 diff --git a/chrome/browser/meridian/workbench/agent_insights_unittest.cc b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
-index 4d078c036b557..6ed9de27c35bc 100644
+index 4d078c036b5..6ed9de27c35 100644
 --- a/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agent_insights_unittest.cc
 @@ -116,6 +116,47 @@ bool AnyContains(const std::vector<std::string>& list, std::string_view s) {
@@ -223,7 +223,7 @@ index 4d078c036b557..6ed9de27c35bc 100644
    ContextInsights ci(AgentFormat::kCodex);
    ci.ReadMore(Fixture("codex-rollout.jsonl"));
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 0a185745c58a7..be34c5b0e6734 100644
+index 0a185745c58..be34c5b0e67 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -883,6 +883,75 @@ void WorkbenchHandler::Dispatch(const std::string& method,
@@ -359,7 +359,7 @@ index 0a185745c58a7..be34c5b0e6734 100644
    files_->PostTaskAndReplyWithResult(
        FROM_HERE,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 2d07347e2fb7c..bed44f47510f5 100644
+index 2d07347e2fb..bed44f47510 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -235,6 +235,12 @@ class WorkbenchHandler : public content::WebUIMessageHandler,

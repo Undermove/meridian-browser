@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 03:08:37 +0400
-Subject: [PATCH 450/535] Meridian: the pinned split row's template passes the
+Subject: [PATCH 450/558] Meridian: the pinned split row's template passes the
  WebUI lint
 
 0448 built the Studio + site row with locals and an if in the template's
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 24 insertions(+), 23 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index b95fa577f9d7d..1f3c71c102db6 100644
+index b95fa577f9d..1f3c71c102d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -48,31 +48,32 @@ export function getHtml(this: MeridianSidebarElement) {

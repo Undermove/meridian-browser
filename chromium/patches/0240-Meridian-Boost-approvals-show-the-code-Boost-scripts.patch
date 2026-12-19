@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:53:11 +0400
-Subject: [PATCH 240/535] Meridian: Boost approvals show the code; Boost
+Subject: [PATCH 240/558] Meridian: Boost approvals show the code; Boost
  scripts run on their own
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 31 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 1d32843dc63df..ef3bf76b139cc 100644
+index 1d32843dc63..ef3bf76b139 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -2184,7 +2184,27 @@ void AgentService::SetBoost(std::unique_ptr<Call> call) {
@@ -46,7 +46,7 @@ index 1d32843dc63df..ef3bf76b139cc 100644
        std::move(call), summary,
        base::BindOnce(
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index 122149a87d44e..ee8b14e2bb18a 100644
+index 122149a87d4..ee8b14e2bb1 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -477,14 +477,13 @@ void BoostTabHelper::DOMContentLoaded(content::RenderFrameHost* frame) {
@@ -72,7 +72,7 @@ index 122149a87d44e..ee8b14e2bb18a 100644
  }
  
 diff --git a/chrome/common/chrome_isolated_world_ids.h b/chrome/common/chrome_isolated_world_ids.h
-index d158c41755525..c76add2855e80 100644
+index d158c417555..c76add2855e 100644
 --- a/chrome/common/chrome_isolated_world_ids.h
 +++ b/chrome/common/chrome_isolated_world_ids.h
 @@ -22,6 +22,9 @@ enum ChromeIsolatedWorldIDs {
