@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 14 Dec 2026 16:57:18 +0400
-Subject: [PATCH 534/535] Meridian: builds on Chromium 160
+Subject: [PATCH 533/558] Meridian: builds on Chromium 160
 
 - Blink has no DEFINE_STATIC_LOCAL any more: base::NoDestructor.
 - SessionService::ResetFromCurrentBrowsers() takes a reason.
@@ -21,7 +21,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  5 files changed, 15 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7466d8ebfe58a..e1bee2b98678e 100644
+index 7466d8ebfe5..e1bee2b9867 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -781,7 +781,7 @@ void SidebarHandler::ToggleReader(ToggleReaderCallback callback) {
@@ -52,7 +52,7 @@ index 7466d8ebfe58a..e1bee2b98678e 100644
  
  // The browser's words for the tour: Russian in a Russian browser, English
 diff --git a/chrome/browser/meridian/space_profiles.cc b/chrome/browser/meridian/space_profiles.cc
-index ad2bf27a61e11..5a18038e2334c 100644
+index ad2bf27a61e..5a18038e233 100644
 --- a/chrome/browser/meridian/space_profiles.cc
 +++ b/chrome/browser/meridian/space_profiles.cc
 @@ -318,7 +318,8 @@ void GatherSpaceWindows() {
@@ -66,7 +66,7 @@ index ad2bf27a61e11..5a18038e2334c 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 2695979b0d400..7bfe07a44229a 100644
+index 2695979b0d4..7bfe07a4422 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -7,6 +7,9 @@ import("//ui/webui/resources/tools/build_webui.gni")
@@ -80,7 +80,7 @@ index 2695979b0d400..7bfe07a44229a 100644
  
    static_files = [
 diff --git a/third_party/blink/renderer/core/exported/web_document.cc b/third_party/blink/renderer/core/exported/web_document.cc
-index 0a2d19d97c621..f69ae189edf46 100644
+index 0a2d19d97c6..f69ae189edf 100644
 --- a/third_party/blink/renderer/core/exported/web_document.cc
 +++ b/third_party/blink/renderer/core/exported/web_document.cc
 @@ -30,6 +30,8 @@
@@ -104,7 +104,7 @@ index 0a2d19d97c621..f69ae189edf46 100644
  
  }  // namespace
 diff --git a/ui/webui/resources/tools/build_webui.gni b/ui/webui/resources/tools/build_webui.gni
-index ac59755be6eb3..32da7c9111975 100644
+index ac59755be6e..32da7c91119 100644
 --- a/ui/webui/resources/tools/build_webui.gni
 +++ b/ui/webui/resources/tools/build_webui.gni
 @@ -567,6 +567,9 @@ template("build_webui") {

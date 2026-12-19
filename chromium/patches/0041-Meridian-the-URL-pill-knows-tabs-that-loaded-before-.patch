@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 18:33:33 +0400
-Subject: [PATCH 041/535] Meridian: the URL pill knows tabs that loaded before
+Subject: [PATCH 041/558] Meridian: the URL pill knows tabs that loaded before
  the browser page; version 0.5.2
 
 On a slow machine a tab could finish loading before chrome://webui-browser
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 29fd5043f4b2c..bb4f379392467 100644
+index 29fd5043f4b..bb4f3793924 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -17,7 +17,7 @@
@@ -29,7 +29,7 @@ index 29fd5043f4b2c..bb4f379392467 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 333c9a741d521..f452407eef188 100644
+index 333c9a741d5..f452407eef1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -271,6 +271,11 @@ export class MeridianSidebarElement extends CrLitElement implements

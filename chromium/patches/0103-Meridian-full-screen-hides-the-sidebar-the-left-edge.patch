@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 8 Nov 2026 13:11:42 +0400
-Subject: [PATCH 103/535] Meridian: full screen hides the sidebar (the left
+Subject: [PATCH 103/558] Meridian: full screen hides the sidebar (the left
  edge brings it over the page); a video covers the whole screen, also from
  full screen
 
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 87 insertions(+), 26 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 381cc77e72c2f..9164b5f149f56 100644
+index 381cc77e72c..9164b5f149f 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -68,20 +68,6 @@
@@ -65,7 +65,7 @@ index 381cc77e72c2f..9164b5f149f56 100644
 +  box-shadow: none;
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index aaaebb4c83bd9..4a5baf280c021 100644
+index aaaebb4c83b..4a5baf280c0 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -522,6 +522,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -112,7 +112,7 @@ index aaaebb4c83bd9..4a5baf280c021 100644
      if (!isFullscreen) {
        this.fullscreenMode_ = '';
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 23d2522c3d3b2..a6275a0b133c3 100644
+index 23d2522c3d3..a6275a0b133 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -629,6 +629,9 @@ void WebUIBrowserWindow::OnWidgetBoundsChanged(views::Widget* widget,
@@ -184,7 +184,7 @@ index 23d2522c3d3b2..a6275a0b133c3 100644
  
  void WebUIBrowserWindow::DeleteBrowserWindow() {
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index f4f60d364640d..c93bfaefc3214 100644
+index f4f60d36464..c93bfaefc32 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -6,6 +6,7 @@

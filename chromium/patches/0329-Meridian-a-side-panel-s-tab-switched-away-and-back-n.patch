@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:25:37 +0400
-Subject: [PATCH 329/535] Meridian: a side panel's tab switched away and back
+Subject: [PATCH 329/558] Meridian: a side panel's tab switched away and back
  no longer crashes the window
 
 Reading mode open in a tab, then a switch to another tab and back (the
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 96 insertions(+), 22 deletions(-)
 
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_side_panel_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_side_panel_ui.cc
-index 51a9db5ad97e9..21b15a71c84a9 100644
+index 51a9db5ad97..21b15a71c84 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_side_panel_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_side_panel_ui.cc
 @@ -22,9 +22,15 @@
@@ -117,7 +117,7 @@ index 51a9db5ad97e9..21b15a71c84a9 100644
  }
  
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
-index 38f1da56c0c3f..54f2bfb60e045 100644
+index 38f1da56c0c..54f2bfb60e0 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 @@ -346,9 +346,17 @@ void WebUIBrowserUI::ShowSidePanel(SidePanelEntryKey side_panel_entry_key) {
@@ -152,7 +152,7 @@ index 38f1da56c0c3f..54f2bfb60e045 100644
  
  contextual_search::ContextualSearchSessionHandle*
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 125bc5eebc8fe..5024cd89e3a20 100644
+index 125bc5eebc8..5024cd89e3a 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -78,6 +78,8 @@
@@ -266,7 +266,7 @@ index 125bc5eebc8fe..5024cd89e3a20 100644
  
  WebUIBrowserSidePanelUI* WebUIBrowserWindow::GetWebUIBrowserSidePanelUI() {
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 240041bd5a493..6bc0bb81dea15 100644
+index 240041bd5a4..6bc0bb81dea 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -238,6 +238,9 @@ class WebUIBrowserWindow : public BrowserWindow,

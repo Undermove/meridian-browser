@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 20:12:23 +0400
-Subject: [PATCH 151/535] Meridian: a picture-in-picture window's bar as Arc's:
+Subject: [PATCH 151/558] Meridian: a picture-in-picture window's bar as Arc's:
  Back to Tab, the site's name in the middle, Close
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 components/vector_icons/north_west_arrow.icon
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 8671038120564..5a8e4f69f4d93 100644
+index 86710381205..5a8e4f69f4d 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -358,6 +358,8 @@ source_set("meridian") {
@@ -33,7 +33,7 @@ index 8671038120564..5a8e4f69f4d93 100644
      "//services/media_session/public/cpp",
      "//services/media_session/public/mojom",
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 09ffa7a64bfb8..31721ccbe8246 100644
+index 09ffa7a64bf..31721ccbe82 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -585,6 +585,9 @@ interface SidebarHandler {
@@ -47,7 +47,7 @@ index 09ffa7a64bfb8..31721ccbe8246 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7e8cb3c43825e..6f54e2b83a93f 100644
+index 7e8cb3c4382..6f54e2b83a9 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -119,6 +119,12 @@
@@ -125,7 +125,7 @@ index 7e8cb3c43825e..6f54e2b83a93f 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 4510cdf6fee5d..4b8b864176aea 100644
+index 4510cdf6fee..4b8b864176a 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -163,6 +163,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -137,7 +137,7 @@ index 4510cdf6fee5d..4b8b864176aea 100644
    void CopyLink() override;
    void TestKeyPress(uint16_t key_code,
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index f20e3ef1e611c..486044a915748 100644
+index f20e3ef1e61..486044a9157 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -76,6 +76,11 @@ void SidebarHandler::TestFloatingWindows(
@@ -153,7 +153,7 @@ index f20e3ef1e611c..486044a915748 100644
    }
    std::move(callback).Run(std::move(out));
 diff --git a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
-index aae263c3703be..09598ef32827d 100644
+index aae263c3703..09598ef3282 100644
 --- a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
 @@ -49,7 +49,11 @@
@@ -398,7 +398,7 @@ index aae263c3703be..09598ef32827d 100644
  }
  
 diff --git a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h
-index d5294f5955cb1..5c752b59de94f 100644
+index d5294f5955c..5c752b59de9 100644
 --- a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h
 +++ b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h
 @@ -279,7 +279,8 @@ class PictureInPictureBrowserFrameView
@@ -412,7 +412,7 @@ index d5294f5955cb1..5c752b59de94f 100644
  
    base::ScopedObservation<views::Widget, views::WidgetObserver>
 diff --git a/components/vector_icons/BUILD.gn b/components/vector_icons/BUILD.gn
-index e44ad62df67d1..9e8fc30427ae1 100644
+index e44ad62df67..9e8fc30427a 100644
 --- a/components/vector_icons/BUILD.gn
 +++ b/components/vector_icons/BUILD.gn
 @@ -319,6 +319,7 @@ if (current_toolchain == default_toolchain) {
@@ -425,7 +425,7 @@ index e44ad62df67d1..9e8fc30427ae1 100644
        "page_info_content_paste_old.icon",
 diff --git a/components/vector_icons/north_west_arrow.icon b/components/vector_icons/north_west_arrow.icon
 new file mode 100644
-index 0000000000000..1782e9ebfc13b
+index 00000000000..1782e9ebfc1
 --- /dev/null
 +++ b/components/vector_icons/north_west_arrow.icon
 @@ -0,0 +1,16 @@

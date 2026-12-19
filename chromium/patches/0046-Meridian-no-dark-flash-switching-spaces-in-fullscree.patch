@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 22:59:33 +0400
-Subject: [PATCH 046/535] Meridian: no dark flash switching spaces in
+Subject: [PATCH 046/558] Meridian: no dark flash switching spaces in
  fullscreen; history swipe works
 
 Spaces in another profile live in their own window. In native fullscreen,
@@ -29,7 +29,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/profile_windows_mac.mm
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 32f27175845d9..0a044733ddc6a 100644
+index 32f27175845..0a044733ddc 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -231,6 +231,8 @@ source_set("meridian") {
@@ -42,7 +42,7 @@ index 32f27175845d9..0a044733ddc6a 100644
      ]
      frameworks = [
 diff --git a/chrome/browser/meridian/profile_windows.cc b/chrome/browser/meridian/profile_windows.cc
-index 9d3e4965128a0..82fd55d065c8b 100644
+index 9d3e4965128..82fd55d065c 100644
 --- a/chrome/browser/meridian/profile_windows.cc
 +++ b/chrome/browser/meridian/profile_windows.cc
 @@ -11,6 +11,7 @@
@@ -149,7 +149,7 @@ index 9d3e4965128a0..82fd55d065c8b 100644
                SidebarHandler::ActivateSpaceInWindow(target, space_id);
 diff --git a/chrome/browser/meridian/profile_windows_mac.h b/chrome/browser/meridian/profile_windows_mac.h
 new file mode 100644
-index 0000000000000..ff834d08d36f4
+index 00000000000..ff834d08d36
 --- /dev/null
 +++ b/chrome/browser/meridian/profile_windows_mac.h
 @@ -0,0 +1,24 @@
@@ -179,7 +179,7 @@ index 0000000000000..ff834d08d36f4
 +#endif  // CHROME_BROWSER_MERIDIAN_PROFILE_WINDOWS_MAC_H_
 diff --git a/chrome/browser/meridian/profile_windows_mac.mm b/chrome/browser/meridian/profile_windows_mac.mm
 new file mode 100644
-index 0000000000000..cc1ce477f4ca5
+index 00000000000..cc1ce477f4c
 --- /dev/null
 +++ b/chrome/browser/meridian/profile_windows_mac.mm
 @@ -0,0 +1,61 @@
@@ -245,7 +245,7 @@ index 0000000000000..cc1ce477f4ca5
 +
 +}  // namespace meridian
 diff --git a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
-index 81f1af0aa8d7f..657900e93ea33 100644
+index 81f1af0aa8d..657900e93ea 100644
 --- a/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 +++ b/chrome/browser/renderer_host/chrome_render_widget_host_view_mac_delegate.mm
 @@ -14,6 +14,8 @@
@@ -299,7 +299,7 @@ index 81f1af0aa8d7f..657900e93ea33 100644
      return;
    }
 diff --git a/chrome/browser/resources/webui_browser/webui_browser.html b/chrome/browser/resources/webui_browser/webui_browser.html
-index 2ffc113027ead..35c976bb97e6e 100644
+index 2ffc113027e..35c976bb97e 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser.html
 +++ b/chrome/browser/resources/webui_browser/webui_browser.html
 @@ -6,10 +6,10 @@

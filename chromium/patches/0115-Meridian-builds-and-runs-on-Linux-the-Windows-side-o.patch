@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sun, 15 Nov 2026 09:55:36 +0400
-Subject: [PATCH 115/535] Meridian: builds and runs on Linux; the Windows side
+Subject: [PATCH 115/558] Meridian: builds and runs on Linux; the Windows side
  of the same seams
 
 What only macOS had, behind the same interfaces:
@@ -38,7 +38,7 @@ Windows and Linux), libutil for openpty, and chdir's result in the terminal.
  create mode 100644 chrome/browser/meridian/workbench/project_fs_win.cc
 
 diff --git a/chrome/browser/component_updater/subresource_filter_component_installer.cc b/chrome/browser/component_updater/subresource_filter_component_installer.cc
-index f11a6a61e6bfc..7a1ada3388a7d 100644
+index f11a6a61e6b..7a1ada3388a 100644
 --- a/chrome/browser/component_updater/subresource_filter_component_installer.cc
 +++ b/chrome/browser/component_updater/subresource_filter_component_installer.cc
 @@ -30,6 +30,7 @@
@@ -50,7 +50,7 @@ index f11a6a61e6bfc..7a1ada3388a7d 100644
  #include "components/subresource_filter/core/browser/subresource_filter_constants.h"
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index c9085a0d69da6..5970648003cd0 100644
+index c9085a0d69d..5970648003c 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -108,7 +108,6 @@ source_set("workbench_core") {
@@ -134,7 +134,7 @@ index c9085a0d69da6..5970648003cd0 100644
      ":arc_staged",
      "//chrome/browser/autofill",
 diff --git a/chrome/browser/meridian/agent/agent_server.cc b/chrome/browser/meridian/agent/agent_server.cc
-index 92a5760f07197..2fd8feddfcccc 100644
+index 92a5760f071..2fd8feddfcc 100644
 --- a/chrome/browser/meridian/agent/agent_server.cc
 +++ b/chrome/browser/meridian/agent/agent_server.cc
 @@ -23,6 +23,7 @@
@@ -170,7 +170,7 @@ index 92a5760f07197..2fd8feddfcccc 100644
      }
 diff --git a/chrome/browser/meridian/mission/mission_platform_views.cc b/chrome/browser/meridian/mission/mission_platform_views.cc
 new file mode 100644
-index 0000000000000..c06557f8401f2
+index 00000000000..c06557f8401
 --- /dev/null
 +++ b/chrome/browser/meridian/mission/mission_platform_views.cc
 @@ -0,0 +1,43 @@
@@ -218,7 +218,7 @@ index 0000000000000..c06557f8401f2
 +
 +}  // namespace meridian::mission
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 62deb6fca4ad5..ba5a7e6f732cb 100644
+index 62deb6fca4a..ba5a7e6f732 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -56,6 +56,7 @@
@@ -267,7 +267,7 @@ index 62deb6fca4ad5..ba5a7e6f732cb 100644
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/updater_stub.cc b/chrome/browser/meridian/updater_stub.cc
 new file mode 100644
-index 0000000000000..bbb15e198cc82
+index 00000000000..bbb15e198cc
 --- /dev/null
 +++ b/chrome/browser/meridian/updater_stub.cc
 @@ -0,0 +1,54 @@
@@ -327,7 +327,7 @@ index 0000000000000..bbb15e198cc82
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/workbench/native_dialog_views.cc b/chrome/browser/meridian/workbench/native_dialog_views.cc
 new file mode 100644
-index 0000000000000..634241f0173bb
+index 00000000000..634241f0173
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/native_dialog_views.cc
 @@ -0,0 +1,144 @@
@@ -477,7 +477,7 @@ index 0000000000000..634241f0173bb
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/project_fs_linux.cc b/chrome/browser/meridian/workbench/project_fs_linux.cc
 new file mode 100644
-index 0000000000000..c97d5071abed2
+index 00000000000..c97d5071abe
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/project_fs_linux.cc
 @@ -0,0 +1,30 @@
@@ -513,7 +513,7 @@ index 0000000000000..c97d5071abed2
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/project_fs_win.cc b/chrome/browser/meridian/workbench/project_fs_win.cc
 new file mode 100644
-index 0000000000000..3aa6ab02c891d
+index 00000000000..3aa6ab02c89
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/project_fs_win.cc
 @@ -0,0 +1,28 @@
@@ -546,7 +546,7 @@ index 0000000000000..3aa6ab02c891d
 +
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/terminal.cc b/chrome/browser/meridian/workbench/terminal.cc
-index 555e4fad5a5ab..62f22089a928e 100644
+index 555e4fad5a5..62f22089a92 100644
 --- a/chrome/browser/meridian/workbench/terminal.cc
 +++ b/chrome/browser/meridian/workbench/terminal.cc
 @@ -259,8 +259,8 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
@@ -561,7 +561,7 @@ index 555e4fad5a5ab..62f22089a928e 100644
      execve(argv[0], argv.data(), envp.data());
      _exit(127);
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
-index 8a88944fa7531..9e4a001493fde 100644
+index 8a88944fa75..9e4a001493f 100644
 --- a/chrome/browser/meridian/workbench/workbench_source.cc
 +++ b/chrome/browser/meridian/workbench/workbench_source.cc
 @@ -19,6 +19,9 @@

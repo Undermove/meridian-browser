@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 13:35:01 +0400
-Subject: [PATCH 380/535] =?UTF-8?q?Meridian:=20the=20Workbench's=20chats?=
+Subject: [PATCH 380/558] =?UTF-8?q?Meridian:=20the=20Workbench's=20chats?=
  =?UTF-8?q?=20say=20what=20each=20session=20wants=20=E2=80=94=20permission?=
  =?UTF-8?q?,=20question,=20error,=20PR,=20result=20=E2=80=94=20and=20its?=
  =?UTF-8?q?=20sidebar=20mark=20shows=20the=20top=20one?=
@@ -32,7 +32,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 169 insertions(+), 21 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 65f99d3c3b8d8..9ae1b0e79592d 100644
+index 65f99d3c3b8..9ae1b0e7959 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -764,6 +764,8 @@ void MissionControl::OnHookEvent(const std::string& node_id,
@@ -122,7 +122,7 @@ index 65f99d3c3b8d8..9ae1b0e79592d 100644
              .Set("log", std::move(log)));
    }
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 9b261d76f58ad..01fe14ce130fc 100644
+index 9b261d76f58..01fe14ce130 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -206,6 +206,11 @@ class MissionControl : public KeyedService,
@@ -158,7 +158,7 @@ index 9b261d76f58ad..01fe14ce130fc 100644
    std::map<int, ChatsView> chats_;
    base::RepeatingTimer sweep_;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 70f537499000f..27f312afaae37 100644
+index 70f53749900..27f312afaae 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -3846,6 +3846,16 @@ void WorkbenchHandler::OnMissionChanged(const base::DictValue& snapshot) {
@@ -192,7 +192,7 @@ index 70f537499000f..27f312afaae37 100644
    }
    if (type && *type == "ready") {
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index 1bb8ad4b76cab..59c5d6bb85006 100644
+index 1bb8ad4b76c..59c5d6bb850 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -140,7 +140,7 @@ export class MeridianItemElement extends CrLitElement {
@@ -205,7 +205,7 @@ index 1bb8ad4b76cab..59c5d6bb85006 100644
          !e.altKey && !(e.target as Element).closest?.('.row-btn')) {
        this.host?.revealMissionNode(first);
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 2471e75da9d6c..74be14fdb8fbb 100644
+index 2471e75da9d..74be14fdb8f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -408,6 +408,36 @@ input.rename {
@@ -246,7 +246,7 @@ index 2471e75da9d6c..74be14fdb8fbb 100644
    padding: 0 4px;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index 9f51383653176..17beb1f894046 100644
+index 9f513836531..17beb1f8940 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -133,7 +133,7 @@ export class MeridianTabRowElement extends CrLitElement {
@@ -259,7 +259,7 @@ index 9f51383653176..17beb1f894046 100644
          !e.altKey && !(e.target as Element).closest?.('.row-btn')) {
        this.host?.revealMissionNode(first);
 diff --git a/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts b/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts
-index 9d45d5a6259a5..46331fc1c7ff6 100644
+index 9d45d5a6259..46331fc1c7f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts
 @@ -3,15 +3,21 @@

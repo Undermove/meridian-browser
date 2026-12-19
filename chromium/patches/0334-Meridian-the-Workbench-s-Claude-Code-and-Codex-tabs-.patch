@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:35:45 +0400
-Subject: [PATCH 334/535] Meridian: the Workbench's Claude Code and Codex tabs
+Subject: [PATCH 334/558] Meridian: the Workbench's Claude Code and Codex tabs
  run the newest copy
 
 With an old Claude Code (2.0.14) in /usr/local/bin first on the PATH and
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 163 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
-index e20fc67249113..32517b979b97d 100644
+index e20fc672491..32517b979b9 100644
 --- a/chrome/browser/meridian/workbench/agents.cc
 +++ b/chrome/browser/meridian/workbench/agents.cc
 @@ -5,6 +5,7 @@
@@ -182,7 +182,7 @@ index e20fc67249113..32517b979b97d 100644
      return base::unexpected(std::string(agent->label) +
                              " is not installed. Install it with: " +
 diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
-index 84e7d911654c6..e019d3a2859d4 100644
+index 84e7d911654..e019d3a2859 100644
 --- a/chrome/browser/meridian/workbench/agents.h
 +++ b/chrome/browser/meridian/workbench/agents.h
 @@ -60,6 +60,15 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
@@ -202,7 +202,7 @@ index 84e7d911654c6..e019d3a2859d4 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_AGENTS_H_
 diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
-index 1064237631a40..90b8c88f4d8de 100644
+index 1064237631a..90b8c88f4d8 100644
 --- a/chrome/browser/meridian/workbench/agents_unittest.cc
 +++ b/chrome/browser/meridian/workbench/agents_unittest.cc
 @@ -7,13 +7,27 @@

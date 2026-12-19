@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 13:01:54 +0400
-Subject: [PATCH 007/535] Meridian: sidebar drag and drop (pin, reorder,
+Subject: [PATCH 007/558] Meridian: sidebar drag and drop (pin, reorder,
  folders, favorites, Today, other spaces)
 
 ---
@@ -15,7 +15,7 @@ Subject: [PATCH 007/535] Meridian: sidebar drag and drop (pin, reorder,
  7 files changed, 285 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
-index 779387283e96b..6819d0369be95 100644
+index 779387283e9..6819d0369be 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 @@ -10,7 +10,8 @@ export function getHtml(this: MeridianFavElement) {
@@ -29,7 +29,7 @@ index 779387283e96b..6819d0369be95 100644
        @contextmenu="${this.onTileContextmenu_}">
      <img src="${this.favicon_}" width="20" height="20" alt="">
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index b70294dc9f6d8..1f3a5cfb92805 100644
+index b70294dc9f6..1f3a5cfb928 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -11,8 +11,9 @@ export function getHtml(this: MeridianItemElement) {
@@ -63,7 +63,7 @@ index b70294dc9f6d8..1f3a5cfb92805 100644
        @contextmenu="${this.onRowContextmenu_}">
      ${this.away_ ? html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index b4c2fcec9523b..b4fb0043cd615 100644
+index b4c2fcec952..b4fb0043cd6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -36,6 +36,7 @@ export class MeridianItemElement extends CrLitElement {
@@ -84,7 +84,7 @@ index b4c2fcec9523b..b4fb0043cd615 100644
    protected accessor away_: boolean = false;
    protected accessor favicon_: string = '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index f0d3fbe85f106..f29ae0560bb65 100644
+index f0d3fbe85f1..f29ae0560bb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -156,3 +156,40 @@ input.rename {
@@ -129,7 +129,7 @@ index f0d3fbe85f106..f29ae0560bb65 100644
 +  box-shadow: 3px 0 0 var(--meridian-space);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 1cd1b4758c388..20c2612b23c80 100644
+index 1cd1b4758c3..20c2612b23c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -205,3 +205,32 @@ button {
@@ -166,7 +166,7 @@ index 1cd1b4758c388..20c2612b23c80 100644
 +  min-height: 34px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index e0a10d1b5cea4..a549ddc42d1f1 100644
+index e0a10d1b5ce..a549ddc42d1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -128,6 +128,10 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -410,7 +410,7 @@ index e0a10d1b5cea4..a549ddc42d1f1 100644
        this.handler_.setFolderOpen(item.id, !item.open);
        return;
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index c53d6ffbfe2c1..1e90070929125 100644
+index c53d6ffbfe2..1e900709291 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -10,7 +10,7 @@ import type {MeridianTabRowElement} from './tab_row.js';

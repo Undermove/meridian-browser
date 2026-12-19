@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:44:02 +0400
-Subject: [PATCH 420/535] Meridian: a tab the person took out of a Peek never
+Subject: [PATCH 420/558] Meridian: a tab the person took out of a Peek never
  becomes one again
 
 Once a Peek is opened as a tab (or moved to a space) it is the person's:
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 17 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index cdb5d797c46e6..8d2da7dfbbb09 100644
+index cdb5d797c46..8d2da7dfbbb 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -459,6 +459,12 @@ void SidebarHandler::AddPeekCandidate(tabs::TabInterface* tab) {
@@ -34,7 +34,7 @@ index cdb5d797c46e6..8d2da7dfbbb09 100644
        tab->GetHandle(), opener->GetContents()->GetLastCommittedURL());
    MaybePeek(tab);
 diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
-index 3f4a83af0031f..16736aabc2ecd 100644
+index 3f4a83af003..16736aabc2e 100644
 --- a/chrome/browser/meridian/tab_data.cc
 +++ b/chrome/browser/meridian/tab_data.cc
 @@ -71,7 +71,13 @@ void TabData::SetTitle(content::WebContents* contents,
@@ -53,7 +53,7 @@ index 3f4a83af0031f..16736aabc2ecd 100644
  
  // static
 diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
-index f8bd6ba57cfe0..ff3585a6ea8e8 100644
+index f8bd6ba57cf..ff3585a6ea8 100644
 --- a/chrome/browser/meridian/tab_data.h
 +++ b/chrome/browser/meridian/tab_data.h
 @@ -58,6 +58,9 @@ class TabData : public content::WebContentsUserData<TabData> {

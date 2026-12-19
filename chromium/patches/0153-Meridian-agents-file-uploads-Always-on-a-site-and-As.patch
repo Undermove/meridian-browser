@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 20:52:44 +0400
-Subject: [PATCH 153/535] Meridian: agents' file uploads: Always on a site, and
+Subject: [PATCH 153/558] Meridian: agents' file uploads: Always on a site, and
  Ask/Always/Never in Settings
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 105 insertions(+), 11 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index aac6c5c8b0359..3c84211728ecc 100644
+index aac6c5c8b03..3c84211728e 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -34,6 +34,7 @@
@@ -100,7 +100,7 @@ index aac6c5c8b0359..3c84211728ecc 100644
            weak_factory_.GetWeakPtr(), handle, std::move(call), file->first,
            file->second));
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 936095ec533bf..d35cb3293691e 100644
+index 936095ec533..d35cb329369 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -21,6 +21,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -113,7 +113,7 @@ index 936095ec533bf..d35cb3293691e 100644
    registry->RegisterStringPref(kAiProvider, std::string());
    registry->RegisterDictionaryPref(kAiCloudKeys);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index b670b298538f0..2bbcbab8c57ec 100644
+index b670b298538..2bbcbab8c57 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -32,6 +32,11 @@ inline constexpr char kArcDataImportedAt[] = "meridian.arc_data_imported_at";
@@ -129,7 +129,7 @@ index b670b298538f0..2bbcbab8c57ec 100644
  inline constexpr char kAiKey[] = "meridian.ai_key";
  // Who answers Ask and the ⌘J panel: "" (automatic), "api" (Claude on the key
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 31721ccbe8246..a786b01b09cfb 100644
+index 31721ccbe82..a786b01b09c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -303,6 +303,10 @@ struct Settings {
@@ -144,7 +144,7 @@ index 31721ccbe8246..a786b01b09cfb 100644
    bool is_default_browser;
    // Meridian's version and the Chromium it is built on.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 6f54e2b83a93f..2ed8208a36e97 100644
+index 6f54e2b83a9..2ed8208a36e 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -125,6 +125,7 @@
@@ -188,7 +188,7 @@ index 6f54e2b83a93f..2ed8208a36e97 100644
    if (provider.empty() || provider == "api" || ai::FindProvider(provider)) {
      prefs->SetString(prefs::kAiProvider, provider);
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index f6b9083bf8b52..6403010087e91 100644
+index f6b9083bf8b..6403010087e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -594,6 +594,31 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -224,7 +224,7 @@ index f6b9083bf8b52..6403010087e91 100644
            </div>
            <div class="group">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 38a544124de74..ac0ff080a7803 100644
+index 38a544124de..ac0ff080a78 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -704,9 +704,19 @@ export class MeridianSettingsElement extends CrLitElement {

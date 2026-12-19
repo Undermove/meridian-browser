@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 15:09:29 +0400
-Subject: [PATCH 326/535] Meridian: background tests never switch the person's
+Subject: [PATCH 326/558] Meridian: background tests never switch the person's
  Space
 
 The owner's screen still jumped to an empty Desktop while background
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 78 insertions(+), 16 deletions(-)
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 8703d61e1da85..701895d93fb87 100644
+index 8703d61e1da..701895d93fb 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -9,6 +9,7 @@

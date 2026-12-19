@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 16:48:11 +0400
-Subject: [PATCH 060/535] =?UTF-8?q?Meridian:=20=E2=8C=98T=20opens=20the=20?=
+Subject: [PATCH 060/558] =?UTF-8?q?Meridian:=20=E2=8C=98T=20opens=20the=20?=
  =?UTF-8?q?command=20bar;=20Arc's=20Switch=20to=20Tab=20and=20suggestion?=
  =?UTF-8?q?=20order?=
 MIME-Version: 1.0
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 137 insertions(+), 57 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 490427272d7d5..97263794900f9 100644
+index 490427272d7..97263794900 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -494,6 +494,11 @@ void SidebarHandler::ShowLinkPreview(BrowserWindowInterface* browser,
@@ -47,7 +47,7 @@ index 490427272d7d5..97263794900f9 100644
    int arg = 0;
    if (id >= IDC_SELECT_TAB_0 && id <= IDC_SELECT_TAB_7) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index 3d682783578d9..ebe332d2731bd 100644
+index 3d682783578..ebe332d2731 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -89,26 +89,29 @@ webui-browser-searchbox {
@@ -218,7 +218,7 @@ index 3d682783578d9..ebe332d2731bd 100644
 +  color: #1d1d22;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 53521287bc207..914061a171fc9 100644
+index 53521287bc2..914061a171f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -5,6 +5,7 @@
@@ -269,7 +269,7 @@ index 53521287bc207..914061a171fc9 100644
        </button>` : ''}
      ${this.answer_.length || this.asking_ || this.askError_ ? html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index c01002ad9f188..e771119ee5876 100644
+index c01002ad9f1..e771119ee58 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -150,8 +150,8 @@ export class MeridianCommandBarElement extends CrLitElement {
@@ -294,7 +294,7 @@ index c01002ad9f188..e771119ee5876 100644
      box.focusInput();
      box.selectAll();
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 160a11b8017de..ef67bbb5637b4 100644
+index 160a11b8017..ef67bbb5637 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -208,6 +208,8 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -332,7 +332,7 @@ index 160a11b8017de..ef67bbb5637b4 100644
      this.plusIcon_ = this.plusOpen_ ? 'x' : 'plus';
    }
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
-index 1e8e89875e2d6..0e3da210cc0cf 100644
+index 1e8e89875e2..0e3da210cc0 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.html.ts
 @@ -43,6 +43,8 @@ export function getHtml(this: WebuiBrowserSearchboxElement) {
@@ -345,7 +345,7 @@ index 1e8e89875e2d6..0e3da210cc0cf 100644
          exportparts="dropdown-content" role="listbox" .result="${this.result}"
          .selection="${this.selection}"
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
-index 0fb27b611d940..79ffc6c614006 100644
+index 0fb27b611d9..79ffc6c6140 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 @@ -15,7 +15,7 @@ import {WebUiListenerMixinLit} from '//resources/cr_elements/web_ui_listener_mix

@@ -521,8 +521,10 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
         // A browser stuck on an exception doesn't end on SIGTERM.
         if (await Promise.race([exited().then(() => true), sleep(10000).then(() => false)]) === false) { proc.kill('SIGKILL'); await exited(); }
       }
-      if (!keep) fs.rmSync(profile, { recursive: true, force: true });
-      fs.rmSync(empty, { recursive: true, force: true });
+      // On Windows a file the browser just let go of may still be locked (EPERM): a leftover folder
+      // must not hide the test's own result.
+      try { if (!keep) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+      try { fs.rmSync(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
       leftovers.delete(profile); leftovers.delete(empty);
       // What the browser left in the temp folder (downloads in progress, sockets) when killed. Not
       // what another browser still uses: test files run side by side (run.sh -j), and one's leftovers

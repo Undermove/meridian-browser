@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 06:40:57 +0400
-Subject: [PATCH 271/535] Meridian: back up and restore spaces
+Subject: [PATCH 271/558] Meridian: back up and restore spaces
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/space_backup.ts
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 26ad61aa2218b..5170eb44f6c2e 100644
+index 26ad61aa221..5170eb44f6c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -936,4 +936,9 @@ interface SidebarHandler {
@@ -40,7 +40,7 @@ index 26ad61aa2218b..5170eb44f6c2e 100644
 +      => (string item_id);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 8f76dab94ddef..25c66238c1123 100644
+index 8f76dab94dd..25c66238c11 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3567,6 +3567,24 @@ void SidebarHandler::AddFolder(mojom::ItemPositionPtr position,
@@ -69,7 +69,7 @@ index 8f76dab94ddef..25c66238c1123 100644
                                mojom::ItemPositionPtr position) {
    if (position->container == kFavorites) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index aa536b9ed948b..d368a6055b373 100644
+index aa536b9ed94..d368a6055b3 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -314,6 +314,10 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -84,7 +84,7 @@ index aa536b9ed948b..d368a6055b373 100644
    void CanShareTabInstead(const tabs_api::NodeId& tab_id,
                            CanShareTabInsteadCallback callback) override;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index e7bd87ac5bd9e..e7e51224abe28 100644
+index e7bd87ac5bd..e7e51224abe 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -74,6 +74,7 @@ build_webui("build") {
@@ -96,7 +96,7 @@ index e7bd87ac5bd9e..e7e51224abe28 100644
      "meridian/allow_mock.ts",
      "meridian/mac_ask.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index 9af35ca64f239..ec768db0cec52 100644
+index 9af35ca64f2..ec768db0cec 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -783,6 +783,18 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -119,7 +119,7 @@ index 9af35ca64f239..ec768db0cec52 100644
            </div>
            <div class="group">
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index df15cbd2a7e49..67fb9920625f7 100644
+index df15cbd2a7e..67fb9920625 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -10,6 +10,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -180,7 +180,7 @@ index df15cbd2a7e49..67fb9920625f7 100644
      this.hide();
      this.fire('meridian-onboarding', 'arc');
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index b499d4af0d926..e74506dea8a73 100644
+index b499d4af0d9..e74506dea8a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -39,6 +39,7 @@ import {getCss} from './sidebar.css.js';
@@ -257,7 +257,7 @@ index b499d4af0d926..e74506dea8a73 100644
          icon: 'palette',
 diff --git a/chrome/browser/resources/webui_browser/meridian/space_backup.ts b/chrome/browser/resources/webui_browser/meridian/space_backup.ts
 new file mode 100644
-index 0000000000000..0d9a3d640f5f0
+index 00000000000..0d9a3d640f5
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/space_backup.ts
 @@ -0,0 +1,186 @@

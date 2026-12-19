@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 15:19:51 +0400
-Subject: [PATCH 410/535] Meridian beta5.3: the designer toolkit and Remix
+Subject: [PATCH 410/558] Meridian beta5.3: the designer toolkit and Remix
  speak the browser's language (Russian for ru*, English otherwise)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -31,7 +31,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 277 insertions(+), 207 deletions(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index 486e3ae2e4254..56e08b47ff9f3 100644
+index 486e3ae2e42..56e08b47ff9 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -13,11 +13,17 @@
@@ -752,7 +752,7 @@ index 486e3ae2e4254..56e08b47ff9f3 100644
  
    return {
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 9050d7e6f4992..10a628971936b 100644
+index 9050d7e6f49..10a62897193 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -6,11 +6,14 @@
@@ -814,7 +814,7 @@ index 9050d7e6f4992..10a628971936b 100644
      const more = p.querySelector('details.more');
      if (more) more.addEventListener('toggle', () => { moreOpen = more.open; });
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index 16de1c6e5cde0..fcdbcc475ac8e 100644
+index 16de1c6e5cd..fcdbcc475ac 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -18,6 +18,7 @@
@@ -837,7 +837,7 @@ index 16de1c6e5cde0..fcdbcc475ac8e 100644
        base::WriteJson(config).value_or("{}") + ";\n" + kToolkitMeridianJs +
        "\n" + PhoneFrameScript());
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index ec1a002b371d0..28a7172239b56 100644
+index ec1a002b371..28a7172239b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -6,7 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -873,7 +873,7 @@ index ec1a002b371d0..28a7172239b56 100644
  
        <div id="pad" class="pad ${this.dragging_ ? 'drag' : ''} ${this.boost_.tint < 0 ? 'grey' : ''}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/improve_words.ts b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
-index 9dbae4e390e9a..a8eeab4a0b929 100644
+index 9dbae4e390e..a8eeab4a0b9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/improve_words.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
 @@ -13,6 +13,12 @@ export function improveInRussian(): boolean {
@@ -890,7 +890,7 @@ index 9dbae4e390e9a..a8eeab4a0b929 100644
  // [is-shorts] /* the Shorts shelf */", boost_improver.cc): the name for the
  // list, the selector for the page.
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-index 582c8f5c9d74c..612e7160959d3 100644
+index 582c8f5c9d7..612e7160959 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 @@ -5,37 +5,39 @@
@@ -1050,7 +1050,7 @@ index 582c8f5c9d74c..612e7160959d3 100644
  </div>
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 6ec58f5e76730..8ab8a94e0f59b 100644
+index 6ec58f5e767..8ab8a94e0f5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -16,6 +16,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
@@ -1215,7 +1215,7 @@ index 6ec58f5e76730..8ab8a94e0f59b 100644
              }
            });
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index fc1819e071bf1..fbeee6a01b78b 100644
+index fc1819e071b..fbeee6a01b7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -5,6 +5,7 @@
@@ -1243,7 +1243,7 @@ index fc1819e071bf1..fbeee6a01b78b 100644
        </div>` : ''}
      <div class="sec-row">
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 1d7370cec3e0a..fb05d7d716155 100644
+index 1d7370cec3e..fb05d7d7161 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -15,6 +15,7 @@ import type {Boost, SidebarHandlerInterface, SiteInfo, SpaceExtension} from '../

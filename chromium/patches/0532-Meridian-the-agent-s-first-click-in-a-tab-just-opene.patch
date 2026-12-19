@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 13:25:09 +0400
-Subject: [PATCH 532/535] Meridian: the agent's first click in a tab just
+Subject: [PATCH 532/558] Meridian: the agent's first click in a tab just
  opened in the background reaches the page
 
 A tab opened or woken in the background drops mouse presses until its
@@ -18,7 +18,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 42 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index f8ba1fa41a150..b1ad493d7744e 100644
+index f8ba1fa41a1..b1ad493d774 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1863,6 +1863,36 @@ void AgentService::Confirm(
@@ -82,7 +82,7 @@ index f8ba1fa41a150..b1ad493d7744e 100644
        base::BindOnce(
            [](base::WeakPtr<AgentService> self, tabs::TabHandle handle,
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index a545909d8ad2e..876a50b172c16 100644
+index a545909d8ad..876a50b172c 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -150,6 +150,13 @@ class AgentService : public KeyedService {

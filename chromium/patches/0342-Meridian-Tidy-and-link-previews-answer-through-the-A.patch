@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 20:08:41 +0400
-Subject: [PATCH 342/535] Meridian: Tidy and link previews answer through the
+Subject: [PATCH 342/558] Meridian: Tidy and link previews answer through the
  AI that answers Ask
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -47,7 +47,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  16 files changed, 452 insertions(+), 267 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index c9ab441805bba..0a9d6cde0c13f 100644
+index c9ab441805b..0a9d6cde0c1 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -16,6 +16,8 @@
@@ -658,7 +658,7 @@ index c9ab441805bba..0a9d6cde0c13f 100644
          }
          self->Step(id, *key, 0);
 diff --git a/chrome/browser/meridian/ai/ai_service.h b/chrome/browser/meridian/ai/ai_service.h
-index 8b54a43053bdd..a5541261cfeaf 100644
+index 8b54a43053b..a5541261cfe 100644
 --- a/chrome/browser/meridian/ai/ai_service.h
 +++ b/chrome/browser/meridian/ai/ai_service.h
 @@ -35,10 +35,12 @@ class SimpleURLLoader;
@@ -761,7 +761,7 @@ index 8b54a43053bdd..a5541261cfeaf 100644
    std::unique_ptr<network::SimpleURLLoader> key_check_;
    std::unique_ptr<ai::LocalAgents> local_;
 diff --git a/chrome/browser/meridian/ai/tidy.cc b/chrome/browser/meridian/ai/tidy.cc
-index 30bf957bbb401..8fd25956983de 100644
+index 30bf957bbb4..8fd25956983 100644
 --- a/chrome/browser/meridian/ai/tidy.cc
 +++ b/chrome/browser/meridian/ai/tidy.cc
 @@ -52,6 +52,14 @@ const char kTidySystem[] =
@@ -798,7 +798,7 @@ index 30bf957bbb401..8fd25956983de 100644
    }
    std::map<std::string, const TidyTab*> keys;
 diff --git a/chrome/browser/meridian/ai/tidy.h b/chrome/browser/meridian/ai/tidy.h
-index ab259e92fcabd..ccc7da32f9d99 100644
+index ab259e92fca..ccc7da32f9d 100644
 --- a/chrome/browser/meridian/ai/tidy.h
 +++ b/chrome/browser/meridian/ai/tidy.h
 @@ -41,6 +41,9 @@ struct TidyPlan {
@@ -822,7 +822,7 @@ index ab259e92fcabd..ccc7da32f9d99 100644
                                        const std::vector<TidyTab>& tabs);
  
 diff --git a/chrome/browser/meridian/ai/tidy_unittest.cc b/chrome/browser/meridian/ai/tidy_unittest.cc
-index 8f26b5baa4c01..9297523db0d42 100644
+index 8f26b5baa4c..9297523db0d 100644
 --- a/chrome/browser/meridian/ai/tidy_unittest.cc
 +++ b/chrome/browser/meridian/ai/tidy_unittest.cc
 @@ -49,6 +49,23 @@ TEST(TidyTest, KeepsOnlyValidFoldersAndChangedTitles) {
@@ -850,7 +850,7 @@ index 8f26b5baa4c01..9297523db0d42 100644
  
  TEST(TidyTest, OneLineDropsBidiAndCuts) {
 diff --git a/chrome/browser/meridian/boosts/boost_improver.cc b/chrome/browser/meridian/boosts/boost_improver.cc
-index 022cf0ad38483..cf299df84876e 100644
+index 022cf0ad384..cf299df8487 100644
 --- a/chrome/browser/meridian/boosts/boost_improver.cc
 +++ b/chrome/browser/meridian/boosts/boost_improver.cc
 @@ -360,14 +360,7 @@ void BoostImprover::Start(const std::string& boost_id,
@@ -870,7 +870,7 @@ index 022cf0ad38483..cf299df84876e 100644
    }
    boost_id_ = boost_id;
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 42cf6a161bbbb..d8f212ff7731b 100644
+index 42cf6a161bb..d8f212ff773 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -965,8 +965,13 @@ interface SidebarHandler {
@@ -890,7 +890,7 @@ index 42cf6a161bbbb..d8f212ff7731b 100644
        => (array<TidyFolder> folders, array<TidyRename> renames, string error);
    // The Chat view's conversations, newest first; one with its messages;
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index ec4d4b6234da2..b51b7c696c05c 100644
+index ec4d4b6234d..b51b7c696c0 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2036,6 +2036,31 @@ void SidebarHandler::DeleteChat(const std::string& id) {
@@ -954,7 +954,7 @@ index ec4d4b6234da2..b51b7c696c05c 100644
    struct Run {
      std::string answer;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 24845422befe4..3c31df641380d 100644
+index 24845422bef..3c31df64138 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -318,6 +318,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -967,7 +967,7 @@ index 24845422befe4..3c31df641380d 100644
                   TidyTodayCallback callback) override;
    void CheckAiProvider(const std::string& id,
 diff --git a/chrome/browser/meridian/status_bubble.cc b/chrome/browser/meridian/status_bubble.cc
-index f8294248cc942..c1f45fb0b5d52 100644
+index f8294248cc9..c1f45fb0b5d 100644
 --- a/chrome/browser/meridian/status_bubble.cc
 +++ b/chrome/browser/meridian/status_bubble.cc
 @@ -9,6 +9,7 @@
@@ -1007,7 +1007,7 @@ index f8294248cc942..c1f45fb0b5d52 100644
                [](base::WeakPtr<StatusBubble> self, GURL url,
                   AiService::Preview preview) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/chat.html.ts b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
-index 1d4749d11f77a..7366da641584d 100644
+index 1d4749d11f7..7366da64158 100644
 --- a/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 @@ -38,8 +38,8 @@ export function getHtml(this: MeridianChatElement) {
@@ -1022,7 +1022,7 @@ index 1d4749d11f77a..7366da641584d 100644
                @click="${this.onSettingsClick_}">Set up AI</button>
          </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index b19b20f66d3f4..8d563a8ae50bb 100644
+index b19b20f66d3..8d563a8ae50 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -737,12 +737,12 @@ export function getHtml(this: MeridianSettingsElement) {
@@ -1061,7 +1061,7 @@ index b19b20f66d3f4..8d563a8ae50bb 100644
            <div class="group">
              <h2>Mission Control</h2>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 58a43c4f095d9..1777292a5eb45 100644
+index 58a43c4f095..1777292a5eb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -324,6 +324,7 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -1090,7 +1090,7 @@ index 58a43c4f095d9..1777292a5eb45 100644
        if (p.kind === 'cloud' && p.installed && !this.cloudModels_[p.id]) {
          this.handler_.getCloudModels(p.id).then(({models, chosen}) => {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 28b7795cb0bf1..14c882d693ae2 100644
+index 28b7795cb0b..14c882d693a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -56,7 +56,7 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -1103,7 +1103,7 @@ index 28b7795cb0bf1..14c882d693ae2 100644
        <button class="clear-today" title="Archive Today's tabs${keyText(' (⇧⌘K)')}"
            @click="${this.onClearTodayClick_}">Clear</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/tidy.html.ts b/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
-index d91e55e8e3c81..50c38f3811e42 100644
+index d91e55e8e3c..50c38f3811e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
 @@ -22,7 +22,7 @@ export function getHtml(this: MeridianTidyElement) {
@@ -1125,7 +1125,7 @@ index d91e55e8e3c81..50c38f3811e42 100644
          </div>` : ''}
        ${this.phase_ === 'plan' ? html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/tidy.ts b/chrome/browser/resources/webui_browser/meridian/tidy.ts
-index 00b5c12f9d5c3..8d050cd1980fc 100644
+index 00b5c12f9d5..8d050cd1980 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tidy.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tidy.ts
 @@ -2,7 +2,7 @@

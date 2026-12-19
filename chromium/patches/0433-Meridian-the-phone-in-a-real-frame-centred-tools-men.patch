@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:06:33 +0400
-Subject: [PATCH 433/535] Meridian: the phone in a real frame, centred; tools'
+Subject: [PATCH 433/558] Meridian: the phone in a real frame, centred; tools'
  menus open where there's room; Arc moves in once; a quiet Remix glow
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -49,7 +49,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  16 files changed, 379 insertions(+), 40 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index b4145a8530c47..77383b3c15043 100644
+index b4145a8530c..77383b3c150 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -113,6 +113,13 @@ struct Split {
@@ -67,7 +67,7 @@ index b4145a8530c47..77383b3c15043 100644
  
  // A closed or auto-archived Today tab.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 8cf06c0578175..198274fa295fc 100644
+index 8cf06c05781..198274fa295 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -55,6 +55,7 @@
@@ -137,7 +137,7 @@ index 8cf06c0578175..198274fa295fc 100644
        }
      }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 2a84feabe68bb..fc2d001fcb224 100644
+index 2a84feabe68..fc2d001fcb2 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -422,6 +422,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -151,7 +151,7 @@ index 2a84feabe68bb..fc2d001fcb224 100644
    // has no page).
    static void AgentActivity(BrowserWindowInterface* browser,
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index 5ffb1cf7f386d..903d1319491c3 100644
+index 5ffb1cf7f38..903d1319491 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -391,6 +391,8 @@ pre.code { margin: 0 16px; max-height: 330px; overflow: auto; background: var(--
@@ -279,7 +279,7 @@ index 5ffb1cf7f386d..903d1319491c3 100644
      }
      const row = e.target.closest('.hud .r'); if (row && !b && S.sel) {
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 10a628971936b..8cb85f5e9ee3a 100644
+index 10a62897193..8cb85f5e9ee 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -65,7 +65,17 @@
@@ -331,7 +331,7 @@ index 10a628971936b..8cb85f5e9ee3a 100644
        call('phone', {op: 'set', ...phone});
        renderPhone();
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index fcdbcc475ac8e..3522996c72c12 100644
+index fcdbcc475ac..3522996c72c 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -203,6 +203,11 @@ void ToolkitTabHelper::OnPolled(base::Value result) {
@@ -437,7 +437,7 @@ index fcdbcc475ac8e..3522996c72c12 100644
    ToolkitTabHelper* helper =
        contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr;
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index bb48723dba691..c01b88fbe1d9d 100644
+index bb48723dba6..c01b88fbe1d 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -16,6 +16,7 @@
@@ -491,7 +491,7 @@ index bb48723dba691..c01b88fbe1d9d 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_TOOLKIT_TOOLKIT_TAB_HELPER_H_
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 2b8792fbeb03c..644187bf05334 100644
+index 2b8792fbeb0..644187bf053 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -8,6 +8,10 @@ import type {WebuiBrowserAppElement} from './app.js';
@@ -517,7 +517,7 @@ index 2b8792fbeb03c..644187bf05334 100644
            @click="${this.onDesignerToolsClick_}">
          ${icon('lens', 15)}
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 1f9d2228d87e4..4576c5c2d494c 100644
+index 1f9d2228d87..4576c5c2d49 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -857,7 +857,13 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -551,7 +551,7 @@ index 1f9d2228d87e4..4576c5c2d494c 100644
  
    protected onAskEditBoost_(e: CustomEvent<string>) {
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index f4cf56b8e2600..d5f4c91a2eaa7 100644
+index f4cf56b8e26..d5f4c91a2ea 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -10,7 +10,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -602,7 +602,7 @@ index f4cf56b8e2600..d5f4c91a2eaa7 100644
      const split = this.split_;
      if (!split || !this.handle_) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.css b/chrome/browser/resources/webui_browser/meridian/boost_magic.css
-index 0baf170c0bf8a..407c50e29d7c4 100644
+index 0baf170c0bf..407c50e29d7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_magic.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.css
 @@ -59,23 +59,21 @@
@@ -649,7 +649,7 @@ index 0baf170c0bf8a..407c50e29d7c4 100644
  
  @keyframes magic-sweep {
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
-index 56c5869ba9a04..47e579b76911e 100644
+index 56c5869ba9a..47e579b7691 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
 @@ -23,6 +23,8 @@ export interface BoostMagicState {
@@ -662,7 +662,7 @@ index 56c5869ba9a04..47e579b76911e 100644
  
  // "Magic in progress" over the page while Improve with AI runs: an
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index fdbd3ff9f34f7..96341d3cd2bef 100644
+index fdbd3ff9f34..96341d3cd2b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -981,6 +981,10 @@ export class MeridianOnboardingElement extends CrLitElement {
@@ -677,7 +677,7 @@ index fdbd3ff9f34f7..96341d3cd2bef 100644
      // nothing: the key is the person's own.)
      if (isMac && this.withLogins_ && this.arc_?.loginsAvailable &&
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index 3f07e7094493e..49ca3e0e587a1 100644
+index 3f07e709449..49ca3e0e587 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -743,7 +743,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
@@ -699,7 +699,7 @@ index 3f07e7094493e..49ca3e0e587a1 100644
        } : {state: 'off'});
        await this.reloadList_();
 diff --git a/chrome/browser/resources/webui_browser/webview.css b/chrome/browser/resources/webui_browser/webview.css
-index b84cb00ca3166..cdda7ac00a83f 100644
+index b84cb00ca31..cdda7ac00a8 100644
 --- a/chrome/browser/resources/webui_browser/webview.css
 +++ b/chrome/browser/resources/webui_browser/webview.css
 @@ -39,3 +39,71 @@
@@ -775,7 +775,7 @@ index b84cb00ca3166..cdda7ac00a83f 100644
 +  background: rgba(255, 255, 255, 0.55);
 +}
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
-index 3f967e69bee38..d9f5c58c4d1f9 100644
+index 3f967e69bee..d9f5c58c4d1 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
 +++ b/chrome/browser/resources/webui_browser/webview.ts
 @@ -12,6 +12,14 @@ import type {DevtoolsLayout, SecurityIcon} from './browser.mojom-webui.js';

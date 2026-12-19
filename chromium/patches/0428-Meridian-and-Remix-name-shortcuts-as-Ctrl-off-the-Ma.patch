@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 21:20:24 +0400
-Subject: [PATCH 428/535] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
+Subject: [PATCH 428/558] =?UTF-8?q?Meridian:=20=C2=AB=D0=9A=D1=82=D0=BE=20?=
  =?UTF-8?q?=D0=B2=D1=8B=3F=C2=BB=20and=20Remix=20name=20=E2=8C=98=20shortc?=
  =?UTF-8?q?uts=20as=20Ctrl=20off=20the=20Mac?=
 MIME-Version: 1.0
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 7 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_fx.ts b/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
-index b1b7498075f71..b2e15f4975d24 100644
+index b1b7498075f..b2e15f4975d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_fx.ts
 @@ -7,6 +7,7 @@
@@ -38,7 +38,7 @@ index b1b7498075f71..b2e15f4975d24 100644
  
  // Remix's mark: two rings.
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 7c85d02f18652..3b176e5e941e4 100644
+index 7c85d02f186..3b176e5e941 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -18,6 +18,7 @@ import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
@@ -68,7 +68,7 @@ index 7c85d02f18652..3b176e5e941e4 100644
  
  export const HERO_TEXT = RU ?
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-index 612e7160959d3..e5ffe28e785d7 100644
+index 612e7160959..e5ffe28e785 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
 @@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';

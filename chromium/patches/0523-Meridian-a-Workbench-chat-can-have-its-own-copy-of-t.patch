@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 11 Dec 2026 01:13:15 +0400
-Subject: [PATCH 523/535] Meridian: a Workbench chat can have its own copy of
+Subject: [PATCH 523/558] Meridian: a Workbench chat can have its own copy of
  the project
 
 chatCopy (chat_copies.h): a git worktree next to the project
@@ -24,7 +24,7 @@ folder is a worktree of this project; saved sessions keep their copy.
  create mode 100644 chrome/browser/meridian/workbench/chat_copies_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index b1cbbc16644ee..de7bdc9915e76 100644
+index b1cbbc16644..de7bdc9915e 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -262,6 +262,8 @@ source_set("workbench_core") {
@@ -46,7 +46,7 @@ index b1cbbc16644ee..de7bdc9915e76 100644
      "workbench/hubs_unittest.cc",
 diff --git a/chrome/browser/meridian/workbench/chat_copies.cc b/chrome/browser/meridian/workbench/chat_copies.cc
 new file mode 100644
-index 0000000000000..5c3318d970044
+index 00000000000..5c3318d9700
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/chat_copies.cc
 @@ -0,0 +1,425 @@
@@ -477,7 +477,7 @@ index 0000000000000..5c3318d970044
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/chat_copies.h b/chrome/browser/meridian/workbench/chat_copies.h
 new file mode 100644
-index 0000000000000..ac3755569529f
+index 00000000000..ac375556952
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/chat_copies.h
 @@ -0,0 +1,61 @@
@@ -544,7 +544,7 @@ index 0000000000000..ac3755569529f
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CHAT_COPIES_H_
 diff --git a/chrome/browser/meridian/workbench/chat_copies_unittest.cc b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
 new file mode 100644
-index 0000000000000..a0220a3b51ec4
+index 00000000000..a0220a3b51e
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
 @@ -0,0 +1,81 @@
@@ -630,7 +630,7 @@ index 0000000000000..a0220a3b51ec4
 +}  // namespace
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index d282665b6932e..2e9b0e6bf9f08 100644
+index d282665b693..2e9b0e6bf9f 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -59,6 +59,7 @@

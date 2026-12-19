@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 22:02:51 +0400
-Subject: [PATCH 186/535] Meridian: import from Google Chrome
+Subject: [PATCH 186/558] Meridian: import from Google Chrome
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -49,7 +49,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/import_source.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 10a5d5598b5d8..543518387368c 100644
+index 10a5d5598b5..54351838736 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -60,6 +60,10 @@ source_set("arc_staged") {
@@ -72,7 +72,7 @@ index 10a5d5598b5d8..543518387368c 100644
      "//third_party/boringssl",
    ]
 diff --git a/chrome/browser/meridian/arc_data.cc b/chrome/browser/meridian/arc_data.cc
-index e321838410f8f..c4f25d6fcb11c 100644
+index e321838410f..c4f25d6fcb1 100644
 --- a/chrome/browser/meridian/arc_data.cc
 +++ b/chrome/browser/meridian/arc_data.cc
 @@ -4,6 +4,9 @@
@@ -202,7 +202,7 @@ index e321838410f8f..c4f25d6fcb11c 100644
        base::BindOnce(&Write, profile->GetWeakPtr(), std::move(done)));
  }
 diff --git a/chrome/browser/meridian/arc_data.h b/chrome/browser/meridian/arc_data.h
-index 505d2ea758aed..d0d1a7ed48bd7 100644
+index 505d2ea758a..d0d1a7ed48b 100644
 --- a/chrome/browser/meridian/arc_data.h
 +++ b/chrome/browser/meridian/arc_data.h
 @@ -53,6 +53,14 @@ bool ArcDataAvailable();
@@ -221,7 +221,7 @@ index 505d2ea758aed..d0d1a7ed48bd7 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_ARC_DATA_H_
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
-index a8159c1e274a0..763ed972ba347 100644
+index a8159c1e274..763ed972ba3 100644
 --- a/chrome/browser/meridian/arc_import.cc
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -4,6 +4,8 @@
@@ -248,7 +248,7 @@ index a8159c1e274a0..763ed972ba347 100644
  
  ArcSidebar::ArcSidebar() = default;
 diff --git a/chrome/browser/meridian/arc_logins.cc b/chrome/browser/meridian/arc_logins.cc
-index 38366bd1dd51b..f9f9eaccafdbe 100644
+index 38366bd1dd5..f9f9eaccafd 100644
 --- a/chrome/browser/meridian/arc_logins.cc
 +++ b/chrome/browser/meridian/arc_logins.cc
 @@ -4,6 +4,8 @@
@@ -417,7 +417,7 @@ index 38366bd1dd51b..f9f9eaccafdbe 100644
  
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/arc_logins.h b/chrome/browser/meridian/arc_logins.h
-index b0aaa8e8d6136..58314effac08a 100644
+index b0aaa8e8d61..58314effac0 100644
 --- a/chrome/browser/meridian/arc_logins.h
 +++ b/chrome/browser/meridian/arc_logins.h
 @@ -65,7 +65,17 @@ struct ArcLoginsResult {
@@ -461,7 +461,7 @@ index b0aaa8e8d6136..58314effac08a 100644
  // Opens a private copy of an Arc database (Arc may be running) in `tmp`.
  bool OpenCopy(const base::FilePath& db_file,
 diff --git a/chrome/browser/meridian/arc_logins_mac.mm b/chrome/browser/meridian/arc_logins_mac.mm
-index 96439c6813a79..8c4c6fda6c900 100644
+index 96439c6813a..8c4c6fda6c9 100644
 --- a/chrome/browser/meridian/arc_logins_mac.mm
 +++ b/chrome/browser/meridian/arc_logins_mac.mm
 @@ -10,9 +10,11 @@
@@ -479,7 +479,7 @@ index 96439c6813a79..8c4c6fda6c900 100644
      *error = result.error() == errSecItemNotFound ? "not-found" : "denied";
      return std::string();
 diff --git a/chrome/browser/meridian/arc_logins_win.cc b/chrome/browser/meridian/arc_logins_win.cc
-index ee91e97ce655d..9ab5cd6898b04 100644
+index ee91e97ce65..9ab5cd6898b 100644
 --- a/chrome/browser/meridian/arc_logins_win.cc
 +++ b/chrome/browser/meridian/arc_logins_win.cc
 @@ -26,11 +26,11 @@ namespace meridian::internal {
@@ -500,7 +500,7 @@ index ee91e97ce655d..9ab5cd6898b04 100644
    }
 diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
 new file mode 100644
-index 0000000000000..cdff422f17548
+index 00000000000..cdff422f175
 --- /dev/null
 +++ b/chrome/browser/meridian/chrome_import.cc
 @@ -0,0 +1,258 @@
@@ -764,7 +764,7 @@ index 0000000000000..cdff422f17548
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/chrome_import.h b/chrome/browser/meridian/chrome_import.h
 new file mode 100644
-index 0000000000000..392064b5cedaf
+index 00000000000..392064b5ced
 --- /dev/null
 +++ b/chrome/browser/meridian/chrome_import.h
 @@ -0,0 +1,37 @@
@@ -807,7 +807,7 @@ index 0000000000000..392064b5cedaf
 +#endif  // CHROME_BROWSER_MERIDIAN_CHROME_IMPORT_H_
 diff --git a/chrome/browser/meridian/import_source.cc b/chrome/browser/meridian/import_source.cc
 new file mode 100644
-index 0000000000000..39a43b0592095
+index 00000000000..39a43b05920
 --- /dev/null
 +++ b/chrome/browser/meridian/import_source.cc
 @@ -0,0 +1,91 @@
@@ -904,7 +904,7 @@ index 0000000000000..39a43b0592095
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/import_source.h b/chrome/browser/meridian/import_source.h
 new file mode 100644
-index 0000000000000..2ba7ef939fa8e
+index 00000000000..2ba7ef939fa
 --- /dev/null
 +++ b/chrome/browser/meridian/import_source.h
 @@ -0,0 +1,60 @@
@@ -969,7 +969,7 @@ index 0000000000000..2ba7ef939fa8e
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_IMPORT_SOURCE_H_
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 085b602664eb5..75f9a50b767f3 100644
+index 085b602664e..75f9a50b767 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -20,6 +20,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -982,7 +982,7 @@ index 085b602664eb5..75f9a50b767f3 100644
    registry->RegisterDictionaryPref(kWorkbenchClaudeSessions);
    registry->RegisterBooleanPref(kAgentAllowJs, false);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index b9db6cad1f5db..d8b15e6638286 100644
+index b9db6cad1f5..d8b15e66382 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -29,6 +29,11 @@ inline constexpr char kArchiveAfterHours[] = "meridian.archive_after_hours";
@@ -998,7 +998,7 @@ index b9db6cad1f5db..d8b15e6638286 100644
  // confirms every action) or "full".
  inline constexpr char kAgentAccess[] = "meridian.agent_access";
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index a84f5880a3532..47b0ba172897c 100644
+index a84f5880a35..47b0ba17289 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -686,23 +686,25 @@ interface SidebarHandler {
@@ -1034,7 +1034,7 @@ index a84f5880a3532..47b0ba172897c 100644
    // Welcome tour. `use_apps`: look at the installed apps (else a plain
    // everyday setup); `persona` (developer, designer, manager, everyday)
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 74653d3643426..0c2058f2a5fca 100644
+index 74653d36434..0c2058f2a5f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -47,6 +47,8 @@
@@ -1157,7 +1157,7 @@ index 74653d3643426..0c2058f2a5fca 100644
    ScheduleNotify();
    std::move(callback).Run(true);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 087a39b6fd89e..cf2ac26288da4 100644
+index 087a39b6fd8..cf2ac26288d 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -191,11 +191,16 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1194,7 +1194,7 @@ index 087a39b6fd89e..cf2ac26288da4 100644
    // the Chrome Web Store the way Chrome adds an account's extensions on a new
    // computer (sync): once per profile, after an Arc import.
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 335373b82aa07..712b20d7489b2 100644
+index 335373b82aa..712b20d7489 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -760,7 +760,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -1207,7 +1207,7 @@ index 335373b82aa07..712b20d7489b2 100644
      this.$.onboarding.show(e.detail);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 162796cee18c0..ed5cf9513d652 100644
+index 162796cee18..ed5cf9513d6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -38,14 +38,18 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -1260,7 +1260,7 @@ index 162796cee18c0..ed5cf9513d652 100644
            <button id="confirmCancel" class="btn ghost"
                @click="${this.onConfirmCancelClick_}">Cancel</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 1aaa266ad9400..1fdb75bc30076 100644
+index 1aaa266ad94..1fdb75bc300 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -104,6 +104,8 @@ export class MeridianOnboardingElement extends CrLitElement {
@@ -1358,7 +1358,7 @@ index 1aaa266ad9400..1fdb75bc30076 100644
        if (!result.error) {
          this.note_ = [this.note_, 'Your history and the rest came too.']
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index ed9ecc21ba0d6..b826f6c2ba16d 100644
+index ed9ecc21ba0..b826f6c2ba1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -304,7 +304,7 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -1389,7 +1389,7 @@ index ed9ecc21ba0d6..b826f6c2ba16d 100644
      this.arcDataNote_ = result.error ? 'Arc has nothing more to bring.' :
                                         arcDataSummary(result);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index cbddc0e138f35..ba4be9789dc69 100644
+index cbddc0e138f..ba4be9789dc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1610,6 +1610,7 @@ export class MeridianSidebarElement extends CrLitElement implements

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 9 Nov 2026 02:42:10 +0400
-Subject: [PATCH 107/535] Meridian: an AAC track FFmpeg didn't decode is float
+Subject: [PATCH 107/558] Meridian: an AAC track FFmpeg didn't decode is float
  planar
 
 FFmpeg has no AAC decoder in Meridian to fill in its sample format, so
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 6 insertions(+)
 
 diff --git a/media/ffmpeg/ffmpeg_common.cc b/media/ffmpeg/ffmpeg_common.cc
-index e178a079ab740..a5171c1fc0d2b 100644
+index e178a079ab7..a5171c1fc0d 100644
 --- a/media/ffmpeg/ffmpeg_common.cc
 +++ b/media/ffmpeg/ffmpeg_common.cc
 @@ -424,6 +424,12 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,

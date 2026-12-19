@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 05:40:12 +0400
-Subject: [PATCH 266/535] Meridian: instant modes in the command bar
+Subject: [PATCH 266/558] Meridian: instant modes in the command bar
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -52,7 +52,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/site_searches.ts
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index ac686f0abc543..5e7a8d1df59ce 100644
+index ac686f0abc5..5e7a8d1df59 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -129,6 +129,16 @@ source_set("model") {
@@ -98,7 +98,7 @@ index ac686f0abc543..5e7a8d1df59ce 100644
      ":model",
 diff --git a/chrome/browser/meridian/currency_parse.cc b/chrome/browser/meridian/currency_parse.cc
 new file mode 100644
-index 0000000000000..44cd724c842a2
+index 00000000000..44cd724c842
 --- /dev/null
 +++ b/chrome/browser/meridian/currency_parse.cc
 @@ -0,0 +1,150 @@
@@ -254,7 +254,7 @@ index 0000000000000..44cd724c842a2
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/currency_parse.h b/chrome/browser/meridian/currency_parse.h
 new file mode 100644
-index 0000000000000..e288744cf2859
+index 00000000000..e288744cf28
 --- /dev/null
 +++ b/chrome/browser/meridian/currency_parse.h
 @@ -0,0 +1,57 @@
@@ -317,7 +317,7 @@ index 0000000000000..e288744cf2859
 +#endif  // CHROME_BROWSER_MERIDIAN_CURRENCY_PARSE_H_
 diff --git a/chrome/browser/meridian/currency_parse_unittest.cc b/chrome/browser/meridian/currency_parse_unittest.cc
 new file mode 100644
-index 0000000000000..afc44d08e83d5
+index 00000000000..afc44d08e83
 --- /dev/null
 +++ b/chrome/browser/meridian/currency_parse_unittest.cc
 @@ -0,0 +1,82 @@
@@ -404,7 +404,7 @@ index 0000000000000..afc44d08e83d5
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/currency_rates.cc b/chrome/browser/meridian/currency_rates.cc
-index 464f48ed89fe8..d4ed8012506b6 100644
+index 464f48ed89f..d4ed8012506 100644
 --- a/chrome/browser/meridian/currency_rates.cc
 +++ b/chrome/browser/meridian/currency_rates.cc
 @@ -8,18 +8,24 @@
@@ -698,7 +698,7 @@ index 464f48ed89fe8..d4ed8012506b6 100644
  
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/currency_rates.h b/chrome/browser/meridian/currency_rates.h
-index 9048740f1cb85..015c6b2d0615e 100644
+index 9048740f1cb..015c6b2d061 100644
 --- a/chrome/browser/meridian/currency_rates.h
 +++ b/chrome/browser/meridian/currency_rates.h
 @@ -5,28 +5,22 @@
@@ -739,7 +739,7 @@ index 9048740f1cb85..015c6b2d0615e 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_CURRENCY_RATES_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index aa20d2d5d8ea7..70c2c3d5e799e 100644
+index aa20d2d5d8e..70c2c3d5e79 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -824,8 +824,11 @@ interface SidebarHandler {
@@ -765,7 +765,7 @@ index aa20d2d5d8ea7..70c2c3d5e799e 100644
 +  OpenLittleWindow();
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 890af3d6e7c1c..204a781dbe854 100644
+index 890af3d6e7c..204a781dbe8 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -800,7 +800,7 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
@@ -805,7 +805,7 @@ index 890af3d6e7c1c..204a781dbe854 100644
    meridian::SetLittleSpace(browser_, space_id);
    ScheduleNotify();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 3fe5b25aee228..d1255331762b0 100644
+index 3fe5b25aee2..d1255331762 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -204,6 +204,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -817,7 +817,7 @@ index 3fe5b25aee228..d1255331762b0 100644
    void FindImportSources(FindImportSourcesCallback callback) override;
    void GetArcPreview(const std::string& source,
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 6ca231649eada..e7bd87ac5bd9e 100644
+index 6ca231649ea..e7bd87ac5bd 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -73,6 +73,7 @@ build_webui("build") {
@@ -829,7 +829,7 @@ index 6ca231649eada..e7bd87ac5bd9e 100644
      "meridian/allow_mock.ts",
      "meridian/mac_ask.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index c128a9bfc6134..8e82aa9497c8e 100644
+index c128a9bfc61..8e82aa9497c 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -1311,7 +1311,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -873,7 +873,7 @@ index c128a9bfc6134..8e82aa9497c8e 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index 3f54748b3539d..7a17531df1777 100644
+index 3f54748b353..7a17531df17 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -306,6 +306,36 @@ webui-browser-searchbox::part(searchbox-dropdown) {
@@ -914,7 +914,7 @@ index 3f54748b3539d..7a17531df1777 100644
    flex: 1;
    margin-inline-start: 10px;
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 956515972588a..df64ff03dbf97 100644
+index 95651597258..df64ff03dbf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -14,9 +14,11 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -968,7 +968,7 @@ index 956515972588a..df64ff03dbf97 100644
        ${this.layoutFix_ ? html`
          <button id="layoutFix" class="tab-row fix" slot="before-matches"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 026bf8e9bf955..763079ac4abc3 100644
+index 026bf8e9bf9..763079ac4ab 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -12,7 +12,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -1256,7 +1256,7 @@ index 026bf8e9bf955..763079ac4abc3 100644
      }
      const features = this.featureRows_.length;
 diff --git a/chrome/browser/resources/webui_browser/meridian/quick_answers.ts b/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
-index aed2be5f12407..7d9e71779b91f 100644
+index aed2be5f124..7d9e71779b9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 @@ -9,17 +9,25 @@
@@ -1889,7 +1889,7 @@ index aed2be5f12407..7d9e71779b91f 100644
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_searches.ts b/chrome/browser/resources/webui_browser/meridian/site_searches.ts
 new file mode 100644
-index 0000000000000..9aeadc4a4b1f0
+index 00000000000..9aeadc4a4b1
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/site_searches.ts
 @@ -0,0 +1,68 @@

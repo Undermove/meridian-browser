@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 14:13:11 +0400
-Subject: [PATCH 484/535] Meridian: the Library in the sidebar's place, as
+Subject: [PATCH 484/558] Meridian: the Library in the sidebar's place, as
  Arc's
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -38,7 +38,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 934 insertions(+), 1079 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 99237703adb2e..555029f5a76d5 100644
+index 99237703adb..555029f5a76 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -1133,3 +1133,47 @@ cr-icon-button[hidden] {
@@ -90,7 +90,7 @@ index 99237703adb2e..555029f5a76d5 100644
 +  top: 38px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index ce38ce0c699dd..156e48791da4e 100644
+index ce38ce0c699..156e48791da 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -198,7 +198,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -104,7 +104,7 @@ index ce38ce0c699dd..156e48791da4e 100644
        @meridian-home-action="${this.onMeridianHomeAction_}"
        @site-control-action="${this.onSiteControlAction_}"></meridian-library>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 359efd129a179..952798e46ce12 100644
+index 359efd129a1..952798e46ce 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -1381,6 +1381,16 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -125,7 +125,7 @@ index 359efd129a179..952798e46ce12 100644
      this.closeSiteControl_();
      this.$.archive.show();
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.css b/chrome/browser/resources/webui_browser/meridian/library.css
-index e054dbfc669f7..cbc717a2b669c 100644
+index e054dbfc669..cbc717a2b66 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library.css
 +++ b/chrome/browser/resources/webui_browser/meridian/library.css
 @@ -7,43 +7,62 @@
@@ -1410,7 +1410,7 @@ index e054dbfc669f7..cbc717a2b669c 100644
 +  left: 8px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.html.ts b/chrome/browser/resources/webui_browser/meridian/library.html.ts
-index 00a8f3aa09e47..a74eb7698ef94 100644
+index 00a8f3aa09e..a74eb7698ef 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library.html.ts
 @@ -7,187 +7,100 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -1946,7 +1946,7 @@ index 00a8f3aa09e47..a74eb7698ef94 100644
  ${this.toast_ ? html`<div id="toast" role="status">${this.toast_}</div>` : ''}
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.ts b/chrome/browser/resources/webui_browser/meridian/library.ts
-index bd13da6fd94ef..fbd652c6bf488 100644
+index bd13da6fd94..fbd652c6bf4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library.ts
 @@ -2,24 +2,29 @@
@@ -2442,7 +2442,7 @@ index bd13da6fd94ef..fbd652c6bf488 100644
      const el = e.currentTarget as HTMLElement;
      const id = el.dataset['id'] || '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/library_util.ts b/chrome/browser/resources/webui_browser/meridian/library_util.ts
-index 0861de857b6dd..f54750403344c 100644
+index 0861de857b6..f5475040334 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library_util.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library_util.ts
 @@ -2,7 +2,11 @@
@@ -2622,7 +2622,7 @@ index 0861de857b6dd..f54750403344c 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 3fec3a844c23e..1687a58908fe6 100644
+index 3fec3a844c2..1687a58908f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -6,6 +6,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -2675,7 +2675,7 @@ index 3fec3a844c23e..1687a58908fe6 100644
      <span>Downloads</span>
      ${this.downloads_.some(d => d.state !== 'progressing' &&
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 2df915f6a24e0..8dbe2856a60b6 100644
+index 2df915f6a24..8dbe2856a60 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -253,6 +253,9 @@ export class MeridianSidebarElement extends CrLitElement implements

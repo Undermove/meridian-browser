@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 11 Nov 2026 14:21:25 +0400
-Subject: [PATCH 112/535] Meridian: a lighter command bar, as in Arc; it finds
+Subject: [PATCH 112/558] Meridian: a lighter command bar, as in Arc; it finds
  Meridian's own features ("workspace": the Workbench)
 
 The card is narrower with a 16px field and 34px rows in 13px text, a soft
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 287 insertions(+), 78 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 7e3b410ce6841..a6cc4ba37daa1 100644
+index 7e3b410ce68..a6cc4ba37da 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -116,6 +116,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -33,7 +33,7 @@ index 7e3b410ce6841..a6cc4ba37daa1 100644
        @command-bar-reload="${this.onCommandBarReload_}">
    </meridian-command-bar>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index dce990fe1f544..d0137b129a554 100644
+index dce990fe1f5..d0137b129a5 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -997,6 +997,59 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -97,7 +97,7 @@ index dce990fe1f544..d0137b129a554 100644
      e.stopPropagation();
      this.$.tabstrip.copyLink();
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index 7d62a67ae8baf..c5661335af920 100644
+index 7d62a67ae8b..c5661335af9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -26,8 +26,9 @@
@@ -389,7 +389,7 @@ index 7d62a67ae8baf..c5661335af920 100644
 +  font: inherit;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index 13061d61695c5..f2c69b9f15d62 100644
+index 13061d61695..f2c69b9f15d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -22,30 +22,43 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -442,7 +442,7 @@ index 13061d61695c5..f2c69b9f15d62 100644
          <span class="keys"><kbd>⌘</kbd><kbd>↵</kbd></span>
        </button>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 74674a2eacadf..474740ea25cf2 100644
+index 74674a2eaca..474740ea25c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -20,6 +20,7 @@ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
@@ -641,7 +641,7 @@ index 74674a2eacadf..474740ea25cf2 100644
        if (matches) {
          box.selectLine(-1);
 diff --git a/ui/webui/resources/cr_components/searchbox/searchbox_match.css b/ui/webui/resources/cr_components/searchbox/searchbox_match.css
-index 99490a846939e..ae29bb29c00cc 100644
+index 99490a84693..ae29bb29c00 100644
 --- a/ui/webui/resources/cr_components/searchbox/searchbox_match.css
 +++ b/ui/webui/resources/cr_components/searchbox/searchbox_match.css
 @@ -72,9 +72,13 @@

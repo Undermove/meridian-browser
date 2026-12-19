@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 21:52:35 +0400
-Subject: [PATCH 252/535] Meridian: the boost CSS test expects today's tint
+Subject: [PATCH 252/558] Meridian: the boost CSS test expects today's tint
 
 The tint now turns the site's own accent (hue-rotate by the page's
 --meridian-boost-turn) and lays hsl(<tint> 70% 72%) at a tenth of the
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 8 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/meridian/boosts/boost_service_unittest.cc b/chrome/browser/meridian/boosts/boost_service_unittest.cc
-index c0c3733536456..dacc670c3533a 100644
+index c0c37335364..dacc670c353 100644
 --- a/chrome/browser/meridian/boosts/boost_service_unittest.cc
 +++ b/chrome/browser/meridian/boosts/boost_service_unittest.cc
 @@ -77,9 +77,14 @@ TEST(BoostServiceTest, PageCssHasTintDarkSizeAndCase) {

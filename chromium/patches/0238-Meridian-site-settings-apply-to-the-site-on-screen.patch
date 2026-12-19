@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:28:35 +0400
-Subject: [PATCH 238/535] Meridian: site settings apply to the site on screen
+Subject: [PATCH 238/558] Meridian: site settings apply to the site on screen
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 15 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index cd5ed443bffbe..e75d384ea16b6 100644
+index cd5ed443bff..e75d384ea16 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -631,8 +631,9 @@ interface SidebarHandler {
@@ -30,7 +30,7 @@ index cd5ed443bffbe..e75d384ea16b6 100644
    ZoomSite(int32 step);
    // Translates the active tab into the person's language (`on`), or shows
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index f080c132c1339..90d7ea2b3646d 100644
+index f080c132c13..90d7ea2b364 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3470,10 +3470,12 @@ void SidebarHandler::GetSiteInfo(GetSiteInfoCallback callback) {
@@ -49,7 +49,7 @@ index f080c132c1339..90d7ea2b3646d 100644
  
  void SidebarHandler::ZoomSite(int32_t step) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index be445e1ba9904..59e12ca2a9c28 100644
+index be445e1ba99..59e12ca2a9c 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -155,7 +155,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -63,7 +63,7 @@ index be445e1ba9904..59e12ca2a9c28 100644
    void ZoomSite(int32_t step) override;
    void TranslateSite(bool on) override;
 diff --git a/chrome/browser/meridian/site_control.cc b/chrome/browser/meridian/site_control.cc
-index d0f0654d1a21f..7ed308b4d6a13 100644
+index d0f0654d1a2..7ed308b4d6a 100644
 --- a/chrome/browser/meridian/site_control.cc
 +++ b/chrome/browser/meridian/site_control.cc
 @@ -204,13 +204,15 @@ mojom::SiteInfoPtr GetSiteInfo(Profile* profile,
@@ -84,7 +84,7 @@ index d0f0654d1a21f..7ed308b4d6a13 100644
    }
    ContentSetting value = CONTENT_SETTING_DEFAULT;
 diff --git a/chrome/browser/meridian/site_control.h b/chrome/browser/meridian/site_control.h
-index 85c123b1fe904..0029c5dd67b57 100644
+index 85c123b1fe9..0029c5dd67b 100644
 --- a/chrome/browser/meridian/site_control.h
 +++ b/chrome/browser/meridian/site_control.h
 @@ -30,6 +30,7 @@ mojom::SiteInfoPtr GetSiteInfo(Profile* profile,
@@ -96,7 +96,7 @@ index 85c123b1fe904..0029c5dd67b57 100644
                         const std::string& setting);
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 6017e2727fed0..1f511257d4231 100644
+index 6017e2727fe..1f511257d42 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -213,14 +213,15 @@ export class MeridianSiteControlElement extends CrLitElement {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 19:33:38 +0400
-Subject: [PATCH 248/535] Meridian: Ask AI About This Page in the page's
+Subject: [PATCH 248/558] Meridian: Ask AI About This Page in the page's
  context menu
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 50 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 2ce03e9095e20..7c0e3f896696d 100644
+index 2ce03e9095e..7c0e3f89669 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
 @@ -133,6 +133,8 @@
@@ -39,7 +39,7 @@ index 2ce03e9095e20..7c0e3f896696d 100644
  #define IDC_MERIDIAN_SPACE_1          39710
  #define IDC_MERIDIAN_SPACE_9          39718
 diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
-index fd308ac195e9c..0407233f3adb8 100644
+index fd308ac195e..0407233f3ad 100644
 --- a/chrome/app/meridian_strings.grdp
 +++ b/chrome/app/meridian_strings.grdp
 @@ -34,6 +34,9 @@
@@ -53,7 +53,7 @@ index fd308ac195e9c..0407233f3adb8 100644
      Workbench
    </message>
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index bfec7654093d9..4cd169079a4e2 100644
+index bfec7654093..4cd169079a4 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -842,6 +842,11 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
@@ -69,7 +69,7 @@ index bfec7654093d9..4cd169079a4e2 100644
          command = mojom::Command::kChat;
          break;
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 153960cb89bfb..50e089a59b3b9 100644
+index 153960cb89b..50e089a59b3 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 @@ -1736,6 +1736,10 @@ std::u16string RenderViewContextMenu::GetImageSearchProviderName(
@@ -152,7 +152,7 @@ index 153960cb89bfb..50e089a59b3b9 100644
        ExecReloadPackagedApp();
        break;
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.h b/chrome/browser/renderer_context_menu/render_view_context_menu.h
-index 0eb0f5d64c8ef..6ef72741818fc 100644
+index 0eb0f5d64c8..6ef72741818 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.h
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.h
 @@ -392,6 +392,8 @@ class RenderViewContextMenu
@@ -165,7 +165,7 @@ index 0eb0f5d64c8ef..6ef72741818fc 100644
    bool AppendQRCodeGeneratorItem(bool for_image,
                                   bool draw_icon,
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 05dea02cb3325..03857e4ed145b 100644
+index 05dea02cb33..03857e4ed14 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -975,8 +975,11 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -182,7 +182,7 @@ index 05dea02cb3325..03857e4ed145b 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 42bf0715c435a..870732a540ed7 100644
+index 42bf0715c43..870732a540e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1025,7 +1025,8 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -196,7 +196,7 @@ index 42bf0715c435a..870732a540ed7 100644
        case Command.kChat:
          this.fire('meridian-chat');
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 18d4142ba022a..a38615c451144 100644
+index 18d4142ba02..a38615c4511 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -522,13 +522,13 @@ void BrowserCommandController::ShowCustomizeChromeSidePanel(

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 20:24:27 +0400
-Subject: [PATCH 228/535] Meridian: a screenshot of a background tab an agent
+Subject: [PATCH 228/558] Meridian: a screenshot of a background tab an agent
  keeps awake; 0.6.24
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 26 insertions(+), 12 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 684a9049e2be8..5e85ae7038167 100644
+index 684a9049e2b..5e85ae70381 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1297,25 +1297,39 @@ void AgentService::Screenshot(std::unique_ptr<Call> call) {
@@ -67,7 +67,7 @@ index 684a9049e2be8..5e85ae7038167 100644
  
  // ------------------------------------------------------------------ write
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 8cbe804c16482..fae4ebd56b99d 100644
+index 8cbe804c164..fae4ebd56b9 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@

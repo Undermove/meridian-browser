@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 14:53:50 +0400
-Subject: [PATCH 120/535] Meridian: its keyboard shortcuts on Windows and
+Subject: [PATCH 120/558] Meridian: its keyboard shortcuts on Windows and
  Linux, written as they are there
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -45,7 +45,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/browser/resources/webui_browser/meridian/keys.ts
 
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 2ac477f7ca6fc..edbc2caa39ba8 100644
+index 2ac477f7ca6..edbc2caa39b 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -48,6 +48,7 @@ build_webui("build") {
@@ -57,7 +57,7 @@ index 2ac477f7ca6fc..edbc2caa39ba8 100644
      "meridian/fav.html.ts",
      "meridian/fav.ts",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index a6cc4ba37daa1..9c3288b82f655 100644
+index a6cc4ba37da..9c3288b82f6 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -6,6 +6,7 @@ import {html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -100,7 +100,7 @@ index a6cc4ba37daa1..9c3288b82f655 100644
            @click="${this.onCopyLinkClick_}">
          ${icon(this.copyLinkIcon_(), 15)}
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
-index 44743e15d3a46..33530e5e1475f 100644
+index 44743e15d3a..33530e5e147 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 @@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -121,7 +121,7 @@ index 44743e15d3a46..33530e5e1475f 100644
    </div>
    <div id="log" @click="${this.onLogClick_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/chat.html.ts b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
-index 2294b149fdd61..26792d9630458 100644
+index 2294b149fdd..26792d96304 100644
 --- a/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 @@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -142,7 +142,7 @@ index 2294b149fdd61..26792d9630458 100644
      </div>
      <div id="thread" @click="${this.onThreadClick_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index f2c69b9f15d62..025ecff9f12ce 100644
+index f2c69b9f15d..025ecff9f12 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -163,7 +163,7 @@ index f2c69b9f15d62..025ecff9f12ce 100644
      ${this.answer_.length || this.asking_ || this.askError_ ? html`
        <div id="answer" class="answer">
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 474740ea25cf2..4b6cfac81e151 100644
+index 474740ea25c..4b6cfac81e1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -23,6 +23,7 @@ import {getHtml} from './command_bar.html.js';
@@ -223,7 +223,7 @@ index 474740ea25cf2..4b6cfac81e151 100644
        this.ask_();
        return;
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.html.ts b/chrome/browser/resources/webui_browser/meridian/home.html.ts
-index 77233d9b6e911..b8e7db99531d5 100644
+index 77233d9b6e9..b8e7db99531 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.html.ts
 @@ -6,6 +6,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -260,7 +260,7 @@ index 77233d9b6e911..b8e7db99531d5 100644
      </div>
      ${this.compact_ ? html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.ts b/chrome/browser/resources/webui_browser/meridian/home.ts
-index 1256ddb04f275..38d746c32cea0 100644
+index 1256ddb04f2..38d746c32ce 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.ts
 @@ -11,6 +11,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -301,7 +301,7 @@ index 1256ddb04f275..38d746c32cea0 100644
  ];
 diff --git a/chrome/browser/resources/webui_browser/meridian/keys.ts b/chrome/browser/resources/webui_browser/meridian/keys.ts
 new file mode 100644
-index 0000000000000..f5a2dc69826a8
+index 00000000000..f5a2dc69826
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/keys.ts
 @@ -0,0 +1,71 @@
@@ -377,7 +377,7 @@ index 0000000000000..f5a2dc69826a8
 +  return keyText(mac).split('+').filter(k => k);
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index 09eba0539f480..dc24e0ec321d4 100644
+index 09eba0539f4..dc24e0ec321 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -407,7 +407,7 @@ index 09eba0539f480..dc24e0ec321d4 100644
              <button id="openWorkbench" class="btn"
                  @click="${this.onOpenWorkbenchClick_}">
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 4b3a22e98dffb..162796cee18c0 100644
+index 4b3a22e98df..162796cee18 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -6,6 +6,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -428,7 +428,7 @@ index 4b3a22e98dffb..162796cee18c0 100644
              ${this.note_ ? html`<p class="whisper">${this.note_}</p>` : ''}
            </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index dc0c895e169c0..f6b9083bf8b52 100644
+index dc0c895e169..f6b9083bf8b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -6,6 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -476,7 +476,7 @@ index dc0c895e169c0..f6b9083bf8b52 100644
                  <button id="clearArchive" class="btn"
                      @click="${this.onClearArchiveClick_}">Clear Archive…</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index a356d0279c70d..a5c63c305e8b8 100644
+index a356d0279c7..a5c63c305e8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -16,6 +16,7 @@ import {arcDataSummary} from './arc_summary.js';
@@ -506,7 +506,7 @@ index a356d0279c70d..a5c63c305e8b8 100644
  
    protected onKeyInputKeydown_(e: KeyboardEvent) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 9f52607476fc2..9c6d65205bf9e 100644
+index 9f52607476f..9c6d65205bf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -7,6 +7,7 @@ import {html, repeat} from '//resources/lit/v3_0/lit.rollup.js';
@@ -545,7 +545,7 @@ index 9f52607476fc2..9c6d65205bf9e 100644
        ${this.missionCounts_.waiting ? html`
          <span class="mission-badge">${this.missionCounts_.waiting}</span>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index bb313cb258155..42c58e7877636 100644
+index bb313cb2581..42c58e78776 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -37,6 +37,7 @@ import type {MeridianMenuElement, MenuEntry, MenuRowEvent} from './menu.js';
@@ -681,7 +681,7 @@ index bb313cb258155..42c58e7877636 100644
          action: () => this.onWorkbenchClick_(),
        },
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 0ccfd80988602..698ca8b1afbd0 100644
+index 0ccfd809886..698ca8b1afb 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -53,7 +53,10 @@ constexpr AcceleratorMapping kAcceleratorMap[] = {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:10:19 +0400
-Subject: [PATCH 321/535] Meridian: site controls stay open when the pointer
+Subject: [PATCH 321/558] Meridian: site controls stay open when the pointer
  leaves a shown sidebar
 
 Only the floating (peek) sidebar closes itself, and its site controls
@@ -14,7 +14,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 30df16f5b1956..6c141b434993b 100644
+index 30df16f5b19..6c141b43499 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -729,6 +729,13 @@ export class WebuiBrowserAppElement extends CrLitElement {

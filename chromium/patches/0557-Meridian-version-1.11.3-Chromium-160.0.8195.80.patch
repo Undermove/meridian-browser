@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Sat, 19 Dec 2026 14:55:07 +0400
+Subject: [PATCH 558/558] Meridian: version 1.11.3 (Chromium 160.0.8195.80)
+
+---
+ chrome/browser/meridian/update_check.h | 2 +-
+ third_party/ffmpeg                     | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
+index b8b9ec36d45..c1c14d70eba 100644
+--- a/chrome/browser/meridian/update_check.h
++++ b/chrome/browser/meridian/update_check.h
+@@ -18,7 +18,7 @@
+ namespace meridian::update {
+ 
+ // This build's version (the release tag without "v").
+-inline constexpr char kVersion[] = "1.11.2";
++inline constexpr char kVersion[] = "1.11.3";
+ 
+ // GitHub's latest release of Meridian.
+ inline constexpr char kFeed[] =
+diff --git a/third_party/ffmpeg b/third_party/ffmpeg
+index aa95d18c91b..96f3903aa7c 160000
+--- a/third_party/ffmpeg
++++ b/third_party/ffmpeg
+@@ -1 +1 @@
+-Subproject commit aa95d18c91bfd31b33252bcaf7a130253539fc17
++Subproject commit 96f3903aa7c858187f46a19e1f51b7aeb72f3b33

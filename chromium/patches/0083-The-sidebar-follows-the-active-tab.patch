@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 01:00:51 +0400
-Subject: [PATCH 083/535] The sidebar follows the active tab
+Subject: [PATCH 083/558] The sidebar follows the active tab
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 45 insertions(+)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 7238d5d01ab72..104d91a0c59d4 100644
+index 7238d5d01ab..104d91a0c59 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -207,6 +207,8 @@ export class MeridianSidebarElement extends CrLitElement implements

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 00:29:19 +0400
-Subject: [PATCH 196/535] Meridian: background tests: clicks and scrolling
+Subject: [PATCH 196/558] Meridian: background tests: clicks and scrolling
  always pass through their windows
 
 With alpha forced to 0 the check "alpha > 0" never held, so a see-through
@@ -14,7 +14,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 6 insertions(+)
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index 82f10e6cc3473..5a57882041bad 100644
+index 82f10e6cc34..5a57882041b 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -942,10 +942,14 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,

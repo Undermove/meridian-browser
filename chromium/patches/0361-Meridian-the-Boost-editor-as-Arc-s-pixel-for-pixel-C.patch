@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 11:32:33 +0400
-Subject: [PATCH 361/535] Meridian: the Boost editor as Arc's, pixel for pixel,
+Subject: [PATCH 361/558] Meridian: the Boost editor as Arc's, pixel for pixel,
  Code a page of its own, the badge's stars
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 1214 insertions(+), 501 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index 6060c4a693482..f10484d9c888f 100644
+index 6060c4a6934..f10484d9c88 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -7,6 +7,10 @@
@@ -1199,7 +1199,7 @@ index 6060c4a693482..f10484d9c888f 100644
 +  gap: 6px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index c0008deffa14c..9ac42eec2bb29 100644
+index c0008deffa1..9ac42eec2bb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -7,205 +7,289 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -1679,7 +1679,7 @@ index c0008deffa14c..9ac42eec2bb29 100644
  <!--_html_template_end_-->`;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index 0b55f11747992..5c94a6f2ed667 100644
+index 0b55f117479..5c94a6f2ed6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -19,41 +19,61 @@ import {getCss} from './boost_editor.css.js';
@@ -2024,7 +2024,7 @@ index 0b55f11747992..5c94a6f2ed667 100644
  
    protected async onImproveToggleClick_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index cde5d5dc7ae85..715422d1b8827 100644
+index cde5d5dc7ae..715422d1b88 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -368,10 +368,6 @@ button.row:hover {
@@ -2218,7 +2218,7 @@ index cde5d5dc7ae85..715422d1b8827 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 8745539620546..64ddc7e3cea5d 100644
+index 87455396205..64ddc7e3cea 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -7,6 +7,9 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -2254,7 +2254,7 @@ index 8745539620546..64ddc7e3cea5d 100644
              <span class="row-label">${b.name}</span>
              <span class="row-sub">${b.enabled ? 'Enabled' : 'Disabled'}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index b109bae34ab8c..78b3f2614ddc4 100644
+index b109bae34ab..78b3f2614dd 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -13,6 +13,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';

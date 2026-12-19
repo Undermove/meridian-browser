@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 14:39:06 +0400
-Subject: [PATCH 316/535] Meridian: Windows: Sign in to Claude runs in the
+Subject: [PATCH 316/558] Meridian: Windows: Sign in to Claude runs in the
  command prompt as it reads it, and Claude Code's own install folder is looked
  in
 
@@ -24,7 +24,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 38 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/accounts.cc b/chrome/browser/meridian/ai/accounts.cc
-index c90592b9b65b8..86c121e048575 100644
+index c90592b9b65..86c121e0485 100644
 --- a/chrome/browser/meridian/ai/accounts.cc
 +++ b/chrome/browser/meridian/ai/accounts.cc
 @@ -14,6 +14,7 @@
@@ -73,7 +73,7 @@ index c90592b9b65b8..86c121e048575 100644
    return prefix + WithProgram(vendor.login, program);
  }
 diff --git a/chrome/browser/meridian/ai/accounts_unittest.cc b/chrome/browser/meridian/ai/accounts_unittest.cc
-index 041549989a490..539e23a8dbb03 100644
+index 041549989a4..539e23a8dbb 100644
 --- a/chrome/browser/meridian/ai/accounts_unittest.cc
 +++ b/chrome/browser/meridian/ai/accounts_unittest.cc
 @@ -6,6 +6,7 @@
@@ -111,7 +111,7 @@ index 041549989a490..539e23a8dbb03 100644
  
  TEST_F(AccountsTest, NewAccountDirFromANameOrAFolder) {
 diff --git a/chrome/browser/meridian/ai/cli_versions.cc b/chrome/browser/meridian/ai/cli_versions.cc
-index c06a93f24878b..043349e71ee04 100644
+index c06a93f2487..043349e71ee 100644
 --- a/chrome/browser/meridian/ai/cli_versions.cc
 +++ b/chrome/browser/meridian/ai/cli_versions.cc
 @@ -34,7 +34,17 @@ std::vector<std::string> Folders(const std::string& search_path,

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 13:40:09 +0400
-Subject: [PATCH 117/535] Meridian: Windows decodes every AAC (Media
+Subject: [PATCH 117/558] Meridian: Windows decodes every AAC (Media
  Foundation), not just xHE-AAC
 
 Meridian's FFmpeg has no AAC decoder on Windows now, as on the Mac, so
@@ -20,7 +20,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  4 files changed, 45 insertions(+), 9 deletions(-)
 
 diff --git a/media/base/win/mf_helpers.cc b/media/base/win/mf_helpers.cc
-index e121ba1f9c78d..ae1236df3e6b0 100644
+index e121ba1f9c7..ae1236df3e6 100644
 --- a/media/base/win/mf_helpers.cc
 +++ b/media/base/win/mf_helpers.cc
 @@ -540,7 +540,9 @@ HRESULT GetAacAudioType(const AudioDecoderConfig& decoder_config,
@@ -35,7 +35,7 @@ index e121ba1f9c78d..ae1236df3e6b0 100644
        0xFE;                          // no audio profile specified
    aac_wave_format->wStructType = 0;  // audio specific config follows
 diff --git a/media/ffmpeg/ffmpeg_common.cc b/media/ffmpeg/ffmpeg_common.cc
-index a5171c1fc0d2b..a1c04120c7515 100644
+index a5171c1fc0d..a1c04120c75 100644
 --- a/media/ffmpeg/ffmpeg_common.cc
 +++ b/media/ffmpeg/ffmpeg_common.cc
 @@ -424,7 +424,8 @@ bool AVCodecContextToAudioDecoderConfig(const AVCodecContext* codec_context,
@@ -49,7 +49,7 @@ index a5171c1fc0d2b..a1c04120c7515 100644
        if (sample_format == kUnknownSampleFormat) {
          sample_format = kSampleFormatPlanarF32;
 diff --git a/media/filters/win/media_foundation_audio_decoder.cc b/media/filters/win/media_foundation_audio_decoder.cc
-index ed9529f3d6590..ad58555ff5eef 100644
+index ed9529f3d65..ad58555ff5e 100644
 --- a/media/filters/win/media_foundation_audio_decoder.cc
 +++ b/media/filters/win/media_foundation_audio_decoder.cc
 @@ -100,7 +100,9 @@ std::optional<MFT_REGISTER_TYPE_INFO> GetTypeInfo(
@@ -130,7 +130,7 @@ index ed9529f3d6590..ad58555ff5eef 100644
      return;
    }
 diff --git a/media/mojo/services/gpu_mojo_media_client_win.cc b/media/mojo/services/gpu_mojo_media_client_win.cc
-index 9716800e49755..5a5e35a61816c 100644
+index 9716800e497..5a5e35a6181 100644
 --- a/media/mojo/services/gpu_mojo_media_client_win.cc
 +++ b/media/mojo/services/gpu_mojo_media_client_win.cc
 @@ -105,6 +105,11 @@ class GpuMojoMediaClientWin final : public GpuMojoMediaClient {

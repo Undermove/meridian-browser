@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 20:55:15 +0400
-Subject: [PATCH 425/535] Meridian: a fresh profile in /tmp is a person's, not
+Subject: [PATCH 425/558] Meridian: a fresh profile in /tmp is a person's, not
  a test's; Remix's summary in one language
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 29 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/test_switches.cc b/chrome/browser/meridian/test_switches.cc
-index 43d717d92a4da..f398aaea75a50 100644
+index 43d717d92a4..f398aaea75a 100644
 --- a/chrome/browser/meridian/test_switches.cc
 +++ b/chrome/browser/meridian/test_switches.cc
 @@ -83,8 +83,21 @@ bool TestSwitchesAllowed() {
@@ -50,7 +50,7 @@ index 43d717d92a4da..f398aaea75a50 100644
    return allowed;
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
-index d7403ef5d3398..709b2a224b7ea 100644
+index d7403ef5d33..709b2a224b7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_engine.ts
 @@ -1592,13 +1592,21 @@ export async function runRemix(io: RemixIo, input: RunInput): Promise<RunResult>

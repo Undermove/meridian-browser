@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Wed, 25 Nov 2026 12:38:44 +0400
-Subject: [PATCH 283/535] Meridian: the test's Claude log keeps every line on
+Subject: [PATCH 283/558] Meridian: the test's Claude log keeps every line on
  Windows
 
 Under --meridian-test-claude-log, OpenInClaude appended each link with
@@ -16,7 +16,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 7 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e5aa237b7c4cf..64393d8414ffa 100644
+index e5aa237b7c4..64393d8414f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -34,6 +34,8 @@

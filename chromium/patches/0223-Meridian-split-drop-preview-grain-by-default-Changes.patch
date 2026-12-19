@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 15:49:52 +0400
-Subject: [PATCH 223/535] Meridian: split drop preview, grain by default,
+Subject: [PATCH 223/558] Meridian: split drop preview, grain by default,
  Changes beside Files
 
 Held over a tab, a tab shows the empty half it will take, left or right.
@@ -33,7 +33,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  18 files changed, 428 insertions(+), 33 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 000a80aacc8e9..a7f33a69e37de 100644
+index 000a80aacc8..a7f33a69e37 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -419,6 +419,17 @@ std::string MissionControl::TranscriptOf(int owner_tab,
@@ -55,7 +55,7 @@ index 000a80aacc8e9..a7f33a69e37de 100644
                                      const std::string& term_id) {
    Node* node = Get(node_id);
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index bb958c8501428..aa8a52fa3c860 100644
+index bb958c85014..aa8a52fa3c8 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -85,6 +85,8 @@ class MissionControl : public KeyedService,
@@ -68,7 +68,7 @@ index bb958c8501428..aa8a52fa3c860 100644
    // `in_shell`: a shell tab where Claude Code may be started by hand: hidden
    // until it starts, hidden again when it ends.
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 2427249eaa988..c6fea85673050 100644
+index 2427249eaa9..c6fea856730 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -685,7 +685,8 @@ interface SidebarHandler {
@@ -82,7 +82,7 @@ index 2427249eaa988..c6fea85673050 100644
    UnsplitTab(tabs_api.mojom.NodeId tab);
    SetSplitRatio(string split_id, double ratio);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 3772854380b88..18d197fe15cb2 100644
+index 3772854380b..18d197fe15c 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3359,26 +3359,27 @@ void SidebarHandler::Unsplit() {
@@ -127,7 +127,7 @@ index 3772854380b88..18d197fe15cb2 100644
        split_tabs::SplitTabCreatedSource::kDragAndDropTab);
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 0eb1213072bb2..2797d475dcdc6 100644
+index 0eb1213072b..2797d475dcd 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -182,7 +182,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -141,7 +141,7 @@ index 0eb1213072bb2..2797d475dcdc6 100644
    void SetSplitRatio(const std::string& split_id, double ratio) override;
    void SearchArchive(const std::string& query,
 diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
-index e145002516fac..d8d03fd6048fa 100644
+index e145002516f..d8d03fd6048 100644
 --- a/chrome/browser/meridian/sidebar_service.cc
 +++ b/chrome/browser/meridian/sidebar_service.cc
 @@ -697,9 +697,7 @@ base::DictValue SidebarService::ToValue() const {
@@ -165,7 +165,7 @@ index e145002516fac..d8d03fd6048fa 100644
      if (space.color.empty()) {
        space.color = kDefaultColor;
 diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
-index cf4385b89dcf4..c75df760463d0 100644
+index cf4385b89dc..c75df760463 100644
 --- a/chrome/browser/meridian/sidebar_service.h
 +++ b/chrome/browser/meridian/sidebar_service.h
 @@ -65,7 +65,7 @@ struct Space {
@@ -178,7 +178,7 @@ index cf4385b89dcf4..c75df760463d0 100644
    std::string profile;
    std::vector<Item> pinned;
 diff --git a/chrome/browser/meridian/sidebar_service_unittest.cc b/chrome/browser/meridian/sidebar_service_unittest.cc
-index c9e8b454710fa..43733d41f9c5e 100644
+index c9e8b454710..43733d41f9c 100644
 --- a/chrome/browser/meridian/sidebar_service_unittest.cc
 +++ b/chrome/browser/meridian/sidebar_service_unittest.cc
 @@ -103,7 +103,7 @@ TEST_F(SidebarServiceTest, SavesAndLoadsJson) {
@@ -202,7 +202,7 @@ index c9e8b454710fa..43733d41f9c5e 100644
    EXPECT_FALSE(work->pinned[0].open);
    ASSERT_EQ(work->pinned[0].children.size(), 1u);
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 978a6bca39f4e..7076ed84ff927 100644
+index 978a6bca39f..7076ed84ff9 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@
@@ -215,7 +215,7 @@ index 978a6bca39f4e..7076ed84ff927 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/meridian/workbench/git_command.cc b/chrome/browser/meridian/workbench/git_command.cc
-index 1436d6e31b5f3..6b2e450e4e620 100644
+index 1436d6e31b5..6b2e450e4e6 100644
 --- a/chrome/browser/meridian/workbench/git_command.cc
 +++ b/chrome/browser/meridian/workbench/git_command.cc
 @@ -8,6 +8,10 @@
@@ -386,7 +386,7 @@ index 1436d6e31b5f3..6b2e450e4e620 100644
                                bool is_git,
                                const base::FilePath& root,
 diff --git a/chrome/browser/meridian/workbench/git_command.h b/chrome/browser/meridian/workbench/git_command.h
-index a6beb41ef9626..9a2805b56e01a 100644
+index a6beb41ef96..9a2805b56e0 100644
 --- a/chrome/browser/meridian/workbench/git_command.h
 +++ b/chrome/browser/meridian/workbench/git_command.h
 @@ -24,6 +24,17 @@ std::string CheckGhArgs(const std::vector<std::string>& args);
@@ -408,7 +408,7 @@ index a6beb41ef9626..9a2805b56e01a 100644
                                bool is_git,
                                const base::FilePath& root,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 5237f798e2f1d..7ff03c453abae 100644
+index 5237f798e2f..7ff03c453ab 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -831,7 +831,7 @@ void WorkbenchHandler::Dispatch(const std::string& method,
@@ -528,7 +528,7 @@ index 5237f798e2f1d..7ff03c453abae 100644
                         std::move(reply)));
      return;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index f3ce24d47cff1..698e50427550d 100644
+index f3ce24d47cf..698e5042755 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -190,6 +190,9 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -542,7 +542,7 @@ index f3ce24d47cff1..698e50427550d 100644
    // The terminal host (term_host.h): hands a terminal over, lets it go, and
    // takes back the ones a crashed browser left for a project.
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 21ff0ccb9b9f2..517cdde37817d 100644
+index 21ff0ccb9b9..517cdde3781 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -337,6 +337,48 @@ cr-icon-button[hidden] {
@@ -604,7 +604,7 @@ index 21ff0ccb9b9f2..517cdde37817d 100644
    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.6 -0.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
  }
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 3951b8bbb6be9..8aaec101090a3 100644
+index 3951b8bbb6b..8aaec101090 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -119,6 +119,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -624,7 +624,7 @@ index 3951b8bbb6be9..8aaec101090a3 100644
          @meridian-show-settings="${this.onMeridianShowSettings_}"
          @meridian-open-url="${this.onMeridianOpenUrl_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 8c3a09fcdc0c3..1e0df09e58073 100644
+index 8c3a09fcdc0..1e0df09e580 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -710,6 +710,28 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -657,7 +657,7 @@ index 8c3a09fcdc0c3..1e0df09e58073 100644
      this.splits_ = e.detail;
      this.updateSplit_();
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 1919b6346f95b..12f266071895c 100644
+index 1919b6346f9..12f26607189 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -215,6 +215,57 @@ input.rename {
@@ -719,7 +719,7 @@ index 1919b6346f95b..12f266071895c 100644
  
  .fav.drop-before {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 21f4d5d0c4bd2..679826d88e907 100644
+index 21f4d5d0c4b..679826d88e9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -588,6 +588,7 @@ export class MeridianSidebarElement extends CrLitElement implements

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:05:14 +0400
-Subject: [PATCH 362/535] Revert "Beta: designer toolkit phase 2 left out (its
+Subject: [PATCH 362/558] Revert "Beta: designer toolkit phase 2 left out (its
  E2E red: full page leaves the sticky header in every tile and a style behind;
  phone untested)"
 
@@ -19,7 +19,7 @@ This reverts commit 7486cf634686e0a4baece4b6699862c94007b29c.
  create mode 100644 chrome/browser/meridian/toolkit/toolkit_cdp.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index e7a8b400aab8c..3668fb5756f49 100644
+index e7a8b400aab..3668fb5756f 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -490,6 +490,8 @@ source_set("meridian") {
@@ -41,7 +41,7 @@ index e7a8b400aab8c..3668fb5756f49 100644
      "//chrome/browser/autofill",
 diff --git a/chrome/browser/meridian/toolkit/toolkit_cdp.cc b/chrome/browser/meridian/toolkit/toolkit_cdp.cc
 new file mode 100644
-index 0000000000000..963b6b375f10f
+index 00000000000..963b6b375f1
 --- /dev/null
 +++ b/chrome/browser/meridian/toolkit/toolkit_cdp.cc
 @@ -0,0 +1,91 @@
@@ -138,7 +138,7 @@ index 0000000000000..963b6b375f10f
 +}  // namespace meridian::toolkit
 diff --git a/chrome/browser/meridian/toolkit/toolkit_cdp.h b/chrome/browser/meridian/toolkit/toolkit_cdp.h
 new file mode 100644
-index 0000000000000..f823c66c67233
+index 00000000000..f823c66c672
 --- /dev/null
 +++ b/chrome/browser/meridian/toolkit/toolkit_cdp.h
 @@ -0,0 +1,57 @@
@@ -200,7 +200,7 @@ index 0000000000000..f823c66c67233
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_TOOLKIT_TOOLKIT_CDP_H_
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index e689647671670..af2b80b92ffa7 100644
+index e6896476716..af2b80b92ff 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -379,6 +379,16 @@ pre.code { margin: 0 16px; max-height: 330px; overflow: auto; background: var(--
@@ -453,7 +453,7 @@ index e689647671670..af2b80b92ffa7 100644
      get state() { return { active: S.active, mode: S.mode, brand: S.brand, fmt: S.fmt, peek: S.peek }; },
      setBrand(b) { if (b && b.colors) { S.brand = b; renderDrawer(); } },
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 46577374bdfd7..d33a77a88dc1a 100644
+index 46577374bdf..d33a77a88dc 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -58,11 +58,66 @@
@@ -525,7 +525,7 @@ index 46577374bdfd7..d33a77a88dc1a 100644
    window.__meridianToolkit = {
      tk,
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index fba7f0ca3fe32..452a0de962e2b 100644
+index fba7f0ca3fe..452a0de962e 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -4,6 +4,8 @@
@@ -866,7 +866,7 @@ index fba7f0ca3fe32..452a0de962e2b 100644
    ToolkitTabHelper* helper =
        contents ? ToolkitTabHelper::FromWebContents(contents) : nullptr;
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index f9d479df285fa..5277b5235dad5 100644
+index f9d479df285..5277b5235da 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -5,6 +5,8 @@

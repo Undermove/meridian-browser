@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 21:32:54 +0400
-Subject: [PATCH 348/535] Meridian: the Workbench can list its sessions as
+Subject: [PATCH 348/558] Meridian: the Workbench can list its sessions as
  chats, each with its status from Claude Code's hooks, and one mark on its
  sidebar row
 
@@ -35,7 +35,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/workbench_badge.ts
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 1981985c5509e..9dab4755f5bcb 100644
+index 1981985c550..9dab4755f5b 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -228,6 +228,11 @@ MissionControl::Node::Node() = default;
@@ -216,7 +216,7 @@ index 1981985c5509e..9dab4755f5bcb 100644
        .Set("now", Now());
  }
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 8cfdef2e0b84a..9b261d76f58ad 100644
+index 8cfdef2e0b8..9b261d76f58 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -196,6 +196,17 @@ class MissionControl : public KeyedService,
@@ -280,7 +280,7 @@ index 8cfdef2e0b84a..9b261d76f58ad 100644
    base::OneShotTimer flush_;
    base::ImportantFileWriter history_writer_;
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index be34c5b0e6734..38b299dc4dc57 100644
+index be34c5b0e67..38b299dc4dc 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -390,6 +390,9 @@ WorkbenchHandler::~WorkbenchHandler() {
@@ -381,7 +381,7 @@ index be34c5b0e6734..38b299dc4dc57 100644
      // A pinned hub reopens its project (chrome://workbench/?project=…); the
      // page only opens folders already picked in the native dialog.
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index bed44f47510f5..fc2948f6afbbd 100644
+index bed44f47510..fc2948f6afb 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -241,6 +241,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -394,7 +394,7 @@ index bed44f47510f5..fc2948f6afbbd 100644
    base::ScopedObservation<mission::MissionControl,
                            mission::MissionControl::Observer>
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 06cc6959cb6e9..4f21e74a8e0f9 100644
+index 06cc6959cb6..4f21e74a8e0 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -96,6 +96,7 @@ build_webui("build") {
@@ -406,7 +406,7 @@ index 06cc6959cb6e9..4f21e74a8e0f9 100644
      "side_panel.ts",
      "tab_strip/events.ts",
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index e5d47fb4578b8..c64ba8f0d0ff3 100644
+index e5d47fb4578..c64ba8f0d0f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -5,6 +5,7 @@
@@ -434,7 +434,7 @@ index e5d47fb4578b8..c64ba8f0d0ff3 100644
        <button class="row-btn call" title="This call is sharing a tab"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index d064cb904fa78..edec23765fc99 100644
+index d064cb904fa..edec23765fc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -17,6 +17,8 @@ import type {IconName} from './icons.js';
@@ -500,7 +500,7 @@ index d064cb904fa78..edec23765fc99 100644
    protected onAudioMousedown_(e: Event) {
      e.stopPropagation();
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 9ab82d5d4f009..2471e75da9d6c 100644
+index 9ab82d5d4f0..2471e75da9d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -379,3 +379,58 @@ input.rename {
@@ -563,7 +563,7 @@ index 9ab82d5d4f009..2471e75da9d6c 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index c81ded254c6d5..172480d70fe34 100644
+index c81ded254c6..172480d70fe 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -41,6 +41,7 @@ import {getHtml} from './sidebar.html.js';
@@ -584,7 +584,7 @@ index c81ded254c6d5..172480d70fe34 100644
        }),
        proxy.callbackRouter.onMissionToast.addListener(
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index 590e8ff0d9b8a..3df3e3b92461f 100644
+index 590e8ff0d9b..3df3e3b9246 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -5,6 +5,7 @@
@@ -612,7 +612,7 @@ index 590e8ff0d9b8a..3df3e3b92461f 100644
        <button class="row-btn call" title="This call is sharing a tab"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index b159c04876c79..9f51383653176 100644
+index b159c04876c..9f513836531 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -14,6 +14,8 @@ import type {IconName} from './icons.js';
@@ -679,7 +679,7 @@ index b159c04876c79..9f51383653176 100644
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts b/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts
 new file mode 100644
-index 0000000000000..9d45d5a6259a5
+index 00000000000..9d45d5a6259
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/workbench_badge.ts
 @@ -0,0 +1,82 @@

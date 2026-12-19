@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 13:46:45 +0400
-Subject: [PATCH 286/535] Meridian: an agent uploads through the site's own
+Subject: [PATCH 286/558] Meridian: an agent uploads through the site's own
  button when the page has no file field
 
 upload_file with nothing named on a page with no <input type=file> asks
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 96 insertions(+), 14 deletions(-)
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index bb0afc7ab2619..d39e12ce11a35 100644
+index bb0afc7ab26..d39e12ce11a 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -55,6 +55,7 @@ source_set("agent_input") {
@@ -37,7 +37,7 @@ index bb0afc7ab2619..d39e12ce11a35 100644
  
  # Meridian's own sheet before macOS asks something (system_asks.h): no
 diff --git a/chrome/browser/meridian/agent/agent_input.cc b/chrome/browser/meridian/agent/agent_input.cc
-index 9b8bffe8f4c1c..682582069ac66 100644
+index 9b8bffe8f4c..682582069ac 100644
 --- a/chrome/browser/meridian/agent/agent_input.cc
 +++ b/chrome/browser/meridian/agent/agent_input.cc
 @@ -13,6 +13,7 @@
@@ -73,7 +73,7 @@ index 9b8bffe8f4c1c..682582069ac66 100644
    if (!SameSite(host, offer.host)) {
      Tell(std::move(offer.done),
 diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
-index d11392cb69532..9d426f83bf5de 100644
+index d11392cb695..9d426f83bf5 100644
 --- a/chrome/browser/meridian/agent/agent_page.js
 +++ b/chrome/browser/meridian/agent/agent_page.js
 @@ -346,6 +346,11 @@
@@ -89,7 +89,7 @@ index d11392cb69532..9d426f83bf5de 100644
          return {error: files.length ? 'pick the file field: element_index or selector of an <input type=file> (' + files.length + ' on the page), or the button that opens the site\'s file chooser' : 'no file field on this page — give the button that opens the site\'s file chooser (element_index, selector or text), or open its attach/upload dialog first'};
        }
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index c90e350cb9ea8..331ae12763473 100644
+index c90e350cb9e..331ae127634 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -2890,11 +2890,16 @@ void AgentService::UploadChecked(
@@ -233,7 +233,7 @@ index c90e350cb9ea8..331ae12763473 100644
    Call& c = *call;
    auto tab_by_id = [&](const char* key) -> tabs::TabInterface* {
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 55f70795a9863..39aa2e7e0423d 100644
+index 55f70795a98..39aa2e7e042 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -136,6 +136,11 @@ class AgentService : public KeyedService {
@@ -249,7 +249,7 @@ index 55f70795a9863..39aa2e7e0423d 100644
        tabs::TabHandle handle,
        std::unique_ptr<Call> call,
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 965b97f201781..5d928f5bcf484 100644
+index 965b97f2017..5d928f5bcf4 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -566,7 +566,7 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 10 Dec 2026 13:28:11 +0400
-Subject: [PATCH 521/535] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
+Subject: [PATCH 521/558] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
  =?UTF-8?q?=E2=87=A7=E2=8C=98T=20first=20(reopens=20the=20chat=20closed=20?=
  =?UTF-8?q?last)?=
 MIME-Version: 1.0
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 16 insertions(+), 10 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 9d9537334f41a..b0a2c0f4b8347 100644
+index 9d9537334f4..b0a2c0f4b83 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -751,9 +751,14 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
@@ -52,7 +52,7 @@ index 9d9537334f41a..b0a2c0f4b8347 100644
                   ->IsReservedCommandOrKey(
                       command,
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index f1c22d372b539..ec8a07035ccf2 100644
+index f1c22d372b5..ec8a07035cc 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -396,12 +396,13 @@ bool BrowserCommandController::IsReservedCommandOrKey(
@@ -74,7 +74,7 @@ index f1c22d372b539..ec8a07035ccf2 100644
          browser_->tab_strip_model()->GetActiveWebContents();
      if (active && active->GetLastCommittedURL().SchemeIs("chrome") &&
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index b0369c5d78cba..024acdd8b1239 100644
+index b0369c5d78c..024acdd8b12 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -1251,12 +1251,12 @@ WebUIBrowserWindow::PreHandleKeyboardEvent(

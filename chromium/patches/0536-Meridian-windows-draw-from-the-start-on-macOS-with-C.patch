@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Tue, 15 Dec 2026 00:59:11 +0400
-Subject: [PATCH] Meridian: windows draw from the start on macOS with Chromium
- 160
+Subject: [PATCH 536/558] Meridian: windows draw from the start on macOS with
+ Chromium 160
 
 Chromium 160's field-trial testing config turns on
 MacPumpTasksBeforeFinishLaunching (in WebUIReloadButtonStudy): tasks run

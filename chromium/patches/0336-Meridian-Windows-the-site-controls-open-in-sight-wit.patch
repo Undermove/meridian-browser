@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 26 Nov 2026 18:17:19 +0400
-Subject: [PATCH 336/535] Meridian: Windows: the site controls open in sight
+Subject: [PATCH 336/558] Meridian: Windows: the site controls open in sight
  with the sidebar hidden
 
 On Windows the URL pill and its site-controls button live in the top bar,
@@ -17,7 +17,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 10 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 6c141b434993b..8ee600f3a7431 100644
+index 6c141b43499..8ee600f3a74 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -317,6 +317,11 @@ export class WebuiBrowserAppElement extends CrLitElement {

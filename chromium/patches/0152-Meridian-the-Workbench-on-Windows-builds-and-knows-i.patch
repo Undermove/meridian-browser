@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 20:29:19 +0400
-Subject: [PATCH 152/535] Meridian: the Workbench on Windows builds and knows
+Subject: [PATCH 152/558] Meridian: the Workbench on Windows builds and knows
  its system
 
 The dropped files' folder is named with AppendASCII: a FilePath on
@@ -14,7 +14,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 8 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 933a996743ff3..261516b9d8fa5 100644
+index 933a996743f..261516b9d8f 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -529,8 +529,8 @@ void WorkbenchHandler::Dispatch(const std::string& method,

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 23:20:50 +0400
-Subject: [PATCH 434/535] Meridian: an agent's tab keeps drawing at full speed
+Subject: [PATCH 434/558] Meridian: an agent's tab keeps drawing at full speed
  in a covered or minimized window
 
 The tab on the screen of its window is drawn inside the window's own page
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 70 insertions(+)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index a8923eb90a9c1..05dfd7d0ecf64 100644
+index a8923eb90a9..05dfd7d0ecf 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -1356,6 +1356,28 @@ void AgentService::KeepAwake(tabs::TabInterface* tab) {
@@ -61,7 +61,7 @@ index a8923eb90a9c1..05dfd7d0ecf64 100644
      awake.release = std::make_unique<base::OneShotTimer>();
    }
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index be7b9e6a9e74c..8f18e1a281ee6 100644
+index be7b9e6a9e7..8f18e1a281e 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -188,6 +188,12 @@ class AgentService : public KeyedService {
@@ -78,7 +78,7 @@ index be7b9e6a9e74c..8f18e1a281ee6 100644
    };
    std::map<int32_t, Awake> awake_;
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 77383b3c15043..4d5d3ad3bb65b 100644
+index 77383b3c150..4d5d3ad3bb6 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -1114,6 +1114,14 @@ interface SidebarHandler {
@@ -97,7 +97,7 @@ index 77383b3c15043..4d5d3ad3bb65b 100644
    // URL from now on (its first items right away); an empty URL stops it.
    // `error` says why not ("" when it worked).
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 198274fa295fc..e221f21cadc46 100644
+index 198274fa295..e221f21cadc 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -5268,6 +5268,37 @@ void SidebarHandler::SetDefaultBrowser(SetDefaultBrowserCallback callback) {
@@ -139,7 +139,7 @@ index 198274fa295fc..e221f21cadc46 100644
      TestFloatingWindowShotCallback callback) {
    views::Widget* widget = nullptr;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index fc2d001fcb224..3e6b3d58e42b4 100644
+index fc2d001fcb2..3e6b3d58e42 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -374,6 +374,9 @@ class SidebarHandler : public mojom::SidebarHandler,

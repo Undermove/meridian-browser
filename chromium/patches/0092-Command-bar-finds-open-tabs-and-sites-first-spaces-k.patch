@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 14:21:11 +0400
-Subject: [PATCH 092/535] Command bar finds open tabs and sites first; spaces
+Subject: [PATCH 092/558] Command bar finds open tabs and sites first; spaces
  keep their place; pinned tabs aren't Peeks
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -35,7 +35,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  10 files changed, 150 insertions(+), 17 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index db8b447ad5f84..5bacd43eef64f 100644
+index db8b447ad5f..5bacd43eef6 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -83,6 +83,7 @@
@@ -65,7 +65,7 @@ index db8b447ad5f84..5bacd43eef64f 100644
        net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
    peek_candidates_.erase(candidate);
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.css b/chrome/browser/resources/webui_browser/meridian/command_bar.css
-index 8a36247da3aae..7d62a67ae8baf 100644
+index 8a36247da3a..7d62a67ae8b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.css
 @@ -165,6 +165,11 @@ webui-browser-searchbox {
@@ -81,7 +81,7 @@ index 8a36247da3aae..7d62a67ae8baf 100644
    display: flex;
    align-items: center;
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index d3321954109c1..13061d61695c5 100644
+index d3321954109..13061d61695 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -28,7 +28,8 @@ export function getHtml(this: MeridianCommandBarElement) {
@@ -95,7 +95,7 @@ index d3321954109c1..13061d61695c5 100644
              <button class="tab-row ${i === this.tabSel_ ? 'sel' : ''}"
                  data-id="${t.id}" @mousedown="${this.onTabRowMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 256192d689343..74674a2eacadf 100644
+index 256192d6893..74674a2eaca 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -57,6 +57,7 @@ export class MeridianCommandBarElement extends CrLitElement {
@@ -188,7 +188,7 @@ index 256192d689343..74674a2eacadf 100644
          box.selectLine(-1);
        }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 4722cde3f0420..1b0b7d53e2ecc 100644
+index 4722cde3f04..1b0b7d53e2e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -16,7 +16,8 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -202,7 +202,7 @@ index 4722cde3f0420..1b0b7d53e2ecc 100644
      <div class="space-header" data-space="${this.space_.id}"
          @contextmenu="${this.onSpaceHeaderContextmenu_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 3d04359d7f403..2725308cdf419 100644
+index 3d04359d7f4..2725308cdf4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -210,6 +210,14 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -283,7 +283,7 @@ index 3d04359d7f403..2725308cdf419 100644
  
    // The other spaces, as a "Move to Space" submenu.
 diff --git a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
-index f3f36a30df284..5511cf7dd7e44 100644
+index f3f36a30df2..5511cf7dd7e 100644
 --- a/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 +++ b/chrome/browser/resources/webui_browser/webui_browser_searchbox.ts
 @@ -121,7 +121,11 @@ export class WebuiBrowserSearchboxElement extends
@@ -330,7 +330,7 @@ index f3f36a30df284..5511cf7dd7e44 100644
    // omnibox, it stops the suggestions coming, so they stay where they are.
    async selectLine(line: number) {
 diff --git a/chrome/browser/ui/webui/searchbox/realbox_handler.cc b/chrome/browser/ui/webui/searchbox/realbox_handler.cc
-index 570e114eacd6c..41dbce894ef8f 100644
+index 570e114eacd..41dbce894ef 100644
 --- a/chrome/browser/ui/webui/searchbox/realbox_handler.cc
 +++ b/chrome/browser/ui/webui/searchbox/realbox_handler.cc
 @@ -51,7 +51,9 @@ namespace {
@@ -389,7 +389,7 @@ index 570e114eacd6c..41dbce894ef8f 100644
    // Set the callback for getting suggest inputs from the session.
    // The session is owned by WebUI controller and accessed via callback.
 diff --git a/chrome/browser/ui/webui/searchbox/realbox_handler.h b/chrome/browser/ui/webui/searchbox/realbox_handler.h
-index 19b1e4f2ab925..a2498a508ee31 100644
+index 19b1e4f2ab9..a2498a508ee 100644
 --- a/chrome/browser/ui/webui/searchbox/realbox_handler.h
 +++ b/chrome/browser/ui/webui/searchbox/realbox_handler.h
 @@ -26,7 +26,11 @@ class RealboxHandler : public ContextualSearchboxHandler {
@@ -406,7 +406,7 @@ index 19b1e4f2ab925..a2498a508ee31 100644
    RealboxHandler(const RealboxHandler&) = delete;
    RealboxHandler& operator=(const RealboxHandler&) = delete;
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_ui.cc b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
-index 06aeec868b73b..a7614801774b6 100644
+index 06aeec868b7..a7614801774 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_ui.cc
 @@ -215,7 +215,8 @@ void WebUIBrowserUI::CreatePageHandler(

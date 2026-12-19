@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 5 Dec 2026 16:10:17 +0400
-Subject: [PATCH 502/535] Meridian: Ctrl+C and OSC 7501 answers reach programs
+Subject: [PATCH 502/558] Meridian: Ctrl+C and OSC 7501 answers reach programs
  in Windows Workbench terminals
 
 Two things kept the Windows Workbench terminal from working like the Mac one:
@@ -22,7 +22,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 24 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/workbench/terminal_win.cc b/chrome/browser/meridian/workbench/terminal_win.cc
-index 666174b4b7f5c..ca34ba3812421 100644
+index 666174b4b7f..ca34ba38124 100644
 --- a/chrome/browser/meridian/workbench/terminal_win.cc
 +++ b/chrome/browser/meridian/workbench/terminal_win.cc
 @@ -259,6 +259,12 @@ std::unique_ptr<Terminal> Terminal::Start(const Spec& spec,
@@ -39,7 +39,7 @@ index 666174b4b7f5c..ca34ba3812421 100644
    // Suspended until it is in the job, so nothing it starts escapes it.
    bool created =
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 459f204a52b62..7e99cf3401d21 100644
+index 459f204a52b..7e99cf3401d 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -121,6 +121,23 @@ std::map<content::WebContents*, WorkbenchHandler*>& Handlers() {

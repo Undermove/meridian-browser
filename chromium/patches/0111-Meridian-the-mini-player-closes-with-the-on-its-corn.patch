@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 11 Nov 2026 14:15:21 +0400
-Subject: [PATCH 111/535] =?UTF-8?q?Meridian:=20the=20mini=20player=20close?=
+Subject: [PATCH 111/558] =?UTF-8?q?Meridian:=20the=20mini=20player=20close?=
  =?UTF-8?q?s=20with=20the=20=C3=97=20on=20its=20corner;=20the=20media=20pa?=
  =?UTF-8?q?uses,=20and=20playing=20again=20brings=20it=20back?=
 MIME-Version: 1.0
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 61 insertions(+)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 55239ac174c66..b3e1e65a5bc23 100644
+index 55239ac174c..b3e1e65a5bc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -156,6 +156,7 @@ button {
@@ -63,7 +63,7 @@ index 55239ac174c66..b3e1e65a5bc23 100644
    flex: 1;
    min-width: 0;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index 1b0b7d53e2ecc..9f52607476fc2 100644
+index 1b0b7d53e2e..9f52607476f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -86,6 +86,8 @@ ${this.updateReady_() ? html`
@@ -76,7 +76,7 @@ index 1b0b7d53e2ecc..9f52607476fc2 100644
          @click="${this.onPlayerClick_}">
        <img class="player-icon" src="${this.playerFavicon_}" width="16"
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 76c2e195daa7e..392ce38a28f21 100644
+index 76c2e195daa..392ce38a28f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1190,9 +1190,40 @@ export class MeridianSidebarElement extends CrLitElement implements

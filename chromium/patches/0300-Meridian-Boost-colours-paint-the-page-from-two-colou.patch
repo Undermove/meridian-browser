@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 23:07:41 +0400
-Subject: [PATCH 300/535] Meridian: Boost colours paint the page from two
+Subject: [PATCH 300/558] Meridian: Boost colours paint the page from two
  colours, as Arc's
 
 The pad's colours no longer turn the whole page with a filter. The page is
@@ -35,7 +35,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  11 files changed, 317 insertions(+), 87 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 4e6f95f19350c..eebd21e11ea15 100644
+index 4e6f95f1935..eebd21e11ea 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -2662,7 +2662,7 @@ void AgentService::SetBoost(std::unique_ptr<Call> call) {
@@ -48,7 +48,7 @@ index 4e6f95f19350c..eebd21e11ea15 100644
                  value.Set(key, v->Clone());
                }
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 361cb5b81ecca..34d7989e80e1f 100644
+index 361cb5b81ec..34d7989e80e 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -713,6 +713,10 @@
@@ -63,7 +63,7 @@ index 361cb5b81ecca..34d7989e80e1f 100644
       "type": "boolean",
       "description": "Light pages dark and dark ones light (pictures stay)."
 diff --git a/chrome/browser/meridian/boosts/boost_service.cc b/chrome/browser/meridian/boosts/boost_service.cc
-index c4abb575d19e6..1d9a82ba4c91e 100644
+index c4abb575d19..1d9a82ba4c9 100644
 --- a/chrome/browser/meridian/boosts/boost_service.cc
 +++ b/chrome/browser/meridian/boosts/boost_service.cc
 @@ -112,6 +112,7 @@ base::DictValue Boost::ToValue() const {
@@ -123,7 +123,7 @@ index c4abb575d19e6..1d9a82ba4c91e 100644
      out += "\nbody { zoom: " + base::NumberToString(size) +
             "% !important; }";
 diff --git a/chrome/browser/meridian/boosts/boost_service.h b/chrome/browser/meridian/boosts/boost_service.h
-index a20d94e69075b..e228d4661e917 100644
+index a20d94e6907..e228d4661e9 100644
 --- a/chrome/browser/meridian/boosts/boost_service.h
 +++ b/chrome/browser/meridian/boosts/boost_service.h
 @@ -47,10 +47,12 @@ struct Boost {
@@ -142,7 +142,7 @@ index a20d94e69075b..e228d4661e917 100644
    bool dark = false;
    // Percent, 100: as the site has them.
 diff --git a/chrome/browser/meridian/boosts/boost_service_unittest.cc b/chrome/browser/meridian/boosts/boost_service_unittest.cc
-index dacc670c3533a..0a65febad6936 100644
+index dacc670c353..0a65febad69 100644
 --- a/chrome/browser/meridian/boosts/boost_service_unittest.cc
 +++ b/chrome/browser/meridian/boosts/boost_service_unittest.cc
 @@ -77,15 +77,18 @@ TEST(BoostServiceTest, PageCssHasTintDarkSizeAndCase) {
@@ -180,7 +180,7 @@ index dacc670c3533a..0a65febad6936 100644
    base::DictValue odd = b.ToValue();
    odd.Set("text_case", "sideways");
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index ee8b14e2bb18a..e029dce4dbf34 100644
+index ee8b14e2bb1..e029dce4dbf 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -28,67 +28,260 @@ namespace meridian {
@@ -504,7 +504,7 @@ index ee8b14e2bb18a..e029dce4dbf34 100644
  }
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 82c2a4a387461..a44ca0433710d 100644
+index 82c2a4a3874..a44ca043371 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -323,6 +323,8 @@ struct Boost {
@@ -517,7 +517,7 @@ index 82c2a4a387461..a44ca0433710d 100644
  
  // The active tab's site as the Boost panel shows it.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index d74b7a8bc18e2..4201978ca44b6 100644
+index d74b7a8bc18..4201978ca44 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4181,6 +4181,7 @@ mojom::BoostPtr ToMojom(const Boost& b) {
@@ -537,7 +537,7 @@ index d74b7a8bc18e2..4201978ca44b6 100644
    if (!service || !b) {
      std::move(callback).Run(std::string());
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index dbd3ee6cc9598..615df4a6c864d 100644
+index dbd3ee6cc95..615df4a6c86 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -579,6 +579,7 @@ export class MeridianAskElement extends CrLitElement {
@@ -549,7 +549,7 @@ index dbd3ee6cc9598..615df4a6c864d 100644
          brightness: 100,
          contrast: 100,
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index 4ccd22f2db682..dc9ed817e957f 100644
+index 4ccd22f2db6..dc9ed817e95 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -25,7 +25,8 @@ ${this.boost_ ? html`
@@ -563,7 +563,7 @@ index 4ccd22f2db682..dc9ed817e957f 100644
      <div class="field" style="${this.washStyle_()}">
        <div id="shade" class="knob shade" style="${this.shadeStyle_()}"></div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index 979bcf5aeecea..c050749a1add8 100644
+index 979bcf5aeec..c050749a1ad 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -150,6 +150,7 @@ export class MeridianBoostEditorElement extends CrLitElement {

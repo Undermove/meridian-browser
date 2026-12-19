@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 14:49:57 +0400
-Subject: [PATCH 093/535] Reserved shortcuts never reach the page, however
+Subject: [PATCH 093/558] Reserved shortcuts never reach the page, however
  AppKit delivers them
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 53 insertions(+)
 
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index b28e62ed97a4c..af73f65b7c0f2 100644
+index b28e62ed97a..af73f65b7c0 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -1079,6 +1079,15 @@ WebUIBrowserWindow::PreHandleKeyboardEvent(
@@ -42,7 +42,7 @@ index b28e62ed97a4c..af73f65b7c0f2 100644
        browser_->GetType() == BrowserWindowInterface::Type::TYPE_APP_POPUP) {
      // Let all keys fall through to a v1 app's web content, even accelerators.
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 34b1278b7aa45..987bfef4f5e18 100644
+index 34b1278b7aa..987bfef4f5e 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -9,6 +9,7 @@
@@ -67,7 +67,7 @@ index 34b1278b7aa45..987bfef4f5e18 100644
    web_modal::WebContentsModalDialogHost* GetWebContentsModalDialogHost()
        override;
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm b/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm
-index 8fc290cedc183..f39af3a1f8fc6 100644
+index 8fc290cedc1..f39af3a1f8f 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window_mac.mm
 @@ -13,6 +13,7 @@

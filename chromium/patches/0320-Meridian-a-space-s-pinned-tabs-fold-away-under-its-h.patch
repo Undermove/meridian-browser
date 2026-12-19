@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:10:17 +0400
-Subject: [PATCH 320/535] Meridian: a space's pinned tabs fold away under its
+Subject: [PATCH 320/558] Meridian: a space's pinned tabs fold away under its
  header, like Arc
 
 Clicking the space's name (or Enter/Space on it, or its menu) collapses
@@ -18,7 +18,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 150 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 806e8bdf8547f..543ef46547357 100644
+index 806e8bdf854..543ef465473 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -92,6 +92,33 @@ button {
@@ -56,7 +56,7 @@ index 806e8bdf8547f..543ef46547357 100644
  
  .space-icon {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index e7c63baef74a3..c9cf51c019f17 100644
+index e7c63baef74..c9cf51c019f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -20,7 +20,14 @@ export function getHtml(this: MeridianSidebarElement) {
@@ -119,7 +119,7 @@ index e7c63baef74a3..c9cf51c019f17 100644
              .host="${this}" .rev="${this.rev_}"></meridian-item>`)}
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 9dbabd163a989..89d1f8035a6a3 100644
+index 9dbabd163a9..89d1f8035a6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -44,6 +44,19 @@ import {backupFileName, backupOf, parseBackup, pickBackupFile, restoreBackup, sa

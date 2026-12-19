@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 13:43:07 +0400
-Subject: [PATCH 230/535] Meridian: the tab on air is marked and can move;
+Subject: [PATCH 230/558] Meridian: the tab on air is marked and can move;
  Boost colours turn the accent; 0.6.26
 
 During a call the shared tab wears a ring and a monitor, and a monitor on
@@ -34,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  20 files changed, 326 insertions(+), 43 deletions(-)
 
 diff --git a/chrome/browser/meridian/boosts/boost_service.cc b/chrome/browser/meridian/boosts/boost_service.cc
-index 27e84b9a3a7c0..c4abb575d19e6 100644
+index 27e84b9a3a7..c4abb575d19 100644
 --- a/chrome/browser/meridian/boosts/boost_service.cc
 +++ b/chrome/browser/meridian/boosts/boost_service.cc
 @@ -181,6 +181,19 @@ std::string Boost::PageCss() const {
@@ -84,7 +84,7 @@ index 27e84b9a3a7c0..c4abb575d19e6 100644
    }
    if (size != 100) {
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index f456642d9b949..122149a87d44e 100644
+index f456642d9b9..122149a87d4 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -35,10 +35,60 @@ constexpr char kApplyCss[] = R"((css) => {
@@ -150,7 +150,7 @@ index f456642d9b949..122149a87d44e 100644
  })";
  
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index ed3c7566091d1..cd5ed443bffbe 100644
+index ed3c7566091..cd5ed443bff 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -845,6 +845,10 @@ interface SidebarHandler {
@@ -165,7 +165,7 @@ index ed3c7566091d1..cd5ed443bffbe 100644
    // The mini player: what plays (or was paused) in another tab, if anything,
    // and its buttons: "play", "pause", "next", "previous" or "pip".
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1dc261b328815..4bbf4ea6e5963 100644
+index 1dc261b3288..4bbf4ea6e59 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -79,6 +79,7 @@
@@ -197,7 +197,7 @@ index 1dc261b328815..4bbf4ea6e5963 100644
    if (HasTestSwitch("meridian-test-keys")) {
      chrome::ExecuteCommand(browser_, command_id);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 9b3d7280bc55d..be445e1ba9904 100644
+index 9b3d7280bc5..be445e1ba99 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -283,6 +283,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -211,7 +211,7 @@ index 9b3d7280bc55d..be445e1ba9904 100644
    void ControlMedia(const tabs_api::NodeId& tab_id,
                      const std::string& action) override;
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 73752a4283e9e..7e9affad18fff 100644
+index 73752a4283e..7e9affad18f 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@
@@ -224,7 +224,7 @@ index 73752a4283e9e..7e9affad18fff 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index fd6b33ca34e24..9c27233c7d5fd 100644
+index fd6b33ca34e..9c27233c7d5 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -23,6 +23,7 @@
@@ -248,7 +248,7 @@ index fd6b33ca34e24..9c27233c7d5fd 100644
  #missionToast {
    position: fixed;
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 6efb40961c983..8b58e21c07fcd 100644
+index 6efb40961c9..8b58e21c07f 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -120,6 +120,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -260,7 +260,7 @@ index 6efb40961c983..8b58e21c07fcd 100644
          @meridian-peeks-changed="${this.onMeridianPeeksChanged_}"
          @meridian-status="${this.onMeridianStatus_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index b5f2398de7805..a9ffb97cdf914 100644
+index b5f2398de78..a9ffb97cdf9 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -194,6 +194,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -291,7 +291,7 @@ index b5f2398de7805..a9ffb97cdf914 100644
    protected onMeridianSplitPreview_(
        e: CustomEvent<{side: 'left'|'right', title: string}|null>) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
-index 34d37b16cc777..b48092ad7360d 100644
+index 34d37b16cc7..b48092ad736 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 @@ -10,12 +10,20 @@ import type {MeridianFavElement} from './fav.js';
@@ -318,7 +318,7 @@ index 34d37b16cc777..b48092ad7360d 100644
        <button class="fav-audio" title="${this.audioTitle_}"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
-index 63e2e4c1f22c8..537eddcf45bd2 100644
+index 63e2e4c1f22..537eddcf45b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
 @@ -40,6 +40,8 @@ export class MeridianFavElement extends CrLitElement {
@@ -367,7 +367,7 @@ index 63e2e4c1f22c8..537eddcf45bd2 100644
      this.host?.onMuteClick(e, this.tab_!, this.audio_ !== 'muted');
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/icons.ts b/chrome/browser/resources/webui_browser/meridian/icons.ts
-index 379ec753b17fe..fa1d471dd69f8 100644
+index 379ec753b17..fa1d471dd69 100644
 --- a/chrome/browser/resources/webui_browser/meridian/icons.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/icons.ts
 @@ -26,6 +26,7 @@ export type IconName =
@@ -388,7 +388,7 @@ index 379ec753b17fe..fa1d471dd69f8 100644
        return html`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5.5L7 9H4v6h3l4 3.5z"/><path d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.5a8 8 0 0 1 0 11"/></svg>`;
      case 'mute':
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index 2067dcbf57234..274c65af9a5fc 100644
+index 2067dcbf572..274c65af9a5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -13,7 +13,8 @@ ${this.item?.isFolder ? html`
@@ -425,7 +425,7 @@ index 2067dcbf57234..274c65af9a5fc 100644
        <button class="row-btn audio" title="${this.audioTitle_}"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index e32739f211c4e..6756f504dfdf4 100644
+index e32739f211c..6756f504dfd 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -48,6 +48,8 @@ export class MeridianItemElement extends CrLitElement {
@@ -474,7 +474,7 @@ index e32739f211c4e..6756f504dfdf4 100644
      this.host?.onMuteClick(e, this.tab_!, this.audio_ !== 'muted');
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 12f266071895c..5d8a6f6ef75f4 100644
+index 12f26607189..5d8a6f6ef75 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -92,6 +92,45 @@ button {
@@ -524,7 +524,7 @@ index 12f266071895c..5d8a6f6ef75f4 100644
  .row .audio {
    color: var(--meridian-text);
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 3c668afb4bf9c..a51154c1c6550 100644
+index 3c668afb4bf..a51154c1c65 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -177,6 +177,7 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -573,7 +573,7 @@ index 3c668afb4bf9c..a51154c1c6550 100644
      const nowTab = now ? this.tabs_.get(now.tabId) : undefined;
      this.playerFavicon_ = nowTab ? this.faviconFor(null, nowTab) : '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index 2f43ca1dd01be..fbf98f2bc83ea 100644
+index 2f43ca1dd01..fbf98f2bc83 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -10,9 +10,11 @@ import type {MeridianTabRowElement} from './tab_row.js';
@@ -603,7 +603,7 @@ index 2f43ca1dd01be..fbf98f2bc83ea 100644
        <button class="row-btn audio" title="${this.audioTitle_}"
            @mousedown="${this.onAudioMousedown_}"
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index 7ba314385e795..f5fe7fb0dd5c2 100644
+index 7ba314385e7..f5fe7fb0dd5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -44,6 +44,8 @@ export class MeridianTabRowElement extends CrLitElement {
@@ -652,7 +652,7 @@ index 7ba314385e795..f5fe7fb0dd5c2 100644
      this.host?.onMuteClick(e, this.tab!, this.audio_ !== 'muted');
    }
 diff --git a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc
-index 4fcf31931e4fe..99a3dc4f2c9f9 100644
+index 4fcf31931e4..99a3dc4f2c9 100644
 --- a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc
 +++ b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.cc
 @@ -40,6 +40,7 @@
@@ -788,7 +788,7 @@ index 4fcf31931e4fe..99a3dc4f2c9f9 100644
    TabSharingInfoBarDelegate::ButtonState share_this_tab_instead_button_state =
        !is_share_instead_button_possible
 diff --git a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h
-index 5129351c0a334..2821a88ed0375 100644
+index 5129351c0a3..2821a88ed03 100644
 --- a/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h
 +++ b/chrome/browser/ui/views/tab_sharing/tab_sharing_ui_views.h
 @@ -86,6 +86,10 @@ class TabSharingUIViews : public TabSharingUI,

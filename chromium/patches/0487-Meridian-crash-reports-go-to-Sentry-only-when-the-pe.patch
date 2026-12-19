@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 3 Dec 2026 15:25:26 +0400
-Subject: [PATCH 487/535] Meridian: crash reports go to Sentry only when the
+Subject: [PATCH 487/558] Meridian: crash reports go to Sentry only when the
  person says Send
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -37,7 +37,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/crash_ask.ts
 
 diff --git a/chrome/app/chrome_crash_reporter_client.cc b/chrome/app/chrome_crash_reporter_client.cc
-index bbf25eea801db..936d7eae3f6ff 100644
+index bbf25eea801..936d7eae3f6 100644
 --- a/chrome/app/chrome_crash_reporter_client.cc
 +++ b/chrome/app/chrome_crash_reporter_client.cc
 @@ -137,6 +137,18 @@ bool ChromeCrashReporterClient::GetShouldDumpLargerDumps() {
@@ -60,7 +60,7 @@ index bbf25eea801db..936d7eae3f6ff 100644
  }
  
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 6ebdbda04fb1c..bf30256d1a63e 100644
+index 6ebdbda04fb..bf30256d1a6 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -2,10 +2,34 @@
@@ -136,7 +136,7 @@ index 6ebdbda04fb1c..bf30256d1a63e 100644
      ":haptics",
 diff --git a/chrome/browser/meridian/crash_dump.cc b/chrome/browser/meridian/crash_dump.cc
 new file mode 100644
-index 0000000000000..ebcce2b0d6c51
+index 00000000000..ebcce2b0d6c
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_dump.cc
 @@ -0,0 +1,357 @@
@@ -499,7 +499,7 @@ index 0000000000000..ebcce2b0d6c51
 +}  // namespace meridian::crash_dump
 diff --git a/chrome/browser/meridian/crash_dump.h b/chrome/browser/meridian/crash_dump.h
 new file mode 100644
-index 0000000000000..2183ea0f41d06
+index 00000000000..2183ea0f41d
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_dump.h
 @@ -0,0 +1,58 @@
@@ -563,7 +563,7 @@ index 0000000000000..2183ea0f41d06
 +#endif  // CHROME_BROWSER_MERIDIAN_CRASH_DUMP_H_
 diff --git a/chrome/browser/meridian/crash_dump_unittest.cc b/chrome/browser/meridian/crash_dump_unittest.cc
 new file mode 100644
-index 0000000000000..df195111c7faa
+index 00000000000..df195111c7f
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_dump_unittest.cc
 @@ -0,0 +1,271 @@
@@ -840,7 +840,7 @@ index 0000000000000..df195111c7faa
 +}  // namespace meridian::crash_dump
 diff --git a/chrome/browser/meridian/crash_reports.cc b/chrome/browser/meridian/crash_reports.cc
 new file mode 100644
-index 0000000000000..208af9f419548
+index 00000000000..208af9f4195
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_reports.cc
 @@ -0,0 +1,227 @@
@@ -1073,7 +1073,7 @@ index 0000000000000..208af9f419548
 +}  // namespace meridian::crash_reports
 diff --git a/chrome/browser/meridian/crash_reports.h b/chrome/browser/meridian/crash_reports.h
 new file mode 100644
-index 0000000000000..d1630669b8ce6
+index 00000000000..d1630669b8c
 --- /dev/null
 +++ b/chrome/browser/meridian/crash_reports.h
 @@ -0,0 +1,47 @@
@@ -1125,7 +1125,7 @@ index 0000000000000..d1630669b8ce6
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_CRASH_REPORTS_H_
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
-index 6f58e658d11a6..3a50f8b634c22 100644
+index 6f58e658d11..3a50f8b634c 100644
 --- a/chrome/browser/meridian/prefs.cc
 +++ b/chrome/browser/meridian/prefs.cc
 @@ -41,6 +41,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -1137,7 +1137,7 @@ index 6f58e658d11a6..3a50f8b634c22 100644
    registry->RegisterStringPref(kMemberName, std::string());
    registry->RegisterBooleanPref(kMissionNotifyIntro, false);
 diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
-index 25ce82430377d..c875ebd984002 100644
+index 25ce8243037..c875ebd9840 100644
 --- a/chrome/browser/meridian/prefs.h
 +++ b/chrome/browser/meridian/prefs.h
 @@ -93,6 +93,10 @@ inline constexpr char kArcImported[] = "meridian.arc_imported";
@@ -1152,7 +1152,7 @@ index 25ce82430377d..c875ebd984002 100644
  // for this file in this project"): [{project: root, path: relative to it}].
  inline constexpr char kWorkbenchSecretOptOuts[] =
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 1ece9379f4c5d..eb5b1a8366e36 100644
+index 1ece9379f4c..eb5b1a8366e 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -670,6 +670,11 @@ interface SidebarPage {
@@ -1168,7 +1168,7 @@ index 1ece9379f4c5d..eb5b1a8366e36 100644
    OnAiEvent(string session_id, string type, string text);
    // Mission Control (mission_control.h): its snapshot as JSON on every
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 9f3fe00536ba0..38cd4776a6ccd 100644
+index 9f3fe00536b..38cd4776a6c 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4,6 +4,7 @@
@@ -1222,7 +1222,7 @@ index 9f3fe00536ba0..38cd4776a6ccd 100644
  
  // What's new: the first window after an update opens the changelog at the
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 91b3d563ffc29..12de55afb8f14 100644
+index 91b3d563ffc..12de55afb8f 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -568,6 +568,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -1236,7 +1236,7 @@ index 91b3d563ffc29..12de55afb8f14 100644
    void ScheduleNotify();
    // Settings › «Designer tools» or «Кто вы?» changed: the lens button and
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 20f4088c8c9bd..458a988a3a686 100644
+index 20f4088c8c9..458a988a3a6 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -114,6 +114,8 @@ build_webui("build") {
@@ -1257,7 +1257,7 @@ index 20f4088c8c9bd..458a988a3a686 100644
      "meridian/try_claude.css",
      "meridian/report.css",
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 156e48791da4e..53dc9045a0841 100644
+index 156e48791da..53dc9045a08 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -227,6 +227,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -1269,7 +1269,7 @@ index 156e48791da4e..53dc9045a0841 100644
        @meridian-open-url="${this.onMeridianOpenUrl_}">
    </meridian-update-sheet>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 1a61861827fd8..ea9a0aa31a1e8 100644
+index 1a61861827f..ea9a0aa31a1 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -31,6 +31,7 @@ import './meridian/agent_asks.js';
@@ -1298,7 +1298,7 @@ index 1a61861827fd8..ea9a0aa31a1e8 100644
      settings: MeridianSettingsElement,
 diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.css b/chrome/browser/resources/webui_browser/meridian/crash_ask.css
 new file mode 100644
-index 0000000000000..23bb893b94463
+index 00000000000..23bb893b944
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.css
 @@ -0,0 +1,87 @@
@@ -1391,7 +1391,7 @@ index 0000000000000..23bb893b94463
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts
 new file mode 100644
-index 0000000000000..aceb02222408d
+index 00000000000..aceb0222240
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.html.ts
 @@ -0,0 +1,25 @@
@@ -1422,7 +1422,7 @@ index 0000000000000..aceb02222408d
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.ts b/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
 new file mode 100644
-index 0000000000000..bb69491798614
+index 00000000000..bb694917986
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
 @@ -0,0 +1,147 @@
@@ -1574,7 +1574,7 @@ index 0000000000000..bb69491798614
 +
 +customElements.define(MeridianCrashAskElement.is, MeridianCrashAskElement);
 diff --git a/components/crash/core/app/crashpad.cc b/components/crash/core/app/crashpad.cc
-index 900b474c08649..5278ffb910445 100644
+index 900b474c086..5278ffb9104 100644
 --- a/components/crash/core/app/crashpad.cc
 +++ b/components/crash/core/app/crashpad.cc
 @@ -130,7 +130,10 @@ bool InitializeCrashpadImpl(bool initial_client,

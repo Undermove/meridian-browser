@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 4 Nov 2026 01:52:06 +0400
-Subject: [PATCH 085/535] =?UTF-8?q?=E2=8C=98T=20or=20=E2=8C=98L=20again=20?=
+Subject: [PATCH 085/558] =?UTF-8?q?=E2=8C=98T=20or=20=E2=8C=98L=20again=20?=
  =?UTF-8?q?closes=20the=20command=20bar;=20=E2=8C=98L=20and=20Return=20rel?=
  =?UTF-8?q?oads?=
 MIME-Version: 1.0
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 34 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 58de5880e32b5..7e3b410ce6841 100644
+index 58de5880e32..7e3b410ce68 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -116,7 +116,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -34,7 +34,7 @@ index 58de5880e32b5..7e3b410ce6841 100644
    <meridian-archive id="archive"></meridian-archive>
    <meridian-onboarding id="onboarding"></meridian-onboarding>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index c436b19233f86..7ddafeadd4c4f 100644
+index c436b19233f..7ddafeadd4c 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -480,7 +480,12 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -74,7 +74,7 @@ index c436b19233f86..7ddafeadd4c4f 100644
    // the browser agree on who has the focus (the next ⌘T's field takes it).
    protected onCommandBarClosed_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 92b423d026fc7..256192d689343 100644
+index 92b423d026f..256192d6893 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -75,6 +75,15 @@ export class MeridianCommandBarElement extends CrLitElement {

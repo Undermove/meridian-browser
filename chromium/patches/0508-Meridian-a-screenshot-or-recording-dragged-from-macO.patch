@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 20:00:04 +0400
-Subject: [PATCH 508/535] Meridian: a screenshot or recording dragged from
+Subject: [PATCH 508/558] Meridian: a screenshot or recording dragged from
  macOS's corner thumbnail reaches the terminal as a copy an agent can read
 
 ---
@@ -12,7 +12,7 @@ Subject: [PATCH 508/535] Meridian: a screenshot or recording dragged from
  4 files changed, 56 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/workbench/term_images.cc b/chrome/browser/meridian/workbench/term_images.cc
-index b7e4efd914cf1..5c585812043d0 100644
+index b7e4efd914c..5c585812043 100644
 --- a/chrome/browser/meridian/workbench/term_images.cc
 +++ b/chrome/browser/meridian/workbench/term_images.cc
 @@ -14,6 +14,7 @@
@@ -48,7 +48,7 @@ index b7e4efd914cf1..5c585812043d0 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/term_images.h b/chrome/browser/meridian/workbench/term_images.h
-index 30ab081995388..6f90a0043d894 100644
+index 30ab0819953..6f90a0043d8 100644
 --- a/chrome/browser/meridian/workbench/term_images.h
 +++ b/chrome/browser/meridian/workbench/term_images.h
 @@ -29,6 +29,12 @@ base::expected<base::DictValue, std::string> ReadTerminalImage(
@@ -65,7 +65,7 @@ index 30ab081995388..6f90a0043d894 100644
  // https://claude.ai/code/<session>, maybe with a query. Nothing else is ever
  // turned into a QR code.
 diff --git a/chrome/browser/meridian/workbench/term_images_unittest.cc b/chrome/browser/meridian/workbench/term_images_unittest.cc
-index 47799dcab15f8..ce26e8b4f8573 100644
+index 47799dcab15..ce26e8b4f85 100644
 --- a/chrome/browser/meridian/workbench/term_images_unittest.cc
 +++ b/chrome/browser/meridian/workbench/term_images_unittest.cc
 @@ -78,5 +78,34 @@ TEST(ClaudeMcpTest, UserLocalAndProjectServers) {
@@ -104,7 +104,7 @@ index 47799dcab15f8..ce26e8b4f8573 100644
  }  // namespace
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 4b8a9e85dea2c..895c3dd36ee42 100644
+index 4b8a9e85dea..895c3dd36ee 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1498,7 +1498,7 @@ void WorkbenchHandler::Dispatch(const std::string& method,

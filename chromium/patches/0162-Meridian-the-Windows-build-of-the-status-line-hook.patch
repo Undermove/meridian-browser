@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 17:42:08 +0400
-Subject: [PATCH 162/535] Meridian: the Windows build of the status line hook
+Subject: [PATCH 162/558] Meridian: the Windows build of the status line hook
 
 OwnStatusLine() is used only where the person's own status line is
 chained (POSIX). On Windows it was unused, and -Werror stopped the
@@ -13,7 +13,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
-index 32c58ed83f926..95ae4b8068c4a 100644
+index 32c58ed83f9..95ae4b8068c 100644
 --- a/chrome/browser/meridian/mission/mission_hook.cc
 +++ b/chrome/browser/meridian/mission/mission_hook.cc
 @@ -236,6 +236,7 @@ std::optional<std::string> CauseName(std::string_view s) {

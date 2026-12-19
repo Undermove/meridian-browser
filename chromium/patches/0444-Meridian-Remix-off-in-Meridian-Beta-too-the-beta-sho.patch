@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 01:18:31 +0400
-Subject: [PATCH 444/535] Meridian: Remix off in Meridian Beta too (the beta
+Subject: [PATCH 444/558] Meridian: Remix off in Meridian Beta too (the beta
  shows what 1.5.3 has; the flag still turns it on)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -11,7 +11,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 4 insertions(+), 6 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix.ts b/chrome/browser/resources/webui_browser/meridian/remix.ts
-index 012b2a4437fa8..e80da04a32e67 100644
+index 012b2a4437f..e80da04a32e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix.ts
 @@ -2,7 +2,6 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 21:10:16 +0400
-Subject: [PATCH 427/535] =?UTF-8?q?Meridian:=20Studio=20hears=20the=20real?=
+Subject: [PATCH 427/558] =?UTF-8?q?Meridian:=20Studio=20hears=20the=20real?=
  =?UTF-8?q?=20Remix;=20=C2=AB=D0=A3=D0=B1=D1=80=D0=B0=D1=82=D1=8C=20=D1=81?=
  =?UTF-8?q?=D0=B0=D0=B9=D1=82=C2=BB;=20=C2=AB=D0=9A=D1=82=D0=BE=20=D0=B2?=
  =?UTF-8?q?=D1=8B=3F=C2=BB=20in=20the=20browser's=20language,=20its=20tab?=
@@ -34,7 +34,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 76 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index cd869d93816f5..b4145a8530c47 100644
+index cd869d93816..b4145a8530c 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -894,6 +894,9 @@ interface SidebarHandler {
@@ -48,7 +48,7 @@ index cd869d93816f5..b4145a8530c47 100644
    // words, as Markdown, already scrubbed (no addresses, keys, names or home
    // folder). Runs each found agent CLI's `--version` (a few seconds at most).
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index deb728f0fd130..e85b5e50e490b 100644
+index deb728f0fd1..e85b5e50e49 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -278,6 +278,8 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -61,7 +61,7 @@ index deb728f0fd130..e85b5e50e490b 100644
    void GetReport(GetReportCallback callback) override;
    void ScrubReport(const std::string& text,
 diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
-index 65f29ee947cb9..303447ce7a8ab 100644
+index 65f29ee947c..303447ce7a8 100644
 --- a/chrome/browser/meridian/sidebar_handler_studio.cc
 +++ b/chrome/browser/meridian/sidebar_handler_studio.cc
 @@ -16,6 +16,7 @@
@@ -87,7 +87,7 @@ index 65f29ee947cb9..303447ce7a8ab 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
-index 3664281946f4f..c95ec04e1ae80 100644
+index 3664281946f..c95ec04e1ae 100644
 --- a/chrome/browser/meridian/workbench/studio.cc
 +++ b/chrome/browser/meridian/workbench/studio.cc
 @@ -375,6 +375,13 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
@@ -105,7 +105,7 @@ index 3664281946f4f..c95ec04e1ae80 100644
        point->Settled();
        return std::move(reply).Run(base::Value(true));
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index f9dae35e65abd..26a05b430755e 100644
+index f9dae35e65a..26a05b43075 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -379,6 +379,22 @@ WorkbenchHandler::WorkbenchHandler(Profile* profile)
@@ -132,7 +132,7 @@ index f9dae35e65abd..26a05b430755e 100644
  void WorkbenchHandler::FocusTerminal(content::WebContents* contents,
                                       const std::string& term_id,
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index 790199e7abfd0..b0189dc8691c5 100644
+index 790199e7abf..b0189dc8691 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -58,6 +58,12 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
@@ -149,7 +149,7 @@ index 790199e7abfd0..b0189dc8691c5 100644
    void RegisterMessages() override;
    void OnJavascriptAllowed() override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index a63322a332488..8e3a36657abcc 100644
+index a63322a3324..8e3a36657ab 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 @@ -196,6 +196,8 @@ h2 { position: relative;
@@ -162,7 +162,7 @@ index a63322a332488..8e3a36657abcc 100644
   box-shadow: 0 0 0 3px #fff, 0 6px 14px rgba(0, 0, 0, .25);
   white-space: nowrap; }
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 0c93eeee01435..7c85d02f18652 100644
+index 0c93eeee014..7c85d02f186 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -36,7 +36,9 @@ export interface Hero {
@@ -177,7 +177,7 @@ index 0c93eeee01435..7c85d02f18652 100644
  const HEROES: Hero[] = RU ?
      [
 diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index e45adfe38d8c1..7dbeccf4b170f 100644
+index e45adfe38d8..7dbeccf4b17 100644
 --- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
 @@ -151,6 +151,8 @@ export class MeridianRemixPanelElement extends CrLitElement {

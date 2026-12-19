@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 00:50:08 +0400
-Subject: [PATCH 211/535] Meridian: OpenCode answers Ask again (no --dir); the
+Subject: [PATCH 211/558] Meridian: OpenCode answers Ask again (no --dir); the
  conversation in Ask can be selected
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -12,7 +12,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 10 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/ai/providers.cc b/chrome/browser/meridian/ai/providers.cc
-index 123cdc7e506a9..adf5d07f90bda 100644
+index 123cdc7e506..adf5d07f90b 100644
 --- a/chrome/browser/meridian/ai/providers.cc
 +++ b/chrome/browser/meridian/ai/providers.cc
 @@ -568,7 +568,9 @@ CommandSpec BuildCommand(const Provider& p,
@@ -27,7 +27,7 @@ index 123cdc7e506a9..adf5d07f90bda 100644
        spec.args.push_back("--agent");
        spec.args.push_back("meridian");
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
-index ce066eccc6fe8..46ac0cc07e0cc 100644
+index ce066eccc6f..46ac0cc07e0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.css
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.css
 @@ -219,3 +219,10 @@ textarea {

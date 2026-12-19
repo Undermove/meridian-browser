@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 18:24:00 +0400
-Subject: [PATCH 066/535] Meridian: a Little Window on an empty page starts in
+Subject: [PATCH 066/558] Meridian: a Little Window on an empty page starts in
  the command bar
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 18 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 38014e2641ed1..043ab29bea4ab 100644
+index 38014e2641e..043ab29bea4 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -161,7 +161,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -33,7 +33,7 @@ index 38014e2641ed1..043ab29bea4ab 100644
          @meridian-preset="${this.onMeridianPreset_}">
      </meridian-home>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index b3c571df90f4b..a5850474603a3 100644
+index b3c571df90f..a5850474603 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -214,6 +214,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -58,7 +58,7 @@ index b3c571df90f4b..a5850474603a3 100644
          changed.has('sidebarPeek_' as keyof WebuiBrowserAppElement) ||
          changed.has('little_' as keyof WebuiBrowserAppElement)) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.css b/chrome/browser/resources/webui_browser/meridian/home.css
-index 3321671316fe8..6d2d3dbbfaf3f 100644
+index 3321671316f..6d2d3dbbfaf 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.css
 +++ b/chrome/browser/resources/webui_browser/meridian/home.css
 @@ -670,3 +670,10 @@ kbd {
@@ -73,7 +73,7 @@ index 3321671316fe8..6d2d3dbbfaf3f 100644
 +  display: none;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.ts b/chrome/browser/resources/webui_browser/meridian/home.ts
-index 53d7654caddf5..1256ddb04f275 100644
+index 53d7654cadd..1256ddb04f2 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.ts
 @@ -132,6 +132,8 @@ export class MeridianHomeElement extends CrLitElement {

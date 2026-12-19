@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 28 Nov 2026 13:38:36 +0400
-Subject: [PATCH 403/535] Meridian: Customize ships one plugin and lets the
+Subject: [PATCH 403/558] Meridian: Customize ships one plugin and lets the
  list rename and delete
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 216 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/customizations.cc b/chrome/browser/meridian/workbench/customizations.cc
-index f1975cd11a614..4555f8ab74fc7 100644
+index f1975cd11a6..4555f8ab74f 100644
 --- a/chrome/browser/meridian/workbench/customizations.cc
 +++ b/chrome/browser/meridian/workbench/customizations.cc
 @@ -12,6 +12,7 @@
@@ -120,7 +120,7 @@ index f1975cd11a614..4555f8ab74fc7 100644
 +
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/customizations.h b/chrome/browser/meridian/workbench/customizations.h
-index b89075cfb8f45..43cdcc3dd89df 100644
+index b89075cfb8f..43cdcc3dd89 100644
 --- a/chrome/browser/meridian/workbench/customizations.h
 +++ b/chrome/browser/meridian/workbench/customizations.h
 @@ -46,6 +46,18 @@ std::string SnapshotCustom(const base::FilePath& root,
@@ -143,7 +143,7 @@ index b89075cfb8f45..43cdcc3dd89df 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CUSTOMIZATIONS_H_
 diff --git a/chrome/browser/meridian/workbench/customizations_texts.h b/chrome/browser/meridian/workbench/customizations_texts.h
-index 4b98ecb07f8b3..e9d64256f565a 100644
+index 4b98ecb07f8..e9d64256f56 100644
 --- a/chrome/browser/meridian/workbench/customizations_texts.h
 +++ b/chrome/browser/meridian/workbench/customizations_texts.h
 @@ -27,6 +27,19 @@ workbenchPlugin({ id: 'hello', name: 'Hello button' }, (api) => {
@@ -209,7 +209,7 @@ index 4b98ecb07f8b3..e9d64256f565a 100644
  )meridian";
  
 diff --git a/chrome/browser/meridian/workbench/customizations_unittest.cc b/chrome/browser/meridian/workbench/customizations_unittest.cc
-index 0327345888f6c..c6921dff99845 100644
+index 0327345888f..c6921dff998 100644
 --- a/chrome/browser/meridian/workbench/customizations_unittest.cc
 +++ b/chrome/browser/meridian/workbench/customizations_unittest.cc
 @@ -6,6 +6,7 @@
@@ -274,7 +274,7 @@ index 0327345888f6c..c6921dff99845 100644
  }  // namespace
  }  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 470a26de5d045..f4a1e034f621b 100644
+index 470a26de5d0..f4a1e034f62 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -1189,9 +1189,13 @@ void WorkbenchHandler::CustomCall(const std::string& method,
@@ -348,7 +348,7 @@ index 470a26de5d045..f4a1e034f621b 100644
      files_->PostTaskAndReplyWithResult(
          FROM_HERE,
 diff --git a/chrome/browser/meridian/workbench/workbench_service.cc b/chrome/browser/meridian/workbench/workbench_service.cc
-index 0d76244572e32..ed925f35011f8 100644
+index 0d76244572e..ed925f35011 100644
 --- a/chrome/browser/meridian/workbench/workbench_service.cc
 +++ b/chrome/browser/meridian/workbench/workbench_service.cc
 @@ -38,12 +38,13 @@ WorkbenchService::WorkbenchService(Profile* profile)

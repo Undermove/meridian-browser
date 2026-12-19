@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sat, 21 Nov 2026 19:38:56 +0400
-Subject: [PATCH 227/535] Meridian: tables in AI answers; clearer setup
+Subject: [PATCH 227/558] Meridian: tables in AI answers; clearer setup
  messages; 0.6.23
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 89 insertions(+), 9 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/ai_service.cc b/chrome/browser/meridian/ai/ai_service.cc
-index 2f2adaf9c472c..193f1e668e78e 100644
+index 2f2adaf9c47..193f1e668e7 100644
 --- a/chrome/browser/meridian/ai/ai_service.cc
 +++ b/chrome/browser/meridian/ai/ai_service.cc
 @@ -1086,8 +1086,8 @@ void AiService::Chat(Request request, EventCallback events) {
@@ -32,7 +32,7 @@ index 2f2adaf9c472c..193f1e668e78e 100644
    }
    if (provider != "api") {
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index cc80f7bc08b1c..f456642d9b949 100644
+index cc80f7bc08b..f456642d9b9 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -563,7 +563,7 @@ void BoostTabHelper::OnOutline(
@@ -45,7 +45,7 @@ index cc80f7bc08b1c..f456642d9b949 100644
      return;
    }
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 8f31d856e607c..8cbe804c16482 100644
+index 8f31d856e60..8cbe804c164 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@
@@ -58,7 +58,7 @@ index 8f31d856e607c..8cbe804c16482 100644
  // GitHub's latest release of Meridian.
  inline constexpr char kFeed[] =
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.css b/chrome/browser/resources/webui_browser/meridian/ask.css
-index 1350469174eeb..d3934fbf86179 100644
+index 1350469174e..d3934fbf861 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.css
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.css
 @@ -135,6 +135,38 @@ button:disabled {
@@ -101,7 +101,7 @@ index 1350469174eeb..d3934fbf86179 100644
    padding: 10px 12px;
    border-radius: 8px;
 diff --git a/chrome/browser/resources/webui_browser/meridian/markdown.ts b/chrome/browser/resources/webui_browser/meridian/markdown.ts
-index d121beb4c8194..5041ad6bf05d7 100644
+index d121beb4c81..5041ad6bf05 100644
 --- a/chrome/browser/resources/webui_browser/meridian/markdown.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/markdown.ts
 @@ -3,7 +3,7 @@
@@ -180,7 +180,7 @@ index d121beb4c8194..5041ad6bf05d7 100644
        i++;
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index b0e030c9ccde2..54004163a7a66 100644
+index b0e030c9ccd..54004163a7a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -188,10 +188,12 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -200,7 +200,7 @@ index b0e030c9ccde2..54004163a7a66 100644
                        @click="${this.onRestartClick_}">Restart Claude</button>` :
                      ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index c48a18d097dcf..1311cc1dcce67 100644
+index c48a18d097d..1311cc1dcce 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -161,6 +161,9 @@ export class MeridianOnboardingElement extends CrLitElement {

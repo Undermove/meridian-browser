@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 11:51:24 +0400
-Subject: [PATCH 279/535] Meridian: choose the space (Little window, tab menu,
+Subject: [PATCH 279/558] Meridian: choose the space (Little window, tab menu,
  Peek)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -36,7 +36,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  9 files changed, 372 insertions(+), 63 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index ebd3e27b0758a..4c621aa27c360 100644
+index ebd3e27b075..4c621aa27c3 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -953,4 +953,12 @@ interface SidebarHandler {
@@ -53,7 +53,7 @@ index ebd3e27b0758a..4c621aa27c360 100644
 +  MoveTabToSpaceAndShow(tabs_api.mojom.NodeId tab_id, string space_id);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index e129d3af339f8..6f1ca45342fd6 100644
+index e129d3af339..6f1ca45342f 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -3275,10 +3275,53 @@ void SidebarHandler::ActivateSpaceHere(const std::string& space_id) {
@@ -130,7 +130,7 @@ index e129d3af339f8..6f1ca45342fd6 100644
  
  void SidebarHandler::MoveTodayTab(const tabs_api::NodeId& tab_id,
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 81851dd3b153b..95ce8a45f8703 100644
+index 81851dd3b15..95ce8a45f87 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -320,6 +320,11 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -157,7 +157,7 @@ index 81851dd3b153b..95ce8a45f8703 100644
    // JSON for the page.
    std::string MissionJson(base::DictValue snapshot);
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 9c27233c7d5fd..28046f5585b42 100644
+index 9c27233c7d5..28046f5585b 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -594,29 +594,58 @@ cr-icon-button[hidden] {
@@ -299,7 +299,7 @@ index 9c27233c7d5fd..28046f5585b42 100644
    flex-direction: column;
  }
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 6f89343a6728e..d1afe426a449f 100644
+index 6f89343a672..d1afe426a44 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -213,25 +213,37 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -378,7 +378,7 @@ index 6f89343a6728e..d1afe426a449f 100644
      <content-region id="contentRegion"
          ?showing-side-panel="${this.showingSidePanel_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 46ca47b388f5b..30df16f5b1956 100644
+index 46ca47b388f..30df16f5b19 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -202,6 +202,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
@@ -549,7 +549,7 @@ index 46ca47b388f5b..30df16f5b1956 100644
  
    protected onOpenInMeridianClick_() {
 diff --git a/chrome/browser/resources/webui_browser/content_region.css b/chrome/browser/resources/webui_browser/content_region.css
-index dcb729d1995c9..f57079e60e584 100644
+index dcb729d1995..f57079e60e5 100644
 --- a/chrome/browser/resources/webui_browser/content_region.css
 +++ b/chrome/browser/resources/webui_browser/content_region.css
 @@ -183,3 +183,32 @@ cr-tab-webview.active {
@@ -586,7 +586,7 @@ index dcb729d1995c9..f57079e60e584 100644
 +  outline-offset: 1px;
 +}
 diff --git a/chrome/browser/resources/webui_browser/content_region.ts b/chrome/browser/resources/webui_browser/content_region.ts
-index 28504e059af2a..f4cf56b8e2600 100644
+index 28504e059af..f4cf56b8e26 100644
 --- a/chrome/browser/resources/webui_browser/content_region.ts
 +++ b/chrome/browser/resources/webui_browser/content_region.ts
 @@ -12,6 +12,23 @@ import {getCss} from './content_region.css.js';
@@ -686,7 +686,7 @@ index 28504e059af2a..f4cf56b8e2600 100644
    private onWebviewFocusIn_ = (e: Event) => {
      const webview = e.currentTarget as TabWebviewElement;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index e74506dea8a73..feac27314c768 100644
+index e74506dea8a..feac27314c7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1435,6 +1435,11 @@ export class MeridianSidebarElement extends CrLitElement implements

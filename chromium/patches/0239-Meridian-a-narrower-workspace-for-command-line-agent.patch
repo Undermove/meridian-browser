@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:49:48 +0400
-Subject: [PATCH 239/535] Meridian: a narrower workspace for command-line
+Subject: [PATCH 239/558] Meridian: a narrower workspace for command-line
  agents
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 69 insertions(+), 8 deletions(-)
 
 diff --git a/chrome/browser/meridian/ai/local_agents.cc b/chrome/browser/meridian/ai/local_agents.cc
-index 4ab4cc9241662..4776188fd84d5 100644
+index 4ab4cc92416..4776188fd84 100644
 --- a/chrome/browser/meridian/ai/local_agents.cc
 +++ b/chrome/browser/meridian/ai/local_agents.cc
 @@ -190,6 +190,58 @@ std::vector<LocalAgents::Status> ListBlocking() {
@@ -99,7 +99,7 @@ index 4ab4cc9241662..4776188fd84d5 100644
    if (p->id == "claude-code") {
      // Its own sign-in (the plan), not a key from the environment or the
 diff --git a/chrome/browser/meridian/ai/process_runner.cc b/chrome/browser/meridian/ai/process_runner.cc
-index 087b238817095..a8b4aafeaaa6c 100644
+index 087b2388170..a8b4aafeaaa 100644
 --- a/chrome/browser/meridian/ai/process_runner.cc
 +++ b/chrome/browser/meridian/ai/process_runner.cc
 @@ -360,7 +360,8 @@ std::vector<base::FilePath> SensitivePaths(const base::FilePath& home) {
@@ -136,7 +136,7 @@ index 087b238817095..a8b4aafeaaa6c 100644
    std::vector<std::string> out = {"/usr/bin/sandbox-exec", "-p", profile};
    out.insert(out.end(), params.begin(), params.end());
 diff --git a/chrome/browser/meridian/ai/process_runner.h b/chrome/browser/meridian/ai/process_runner.h
-index e76745a72c1e5..8b7ddbd5ebc48 100644
+index e76745a72c1..8b7ddbd5ebc 100644
 --- a/chrome/browser/meridian/ai/process_runner.h
 +++ b/chrome/browser/meridian/ai/process_runner.h
 @@ -85,13 +85,14 @@ std::vector<base::FilePath> SensitivePaths(const base::FilePath& home);

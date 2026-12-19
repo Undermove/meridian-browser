@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 14:12:25 +0400
-Subject: [PATCH 291/535] Meridian: live folders fed by an RSS/Atom feed or a
+Subject: [PATCH 291/558] Meridian: live folders fed by an RSS/Atom feed or a
  GitHub search
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -38,7 +38,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/live_folders.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index d39e12ce11a35..da462ca2aa28e 100644
+index d39e12ce11a..da462ca2aa2 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -407,6 +407,8 @@ source_set("meridian") {
@@ -60,7 +60,7 @@ index d39e12ce11a35..da462ca2aa28e 100644
      "//components/viz/host",
 diff --git a/chrome/browser/meridian/live_folders.cc b/chrome/browser/meridian/live_folders.cc
 new file mode 100644
-index 0000000000000..fbf8cf4ba69ce
+index 00000000000..fbf8cf4ba69
 --- /dev/null
 +++ b/chrome/browser/meridian/live_folders.cc
 @@ -0,0 +1,414 @@
@@ -480,7 +480,7 @@ index 0000000000000..fbf8cf4ba69ce
 +}  // namespace meridian::live_folders
 diff --git a/chrome/browser/meridian/live_folders.h b/chrome/browser/meridian/live_folders.h
 new file mode 100644
-index 0000000000000..9301e27304f4e
+index 00000000000..9301e27304f
 --- /dev/null
 +++ b/chrome/browser/meridian/live_folders.h
 @@ -0,0 +1,56 @@
@@ -541,7 +541,7 @@ index 0000000000000..9301e27304f4e
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_LIVE_FOLDERS_H_
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 5c53b94b7a610..2bc03357c475c 100644
+index 5c53b94b7a6..2bc03357c47 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -17,6 +17,8 @@ struct Item {
@@ -564,7 +564,7 @@ index 5c53b94b7a610..2bc03357c475c 100644
 +  SetFolderLive(string item_id, url.mojom.Url url) => (string error);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index dc11a83556a8c..b2318e9213eaf 100644
+index dc11a83556a..b2318e9213e 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -143,6 +143,7 @@
@@ -641,7 +641,7 @@ index dc11a83556a8c..b2318e9213eaf 100644
    if (tabs::TabInterface* tab = TabFor(tab_id)) {
      TabSharingUIViews::ShareInstead(tab->GetContents());
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index b98574095cc4b..f1f172c097ebf 100644
+index b98574095cc..f1f172c097e 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -327,6 +327,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -655,7 +655,7 @@ index b98574095cc4b..f1f172c097ebf 100644
    void CanShareTabInstead(const tabs_api::NodeId& tab_id,
                            CanShareTabInsteadCallback callback) override;
 diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
-index d8d03fd6048fa..fb8424bb29642 100644
+index d8d03fd6048..fb8424bb296 100644
 --- a/chrome/browser/meridian/sidebar_service.cc
 +++ b/chrome/browser/meridian/sidebar_service.cc
 @@ -5,6 +5,7 @@
@@ -772,7 +772,7 @@ index d8d03fd6048fa..fb8424bb29642 100644
                              std::vector<Item> favorites) {
    for (Space& space : spaces) {
 diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
-index c75df760463d0..3fb343c5ec600 100644
+index c75df760463..3fb343c5ec6 100644
 --- a/chrome/browser/meridian/sidebar_service.h
 +++ b/chrome/browser/meridian/sidebar_service.h
 @@ -49,6 +49,9 @@ struct Item {
@@ -801,7 +801,7 @@ index c75df760463d0..3fb343c5ec600 100644
    // Import (from Arc): adds `spaces` after the existing ones, or in place of
    // the untouched first space, and the `favorites` not there yet (by URL).
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index b6591269f1583..4877d89d7b44c 100644
+index b6591269f15..4877d89d7b4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -23,7 +23,15 @@ ${this.item?.isFolder ? html`
@@ -822,7 +822,7 @@ index b6591269f1583..4877d89d7b44c 100644
      <div class="children">
        ${repeat(this.item.children, c => c.id, c => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index 4bf5346bd9f7c..d5cf3df838a9f 100644
+index 4bf5346bd9f..d5cf3df838a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -167,6 +167,10 @@ export class MeridianItemElement extends CrLitElement {
@@ -837,7 +837,7 @@ index 4bf5346bd9f7c..d5cf3df838a9f 100644
      this.host?.onRenameBlur(e, 'url:' + this.item!.id, false);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index f71a87baf9d7b..eb6c2b97d0e1b 100644
+index f71a87baf9d..eb6c2b97d0e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -323,6 +323,15 @@ input.rename {
@@ -857,7 +857,7 @@ index f71a87baf9d7b..eb6c2b97d0e1b 100644
     the tab loads again. */
  .row.asleep .favicon {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 1b65020ba0f98..4136004af6c2f 100644
+index 1b65020ba0f..4136004af6c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1885,6 +1885,14 @@ export class MeridianSidebarElement extends CrLitElement implements

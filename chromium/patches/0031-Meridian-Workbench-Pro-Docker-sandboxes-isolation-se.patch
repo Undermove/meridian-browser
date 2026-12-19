@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 03:19:42 +0400
-Subject: [PATCH 031/535] Meridian Workbench Pro: Docker sandboxes (isolation,
+Subject: [PATCH 031/558] Meridian Workbench Pro: Docker sandboxes (isolation,
  secrets file, review), Mission Control from inside containers
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/sandbox_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index b2a495992669b..5d8175d85459d 100644
+index b2a49599266..5d8175d8545 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -74,6 +74,8 @@ source_set("workbench_core") {
@@ -52,7 +52,7 @@ index b2a495992669b..5d8175d85459d 100644
      "workbench/terminal_unittest.cc",
    ]
 diff --git a/chrome/browser/meridian/mission/event_channel.cc b/chrome/browser/meridian/mission/event_channel.cc
-index 693f65570bd8d..f410940f2b1b1 100644
+index 693f65570bd..f410940f2b1 100644
 --- a/chrome/browser/meridian/mission/event_channel.cc
 +++ b/chrome/browser/meridian/mission/event_channel.cc
 @@ -7,6 +7,7 @@
@@ -212,7 +212,7 @@ index 693f65570bd8d..f410940f2b1b1 100644
    return server_->Register(session);
  }
 diff --git a/chrome/browser/meridian/mission/event_channel.h b/chrome/browser/meridian/mission/event_channel.h
-index e845e56c11066..54e84cc58b9dc 100644
+index e845e56c110..54e84cc58b9 100644
 --- a/chrome/browser/meridian/mission/event_channel.h
 +++ b/chrome/browser/meridian/mission/event_channel.h
 @@ -46,6 +46,14 @@ class EventChannel {
@@ -231,7 +231,7 @@ index e845e56c11066..54e84cc58b9dc 100644
  
   private:
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 247beb443c869..4afc730696580 100644
+index 247beb443c8..4afc7306965 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -21,7 +21,9 @@
@@ -343,7 +343,7 @@ index 247beb443c869..4afc730696580 100644
      }
    }
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index a3c6cb77d0295..0e4f1703a7632 100644
+index a3c6cb77d02..0e4f1703a76 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -23,6 +23,10 @@
@@ -382,7 +382,7 @@ index a3c6cb77d0295..0e4f1703a7632 100644
        const std::string& node_id);
 diff --git a/chrome/browser/meridian/workbench/sandbox.cc b/chrome/browser/meridian/workbench/sandbox.cc
 new file mode 100644
-index 0000000000000..a665dd8af4db5
+index 00000000000..a665dd8af4d
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/sandbox.cc
 @@ -0,0 +1,553 @@
@@ -941,7 +941,7 @@ index 0000000000000..a665dd8af4db5
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/sandbox.h b/chrome/browser/meridian/workbench/sandbox.h
 new file mode 100644
-index 0000000000000..c4dd57b0b5306
+index 00000000000..c4dd57b0b53
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/sandbox.h
 @@ -0,0 +1,98 @@
@@ -1045,7 +1045,7 @@ index 0000000000000..c4dd57b0b5306
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_SANDBOX_H_
 diff --git a/chrome/browser/meridian/workbench/sandbox_unittest.cc b/chrome/browser/meridian/workbench/sandbox_unittest.cc
 new file mode 100644
-index 0000000000000..bb20ecdd9c90c
+index 00000000000..bb20ecdd9c9
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/sandbox_unittest.cc
 @@ -0,0 +1,99 @@
@@ -1149,7 +1149,7 @@ index 0000000000000..bb20ecdd9c90c
 +}  // namespace
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 79817e3ea45b4..5b1ddc0063808 100644
+index 79817e3ea45..5b1ddc00638 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -23,6 +23,8 @@
@@ -1598,7 +1598,7 @@ index 79817e3ea45b4..5b1ddc0063808 100644
    // The counts for the topbar chip.
    base::DictValue counts = snapshot.FindDict("counts")->Clone();
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index bed56cc0d7080..6c00e57e389c2 100644
+index bed56cc0d70..6c00e57e389 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -81,6 +81,12 @@ class WorkbenchHandler : public content::WebUIMessageHandler,

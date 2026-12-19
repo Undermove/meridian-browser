@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 10 Dec 2026 13:27:53 +0400
-Subject: [PATCH 520/535] Meridian: muted Workbench chats send no notifications
+Subject: [PATCH 520/558] Meridian: muted Workbench chats send no notifications
  and aren't counted on the app icon; unread and muted come back after a
  restart
 
@@ -20,7 +20,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  4 files changed, 56 insertions(+), 7 deletions(-)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 046edb418065f..fdcb54ce03f97 100644
+index 046edb41806..fdcb54ce03f 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -1706,7 +1706,8 @@ base::DictValue MissionControl::Counts() const {
@@ -88,7 +88,7 @@ index 046edb418065f..fdcb54ce03f97 100644
    // An agent can flip between waiting and working as fast as its hooks fire.
    std::string key = root ? root->id : node.id;
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index df3817c783bde..33d03772167ff 100644
+index df3817c783b..33d03772167 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -8,6 +8,7 @@
@@ -129,7 +129,7 @@ index df3817c783bde..33d03772167ff 100644
    base::OneShotTimer flush_;
    base::ImportantFileWriter history_writer_;
 diff --git a/chrome/browser/meridian/workbench/session_host.cc b/chrome/browser/meridian/workbench/session_host.cc
-index b8c85d7206870..f86faa5d68b04 100644
+index b8c85d72068..f86faa5d68b 100644
 --- a/chrome/browser/meridian/workbench/session_host.cc
 +++ b/chrome/browser/meridian/workbench/session_host.cc
 @@ -201,6 +201,8 @@ struct Session {
@@ -163,7 +163,7 @@ index b8c85d7206870..f86faa5d68b04 100644
        notes_.Append(note.Clone());
        if (notes_.size() > 20) {
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index f2871e2218c5c..f3ee73967d133 100644
+index f2871e2218c..f3ee73967d1 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -7,6 +7,7 @@

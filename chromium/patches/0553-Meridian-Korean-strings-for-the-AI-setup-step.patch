@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <geonha-gorgeous@users.noreply.github.com>
 Date: Fri, 18 Dec 2026 12:39:22 +0400
-Subject: [PATCH 553/553] Meridian: Korean strings for the AI setup step
+Subject: [PATCH 553/558] Meridian: Korean strings for the AI setup step
 
 Keep untranslated labels in English and retain Russian UI behavior.
 From PR #449 by @geonha-gorgeous.

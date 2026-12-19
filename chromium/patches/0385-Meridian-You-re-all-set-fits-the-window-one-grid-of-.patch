@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 18:20:21 +0400
-Subject: [PATCH 385/535] =?UTF-8?q?Meridian:=20=C2=ABYou're=20all=20set?=
+Subject: [PATCH 385/558] =?UTF-8?q?Meridian:=20=C2=ABYou're=20all=20set?=
  =?UTF-8?q?=C2=BB=20fits=20the=20window,=20one=20grid=20of=20tiles?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -40,7 +40,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/layout_tests/cdp.mjs b/chrome/browser/resources/webui_browser/meridian/layout_tests/cdp.mjs
 new file mode 100644
-index 0000000000000..7401393a7b348
+index 00000000000..7401393a7b3
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/layout_tests/cdp.mjs
 @@ -0,0 +1,57 @@
@@ -103,7 +103,7 @@ index 0000000000000..7401393a7b348
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/layout_tests/onboarding_done.test.mjs b/chrome/browser/resources/webui_browser/meridian/layout_tests/onboarding_done.test.mjs
 new file mode 100644
-index 0000000000000..7a4647e102b57
+index 00000000000..7a4647e102b
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/layout_tests/onboarding_done.test.mjs
 @@ -0,0 +1,213 @@
@@ -321,7 +321,7 @@ index 0000000000000..7a4647e102b57
 +  assert.deepEqual(misses, []);
 +});
 diff --git a/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs b/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs
-index 49d14d902b3bf..3e02e669abccf 100644
+index 49d14d902b3..3e02e669abc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs
 +++ b/chrome/browser/resources/webui_browser/meridian/layout_tests/url_pill.test.mjs
 @@ -15,19 +15,15 @@
@@ -394,7 +394,7 @@ index 49d14d902b3bf..3e02e669abccf 100644
  const misses = [];
  const near = (a, b, tol, what) => {
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
-index 0fc0ff998d2c0..a9bbd8211aedb 100644
+index 0fc0ff998d2..a9bbd8211ae 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 @@ -1193,6 +1193,105 @@ kbd {
@@ -504,7 +504,7 @@ index 0fc0ff998d2c0..a9bbd8211aedb 100644
  
  /* Both Arc and Chrome are here: where to move in from. */
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index faa1dd6ed8696..4cee606cb66ff 100644
+index faa1dd6ed86..4cee606cb66 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -273,7 +273,7 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -550,7 +550,7 @@ index faa1dd6ed8696..4cee606cb66ff 100644
              ${this.checks_.length ? html`
                <div class="checks" id="checks">
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 8b38b84bd135c..ac948153edead 100644
+index 8b38b84bd13..ac948153ede 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -182,6 +182,7 @@ export class MeridianOnboardingElement extends CrLitElement {

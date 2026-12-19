@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 16 Nov 2026 00:23:28 +0400
-Subject: [PATCH 136/535] Meridian: the command bar doesn't open under Settings
+Subject: [PATCH 136/558] Meridian: the command bar doesn't open under Settings
 
 Settings covers the window, above the command bar: New Tab's shortcut with
 Settings open put the bar behind it and gave it the keys. While Settings is
@@ -13,7 +13,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  1 file changed, 5 insertions(+)
 
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index 3d8a8cce6566d..c7c937661a978 100644
+index 3d8a8cce656..c7c937661a9 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -1012,6 +1012,11 @@ export class WebuiBrowserAppElement extends CrLitElement {

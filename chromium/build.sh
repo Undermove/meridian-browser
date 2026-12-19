@@ -17,8 +17,9 @@ if [ "$ARGS" != "$(cat "$DIR/src/out/Release/args.gn" 2>/dev/null)" ]; then
   printf '%s\n' "$ARGS" > "$DIR/src/out/Release/args.gn"
   (cd "$DIR/src" && gn gen out/Release >/dev/null)
 fi
+# MERIDIAN_BUILD_JOBS: fewer compile jobs (19.12: a build after a Chromium update ran the Mac out of memory).
 "$HERE/tools/clean_temp.sh" || true
-cd "$DIR/src" && keep_awake autoninja -C out/Release chrome
+cd "$DIR/src" && keep_awake autoninja ${MERIDIAN_BUILD_JOBS:+-j "$MERIDIAN_BUILD_JOBS"} -C out/Release chrome
 RES="$(meridian_resources "$DIR/src/out/Release")"
 # Ad blocking rules: fetched again when missing or older than a week.
 RULES="$RES/meridian_adblock.dat"

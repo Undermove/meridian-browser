@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 18:20:27 +0400
-Subject: [PATCH 014/535] Meridian: Air Traffic Control (route links from other
+Subject: [PATCH 014/558] Meridian: Air Traffic Control (route links from other
  apps by rule)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/atc_unittest.cc
 
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index a6a62405d8a78..21b42db962b74 100644
+index a6a62405d8a..21b42db962b 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -2670,11 +2670,11 @@ void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
@@ -41,7 +41,7 @@ index a6a62405d8a78..21b42db962b74 100644
        other_tabs.push_back(tab);
      }
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index bf28ddcfc9f8b..1ec7c7d3d0e99 100644
+index bf28ddcfc9f..1ec7c7d3d0e 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -18,6 +18,8 @@ mojom("mojo_bindings") {
@@ -86,7 +86,7 @@ index bf28ddcfc9f8b..1ec7c7d3d0e99 100644
  }
 diff --git a/chrome/browser/meridian/atc.cc b/chrome/browser/meridian/atc.cc
 new file mode 100644
-index 0000000000000..27044b9f89c74
+index 00000000000..27044b9f89c
 --- /dev/null
 +++ b/chrome/browser/meridian/atc.cc
 @@ -0,0 +1,136 @@
@@ -228,7 +228,7 @@ index 0000000000000..27044b9f89c74
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/atc.h b/chrome/browser/meridian/atc.h
 new file mode 100644
-index 0000000000000..81c71de7999f2
+index 00000000000..81c71de7999
 --- /dev/null
 +++ b/chrome/browser/meridian/atc.h
 @@ -0,0 +1,52 @@
@@ -286,7 +286,7 @@ index 0000000000000..81c71de7999f2
 +#endif  // CHROME_BROWSER_MERIDIAN_ATC_H_
 diff --git a/chrome/browser/meridian/atc_unittest.cc b/chrome/browser/meridian/atc_unittest.cc
 new file mode 100644
-index 0000000000000..f9114c8633701
+index 00000000000..f9114c86337
 --- /dev/null
 +++ b/chrome/browser/meridian/atc_unittest.cc
 @@ -0,0 +1,71 @@
@@ -362,7 +362,7 @@ index 0000000000000..f9114c8633701
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/little_window.cc b/chrome/browser/meridian/little_window.cc
-index 95c66d29dc856..6ea8c51202ade 100644
+index 95c66d29dc8..6ea8c51202a 100644
 --- a/chrome/browser/meridian/little_window.cc
 +++ b/chrome/browser/meridian/little_window.cc
 @@ -8,11 +8,18 @@
@@ -442,7 +442,7 @@ index 95c66d29dc856..6ea8c51202ade 100644
 +
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/little_window.h b/chrome/browser/meridian/little_window.h
-index fcaf8669f15ba..48d44bccdaf64 100644
+index fcaf8669f15..48d44bccdaf 100644
 --- a/chrome/browser/meridian/little_window.h
 +++ b/chrome/browser/meridian/little_window.h
 @@ -18,6 +18,15 @@ BrowserWindowInterface* OpenLittleWindow(Profile* profile, const GURL& url);
@@ -462,7 +462,7 @@ index fcaf8669f15ba..48d44bccdaf64 100644
  
  #endif  // CHROME_BROWSER_MERIDIAN_LITTLE_WINDOW_H_
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 52e74ef988926..a39868079ed1a 100644
+index 52e74ef9889..a39868079ed 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -18,10 +18,7 @@
@@ -507,7 +507,7 @@ index 52e74ef988926..a39868079ed1a 100644
    // The last tab leaving closes this window (and this handler), so nothing
    // touches `this` after the detach.
 diff --git a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
-index 69141d4c13d14..91f5e95151dbc 100644
+index 69141d4c13d..91f5e95151d 100644
 --- a/chrome/browser/prefs/BUILD.gn
 +++ b/chrome/browser/prefs/BUILD.gn
 @@ -85,6 +85,7 @@ source_set("impl") {
@@ -519,7 +519,7 @@ index 69141d4c13d14..91f5e95151dbc 100644
      "//chrome/browser/media/router/discovery/access_code:access_code_cast_feature",
      "//chrome/browser/media/webrtc",
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 9a3e612b5203b..4c9fc7b659f02 100644
+index 9a3e612b520..4c9fc7b659f 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
 @@ -43,6 +43,7 @@

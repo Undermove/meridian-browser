@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 17:09:59 +0400
-Subject: [PATCH 160/535] Meridian: Claude Code's status line feeds the
+Subject: [PATCH 160/558] Meridian: Claude Code's status line feeds the
  Workbench (usage limits, context, session name); Context Insights
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -21,7 +21,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/workbench/context_insights.h
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 32813c79f2297..7e241cbc078d6 100644
+index 32813c79f22..7e241cbc078 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -142,6 +142,8 @@ source_set("workbench_core") {
@@ -34,7 +34,7 @@ index 32813c79f2297..7e241cbc078d6 100644
    public_deps = [
      ":test_switches", "//base" ]
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 06a6cd82d97d4..d1554f8c9d122 100644
+index 06a6cd82d97..d1554f8c9d1 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -240,7 +240,9 @@ std::optional<workbench::SandboxMount> MissionControl::MakeSandboxMount(
@@ -137,7 +137,7 @@ index 06a6cd82d97d4..d1554f8c9d122 100644
    }
    return base::DictValue()
 diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
-index 0e4f1703a7632..57f104467d1fd 100644
+index 0e4f1703a76..57f104467d1 100644
 --- a/chrome/browser/meridian/mission/mission_control.h
 +++ b/chrome/browser/meridian/mission/mission_control.h
 @@ -73,6 +73,9 @@ class MissionControl : public KeyedService,
@@ -171,7 +171,7 @@ index 0e4f1703a7632..57f104467d1fd 100644
  
    Node* AddNode(Node node);
 diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
-index 6f9cd5e1781ca..32c58ed83f926 100644
+index 6f9cd5e1781..32c58ed83f9 100644
 --- a/chrome/browser/meridian/mission/mission_hook.cc
 +++ b/chrome/browser/meridian/mission/mission_hook.cc
 @@ -9,16 +9,27 @@
@@ -455,7 +455,7 @@ index 6f9cd5e1781ca..32c58ed83f926 100644
      Send(FromClaudeEvent(ev->GetDict()));
    }
 diff --git a/chrome/browser/meridian/mission/mission_hook.h b/chrome/browser/meridian/mission/mission_hook.h
-index b28be2f71a38b..3e9534d4ef6da 100644
+index b28be2f71a3..3e9534d4ef6 100644
 --- a/chrome/browser/meridian/mission/mission_hook.h
 +++ b/chrome/browser/meridian/mission/mission_hook.h
 @@ -25,6 +25,11 @@ int RunMissionHook(int argc, const char** argv);
@@ -472,7 +472,7 @@ index b28be2f71a38b..3e9534d4ef6da 100644
  
 diff --git a/chrome/browser/meridian/workbench/context_insights.cc b/chrome/browser/meridian/workbench/context_insights.cc
 new file mode 100644
-index 0000000000000..2d42c35feba25
+index 00000000000..2d42c35feba
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/context_insights.cc
 @@ -0,0 +1,857 @@
@@ -1335,7 +1335,7 @@ index 0000000000000..2d42c35feba25
 +}  // namespace meridian::workbench
 diff --git a/chrome/browser/meridian/workbench/context_insights.h b/chrome/browser/meridian/workbench/context_insights.h
 new file mode 100644
-index 0000000000000..7c0d96688e332
+index 00000000000..7c0d96688e3
 --- /dev/null
 +++ b/chrome/browser/meridian/workbench/context_insights.h
 @@ -0,0 +1,103 @@
@@ -1443,7 +1443,7 @@ index 0000000000000..7c0d96688e332
 +
 +#endif  // CHROME_BROWSER_MERIDIAN_WORKBENCH_CONTEXT_INSIGHTS_H_
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
-index 261516b9d8fa5..fefec0ba91fc2 100644
+index 261516b9d8f..fefec0ba91f 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.cc
 +++ b/chrome/browser/meridian/workbench/workbench_handler.cc
 @@ -29,6 +29,7 @@
@@ -1525,7 +1525,7 @@ index 261516b9d8fa5..fefec0ba91fc2 100644
  }
  
 diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
-index b1593c717537c..fed0a033a5995 100644
+index b1593c71753..fed0a033a59 100644
 --- a/chrome/browser/meridian/workbench/workbench_handler.h
 +++ b/chrome/browser/meridian/workbench/workbench_handler.h
 @@ -31,6 +31,7 @@ class Profile;

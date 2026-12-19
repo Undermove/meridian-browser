@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 22:46:56 +0400
-Subject: [PATCH 133/535] Meridian: the command bar finds Settings
+Subject: [PATCH 133/558] Meridian: the command bar finds Settings
 
 Like "search everywhere" in an editor: typed in the command bar, the name
 of a section of Settings ("ai"), of an option in one ("api keys", "block
@@ -31,7 +31,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/browser/resources/webui_browser/meridian/settings_index.ts
 
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index edbc2caa39ba8..362d20b7c5ca2 100644
+index edbc2caa39b..362d20b7c5c 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -62,6 +62,7 @@ build_webui("build") {
@@ -43,7 +43,7 @@ index edbc2caa39ba8..362d20b7c5ca2 100644
      "meridian/sidebar.ts",
      "meridian/tab_row.html.ts",
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index f4583925c46b9..3d8a8cce6566d 100644
+index f4583925c46..3d8a8cce656 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -14,6 +14,7 @@ import './meridian/archive.js';
@@ -76,7 +76,7 @@ index f4583925c46b9..3d8a8cce6566d 100644
        case 'workbench':
          run(Command.kWorkbench);
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index 4b6cfac81e151..62719981fa477 100644
+index 4b6cfac81e1..62719981fa4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -24,6 +24,7 @@ import type {IconName} from './icons.js';
@@ -149,7 +149,7 @@ index 4b6cfac81e151..62719981fa477 100644
                                             -1;
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.css b/chrome/browser/resources/webui_browser/meridian/settings.css
-index 9dec90c912d7e..019d760f33221 100644
+index 9dec90c912d..019d760f332 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.css
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.css
 @@ -611,3 +611,22 @@ select:focus {
@@ -176,7 +176,7 @@ index 9dec90c912d7e..019d760f33221 100644
 +  }
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index a5c63c305e8b8..38a544124de74 100644
+index a5c63c305e8..38a544124de 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -248,7 +248,34 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -228,7 +228,7 @@ index a5c63c305e8b8..38a544124de74 100644
      this.handler_.getAgentClis().then(({clis}) => this.clis_ = clis);
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 new file mode 100644
-index 0000000000000..28a6b433abbe0
+index 00000000000..28a6b433abb
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -0,0 +1,129 @@

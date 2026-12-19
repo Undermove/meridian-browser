@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Sun, 15 Nov 2026 15:14:04 +0400
-Subject: [PATCH 121/535] Meridian: on Windows, no title bar and one bar across
+Subject: [PATCH 121/558] Meridian: on Windows, no title bar and one bar across
  the top, as Arc has there
 
 The browser window on Windows had Windows's own title bar above the UI
@@ -37,7 +37,7 @@ Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
  create mode 100644 chrome/browser/ui/webui_browser/webui_browser_frame_view_win.h
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 9164b5f149f56..35d2a488aae13 100644
+index 9164b5f149f..35d2a488aae 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -720,3 +720,111 @@ cr-icon-button[hidden] {
@@ -153,7 +153,7 @@ index 9164b5f149f56..35d2a488aae13 100644
 +  visibility: hidden;
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 9c3288b82f655..558f483b62886 100644
+index 9c3288b82f6..558f483b628 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -11,6 +11,42 @@ import {keyText} from './meridian/keys.js';
@@ -200,7 +200,7 @@ index 9c3288b82f655..558f483b62886 100644
    <div id="peekShield" @mouseenter="${this.onPeekShieldMouseenter_}"></div>
    <div id="sidebar" @mouseenter="${this.onSidebarMouseenter_}"
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index d0137b129a554..f4583925c46b9 100644
+index d0137b129a5..f4583925c46 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -56,6 +56,7 @@ import type {MeridianSiteControlElement} from './meridian/site_control.js';
@@ -259,7 +259,7 @@ index d0137b129a554..f4583925c46b9 100644
      browserProxyFactory.getInstance().handler.close();
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/keys.ts b/chrome/browser/resources/webui_browser/meridian/keys.ts
-index f5a2dc69826a8..258d87c8550e8 100644
+index f5a2dc69826..258d87c8550 100644
 --- a/chrome/browser/resources/webui_browser/meridian/keys.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/keys.ts
 @@ -8,6 +8,9 @@
@@ -273,7 +273,7 @@ index f5a2dc69826a8..258d87c8550e8 100644
  // Shortcuts that aren't the macOS one with Ctrl for ⌘ and Alt for ⌥.
  const OTHER: Record<string, string> = {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 42c58e7877636..1bf09bd10b13a 100644
+index 42c58e78776..1bf09bd10b1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -1505,6 +1505,37 @@ export class MeridianSidebarElement extends CrLitElement implements
@@ -315,7 +315,7 @@ index 42c58e7877636..1bf09bd10b13a 100644
    protected onAddSpaceClick_(e: MouseEvent) {
      if (this.menu_?.plus) {
 diff --git a/chrome/browser/ui/webui_browser/BUILD.gn b/chrome/browser/ui/webui_browser/BUILD.gn
-index e770e4bf04023..cabbabd4b90b2 100644
+index e770e4bf040..cabbabd4b90 100644
 --- a/chrome/browser/ui/webui_browser/BUILD.gn
 +++ b/chrome/browser/ui/webui_browser/BUILD.gn
 @@ -84,6 +84,14 @@ source_set("impl") {
@@ -335,7 +335,7 @@ index e770e4bf04023..cabbabd4b90b2 100644
      ":webui_browser",
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_frame_view_win.cc b/chrome/browser/ui/webui_browser/webui_browser_frame_view_win.cc
 new file mode 100644
-index 0000000000000..7454a05c049ef
+index 00000000000..7454a05c049
 --- /dev/null
 +++ b/chrome/browser/ui/webui_browser/webui_browser_frame_view_win.cc
 @@ -0,0 +1,54 @@
@@ -395,7 +395,7 @@ index 0000000000000..7454a05c049ef
 +}
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_frame_view_win.h b/chrome/browser/ui/webui_browser/webui_browser_frame_view_win.h
 new file mode 100644
-index 0000000000000..a8768232608d5
+index 00000000000..a8768232608
 --- /dev/null
 +++ b/chrome/browser/ui/webui_browser/webui_browser_frame_view_win.h
 @@ -0,0 +1,41 @@
@@ -441,7 +441,7 @@ index 0000000000000..a8768232608d5
 +
 +#endif  // CHROME_BROWSER_UI_WEBUI_BROWSER_WEBUI_BROWSER_FRAME_VIEW_WIN_H_
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 806ea3ef7a37e..301b0f9a67506 100644
+index 806ea3ef7a3..301b0f9a675 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -51,6 +51,10 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 13:25:20 +0400
-Subject: [PATCH 375/535] Revert "Meridian: toolkit phase 2, the whole page:
+Subject: [PATCH 375/558] Revert "Meridian: toolkit phase 2, the whole page:
  what is fixed or sticky shows once, in the first slice"
 
 This reverts commit e0c2179b4747785c67311aa1556f022e775a9752.
@@ -13,7 +13,7 @@ This reverts commit e0c2179b4747785c67311aa1556f022e775a9752.
  4 files changed, 16 insertions(+), 49 deletions(-)
 
 diff --git a/chrome/browser/meridian/toolkit/toolkit_core.js b/chrome/browser/meridian/toolkit/toolkit_core.js
-index ba3a28c5e831d..af2b80b92ffa7 100644
+index ba3a28c5e83..af2b80b92ff 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_core.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_core.js
 @@ -877,32 +877,22 @@ function create(adapter = {}) {
@@ -56,7 +56,7 @@ index ba3a28c5e831d..af2b80b92ffa7 100644
      if (!blob) { toast('Снимок всей страницы — в Meridian', false); return; }
      if (!reduced()) { const f = H('', 'shutter'); box(f, { left: 0, top: 0, width: innerWidth, height: innerHeight }); root.appendChild(f); f.animate([{ opacity: 0 }, { opacity: .5 }, { opacity: 0 }], { duration: 180 }).onfinish = () => f.remove(); }
 diff --git a/chrome/browser/meridian/toolkit/toolkit_meridian.js b/chrome/browser/meridian/toolkit/toolkit_meridian.js
-index 7421e2a28a559..d33a77a88dc1a 100644
+index 7421e2a28a5..d33a77a88dc 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_meridian.js
 +++ b/chrome/browser/meridian/toolkit/toolkit_meridian.js
 @@ -60,19 +60,9 @@
@@ -83,7 +83,7 @@ index 7421e2a28a559..d33a77a88dc1a 100644
        for (const t of res.tiles) bmps.push(await createImageBitmap(fromB64(t)));
        const w = bmps[0].width, h = bmps.reduce((s, b) => s + b.height, 0);
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
-index db1ffa838438a..452a0de962e2b 100644
+index db1ffa83843..452a0de962e 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.cc
 @@ -5,7 +5,6 @@
@@ -152,7 +152,7 @@ index db1ffa838438a..452a0de962e2b 100644
  }
  
 diff --git a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
-index e81ca4b447c40..5277b5235dad5 100644
+index e81ca4b447c..5277b5235da 100644
 --- a/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 +++ b/chrome/browser/meridian/toolkit/toolkit_tab_helper.h
 @@ -65,10 +65,8 @@ class ToolkitTabHelper : public content::WebContentsObserver,

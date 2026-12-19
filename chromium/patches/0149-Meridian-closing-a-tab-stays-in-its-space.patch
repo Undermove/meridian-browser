@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 19:27:30 +0400
-Subject: [PATCH 149/535] Meridian: closing a tab stays in its space
+Subject: [PATCH 149/558] Meridian: closing a tab stays in its space
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 83 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index b67fbc80dbde8..7e8cb3c43825e 100644
+index b67fbc80dbd..7e8cb3c4382 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -271,6 +271,7 @@ SidebarHandler::SidebarHandler(
@@ -78,7 +78,7 @@ index b67fbc80dbde8..7e8cb3c43825e 100644
    ScheduleNotify();
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 6eff0e37a4052..4510cdf6fee5d 100644
+index 6eff0e37a40..4510cdf6fee 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -322,6 +322,12 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -95,7 +95,7 @@ index 6eff0e37a4052..4510cdf6fee5d 100644
    void ArchiveStaleTabs();
    bool IsTodayTab(tabs::TabInterface* tab);
 diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
-index c8c2b057b154e..5bfad230bb5b7 100644
+index c8c2b057b15..5bfad230bb5 100644
 --- a/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
 @@ -6623,6 +6623,15 @@ void TabStripModel::GroupCloseStopped(const tab_groups::TabGroupId& group) {
@@ -167,7 +167,7 @@ index c8c2b057b154e..5bfad230bb5b7 100644
      new_selected_index = find_candidate(std::nullopt);
    }
 diff --git a/chrome/browser/ui/tabs/tab_strip_model.h b/chrome/browser/ui/tabs/tab_strip_model.h
-index 1cc76e0201b5c..ce8d64a4e1642 100644
+index 1cc76e0201b..ce8d64a4e16 100644
 --- a/chrome/browser/ui/tabs/tab_strip_model.h
 +++ b/chrome/browser/ui/tabs/tab_strip_model.h
 @@ -208,6 +208,13 @@ class TabStripModel {

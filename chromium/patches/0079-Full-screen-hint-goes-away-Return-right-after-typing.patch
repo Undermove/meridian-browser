@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 3 Nov 2026 20:02:14 +0400
-Subject: [PATCH 079/535] Full screen hint goes away; Return right after
+Subject: [PATCH 079/558] Full screen hint goes away; Return right after
  typing; test keys like the menu
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 44 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 055fe8a7b6972..ac57068f0a4dd 100644
+index 055fe8a7b69..ac57068f0a4 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -9,12 +9,14 @@
@@ -82,7 +82,7 @@ index 055fe8a7b6972..ac57068f0a4dd 100644
        continue;
      }
 diff --git a/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.cc b/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.cc
-index a7979bc31048e..de9ac2465ff9b 100644
+index a7979bc3104..de9ac2465ff 100644
 --- a/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.cc
 +++ b/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.cc
 @@ -9,6 +9,7 @@
@@ -128,7 +128,7 @@ index a7979bc31048e..de9ac2465ff9b 100644
    presentation_watchdog_timer_.Stop();
    StartHideTimer();
 diff --git a/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.h b/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.h
-index afc54685ffc5b..ee689f0df6bcc 100644
+index afc54685ffc..ee689f0df6b 100644
 --- a/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.h
 +++ b/chrome/browser/ui/views/exclusive_access/exclusive_access_bubble_views.h
 @@ -107,6 +107,8 @@ class ExclusiveAccessBubbleViews : public ExclusiveAccessBubble,
@@ -141,7 +141,7 @@ index afc54685ffc5b..ee689f0df6bcc 100644
    // Arms `presentation_watchdog_timer_` once the browser window is presented.
    void ArmPresentationWatchdog();
 diff --git a/ui/webui/resources/cr_components/searchbox/searchbox_mixin.ts b/ui/webui/resources/cr_components/searchbox/searchbox_mixin.ts
-index ea7e151531bb7..6b7d347682748 100644
+index ea7e151531b..6b7d3476827 100644
 --- a/ui/webui/resources/cr_components/searchbox/searchbox_mixin.ts
 +++ b/ui/webui/resources/cr_components/searchbox/searchbox_mixin.ts
 @@ -1237,7 +1237,10 @@ export const SearchboxMixin = <T extends Constructor<CrLitElement>>(

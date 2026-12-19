@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 18:26:20 +0400
-Subject: [PATCH 015/535] Meridian: import Arc's sidebar (spaces, pins,
+Subject: [PATCH 015/558] Meridian: import Arc's sidebar (spaces, pins,
  folders, favorites, open tabs)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/meridian/arc_import_unittest.cc
 
 diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
-index 1ec7c7d3d0e99..8f0f48341ec32 100644
+index 1ec7c7d3d0e..8f0f48341ec 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -18,10 +18,12 @@ mojom("mojo_bindings") {
@@ -58,7 +58,7 @@ index 1ec7c7d3d0e99..8f0f48341ec32 100644
      "sidebar_service_unittest.cc",
 diff --git a/chrome/browser/meridian/arc_import.cc b/chrome/browser/meridian/arc_import.cc
 new file mode 100644
-index 0000000000000..f9d4eb192262b
+index 00000000000..f9d4eb19226
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_import.cc
 @@ -0,0 +1,276 @@
@@ -340,7 +340,7 @@ index 0000000000000..f9d4eb192262b
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
 new file mode 100644
-index 0000000000000..1d24c4b3f549e
+index 00000000000..1d24c4b3f54
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_import.h
 @@ -0,0 +1,50 @@
@@ -396,7 +396,7 @@ index 0000000000000..1d24c4b3f549e
 +#endif  // CHROME_BROWSER_MERIDIAN_ARC_IMPORT_H_
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
 new file mode 100644
-index 0000000000000..d12c6d9aa71e8
+index 00000000000..d12c6d9aa71
 --- /dev/null
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -0,0 +1,101 @@
@@ -502,7 +502,7 @@ index 0000000000000..d12c6d9aa71e8
 +}  // namespace
 +}  // namespace meridian
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 1f3e11598ee1b..533dbfaf2f95d 100644
+index 1f3e11598ee..533dbfaf2f9 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -72,6 +72,16 @@ struct SidebarState {
@@ -536,7 +536,7 @@ index 1f3e11598ee1b..533dbfaf2f95d 100644
    ExpandPeek(tabs_api.mojom.NodeId tab_id);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index a39868079ed1a..05dd984dd9194 100644
+index a39868079ed..05dd984dd91 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -4,6 +4,7 @@
@@ -649,7 +649,7 @@ index a39868079ed1a..05dd984dd9194 100644
    std::vector<content::WebContents*> today;
    for (int i = 0; i < model()->count(); ++i) {
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 6fd276f0a5ed3..0eaba0deb6beb 100644
+index 6fd276f0a5e..0eaba0deb6b 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -13,6 +13,7 @@
@@ -678,7 +678,7 @@ index 6fd276f0a5ed3..0eaba0deb6beb 100644
    void ScheduleNotify();
    void Notify();
 diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
-index 5ae6dd89e628f..6f2f33fd5dded 100644
+index 5ae6dd89e62..6f2f33fd5dd 100644
 --- a/chrome/browser/meridian/sidebar_service.cc
 +++ b/chrome/browser/meridian/sidebar_service.cc
 @@ -26,6 +26,13 @@ std::string NewId() {
@@ -733,7 +733,7 @@ index 5ae6dd89e628f..6f2f33fd5dded 100644
                                  std::vector<Item> favorites,
                                  const std::string& active_space_id) {
 diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
-index 46fe35e23df17..b563a30e97e9f 100644
+index 46fe35e23df..b563a30e97e 100644
 --- a/chrome/browser/meridian/sidebar_service.h
 +++ b/chrome/browser/meridian/sidebar_service.h
 @@ -118,7 +118,12 @@ class SidebarService : public KeyedService {

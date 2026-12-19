@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 00:36:21 +0400
-Subject: [PATCH 504/535] Meridian 1.7.1
+Subject: [PATCH 504/558] Meridian 1.7.1
 
 Version 1.7.1; "Quit and End Agents" in Russian.
 
@@ -13,7 +13,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/app/resources/generated_resources_ru.xtb b/chrome/app/resources/generated_resources_ru.xtb
-index 17cc59c7d877b..21ed323f8e13f 100644
+index 6bf2b2e55e0..8b5879053fd 100644
 --- a/chrome/app/resources/generated_resources_ru.xtb
 +++ b/chrome/app/resources/generated_resources_ru.xtb
 @@ -7377,6 +7377,7 @@
@@ -25,7 +25,7 @@ index 17cc59c7d877b..21ed323f8e13f 100644
          <ph name="BREAK" />
          <ph name="BREAK" />
 diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
-index 5c8f38e66e0f5..4b4070e475f01 100644
+index 5c8f38e66e0..4b4070e475f 100644
 --- a/chrome/browser/meridian/update_check.h
 +++ b/chrome/browser/meridian/update_check.h
 @@ -18,7 +18,7 @@

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 19:37:38 +0400
-Subject: [PATCH 164/535] Meridian: no crash where a space's tab has another
+Subject: [PATCH 164/558] Meridian: no crash where a space's tab has another
  profile than its window; links before the spaces load
 
 Discarding a space tab made the replacement in the window's profile (a
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 85 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index 0991ff4d58395..f674f33106f11 100644
+index 0991ff4d583..f674f33106f 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -4,6 +4,8 @@
@@ -52,7 +52,7 @@ index 0991ff4d58395..f674f33106f11 100644
    BoostService* s = service();
    if (!ai || !s) {
 diff --git a/chrome/browser/meridian/little_window.cc b/chrome/browser/meridian/little_window.cc
-index 8daa39c844f3f..e0b3787bb0403 100644
+index 8daa39c844f..e0b3787bb04 100644
 --- a/chrome/browser/meridian/little_window.cc
 +++ b/chrome/browser/meridian/little_window.cc
 @@ -7,6 +7,7 @@
@@ -139,7 +139,7 @@ index 8daa39c844f3f..e0b3787bb0403 100644
    for (const Space& space : service->spaces()) {
      space_ids.push_back(space.id);
 diff --git a/chrome/browser/meridian/little_window.h b/chrome/browser/meridian/little_window.h
-index cbad409442b1b..a74d76510ce2e 100644
+index cbad409442b..a74d76510ce 100644
 --- a/chrome/browser/meridian/little_window.h
 +++ b/chrome/browser/meridian/little_window.h
 @@ -24,6 +24,11 @@ BrowserWindowInterface* OpenLittleWindow(Profile* profile,
@@ -155,7 +155,7 @@ index cbad409442b1b..a74d76510ce2e 100644
  std::string LittleSpaceOf(const BrowserWindowInterface* browser);
  // Opens the Little window's page again in `space_id` (its profile), in place
 diff --git a/chrome/browser/meridian/space_profiles.cc b/chrome/browser/meridian/space_profiles.cc
-index 8a154c34d0876..ad2bf27a61e11 100644
+index 8a154c34d08..ad2bf27a61e 100644
 --- a/chrome/browser/meridian/space_profiles.cc
 +++ b/chrome/browser/meridian/space_profiles.cc
 @@ -281,6 +281,9 @@ void GatherSpaceWindows() {
@@ -169,7 +169,7 @@ index 8a154c34d0876..ad2bf27a61e11 100644
      params.initial_bounds = strays.front()->GetWindow()->GetBounds();
      params.should_trigger_session_restore = false;
 diff --git a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
-index c0f5f4c5f3ab9..6e60d65cc23c5 100644
+index c0f5f4c5f3a..6e60d65cc23 100644
 --- a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
 +++ b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
 @@ -271,7 +271,10 @@ void TabLifecycleUnitSource::TabLifecycleUnit::FinishDiscard(
@@ -185,7 +185,7 @@ index c0f5f4c5f3ab9..6e60d65cc23c5 100644
    // OCCLUDED. Will require checking that the tab reload correctly when it
    // becomes VISIBLE.
 diff --git a/chrome/browser/ui/side_panel/side_panel_ui_base.cc b/chrome/browser/ui/side_panel/side_panel_ui_base.cc
-index 45f3332405565..4f8621ea9330c 100644
+index 45f33324055..4f8621ea933 100644
 --- a/chrome/browser/ui/side_panel/side_panel_ui_base.cc
 +++ b/chrome/browser/ui/side_panel/side_panel_ui_base.cc
 @@ -56,7 +56,11 @@ void SidePanelUIBase::Show(SidePanelEntry::Key entry_key,
@@ -202,7 +202,7 @@ index 45f3332405565..4f8621ea9330c 100644
  }
  
 diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
-index 9dbe84f9c1213..9c5f4d93dbc0e 100644
+index 9dbe84f9c12..9c5f4d93dbc 100644
 --- a/chrome/browser/ui/tabs/tab_features.cc
 +++ b/chrome/browser/ui/tabs/tab_features.cc
 @@ -1538,7 +1538,9 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
@@ -217,7 +217,7 @@ index 9dbe84f9c1213..9c5f4d93dbc0e 100644
    CreateSessionServiceTabHelper(new_contents);
  
 diff --git a/chrome/browser/ui/web_applications/web_app_launch_utils.cc b/chrome/browser/ui/web_applications/web_app_launch_utils.cc
-index cdf1e22cad9a1..d276c5e176ff4 100644
+index cdf1e22cad9..d276c5e176f 100644
 --- a/chrome/browser/ui/web_applications/web_app_launch_utils.cc
 +++ b/chrome/browser/ui/web_applications/web_app_launch_utils.cc
 @@ -568,6 +568,16 @@ BrowserWindowInterface* ReparentWebContentsIntoAppBrowser(

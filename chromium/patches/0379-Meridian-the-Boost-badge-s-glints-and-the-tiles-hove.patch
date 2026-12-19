@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 13:49:50 +0400
-Subject: [PATCH 379/535] Meridian: the Boost badge's glints and the tiles'
+Subject: [PATCH 379/558] Meridian: the Boost badge's glints and the tiles'
  hover, our own motion on Arc's principles
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -27,7 +27,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  4 files changed, 273 insertions(+), 105 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index 52aee7ec8d91d..00e72003e1058 100644
+index 52aee7ec8d9..00e72003e10 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -490,8 +490,15 @@ svg {
@@ -58,7 +58,7 @@ index 52aee7ec8d91d..00e72003e1058 100644
  
  .tile:hover .sliders rect {
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.css b/chrome/browser/resources/webui_browser/meridian/site_control.css
-index 715422d1b8827..9b1b0136a385b 100644
+index 715422d1b88..9b1b0136a38 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.css
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.css
 @@ -384,13 +384,14 @@ button.row:hover {
@@ -483,7 +483,7 @@ index 715422d1b8827..9b1b0136a385b 100644
    }
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index 882e4e3a778a6..190eff6a1a6ae 100644
+index 882e4e3a778..190eff6a1a6 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 @@ -7,7 +7,6 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
@@ -508,7 +508,7 @@ index 882e4e3a778a6..190eff6a1a6ae 100644
            <span class="row-text">
              <span class="row-label">${b.name}</span>
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index 78b3f2614ddc4..3829367fb3b3c 100644
+index 78b3f2614dd..3829367fb3b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
 @@ -322,18 +322,20 @@ export class MeridianSiteControlElement extends CrLitElement {

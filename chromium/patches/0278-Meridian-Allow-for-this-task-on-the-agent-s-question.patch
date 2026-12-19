@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 11:45:33 +0400
-Subject: [PATCH 278/535] Meridian: "Allow for this task" on the agent's
+Subject: [PATCH 278/558] Meridian: "Allow for this task" on the agent's
  question
 
 At access level "ask", a six-link moodboard took a dozen "Allow"s. The
@@ -28,7 +28,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 138 insertions(+), 18 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 0519a4756fc90..c90e350cb9ea8 100644
+index 0519a4756fc..c90e350cb9e 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -92,6 +92,9 @@ namespace {
@@ -106,7 +106,7 @@ index 0519a4756fc90..c90e350cb9ea8 100644
  
  void AgentService::RunInPage(content::WebContents* contents,
 diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
-index 9c07dcddc7af9..55f70795a9863 100644
+index 9c07dcddc7a..55f70795a98 100644
 --- a/chrome/browser/meridian/agent/agent_service.h
 +++ b/chrome/browser/meridian/agent/agent_service.h
 @@ -159,6 +159,10 @@ class AgentService : public KeyedService {
@@ -121,7 +121,7 @@ index 9c07dcddc7af9..55f70795a9863 100644
    std::map<std::string, tabs::TabHandle> current_tab_;
    // Tabs an agent works in stay awake (not frozen or throttled in the
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 748c1c2c61d12..ebd3e27b0758a 100644
+index 748c1c2c61d..ebd3e27b075 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -570,6 +570,13 @@ interface SidebarPage {
@@ -139,7 +139,7 @@ index 748c1c2c61d12..ebd3e27b0758a 100644
  
  interface SidebarHandler {
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 7e9878db6dd5d..e129d3af339f8 100644
+index 7e9878db6dd..e129d3af339 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -1123,6 +1123,23 @@ void SidebarHandler::AskAgent(BrowserWindowInterface* browser,
@@ -167,7 +167,7 @@ index 7e9878db6dd5d..e129d3af339f8 100644
  
  // The AI features' question goes to the frontmost Meridian window of the
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index b7af59f4dc3bf..81851dd3b153b 100644
+index b7af59f4dc3..81851dd3b15 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -357,6 +357,13 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -185,7 +185,7 @@ index b7af59f4dc3bf..81851dd3b153b 100644
    // SidebarService::Observer:
    void OnSidebarChanged() override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
-index 8d8e62fe043b1..2f9d0eb4fc333 100644
+index 8d8e62fe043..2f9d0eb4fc3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.css
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.css
 @@ -139,6 +139,18 @@ button:disabled {
@@ -208,7 +208,7 @@ index 8d8e62fe043b1..2f9d0eb4fc333 100644
    display: flex;
    justify-content: flex-end;
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
-index 8537e80d436ec..c9ad1563ac87a 100644
+index 8537e80d436..c9ad1563ac8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 @@ -24,6 +24,12 @@ ${this.question_ ? html`
@@ -243,7 +243,7 @@ index 8537e80d436ec..c9ad1563ac87a 100644
      </div>
    </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
-index 8ec3d8a624f58..6520055f0f7e1 100644
+index 8ec3d8a624f..6520055f0f7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
 @@ -4,7 +4,9 @@

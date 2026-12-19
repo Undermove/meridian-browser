@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 20:04:20 +0400
-Subject: [PATCH 344/535] Meridian: Boost colours follow a drag at once on big
+Subject: [PATCH 344/558] Meridian: Boost colours follow a drag at once on big
  live apps, the pad as Arc's
 
 On a heavy app (Mattermost-like Time) the colour pad lagged and the page
@@ -52,7 +52,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  8 files changed, 980 insertions(+), 277 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 815c49d20185c..9a2987819335a 100644
+index 815c49d2018..9a298781933 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -715,7 +715,7 @@
@@ -65,7 +65,7 @@ index 815c49d20185c..9a2987819335a 100644
      "dark": {
       "type": "boolean",
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.cc b/chrome/browser/meridian/boosts/boost_tab_helper.cc
-index 97465cc8fa639..3306572063ee2 100644
+index 97465cc8fa6..3306572063e 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.cc
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.cc
 @@ -24,13 +24,21 @@ namespace meridian {
@@ -744,7 +744,7 @@ index 97465cc8fa639..3306572063ee2 100644
  
  void BoostTabHelper::OnBoostsChanged() {
 diff --git a/chrome/browser/meridian/boosts/boost_tab_helper.h b/chrome/browser/meridian/boosts/boost_tab_helper.h
-index b2bd7f09db7b6..a33753a4b24f5 100644
+index b2bd7f09db7..a33753a4b24 100644
 --- a/chrome/browser/meridian/boosts/boost_tab_helper.h
 +++ b/chrome/browser/meridian/boosts/boost_tab_helper.h
 @@ -72,7 +72,8 @@ class BoostTabHelper : public content::WebContentsObserver,
@@ -769,7 +769,7 @@ index b2bd7f09db7b6..a33753a4b24f5 100644
  
    WEB_CONTENTS_USER_DATA_KEY_DECL();
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index d8f212ff7731b..6027e1dd3aa4f 100644
+index d8f212ff773..6027e1dd3aa 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -326,7 +326,8 @@ struct Boost {
@@ -783,7 +783,7 @@ index d8f212ff7731b..6027e1dd3aa4f 100644
  };
  
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index 47a3323c859a9..c8628fc3d2021 100644
+index 47a3323c859..c8628fc3d20 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -70,7 +70,12 @@
@@ -801,7 +801,7 @@ index 47a3323c859a9..c8628fc3d2021 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.css b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
-index 6621467ddcc9a..18b87d4e5db87 100644
+index 6621467ddcc..18b87d4e5db 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.css
 @@ -41,16 +41,17 @@ svg {
@@ -1308,7 +1308,7 @@ index 6621467ddcc9a..18b87d4e5db87 100644
    display: flex;
    align-items: center;
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index 5af920f8cb64f..d26cde78142a7 100644
+index 5af920f8cb6..d26cde78142 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -22,13 +22,29 @@ ${this.boost_ ? html`
@@ -1448,7 +1448,7 @@ index 5af920f8cb64f..d26cde78142a7 100644
  </div>` : ''}
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index 0385dde9d460c..4b621a93eb18b 100644
+index 0385dde9d46..4b621a93eb1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -45,7 +45,50 @@ const FONTS = isWindows ? WINDOWS_FONTS : MAC_FONTS;

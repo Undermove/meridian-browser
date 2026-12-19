@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 30 Nov 2026 02:45:01 +0400
-Subject: [PATCH 447/535] Meridian: Studio's hand edits and an agent's
+Subject: [PATCH 447/558] Meridian: Studio's hand edits and an agent's
  set_boost share one boost
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  5 files changed, 50 insertions(+), 1 deletion(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
-index 6b502a04ceaec..a1e058d790ff2 100644
+index 6b502a04cea..a1e058d790f 100644
 --- a/chrome/browser/meridian/agent/agent_service.cc
 +++ b/chrome/browser/meridian/agent/agent_service.cc
 @@ -2704,6 +2704,12 @@ void AgentService::SetBoost(std::unique_ptr<Call> call) {
@@ -43,7 +43,7 @@ index 6b502a04ceaec..a1e058d790ff2 100644
              if (!boost) {
                return call->Fail("that isn't a boost");
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
-index 9a2987819335a..3d3ae90305662 100644
+index 9a298781933..3d3ae903056 100644
 --- a/chrome/browser/meridian/agent/agent_tools.json
 +++ b/chrome/browser/meridian/agent/agent_tools.json
 @@ -678,7 +678,7 @@
@@ -56,7 +56,7 @@ index 9a2987819335a..3d3ae90305662 100644
      "js": {
       "type": "string",
 diff --git a/chrome/browser/meridian/boosts/boost_service.cc b/chrome/browser/meridian/boosts/boost_service.cc
-index a91a21f72f70e..0fea9235e4dba 100644
+index a91a21f72f7..0fea9235e4d 100644
 --- a/chrome/browser/meridian/boosts/boost_service.cc
 +++ b/chrome/browser/meridian/boosts/boost_service.cc
 @@ -234,6 +234,23 @@ std::string Boost::PageCss() const {
@@ -84,7 +84,7 @@ index a91a21f72f70e..0fea9235e4dba 100644
    if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || url.host().empty()) {
      return std::string();
 diff --git a/chrome/browser/meridian/boosts/boost_service.h b/chrome/browser/meridian/boosts/boost_service.h
-index e228d4661e917..0d2a39ce0c02d 100644
+index e228d4661e9..0d2a39ce0c0 100644
 --- a/chrome/browser/meridian/boosts/boost_service.h
 +++ b/chrome/browser/meridian/boosts/boost_service.h
 @@ -74,6 +74,15 @@ struct Boost {
@@ -104,7 +104,7 @@ index e228d4661e917..0d2a39ce0c02d 100644
  // main profile's "Meridian Boosts.json".
  class BoostService : public KeyedService {
 diff --git a/chrome/browser/meridian/boosts/boost_service_unittest.cc b/chrome/browser/meridian/boosts/boost_service_unittest.cc
-index 06686351b3462..f9c9de45b04ac 100644
+index 06686351b34..f9c9de45b04 100644
 --- a/chrome/browser/meridian/boosts/boost_service_unittest.cc
 +++ b/chrome/browser/meridian/boosts/boost_service_unittest.cc
 @@ -184,4 +184,21 @@ TEST(BoostServiceTest, ReadsArcBoostFolders) {

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 18 Nov 2026 19:20:01 +0400
-Subject: [PATCH 163/535] Meridian: no crash where Chromium reaches for a
+Subject: [PATCH 163/558] Meridian: no crash where Chromium reaches for a
  toolbar or BrowserView the WebUI window hasn't got
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -39,7 +39,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  19 files changed, 203 insertions(+), 60 deletions(-)
 
 diff --git a/chrome/browser/profiles/batch_upload/batch_upload_service.cc b/chrome/browser/profiles/batch_upload/batch_upload_service.cc
-index 77ad5fe9b110b..31fb6fad6b018 100644
+index 77ad5fe9b11..31fb6fad6b0 100644
 --- a/chrome/browser/profiles/batch_upload/batch_upload_service.cc
 +++ b/chrome/browser/profiles/batch_upload/batch_upload_service.cc
 @@ -378,9 +378,13 @@ void BatchUploadService::TriggerAvatarButtonSavingDataText(
@@ -59,7 +59,7 @@ index 77ad5fe9b110b..31fb6fad6b018 100644
            ->SetExplicitButtonState(
                l10n_util::GetStringUTF16(
 diff --git a/chrome/browser/ui/autofill/address_bubbles_controller.cc b/chrome/browser/ui/autofill/address_bubbles_controller.cc
-index 6afb315f3869f..a4316bfb4854a 100644
+index 6afb315f386..a4316bfb485 100644
 --- a/chrome/browser/ui/autofill/address_bubbles_controller.cc
 +++ b/chrome/browser/ui/autofill/address_bubbles_controller.cc
 @@ -27,6 +27,7 @@
@@ -89,7 +89,7 @@ index 6afb315f3869f..a4316bfb4854a 100644
    // Verify if user is eligible for iOS promo, and attempt showing if they are.
    ios_promos_utils::VerifyIOSPromoEligibility(
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 9d29638d02116..715657276cf5e 100644
+index 9d29638d021..715657276cf 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
 @@ -1565,10 +1565,11 @@ void CloseTab(BrowserWindowInterface* browser) {
@@ -108,7 +108,7 @@ index 9d29638d02116..715657276cf5e 100644
      CHECK(
          browser_view->GetAcceleratorForCommandId(IDC_CLOSE_TAB, &accelerator));
 diff --git a/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc b/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc
-index 3c9aed1cff005..983454abe1dc9 100644
+index 3c9aed1cff0..983454abe1d 100644
 --- a/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc
 +++ b/chrome/browser/ui/desktop_to_mobile_promos/ios_promos_utils.cc
 @@ -184,6 +184,12 @@ void OnIOSPromoClassificationResult(
@@ -125,7 +125,7 @@ index 3c9aed1cff005..983454abe1dc9 100644
        feature_engagement::NonIphPromo::RequestPermissionToShow(
            browser->GetProfile(),
 diff --git a/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc b/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
-index dd8784f81c36e..f5e96d7bb57de 100644
+index dd8784f81c3..f5e96d7bb57 100644
 --- a/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
 +++ b/chrome/browser/ui/sharing_hub/sharing_hub_window_controller.cc
 @@ -11,6 +11,7 @@
@@ -159,7 +159,7 @@ index dd8784f81c36e..f5e96d7bb57de 100644
        anchor, contents, image,
        Profile::FromBrowserContext(contents->GetBrowserContext()));
 diff --git a/chrome/browser/ui/views/accessibility/accessibility_util.cc b/chrome/browser/ui/views/accessibility/accessibility_util.cc
-index 70bb37569b2af..cdd3364b793a6 100644
+index 70bb37569b2..cdd3364b793 100644
 --- a/chrome/browser/ui/views/accessibility/accessibility_util.cc
 +++ b/chrome/browser/ui/views/accessibility/accessibility_util.cc
 @@ -38,7 +38,8 @@ void AnnounceInActiveBrowser(const std::u16string& message) {
@@ -175,7 +175,7 @@ index 70bb37569b2af..cdd3364b793a6 100644
 +  }
  }
 diff --git a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc
-index f816db57036e7..0df1102beb255 100644
+index f816db57036..0df1102beb2 100644
 --- a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc
 +++ b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.cc
 @@ -37,7 +37,9 @@
@@ -470,7 +470,7 @@ index f816db57036e7..0df1102beb255 100644
    }
    views::BubbleDialogDelegateView::CreateBubble(bubble);
 diff --git a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h
-index 822f8c2fa0341..6bf948939476f 100644
+index 822f8c2fa03..6bf94893947 100644
 --- a/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h
 +++ b/chrome/browser/ui/views/autofill/autofill_bubble_handler_impl.h
 @@ -122,6 +122,9 @@ class AutofillBubbleHandlerImpl : public AutofillBubbleHandler {
@@ -484,7 +484,7 @@ index 822f8c2fa0341..6bf948939476f 100644
  
    ui::ScopedUnownedUserData<AutofillBubbleHandler> scoped_user_data_;
 diff --git a/chrome/browser/ui/views/bubble_anchor_util_views.cc b/chrome/browser/ui/views/bubble_anchor_util_views.cc
-index a312081a42d45..30b24838a086a 100644
+index a312081a42d..30b24838a08 100644
 --- a/chrome/browser/ui/views/bubble_anchor_util_views.cc
 +++ b/chrome/browser/ui/views/bubble_anchor_util_views.cc
 @@ -26,6 +26,7 @@
@@ -513,7 +513,7 @@ index a312081a42d45..30b24838a086a 100644
 +
  }  // namespace bubble_anchor_util
 diff --git a/chrome/browser/ui/views/bubble_anchor_util_views.h b/chrome/browser/ui/views/bubble_anchor_util_views.h
-index 657cdf813a590..3b22ca46ee097 100644
+index 657cdf813a5..3b22ca46ee0 100644
 --- a/chrome/browser/ui/views/bubble_anchor_util_views.h
 +++ b/chrome/browser/ui/views/bubble_anchor_util_views.h
 @@ -8,6 +8,7 @@
@@ -539,7 +539,7 @@ index 657cdf813a590..3b22ca46ee097 100644
  // must not be null.
  AnchorConfiguration GetPermissionPromptBubbleAnchorConfiguration(
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index fed1f80f285ee..07d2308ef0067 100644
+index fed1f80f285..07d2308ef00 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -965,12 +965,16 @@ BrowserWindow* BrowserWindow::FindBrowserWindowWithWebContents(
@@ -564,7 +564,7 @@ index fed1f80f285ee..07d2308ef0067 100644
  
  // static
 diff --git a/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc b/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc
-index 343c915ca203e..a2bb4fc871caf 100644
+index 343c915ca20..a2bb4fc871c 100644
 --- a/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc
 +++ b/chrome/browser/ui/views/relaunch_notification/relaunch_notification_controller_platform_impl_desktop.cc
 @@ -58,6 +58,10 @@ void RelaunchNotificationControllerPlatformImpl::NotifyRelaunchRecommended(
@@ -579,7 +579,7 @@ index 343c915ca203e..a2bb4fc871caf 100644
    // Monitor the widget so that |widget_| can be cleared on close.
    widget_->AddObserver(this);
 diff --git a/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc b/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc
-index e19737242e0db..b121f9ee63dc7 100644
+index e19737242e0..b121f9ee63d 100644
 --- a/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc
 +++ b/chrome/browser/ui/views/relaunch_notification/relaunch_recommended_bubble_view.cc
 @@ -2,6 +2,7 @@
@@ -613,7 +613,7 @@ index e19737242e0db..b121f9ee63dc7 100644
                                                          std::move(on_accept));
    if (anchor) {
 diff --git a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc
-index f6d20afdf1116..9103716d1547e 100644
+index f6d20afdf11..9103716d154 100644
 --- a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc
 +++ b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.cc
 @@ -1,6 +1,7 @@
@@ -660,7 +660,7 @@ index f6d20afdf1116..9103716d1547e 100644
        if (!IsBubbleShown()) {
          entry_point_ = std::nullopt;
 diff --git a/chrome/browser/ui/views/sharing/sharing_window_controller.cc b/chrome/browser/ui/views/sharing/sharing_window_controller.cc
-index bb2c4ee387229..ff3ec7dd47377 100644
+index bb2c4ee3872..ff3ec7dd473 100644
 --- a/chrome/browser/ui/views/sharing/sharing_window_controller.cc
 +++ b/chrome/browser/ui/views/sharing/sharing_window_controller.cc
 @@ -2,6 +2,7 @@
@@ -683,7 +683,7 @@ index bb2c4ee387229..ff3ec7dd47377 100644
        std::move(anchor), contents, std::move(data));
    auto* dialog_view_ptr = dialog_view.get();
 diff --git a/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc b/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
-index d5a5fa872414a..992b6c63bee27 100644
+index d5a5fa87241..992b6c63bee 100644
 --- a/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
 +++ b/chrome/browser/ui/views/storage/storage_pressure_bubble_view.cc
 @@ -2,6 +2,7 @@
@@ -717,7 +717,7 @@ index d5a5fa872414a..992b6c63bee27 100644
        new StoragePressureBubbleView(anchor, bwi, origin);
    views::BubbleDialogDelegateView::CreateBubble(bubble)->Show();
 diff --git a/chrome/browser/ui/web_applications/web_app_launch_utils.cc b/chrome/browser/ui/web_applications/web_app_launch_utils.cc
-index 08f320d44d5aa..cdf1e22cad9a1 100644
+index 08f320d44d5..cdf1e22cad9 100644
 --- a/chrome/browser/ui/web_applications/web_app_launch_utils.cc
 +++ b/chrome/browser/ui/web_applications/web_app_launch_utils.cc
 @@ -986,7 +986,8 @@ void FocusAppContainer(BrowserWindowInterface* browser, int tab_index) {
@@ -731,7 +731,7 @@ index 08f320d44d5aa..cdf1e22cad9a1 100644
  
  }  // namespace web_app
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index 8bab39e5cb71c..125bc5eebc8fe 100644
+index 8bab39e5cb7..125bc5eebc8 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -4,6 +4,7 @@
@@ -768,7 +768,7 @@ index 8bab39e5cb71c..125bc5eebc8fe 100644
  
  LocationBar* WebUIBrowserWindow::GetLocationBar() const {
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 9f5bc8bd82e24..240041bd5a493 100644
+index 9f5bc8bd82e..240041bd5a4 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -39,6 +39,10 @@ class Widget;

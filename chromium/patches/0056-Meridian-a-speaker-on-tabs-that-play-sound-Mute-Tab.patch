@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 15:43:42 +0400
-Subject: [PATCH 056/535] Meridian: a speaker on tabs that play sound; Mute Tab
+Subject: [PATCH 056/558] Meridian: a speaker on tabs that play sound; Mute Tab
 
 Today rows, pinned rows and favorite tiles show a speaker while their tab
 plays sound or is muted; clicking it mutes or unmutes without switching
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  11 files changed, 144 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 8f12df734bf2b..126500e874ab0 100644
+index 8f12df734bf..126500e874a 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -605,4 +605,7 @@ interface SidebarHandler {
@@ -37,7 +37,7 @@ index 8f12df734bf2b..126500e874ab0 100644
 +  SetTabMuted(tabs_api.mojom.NodeId tab_id, bool muted);
  };
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index cff190c1ae500..490427272d7d5 100644
+index cff190c1ae5..490427272d7 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -30,6 +30,7 @@
@@ -63,7 +63,7 @@ index cff190c1ae500..490427272d7d5 100644
    content::WebContents* contents = tab->GetContents();
    const TabData* data = TabData::Get(contents);
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index 0591b1dff189b..488cefe924a70 100644
+index 0591b1dff18..488cefe924a 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -215,6 +215,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -75,7 +75,7 @@ index 0591b1dff189b..488cefe924a70 100644
    // ArchiveService::Observer:
    void OnArchiveChanged() override;
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
-index 6819d0369be95..34d37b16cc777 100644
+index 6819d0369be..34d37b16cc7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 @@ -4,6 +4,7 @@
@@ -99,7 +99,7 @@ index 6819d0369be95..34d37b16cc777 100644
  ` : ''}
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
-index 92d4a7c5f8ce9..63e2e4c1f22c8 100644
+index 92d4a7c5f8c..63e2e4c1f22 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
 @@ -9,8 +9,10 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -157,7 +157,7 @@ index 92d4a7c5f8ce9..63e2e4c1f22c8 100644
  
    protected onTileMousedown_(e: MouseEvent) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index 498e4ec79f79c..ac0d8f8673fd7 100644
+index 498e4ec79f7..ac0d8f8673f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -52,6 +52,11 @@ ${this.item && !this.item.isFolder ? html`
@@ -173,7 +173,7 @@ index 498e4ec79f79c..ac0d8f8673fd7 100644
        <button class="row-btn close" title="Close"
            @click="${this.onCloseClick_}">${icon('x', 14)}</button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index 11fd5785c5ece..436139695cbeb 100644
+index 11fd5785c5e..436139695cb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -9,10 +9,11 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -240,7 +240,7 @@ index 11fd5785c5ece..436139695cbeb 100644
      this.host?.onItemContextMenu(e, this.item!, this.container);
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
-index 356b74dfc1131..da7f11b1f8330 100644
+index 356b74dfc11..da7f11b1f83 100644
 --- a/chrome/browser/resources/webui_browser/meridian/rows.css
 +++ b/chrome/browser/resources/webui_browser/meridian/rows.css
 @@ -73,6 +73,11 @@ button {
@@ -279,7 +279,7 @@ index 356b74dfc1131..da7f11b1f8330 100644
    background: var(--meridian-row-active);
    box-shadow: var(--meridian-row-shadow),
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 7d6ca92b16037..34997b305fb80 100644
+index 7d6ca92b160..34997b305fb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -23,6 +23,7 @@ import {TabStripObservation} from '/tab_strip_api/tab_strip_observation.js';
@@ -340,7 +340,7 @@ index 7d6ca92b16037..34997b305fb80 100644
          label: 'Remove from Favorites',
          icon: 'star',
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index cd69aeee0e00f..1406f5a79737f 100644
+index cd69aeee0e0..1406f5a7973 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -19,6 +19,12 @@ ${this.tab ? html`
@@ -357,7 +357,7 @@ index cd69aeee0e00f..1406f5a79737f 100644
        ${icon('x', 14)}
      </button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index d73bab27ebfdf..af6b6448b7a75 100644
+index d73bab27ebf..af6b6448b7a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -8,8 +8,9 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';

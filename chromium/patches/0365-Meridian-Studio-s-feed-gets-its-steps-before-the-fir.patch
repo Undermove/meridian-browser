@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 05:53:22 +0400
-Subject: [PATCH 365/535] Meridian: Studio's feed gets its steps before the
+Subject: [PATCH 365/558] Meridian: Studio's feed gets its steps before the
  first permission question (the transcript from the session's first hook)
 
 Mission Control learned a session's transcript only from its status line.
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  3 files changed, 26 insertions(+)
 
 diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
-index 9dab4755f5bcb..50fcbc77e7d98 100644
+index 9dab4755f5b..50fcbc77e7d 100644
 --- a/chrome/browser/meridian/mission/mission_control.cc
 +++ b/chrome/browser/meridian/mission/mission_control.cc
 @@ -737,6 +737,14 @@ void MissionControl::OnHookEvent(const std::string& node_id,
@@ -41,7 +41,7 @@ index 9dab4755f5bcb..50fcbc77e7d98 100644
    if (!agent_id.empty()) {
      if (Node* sub = FindChild(root->id, [&](const Node& n) {
 diff --git a/chrome/browser/meridian/mission/mission_hook.cc b/chrome/browser/meridian/mission/mission_hook.cc
-index 7fc21feb568aa..2210dafee984a 100644
+index 7fc21feb568..2210dafee98 100644
 --- a/chrome/browser/meridian/mission/mission_hook.cc
 +++ b/chrome/browser/meridian/mission/mission_hook.cc
 @@ -433,6 +433,10 @@ base::DictValue FromClaudeEvent(const base::DictValue& ev) {
@@ -56,7 +56,7 @@ index 7fc21feb568aa..2210dafee984a 100644
    SetIf(out, "tool_use_id", Str(ev.Find("tool_use_id"), 80));
    if (tool) {
 diff --git a/chrome/browser/meridian/mission/mission_hook_unittest.cc b/chrome/browser/meridian/mission/mission_hook_unittest.cc
-index f0fe94de3ac8d..ba158115e377f 100644
+index f0fe94de3ac..ba158115e37 100644
 --- a/chrome/browser/meridian/mission/mission_hook_unittest.cc
 +++ b/chrome/browser/meridian/mission/mission_hook_unittest.cc
 @@ -50,6 +50,20 @@ TEST(MissionHookTest, SummarizesWithoutInputs) {

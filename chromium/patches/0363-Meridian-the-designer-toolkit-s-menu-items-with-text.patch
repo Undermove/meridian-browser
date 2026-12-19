@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 27 Nov 2026 05:55:41 +0400
-Subject: [PATCH 363/535] Meridian: the designer toolkit's menu items with text
+Subject: [PATCH 363/558] Meridian: the designer toolkit's menu items with text
  selected or on a link too
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  2 files changed, 14 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 1a9c231bbf975..ff4336663639c 100644
+index 1a9c231bbf9..ff433666363 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 @@ -1515,6 +1515,13 @@ void RenderViewContextMenu::InitMenu() {
@@ -61,7 +61,7 @@ index 1a9c231bbf975..ff4336663639c 100644
    const bool image =
        params_.media_type == ContextMenuDataMediaType::kImage;
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.h b/chrome/browser/renderer_context_menu/render_view_context_menu.h
-index 1155661b030b5..1060f5435774f 100644
+index 1155661b030..1060f543577 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.h
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.h
 @@ -394,7 +394,7 @@ class RenderViewContextMenu

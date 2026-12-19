@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <d.afonchenko@dodopizza.com>
 Date: Fri, 27 Nov 2026 19:59:18 +0400
-Subject: [PATCH 393/535] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98X=20reach?=
+Subject: [PATCH 393/558] =?UTF-8?q?Meridian:=20=E2=87=A7=E2=8C=98X=20reach?=
  =?UTF-8?q?es=20the=20designer=20toolkit=20=E2=80=94=20its=20command=20is?=
  =?UTF-8?q?=20one=20of=20Meridian's=20own=20commands?=
 MIME-Version: 1.0
@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  1 file changed, 7 insertions(+), 5 deletions(-)
 
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 394c541d314be..b2d7c550cbf83 100644
+index 394c541d314..b2d7c550cbf 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -529,7 +529,8 @@ namespace {

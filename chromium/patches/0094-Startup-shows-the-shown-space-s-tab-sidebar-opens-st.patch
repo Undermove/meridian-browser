@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 5 Nov 2026 01:22:33 +0400
-Subject: [PATCH 094/535] Startup shows the shown space's tab; sidebar opens
+Subject: [PATCH 094/558] Startup shows the shown space's tab; sidebar opens
  stay in their space; no crash on a stale root view
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -30,7 +30,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  6 files changed, 74 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 5bacd43eef64f..e286c3cd00e2b 100644
+index 5bacd43eef6..e286c3cd00e 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -372,10 +372,17 @@ void SidebarHandler::Adopt(tabs::TabInterface* tab) {
@@ -82,7 +82,7 @@ index 5bacd43eef64f..e286c3cd00e2b 100644
    if (!HoldsSpaceTabs(browser_)) {
      return;
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index feaf2d965f721..66c7aeea6edd8 100644
+index feaf2d965f7..66c7aeea6ed 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -287,6 +287,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -96,7 +96,7 @@ index feaf2d965f721..66c7aeea6edd8 100644
    // every profile's tabs, else this window's.
    std::string ActiveProfileId() const;
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index ac57068f0a4dd..cb3f8da20dbed 100644
+index ac57068f0a4..cb3f8da20db 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -115,6 +115,28 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
@@ -129,7 +129,7 @@ index ac57068f0a4dd..cb3f8da20dbed 100644
      NSEvent* event = [NSEvent keyEventWithType:type
                                        location:NSZeroPoint
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
-index af73f65b7c0f2..23d2522c3d3b2 100644
+index af73f65b7c0..23d2522c3d3 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
 @@ -8,8 +8,10 @@
@@ -165,7 +165,7 @@ index af73f65b7c0f2..23d2522c3d3b2 100644
    }
  #endif
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.h b/chrome/browser/ui/webui_browser/webui_browser_window.h
-index 987bfef4f5e18..f4f60d364640d 100644
+index 987bfef4f5e..f4f60d36464 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_window.h
 +++ b/chrome/browser/ui/webui_browser/webui_browser_window.h
 @@ -9,6 +9,7 @@
@@ -186,7 +186,7 @@ index 987bfef4f5e18..f4f60d364640d 100644
  
  #endif  // CHROME_BROWSER_UI_WEBUI_BROWSER_WEBUI_BROWSER_WINDOW_H_
 diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/content/browser/renderer_host/render_widget_host_view_mac.mm
-index 71a351a24a92b..b1a12fe5839ab 100644
+index 71a351a24a9..b1a12fe5839 100644
 --- a/content/browser/renderer_host/render_widget_host_view_mac.mm
 +++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
 @@ -1813,6 +1813,12 @@ bool RenderWidgetHostViewMac::TransformPointToCoordSpaceForView(

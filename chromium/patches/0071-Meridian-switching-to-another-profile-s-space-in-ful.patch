@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 19:54:14 +0400
-Subject: [PATCH 071/535] Meridian: switching to another profile's space in
+Subject: [PATCH 071/558] Meridian: switching to another profile's space in
  full screen stays in it
 
 macOS put the other profile's window, shown over the full-screen one, into
@@ -26,7 +26,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  7 files changed, 60 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/meridian/profile_windows.cc b/chrome/browser/meridian/profile_windows.cc
-index 05ba6e35ceaae..1102c8e0abed4 100644
+index 05ba6e35cea..1102c8e0abe 100644
 --- a/chrome/browser/meridian/profile_windows.cc
 +++ b/chrome/browser/meridian/profile_windows.cc
 @@ -171,6 +171,9 @@ void SwapSoon(int frame,
@@ -51,7 +51,7 @@ index 05ba6e35ceaae..1102c8e0abed4 100644
                // In full screen the full-screen window stays put and the
                // others show over it, in its Space: hiding it would close the
 diff --git a/chrome/browser/meridian/profile_windows_mac.h b/chrome/browser/meridian/profile_windows_mac.h
-index 645119add1cbf..daaca7a15104b 100644
+index 645119add1c..daaca7a1510 100644
 --- a/chrome/browser/meridian/profile_windows_mac.h
 +++ b/chrome/browser/meridian/profile_windows_mac.h
 @@ -18,6 +18,10 @@ void SetOverFullscreen(BrowserWindowInterface* browser, bool over);
@@ -66,7 +66,7 @@ index 645119add1cbf..daaca7a15104b 100644
  // it can paint before `front` goes away (a swap with no blank frame).
  void ShowBehind(BrowserWindowInterface* target, BrowserWindowInterface* front);
 diff --git a/chrome/browser/meridian/profile_windows_mac.mm b/chrome/browser/meridian/profile_windows_mac.mm
-index 6f4a5472a912a..bd43a844d5757 100644
+index 6f4a5472a91..bd43a844d57 100644
 --- a/chrome/browser/meridian/profile_windows_mac.mm
 +++ b/chrome/browser/meridian/profile_windows_mac.mm
 @@ -30,10 +30,20 @@ void SetOverFullscreen(BrowserWindowInterface* browser, bool over) {
@@ -116,7 +116,7 @@ index 6f4a5472a912a..bd43a844d5757 100644
    NSWindow* window = WindowOf(target);
    NSWindow* over = WindowOf(front);
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 9780d84e950b0..d672cd34beb2d 100644
+index 9780d84e950..d672cd34beb 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -517,6 +517,9 @@ interface SidebarHandler {
@@ -130,7 +130,7 @@ index 9780d84e950b0..d672cd34beb2d 100644
    // Split view: the active tab and `other` side by side (⌃⇧=), back to one
    // (⌃⇧-), and the divider position.
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 3d797356915f3..8e1595ec14af8 100644
+index 3d797356915..8e1595ec14a 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -2396,6 +2396,10 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {}
@@ -145,7 +145,7 @@ index 3d797356915f3..8e1595ec14af8 100644
    return std::string();
  }
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index ae42c546ae945..8cfccd51c68c2 100644
+index ae42c546ae9..8cfccd51c68 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -151,6 +151,7 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -157,7 +157,7 @@ index ae42c546ae945..8cfccd51c68c2 100644
    void TestKeyPress(uint16_t key_code,
                      const std::string& characters,
 diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
-index 512a63ae589db..8ab2cc22af20e 100644
+index 512a63ae589..8ab2cc22af2 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
 @@ -30,6 +30,19 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {

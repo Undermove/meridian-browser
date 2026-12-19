@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 19:22:56 +0400
-Subject: [PATCH 021/535] Meridian: home page instead of an empty new tab
+Subject: [PATCH 021/558] Meridian: home page instead of an empty new tab
  (search, what Meridian can do, presets, tips)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -25,7 +25,7 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  create mode 100644 chrome/browser/resources/webui_browser/meridian/home.ts
 
 diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
-index 42a17666a6893..427166a37bd82 100644
+index 42a17666a68..427166a37bd 100644
 --- a/chrome/browser/meridian/sidebar.mojom
 +++ b/chrome/browser/meridian/sidebar.mojom
 @@ -248,8 +248,9 @@ interface SidebarHandler {
@@ -41,7 +41,7 @@ index 42a17666a6893..427166a37bd82 100644
    // favorites, and remembers the mode.
    ApplySetup(array<Space> spaces, array<Item> favorites, string mode);
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
-index 1c4a7b201c89d..f42933cba70df 100644
+index 1c4a7b201c8..f42933cba70 100644
 --- a/chrome/browser/meridian/sidebar_handler.cc
 +++ b/chrome/browser/meridian/sidebar_handler.cc
 @@ -502,16 +502,17 @@ void SidebarHandler::ImportArcLogins(ImportArcLoginsCallback callback) {
@@ -66,7 +66,7 @@ index 1c4a7b201c89d..f42933cba70df 100644
            [](ProposeSetupCallback callback, SetupProposal p) {
              auto out = mojom::SetupProposal::New();
 diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
-index f90e0cc295d6a..4ca3a8eb8f3fb 100644
+index f90e0cc295d..4ca3a8eb8f3 100644
 --- a/chrome/browser/meridian/sidebar_handler.h
 +++ b/chrome/browser/meridian/sidebar_handler.h
 @@ -99,7 +99,9 @@ class SidebarHandler : public mojom::SidebarHandler,
@@ -81,7 +81,7 @@ index f90e0cc295d6a..4ca3a8eb8f3fb 100644
                    std::vector<mojom::ItemPtr> favorites,
                    const std::string& mode) override;
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 267299047cda4..6bc8fc5ba1fa5 100644
+index 267299047cd..6bc8fc5ba1f 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
 @@ -33,6 +33,8 @@ build_webui("build") {
@@ -102,7 +102,7 @@ index 267299047cda4..6bc8fc5ba1fa5 100644
      "meridian/settings.css",
      "meridian/theme_editor.css",
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index c023adc967b32..401f451107d68 100644
+index c023adc967b..401f451107d 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -485,3 +485,17 @@ cr-icon-button[hidden] {
@@ -124,7 +124,7 @@ index c023adc967b32..401f451107d68 100644
 +  inset: 36px 0 var(--meridian-gap) var(--meridian-gap);
 +}
 diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
-index 93d8d72e8f367..000360176783a 100644
+index 93d8d72e8f3..00036017678 100644
 --- a/chrome/browser/resources/webui_browser/app.html.ts
 +++ b/chrome/browser/resources/webui_browser/app.html.ts
 @@ -112,6 +112,10 @@ export function getHtml(this: WebuiBrowserAppElement) {
@@ -139,7 +139,7 @@ index 93d8d72e8f367..000360176783a 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
-index e1b5560de6340..3404b3f898a73 100644
+index e1b5560de63..3404b3f898a 100644
 --- a/chrome/browser/resources/webui_browser/app.ts
 +++ b/chrome/browser/resources/webui_browser/app.ts
 @@ -15,6 +15,7 @@ import './meridian/command_bar.js';
@@ -206,7 +206,7 @@ index e1b5560de6340..3404b3f898a73 100644
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.css b/chrome/browser/resources/webui_browser/meridian/home.css
 new file mode 100644
-index 0000000000000..589d2f3ffea8b
+index 00000000000..589d2f3ffea
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/home.css
 @@ -0,0 +1,560 @@
@@ -772,7 +772,7 @@ index 0000000000000..589d2f3ffea8b
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.html.ts b/chrome/browser/resources/webui_browser/meridian/home.html.ts
 new file mode 100644
-index 0000000000000..decd795f857dc
+index 00000000000..decd795f857
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/home.html.ts
 @@ -0,0 +1,87 @@
@@ -865,7 +865,7 @@ index 0000000000000..decd795f857dc
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.ts b/chrome/browser/resources/webui_browser/meridian/home.ts
 new file mode 100644
-index 0000000000000..49aa5a61b727e
+index 00000000000..49aa5a61b72
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/home.ts
 @@ -0,0 +1,212 @@
@@ -1082,7 +1082,7 @@ index 0000000000000..49aa5a61b727e
 +
 +customElements.define(MeridianHomeElement.is, MeridianHomeElement);
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 066a576e9bf1a..0f138d1b7b8fe 100644
+index 066a576e9bf..0f138d1b7b8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -143,8 +143,9 @@ export class MeridianOnboardingElement extends CrLitElement {
@@ -1124,7 +1124,7 @@ index 066a576e9bf1a..0f138d1b7b8fe 100644
      ]);
      if (!this.open || this.step_ !== 'tailor') {
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index 9862453923bfb..fc8378eaf0ebd 100644
+index 9862453923b..fc8378eaf0e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -797,7 +797,12 @@ export class MeridianSidebarElement extends CrLitElement implements
