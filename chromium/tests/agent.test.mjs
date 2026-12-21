@@ -47,7 +47,7 @@ function bridge(profile, extra = [], env = process.env) {
 
 function site() {
   const server = http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     if (req.url === '/form') {
       res.end(`<title>Form</title><h1>Sign up</h1><input id=name aria-label="Your name">
         <button onclick="document.title='Hello ' + document.getElementById('name').value">Say hello</button>`);
