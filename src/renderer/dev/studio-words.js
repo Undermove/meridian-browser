@@ -27,7 +27,7 @@
       inFolder: (n) => `Папка «${n}»`, reveal: 'Показать в {finder}', more: 'Ещё',
       emptyTitle: 'Что сделаем?', helloTitle: 'С чего <em>начнём?</em>', emptyHint: 'Опишите своими словами. Claude покажет каждый шаг и спросит, прежде чем что-то менять.',
       roles: { designer: 'Дизайнер:', manager: 'Менеджер:', developer: 'Разработчику:', everyday: 'Можно так:' },
-      // The first-run tour (Remix on the person's own site).
+      // The first-run tour (on the person's own site).
       tour: {
         name: 'Знакомство со Студией', ask: 'Проведите меня по Студии', start: 'Проведите меня по Студии',
         offer: 'Хотите, я покажу, что умеет Студия? Это около трёх минут — на живом сайте, все кнопки нажимаете вы.',
@@ -36,12 +36,6 @@
         wiki: 'Википедия', addr: 'Адрес сайта', go: 'Открыть', urlCoach: 'Или вставьте адрес сюда', badSite: 'Нужен адрес сайта, например wikipedia.org',
         hint: 'Или словами в чат:', skip: 'Пропустить', next: 'Дальше', finish: 'Закончить',
         here: (h) => `Рядом — ${h}.`,
-        rxOffer: 'И напоследок, по желанию, — <b>Ремикс</b>: он смешивает сайт с другим сайтом или идеей (около минуты, ИИ из вашей подписки). Показать?', rxShow: 'Показать Ремикс',
-        remix: (h) => `<b>Ремикс</b> для ${h}: он смешивает сайт с другим сайтом или идеей — раскладка и стиль меняются, а содержимое остаётся. Нажмите <b>«Ремикс»</b> — кнопка подсвечена.`,
-        remixW: 'сделай эту страницу в стиле YouTube',
-        afterRemix: 'Сам сайт не изменился — ремикс видите только вы, он сохранён в «Мои ремиксы». А теперь превратим его в <b>мобильное приложение</b>: нажмите <b>«Приложение»</b>. Получится не картинка, а рабочий прототип — его можно листать и нажимать.',
-        appW: 'сделай из этого мобильное приложение',
-        appOn: 'Это приложение работает: полистайте, откройте карточку прямо на сайте. Вернуться к ремиксу — снова «Приложение».',
         point: 'Теперь главное: <b>«Ткни и скажи»</b>. Нажмите эту кнопку, кликните на сайте по любому элементу — заголовку, карточке, кнопке — и скажите, что поменять, или выберите готовое: Крупнее, Круглее, Другой цвет, Убрать. Как заказчику, без промптов.',
         pointW: 'сделай заголовок крупнее', pointOn: 'Наведите мышь на сайт — элемент подсветится. Кликните по нему',
         pointSaid: 'Claude взялся за этот элемент. Прежде чем что-то поменять, он спросит разрешения — карточка появится здесь, в чате. Поменяется только этот элемент.',
@@ -55,42 +49,18 @@
         brand: 'Теперь — <b>забрать бренд</b>. Нажмите <b>«Система»</b>: соберу все цвета и шрифты сайта. Потом «Сохранить как бренд» — и Claude будет делать правки в этих цветах.',
         brandW: 'забери бренд с этого сайта',
         brandSaved: 'Бренд сохранён — он на вкладке <b>«Бренд»</b> над чатом. Дальше Claude правит в этих цветах и шрифтах.',
-        end: 'Это всё основное. Всё это есть и в обычных вкладках, без Студии: значок <b>Ремикса</b> и <b>лупа инструментов</b> — справа в адресной строке ({SX}). Телефон — в инструментах.',
         done: 'Готово. Что попробуем дальше?',
         endOff: 'Это всё основное. Здесь, в Студии, инструменты работают всегда. В обычных вкладках инструменты дизайнера у вас выключены: включите их в Настройках, строка «Designer tools». Потом {SX} открывает их на любом сайте, а с зажатой {OPT} — лупа.',
         endFigma: 'Это всё основное. И дальше — <b>Claude может открыть вашу Figma рядом</b> и работать прямо в ваших файлах: напишите «Открой мою Figma, накидай экран…». Инструменты есть и в обычных вкладках: лупа справа в адресной строке ({SX}).',
         tries: [['Открой мою Figma', 'Открой мою Figma'], ['Сделай сайт теплее', 'Сделай сайт теплее'], ['Тёмная версия', 'Сделай тёмную версию сайта'], ['Проверь контраст', 'Проверь контраст']],
-        noRemix: 'Ремикс сейчас не получился — ничего страшного, идём дальше.',
       },
       dock: {
-        remix: 'Ремикс', remixTitle: 'Ремикс — смешать сайт с другим сайтом или идеей', app: 'Приложение', appTitle: 'Как приложение — ремикс превращается в рабочее мобильное приложение',
         tools: 'Инструменты', toolsTitle: 'Инструменты дизайнера: контраст, система, лупа, телефон · {SX}', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
         inTab: 'Открыть во вкладке', close: 'Убрать сайт', contrast: 'Контраст', system: 'Система', lens: 'Лупа', phone: 'Телефон', saveBrand: 'Сохранить как бренд',
         toolFailed: 'Инструменты не ответили — обновите страницу сайта и попробуйте ещё раз',
         closeTitle: 'Убрать сайт рядом. Вернуть — кнопкой «Инструменты» над полем ввода или {DK}',
         unfold: 'Инструменты ▸', unfoldTitle: 'Вернуть сайт рядом и инструменты · {DK}',
-        rxOn: 'Ремикс включён', rxOrig: 'Показать оригинал', rxOrigTitle: 'На сайте рядом — ремикс. Показать сайт без него',
-        rxOff: 'Показан оригинал', rxBack: 'Вернуть ремикс',
-        phoneRemix: 'На телефоне — ремикс, как на сайте рядом. Оригинал — «Показать оригинал» в доке.', phoneOriginal: 'На телефоне — оригинал сайта, как рядом.',
-      },
-      rx: {
-        busy: 'Claude сейчас работает в этой задаче — Ремикс не запускаю. Дождитесь ответа или начните новую задачу.',
-        title: (h) => `Ремикс · ${h}`, q: 'С чем смешать?', popular: 'Популярные', tabs: 'Ваши вкладки', words: 'Или словами: «как журнал», «тёмная, крупные фото»',
-        cost: 'Около минуты · ИИ из вашей подписки. Сам сайт не меняется — ремикс видите только вы.', go: 'Смешать', close: 'Закрыть', mixing: 'Смешиваю…',
-        steps: (name) => [name ? `Снимаю паспорт стиля ${name}` : 'Разбираю идею', 'Читаю страницу: разделы, картинки, ссылки', 'Перестраиваю сетку и шапку', 'Проверяю контраст и пустые картинки'],
-        appSteps: ['Беру ремикс за основу', 'Собираю экраны и нижние вкладки', 'Делаю карточки нажимаемыми'],
-        done: (h, name) => `Готово: ${h} в стиле ${name || 'вашего описания'}. Сохранено в «Мои ремиксы».`,
-        appDone: 'Готово: это работающее приложение — листайте и нажимайте прямо на сайте. Вернуться к ремиксу — снова «Приложение».',
-        appOff: 'Вернул ремикс как был.', appNeedsRemix: 'Приложение строится из ремикса — сначала нажмите «Ремикс».',
-        slow: 'Ремикс ещё работает — его панель у сайта показывает, на каком он шаге.',
-        failed: 'Ремикс не ответил. Откройте его значок в адресной строке у сайта — там видно, что случилось.',
-        taskName: (h, n, app) => (app ? `Приложение: ${h}` : `Ремикс: ${h}${n ? ` × ${n}` : ''}`),
-        needWebsite: 'Ремикс работает с сайтами из интернета: откройте рядом сайт, например «открой Википедию».',
-        original: 'Показать оригинал', remove: 'Убрать ремикс', removed: 'Ремикс убран', anyway: 'Показать как есть',
-        rejected: (e) => `Ремикс сделан, но проверка его отклонила${e.trim() ? `: ${e.trim()}` : ''}. Можно посмотреть его всё равно.`,
-        connect: 'Подключить Claude', opening: 'Открываю Ремикс у сайта', failedWhy: (e) => `Ремикс не получился: ${e}`,
-        target: { site: 'Сайт', mobile: 'Мобильное приложение' }, appWish: 'Сделай из этого сайта мобильное приложение: экраны, нижние вкладки, нажимаемые карточки.',
-        you: (name) => `Смешай с ${name}`, opened: (h) => `Открыл ${h} рядом.`,
+        phoneOriginal: 'На телефоне — тот же сайт, что рядом.',
         needSite: 'Сначала откройте сайт рядом: напишите, какой, например «открой Википедию».',
       },
       // Claude Code's own controls, as buttons (its keys and menus driven in its terminal).
@@ -126,22 +96,12 @@
         tools: 'Инструменты', again: 'Ещё раз', all: 'Все примеры', noAi: 'без AI', ai: 'Claude',
         failed: 'Пример не запустился. Попробуйте ещё раз.', phoneFailed: 'Телефон не открылся. Обновите страницу сайта и попробуйте ещё раз.', siteSlow: 'Сайт ещё открывается…',
         list: [
-          { id: 'remix', label: 'Ремикс: Википедия × YouTube', meta: 'около минуты', ai: true },
           { id: 'point', label: 'Ткни и скажи', meta: '20 секунд', ai: true },
           { id: 'system', label: 'Забрать систему сайта', meta: 'сразу' },
           { id: 'lens', label: 'Лупа и контраст', meta: 'сразу' },
           { id: 'shot', label: 'Снимок как баг', meta: 'сразу' },
-          { id: 'app', label: 'Мобильное приложение из сайта', meta: 'около минуты', ai: true },
           { id: 'phone', label: 'Посмотреть на телефоне', meta: 'сайт, что рядом, в рамке телефона' },
         ],
-        remix: {
-          says: 'Смешаю Википедию с YouTube: лента, большие превью, чипы. Статьи и картинки — настоящие, с сайта.',
-          cost: 'Тратит ваш AI в Meridian: 2 запроса, около минуты. Сайт меняется только у вас.',
-          go: 'Смешать', opening: 'Открываю Википедию рядом', mixing: 'Ремикс смешивает — смотрите справа', slow: 'Ремикс ещё работает — его панель справа показывает, на каком он шаге',
-          done: 'Готово: Википедия в стиле YouTube. Убрать ремикс или сравнить с оригиналом — кнопками над полем ввода.',
-          url: 'https://ru.wikipedia.org/wiki/Заглавная_страница',
-          wish: 'Сделай эту страницу в стиле YouTube.',
-        },
         point: {
           name: 'Ткни и скажи · пример',
           says: 'Ткните на сайте рядом в любой элемент — например, в заголовок — и скажите «крупнее». Claude поменяет только его и сначала спросит разрешения.',
@@ -288,12 +248,6 @@
         wiki: 'Wikipedia', addr: 'Site address', go: 'Open', urlCoach: 'Or paste an address here', badSite: 'Needs a site address, like wikipedia.org',
         hint: 'Or in words in the chat:', skip: 'Skip', next: 'Next', finish: 'Finish',
         here: (h) => `${h} is open beside Studio.`,
-        rxOffer: 'And last, if you like — <b>Remix</b>: it mixes the site with another site or an idea (about a minute, AI from your subscription). Show it?', rxShow: 'Show Remix',
-        remix: (h) => `<b>Remix</b> for ${h}: it mixes the site with another site or an idea — the layout and style change, the content stays. Press <b>Remix</b> — the highlighted button.`,
-        remixW: 'make this page in the style of YouTube',
-        afterRemix: 'The site itself didn’t change — only you see the remix, and it’s saved in My remixes. Now let’s turn it into a <b>mobile app</b>: press <b>App</b>. It’s not a picture but a working prototype you can scroll and tap.',
-        appW: 'make a mobile app out of this',
-        appOn: 'This app works: scroll it, open a card right on the site. Back to the remix — press App again.',
         point: 'Now the main thing: <b>Point and say</b>. Press it, click any element on the site — a heading, a card, a button — and say what to change, or pick one: Bigger, Rounder, Another colour, Remove. Like a client, no prompts.',
         pointW: 'make the heading bigger', pointOn: 'Move the mouse over the site — an element lights up. Click it',
         pointSaid: 'Claude took on this element. Before changing anything it asks your permission — the card shows up here in the chat. Only this element changes.',
@@ -307,42 +261,18 @@
         brand: 'Now — <b>take the brand</b>. Press <b>System</b>: I’ll collect the site’s colours and fonts. Then Save as brand — and Claude makes edits in these colours.',
         brandW: 'take the brand from this site',
         brandSaved: 'Brand saved — it’s on the <b>Brand</b> tab above the chat. From now on Claude edits in these colours and fonts.',
-        end: 'That’s the essentials. All of it is in ordinary tabs too, without Studio: the <b>Remix</b> icon and the <b>tools loupe</b> are on the right of the address bar ({SX}). The phone is in the tools.',
         done: 'Done. What shall we try next?',
         endOff: 'That’s the essentials. Here in Studio the tools always work. In ordinary tabs designer tools are off for you: turn them on in Settings › Designer tools. Then {SX} opens them on any site, and holding {OPT} shows the loupe.',
         endFigma: 'That’s the essentials. Next — <b>Claude can open your Figma beside Studio</b> and work right in your files: write “Open my Figma, sketch a screen…”. The tools are in ordinary tabs too: the loupe on the right of the address bar ({SX}).',
         tries: [['Open my Figma', 'Open my Figma'], ['Make the site warmer', 'Make the site warmer'], ['Dark version', 'Make a dark version of the site'], ['Check contrast', 'Check the contrast']],
-        noRemix: 'Remix didn’t work out this time — no problem, let’s go on.',
       },
       dock: {
-        remix: 'Remix', remixTitle: 'Remix — mix the site with another site or an idea', app: 'App', appTitle: 'As an app — the remix becomes a working mobile app',
         tools: 'Tools', toolsTitle: 'Designer tools: contrast, system, loupe, phone · {SX}', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
         inTab: 'Open in a tab', close: 'Remove the site', contrast: 'Contrast', system: 'System', lens: 'Loupe', phone: 'Phone', saveBrand: 'Save as brand',
         toolFailed: 'The tools didn’t answer — reload the site and try again',
         closeTitle: 'Remove the site beside Studio. Bring it back with «Tools» above the input or {DK}',
         unfold: 'Tools ▸', unfoldTitle: 'Bring back the site beside Studio and its tools · {DK}',
-        rxOn: 'Remix on', rxOrig: 'Show the original', rxOrigTitle: 'The site beside Studio shows a remix. Show it without',
-        rxOff: 'Showing the original', rxBack: 'Bring the remix back',
-        phoneRemix: 'The phone shows the remix, as the site beside Studio does. The original: «Show the original» in the dock.', phoneOriginal: 'The phone shows the original site, as beside Studio.',
-      },
-      rx: {
-        busy: 'Claude is working in this task — Remix won’t start now. Wait for the answer or start a new task.',
-        title: (h) => `Remix · ${h}`, q: 'Mix with what?', popular: 'Popular', tabs: 'Your tabs', words: 'Or in words: “like a magazine”, “dark, big photos”',
-        cost: 'About a minute · AI from your subscription. The site itself doesn’t change — only you see the remix.', go: 'Mix', close: 'Close', mixing: 'Mixing…',
-        steps: (name) => [name ? `Taking ${name}’s style passport` : 'Working out the idea', 'Reading the page: sections, pictures, links', 'Rebuilding the grid and the header', 'Checking contrast and empty pictures'],
-        appSteps: ['Taking the remix as the base', 'Building screens and bottom tabs', 'Making the cards tappable'],
-        done: (h, name) => `Done: ${h} in the style of ${name || 'your description'}. Saved in My remixes.`,
-        appDone: 'Done: this is a working app — scroll and tap right on the site. Back to the remix — press App again.',
-        appOff: 'Put the remix back as it was.', appNeedsRemix: 'The app is built from a remix — press Remix first.',
-        slow: 'Remix is still working — its panel by the site shows the step.',
-        failed: 'Remix didn’t answer. Open its icon in the address bar by the site — it shows what happened.',
-        taskName: (h, n, app) => (app ? `App: ${h}` : `Remix: ${h}${n ? ` × ${n}` : ''}`),
-        needWebsite: 'Remix works with websites: open one beside Studio, like “open Wikipedia”.',
-        original: 'Show the original', remove: 'Remove the remix', removed: 'Remix removed', anyway: 'Show it as is',
-        rejected: (e) => `Remix made a version, but the check turned it down${e.trim() ? `: ${e.trim()}` : ''}. You can see it anyway.`,
-        connect: 'Connect Claude', opening: 'Opening Remix by the site', failedWhy: (e) => `Remix didn’t work: ${e}`,
-        target: { site: 'Site', mobile: 'Mobile app' }, appWish: 'Make a mobile app out of this site: screens, bottom tabs, tappable cards.',
-        you: (name) => `Mix with ${name}`, opened: (h) => `Opened ${h} beside Studio.`,
+        phoneOriginal: 'The phone shows the same site as beside Studio.',
         needSite: 'Open a site beside Studio first: say which, like “open Wikipedia”.',
       },
       who: {
@@ -375,22 +305,12 @@
         tools: 'Tools', again: 'Again', all: 'All examples', noAi: 'no AI', ai: 'Claude',
         failed: 'The example didn’t start. Try again.', phoneFailed: 'The phone didn’t open. Reload the site and try again.', siteSlow: 'The site is still opening…',
         list: [
-          { id: 'remix', label: 'Remix: Wikipedia × YouTube', meta: 'about a minute', ai: true },
           { id: 'point', label: 'Point and say', meta: '20 seconds', ai: true },
           { id: 'system', label: 'Take the site’s system', meta: 'instant' },
           { id: 'lens', label: 'Loupe and contrast', meta: 'instant' },
           { id: 'shot', label: 'Snapshot as a bug', meta: 'instant' },
-          { id: 'app', label: 'A mobile app from the site', meta: 'about a minute', ai: true },
           { id: 'phone', label: 'See it on a phone', meta: 'the site beside Studio in a phone frame' },
         ],
-        remix: {
-          says: 'I’ll mix Wikipedia with YouTube: a feed, big previews, chips. The articles and pictures stay real, from the site.',
-          cost: 'Uses your AI in Meridian: 2 requests, about a minute. The site changes only for you.',
-          go: 'Mix', opening: 'Opening Wikipedia beside Studio', mixing: 'Remix is mixing — watch on the right', slow: 'Remix is still working — its panel on the right shows the step',
-          done: 'Done: Wikipedia as YouTube. Remove the remix or compare it with the original with the buttons above the box.',
-          url: 'https://en.wikipedia.org/wiki/Main_Page',
-          wish: 'Make this page in the style of YouTube.',
-        },
         point: {
           name: 'Point and say · example',
           says: 'Point at any element on the site beside Studio — the heading, say — and say “bigger”. Claude changes only that and asks first.',
@@ -747,71 +667,40 @@
   }
 
 
-  // Sites Studio knows by name (the words in the chat; Remix's popular sources are `popular`).
+  // Sites Studio knows by name (the words in the chat).
   const SITES = [
     { id: 'wiki', re: /википед|wikipedia|(^|\s)вики(\s|$)/i, name: { ru: 'Википедия', en: 'Wikipedia' }, url: { ru: 'https://ru.wikipedia.org/wiki/Заглавная_страница', en: 'https://en.wikipedia.org/wiki/Main_Page' } },
-    { id: 'youtube', re: /youtube|ютуб/i, name: 'YouTube', url: 'https://www.youtube.com/', popular: true, color: '#ff0033', letter: '▶' },
-    { id: 'apple', re: /apple|эппл|эпл(\s|$)/i, name: 'Apple', url: 'https://www.apple.com/', popular: true, color: '#1d1d1f', letter: 'A' },
-    { id: 'airbnb', re: /airbnb|эйрбнб/i, name: 'Airbnb', url: 'https://www.airbnb.com/', popular: true, color: '#ff385c', letter: 'a' },
-    { id: 'spotify', re: /spotify|спотифа[йя]/i, name: 'Spotify', url: 'https://open.spotify.com/', popular: true, color: '#1db954', letter: 'S' },
-    { id: 'notion', re: /notion|ноушен/i, name: 'Notion', url: 'https://www.notion.so/', popular: true, color: '#37352f', letter: 'N' },
+    { id: 'youtube', re: /youtube|ютуб/i, name: 'YouTube', url: 'https://www.youtube.com/' },
+    { id: 'apple', re: /apple|эппл|эпл(\s|$)/i, name: 'Apple', url: 'https://www.apple.com/' },
+    { id: 'airbnb', re: /airbnb|эйрбнб/i, name: 'Airbnb', url: 'https://www.airbnb.com/' },
+    { id: 'spotify', re: /spotify|спотифа[йя]/i, name: 'Spotify', url: 'https://open.spotify.com/' },
+    { id: 'notion', re: /notion|ноушен/i, name: 'Notion', url: 'https://www.notion.so/' },
     { id: 'github', re: /github|гитхаб/i, name: 'GitHub', url: 'https://github.com/' },
     { id: 'mdn', re: /\bmdn\b/i, name: 'MDN', url: 'https://developer.mozilla.org/' },
   ];
   const siteName = (s, lang) => (typeof s.name === 'string' ? s.name : s.name[lang === 'en' ? 'en' : 'ru']);
   const siteUrl = (s, lang) => (typeof s.url === 'string' ? s.url : s.url[lang === 'en' ? 'en' : 'ru']);
   const DOMAIN = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s«»"]*)?)/gi;
-  // The sites named in a message, in the order they come: {id?, name, url, popular?}.
+  // The sites named in a message, in the order they come: {id?, name, url}.
   function sitesIn(text, lang) {
     const out = [];
-    for (const s of SITES) { const m = String(text).match(s.re); if (m) out.push({ at: m.index, id: s.id, name: siteName(s, lang), url: siteUrl(s, lang), popular: !!s.popular }); }
+    for (const s of SITES) { const m = String(text).match(s.re); if (m) out.push({ at: m.index, id: s.id, name: siteName(s, lang), url: siteUrl(s, lang) }); }
     for (const m of String(text).matchAll(DOMAIN)) {
       if (out.some((x) => Math.abs(x.at - m.index) < 3)) continue;
       const url = /^https?:/i.test(m[1]) ? m[1] : `https://${m[1]}`;
-      out.push({ at: m.index, id: '', name: host(url), url, popular: false });
+      out.push({ at: m.index, id: '', name: host(url), url });
     }
     return out.sort((a, b) => a.at - b.at).map(({ at, ...x }) => x);
   }
-  // What a short message in the Studio chat asks of Studio itself (not of Claude), or null:
-  // remix (base site, source, wish), app, contrast, brand, phone, ba, open (a site beside Studio).
-  // Only explicit commands, at the very start of the message, with a named site (or «this page»):
-  // «сделай ремикс…», «смешай X и Y», «сделай X в стиле Y», «сделай мобильное приложение из X».
-  // Anything else — a brief that happens to say «приложение» or «в стиле» — is Claude's.
+  // A site a short message in the Studio chat names to open beside Studio (the tour's question «на
+  // каком сайте пробуем?»), or null: {kind: 'open', site}. Anything else is Claude's.
   function intent(text, lang = 'ru') {
     const t = String(text || '').replace(/\s+/g, ' ').trim();
     if (!t || t.length > 120) return null;
     const low = t.toLowerCase().replace(/[.!…]+$/, '');
     const names = sitesIn(t, lang).filter((x) => !/(^|\.)figma\.com$/i.test(host(x.url)));
-    const THIS = '(?:эт(?:у|от|ой|ого|о)(?: страниц[уыи]| сайт[ау]?)?|this(?: page| site)?|it)';
-    // Remix: the word itself first; or «смешай/mix» + a named site; or «сделай X в стиле <site>».
-    const rxWord = /^(?:(?:сделай|запусти|давай)\s+)?(?:ремикс|remix)(?=\s|$|[,:])|^(?:make|do|start)\s+a\s+remix\b/.test(low);
-    const mixWord = /^(?:смешай|скрести|mix)\s/.test(low) && names.length >= 1;
-    const styleM = low.match(/^(?:сделай|преврати|переделай|make|turn|restyle)\s+(.{1,40}?)\s+(?:в стиле|под|in the style of|like)\s+(.+)$/);
-    const styled = !!styleM && names.length >= 1 && !!sitesIn(styleM[2], lang).length
-      && (new RegExp(`^${THIS}$`).test(styleM[1]) || sitesIn(styleM[1], lang).length === 1);
-    if (rxWord || mixWord || styled) {
-      const base = names.length >= 2 ? names[0] : null;
-      const src = names.length >= 2 ? names[1] : names[0] || null;
-      return { kind: 'remix', base, src, wish: src && src.popular ? '' : t };
-    }
-    // A mobile app out of a named site (or the page beside Studio): «сделай мобильное приложение из X».
-    const APP = '(?:мобильное\\s+)?приложение|(?:a\\s+)?(?:mobile\\s+)?app';
-    const appOf = new RegExp(`^(?:сделай|преврати|собери|make|turn|build)\\s+(?:${APP})\\s+(?:из|out of|from)\\s+(.+)$`).exec(low)
-      || new RegExp(`^(?:сделай|собери)\\s+из\\s+(.+?)\\s+(?:${APP})$`).exec(low)
-      || new RegExp(`^(?:turn|make)\\s+(.+?)\\s+into\\s+(?:${APP})$`).exec(low);
-    if (appOf) {
-      const of = appOf[1].trim();
-      const named = sitesIn(of, lang).filter((x) => !/(^|\.)figma\.com$/i.test(host(x.url)));
-      if (named.length === 1 && of.split(' ').length <= 3) return { kind: 'app', base: named[0] };
-      if (new RegExp(`^${THIS}$`).test(of)) return { kind: 'app', base: null };
-      return null;
-    }
-    if (/^(?:проверь|check)\s+(?:the\s+)?(?:контраст|contrast)(?:\s+(?:здесь|тут|here|on this page|на этой странице))?$/.test(low)) return { kind: 'contrast' };
-    if (new RegExp(`^(?:забери|возьми|сохрани|сними|take|grab|save)\\s+(?:the\\s+)?(?:бренд|brand)(?:\\s+(?:с|from)\\s+${THIS})?$`).test(low)) return { kind: 'brand' };
-    if (new RegExp(`^(?:покажи|открой|show|open)(?:\\s+${THIS})?\\s+(?:на телефоне|в телефоне|on (?:a|the) phone)$`).test(low)) return { kind: 'phone' };
-    if (/^(?:покажи,?\s+как было|как было|было\s*\/?\s*стало|before\s*\/?\s*after|show it as it was|as it was)$/.test(low)) return { kind: 'ba' };
     // «открой мою Figma»: Figma beside Studio (Claude then works in the person's own files there).
-    if (/^(?:открой|покажи|open|show)(?:\s+(?:мою|my))?\s+(?:фигму|фигма|figma)(?:\s+(?:файлы|files))?$/.test(low)) return { kind: 'open', site: { id: 'figma', name: 'Figma', url: 'https://www.figma.com/files/recent', popular: false } };
+    if (/^(?:открой|покажи|open|show)(?:\s+(?:мою|my))?\s+(?:фигму|фигма|figma)(?:\s+(?:файлы|files))?$/.test(low)) return { kind: 'open', site: { id: 'figma', name: 'Figma', url: 'https://www.figma.com/files/recent' } };
     // «открой википедию», «open example.com»: the site and nothing more.
     const op = low.match(/^(?:открой|покажи|open|show)\s+(.+)$/);
     if (op && names.length === 1 && op[1].split(' ').length <= 2 && sitesIn(op[1], lang).length === 1) return { kind: 'open', site: names[0] };

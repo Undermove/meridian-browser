@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- Studio's dock, Remix panel, words and the tour «Проведите меня по Студии» in a real engine,
+<!-- Studio's dock, words and the tour «Проведите меня по Студии» in a real engine,
      without Meridian: studio.js + studio-tour.js with the Workbench and the host stubbed (a fake site
-     whose Boosts the fake Remix fills). Driven by studio-tour.test.mjs. -->
+     and its Boosts). Driven by studio-tour.test.mjs. -->
 <html><head><meta charset="utf-8">
 <link rel="stylesheet" href="../../src/renderer/dev/workbench.css">
 <link rel="stylesheet" href="../../src/renderer/dev/studio.css">
@@ -16,26 +16,13 @@
   const dirname = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : String(p).slice(0, i); };
   const S = { terms: [], project: { name: 'Meridian Studio', root: '/Users/d/Studio', path: '/Users/d/Studio' } };
   const bus = new EventTarget();
-  // The fake host: one site tab, its Boosts, Remix that answers with a «Remix…» Boost a moment later.
+  // The fake host: one site tab and its Boosts.
   const HOST = { site: '', boosts: {}, calls: [], seq: 0 };
   const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
   const wb = {
     toHost: (m) => {
       HOST.calls.push(m);
       if (m.type === 'studio-site') HOST.site = m.url;
-      if (m.type === 'studio-remix' && HOST.reject && !m.wish.includes('show-anyway')) {
-        setTimeout(() => studioHostCommand({ type: 'studio-remix', state: 'rejected', text: 'пропадали цены 0 из 9' }), 200);
-        return;
-      }
-      if (m.type === 'studio-remix' && HOST.fail) {
-        setTimeout(() => studioHostCommand({ type: 'studio-remix', state: 'running', text: 'Смотрю источники…' }), 100);
-        setTimeout(() => studioHostCommand({ type: 'studio-remix', state: 'error', text: HOST.fail }), 300);
-        return;
-      }
-      if (m.type === 'studio-remix') {
-        const h = hostOf(HOST.site); const o = JSON.parse(m.wish); o.popular = o.popular || ['anyway'];
-        setTimeout(() => { (HOST.boosts[h] = HOST.boosts[h] || []).push({ id: 'b' + (++HOST.seq), name: o.target === 'mobile' ? 'Remix: app' : 'Remix: ' + (o.popular[0] || 'wish') }); }, 400);
-      }
     },
     studioPoint: async (op, arg) => {
       HOST.calls.push({ point: op, arg });
