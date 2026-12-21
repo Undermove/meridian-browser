@@ -2,6 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {launch, SB} from './harness.mjs';
 
+// macOS takes the browser's language from the system and ignores --lang; there the
+// launch's own NSUserDefaults argument (-AppleLanguages) sets it. Chromium also reads its
+// value as a URL, so a tab for it opens beside about:blank: harmless here.
+const KO_ARGS = process.platform === 'darwin' ?
+    ['--lang=ko', '-AppleLanguages', '(ko)'] : ['--lang=ko'];
+
 test('Korean WebUI keeps English command names searchable', async () => {
   const b = await launch([]);
   try {
@@ -42,7 +48,7 @@ test('Korean WebUI keeps English command names searchable', async () => {
 });
 
 test('Korean command search opens the library and keeps the English alias', async () => {
-  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const b = await launch(['about:blank'], {args: KO_ARGS});
   const bar = 'app.$.commandBar';
   const result = `${bar}.shadowRoot.querySelector('[data-id="library"]')`;
   try {
@@ -68,7 +74,7 @@ test('Korean command search opens the library and keeps the English alias', asyn
 });
 
 test('Korean Workbench localizes static controls without changing command IDs', async () => {
-  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const b = await launch(['about:blank'], {args: KO_ARGS});
   let page;
   try {
     await b.waitFor(`${SB}.getElementById('newTabButton')`);
@@ -94,7 +100,7 @@ test('Korean Workbench localizes static controls without changing command IDs', 
 });
 
 test('Korean tab sleep settings explain reloading and exceptions', async () => {
-  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const b = await launch(['about:blank'], {args: KO_ARGS});
   const settings = 'app.$.settings.shadowRoot';
   try {
     await b.waitFor(`${SB}.getElementById('newTabButton')`);
@@ -112,7 +118,7 @@ test('Korean tab sleep settings explain reloading and exceptions', async () => {
 });
 
 test('Korean profile data warning names saved passwords and keeps tabs open', async () => {
-  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const b = await launch(['about:blank'], {args: KO_ARGS});
   const settings = 'app.$.settings.shadowRoot';
   try {
     await b.waitFor('app.$.tabstrip.state_?.spaces.length');
