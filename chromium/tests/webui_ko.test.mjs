@@ -66,11 +66,32 @@ test('Korean Workbench localizes static controls without changing command IDs', 
     await page.waitFor("!document.querySelector('#welcome').hidden", 15000);
     assert.equal(await page.eval("document.querySelector('#open-folder').textContent.trim()"), '프로젝트 폴더 열기');
     await page.waitFor("document.querySelector('#browser-tools .label')?.textContent.includes('브라우저 도구')");
+    assert.equal(await page.eval("StudioWords.T.ko.dock.phone"), '휴대전화');
+    assert.equal(await page.eval("StudioWords.T.ko.demos.list.find(item => item.id === 'phone').label"),
+                 '휴대전화로 보기');
+    assert.equal(await page.eval("wbLabel('More')"), '더 보기');
     assert.equal(await page.eval("document.querySelector('#term-new').title"), '새 셸');
     assert.equal(await page.eval("builtinCommands().find(c => c.id === 'shell').displayTitle"),
                  '터미널에서 새 셸 열기');
   } finally {
     page?.close();
+    await b.close();
+  }
+});
+
+test('Korean tab sleep settings explain reloading and exceptions', async () => {
+  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const settings = 'app.$.settings.shadowRoot';
+  try {
+    await b.waitFor(`${SB}.getElementById('newTabButton')`);
+    await b.eval('app.$.tabstrip.runCommand(13, 0)');
+    await b.waitFor(`app.$.settings.open && ${settings}.getElementById('member')`);
+    await b.click(`${settings}.querySelector('.tab[data-id="general"]')`);
+    await b.waitFor(`${settings}.getElementById('sleepAfter')`);
+    const text = await b.eval(`${settings}.getElementById('general').textContent`);
+    assert.match(text, /다시 열면 새로고침됩니다/);
+    assert.match(text, /입력한 내용이 있는 탭은 제외됩니다/);
+  } finally {
     await b.close();
   }
 });
