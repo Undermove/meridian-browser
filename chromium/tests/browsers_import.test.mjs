@@ -385,6 +385,30 @@ test('Yandex keeps pins, group spaces, selection and window boundaries', async (
   } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
 });
 
+test('Yandex Tablo brings personal tiles to Favorites once', async () => {
+  const ya = fakeChromium('yandex', [{ name: 'Personal', bar: [] }]);
+  const field = (tag, body) => Buffer.concat([Buffer.from([tag, body.length]), body]);
+  const tile = (url, source) => Buffer.concat([field(10, Buffer.from(url)), Buffer.from([32, source])]);
+  const link = tile('https://work.example/', 1);
+  const folder = field(18, field(10, tile('https://two.example/', 1)));
+  fs.writeFileSync(path.join(ya, 'Default', 'Tablo'), Buffer.concat([
+    Buffer.from([8, 2]), field(18, field(10, link)), field(18, folder),
+    field(18, field(10, tile('https://default.example/', 2))),
+    field(18, field(10, tile('file:///not-a-page', 1))), field(18, field(10, link)),
+  ]));
+  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval(`app.$.onboarding.show('yandex')`);
+    await b.waitFor(`${OB}.querySelector('.arc-stats')`);
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`app.$.tabstrip.state_.favorites.length === 2`);
+    assert.ok((await b.eval(`${H}.importArc('yandex')`)).ok);
+    const state = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.deepEqual(state.favorites.map((f) => f.title), ['work.example', 'two.example']);
+  } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
+});
+
 test('Firefox: bookmarks and history only, and the step says so; no keychain question', async () => {
   const s = await serve();
   const fx = fakeFirefox(s.url);

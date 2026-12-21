@@ -1,0 +1,216 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: granstel <5327962+granstel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 13:55:38 +0300
+Subject: [PATCH 560/560] Meridian: Bring personal Yandex Tablo tiles into
+ profile Favorites
+
+---
+ chrome/browser/meridian/BUILD.gn              |  7 +++
+ .../browser/meridian/arc_import_unittest.cc   | 26 ++++++++++
+ chrome/browser/meridian/chrome_import.cc      | 52 ++++++++++++++++++-
+ chrome/browser/meridian/yandex_tablo.proto    | 30 +++++++++++
+ .../webui_browser/meridian/onboarding.ts      |  1 +
+ 5 files changed, 115 insertions(+), 1 deletion(-)
+ create mode 100644 chrome/browser/meridian/yandex_tablo.proto
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index bf4c888cfa7..b91211fd2ea 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -4,6 +4,7 @@
+
+ import("//build/buildflag_header.gni")
+ import("//mojo/public/tools/bindings/mojom.gni")
++import("//third_party/protobuf/proto_library.gni")
+
+ assert(!is_android)
+
+@@ -152,6 +153,11 @@ source_set("arc_staged") {
+   public_deps = [ "//base" ]
+ }
+
++proto_library("yandex_tablo") {
++  proto_in_dir = "//"
++  sources = [ "yandex_tablo.proto" ]
++}
++
+ # The sidebar model alone (no browser deps), so its tests stay small.
+ source_set("model") {
+   sources = [
+@@ -191,6 +197,7 @@ source_set("model") {
+     "//url",
+   ]
+   deps = [
++    ":yandex_tablo",
+     "//components/pref_registry",
+     "//components/sessions",
+     "//net",
+diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
+index 281a69f24b4..f4d7f730b0e 100644
+--- a/chrome/browser/meridian/arc_import_unittest.cc
++++ b/chrome/browser/meridian/arc_import_unittest.cc
+@@ -443,6 +443,32 @@ TEST(ImportSourceTest, RetryFillsGapsAndKeepsDuplicateOccurrences) {
+   }
+ }
+
++TEST(ImportSourceTest, YandexTabloIsPerProfile) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const auto profile = dir.GetPath().AppendASCII("Profile 2");
++  ASSERT_TRUE(base::CreateDirectory(profile));
++  // Tablo v2, one personal tile and one default tile.
++  const std::string bytes =
++      "\x08\x02\x12\x18\x0a\x16\x0a\x12https://a.example/\x20\x01"
++      "\x12\x18\x0a\x16\x0a\x12https://b.example/\x20\x02";
++  ASSERT_TRUE(base::WriteFile(profile.AppendASCII("Tablo"), bytes));
++  ImportSource source = ImportSourceFor("yandex");
++  source.user_data = dir.GetPath();
++  auto sidebar = ReadChromeSidebar(source);
++  ASSERT_TRUE(sidebar);
++  EXPECT_TRUE(sidebar->favorites.empty());
++  const auto& favorites =
++      sidebar->profile_favorites["Meridian Profile Yandex 2"];
++  ASSERT_EQ(favorites.size(), 1u);
++  EXPECT_EQ(favorites.front().url, GURL("https://a.example/"));
++  ASSERT_TRUE(
++      base::WriteFile(profile.AppendASCII("Tablo"), bytes.substr(0, 9)));
++  auto damaged = ReadChromeSidebar(source);
++  ASSERT_TRUE(damaged);
++  EXPECT_TRUE(damaged->profile_favorites.empty());
++}
++
+ TEST(ImportSourceTest, YandexWorkspace) {
+   base::ScopedTempDir dir;
+   ASSERT_TRUE(dir.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
+index 75f035c3bfe..4e9cb67092c 100644
+--- a/chrome/browser/meridian/chrome_import.cc
++++ b/chrome/browser/meridian/chrome_import.cc
+@@ -22,6 +22,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/meridian/import_source.h"
+ #include "chrome/browser/meridian/setup_profile.h"
++#include "chrome/browser/meridian/yandex_tablo.pb.h"
+ #include "components/sessions/core/base_session_service_commands.h"
+ #include "components/sessions/core/session_command.h"
+ #include "components/sessions/core/session_id.h"
+@@ -87,6 +88,45 @@ void Convert(const base::ListValue& children,
+   }
+ }
+
++// Only tiles a person added (source 1). Flatten folders in display order
++// because Meridian Favorites hold links.
++std::vector<Item> ReadTablo(const base::FilePath& file) {
++  std::string bytes;
++  YandexTablo board;
++  if (!base::ReadFileToStringWithMaxSize(file, &bytes, 8 * 1024 * 1024) ||
++      !board.ParseFromString(bytes) || board.version() != 2) {
++    return {};
++  }
++  std::vector<Item> favorites;
++  std::set<GURL> seen;
++  auto add = [&](const YandexTablo::Tile& tile) {
++    if (tile.source() != 1 || favorites.size() >= 100) {
++      return;
++    }
++    GURL url(tile.url());
++    if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || url.has_username() ||
++        url.has_password() || !seen.insert(url).second) {
++      return;
++    }
++    Item item;
++    item.url = url;
++    const auto& title = tile.caption().title();
++    item.title =
++        title.empty() ? std::string(url.host()) : ShortenText(title, 100);
++    favorites.push_back(std::move(item));
++  };
++  for (const auto& entry : board.entries()) {
++    if (entry.has_tile()) {
++      add(entry.tile());
++    } else {
++      for (const auto& tile : entry.folder().tiles()) {
++        add(tile);
++      }
++    }
++  }
++  return favorites;
++}
++
+ // The newest session file of a profile (Sessions/Session_<time>).
+ base::FilePath NewestSession(const base::FilePath& profile, bool yandex) {
+   base::FileEnumerator files(profile.AppendASCII("Sessions"), false,
+@@ -629,7 +669,9 @@ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+   for (const auto& [name, dir] : ProfileDirsOf(source)) {
+     if (base::PathExists(dir.AppendASCII("Bookmarks")) ||
+         base::DirectoryExists(dir.AppendASCII("Sessions")) ||
+-        base::PathExists(dir.AppendASCII("History"))) {
++        base::PathExists(dir.AppendASCII("History")) ||
++        (source.kind == "yandex" &&
++         base::PathExists(dir.AppendASCII("Tablo")))) {
+       dirs.push_back(name);
+     }
+   }
+@@ -675,6 +717,14 @@ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+       out.profile_names[space.profile] = space.name;
+     }
+     if (yandex) {
++      auto tiles = ReadTablo(path.AppendASCII("Tablo"));
++      if (!tiles.empty()) {
++        if (space.profile.empty()) {
++          out.favorites = std::move(tiles);
++        } else {
++          out.profile_favorites[space.profile] = std::move(tiles);
++        }
++      }
+       AppendYandexSpaces(out, std::move(space), std::move(open));
+     } else {
+       out.spaces.push_back(std::move(space));
+diff --git a/chrome/browser/meridian/yandex_tablo.proto b/chrome/browser/meridian/yandex_tablo.proto
+new file mode 100644
+index 00000000000..87749ba6858
+--- /dev/null
++++ b/chrome/browser/meridian/yandex_tablo.proto
+@@ -0,0 +1,30 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++syntax = "proto2";
++
++package meridian;
++option optimize_for = LITE_RUNTIME;
++
++// Only the visible entries in Yandex Browser's Tablo v2. Icons, suggestions
++// and removed tiles are not part of the import.
++message YandexTablo {
++  message Tile {
++    optional string url = 1;
++    optional int32 source = 4;
++    message Caption {
++      optional string title = 1;
++    }
++    optional Caption caption = 18;
++  }
++  message Folder {
++    repeated Tile tiles = 1;
++  }
++  message Entry {
++    optional Tile tile = 1;
++    optional Folder folder = 2;
++  }
++  optional int32 version = 1;
++  repeated Entry entries = 2;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 21dbcd34502..dd12ebbf3b2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -129,6 +129,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
+       count(p.spaceCount, 'profile'),
+       p.todayCount ? count(p.todayCount, 'openTab') : '',
+       p.pinnedCount ? count(p.pinnedCount, 'bookmark') : '',
++      kind === 'yandex' && p.favoriteCount ? count(p.favoriteCount, 'favorite') : '',
+       p.passwordCount ? count(p.passwordCount, 'password') : '',
+       p.historyCount ?
+           count(p.historyCount, 'page') + tr(' истории', ' of history') :
