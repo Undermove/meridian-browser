@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 14:47:06 +0900
-Subject: [PATCH 568/574] Meridian: extend Korean localization across the WebUI
+Subject: [PATCH 568/575] Meridian: extend Korean localization across the WebUI
 
 ---
  .../webui_browser/meridian/agent.html.ts      |  33 +-

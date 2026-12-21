@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 18 Dec 2026 14:49:00 +0400
-Subject: [PATCH 555/574] Meridian: agents are no longer locked out: a click
+Subject: [PATCH 555/575] Meridian: agents are no longer locked out: a click
  isn't taking over, only that tab waits, control and Stop come back by
  themselves
 

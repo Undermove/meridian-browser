@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 15 Dec 2026 15:57:14 +0400
-Subject: [PATCH 539/574] Meridian: Space Dive in Settings: turn it on, it
+Subject: [PATCH 539/575] Meridian: Space Dive in Settings: turn it on, it
  prepares and its sidecar runs under Meridian Agents
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 7 Dec 2026 00:13:59 +0400
-Subject: [PATCH 503/574] Meridian: security fixes from the 1.7 audit
+Subject: [PATCH 503/575] Meridian: security fixes from the 1.7 audit
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: granstel <5327962+granstel@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 13:07:51 +0300
-Subject: [PATCH 559/574] Meridian: bring Yandex collections and open tabs into
+Subject: [PATCH 559/575] Meridian: bring Yandex collections and open tabs into
  the sidebar
 
 Keep the Chromium profile, sign-in and history flow. Read the extra bookmark root and the common navigation prefix in Yandex SNSS 102. Only accept complete, stable snapshots of that format.
