@@ -319,8 +319,9 @@ function healthChip() {
   const better = open.length - risks;
   chip.className = `health-chip${HEALTH.open ? ' on' : ''}`;
   chip.dataset.state = risks ? 'risk' : better ? 'warn' : 'ok';
-  chip.replaceChildren(h('span', 'health-dot'), h('span', 'health-label', 'Health'),
-    h('span', 'health-sum', risks || better ? `${risks ? `${risks} risk${risks === 1 ? '' : 's'}` : ''}${risks && better ? ' · ' : ''}${better ? `${better} to improve` : ''}` : 'All fine'));
+  const summaryKo = [risks && `위험 ${risks}건`, better && `개선 필요 ${better}건`].filter(Boolean).join(' · ');
+  chip.replaceChildren(h('span', 'health-dot'), h('span', 'health-label', WB_KO ? '설정 점검' : 'Health'),
+    h('span', 'health-sum', WB_KO ? summaryKo || '이상 없음' : risks || better ? `${risks ? `${risks} risk${risks === 1 ? '' : 's'}` : ''}${risks && better ? ' · ' : ''}${better ? `${better} to improve` : ''}` : 'All fine'));
 }
 
 function healthOpen() { HEALTH.open = true; healthRender(); }
