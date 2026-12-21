@@ -313,8 +313,14 @@ test('Yandex Browser: a space per profile, open tabs, bookmarks, sign-ins; its p
     await b.waitFor(`(${said}).includes('locks its passwords')`, 15000, said);
     const words = await b.eval(said);
     assert.match(words, /still signed in/);
-    assert.match(words, /Yandex Browser locks its passwords with a key of its own, so Meridian can’t read them\. If Yandex Browser can save them to a file, you can import that file here\./);
-    // The file way: Meridian's password import.
+    assert.match(words, /Yandex Browser locks its passwords with a key of its own\. Export them to CSV, then choose the file for the matching profile\./);
+    // A native picker targets only a profile that exists in Meridian.
+    assert.deepEqual(await b.eval(`[...${OB}.getElementById('csvProfile').options].map(o => o.textContent.trim())`),
+                     ['Personal', 'Work']);
+    assert.equal(await b.eval(`${OB}.getElementById('importCsv').disabled`), false);
+    assert.deepEqual(await b.eval(`${H}.importPasswordCsv('missing-profile')`),
+                     { imported: 0, skipped: 0, error: 'profile' });
+    // The full password manager is still available.
     await b.click(`${OB}.getElementById('passwordsFile')`);
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url.startsWith('chrome://password-manager/settings'))`, 10000);
     await b.eval(`app.$.tabstrip.openUrl(${JSON.stringify(s.url('/check'))})`);
