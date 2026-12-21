@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { launch, SB } from './harness.mjs';
-import { writeHistory, writePasswords } from './chromium_profile.mjs';
+import { writeHistory, writePasswords, writeSession } from './chromium_profile.mjs';
 
 const H = 'app.$.tabstrip.handler_';
 const OB = 'app.$.onboarding.shadowRoot';
@@ -270,12 +270,11 @@ test('Opera keeps its profile in its own folder; Vivaldi as Chrome: both counted
 // history; its passwords ("Ya Passman Data") stay where they are, and the last step says why.
 test('Yandex Browser: a space per profile, open tabs, bookmarks, sign-ins; its passwords honestly left behind', async () => {
   const s = await serve();
-  const session = await sessionWith([s.url('/open-ya')]);
   const ya = fakeChromium('yandex', [
     { name: 'Personal', bar: [bookmark('Почта', s.url('/mail')), folder('Работа', [bookmark('Трекер', s.url('/tracker'))])] },
     { name: 'Work', bar: [bookmark('Docs', s.url('/docs'))] },
   ]);
-  session(path.join(ya, 'Default'));
+  writeSession(ya, [{ url: s.url('/open-ya'), title: 'Вкладка' }]);
   writeCookies(path.join(ya, 'Default'), 'yandex-pass', [{ host: '127.0.0.1', name: 'sid', value: 'ya-in', port: s.port }]);
   writeHistory(path.join(ya, 'Default'), [{ url: 'https://example.com/ya-read', title: 'Ya read' }]);
   // Its own password store: not Chromium's "Login Data".
@@ -321,6 +320,33 @@ test('Yandex Browser: a space per profile, open tabs, bookmarks, sign-ins; its p
     await b.eval(`app.$.tabstrip.openUrl(${JSON.stringify(s.url('/check'))})`);
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'page /check cookie:sid=ya-in')`, 10000);
   } finally { await b.close(); s.server.close(); fs.rmSync(ya, { recursive: true, force: true }); }
+});
+
+// Yandex 25.6 and 26.11 on Windows store Favorites in a fourth root and
+// write SNSS 102. A session saved by Meridian only exercises the v3 path.
+test('Yandex Browser brings Favorites and SNSS 102 tabs into the same space', async () => {
+  const ya = fakeChromium('yandex', [{ name: 'Personal', bar: [bookmark('Mail', 'https://mail.example/')] }]);
+  const file = path.join(ya, 'Default', 'Bookmarks');
+  const tree = JSON.parse(fs.readFileSync(file, 'utf8'));
+  tree.yandex_version = 1;
+  tree.roots.collections = folder('Избранное', [bookmark('Карты', 'https://maps.example/')]);
+  fs.writeFileSync(file, JSON.stringify(tree));
+  const url = 'https://open.example/';
+  writeSession(ya, [{ url, title: 'Вкладка' }], { yandex: true });
+
+  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`, '--lang=en-US'] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval(`app.$.onboarding.show('yandex')`);
+    await b.waitFor(`app.$.onboarding.open && ${OB}.querySelector('.arc-stats')`);
+    assert.deepEqual(await stats(b), ['1 profile', '1 open tab', '2 bookmarks']);
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.url === ${JSON.stringify(url)})`);
+    const { spaces } = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.deepEqual(spaces.map((s) => s.name), ['Personal']);
+    assert.deepEqual(spaces[0].pinned.map((item) => item.title), ['Mail', 'Избранное']);
+    assert.deepEqual(spaces[0].pinned[1].children.map((item) => item.title), ['Карты']);
+  } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
 });
 
 test('Firefox: bookmarks and history only, and the step says so; no keychain question', async () => {

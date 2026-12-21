@@ -90,3 +90,60 @@ export function writeHistory(dir, rows) {
   for (const r of rows) insert.run(r.url, r.title, chromeTime(r.at ?? Date.now() - 3600000));
   db.close();
 }
+
+// SNSS v3 (Chromium) or v102 (Yandex): signature, version, then commands as
+// [uint16 size = 1 + payload][uint8 id][payload]. Command 6's payload is a base::Pickle
+// with its own uint32 size header: tab_id, nav_index, url, title, page state, transition.
+export function writeSession(dir, tabs, { yandex = false } = {}) {
+  const pickled = () => {
+    const parts = [];
+    let len = 0;
+    const push = (b) => { parts.push(b); len += b.length; };
+    const int32 = (v) => { const b = Buffer.alloc(4); b.writeInt32LE(v, 0); push(b); };
+    const str = (s, enc) => {
+      int32(enc === 'utf16le' ? s.length : Buffer.byteLength(s, 'utf8'));
+      push(Buffer.from(s, enc));
+      while (len % 4) push(Buffer.alloc(1));
+    };
+    return { int32, string: (s) => str(s, 'utf8'), string16: (s) => str(s, 'utf16le'),
+             buffer: () => Buffer.concat(parts) };
+  };
+  const WINDOW = 1;
+  const commands = [];
+  const raw = (id, ...vals) => {
+    const b = Buffer.alloc(vals.length * 4);
+    vals.forEach((v, i) => b.writeInt32LE(v, i * 4));
+    commands.push([id, b]);
+  };
+  raw(14, WINDOW, 100, 100, 1600, 1000, 1); // SetWindowBounds3, shown normal
+  raw(9, WINDOW, 0);                         // SetWindowType, a normal window
+  tabs.forEach((t, i) => {
+    const tab = i + 1;
+    raw(0, WINDOW, tab);                     // SetTabWindow
+    raw(2, tab, i);                          // SetTabIndexInWindow
+    const p = pickled();
+    p.int32(tab); p.int32(0);                // tab id, the navigation's index
+    p.string(t.url); p.string16(t.title);
+    // Yandex shares the prefix up to the title. Omit the browser-specific tail.
+    if (!yandex) { p.string(''); p.int32(0); }
+    const body = p.buffer();
+    const head = Buffer.alloc(4);
+    head.writeUInt32LE(body.length, 0);
+    commands.push([6, Buffer.concat([head, body])]); // UpdateTabNavigation
+    raw(7, tab, 0);                          // SetSelectedNavigationIndex
+  });
+  raw(8, WINDOW, Math.max(tabs.length - 1, 0)); // SetSelectedTabInWindow
+  raw(20, WINDOW);                           // SetActiveWindow
+  commands.push([255, Buffer.alloc(0)]);     // the initial-state marker
+  const version = Buffer.alloc(4);
+  version.writeInt32LE(yandex ? 102 : 3, 0);
+  const parts = [Buffer.from('SNSS', 'latin1'), version];
+  for (const [id, payload] of commands) {
+    const head = Buffer.alloc(3);
+    head.writeUInt16LE(1 + payload.length, 0);
+    head.writeUInt8(id, 2);
+    parts.push(head, payload);
+  }
+  fs.mkdirSync(path.join(dir, 'Default', 'Sessions'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Default', 'Sessions', 'Session_1'), Buffer.concat(parts));
+}

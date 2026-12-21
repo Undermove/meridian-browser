@@ -1,0 +1,391 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: granstel <5327962+granstel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 13:07:51 +0300
+Subject: [PATCH 558/558] Meridian: bring Yandex collections and open tabs into
+ the sidebar
+
+Keep the Chromium profile, sign-in and history flow. Read the extra bookmark root and the common navigation prefix in Yandex SNSS 102. Only accept complete, stable snapshots of that format.
+---
+ .../browser/meridian/arc_import_unittest.cc   |  99 +++++++++++++++
+ chrome/browser/meridian/chrome_import.cc      | 113 +++++++++++++++---
+ chrome/browser/meridian/chrome_import.h       |   6 +-
+ 3 files changed, 197 insertions(+), 21 deletions(-)
+
+diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
+index 02ff57d4a0e..8a0b93c47a8 100644
+--- a/chrome/browser/meridian/arc_import_unittest.cc
++++ b/chrome/browser/meridian/arc_import_unittest.cc
+@@ -9,11 +9,13 @@
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_reader.h"
++#include "base/pickle.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_view_util.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/test/task_environment.h"
++#include "base/time/time.h"
+ #include "chrome/browser/meridian/chrome_import.h"
+ #include "chrome/browser/meridian/import_source.h"
+ #include "chrome/browser/meridian/sidebar_service.h"
+@@ -374,6 +376,103 @@ std::unique_ptr<sessions::SessionCommand> Nav(SessionID tab,
+                                                     tab, nav);
+ }
+
++TEST(ImportSourceTest, YandexCollections) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const auto profile = dir.GetPath().AppendASCII("Default");
++  ASSERT_TRUE(base::CreateDirectory(profile));
++  ASSERT_TRUE(base::WriteFile(profile.AppendASCII("Bookmarks"), R"({
++    "roots": {
++      "bookmark_bar":{"children":[{"type":"url","url":"https://bar.example/"}]},
++      "collections":{"name":"Избранное","children":[
++        {"type":"folder","name":"Work","children":[
++          {"type":"url","url":"https://work.example/"},
++          {"type":"url","url":"file:///local"}]}]}}})"));
++  ImportSource source = ImportSourceFor("yandex");
++  source.user_data = dir.GetPath();
++  auto sidebar = ReadChromeSidebar(source);
++  ASSERT_TRUE(sidebar);
++  ASSERT_EQ(sidebar->spaces.size(), 1u);
++  const auto& pins = sidebar->spaces[0].pinned;
++  ASSERT_EQ(pins.size(), 2u);
++  EXPECT_EQ(pins[0].url, GURL("https://bar.example/"));
++  EXPECT_EQ(pins[1].title, "Избранное");
++  ASSERT_EQ(pins[1].children.size(), 1u);
++  EXPECT_EQ(pins[1].children[0].title, "Work");
++  ASSERT_EQ(pins[1].children[0].children.size(), 1u);
++  EXPECT_EQ(pins[1].children[0].children[0].url, GURL("https://work.example/"));
++
++  source = ImportSourceFor("chrome");
++  source.user_data = dir.GetPath();
++  sidebar = ReadChromeSidebar(source);
++  ASSERT_TRUE(sidebar);
++  ASSERT_EQ(sidebar->spaces.size(), 1u);
++  EXPECT_EQ(sidebar->spaces[0].pinned.size(), 1u);
++}
++
++TEST(ImportSourceTest, YandexOpenTabs) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const auto sessions_dir =
++      dir.GetPath().AppendASCII("Default").AppendASCII("Sessions");
++  ASSERT_TRUE(base::CreateDirectory(sessions_dir));
++  ImportSource source = ImportSourceFor("yandex");
++  source.user_data = dir.GetPath();
++  // An older generation may have been copied more recently.
++  const auto older = sessions_dir.AppendASCII("Session_9");
++  ASSERT_TRUE(base::WriteFile(older, "stale"));
++  const auto later = base::Time::Now() + base::Days(1);
++  ASSERT_TRUE(base::TouchFile(older, later, later));
++  auto read = [&](const std::string& data) {
++    EXPECT_TRUE(base::WriteFile(sessions_dir.AppendASCII("Session_10"), data));
++    auto sidebar = ReadChromeSidebar(source);
++    if (!sidebar || sidebar->today.size() != 1) {
++      ADD_FAILURE() << "Missing profile";
++      return std::vector<ArcSidebar::Tab>();
++    }
++    return std::move(sidebar->today[0]);
++  };
++
++  const auto window = SessionID::FromSerializedValue(1);
++  const auto tab = SessionID::FromSerializedValue(2);
++  std::vector<std::unique_ptr<sessions::SessionCommand>> commands;
++  commands.push_back(sessions::CreateSetWindowTypeCommand(
++      window, sessions::SessionWindow::TYPE_NORMAL));
++  commands.push_back(sessions::CreateSetTabWindowCommand(window, tab));
++  commands.push_back(Nav(tab, 0, "https://first.example/", "First"));
++  ASSERT_EQ(read(Snss(commands)).size(), 1u);
++
++  base::Pickle nav;
++  nav.WriteInt(tab.id());
++  nav.WriteInt(1);
++  nav.WriteString("https://second.example/");
++  nav.WriteString16(u"Вторая");
++  nav.WriteInt(-1);  // Opaque tail, invalid as Chrome page state.
++  commands.push_back(std::make_unique<sessions::SessionCommand>(6, nav));
++  commands.push_back(sessions::CreateSetSelectedNavigationIndexCommand(tab, 1));
++  commands.push_back(std::make_unique<sessions::SessionCommand>(255, 0));
++  std::string data = Snss(commands);
++  data[4] = 102;
++  EXPECT_TRUE(internal::ChromeOpenTabs(data).empty());
++  auto tabs = read(data);
++  ASSERT_EQ(tabs.size(), 1u);
++  EXPECT_EQ(tabs[0].url, GURL("https://second.example/"));
++  EXPECT_EQ(tabs[0].title, "Вторая");
++
++  EXPECT_TRUE(read(data.substr(0, data.size() - 3)).empty());
++  EXPECT_TRUE(read(data + '\x01').empty());
++  std::string damaged = data;
++  damaged[damaged.size() - 3] = 0;
++  EXPECT_TRUE(read(damaged).empty());
++  data[4] = 5;
++  EXPECT_TRUE(read(data).empty());
++
++  commands[3] = std::make_unique<sessions::SessionCommand>(6, 0);
++  data = Snss(commands);
++  data[4] = 102;
++  EXPECT_TRUE(read(data).empty());
++}
++
+ // A Chrome session's open tabs: the current page of each, in tab order,
+ // window by window; closed tabs, closed windows and app windows left out.
+ // And without taking the browser's session ids: this runs in the thread pool,
+diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
+index 11c8d9100e3..7f29c58f298 100644
+--- a/chrome/browser/meridian/chrome_import.cc
++++ b/chrome/browser/meridian/chrome_import.cc
+@@ -9,6 +9,7 @@
+ #include <map>
+ #include <memory>
+ #include <set>
++#include <string_view>
+ #include <utility>
+
+ #include "base/containers/span.h"
+@@ -16,6 +17,7 @@
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
+ #include "base/numerics/byte_conversions.h"
++#include "base/pickle.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "chrome/browser/meridian/import_source.h"
+@@ -86,13 +88,27 @@ void Convert(const base::ListValue& children,
+ }
+
+ // The newest session file of a profile (Sessions/Session_<time>).
+-base::FilePath NewestSession(const base::FilePath& profile) {
++base::FilePath NewestSession(const base::FilePath& profile, bool yandex) {
+   base::FileEnumerator files(profile.AppendASCII("Sessions"), false,
+                              base::FileEnumerator::FILES,
+                              FILE_PATH_LITERAL("Session_*"));
+   base::FilePath best;
+   base::Time best_time;
++  int64_t generation = 0;
+   for (base::FilePath f = files.Next(); !f.empty(); f = files.Next()) {
++    if (yandex) {
++      // A copied or restored profile can have new mtimes on old generations.
++      const std::string name = f.BaseName().AsUTF8Unsafe();
++      constexpr std::string_view prefix = "Session_";
++      int64_t n;
++      if (name.starts_with(prefix) &&
++          base::StringToInt64(name.substr(prefix.size()), &n) &&
++          n > generation) {
++        best = f;
++        generation = n;
++      }
++      continue;
++    }
+     base::Time t = files.GetInfo().GetLastModifiedTime();
+     if (best.empty() || t > best_time) {
+       best = f;
+@@ -102,11 +118,37 @@ base::FilePath NewestSession(const base::FilePath& profile) {
+   return best;
+ }
+
++// Yandex SNSS 102 shares the navigation prefix through the title. Its tail
++// isn't Chromium page state and mustn't be replayed as such.
++bool ReadYandexNavigation(const sessions::SessionCommand& command,
++                          sessions::SerializedNavigationEntry* nav,
++                          SessionID* tab_id) {
++  const auto bytes = command.contents();
++  if (bytes.size() < 4 ||
++      base::U32FromLittleEndian(bytes.first<4>()) != bytes.size() - 4) {
++    return false;
++  }
++  auto it = command.ContentsAsPickle();
++  int id;
++  int index;
++  std::string url;
++  std::u16string title;
++  if (!it.ReadInt(&id) || !SessionID::IsValidValue(id) || !it.ReadInt(&index) ||
++      index < 0 || !it.ReadString(&url) || !it.ReadString16(&title)) {
++    return false;
++  }
++  *tab_id = SessionID::FromSerializedValue(id);
++  nav->set_index(index);
++  nav->set_virtual_url(GURL(url));
++  nav->set_title(std::move(title));
++  return true;
++}
++
+ }  // namespace
+
+ namespace internal {
+
+-std::vector<Item> ChromeBookmarks(const base::DictValue& root) {
++std::vector<Item> ChromeBookmarks(const base::DictValue& root, bool yandex) {
+   std::vector<Item> out;
+   size_t count = 0;
+   const base::DictValue* roots = root.FindDict("roots");
+@@ -118,13 +160,10 @@ std::vector<Item> ChromeBookmarks(const base::DictValue& root) {
+           roots->FindListByDottedPath("bookmark_bar.children")) {
+     Convert(*bar, 0, count, out);
+   }
+-  for (const auto& [key, title] :
+-       {std::pair<const char*, const char*>{"other", "Other bookmarks"},
+-        {"synced", "Mobile bookmarks"}}) {
+-    const base::ListValue* kids =
+-        roots->FindListByDottedPath(std::string(key) + ".children");
++  auto add_folder = [&](std::string_view path, const std::string& title) {
++    const auto* kids = roots->FindListByDottedPath(path);
+     if (!kids) {
+-      continue;
++      return;
+     }
+     Item folder;
+     folder.is_folder = true;
+@@ -134,21 +173,30 @@ std::vector<Item> ChromeBookmarks(const base::DictValue& root) {
+     if (!folder.children.empty()) {
+       out.push_back(std::move(folder));
+     }
++  };
++  add_folder("other.children", "Other bookmarks");
++  add_folder("synced.children", "Mobile bookmarks");
++  if (yandex) {
++    const auto* name = roots->FindStringByDottedPath("collections.name");
++    add_folder("collections.children",
++               name && !name->empty() ? *name : "Collections");
+   }
+   return out;
+ }
+
+-std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
++std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
++                                            bool yandex) {
+   std::vector<ArcSidebar::Tab> out;
+   base::span<const uint8_t> bytes = base::as_byte_span(data);
+-  if (bytes.size() < 8) {
++  if (bytes.size() < 8 || !data.starts_with("SNSS")) {
+     return out;
+   }
+-  // "SNSS", then the version: 3 is a plain file (5 is encrypted).
+-  if (base::U32FromLittleEndian(bytes.first<4>()) != 0x53534E53 ||
+-      base::U32FromLittleEndian(bytes.subspan<4, 4>()) != 3) {
++  const uint32_t version = base::U32FromLittleEndian(bytes.subspan<4, 4>());
++  const bool v102 = yandex && version == 102;
++  if (version != 3 && !v102) {
+     return out;
+   }
++  bool complete = false;
+   std::vector<std::unique_ptr<sessions::SessionCommand>> commands;
+   size_t at = 8;
+   // Each command: its size (2 bytes, with the id), its id (1), its contents.
+@@ -156,17 +204,31 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
+     size_t size = base::U16FromLittleEndian(bytes.subspan(at).first<2>());
+     at += 2;
+     if (size < 1 || at + size > bytes.size()) {
++      if (v102) {
++        return {};
++      }
+       break;
+     }
++    if (v102 && commands.size() >= 100000) {
++      return {};
++    }
+     uint8_t id = bytes[at];
+     auto command = std::make_unique<sessions::SessionCommand>(
+         id, static_cast<sessions::SessionCommand::size_type>(size - 1));
+     command->contents().copy_from(bytes.subspan(at + 1, size - 1));
+     at += size;
+-    if (id != 255) {  // the marker that the initial state is written
++    if (id == 255) {  // the marker that the initial state is written
++      if (v102 && (size != 1 || complete)) {
++        return {};
++      }
++      complete = true;
++    } else {
+       commands.push_back(std::move(command));
+     }
+   }
++  if (v102 && (!complete || at != bytes.size())) {
++    return {};
++  }
+   // Replays the commands that matter for open tabs. Not with
+   // sessions::RestoreSessionFromCommands: its SessionWindow and SessionTab
+   // take ids from the browser's SessionIdGenerator, which writes Local State
+@@ -281,8 +343,10 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
+       case 6: {  // kCommandUpdateTabNavigation
+         sessions::SerializedNavigationEntry nav;
+         SessionID tab_id = SessionID::InvalidValue();
+-        if ((ok = sessions::RestoreUpdateTabNavigationCommand(*command, &nav,
+-                                                              &tab_id))) {
++        ok = v102 ? ReadYandexNavigation(*command, &nav, &tab_id)
++                  : sessions::RestoreUpdateTabNavigationCommand(*command, &nav,
++                                                                &tab_id);
++        if (ok) {
+           auto& navs = tabs[tab_id.id()].navigations;
+           auto it = closest(navs, nav.index());
+           if (it != navs.end() && it->index() == nav.index()) {
+@@ -311,6 +375,9 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
+         break;
+     }
+     if (!ok) {
++      if (v102) {
++        return {};
++      }
+       break;  // a damaged command: keep what was read before it
+     }
+   }
+@@ -339,6 +406,7 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data) {
+           it == tab.navigations.end() ? tab.navigations.back() : *it;
+       GURL url = nav.virtual_url();
+       if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() ||
++          (v102 && (url.has_username() || url.has_password())) ||
+           out.size() >= 500) {
+         continue;
+       }
+@@ -441,6 +509,7 @@ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+   if (dirs.empty()) {
+     return std::nullopt;
+   }
++  const bool yandex = source.kind == "yandex";
+   ArcSidebar out;
+   for (const std::string& dir : dirs) {
+     base::FilePath path = source.root_is_profile
+@@ -460,14 +529,20 @@ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+     space.profile = ProfileIdFor(source, dir);
+     if (std::optional<base::DictValue> bookmarks =
+             ReadJson(path.AppendASCII("Bookmarks"))) {
+-      space.pinned = internal::ChromeBookmarks(*bookmarks);
++      space.pinned = internal::ChromeBookmarks(*bookmarks, yandex);
+     }
+     std::vector<ArcSidebar::Tab> open;
+-    base::FilePath session = NewestSession(path);
++    base::FilePath session = NewestSession(path, yandex);
+     std::string data;
+     if (!session.empty() &&
+         base::ReadFileToStringWithMaxSize(session, &data, kMaxFile)) {
+-      open = internal::ChromeOpenTabs(data);
++      // Don't mix states when Yandex is still writing or rotates its file.
++      std::string check;
++      if (!yandex ||
++          (base::ReadFileToStringWithMaxSize(session, &check, kMaxFile) &&
++           check == data && session == NewestSession(path, yandex))) {
++        open = internal::ChromeOpenTabs(data, yandex);
++      }
+     }
+     if (!space.profile.empty()) {
+       out.profile_names[space.profile] = space.name;
+diff --git a/chrome/browser/meridian/chrome_import.h b/chrome/browser/meridian/chrome_import.h
+index 09d71f5ac95..62fa259786b 100644
+--- a/chrome/browser/meridian/chrome_import.h
++++ b/chrome/browser/meridian/chrome_import.h
+@@ -32,10 +32,12 @@ void AddArcBookmarks(const ImportSource& source, ArcSidebar& arc);
+
+ namespace internal {
+ // A Bookmarks file's root -> pinned items (web pages and their folders).
+-std::vector<Item> ChromeBookmarks(const base::DictValue& root);
++std::vector<Item> ChromeBookmarks(const base::DictValue& root,
++                                  bool yandex = false);
+ // A session file's (SNSS) open tabs: the current page of each, window by
+ // window; empty if it can't be read (or is encrypted).
+-std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& file);
++std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& file,
++                                            bool yandex = false);
+ }  // namespace internal
+
+ }  // namespace meridian
