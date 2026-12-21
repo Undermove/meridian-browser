@@ -1,7 +1,7 @@
 // The Meridian sidebar on Chromium: layout, switching, opening and closing tabs with the mouse.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { launch, tabEl, SB } from './harness.mjs';
+import { launch, tabEl, itemEl, SB } from './harness.mjs';
 
 export const page = (t) => `data:text/html,<title>${t}</title><h1>${t}</h1>`;
 const count = (n) => `${SB}.querySelectorAll('meridian-tab-row').length === ${n}`;
@@ -45,6 +45,50 @@ test('the close button closes a tab', async () => {
     await b.click(`${tabEl(0)}.shadowRoot.querySelector('.close')`);
     await b.waitFor(count(1));
     assert.equal((await b.tabs())[0].title, 'One');
+  } finally { await b.close(); }
+});
+
+test('a middle click closes the Today tab under the pointer', async () => {
+  const b = await launch([page('One'), page('Two')]);
+  try {
+    await b.waitFor(count(2));
+    const tabs = await b.tabs();
+    const active = tabs.find((t) => t.active);
+    await b.click(tabEl(tabs.findIndex((t) => !t.active)), { button: 'middle' });
+    await b.waitFor(count(1));
+    assert.equal((await b.tabs())[0].id, active.id);
+  } finally { await b.close(); }
+});
+
+test('a middle click closes a pinned tab, a double middle click removes the same pin', async () => {
+  const b = await launch([page('One'), page('Two'), page('Three')]);
+  const middle = (title, clickCount = 1) => b.click(itemEl(title), { button: 'middle', clickCount });
+  const unloaded = (title) => `${itemEl(title)}?.shadowRoot.querySelector('.row.unloaded')`;
+  try {
+    await b.waitFor(`${tabEl(0)}?.tab.title === 'Three' && ${tabEl(1)}?.tab.title === 'Two'`);
+    for (const title of ['Three', 'Two']) {
+      await b.menu(tabEl(0), 'Pin Tab');
+      await b.waitFor(`!!${itemEl(title)}?.tab_`);
+    }
+    await middle('Three');
+    await b.waitFor(`!!${unloaded('Three')}`);
+    // The row under the pointer can change between presses.
+    await middle('Two', 2);
+    await b.waitFor(`!!${unloaded('Two')}`);
+    assert.equal((await b.pinned()).length, 2);
+
+    await middle('Three');
+    await middle('Three', 2);
+    await b.waitFor(`!${itemEl('Three')}`);
+    assert.deepEqual((await b.pinned()).map((p) => p.title), ['Two']);
+
+    await b.click(itemEl('Two'));
+    await b.waitFor(`!!${itemEl('Two')}?.tab_`);
+    await middle('Two');
+    await middle('Two', 2);
+    await b.waitFor(`!${itemEl('Two')}`);
+    await b.waitFor(count(1));
+    assert.deepEqual((await b.tabs()).map((t) => t.title), ['One']);
   } finally { await b.close(); }
 });
 

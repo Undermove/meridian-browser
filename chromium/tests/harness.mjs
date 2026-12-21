@@ -490,10 +490,10 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
       }
       return r;
     },
-    async click(elExpr, { button = 'left' } = {}) {
+    async click(elExpr, { button = 'left', clickCount = 1 } = {}) {
       const r = await b.point(elExpr);
       for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-        await b.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : button, clickCount: 1 });
+        await b.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: type === 'mouseMoved' ? 'none' : button, clickCount });
       }
       b.afterAction?.('a click');
     },
