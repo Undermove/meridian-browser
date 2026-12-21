@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yarco62 <58439960+Yarco62@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 12:03:11 +0100
+Subject: [PATCH] Meridian: middle-click a sidebar tab to close it
+
+Keep a pinned link on the first click. Use the native click count and the ID of the first pin to remove it only on a double middle-click on that same pin.
+---
+ .../webui_browser/meridian/sidebar.ts         | 43 ++++++++++++++++++-
+ 1 file changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index d90d80e2967..da71b83817f 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -385,6 +385,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+                             this.loadAiAccounts_);
+     this.loadAiAccounts_();
+     this.addEventListener('wheel', this.onSwipeWheel_, {passive: false});
++    this.addEventListener('auxclick', this.onAuxClick_);
+     // A new track doesn't change the tabs: while something plays, look again.
+     this.nowPlayingPoll_ = setInterval(() => {
+       if (this.nowPlaying_) {
+@@ -403,6 +404,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+   override disconnectedCallback() {
+     super.disconnectedCallback();
+     this.removeEventListener('wheel', this.onSwipeWheel_);
++    this.removeEventListener('auxclick', this.onAuxClick_);
+     window.removeEventListener('meridian-icons-changed', this.onIconsChanged_);
+     window.removeEventListener('meridian-ai-accounts-changed',
+                                this.loadAiAccounts_);
+@@ -730,7 +732,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+   private dropMarker_: HTMLElement|null = null;
+
+   private onDragStart_ = (e: DragEvent) => {
+-    const el = this.dragSource_(e);
++    const el = this.draggableRow_(e);
+     if (!el) {
+       return;
+     }
+@@ -760,7 +762,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+     this.showSplitPreview_();
+   };
+
+-  private dragSource_(e: Event): HTMLElement|null {
++  private draggableRow_(e: Event): HTMLElement|null {
+     for (const el of e.composedPath()) {
+       if (el instanceof HTMLElement && el.draggable &&
+           (el.dataset['tab'] || el.dataset['item'])) {
+@@ -1353,6 +1355,36 @@ export class MeridianSidebarElement extends CrLitElement implements
+
+   // ------------------------------------------------------------ actions
+
++  private middleClickedPin_: string|null = null;
++
++  private middleClickRow_(e: MouseEvent): HTMLElement|null {
++    if (e.button !== 1 || this.isButton_(e)) {
++      return null;
++    }
++    const row = this.draggableRow_(e);
++    return row?.matches('.row.tab, .row.pinned') ? row : null;
++  }
++
++  private onAuxClick_ = (e: MouseEvent) => {
++    const row = this.middleClickRow_(e);
++    if (!row) {
++      return;
++    }
++    e.preventDefault();
++    const pin = row.dataset['item'];
++    const tab = pin ? this.liveTab(pin) : this.tabs_.get(row.dataset['tab']!);
++    if (tab) {
++      this.onCloseClick(e, tab);
++    }
++    // The first click can move another row under the pointer. Only remove
++    // a pin if both clicks of the system double-click landed on that pin.
++    if (e.detail === 1) {
++      this.middleClickedPin_ = pin ?? null;
++    } else if (pin && e.detail === 2 && this.middleClickedPin_ === pin) {
++      this.handler_.removeItem(pin);
++    }
++  };
++
+   onTabMouseDown(e: MouseEvent, tab: Tab) {
+     // No preventDefault(): it would stop the row from being dragged.
+     if (e.button !== 0 || this.isButton_(e) ||
+@@ -3346,6 +3378,13 @@ export class MeridianSidebarElement extends CrLitElement implements
+
+   private onDocumentMouseDown_ = (e: MouseEvent) => {
+     const path = e.composedPath();
++    if (e.button !== 1 || e.detail !== 2) {
++      this.middleClickedPin_ = null;
++    }
++    if (path.includes(this) && this.middleClickRow_(e)) {
++      // Suppress autoscroll on press. Close only on a completed click.
++      e.preventDefault();
++    }
+     const submenu = this.shadowRoot.getElementById('submenu');
+     const plus = this.shadowRoot.getElementById('addSpace');
+     if (this.menu_ && !path.includes(this.$.menu) &&
