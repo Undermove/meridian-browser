@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Tue, 15 Dec 2026 16:40:23 +0400
-Subject: [PATCH 542/573] Meridian: Space Dive says "Meridian Space Dive" in
+Subject: [PATCH 542/574] Meridian: Space Dive says "Meridian Space Dive" in
  its first run, "final check" at 100%, and tests never run its helper
 
 A build signed ad hoc running the helper's check left macOS an

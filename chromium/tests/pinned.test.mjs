@@ -120,6 +120,37 @@ test('Rename… and a double click name a Today tab (kept by the browser); a dou
   } finally { await b.close(); server.close(); }
 });
 
+// Windows, 22.12: a double click on a pinned tab that isn't the open one activated it on the first
+// press, and the page then took the keys from the name field the second press had opened, so it
+// closed at once. A Mac is too quick to show it; here the activation comes after the field opens.
+test('a pinned tab being renamed keeps its name field when it is activated after it opened', async () => {
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<title>${req.url.slice(1)}</title>`); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const b = await launch(['A', 'B'].map((p) => `http://127.0.0.1:${server.address().port}/${p}`));
+  const row = (title) => `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === ${JSON.stringify(title)})`;
+  const field = `${itemEl('A')}?.shadowRoot.querySelector('input.rename')`;
+  const deepFocus = `(() => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return el; })()`;
+  try {
+    await b.waitFor(`!!${row('A')} && !!${row('B')}`);
+    await b.menu(row('A'), 'Pin Tab');
+    await b.waitFor(`!!${itemEl('A')}`);
+    // B is the open tab.
+    await b.eval(`${T}.tabStripService_.activateTab(${row('B')}.tab.id)`);
+    await b.waitFor(`${row('B')}?.tab.isActive === true`);
+    // The second press: the name field opens and has the keys…
+    await b.eval(`(${T}.onItemDblclick(new MouseEvent('dblclick'), ${itemEl('A')}.item), true)`);
+    await b.waitFor(`${deepFocus} === ${field}`);
+    // …then the first press's activation lands.
+    await b.eval(`(${T}.handler_.openItem(${itemEl('A')}.item.id), true)`);
+    await b.waitFor(`${T}.state_.spaces[0].pinned[0] && [...${T}.tabs_.values()].find((t) => t.isActive)?.title === 'A'`);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await b.eval(`${deepFocus} === ${field}`), true, 'the name field still has the keys');
+    await b.type('Pinned A');
+    await b.key('Enter', 'Enter', 13);
+    await b.waitFor(`${T}.state_.spaces[0].pinned[0]?.title === 'Pinned A'`);
+  } finally { await b.close(); server.close(); }
+});
+
 test('the name given to a Today tab is still there after a restart', async () => {
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<title>${req.url.slice(1)}</title>`); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

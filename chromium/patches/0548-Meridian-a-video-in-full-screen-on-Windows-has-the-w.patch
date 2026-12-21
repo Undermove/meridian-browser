@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Thu, 17 Dec 2026 02:40:23 +0400
-Subject: [PATCH 548/573] Meridian: a video in full screen on Windows has the
+Subject: [PATCH 548/574] Meridian: a video in full screen on Windows has the
  whole screen, without the top bar
 
 Windows's top bar (back, forward, reload, the address and the window

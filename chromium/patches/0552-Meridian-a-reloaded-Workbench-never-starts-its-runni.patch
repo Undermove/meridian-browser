@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 18 Dec 2026 12:39:20 +0400
-Subject: [PATCH 552/573] Meridian: a reloaded Workbench never starts its
+Subject: [PATCH 552/574] Meridian: a reloaded Workbench never starts its
  running chats a second time
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
