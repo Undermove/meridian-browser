@@ -454,40 +454,6 @@ test('Yandex import applies profile and category choices and reports unreadable 
   } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
 });
 
-test('Yandex optionally opens a separate window for the other session window', async () => {
-  const ya = fakeChromium('yandex', [{ name: 'Personal', bar: [] }]);
-  writeSession(ya, [
-    { url: 'https://one.example/', title: 'One', active: true },
-    { url: 'https://two.example/', title: 'Two', window: 2, active: true },
-  ], { yandex: true });
-  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`] });
-  try {
-    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
-    await b.eval(`app.$.onboarding.show('yandex')`);
-    await b.waitFor(`${OB}.getElementById('importOptions')`);
-    await b.click(`${OB}.querySelector('#importOptions summary')`);
-    await b.click(`${OB}.querySelector('input[name="separateWindows"]')`);
-    await b.waitFor(`!${OB}.getElementById('next').disabled`);
-    await b.click(`${OB}.getElementById('next')`);
-    await b.waitFor(`app.$.tabstrip.state_.spaces.length === 2`);
-    const active = '[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url';
-    await b.waitFor(`${active} === 'https://one.example/'`);
-    const windows = await b.otherWindows();
-    try {
-      assert.equal(windows.length, 1);
-      const until = Date.now() + 15000;
-      let selected;
-      do {
-        selected = await windows[0].eval(`app?.$?.tabstrip?.state_ && ${active}`);
-        if (selected === 'https://two.example/') break;
-        await sleep(100);
-      } while (Date.now() < until);
-      assert.equal(selected, 'https://two.example/');
-      assert.equal(await b.eval(active), 'https://one.example/');
-    } finally { windows.forEach((w) => w.close()); }
-  } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
-});
-
 test('Firefox: bookmarks and history only, and the step says so; no keychain question', async () => {
   const s = await serve();
   const fx = fakeFirefox(s.url);

@@ -1,0 +1,566 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 21 Dec 2026 17:21:05 +0400
+Subject: [PATCH 564/564] Meridian: Finish the Yandex import: one window,
+ delete the imported password CSV
+
+Drop the separate-windows option: the per-tab space flag reached only a few
+of the places that read the active space, so new tabs and Clear Today acted
+on the wrong space. Each Yandex window still becomes its own space.
+After a password CSV import, offer to delete the plain-text file.
+Mac wording for quitting the source browser; the skipped-bookmarks note
+only when bookmarks were skipped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/import_source.h       |  1 -
+ chrome/browser/meridian/sidebar.mojom         |  5 +-
+ chrome/browser/meridian/sidebar_handler.cc    | 72 ++-----------------
+ chrome/browser/meridian/sidebar_handler.h     |  2 +
+ .../meridian/sidebar_handler_passwords.cc     | 40 +++++++++--
+ chrome/browser/meridian/tab_data.cc           | 16 -----
+ chrome/browser/meridian/tab_data.h            |  6 --
+ .../webui_browser/meridian/onboarding.html.ts | 10 +--
+ .../webui_browser/meridian/onboarding.ts      | 41 ++++++-----
+ 9 files changed, 74 insertions(+), 119 deletions(-)
+
+diff --git a/chrome/browser/meridian/import_source.h b/chrome/browser/meridian/import_source.h
+index b6d1988c6a9..bdf11d9ab9b 100644
+--- a/chrome/browser/meridian/import_source.h
++++ b/chrome/browser/meridian/import_source.h
+@@ -66,7 +66,6 @@ struct ImportSource {
+   bool history = true;
+   bool site_data = true;
+   bool extensions = true;
+-  bool separate_windows = false;
+ };
+ 
+ ImportSource ArcSource();
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index f833a3c29aa..fd104123d62 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -189,7 +189,6 @@ struct ImportOptions {
+   bool history;
+   bool site_data;
+   bool extensions;
+-  bool separate_windows;
+ };
+ 
+ struct ImportReport {
+@@ -200,13 +199,11 @@ struct ImportReport {
+   int32 unreadable_sessions;
+   int32 unreadable_bookmarks;
+   int32 unreadable_boards;
+-  int32 windows_not_opened;
+ };
+ 
+ // What an Arc import would bring, shown before anything is imported.
+ struct ArcPreview {
+   array<SpaceProfile> profiles;
+-  int32 window_count;
+   int32 space_count;
+   int32 pinned_count;
+   int32 today_count;
+@@ -1392,6 +1389,8 @@ interface SidebarHandler {
+   // The native picker owns the path. Only counts return to onboarding.
+   ImportPasswordCsv(string profile_id) => (int32 imported, int32 skipped,
+                                            string error);
++  // Deletes the file of the last successful ImportPasswordCsv on this page.
++  DeleteImportedPasswordCsv() => (bool deleted);
+   // Deletes the last export, never a file chosen for import.
+   DeleteExportedPasswords() => (bool deleted);
+ };
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 82412a039d5..071b6b46b92 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1014,22 +1014,8 @@ void SidebarHandler::Adopt(tabs::TabInterface* tab) {
+   TabData::Set(contents, space_id, std::string());
+ }
+ 
+-namespace {
+-
+-const std::string& ActiveSpaceForWindow(TabStripModel& model,
+-                                        const SidebarService& service) {
+-  auto* contents = model.GetActiveWebContents();
+-  const auto* data = contents ? TabData::Get(contents) : nullptr;
+-  if (data && data->keep_window_space() && service.FindSpace(data->space_id())) {
+-    return data->space_id();
+-  }
+-  return service.active_space_id();
+-}
+-
+-}  // namespace
+-
+ std::string SidebarHandler::ActiveProfileId() const {
+-  const Space* active = service_->FindSpace(ActiveSpaceForWindow(*browser_->GetTabStripModel(), *service_));
++  const Space* active = service_->FindSpace(service_->active_space_id());
+   return active && HoldsSpaceTabs(browser_) ? active->profile : profile_id_;
+ }
+ 
+@@ -1522,7 +1508,7 @@ bool SidebarHandler::InActiveSpace(tabs::TabInterface* tab) {
+       IsFavorites(service_->ContainerOf(data->item_id()))) {
+     return true;
+   }
+-  return data->space_id() == ActiveSpaceForWindow(*model(), *service_);
++  return data->space_id() == service_->active_space_id();
+ }
+ 
+ // static
+@@ -2821,8 +2807,6 @@ ImportSource SelectedSource(const std::string& kind,
+     source.history = options->history;
+     source.site_data = options->site_data;
+     source.extensions = options->extensions;
+-    source.separate_windows =
+-        source.kind == "yandex" && options->separate_windows;
+   }
+   return source;
+ }
+@@ -2913,7 +2897,6 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+             }
+             if (selectable) {
+               std::set<std::string> seen;
+-              std::set<std::pair<std::string, int>> windows;
+               for (size_t i = 0; i < arc->spaces.size(); ++i) {
+                 const auto& space = arc->spaces[i];
+                 if (seen.insert(space.profile).second) {
+@@ -2922,14 +2905,8 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+                   profile->name = space.name;
+                   preview->profiles.push_back(std::move(profile));
+                 }
+-                for (const auto& tab : arc->today[i]) {
+-                  if (tab.window) {
+-                    windows.emplace(space.profile, tab.window);
+-                  }
+-                }
+               }
+               preview->space_count = preview->profiles.size();
+-              preview->window_count = windows.size();
+             }
+             std::move(callback).Run(std::move(preview));
+           },
+@@ -4219,7 +4196,6 @@ void SidebarHandler::OnArcRead(ImportSource source,
+   report->unreadable_bookmarks = arc->unreadable_bookmarks;
+   report->unreadable_boards = arc->unreadable_boards;
+   // Create at most one window per source window and only for missing tabs.
+-  std::map<std::pair<std::string, int>, BrowserWindowInterface*> windows;
+   std::string selected_space;
+   for (size_t i = 0; i < arc->spaces.size() && i < arc->today.size(); ++i) {
+     // Today displays the strip from right to left.
+@@ -4243,24 +4219,6 @@ void SidebarHandler::OnArcRead(ImportSource source,
+         }
+       }
+       BrowserWindowInterface* host = browser_.get();
+-      if (source.separate_windows && tab.window) {
+-        auto [it, first] =
+-            windows.try_emplace({space.profile, tab.window}, host);
+-        if (first && windows.size() > 1) {
+-          auto* main = MainProfileFor(browser_->GetProfile());
+-          if (windows.size() <= 20 && CanCreateWindow(*main)) {
+-            BrowserWindowCreateParams params(*main, /*from_user_gesture=*/true);
+-            params.should_trigger_session_restore = false;
+-            if (auto* created = CreateBrowserWindow(std::move(params))) {
+-              it->second = created;
+-            }
+-          }
+-          if (it->second == host) {
+-            ++report->windows_not_opened;
+-          }
+-        }
+-        host = it->second;
+-      }
+       sessions::SerializedNavigationEntry entry;
+       entry.set_index(0);
+       entry.set_virtual_url(tab.url);
+@@ -4283,20 +4241,11 @@ void SidebarHandler::OnArcRead(ImportSource source,
+       } else {
+         ++report->restored;
+         TabData::Set(contents, space.id, pin);
+-        if (source.separate_windows) {
+-          TabData::KeepWindowSpace(contents);
+-        }
+         if (tab.selected) {
+           if (auto* restored =
+                   tabs::TabInterface::MaybeGetFromContents(contents)) {
+-            if (host != browser_.get()) {
+-              host->GetTabStripModel()->ActivateTab(restored);
+-            } else {
+-              last_active_[space.id] = restored->GetHandle();
+-            }
+-            if (host == browser_.get() &&
+-                (tab.active_window ||
+-                 (source.separate_windows && selected_space.empty()))) {
++            last_active_[space.id] = restored->GetHandle();
++            if (tab.active_window) {
+               selected_space = space.id;
+             }
+           }
+@@ -4307,15 +4256,6 @@ void SidebarHandler::OnArcRead(ImportSource source,
+   MainProfileFor(browser_->GetProfile())
+       ->GetPrefs()
+       ->SetBoolean(ImportedPref(ImportSourceFor(kind).kind), true);
+-  for (const auto& [key, window] : windows) {
+-    if (window != browser_.get()) {
+-      if (window->GetTabStripModel()->empty()) {
+-        window->GetWindow()->Close();
+-      } else {
+-        window->GetWindow()->ShowInactive();
+-      }
+-    }
+-  }
+   if (source.extensions) {
+     AddArcExtensions(/*again=*/true, source);
+   }
+@@ -4393,7 +4333,7 @@ void SidebarHandler::OnSidebarChanged() {
+ void SidebarHandler::ShowActiveSpaceTab() {
+   tabs::TabInterface* active = model()->GetActiveTab();
+   const TabData* data = active ? TabData::Get(active->GetContents()) : nullptr;
+-  const std::string& space_id = ActiveSpaceForWindow(*model(), *service_);
++  const std::string& space_id = service_->active_space_id();
+   if (!HoldsSpaceTabs(browser_) || !service_->FindSpace(space_id) ||
+       (data && data->space_id() == space_id) ||
+       (data && !data->item_id().empty() &&
+@@ -4543,7 +4483,7 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+     }
+     state->spaces.push_back(std::move(s));
+   }
+-  state->active_space_id = ActiveSpaceForWindow(*model(), *service_);
++  state->active_space_id = service_->active_space_id();
+   for (const Item& item : service_->favorites(ActiveProfileId())) {
+     state->favorites.push_back(ToMojo(item));
+   }
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 9404c98d202..da4e6763994 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -195,6 +195,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+                        ExportPasswordsCallback callback) override;
+   void ImportPasswordCsv(const std::string& profile_id,
+                          ImportPasswordCsvCallback callback) override;
++  void DeleteImportedPasswordCsv(
++      DeleteImportedPasswordCsvCallback callback) override;
+   void DeleteExportedPasswords(
+       DeleteExportedPasswordsCallback callback) override;
+   void OpenItem(const std::string& item_id) override;
+diff --git a/chrome/browser/meridian/sidebar_handler_passwords.cc b/chrome/browser/meridian/sidebar_handler_passwords.cc
+index b11abf68486..31c7c0f51c4 100644
+--- a/chrome/browser/meridian/sidebar_handler_passwords.cc
++++ b/chrome/browser/meridian/sidebar_handler_passwords.cc
+@@ -114,6 +114,11 @@ class CsvImport final : public base::SupportsUserData::Data {
+                                    page->GetWeakPtr(), std::move(callback)));
+   }
+ 
++  // After a successful import the file stays until onboarding deletes it
++  // or the page closes; only the file the picker returned is deleted.
++  bool finished() const { return finished_; }
++  void Release(bool delete_file) { controller_.ResetImporter(delete_file); }
++
+  private:
+   void Pick(base::WeakPtr<content::WebContents> page, Callback callback) {
+     if (!page) {
+@@ -159,15 +164,20 @@ class CsvImport final : public base::SupportsUserData::Data {
+       default:
+         error = "read";
+     }
+-    // Let the picker callback unwind before releasing the presenter.
+-    base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
+-        FROM_HERE, page->TakeUserData(&kCsvImportKey));
++    if (result.status == Status::SUCCESS && result.number_imported > 0) {
++      finished_ = true;
++    } else {
++      // Let the picker callback unwind before releasing the presenter.
++      base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(
++          FROM_HERE, page->TakeUserData(&kCsvImportKey));
++    }
+     std::move(callback).Run(result.number_imported,
+                             result.displayed_entries.size() + conflicts, error);
+   }
+ 
+   password_manager::SavedPasswordsPresenter presenter_;
+   PasswordImportController controller_;
++  bool finished_ = false;
+   base::WeakPtrFactory<CsvImport> weak_{this};
+ };
+ 
+@@ -305,9 +315,13 @@ void SidebarHandler::ImportPasswordCsv(const std::string& profile_id,
+     std::move(callback).Run(0, 0, "profile");
+     return;
+   }
+-  if (page->GetUserData(&kCsvImportKey)) {
+-    std::move(callback).Run(0, 0, "busy");
+-    return;
++  if (auto* last = static_cast<CsvImport*>(page->GetUserData(&kCsvImportKey))) {
++    if (!last->finished()) {
++      std::move(callback).Run(0, 0, "busy");
++      return;
++    }
++    last->Release(/*delete_file=*/false);
++    page->RemoveUserData(&kCsvImportKey);
+   }
+   Profile* target =
+       LoadSpaceProfile(MainProfileFor(browser_->GetProfile()), profile_id);
+@@ -326,6 +340,20 @@ void SidebarHandler::ImportPasswordCsv(const std::string& profile_id,
+   picker->Start(page, std::move(callback));
+ }
+ 
++void SidebarHandler::DeleteImportedPasswordCsv(
++    DeleteImportedPasswordCsvCallback callback) {
++  auto* page = page_contents_.get();
++  auto* csv = page ? static_cast<CsvImport*>(page->GetUserData(&kCsvImportKey))
++                   : nullptr;
++  if (!csv || !csv->finished()) {
++    std::move(callback).Run(false);
++    return;
++  }
++  csv->Release(/*delete_file=*/true);
++  page->RemoveUserData(&kCsvImportKey);
++  std::move(callback).Run(true);
++}
++
+ void SidebarHandler::DeleteExportedPasswords(
+     DeleteExportedPasswordsCallback callback) {
+   meridian::DeleteExportedPasswords(std::move(callback));
+diff --git a/chrome/browser/meridian/tab_data.cc b/chrome/browser/meridian/tab_data.cc
+index ad7e9609ddd..c7351251d3a 100644
+--- a/chrome/browser/meridian/tab_data.cc
++++ b/chrome/browser/meridian/tab_data.cc
+@@ -25,7 +25,6 @@ constexpr char kItemKey[] = "meridian.item";
+ constexpr char kProfileKey[] = "meridian.profile";
+ // The name a person gave a Today tab.
+ constexpr char kTitleKey[] = "meridian.title";
+-constexpr char kWindowSpaceKey[] = "meridian.windowSpace";
+ // A closed Peek's pinned item.
+ constexpr char kPeekKey[] = "meridian.peek";
+ }  // namespace
+@@ -58,14 +57,6 @@ void TabData::Set(content::WebContents* contents,
+   data->Persist();
+ }
+ 
+-// static
+-void TabData::KeepWindowSpace(content::WebContents* contents) {
+-  if (auto* data = FromWebContents(contents)) {
+-    data->keep_window_space_ = true;
+-    data->Persist();
+-  }
+-}
+-
+ // static
+ void TabData::SetTitle(content::WebContents* contents,
+                        const std::string& title) {
+@@ -129,7 +120,6 @@ void TabData::RestoreFromExtraData(
+   data->space_id_ = space->second;
+   auto item = extra_data.find(kItemKey);
+   data->item_id_ = item == extra_data.end() ? std::string() : item->second;
+-  data->keep_window_space_ = extra_data.contains(kWindowSpaceKey);
+   auto title = extra_data.find(kTitleKey);
+   data->title_ = title == extra_data.end() ? std::string() : title->second;
+   auto peek = extra_data.find(kPeekKey);
+@@ -162,9 +152,6 @@ std::map<std::string, std::string> TabData::ExtraDataOf(
+       data->space_id(), meridian::ProfileIdOf(Profile::FromBrowserContext(
+                             contents->GetBrowserContext())));
+   extra[kItemKey] = data->item_id();
+-  if (data->keep_window_space()) {
+-    extra[kWindowSpaceKey] = "1";
+-  }
+   if (!data->title().empty()) {
+     extra[kTitleKey] = data->title();
+   }
+@@ -200,9 +187,6 @@ void TabData::Persist() {
+   session->AddTabExtraData(window_id, tab_id, kSpaceKey, space_id_);
+   session->AddTabExtraData(window_id, tab_id, kItemKey, item_id_);
+   session->AddTabExtraData(window_id, tab_id, kTitleKey, title_);
+-  if (keep_window_space_) {
+-    session->AddTabExtraData(window_id, tab_id, kWindowSpaceKey, "1");
+-  }
+   session->AddTabExtraData(
+       window_id, tab_id, kProfileKey,
+       meridian::ProfileIdOf(
+diff --git a/chrome/browser/meridian/tab_data.h b/chrome/browser/meridian/tab_data.h
+index 8d1a7543aa8..144330e50ed 100644
+--- a/chrome/browser/meridian/tab_data.h
++++ b/chrome/browser/meridian/tab_data.h
+@@ -53,10 +53,6 @@ class TabData : public content::WebContentsUserData<TabData> {
+                        const std::string& title);
+   const std::string& title() const { return title_; }
+ 
+-  // An imported window keeps its own selected space when the sidebar loads.
+-  static void KeepWindowSpace(content::WebContents* contents);
+-  bool keep_window_space() const { return keep_window_space_; }
+-
+   // Peek: a page opened from a pinned tab or favorite into another site,
+   // shown as a card over its opener rather than in Today. Not saved: after a
+   // restart it is an ordinary Today tab.
+@@ -89,8 +85,6 @@ class TabData : public content::WebContentsUserData<TabData> {
+   bool moved_out_ = false;
+   std::string restored_peek_;
+ 
+-  bool keep_window_space_ = false;
+-
+   WEB_CONTENTS_USER_DATA_KEY_DECL();
+ };
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+index 1c68473c4ef..9bc7f55f901 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+@@ -158,11 +158,6 @@ export function getHtml(this: MeridianOnboardingElement) {
+                     <label><input type="checkbox" .name="${c.key}"
+                         .checked="${this.options_![c.key]}"
+                         @change="${this.onImportChoiceChange_}">${c.label}</label>`)}
+-                  ${this.hasWindows_ ? html`
+-                    <label><input type="checkbox" name="separateWindows"
+-                        ?disabled="${!this.options_.tabs}"
+-                        .checked="${this.options_.separateWindows}"
+-                        @change="${this.onImportChoiceChange_}">${tr('Открыть отдельные окна', 'Open separate windows')}</label>` : ''}
+                 </fieldset>
+                 <span role="status">${!this.options_.profiles.length ?
+                     tr('Выберите профиль', 'Select a profile') :
+@@ -377,6 +372,11 @@ export function getHtml(this: MeridianOnboardingElement) {
+                   <small>${tr('Сохранённые пароли останутся прежними. В CSV пароли открыты. Удалите файл, когда он больше не нужен.',
+                               'Saved passwords are kept. Delete the plain-text CSV when you no longer need it.')}</small>
+                   <b id="csvStatus" role="status">${this.csvNotice_}</b>
++                  ${this.csvDeletable_ ? html`
++                    <button id="deleteCsv" class="pill" ?disabled="${!!this.busy_}"
++                        @click="${this.onCsvDeleteClick_}">
++                      ${tr('Удалить CSV-файл', 'Delete the CSV file')}
++                    </button>` : ''}
+                 </div>` : ''}
+               <button id="passwordsFile" class="pill" ?disabled="${!!this.busy_}"
+                   @click="${this.onPasswordsFileClick_}">
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 6f9477e9588..de7174415e4 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -191,7 +191,6 @@ export class MeridianOnboardingElement extends CrLitElement {
+       withLogins_: {state: true, type: Boolean},
+       options_: {state: true, type: Object},
+       profiles_: {state: true, type: Array},
+-      hasWindows_: {state: true, type: Boolean},
+       refreshing_: {state: true, type: Boolean},
+       confirmLogins_: {state: true, type: Boolean},
+       proposal_: {state: true, type: Object},
+@@ -206,6 +205,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+       passwordsFile_: {state: true, type: Boolean},
+       csvProfile_: {state: true, type: String},
+       csvNotice_: {state: true, type: String},
++      csvDeletable_: {state: true, type: Boolean},
+       dots_: {state: true, type: Array},
+       stepIndex_: {state: true, type: Number},
+       nextLabel_: {state: true, type: String},
+@@ -260,7 +260,6 @@ export class MeridianOnboardingElement extends CrLitElement {
+   protected accessor options_: ImportOptions|null = null;
+   protected accessor refreshing_ = false;
+   protected accessor profiles_: SpaceProfile[] = [];
+-  protected accessor hasWindows_ = false;
+   protected accessor confirmLogins_: boolean = false;
+   protected accessor proposal_: SetupProposal|null = null;
+   protected accessor pickedSpaces_: boolean[] = [];
+@@ -278,6 +277,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+   protected accessor passwordsFile_: boolean = false;
+   protected accessor csvProfile_ = '';
+   protected accessor csvNotice_ = '';
++  protected accessor csvDeletable_ = false;
+ 
+   // Derived in willUpdate() for the template.
+   protected accessor dots_: Dot[] = [];
+@@ -436,11 +436,10 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.withLogins_ = !!preview?.loginsAvailable;
+     this.refreshing_ = false;
+     this.profiles_ = preview?.profiles || [];
+-    this.hasWindows_ = (preview?.windowCount || 0) > 1;
+     this.options_ = this.profiles_.length ? {
+       profiles: this.profiles_.map(p => p.id),
+       bookmarks: true, tabs: true, favorites: kind === 'yandex',
+-      history: true, siteData: true, extensions: true, separateWindows: false,
++      history: true, siteData: true, extensions: true,
+     } : null;
+   }
+ 
+@@ -483,9 +482,6 @@ export class MeridianOnboardingElement extends CrLitElement {
+     } else {
+       const key = input.name as ImportCategory['key'];
+       choice[key] = input.checked;
+-      if (!choice.tabs) {
+-        choice.separateWindows = false;
+-      }
+     }
+     this.options_ = choice;
+     this.note_ = '';
+@@ -1206,6 +1202,17 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.note_ = tr('Всё вернулось как было.', 'Back to how it was.');
+   }
+ 
++  protected async onCsvDeleteClick_() {
++    if (this.busy_ || !this.csvDeletable_) {
++      return;
++    }
++    const {deleted} = await this.handler_.deleteImportedPasswordCsv();
++    this.csvDeletable_ = false;
++    this.csvNotice_ = deleted ? tr('Файл с паролями удалён.', 'The password file was deleted.') :
++                                tr('Не получилось удалить файл. Удалите его сами.',
++                                   'Could not delete the file. Please delete it yourself.');
++  }
++
+   protected csvProfiles_(): SpaceProfile[] {
+     return this.profiles_.filter(p => this.options_?.profiles.includes(p.id));
+   }
+@@ -1221,9 +1228,11 @@ export class MeridianOnboardingElement extends CrLitElement {
+     }
+     this.busy_ = tr('Импортирую пароли…', 'Importing passwords…');
+     this.csvNotice_ = '';
++    this.csvDeletable_ = false;
+     try {
+       const {imported, skipped, error} =
+           await this.handler_.importPasswordCsv(this.csvProfile_);
++      this.csvDeletable_ = !error && imported > 0;
+       this.csvNotice_ = error === 'cancelled' ?
+           tr('Выбор файла отменён.', 'File selection cancelled.') :
+           error === 'profile' ?
+@@ -1276,9 +1285,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+       notes.push(tr(`Вкладки. Восстановлено ${r.restored}, уже открыто ${r.alreadyOpen}, пропущено ${r.skippedTabs}.`,
+                     `Tabs restored ${r.restored}, already open ${r.alreadyOpen}, skipped ${r.skippedTabs}.`));
+     }
+-    if (r.skippedTabs || r.skippedBookmarks) {
+-      notes.push(tr(`Пропущено закладок ${r.skippedBookmarks}. Возможные причины — недоступные адреса, лимит или ошибка восстановления.`,
+-                    `Skipped ${r.skippedBookmarks} bookmarks. Some links or tabs were unsupported, over the limit or could not be restored.`));
++    if (r.skippedBookmarks) {
++      notes.push(tr(`Пропущено закладок ${r.skippedBookmarks}. Возможные причины — недоступные адреса или лимит.`,
++                    `Skipped ${r.skippedBookmarks} bookmarks. Some links were unsupported or over the limit.`));
+     }
+     if (r.unreadableSessions) {
+       notes.push(tr(`Не удалось прочитать сессий — ${r.unreadableSessions}. Закройте браузер и повторите импорт. Формат мог измениться.`,
+@@ -1288,10 +1297,6 @@ export class MeridianOnboardingElement extends CrLitElement {
+       notes.push(tr(`Не прочитаны файлы закладок (${r.unreadableBookmarks}) или Табло (${r.unreadableBoards}).`,
+                     `Could not read bookmark files (${r.unreadableBookmarks}) or Tablo files (${r.unreadableBoards}).`));
+     }
+-    if (r.windowsNotOpened) {
+-      notes.push(tr('Часть окон открыта как пространства в этом окне.',
+-                    'Some windows were restored as spaces in this window.'));
+-    }
+     return notes;
+   }
+ 
+@@ -1317,6 +1322,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.note_ = '';
+     this.passwordsFile_ = false;
+     this.csvNotice_ = '';
++    this.csvDeletable_ = false;
+     this.csvProfile_ = this.options_?.profiles[0] || '';
+     const options = this.options_;
+     const {ok, skippedPinned, report} =
+@@ -1367,8 +1373,11 @@ export class MeridianOnboardingElement extends CrLitElement {
+               tr(`Входы на сайты не перенеслись: ключ «${name} Safe Storage» не подходит к данным ${name} (он мог смениться). Откройте ${name} один раз и попробуйте ещё раз: ${path}.`,
+                  `Sign-ins weren’t brought over: the “${name} Safe Storage” key doesn’t open ${name}’s data (it may have changed). Open ${name} once, then try again from ${path}.`) :
+           error === 'busy' ?
+-              tr(`Входы на сайты не перенеслись: ${name} открыт. Полностью закройте ${name}, включая фоновые процессы, и повторите импорт: ${path}.`,
+-                 `Sign-ins weren’t brought over: ${name} is open. Quit ${name}, including background processes, then retry from ${path}.`) :
++              (isMac ?
++                  tr(`Входы на сайты не перенеслись: ${name} открыт. Закройте ${name} через «Завершить» (⌘Q) и повторите импорт: ${path}.`,
++                     `Sign-ins weren’t brought over: ${name} is open. Quit ${name} (⌘Q), then retry from ${path}.`) :
++                  tr(`Входы на сайты не перенеслись: ${name} открыт. Полностью закройте ${name}, включая фоновые процессы, и повторите импорт: ${path}.`,
++                     `Sign-ins weren’t brought over: ${name} is open. Quit ${name}, including background processes, then retry from ${path}.`)) :
+           !imported && (!error || error === 'no-data') ?
+               [tr('Входы на сайты не перенеслись. Войдите снова.',
+                   'No sign-ins were imported. Sign in again.'), ...more].join(' ') :

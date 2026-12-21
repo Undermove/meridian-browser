@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 18 Dec 2026 12:39:18 +0400
-Subject: [PATCH 551/558] Meridian: agents stopped show Resume in every window,
+Subject: [PATCH 551/564] Meridian: agents stopped show Resume in every window,
  and again when one tries to act
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
