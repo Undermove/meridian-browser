@@ -1,0 +1,190 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 22 Dec 2026 03:14:17 +0400
+Subject: [PATCH 574/574] Meridian: a pinned tab's name field keeps the keys;
+ Workbench speaks the app's language
+
+A double click on a pinned tab that isn't open activated it on the first press,
+and the page then took the keys from the name field the second press opened, so
+it closed at once (Windows). Activating a tab no longer focuses the page while a
+sidebar name field has the keys.
+
+chrome://workbench gets the app locale in its <html lang> and data-app-lang when
+served, so it doesn't depend on navigator.language, which on a first run can
+still be the system's.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/workbench/workbench_source.cc    | 20 +++++++++--
+ .../webui_browser/meridian/sidebar.ts         | 35 +++++++++++++++++++
+ .../resources/webui_browser/webview.ts        | 21 +++++++++--
+ 3 files changed, 72 insertions(+), 4 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
+index 197151ad3b0..bf950d7c2a6 100644
+--- a/chrome/browser/meridian/workbench/workbench_source.cc
++++ b/chrome/browser/meridian/workbench/workbench_source.cc
+@@ -9,6 +9,7 @@
+ #include "base/memory/ref_counted_memory.h"
+ #include "base/strings/string_util.h"
+ #include "base/task/thread_pool.h"
++#include "chrome/browser/browser_process.h"
+ #include "chrome/browser/meridian/real_path.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "chrome/browser/meridian/workbench/workbench_service.h"
+@@ -38,7 +39,8 @@ std::string Path(const GURL& url) {
+ }
+ 
+ scoped_refptr<base::RefCountedMemory> ReadInside(base::FilePath folder,
+-                                                 std::string path) {
++                                                 std::string path,
++                                                 std::string locale) {
+   if (path.find('\0') != std::string::npos ||
+       path.find('\\') != std::string::npos) {
+     return nullptr;
+@@ -58,6 +60,18 @@ scoped_refptr<base::RefCountedMemory> ReadInside(base::FilePath folder,
+   if (!base::ReadFileToString(file, &data)) {
+     return nullptr;
+   }
++  // The page speaks the browser's language from its first line: the app's
++  // locale, not navigator.language, which on a first run can still be the
++  // system's before the profile's languages reach the page.
++  if (path == "workbench.html" && !locale.empty()) {
++    static constexpr char kLang[] = "<html lang=\"en\">";
++    size_t at = data.find(kLang);
++    if (at != std::string::npos) {
++      data.replace(at, sizeof(kLang) - 1,
++                   "<html lang=\"" + locale + "\" data-app-lang=\"" + locale +
++                       "\">");
++    }
++  }
+   return base::MakeRefCounted<base::RefCountedString>(std::move(data));
+ }
+ 
+@@ -111,7 +125,9 @@ void WorkbenchSource::StartDataRequest(
+   }
+   base::ThreadPool::PostTaskAndReplyWithResult(
+       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
+-      base::BindOnce(&ReadInside, folder_, Path(url)), std::move(callback));
++      base::BindOnce(&ReadInside, folder_, Path(url),
++                     g_browser_process->GetApplicationLocale()),
++      std::move(callback));
+ }
+ 
+ std::string WorkbenchSource::GetMimeType(const GURL& url) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 09c46dff50a..174b05810be 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1899,15 +1899,45 @@ export class MeridianSidebarElement extends CrLitElement implements
+   onTabDblclick(e: MouseEvent, tab: Tab) {
+     if (!this.isButton_(e)) {
+       this.renaming_ = 'tab:' + tab.id;
++      this.renameByDblclick_ = {id: this.renaming_, at: performance.now()};
+     }
+   }
+ 
+   onItemDblclick(e: MouseEvent, item: Item) {
+     if (!this.isButton_(e)) {
+       this.renaming_ = item.id;
++      this.renameByDblclick_ = {id: item.id, at: performance.now()};
+     }
+   }
+ 
++  // A double click activates the tab on its first press, and the page then
++  // takes the keys on its own time: on Windows that lands just after the
++  // second press opened the name field (the native focus goes through the
++  // page's view). The field just opened takes them back, unless the person
++  // put them somewhere of their own (a button, another field).
++  private renameByDblclick_: {id: string, at: number}|null = null;
++  private keepsJustOpenedName_(id: string, input: HTMLInputElement): boolean {
++    const opened = this.renameByDblclick_;
++    this.renameByDblclick_ = null;
++    if (!opened || opened.id !== id || performance.now() - opened.at > 300 ||
++        !input.isConnected) {
++      return false;
++    }
++    let el: Element|null = document.activeElement;
++    while (el?.shadowRoot?.activeElement) {
++      el = el.shadowRoot.activeElement;
++    }
++    const tookIt = !el || el === document.body || el.tagName === 'EMBED' ||
++        el.tagName === 'IFRAME' || el.classList.contains('content') ||
++        el.tagName.startsWith('CR-WEBVIEW') || el.tagName === 'WEBVIEW';
++    if (!tookIt) {
++      return false;
++    }
++    // Once: a second loss within the time goes through.
++    input.focus();
++    return true;
++  }
++
+   private spaceFromEvent_(e: Event): Space|null {
+     const id = (e.currentTarget as HTMLElement).dataset['space'];
+     return this.state_?.spaces.find(s => s.id === id) || null;
+@@ -2384,6 +2414,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   onRenameKeydown(e: KeyboardEvent) {
+     if (e.key === 'Enter') {
++      this.renameByDblclick_ = null;
+       (e.target as HTMLInputElement).blur();
+     } else if (e.key === 'Escape') {
+       this.renaming_ = '';
+@@ -2402,6 +2433,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+     if (this.renaming_ !== id) {
+       return;
+     }
++    if (!isSpace &&
++        this.keepsJustOpenedName_(id, e.target as HTMLInputElement)) {
++      return;
++    }
+     const value = (e.target as HTMLInputElement).value.trim();
+     this.renaming_ = '';
+     // Make Live…: the folder's feed or GitHub search.
+diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
+index 017f7016985..8cb69b5cdbb 100644
+--- a/chrome/browser/resources/webui_browser/webview.ts
++++ b/chrome/browser/resources/webui_browser/webview.ts
+@@ -20,6 +20,16 @@ export interface PhoneFrame {
+   kind: string;
+ }
+ 
++
++// Meridian: a tab's or a space's name field in the sidebar has the keys.
++function renamingInSidebar(): boolean {
++  let el: Element|null = document.activeElement;
++  while (el?.shadowRoot?.activeElement) {
++    el = el.shadowRoot.activeElement;
++  }
++  return el instanceof HTMLInputElement && el.classList.contains('rename');
++}
++
+ export class WebviewElement extends CrLitElement {
+   static get is() {
+     return 'cr-webview';
+@@ -117,7 +127,8 @@ export class TabWebviewElement extends WebviewElement {
+     // A new page element (the guest attached): where DevTools want it.
+     this.placePage_();
+     // Focus the content element when guestId is set and the tab is active.
+-    if (this.classList.contains('active') && changedProperties.has('guestId')) {
++    if (this.classList.contains('active') && changedProperties.has('guestId') &&
++        !renamingInSidebar()) {
+       const content = this.shadowRoot.querySelector<HTMLElement>('.content');
+       if (content) {
+         content.focus();
+@@ -128,7 +139,13 @@ export class TabWebviewElement extends WebviewElement {
+   setActive(active: boolean) {
+     if (active) {
+       this.classList.add('active');
+-      this.focusContent();
++      // Meridian: a double click on a pinned tab that isn't open activates it
++      // on the first press and opens its name on the second; the page taking
++      // the keys after that would close the name field at once (Windows saw
++      // it every time). A name being typed keeps the keys.
++      if (!renamingInSidebar()) {
++        this.focusContent();
++      }
+     } else {
+       this.classList.remove('active');
+     }

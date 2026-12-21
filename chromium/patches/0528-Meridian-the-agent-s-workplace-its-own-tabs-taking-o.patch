@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 12:47:00 +0400
-Subject: [PATCH 528/573] Meridian: the agent's workplace (its own tabs, taking
+Subject: [PATCH 528/574] Meridian: the agent's workplace (its own tabs, taking
  over, site questions go to the person)
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

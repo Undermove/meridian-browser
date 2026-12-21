@@ -9,7 +9,10 @@
  */
 
 // Localize the initial markup before any project, terminal or plugin data arrives.
-const WB_KO = /^ko(?:-|$)/i.test(navigator.language || '');
+// The browser's own language (the app locale, which it writes into the page as it serves it);
+// navigator.language only where that's missing (an older browser, a test page). On a first run
+// navigator.language can still be the system's before the profile's languages reach the page.
+const WB_KO = /^ko(?:-|$)/i.test(document.documentElement.dataset.appLang || navigator.language || '');
 const WB_LABELS = new Map([
   ['Only this project is visible to it, nothing else on this computer.', '이 컴퓨터에서 현재 프로젝트에만 접근할 수 있습니다.'],
   ['It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.', '요금제의 사용량 한도에 도달했습니다. 한도가 초기화되면 Meridian이 ‘continue’를 입력해 작업을 이어갑니다.'],

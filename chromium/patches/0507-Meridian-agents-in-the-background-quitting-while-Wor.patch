@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 18:45:29 +0400
-Subject: [PATCH 507/573] =?UTF-8?q?Meridian:=20agents=20in=20the=20backgro?=
+Subject: [PATCH 507/574] =?UTF-8?q?Meridian:=20agents=20in=20the=20backgro?=
  =?UTF-8?q?und=20=E2=80=94=20quitting=20while=20Workbench=20chats=20work?=
  =?UTF-8?q?=20asks=20first,=20the=20icon=20by=20the=20clock=20and=20notifi?=
  =?UTF-8?q?cations=20while=20Meridian=20is=20closed?=
