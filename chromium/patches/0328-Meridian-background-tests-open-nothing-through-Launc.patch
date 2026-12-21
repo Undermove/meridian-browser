@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:19:35 +0400
-Subject: [PATCH 328/565] Meridian: background tests open nothing through
+Subject: [PATCH 328/573] Meridian: background tests open nothing through
  Launch Services
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -35,7 +35,7 @@ index 701895d93fb..afbbc545d09 100644
  #include "base/check_op.h"
  #include "base/command_line.h"
  #include "base/containers/flat_map.h"
-@@ -1029,6 +1030,76 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -1029,6 +1030,76 @@ static void (^keep_back)(NSWindow*) = ^(NSWindow* window) {
        method_setImplementation(method,
                                 imp_implementationWithBlock(^(id, id) {}));
      }

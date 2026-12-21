@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 02:56:07 +0400
-Subject: [PATCH 029/565] =?UTF-8?q?Meridian:=20Mission=20Control=20(?=
+Subject: [PATCH 029/573] =?UTF-8?q?Meridian:=20Mission=20Control=20(?=
  =?UTF-8?q?=E2=87=A7=E2=8C=98M)=20=E2=80=94=20Workbench=20agent=20sessions?=
  =?UTF-8?q?=20via=20Meridian=20--mission-hook,=20MCP=20clients,=20?=
  =?UTF-8?q?=E2=8C=98J=20runs;=20history,=20notifications?=
@@ -5209,7 +5209,7 @@ diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/c
 index 43ceda8c450..8676d7d7480 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-@@ -62,6 +62,8 @@ const struct AcceleratorMapping {
+@@ -62,6 +62,8 @@
      {IDC_MERIDIAN_CHAT, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_J},
      {IDC_MERIDIAN_WORKBENCH, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN,
       ui::VKEY_E},
@@ -5222,7 +5222,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
 index 36df90d288a..34b05027799 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
-@@ -308,6 +308,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
+@@ -308,6 +308,9 @@
                Item(IDS_MERIDIAN_WORKBENCH_MAC)
                    .command_id(IDC_MERIDIAN_WORKBENCH)
                    .remove_if(is_pwa),

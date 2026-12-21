@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 23:56:58 +0400
-Subject: [PATCH 241/565] Meridian: the floating sidebar waits while you reach
+Subject: [PATCH 241/573] Meridian: the floating sidebar waits while you reach
  for the window buttons
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -62,7 +62,7 @@ diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/mer
 index bcdc3cd8474..f49e8ce8a34 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
-@@ -115,6 +115,26 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {
+@@ -115,6 +115,26 @@ void WaitForQuit(NSRunningApplication* app,
    }
  }
  

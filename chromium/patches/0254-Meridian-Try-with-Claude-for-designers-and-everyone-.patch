@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 24 Nov 2026 22:13:30 +0400
-Subject: [PATCH 254/565] Meridian: Try with Claude, for designers and everyone
+Subject: [PATCH 254/573] Meridian: Try with Claude, for designers and everyone
  else
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -399,7 +399,7 @@ index f49e8ce8a34..93a69956ea5 100644
  
  #include "base/functional/bind.h"
  #include "base/functional/callback.h"
-@@ -39,36 +42,64 @@ constexpr char kRequestReady[] =
+@@ -39,36 +42,64 @@
      "Claude Desktop restarted. Your first request is ready: press Enter, then "
      "Allow. If the box is empty, paste it with \u2318V.";
  
@@ -482,7 +482,7 @@ index f49e8ce8a34..93a69956ea5 100644
        base::Milliseconds(500));
  }
  
-@@ -92,18 +124,98 @@ void SidebarHandler::RestartClaudeDesktop(
+@@ -92,18 +124,98 @@ void WaitForQuit(NSRunningApplication* app,
          true, std::string(kRequestReady) + " [" + FirstRequestUrl() + "]");
      return;
    }

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 16:59:14 +0400
-Subject: [PATCH 330/565] Meridian: testKeyPress never takes the browser down
+Subject: [PATCH 330/573] Meridian: testKeyPress never takes the browser down
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -33,7 +33,7 @@ index b87de0bdb63..05da6182b95 100644
  #include "base/strings/escape.h"
  #include "base/strings/sys_string_conversions.h"
  #include "chrome/app/chrome_command_ids.h"
-@@ -436,24 +437,108 @@ NSMenuItem* MenuItemFor(NSMenu* menu, NSString* chars, uint32_t modifiers) {
+@@ -436,24 +437,108 @@ bool ClaudeDesktopStartedBefore(base::Time time) {
  
  }  // namespace
  
@@ -149,7 +149,7 @@ index b87de0bdb63..05da6182b95 100644
                                          location:NSZeroPoint
                                     modifierFlags:modifiers
                                         timestamp:NSProcessInfo.processInfo
-@@ -463,49 +548,46 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -463,49 +548,46 @@ bool ClaudeDesktopStartedBefore(base::Time time) {
                                        characters:chars
                       charactersIgnoringModifiers:chars
                                         isARepeat:NO

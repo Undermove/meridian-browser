@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 10 Dec 2026 10:40:20 +0400
-Subject: [PATCH 518/565] Meridian: a tab whose page crashed says so, with
+Subject: [PATCH 518/573] Meridian: a tab whose page crashed says so, with
  Reload (Little windows looked stuck)
 
 ---

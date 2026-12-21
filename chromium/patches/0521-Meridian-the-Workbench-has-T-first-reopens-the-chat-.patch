@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 10 Dec 2026 13:28:11 +0400
-Subject: [PATCH 521/565] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
+Subject: [PATCH 521/573] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
  =?UTF-8?q?=E2=87=A7=E2=8C=98T=20first=20(reopens=20the=20chat=20closed=20?=
  =?UTF-8?q?last)?=
 MIME-Version: 1.0
@@ -25,7 +25,7 @@ diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/mer
 index 9d9537334f4..b0a2c0f4b83 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
-@@ -751,9 +751,14 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -751,9 +751,14 @@ id MenuTargetIn(NSWindow* window, NSMenuItem* item) {
            const ui::KeyboardCode code = ui::KeyboardCodeFromNSEvent(event);
            for (const auto& [id, accelerator] :
                 *AcceleratorsCocoa::GetInstance()) {
@@ -42,7 +42,7 @@ index 9d9537334f4..b0a2c0f4b83 100644
                command = id;
                break;
              }
-@@ -761,7 +766,7 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -761,7 +766,7 @@ id MenuTargetIn(NSWindow* window, NSMenuItem* item) {
          }
          if ((command == IDC_MERIDIAN_ASK ||
               (command >= IDC_SELECT_TAB_0 && command <= IDC_SELECT_TAB_7) ||

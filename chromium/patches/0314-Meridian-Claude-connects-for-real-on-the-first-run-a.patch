@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 13:42:14 +0400
-Subject: [PATCH 314/565] Meridian: Claude connects for real on the first run,
+Subject: [PATCH 314/573] Meridian: Claude connects for real on the first run,
  and every AI state is told right
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -1955,7 +1955,7 @@ index 1031ab85103..b87de0bdb63 100644
    }
    if (checks <= 0) {
      // It may be asking about unsaved work: never forced.
-@@ -133,14 +161,33 @@ void SidebarHandler::RestartClaudeDesktop(
+@@ -133,14 +161,33 @@ void WaitForQuit(NSRunningApplication* app,
        [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle]
            .firstObject;
    ClaudeOpen open{kFirstRequest, kRequestReady};

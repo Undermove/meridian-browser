@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 13:25:09 +0400
-Subject: [PATCH 532/565] Meridian: the agent's first click in a tab just
+Subject: [PATCH 532/573] Meridian: the agent's first click in a tab just
  opened in the background reaches the page
 
 A tab opened or woken in the background drops mouse presses until its

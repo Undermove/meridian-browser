@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 3 Nov 2026 18:55:21 +0400
-Subject: [PATCH 077/565] =?UTF-8?q?Find=20bar=20over=20the=20page,=20?=
+Subject: [PATCH 077/573] =?UTF-8?q?Find=20bar=20over=20the=20page,=20?=
  =?UTF-8?q?=E2=8C=98T=20history=20per=20profile?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -114,7 +114,7 @@ diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/mer
 index 8ab2cc22af2..055fe8a7b69 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
-@@ -73,6 +73,30 @@ void SidebarHandler::SwitchKeyboardLayout(const std::string& language) {
+@@ -73,6 +73,30 @@
    CFRelease(sources);
  }
  
@@ -145,7 +145,7 @@ index 8ab2cc22af2..055fe8a7b69 100644
  void SidebarHandler::TestKeyPress(uint16_t key_code,
                                    const std::string& characters,
                                    uint32_t modifiers) {
-@@ -95,11 +119,22 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -95,11 +119,22 @@
                                       isARepeat:NO
                                         keyCode:key_code];
      // What -[NSApplication sendEvent:] does for the key window, which a test

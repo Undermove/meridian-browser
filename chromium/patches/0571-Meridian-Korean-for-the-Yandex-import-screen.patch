@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 21 Dec 2026 23:11:47 +0400
-Subject: [PATCH 572/572] Meridian: Korean for the Yandex import screen
+Subject: [PATCH 572/573] Meridian: Korean for the Yandex import screen
 
 The Korean WebUI patch predates the Yandex Browser import; its new
 strings (profiles and data, CSV passwords, import notes) now have

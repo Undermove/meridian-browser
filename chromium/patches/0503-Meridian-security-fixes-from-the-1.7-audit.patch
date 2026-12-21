@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 7 Dec 2026 00:13:59 +0400
-Subject: [PATCH 503/565] Meridian: security fixes from the 1.7 audit
+Subject: [PATCH 503/573] Meridian: security fixes from the 1.7 audit
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -2266,7 +2266,7 @@ index 54487bb745b..9212242a2e3 100644
  #include "base/strings/sys_string_conversions.h"
  #include "base/task/sequenced_task_runner.h"
  #include "chrome/browser/meridian/test_switches.h"
-@@ -44,9 +45,13 @@ base::OnceClosure AskNative(content::WebContents* contents,
+@@ -44,9 +45,13 @@
            std::move(done));
      }
      int index = 0;

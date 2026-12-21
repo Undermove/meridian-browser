@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 13:12:28 +0400
-Subject: [PATCH 008/565] =?UTF-8?q?Meridian:=20split=20view=20on=20Chromiu?=
+Subject: [PATCH 008/573] =?UTF-8?q?Meridian:=20split=20view=20on=20Chromiu?=
  =?UTF-8?q?m=20split=20tabs=20(two=20cards,=20divider,=20=E2=8C=83?=
  =?UTF-8?q?=E2=87=A7=3D/=E2=8C=83=E2=87=A7-,=20menu)?=
 MIME-Version: 1.0
@@ -40,7 +40,7 @@ diff --git a/chrome/browser/global_keyboard_shortcuts_mac.mm b/chrome/browser/gl
 index 93ee619719d..d9e47045059 100644
 --- a/chrome/browser/global_keyboard_shortcuts_mac.mm
 +++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
-@@ -144,6 +144,10 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
+@@ -144,6 +144,10 @@ CommandForKeyEventResult ShortcutCommand(int cmd) {
        {true,  false, false, false, kVK_ANSI_9,            IDC_SELECT_LAST_TAB},
        {true,  false, false, false, kVK_ANSI_Keypad9,      IDC_SELECT_LAST_TAB},
  
