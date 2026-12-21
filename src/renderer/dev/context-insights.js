@@ -541,7 +541,7 @@ async function ciPoll() {
   }
 }
 
-BUILTIN_PANELS.insights = { title: 'Insights', icon: 'clock', render: renderInsightsPanel };
+BUILTIN_PANELS.insights = { title: wbLabel('Insights'), icon: 'clock', render: renderInsightsPanel };
 
 document.addEventListener('DOMContentLoaded', () => {
   renderLimitsChip();

@@ -442,7 +442,7 @@
     ownTitle: '내 파일로 작업하기', ownHint: '파일이 있는 폴더를 선택하세요. Claude는 복사본으로 작업하며 원본은 그대로 둡니다.', ownPick: '폴더 선택',
     inFolder: n => `‘${n}’ 폴더`, reveal: '{finder}에서 보기', more: '더 보기',
     emptyTitle: '무엇을 만들까요?', helloTitle: '무엇부터 <em>시작할까요?</em>', emptyHint: '원하는 작업을 편하게 설명하세요. Claude가 각 단계를 보여 주고 내용을 바꾸기 전에 허락을 구합니다.',
-    roles: { designer: '디자이너', manager: '업무 관리', developer: '개발자', everyday: '사용해 보기' },
+    roles: { designer: '디자이너', manager: '업무 관리자', developer: '개발자', everyday: '사용해 보기' },
     tour: {
       remixW: '이 페이지를 YouTube 스타일로 바꿔 주세요', afterRemix: '원본 사이트는 그대로입니다. 나에게만 보이는 리믹스는 내 리믹스에 저장됩니다. <b>앱</b>을 누르면 스크롤하고 탭할 수 있는 모바일 앱 시제품이 만들어집니다.',
       appW: '이 사이트를 모바일 앱으로 만들어 주세요', appOn: '스크롤하거나 카드를 열어 보세요. 리믹스로 돌아가려면 앱을 다시 누르세요.',
@@ -623,7 +623,7 @@
   const personas = {
     developer: ['개발자', '코드와 에이전트', '워크벤치의 코드와 터미널', '에이전트로 브라우저 제어', '미션 컨트롤에서 모든 에이전트 확인'],
     designer: ['디자이너', '목업과 사이트', '말로 사이트 수정', 'Figma 브랜드 유지', '모든 변경 실행 취소 가능'],
-    manager: ['업무 관리', '작업과 보고서', '작업으로 보고서 작성', '승인한 내용만 전송', '업무와 개인 용도 분리'],
+    manager: ['업무 관리자', '작업과 보고서', '작업으로 보고서 작성', '승인한 내용만 전송', '업무와 개인 용도 분리'],
     everyday: ['일상용', '사이트와 메일', '탭 자동 정리', '열린 탭 검색', '요청할 때만 AI 사용'],
   };
   for (const [role, [name, description, ...perks]] of Object.entries(personas)) {

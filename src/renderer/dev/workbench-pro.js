@@ -924,7 +924,7 @@ async function sandboxMenu(anchor) {
       row.appendChild(h('span', 'label', AGENT_UI[k].label));
       if (need && !names.has(need)) {
         const warn = h('span', 'need small', (WB_KO ? `${need} 필요` : `needs ${need}`));
-        warn.title = (WB_KO ? `컨테이너에서 CLI로 로그인하려면 보안 정보 보관소에 ${need} 항목을 추가하세요.` : `Add ${need} to the vault (Secrets panel) so the CLI can sign in inside the container.`);
+        warn.title = (WB_KO ? `컨테이너에서 CLI로 로그인하려면 시크릿 보관소에 ${need} 항목을 추가하세요.` : `Add ${need} to the vault (Secrets panel) so the CLI can sign in inside the container.`);
         row.appendChild(warn);
       }
       row.addEventListener('click', (e) => {

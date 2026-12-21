@@ -72,16 +72,14 @@ function apermSheet(t, k) {
     const list = m.querySelector('.aperm-list');
     list.replaceChildren(...AGENT_PERMS.map((x) => apermRow(x, st, k)));
   };
-  modal(`<div class="aperm-sheet">${WB_KO ? `<h3>에이전트에 ‘${esc(wbLabel(p.name))}’ 권한이 필요합니다</h3>
-    <p class="muted">macOS에서 ‘${esc(termName(t))}’의 요청을 거부했습니다. 워크벤치 에이전트는 별도 프로그램으로 실행되므로 Meridian에 허용한 권한도 따로 허용해야 합니다.</p>
+  modal(`<div class="aperm-sheet"><h3>${WB_KO ? `에이전트에 ‘${esc(wbLabel(p.name))}’ 권한이 필요합니다` : `An agent needs ${esc(p.name)}`}</h3>
+    <p class="muted">${WB_KO ? `macOS에서 ‘${esc(termName(t))}’의 요청을 거부했습니다. 워크벤치 에이전트는 별도 프로그램으로 실행되므로 Meridian에 허용한 권한도 따로 허용해야 합니다.` : `“${esc(termName(t))}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.`}</p>
     <div class="aperm-list"></div>
-    <div class="aperm-steps"><b>‘에이전트에 허용’을 누른 후 진행 방법</b><ol>
-      <li>시스템 설정 › 개인정보 보호 및 보안 › ${esc(wbLabel(p.name))} 항목이 열립니다.</li>
-      <li>${k === 'files' ? 'macOS에서 폴더마다 접근 권한을 요청하면 허용을 누르세요. 이미 거부했다면 파일 및 폴더에서 <b>Meridian Agents</b>를 켜세요.' : `${k === 'fda' ? 'Finder에 표시된 앱을 목록으로 드래그하세요. ' : ''}목록에서 <b>Meridian Agents</b>를 켜세요.`} Claude Code와 Codex를 포함한 모든 에이전트에 적용되며 업데이트 후에도 유지됩니다.</li>
-      <li>새 채팅부터 권한이 적용됩니다. 완료를 누르면 현재 채팅도 중단한 지점에서 다시 시작합니다.</li></ol></div>` : `<h3>An agent needs ${esc(p.name)}</h3>
-    <p class="muted">“${esc(termName(t))}” tried and macOS said no. Agents in the Workbench run as their own program, so what you allowed Meridian doesn’t reach them; they need their own switch.</p>
-    <div class="aperm-list"></div>
-    <div class="aperm-steps"><b>What “Allow for agents” does</b><ol><li>Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.</li><li>${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.</li><li>macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.</li></ol></div>`}
+    <div class="aperm-steps"><b>${WB_KO ? `‘에이전트에 허용’을 누른 후 진행 방법` : `What “Allow for agents” does`}</b><ol>
+      <li>${WB_KO ? `시스템 설정 › 개인정보 보호 및 보안 › ${esc(wbLabel(p.name))} 항목이 열립니다.` : `Opens System Settings › Privacy &amp; Security › ${esc(p.name)}.`}</li>
+      <li>${WB_KO ? `${k === 'files' ? 'macOS에서 폴더마다 접근 권한을 요청하면 허용을 누르세요. 이미 거부했다면 파일 및 폴더에서 <b>Meridian Agents</b>를 켜세요.' : `${k === 'fda' ? 'Finder에 표시된 앱을 목록으로 드래그하세요. ' : ''}목록에서 <b>Meridian Agents</b>를 켜세요.`} Claude Code와 Codex를 포함한 모든 에이전트에 적용되며 업데이트 후에도 유지됩니다.` : `${k === 'files' ? 'macOS asks “Allow Meridian Agents to access…” for each folder: click Allow. Already said no? Switch on <b>Meridian Agents</b> under Files and Folders.' : `Shows <b>Meridian Agents</b> in the list${k === 'fda' ? ' (Finder shows it too: drag it into the list)' : ''}; switch it on.`} One switch covers Claude Code, Codex and the rest, and it survives their updates.`}</li>
+      <li>${WB_KO ? `새 채팅부터 권한이 적용됩니다. 완료를 누르면 현재 채팅도 중단한 지점에서 다시 시작합니다.` : `macOS gives it to chats as they start: new chats have it, and this one starts again where it left off when you click Done.`}</li>
+    </ol></div>
     <div class="modal-actions"><button class="btn" data-a="later">${wbLabel("Not now")}</button><button class="btn accent" data-a="retry">${wbLabel('Done, restart and retry')}</button></div></div>`, (m, close) => {
     APERM.sheet = m;
     draw(m);

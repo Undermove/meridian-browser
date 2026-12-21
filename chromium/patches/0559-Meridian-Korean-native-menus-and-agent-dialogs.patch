@@ -8,7 +8,7 @@ Subject: [PATCH] Meridian: localize native menus, agent prompts and notification
  1 file changed, 43 insertions(+)
 
 diff --git a/chrome/app/resources/generated_resources_ko.xtb b/chrome/app/resources/generated_resources_ko.xtb
-index 8fe1098..cc82bf5 100644
+index 8fe1098..c0fb410 100644
 --- a/chrome/app/resources/generated_resources_ko.xtb
 +++ b/chrome/app/resources/generated_resources_ko.xtb
 @@ -7581,4 +7581,47 @@
@@ -51,7 +51,7 @@ index 8fe1098..cc82bf5 100644
 +<translation id="8029374726263995362">권한 요청 중</translation>
 +<translation id="8058501404431596170">URL을 마크다운으로 복사</translation>
 +<translation id="8291593914882961594">Meridian에 질문하기</translation>
-+<translation id="8718019337981758076">새 작은 창</translation>
++<translation id="8718019337981758076">새 미니 창</translation>
 +<translation id="8792868537084422400">에이전트가 권한을 요청했습니다 · <ph name="TOOL" /></translation>
 +<translation id="8906569594072556752">시작 가이드</translation>
 +<translation id="9066236099698130868">에이전트 중지 후 종료</translation>

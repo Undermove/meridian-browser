@@ -331,7 +331,7 @@ const WB_LABELS = new Map([
   ['Save', '저장'],
   ['Save &amp; paste reference', '저장 후 참조 붙여넣기'],
   ['Secret files in this project', '이 프로젝트의 보안 정보 파일'],
-  ['Secrets vault', '보안 정보 보관소'],
+  ['Secrets vault', '시크릿 보관소'],
   ['Send to a chat', '채팅으로 보내기'],
   ['Send to which chat?', '어느 채팅으로 보낼까요?'],
   ['Setting', '설정'],
@@ -398,7 +398,7 @@ const WB_LABELS = new Map([
   ['Panels', '패널'],
   ['Hub: conventions and recent files', '허브 규칙 및 최근 파일'],
   ['Your keys, kept safe for agents', '에이전트가 사용할 키를 안전하게 보관합니다'],
-  ['Secrets', '보안 정보'],
+  ['Secrets', '시크릿'],
   ['Customize the Workbench', '워크벤치 맞춤 설정'],
   ['Your coding agent lives in a browser tab, with your site right next to it.', '브라우저 탭에서 코딩 에이전트와 작업하며 옆에서 사이트를 확인할 수 있습니다.'],
   ['Meridian keeps your keys safe and keeps an eye on every agent for you.', 'Meridian이 키를 안전하게 보관하고 각 에이전트의 상태를 확인합니다.'],
@@ -442,7 +442,7 @@ const WB_LABELS = new Map([
   ['New Hub…', '새 허브…'],
   ['Open Existing Folder as Hub…', '기존 폴더를 허브로 열기…'],
   ['Hub: Show Conventions and Recent Files', '허브 규칙 및 최근 파일 보기'],
-  ['Secrets: Open Vault', '보안 정보 보관소 열기'],
+  ['Secrets: Open Vault', '시크릿 보관소 열기'],
   ['Secrets: Add a Secret…', '보안 정보 추가…'],
   ['Secrets: Scan Project for Secret Files', '프로젝트에서 보안 정보 파일 찾기'],
   ['Customize Workbench with AI', 'AI로 워크벤치 맞춤 설정'],
@@ -2507,7 +2507,7 @@ function renderTermStart() {
   if (!kind || S.terms.length) return;
   const b = document.createElement('button');
   b.className = 'btn accent big term-start-btn';
-  b.append(agentMark(kind), document.createTextNode(`Start ${AGENT_UI[kind].label}`));
+  b.append(agentMark(kind), document.createTextNode(WB_KO ? `${AGENT_UI[kind].label} 시작` : `Start ${AGENT_UI[kind].label}`));
   b.addEventListener('click', () => launch(kind));
   box.appendChild(b);
   if (kind === 'claude') box.appendChild(resumeButton('btn big term-resume-btn'));
