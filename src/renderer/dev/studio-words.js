@@ -512,7 +512,7 @@
       edited: n => `메시지로 돌아가 ${n}단계와 파일 변경을 취소했습니다. 내용을 수정한 뒤 전송하세요.`,
       editFailed: 'Claude Code가 메시지 목록을 열지 못했습니다. 작업이 끝나면 다시 시도하세요.',
       modes: { ask: '먼저 묻기', edits: '자동 수정', plan: '계획 먼저', auto: '자동' },
-      modeHints: { ask: '변경할 때마다 묻습니다', edits: '작업 파일은 묻지 않고 수정하며, 그 밖의 작업은 먼저 묻습니다.', plan: '계획을 먼저 제안하고 동의하기 전까지 변경하지 않습니다', auto: '무엇을 물어볼지 직접 판단합니다' },
+      modeHints: { ask: '변경할 때마다 묻습니다', edits: '이 작업에 속한 파일은 승인 없이 수정하고, 그 밖의 작업은 먼저 승인을 요청합니다.', plan: '계획을 먼저 제안하고 동의하기 전까지 변경하지 않습니다', auto: '무엇을 물어볼지 직접 판단합니다' },
       modelHints: { opus: '성능이 가장 높고 한도를 빨리 소진합니다', sonnet: '빠르고 성능이 우수한 Pro 기본 모델입니다', haiku: '가장 빠르고 간단한 수정에 적합합니다' },
       modelTitle: '이 작업의 Claude 모델', modelLater: 'Claude의 작업이 끝나면 모델을 변경합니다',
       screenAskTitle: 'Claude가 답변을 기다리고 있습니다', screenAllow: '허용', screenDeny: '거부', screenTerm: '터미널 보기',

@@ -75,6 +75,7 @@ test('Korean Workbench localizes static controls without changing command IDs', 
     await page.waitFor("!document.querySelector('#welcome').hidden", 15000);
     assert.equal(await page.eval("document.querySelector('#open-folder').textContent.trim()"), '프로젝트 폴더 열기');
     await page.waitFor("document.querySelector('#browser-tools .label')?.textContent.includes('브라우저 도구')");
+    assert.match(await page.eval("StudioWords.T.ko.cc.modeHints.edits"), /이 작업에 속한 파일/);
     assert.equal(await page.eval("StudioWords.T.ko.dock.phone"), '휴대전화');
     assert.equal(await page.eval("StudioWords.T.ko.demos.list.find(item => item.id === 'phone').label"),
                  '휴대전화로 보기');
@@ -116,7 +117,10 @@ test('Korean profile data warning names saved passwords and keeps tabs open', as
     await b.click(clear);
     await b.waitFor(`!!${settings}.getElementById('profileConfirm')`);
     const text = await b.eval(`${settings}.querySelector('.confirm-card p').textContent`);
+    assert.match(await b.eval(`${settings}.querySelector('.confirm-card h3').textContent`),
+                 /프로필의 인터넷 사용 데이터를 삭제할까요/);
     assert.match(text, /방문 기록, 저장된 비밀번호/);
+    assert.match(text, /Chromium에 저장한 북마크/);
     assert.match(text, /열려 있는 탭은 그대로 유지됩니다/);
     await b.click(`${settings}.querySelector('.confirm-actions button:not(.danger)')`);
     await b.waitFor(`!${settings}.getElementById('profileConfirm')`);
