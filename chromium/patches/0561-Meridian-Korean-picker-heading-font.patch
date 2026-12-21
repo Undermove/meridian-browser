@@ -1,15 +1,15 @@
-From 3bf262f2def30f0844b5241e81977eac7e816d10 Mon Sep 17 00:00:00 2001
+From 62ab622e421c1759003fb56379f469896723ca75 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 16:40:11 +0900
-Subject: [PATCH] Meridian: bundle a Hangul subset for the role picker heading
+Subject: [PATCH] Meridian: bundle a Hangul subset for the role picker
 
 ---
  .../browser/resources/webui_browser/BUILD.gn  |   2 +
- .../webui_browser/meridian/hero_picker.css    |   2 +-
+ .../webui_browser/meridian/hero_picker.css    |   4 +-
  .../webui_browser/meridian/hero_picker.ts     |   2 +
- .../persona/MeridianHangul-Bold.woff2         | Bin 0 -> 1688 bytes
+ .../persona/MeridianHangul-Bold.woff2         | Bin 0 -> 2560 bytes
  .../meridian/persona/MeridianHangul-OFL.txt   |  98 ++++++++++++++++++
- 5 files changed, 103 insertions(+), 1 deletion(-)
+ 5 files changed, 104 insertions(+), 2 deletions(-)
  create mode 100644 chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2
  create mode 100644 chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
 
@@ -23,7 +23,7 @@ index 28a14f0..09d464e 100644
 +    "meridian/persona/MeridianHangul-OFL.txt",
      "meridian/persona/OFL.txt",
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index 8e3a366..617707b 100644
+index 8e3a366..3190d75 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 @@ -47,3 +47,3 @@ h2 { position: relative;
@@ -31,67 +31,89 @@ index 8e3a366..617707b 100644
 - font: 800 clamp(28px, 5vh, 48px)/1.05 'Alegreya SC', Georgia, serif;
 + font: 800 clamp(28px, 5vh, 48px)/1.05 'Alegreya SC', 'Meridian Hangul', Georgia, serif;
   letter-spacing: .01em;
+@@ -130,3 +130,3 @@ h2 { position: relative;
+
+-.bs-name { font: 800 27px 'Alegreya SC', Georgia, serif;
++.bs-name { font: 800 27px 'Alegreya SC', 'Meridian Hangul', Georgia, serif;
+  letter-spacing: .01em;
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 78bf824..8ce2162 100644
+index 78bf824..7877acb 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -181,3 +181,5 @@ function addFont() {
    style.id = 'meridian-hero-font';
-+  // Renamed Korean heading subset. See persona/MeridianHangul-OFL.txt.
++  // Renamed Korean role picker subset. See persona/MeridianHangul-OFL.txt.
    style.textContent =
 +      `@font-face{font-family:'Meridian Hangul';font-weight:800;font-display:block;src:url(meridian/persona/MeridianHangul-Bold.woff2) format('woff2');unicode-range:U+AC00-D7A3;}` +
        `@font-face{font-family:'Alegreya SC';font-weight:800;font-display:block;src:url(meridian/persona/AlegreyaSC-800-cyr.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}` +
 diff --git a/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2 b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2
 new file mode 100644
-index 0000000000000000000000000000000000000000..d644eb41993b7d7f4db9e1b116904e970b335275
+index 0000000000000000000000000000000000000000..8a1aee395bcfc6e70ab9b1f81e14571eed1108c8
 GIT binary patch
-literal 1688
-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
+literal 2560
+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
+Wsu`SZh{Nb-r;%}s>7NZA0001jhsB-%
 
 literal 0
 HcmV?d00001
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
 new file mode 100644
-index 0000000..efeb096
+index 0000000..0ff63db
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
 @@ -0,0 +1,98 @@
 +Meridian Hangul Bold is a renamed subset of Pretendard Bold v1.3.9.
 +Source: https://github.com/orioncactus/pretendard/tree/v1.3.9/packages/pretendard/dist/web/static/woff2
-+Only the Hangul syllables in the Korean role picker heading are included.
++Only the Hangul syllables in the Korean role picker heading and role names are included.
 +
 +Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),
 +with Reserved Font Name Pretendard.
