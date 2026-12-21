@@ -4,7 +4,7 @@ Date: Mon, 21 Dec 2026 14:47:06 +0900
 Subject: [PATCH] Meridian: extend Korean localization across the WebUI
 
 ---
- .../resources/webui_browser/meridian/agent.html.ts |  31 +-
+ .../resources/webui_browser/meridian/agent.html.ts |  33 +-
  .../resources/webui_browser/meridian/agent.ts      |  88 +--
  .../webui_browser/meridian/agent_asks.html.ts      |  15 +-
  .../resources/webui_browser/meridian/agent_asks.ts |  23 +-
@@ -38,23 +38,23 @@ Subject: [PATCH] Meridian: extend Korean localization across the WebUI
  .../webui_browser/meridian/mac_ask.html.ts         |   2 +-
  .../resources/webui_browser/meridian/mac_ask.ts    |  47 +-
  .../webui_browser/meridian/member_card.html.ts     |   5 +-
- .../webui_browser/meridian/mission.html.ts         |  67 ++-
+ .../webui_browser/meridian/mission.html.ts         |  67 +--
  .../resources/webui_browser/meridian/mission.ts    |  85 +--
  .../webui_browser/meridian/onboarding.html.ts      | 118 ++--
  .../resources/webui_browser/meridian/onboarding.ts | 143 ++---
- .../webui_browser/meridian/passwords.html.ts       |  97 ++--
+ .../webui_browser/meridian/passwords.html.ts       |  97 +--
  .../resources/webui_browser/meridian/passwords.ts  |  25 +-
  .../webui_browser/meridian/quick_answers.ts        |  12 +-
  .../webui_browser/meridian/remix_panel.html.ts     |  64 +-
  .../webui_browser/meridian/remix_panel.ts          |  26 +-
  .../webui_browser/meridian/report.html.ts          |  34 +-
  .../resources/webui_browser/meridian/report.ts     |   8 +-
- .../webui_browser/meridian/settings.html.ts        | 644 +++++++++++----------
+ .../webui_browser/meridian/settings.html.ts        | 667 +++++++++++----------
  .../resources/webui_browser/meridian/settings.ts   | 124 ++--
  .../webui_browser/meridian/settings_index.ts       | 141 +++++
  .../webui_browser/meridian/showcase.html.ts        |  10 +-
  .../resources/webui_browser/meridian/showcase.ts   |  20 +-
- .../webui_browser/meridian/sidebar.html.ts         |  66 +--
+ .../webui_browser/meridian/sidebar.html.ts         |  66 +-
  .../resources/webui_browser/meridian/sidebar.ts    | 242 ++++----
  .../webui_browser/meridian/site_control.html.ts    |  56 +-
  .../webui_browser/meridian/site_control.ts         |  52 +-
@@ -67,10 +67,10 @@ Subject: [PATCH] Meridian: extend Korean localization across the WebUI
  .../resources/webui_browser/meridian/tidy.html.ts  |  29 +-
  .../webui_browser/meridian/try_claude.html.ts      |  30 +-
  .../webui_browser/meridian/update_sheet.html.ts    |  14 +-
- 63 files changed, 1835 insertions(+), 1488 deletions(-)
+ 63 files changed, 1848 insertions(+), 1500 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
-index 4f439bc..a1a4f46 100644
+index 4f439bc..86fff70 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 @@ -4,7 +4,7 @@
@@ -103,7 +103,8 @@ index 4f439bc..a1a4f46 100644
 -      Resume</button>` : html`
 +      ${ko('Resume', '계속')}</button>` : html`
      <span class="what"><b>${this.client_}</b> ${this.tool_}${this.host_ ?
-         html` on ${this.host_}` : ''}</span>
+-        html` on ${this.host_}` : ''}</span>
++        html`${ko(` on ${this.host_}`, ` · ${this.host_}`)}` : ''}</span>
      <button id="stop" class="btn stop" @click="${this.onStopClick_}">
 -      Stop</button>`}
 +      ${ko('Stop', '중지')}</button>`}
@@ -120,13 +121,13 @@ index 4f439bc..a1a4f46 100644
 -          without asking on every site, including ones you’re signed in
 -          to, until it disconnects or for 30 minutes.
 -          Stop ends it at once.</p>` : ''}
-+          <b>${ko('Allow for this task', '이번 작업 동안 허용')}</b>${ko(` lets ${this.question_.client} act without asking on every site, including ones you’re signed in to, until it disconnects or for 30 minutes. Stop ends it at once.`, `을 선택하면 로그인한 사이트를 포함한 모든 사이트에서 ${this.question_.client}의 작업을 추가 확인 없이 허용합니다. 연결이 끊기거나 30분이 지나면 권한이 만료됩니다. ‘중지’를 누르면 즉시 종료됩니다.`)}</p>` : ''}
++          <b>${ko('Allow for this task', '이번 작업 동안 허용')}</b>${ko(` lets ${this.question_.client} act without asking on every site, including ones you’re signed in to, until it disconnects or for 30 minutes. Stop ends it at once.`, `을 선택하면 로그인한 사이트를 포함한 모든 사이트에서 ${this.question_.client}의 작업을 추가 확인 없이 허용합니다. 연결이 끊기거나 30분이 지나면 권한이 만료됩니다. ‘중지’를 누르면 이 권한이 즉시 만료됩니다.`)}</p>` : ''}
        <div class="actions">
          <button id="always" class="btn link"
 -            title="Don’t ask again: agents act without asking (Settings › AI › Agent access)"
 -            @click="${this.onAlwaysClick_}">Always allow</button>
-+            title="${ko('Don’t ask again: agents act without asking (Settings › AI › Agent access)', '에이전트가 권한을 묻지 않고 작업합니다(설정 › AI › 에이전트 권한)')}"
-+            @click="${this.onAlwaysClick_}">${ko('Always allow', '항상 허용')}</button>
++            title="${ko('Don’t ask again: agents act without asking (Settings › AI › Agent access)', '대기 중인 요청을 모두 허용하고 모든 에이전트에 전체 권한을 부여합니다. 다시 묻게 하려면 설정 › AI › 에이전트 권한에서 ‘먼저 묻기’를 선택하세요.')}"
++            @click="${this.onAlwaysClick_}">${ko('Always allow', '모든 에이전트 항상 허용')}</button>
          <div class="grow"></div>
 -        <button id="deny" class="btn" @click="${this.onDenyClick_}">Deny
 +        <button id="deny" class="btn" @click="${this.onDenyClick_}">${ko('Deny', '거부')}
@@ -2824,7 +2825,7 @@ index 43e8b70..3e1b11d 100644
        <div class="since">Member since ${this.sinceText_}</div>
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index ea96e68..c1f862c 100644
+index ea96e68..7f598e1 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -2,6 +2,7 @@
@@ -2906,7 +2907,7 @@ index ea96e68..c1f862c 100644
                            <button class="btn sm ask-project"
                                data-ask="${r.ask.id}" data-choice="project"
 -                              title="Agents in this project read this file from now on without asking (Settings › AI › Workbench lists it)"
-+                              title="${ko('Agents in this project read this file from now on without asking (Settings › AI › Workbench lists it)', '앞으로 이 프로젝트의 에이전트가 묻지 않고 이 파일을 읽습니다(설정 › AI › 워크벤치에서 확인 가능)')}"
++                              title="${ko('Agents in this project read this file from now on without asking (Settings › AI › Workbench lists it)', '이 프로젝트의 에이전트는 앞으로 승인 없이 이 파일을 읽을 수 있습니다. 설정 › AI › 워크벤치에서 허용 목록을 확인할 수 있습니다.')}"
                                ?disabled="${this.askBusy_ === r.ask.id}"
                                @click="${this.onAskClick_}">
 -                            Don’t ask again in this project</button>` : ''}
@@ -4772,7 +4773,7 @@ index d85199e..b591f76 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index e750f70..bf9d6f4 100644
+index e750f70..036966a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -9,13 +9,41 @@ import {googleG, icon} from './icons.js';
@@ -5092,7 +5093,7 @@ index e750f70..bf9d6f4 100644
 -                    move to the archive. Pinned tabs and favorites stay.</div>
 +                  <div class="row-label">${settingLabel('Archive Today tabs after')}</div>
 +                  <div class="row-desc">${ko('Unpinned tabs you haven’t looked at move to the archive. Pinned tabs and favorites stay.',
-+                    '일정 시간 동안 보지 않은 탭은 보관함으로 이동합니다. 고정 탭과 즐겨찾기는 그대로 유지됩니다.')}</div>
++                    '고정하지 않은 탭 중 일정 시간 동안 보지 않은 탭은 보관함으로 이동합니다. 고정 탭과 즐겨찾기는 그대로 유지됩니다.')}</div>
                  </div>
                  <select id="archiveAfter" @change="${this.onArchiveChange_}">
                    ${this.archiveChoices_.map(c => html`
@@ -5213,7 +5214,7 @@ index e750f70..bf9d6f4 100644
 +                    'Meridian이 아직 기본 브라우저가 아니어서 다른 앱에서 클릭한 링크는 다른 브라우저에서 열립니다.')}</span>
                <button class="btn small" @click="${this.onMakeDefaultClick_}">
 -                Make Default</button>
-+                ${ko('Make Default', '기본값으로 설정')}</button>
++                ${ko('Make Default', '기본 브라우저로 설정')}</button>
              </div>` : ''}
            <div class="group">
 -            <h2>Rules</h2>
@@ -5295,7 +5296,7 @@ index e750f70..bf9d6f4 100644
                      @input="${this.onTryInput_}">
                  <span id="tryResult" class="muted">${this.tryResult_}</span>
                </div>
-@@ -452,30 +476,29 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -452,37 +476,35 @@ export function getHtml(this: MeridianSettingsElement) {
            <div class="hero">
              <div class="hero-ic">${icon('sparkles', 22)}</div>
              <div>
@@ -5305,7 +5306,7 @@ index e750f70..bf9d6f4 100644
 -                you choose.</p>
 +              <h1>${settingLabel('AI in Meridian')}</h1>
 +              <p>${ko(`Ask about pages with ${keyText('⌘J')} and in the command bar, and let coding agents like Claude Code use this browser, within the access you choose.`,
-+                    `${keyText('⌘J')} 또는 명령어 검색창에서 페이지에 관해 질문할 수 있습니다. Claude Code 같은 코딩 에이전트는 허용한 범위에서 이 브라우저를 사용할 수 있습니다.`)}</p>
++                    `${keyText('⌘J')} 또는 검색·명령 입력창에서 페이지에 관해 질문할 수 있습니다. Claude Code 같은 코딩 에이전트는 허용한 범위에서 이 브라우저를 사용할 수 있습니다.`)}</p>
              </div>
            </div>
            ${this.hint_ ? html`
@@ -5335,7 +5336,17 @@ index e750f70..bf9d6f4 100644
              <div class="card">
                <div class="row">
                  <div class="row-text">
-@@ -495,18 +518,18 @@ export function getHtml(this: MeridianSettingsElement) {
+-                  <div class="row-desc">${keyText('⌘J')}, Ask in the command
+-                    bar and the AI buttons. Automatic: your Claude key, else
+-                    the first other key, else Claude Code or another agent
+-                    on this computer.</div>
++                  <div class="row-desc">${ko(
++                    `${keyText('⌘J')}, Ask in the command bar and the AI buttons. Automatic: your Claude key, else the first other key, else Claude Code or another agent on this computer.`,
++                    `${keyText('⌘J')}, 검색·명령 입력창의 ‘질문하기’, AI 버튼에 적용됩니다. ‘자동’을 선택하면 Claude API 키를 우선 사용합니다. 없으면 다른 API 키 중 첫 번째 키를 사용하고, 키가 하나도 없으면 이 컴퓨터의 Claude Code나 다른 에이전트를 사용합니다.`)}</div>
+                 </div>
+                 <select class="select" id="askWith"
+                     @change="${this.onAskWithChange_}">
+@@ -495,18 +517,18 @@ export function getHtml(this: MeridianSettingsElement) {
              </div>
            </div>
            <div class="group">
@@ -5359,7 +5370,7 @@ index e750f70..bf9d6f4 100644
                      <div class="row-desc">${this.claudeRow_.desc}</div>
                    </div>
                  </div>` : ''}
-@@ -518,9 +541,9 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -518,9 +540,9 @@ export function getHtml(this: MeridianSettingsElement) {
                    <span class="mark brand">${agentLogo(it.row.logo, 22)}</span>
                    <div class="row-text">
                      <div class="row-label">${it.row.label}
@@ -5371,7 +5382,7 @@ index e750f70..bf9d6f4 100644
                      <div class="row-desc">${it.row.desc}</div>
                    </div>
                    ${it.row.hasModels ? html`
-@@ -534,7 +557,7 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -534,7 +556,7 @@ export function getHtml(this: MeridianSettingsElement) {
                    ${it.row.action ? html`
                      <button class="btn" data-id="${it.row.id}"
                          data-action="${it.row.action}"
@@ -5380,7 +5391,7 @@ index e750f70..bf9d6f4 100644
                      </button>` : ''}
                  </div>` : ''}
                  ${!it.row && it.group ? html`
-@@ -542,8 +565,8 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -542,8 +564,8 @@ export function getHtml(this: MeridianSettingsElement) {
                    <span class="mark brand">${agentLogo(it.group.vendor, 22)}</span>
                    <div class="row-text">
                      <div class="row-label">${it.group.short}
@@ -5391,7 +5402,7 @@ index e750f70..bf9d6f4 100644
                    </div>
                  </div>` : ''}
                  ${[it.group].filter((g): g is AccountGroup => !!g).map(g => html`
-@@ -554,24 +577,24 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -554,24 +576,24 @@ export function getHtml(this: MeridianSettingsElement) {
            <div class="row-text"><div class="row-label">${g.short}</div></div>
            ${g.single.stateLabel ? html`<span
                class="tag sub-state ${g.single.stateKind}">${g.single.stateKind ===
@@ -5423,7 +5434,7 @@ index e750f70..bf9d6f4 100644
          </div>` : html`
          <div class="sub-title">${g.short}</div>
          ${g.chips.map(c => html`
-@@ -584,42 +607,42 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -584,42 +606,42 @@ export function getHtml(this: MeridianSettingsElement) {
                      @change="${this.onAccountNameChange_}"
                      @blur="${this.onAccountNameBlur_}"
                      @keydown="${this.onAccountNameKeydown_}">` : html`
@@ -5477,7 +5488,7 @@ index e750f70..bf9d6f4 100644
                  </div>` : ''}
              </span>
            </div>`)}
-@@ -627,7 +650,7 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -627,7 +649,7 @@ export function getHtml(this: MeridianSettingsElement) {
            <div class="row sub-add-row">
              <button class="sub-add" data-vendor="${g.vendor}"
                  id="addAccount-${g.vendor}" @click="${this.onAddAccountClick_}">
@@ -5486,7 +5497,7 @@ index e750f70..bf9d6f4 100644
            </div>` : ''}`}
        ${!g.canAdd ? html`
          <div class="row sub-note"><div class="row-desc">${g.short} keeps
-@@ -636,11 +659,11 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -636,11 +658,11 @@ export function getHtml(this: MeridianSettingsElement) {
        ${g.adding ? html`
          <div class="row account-add" data-vendor="${g.vendor}">
            <input class="text grow" spellcheck="false" autocomplete="off"
@@ -5500,7 +5511,7 @@ index e750f70..bf9d6f4 100644
          </div>` : ''}
        ${g.perSpace.length ? html`
          <div class="row account-spaces" id="accountSpaces-${g.vendor}">
-@@ -657,7 +680,7 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -657,7 +679,7 @@ export function getHtml(this: MeridianSettingsElement) {
                </select>
              </label>`)}
            <label class="acc-space main">
@@ -5509,7 +5520,7 @@ index e750f70..bf9d6f4 100644
              <select class="select" id="mainAccount-${g.vendor}"
                  data-vendor="${g.vendor}" aria-label="${g.short} in new spaces"
                  @change="${this.onMainAccountChange_}">
-@@ -671,8 +694,8 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -671,8 +693,8 @@ export function getHtml(this: MeridianSettingsElement) {
                ${!this.aiRows_.length && !this.hasAiKey_ ? html`
                  <div class="row" id="aiNone">
                    <div class="row-text">
@@ -5520,7 +5531,7 @@ index e750f70..bf9d6f4 100644
                    </div>
                  </div>` : ''}
              </div>
-@@ -681,7 +704,7 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -681,7 +703,7 @@ export function getHtml(this: MeridianSettingsElement) {
            </div>
            ${this.moreRows_.length ? html`
              <details class="group more-ai" id="moreAi">
@@ -5529,7 +5540,7 @@ index e750f70..bf9d6f4 100644
                  <span class="more-names">${this.moreRows_.map(r => r.label)
                      .join(' · ')}</span></summary>
                <div class="more-grid">
-@@ -694,25 +717,25 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -694,25 +716,25 @@ export function getHtml(this: MeridianSettingsElement) {
                            data-action="${r.action}"
                            ?disabled="${!!r.status && r.status !== 'Not installed' && r.status !== 'Not running'}"
                            @click="${this.onAiActionClick_}">${
@@ -5561,7 +5572,7 @@ index e750f70..bf9d6f4 100644
                  </div>` : ''}
                ${this.keyRows_.map(k => html`
                  <div class="row">
-@@ -722,25 +745,24 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -722,25 +744,24 @@ export function getHtml(this: MeridianSettingsElement) {
                    </div>
                    <span class="ok">${icon('check', 14)} Saved</span>
                    <button class="btn" data-id="${k.id}"
@@ -5594,7 +5605,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                </div>
                <div class="row">
-@@ -751,10 +773,10 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -751,10 +772,10 @@ export function getHtml(this: MeridianSettingsElement) {
                </div>
                <div class="row">
                  <input id="customKey" class="text grow" type="password"
@@ -5607,7 +5618,7 @@ index e750f70..bf9d6f4 100644
                </div>
              </div>
              </details>
-@@ -762,16 +784,13 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -762,16 +783,13 @@ export function getHtml(this: MeridianSettingsElement) {
                  'Anthropic, OpenAI, Google Gemini, OpenRouter, xAI, Mistral, DeepSeek or Groq: Meridian recognises the key, checks it with that company and only then saves it, encrypted. Pages never see it. You pay that company for what you use.'}</p>
            </div>
            <div class="group">
@@ -5628,7 +5639,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <label class="switch"><input type="checkbox" id="missionNotify"
                      .checked="${this.settings_.missionNotify}"
-@@ -781,82 +800,82 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -781,82 +799,82 @@ export function getHtml(this: MeridianSettingsElement) {
              </div>
            </div>
            <div class="group">
@@ -5735,7 +5746,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                </div>
                ${this.settings_.agentSpaces === 'only' ? html`
-@@ -871,14 +890,14 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -871,14 +889,14 @@ export function getHtml(this: MeridianSettingsElement) {
                          @change="${this.onAgentSpaceChange_}"><span></span></label>
                    </div>`)}
                  ${!this.settings_.agentSpaceIds.length ? html`
@@ -5755,7 +5766,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <label class="switch"><input type="checkbox" id="allowJs"
                      .checked="${this.settings_.agentAllowJs}"
-@@ -886,41 +905,39 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -886,41 +904,39 @@ export function getHtml(this: MeridianSettingsElement) {
                </div>
                <div class="row">
                  <div class="row-text">
@@ -5808,7 +5819,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <label class="switch"><input type="checkbox"
                      id="workbenchRecentProjects"
-@@ -932,14 +949,14 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -932,14 +948,14 @@ export function getHtml(this: MeridianSettingsElement) {
                <div class="row" id="agentsOnQuitRow">
                  <div class="row-text">
                    <div class="row-label">${tr('Когда закрываю Meridian',
@@ -5825,7 +5836,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <div class="segmented" role="radiogroup">
                    ${(['keep', 'ask', 'stop'] as const).map(v => html`
-@@ -951,9 +968,9 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -951,9 +967,9 @@ export function getHtml(this: MeridianSettingsElement) {
                          data-value="${v}" @click="${this.onSegmentClick_}">${
                            {
                              keep: tr('Агенты продолжают',
@@ -5838,7 +5849,7 @@ index e750f70..bf9d6f4 100644
                            }[v]}</button>`)}
                  </div>
                </div>
-@@ -961,10 +978,10 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -961,10 +977,10 @@ export function getHtml(this: MeridianSettingsElement) {
                  <div class="row-text">
                    <div class="row-label">${tr(
                        'Уведомлять, пока Meridian закрыт',
@@ -5851,7 +5862,7 @@ index e750f70..bf9d6f4 100644
                    </div>
                  </div>
                  <label class="switch"><input type="checkbox"
-@@ -976,10 +993,10 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -976,10 +992,10 @@ export function getHtml(this: MeridianSettingsElement) {
                <div class="row">
                  <div class="row-text">
                    <div class="row-label">${tr('Значок у часов',
@@ -5864,7 +5875,7 @@ index e750f70..bf9d6f4 100644
                    </div>
                  </div>
                  <label class="switch"><input type="checkbox"
-@@ -991,11 +1008,9 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -991,11 +1007,9 @@ export function getHtml(this: MeridianSettingsElement) {
                ` : ''}
                <div class="row">
                  <div class="row-text">
@@ -5879,7 +5890,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                </div>
                ${this.settings_.secretFileOptouts.map(o => html`
-@@ -1007,21 +1022,21 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1007,21 +1021,21 @@ export function getHtml(this: MeridianSettingsElement) {
                      </div>
                    </div>
                    <button class="btn secret-optout-remove"
@@ -5906,7 +5917,7 @@ index e750f70..bf9d6f4 100644
              <div class="card">
                ${this.connectRows_().map(cli => html`
                  <div class="row connect-row ${cli.found ? '' : 'off'}"
-@@ -1032,17 +1047,16 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1032,17 +1046,16 @@ export function getHtml(this: MeridianSettingsElement) {
                        cli.status ? html`<span
                            class="tag ${cli.statusKind} connect-state">${
                            cli.connected && !cli.needsRestart ?
@@ -5929,7 +5940,7 @@ index e750f70..bf9d6f4 100644
                        <div class="row-desc mono">${cli.details}</div>
                      </details>
                      ${cli.accounts.length ? html`
-@@ -1056,14 +1070,14 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1056,14 +1069,14 @@ export function getHtml(this: MeridianSettingsElement) {
                                <button class="link" data-id="${cli.id}"
                                    data-account="${a.id}"
                                    @click="${this.onConnectAccountClick_}">
@@ -5946,7 +5957,7 @@ index e750f70..bf9d6f4 100644
                    ${cli.found && !cli.needsRestart && cli.connected &&
                      !cli.accounts.length ? html`
                      <div class="connect-menu">
-@@ -1074,17 +1088,17 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1074,24 +1087,25 @@ export function getHtml(this: MeridianSettingsElement) {
                        ${cli.menu ? html`
                          <div class="menu">
                            <button data-id="${cli.id}"
@@ -5967,7 +5978,17 @@ index e750f70..bf9d6f4 100644
                      ''}
                  </div>`)}
              </div>
-@@ -1104,30 +1118,30 @@ export function getHtml(this: MeridianSettingsElement) {
+             <p class="note">${this.connectResult_}</p>
+             ${this.notFoundAgents_().length ? html`
+-              <p class="note" id="agentsMore">Also connects
+-                ${this.notFoundAgents_().join(', ')} once you install them.
++              <p class="note" id="agentsMore">${ko(
++                `Also connects ${this.notFoundAgents_().join(', ')} once you install them.`,
++                `설치 후 연결할 수 있는 에이전트: ${this.notFoundAgents_().join(', ')}`)}
+               </p>` : ''}
+           </div>
+         </section>` : ''}
+@@ -1104,30 +1118,31 @@ export function getHtml(this: MeridianSettingsElement) {
                  <div class="card who-offer">
                    <div class="row">
                      <div class="row-text">
@@ -5990,9 +6011,12 @@ index e750f70..bf9d6f4 100644
                  <div class="row">
                    <div class="row-text">
 -                    <div class="row-label">Who you are</div>
+-                    <div class="row-desc">${this.studioPersonaName_()}: it
+-                      decides whether Studio or the Workbench opens first.</div>
 +                    <div class="row-label">${settingLabel('Who you are')}</div>
-                     <div class="row-desc">${this.studioPersonaName_()}: it
-                       decides whether Studio or the Workbench opens first.</div>
++                    <div class="row-desc">${ko(
++                      `${this.studioPersonaName_()}: it decides whether Studio or the Workbench opens first.`,
++                      `현재 선택: ${this.studioPersonaName_()}. 선택한 역할에 따라 스튜디오나 워크벤치가 먼저 열립니다.`)}</div>
                    </div>
                    <button id="whoChange" class="btn"
 -                      @click="${this.onWhoClick_}">Change…</button>
@@ -6006,7 +6030,7 @@ index e750f70..bf9d6f4 100644
              <div class="card">
                ${this.profileRows_.map(p => html`
                  <div class="row profile" data-id="${p.id}">
-@@ -1135,13 +1149,13 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1135,13 +1150,13 @@ export function getHtml(this: MeridianSettingsElement) {
                      <div class="row-label">${p.name}</div>
                      <div class="row-desc">${p.usage}</div>
                    </div>
@@ -6023,7 +6047,7 @@ index e750f70..bf9d6f4 100644
                        ?disabled="${!p.canDelete}"
                        @click="${this.onProfileDeleteClick_}">
                      ${icon('trash', 15)}</button>
-@@ -1152,9 +1166,8 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1152,9 +1167,8 @@ export function getHtml(this: MeridianSettingsElement) {
                    ${icon('plus', 14)} New Profile</button>
                </div>
              </div>
@@ -6035,7 +6059,7 @@ index e750f70..bf9d6f4 100644
            </div>
          </section>` : ''}
  
-@@ -1164,26 +1177,26 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1164,26 +1178,26 @@ export function getHtml(this: MeridianSettingsElement) {
              <span class="pw-hero-ic">${icon('key', 22)}</span>
              <div>
                <h1 id="passwordsCount">${
@@ -6067,7 +6091,7 @@ index e750f70..bf9d6f4 100644
                  .value="${this.passwordQuery_}"
                  @input="${this.onPasswordSearchInput_}"></label>
            </div>
-@@ -1196,14 +1209,14 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1196,14 +1210,14 @@ export function getHtml(this: MeridianSettingsElement) {
                  <img src="${this.passwordFavicon_(p.url)}" width="16"
                      height="16" alt="">
                  <span class="p-site">${p.site}${this.isNewPassword_(p) ?
@@ -6084,7 +6108,7 @@ index e750f70..bf9d6f4 100644
                      @click="${this.onPasswordEyeClick_}">
                    ${icon(this.revealed_.has(p.id) ? 'eyeOff' : 'eye', 15)}
                  </button>
-@@ -1215,14 +1228,13 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1215,14 +1229,13 @@ export function getHtml(this: MeridianSettingsElement) {
        ${this.settings_ && this.section_ === 'advanced' ? html`
          <section id="advanced">
            <div class="group">
@@ -6103,7 +6127,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <label class="switch"><input type="checkbox" id="adblock"
                      .checked="${this.settings_.adblock}"
-@@ -1230,9 +1242,9 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1230,9 +1243,9 @@ export function getHtml(this: MeridianSettingsElement) {
                </div>
                <div class="row">
                  <div class="row-text">
@@ -6116,7 +6140,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <label class="switch"><input type="checkbox"
                      id="hideCookieBanners"
-@@ -1241,9 +1253,9 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1241,9 +1254,9 @@ export function getHtml(this: MeridianSettingsElement) {
                </div>
                <div class="row">
                  <div class="row-text">
@@ -6129,7 +6153,7 @@ index e750f70..bf9d6f4 100644
                  </div>
                  <label class="switch"><input type="checkbox" id="cleanLinks"
                      .checked="${this.settings_.cleanLinks}"
-@@ -1252,33 +1264,33 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1252,43 +1265,43 @@ export function getHtml(this: MeridianSettingsElement) {
              </div>
            </div>
            <div class="group">
@@ -6174,8 +6198,13 @@ index e750f70..bf9d6f4 100644
              <div class="card">
                <div class="row">
                  <div class="row-text">
-@@ -1288,7 +1300,7 @@ export function getHtml(this: MeridianSettingsElement) {
-                     affiliated with The Browser Company.</div>
+                   <div class="row-label">Meridian ${this.settings_.version}</div>
+-                  <div class="row-desc">Built on Chromium
+-                    ${this.settings_.chromiumVersion}. MIT licensed, not
+-                    affiliated with The Browser Company.</div>
++                  <div class="row-desc">${ko(
++                    `Built on Chromium ${this.settings_.chromiumVersion}. MIT licensed, not affiliated with The Browser Company.`,
++                    `Chromium ${this.settings_.chromiumVersion} 기반입니다. MIT 라이선스가 적용되며 The Browser Company와 제휴 관계가 없습니다.`)}</div>
                  </div>
                  <button class="btn" data-page="help"
 -                    @click="${this.onBrowserSettingsClick_}">Details</button>
@@ -6183,7 +6212,7 @@ index e750f70..bf9d6f4 100644
                </div>
              </div>
            </div>
-@@ -1297,42 +1309,42 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1297,42 +1310,42 @@ export function getHtml(this: MeridianSettingsElement) {
      ${this.connecting_ ? html`
        <div class="confirm">
          <div class="confirm-card">
@@ -6244,7 +6273,7 @@ index e750f70..bf9d6f4 100644
            </div>
          </div>
        </div>` : ''}
-@@ -1341,15 +1353,15 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1341,15 +1354,15 @@ export function getHtml(this: MeridianSettingsElement) {
          <div class="confirm-card">
            <h3>${this.profileEdit_.title}</h3>
            <input id="profileName" class="text" spellcheck="false"
@@ -6263,7 +6292,7 @@ index e750f70..bf9d6f4 100644
            </div>
          </div>
        </div>` : ''}
-@@ -1360,7 +1372,7 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1360,7 +1373,7 @@ export function getHtml(this: MeridianSettingsElement) {
            <p>${this.profileConfirm_.text}</p>
            <div class="confirm-actions">
              <button class="btn" @click="${this.onProfileCancelClick_}">
@@ -6272,7 +6301,7 @@ index e750f70..bf9d6f4 100644
              <button id="profileConfirm" class="btn danger"
                  @click="${this.onProfileConfirmClick_}">
                ${this.profileConfirm_.button}</button>
-@@ -1371,30 +1383,30 @@ export function getHtml(this: MeridianSettingsElement) {
+@@ -1371,30 +1384,30 @@ export function getHtml(this: MeridianSettingsElement) {
      ${this.diveConfirmDelete_ ? html`
        <div class="confirm">
          <div class="confirm-card">
@@ -6312,7 +6341,7 @@ index e750f70..bf9d6f4 100644
          </div>
        </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 95524c3..42a6d48 100644
+index 95524c3..3d43326 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -17,7 +17,8 @@ import {arcBoostsNote, arcDataSummary} from './arc_summary.js';
@@ -6471,7 +6500,7 @@ index 95524c3..42a6d48 100644
 +        text: ko('Cookies, logins, cache and site storage for this profile are ' +
              'deleted. Tabs stay.',
 -        button: 'Clear Data',
-+            '이 프로필의 쿠키, 로그인 정보, 캐시, 사이트 저장 데이터가 삭제됩니다. 탭은 그대로 유지됩니다.'),
++            '이 프로필의 방문 기록, 저장된 비밀번호, 쿠키 및 사이트 데이터, 캐시 등이 삭제됩니다. 열려 있는 탭은 그대로 유지됩니다.'),
 +        button: ko('Clear Data', '데이터 삭제'),
        };
      }
@@ -6644,7 +6673,7 @@ index 95524c3..42a6d48 100644
          pattern ? `(rule “${pattern}”)` : '(no rule matched)'}`;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
-index f7f353c..28ed371 100644
+index f7f353c..b672d53 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -11,6 +11,7 @@
@@ -6737,7 +6766,7 @@ index f7f353c..28ed371 100644
 +  ['light', '밝게'],
 +  ['link rules', '링크 열기 규칙'],
 +  ['links', '링크'],
-+  ['make default', '기본값으로 설정'],
++  ['make default', '기본 브라우저로 설정'],
 +  ['mission control', '미션 컨트롤'],
 +  ['mode', '모드'],
 +  ['more ai tools', '기타 AI 도구'],
@@ -6782,7 +6811,7 @@ index f7f353c..28ed371 100644
 +  ['updates', '업데이트'],
 +  ['uploads here without asking.', '이곳에는 묻지 않고 업로드합니다.'],
 +  ['use them', '사용하기'],
-+  ['used by the command bar.', '명령어 검색창에서 사용합니다.'],
++  ['used by the command bar.', '검색·명령 입력창에서 사용합니다.'],
 +  ['welcome tour', '시작 가이드'],
 +  ['what agents may do', '에이전트 권한'],
 +  ['who you are', '내 정보'],
@@ -6880,7 +6909,7 @@ index 7251e65..3b66d82 100644
    ];
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index ad02b33..9b953fd 100644
+index ad02b33..358fb44 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -5,7 +5,7 @@
@@ -6912,9 +6941,9 @@ index ad02b33..9b953fd 100644
 -          @click="${this.onTidyClick_}">Tidy</button>
 -      <button class="clear-today" title="Archive Today's tabs${keyText(' (⇧⌘K)')}"
 -          @click="${this.onClearTodayClick_}">Clear</button>
-+          title="${ko("Your AI groups and renames Today's tabs", 'AI가 오늘 탭을 그룹으로 묶고 이름을 변경합니다')}"
++          title="${ko("Your AI groups and renames Today's tabs", 'AI가 ‘오늘’ 탭을 폴더로 묶고 이름을 바꾸는 방법을 제안합니다. 적용하기 전에는 탭이 바뀌지 않습니다.')}"
 +          @click="${this.onTidyClick_}">${ko('Tidy', '자동 정리')}</button>
-+      <button class="clear-today" title="${ko("Archive Today's tabs", '오늘 탭 모두 보관')}${keyText(' (⇧⌘K)')}"
++      <button class="clear-today" title="${ko("Archive Today's tabs", '이 스페이스의 ‘오늘’ 탭을 모두 닫고 보관함으로 이동')}${keyText(' (⇧⌘K)')}"
 +          @click="${this.onClearTodayClick_}">${ko('Clear', '모두 보관')}</button>
      </div>
      <button id="newTabButton" class="row new-tab"
@@ -7072,7 +7101,7 @@ index ad02b33..9b953fd 100644
              @click="${this.onDownloadActionClick_}">
            ${icon('search', 14)}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d90d80e..6dd5ae7 100644
+index d90d80e..f893f4d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -36,7 +36,7 @@ import './menu.js';
@@ -7342,7 +7371,7 @@ index d90d80e..6dd5ae7 100644
        // Arc: the Today tabs under this one go to the Archive.
        {
 -        label: 'Archive Below',
-+        label: ko('Archive Below', '아래 탭 모두 보관'),
++        label: ko('Archive Below', '아래 탭 모두 보관함으로 이동'),
          icon: 'archive',
          enabled: below.length > 0,
          action: () => this.tabStripService_.closeNodes(below),
@@ -7397,7 +7426,7 @@ index d90d80e..6dd5ae7 100644
        // Closed Today tabs go to the Archive, as in Arc.
        {
 -        label: `Archive ${n} Tabs`,
-+        label: ko(`Archive ${n} Tabs`, `탭 ${n}개 보관`),
++        label: ko(`Archive ${n} Tabs`, `탭 ${n}개 보관함으로 이동`),
          icon: 'archive',
          separatorBefore: true,
          action: () => {
@@ -7747,7 +7776,7 @@ index d90d80e..6dd5ae7 100644
        },
        {
 -        label: 'Clear Today',
-+        label: ko('Clear Today', '오늘 탭 모두 보관'),
++        label: ko('Clear Today', '‘오늘’ 탭 모두 보관함으로 이동'),
          icon: 'wand',
          keys: keyText('⇧⌘K'),
          enabled: this.today_.length > 0,
