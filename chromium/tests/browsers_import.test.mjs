@@ -409,6 +409,79 @@ test('Yandex Tablo brings personal tiles to Favorites once', async () => {
   } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
 });
 
+test('Yandex import applies profile and category choices and reports unreadable tabs', async () => {
+  const ya = fakeChromium('yandex', [
+    { name: 'Personal', bar: [bookmark('Excluded', 'https://excluded.example/')] },
+    { name: 'Work', bar: [bookmark('Docs', 'https://docs.example/')] },
+  ]);
+  writeCookies(path.join(ya, 'Default'), 'yandex-pass',
+               [{ host: '127.0.0.1', name: 'sid', value: 'excluded', port: 80 }]);
+  const work = path.join(ya, 'Profile 1');
+  fs.mkdirSync(path.join(work, 'Sessions'));
+  fs.writeFileSync(path.join(work, 'Sessions', 'Session_10'), 'SNSS');
+  writeHistory(path.join(ya, 'Default'), [{ url: 'https://excluded.example/', title: 'Private' }]);
+  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`, '--lang=en-US'] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval(`app.$.onboarding.show('yandex')`);
+    await b.waitFor(`${OB}.getElementById('importOptions')`);
+    await b.click(`${OB}.querySelector('#importOptions summary')`);
+    const choice = (name) => `${OB}.querySelector('input[name="${name}"]')`;
+    await b.click(choice('profile'));
+    await b.waitFor(`!${OB}.getElementById('next').disabled`);
+    assert.deepEqual(await stats(b), ['1 profile', '1 bookmark']);
+    assert.equal(await b.eval(`!!${OB}.getElementById('logins')`), false);
+    await b.click(`${OB}.querySelectorAll('input[name="profile"]')[1]`);
+    assert.equal(await b.eval(`${OB}.getElementById('next').disabled`), true);
+    await b.click(`${OB}.querySelectorAll('input[name="profile"]')[1]`);
+    await b.waitFor(`!${OB}.getElementById('next').disabled`);
+    for (const name of ['bookmarks', 'siteData', 'extensions', 'history']) {
+      await b.click(choice(name));
+      await b.waitFor(`!${OB}.getElementById('next').disabled`);
+    }
+    assert.deepEqual(await stats(b), ['1 profile']);
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`${OB}.textContent.includes('Could not read 1 session')`);
+    const state = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.deepEqual(state.spaces.map((s) => [s.name, s.pinned.length]), [['Work', 0]]);
+    assert.equal(state.spaces[0].profileId, 'Meridian Profile Yandex 1');
+  } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
+});
+
+test('Yandex optionally opens a separate window for the other session window', async () => {
+  const ya = fakeChromium('yandex', [{ name: 'Personal', bar: [] }]);
+  writeSession(ya, [
+    { url: 'https://one.example/', title: 'One', active: true },
+    { url: 'https://two.example/', title: 'Two', window: 2, active: true },
+  ], { yandex: true });
+  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval(`app.$.onboarding.show('yandex')`);
+    await b.waitFor(`${OB}.getElementById('importOptions')`);
+    await b.click(`${OB}.querySelector('#importOptions summary')`);
+    await b.click(`${OB}.querySelector('input[name="separateWindows"]')`);
+    await b.waitFor(`!${OB}.getElementById('next').disabled`);
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`app.$.tabstrip.state_.spaces.length === 2`);
+    const active = '[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url';
+    await b.waitFor(`${active} === 'https://one.example/'`);
+    const windows = await b.otherWindows();
+    try {
+      assert.equal(windows.length, 1);
+      const until = Date.now() + 15000;
+      let selected;
+      do {
+        selected = await windows[0].eval(`app?.$?.tabstrip?.state_ && ${active}`);
+        if (selected === 'https://two.example/') break;
+        await sleep(100);
+      } while (Date.now() < until);
+      assert.equal(selected, 'https://two.example/');
+      assert.equal(await b.eval(active), 'https://one.example/');
+    } finally { windows.forEach((w) => w.close()); }
+  } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
+});
+
 test('Firefox: bookmarks and history only, and the step says so; no keychain question', async () => {
   const s = await serve();
   const fx = fakeFirefox(s.url);
