@@ -1,7 +1,7 @@
-From 62ab622e421c1759003fb56379f469896723ca75 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 16:40:11 +0900
-Subject: [PATCH] Meridian: bundle a Hangul subset for the role picker
+Subject: [PATCH 571/572] Meridian: bundle a Hangul subset for the role picker
 
 ---
  .../browser/resources/webui_browser/BUILD.gn  |   2 +
@@ -14,38 +14,54 @@ Subject: [PATCH] Meridian: bundle a Hangul subset for the role picker
  create mode 100644 chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
 
 diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
-index 28a14f0..09d464e 100644
+index ff79d510e54..85e3d4de8bf 100644
 --- a/chrome/browser/resources/webui_browser/BUILD.gn
 +++ b/chrome/browser/resources/webui_browser/BUILD.gn
-@@ -21,2 +21,4 @@ build_webui("build") {
+@@ -19,6 +19,8 @@ build_webui("build") {
+     # the SIL OFL 1.1 (meridian/persona/OFL.txt).
+     "meridian/persona/AlegreyaSC-800-cyr.woff2",
      "meridian/persona/AlegreyaSC-800-lat.woff2",
 +    "meridian/persona/MeridianHangul-Bold.woff2",
 +    "meridian/persona/MeridianHangul-OFL.txt",
      "meridian/persona/OFL.txt",
+     "meridian/persona/frame-des.svg",
+     "meridian/persona/frame-dev.svg",
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-index 8e3a366..3190d75 100644
+index 6f7a442c8c2..9ff6d730e9f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
-@@ -47,3 +47,3 @@ h2 { position: relative;
+@@ -45,7 +45,7 @@ h2 { position: relative;
+  z-index: 1;
+  flex: none;
   margin: 0 0 8px;
 - font: 800 clamp(28px, 5vh, 48px)/1.05 'Alegreya SC', Georgia, serif;
 + font: 800 clamp(28px, 5vh, 48px)/1.05 'Alegreya SC', 'Meridian Hangul', Georgia, serif;
   letter-spacing: .01em;
-@@ -130,3 +130,3 @@ h2 { position: relative;
-
+  text-align: center; }
+ 
+@@ -128,7 +128,7 @@ h2 { position: relative;
+  height: 340px;
+  overflow: visible; }
+ 
 -.bs-name { font: 800 27px 'Alegreya SC', Georgia, serif;
 +.bs-name { font: 800 27px 'Alegreya SC', 'Meridian Hangul', Georgia, serif;
   letter-spacing: .01em;
+  fill: #fff;
+  paint-order: stroke;
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 78bf824..7877acb 100644
+index 72b84b065f7..01c8e94145d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-@@ -181,3 +181,5 @@ function addFont() {
+@@ -176,7 +176,9 @@ function addFont() {
+   }
+   const style = document.createElement('style');
    style.id = 'meridian-hero-font';
 +  // Renamed Korean role picker subset. See persona/MeridianHangul-OFL.txt.
    style.textContent =
 +      `@font-face{font-family:'Meridian Hangul';font-weight:800;font-display:block;src:url(meridian/persona/MeridianHangul-Bold.woff2) format('woff2');unicode-range:U+AC00-D7A3;}` +
        `@font-face{font-family:'Alegreya SC';font-weight:800;font-display:block;src:url(meridian/persona/AlegreyaSC-800-cyr.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}` +
+       `@font-face{font-family:'Alegreya SC';font-weight:800;font-display:block;src:url(meridian/persona/AlegreyaSC-800-lat.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}`;
+   document.head.appendChild(style);
 diff --git a/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2 b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2
 new file mode 100644
 index 0000000000000000000000000000000000000000..8a1aee395bcfc6e70ab9b1f81e14571eed1108c8
@@ -107,7 +123,7 @@ HcmV?d00001
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
 new file mode 100644
-index 0000000..0ff63db
+index 00000000000..0ff63db1f48
 --- /dev/null
 +++ b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
 @@ -0,0 +1,98 @@

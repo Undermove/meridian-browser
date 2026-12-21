@@ -1,0 +1,278 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 21 Dec 2026 23:11:47 +0400
+Subject: [PATCH 572/572] Meridian: Korean for the Yandex import screen
+
+The Korean WebUI patch predates the Yandex Browser import; its new
+strings (profiles and data, CSV passwords, import notes) now have
+Korean too, and the Remix strings went with Remix.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../meridian/boost_editor.html.ts             |  2 +-
+ .../webui_browser/meridian/onboarding.html.ts | 18 +++---
+ .../webui_browser/meridian/onboarding.ts      | 58 +++++++++----------
+ .../meridian/site_control.html.ts             |  2 +-
+ .../webui_browser/meridian/site_control.ts    |  2 +-
+ 5 files changed, 41 insertions(+), 41 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
+index 4500fc2200a..17c26a1378c 100644
+--- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
+@@ -6,7 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import type {MeridianBoostEditorElement} from './boost_editor.js';
+ import {icon} from './icons.js';
+-import {ko, tr, zapName, zapSelector} from './improve_words.js';
++import {ko, zapName, zapSelector} from './improve_words.js';
+ 
+ // Arc's Boost popover, measured on the owner's screenshots and recordings
+ // (Arc 1.x, 2x Retina): a 183 px card, a 40 px head with ✕, the name ▾ and
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+index 292b70703d8..c3063429031 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
+@@ -145,24 +145,24 @@ export function getHtml(this: MeridianOnboardingElement) {
+             </div>
+             ${this.options_ ? html`
+               <details id="importOptions">
+-                <summary>${tr('Выбрать профили и данные', 'Choose profiles and data')}</summary>
++                <summary>${tr('Выбрать профили и данные', 'Choose profiles and data', '프로필과 데이터 선택')}</summary>
+                 <fieldset ?disabled="${!!this.busy_}">
+-                  <legend>${tr('Профили', 'Profiles')}</legend>
++                  <legend>${tr('Профили', 'Profiles', '프로필')}</legend>
+                   ${this.profiles_.map(p => html`
+                     <label><input type="checkbox" name="profile" .value="${p.id}"
+                         .checked="${this.options_!.profiles.includes(p.id)}"
+                         @change="${this.onImportChoiceChange_}">${p.name}</label>`)}
+                 </fieldset>
+                 <fieldset ?disabled="${!!this.busy_}">
+-                  <legend>${tr('Данные', 'Data')}</legend>
++                  <legend>${tr('Данные', 'Data', '데이터')}</legend>
+                   ${this.categories_().map(c => html`
+                     <label><input type="checkbox" .name="${c.key}"
+                         .checked="${this.options_![c.key]}"
+                         @change="${this.onImportChoiceChange_}">${c.label}</label>`)}
+                 </fieldset>
+                 <span role="status">${!this.options_.profiles.length ?
+-                    tr('Выберите профиль', 'Select a profile') :
+-                    this.refreshing_ ? tr('Обновляю…', 'Updating…') : ''}</span>
++                    tr('Выберите профиль', 'Select a profile', '프로필을 선택하세요') :
++                    this.refreshing_ ? tr('Обновляю…', 'Updating…', '업데이트 중…') : ''}</span>
+               </details>` : ''}
+             ${this.arc_.loginsAvailable ? html`
+               <button id="logins" class="opt ${this.withLogins_ ? 'on' : ''}"
+@@ -358,7 +358,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+             ${this.passwordsFile_ ? html`
+               ${this.csvProfiles_().length ? html`
+                 <div class="csv-import">
+-                  <label>${tr('Профиль для паролей', 'Password destination')}
++                  <label>${tr('Профиль для паролей', 'Password destination', '비밀번호 저장 위치')}
+                     <select id="csvProfile" ?disabled="${!!this.busy_}"
+                         @change="${this.onCsvProfileChange_}">
+                       ${this.csvProfiles_().map(p => html`
+@@ -368,15 +368,15 @@ export function getHtml(this: MeridianOnboardingElement) {
+                   </label>
+                   <button id="importCsv" class="pill" ?disabled="${!!this.busy_}"
+                       @click="${this.onCsvClick_}">
+-                    ${icon('lock', 15)} ${tr('Выбрать CSV…', 'Choose CSV…')}
++                    ${icon('lock', 15)} ${tr('Выбрать CSV…', 'Choose CSV…', 'CSV 선택…')}
+                   </button>
+                   <small>${tr('Сохранённые пароли останутся прежними. В CSV пароли открыты. Удалите файл, когда он больше не нужен.',
+-                              'Saved passwords are kept. Delete the plain-text CSV when you no longer need it.')}</small>
++                              'Saved passwords are kept. Delete the plain-text CSV when you no longer need it.', '저장한 비밀번호는 그대로 유지됩니다. 암호화되지 않은 CSV 파일은 더 이상 필요하지 않으면 삭제하세요.')}</small>
+                   <b id="csvStatus" role="status">${this.csvNotice_}</b>
+                   ${this.csvDeletable_ ? html`
+                     <button id="deleteCsv" class="pill" ?disabled="${!!this.busy_}"
+                         @click="${this.onCsvDeleteClick_}">
+-                      ${tr('Удалить CSV-файл', 'Delete the CSV file')}
++                      ${tr('Удалить CSV-файл', 'Delete the CSV file', 'CSV 파일 삭제')}
+                     </button>` : ''}
+                 </div>` : ''}
+               <button id="passwordsFile" class="pill" ?disabled="${!!this.busy_}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+index 557607d1ad4..5f7a89b9684 100644
+--- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
++++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
+@@ -449,15 +449,15 @@ export class MeridianOnboardingElement extends CrLitElement {
+ 
+   protected categories_(): ImportCategory[] {
+     const categories: ImportCategory[] = [
+-      {key: 'bookmarks', label: tr('Закладки', 'Bookmarks')},
+-      {key: 'tabs', label: tr('Открытые вкладки', 'Open tabs')},
+-      {key: 'history', label: tr('История', 'History')},
+-      {key: 'extensions', label: tr('Расширения', 'Extensions')},
++      {key: 'bookmarks', label: tr('Закладки', 'Bookmarks', '북마크')},
++      {key: 'tabs', label: tr('Открытые вкладки', 'Open tabs', '열린 탭')},
++      {key: 'history', label: tr('История', 'History', '방문 기록')},
++      {key: 'extensions', label: tr('Расширения', 'Extensions', '확장 프로그램')},
+       {key: 'siteData', label: tr('Данные сайтов, разрешения, автозаполнение и поиск',
+-                                 'Site data, permissions, autofill and searches')},
++                                 'Site data, permissions, autofill and searches', '사이트 데이터, 권한, 자동 완성 및 검색엔진')},
+     ];
+     if (this.source_ === 'yandex') {
+-      categories.push({key: 'favorites', label: tr('Табло в избранное', 'Tablo to Favorites')});
++      categories.push({key: 'favorites', label: tr('Табло в избранное', 'Tablo to Favorites', 'Tablo를 즐겨찾기로')});
+     }
+     return categories;
+   }
+@@ -501,7 +501,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+           this.arc_ = preview;
+         } else {
+           this.note_ = tr('Профиль недоступен. Выберите другой профиль.',
+-                          'Profile unavailable. Choose another profile.');
++                          'Profile unavailable. Choose another profile.', '프로필을 사용할 수 없습니다. 다른 프로필을 선택하세요.');
+           this.options_ = {...choice, profiles: []};
+         }
+       }
+@@ -553,7 +553,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.source_ === 'yandex') {
+       return tr('Каждый профиль и именованная группа получат своё пространство. ' +
+                     'При повторе добавятся недостающие ссылки и вкладки.',
+-                'Each profile and named group gets a space. Import again to add missing links and tabs.');
++                'Each profile and named group gets a space. Import again to add missing links and tabs.', '프로필과 이름이 있는 그룹마다 스페이스가 만들어집니다. 빠진 링크와 탭은 다시 가져오면 추가됩니다.');
+     }
+     if (this.limited_ && this.arc_?.todayCount) {
+       return tr(
+@@ -1213,9 +1213,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+     }
+     const {deleted} = await this.handler_.deleteImportedPasswordCsv();
+     this.csvDeletable_ = false;
+-    this.csvNotice_ = deleted ? tr('Файл с паролями удалён.', 'The password file was deleted.') :
++    this.csvNotice_ = deleted ? tr('Файл с паролями удалён.', 'The password file was deleted.', '비밀번호 파일을 삭제했습니다.') :
+                                 tr('Не получилось удалить файл. Удалите его сами.',
+-                                   'Could not delete the file. Please delete it yourself.');
++                                   'Could not delete the file. Please delete it yourself.', '파일을 삭제하지 못했습니다. 직접 삭제하세요.');
+   }
+ 
+   protected csvProfiles_(): SpaceProfile[] {
+@@ -1231,7 +1231,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.busy_ || !this.csvProfiles_().some(p => p.id === this.csvProfile_)) {
+       return;
+     }
+-    this.busy_ = tr('Импортирую пароли…', 'Importing passwords…');
++    this.busy_ = tr('Импортирую пароли…', 'Importing passwords…', '비밀번호를 가져오는 중…');
+     this.csvNotice_ = '';
+     this.csvDeletable_ = false;
+     try {
+@@ -1239,20 +1239,20 @@ export class MeridianOnboardingElement extends CrLitElement {
+           await this.handler_.importPasswordCsv(this.csvProfile_);
+       this.csvDeletable_ = !error && imported > 0;
+       this.csvNotice_ = error === 'cancelled' ?
+-          tr('Выбор файла отменён.', 'File selection cancelled.') :
++          tr('Выбор файла отменён.', 'File selection cancelled.', '파일 선택을 취소했습니다.') :
+           error === 'profile' ?
+-          tr('Профиль недоступен.', 'Profile unavailable.') :
++          tr('Профиль недоступен.', 'Profile unavailable.', '프로필을 사용할 수 없습니다.') :
+           error === 'format' ?
+-          tr('Выберите CSV с паролями.', 'Choose a password CSV.') :
++          tr('Выберите CSV с паролями.', 'Choose a password CSV.', '비밀번호 CSV 파일을 선택하세요.') :
+           error === 'limit' ?
+           tr('Файл слишком большой или содержит слишком много записей.',
+-             'The file is too large or contains too many entries.') :
++             'The file is too large or contains too many entries.', '파일이 너무 크거나 항목이 너무 많습니다.') :
+           error === 'busy' ?
+-          tr('Импорт уже идёт.', 'An import is already running.') :
++          tr('Импорт уже идёт.', 'An import is already running.', '이미 가져오는 중입니다.') :
+           error ?
+-          tr('Не удалось прочитать файл.', 'Could not read the file.') :
++          tr('Не удалось прочитать файл.', 'Could not read the file.', '파일을 읽지 못했습니다.') :
+           tr(`Паролей импортировано — ${imported}, пропущено — ${skipped}.`,
+-             `Passwords imported: ${imported}. Skipped: ${skipped}.`);
++             `Passwords imported: ${imported}. Skipped: ${skipped}.`, `가져온 비밀번호: ${imported}개. 건너뜀: ${skipped}개.`);
+     } finally {
+       this.busy_ = '';
+     }
+@@ -1288,19 +1288,19 @@ export class MeridianOnboardingElement extends CrLitElement {
+     const notes: string[] = [];
+     if (r.restored || r.alreadyOpen || r.skippedTabs) {
+       notes.push(tr(`Вкладки. Восстановлено ${r.restored}, уже открыто ${r.alreadyOpen}, пропущено ${r.skippedTabs}.`,
+-                    `Tabs restored ${r.restored}, already open ${r.alreadyOpen}, skipped ${r.skippedTabs}.`));
++                    `Tabs restored ${r.restored}, already open ${r.alreadyOpen}, skipped ${r.skippedTabs}.`, `복원한 탭 ${r.restored}개, 이미 열린 탭 ${r.alreadyOpen}개, 건너뛴 탭 ${r.skippedTabs}개.`));
+     }
+     if (r.skippedBookmarks) {
+       notes.push(tr(`Пропущено закладок ${r.skippedBookmarks}. Возможные причины — недоступные адреса или лимит.`,
+-                    `Skipped ${r.skippedBookmarks} bookmarks. Some links were unsupported or over the limit.`));
++                    `Skipped ${r.skippedBookmarks} bookmarks. Some links were unsupported or over the limit.`, `북마크 ${r.skippedBookmarks}개를 건너뛰었습니다. 지원하지 않는 링크이거나 한도를 넘었습니다.`));
+     }
+     if (r.unreadableSessions) {
+       notes.push(tr(`Не удалось прочитать сессий — ${r.unreadableSessions}. Закройте браузер и повторите импорт. Формат мог измениться.`,
+-                    `Could not read ${r.unreadableSessions} session files. Quit the browser and retry. The format may have changed.`));
++                    `Could not read ${r.unreadableSessions} session files. Quit the browser and retry. The format may have changed.`, `세션 파일 ${r.unreadableSessions}개를 읽지 못했습니다. 브라우저를 종료한 다음 다시 시도하세요. 파일 형식이 바뀌었을 수 있습니다.`));
+     }
+     if (r.unreadableBookmarks || r.unreadableBoards) {
+       notes.push(tr(`Не прочитаны файлы закладок (${r.unreadableBookmarks}) или Табло (${r.unreadableBoards}).`,
+-                    `Could not read bookmark files (${r.unreadableBookmarks}) or Tablo files (${r.unreadableBoards}).`));
++                    `Could not read bookmark files (${r.unreadableBookmarks}) or Tablo files (${r.unreadableBoards}).`, `북마크 파일(${r.unreadableBookmarks}개) 또는 Tablo 파일(${r.unreadableBoards}개)을 읽지 못했습니다.`));
+     }
+     return notes;
+   }
+@@ -1335,7 +1335,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (!ok) {
+       this.busy_ = '';
+       this.note_ = tr('Не удалось открыть выбранный источник. Проверьте профили и повторите импорт.',
+-                      'Could not open the source. Check the profiles and retry.');
++                      'Could not open the source. Check the profiles and retry.', '가져올 브라우저를 열지 못했습니다. 프로필을 확인한 다음 다시 시도하세요.');
+       return;
+     }
+     if (options && report) {
+@@ -1406,25 +1406,25 @@ export class MeridianOnboardingElement extends CrLitElement {
+       if (options) {
+         if (result.history) {
+           notes.push(tr(`Перенесено страниц истории — ${result.history}.`,
+-                        `History pages imported: ${result.history}.`));
++                        `History pages imported: ${result.history}.`, `가져온 방문 기록: ${result.history}개.`));
+         }
+         if (options.siteData && !result.error) {
+           const sites = result.sites + result.siteDatabases;
+           const forms = result.formEntries + result.addresses;
+           const totals = [
+-            sites ? tr(`Хранилищ сайтов — ${sites}`, `Site stores: ${sites}`) : '',
++            sites ? tr(`Хранилищ сайтов — ${sites}`, `Site stores: ${sites}`, `사이트 저장소: ${sites}`) : '',
+             result.permissions ? tr(`Разрешений — ${result.permissions}`,
+-                                    `Permissions: ${result.permissions}`) : '',
+-            forms ? tr(`Записей автозаполнения — ${forms}`, `Autofill entries: ${forms}`) : '',
++                                    `Permissions: ${result.permissions}`, `권한: ${result.permissions}`) : '',
++            forms ? tr(`Записей автозаполнения — ${forms}`, `Autofill entries: ${forms}`, `자동 완성 항목: ${forms}`) : '',
+             result.searchEngines ? tr(`Поисковых систем — ${result.searchEngines}`,
+-                                      `Search engines: ${result.searchEngines}`) : '',
++                                      `Search engines: ${result.searchEngines}`, `검색엔진: ${result.searchEngines}`) : '',
+           ].filter(Boolean);
+           if (totals.length) {
+             notes.push(totals.join('. ') + '.');
+           }
+         }
+         if (result.error && this.arc_?.historyCount) {
+-          notes.push(tr('Не удалось перенести историю.', 'History could not be imported.'));
++          notes.push(tr('Не удалось перенести историю.', 'History could not be imported.', '방문 기록을 가져오지 못했습니다.'));
+         }
+       } else if (!result.error) {
+         notes.push(tr('История и остальное тоже переехали.',
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
+index f0792c8cde5..e7b246bda53 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
+@@ -5,7 +5,7 @@
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
+-import {ko, tr} from './improve_words.js';
++import {ko} from './improve_words.js';
+ import type {MeridianSiteControlElement} from './site_control.js';
+ 
+ export function getHtml(this: MeridianSiteControlElement) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+index abc3805ddbc..26daa648db8 100644
+--- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
++++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
+@@ -15,7 +15,7 @@ import type {Boost, SidebarHandlerInterface, SiteInfo, SpaceExtension} from '../
+ 
+ import {angleOf, hueAt} from './boost_editor.js';
+ import type {IconName} from './icons.js';
+-import {ko, tr} from './improve_words.js';
++import {ko} from './improve_words.js';
+ import {getCss} from './site_control.css.js';
+ import {getHtml} from './site_control.html.js';
+ 

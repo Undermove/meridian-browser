@@ -1,14 +1,15 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 02:03:57 +0900
-Subject: [PATCH] Meridian: localize native menus, agent prompts and notifications in Korean
+Subject: [PATCH 569/572] Meridian: localize native menus, agent prompts and
+ notifications in Korean
 
 ---
- chrome/app/resources/generated_resources_ko.xtb | 43 +++++++++++++++++++++++++
+ .../app/resources/generated_resources_ko.xtb  | 43 +++++++++++++++++++
  1 file changed, 43 insertions(+)
 
 diff --git a/chrome/app/resources/generated_resources_ko.xtb b/chrome/app/resources/generated_resources_ko.xtb
-index 8fe1098..c0fb410 100644
+index 8fe1098b9eb..c0fb4107bb4 100644
 --- a/chrome/app/resources/generated_resources_ko.xtb
 +++ b/chrome/app/resources/generated_resources_ko.xtb
 @@ -7581,4 +7581,47 @@
