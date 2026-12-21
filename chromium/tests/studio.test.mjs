@@ -1113,43 +1113,9 @@ test('Starters: each asks what it needs right there, runs, and its result shows 
   }
 });
 
-// The first-run tour's magic: Studio opens the site beside itself, then asks for Remix with the
-// person's mood; Remix opens on that site (its tab in front) with the wish filled in. (No AI here:
-// only that it opens with the wish; Remix's own tests cover the rest.)
-test('Tour → Remix: «studio-remix» opens Remix on the site Studio opened, the wish filled in', async () => {
-  const http = await import('node:http');
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>Coffee</title><h1>Coffee</h1>'); });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const site = `http://127.0.0.1:${server.address().port}/`;
-  const s = await setup();
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
-  let wb, page;
-  try {
-    // Remix is out of 1.5.3 (behind the flag): its code is still checked here with the flag on.
-    await b.eval(`localStorage.setItem('meridian.remix', '1')`);
-    wb = await openWorkbench(b, s.project);
-    await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
-    page = await b.page(site, 15000);
-    await page.waitFor(`document.readyState === 'complete'`);
-    // (What reached Remix: its panel's show() is watched — with run, the panel moves on from the box at once.)
-    await b.eval(`(() => { const p = app.$.remixPanel; const show = p.show.bind(p); window.__rx = null; p.show = (...a) => { window.__rx = JSON.parse(JSON.stringify(a[2] || null)); return show(...a); }; return true; })()`);
-    await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-remix', wish: 'Сделай сайт спокойнее' }); return true; })()`);
-    await b.waitFor(`app.$.remixPanel.open === true`, 10000);
-    assert.deepEqual(await b.eval('window.__rx'), { wish: 'Сделай сайт спокойнее', run: true });
-    assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), site, 'the site in front');
-  } finally {
-    page?.close();
-    wb?.close();
-    await b.close();
-    server.close();
-    cleanup(s.project, s.bin, s.profile);
-  }
-});
-
 // «Попробуйте»: the demos on the empty table, each clicked as a person would. Toolkit ones open the
 // page beside Studio (a local shop page here) and run their tool there; «Ткни и скажи» turns pointing on
-// there (a task starts only when the person says something);
-// Remix opens on the shop with the wish only after «Смешать» (a local page stands in for Dodo; no AI).
+// there (a task starts only when the person says something). A local page stands in for a shop.
 const FAKE_DEMO_POINT = `#!/usr/bin/python3
 import json, os, subprocess, sys, time
 args = sys.argv
@@ -1200,7 +1166,7 @@ while True:
     time.sleep(1)
 `;
 
-test('«Попробуйте»: every demo by a real click — on the page beside Studio, point and say on it, Remix after «Смешать»', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('«Попробуйте»: every demo by a real click — on the page beside Studio, point and say on it', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
   const http = await import('node:http');
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Додо</title><h1>Пиццы</h1><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -1219,7 +1185,7 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     // (Russian words, as the owner sees them.)
     await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
     const shot = async (cdp, name) => { if (!shots) return; const r = await Promise.race([cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64')); };
-    // Five examples: Remix and «an app from the site» are out of 1.5.3.
+    // Five examples.
     await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 5`, 15000);
     await shot(wb.cdp, 'demo-0-shelf.png');
     // The demos run on the page beside Studio: a local shop page here (no network in tests).
@@ -1259,30 +1225,8 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     const tabs = await b.tabs();
     assert.ok(tabs.filter((t) => t.url === shop).length <= 2, 'the page once (and its phone)');
 
-    say('remix');
-    // Remix is cut from Studio in 1.5.3: no Remix and no «app from the site» among the examples.
+    // No Remix and no «app from the site» among the examples.
     assert.deepEqual(await wb.eval(`[...document.querySelectorAll('[data-demo]')].map((b) => b.dataset.demo).filter((x) => x === 'remix' || x === 'app')`), []);
-    // (Its code stays behind ST_REMIX: still checked here with the flag on.)
-    await wb.eval('(() => { ST_REMIX = true; stRender(); return true; })()');
-    await b.eval(`localStorage.setItem('meridian.remix', '1')`);
-    // Remix: nothing before «Смешать»; then the shop opens beside Studio and Remix opens on it with the wish.
-    await wb.eval(`(() => { StudioWords.T.ru.demos.remix.url = ${JSON.stringify(shop)}; StudioWords.T.en.demos.remix.url = ${JSON.stringify(shop)}; return true; })()`);
-    await demo('remix');
-    await wb.waitFor(`!!document.querySelector('[data-demo-act="remix-go"]')`, 5000);
-    assert.match(await wb.eval(`document.querySelector('#st-feed').innerText`), /2 запроса, около минуты/);
-    assert.equal(await b.eval(`!!app.$.remixPanel?.open`), false, 'nothing spent before «Смешать»');
-    // (What Studio asked Remix for: its panel's show() is watched.)
-    await b.eval(`(() => { const p = app.$.remixPanel; const show = p.show.bind(p); window.__rx = null; p.show = (...a) => { window.__rx = JSON.parse(JSON.stringify(a[2] || null)); return show(...a); }; return true; })()`);
-    await click(wb, '[data-demo-act="remix-go"]');
-    await b.waitFor(`app.$.remixPanel?.open === true`, 20000);
-    const asked = await b.eval('window.__rx');
-    // (Studio picks YouTube among Remix's popular sources: {studio: 1, popular: ['youtube'], …}.)
-    assert.deepEqual(JSON.parse(asked?.wish || '{}').popular, ['youtube']);
-    assert.equal(asked?.run, true, 'it mixes at once');
-    assert.equal(await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`), shop, 'the shop in front');
-    await shot(b.cdp, 'demo-remix.png');
-    await wb.eval(`(() => { stDemoEnd(); ST_REMIX = false; return true; })()`);
-    await b.eval(`localStorage.removeItem('meridian.remix')`);
 
     say('point');
     // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.

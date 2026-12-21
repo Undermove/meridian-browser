@@ -33,10 +33,7 @@ const ST = {
 const STW = () => StudioAgents.words(StudioWords.T[ST.lang], stWhoKind());
 // ⌘/⌥/Finder on a Mac, Ctrl/Alt/«папке» elsewhere (studio-words.js keeps tokens).
 const isMac = typeof wb !== 'undefined' && wb.platform === 'darwin';
-// Remix in Studio (the dock's Remix and App, its examples, the tour's part, words that start it):
-// off in 1.5.3 — Studio is a chat with Claude. The code stays; true brings it back.
-let ST_REMIX = false;
-const stDemoList = () => STW().demos.list.filter((x) => ST_REMIX || !['remix', 'app'].includes(x.id));
+const stDemoList = () => STW().demos.list;
 StudioWords.forPlatform(isMac);
 
 function stTask(t) {
@@ -225,7 +222,6 @@ async function studioBoot() {
 function studioHostCommand(msg) {
   if (!ST.on || !msg) return;
   if (msg.type === 'studio-point') { stOnPoint(msg); return; }
-  if (msg.type === 'studio-remix') { stOnRemixState(msg); return; }
   if (msg.type === 'mission' && msg.studio && typeof msg.studio === 'object') {
     const before = ST.mission;
     ST.mission = msg.studio;
@@ -375,7 +371,6 @@ function stBuild() {
         </div></div>
         <div class="st-brand" id="st-brand" hidden></div>
         <div class="st-feed" id="st-feed" aria-live="polite"></div>
-        <div class="st-rxp" id="st-rxp" hidden></div>
         <div class="st-resultbar st-dock" id="st-resultbar" hidden></div>
         <div class="st-composer">
           <div class="st-chips" id="st-chips"></div>
@@ -463,7 +458,7 @@ function stBuild() {
     if (e.target.closest('[data-tmenu], [data-reveal], [data-handoff-task], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
     if (ST.menuFor) { ST.menuFor = ''; }
-    // The work on a site before any task (a remix, the tour): a row of its own.
+    // The work on a site before any task (the tour): a row of its own.
     if (e.target.closest('[data-side]')) { const was = ST.current; ST.current = ''; ST.chosen = true; stDemoStop(); stTasksOverlay(false); if (was && ST.side?.site) { if (ST.pointing) stPoint(false); stOpenSite(ST.side); } stRender(); return; }
     const row = e.target.closest('[data-term]');
     if (!row) return;
@@ -561,8 +556,6 @@ function stBuild() {
   $('#st-result', el).addEventListener('pointerdown', stWipeDrag);
   $('#st-result', el).addEventListener('dblclick', stWipeDrag);
   $('#st-resultbar', el).addEventListener('click', stOnResultBarClick);
-  $('#st-rxp', el).addEventListener('click', stOnRxClick);
-  $('#st-rxp', el).addEventListener('input', stOnRxInput);
   $('#st-feed', el).addEventListener('submit', (e) => { stOnNoteAct(e); });
   // Pressed look (scale .97) for every button, by pointer only: keys don't animate.
   el.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b) b.classList.add('st-press'); });
@@ -620,7 +613,6 @@ function stRender() {
   stRenderChips(t);
   stRenderResult(t);
   stRenderResultBar(t);
-  stRenderRx();
   stRenderSend(t);
   stRenderMode(t);
   stRenderLlm(t);
@@ -733,8 +725,8 @@ function stRenderTasks(terms) {
       : `<span class="st-tthumb st-ph" aria-hidden="true">${esc(stInitials(stTitle(t)))}</span>`;
     return `<div class="st-task ${s}${t.id === ST.current ? ' active' : ''}${menu ? ' menu-open' : ''}${pic ? ' has-thumb' : ''}" role="listitem" data-term="${esc(t.id)}" tabindex="0" title="${esc(stTitle(t))}">${thumb}${stDot(s)}<span class="st-task-name">${esc(stTitle(t))}</span><button class="st-tmore" data-tmenu="${esc(t.id)}" title="${esc(w.more)}" aria-label="${esc(w.more)}" aria-haspopup="menu" aria-expanded="${menu ? 'true' : 'false'}">${icon('more', 14)}</button>${menu}</div>`;
   }).join('');
-  // (A site worked on before any task — a remix, the tour — is listed too, first.)
-  const side = ST.side?.name ? `<div class="st-task${ST.current ? '' : ' active'}" role="listitem" data-side tabindex="0" title="${esc(ST.side.name)}">${stDot(ST.rxRun ? 'work' : '')}<span class="st-task-name">${esc(ST.side.name)}</span></div>` : '';
+  // (A site worked on before any task — the tour — is listed too, first.)
+  const side = ST.side?.name ? `<div class="st-task${ST.current ? '' : ' active'}" role="listitem" data-side tabindex="0" title="${esc(ST.side.name)}">${stDot('')}<span class="st-task-name">${esc(ST.side.name)}</span></div>` : '';
   html = side + html;
   if (list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; stFillImages(list); }
   // The open menu floats above everything (the list clips sideways), under its «…», on screen.
@@ -1670,8 +1662,6 @@ function stOpenSite(k) {
   k.siteOpened = true;
   // Studio remembers this tab: point and say works in it.
   wb.toHost({ type: 'studio-site', url: k.site });
-  // (Its remix as this task left it; other tasks' remixes off.)
-  if (typeof stRemixOwn === 'function') stRemixOwn(k).catch(() => {});
 }
 
 async function stBoostSnapshot(k, host) {
@@ -1693,7 +1683,7 @@ async function stOnResultBarClick(e) {
   const k = c.k;
   const b = k.boost;
   if (a === 'site') { stOpenSite(k); stRender(); return; }
-  if (['remix', 'app', 'point', 'tools', 'tool', 'savebrand', 'ba', 'close', 'rxoff', 'reopen', 'rxorig', 'rxback'].includes(a)) return stDockAct(a, el);
+  if (['point', 'tools', 'tool', 'savebrand', 'ba', 'close', 'reopen'].includes(a)) return stDockAct(a, el);
   if (!b) return;
   try {
     if (a === 'before' && b.showing !== 'before') {
@@ -1710,7 +1700,6 @@ async function stOnResultBarClick(e) {
       b.showing = 'before';
       b.undone = true;
       b.after = null;
-      k.remix = null;
     }
   } catch (err) { toast(err.message); }
   stRender();
@@ -1883,7 +1872,7 @@ async function stSubmit() {
   let t = stCurrent();
   if (!text && t && $('#st-send').classList.contains('stop')) { stInterrupt(t); return; }
   if (!text || ST.sending) return;
-  // Words for Studio itself (Remix, the app, contrast, the brand): done here, never sent to Claude.
+  // The tour's own question (which site to try on): answered here, never sent to Claude.
   if (!ST.attachShown && !(t && (stStatus(t) === 'work' || stStatus(t) === 'needs')) && typeof stWords === 'function' && await stWords(text)) { stGrow(); stRender(); return; }
   ST.sending = true;
   try {
@@ -2971,23 +2960,20 @@ function stTick() {
 
 // For tests (node): nothing to export here; the parts are in studio-words.js and studio-transcript.js.
 
-// (The tour «Проведите меня по Студии», the dock, Remix and words in the chat: studio-tour.js.)
+// (The tour «Проведите меня по Студии» and the dock: studio-tour.js.)
 
 // ---------------------------------------------------------------- «Попробуйте»: one-click demos
 // On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
 // toolkit ones (no AI) run on the site beside Studio, else on the one picked in «Сайт для примеров»
-// above the cards (never a site of our choosing), opened beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder; Remix mixes the
-// live Wikipedia with YouTube through Meridian's AI (it says first what that spends). A demo's story
+// above the cards (never a site of our choosing), opened beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder. A demo's story
 // is told in the chat column; «Ещё раз» and «Все примеры» end it.
 
 const ST_DEMO_ART = {
-  remix: '<i class="a"></i><i class="b"></i><i class="ph"><u></u><u></u><u></u></i>',
   point: '<i class="site"></i><i class="btn"></i><i class="ring"></i><svg class="cur" width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1l11 6-5 1.4L5 14z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>',
   system: `<i class="site"></i><i class="scan"></i>${['#2b2118', '#6b4a2f', '#b08b67', '#f6efe4', '#3f7d4e'].map((c, i) => `<i class="sw" style="--i:${i};background:${c}"></i>`).join('')}<b class="aa">Aa</b>`,
   lens: '<i class="site"></i><i class="loupe"></i><b class="bad">1.8</b>',
   shot: '<i class="site"></i><i class="ants"></i><i class="card"></i>',
   phone: '<i class="site"></i><i class="mini"></i>',
-  app: '<i class="a"></i><i class="ph"><u></u><u></u><u></u></i>',
 };
 
 // «Сайт для примеров»: one row above the cards. The site beside Studio is preselected; else the one
@@ -3097,7 +3083,7 @@ function stDemoStop() { if (ST.demo?.timer) clearTimeout(ST.demo.timer); ST.demo
 
 function stDemoEnd() {
   // (Whatever the demo left on the example — the phone, the toolkit's panels — goes with it.)
-  if (ST.demo && ST.demo.id !== 'remix' && ST.demo.id !== 'point') wb.studioDemo?.('tool', 'reset').catch(() => {});
+  if (ST.demo && ST.demo.id !== 'point') wb.studioDemo?.('tool', 'reset').catch(() => {});
   if (ST.demo?.timer) clearTimeout(ST.demo.timer);
   ST.demo = null;
   stRender();
@@ -3123,9 +3109,6 @@ async function stDemo(id) {
   stRender();
   const run = ST.demo.run;
   try {
-    if (id === 'remix') return stDemoRemix(run);
-    // A working mobile app from the site beside Studio (Wikipedia without one): Remix, target mobile.
-    if (id === 'app') { if (!(await stDemoSite(run)) || !stDemoAlive(run)) return; ST.demo = null; const c = stCtx(); if (c) stRemixRun(c, { wish: STW().rx.appWish, target: 'mobile' }); return; }
     if (id === 'point') return await stDemoPoint(run);
     return await stDemoTool(run, id);
   } catch (err) {
@@ -3162,8 +3145,8 @@ async function stDemoTool(run, id) {
       stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
       return;
     }
-    // (c) What the phone shows: the remix or the original, as beside Studio.
-    stDemoSay(run, { kind: 'say', who: 'tools', text: stPhoneShows() });
+    // (c) What the phone shows: the same page as beside Studio.
+    stDemoSay(run, { kind: 'say', who: 'tools', text: STW().dock.phoneOriginal });
   }
   stDemoFinish(run, d);
 }
@@ -3179,82 +3162,12 @@ async function stDemoPoint(run) {
   stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
 }
 
-// Remix: Wikipedia beside Studio, mixed with YouTube by Remix itself (its panel opens
-// on the site); done when its «Remix…» Boost is on the site. Nothing runs before «Смешать».
-function stDemoRemix(run) {
-  const d = STW().demos.remix;
-  stDemoSay(run, { kind: 'say', who: 'claude', text: d.says });
-  stDemoSay(run, { kind: 'cost', text: d.cost });
-  stDemoSay(run, { kind: 'acts', acts: [['remix-go', d.go, true], ['all', STW().demos.all]] });
-}
-
-async function stDemoRemixGo(run) {
-  const d = STW().demos.remix;
-  ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
-  const steps = stDemoSay(run, { kind: 'steps', steps: [d.opening, d.mixing], at: 0 });
-  const beside = await wb.studioPoint('site').catch(() => null);
-  const url = beside?.open && /^https?:/.test(beside.url || '') ? beside.url : d.url;
-  const host = StudioWords.host(url);
-  const site = beside;
-  if (!(site?.open && StudioWords.host(site.url) === host)) wb.toHost({ type: 'studio-site', url });
-  let open = false;
-  for (let i = 0; i < 80 && !open && stDemoAlive(run); i++) {
-    await stSleep(250);
-    const s = await wb.studioPoint('site').catch(() => null);
-    open = !!s?.open && StudioWords.host(s.url) === host;
-  }
-  if (!stDemoAlive(run)) return;
-  if (!open) throw new Error('the site did not open');
-  // (Remix reads the page as it is: a moment for the menu to arrive.)
-  await stSleep(2500);
-  let before = [];
-  try { before = (await wb.studioBoost('get', host)) || []; } catch {}
-  const had = new Set(before.map((b) => b.id));
-  if (!stDemoAlive(run)) return;
-  steps.at = 1;
-  // (Never a dead end: whatever Remix does — fails, is closed — the way back is right here.)
-  stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
-  wb.toHost({ type: 'studio-remix', wish: STRX_KEY({ wish: '', popular: ['youtube'], target: 'site' }) });
-  const started = Date.now();
-  let slow = false;
-  const poll = async () => {
-    if (!stDemoAlive(run)) return;
-    let list = [];
-    try { list = (await wb.studioBoost('get', host)) || []; } catch {}
-    if (list.some((b) => /^Remix/i.test(b.name || '') && !had.has(b.id))) {
-      steps.at = 2;
-      ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
-      stDemoSay(run, { kind: 'say', who: 'claude', text: d.done });
-      stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
-      return;
-    }
-    if (!slow && Date.now() - started > 90000) {
-      slow = true;
-      ST.demo.lines = ST.demo.lines.filter((l) => l.kind !== 'acts');
-      stDemoSay(run, { kind: 'say', text: d.slow });
-      stDemoSay(run, { kind: 'acts', acts: [['remix-go', STW().demos.again], ['all', STW().demos.all]] });
-    }
-    ST.demo.timer = setTimeout(poll, 1500);
-  };
-  ST.demo.timer = setTimeout(poll, 1500);
-}
-
 function stOnDemoAct(e) {
   const b = e.target.closest('[data-demo-act]');
   if (!b || !ST.demo) return false;
   const a = b.dataset.demoAct;
   if (a === 'all') stDemoEnd();
   else if (a === 'again') stDemo(ST.demo.id);
-  else if (a === 'remix-go') {
-    const run = ST.demo.run;
-    stDemoRemixGo(run).catch((err) => {
-      const st = ST.demo?.lines.find((l) => l.kind === 'steps');
-      if (st) st.failed = true;
-      stDemoSay(run, { kind: 'say', text: STW().demos.failed });
-      stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
-      console.warn('Studio demo:', err);
-    });
-  }
   return true;
 }
 

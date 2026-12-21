@@ -767,13 +767,6 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 .st-demo-pv .site { left: 16px; top: 16px; width: 104px; height: 72px; border-radius: 6px; background: #f4ecdf; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .1); }
 .st-demo-pv .site::before { content: ""; position: absolute; left: 8px; top: 10px; width: 40px; height: 6px; border-radius: 3px; background: #3b2a1d; box-shadow: 0 12px 0 -1px #b08b67; }
 .st-demo-pv .site::after { content: ""; position: absolute; left: 8px; bottom: 10px; width: 30px; height: 12px; border-radius: 6px; background: #2b2118; }
-.pv-remix .a { left: 18px; top: 18px; width: 62px; height: 68px; border-radius: 8px; background: linear-gradient(#ff7a1a 0 16px, #fff 16px); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12); transition: transform 500ms var(--ease-out); }
-.pv-remix .b { left: 50px; top: 26px; width: 52px; height: 60px; border-radius: 8px; background: #111; transition: transform 500ms var(--ease-out); }
-.pv-remix .b::before { content: ""; position: absolute; left: 8px; top: 8px; width: 14px; height: 10px; border-radius: 3px; background: #ff0033; }
-.pv-remix .ph { right: 24px; top: 12px; width: 46px; height: 82px; border-radius: 10px; background: #0f0f0f; box-shadow: 0 0 0 2px #2a2a2a, var(--e2, var(--e1)); overflow: hidden; transition: transform 500ms cubic-bezier(.3, 1.35, .5, 1); }
-.pv-remix .ph u { position: absolute; left: 5px; right: 5px; height: 18px; border-radius: 4px; background: radial-gradient(circle at 50% 55%, #e94b2b 22%, #f2b347 24% 46%, #3a2a20 48%); }
-.pv-remix .ph u:nth-child(1) { top: 12px; } .pv-remix .ph u:nth-child(2) { top: 36px; } .pv-remix .ph u:nth-child(3) { top: 60px; }
-.st-demo:hover .pv-remix .a { transform: translateX(6px); } .st-demo:hover .pv-remix .b { transform: translateX(-6px); } .st-demo:hover .pv-remix .ph { transform: scale(1.06) rotate(-2deg); }
 .pv-point .site { left: 26px; width: 120px; }
 .pv-point .btn { left: 34px; top: 64px; width: 40px; height: 14px; border-radius: 7px; background: #2b2118; transition: background-color 400ms var(--ease-out), width 400ms var(--ease-out); }
 .pv-point .ring { left: 30px; top: 60px; width: 48px; height: 22px; border-radius: 9px; box-shadow: 0 0 0 1.5px var(--st-acc); transition: width 400ms var(--ease-out); }
@@ -868,7 +861,7 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 }
 .st-edit-failed { color: var(--st-needs, #c2410c); }
 
-/* ---- 1.5.3: the dock under the chat (beside the site), the Remix panel, the tour (studio-tour.js) */
+/* ---- 1.5.3: the dock under the chat (beside the site), the tour (studio-tour.js) */
 #studio .st-chat > .st-resultbar.st-dock { position: static; transform: none; left: auto; bottom: auto; margin: 0 12px 8px; height: auto; max-width: none; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border-radius: 16px; white-space: normal; }
 #studio .st-chat > .st-resultbar.st-dock[hidden], #studio .st-chat > .st-resultbar.st-dock.in-brand { display: none; }
 .st-dock-row, .st-dock-tools { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; justify-content: center; }
@@ -882,22 +875,6 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-dbtn.sm.pri { background: var(--st-acc); color: #fff; }
 @container chat (max-width: 420px) { .st-dock-row .st-dbtn:not(.ic) span { display: none; } .st-dock-row .st-dbtn:not(.ic) { width: 32px; padding: 0; justify-content: center; } }
 
-.st-rxp { margin: 0 12px 8px; padding: 12px 14px 14px; border-radius: 16px; background: var(--card-glass, var(--surface)); box-shadow: var(--e3, 0 8px 30px rgba(0,0,0,.14)); display: flex; flex-direction: column; gap: 8px; animation: st-in 200ms var(--ease-out, ease-out) both; max-height: 60vh; overflow: auto; }
-.st-rxp[hidden] { display: none; }
-.st-rxp-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.st-rxp-h .grow { flex: 1; }
-.st-rxp-x { width: 24px; height: 24px; border-radius: 6px; border: 0; background: none; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; }
-.st-rxp-x:hover { background: var(--surface-2); color: var(--text); }
-.st-rxp-q { font-size: 15px; font-weight: 600; }
-.st-rx-sec { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
-.st-rx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.st-rx-chip { display: inline-flex; align-items: center; gap: 6px; }
-.st-rx-chip.on { box-shadow: inset 0 0 0 1.5px var(--st-acc); color: var(--st-acc); }
-.st-rxl { width: 16px; height: 16px; border-radius: 5px; color: #fff; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-#st-rx-wish { width: 100%; box-sizing: border-box; resize: vertical; min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
-.st-rx-cost { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-muted); }
-.st-rx-go { width: 100%; justify-content: center; height: 34px; }
-.st-rx-go:disabled { opacity: .5; }
 
 .st-note-c { display: flex; flex-direction: column; gap: 8px; }
 .st-note-c .st-say p { margin: 0; }
@@ -915,7 +892,7 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-coach-tip[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .st-coach { animation: none; } }
 
-/* ---- 1.5.3 fixes: the task list when folded away, rename, the bubble's chip, undo toast, Remix target */
+/* ---- 1.5.3 fixes: the task list when folded away, rename, the bubble's chip, undo toast */
 #studio .st-list-h { display: none; height: 28px; padding: 0 8px; gap: 4px; border-radius: 999px; align-items: center; justify-content: center; color: var(--text-muted); background: color-mix(in srgb, var(--text) 6%, transparent); flex: none; font-size: 12px; }
 #studio .st-list-h b { font-weight: 600; }
 @container studio (max-width: 620px) {
@@ -932,14 +909,6 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-said-chip ul { margin: 6px 0 0; padding-left: 18px; }
 .st-undo-toast { display: flex; align-items: center; gap: 12px; }
 .st-undo-toast button { border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
-.st-rx-target { display: inline-flex; align-self: flex-start; }
-.st-rx-target button { display: inline-flex; align-items: center; gap: 6px; }
-/* The remix on the site beside Studio, always in sight (a remix belongs to its task). */
-.st-dock-rx { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px 6px; font-size: 12px; color: var(--st-acc); border-bottom: .5px solid color-mix(in srgb, var(--text) 12%, transparent); }
-.st-dock-rx.off { color: var(--text-muted); }
-.st-dock-rx b { font-weight: 600; }
-.st-dlink { border: 0; background: none; box-shadow: none; padding: 2px 4px; border-radius: 6px; font: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.st-dlink:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 /* The folded dock: one quiet button above the input. */
 #studio .st-chat > .st-resultbar.st-dock.folded { align-self: flex-start; padding: 2px; }
 .st-dock-unfold { color: var(--text); }

@@ -149,7 +149,8 @@ test('Codex, OpenCode, Qwen Code, Gemini and Copilot sessions show in Context In
     await shot(wb, 'amp');
 
     // Every agent's tab with a session has its gauge; a click on Codex's: Codex's session again.
-    const tab = (kind) => `document.querySelectorAll('#term-tab-list .ttab')[S.terms.findIndex((t) => t.kind === '${kind}')]`;
+    // (Its row in the chats list, where the gauge is in sight; else its tab.)
+    const tab = (kind) => `(document.querySelector('.chat-row[data-term="' + S.terms.find((t) => t.kind === '${kind}')?.id + '"]') || document.querySelectorAll('#term-tab-list .ttab')[S.terms.findIndex((t) => t.kind === '${kind}')])`;
     for (const kind of ['codex', 'opencode', 'qwen', 'gemini', 'copilot']) await wb.waitFor(`!!${tab(kind)}?.querySelector('.ctx-badge')`, 20000);
     assert.equal(await wb.eval(`!!${tab('amp')}.querySelector('.ctx-badge')`), false);
     await click(wb, `${tab('codex')}.querySelector('.ctx-badge')`);

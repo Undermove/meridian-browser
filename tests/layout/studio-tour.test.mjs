@@ -1,5 +1,5 @@
-// Studio 1.5.3 in a real Chromium (headless shell): the dock under the chat, the Remix panel
-// «С чем смешать?», words in the chat that do the same, and the tour «Проведите меня по Студии» —
+// Studio in a real Chromium (headless shell): the dock under the chat and the tour «Проведите меня
+// по Студии» —
 // every step pulses the real button and waits for it; no «Зерно», no Dodo, nothing sent to Claude.
 // Needs a Chromium headless shell: MERIDIAN_LAYOUT_CHROME, else Playwright's cached one; skips without.
 import { test } from 'node:test';
@@ -119,8 +119,6 @@ for (const lang of ['ru', 'en']) {
       await page.evaluate(click('#st-resultbar [data-rb="savebrand"]'));
       await until(page, `ST.brand?.colors?.length === 2`);
       assert.ok(await page.evaluate(`HOST.calls.some((c) => c.write === 'brand.json')`));
-      // No Remix anywhere in the tour (cut from 1.5.3).
-      assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
       // 5 the end: Claude can open your Figma beside Studio; the tools in ordinary tabs
       await until(page, `!!document.querySelector('#st-feed [data-note-act="tour-end"]')`);
       assert.match(await page.evaluate(lastNote), /⇧⌘X|Ctrl\+Shift\+X/);
@@ -138,71 +136,6 @@ for (const lang of ['ru', 'en']) {
     } finally { await page.close(); }
   });
 }
-
-test('with Remix on (the hidden flag): words in the chat do what the buttons do; anything else is for Claude', { skip: !chrome && 'no Chromium headless shell' }, async () => {
-  const page = await open('ru');
-  try {
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
-    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
-    await until(page, `typeof stWords === 'function'`);
-    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
-    await page.evaluate('ST_REMIX = true');
-    await page.evaluate(SETUP('ru'));
-    // «сделай Википедию в стиле YouTube»: Wikipedia opens beside Studio and is mixed with YouTube.
-    assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
-    await until(page, `HOST.calls.some((c) => c.type === 'studio-remix')`);
-    assert.match(await page.evaluate(`HOST.site`), /ru\.wikipedia\.org/);
-    assert.deepEqual(await page.evaluate(`JSON.parse(HOST.calls.find((c) => c.type === 'studio-remix').wish).popular`), ['youtube']);
-    await until(page, `!!ST.side?.remix && !ST.rxRun`, 12000);
-    // The work is named by what was done, and listed (marked) though no task was started yet.
-    assert.equal(await page.evaluate(`document.querySelector('#st-title').textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
-    assert.equal(await page.evaluate(`document.querySelector('#st-task-list [data-side].active .st-task-name')?.textContent`), 'Ремикс: ru.wikipedia.org × YouTube');
-    assert.equal(await page.evaluate(`document.querySelector('#st-list-n').textContent`), '1');
-    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение из этого сайта')`), true);
-    await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 2`);
-    await until(page, `!ST.rxRun`, 12000);
-    assert.equal(await page.evaluate(`stWords('проверь контраст')`), true);
-    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.demo === 'tool' && c.name === 'contrast')`));
-    assert.equal(await page.evaluate(`stWords('забери бренд')`), true);
-    await until(page, `ST.brand?.colors?.length === 2`);
-    // «смешай X и Y»: X opens beside Studio, mixed with Y.
-    assert.equal(await page.evaluate(`stWords('смешай github.com и Spotify')`), true);
-    await until(page, `HOST.calls.filter((c) => c.type === 'studio-remix').length === 3`);
-    assert.match(await page.evaluate(`HOST.site`), /github\.com/);
-    assert.equal(await page.evaluate(`stWords('Поменяй цвет кнопки «Купить» на зелёный и сделай шапку плотнее')`), false);
-    // Item 15: a brief that says «приложение», «в стиле» or «мобильное» is Claude's — no Remix starts.
-    const before = await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`);
-    assert.equal(await page.evaluate(`stWords('Открой фигму, накидай в ней простой дизайн приложения в стиле минимализма с заказом в одну кнопку')`), false);
-    assert.equal(await page.evaluate(`stWords('сделай мобильное приложение')`), false);
-    assert.equal(await page.evaluate(`stWords('сделай из этого фигма-макета рабочее приложение')`), false);
-    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`), before);
-    assert.equal(await page.evaluate(`S.terms.length`), 0);
-  } finally { await page.close(); }
-});
-
-test('Remix fails in the browser: Studio says why at once, «Connect Claude», and never a green tick after the error', { skip: !chrome && 'no Chromium headless shell' }, async () => {
-  const page = await open('ru');
-  try {
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 800, deviceScaleFactor: 1, mobile: false });
-    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
-    await until(page, `typeof stWords === 'function'`);
-    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
-    await page.evaluate('ST_REMIX = true');
-    await page.evaluate(SETUP('ru'));
-    await page.evaluate(`(() => { HOST.fail = 'Установите Claude Code или подключите ИИ'; return true; })()`);
-    assert.equal(await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`), true);
-    await until(page, `!!document.querySelector('#st-feed [data-note-act="settings-ai"]')`, 8000);
-    const steps = await page.evaluate(`[...document.querySelectorAll('#st-feed .st-step')].map((s) => s.dataset.state + ':' + s.innerText.trim())`);
-    assert.equal(steps.at(-1).split(':')[0], 'error', String(steps));
-    assert.ok(!steps.some((x) => x.startsWith('running')), String(steps));
-    // Every tick is a step Remix really got past (it said the next one), none after the error.
-    assert.deepEqual(steps.map((x) => x.split(':')[0]), ['ok', 'error'], String(steps));
-    assert.match(await page.evaluate(`document.querySelector('#st-feed').innerText`), /Установите Claude Code/);
-    assert.ok(!(await page.evaluate(`!!ST.side.remix`)), 'no remix');
-    await page.evaluate(click('#st-feed [data-note-act="settings-ai"]'));
-    assert.ok(await page.evaluate(`HOST.calls.some((c) => c.type === 'settings-ai')`));
-  } finally { await page.close(); }
-});
 
 test('each task has its own site beside Studio; switching opens it, pointing goes off; a new task is empty; «Убрать сайт»', { skip: !chrome && 'no Chromium headless shell' }, async () => {
   const page = await open('ru');
@@ -287,74 +220,18 @@ test('«Телефон рядом» says it opened only when the phone is there;
   }
 });
 
-test('one Remix per action; it stays on; «Показать оригинал» / «Убрать ремикс» (with undo); a turned-down mix can be shown anyway', { skip: !chrome && 'no Chromium headless shell' }, async () => {
-  const page = await open('ru');
-  try {
-    await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
-    await until(page, `typeof stWords === 'function'`);
-    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
-    await page.evaluate('ST_REMIX = true');
-    await page.evaluate(SETUP('ru'));
-    await page.evaluate(`stWords('сделай Википедию в стиле YouTube')`);
-    await until(page, `!!document.querySelector('#st-feed [data-note-act="rx-remove"]')`, 10000);
-    await new Promise((r) => setTimeout(r, 2000));
-    assert.equal(await page.evaluate(`HOST.calls.filter((c) => c.type === 'studio-remix').length`), 1, 'one call');
-    assert.equal(await page.evaluate(`(HOST.boosts['ru.wikipedia.org'] || []).length`), 1, 'the remix stays on');
-    assert.ok(await page.evaluate(`!!document.querySelector('#st-resultbar [data-rb="rxoff"]')`), 'in the dock too');
-    await page.evaluate(click('#st-feed [data-note-act="rx-original"]'));
-    await until(page, `ST.side.boost.showing === 'before'`);
-    await page.evaluate(click('#st-feed [data-note-act="rx-original"]'));
-    await until(page, `ST.side.boost.showing === 'after'`);
-    await page.evaluate(click('#st-feed [data-note-act="rx-remove"]'));
-    await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 0 && !ST.side.remix`);
-    await page.evaluate(click('.st-undo-toast button'));
-    await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 1 && !!ST.side.remix`);
-    // Turned down by the check: said so, «Показать как есть» asks Remix to show it.
-    await page.evaluate(`(() => { HOST.reject = true; return true; })()`);
-    await page.evaluate(`stWords('сделай эту страницу в стиле Notion')`);
-    await until(page, `!!document.querySelector('#st-feed [data-note-act="rx-anyway"]')`, 10000);
-    assert.match(await page.evaluate(`document.querySelector('#st-feed').innerText`), /проверка его отклонила: пропадали цены/);
-    await page.evaluate(click('#st-feed [data-note-act="rx-anyway"]'));
-    await until(page, `HOST.calls.some((c) => c.type === 'studio-remix' && c.wish.includes('show-anyway'))`);
-    await until(page, `(HOST.boosts['ru.wikipedia.org'] || []).length === 2`, 10000);
-  } finally { await page.close(); }
-});
-
-test('the dock folds into «Инструменты ▸» (never gone without a way back); a remix belongs to its task and is always in sight', { skip: !chrome && 'no Chromium headless shell' }, async () => {
+test('the dock folds into «Инструменты ▸» (never gone without a way back)', { skip: !chrome && 'no Chromium headless shell' }, async () => {
   const page = await open('ru');
   try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: pathToFileURL(path.join(here, 'studio-tour.html')).href });
     await until(page, `typeof stWords === 'function'`);
-    // (Remix is off in Studio 1.5.3; its code is kept and tested behind the flag.)
-    await page.evaluate('ST_REMIX = true');
-    // Task a made a remix of Wikipedia; task b works on the same site.
     await page.evaluate(`(() => {
-      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Ремикс' }, { id: 'b', kind: 'claude', studio: true, custom: 'Другая' });
+      S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'Задача' });
       ST.on = true; ST.lang = 'ru'; ST.view = 'studio'; stBuild(); ST.el.hidden = false; ST.offered = true;
-      HOST.boosts['ru.wikipedia.org'] = [{ id: 'rx1', name: 'Remix: youtube', enabled: true }];
-      stTask(S.terms[0]).site = 'https://ru.wikipedia.org/'; stTask(S.terms[0]).remix = { id: 'rx1', name: 'YouTube' };
-      stTask(S.terms[1]).site = 'https://ru.wikipedia.org/';
+      stTask(S.terms[0]).site = 'https://ru.wikipedia.org/';
       ST.current = 'a'; stTaskSwitched(); stRender(); return true; })()`);
-    const row = (id) => `#st-task-list [data-term="${id}"]`;
-    const enabled = `HOST.boosts['ru.wikipedia.org'][0].enabled`;
-    // (a) Task a: its remix on, said in the dock with the way to the original.
-    await until(page, `!!document.querySelector('#st-resultbar [data-rb="rxorig"]')`);
-    assert.match(await page.evaluate(`document.querySelector('#st-resultbar .st-dock-rx').innerText`), /Ремикс включён/);
-    // (b) Task b: the same site without task a's remix.
-    await page.evaluate(click(row('b')));
-    await until(page, `${enabled} === false`);
-    await until(page, `!document.querySelector('#st-resultbar .st-dock-rx')`);
-    // (c) The phone says what it shows.
-    assert.match(await page.evaluate(`stPhoneShows()`), /оригинал сайта/);
-    // Back to task a: its remix on again; «Показать оригинал» turns it off (kept), «Вернуть ремикс» back.
-    await page.evaluate(click(row('a')));
-    await until(page, `${enabled} === true && !!document.querySelector('#st-resultbar [data-rb="rxorig"]')`);
-    await page.evaluate(click('#st-resultbar [data-rb="rxorig"]'));
-    await until(page, `${enabled} === false && !!document.querySelector('#st-resultbar [data-rb="rxback"]')`);
-    assert.equal(await page.evaluate(`HOST.boosts['ru.wikipedia.org'].length`), 1, 'only switched off');
-    await page.evaluate(click('#st-resultbar [data-rb="rxback"]'));
-    await until(page, `${enabled} === true`);
+    await until(page, `!!document.querySelector('#st-resultbar [data-rb="close"]')`);
     // «Убрать сайт»: the dock folds into one button; it (and ⌥⌘K / Ctrl+Alt+K) brings the site back.
     await page.evaluate(click('#st-resultbar [data-rb="close"]'));
     assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), '');
@@ -362,7 +239,7 @@ test('the dock folds into «Инструменты ▸» (never gone without a w
     assert.match(await page.evaluate(`document.querySelector('#st-resultbar [data-rb="reopen"]').innerText`), /Инструменты/);
     await page.evaluate(click('#st-resultbar [data-rb="reopen"]'));
     assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), 'https://ru.wikipedia.org/');
-    assert.ok(await page.evaluate(`!!document.querySelector('#st-resultbar [data-rb="remix"]')`), 'the whole dock is back');
+    assert.ok(await page.evaluate(`!!document.querySelector('#st-resultbar [data-rb="tools"]')`), 'the whole dock is back');
     await page.evaluate(click('#st-resultbar [data-rb="close"]'));
     await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k', altKey: true, metaKey: isMac, ctrlKey: !isMac, bubbles: true })); return true; })()`);
     assert.equal(await page.evaluate(`stTask(S.terms[0]).site`), 'https://ru.wikipedia.org/');
@@ -439,10 +316,9 @@ test('no Remix in Studio: not in the dock, not in the examples; words like «в 
     assert.ok(shelf.length > 0, 'examples are there');
     assert.ok(!shelf.includes('remix') && !shelf.includes('app'), JSON.stringify(shelf));
     assert.doesNotMatch(await page.evaluate(`document.querySelector('#studio').innerText`), /Ремикс|Remix|Мобильное приложение из сайта/);
-    for (const t of ['сделай Википедию в стиле YouTube', 'сделай ремикс', 'смешай github.com и Spotify', 'сделай мобильное приложение из википедии', 'проверь контраст', 'Открой мою Figma']) {
+    for (const t of ['сделай Википедию в стиле YouTube', 'сделай ремикс', 'сделай мобильное приложение из википедии', 'проверь контраст', 'Открой мою Figma']) {
       assert.equal(await page.evaluate(`stWords(${js(t)})`), false, t);
     }
-    assert.equal(await page.evaluate(`HOST.calls.some((c) => c.type === 'studio-remix')`), false);
     // A task with a site: the dock has no Remix and no App.
     await page.evaluate(`(() => { S.terms.push({ id: 'a', kind: 'claude', studio: true, custom: 'x' }); stTask(S.terms[0]).site = 'https://ru.wikipedia.org/'; ST.current = 'a'; stRender(); return true; })()`);
     const dock = await page.evaluate(`[...document.querySelectorAll('#st-resultbar [data-rb]')].map((b) => b.dataset.rb)`);

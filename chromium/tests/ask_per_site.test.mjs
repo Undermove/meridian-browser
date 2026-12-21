@@ -68,7 +68,12 @@ process.stdin.resume(); process.stdin.on('end', () => {
     // Same site, another page: the chat stays.
     await send('two');
     await b.waitFor(`${msgs} === 2 && !${AK}.querySelector('.answer.streaming')`, 15000);
-    const page2 = (await (await fetch(`${b.base}/json/list`)).json()).find((t) => t.type === 'page' && t.url.endsWith('/c'));
+    // (Right after a move to another site its DevTools target may still list no URL: asked again.)
+    let page2;
+    for (let i = 0; i < 50 && !page2; i++) {
+      page2 = (await (await fetch(`${b.base}/json/list`)).json()).find((t) => t.type === 'page' && t.url.endsWith('/c'));
+      if (!page2) await new Promise((r) => setTimeout(r, 200));
+    }
     const ws2 = new WebSocket(page2.webSocketDebuggerUrl);
     await new Promise((r) => ws2.onopen = r);
     ws2.send(JSON.stringify({ id: 1, method: 'Page.navigate', params: { url: `http://localhost:${port}/d` } }));
