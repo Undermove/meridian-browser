@@ -104,3 +104,23 @@ test('Korean tab sleep settings explain reloading and exceptions', async () => {
     await b.close();
   }
 });
+
+test('Korean profile data warning names saved passwords and keeps tabs open', async () => {
+  const b = await launch(['about:blank'], {args: ['--lang=ko']});
+  const settings = 'app.$.settings.shadowRoot';
+  try {
+    await b.waitFor('app.$.tabstrip.state_?.spaces.length');
+    await b.eval("app.$.settings.show(app.$.tabstrip.state_.spaces, 'profiles')");
+    const clear = `${settings}.querySelector('.row.profile button.btn')`;
+    await b.waitFor(`!!${clear}`);
+    await b.click(clear);
+    await b.waitFor(`!!${settings}.getElementById('profileConfirm')`);
+    const text = await b.eval(`${settings}.querySelector('.confirm-card p').textContent`);
+    assert.match(text, /방문 기록, 저장된 비밀번호/);
+    assert.match(text, /열려 있는 탭은 그대로 유지됩니다/);
+    await b.click(`${settings}.querySelector('.confirm-actions button:not(.danger)')`);
+    await b.waitFor(`!${settings}.getElementById('profileConfirm')`);
+  } finally {
+    await b.close();
+  }
+});
