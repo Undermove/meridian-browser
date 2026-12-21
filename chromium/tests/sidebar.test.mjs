@@ -14,10 +14,14 @@ test('the sidebar holds the address field and a vertical list of tabs', async ()
     assert.equal(rects[0].x, rects[1].x, 'tabs share a column');
     assert.ok(rects[1].y > rects[0].y, 'second tab is below the first');
     assert.equal(await b.eval(`app.shadowRoot.getElementById('sidebar').getBoundingClientRect().width`), 276);
-    assert.ok(await b.eval(`app.shadowRoot.getElementById('sidebar').contains(app.$.urlPill)`), 'URL pill in the sidebar');
-    // The page card has the same margin on the right as at the top and bottom.
-    const m = await b.eval(`(() => { const r = app.$.contentRegion.getBoundingClientRect(); return { right: innerWidth - r.right, bottom: innerHeight - r.bottom, top: r.top }; })()`);
-    assert.deepEqual(m, { right: 8, bottom: 8, top: 8 });
+    // On Windows the address field is in the one bar across the top, as in Arc there.
+    const pillHome = process.platform === 'win32' ? 'winTopBar' : 'sidebar';
+    assert.ok(await b.eval(`app.shadowRoot.getElementById('${pillHome}').contains(app.$.urlPill)`), `URL pill in #${pillHome}`);
+    // The page card has the same margin on the right as at the top and bottom. On Windows it sits
+    // right under the bar across the top (#main has no top padding there), as in Arc.
+    const win = process.platform === 'win32';
+    const m = await b.eval(`(() => { const r = app.$.contentRegion.getBoundingClientRect(); const above = ${win} ? app.shadowRoot.getElementById('winTopBar').getBoundingClientRect().bottom : 0; return { right: innerWidth - r.right, bottom: innerHeight - r.bottom, top: r.top - above }; })()`);
+    assert.deepEqual(m, { right: 8, bottom: 8, top: win ? 0 : 8 });
     // Today lists the newest tab first, like Arc.
     assert.deepEqual((await b.tabs()).map((t) => t.title), ['Two', 'One']);
   } finally { await b.close(); }
