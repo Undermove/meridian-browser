@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Yarco62 <58439960+Yarco62@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 12:03:11 +0100
-Subject: [PATCH] Meridian: middle-click a sidebar tab to close it
+Subject: [PATCH 567/572] Meridian: middle-click a sidebar tab to close it
 
 Keep a pinned link on the first click. Use the native click count and the ID of the first pin to remove it only on a double middle-click on that same pin.
 ---
@@ -9,10 +9,10 @@ Keep a pinned link on the first click. Use the native click count and the ID of 
  1 file changed, 41 insertions(+), 2 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d90d80e2967..da71b83817f 100644
+index d3612bf3043..5f1991d9274 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-@@ -385,6 +385,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -382,6 +382,7 @@ export class MeridianSidebarElement extends CrLitElement implements
                              this.loadAiAccounts_);
      this.loadAiAccounts_();
      this.addEventListener('wheel', this.onSwipeWheel_, {passive: false});
@@ -20,7 +20,7 @@ index d90d80e2967..da71b83817f 100644
      // A new track doesn't change the tabs: while something plays, look again.
      this.nowPlayingPoll_ = setInterval(() => {
        if (this.nowPlaying_) {
-@@ -403,6 +404,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -400,6 +401,7 @@ export class MeridianSidebarElement extends CrLitElement implements
    override disconnectedCallback() {
      super.disconnectedCallback();
      this.removeEventListener('wheel', this.onSwipeWheel_);
@@ -28,28 +28,28 @@ index d90d80e2967..da71b83817f 100644
      window.removeEventListener('meridian-icons-changed', this.onIconsChanged_);
      window.removeEventListener('meridian-ai-accounts-changed',
                                 this.loadAiAccounts_);
-@@ -730,7 +732,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -727,7 +729,7 @@ export class MeridianSidebarElement extends CrLitElement implements
    private dropMarker_: HTMLElement|null = null;
-
+ 
    private onDragStart_ = (e: DragEvent) => {
 -    const el = this.dragSource_(e);
 +    const el = this.draggableRow_(e);
      if (!el) {
        return;
      }
-@@ -760,7 +762,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -757,7 +759,7 @@ export class MeridianSidebarElement extends CrLitElement implements
      this.showSplitPreview_();
    };
-
+ 
 -  private dragSource_(e: Event): HTMLElement|null {
 +  private draggableRow_(e: Event): HTMLElement|null {
      for (const el of e.composedPath()) {
        if (el instanceof HTMLElement && el.draggable &&
            (el.dataset['tab'] || el.dataset['item'])) {
-@@ -1353,6 +1355,36 @@ export class MeridianSidebarElement extends CrLitElement implements
-
+@@ -1350,6 +1352,36 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
    // ------------------------------------------------------------ actions
-
+ 
 +  private middleClickedPin_: string|null = null;
 +
 +  private middleClickRow_(e: MouseEvent): HTMLElement|null {
@@ -83,8 +83,8 @@ index d90d80e2967..da71b83817f 100644
    onTabMouseDown(e: MouseEvent, tab: Tab) {
      // No preventDefault(): it would stop the row from being dragged.
      if (e.button !== 0 || this.isButton_(e) ||
-@@ -3346,6 +3378,13 @@ export class MeridianSidebarElement extends CrLitElement implements
-
+@@ -3343,6 +3375,13 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
    private onDocumentMouseDown_ = (e: MouseEvent) => {
      const path = e.composedPath();
 +    if (e.button !== 1 || e.detail !== 2) {
