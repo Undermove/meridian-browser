@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Mon, 14 Dec 2026 18:08:22 +0400
-Subject: [PATCH 534/564] Meridian: tab sound, document picture-in-picture and
+Subject: [PATCH 534/565] Meridian: tab sound, document picture-in-picture and
  open-tab import on Chromium 160
 
 - A tab that starts or stops playing sends a full tab update again: Chromium

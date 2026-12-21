@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Sat, 12 Dec 2026 12:41:43 +0400
-Subject: [PATCH 527/564] Meridian: the tests' key presses work on Windows and
+Subject: [PATCH 527/565] Meridian: the tests' key presses work on Windows and
  Linux
 
 ---
