@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 22:59:33 +0400
-Subject: [PATCH 046/565] Meridian: no dark flash switching spaces in
+Subject: [PATCH 046/573] Meridian: no dark flash switching spaces in
  fullscreen; history swipe works
 
 Spaces in another profile live in their own window. In native fullscreen,
@@ -257,7 +257,7 @@ index 81f1af0aa8d..657900e93ea 100644
  #include "chrome/browser/ui/tabs/inactive_window_mouse_event_controller.h"
  #include "chrome/browser/ui/webui/webui_url_utils.h"
  #include "chrome/common/url_constants.h"
-@@ -171,9 +173,29 @@
+@@ -171,9 +173,29 @@ - (NSView*)viewThatWantsHistoryOverlay {
    return self.nsView;
  }
  
@@ -288,7 +288,7 @@ index 81f1af0aa8d..657900e93ea 100644
    if (!webContents) {
      return NO;
    }
-@@ -187,7 +209,8 @@
+@@ -187,7 +209,8 @@ - (BOOL)canNavigateInDirection:(history_swiper::NavigationDirection)direction
  
  - (void)navigateInDirection:(history_swiper::NavigationDirection)direction
                     onWindow:(NSWindow*)window {

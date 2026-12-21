@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 3 Nov 2026 20:02:14 +0400
-Subject: [PATCH 079/565] Full screen hint goes away; Return right after
+Subject: [PATCH 079/573] Full screen hint goes away; Return right after
  typing; test keys like the menu
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -44,7 +44,7 @@ index 055fe8a7b69..ac57068f0a4 100644
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "ui/base/base_window.h"
  #include "ui/gfx/native_ui_types.h"
-@@ -87,9 +89,16 @@ NSMenuItem* MenuItemFor(NSMenu* menu, NSString* chars, uint32_t modifiers) {
+@@ -87,9 +89,16 @@
        }
      } else if (item.action && item.keyEquivalent.length &&
                 [item.keyEquivalent.lowercaseString
@@ -64,7 +64,7 @@ index 055fe8a7b69..ac57068f0a4 100644
      }
    }
    return nil;
-@@ -131,6 +140,16 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -131,6 +140,16 @@
      if (NSMenuItem* item = (modifiers & NSEventModifierFlagCommand)
                                 ? MenuItemFor(NSApp.mainMenu, chars, modifiers)
                                 : nil) {

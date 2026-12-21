@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 04:26:19 +0400
-Subject: [PATCH 264/565] Meridian: agents press key chords, right- and
+Subject: [PATCH 264/573] Meridian: agents press key chords, right- and
  double-click, hover, and Enter works in background tabs
 
 Key chords go to the page, never the browser's shortcuts. Enter and typing
@@ -1905,7 +1905,7 @@ index 42a4c6275e3..a9f46f9e994 100644
  #include "chrome/browser/meridian/test_switches.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
-@@ -85,6 +86,11 @@ ChromeWebContentsViewDelegateViewsMac::GetDragDestDelegate() {
+@@ -85,6 +86,11 @@
  void ChromeWebContentsViewDelegateViewsMac::ShowContextMenu(
      content::RenderFrameHost& render_frame_host,
      const content::ContextMenuParams& params) {

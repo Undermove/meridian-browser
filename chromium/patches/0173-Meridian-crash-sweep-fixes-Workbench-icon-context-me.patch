@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 19 Nov 2026 19:51:01 +0400
-Subject: [PATCH 173/565] Meridian: crash sweep fixes, Workbench icon, context
+Subject: [PATCH 173/573] Meridian: crash sweep fixes, Workbench icon, context
  menu test hook
 
 Offers, side panel titles, reading mode in a background tab and the share
@@ -220,7 +220,7 @@ diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_deleg
 index 79eab444ab0..42a4c6275e3 100644
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
-@@ -252,15 +252,22 @@ void ChromeWebContentsViewDelegateViewsMac::ShowMenu(
+@@ -252,15 +252,22 @@
  
    // Meridian's tests: the item a person would pick (by its command id), with
    // no native menu to click.

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 23 Nov 2026 16:47:31 +0400
-Subject: [PATCH 231/565] Meridian: restarting Claude from the first run leaves
+Subject: [PATCH 231/573] Meridian: restarting Claude from the first run leaves
  a first request ready
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -23,7 +23,7 @@ index e34768d8105..bcdc3cd8474 100644
  #include "base/strings/sys_string_conversions.h"
  #include "chrome/app/chrome_command_ids.h"
  #include "chrome/browser/meridian/test_switches.h"
-@@ -29,13 +30,37 @@ namespace {
+@@ -29,13 +30,37 @@
  
  constexpr int kQuitChecks = 30;  // half a second each
  
@@ -63,7 +63,7 @@ index e34768d8105..bcdc3cd8474 100644
  }
  
  void WaitForQuit(NSRunningApplication* app,
-@@ -63,7 +88,8 @@ void SidebarHandler::RestartClaudeDesktop(
+@@ -63,7 +88,8 @@ void WaitForQuit(NSRunningApplication* app,
      RestartClaudeDesktopCallback callback) {
    // A test never touches a real Claude.
    if (TestSwitchesAllowed()) {

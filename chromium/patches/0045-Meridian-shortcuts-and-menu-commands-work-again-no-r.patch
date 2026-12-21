@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 29 Oct 2026 21:04:10 +0400
-Subject: [PATCH 045/565] Meridian: shortcuts and menu commands work again; no
+Subject: [PATCH 045/573] Meridian: shortcuts and menu commands work again; no
  rubber band; greeting font
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -76,7 +76,7 @@ index 85aa0d32bca..92c6ac16fda 100644
  #include "base/functional/bind.h"
  #include "base/functional/callback.h"
  #include "content/public/browser/browser_task_traits.h"
-@@ -25,6 +28,36 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {
+@@ -25,6 +28,36 @@
    }
  }
  

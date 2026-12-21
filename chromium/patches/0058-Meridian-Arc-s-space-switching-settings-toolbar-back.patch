@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 16:27:29 +0400
-Subject: [PATCH 058/565] Meridian: Arc's space switching, settings toolbar,
+Subject: [PATCH 058/573] Meridian: Arc's space switching, settings toolbar,
  back arrow over the page
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -58,7 +58,7 @@ index 657900e93ea..665c6995196 100644
  @interface ChromeRenderWidgetHostViewMacDelegate () <HistorySwiperDelegate>
  
  @property(readonly) content::WebContents* webContents;
-@@ -53,6 +65,9 @@
+@@ -53,6 +65,9 @@ @implementation ChromeRenderWidgetHostViewMacDelegate {
  
    // Responsible for 2-finger swipes history navigation.
    HistorySwiper* __strong _historySwiper;
@@ -68,7 +68,7 @@ index 657900e93ea..665c6995196 100644
  }
  
  - (instancetype)initWithRenderWidgetHost:
-@@ -169,8 +184,36 @@
+@@ -169,8 +184,36 @@ - (BOOL)shouldAllowHistorySwiping {
    return !swiping_control || swiping_control->ShouldAllowHistorySwiping();
  }
  
@@ -907,7 +907,7 @@ diff --git a/chrome/browser/ui/cocoa/history_overlay_controller.mm b/chrome/brow
 index 278340d7735..f52924cd1cc 100644
 --- a/chrome/browser/ui/cocoa/history_overlay_controller.mm
 +++ b/chrome/browser/ui/cocoa/history_overlay_controller.mm
-@@ -128,7 +128,9 @@ const CGFloat kShieldHeightCompletionAdjust = 10;
+@@ -128,7 +128,9 @@ - (void)loadView {
  
  - (void)setProgress:(CGFloat)gestureAmount finished:(BOOL)finished {
    DCHECK(self.view.superview);

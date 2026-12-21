@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Sun, 29 Nov 2026 19:33:50 +0400
-Subject: [PATCH 417/565] Meridian: a start removes the app clones that no
+Subject: [PATCH 417/573] Meridian: a start removes the app clones that no
  running Meridian owns
 
 Every launch makes a code-sign clone of the app (~585 MB, copy-on-write,
@@ -106,7 +106,7 @@ index 5d6d0a20253..eb943f13d40 100644
  namespace code_sign_clone_manager {
  
  BASE_FEATURE(kMacAppCodeSignClone, base::FEATURE_ENABLED_BY_DEFAULT);
-@@ -482,6 +554,7 @@ void CodeSignCloneManager::Clone(const base::FilePath& src_path,
+@@ -482,6 +554,7 @@ bool ValidateUniqueTempDirPath(const base::FilePath& unique_temp_dir_path) {
    //   /private/var/folders/.../X/org.chromium.Chromium.code_sign_clone/code_sign_clone.tKdILk
    //
    // The clone will be created inside of this directory.

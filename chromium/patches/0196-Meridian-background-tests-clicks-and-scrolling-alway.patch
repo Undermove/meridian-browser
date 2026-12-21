@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 20 Nov 2026 00:29:19 +0400
-Subject: [PATCH 196/565] Meridian: background tests: clicks and scrolling
+Subject: [PATCH 196/573] Meridian: background tests: clicks and scrolling
  always pass through their windows
 
 With alpha forced to 0 the check "alpha > 0" never held, so a see-through
@@ -17,7 +17,7 @@ diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controlle
 index 82f10e6cc34..5a57882041b 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
-@@ -942,10 +942,14 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -942,10 +942,14 @@ - (void)applicationWillFinishLaunching:(NSNotification*)notification {
      // opened over DevTools, a bubble): every window of this app is
      // see-through and lets clicks pass, as soon as it updates (and on a
      // timer, should one not).
@@ -32,7 +32,7 @@ index 82f10e6cc34..5a57882041b 100644
            window.ignoresMouseEvents = YES;
          }
        }
-@@ -981,6 +985,8 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -981,6 +985,8 @@ - (void)applicationWillFinishLaunching:(NSNotification*)notification {
                    NSWindow* window = note.object;
                    if (window.alphaValue > 0) {
                      window.alphaValue = 0;

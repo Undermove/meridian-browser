@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 00:52:50 +0400
-Subject: [PATCH 259/565] Meridian: explains macOS's questions first, moves
+Subject: [PATCH 259/573] Meridian: explains macOS's questions first, moves
  itself into Applications, moves in from Chrome
 
 - Before macOS asks about the camera, the microphone, the location,
@@ -1236,7 +1236,7 @@ index 93a69956ea5..995d21ec3ee 100644
  #include "chrome/browser/meridian/agent/agent_cli.h"
  #include "base/files/file_util.h"
  #include "base/task/thread_pool.h"
-@@ -478,4 +480,11 @@ void SidebarHandler::SetDefaultBrowser(SetDefaultBrowserCallback callback) {
+@@ -478,4 +480,11 @@ bool IsDefault() {
                }];
  }
  
@@ -2673,7 +2673,7 @@ index 1b71f49414a..0ee27608de5 100644
  #include <memory>
  
  #include "base/functional/callback_helpers.h"
-@@ -115,9 +117,33 @@ void SystemGeolocationSourceApple::OnRequestLocationThrottleTimerFiring() {
+@@ -115,9 +117,33 @@
  }
  #endif
  
@@ -2707,7 +2707,7 @@ index 1b71f49414a..0ee27608de5 100644
    watch_start_time_ = base::TimeTicks::Now();
    if (high_accuracy) {
      location_manager_.desiredAccuracy = kCLLocationAccuracyBest;
-@@ -209,6 +235,13 @@ void SystemGeolocationSourceApple::OpenSystemPermissionSetting() {
+@@ -209,6 +235,13 @@
  }
  
  void SystemGeolocationSourceApple::RequestPermission() {

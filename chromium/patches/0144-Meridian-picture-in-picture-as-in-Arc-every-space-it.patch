@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Mon, 16 Nov 2026 12:46:19 +0400
-Subject: [PATCH 144/565] Meridian: picture in picture as in Arc: every space,
+Subject: [PATCH 144/573] Meridian: picture in picture as in Arc: every space,
  its links, its header
 
 - Both kinds of picture-in-picture window show on full screen spaces too
@@ -86,7 +86,7 @@ index 532ec201656..f20e3ef1e61 100644
  
  namespace meridian {
  
-@@ -49,6 +51,36 @@ void SidebarHandler::TestWindowState(TestWindowStateCallback callback) {
+@@ -49,6 +51,36 @@
            : std::string());
  }
  

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 5 Nov 2026 01:22:33 +0400
-Subject: [PATCH 094/565] Startup shows the shown space's tab; sidebar opens
+Subject: [PATCH 094/573] Startup shows the shown space's tab; sidebar opens
  stay in their space; no crash on a stale root view
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -99,7 +99,7 @@ diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/mer
 index ac57068f0a4..cb3f8da20db 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
-@@ -115,6 +115,28 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -115,6 +115,28 @@
    NSWindow* window =
        browser_->GetWindow()->GetNativeWindow().GetNativeNSWindow();
    NSString* chars = base::SysUTF8ToNSString(characters);
@@ -189,7 +189,7 @@ diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/cont
 index 71a351a24a9..b1a12fe5839 100644
 --- a/content/browser/renderer_host/render_widget_host_view_mac.mm
 +++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
-@@ -1813,6 +1813,12 @@ bool RenderWidgetHostViewMac::TransformPointToCoordSpaceForView(
+@@ -1813,6 +1813,12 @@ void CombineTextNodesAndMakeCallback(SpeechCallback callback,
  }
  
  viz::FrameSinkId RenderWidgetHostViewMac::GetRootFrameSinkId() {

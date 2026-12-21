@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 27 Oct 2026 13:44:28 +0400
-Subject: [PATCH 009/565] =?UTF-8?q?Meridian:=20archive=20(closed=20+=20aut?=
+Subject: [PATCH 009/573] =?UTF-8?q?Meridian:=20archive=20(closed=20+=20aut?=
  =?UTF-8?q?o-archived=20Today=20tabs,=20=E2=8C=A5=E2=8C=98A=20panel,=20Cle?=
  =?UTF-8?q?ar=20Today)=20and=20Peek?=
 MIME-Version: 1.0
@@ -1844,7 +1844,7 @@ diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/c
 index f56f3d2d04d..8380cbff6e9 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-@@ -57,6 +57,9 @@ const struct AcceleratorMapping {
+@@ -57,6 +57,9 @@
      {IDC_MERIDIAN_NEW_FOLDER,
       ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_N},
      {IDC_COPY_URL, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_C},
@@ -1858,7 +1858,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
 index ce4dbedf420..1909c64612d 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
-@@ -522,6 +522,11 @@ NSMenuItem* BuildSpacesMenu(NSApplication* nsapp,
+@@ -522,6 +522,11 @@
                .command_id(IDC_MERIDIAN_NEXT_SPACE),
            Item(IDS_MERIDIAN_PREVIOUS_SPACE_MAC)
                .command_id(IDC_MERIDIAN_PREVIOUS_SPACE),

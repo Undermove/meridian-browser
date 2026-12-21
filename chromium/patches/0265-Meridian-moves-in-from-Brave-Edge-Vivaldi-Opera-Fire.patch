@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 25 Nov 2026 04:56:07 +0400
-Subject: [PATCH 265/565] Meridian: moves in from Brave, Edge, Vivaldi, Opera,
+Subject: [PATCH 265/573] Meridian: moves in from Brave, Edge, Vivaldi, Opera,
  Firefox and Safari
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -2018,7 +2018,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
 index 62e31ac6192..f0a8f0f7692 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
-@@ -75,6 +75,9 @@ NSMenuItem* BuildAppMenu(NSApplication* nsapp,
+@@ -75,6 +75,9 @@
                Item(IDS_MERIDIAN_IMPORT_ARC_MAC)
                    .command_id(IDC_MERIDIAN_IMPORT_ARC)
                    .remove_if(is_pwa),

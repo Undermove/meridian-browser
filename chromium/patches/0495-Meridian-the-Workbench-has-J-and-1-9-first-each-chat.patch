@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Fri, 4 Dec 2026 23:23:44 +0400
-Subject: [PATCH 495/565] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
+Subject: [PATCH 495/573] =?UTF-8?q?Meridian:=20the=20Workbench=20has=20?=
  =?UTF-8?q?=E2=8C=98J=20and=20=E2=8C=981=E2=80=A6=E2=8C=989=20first;=20eac?=
  =?UTF-8?q?h=20chat's=20changed=20files=20for=20it?=
 MIME-Version: 1.0
@@ -200,7 +200,7 @@ index b970e82a5de..2d577729351 100644
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "ui/base/base_window.h"
  #include "ui/gfx/native_ui_types.h"
-@@ -730,7 +735,40 @@ void SidebarHandler::TestKeyPress(uint16_t key_code,
+@@ -730,7 +735,40 @@ id MenuTargetIn(NSWindow* window, NSMenuItem* item) {
        // What -[NSApplication sendEvent:] does for the key window, which a
        // test window in the background isn't: key equivalents first (the
        // window's, then the main menu's), then the window's first responder.

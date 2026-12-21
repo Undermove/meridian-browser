@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 01:30:49 +0400
-Subject: [PATCH 027/565] =?UTF-8?q?Meridian:=20Chat=20view=20(=E2=8C=A5?=
+Subject: [PATCH 027/573] =?UTF-8?q?Meridian:=20Chat=20view=20(=E2=8C=A5?=
  =?UTF-8?q?=E2=8C=98J)=20with=20saved=20conversations?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -1003,7 +1003,7 @@ diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/c
 index ed29b02d328..36699c02294 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-@@ -59,6 +59,7 @@ const struct AcceleratorMapping {
+@@ -59,6 +59,7 @@
      {IDC_COPY_URL, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_C},
      {IDC_MERIDIAN_ARCHIVE, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_A},
      {IDC_MERIDIAN_ASK, ui::EF_COMMAND_DOWN, ui::VKEY_J},
@@ -1015,7 +1015,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
 index b235e49e2c2..899ed64fb81 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
-@@ -302,6 +302,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
+@@ -302,6 +302,9 @@
                Item(IDS_MERIDIAN_ASK_MAC)
                    .command_id(IDC_MERIDIAN_ASK)
                    .remove_if(is_pwa),

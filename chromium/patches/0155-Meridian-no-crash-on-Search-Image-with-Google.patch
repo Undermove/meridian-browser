@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Tue, 17 Nov 2026 14:49:41 +0400
-Subject: [PATCH 155/565] Meridian: no crash on "Search Image with Google"
+Subject: [PATCH 155/573] Meridian: no crash on "Search Image with Google"
 
 Chromium's Lens overlay needs its own browser window and crashed Meridian's
 (a CHECK in OverlayBaseController::ShowOverlay) when a picture's context
@@ -78,7 +78,7 @@ index 34564f73f6d..79eab444ab0 100644
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
  #include "chrome/browser/ui/cocoa/renderer_context_menu/render_view_context_menu_mac_cocoa.h"
-@@ -248,6 +250,19 @@ void ChromeWebContentsViewDelegateViewsMac::ShowMenu(
+@@ -248,6 +250,19 @@
      return;
    }
  

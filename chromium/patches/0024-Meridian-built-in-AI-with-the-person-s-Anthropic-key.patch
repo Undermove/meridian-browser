@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Wed, 28 Oct 2026 00:23:27 +0400
-Subject: [PATCH 024/565] =?UTF-8?q?Meridian:=20built-in=20AI=20with=20the?=
+Subject: [PATCH 024/573] =?UTF-8?q?Meridian:=20built-in=20AI=20with=20the?=
  =?UTF-8?q?=20person's=20Anthropic=20key=20(Ask=20panel=20=E2=8C=98J,=20As?=
  =?UTF-8?q?k=20in=20=E2=8C=98T,=20browser=20tools=20under=20agent=20access?=
  =?UTF-8?q?)?=
@@ -2310,7 +2310,7 @@ diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/c
 index 8380cbff6e9..ed29b02d328 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-@@ -58,6 +58,7 @@ const struct AcceleratorMapping {
+@@ -58,6 +58,7 @@
       ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_N},
      {IDC_COPY_URL, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_C},
      {IDC_MERIDIAN_ARCHIVE, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_A},
@@ -2322,7 +2322,7 @@ diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/co
 index a7adfe31370..b235e49e2c2 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
-@@ -299,6 +299,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
+@@ -299,6 +299,9 @@
                Item(IDS_MERIDIAN_TOGGLE_SIDEBAR_MAC)
                    .command_id(IDC_MERIDIAN_TOGGLE_SIDEBAR)
                    .remove_if(is_pwa),

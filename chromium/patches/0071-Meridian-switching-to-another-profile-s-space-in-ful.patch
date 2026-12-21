@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Fri, 30 Oct 2026 19:54:14 +0400
-Subject: [PATCH 071/565] Meridian: switching to another profile's space in
+Subject: [PATCH 071/573] Meridian: switching to another profile's space in
  full screen stays in it
 
 macOS put the other profile's window, shown over the full-screen one, into
@@ -160,7 +160,7 @@ diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/mer
 index 512a63ae589..8ab2cc22af2 100644
 --- a/chrome/browser/meridian/sidebar_handler_mac.mm
 +++ b/chrome/browser/meridian/sidebar_handler_mac.mm
-@@ -30,6 +30,19 @@ void SidebarHandler::SetWindowControlsVisible(bool visible) {
+@@ -30,6 +30,19 @@
    }
  }
  

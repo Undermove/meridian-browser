@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 7 Dec 2026 14:40:31 +0400
-Subject: [PATCH 505/565] Meridian: Workbench terminals at xterm's size,
+Subject: [PATCH 505/573] Meridian: Workbench terminals at xterm's size,
  resumed chats go on without typing, zsh history and suggestions
 
 - A redraw on reattach no longer runs at the old page's size (the page redraws

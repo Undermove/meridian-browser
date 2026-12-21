@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove1@gmail.com>
 Date: Thu, 26 Nov 2026 15:09:29 +0400
-Subject: [PATCH 326/565] Meridian: background tests never switch the person's
+Subject: [PATCH 326/573] Meridian: background tests never switch the person's
  Space
 
 The owner's screen still jumped to an empty Desktop while background
@@ -36,7 +36,7 @@ index 8703d61e1da..701895d93fb 100644
  
  #include <algorithm>
  #include <memory>
-@@ -945,9 +946,30 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -945,9 +946,30 @@ - (void)applicationWillFinishLaunching:(NSNotification*)notification {
      // (Clicks and scrolling pass through always: a see-through window on
      // top of the person's own apps must not take them.)
      // Every window of the process (any profile's, a Little window, a
@@ -70,7 +70,7 @@ index 8703d61e1da..701895d93fb 100644
      static void (^keep_back)(NSWindow*) = ^(NSWindow* window) {
        if (window.alphaValue > 0) {
          window.alphaValue = 0;
-@@ -955,13 +977,58 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -955,13 +977,58 @@ static void (^keep_back)(NSWindow*) = ^(NSWindow* window) {
        if (!window.ignoresMouseEvents) {
          window.ignoresMouseEvents = YES;
        }
@@ -134,7 +134,7 @@ index 8703d61e1da..701895d93fb 100644
      auto hide = ^{
        for (NSWindow* window in NSApp.windows) {
          keep_back(window);
-@@ -1030,8 +1097,8 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -1030,8 +1097,8 @@ static void (^keep_back)(NSWindow*) = ^(NSWindow* window) {
              return NSWindowAnimationBehaviorNone;
            }));
      }
@@ -145,7 +145,7 @@ index 8703d61e1da..701895d93fb 100644
      {
        Method method = class_getInstanceMethod(
            NSWindow.class, @selector(setCollectionBehavior:));
-@@ -1041,13 +1108,8 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -1041,13 +1108,8 @@ static void (^keep_back)(NSWindow*) = ^(NSWindow* window) {
        method_setImplementation(
            method, imp_implementationWithBlock(^(
                        id window, NSWindowCollectionBehavior behavior) {

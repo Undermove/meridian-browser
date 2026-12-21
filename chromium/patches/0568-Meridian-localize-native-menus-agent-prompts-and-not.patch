@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 02:03:57 +0900
-Subject: [PATCH 569/572] Meridian: localize native menus, agent prompts and
+Subject: [PATCH 569/573] Meridian: localize native menus, agent prompts and
  notifications in Korean
 
 ---
