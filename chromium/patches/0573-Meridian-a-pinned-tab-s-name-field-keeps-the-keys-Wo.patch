@@ -16,9 +16,10 @@ still be the system's.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
 ---
- .../meridian/workbench/workbench_source.cc    | 20 ++++++++++++++++--
- .../resources/webui_browser/webview.ts        | 21 +++++++++++++++++--
- 2 files changed, 37 insertions(+), 4 deletions(-)
+ .../meridian/workbench/workbench_source.cc    | 20 +++++++++--
+ .../webui_browser/meridian/sidebar.ts         | 35 +++++++++++++++++++
+ .../resources/webui_browser/webview.ts        | 21 +++++++++--
+ 3 files changed, 72 insertions(+), 4 deletions(-)
 
 diff --git a/chrome/browser/meridian/workbench/workbench_source.cc b/chrome/browser/meridian/workbench/workbench_source.cc
 index 197151ad3b0..bf950d7c2a6 100644
@@ -72,6 +73,75 @@ index 197151ad3b0..bf950d7c2a6 100644
  }
  
  std::string WorkbenchSource::GetMimeType(const GURL& url) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 09c46dff50a..174b05810be 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1899,15 +1899,45 @@ export class MeridianSidebarElement extends CrLitElement implements
+   onTabDblclick(e: MouseEvent, tab: Tab) {
+     if (!this.isButton_(e)) {
+       this.renaming_ = 'tab:' + tab.id;
++      this.renameByDblclick_ = {id: this.renaming_, at: performance.now()};
+     }
+   }
+ 
+   onItemDblclick(e: MouseEvent, item: Item) {
+     if (!this.isButton_(e)) {
+       this.renaming_ = item.id;
++      this.renameByDblclick_ = {id: item.id, at: performance.now()};
+     }
+   }
+ 
++  // A double click activates the tab on its first press, and the page then
++  // takes the keys on its own time: on Windows that lands just after the
++  // second press opened the name field (the native focus goes through the
++  // page's view). The field just opened takes them back, unless the person
++  // put them somewhere of their own (a button, another field).
++  private renameByDblclick_: {id: string, at: number}|null = null;
++  private keepsJustOpenedName_(id: string, input: HTMLInputElement): boolean {
++    const opened = this.renameByDblclick_;
++    this.renameByDblclick_ = null;
++    if (!opened || opened.id !== id || performance.now() - opened.at > 300 ||
++        !input.isConnected) {
++      return false;
++    }
++    let el: Element|null = document.activeElement;
++    while (el?.shadowRoot?.activeElement) {
++      el = el.shadowRoot.activeElement;
++    }
++    const tookIt = !el || el === document.body || el.tagName === 'EMBED' ||
++        el.tagName === 'IFRAME' || el.classList.contains('content') ||
++        el.tagName.startsWith('CR-WEBVIEW') || el.tagName === 'WEBVIEW';
++    if (!tookIt) {
++      return false;
++    }
++    // Once: a second loss within the time goes through.
++    input.focus();
++    return true;
++  }
++
+   private spaceFromEvent_(e: Event): Space|null {
+     const id = (e.currentTarget as HTMLElement).dataset['space'];
+     return this.state_?.spaces.find(s => s.id === id) || null;
+@@ -2384,6 +2414,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   onRenameKeydown(e: KeyboardEvent) {
+     if (e.key === 'Enter') {
++      this.renameByDblclick_ = null;
+       (e.target as HTMLInputElement).blur();
+     } else if (e.key === 'Escape') {
+       this.renaming_ = '';
+@@ -2402,6 +2433,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+     if (this.renaming_ !== id) {
+       return;
+     }
++    if (!isSpace &&
++        this.keepsJustOpenedName_(id, e.target as HTMLInputElement)) {
++      return;
++    }
+     const value = (e.target as HTMLInputElement).value.trim();
+     this.renaming_ = '';
+     // Make Live…: the folder's feed or GitHub search.
 diff --git a/chrome/browser/resources/webui_browser/webview.ts b/chrome/browser/resources/webui_browser/webview.ts
 index 017f7016985..8cb69b5cdbb 100644
 --- a/chrome/browser/resources/webui_browser/webview.ts
