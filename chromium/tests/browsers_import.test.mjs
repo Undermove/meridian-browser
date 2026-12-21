@@ -349,6 +349,42 @@ test('Yandex Browser brings Favorites and SNSS 102 tabs into the same space', as
   } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
 });
 
+test('Yandex keeps pins, group spaces, selection and window boundaries', async () => {
+  const ya = fakeChromium('yandex', [{ name: 'Personal', bar: [] }]);
+  writeSession(ya, [
+    { url: 'https://pin.example/', title: 'Pinned', pinned: true },
+    { url: 'https://first.example/', title: 'First', group: 'Проект' },
+    { url: 'https://selected.example/', title: 'Selected', group: 'Проект', active: true },
+    { url: 'https://other.example/', title: 'Other', window: 2 },
+  ], { yandex: true });
+  const b = await launch(['about:blank'], { args: [`--meridian-yandex-dir=${ya}`] });
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    await b.eval(`app.$.onboarding.show('yandex')`);
+    await b.waitFor(`${OB}.querySelector('.arc-stats')`);
+    await b.click(`${OB}.getElementById('next')`);
+    await b.waitFor(`app.$.tabstrip.state_.spaces.length === 3`);
+    const state = await b.eval(`${H}.getState().then(({state}) => state)`);
+    assert.deepEqual(state.spaces.map((s) => s.name), ['Personal', 'Personal · Проект', 'Personal · 2']);
+    assert.equal(state.spaces[0].pinned[0].title, 'Pinned');
+    assert.ok(state.tabs.some((tab) => tab.itemId === state.spaces[0].pinned[0].id));
+    assert.equal(state.activeSpaceId, state.spaces[1].id);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) =>
+      r.tab.isActive && r.tab.url === 'https://selected.example/')`);
+    const file = path.join(ya, 'Default', 'Bookmarks');
+    const tree = JSON.parse(fs.readFileSync(file, 'utf8'));
+    tree.roots.collections = folder('Избранное', [bookmark('Added', 'https://added.example/')]);
+    fs.writeFileSync(file, JSON.stringify(tree));
+    for (let i = 0; i < 2; ++i) {
+      assert.ok((await b.eval(`${H}.importArc('yandex')`)).ok);
+      const next = await b.eval(`${H}.getState().then(({state}) => state)`);
+      assert.deepEqual(next.spaces.map((s) => s.id), state.spaces.map((s) => s.id));
+      assert.equal(next.tabs.length, state.tabs.length);
+      assert.equal(next.spaces[0].pinned.length, 2);
+    }
+  } finally { await b.close(); fs.rmSync(ya, { recursive: true, force: true }); }
+});
+
 test('Firefox: bookmarks and history only, and the step says so; no keychain question', async () => {
   const s = await serve();
   const fx = fakeFirefox(s.url);

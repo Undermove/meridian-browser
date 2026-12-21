@@ -1,0 +1,578 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: granstel <5327962+granstel@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 13:50:35 +0300
+Subject: [PATCH 559/559] Meridian: Keep Yandex groups, window order and pins
+ and fill gaps on repeat imports
+
+---
+ chrome/browser/meridian/arc_import.h          |   9 ++
+ .../browser/meridian/arc_import_unittest.cc   |  84 +++++++++++
+ chrome/browser/meridian/chrome_import.cc      | 139 +++++++++++++++++-
+ chrome/browser/meridian/sidebar_handler.cc    |  79 +++++++++-
+ chrome/browser/meridian/sidebar_service.cc    |  58 +++++++-
+ chrome/browser/meridian/sidebar_service.h     |   6 +-
+ 6 files changed, 355 insertions(+), 20 deletions(-)
+
+diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
+index e6436f32fea..365760e9252 100644
+--- a/chrome/browser/meridian/arc_import.h
++++ b/chrome/browser/meridian/arc_import.h
+@@ -30,6 +30,15 @@ struct ArcSidebar {
+   struct Tab {
+     GURL url;
+     std::string title;
++    // The source window and group, when the session records them.
++    int window = 0;
++    int group = 0;
++    int group_order = -1;
++    std::string group_name = {};
++    bool selected = false;
++    bool active_window = false;
++    bool pinned = false;
++    size_t pin_index = 0;
+   };
+   // `spaces[i]` has no id yet; `today[i]` are its open tabs. A space of an
+   // Arc profile other than the first has `profile` set (ProfileIdForArcDir).
+diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
+index 8a0b93c47a8..281a69f24b4 100644
+--- a/chrome/browser/meridian/arc_import_unittest.cc
++++ b/chrome/browser/meridian/arc_import_unittest.cc
+@@ -4,8 +4,10 @@
+
+ #include "chrome/browser/meridian/arc_import.h"
+
++#include <initializer_list>
+ #include <limits>
+
++#include "base/containers/span.h"
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_reader.h"
+@@ -410,6 +412,88 @@ TEST(ImportSourceTest, YandexCollections) {
+   EXPECT_EQ(sidebar->spaces[0].pinned.size(), 1u);
+ }
+
++TEST(ImportSourceTest, RetryFillsGapsAndKeepsDuplicateOccurrences) {
++  base::test::TaskEnvironment env;
++  SidebarService service{base::FilePath()};
++  std::vector<Space> source(1);
++  source[0].name = "Personal";
++  auto& folder = source[0].pinned.emplace_back();
++  folder.is_folder = true;
++  folder.title = "Work";
++  auto& link = folder.children.emplace_back();
++  link.url = GURL("https://work.example/");
++  link.title = "First";
++  auto initial = source;
++  service.Import(initial, {});
++  const auto original = initial[0].pinned[0].children[0].id;
++  service.RenameItem(original, "My edit");
++  folder.children.push_back(folder.children[0]);
++  folder.children.emplace_back().url = GURL("https://added.example/");
++  for (int i = 0; i < 2; ++i) {
++    auto retry = source;
++    service.Import(retry, {}, /*fill_gaps=*/true);
++    ASSERT_EQ(service.spaces().size(), 1u);
++    EXPECT_EQ(retry[0].id, initial[0].id);
++    const auto& saved = service.spaces()[0].pinned[0].children;
++    ASSERT_EQ(saved.size(), 3u);
++    EXPECT_EQ(saved[0].title, "My edit");
++    EXPECT_EQ(saved[0].id, original);
++    EXPECT_NE(saved[0].id, saved[1].id);
++    EXPECT_EQ(saved[1].id, retry[0].pinned[0].children[1].id);
++  }
++}
++
++TEST(ImportSourceTest, YandexWorkspace) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const auto sessions_dir =
++      dir.GetPath().AppendASCII("Default").AppendASCII("Sessions");
++  ASSERT_TRUE(base::CreateDirectory(sessions_dir));
++  auto id = [](int v) { return SessionID::FromSerializedValue(v); };
++  std::vector<std::unique_ptr<sessions::SessionCommand>> commands;
++  auto raw = [&](uint8_t code, std::initializer_list<int> values) {
++    auto c =
++        std::make_unique<sessions::SessionCommand>(code, values.size() * 4);
++    c->contents().copy_from(base::as_byte_span(values));
++    commands.push_back(std::move(c));
++  };
++  raw(9, {1, 0});
++  raw(9, {2, 0});
++  raw(20, {1});
++  raw(8, {1, 1});
++  raw(0, {1, 10});
++  raw(0, {1, 11});
++  raw(2, {11, 1});
++  raw(12, {10, 1});
++  raw(0, {2, 12});
++  raw(106, {1, 20});
++  raw(105, {20, 11});
++  raw(107, {20, 0});
++  base::Pickle group;
++  group.WriteInt(20);
++  group.WriteString16(u"Проект");
++  group.WriteInt(0);
++  commands.push_back(std::make_unique<sessions::SessionCommand>(113, group));
++  commands.push_back(Nav(id(10), 0, "https://pin.example/", "Pin"));
++  commands.push_back(Nav(id(11), 0, "https://group.example/", "Group"));
++  commands.push_back(Nav(id(12), 0, "https://other.example/", "Other"));
++  raw(255, {});
++  auto bytes = Snss(commands);
++  bytes[4] = 102;
++  ASSERT_TRUE(base::WriteFile(sessions_dir.AppendASCII("Session_10"), bytes));
++  ImportSource source = ImportSourceFor("yandex");
++  source.user_data = dir.GetPath();
++  auto sidebar = ReadChromeSidebar(source);
++  ASSERT_TRUE(sidebar);
++  ASSERT_EQ(sidebar->spaces.size(), 3u);
++  EXPECT_EQ(sidebar->spaces[1].name, "Yandex · Проект");
++  EXPECT_EQ(sidebar->spaces[2].name, "Yandex · 2");
++  ASSERT_EQ(sidebar->spaces[0].pinned.size(), 1u);
++  EXPECT_EQ(sidebar->spaces[0].pinned[0].title, "Pin");
++  ASSERT_EQ(sidebar->today[1].size(), 1u);
++  EXPECT_EQ(sidebar->today[1][0].title, "Group");
++}
++
+ TEST(ImportSourceTest, YandexOpenTabs) {
+   base::ScopedTempDir dir;
+   ASSERT_TRUE(dir.CreateUniqueTempDir());
+diff --git a/chrome/browser/meridian/chrome_import.cc b/chrome/browser/meridian/chrome_import.cc
+index 7f29c58f298..75f035c3bfe 100644
+--- a/chrome/browser/meridian/chrome_import.cc
++++ b/chrome/browser/meridian/chrome_import.cc
+@@ -238,12 +238,22 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
+     SessionID::id_type window = 0;
+     int visual_index = 0;
+     int current = 0;
++    int group = 0;
++    bool pinned = false;
+     std::vector<sessions::SerializedNavigationEntry> navigations;  // by index
+   };
+   struct Window {
++    int selected = -1;
+     bool typed = false;  // only windows Chrome gave a type were open ones
+     int type = sessions::SessionWindow::TYPE_NORMAL;
+   };
++  struct Group {
++    int window = 0;
++    int order = -1;
++    std::string name;
++  };
++  std::map<int, Group> groups;
++  int active_window = 0;
+   std::map<SessionID::id_type, Tab> tabs;
+   std::map<SessionID::id_type, Window> windows;
+   struct IdAndIndex {
+@@ -302,6 +312,53 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
+         }
+         break;
+       }
++      case 8:      // Selected tab in the window.
++      case 12:     // Pinned state (the low byte).
++      case 105:    // Yandex group, tab.
++      case 106:    // Window, group.
++      case 107: {  // Group, index in window.
++        if (!v102) {
++          break;
++        }
++        IdAndIndex pair;
++        if (!(ok = command->GetContents(pair))) {
++          break;
++        }
++        switch (command->id()) {
++          case 8:
++            windows[pair.id].selected = pair.index;
++            break;
++          case 12:
++            tabs[pair.id].pinned = (pair.index & 255) == 1;
++            break;
++          case 105:
++            tabs[pair.index].group = pair.id;
++            break;
++          case 106:
++            groups[pair.index].window = pair.id;
++            break;
++          case 107:
++            groups[pair.id].order = pair.index;
++            break;
++        }
++        break;
++      }
++      case 20:
++        if (v102) {
++          ok = command->GetContents(active_window);
++        }
++        break;
++      case 113: {
++        if (v102) {
++          auto fields = command->ContentsAsPickle();
++          int group;
++          std::u16string name;
++          if ((ok = fields.ReadInt(&group) && fields.ReadString16(&name))) {
++            groups[group].name = ShortenText(base::UTF16ToUTF8(name), 48);
++          }
++        }
++        break;
++      }
+       case 16:    // kCommandTabClosed
+       case 17: {  // kCommandWindowClosed
+         Closed payload;
+@@ -367,11 +424,13 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
+       case 9: {  // kCommandSetWindowType
+         IdAndIndex payload;
+         if ((ok = command->GetContents(payload))) {
+-          windows[payload.id] = {true, payload.index};
++          auto& window = windows[payload.id];
++          window.typed = true;
++          window.type = payload.index;
+         }
+         break;
+       }
+-      default:  // bounds, pinning, groups...: nothing for open tabs
++      default:
+         break;
+     }
+     if (!ok) {
+@@ -412,6 +471,20 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
+       }
+       out.push_back({url, nav.title().empty() ? url.spec()
+                                               : base::UTF16ToUTF8(nav.title())});
++      if (v102) {
++        auto& page = out.back();
++        page.window = window_id;
++        page.selected = window->second.selected == visual_index;
++        page.active_window = window_id == active_window;
++        page.pinned = tab.pinned;
++        auto group = groups.find(tab.group);
++        if (group != groups.end() && group->second.window == window_id &&
++            !group->second.name.empty()) {
++          page.group = tab.group;
++          page.group_name = group->second.name;
++          page.group_order = group->second.order;
++        }
++      }
+     }
+   }
+   return out;
+@@ -421,6 +494,60 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
+
+ namespace {
+
++// Keep the profile space for bookmarks and ungrouped tabs. Equal names in
++// different windows need distinct spaces, including on a second import.
++void AppendYandexSpaces(ArcSidebar& out,
++                        Space profile,
++                        std::vector<ArcSidebar::Tab> tabs) {
++  const size_t first = out.spaces.size();
++  out.spaces.push_back(std::move(profile));
++  out.today.emplace_back();
++  std::ranges::stable_sort(tabs, {}, [](const auto& tab) {
++    return std::pair(tab.window, tab.group_order);
++  });
++  std::map<std::pair<int, int>, size_t> destinations;
++  std::set<std::string> names;
++  int window = 0;
++  int number = 0;
++  for (auto& tab : tabs) {
++    if (tab.window != window) {
++      window = tab.window;
++      ++number;
++    }
++    auto [dest, added] = destinations.try_emplace({window, tab.group}, first);
++    if (added && (tab.group || number > 1)) {
++      Space space;
++      space.profile = out.spaces[first].profile;
++      space.icon = "🌐";
++      std::string name = out.spaces[first].name;
++      if (number > 1) {
++        name += " · " + base::NumberToString(number);
++      }
++      if (tab.group) {
++        name += " · " + tab.group_name;
++      }
++      space.name = ShortenText(name, 60);
++      for (int n = 2; !names.insert(space.name).second; ++n) {
++        space.name =
++            ShortenText(name, 54) + " (" + base::NumberToString(n) + ")";
++      }
++      dest->second = out.spaces.size();
++      out.spaces.push_back(std::move(space));
++      out.today.emplace_back();
++    }
++    const size_t index = dest->second;
++    if (tab.pinned) {
++      auto& pins = out.spaces[index].pinned;
++      tab.pin_index = pins.size();
++      Item pin;
++      pin.url = tab.url;
++      pin.title = tab.title;
++      pins.push_back(std::move(pin));
++    }
++    out.today[index].push_back(std::move(tab));
++  }
++}
++
+ void CollectUrls(const std::vector<Item>& items, std::set<GURL>& out) {
+   for (const Item& item : items) {
+     if (item.is_folder) {
+@@ -547,8 +674,12 @@ std::optional<ArcSidebar> ReadChromeSidebar(const ImportSource& source) {
+     if (!space.profile.empty()) {
+       out.profile_names[space.profile] = space.name;
+     }
+-    out.spaces.push_back(std::move(space));
+-    out.today.push_back(std::move(open));
++    if (yandex) {
++      AppendYandexSpaces(out, std::move(space), std::move(open));
++    } else {
++      out.spaces.push_back(std::move(space));
++      out.today.push_back(std::move(open));
++    }
+   }
+   return out;
+ }
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 11f1ec3d305..2aa8a5f4429 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -2826,8 +2826,7 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+           },
+           kind),
+       base::BindOnce(
+-          [](GetArcPreviewCallback callback,
+-             ArcRead read) {
++          [](bool yandex, GetArcPreviewCallback callback, ArcRead read) {
+             std::optional<ArcSidebar>& arc = read.sidebar;
+             if (read.needs_access && (!arc || arc->spaces.empty())) {
+               auto blocked = mojom::ArcPreview::New();
+@@ -2864,6 +2863,10 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+               const Space& space = arc->spaces[i];
+               preview->pinned_count += count(space.pinned);
+               preview->today_count += arc->today[i].size();
++              if (yandex) {
++                preview->pinned_count -= std::ranges::count(
++                    arc->today[i], true, &ArcSidebar::Tab::pinned);
++              }
+               if (i < 8) {
+                 auto s = mojom::Space::New();
+                 s->name = space.name;
+@@ -2873,9 +2876,16 @@ void SidebarHandler::GetArcPreview(const std::string& kind,
+                 preview->spaces.push_back(std::move(s));
+               }
+             }
++            if (yandex) {
++              std::set<std::string> profiles;
++              for (const auto& space : arc->spaces) {
++                profiles.insert(space.profile);
++              }
++              preview->space_count = profiles.size();
++            }
+             std::move(callback).Run(std::move(preview));
+           },
+-          std::move(callback)));
++          kind == "yandex", std::move(callback)));
+ }
+
+ void SidebarHandler::ImportArc(const std::string& kind,
+@@ -4081,7 +4091,8 @@ void SidebarHandler::OnArcRead(std::string kind,
+   // (SidebarService::Import), so its name mustn't keep the one moved in out.
+   const bool pristine = service_->spaces().size() == 1 &&
+                         service_->spaces()[0].pinned.empty();
+-  for (size_t i = arc->spaces.size(); !pristine && i-- > 0;) {
++  const bool fill_gaps = kind == "yandex";
++  for (size_t i = arc->spaces.size(); !fill_gaps && !pristine && i-- > 0;) {
+     const Space& in = arc->spaces[i];
+     if (std::ranges::any_of(service_->spaces(), [&](const Space& have) {
+           return have.name == in.name && have.profile == in.profile;
+@@ -4103,7 +4114,7 @@ void SidebarHandler::OnArcRead(std::string kind,
+     g_browser_process->local_state()->SetBoolean(
+         ::prefs::kBrowserShowProfilePickerOnStartup, false);
+   }
+-  service_->Import(arc->spaces, std::move(arc->favorites));
++  service_->Import(arc->spaces, std::move(arc->favorites), fill_gaps);
+   for (auto& [id, list] : arc->profile_favorites) {
+     for (Item& item : list) {
+       const std::vector<Item>& known = service_->favorites(id);
+@@ -4123,8 +4134,52 @@ void SidebarHandler::OnArcRead(std::string kind,
+   for (const Space& space : arc->spaces) {
+     LoadSpaceProfile(MainProfileFor(browser_->GetProfile()), space.profile);
+   }
++  std::map<std::pair<std::string, GURL>, size_t> existing;
++  std::set<std::string> loaded_pins;
++  if (fill_gaps) {
++    ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
++        [&](BrowserWindowInterface* window) {
++          if (!HoldsSpaceTabs(window) ||
++              MainProfileFor(window->GetProfile()) !=
++                  MainProfileFor(browser_->GetProfile())) {
++            return true;
++          }
++          TabStripModel* strip = window->GetTabStripModel();
++          for (int j = 0; j < strip->count(); ++j) {
++            auto* contents = strip->GetWebContentsAt(j);
++            const auto* data = TabData::Get(contents);
++            if (!data || data->peek()) {
++              continue;
++            }
++            if (data->item_id().empty()) {
++              ++existing[{data->space_id(), contents->GetVisibleURL()}];
++            } else {
++              loaded_pins.insert(data->item_id());
++            }
++          }
++          return true;
++        });
++  }
++  std::string selected_space;
+   for (size_t i = 0; i < arc->spaces.size() && i < arc->today.size(); ++i) {
++    // Today displays the strip from right to left.
++    if (kind == "yandex") {
++      std::ranges::reverse(arc->today[i]);
++    }
++    const Space& space = arc->spaces[i];
+     for (const ArcSidebar::Tab& tab : arc->today[i]) {
++      const std::string pin =
++          tab.pinned ? space.pinned[tab.pin_index].id : std::string();
++      if (tab.pinned && loaded_pins.contains(pin)) {
++        continue;
++      }
++      if (fill_gaps && !tab.pinned) {
++        auto& remaining = existing[{space.id, tab.url}];
++        if (remaining) {
++          --remaining;
++          continue;
++        }
++      }
+       sessions::SerializedNavigationEntry entry;
+       entry.set_index(0);
+       entry.set_virtual_url(tab.url);
+@@ -4143,7 +4198,16 @@ void SidebarHandler::OnArcRead(std::string kind,
+           /*from_session_restore=*/false,
+           /*is_active_browser=*/std::nullopt);
+       if (contents) {
+-        TabData::Set(contents, arc->spaces[i].id, std::string());
++        TabData::Set(contents, space.id, pin);
++        if (tab.selected) {
++          if (auto* restored =
++                  tabs::TabInterface::MaybeGetFromContents(contents)) {
++            last_active_[space.id] = restored->GetHandle();
++            if (tab.active_window && selected_space.empty()) {
++              selected_space = space.id;
++            }
++          }
++        }
+       }
+     }
+   }
+@@ -4151,7 +4215,8 @@ void SidebarHandler::OnArcRead(std::string kind,
+       ->GetPrefs()
+       ->SetBoolean(ImportedPref(ImportSourceFor(kind).kind), true);
+   AddArcExtensions(/*again=*/true, kind);
+-  ActivateSpace(service_->active_space_id());
++  ActivateSpace(selected_space.empty() ? service_->active_space_id()
++                                       : selected_space);
+   ScheduleNotify();
+   std::move(callback).Run(true, arc->skipped_pinned);
+ }
+diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
+index 8622d256768..39881b76d54 100644
+--- a/chrome/browser/meridian/sidebar_service.cc
++++ b/chrome/browser/meridian/sidebar_service.cc
+@@ -35,6 +35,32 @@ void AssignIds(std::vector<Item>& items) {
+   }
+ }
+
++// Match each occurrence once, within its parent. A renamed link keeps
++// its local title. The caller needs the actual ids for restored pinned tabs.
++void FillMissingItems(std::vector<Item>& saved, std::vector<Item>& incoming) {
++  std::map<std::pair<bool, std::string>, std::vector<size_t>> available;
++  auto key = [](const Item& item) {
++    return std::pair(item.is_folder,
++                     item.is_folder ? item.title : item.url.spec());
++  };
++  for (size_t i = saved.size(); i-- > 0;) {
++    available[key(saved[i])].push_back(i);
++  }
++  for (Item& item : incoming) {
++    auto& matches = available[key(item)];
++    if (matches.empty()) {
++      saved.push_back(item);
++      continue;
++    }
++    Item& have = saved[matches.back()];
++    matches.pop_back();
++    item.id = have.id;
++    if (item.is_folder) {
++      FillMissingItems(have.children, item.children);
++    }
++  }
++}
++
+ base::DictValue ItemToValue(const Item& item) {
+   base::DictValue d;
+   d.Set("id", item.id);
+@@ -748,8 +774,27 @@ std::vector<std::pair<std::string, GURL>> SidebarService::LiveFolderList()
+ }
+
+ void SidebarService::Import(std::vector<Space>& spaces,
+-                            std::vector<Item> favorites) {
++                            std::vector<Item> favorites,
++                            bool fill_gaps) {
++  const bool pristine = spaces_.size() == 1 && spaces_[0].pinned.empty();
++  if (pristine && !spaces.empty() &&
++      !(fill_gaps && std::ranges::any_of(spaces, [&](const Space& in) {
++          return in.name == spaces_[0].name && in.profile == spaces_[0].profile;
++        }))) {
++    spaces_.clear();
++  }
+   for (Space& space : spaces) {
++    AssignIds(space.pinned);
++    if (fill_gaps) {
++      auto have = std::ranges::find_if(spaces_, [&](const Space& other) {
++        return other.profile == space.profile && other.name == space.name;
++      });
++      if (have != spaces_.end()) {
++        space.id = have->id;
++        FillMissingItems(have->pinned, space.pinned);
++        continue;
++      }
++    }
+     space.id = NewId();
+     if (space.color.empty()) {
+       space.color = kDefaultColor;
+@@ -757,14 +802,11 @@ void SidebarService::Import(std::vector<Space>& spaces,
+     if (space.color2.empty()) {
+       space.color2 = space.color;
+     }
+-    AssignIds(space.pinned);
+-  }
+-  bool pristine = spaces_.size() == 1 && spaces_[0].pinned.empty();
+-  if (pristine && !spaces.empty()) {
+-    spaces_.clear();
+-    active_space_id_ = spaces[0].id;
++    if (spaces_.empty()) {
++      active_space_id_ = space.id;
++    }
++    spaces_.push_back(space);
+   }
+-  spaces_.insert(spaces_.end(), spaces.begin(), spaces.end());
+   for (Item& favorite : favorites) {
+     bool known = std::ranges::any_of(
+         favorites_, [&](const Item& f) { return f.url == favorite.url; });
+diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
+index 62cee1025ba..4e8d4988d6e 100644
+--- a/chrome/browser/meridian/sidebar_service.h
++++ b/chrome/browser/meridian/sidebar_service.h
+@@ -168,7 +168,11 @@ class SidebarService : public KeyedService {
+   // Import (from Arc): adds `spaces` after the existing ones, or in place of
+   // the untouched first space, and the `favorites` not there yet (by URL).
+   // Ids are assigned here and written back into `spaces`.
+-  void Import(std::vector<Space>& spaces, std::vector<Item> favorites);
++  // With fill_gaps, reuse the matching profile's space and fill missing
++  // entries without changing existing items.
++  void Import(std::vector<Space>& spaces,
++              std::vector<Item> favorites,
++              bool fill_gaps = false);
+
+   // For tests: replaces everything.
+   void ReplaceAll(std::vector<Space> spaces,

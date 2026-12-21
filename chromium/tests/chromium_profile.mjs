@@ -108,19 +108,44 @@ export function writeSession(dir, tabs, { yandex = false } = {}) {
     return { int32, string: (s) => str(s, 'utf8'), string16: (s) => str(s, 'utf16le'),
              buffer: () => Buffer.concat(parts) };
   };
-  const WINDOW = 1;
   const commands = [];
   const raw = (id, ...vals) => {
     const b = Buffer.alloc(vals.length * 4);
     vals.forEach((v, i) => b.writeInt32LE(v, i * 4));
     commands.push([id, b]);
   };
-  raw(14, WINDOW, 100, 100, 1600, 1000, 1); // SetWindowBounds3, shown normal
-  raw(9, WINDOW, 0);                         // SetWindowType, a normal window
+  const windows = new Map();
+  const groups = new Map();
   tabs.forEach((t, i) => {
+    const win = t.window || 1;
+    if (!windows.has(win)) {
+      raw(14, win, 100, 100, 1600, 1000, 1);
+      raw(9, win, 0);
+      windows.set(win, 0);
+    }
+    const index = windows.get(win);
+    windows.set(win, index + 1);
     const tab = i + 1;
-    raw(0, WINDOW, tab);                     // SetTabWindow
-    raw(2, tab, i);                          // SetTabIndexInWindow
+    raw(0, win, tab);
+    raw(2, tab, index);
+    if (t.pinned) raw(12, tab, 1);
+    if (t.active) raw(8, win, index);
+    if (yandex && t.group) {
+      const key = JSON.stringify([win, t.group]);
+      if (!groups.has(key)) {
+        const id = groups.size + 100;
+        groups.set(key, id);
+        raw(106, win, id);
+        raw(107, id, groups.size - 1);
+        const group = pickled();
+        group.int32(id); group.string16(t.group); group.int32(0);
+        const body = group.buffer();
+        const head = Buffer.alloc(4);
+        head.writeUInt32LE(body.length);
+        commands.push([113, Buffer.concat([head, body])]);
+      }
+      raw(105, groups.get(key), tab);
+    }
     const p = pickled();
     p.int32(tab); p.int32(0);                // tab id, the navigation's index
     p.string(t.url); p.string16(t.title);
@@ -132,8 +157,8 @@ export function writeSession(dir, tabs, { yandex = false } = {}) {
     commands.push([6, Buffer.concat([head, body])]); // UpdateTabNavigation
     raw(7, tab, 0);                          // SetSelectedNavigationIndex
   });
-  raw(8, WINDOW, Math.max(tabs.length - 1, 0)); // SetSelectedTabInWindow
-  raw(20, WINDOW);                           // SetActiveWindow
+  if (!yandex) raw(8, 1, Math.max(tabs.length - 1, 0));
+  raw(20, tabs.find((t) => t.active)?.window || 1);
   commands.push([255, Buffer.alloc(0)]);     // the initial-state marker
   const version = Buffer.alloc(4);
   version.writeInt32LE(yandex ? 102 : 3, 0);
