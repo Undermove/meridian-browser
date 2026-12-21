@@ -1,0 +1,190 @@
+From 3bf262f2def30f0844b5241e81977eac7e816d10 Mon Sep 17 00:00:00 2001
+From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 16:40:11 +0900
+Subject: [PATCH] Meridian: bundle a Hangul subset for the role picker heading
+
+---
+ .../browser/resources/webui_browser/BUILD.gn  |   2 +
+ .../webui_browser/meridian/hero_picker.css    |   2 +-
+ .../webui_browser/meridian/hero_picker.ts     |   2 +
+ .../persona/MeridianHangul-Bold.woff2         | Bin 0 -> 1688 bytes
+ .../meridian/persona/MeridianHangul-OFL.txt   |  98 ++++++++++++++++++
+ 5 files changed, 103 insertions(+), 1 deletion(-)
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
+
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 28a14f0..09d464e 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -21,2 +21,4 @@ build_webui("build") {
+     "meridian/persona/AlegreyaSC-800-lat.woff2",
++    "meridian/persona/MeridianHangul-Bold.woff2",
++    "meridian/persona/MeridianHangul-OFL.txt",
+     "meridian/persona/OFL.txt",
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.css b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+index 8e3a366..617707b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.css
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.css
+@@ -47,3 +47,3 @@ h2 { position: relative;
+  margin: 0 0 8px;
+- font: 800 clamp(28px, 5vh, 48px)/1.05 'Alegreya SC', Georgia, serif;
++ font: 800 clamp(28px, 5vh, 48px)/1.05 'Alegreya SC', 'Meridian Hangul', Georgia, serif;
+  letter-spacing: .01em;
+diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+index 78bf824..8ce2162 100644
+--- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
++++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
+@@ -181,3 +181,5 @@ function addFont() {
+   style.id = 'meridian-hero-font';
++  // Renamed Korean heading subset. See persona/MeridianHangul-OFL.txt.
+   style.textContent =
++      `@font-face{font-family:'Meridian Hangul';font-weight:800;font-display:block;src:url(meridian/persona/MeridianHangul-Bold.woff2) format('woff2');unicode-range:U+AC00-D7A3;}` +
+       `@font-face{font-family:'Alegreya SC';font-weight:800;font-display:block;src:url(meridian/persona/AlegreyaSC-800-cyr.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;}` +
+diff --git a/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2 b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-Bold.woff2
+new file mode 100644
+index 0000000000000000000000000000000000000000..d644eb41993b7d7f4db9e1b116904e970b335275
+GIT binary patch
+literal 1688
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
+new file mode 100644
+index 0000000..efeb096
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/persona/MeridianHangul-OFL.txt
+@@ -0,0 +1,98 @@
++Meridian Hangul Bold is a renamed subset of Pretendard Bold v1.3.9.
++Source: https://github.com/orioncactus/pretendard/tree/v1.3.9/packages/pretendard/dist/web/static/woff2
++Only the Hangul syllables in the Korean role picker heading are included.
++
++Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),
++with Reserved Font Name Pretendard.
++
++This Font Software is licensed under the SIL Open Font License, Version 1.1.
++This license is copied below, and is also available with a FAQ at:
++https://scripts.sil.org/OFL
++
++
++-----------------------------------------------------------
++SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
++-----------------------------------------------------------
++
++PREAMBLE
++The goals of the Open Font License (OFL) are to stimulate worldwide
++development of collaborative font projects, to support the font creation
++efforts of academic and linguistic communities, and to provide a free and
++open framework in which fonts may be shared and improved in partnership
++with others.
++
++The OFL allows the licensed fonts to be used, studied, modified and
++redistributed freely as long as they are not sold by themselves. The
++fonts, including any derivative works, can be bundled, embedded,
++redistributed and/or sold with any software provided that any reserved
++names are not used by derivative works. The fonts and derivatives,
++however, cannot be released under any other type of license. The
++requirement for fonts to remain under this license does not apply
++to any document created using the fonts or their derivatives.
++
++DEFINITIONS
++"Font Software" refers to the set of files released by the Copyright
++Holder(s) under this license and clearly marked as such. This may
++include source files, build scripts and documentation.
++
++"Reserved Font Name" refers to any names specified as such after the
++copyright statement(s).
++
++"Original Version" refers to the collection of Font Software components as
++distributed by the Copyright Holder(s).
++
++"Modified Version" refers to any derivative made by adding to, deleting,
++or substituting -- in part or in whole -- any of the components of the
++Original Version, by changing formats or by porting the Font Software to a
++new environment.
++
++"Author" refers to any designer, engineer, programmer, technical
++writer or other person who contributed to the Font Software.
++
++PERMISSION & CONDITIONS
++Permission is hereby granted, free of charge, to any person obtaining
++a copy of the Font Software, to use, study, copy, merge, embed, modify,
++redistribute, and sell modified and unmodified copies of the Font
++Software, subject to the following conditions:
++
++1) Neither the Font Software nor any of its individual components,
++in Original or Modified Versions, may be sold by itself.
++
++2) Original or Modified Versions of the Font Software may be bundled,
++redistributed and/or sold with any software, provided that each copy
++contains the above copyright notice and this license. These can be
++included either as stand-alone text files, human-readable headers or
++in the appropriate machine-readable metadata fields within text or
++binary files as long as those fields can be easily viewed by the user.
++
++3) No Modified Version of the Font Software may use the Reserved Font
++Name(s) unless explicit written permission is granted by the corresponding
++Copyright Holder. This restriction only applies to the primary font name as
++presented to the users.
++
++4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
++Software shall not be used to promote, endorse or advertise any
++Modified Version, except to acknowledge the contribution(s) of the
++Copyright Holder(s) and the Author(s) or with their explicit written
++permission.
++
++5) The Font Software, modified or unmodified, in part or in whole,
++must be distributed entirely under this license, and must not be
++distributed under any other license. The requirement for fonts to
++remain under this license does not apply to any document created
++using the Font Software.
++
++TERMINATION
++This license becomes null and void if any of the above conditions are
++not met.
++
++DISCLAIMER
++THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
++EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
++MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
++OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
++COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
++DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
++OTHER DEALINGS IN THE FONT SOFTWARE.
+\ No newline at end of file
