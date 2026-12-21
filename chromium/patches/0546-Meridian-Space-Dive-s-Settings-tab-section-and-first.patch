@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Thu, 17 Dec 2026 01:40:26 +0400
-Subject: [PATCH 546/558] Meridian: Space Dive's Settings tab, section and
+Subject: [PATCH 546/564] Meridian: Space Dive's Settings tab, section and
  first run show only on the Mac
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8

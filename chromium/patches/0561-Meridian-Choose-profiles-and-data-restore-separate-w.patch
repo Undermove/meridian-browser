@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: granstel <5327962+granstel@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 14:10:15 +0300
-Subject: [PATCH 561/561] Meridian: Choose profiles and data, restore separate
+Subject: [PATCH 562/564] Meridian: Choose profiles and data, restore separate
  windows and report skipped items
 
 ---
@@ -105,7 +105,7 @@ index 5a3a1934c28..8c77651bd15 100644
 +  if (data.history_selected) {
 +    prefs->SetTime(since_pref, now);
 +  }
-
+ 
    if (!data.history.empty()) {
      if (history::HistoryService* history =
 diff --git a/chrome/browser/meridian/arc_import.h b/chrome/browser/meridian/arc_import.h
@@ -122,7 +122,7 @@ index 365760e9252..82b5b3b8ea7 100644
 +  int unreadable_bookmarks = 0;
 +  int unreadable_boards = 0;
  };
-
+ 
  // The Meridian profile for an Arc profile folder: "" (the main one) for
 diff --git a/chrome/browser/meridian/arc_import_unittest.cc b/chrome/browser/meridian/arc_import_unittest.cc
 index f4d7f730b0e..8f861cdd19a 100644
@@ -131,7 +131,7 @@ index f4d7f730b0e..8f861cdd19a 100644
 @@ -443,6 +443,34 @@ TEST(ImportSourceTest, RetryFillsGapsAndKeepsDuplicateOccurrences) {
    }
  }
-
+ 
 +TEST(ImportSourceTest, OnlySelectedProfilesAndCategories) {
 +  base::ScopedTempDir dir;
 +  ASSERT_TRUE(dir.CreateUniqueTempDir());
@@ -208,7 +208,7 @@ index 4e9cb67092c..714b94694df 100644
      }
    }
  }
-
+ 
  // Only tiles a person added (source 1). Flatten folders in display order
  // because Meridian Favorites hold links.
 -std::vector<Item> ReadTablo(const base::FilePath& file) {
@@ -224,9 +224,9 @@ index 4e9cb67092c..714b94694df 100644
    }
    std::vector<Item> favorites;
 @@ -188,7 +200,9 @@ bool ReadYandexNavigation(const sessions::SessionCommand& command,
-
+ 
  namespace internal {
-
+ 
 -std::vector<Item> ChromeBookmarks(const base::DictValue& root, bool yandex) {
 +std::vector<Item> ChromeBookmarks(const base::DictValue& root,
 +                                  bool yandex,
@@ -254,7 +254,7 @@ index 4e9cb67092c..714b94694df 100644
      }
 @@ -225,16 +239,23 @@ std::vector<Item> ChromeBookmarks(const base::DictValue& root, bool yandex) {
  }
-
+ 
  std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
 -                                            bool yandex) {
 +                                            bool yandex,
@@ -402,7 +402,7 @@ index 62fa259786b..d6079b759ed 100644
 +                                            bool yandex = false,
 +                                            ArcSidebar* report = nullptr);
  }  // namespace internal
-
+ 
  }  // namespace meridian
 diff --git a/chrome/browser/meridian/import_source.cc b/chrome/browser/meridian/import_source.cc
 index 1bebbd3559e..8eb27c81670 100644
@@ -436,7 +436,7 @@ index 94f8b61ac43..b6d1988c6a9 100644
 @@ -5,6 +5,8 @@
  #ifndef CHROME_BROWSER_MERIDIAN_IMPORT_SOURCE_H_
  #define CHROME_BROWSER_MERIDIAN_IMPORT_SOURCE_H_
-
+ 
 +#include <optional>
 +#include <set>
  #include <string>
@@ -458,7 +458,7 @@ index 94f8b61ac43..b6d1988c6a9 100644
 +  bool extensions = true;
 +  bool separate_windows = false;
  };
-
+ 
  ImportSource ArcSource();
 diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
 index 4f9e09fbe0e..6fcd5e475cb 100644
@@ -482,7 +482,7 @@ index 37d7efe00ee..9b29e2ec485 100644
 @@ -180,8 +180,33 @@ struct SidebarState {
    bool designer_tools;
  };
-
+ 
 +// Only ids from the preview. No profile paths are accepted from the UI.
 +struct ImportOptions {
 +  array<string> profiles;
@@ -541,7 +541,7 @@ index 37d7efe00ee..9b29e2ec485 100644
    // sites' storage, Air Traffic Control's rules and archive; nothing to ask.
 -  ImportArcData(string source) => (ArcDataResult result);
 +  ImportArcData(string source, ImportOptions? options) => (ArcDataResult result);
-
+ 
    // Welcome tour. `use_apps`: look at the installed apps (else a plain
    // everyday setup); `persona` (developer, designer, manager, everyday)
 diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
@@ -559,7 +559,7 @@ index 2aa8a5f4429..82412a039d5 100644
 @@ -1013,8 +1014,22 @@ void SidebarHandler::Adopt(tabs::TabInterface* tab) {
    TabData::Set(contents, space_id, std::string());
  }
-
+ 
 +namespace {
 +
 +const std::string& ActiveSpaceForWindow(TabStripModel& model,
@@ -579,7 +579,7 @@ index 2aa8a5f4429..82412a039d5 100644
 +  const Space* active = service_->FindSpace(ActiveSpaceForWindow(*browser_->GetTabStripModel(), *service_));
    return active && HoldsSpaceTabs(browser_) ? active->profile : profile_id_;
  }
-
+ 
 @@ -1507,7 +1522,7 @@ bool SidebarHandler::InActiveSpace(tabs::TabInterface* tab) {
        IsFavorites(service_->ContainerOf(data->item_id()))) {
      return true;
@@ -587,11 +587,11 @@ index 2aa8a5f4429..82412a039d5 100644
 -  return data->space_id() == service_->active_space_id();
 +  return data->space_id() == ActiveSpaceForWindow(*model(), *service_);
  }
-
+ 
  // static
 @@ -2794,6 +2809,24 @@ void SidebarHandler::SetLittleSpace(const std::string& space_id) {
  }
-
+ 
  namespace {
 +ImportSource SelectedSource(const std::string& kind,
 +                            const mojom::ImportOptionsPtr& options) {
@@ -616,7 +616,7 @@ index 2aa8a5f4429..82412a039d5 100644
    bool logins = false;
 @@ -2806,27 +2839,29 @@ struct ArcRead {
  }  // namespace
-
+ 
  void SidebarHandler::GetArcPreview(const std::string& kind,
 +                                   mojom::ImportOptionsPtr options,
                                     GetArcPreviewCallback callback) {
@@ -684,7 +684,7 @@ index 2aa8a5f4429..82412a039d5 100644
 +              ImportSourceFor(kind).format == ImportSource::Format::kChromium,
            kind == "yandex", std::move(callback)));
  }
-
+ 
  void SidebarHandler::ImportArc(const std::string& kind,
 +                               mojom::ImportOptionsPtr options,
                                 ImportArcCallback callback) {
@@ -701,7 +701,7 @@ index 2aa8a5f4429..82412a039d5 100644
 -                     kind, std::move(callback)));
 +                     source, std::move(callback)));
  }
-
+ 
  void SidebarHandler::ImportArcLogins(const std::string& kind,
 +                                     mojom::ImportOptionsPtr options,
                                       ImportArcLoginsCallback callback) {
@@ -714,7 +714,7 @@ index 2aa8a5f4429..82412a039d5 100644
              std::move(callback).Run(result.imported, result.passwords,
 @@ -2926,26 +2976,27 @@ void SidebarHandler::ImportArcPasswords(const std::string& kind,
  }
-
+ 
  void SidebarHandler::ImportArcData(const std::string& kind,
 +                                   mojom::ImportOptionsPtr options,
                                     ImportArcDataCallback callback) {
@@ -757,12 +757,12 @@ index 2aa8a5f4429..82412a039d5 100644
 +                           },
 +                           std::move(callback)));
  }
-
+ 
  namespace {
 @@ -4067,11 +4118,12 @@ void SidebarHandler::FinishOnboarding() {
    ScheduleNotify();
  }
-
+ 
 -void SidebarHandler::OnArcRead(std::string kind,
 +void SidebarHandler::OnArcRead(ImportSource source,
                                 ImportArcCallback callback,
@@ -887,7 +887,7 @@ index 2aa8a5f4429..82412a039d5 100644
 -  std::move(callback).Run(true, arc->skipped_pinned);
 +  std::move(callback).Run(true, arc->skipped_pinned, std::move(report));
  }
-
+ 
  void SidebarHandler::ClearToday() {
 @@ -4289,7 +4393,7 @@ void SidebarHandler::OnSidebarChanged() {
  void SidebarHandler::ShowActiveSpaceTab() {
@@ -910,7 +910,7 @@ index 2aa8a5f4429..82412a039d5 100644
 @@ -5362,16 +5466,11 @@ Profile* SidebarHandler::ActiveSpaceProfile() {
    return space ? LoadSpaceProfile(main, space->profile) : main;
  }
-
+ 
 -void SidebarHandler::AddArcExtensions(bool again, const std::string& kind) {
 +void SidebarHandler::AddArcExtensions(bool again, const ImportSource& source) {
    base::ThreadPool::PostTaskAndReplyWithResult(
@@ -959,7 +959,7 @@ index 536d2859082..3f189e72525 100644
    void ProposeSetup(bool use_apps,
                      const std::string& persona,
 @@ -587,7 +592,7 @@ class SidebarHandler : public mojom::SidebarHandler,
-
+ 
    TabStripModel* model();
    mojom::SidebarStatePtr BuildState();
 -  void OnArcRead(std::string source,
@@ -991,7 +991,7 @@ index c7351251d3a..ad7e9609ddd 100644
 @@ -57,6 +58,14 @@ void TabData::Set(content::WebContents* contents,
    data->Persist();
  }
-
+ 
 +// static
 +void TabData::KeepWindowSpace(content::WebContents* contents) {
 +  if (auto* data = FromWebContents(contents)) {
@@ -1038,7 +1038,7 @@ index 144330e50ed..8d1a7543aa8 100644
 @@ -53,6 +53,10 @@ class TabData : public content::WebContentsUserData<TabData> {
                         const std::string& title);
    const std::string& title() const { return title_; }
-
+ 
 +  // An imported window keeps its own selected space when the sidebar loads.
 +  static void KeepWindowSpace(content::WebContents* contents);
 +  bool keep_window_space() const { return keep_window_space_; }
@@ -1049,12 +1049,12 @@ index 144330e50ed..8d1a7543aa8 100644
 @@ -85,6 +89,8 @@ class TabData : public content::WebContentsUserData<TabData> {
    bool moved_out_ = false;
    std::string restored_peek_;
-
+ 
 +  bool keep_window_space_ = false;
 +
    WEB_CONTENTS_USER_DATA_KEY_DECL();
  };
-
+ 
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.css b/chrome/browser/resources/webui_browser/meridian/onboarding.css
 index 4d7e25aa3bc..ae6031fb23d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.css
@@ -1062,7 +1062,7 @@ index 4d7e25aa3bc..ae6031fb23d 100644
 @@ -450,6 +450,40 @@ kbd {
    width: min(560px, 100%);
  }
-
+ 
 +#root[data-step='arc'] .page,
 +#root[data-step='done'] .page {
 +  justify-content: safe center;
@@ -1152,22 +1152,22 @@ index dd12ebbf3b2..9e4df00519f 100644
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -17,7 +17,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
  import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
-
+ 
  import {browserProxyFactory} from '../sidebar.mojom-webui.js';
 -import type {AgentCli, AiConnectionCheck, ArcPreview, Item, SetupProposal, SidebarHandlerInterface, Space} from '../sidebar.mojom-webui.js';
 +import type {AgentCli, AiConnectionCheck, ArcPreview, ImportOptions, ImportReport, Item, SetupProposal, SidebarHandlerInterface, Space, SpaceProfile} from '../sidebar.mojom-webui.js';
-
+ 
  import './allow_mock.js';
  import './hero_picker.js';
 @@ -32,6 +32,8 @@ import {isMac} from './keys.js';
  import {getCss} from './onboarding.css.js';
  import {getHtml} from './onboarding.html.js';
-
+ 
 +type ImportCategory = {key: Exclude<keyof ImportOptions, 'profiles'>, label: string};
 +
  export type StepName = 'hello'|'hero'|'ai'|'signin'|'arc'|'tailor'|'preview'|
      'claude'|'try'|'default'|'done';
-
+ 
 @@ -187,6 +189,10 @@ export class MeridianOnboardingElement extends CrLitElement {
        steps_: {state: true, type: Array},
        arc_: {state: true, type: Object},
@@ -1280,7 +1280,7 @@ index dd12ebbf3b2..9e4df00519f 100644
 +      }
 +    }
    }
-
+ 
    protected nameOf_(kind: string): string {
 @@ -460,6 +546,11 @@ export class MeridianOnboardingElement extends CrLitElement {
            'Your spaces, pinned tabs and favorites move over as they are. ' +
@@ -1322,9 +1322,9 @@ index dd12ebbf3b2..9e4df00519f 100644
                          color: s.color || '#8a8fe0', off: false}));
      const p = this.proposal_;
 @@ -1131,7 +1228,35 @@ export class MeridianOnboardingElement extends CrLitElement {
-
+ 
    // ------------------------------------------------------------ actions
-
+ 
 +  private importNotes_(r: ImportReport): string[] {
 +    const notes: string[] = [];
 +    if (r.restored || r.alreadyOpen || r.skippedTabs) {
@@ -1442,7 +1442,7 @@ index 95524c351b0..99937ee958e 100644
            this.arcPasswords_ = !!preview?.passwordsAvailable;
            this.arcData_ = !!preview?.dataAvailable;
 @@ -1340,7 +1340,7 @@ export class MeridianSettingsElement extends CrLitElement {
-
+ 
    protected async onImportArcDataClick_() {
      this.arcDataNote_ = 'Bringing it over…';
 -    const {result} = await this.handler_.importArcData('arc');

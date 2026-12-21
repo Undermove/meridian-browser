@@ -1073,7 +1073,7 @@ test('Arc preview counts history; non-web pinned tabs are counted; bookmarks com
     assert.equal(preview.historyCount, 3, 'history of both profiles (web pages only)');
     assert.equal(preview.skippedPinnedCount, 3, 'chrome:, file: and javascript: pinned tabs');
     const r = await b.eval(`${H}.importArc('arc')`);
-    assert.deepEqual(r, { ok: true, skippedPinned: 3 });
+    assert.deepEqual({ ok: r.ok, skippedPinned: r.skippedPinned }, { ok: true, skippedPinned: 3 });
     await b.waitFor(`app.$.tabstrip.state_.spaces.map((s) => s.name).join() === 'Work,Home'`);
     const st = (await b.eval(`${H}.getState().then(({state}) => state)`));
     const shape = (list) => list.map((i) => i.isFolder ? [i.title, shape(i.children)] : i.title);

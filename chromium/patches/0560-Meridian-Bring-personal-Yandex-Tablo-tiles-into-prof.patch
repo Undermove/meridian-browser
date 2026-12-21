@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: granstel <5327962+granstel@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 13:55:38 +0300
-Subject: [PATCH 560/560] Meridian: Bring personal Yandex Tablo tiles into
+Subject: [PATCH 561/564] Meridian: Bring personal Yandex Tablo tiles into
  profile Favorites
 
 ---
@@ -18,17 +18,17 @@ index bf4c888cfa7..b91211fd2ea 100644
 --- a/chrome/browser/meridian/BUILD.gn
 +++ b/chrome/browser/meridian/BUILD.gn
 @@ -4,6 +4,7 @@
-
+ 
  import("//build/buildflag_header.gni")
  import("//mojo/public/tools/bindings/mojom.gni")
 +import("//third_party/protobuf/proto_library.gni")
-
+ 
  assert(!is_android)
-
+ 
 @@ -152,6 +153,11 @@ source_set("arc_staged") {
    public_deps = [ "//base" ]
  }
-
+ 
 +proto_library("yandex_tablo") {
 +  proto_in_dir = "//"
 +  sources = [ "yandex_tablo.proto" ]
@@ -52,7 +52,7 @@ index 281a69f24b4..f4d7f730b0e 100644
 @@ -443,6 +443,32 @@ TEST(ImportSourceTest, RetryFillsGapsAndKeepsDuplicateOccurrences) {
    }
  }
-
+ 
 +TEST(ImportSourceTest, YandexTabloIsPerProfile) {
 +  base::ScopedTempDir dir;
 +  ASSERT_TRUE(dir.CreateUniqueTempDir());
@@ -97,7 +97,7 @@ index 75f035c3bfe..4e9cb67092c 100644
 @@ -87,6 +88,45 @@ void Convert(const base::ListValue& children,
    }
  }
-
+ 
 +// Only tiles a person added (source 1). Flatten folders in display order
 +// because Meridian Favorites hold links.
 +std::vector<Item> ReadTablo(const base::FilePath& file) {

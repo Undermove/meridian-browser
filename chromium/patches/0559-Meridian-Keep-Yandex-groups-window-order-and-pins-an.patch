@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: granstel <5327962+granstel@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 13:50:35 +0300
-Subject: [PATCH 559/559] Meridian: Keep Yandex groups, window order and pins
+Subject: [PATCH 560/564] Meridian: Keep Yandex groups, window order and pins
  and fill gaps on repeat imports
 
 ---
@@ -38,12 +38,12 @@ index 8a0b93c47a8..281a69f24b4 100644
 --- a/chrome/browser/meridian/arc_import_unittest.cc
 +++ b/chrome/browser/meridian/arc_import_unittest.cc
 @@ -4,8 +4,10 @@
-
+ 
  #include "chrome/browser/meridian/arc_import.h"
-
+ 
 +#include <initializer_list>
  #include <limits>
-
+ 
 +#include "base/containers/span.h"
  #include "base/files/file_util.h"
  #include "base/files/scoped_temp_dir.h"
@@ -51,7 +51,7 @@ index 8a0b93c47a8..281a69f24b4 100644
 @@ -410,6 +412,88 @@ TEST(ImportSourceTest, YandexCollections) {
    EXPECT_EQ(sidebar->spaces[0].pinned.size(), 1u);
  }
-
+ 
 +TEST(ImportSourceTest, RetryFillsGapsAndKeepsDuplicateOccurrences) {
 +  base::test::TaskEnvironment env;
 +  SidebarService service{base::FilePath()};
@@ -256,9 +256,9 @@ index 7f29c58f298..75f035c3bfe 100644
    }
    return out;
 @@ -421,6 +494,60 @@ std::vector<ArcSidebar::Tab> ChromeOpenTabs(const std::string& data,
-
+ 
  namespace {
-
+ 
 +// Keep the profile space for bookmarks and ungrouped tabs. Equal names in
 +// different windows need distinct spaces, including on a second import.
 +void AppendYandexSpaces(ArcSidebar& out,
@@ -372,7 +372,7 @@ index 11f1ec3d305..2aa8a5f4429 100644
 -          std::move(callback)));
 +          kind == "yandex", std::move(callback)));
  }
-
+ 
  void SidebarHandler::ImportArc(const std::string& kind,
 @@ -4081,7 +4091,8 @@ void SidebarHandler::OnArcRead(std::string kind,
    // (SidebarService::Import), so its name mustn't keep the one moved in out.
@@ -481,7 +481,7 @@ index 8622d256768..39881b76d54 100644
 @@ -35,6 +35,32 @@ void AssignIds(std::vector<Item>& items) {
    }
  }
-
+ 
 +// Match each occurrence once, within its parent. A renamed link keeps
 +// its local title. The caller needs the actual ids for restored pinned tabs.
 +void FillMissingItems(std::vector<Item>& saved, std::vector<Item>& incoming) {
@@ -513,7 +513,7 @@ index 8622d256768..39881b76d54 100644
    d.Set("id", item.id);
 @@ -748,8 +774,27 @@ std::vector<std::pair<std::string, GURL>> SidebarService::LiveFolderList()
  }
-
+ 
  void SidebarService::Import(std::vector<Space>& spaces,
 -                            std::vector<Item> favorites) {
 +                            std::vector<Item> favorites,
@@ -573,6 +573,6 @@ index 62cee1025ba..4e8d4988d6e 100644
 +  void Import(std::vector<Space>& spaces,
 +              std::vector<Item> favorites,
 +              bool fill_gaps = false);
-
+ 
    // For tests: replaces everything.
    void ReplaceAll(std::vector<Space> spaces,
