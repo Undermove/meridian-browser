@@ -1,11 +1,19 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 05:31:29 +0900
-Subject: [PATCH] Meridian: name new default spaces in Korean for Korean profiles
+Subject: [PATCH 570/572] Meridian: name new default spaces in Korean for
+ Korean profiles
 
 ---
+ chrome/browser/meridian/setup_profile.cc      | 29 ++++++++++---------
+ .../meridian/setup_profile_unittest.cc        |  7 +++++
+ chrome/browser/meridian/sidebar_service.cc    |  8 +++--
+ chrome/browser/meridian/sidebar_service.h     |  4 ++-
+ .../meridian/sidebar_service_factory.cc       |  5 +++-
+ 5 files changed, 34 insertions(+), 19 deletions(-)
+
 diff --git a/chrome/browser/meridian/setup_profile.cc b/chrome/browser/meridian/setup_profile.cc
-index d9a537e878..a208c4c511 100644
+index d9a537e8785..a208c4c5113 100644
 --- a/chrome/browser/meridian/setup_profile.cc
 +++ b/chrome/browser/meridian/setup_profile.cc
 @@ -183,8 +183,9 @@ SetupProposal ProposeSetup(const std::vector<std::string>& apps,
@@ -67,7 +75,7 @@ index d9a537e878..a208c4c511 100644
    }
    for (std::string_view id : favorites) {
 diff --git a/chrome/browser/meridian/setup_profile_unittest.cc b/chrome/browser/meridian/setup_profile_unittest.cc
-index fba02fa170..19953878a3 100644
+index fba02fa1708..19953878a32 100644
 --- a/chrome/browser/meridian/setup_profile_unittest.cc
 +++ b/chrome/browser/meridian/setup_profile_unittest.cc
 @@ -83,6 +83,13 @@ std::vector<std::string> Names(const std::vector<Space>& spaces) {
@@ -85,10 +93,10 @@ index fba02fa170..19953878a3 100644
    EXPECT_EQ(SpaceNameKey("Work"), "work");
    EXPECT_EQ(SpaceNameKey("💼 Work"), SpaceNameKey("work"));
 diff --git a/chrome/browser/meridian/sidebar_service.cc b/chrome/browser/meridian/sidebar_service.cc
-index 8622d25676..a45f3f4481 100644
+index 39881b76d54..39e7afe4e0f 100644
 --- a/chrome/browser/meridian/sidebar_service.cc
 +++ b/chrome/browser/meridian/sidebar_service.cc
-@@ -206,8 +206,10 @@ class SidebarService::Serializer
+@@ -232,8 +232,10 @@ class SidebarService::Serializer
    raw_ptr<SidebarService> service_;
  };
  
@@ -101,7 +109,7 @@ index 8622d25676..a45f3f4481 100644
    if (profile_path.empty()) {
      OnLoaded(std::nullopt);
      return;
-@@ -280,7 +282,7 @@ void SidebarService::EnsureDefaultSpace() {
+@@ -306,7 +308,7 @@ void SidebarService::EnsureDefaultSpace() {
    if (spaces_.empty()) {
      Space space;
      space.id = NewId();
@@ -111,7 +119,7 @@ index 8622d25676..a45f3f4481 100644
      space.color2 = kDefaultColor;
      spaces_.push_back(std::move(space));
 diff --git a/chrome/browser/meridian/sidebar_service.h b/chrome/browser/meridian/sidebar_service.h
-index 62cee1025b..abac6231a5 100644
+index 4e8d4988d6e..fe93bd497df 100644
 --- a/chrome/browser/meridian/sidebar_service.h
 +++ b/chrome/browser/meridian/sidebar_service.h
 @@ -91,7 +91,8 @@ class SidebarService : public KeyedService {
@@ -124,7 +132,7 @@ index 62cee1025b..abac6231a5 100644
    SidebarService(const SidebarService&) = delete;
    SidebarService& operator=(const SidebarService&) = delete;
    ~SidebarService() override;
-@@ -197,6 +198,7 @@ class SidebarService : public KeyedService {
+@@ -201,6 +202,7 @@ class SidebarService : public KeyedService {
    std::vector<const std::vector<Item>*> FavoriteLists() const;
    void Changed();
  
@@ -133,7 +141,7 @@ index 62cee1025b..abac6231a5 100644
    std::vector<Item> favorites_;
    std::string main_profile_name_ = "Default";
 diff --git a/chrome/browser/meridian/sidebar_service_factory.cc b/chrome/browser/meridian/sidebar_service_factory.cc
-index ee42090c52..a3787ce16a 100644
+index ee42090c521..a3787ce16ad 100644
 --- a/chrome/browser/meridian/sidebar_service_factory.cc
 +++ b/chrome/browser/meridian/sidebar_service_factory.cc
 @@ -4,6 +4,7 @@

@@ -1,76 +1,74 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
 Date: Mon, 21 Dec 2026 14:47:06 +0900
-Subject: [PATCH] Meridian: extend Korean localization across the WebUI
+Subject: [PATCH 568/572] Meridian: extend Korean localization across the WebUI
 
 ---
- .../resources/webui_browser/meridian/agent.html.ts |  33 +-
- .../resources/webui_browser/meridian/agent.ts      |  88 +--
- .../webui_browser/meridian/agent_asks.html.ts      |  15 +-
- .../resources/webui_browser/meridian/agent_asks.ts |  23 +-
- .../webui_browser/meridian/ai_consent.html.ts      |  19 +-
- .../webui_browser/meridian/allow_mock.html.ts      |   7 +-
- .../webui_browser/meridian/arc_summary.ts          |  20 +
- .../webui_browser/meridian/archive.html.ts         |   8 +-
- .../resources/webui_browser/meridian/archive.ts    |   5 +-
- .../resources/webui_browser/meridian/ask.html.ts   |  55 +-
- .../resources/webui_browser/meridian/ask.ts        |  25 +-
- .../webui_browser/meridian/boost_editor.html.ts    |  52 +-
- .../webui_browser/meridian/boost_editor.ts         |  45 +-
- .../webui_browser/meridian/boost_magic.html.ts     |   3 +-
- .../webui_browser/meridian/boost_magic.ts          |   3 +-
- .../resources/webui_browser/meridian/chat.html.ts  |  30 +-
- .../resources/webui_browser/meridian/chat.ts       |  11 +-
- .../webui_browser/meridian/command_bar.html.ts     |  30 +-
- .../webui_browser/meridian/command_bar.ts          | 115 ++--
- .../resources/webui_browser/meridian/crash_ask.ts  |   8 +-
- .../resources/webui_browser/meridian/fav.html.ts   |   5 +-
- .../resources/webui_browser/meridian/fav.ts        |   3 +-
- .../webui_browser/meridian/hero_picker.ts          |  51 +-
- .../resources/webui_browser/meridian/home.html.ts  |  24 +-
- .../resources/webui_browser/meridian/home.ts       |  57 +-
- .../webui_browser/meridian/improve_words.ts        |  22 +-
- .../resources/webui_browser/meridian/item.html.ts  |  13 +-
- .../resources/webui_browser/meridian/item.ts       |   3 +-
- .../webui_browser/meridian/library.html.ts         |  62 +-
- .../resources/webui_browser/meridian/library.ts    |  55 +-
- .../webui_browser/meridian/library_util.ts         |  54 +-
- .../webui_browser/meridian/mac_ask.html.ts         |   2 +-
- .../resources/webui_browser/meridian/mac_ask.ts    |  47 +-
- .../webui_browser/meridian/member_card.html.ts     |   5 +-
- .../webui_browser/meridian/mission.html.ts         |  67 +-
- .../resources/webui_browser/meridian/mission.ts    |  85 +--
- .../webui_browser/meridian/onboarding.html.ts      | 118 ++--
- .../resources/webui_browser/meridian/onboarding.ts | 143 ++---
- .../webui_browser/meridian/passwords.html.ts       |  97 +--
- .../resources/webui_browser/meridian/passwords.ts  |  25 +-
- .../webui_browser/meridian/quick_answers.ts        |  12 +-
- .../webui_browser/meridian/remix_panel.html.ts     |  64 +-
- .../webui_browser/meridian/remix_panel.ts          |  26 +-
- .../webui_browser/meridian/report.html.ts          |  34 +-
- .../resources/webui_browser/meridian/report.ts     |   8 +-
- .../webui_browser/meridian/settings.html.ts        | 681 +++++++++++----------
- .../resources/webui_browser/meridian/settings.ts   | 124 ++--
- .../webui_browser/meridian/settings_index.ts       | 141 +++++
- .../webui_browser/meridian/showcase.html.ts        |  10 +-
- .../resources/webui_browser/meridian/showcase.ts   |  20 +-
- .../webui_browser/meridian/sidebar.html.ts         |  66 +-
- .../resources/webui_browser/meridian/sidebar.ts    | 242 ++++----
- .../webui_browser/meridian/site_control.html.ts    |  56 +-
- .../webui_browser/meridian/site_control.ts         |  52 +-
- .../webui_browser/meridian/space_backup.ts         |   7 +-
- .../webui_browser/meridian/space_dive.html.ts      | 134 ++--
- .../resources/webui_browser/meridian/system_ask.ts |  45 ++
- .../webui_browser/meridian/tab_row.html.ts         |  10 +-
- .../resources/webui_browser/meridian/tab_row.ts    |   3 +-
- .../webui_browser/meridian/theme_editor.html.ts    |  21 +-
- .../resources/webui_browser/meridian/tidy.html.ts  |  29 +-
- .../webui_browser/meridian/try_claude.html.ts      |  30 +-
- .../webui_browser/meridian/update_sheet.html.ts    |  14 +-
- 63 files changed, 1855 insertions(+), 1507 deletions(-)
+ .../webui_browser/meridian/agent.html.ts      |  33 +-
+ .../resources/webui_browser/meridian/agent.ts |  88 +--
+ .../webui_browser/meridian/agent_asks.html.ts |  15 +-
+ .../webui_browser/meridian/agent_asks.ts      |  23 +-
+ .../webui_browser/meridian/ai_consent.html.ts |  19 +-
+ .../webui_browser/meridian/allow_mock.html.ts |   7 +-
+ .../webui_browser/meridian/arc_summary.ts     |  20 +
+ .../webui_browser/meridian/archive.html.ts    |   8 +-
+ .../webui_browser/meridian/archive.ts         |   5 +-
+ .../webui_browser/meridian/ask.html.ts        |  55 +-
+ .../resources/webui_browser/meridian/ask.ts   |  25 +-
+ .../meridian/boost_editor.html.ts             |  42 +-
+ .../webui_browser/meridian/boost_editor.ts    |  45 +-
+ .../meridian/boost_magic.html.ts              |   3 +-
+ .../webui_browser/meridian/boost_magic.ts     |   3 +-
+ .../webui_browser/meridian/chat.html.ts       |  30 +-
+ .../resources/webui_browser/meridian/chat.ts  |  11 +-
+ .../meridian/command_bar.html.ts              |  30 +-
+ .../webui_browser/meridian/command_bar.ts     | 115 ++-
+ .../webui_browser/meridian/crash_ask.ts       |   8 +-
+ .../webui_browser/meridian/fav.html.ts        |   5 +-
+ .../resources/webui_browser/meridian/fav.ts   |   3 +-
+ .../webui_browser/meridian/hero_picker.ts     |  49 +-
+ .../webui_browser/meridian/home.html.ts       |  24 +-
+ .../resources/webui_browser/meridian/home.ts  |  57 +-
+ .../webui_browser/meridian/improve_words.ts   |  22 +-
+ .../webui_browser/meridian/item.html.ts       |  13 +-
+ .../resources/webui_browser/meridian/item.ts  |   3 +-
+ .../webui_browser/meridian/library.html.ts    |  62 +-
+ .../webui_browser/meridian/library.ts         |  55 +-
+ .../webui_browser/meridian/library_util.ts    |  54 +-
+ .../webui_browser/meridian/mac_ask.html.ts    |   2 +-
+ .../webui_browser/meridian/mac_ask.ts         |  47 +-
+ .../meridian/member_card.html.ts              |   5 +-
+ .../webui_browser/meridian/mission.html.ts    |  67 +-
+ .../webui_browser/meridian/mission.ts         |  85 +--
+ .../webui_browser/meridian/onboarding.html.ts | 121 ++--
+ .../webui_browser/meridian/onboarding.ts      | 154 ++--
+ .../webui_browser/meridian/passwords.html.ts  |  97 +--
+ .../webui_browser/meridian/passwords.ts       |  25 +-
+ .../webui_browser/meridian/quick_answers.ts   |  12 +-
+ .../webui_browser/meridian/report.html.ts     |  34 +-
+ .../webui_browser/meridian/report.ts          |   8 +-
+ .../webui_browser/meridian/settings.html.ts   | 681 +++++++++---------
+ .../webui_browser/meridian/settings.ts        | 124 ++--
+ .../webui_browser/meridian/settings_index.ts  | 141 ++++
+ .../webui_browser/meridian/showcase.html.ts   |  10 +-
+ .../webui_browser/meridian/showcase.ts        |  20 +-
+ .../webui_browser/meridian/sidebar.html.ts    |  66 +-
+ .../webui_browser/meridian/sidebar.ts         | 242 +++----
+ .../meridian/site_control.html.ts             |  49 +-
+ .../webui_browser/meridian/site_control.ts    |  47 +-
+ .../webui_browser/meridian/space_backup.ts    |   7 +-
+ .../webui_browser/meridian/space_dive.html.ts | 134 ++--
+ .../webui_browser/meridian/system_ask.ts      |  45 ++
+ .../webui_browser/meridian/tab_row.html.ts    |  10 +-
+ .../webui_browser/meridian/tab_row.ts         |   3 +-
+ .../meridian/theme_editor.html.ts             |  21 +-
+ .../webui_browser/meridian/tidy.html.ts       |  29 +-
+ .../webui_browser/meridian/try_claude.html.ts |  30 +-
+ .../meridian/update_sheet.html.ts             |  14 +-
+ 61 files changed, 1809 insertions(+), 1453 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
-index 4f439bc..e8244f8 100644
+index 4f439bc7503..e8244f89a55 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 @@ -4,7 +4,7 @@
@@ -148,7 +146,7 @@ index 4f439bc..e8244f8 100644
      </div>
    </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
-index 9b0ed53..9f07097 100644
+index 9b0ed53e39e..9f0709761f8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
 @@ -61,17 +61,17 @@ export interface AgentToast {
@@ -335,7 +333,7 @@ index 9b0ed53..9f07097 100644
      }
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
-index e3f04a9..5d12498 100644
+index e3f04a93c20..5d12498bc91 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.html.ts
 @@ -2,6 +2,7 @@
@@ -391,7 +389,7 @@ index e3f04a9..5d12498 100644
    </div>`)}
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
-index fb444ec..f1742d0 100644
+index fb444ec295e..f1742d0a7d4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
 @@ -8,6 +8,7 @@
@@ -462,7 +460,7 @@ index fb444ec..f1742d0 100644
        };
      });
 diff --git a/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts b/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts
-index c96f2f4..327415f 100644
+index c96f2f4f942..327415ffd84 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ai_consent.html.ts
 @@ -2,6 +2,7 @@
@@ -507,7 +505,7 @@ index c96f2f4..327415f 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts b/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts
-index cb08a9d..a2bca0a 100644
+index cb08a9db3cb..a2bca0a1f53 100644
 --- a/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/allow_mock.html.ts
 @@ -2,6 +2,7 @@
@@ -532,7 +530,7 @@ index cb08a9d..a2bca0a 100644
  </div>
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
-index 14d2c61..67ac3c0 100644
+index 14d2c61c3b1..67ac3c0c05e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/arc_summary.ts
 @@ -2,6 +2,7 @@
@@ -577,7 +575,7 @@ index 14d2c61..67ac3c0 100644
        t('Холсты (Easels) из Arc перенести нельзя. Сохраните их в Arc ' +
              '(Library › Easels), пока Arc работает: до 22 декабря.',
 diff --git a/chrome/browser/resources/webui_browser/meridian/archive.html.ts b/chrome/browser/resources/webui_browser/meridian/archive.html.ts
-index 67c98df..1e530f4 100644
+index 67c98df6945..1e530f40163 100644
 --- a/chrome/browser/resources/webui_browser/meridian/archive.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/archive.html.ts
 @@ -2,6 +2,7 @@
@@ -614,7 +612,7 @@ index 67c98df..1e530f4 100644
                ${icon('x', 14)}
              </button>
 diff --git a/chrome/browser/resources/webui_browser/meridian/archive.ts b/chrome/browser/resources/webui_browser/meridian/archive.ts
-index ec46456..99afd07 100644
+index ec4645684f0..99afd077203 100644
 --- a/chrome/browser/resources/webui_browser/meridian/archive.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/archive.ts
 @@ -5,6 +5,7 @@
@@ -637,7 +635,7 @@ index ec46456..99afd07 100644
                                  weekday: 'long',
                                  month: 'long',
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
-index 66dbc29..e6323b3 100644
+index 66dbc29d34f..e6323b3076a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
 @@ -2,6 +2,7 @@
@@ -788,7 +786,7 @@ index 66dbc29..e6323b3 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
-index d69b8a1..7443844 100644
+index d69b8a18857..74438444eb4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
 @@ -5,6 +5,7 @@
@@ -872,19 +870,19 @@ index d69b8a1..7443844 100644
        }
      }, 300);
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
-index 28a7172..f7dd3ff 100644
+index 4dbc12db5ee..4500fc2200a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.html.ts
 @@ -6,7 +6,7 @@ import {html} from '//resources/lit/v3_0/lit.rollup.js';
  
  import type {MeridianBoostEditorElement} from './boost_editor.js';
  import {icon} from './icons.js';
--import {tr, zapName, zapSelector} from './improve_words.js';
+-import {zapName, zapSelector} from './improve_words.js';
 +import {ko, tr, zapName, zapSelector} from './improve_words.js';
  
  // Arc's Boost popover, measured on the owner's screenshots and recordings
  // (Arc 1.x, 2x Retina): a 183 px card, a 40 px head with ✕, the name ▾ and
-@@ -16,12 +16,12 @@ import {tr, zapName, zapSelector} from './improve_words.js';
+@@ -16,12 +16,12 @@ import {zapName, zapSelector} from './improve_words.js';
  export function getHtml(this: MeridianBoostEditorElement) {
    return html`<!--_html_template_start_-->
  ${this.boost_ ? html`
@@ -932,36 +930,16 @@ index 28a7172..f7dd3ff 100644
            <button id="enabled" role="menuitem" class="${this.boost_.enabled ? 'on' : ''}"
                @click="${this.onEnabledClick_}">${this.enabledTitle_()}</button>
            <div class="menu-sep"></div>
-@@ -72,22 +72,22 @@ ${this.boost_ ? html`
-         <div class="remix">
-           ${this.remixId_ ? html`
-             <button id="remixUndo" class="line on" @click="${this.onRemixUndoClick_}">
--              <span class="grow">${tr('Отменить Ремикс', 'Undo Remix')}</span>${icon('history', 15)}
-+              <span class="grow">${tr('Отменить Ремикс', 'Undo Remix', '리믹스 실행 취소')}</span>${icon('history', 15)}
-             </button>` : html`
-             <button id="remix" class="line remix-card" @click="${this.onRemixClick_}">
-               <span class="remix-head">
--                <span class="remix-title">${tr('Ремикс', 'Remix')}</span>
--                <span class="count">beta</span>
-+                <span class="remix-title">${tr('Ремикс', 'Remix', '리믹스')}</span>
-+                <span class="count">${ko('beta', '베타')}</span>
-               </span>
-               <span class="remix-sub">${tr('Этот сайт как приложение',
--                  'This site as an app')}</span>
-+                  'This site as an app', '이 사이트를 앱으로 만들기')}</span>
-             </button>`}
-           <div class="remix-note">${tr('Только чтение: ничего не отправится.',
--              'Read-only: nothing gets sent.')}</div>
-+              'Read-only: nothing gets sent.', '읽기 전용입니다. 아무것도 전송하지 않습니다.')}</div>
-         </div>` : ''}
+@@ -69,7 +69,7 @@ ${this.boost_ ? html`
  
+     <div class="body">
        <div id="pad" class="pad ${this.dragging_ ? 'drag' : ''} ${this.boost_.tint < 0 ? 'grey' : ''}"
 -          title="Colour: the big dot tints the page, the small one its dark parts"
 +          title="${ko('Colour: the big dot tints the page, the small one its dark parts', '큰 점은 페이지 전체의 색을, 작은 점은 어두운 영역의 색을 바꿉니다')}"
            @pointerdown="${this.onPadPointerdown_}">
          <div class="field" style="${this.washStyle_()}">
            ${this.orbitShown_() ? html`
-@@ -113,7 +113,7 @@ ${this.boost_ ? html`
+@@ -95,7 +95,7 @@ ${this.boost_ ? html`
  
        <div class="tiles">
          <button id="dark" class="tile ${this.boost_.dark ? 'on' : ''}"
@@ -970,7 +948,7 @@ index 28a7172..f7dd3ff 100644
            <svg class="anim bulb" width="10" height="17" viewBox="0 0 10 17"
                fill="none" stroke="currentColor" stroke-width="1.25"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-@@ -121,7 +121,7 @@ ${this.boost_ ? html`
+@@ -103,7 +103,7 @@ ${this.boost_ ? html`
              <path d="M3.1 13.9h3.8M3.3 15.7h3.4"/>
            </svg></button>
          <button id="adjust" class="tile ${this.adjustOpen_ ? 'on' : ''}"
@@ -979,7 +957,7 @@ index 28a7172..f7dd3ff 100644
              @click="${this.onAdjustClick_}">
            <svg class="anim sliders" width="15" height="13" viewBox="0 0 15 13"
                fill="none" stroke="currentColor" stroke-width="1.25"
-@@ -132,7 +132,7 @@ ${this.boost_ ? html`
+@@ -114,7 +114,7 @@ ${this.boost_ ? html`
              <rect class="k3" x="8.1" y="9.5" width="3.4" height="2.6" rx="1.3"/>
            </svg></button>
          <button id="noColour" class="tile ${this.boost_.tint < 0 ? 'idle' : ''}"
@@ -988,7 +966,7 @@ index 28a7172..f7dd3ff 100644
            <svg class="anim ban" width="15" height="15" viewBox="0 0 15 15"
                fill="none" stroke="currentColor" stroke-width="1.25"
                stroke-linecap="round" aria-hidden="true">
-@@ -141,20 +141,20 @@ ${this.boost_ ? html`
+@@ -123,20 +123,20 @@ ${this.boost_ ? html`
        </div>
        ${this.adjustOpen_ ? html`
          <div class="adjust">
@@ -1013,7 +991,7 @@ index 28a7172..f7dd3ff 100644
          ${this.fonts_.map(f => html`
            <button class="font ${f.on ? 'on' : ''}" data-font="${f.name}"
                title="${f.label}"
-@@ -164,7 +164,7 @@ ${this.boost_ ? html`
+@@ -146,7 +146,7 @@ ${this.boost_ ? html`
  
        <div class="pair">
          <button id="size" class="tile wide step${this.sizeStep_()}"
@@ -1022,7 +1000,7 @@ index 28a7172..f7dd3ff 100644
            <span class="val">${this.sizeLabel_()}</span>
          </button>
          <button id="case" class="tile wide step${this.caseStep_()}"
-@@ -186,12 +186,12 @@ ${this.boost_ ? html`
+@@ -168,12 +168,12 @@ ${this.boost_ ? html`
          <div class="zap">
            <button class="zap-name" data-index="${i}" title="${zapSelector(z)}"
                @click="${this.onZapPeekClick_}">${zapName(z)}</button>
@@ -1037,7 +1015,7 @@ index 28a7172..f7dd3ff 100644
          <span class="braces anim" aria-hidden="true"><i>{</i><i>}</i></span>
        </button>
  
-@@ -236,7 +236,7 @@ ${this.boost_ ? html`
+@@ -218,7 +218,7 @@ ${this.boost_ ? html`
                stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
                stroke-linejoin="round"></path>
          </svg>
@@ -1046,7 +1024,7 @@ index 28a7172..f7dd3ff 100644
        <div class="seg" role="tablist">
          <button id="segCss" role="tab" class="${this.codeTab_ === 'css' ? 'on' : ''}"
              aria-selected="${this.codeTab_ === 'css'}"
-@@ -257,7 +257,7 @@ ${this.boost_ ? html`
+@@ -239,7 +239,7 @@ ${this.boost_ ? html`
            .value="${this.boost_.js}"></textarea>
      </div>
      <div class="tools">
@@ -1055,7 +1033,7 @@ index 28a7172..f7dd3ff 100644
            @click="${this.onPickClick_}">
          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
            <path d="M12.9 1.1a2 2 0 0 1 2 2c0 .5-.2 1-.6 1.4l-1.6 1.6.5.5c.3.3.3.7 0 1s-.7.3-1 0l-.4-.4-5.9 5.9c-.3.3-.6.4-1 .5l-1.5.3-.9.9c-.3.3-.7.3-1 0s-.3-.7 0-1l.9-.9.3-1.5c.1-.4.2-.7.5-1L9.1 4.5l-.4-.4c-.3-.3-.3-.7 0-1s.7-.3 1 0l.5.5 1.6-1.6c.3-.6.7-.9 1.1-.9z"
-@@ -265,7 +265,7 @@ ${this.boost_ ? html`
+@@ -247,7 +247,7 @@ ${this.boost_ ? html`
            <path d="M9.6 5.6L4 11.2c-.2.2-.3.4-.3.6l-.2 1 1-.2c.2 0 .4-.1.6-.3l5.6-5.6"
                fill="#ededed"></path>
          </svg></button>
@@ -1065,7 +1043,7 @@ index 28a7172..f7dd3ff 100644
          <svg width="18" height="18" viewBox="0 0 18 18" fill="none"
              stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
-index d004c5d..aef54f0 100644
+index 8de18f3b1b0..8f106035ad8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_editor.ts
 @@ -17,7 +17,7 @@ import type {Boost, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
@@ -1074,10 +1052,10 @@ index d004c5d..aef54f0 100644
  import {getHtml} from './boost_editor.html.js';
 -import {improveInRussian, improveWords, zapSelector} from './improve_words.js';
 +import {improveInRussian, improveWords, ko, zapSelector} from './improve_words.js';
- import {REMIX_NAME, remixEnabled, remixFor} from './remix.js';
  
  // A font as the grid shows it: the family the page gets (`name`), and how
-@@ -40,7 +40,7 @@ interface FontFace {
+ // its "Aa" is drawn (the face Arc shows: Futura Medium, DIN Bold…).
+@@ -39,7 +39,7 @@ interface FontFace {
  // matched against every face on the Mac (normalised cross-correlation of
  // the "Aa", 0.95-0.99; S/arc-px/REPORT.md). All of them ship with macOS.
  const MAC_FONTS: FontFace[] = [
@@ -1086,7 +1064,7 @@ index d004c5d..aef54f0 100644
    {name: 'Avenir'}, {name: 'Futura', weight: 500},
    {name: 'DIN Alternate', weight: 700},
    {name: 'Arial Rounded MT Bold'}, {name: 'PT Mono'},
-@@ -278,7 +278,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -273,7 +273,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
          id: '',
          host: state.host,
          name: state.boosts.length ? `Boost ${state.boosts.length + 1}` :
@@ -1095,7 +1073,7 @@ index d004c5d..aef54f0 100644
          enabled: true,
          css: '',
          js: '',
-@@ -375,7 +375,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -370,7 +370,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
    }
  
    protected enabledTitle_(): string {
@@ -1104,7 +1082,7 @@ index d004c5d..aef54f0 100644
    }
  
    // The pad, as Arc's: the hues around its rim, the colour's knob at the
-@@ -506,7 +506,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -501,7 +501,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
    // deepens with each step.
    protected sizeLabel_(): string {
      const size = this.boost_?.size || 100;
@@ -1113,7 +1091,7 @@ index d004c5d..aef54f0 100644
    }
  
    protected sizeStep_(): number {
-@@ -515,7 +515,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -510,7 +510,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
  
    protected caseLabel_(): string {
      const c = this.boost_?.textCase || '';
@@ -1122,7 +1100,7 @@ index d004c5d..aef54f0 100644
    }
  
    protected caseStep_(): number {
-@@ -524,9 +524,9 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -519,9 +519,9 @@ export class MeridianBoostEditorElement extends CrLitElement {
  
    protected caseTitle_(): string {
      const c = this.boost_?.textCase || '';
@@ -1135,7 +1113,7 @@ index d004c5d..aef54f0 100644
    }
  
    protected zapCount_(): string {
-@@ -534,7 +534,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -529,7 +529,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
    }
  
    protected zapLabel_(): string {
@@ -1144,7 +1122,7 @@ index d004c5d..aef54f0 100644
    }
  
    protected words_() {
-@@ -549,17 +549,17 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -544,17 +544,17 @@ export class MeridianBoostEditorElement extends CrLitElement {
        return this.words_().button;
      }
      if (this.signingIn_) {
@@ -1165,7 +1143,7 @@ index d004c5d..aef54f0 100644
    }
  
    // Under the button before the first run: what one click does, and who.
-@@ -585,13 +585,12 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -580,13 +580,12 @@ export class MeridianBoostEditorElement extends CrLitElement {
      const {ok, error} = await this.handler_.runAiSetup(id, 'login');
      if (!ok) {
        this.noteError_ = true;
@@ -1181,7 +1159,7 @@ index d004c5d..aef54f0 100644
      const start = Date.now();
      this.stopSignInPoll_();
      this.signInPoll_ = setInterval(async () => {
-@@ -601,14 +600,14 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -596,14 +595,14 @@ export class MeridianBoostEditorElement extends CrLitElement {
          this.stopSignInPoll_();
          this.signingIn_ = false;
          await this.reload_();
@@ -1198,7 +1176,7 @@ index d004c5d..aef54f0 100644
        }
      }, 2000);
    }
-@@ -621,7 +620,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -616,7 +615,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
    }
  
    protected deleteLabel_(): string {
@@ -1207,7 +1185,7 @@ index d004c5d..aef54f0 100644
    }
  
    // ------------------------------------------------------------ Events
-@@ -685,7 +684,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -680,7 +679,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
  
    protected onNameChange_(e: Event) {
      const name = (e.target as HTMLInputElement).value.trim();
@@ -1216,7 +1194,7 @@ index d004c5d..aef54f0 100644
      this.renaming_ = false;
    }
  
-@@ -895,7 +894,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -890,7 +889,7 @@ export class MeridianBoostEditorElement extends CrLitElement {
                        },
                      }).EyeDropper;
      if (!Dropper) {
@@ -1225,7 +1203,7 @@ index d004c5d..aef54f0 100644
        return;
      }
      let hex = '';
-@@ -921,8 +920,8 @@ export class MeridianBoostEditorElement extends CrLitElement {
+@@ -916,8 +915,8 @@ export class MeridianBoostEditorElement extends CrLitElement {
      const js = this.shadowRoot.querySelector<HTMLTextAreaElement>('#js');
      const jsChanged = (js?.value || '') !== (this.boost_?.js || '');
      this.change_({css: css?.value || '', js: js?.value || ''});
@@ -1237,7 +1215,7 @@ index d004c5d..aef54f0 100644
  
    protected async onImproveClick_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts b/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts
-index 8e5099e..6727f81 100644
+index 8e5099e2d32..6727f81f5f7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.html.ts
 @@ -2,6 +2,7 @@
@@ -1258,7 +1236,7 @@ index 8e5099e..6727f81 100644
        <span class="detail">${this.detail_}</span>` : ''}</span>
      ${this.stopLabel_ ? html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
-index 47e579b..f2d336f 100644
+index 56c5869ba9a..cf48c27e3d8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/boost_magic.ts
 @@ -2,6 +2,7 @@
@@ -1269,7 +1247,7 @@ index 47e579b..f2d336f 100644
  import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
  
  import {getCss} from './boost_magic.css.js';
-@@ -95,7 +96,7 @@ export class MeridianBoostMagicElement extends CrLitElement {
+@@ -93,7 +94,7 @@ export class MeridianBoostMagicElement extends CrLitElement {
      this.watch_();
      this.place_();
      if (s.state === 'running') {
@@ -1279,7 +1257,7 @@ index 47e579b..f2d336f 100644
        this.stop_ = s.stop || null;
        this.stopLabel_ = s.stop ? (s.stopLabel || 'Enough, keep this') : '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/chat.html.ts b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
-index 7366da6..11c701c 100644
+index 7366da64158..11c701ca4b9 100644
 --- a/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/chat.html.ts
 @@ -2,6 +2,7 @@
@@ -1373,7 +1351,7 @@ index 7366da6..11c701c 100644
      </div>
    </section>
 diff --git a/chrome/browser/resources/webui_browser/meridian/chat.ts b/chrome/browser/resources/webui_browser/meridian/chat.ts
-index 6dc8708..5353859 100644
+index 6dc8708315f..53538590c69 100644
 --- a/chrome/browser/resources/webui_browser/meridian/chat.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/chat.ts
 @@ -8,6 +8,7 @@
@@ -1419,7 +1397,7 @@ index 6dc8708..5353859 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
-index ad21e39..71f2135 100644
+index ad21e39e559..71f2135f686 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.html.ts
 @@ -2,6 +2,7 @@
@@ -1525,7 +1503,7 @@ index ad21e39..71f2135 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index fe08a49..7f40c27 100644
+index fe08a4930d3..7f40c27ae07 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -6,6 +6,7 @@
@@ -1758,7 +1736,7 @@ index fe08a49..7f40c27 100644
                  ])));
      if (this.searchboxProfile_ !== this.profileId) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/crash_ask.ts b/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
-index bb69491..b420c39 100644
+index bb694917986..b420c39dd2e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/crash_ask.ts
 @@ -27,7 +27,7 @@ export function crashAskText(): CrashAskText {
@@ -1784,7 +1762,7 @@ index bb69491..b420c39 100644
  }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.html.ts b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
-index 2583e50..8e0bfb3 100644
+index 2583e503dde..8e0bfb38aed 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.html.ts
 @@ -2,6 +2,7 @@
@@ -1812,7 +1790,7 @@ index 2583e50..8e0bfb3 100644
            @click="${this.onShareClick_}">${icon('monitor', 10)}</button>
      ` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/fav.ts b/chrome/browser/resources/webui_browser/meridian/fav.ts
-index c67fe97..0f17a10 100644
+index c67fe979e05..0f17a10e17b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/fav.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/fav.ts
 @@ -4,6 +4,7 @@
@@ -1833,7 +1811,7 @@ index c67fe97..0f17a10 100644
      this.sharing_ = alerts.includes(TabAlertState.kTabCapturing);
      this.call_ = !!this.host?.isCallTab(this.tab_);
 diff --git a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
-index 5ecdcec..78bf824 100644
+index 5f8bccb653b..72b84b065f7 100644
 --- a/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/hero_picker.ts
 @@ -12,6 +12,7 @@
@@ -1844,7 +1822,7 @@ index 5ecdcec..78bf824 100644
  import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
  import type {TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
  
-@@ -59,17 +60,17 @@ const HEROES: Hero[] = RU ?
+@@ -58,17 +59,17 @@ const HEROES: Hero[] = RU ?
      ] :
      [
        {id: 'developer', k: 'dev', c: '#3a6dff', c2: '#0f1c4d', glow: '#4f7cff', objs: ['brace', 'cursor', 'term', 'chip', 'slash'],
@@ -1854,9 +1832,9 @@ index 5ecdcec..78bf824 100644
 +       chips: ['wb', 'agents', 'mc'], cta: ko('Play as Developer', '개발자로 시작하기')},
        {id: 'designer', k: 'des', c: '#ff4b55', c2: '#5a0d16', glow: '#ff5a5f', objs: ['brush', 'swatch', 'star', 'pen', 'swatch2'],
 -       name: 'Designer', say: 'I’ll add Studio — a designer’s workspace with AI: open any site, click an element and say in words what to change. Everything else in the browser stays as handy as you’re used to.',
--       chips: ['studio', 'kit', 'remix'], cta: 'Play as Designer'},
+-       chips: ['studio', 'kit'], cta: 'Play as Designer'},
 +       name: ko('Designer', '디자이너'), say: ko('I’ll add Studio — a designer’s workspace with AI: open any site, click an element and say in words what to change. Everything else in the browser stays as handy as you’re used to.', 'AI와 디자인을 수정할 수 있는 스튜디오를 추가합니다. 사이트에서 요소를 클릭하고 원하는 변경 사항을 말해 보세요.'),
-+       chips: ['studio', 'kit', 'remix'], cta: ko('Play as Designer', '디자이너로 시작하기')},
++       chips: ['studio', 'kit'], cta: ko('Play as Designer', '디자이너로 시작하기')},
        {id: 'manager', k: 'man', c: '#ff9a3d', c2: '#5a2a07', glow: '#ff9a4d', objs: ['note', 'check', 'sun', 'coffee', 'check2'],
 -       name: 'Manager', say: 'I’ll add a helper for tasks and reports: ask in words and AI drafts a task summary, a report or an email. It never sends anything without your confirmation. Everything else stays as handy as you’re used to.',
 -       chips: ['reports', 'control', 'studio'], cta: 'Play as Manager'},
@@ -1869,14 +1847,13 @@ index 5ecdcec..78bf824 100644
 +       chips: ['tabs', 'search'], cta: ko('Just browse', '웹 탐색 시작하기')},
      ];
  
- // A feature: its name, what it is and why, its icon ('' — Remix's own mark).
-@@ -87,16 +88,16 @@ export const HERO_CHIPS: Record<string, [string, string, IconName|'']> = RU ?
+ // A feature: its name, what it is and why, its icon.
+@@ -85,15 +86,15 @@ export const HERO_CHIPS: Record<string, [string, string, IconName]> = RU ?
        search: ['Поиск по вкладкам', keyText('⌘T находит любую открытую вкладку за секунду.'), 'search'],
      } :
      {
 -      studio: ['Studio', 'Describe the task in words — AI shows its steps and the result appears beside it. Any change can be undone.', 'sparkles'],
 -      kit: ['Designer kit', 'Eyedropper, fonts, spacing and contrast check on any site — one shortcut away.', 'search'],
--      remix: ['Remix', 'Mix a site with another site or a picture and get a new design option in a minute.', ''],
 -      wb: ['Workbench', 'The agent writes code in the terminal while your site stays open beside it — you see the result right away.', 'terminal'],
 -      agents: ['Agents in the browser', 'The agent opens pages, clicks and checks that everything works.', 'globe'],
 -      mc: ['Mission Control', 'All running agents on one screen: who is working and who is waiting for you.', 'grid'],
@@ -1886,7 +1863,6 @@ index 5ecdcec..78bf824 100644
 -      search: ['Tab search', keyText('⌘T finds any open tab in a second.'), 'search'],
 +      studio: [ko('Studio', '스튜디오'), ko('Describe the task in words — AI shows its steps and the result appears beside it. Any change can be undone.', '작업을 설명하면 AI가 진행 과정을 보여 주고 옆에 결과를 표시합니다. 변경 사항은 되돌릴 수 있습니다.'), 'sparkles'],
 +      kit: [ko('Designer kit', '디자인 도구'), ko('Eyedropper, fonts, spacing and contrast check on any site — one shortcut away.', '단축키 하나로 사이트의 색상, 글꼴, 간격, 명암비를 확인할 수 있습니다.'), 'search'],
-+      remix: [ko('Remix', '리믹스'), ko('Mix a site with another site or a picture and get a new design option in a minute.', '사이트에 다른 사이트나 이미지의 스타일을 적용해 새로운 디자인을 만들어 보세요.'), ''],
 +      wb: [ko('Workbench', '워크벤치'), ko('The agent writes code in the terminal while your site stays open beside it — you see the result right away.', '에이전트가 터미널에서 코드를 작성하는 동안 옆에 열린 사이트에서 결과를 확인할 수 있습니다.'), 'terminal'],
 +      agents: [ko('Agents in the browser', '브라우저 에이전트'), ko('The agent opens pages, clicks and checks that everything works.', '에이전트가 페이지를 열고 클릭해 제대로 작동하는지 확인합니다.'), 'globe'],
 +      mc: [ko('Mission Control', '미션 컨트롤'), ko('All running agents on one screen: who is working and who is waiting for you.', '작업 중이거나 응답을 기다리는 에이전트를 한 화면에서 확인할 수 있습니다.'), 'grid'],
@@ -1897,7 +1873,7 @@ index 5ecdcec..78bf824 100644
      };
  
  export const HERO_TEXT = RU ?
-@@ -110,13 +111,13 @@ export const HERO_TEXT = RU ?
+@@ -107,13 +108,13 @@ export const HERO_TEXT = RU ?
        note: 'Догадка — по приложениям на этом компьютере. Никуда не отправляется.',
      } :
      {
@@ -1919,7 +1895,7 @@ index 5ecdcec..78bf824 100644
  
  // Where the objects sit: angle°, distance, tilt, in front ('f') or behind.
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.html.ts b/chrome/browser/resources/webui_browser/meridian/home.html.ts
-index 1c705bb..aaf2313 100644
+index 1c705bb79c9..aaf2313c54f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.html.ts
 @@ -2,6 +2,7 @@
@@ -2002,7 +1978,7 @@ index 1c705bb..aaf2313 100644
          <span>${this.tipText_}</span>
        </div>`)}
 diff --git a/chrome/browser/resources/webui_browser/meridian/home.ts b/chrome/browser/resources/webui_browser/meridian/home.ts
-index fe81520..d3ff421 100644
+index fe81520c809..d3ff4216472 100644
 --- a/chrome/browser/resources/webui_browser/meridian/home.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/home.ts
 @@ -6,6 +6,7 @@
@@ -2115,7 +2091,7 @@ index fe81520..d3ff421 100644
  
    private startTips_() {
 diff --git a/chrome/browser/resources/webui_browser/meridian/improve_words.ts b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
-index e0608cb..ead1bf1 100644
+index e0608cb6f8b..ead1bf1967a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/improve_words.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/improve_words.ts
 @@ -12,14 +12,23 @@ function uiLanguage(): string {
@@ -2162,7 +2138,7 @@ index e0608cb..ead1bf1 100644
      button: 'Убрать лишнее',
      looking: 'Смотрю страницу…',
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.html.ts b/chrome/browser/resources/webui_browser/meridian/item.html.ts
-index c64ba8f..9a35846 100644
+index c64ba8f0d0f..9a3584613b3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.html.ts
 @@ -2,6 +2,7 @@
@@ -2222,7 +2198,7 @@ index c64ba8f..9a35846 100644
      ` : ''}
    </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/item.ts b/chrome/browser/resources/webui_browser/meridian/item.ts
-index a06c241..ab06f70 100644
+index a06c241eb1e..ab06f70efe3 100644
 --- a/chrome/browser/resources/webui_browser/meridian/item.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/item.ts
 @@ -5,6 +5,7 @@
@@ -2243,7 +2219,7 @@ index a06c241..ab06f70 100644
      this.sharing_ = alerts.includes(TabAlertState.kTabCapturing);
      this.call_ = !!this.host?.isCallTab(this.tab_);
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.html.ts b/chrome/browser/resources/webui_browser/meridian/library.html.ts
-index a74eb76..16d54d3 100644
+index a74eb7698ef..16d54d38486 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library.html.ts
 @@ -43,7 +43,7 @@ export function getHtml(this: MeridianLibraryElement) {
@@ -2429,7 +2405,7 @@ index a74eb76..16d54d3 100644
    </div>` : ''}
  ${this.toast_ ? html`<div id="toast" role="status">${this.toast_}</div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/library.ts b/chrome/browser/resources/webui_browser/meridian/library.ts
-index 5291784..093faf5 100644
+index 5291784b86e..093faf51717 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library.ts
 @@ -251,7 +251,7 @@ export class MeridianLibraryElement extends CrLitElement {
@@ -2562,7 +2538,7 @@ index 5291784..093faf5 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/library_util.ts b/chrome/browser/resources/webui_browser/meridian/library_util.ts
-index f547504..acb8335 100644
+index f5475040334..acb83354838 100644
 --- a/chrome/browser/resources/webui_browser/meridian/library_util.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/library_util.ts
 @@ -53,26 +53,26 @@ function ruPlural(n: number, one: string, few: string, many: string): string {
@@ -2679,7 +2655,7 @@ index f547504..acb8335 100644
  
  export function favicon(url: string, size = 16): string {
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
-index 3f4abbe..1a22b47 100644
+index 3f4abbe1e6b..1a22b478dce 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.html.ts
 @@ -16,7 +16,7 @@ export function getHtml(this: MeridianMacAskElement) {
@@ -2692,7 +2668,7 @@ index 3f4abbe..1a22b47 100644
    <div class="acts">
      ${this.look_.buttons.map(b => html`
 diff --git a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
-index 3b5ec63..7cdd4ff 100644
+index 3b5ec639859..7cdd4ffb38c 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mac_ask.ts
 @@ -10,7 +10,7 @@
@@ -2801,7 +2777,7 @@ index 3b5ec63..7cdd4ff 100644
        };
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/member_card.html.ts b/chrome/browser/resources/webui_browser/meridian/member_card.html.ts
-index 43e8b70..3e1b11d 100644
+index 43e8b70db4d..3e1b11de259 100644
 --- a/chrome/browser/resources/webui_browser/meridian/member_card.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/member_card.html.ts
 @@ -2,6 +2,7 @@
@@ -2825,7 +2801,7 @@ index 43e8b70..3e1b11d 100644
        <div class="since">Member since ${this.sinceText_}</div>
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
-index ea96e68..7f598e1 100644
+index ea96e68c37d..7f598e17740 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
 @@ -2,6 +2,7 @@
@@ -3009,7 +2985,7 @@ index ea96e68..7f598e1 100644
        </aside>
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
-index 7f69bea..c94f177 100644
+index 7f69beab5cd..c94f1778ffd 100644
 --- a/chrome/browser/resources/webui_browser/meridian/mission.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
 @@ -7,6 +7,7 @@
@@ -3202,7 +3178,7 @@ index 7f69bea..c94f177 100644
          duration: d < 60 ? `${d}s` :
              d < 3600     ? `${Math.floor(d / 60)}m` :
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 01f55f7..4e7ec9d 100644
+index 9bc7f55f901..292b70703d8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -86,7 +86,7 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -3230,7 +3206,7 @@ index 01f55f7..4e7ec9d 100644
              ${this.signInNote_ ? html`
                <p id="signInNote" class="whisper">${this.signInNote_}</p>` :
                  ''}
-@@ -110,21 +110,21 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -110,22 +110,23 @@ export function getHtml(this: MeridianOnboardingElement) {
          ${this.step_ === 'arc' && this.arc_ ? html`
            ${this.sources_.length ? html`
              <div class="sources" role="radiogroup"
@@ -3243,9 +3219,11 @@ index 01f55f7..4e7ec9d 100644
 -                  ${tr(`Из ${this.nameOf_(k)}`, `From ${this.nameOf_(k)}`)}</button>`)}
 +                  ${tr(`Из ${this.nameOf_(k)}`, `From ${this.nameOf_(k)}`, `${this.nameOf_(k)}에서 가져오기`)}</button>`)}
              </div>` : ''}
-           <h2>${tr(`Перенести всё из ${this.sourceName_}`,
+           <h2>${tr(this.source_ === 'yandex' ? 'Импорт из Яндекс Браузера' :
+                        `Перенести всё из ${this.sourceName_}`,
 -                   `Bring everything from ${this.sourceName_}`)}</h2>
-+                   `Bring everything from ${this.sourceName_}`, `${this.sourceName_}에서 모두 가져오기`)}</h2>
++                   `Bring everything from ${this.sourceName_}`,
++                   `${this.sourceName_}에서 모두 가져오기`)}</h2>
            ${isMac && this.arc_.needsAccess ? html`
              <p class="whisper top">${this.accessText_()}</p>
              <button id="fullDisk" class="pill"
@@ -3256,7 +3234,7 @@ index 01f55f7..4e7ec9d 100644
            ` : html`
            <p class="whisper top">${this.moveText_()}</p>
            ${this.limited_ ? html`
-@@ -147,14 +147,14 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -169,14 +170,14 @@ export function getHtml(this: MeridianOnboardingElement) {
                  <span class="opt-ic">${icon('lock', 16)}</span>
                  ${isMac ? html`
                  <span><b>${tr('Остаться в аккаунтах на сайтах',
@@ -3274,7 +3252,7 @@ index 01f55f7..4e7ec9d 100644
                    <em>${tr(`И входы на сайты, если ${this.sourceName_} ` +
                                 'даёт их прочитать другому браузеру. Chrome ' +
                                 'и некоторые другие держат их только для ' +
-@@ -162,7 +162,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -184,7 +185,7 @@ export function getHtml(this: MeridianOnboardingElement) {
                             `And sign-ins where ${this.sourceName_} lets ` +
                                 'another browser read them: Chrome and ' +
                                 'others lock theirs to themselves, and then ' +
@@ -3283,7 +3261,7 @@ index 01f55f7..4e7ec9d 100644
                  </span>`}
                  <span class="tick">${icon('check', 13)}</span>
                </button>` : ''}
-@@ -170,28 +170,28 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -192,28 +193,28 @@ export function getHtml(this: MeridianOnboardingElement) {
            ${this.canStartFresh_ ? html`
              <button id="fresh" class="link" @click="${this.onFreshClick_}">
                ${tr('Лучше начать с чистого листа',
@@ -3318,7 +3296,7 @@ index 01f55f7..4e7ec9d 100644
                </button>
              </div>
              <div class="think" ?hidden="${!this.thinking_}">
-@@ -213,7 +213,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -235,7 +236,7 @@ export function getHtml(this: MeridianOnboardingElement) {
                  'To suggest spaces and favorites that fit you, ' +
                      `${this.aiName_()} gets your space names and the sites ` +
                      'you use, never your pages, passwords or history, and ' +
@@ -3327,7 +3305,7 @@ index 01f55f7..4e7ec9d 100644
              <p class="whisper">${tr(
                  'Meridian предложит пространства и избранное под вас. Всё ' +
                      'происходит на вашем компьютере: ничего никуда не ' +
-@@ -221,12 +221,12 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -243,12 +244,12 @@ export function getHtml(this: MeridianOnboardingElement) {
                      'согласитесь.',
                  'Meridian suggests spaces and favorites that fit you. This ' +
                      'happens on your computer: nothing is sent anywhere, ' +
@@ -3342,7 +3320,7 @@ index 01f55f7..4e7ec9d 100644
            </div>
            <div class="pv-window">
              <div class="pv-side">
-@@ -260,18 +260,18 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -282,18 +283,18 @@ export function getHtml(this: MeridianOnboardingElement) {
          ${this.step_ === 'claude' ? html`
            <div class="claude-step">
              <h2>${tr('Claude нужно быстро перезапустить',
@@ -3364,7 +3342,7 @@ index 01f55f7..4e7ec9d 100644
              <meridian-allow-mock></meridian-allow-mock>
              <p class="whisper small">${tr(
                  'Слова там могут немного отличаться. Meridian тоже может ' +
-@@ -279,26 +279,26 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -301,26 +302,26 @@ export function getHtml(this: MeridianOnboardingElement) {
                      'разрешите и это.',
                  'Its words may differ a little. Meridian may ask too ' +
                      'before Claude changes something here: Allow that as ' +
@@ -3396,7 +3374,7 @@ index 01f55f7..4e7ec9d 100644
            <div class="showcase">
              <meridian-showcase @meridian-showcase="${this.onMeridianShowcase_}">
              </meridian-showcase>
-@@ -308,53 +308,53 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -330,29 +331,29 @@ export function getHtml(this: MeridianOnboardingElement) {
            <div class="hero">
              <div class="mark">${icon('link', 46)}</div>
              <h2>${tr('Открывать ссылки в Meridian?',
@@ -3431,9 +3409,14 @@ index 01f55f7..4e7ec9d 100644
 +                   ' to open a new tab or find anything you had open.', ' 키를 눌러 새 탭을 열거나 열어 둔 항목을 찾으세요.')}</p>
              ${this.note_ ? html`<p class="whisper">${this.note_}</p>` : ''}
              ${this.passwordsFile_ ? html`
-               <button id="passwordsFile" class="pill"
+               ${this.csvProfiles_().length ? html`
+@@ -381,27 +382,27 @@ export function getHtml(this: MeridianOnboardingElement) {
+               <button id="passwordsFile" class="pill" ?disabled="${!!this.busy_}"
                    @click="${this.onPasswordsFileClick_}">
-                 ${icon('lock', 15)} ${tr('Импортировать пароли из файла',
+                 ${icon('lock', 15)} ${this.csvProfiles_().length ?
+-                    tr('Открыть менеджер паролей', 'Open password manager') :
++                    tr('Открыть менеджер паролей', 'Open password manager', '비밀번호 관리자 열기') :
+                     tr('Импортировать пароли из файла',
 -                                         'Import passwords from a file')}</button>` : ''}
 +                                         'Import passwords from a file', '파일에서 비밀번호 가져오기')}</button>` : ''}
              <div class="tries ${this.showGetClaude_() ? 'four' : ''}">
@@ -3463,7 +3446,7 @@ index 01f55f7..4e7ec9d 100644
                </button>
                <!-- No agent at all: Claude, as a tile of the same grid. -->
                ${this.showGetClaude_() ? html`
-@@ -362,9 +362,9 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -409,9 +410,9 @@ export function getHtml(this: MeridianOnboardingElement) {
                      @click="${this.onGetClaudeClick_}">
                    <span class="try-ic">${icon('external', 17)}</span>
                    <b>${tr(`Установить ${claudeApp.replace(' for ', ' для ')}`,
@@ -3475,7 +3458,7 @@ index 01f55f7..4e7ec9d 100644
                  </button>` : ''}
              </div>
              ${this.desktopConnected_ && !this.canRestartClaude_ ? html`
-@@ -373,16 +373,16 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -420,16 +421,16 @@ export function getHtml(this: MeridianOnboardingElement) {
                      tr('Перезапустите Claude и попросите его что-нибудь ' +
                             'сделать в Meridian.',
                         'Restart Claude, then ask it to do something in ' +
@@ -3495,7 +3478,7 @@ index 01f55f7..4e7ec9d 100644
                      ''}
                </div>` : ''}
              ${this.restartApps_.length ? html`
-@@ -392,7 +392,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -439,7 +440,7 @@ export function getHtml(this: MeridianOnboardingElement) {
              ${this.canUndo_ ? html`
                <button id="undoSetup" class="link"
                    @click="${this.onUndoSetupClick_}">${
@@ -3504,7 +3487,7 @@ index 01f55f7..4e7ec9d 100644
                  ''}
              <!-- Last, so nothing above moves when it comes in. -->
              ${this.checks_.length ? html`
-@@ -440,7 +440,7 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -487,7 +488,7 @@ export function getHtml(this: MeridianOnboardingElement) {
      <div class="confirm" role="dialog" aria-modal="true">
        <div class="card">
          <h3>${tr('Mac попросит разрешение',
@@ -3513,7 +3496,7 @@ index 01f55f7..4e7ec9d 100644
          <p>${tr(
              'Чтобы вы остались в аккаунтах на сайтах, Meridian скопирует ' +
                  `входы, сохранённые пароли и карты из ${this.sourceName_}. ` +
-@@ -449,11 +449,11 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -496,11 +497,11 @@ export function getHtml(this: MeridianOnboardingElement) {
              'To keep you signed in to your sites, Meridian copies ' +
                  `${this.sourceName_}’s sign-ins, saved passwords and ` +
                  'cards. Your Mac will ask whether Meridian may read them: ' +
@@ -3528,7 +3511,7 @@ index 01f55f7..4e7ec9d 100644
          <div class="mac-ask">
            <meridian-mac-ask kind="keychain" .app="${this.keychainName_}">
            </meridian-mac-ask>
-@@ -466,21 +466,21 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -513,21 +514,21 @@ export function getHtml(this: MeridianOnboardingElement) {
              `Nothing leaves your computer, and ${this.sourceName_} stays ` +
                  'as it is. Pressed Deny? Your tabs and bookmarks still come ' +
                  'over; bring the sign-ins later from ' +
@@ -3554,7 +3537,7 @@ index 01f55f7..4e7ec9d 100644
          <p>${tr(
              'Claude закроется и откроется снова, чтобы работать с ' +
                  'Meridian. Если там есть несохранённое, Claude сначала ' +
-@@ -491,14 +491,14 @@ export function getHtml(this: MeridianOnboardingElement) {
+@@ -538,14 +539,14 @@ export function getHtml(this: MeridianOnboardingElement) {
                  'you have unsaved work there, Claude asks first, and ' +
                  'nothing is forced. A first request will be waiting in ' +
                  'Claude and on your clipboard. It only runs if you press ' +
@@ -3573,10 +3556,10 @@ index 01f55f7..4e7ec9d 100644
        </div>
      </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 21dbcd3..7176843 100644
+index de7174415e4..557607d1ad4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-@@ -44,7 +44,7 @@ const RESTART_TO_USE =
+@@ -46,7 +46,7 @@ const RESTART_TO_USE =
  function namesText(names: string[]): string {
    return names.length < 2 ?
        names.join('') :
@@ -3585,7 +3568,7 @@ index 21dbcd3..7176843 100644
            names[names.length - 1]}`;
  }
  
-@@ -75,27 +75,31 @@ const FAV_COLORS: Record<string, string> = {
+@@ -77,27 +77,31 @@ const FAV_COLORS: Record<string, string> = {
  
  // A count and its word in the browser's language: "1 profile", "12 open
  // tabs"; «1 профиль», «3 профиля», «12 профилей». `word` is one of WORDS.
@@ -3629,7 +3612,7 @@ index 21dbcd3..7176843 100644
    if (!improveInRussian()) {
      return `${n.toLocaleString('en-US')} ${n === 1 ? w.en[0] : w.en[1]}`;
    }
-@@ -120,7 +124,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
+@@ -122,7 +126,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
        // Safari: the tabs that were open in it (its last session).
        p.todayCount ? count(p.todayCount, 'openTab') : '',
        p.historyCount ?
@@ -3638,8 +3621,8 @@ index 21dbcd3..7176843 100644
            '',
      ].filter(x => x);
    }
-@@ -131,7 +135,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
-       p.pinnedCount ? count(p.pinnedCount, 'bookmark') : '',
+@@ -134,7 +138,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
+       kind === 'yandex' && p.favoriteCount ? count(p.favoriteCount, 'favorite') : '',
        p.passwordCount ? count(p.passwordCount, 'password') : '',
        p.historyCount ?
 -          count(p.historyCount, 'page') + tr(' истории', ' of history') :
@@ -3647,7 +3630,7 @@ index 21dbcd3..7176843 100644
            '',
      ].filter(x => x);
    }
-@@ -140,7 +144,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
+@@ -143,7 +147,7 @@ export function statsOf(kind: string, p: ArcPreview): string[] {
      count(p.pinnedCount + p.todayCount, 'tab'),
      p.favoriteCount ? count(p.favoriteCount, 'favorite') : '',
      p.historyCount ?
@@ -3656,7 +3639,7 @@ index 21dbcd3..7176843 100644
          '',
    ].filter(x => x);
  }
-@@ -430,10 +434,10 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -517,10 +521,10 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (!isMac) {
        // Windows: the menu at the left of the top bar (sidebar.ts).
        return tr(`меню Meridian › Import from ${this.sourceName_}`,
@@ -3669,7 +3652,7 @@ index 21dbcd3..7176843 100644
          `Meridian › Import from Another Browser (${this.sourceName_})`;
    }
  
-@@ -447,7 +451,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -534,7 +538,7 @@ export class MeridianOnboardingElement extends CrLitElement {
              '«Import from Another Browser…» в меню Meridian.',
          `macOS keeps ${n}’s bookmarks and history private. Turn on ` +
              'Meridian in System Settings › Privacy & Security › Full Disk ' +
@@ -3678,16 +3661,16 @@ index 21dbcd3..7176843 100644
    }
  
    protected moveText_(): string {
-@@ -457,7 +461,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -544,7 +548,7 @@ export class MeridianOnboardingElement extends CrLitElement {
            'Ваши пространства, закреплённые вкладки и избранное переедут ' +
                'как есть. Arc останется нетронутым.',
            'Your spaces, pinned tabs and favorites move over as they are. ' +
 -              'Arc stays untouched.');
 +              'Arc stays untouched.', '스페이스, 고정 탭, 즐겨찾기를 그대로 가져옵니다. Arc의 데이터는 변경되지 않습니다.');
      }
-     if (this.limited_ && this.arc_?.todayCount) {
-       return tr(
-@@ -466,21 +470,21 @@ export class MeridianOnboardingElement extends CrLitElement {
+     if (this.source_ === 'yandex') {
+       return tr('Каждый профиль и именованная группа получат своё пространство. ' +
+@@ -558,21 +562,21 @@ export class MeridianOnboardingElement extends CrLitElement {
                `переедет. ${n} останется нетронутым.`,
            `Your ${n} bookmarks become pinned tabs in a space, the tabs you ` +
                `had open go to Today, and your history comes too. ${n} ` +
@@ -3712,7 +3695,7 @@ index 21dbcd3..7176843 100644
    }
  
    protected limitedText_(): string {
-@@ -488,13 +492,13 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -580,13 +584,13 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (this.arc_?.todayCount) {
        return tr(
            `Пароли и входы на сайты из ${n} не переносятся: они останутся там.`,
@@ -3728,15 +3711,17 @@ index 21dbcd3..7176843 100644
    }
  
    // Safari: macOS's Full Disk Access, where Meridian can be allowed.
-@@ -581,14 +585,14 @@ export class MeridianOnboardingElement extends CrLitElement {
-       ai: '',
-       signin: '',
-       arc: this.arc_ && !this.arc_.needsAccess ?
--          tr('Перенести всё', 'Bring everything') :
+@@ -676,15 +680,15 @@ export class MeridianOnboardingElement extends CrLitElement {
+           this.options_ && (this.options_.profiles.length !== this.profiles_.length ||
+               this.categories_().some(c => !this.options_![c.key]) ||
+               this.arc_.loginsAvailable && !this.withLogins_) ?
+-              tr('Перенести выбранное', 'Bring selected') :
+-              tr('Перенести всё', 'Bring everything') :
 -          tr('Продолжить', 'Continue'),
 -      tailor: tr('Предложить настройку', 'Suggest a setup'),
 -      preview: tr('Отлично', 'Looks great'),
-+          tr('Перенести всё', 'Bring everything', '모두 가져오기') :
++              tr('Перенести выбранное', 'Bring selected', '선택한 항목 가져오기') :
++              tr('Перенести всё', 'Bring everything', '모두 가져오기') :
 +          tr('Продолжить', 'Continue', '계속'),
 +      tailor: tr('Предложить настройку', 'Suggest a setup', '설정 추천받기'),
 +      preview: tr('Отлично', 'Looks great', '이대로 적용'),
@@ -3749,8 +3734,8 @@ index 21dbcd3..7176843 100644
 +      done: tr('Начать', 'Start browsing', '브라우징 시작'),
      }[this.step_];
      // (Here, not when the preview is read: in the page's language.)
-     this.stats_ = this.arc_ ? statsOf(this.source_, this.arc_) : [];
-@@ -640,23 +644,24 @@ export class MeridianOnboardingElement extends CrLitElement {
+     this.stats_ = this.arc_ && (!this.options_ || this.options_.profiles.length) ?
+@@ -738,23 +742,24 @@ export class MeridianOnboardingElement extends CrLitElement {
    // The line under the preview: what stays, and that a click leaves out.
    protected previewNote_(): string {
      const n = this.keptSpaces_.length;
@@ -3781,7 +3766,7 @@ index 21dbcd3..7176843 100644
    }
  
    // Whether this setup is worked out by an AI, so the words can say so.
-@@ -821,7 +826,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -919,7 +924,7 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (this.busy_) {
        return;
      }
@@ -3790,7 +3775,7 @@ index 21dbcd3..7176843 100644
      const {isDefault} = await this.handler_.setDefaultBrowser();
      this.busy_ = '';
      if (isDefault) {
-@@ -846,7 +851,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -944,7 +949,7 @@ export class MeridianOnboardingElement extends CrLitElement {
          `Перезапустите ${namesText(this.restartApps_)} и попросите ` +
              `${many ? 'их' : 'его'} что-нибудь сделать в Meridian.`,
          `Restart ${namesText(this.restartApps_)}, then ask ` +
@@ -3799,7 +3784,7 @@ index 21dbcd3..7176843 100644
    }
  
    // One Yes: everything found is connected, with control of the browser
-@@ -893,7 +898,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -991,7 +996,7 @@ export class MeridianOnboardingElement extends CrLitElement {
                `работать с Meridian (${reasons}). В списке ниже есть кнопка, ` +
                'чтобы попробовать ещё раз.',
            `${namesText(real)} can’t use Meridian yet (${reasons}). The list ` +
@@ -3808,7 +3793,7 @@ index 21dbcd3..7176843 100644
      }
      this.aiYes_ = true;
      this.steps_ = this.tourSteps_();
-@@ -914,15 +919,15 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1012,15 +1017,15 @@ export class MeridianOnboardingElement extends CrLitElement {
          await this.handler_.runAiSetup('claude-code', 'login');
      if (!ok) {
        this.signInNote_ =
@@ -3827,7 +3812,7 @@ index 21dbcd3..7176843 100644
      this.waitForSignIn_(() => {
        this.busy_ = '';
        this.signInNote_ = '';
-@@ -969,7 +974,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1067,7 +1072,7 @@ export class MeridianOnboardingElement extends CrLitElement {
              'Вход ещё не выполнен. Попробуйте ещё раз или закончите позже ' +
                  'из списка в конце.',
              'Not signed in yet. Try again, or finish later from the list ' +
@@ -3836,7 +3821,7 @@ index 21dbcd3..7176843 100644
          this.checkNote_ = this.signInNote_;
        }
      };
-@@ -1012,15 +1017,15 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1110,15 +1115,15 @@ export class MeridianOnboardingElement extends CrLitElement {
              id === 'claude-code' ? 'claude' : id);
          if (!ok) {
            this.checkNote_ = tr(`${check.name} не подключился: ${output}`,
@@ -3855,7 +3840,7 @@ index 21dbcd3..7176843 100644
          const {ok, message} = check.fix === 'restart-desktop' ?
              await this.handler_.restartClaudeDesktop() :
              await this.handler_.openInClaude('');
-@@ -1035,14 +1040,14 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1133,14 +1138,14 @@ export class MeridianOnboardingElement extends CrLitElement {
              'claude-code', check.fix === 'update' ? 'install' : 'login');
          if (!ok) {
            this.checkNote_ =
@@ -3873,7 +3858,7 @@ index 21dbcd3..7176843 100644
          this.waitForSignIn_(() => {
            this.checkNote_ = '';
            this.runChecks_();
-@@ -1067,7 +1072,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1165,7 +1170,7 @@ export class MeridianOnboardingElement extends CrLitElement {
  
    protected async onRestartGoClick_() {
      this.confirmRestart_ = false;
@@ -3882,7 +3867,7 @@ index 21dbcd3..7176843 100644
      const {message} = await this.handler_.restartClaudeDesktop();
      this.restartNote_ = message;
    }
-@@ -1078,7 +1083,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1176,7 +1181,7 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (this.busy_) {
        return;
      }
@@ -3891,7 +3876,7 @@ index 21dbcd3..7176843 100644
      this.restartNote_ = '';
      const {ok, message} = await this.handler_.openInClaude('');
      this.busy_ = '';
-@@ -1101,7 +1106,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1199,7 +1204,7 @@ export class MeridianOnboardingElement extends CrLitElement {
    protected onUndoSetupClick_() {
      this.handler_.undoSetup();
      this.canUndo_ = false;
@@ -3899,8 +3884,8 @@ index 21dbcd3..7176843 100644
 +    this.note_ = tr('Всё вернулось как было.', 'Back to how it was.', '원래 설정으로 되돌렸습니다.');
    }
  
-   // Meridian's Passwords, where Import passwords takes the browser's file.
-@@ -1142,7 +1147,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+   protected async onCsvDeleteClick_() {
+@@ -1315,7 +1320,7 @@ export class MeridianOnboardingElement extends CrLitElement {
        this.confirmLogins_ = true;
        return;
      }
@@ -3909,7 +3894,7 @@ index 21dbcd3..7176843 100644
      // What this move says, from scratch: moving in again (Back, then Bring
      // everything) says it once, not twice.
      const notes: string[] = [];
-@@ -1156,7 +1161,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1343,7 +1348,7 @@ export class MeridianOnboardingElement extends CrLitElement {
            `${count(skippedPinned, 'pinnedTab')} не перенеслись: это ссылки ` +
                'chrome:, file: или javascript:, а не веб-страницы.',
            `${count(skippedPinned, 'pinnedTab')} stayed behind: they’re ` +
@@ -3918,7 +3903,7 @@ index 21dbcd3..7176843 100644
      }
      // The space bar says once what its icons are (sidebar.ts).
      if (ok && this.source_ === 'arc') {
-@@ -1178,24 +1183,24 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1365,30 +1370,33 @@ export class MeridianOnboardingElement extends CrLitElement {
        notes.push(
            error === 'denied' ?
                tr(`Входы на сайты не перенеслись. Можно попробовать ещё раз: ${path}.`,
@@ -3933,9 +3918,20 @@ index 21dbcd3..7176843 100644
 -                 `Sign-ins weren’t brought over: the “${name} Safe Storage” key doesn’t open ${name}’s data (it may have changed). Open ${name} once, then try again from ${path}.`) :
 +                 `Sign-ins weren’t brought over: the “${name} Safe Storage” key doesn’t open ${name}’s data (it may have changed). Open ${name} once, then try again from ${path}.`, `로그인 정보를 가져오지 못했습니다. ‘${name} Safe Storage’ 키로 ${name}의 데이터를 열 수 없습니다. 키가 변경되었을 수 있습니다. ${name} 브라우저를 한 번 연 다음 ${path} 메뉴에서 다시 시도하세요.`) :
            error === 'busy' ?
-               tr(`Входы на сайты не перенеслись: ${name} открыт. Закройте все окна ${name} и попробуйте ещё раз: ${path}.`,
--                 `Sign-ins weren’t brought over: ${name} is open. Close every ${name} window, then try again from ${path}.`) :
-+                 `Sign-ins weren’t brought over: ${name} is open. Close every ${name} window, then try again from ${path}.`, `${name} 브라우저가 열려 있어 로그인 정보를 가져오지 못했습니다. ${name} 창을 모두 닫고 ${path} 메뉴에서 다시 시도하세요.`) :
+               (isMac ?
+                   tr(`Входы на сайты не перенеслись: ${name} открыт. Закройте ${name} через «Завершить» (⌘Q) и повторите импорт: ${path}.`,
+-                     `Sign-ins weren’t brought over: ${name} is open. Quit ${name} (⌘Q), then retry from ${path}.`) :
++                     `Sign-ins weren’t brought over: ${name} is open. Quit ${name} (⌘Q), then retry from ${path}.`,
++                     `${name} 브라우저가 열려 있어 로그인 정보를 가져오지 못했습니다. ⌘Q로 ${name}을(를) 종료한 다음 ${path} 메뉴에서 다시 시도하세요.`) :
+                   tr(`Входы на сайты не перенеслись: ${name} открыт. Полностью закройте ${name}, включая фоновые процессы, и повторите импорт: ${path}.`,
+-                     `Sign-ins weren’t brought over: ${name} is open. Quit ${name}, including background processes, then retry from ${path}.`)) :
++                     `Sign-ins weren’t brought over: ${name} is open. Quit ${name}, including background processes, then retry from ${path}.`,
++                     `${name} 브라우저가 열려 있어 로그인 정보를 가져오지 못했습니다. 백그라운드 프로세스를 포함해 ${name}을(를) 완전히 종료한 다음 ${path} 메뉴에서 다시 시도하세요.`)) :
+           !imported && (!error || error === 'no-data') ?
+               [tr('Входы на сайты не перенеслись. Войдите снова.',
+-                  'No sign-ins were imported. Sign in again.'), ...more].join(' ') :
++                  'No sign-ins were imported. Sign in again.',
++                  '가져온 로그인 정보가 없습니다. 다시 로그인하세요.'), ...more].join(' ') :
            error ?
                tr(`Не получилось прочитать входы на сайты из ${name}.`,
 -                 `${name}’s sign-ins couldn’t be read.`) :
@@ -3949,25 +3945,27 @@ index 21dbcd3..7176843 100644
        this.passwordsFile_ = error === 'app-bound' && !passwords;
      }
      // History, permissions, sites' data and the rest: nothing to ask.
-@@ -1204,7 +1209,7 @@ export class MeridianOnboardingElement extends CrLitElement {
-       window.dispatchEvent(new Event('meridian-icons-changed'));
-       if (!result.error) {
+@@ -1420,7 +1428,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+         }
+       } else if (!result.error) {
          notes.push(tr('История и остальное тоже переехали.',
 -                      'Your history and the rest came too.'));
 +                      'Your history and the rest came too.', '방문 기록과 나머지 항목도 가져왔습니다.'));
        }
        if (this.source_ === 'arc') {
          notes.push(arcBoostsNote(result, tr));
-@@ -1219,7 +1224,7 @@ export class MeridianOnboardingElement extends CrLitElement {
-               'их в файл, этот файл можно импортировать здесь.',
-           'Yandex Browser locks its passwords with a key of its own, so ' +
-               'Meridian can’t read them. If Yandex Browser can save them ' +
--              'to a file, you can import that file here.'));
-+              'to a file, you can import that file here.', 'Yandex Browser가 자체 키로 비밀번호를 보호해 Meridian에서 읽을 수 없습니다. Yandex Browser에서 비밀번호를 파일로 저장할 수 있다면 여기에서 해당 파일을 가져오세요.'));
+@@ -1431,7 +1439,9 @@ export class MeridianOnboardingElement extends CrLitElement {
+           'Пароли хранятся отдельно. Экспортируйте их из Яндекс Браузера в CSV ' +
+               'и выберите файл для нужного профиля.',
+           'Yandex Browser locks its passwords with a key of its own. ' +
+-              'Export them to CSV, then choose the file for the matching profile.'));
++              'Export them to CSV, then choose the file for the matching profile.',
++          'Yandex Browser가 자체 키로 비밀번호를 보호합니다. 비밀번호를 CSV 파일로 ' +
++              '내보낸 다음 해당 프로필에 맞는 파일을 선택하세요.'));
        this.passwordsFile_ = true;
      }
      // Each sentence once.
-@@ -1228,10 +1233,10 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1440,10 +1450,10 @@ export class MeridianOnboardingElement extends CrLitElement {
    }
  
    private async suggest_() {
@@ -3980,7 +3978,7 @@ index 21dbcd3..7176843 100644
                          [];
      const [{proposal: local}] = await Promise.all([
        this.handler_.proposeSetup(
-@@ -1246,7 +1251,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1458,7 +1468,7 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (this.asksAi_()) {
        this.lines_ = [
          ...this.lines_,
@@ -3989,7 +3987,7 @@ index 21dbcd3..7176843 100644
        ];
        const {proposal: tailored} =
            await this.handler_.tailorSetup(this.aiProvider_);
-@@ -1260,7 +1265,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1472,7 +1482,7 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (proposal.seenApps.length) {
        this.lines_ = [
          ...this.lines_,
@@ -3998,7 +3996,7 @@ index 21dbcd3..7176843 100644
              `${proposal.seenApps.slice(0, 4).join(', ')}${
                  proposal.seenApps.length > 4 ? '…' : ''}`,
        ];
-@@ -1285,7 +1290,7 @@ export class MeridianOnboardingElement extends CrLitElement {
+@@ -1497,7 +1507,7 @@ export class MeridianOnboardingElement extends CrLitElement {
      if (!p) {
        return this.advance_();
      }
@@ -4008,7 +4006,7 @@ index 21dbcd3..7176843 100644
      const favorites: Item[] =
          p.favorites.filter((_, i) => this.pickedFavorites_[i]);
 diff --git a/chrome/browser/resources/webui_browser/meridian/passwords.html.ts b/chrome/browser/resources/webui_browser/meridian/passwords.html.ts
-index 25af148..fa33815 100644
+index 25af1487951..fa338154a59 100644
 --- a/chrome/browser/resources/webui_browser/meridian/passwords.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/passwords.html.ts
 @@ -12,34 +12,35 @@ export function getHtml(this: MeridianPasswordsElement) {
@@ -4260,7 +4258,7 @@ index 25af148..fa33815 100644
      </div>
    </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/passwords.ts b/chrome/browser/resources/webui_browser/meridian/passwords.ts
-index 59e00e9..fc52dba 100644
+index 59e00e92775..fc52dbafd28 100644
 --- a/chrome/browser/resources/webui_browser/meridian/passwords.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/passwords.ts
 @@ -47,8 +47,8 @@ export interface PasswordToast {
@@ -4344,7 +4342,7 @@ index 59e00e9..fc52dba 100644
      }
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/quick_answers.ts b/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
-index 7d9e717..4929fb8 100644
+index 7d9e71779b9..4929fb8e101 100644
 --- a/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/quick_answers.ts
 @@ -8,6 +8,8 @@
@@ -4395,267 +4393,8 @@ index 7d9e717..4929fb8 100644
            url: translateUrl(q.text, q.code)};
  }
  
-diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-index b6937c8..ba362fc 100644
---- a/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-+++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.html.ts
-@@ -13,32 +13,32 @@ import type {MeridianRemixPanelElement} from './remix_panel.js';
- // behind «…».
- export function getHtml(this: MeridianRemixPanelElement) {
-   return html`<!--_html_template_start_-->
--<div id="card" role="dialog" aria-label="${tr('Ремикс', 'Remix')}"
-+<div id="card" role="dialog" aria-label="${tr('Ремикс', 'Remix', '리믹스')}"
-     @dragover="${this.onDragover_}" @dragleave="${this.onDragleave_}"
-     @drop="${this.onDrop_}" @paste="${this.onPaste_}"
-     class="${this.dropping_ ? 'dropping' : ''}">
-   <div class="head">
-     <div class="title">
-       <b>${this.view_ === 'remix' && this.remix_ ? this.remixName_(this.remix_) :
--            this.view_ === 'list' ? tr('Мои ремиксы', 'My remixes') :
--                                    tr('Ремикс', 'Remix')}</b>
-+            this.view_ === 'list' ? tr('Мои ремиксы', 'My remixes', '내 리믹스') :
-+                                    tr('Ремикс', 'Remix', '리믹스')}</b>
-     </div>
--    <button id="more" class="ic ${this.menuOpen_ ? 'on' : ''}" title="${tr('Ещё', 'More')}"
-+    <button id="more" class="ic ${this.menuOpen_ ? 'on' : ''}" title="${tr('Ещё', 'More', '더 보기')}"
-         aria-haspopup="menu" @click="${this.onMoreClick_}">${icon('more', 14)}</button>
--    <button id="close" class="ic" title="${tr('Закрыть', 'Close')}" @click="${this.onCloseClick_}">
-+    <button id="close" class="ic" title="${tr('Закрыть', 'Close', '닫기')}" @click="${this.onCloseClick_}">
-       ${icon('x', 14)}</button>
-     ${this.menuOpen_ ? html`
-       <div class="menu" role="menu">
-         <button role="menuitem" data-view="new" @click="${this.onViewClick_}">
--          ${tr('Новый ремикс', 'New remix')}</button>
-+          ${tr('Новый ремикс', 'New remix', '새 리믹스')}</button>
-         <button role="menuitem" data-view="list" @click="${this.onViewClick_}">
--          ${tr('Мои ремиксы', 'My remixes')}${this.remixes_.length ? html` · ${this.remixes_.length}` : ''}</button>
-+          ${tr('Мои ремиксы', 'My remixes', '내 리믹스')}${this.remixes_.length ? html` · ${this.remixes_.length}` : ''}</button>
-       </div>` : ''}
-   </div>
- 
-   ${this.view_ === 'new' ? html`
-     <div class="body">
--      <div class="chips-label">${tr('Популярные', 'Popular')}</div>
-+      <div class="chips-label">${tr('Популярные', 'Popular', '인기')}</div>
-       <div class="chips popular">
-         ${this.popular_.map(p => html`
-           <button class="chip ${this.isPopularOn_(p.id) ? 'on' : ''}" data-id="${p.id}"
-@@ -47,7 +47,7 @@ export function getHtml(this: MeridianRemixPanelElement) {
-             <span>${p.name}</span>
-           </button>`)}
-       </div>
--      <div class="chips-label">${tr('Ваши вкладки', 'Your tabs')}</div>
-+      <div class="chips-label">${tr('Ваши вкладки', 'Your tabs', '내 탭')}</div>
-       <div class="chips">
-         ${this.chips_.map(c => html`
-           <button class="chip ${c.on ? 'on' : ''}" data-url="${c.url}"
-@@ -58,40 +58,40 @@ export function getHtml(this: MeridianRemixPanelElement) {
-         ${this.pictures_.map((p, i) => html`
-           <span class="chip on pic">
-             <img src="${this.pictureSrc_(p)}" alt="${p.name}">
--            <button class="pic-x" data-index="${i}" title="${tr('Убрать', 'Remove')}"
-+            <button class="pic-x" data-index="${i}" title="${tr('Убрать', 'Remove', '삭제')}"
-                 @click="${this.onPictureRemoveClick_}">${icon('x', 9)}</button>
-           </span>`)}
--        <button id="addPicture" class="chip add" title="${keyText(tr('Картинка или макет: выберите, перетащите или вставьте ⌘V', 'Image or mockup: pick, drop or paste with ⌘V'))}"
--            @click="${this.onPickClick_}">${icon('plus', 11)}<span>${tr('Картинка', 'Image')}</span></button>
-+        <button id="addPicture" class="chip add" title="${keyText(tr('Картинка или макет: выберите, перетащите или вставьте ⌘V', 'Image or mockup: pick, drop or paste with ⌘V', '이미지나 목업을 선택하거나 끌어 놓거나 ⌘V로 붙여넣으세요'))}"
-+            @click="${this.onPickClick_}">${icon('plus', 11)}<span>${tr('Картинка', 'Image', '이미지')}</span></button>
-       </div>
-       <input id="file" type="file" accept="image/*" multiple hidden
-           @change="${this.onFileChange_}">
-       <textarea id="wish" rows="2" @input="${this.onWishInput_}"
--          placeholder="${tr('С чем смешать и как? «как Ютуб», «как на макете»', 'Mix with what, and how? “like YouTube”, “like the mockup”')}"></textarea>
--      <div class="target" role="radiogroup" aria-label="${tr('Куда', 'Where')}">
-+          placeholder="${tr('С чем смешать и как? «как Ютуб», «как на макете»', 'Mix with what, and how? “like YouTube”, “like the mockup”', '무엇과 어떻게 조합할까요? ex. 유튜브처럼, 목업처럼')}"></textarea>
-+      <div class="target" role="radiogroup" aria-label="${tr('Куда', 'Where', '적용 대상')}">
-         <button class="${this.target_ === 'site' ? 'on' : ''}"
--            data-target="site" @click="${this.onTargetClick_}">${tr('Сайт', 'Site')}</button>
-+            data-target="site" @click="${this.onTargetClick_}">${tr('Сайт', 'Site', '사이트')}</button>
-         <button class="${this.target_ === 'mobile' ? 'on' : ''}"
--            data-target="mobile" @click="${this.onTargetClick_}">${tr('Мобильная', 'Mobile')}</button>
-+            data-target="mobile" @click="${this.onTargetClick_}">${tr('Мобильная', 'Mobile', '모바일')}</button>
-       </div>
-       ${this.warning_ ? html`
-         <div id="warning" class="warning" role="alert">
-           <span>${this.warning_}</span>
-           <button id="mixAnyway" class="link" @click="${this.onMixAnywayClick_}">
--            ${tr('Всё равно смешать', 'Mix anyway')}</button>
-+            ${tr('Всё равно смешать', 'Mix anyway', '그래도 조합하기')}</button>
-         </div>` : ''}
-       ${this.busy_ && this.progress_ ? html`
-         <div class="hint">${this.progress_}</div>` : ''}
-       ${this.error_ ? html`<div class="error">${this.error_}</div>` : ''}
-       <button id="mix" class="primary" ?disabled="${!this.canMix_()}"
--          @click="${this.onMixClick_}">${tr('Смешать', 'Mix')}</button>
-+          @click="${this.onMixClick_}">${tr('Смешать', 'Mix', '조합하기')}</button>
-     </div>` : ''}
- 
-   ${this.view_ === 'remix' ? html`
-     <div class="body chat">
-       <div class="steps">
-         ${this.steps_.map(s => html`
--          <div class="msg me">${s.wish || tr('Смешать', 'Mix')}</div>
-+          <div class="msg me">${s.wish || tr('Смешать', 'Mix', '조합하기')}</div>
-           ${s.summary ? html`<div class="msg ai">${s.summary}</div>` : ''}`)}
-         ${this.busy_ ? html`
-           <div class="msg ai busy"><span class="dots"><i></i><i></i><i></i></span>
-@@ -100,32 +100,32 @@ export function getHtml(this: MeridianRemixPanelElement) {
-         ${this.rejected_ && !this.busy_ ? html`
-           <div class="rejected-actions">
-             <button id="showAnyway" @click="${this.onShowAnywayClick_}">
--              ${tr('Показать как есть', 'Show as is')}</button>
-+              ${tr('Показать как есть', 'Show as is', '그대로 보기')}</button>
-             <button id="retry" @click="${this.onRetryClick_}">
--              ${tr('Ещё раз', 'Try again')}</button>
-+              ${tr('Ещё раз', 'Try again', '다시 시도')}</button>
-           </div>
-           ${this.details_ ? html`
-             <details class="rejected-details">
--              <summary>${tr('Подробнее', 'Details')}</summary>${this.details_}
-+              <summary>${tr('Подробнее', 'Details', '세부 정보')}</summary>${this.details_}
-             </details>` : ''}` : ''}
-       </div>
-       ${this.remix_ && !this.busy_ ? html`
-         <div class="quiet-actions">
-           <button id="beforeAfter" class="link" data-id="${this.remix_.id}"
-               @click="${this.onToggleClick_}">
--            ${this.remix_.enabled ? tr('Как было', 'Before') :
--                                   tr('Ремикс', 'Remix')}</button>
-+            ${this.remix_.enabled ? tr('Как было', 'Before', '변경 전') :
-+                                   tr('Ремикс', 'Remix', '리믹스')}</button>
-           ${this.steps_.length ? html`
-             <button id="undoStep" class="link" @click="${this.onUndoStepClick_}">
--              ${tr('Отменить шаг', 'Undo step')}</button>` : ''}
-+              ${tr('Отменить шаг', 'Undo step', '단계 실행 취소')}</button>` : ''}
-         </div>` : ''}
-       <div class="say">
-         <textarea id="say" rows="1" ?disabled="${this.busy_ || !this.remix_}"
--            placeholder="${tr('Что поменять?', 'What to change?')}" @keydown="${this.onSayKeydown_}"></textarea>
-+            placeholder="${tr('Что поменять?', 'What to change?', '무엇을 바꿀까요?')}" @keydown="${this.onSayKeydown_}"></textarea>
-         ${this.busy_ ? html`
--          <button id="stop" class="round" title="${tr('Хватит', 'Stop')}" @click="${this.onStopClick_}">
-+          <button id="stop" class="round" title="${tr('Хватит', 'Stop', '중지')}" @click="${this.onStopClick_}">
-             ${icon('stop', 12)}</button>` : html`
--          <button id="send" class="round primary" title="${tr('Отправить', 'Send')}"
-+          <button id="send" class="round primary" title="${tr('Отправить', 'Send', '보내기')}"
-               ?disabled="${!this.remix_}" @click="${this.onSendClick_}">
-             ${icon('arrowUp', 14)}</button>`}
-       </div>
-@@ -138,13 +138,13 @@ export function getHtml(this: MeridianRemixPanelElement) {
-           <button class="item-open" data-id="${b.id}"
-               @click="${this.onOpenRemixClick_}">${this.remixName_(b)}</button>
-           <button class="switch ${b.enabled ? 'on' : ''}" data-id="${b.id}"
--              title="${b.enabled ? tr('Выключить', 'Turn off') :
--                                tr('Включить', 'Turn on')}"
-+              title="${b.enabled ? tr('Выключить', 'Turn off', '끄기') :
-+                                tr('Включить', 'Turn on', '켜기')}"
-               @click="${this.onToggleClick_}"><i></i></button>
--          <button class="ic quiet" data-id="${b.id}" title="${tr('Удалить', 'Delete')}"
-+          <button class="ic quiet" data-id="${b.id}" title="${tr('Удалить', 'Delete', '삭제')}"
-               @click="${this.onDeleteRemixClick_}">${icon('trash', 12)}</button>
-         </div>`)}
--      ${!this.remixes_.length ? html`<div class="hint">${tr('Пока нет.', 'None yet.')}</div>` : ''}
-+      ${!this.remixes_.length ? html`<div class="hint">${tr('Пока нет.', 'None yet.', '아직 리믹스가 없습니다.')}</div>` : ''}
-     </div>` : ''}
- </div>
- <!--_html_template_end_-->`;
-diff --git a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-index db2e713..b64a33c 100644
---- a/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-+++ b/chrome/browser/resources/webui_browser/meridian/remix_panel.ts
-@@ -350,7 +350,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
- 
-   protected remixName_(b: Boost|null): string {
-     const name = (b?.name || '').replace(/^Remix:\s*/, '');
--    return name || tr('Ремикс', 'Remix');
-+    return name || tr('Ремикс', 'Remix', '리믹스');
-   }
- 
-   private wish_(sel: string): string {
-@@ -450,7 +450,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
-         ];
-       } catch {
-         this.error_ = tr('Эту картинку не получилось открыть.',
--                         'Couldn\'t open this image.');
-+                         'Couldn\'t open this image.', '이미지를 열 수 없습니다.');
-       }
-     }
-   }
-@@ -484,7 +484,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
-     this.busy_ = true;
-     this.error_ = '';
-     this.warning_ = '';
--    this.progress_ = tr('Смотрю источники…', 'Looking at the sources…');
-+    this.progress_ = tr('Смотрю источники…', 'Looking at the sources…', '참고 자료 확인 중…');
-     let look: {census: Census|null, sources: Array<{url: string, bp: Blueprint}>} =
-         {census: null, sources: []};
-     try {
-@@ -545,9 +545,9 @@ export class MeridianRemixPanelElement extends CrLitElement {
-     this.error_ = '';
-     this.details_ = '';
-     this.recordStep_(
--        tr('Показать как есть', 'Show as is'),
-+        tr('Показать как есть', 'Show as is', '그대로 보기'),
-         tr('Вариант, который не прошёл проверку.',
--           'A version that didn\'t pass the check.'));
-+           'A version that didn\'t pass the check.', '검사를 통과하지 못한 버전입니다.'));
-     await this.apply_(r);
-     await this.reloadList_();
-   }
-@@ -727,9 +727,9 @@ export class MeridianRemixPanelElement extends CrLitElement {
-         {name: this.remix_.name, css: this.remix_.css,
-          js: unwrapJs(this.remix_.js)} :
-         null;
--    const detail = tr('«', '“') +
--        (wish || tr('смешать с источниками', 'mix with the sources')).slice(0, 40) +
--        tr('»', '”');
-+    const detail = tr('«', '“', '‘') +
-+        (wish || tr('смешать с источниками', 'mix with the sources', '참고 자료와 조합')).slice(0, 40) +
-+        tr('»', '”', '’');
-     let recorded = false;
-     let made = false;
-     const io: RemixIo = {
-@@ -791,7 +791,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
-         this.saveSteps_();
-       }
-     } catch (e) {
--      this.error_ = this.stopped_ ? tr('Остановлено.', 'Stopped.') :
-+      this.error_ = this.stopped_ ? tr('Остановлено.', 'Stopped.', '중지했습니다.') :
-                                     engineWords(String(e));
-     } finally {
-       this.busy_ = false;
-@@ -828,7 +828,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
-     const boost: Boost = {
-       ...base,
-       name: base.id && base.name ? base.name :
--                                   'Remix: ' + (remix?.name || tr('новый', 'new')).slice(0, 30),
-+                                   'Remix: ' + (remix?.name || tr('новый', 'new', '신규')).slice(0, 30),
-       enabled: !!remix,
-       css: remix?.css || '',
-       js: stored,
-@@ -890,8 +890,8 @@ export class MeridianRemixPanelElement extends CrLitElement {
-       const timer = setTimeout(() => {
-         this.handler_.aiStop(session);
-         finish(() => reject(new Error(
--            text ? tr('ИИ думал слишком долго.', 'The AI took too long.') :
--                   tr('Страница не ответила.', 'The page didn\'t answer.'))));
-+            text ? tr('ИИ думал слишком долго.', 'The AI took too long.', 'AI 응답 시간이 초과되었습니다.') :
-+                   tr('Страница не ответила.', 'The page didn\'t answer.', '페이지가 응답하지 않습니다.'))));
-       }, o.limit || PROBE_LIMIT_MS);
-       const id = router.onAiEvent.addListener(
-           (sessionId: string, type: string, chunk: string) => {
-@@ -919,7 +919,7 @@ export class MeridianRemixPanelElement extends CrLitElement {
-               finish(() => reject(new Error(chunk)));
-             } else if (type === 'done') {
-               finish(() => chunk === 'stopped' ?
--                         reject(new Error(tr('Остановлено.', 'Stopped.'))) :
-+                         reject(new Error(tr('Остановлено.', 'Stopped.', '중지했습니다.'))) :
-                          resolve({answer, census, sources}));
-             }
-           });
 diff --git a/chrome/browser/resources/webui_browser/meridian/report.html.ts b/chrome/browser/resources/webui_browser/meridian/report.html.ts
-index d883fe3..4bb1cc1 100644
+index d883fe3747c..4bb1cc1cdc4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/report.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/report.html.ts
 @@ -2,6 +2,7 @@
@@ -4733,7 +4472,7 @@ index d883fe3..4bb1cc1 100644
        ${this.done_ ? html`
          <p id="done" class="done" role="status">${icon('check', 14)}
 diff --git a/chrome/browser/resources/webui_browser/meridian/report.ts b/chrome/browser/resources/webui_browser/meridian/report.ts
-index d85199e..b591f76 100644
+index d85199e501b..b591f76505a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/report.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/report.ts
 @@ -9,6 +9,7 @@
@@ -4773,7 +4512,7 @@ index d85199e..b591f76 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index e750f70..bba5c57 100644
+index e750f70bfb8..bba5c578cab 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -9,13 +9,41 @@ import {googleG, icon} from './icons.js';
@@ -6355,7 +6094,7 @@ index e750f70..bba5c57 100644
          </div>
        </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
-index 95524c3..e3334a6 100644
+index 99937ee958e..2297f1e686b 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
 @@ -17,7 +17,8 @@ import {arcBoostsNote, arcDataSummary} from './arc_summary.js';
@@ -6617,7 +6356,7 @@ index 95524c3..e3334a6 100644
    protected async onImportArcDataClick_() {
 -    this.arcDataNote_ = 'Bringing it over…';
 +    this.arcDataNote_ = ko('Bringing it over…', '가져오는 중…');
-     const {result} = await this.handler_.importArcData('arc');
+     const {result} = await this.handler_.importArcData('arc', null);
      window.dispatchEvent(new Event('meridian-icons-changed'));
      this.arcDataNote_ =
 @@ -1589,7 +1595,7 @@ export class MeridianSettingsElement extends CrLitElement {
@@ -6687,7 +6426,7 @@ index 95524c3..e3334a6 100644
          pattern ? `(rule “${pattern}”)` : '(no rule matched)'}`;
    }
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings_index.ts b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
-index f7f353c..27289dc 100644
+index f7f353cfa28..27289dc9f30 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings_index.ts
 @@ -11,6 +11,7 @@
@@ -6843,7 +6582,7 @@ index f7f353c..27289dc 100644
 +  return ko(text, koreanSetting(text));
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
-index b0232a1..1562896 100644
+index b0232a18605..1562896910f 100644
 --- a/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.html.ts
 @@ -18,16 +18,16 @@ ${this.claude === 'missing' ? html`
@@ -6877,7 +6616,7 @@ index b0232a1..1562896 100644
                @input="${this.onTopicInput_}">` : html`
            <em>${c.text}</em>`}
 diff --git a/chrome/browser/resources/webui_browser/meridian/showcase.ts b/chrome/browser/resources/webui_browser/meridian/showcase.ts
-index 7251e65..3b66d82 100644
+index 7251e6599b4..3b66d82a843 100644
 --- a/chrome/browser/resources/webui_browser/meridian/showcase.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/showcase.ts
 @@ -31,31 +31,31 @@ export interface ShowcaseCard {
@@ -6923,7 +6662,7 @@ index 7251e65..3b66d82 100644
    ];
  }
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
-index ad02b33..358fb44 100644
+index ad02b33a6bd..358fb44ff96 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
 @@ -5,7 +5,7 @@
@@ -7115,7 +6854,7 @@ index ad02b33..358fb44 100644
              @click="${this.onDownloadActionClick_}">
            ${icon('search', 14)}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
-index d90d80e..f893f4d 100644
+index 5f1991d9274..09c46dff50a 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
 @@ -36,7 +36,7 @@ import './menu.js';
@@ -7168,7 +6907,7 @@ index d90d80e..f893f4d 100644
    }
  }
  
-@@ -706,13 +706,13 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -705,13 +705,13 @@ export class MeridianSidebarElement extends CrLitElement implements
        }
      });
      submenu.push({
@@ -7184,7 +6923,7 @@ index d90d80e..f893f4d 100644
        icon: 'sparkles',
        submenu,
      };
-@@ -1493,9 +1493,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -1522,9 +1522,9 @@ export class MeridianSidebarElement extends CrLitElement implements
        return;
      }
      this.openShareMenu_(e as MouseEvent, [
@@ -7196,7 +6935,7 @@ index d90d80e..f893f4d 100644
         action: () => this.handler_.stopTabSharing(tab.id)},
      ]);
    }
-@@ -1506,13 +1506,13 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -1535,13 +1535,13 @@ export class MeridianSidebarElement extends CrLitElement implements
      const shared = [...this.tabs_.values()].filter(
          t => t.alertStates?.includes(TabAlertState.kTabCapturing));
      this.openShareMenu_(e as MouseEvent, [
@@ -7213,7 +6952,7 @@ index d90d80e..f893f4d 100644
         action: () => this.handler_.stopTabSharing(tab.id)},
      ]);
    }
-@@ -1521,7 +1521,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -1550,7 +1550,7 @@ export class MeridianSidebarElement extends CrLitElement implements
      return [...this.callTabs_].map(id => this.tabs_.get(id))
          .filter((t): t is Tab => !!t)
          .map(t => ({
@@ -7222,7 +6961,7 @@ index d90d80e..f893f4d 100644
            icon: 'onAir' as const,
            action: () => this.tabStripService_.activateTab(t.id),
          }));
-@@ -1673,7 +1673,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -1702,7 +1702,7 @@ export class MeridianSidebarElement extends CrLitElement implements
    }
  
    protected agentGroupCount_(n: number): string {
@@ -7231,7 +6970,7 @@ index d90d80e..f893f4d 100644
    }
  
    isActiveTab(tabId: string): boolean {
-@@ -2262,23 +2262,23 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2291,23 +2291,23 @@ export class MeridianSidebarElement extends CrLitElement implements
        sub: null,
        plus: false,
        entries: this.forPerson_([
@@ -7268,7 +7007,7 @@ index d90d80e..f893f4d 100644
        ]),
      };
    }
-@@ -2298,35 +2298,35 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2327,35 +2327,35 @@ export class MeridianSidebarElement extends CrLitElement implements
        sub: null,
        plus: true,
        entries: this.forPerson_([
@@ -7310,7 +7049,7 @@ index d90d80e..f893f4d 100644
            icon: 'agents',
            keys: keyText('⇧⌘M'),
            action: () => this.fire('meridian-mission', ''),
-@@ -2423,7 +2423,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2452,7 +2452,7 @@ export class MeridianSidebarElement extends CrLitElement implements
      super.willUpdate(changed);
      this.space_ = this.activeSpace();
      this.spaceTitle_ =
@@ -7319,7 +7058,7 @@ index d90d80e..f893f4d 100644
      this.favorites_ = this.state_?.favorites || [];
      this.today_ = this.todayTabs();
      const closeOrder = this.closeOrder_();
-@@ -2625,18 +2625,18 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2654,18 +2654,18 @@ export class MeridianSidebarElement extends CrLitElement implements
      const below = at < 0 ? [] : this.today_.slice(at + 1).map(t => t.id);
      this.openMenu_(e, [
        {
@@ -7342,7 +7081,7 @@ index d90d80e..f893f4d 100644
          icon: 'split',
          enabled: !tab.isActive,
          action: () => this.handler_.splitWith(tab.id),
-@@ -2644,7 +2644,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2673,7 +2673,7 @@ export class MeridianSidebarElement extends CrLitElement implements
        ...this.muteMenu_(tab),
        ...this.sleepMenu_(tab),
        {
@@ -7351,7 +7090,7 @@ index d90d80e..f893f4d 100644
          icon: 'star',
          separatorBefore: true,
          action: () => this.handler_.pinTab(
-@@ -2652,7 +2652,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2681,7 +2681,7 @@ export class MeridianSidebarElement extends CrLitElement implements
              this.customTitle_(tab.id)),
        },
        {
@@ -7360,7 +7099,7 @@ index d90d80e..f893f4d 100644
          icon: 'pin',
          keys: tab.isActive ? keyText('⌘D') : undefined,
          action: () => this.handler_.pinTab(
-@@ -2660,15 +2660,15 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2689,15 +2689,15 @@ export class MeridianSidebarElement extends CrLitElement implements
              this.customTitle_(tab.id)),
        },
        {
@@ -7380,7 +7119,7 @@ index d90d80e..f893f4d 100644
          icon: 'x',
          keys: tab.isActive ? keyText('⌘W') : undefined,
          separatorBefore: true,
-@@ -2676,7 +2676,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2705,7 +2705,7 @@ export class MeridianSidebarElement extends CrLitElement implements
        },
        // Arc: the Today tabs under this one go to the Archive.
        {
@@ -7389,7 +7128,7 @@ index d90d80e..f893f4d 100644
          icon: 'archive',
          enabled: below.length > 0,
          action: () => this.tabStripService_.closeNodes(below),
-@@ -2707,12 +2707,12 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2736,12 +2736,12 @@ export class MeridianSidebarElement extends CrLitElement implements
      };
      walk(space.pinned, 0);
      folders.push({
@@ -7404,7 +7143,7 @@ index d90d80e..f893f4d 100644
          if (itemId) {
            pinAt(space.id, itemId, 0);
            this.renaming_ = itemId;
-@@ -2730,9 +2730,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2759,9 +2759,9 @@ export class MeridianSidebarElement extends CrLitElement implements
        done();
      }) : [];
      return [
@@ -7416,7 +7155,7 @@ index d90d80e..f893f4d 100644
          icon: 'link',
          action: () => {
            this.copyLinks_(group.map(id => this.tabs_.get(id)?.url || ''));
-@@ -2740,21 +2740,21 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2769,21 +2769,21 @@ export class MeridianSidebarElement extends CrLitElement implements
          },
        },
        {
@@ -7444,7 +7183,7 @@ index d90d80e..f893f4d 100644
          icon: 'archive',
          separatorBefore: true,
          action: () => {
-@@ -2763,7 +2763,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2792,7 +2792,7 @@ export class MeridianSidebarElement extends CrLitElement implements
          },
        },
        {
@@ -7453,7 +7192,7 @@ index d90d80e..f893f4d 100644
          icon: 'x',
          danger: true,
          action: () => {
-@@ -2785,7 +2785,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2814,7 +2814,7 @@ export class MeridianSidebarElement extends CrLitElement implements
    // after Meridian's own check; a toast says why when it won't.
    private sleepMenu_(tab: Tab): MenuEntry[] {
      return [{
@@ -7462,7 +7201,7 @@ index d90d80e..f893f4d 100644
        icon: 'moon',
        enabled: !tab.isActive,
        action: () => this.putToSleep(tab.id),
-@@ -2797,8 +2797,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2826,8 +2826,8 @@ export class MeridianSidebarElement extends CrLitElement implements
    async makeLive(itemId: string, url: string): Promise<string> {
      const {error} = await this.handler_.setFolderLive(itemId, url);
      const title = error ? error :
@@ -7473,7 +7212,7 @@ index d90d80e..f893f4d 100644
      this.fire('meridian-mission-toast', {nodeId: '', title});
      return error;
    }
-@@ -2807,22 +2807,22 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2836,22 +2836,22 @@ export class MeridianSidebarElement extends CrLitElement implements
      const toast = (title: string) =>
          this.fire('meridian-mission-toast', {nodeId: '', title});
      if (id === this.agentTab_) {
@@ -7506,7 +7245,7 @@ index d90d80e..f893f4d 100644
      return reason;
    }
  
-@@ -2833,7 +2833,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2862,7 +2862,7 @@ export class MeridianSidebarElement extends CrLitElement implements
      this.fire('meridian-mission-toast', {
        nodeId: '',
        title: spaces.length === 1 ? `“${spaces[0]!.name}” saved to Downloads` :
@@ -7515,7 +7254,7 @@ index d90d80e..f893f4d 100644
      });
    }
  
-@@ -2866,7 +2866,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2895,7 +2895,7 @@ export class MeridianSidebarElement extends CrLitElement implements
        return [];
      }
      return [{
@@ -7524,7 +7263,7 @@ index d90d80e..f893f4d 100644
        icon: muted ? 'speaker' : 'mute',
        action: () => this.handler_.setTabMuted(tab.id, !muted),
      }];
-@@ -2882,36 +2882,36 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2911,36 +2911,36 @@ export class MeridianSidebarElement extends CrLitElement implements
      if (item.isFolder) {
        const live = !!item.liveUrl;
        this.openMenu_(e, [
@@ -7568,7 +7307,7 @@ index d90d80e..f893f4d 100644
            icon: 'trash',
            danger: true,
            separatorBefore: true,
-@@ -2924,14 +2924,14 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2953,14 +2953,14 @@ export class MeridianSidebarElement extends CrLitElement implements
      const fav = container === FAVORITES;
      this.openMenu_(e, [
        {
@@ -7586,7 +7325,7 @@ index d90d80e..f893f4d 100644
          icon: 'split' as IconName,
          enabled: !tab.isActive,
          action: () => this.handler_.splitWith(tab.id),
-@@ -2940,65 +2940,65 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -2969,65 +2969,65 @@ export class MeridianSidebarElement extends CrLitElement implements
        ...(tab ? this.sleepMenu_(tab) : []),
        ...(fav ? [] : [{
          // Auto-sleep leaves it alone (a mail or chat app).
@@ -7664,7 +7403,7 @@ index d90d80e..f893f4d 100644
          icon: 'trash',
          danger: true,
          separatorBefore: !tab,
-@@ -3021,20 +3021,20 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -3050,20 +3050,20 @@ export class MeridianSidebarElement extends CrLitElement implements
      this.openMenu_(e, [
        {label: space.name, header: true},
        {
@@ -7690,7 +7429,7 @@ index d90d80e..f893f4d 100644
          icon: 'grid',
          submenu: SPACE_COLORS.map(([color, color2], i) => ({
            label: COLOR_NAMES[i] || color!,
-@@ -3045,7 +3045,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -3074,7 +3074,7 @@ export class MeridianSidebarElement extends CrLitElement implements
          })),
        },
        {
@@ -7699,7 +7438,7 @@ index d90d80e..f893f4d 100644
          icon: 'user',
          submenu: [
            ...profiles.map(p => ({
-@@ -3054,7 +3054,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -3083,7 +3083,7 @@ export class MeridianSidebarElement extends CrLitElement implements
              action: () => this.handler_.setSpaceProfile(space.id, p.id),
            })),
            {
@@ -7708,7 +7447,7 @@ index d90d80e..f893f4d 100644
              icon: 'users' as IconName,
              separatorBefore: true,
              action: () => this.fire('meridian-show-settings', 'profiles'),
-@@ -3063,38 +3063,38 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -3092,38 +3092,38 @@ export class MeridianSidebarElement extends CrLitElement implements
        },
        ...[this.aiAccountsEntry_(space)].filter((x): x is MenuEntry => !!x),
        {
@@ -7753,7 +7492,7 @@ index d90d80e..f893f4d 100644
          icon: 'trash',
          danger: true,
          enabled: spaces.length > 1,
-@@ -3114,40 +3114,40 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -3143,40 +3143,40 @@ export class MeridianSidebarElement extends CrLitElement implements
        return;
      }
      this.openMenu_(e, [
@@ -7802,7 +7541,7 @@ index d90d80e..f893f4d 100644
          icon: 'code',
          keys: keyText('⇧⌘E'),
          separatorBefore: true,
-@@ -3158,7 +3158,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+@@ -3187,7 +3187,7 @@ export class MeridianSidebarElement extends CrLitElement implements
  
    private async addFolder_(spaceId: string, parentId: string) {
      const {itemId} = await this.handler_.addFolder(
@@ -7812,14 +7551,13 @@ index d90d80e..f893f4d 100644
        this.renaming_ = itemId;
      }
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-index fbeee6a..9297725 100644
+index 190eff6a1a6..f0792c8cde5 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.html.ts
-@@ -5,25 +5,25 @@
+@@ -5,24 +5,25 @@
  import {html} from '//resources/lit/v3_0/lit.rollup.js';
  
  import {icon} from './icons.js';
--import {tr} from './improve_words.js';
 +import {ko, tr} from './improve_words.js';
  import type {MeridianSiteControlElement} from './site_control.js';
  
@@ -7846,7 +7584,7 @@ index fbeee6a..9297725 100644
      </button>
      <button class="q" data-action="reader" @click="${this.onQuickClick_}">
        ${icon('book', 18)}<span>${this.readerLabel_()}</span>
-@@ -31,9 +31,9 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -30,9 +31,9 @@ export function getHtml(this: MeridianSiteControlElement) {
    </div>
  
    <div class="sec-row">
@@ -7858,7 +7596,7 @@ index fbeee6a..9297725 100644
    </div>
    <div class="ext">
      ${this.extensions_.map(x => html`
-@@ -42,7 +42,7 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -41,7 +42,7 @@ export function getHtml(this: MeridianSiteControlElement) {
          ${x.icon ? html`<img src="${x.icon}" alt="">` : ''}
          ${x.badge ? html`<span class="badge">${x.badge}</span>` : ''}
        </button>`)}
@@ -7867,7 +7605,7 @@ index fbeee6a..9297725 100644
          @click="${this.onAddExtensionClick_}">${icon('plus', 16)}</button>
    </div>
    <!-- Chromium's toolbar (hidden): its keyboard shortcuts and bubbles. -->
-@@ -50,7 +50,7 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -49,20 +50,20 @@ export function getHtml(this: MeridianSiteControlElement) {
    ${this.arcLeft_ ? html`
      <button id="arcExtensions" class="arc-hint" @click="${this.onArcClick_}">
        ${icon('puzzle', 14)}<span>${this.arcLabel_()}</span>
@@ -7876,22 +7614,6 @@ index fbeee6a..9297725 100644
      </button>` : ''}
  
    ${this.boostHost_ ? html`
-@@ -68,25 +68,25 @@ export function getHtml(this: MeridianSiteControlElement) {
-             </svg>
-           </span>
-           <span class="row-text">
--            <span class="row-label">${this.remixHint_ ? tr('Попробуйте Ремикс', 'Try Remix') :
--                                                tr('Ремикс', 'Remix')}</span>
-+            <span class="row-label">${this.remixHint_ ? tr('Попробуйте Ремикс', 'Try Remix', '리믹스 사용해 보기') :
-+                                                tr('Ремикс', 'Remix', '리믹스')}</span>
-             <span class="row-sub">${this.remixSub_()}</span>
-           </span>
-         </button>
-         ${this.remixHint_ ? html`
--          <button id="remixHintClose" class="remix-hint-x" title="${tr('Не выделять', 'Don\'t highlight')}"
-+          <button id="remixHintClose" class="remix-hint-x" title="${tr('Не выделять', 'Don\'t highlight', '강조 표시 안 함')}"
-               @click="${this.onRemixHintCloseClick_}">${icon('x', 12)}</button>` : ''}
-       </div>` : ''}
      <div class="sec-row">
 -      <div class="sec">Boosts</div>
 +      <div class="sec">${ko('Boosts', '부스트')}</div>
@@ -7908,7 +7630,7 @@ index fbeee6a..9297725 100644
              @click="${this.onBoostToggleClick_}">
            <span class="row-ic boost-ic" style="${this.boostInk_(b)}">
              <svg width="30" height="30" viewBox="-15 -15 30 30"
-@@ -104,10 +104,10 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -80,10 +81,10 @@ export function getHtml(this: MeridianSiteControlElement) {
              </svg></span>
            <span class="row-text">
              <span class="row-label">${b.name}</span>
@@ -7921,7 +7643,7 @@ index fbeee6a..9297725 100644
              @click="${this.onBoostEditClick_}">
            ${icon('chevronRight', 14)}</button>
        </div>`)}
-@@ -115,8 +115,8 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -91,8 +92,8 @@ export function getHtml(this: MeridianSiteControlElement) {
        <button id="boostRow" class="row" @click="${this.onNewBoostClick_}">
          <span class="row-ic">${icon('wand', 16)}</span>
          <span class="row-text">
@@ -7932,7 +7654,7 @@ index fbeee6a..9297725 100644
          </span>
          ${icon('plus', 14)}
        </button>` : ''}
-@@ -128,7 +128,7 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -104,7 +105,7 @@ export function getHtml(this: MeridianSiteControlElement) {
          @click="${this.onAdsClick_}">
        <span class="row-ic">${icon('shield', 16)}</span>
        <span class="row-text">
@@ -7941,7 +7663,7 @@ index fbeee6a..9297725 100644
          <span class="row-sub">${this.adsState_()}</span>
        </span>
        <span class="switch"><i></i></span>
-@@ -148,8 +148,8 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -124,8 +125,8 @@ export function getHtml(this: MeridianSiteControlElement) {
            @click="${this.onTranslateClick_}">
          <span class="row-ic">${icon('globe', 16)}</span>
          <span class="row-text">
@@ -7952,7 +7674,7 @@ index fbeee6a..9297725 100644
            <span class="row-sub">${this.translateState_()}</span>
          </span>
          <span class="switch"><i></i></span>
-@@ -157,13 +157,13 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -133,13 +134,13 @@ export function getHtml(this: MeridianSiteControlElement) {
      <div class="row zoom">
        <span class="row-ic">${icon('search', 16)}</span>
        <span class="row-text">
@@ -7970,7 +7692,7 @@ index fbeee6a..9297725 100644
            @click="${this.onZoomClick_}">${icon('plus', 14)}</button>
      </div>
      <button id="clearRow" class="row ${this.confirmClear_ ? 'confirm' : ''}"
-@@ -171,7 +171,7 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -147,7 +148,7 @@ export function getHtml(this: MeridianSiteControlElement) {
        <span class="row-ic">${icon('trash', 16)}</span>
        <span class="row-text">
          <span class="row-label">${this.clearLabel_()}</span>
@@ -7979,7 +7701,7 @@ index fbeee6a..9297725 100644
        </span>
      </button>
    ` : ''}
-@@ -183,7 +183,7 @@ export function getHtml(this: MeridianSiteControlElement) {
+@@ -159,7 +160,7 @@ export function getHtml(this: MeridianSiteControlElement) {
      </button>
      <div class="grow"></div>
      ${this.info_?.origin ? html`
@@ -7989,19 +7711,18 @@ index fbeee6a..9297725 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/site_control.ts b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-index fb05d7d..8cf6695 100644
+index 3829367fb3b..abc3805ddbc 100644
 --- a/chrome/browser/resources/webui_browser/meridian/site_control.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/site_control.ts
-@@ -15,7 +15,7 @@ import type {Boost, SidebarHandlerInterface, SiteInfo, SpaceExtension} from '../
+@@ -15,6 +15,7 @@ import type {Boost, SidebarHandlerInterface, SiteInfo, SpaceExtension} from '../
  
  import {angleOf, hueAt} from './boost_editor.js';
  import type {IconName} from './icons.js';
--import {tr} from './improve_words.js';
 +import {ko, tr} from './improve_words.js';
  import {getCss} from './site_control.css.js';
  import {getHtml} from './site_control.html.js';
- import {remixEnabled, remixFor, remixHintSeen, remixHintShown} from './remix.js';
-@@ -40,10 +40,16 @@ const ICONS: Record<string, IconName> = {
+ 
+@@ -38,10 +39,16 @@ const ICONS: Record<string, IconName> = {
    pip: 'littleWindow',
  };
  
@@ -8021,7 +7742,7 @@ index fb05d7d..8cf6695 100644
  };
  
  export class MeridianSiteControlElement extends CrLitElement {
-@@ -117,9 +123,9 @@ export class MeridianSiteControlElement extends CrLitElement {
+@@ -109,9 +116,9 @@ export class MeridianSiteControlElement extends CrLitElement {
      }
      this.rows_ = (this.info_?.permissions || []).map(p => ({
        type: p.type,
@@ -8033,7 +7754,7 @@ index fb05d7d..8cf6695 100644
        allowed: p.setting === 'allow',
      }));
    }
-@@ -172,24 +178,24 @@ export class MeridianSiteControlElement extends CrLitElement {
+@@ -164,24 +171,24 @@ export class MeridianSiteControlElement extends CrLitElement {
    }
  
    protected copyLabel_(): string {
@@ -8065,7 +7786,7 @@ index fb05d7d..8cf6695 100644
      }
    }
  
-@@ -199,14 +205,14 @@ export class MeridianSiteControlElement extends CrLitElement {
+@@ -191,14 +198,14 @@ export class MeridianSiteControlElement extends CrLitElement {
  
    protected adsState_(): string {
      if (!this.info_?.adblockEverywhere) {
@@ -8083,7 +7804,7 @@ index fb05d7d..8cf6695 100644
    }
  
    protected onQuickClick_(e: Event) {
-@@ -255,7 +261,7 @@ export class MeridianSiteControlElement extends CrLitElement {
+@@ -247,7 +254,7 @@ export class MeridianSiteControlElement extends CrLitElement {
  
    protected languageName_(code: string): string {
      try {
@@ -8092,7 +7813,7 @@ index fb05d7d..8cf6695 100644
            code;
      } catch {
        return code;
-@@ -265,14 +271,14 @@ export class MeridianSiteControlElement extends CrLitElement {
+@@ -257,14 +264,14 @@ export class MeridianSiteControlElement extends CrLitElement {
    protected translateState_(): string {
      const info = this.info_!;
      if (info.translating) {
@@ -8111,20 +7832,8 @@ index fb05d7d..8cf6695 100644
    }
  
    protected async onTranslateClick_() {
-@@ -344,9 +350,9 @@ export class MeridianSiteControlElement extends CrLitElement {
-   protected remixSub_(): string {
-     return remixFor(this.boostHost_) ?
-         tr('Как приложение или смешать с чем угодно',
--           'As an app, or mix with anything') :
-+           'As an app, or mix with anything', '앱으로 만들거나 다른 요소와 조합하기') :
-         tr('Смешать сайт с другим сайтом, макетом, идеей',
--           'Mix the site with another site, a mockup, an idea');
-+           'Mix the site with another site, a mockup, an idea', '사이트를 다른 사이트, 목업 또는 아이디어와 조합하기');
-   }
- 
-   protected onRemixHintCloseClick_(e: Event) {
 diff --git a/chrome/browser/resources/webui_browser/meridian/space_backup.ts b/chrome/browser/resources/webui_browser/meridian/space_backup.ts
-index 0d9a3d6..6fa0064 100644
+index 0d9a3d640f5..6fa00640c64 100644
 --- a/chrome/browser/resources/webui_browser/meridian/space_backup.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/space_backup.ts
 @@ -5,6 +5,7 @@
@@ -8154,7 +7863,7 @@ index 0d9a3d6..6fa0064 100644
    const str = (v: unknown, max = 2048) =>
        typeof v === 'string' ? v.slice(0, max) : '';
 diff --git a/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts b/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
-index 6fc0641..327221a 100644
+index 6fc06416048..327221ad318 100644
 --- a/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/space_dive.html.ts
 @@ -40,13 +40,13 @@ export type DiveStep = ''|'intro'|'perms'|'hotkey'|'done';
@@ -8497,7 +8206,7 @@ index 6fc0641..327221a 100644
          ${body}
        </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/system_ask.ts b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
-index 2233efe..29f413e 100644
+index 2233efe0d81..29f413e7c18 100644
 --- a/chrome/browser/resources/webui_browser/meridian/system_ask.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/system_ask.ts
 @@ -9,6 +9,7 @@
@@ -8560,7 +8269,7 @@ index 2233efe..29f413e 100644
      title: `Your Mac will ask about the ${what}`,
      lines: [
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
-index bd86ae9..b6961c8 100644
+index bd86ae92db3..b6961c84a77 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.html.ts
 @@ -5,7 +5,7 @@
@@ -8601,7 +8310,7 @@ index bd86ae9..b6961c8 100644
      </button>
    </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
-index 648b849..a7ce980 100644
+index 648b849df35..a7ce9806d50 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
 @@ -4,6 +4,7 @@
@@ -8622,7 +8331,7 @@ index 648b849..a7ce980 100644
      this.sharing_ = alerts.includes(TabAlertState.kTabCapturing);
      this.wbBadge_ = workbenchBadge(this.tab?.id);
 diff --git a/chrome/browser/resources/webui_browser/meridian/theme_editor.html.ts b/chrome/browser/resources/webui_browser/meridian/theme_editor.html.ts
-index 63cf594..2d88573 100644
+index 63cf5940c10..2d88573575e 100644
 --- a/chrome/browser/resources/webui_browser/meridian/theme_editor.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/theme_editor.html.ts
 @@ -2,6 +2,7 @@
@@ -8692,7 +8401,7 @@ index 63cf594..2d88573 100644
        </div>
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/tidy.html.ts b/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
-index 50c38f3..068e326 100644
+index 50c38f3811e..068e32648e0 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
 @@ -2,6 +2,7 @@
@@ -8780,7 +8489,7 @@ index 50c38f3..068e326 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts b/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts
-index 21cf1b2..5d0a251 100644
+index 21cf1b2b8be..5d0a2514781 100644
 --- a/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/try_claude.html.ts
 @@ -2,6 +2,7 @@
@@ -8852,7 +8561,7 @@ index 21cf1b2..5d0a251 100644
    </div>` : ''}
  <!--_html_template_end_-->`;
 diff --git a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
-index a3821d4..16c075a 100644
+index a3821d4396e..16c075aca93 100644
 --- a/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/update_sheet.html.ts
 @@ -2,6 +2,7 @@
