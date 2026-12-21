@@ -22,7 +22,7 @@ Subject: [PATCH] Meridian: extend Korean localization across the WebUI
  .../resources/webui_browser/meridian/chat.html.ts  |  30 +-
  .../resources/webui_browser/meridian/chat.ts       |  11 +-
  .../webui_browser/meridian/command_bar.html.ts     |  30 +-
- .../webui_browser/meridian/command_bar.ts          | 112 ++--
+ .../webui_browser/meridian/command_bar.ts          | 115 ++--
  .../resources/webui_browser/meridian/crash_ask.ts  |   8 +-
  .../resources/webui_browser/meridian/fav.html.ts   |   5 +-
  .../resources/webui_browser/meridian/fav.ts        |   3 +-
@@ -67,7 +67,7 @@ Subject: [PATCH] Meridian: extend Korean localization across the WebUI
  .../resources/webui_browser/meridian/tidy.html.ts  |  29 +-
  .../webui_browser/meridian/try_claude.html.ts      |  30 +-
  .../webui_browser/meridian/update_sheet.html.ts    |  14 +-
- 63 files changed, 1832 insertions(+), 1488 deletions(-)
+ 63 files changed, 1835 insertions(+), 1488 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
 index 4f439bc..a1a4f46 100644
@@ -1524,7 +1524,7 @@ index ad21e39..71f2135 100644
    </div>
  </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
-index fe08a49..af45567 100644
+index fe08a49..3bbe353 100644
 --- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
 @@ -6,6 +6,7 @@
@@ -1544,16 +1544,17 @@ index fe08a49..af45567 100644
  import {parseBang, siteSearchFor, siteSearchUrl} from './site_searches.js';
  import type {Bang, SiteSearch} from './site_searches.js';
  
-@@ -47,6 +48,8 @@ export interface CommandBarFeature {
+@@ -47,6 +48,9 @@ export interface CommandBarFeature {
    keys: string;
    icon: IconName;
    words: string[];
 +  koName?: string;
 +  koHint?: string;
++  koWords?: string[];
  }
  
  // "word ⇥": the bar turns into a pill, and Return asks that AI (or searches
-@@ -68,86 +71,111 @@ export interface CommandBarMode {
+@@ -68,86 +72,113 @@ export interface CommandBarMode {
  
  export const MODES: {[word: string]: CommandBarMode} = {
    claude: {label: 'Claude Code', provider: 'claude-code', withPage: false,
@@ -1617,6 +1618,7 @@ index fe08a49..af45567 100644
 -  {id: 'archive', name: 'Archive', hint: 'Closed tabs', keys: keyText('⌥⌘A'),
 +  {id: 'archive', name: 'Archive',
 +   koName: '보관함', koHint: '닫은 탭', hint: 'Closed tabs', keys: keyText('⌥⌘A'),
++   koWords: ['닫은 탭', '최근에 닫은 탭', '보관한 탭', '다시 열기'],
     icon: 'archive', words: ['closed tabs', 'reopen']},
 -  {id: 'downloads', name: 'Downloads', hint: '', keys: keyText('⇧⌘J'),
 +  {id: 'downloads', name: 'Downloads',
@@ -1677,6 +1679,7 @@ index fe08a49..af45567 100644
 -  {id: 'pin', name: 'Pin or Unpin Tab', hint: '', keys: keyText('⌘D'),
 +  {id: 'pin', name: 'Pin or Unpin Tab',
 +   koName: '탭 고정 또는 해제', hint: '', keys: keyText('⌘D'),
++   koWords: ['탭 고정 해제'],
     icon: 'pin', words: ['pin tab', 'unpin', 'keep']},
 -  {id: 'new-folder', name: 'New Folder', hint: '', keys: keyText('⌥⇧⌘N'),
 +  {id: 'new-folder', name: 'New Folder',
@@ -1697,7 +1700,7 @@ index fe08a49..af45567 100644
     hint: 'Media, downloads, spaces, Boosts, archived tabs', keys: '',
     icon: 'library',
     words: ['downloads', 'media', 'files', 'archive', 'boosts', 'easels',
-@@ -164,6 +192,8 @@ export const SETTINGS_FEATURES: CommandBarFeature[] =
+@@ -164,6 +195,8 @@ export const SETTINGS_FEATURES: CommandBarFeature[] =
                           id: e.id,
                           name: e.name,
                           hint: e.path,
@@ -1706,7 +1709,7 @@ index fe08a49..af45567 100644
                           keys: '',
                           icon: 'settings' as IconName,
                           words: e.words,
-@@ -176,10 +206,14 @@ export function featureMatch(f: CommandBarFeature, q: string): number {
+@@ -176,10 +209,14 @@ export function featureMatch(f: CommandBarFeature, q: string): number {
    if (q.length < 2) {
      return 0;
    }
@@ -1717,12 +1720,12 @@ index fe08a49..af45567 100644
    }
    const names = [f.name.toLowerCase(), ...f.words];
 +  if (localized) {
-+    names.push(localized);
++    names.push(localized, ...(f.koWords ?? []));
 +  }
    if (names.some(n => n.split(/[\s-]+/).some(w => w.startsWith(q)) ||
                        n.startsWith(q))) {
      return 2;
-@@ -339,8 +373,8 @@ export class MeridianCommandBarElement extends CrLitElement {
+@@ -339,8 +376,8 @@ export class MeridianCommandBarElement extends CrLitElement {
      }
      const chromium = this.keywords_.get(word);
      if (chromium !== undefined) {
@@ -1733,7 +1736,7 @@ index fe08a49..af45567 100644
      }
      const site = siteSearchFor(word);
      if (!site) {
-@@ -349,8 +383,8 @@ export class MeridianCommandBarElement extends CrLitElement {
+@@ -349,8 +386,8 @@ export class MeridianCommandBarElement extends CrLitElement {
      // The person's own engine for the site, if Chromium has one.
      const host = [...this.keywords_.keys()].find(
          k => k === site.host || k === 'www.' + site.host);
@@ -1744,7 +1747,7 @@ index fe08a49..af45567 100644
    }
  
    protected onSiteHintClick_() {
-@@ -599,7 +633,7 @@ export class MeridianCommandBarElement extends CrLitElement {
+@@ -599,7 +636,7 @@ export class MeridianCommandBarElement extends CrLitElement {
                      label: p.label,
                      provider: p.id,
                      withPage: false,

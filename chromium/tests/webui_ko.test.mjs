@@ -16,19 +16,24 @@ test('Korean WebUI keeps English command names searchable', async () => {
         const {FEATURES, SETTINGS_FEATURES, featureMatch} =
             await import('./meridian/command_bar.js');
         const {settingLabel} = await import('./meridian/settings_index.js');
+        const archive = FEATURES.find(f => f.id === 'archive');
+        const pin = FEATURES.find(f => f.id === 'pin');
         const library = FEATURES.find(f => f.id === 'library');
         const theme = SETTINGS_FEATURES.find(f => f.id === 'set:theme');
         return [settingLabel('Air Traffic Control'), settingLabel('Mission Control'),
                 ${SB}.getElementById('tidyToday').textContent.trim(),
                 ${SB}.getElementById('newTabButton').textContent.trim(),
                 featureMatch(library, 'library'), featureMatch(library, '라이브러리'),
-                featureMatch(theme, 'theme'), featureMatch(theme, '테마')];
+                featureMatch(theme, 'theme'), featureMatch(theme, '테마'),
+                featureMatch(archive, '닫은 탭'), featureMatch(archive, '보관한 탭'),
+                featureMatch(pin, '탭 고정 해제'), featureMatch(pin, 'unpin')];
       })()`);
       assert.deepEqual(result, [
         korean ? '링크 열기 규칙' : 'Air Traffic Control',
         korean ? '미션 컨트롤' : 'Mission Control',
         korean ? '자동 정리' : 'Tidy',
         korean ? '새 탭' : 'New Tab', 3, korean ? 3 : 0, 3, korean ? 3 : 0,
+        korean ? 2 : 0, korean ? 2 : 0, korean ? 2 : 0, 2,
       ]);
     }
   } finally {
@@ -44,6 +49,10 @@ test('Korean command search opens the library and keeps the English alias', asyn
     await b.waitFor(`${SB}.getElementById('newTabButton')`);
     assert.match(await b.eval('document.documentElement.lang'), /^ko(-|$)/i);
     await b.waitFor(`${SB}.querySelector('.space-name')?.textContent.trim() === '개인용'`);
+    for (const query of ['닫은 탭', '최근에 닫은 탭', '보관한 탭']) {
+      await b.eval(`${bar}.show(true, '${query}')`);
+      await b.waitFor(`${bar}.shadowRoot.querySelector('[data-id="archive"]')?.textContent.includes('보관함')`);
+    }
     for (const query of ['library', '라이브러리']) {
       await b.eval(`${bar}.show(true, '${query}')`);
       await b.waitFor(`${result}?.textContent.includes('라이브러리')`);
