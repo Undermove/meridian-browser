@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dmitry Afonchenko <undermove@yandex.ru>
 Date: Mon, 21 Dec 2026 17:21:05 +0400
-Subject: [PATCH 564/564] Meridian: Finish the Yandex import: one window,
+Subject: [PATCH 564/565] Meridian: Finish the Yandex import: one window,
  delete the imported password CSV
 
 Drop the separate-windows option: the per-tab space flag reached only a few
