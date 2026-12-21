@@ -1846,7 +1846,7 @@ function changeRow(c, st) {
   }
   const more = h('button', 'more');
   more.title = wbLabel('More');
-  more.setAttribute('aria-label', (WB_KO ? `${c.name} 더보기` : `More for ${c.name}`));
+  more.setAttribute('aria-label', (WB_KO ? `${c.name} 더 보기` : `More for ${c.name}`));
   more.innerHTML = icon('more', 16);
   more.addEventListener('click', (e) => { e.stopPropagation(); if (more.classList.contains('open')) closePluginMenu(); else openPluginMenu(row, c, more); });
   row.appendChild(more);

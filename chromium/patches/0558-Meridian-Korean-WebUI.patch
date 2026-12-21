@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: geonha-gorgeous <169526101+geonha-gorgeous@users.noreply.github.com>
-Date: Sun, 20 Dec 2026 02:20:43 +0900
+Date: Mon, 21 Dec 2026 14:47:06 +0900
 Subject: [PATCH] Meridian: extend Korean localization across the WebUI
 
 ---
@@ -3198,7 +3198,7 @@ index 7f69bea..c94f177 100644
          duration: d < 60 ? `${d}s` :
              d < 3600     ? `${Math.floor(d / 60)}m` :
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
-index 01f55f7..93a1923 100644
+index 01f55f7..4e7ec9d 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.html.ts
 @@ -86,7 +86,7 @@ export function getHtml(this: MeridianOnboardingElement) {
@@ -3215,7 +3215,7 @@ index 01f55f7..93a1923 100644
                      'so Meridian’s AI (Ask, Improve with AI) can’t use it. ' +
                      'Sign in once with your Claude account: a Terminal ' +
 -                    'window opens and your browser asks you to log in.')}</p>
-+                    'window opens and your browser asks you to log in.', '이 컴퓨터에 Claude Code가 설치되어 있지만 아직 로그인하지 않아 Meridian의 AI 기능(Ask, Improve with AI)에서 사용할 수 없습니다. Claude 계정으로 한 번만 로그인해 주세요. 터미널 창이 열리고 브라우저에 로그인 안내가 표시됩니다.')}</p>
++                    'window opens and your browser asks you to log in.', 'Claude Code가 설치되어 있지만 아직 로그인하지 않아 ‘질문하기’와 ‘방해 요소 숨기기’를 사용할 수 없습니다. Claude 계정으로 한 번만 로그인해 주세요. 터미널 창이 열리고 브라우저에 로그인 안내가 표시됩니다.')}</p>
              <button id="signIn" class="btn primary big"
                  ?disabled="${!!this.busy_}" @click="${this.onSignInClick_}">
 -              ${this.busy_ || tr('Войти в Claude', 'Sign in to Claude')}</button>
@@ -3388,7 +3388,7 @@ index 01f55f7..93a1923 100644
                    'потом Allow.',
                'Pick one. Meridian gets the page ready and opens Claude with ' +
 -                  'your request typed in. Press Enter there, then Allow.')}</p>
-+                  'your request typed in. Press Enter there, then Allow.', '하나를 선택하면 Meridian이 페이지를 준비하고 요청을 입력한 상태로 Claude를 엽니다. Enter 키를 누른 다음 Allow를 선택하세요.')}</p>
++                  'your request typed in. Press Enter there, then Allow.', '하나를 선택하면 Meridian이 페이지를 준비하고 요청을 입력한 상태로 Claude를 엽니다. Enter 키를 누른 다음 ‘허용’(Allow)을 선택하세요.')}</p>
            <div class="showcase">
              <meridian-showcase @meridian-showcase="${this.onMeridianShowcase_}">
              </meridian-showcase>
@@ -3569,7 +3569,7 @@ index 01f55f7..93a1923 100644
        </div>
      </div>` : ''}
 diff --git a/chrome/browser/resources/webui_browser/meridian/onboarding.ts b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
-index 21dbcd3..9be0b01 100644
+index 21dbcd3..7176843 100644
 --- a/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/onboarding.ts
 @@ -44,7 +44,7 @@ const RESTART_TO_USE =
@@ -3809,7 +3809,7 @@ index 21dbcd3..9be0b01 100644
      if (!ok) {
        this.signInNote_ =
 -          error || tr('Терминал не открылся.', 'Terminal didn’t open.');
-+          error || tr('Терминал не открылся.', 'Terminal didn’t open.', '터미널이 열리지 않았습니다.');
++          error || tr('Терминал не открылся.', 'Terminal didn’t open.', '터미널을 열지 못했습니다.');
        return;
      }
 -    this.busy_ = tr('Жду, пока вы войдёте…', 'Waiting for you to sign in…');
@@ -3856,7 +3856,7 @@ index 21dbcd3..9be0b01 100644
          if (!ok) {
            this.checkNote_ =
 -              error || tr('Терминал не открылся.', 'Terminal didn’t open.');
-+              error || tr('Терминал не открылся.', 'Terminal didn’t open.', '터미널이 열리지 않았습니다.');
++              error || tr('Терминал не открылся.', 'Terminal didn’t open.', '터미널을 열지 못했습니다.');
            break;
          }
          this.checkNote_ = check.fix === 'update' ?
@@ -4769,7 +4769,7 @@ index d85199e..b591f76 100644
    }
  
 diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
-index e750f70..e43c758 100644
+index e750f70..bf9d6f4 100644
 --- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
 @@ -9,13 +9,41 @@ import {googleG, icon} from './icons.js';
@@ -5104,7 +5104,7 @@ index e750f70..e43c758 100644
 -                    something typed stay awake.</div>
 +                  <div class="row-label">${settingLabel('Put tabs to sleep after')}</div>
 +                  <div class="row-desc">${ko('Tabs you haven’t used free their memory and load again when you open them. The open tab, the last few you used, and tabs playing, sharing or with something typed stay awake.',
-+                    '한동안 사용하지 않은 탭은 메모리를 확보하기 위해 절전 모드로 전환되며 다시 열면 새로 로드됩니다. 현재 탭, 최근에 사용한 탭, 미디어 재생 중이거나 공유 중인 탭, 입력한 내용이 있는 탭은 제외됩니다.')}</div>
++                    '메모리를 확보하기 위해 한동안 사용하지 않은 탭을 절전 모드로 전환합니다. 절전 모드인 탭을 다시 열면 새로고침됩니다. 현재 탭, 최근에 사용한 탭, 미디어를 재생하거나 공유 중인 탭, 입력한 내용이 있는 탭은 제외됩니다.')}</div>
                  </div>
                  <select id="sleepAfter" @change="${this.onSleepChange_}">
                    ${this.sleepChoices_.map(c => html`
@@ -5453,7 +5453,7 @@ index e750f70..e43c758 100644
              <span class="sub-dir" title="${c.dir}">${c.dir}</span>
              <span class="sub-more-wrap">
 -              <button class="icon-btn sub-more" title="More"
-+              <button class="icon-btn sub-more" title="${ko('More', '더보기')}"
++              <button class="icon-btn sub-more" title="${ko('More', '더 보기')}"
                    aria-label="More for ${c.label}" data-vendor="${c.vendor}"
                    data-id="${c.id}" @click="${this.onAccountMoreClick_}">⋯</button>
                ${c.menuOpen ? html`
@@ -5587,7 +5587,7 @@ index e750f70..e43c758 100644
 -                    empty.</div>
 +                  <div class="row-label">${settingLabel('Your own server')}</div>
 +                  <div class="row-desc">${ko('Any OpenAI-compatible API: a company gateway, Together, vLLM, a server at home. The key can be empty.',
-+                    '회사 게이트웨이, Together, vLLM, 가정용 서버 등 OpenAI 호환 API를 사용할 수 있습니다. 키는 비워 둬도 됩니다.')}</div>
++                    '회사 게이트웨이, Together, vLLM, 집에서 운영하는 서버 등 OpenAI 호환 API를 사용할 수 있습니다. 키는 비워 둬도 됩니다.')}</div>
                  </div>
                </div>
                <div class="row">
@@ -5916,7 +5916,7 @@ index e750f70..e43c758 100644
 -                        Improve with AI, install Claude Code.
 -                        <button class="btn small" data-id="${cli.id}"
 +                      <div class="row-desc connect-needs-cli">${ko('To use Ask and Improve with AI, install Claude Code.',
-+                    '‘질문하기’와 ‘방해 요소 숨기기’을 사용하려면 Claude Code를 설치하세요.')}<button class="btn small" data-id="${cli.id}"
++                    '‘질문하기’와 ‘방해 요소 숨기기’를 사용하려면 Claude Code를 설치하세요.')}<button class="btn small" data-id="${cli.id}"
                              @click="${this.onInstallClaudeCodeClick_}">
 -                          Install Claude Code</button></div>` : ''}
 +                          ${ko('Install Claude Code', 'Claude Code 설치')}</button></div>` : ''}
@@ -5973,7 +5973,7 @@ index e750f70..e43c758 100644
 -                        managers get Studio, developers the Workbench.</div>
 +                      <div class="row-label">${settingLabel('Set Meridian up for you?')}</div>
 +                      <div class="row-desc">${ko('Pick who you are: designers and managers get Studio, developers the Workbench.',
-+                    '역할을 선택하세요. 디자이너와 관리자는 스튜디오를, 개발자는 워크벤치를 사용합니다.')}</div>
++                    '역할을 선택하세요. 디자인과 업무 관리에는 스튜디오를, 개발에는 워크벤치를 사용합니다.')}</div>
                      </div>
                      <button class="btn" @click="${this.onWhoLaterClick_}">
 -                      Not now</button>
@@ -8646,7 +8646,7 @@ index 63cf594..2d88573 100644
        </div>
      </div>
 diff --git a/chrome/browser/resources/webui_browser/meridian/tidy.html.ts b/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
-index 50c38f3..7a35665 100644
+index 50c38f3..068e326 100644
 --- a/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
 +++ b/chrome/browser/resources/webui_browser/meridian/tidy.html.ts
 @@ -2,6 +2,7 @@
@@ -8668,7 +8668,7 @@ index 50c38f3..7a35665 100644
 +      <span class="title">${icon('sparkles', 16)} ${ko('Tidy Today', '오늘 탭 자동 정리')}</span>
        <div class="grow"></div>
 -      <button id="close" class="icon-btn" title="Close (Esc)"
-+      <button id="close" class="icon-btn" title="${ko('Close (Esc)', '닫기 (Esc)')}"
++      <button id="close" class="icon-btn" title="${ko('Close (Esc)', '닫기(Esc)')}"
            @click="${this.onCloseClick_}">${icon('x', 14)}</button>
      </div>
      <div id="body">
