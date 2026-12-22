@@ -12,7 +12,9 @@
 // The browser's own language (the app locale, which it writes into the page as it serves it);
 // navigator.language only where that's missing (an older browser, a test page). On a first run
 // navigator.language can still be the system's before the profile's languages reach the page.
-const WB_KO = /^ko(?:-|$)/i.test(document.documentElement.dataset.appLang || navigator.language || '');
+const WB_LANG = document.documentElement.dataset.appLang || navigator.language || '';
+const WB_KO = /^ko(?:-|$)/i.test(WB_LANG);
+const WB_RU = /^ru\b/i.test(WB_LANG);
 const WB_LABELS = new Map([
   ['Only this project is visible to it, nothing else on this computer.', '이 컴퓨터에서 현재 프로젝트에만 접근할 수 있습니다.'],
   ['It hit its plan’s limit. When the limit resets, Meridian types “continue” and it goes on.', '요금제의 사용량 한도에 도달했습니다. 한도가 초기화되면 Meridian이 ‘continue’를 입력해 작업을 이어갑니다.'],
@@ -322,6 +324,7 @@ const WB_LABELS = new Map([
   ['Review', '검토'],
   ['Review again', '다시 검토'],
   ['Review changes', '변경 사항 검토'],
+  ['Claude looks over your uncommitted changes', 'Claude가 커밋되지 않은 변경 사항을 검토합니다.'],
   ['Review chat started', '리뷰 채팅을 시작했습니다'],
   ['Review with Claude', 'Claude로 검토'],
   ['Reviewing…', '검토 중…'],
@@ -3009,7 +3012,6 @@ function load(k) { try { return localStorage.getItem('wb.' + k); } catch { retur
 
 // The dev server: a button «Открыть сайт · localhost:3000» once a terminal printed its address (never a
 // guessed one); its «…» opens the address field for another one.
-const DEV_RU = /^ru\b/i.test(navigator.language || '');
 const DEV_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})(?:\/[^\s'"<>)\]]*)?/i;
 function devServerSeen(data, id) {
   if (!S.project || !/localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]/.test(data)) return;
@@ -3031,9 +3033,9 @@ function renderDevSite() {
   try { host = new URL(url).host; } catch {}
   box.hidden = !host;
   $('#dev-sep').hidden = !host && $('#preview-form').hidden;
-  $('#dev-label').textContent = host ? `${DEV_RU ? 'Открыть сайт' : wbLabel('Open site')} · ${host}` : '';
-  $('#dev-open').title = DEV_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : WB_KO ? `터미널의 사이트(${url})를 워크벤치 옆에 엽니다` : `Your site from the terminal (${url}) — opens next to the Workbench`;
-  $('#dev-more').title = DEV_RU ? 'Другой адрес…' : wbLabel('Another address…');
+  $('#dev-label').textContent = host ? `${WB_RU ? 'Открыть сайт' : wbLabel('Open site')} · ${host}` : '';
+  $('#dev-open').title = WB_RU ? `Ваш сайт из терминала (${url}) — откроется рядом с Workbench` : WB_KO ? `터미널의 사이트(${url})를 워크벤치 옆에 엽니다` : `Your site from the terminal (${url}) — opens next to the Workbench`;
+  $('#dev-more').title = WB_RU ? 'Другой адрес…' : wbLabel('Another address…');
   fitTopbar();
 }
 
@@ -3078,7 +3080,7 @@ function openTopMore() {
 }
 function initPreview() {
   const more = $('#top-more');
-  more.title = DEV_RU ? 'Ещё' : wbLabel('More');
+  more.title = WB_RU ? 'Ещё' : wbLabel('More');
   more.addEventListener('click', openTopMore);
   new ResizeObserver(queueFitTopbar).observe($('#topbar'));
   new MutationObserver(queueFitTopbar).observe($('#topbar'), { childList: true, subtree: true, characterData: true });

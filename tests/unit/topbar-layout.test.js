@@ -22,14 +22,15 @@ document.addEventListener = (type, fn, opts) => { if (type !== 'DOMContentLoaded
 window.SCM = { repo: true, staged: [], changes: [1, 2, 3] };
 `;
 
-function page() {
+function page(appLang = 'en') {
   const html = read('workbench.html');
   const body = html.slice(html.indexOf('<body>') + 6, html.indexOf('<!-- xterm'));
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${read('workbench.css')}${read('chats.css')}${read('studio.css')}</style></head><body>${body}
+  return `<!doctype html><html lang="${appLang}" data-app-lang="${appLang}"><head><meta charset="utf-8"><style>${read('workbench.css')}${read('chats.css')}${read('studio.css')}</style></head><body>${body}
 <script>${BRIDGE}</script>
 <script>${fs.readFileSync(path.join(DEV, '../icons.js'), 'utf8')}</script>
 <script>${read('workbench.js')}</script><script>${read('workbench-pro.js')}</script>
-<script>${read('studio-words.js')}</script><script>${read('studio-haptics.js')}</script><script>${read('studio.js')}</script>
+<script>${read('studio-words.js')}</script><script>${read('studio-transcript.js')}</script><script>${read('studio-agents.js')}</script>
+<script>${read('studio-haptics.js')}</script><script>${read('studio.js')}</script>
 <script>
   $('#welcome').hidden = true; $('#main').hidden = false;
   $('#project-name').textContent = 'dodo-landing';
@@ -124,4 +125,26 @@ test('Workbench top bar: Review changes and Open site shrink, then fold into «�
   } finally {
     await browser.close();
   }
+});
+
+test('Workbench toolbar follows the app locale before profile languages settle', { skip: !chromium && 'no Playwright' }, async (t) => {
+  let browser;
+  try { browser = await chromium.launch(); } catch { t.skip('no Playwright Chromium'); return; }
+  try {
+    for (const [appLang, locale, review, tip, site, more] of [
+      ['ko-KR', 'ru-RU', '변경 사항 검토', 'Claude가 커밋되지 않은 변경 사항을 검토합니다.', '사이트 열기', '다른 주소…'],
+      ['en', 'ru-RU', 'Review changes', 'Claude looks over your uncommitted changes', 'Open site', 'Another address…'],
+      ['ru', 'ko-KR', 'Проверить изменения', 'Claude посмотрит ваши незакоммиченные правки', 'Открыть сайт', 'Другой адрес…'],
+      ['', 'ko-KR', '변경 사항 검토', 'Claude가 커밋되지 않은 변경 사항을 검토합니다.', '사이트 열기', '다른 주소…'],
+    ]) {
+      const p = await browser.newPage({ locale, viewport: { width: 1600, height: 700 } });
+      await p.setContent(page(appLang));
+      const g = await p.evaluate(GEO);
+      assert.equal(g.review.text, review + ' (3)');
+      assert.equal(g.review.title, review + ' (3)\n' + tip);
+      assert.equal(g.devLabel, site + ' · localhost:5173');
+      assert.equal(await p.locator('#dev-more').getAttribute('title'), more);
+      await p.close();
+    }
+  } finally { await browser.close(); }
 });

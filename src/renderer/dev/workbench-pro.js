@@ -385,7 +385,6 @@ function renderPluginUi() { renderPluginToolbar(); renderLauncher(); renderSideT
 
 function renderPluginToolbar() {
   const bar = $('#plugin-toolbar');
-  const ru = /^ru\b/i.test(navigator.language || '');
   // The built-in «Review my changes»: only when there is something to review, saying what it does.
   const changed = typeof SCM !== 'undefined' && SCM.repo ? SCM.staged.length + SCM.changes.length : 0;
   const isReview = (k, b) => b.plugin.id === 'review-my-changes' && k.endsWith(':review');
@@ -393,8 +392,8 @@ function renderPluginToolbar() {
     const el = document.createElement('button');
     el.className = 'launch plugin-btn';
     const review = isReview(k, b);
-    el.title = review ? (ru ? 'Claude посмотрит ваши незакоммиченные правки' : 'Claude looks over your uncommitted changes') : `${b.title}\n(plugin: ${b.plugin.name})`;
-    const label = review ? `${ru ? 'Проверить изменения' : wbLabel('Review changes')} (${changed})` : b.label;
+    el.title = review ? (WB_RU ? 'Claude посмотрит ваши незакоммиченные правки' : wbLabel('Claude looks over your uncommitted changes')) : `${b.title}\n(plugin: ${b.plugin.name})`;
+    const label = review ? `${WB_RU ? 'Проверить изменения' : wbLabel('Review changes')} (${changed})` : b.label;
     if (b.icon) { const i = document.createElement('span'); i.className = 'ic-slot'; i.dataset.icon = b.icon; el.appendChild(i); el.classList.add('has-icon'); }
     if (label) { const l = document.createElement('span'); l.className = 'pl-label'; l.textContent = label; el.appendChild(l); }
     // Short of room (fitTopbar): the icon and the count, the whole label on hover.
