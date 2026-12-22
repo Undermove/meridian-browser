@@ -23,6 +23,8 @@
   <a href="https://glama.ai/mcp/servers/Undermove/meridian-browser"><img src="https://glama.ai/mcp/servers/Undermove/meridian-browser/badges/score.svg" alt="Undermove/meridian-browser MCP server" height="20"></a>
 </p>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-undermove-meridian-browser-0de404e7/badge.svg)](https://www.tensorblock.co/mcp/servers/github-undermove-meridian-browser-0de404e7)
+
 <p align="center">
   <a href="#move-in-from-arc-or-chrome">Move in</a> ·
   <a href="#the-arc-workflow">Arc workflow</a> ·
