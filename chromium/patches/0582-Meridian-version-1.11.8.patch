@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 23 Dec 2026 01:28:32 +0400
+Subject: [PATCH 583/583] Meridian: version 1.11.8
+
+---
+ chrome/browser/meridian/update_check.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/update_check.h b/chrome/browser/meridian/update_check.h
+index aeab4a9657e..00a9dc30462 100644
+--- a/chrome/browser/meridian/update_check.h
++++ b/chrome/browser/meridian/update_check.h
+@@ -18,7 +18,7 @@
+ namespace meridian::update {
+ 
+ // This build's version (the release tag without "v").
+-inline constexpr char kVersion[] = "1.11.7";
++inline constexpr char kVersion[] = "1.11.8";
+ 
+ // GitHub's latest release of Meridian.
+ inline constexpr char kFeed[] =
