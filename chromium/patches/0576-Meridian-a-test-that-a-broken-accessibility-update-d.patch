@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 22 Dec 2026 20:58:49 +0400
+Subject: [PATCH 577/578] Meridian: a test that a broken accessibility update
+ doesn't crash
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn               |  1 +
+ .../browser/meridian/soft_checks_unittest.cc   | 18 ++++++++++++++++++
+ 2 files changed, 19 insertions(+)
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 745c22292be..35472156b5a 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -869,6 +869,7 @@ test("meridian_unittests") {
+     "//sql",
+     "//testing/gtest",
+     "//third_party/boringssl",
++    "//ui/accessibility",
+     "//url",
+   ]
+   data = [
+diff --git a/chrome/browser/meridian/soft_checks_unittest.cc b/chrome/browser/meridian/soft_checks_unittest.cc
+index e078f1024b4..1ebdcce59ad 100644
+--- a/chrome/browser/meridian/soft_checks_unittest.cc
++++ b/chrome/browser/meridian/soft_checks_unittest.cc
+@@ -5,6 +5,9 @@
+ #include "base/check.h"
+ #include "base/not_fatal_until.h"
+ #include "testing/gtest/include/gtest/gtest.h"
++#include "ui/accessibility/ax_node_data.h"
++#include "ui/accessibility/ax_tree.h"
++#include "ui/accessibility/ax_tree_update.h"
+ 
+ namespace meridian {
+ namespace {
+@@ -21,6 +24,21 @@ TEST(SoftChecksTest, NotFatalUntilAndDumpWillBeCheckDoNotCrash) {
+   EXPECT_EQ(reached, 2);
+ }
+ 
++// A broken accessibility update is refused, not fatal (AX_FAIL_FAST_BUILD in
++// ui/accessibility/ax_common.h): Reading mode on a PDF once ended the browser.
++TEST(SoftChecksTest, BrokenAccessibilityUpdateDoesNotCrash) {
++  ui::AXTreeUpdate update;
++  update.root_id = 1;
++  update.nodes.resize(1);
++  update.nodes[0].id = 1;
++  update.nodes[0].role = ax::mojom::Role::kRootWebArea;
++  // A child that never comes: "Nodes left pending by the update".
++  update.nodes[0].child_ids = {2};
++  ui::AXTree tree;
++  EXPECT_FALSE(tree.Unserialize(update));
++  EXPECT_FALSE(tree.error().empty());
++}
++
+ // Real CHECKs still stop.
+ TEST(SoftChecksDeathTest, PlainCheckStillCrashes) {
+   EXPECT_DEATH_IF_SUPPORTED(CHECK(false) << "fatal", "");
