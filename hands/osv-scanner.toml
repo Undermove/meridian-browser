@@ -1,0 +1,13 @@
+# Advisories in Space Dive's packages (uv.lock) the owner has looked at and that don't reach Meridian.
+# Only these two, each with its reason; any other one still opens an alert and stops a release.
+# Each comes back on its date, to be looked at again.
+
+[[IgnoredVulns]]
+id = "GHSA-p9cj-vqc4-6qf6" # CVE-2026-145808, transformers
+ignoreUntil = 2027-03-22
+reason = "Only in 'transformers serve', which Space Dive never runs. The fix (5.25+) breaks the Dexter model; update when Dexter supports it."
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9" # CVE-2026-137940, Pillow
+ignoreUntil = 2027-03-22
+reason = "Only in PIL.ImageMath, which Space Dive never calls. No fixed Pillow yet; update when there is one."
