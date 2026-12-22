@@ -2,7 +2,7 @@
 // the real workbench.css + chats.css + chats.js + session-status.js in a headless page, with stand-ins
 // for the rest of the Workbench. At 160 px (the grip's minimum), 290 px (the default with Chats on) and
 // 480 px, in the Chats view and the Files view: no two controls of the pane's head overlap, nothing of
-// the head or the list sits outside the pane, the rows' parts don't overlap, the context gauge's fill
+// the head or the list sits outside the pane, the rows' parts don't overlap, the context gauge
 // stays inside its chip, and the pane doesn't scroll sideways.
 // Needs Playwright's Chromium (npx playwright install chromium); skipped without it.
 // Run: node --test 'tests/unit/*.test.js'
@@ -25,8 +25,8 @@ function page() {
 const STANDINS = `
 const WB_KO = false;
 const wbLabel = (label) => label;
-const wb = { platform: 'darwin', onHostCommand(fn) { window.__host = fn; }, toHost() {}, termLastAnswer: async () => '', ptyWrite(id, data) { window.__writes.push([id, data]); }, menu: async () => window.__menuChoice };
-window.__writes = []; window.__menuChoice = null;
+const wb = { platform: 'darwin', onHostCommand(fn) { window.__host = fn; }, toHost() {}, termLastAnswer: async () => '', ptyWrite(id, data) { window.__writes.push([id, data]); } };
+window.__writes = [];
 const $ = (s, root = document) => root.querySelector(s);
 const MEM = new Map();
 const load = (k) => (MEM.has(k) ? MEM.get(k) : null);
@@ -48,6 +48,8 @@ const S = { project: { root: '/p' }, terms: [], activeTerm: null };
 function renderTermTabs() { if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); }
 function activateTerm(t) { S.activeTerm = t; renderTermTabs(); }
 function launch() {}
+const esc = (x) => String(x);
+const RESUMABLE = () => true, termHasSettings = () => false;
 `;
 
 const TERMS = [
@@ -62,11 +64,12 @@ const TERMS = [
 // Every visible box under `root` (elements only), with its path for messages.
 const MEASURE = `(sel) => {
   const pane = document.querySelector('#tree-pane').getBoundingClientRect();
-  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0.5 && r.height > 0.5 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0.5 && r.height > 0.5 && cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'; };
   const name = (el) => el.id ? '#' + el.id : el.className ? el.tagName.toLowerCase() + '.' + String(el.className).split(' ')[0] : el.tagName.toLowerCase();
   const out = [];
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
   const outside = (r, box) => r.left < box.left - 0.5 || r.right > box.right + 0.5;
+  // (A row's ⋯ is there on hover only, in the place of its time.)
   // Siblings that must not overlap: the head's controls, each row's columns and the parts of its two lines.
   const groups = [
     [...document.querySelectorAll('#tree-pane > .pane-head > *, #left-views > .left-view, #tree-tools > button')],
@@ -90,9 +93,11 @@ const MEASURE = `(sel) => {
   for (const b of document.querySelectorAll('.chat-row .ctx-badge')) {
     if (!visible(b)) continue;
     const box = b.getBoundingClientRect();
-    const fill = getComputedStyle(b, '::before');
-    const w = parseFloat(fill.width), l = parseFloat(fill.left);
-    if (!(l >= 1.5 && l + w <= box.width - 1.5)) out.push('gauge fill outside its chip: ' + b.textContent + ' left ' + l + ' width ' + w + ' of ' + box.width);
+    // The battery is drawn in the row, before the number: both fit in the chip.
+    const w = parseFloat(getComputedStyle(b, '::before').width);
+    const text = document.createRange(); text.selectNodeContents(b);
+    const n = text.getBoundingClientRect();
+    if (!(w > 0 && n.left >= box.left + w && n.right <= box.right + 0.5)) out.push('gauge outside its chip: ' + b.textContent + ' battery ' + w + ', number ' + (n.left - box.left) + '..' + (n.right - box.left) + ' of ' + box.width);
   }
   const p = document.querySelector('#tree-pane');
   if (p.scrollLeft !== 0) out.push('the pane is scrolled sideways: ' + p.scrollLeft);
@@ -108,6 +113,7 @@ async function openPanel(browser, { width, scheme = 'light', states }) {
   await p.addScriptTag({ content: read('../icons.js') });
   await p.addScriptTag({ content: STANDINS });
   await p.addScriptTag({ content: read('session-status.js') });
+  await p.addScriptTag({ content: read('chat-actions.js') });
   await p.addScriptTag({ content: read('chats.js') });
   await p.evaluate(({ terms, width }) => {
     document.querySelector('#main').hidden = false;
@@ -116,7 +122,11 @@ async function openPanel(browser, { width, scheme = 'light', states }) {
     const n = document.querySelector('#scm-count'); n.hidden = false; n.textContent = '11';
     store('treeW', String(width));
     document.documentElement.style.setProperty('--tree-w', width + 'px');
-    S.terms = terms.map((x) => ({ ...x }));
+    // Each terminal shows Claude Code's empty prompt under its box rule.
+    const line = (text) => ({ length: text.length, translateToString: () => text, getCell: (x, cell) => { cell.ch = text[x]; } });
+    const screen = [line(''), line('─'.repeat(20)), line('❯ ')];
+    const xterm = { rows: screen.length, buffer: { active: { viewportY: 0, getLine: (y) => screen[y], getNullCell: () => ({ ch: '', getChars() { return this.ch.trim(); }, isDim: () => false }) } } };
+    S.terms = terms.map((x) => ({ ...x, xterm }));
     S.activeTerm = S.terms[1];
     chatsStart();
     SessionStatus.report({ on: true, onScreen: '2', order: S.terms.map((x) => x.id) });
@@ -206,8 +216,9 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     assert.deepEqual(await writes(p), []);
     // The prompt cleared: /rename goes in, once.
     await p.evaluate(() => { S.terms[1].typed = ''; });
-    await p.waitForFunction(() => window.__writes.length === 1, null, { timeout: 3000 });
-    assert.deepEqual(await writes(p), ['2:/rename Boost fixes\r']);
+    // The line, then Enter on its own.
+    await p.waitForFunction(() => window.__writes.length === 2, null, { timeout: 3000 });
+    assert.deepEqual(await writes(p), ['2:/rename Boost fixes', '2:\r']);
 
     // Esc gives the old name back and sends nothing.
     await p.dblclick('.chat-row[data-term="3"] .chat-name');
@@ -222,16 +233,17 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     await p.keyboard.type('Push');
     await p.keyboard.press('Enter');
     assert.equal(await name(p, '3'), 'Push');
-    assert.deepEqual((await writes(p)).slice(1), ['3:/rename Push\r']);
-    // The row's menu: Rename…; a Codex session is renamed here only (no /rename for it).
-    await p.evaluate(() => { window.__menuChoice = 'rename'; });
+    await p.waitForFunction(() => window.__writes.length === 4, null, { timeout: 3000 });
+    assert.deepEqual((await writes(p)).slice(2), ['3:/rename Push', '3:\r']);
+    // The row's menu: Rename; a Codex session is renamed here only (no /rename for it).
     await p.click('.chat-row[data-term="4"] .chat-name', { button: 'right' });
+    await p.click('.chat-menu-item[data-a="rename"]');
     await p.waitForSelector('.chat-row[data-term="4"] input.chat-rename');
     await p.keyboard.press('Meta+A');
     await p.keyboard.type('Review');
     await p.keyboard.press('Enter');
     assert.equal(await name(p, '4'), 'Review');
-    assert.equal((await writes(p)).length, 2);
+    assert.equal((await writes(p)).length, 4);
     assert.deepEqual(p.errors, []);
     await p.close();
   } finally {
