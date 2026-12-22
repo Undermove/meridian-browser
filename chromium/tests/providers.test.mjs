@@ -107,7 +107,8 @@ test('other AIs: Ollama, a cloud key with a model picker, and Codex (sessions, S
   };
   const ask = async (text, expect) => {
     if (!(await b.eval('app.$.ask.open'))) await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    // Send is back once the last answer has ended (Stop is in its place till then).
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
     const before = await b.eval(`${AK}.querySelectorAll('.msg.assistant').length`);
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = ${JSON.stringify(text)}; ${AK}.getElementById('send').click(); })()`);
     if (expect) await b.waitFor(`${AK}.querySelectorAll('.msg.assistant').length > ${before} && [...${AK}.querySelectorAll('.msg.assistant')].pop().textContent.includes(${JSON.stringify(expect)})`);
@@ -239,7 +240,8 @@ if (args[0] === '--version') {
     await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
     await b.eval('app.$.settings.hide()');
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    // Send is back once the last answer has ended (Stop is in its place till then).
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'What is this page?'; ${AK}.getElementById('send').click(); })()`);
     await b.waitFor(`[...${AK}.querySelectorAll('.msg.assistant')].pop()?.textContent.includes('OpenCode says the page is blank')`, 15000);
     // Text in the conversation can be selected (the browser's frame around it can't).
@@ -309,7 +311,8 @@ else {
     await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
     await b.eval('app.$.settings.hide()');
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    // Send is back once the last answer has ended (Stop is in its place till then).
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'What is this page?'; ${AK}.getElementById('send').click(); })()`);
     await b.waitFor(`/ANSWER|Agent not found|Unrecognized|free model/.test([...${AK}.querySelectorAll('.msg.assistant')].pop()?.textContent || '')`, 20000)
       .catch(async (e) => { throw new Error(`${e.message}\nAsk shows: ${await b.eval(`${AK}.textContent.replace(/\\s+/g, ' ').slice(-400)`)}`); });
@@ -398,7 +401,8 @@ else {
   await b.waitFor(`${ST}.getElementById('ai-opencode').classList.contains('on')`);
   await b.eval('app.$.settings.hide()');
   await b.eval('app.$.tabstrip.runCommand(14, 0)');
-  await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+  // Send is back once the last answer has ended (Stop is in its place till then).
+  await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
   const last = `[...${AK}.querySelectorAll('.msg.assistant')].pop()`;
   const ask = async (q, until) => {
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = ${JSON.stringify(q)}; ${AK}.getElementById('send').click(); })()`);
@@ -492,7 +496,8 @@ if (args[0] === 'server' && args[1] === 'start') require('fs').writeFileSync(${J
     await b.waitFor(`${ST}.getElementById('ai-lmstudio').classList.contains('on')`);
     await b.eval('app.$.settings.hide()');
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    // Send is back once the last answer has ended (Stop is in its place till then).
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hi lm'; ${AK}.getElementById('send').click(); })()`);
     await b.waitFor(`[...${AK}.querySelectorAll('.msg.assistant')].pop()?.textContent.includes('LM Studio heard: hi lm')`);
     assert.equal(lm.requests.find((r) => r.url === '/v1/chat/completions')?.body.model, 'qwen3-4b');
@@ -533,7 +538,8 @@ test('agent CLIs where they can’t run: “macOS only for now”, can’t be pi
     await b.eval(`${H}.getSettings().then(({settings}) => ${H}.setSettings({...settings, aiProvider: 'codex', aiOtherAgents: true}))`);
     await b.eval('app.$.settings.hide()');
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    // Send is back once the last answer has ended (Stop is in its place till then).
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hello'; ${AK}.getElementById('send').click(); })()`);
     await b.waitFor(`${AK}.textContent.includes('Codex answers Ask on macOS only for now; pick another AI in Settings › AI.')`, 15000);
   } finally { await b.close(); fs.rmSync(bin, { recursive: true, force: true }); }
@@ -588,7 +594,8 @@ if (args[0] === '--version') {
     await b.eval('app.$.settings.hide()');
     const ask = async (text) => {
       if (!(await b.eval('app.$.ask.open'))) await b.eval('app.$.tabstrip.runCommand(14, 0)');
-      await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+      // Send is back once the last answer has ended (Stop is in its place till then).
+      await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
       const before = await b.eval(`${AK}.querySelectorAll('.msg.assistant').length`);
       await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = ${JSON.stringify(text)}; ${AK}.getElementById('send').click(); })()`);
       await b.waitFor(`${AK}.querySelectorAll('.msg.assistant').length > ${before} && [...${AK}.querySelectorAll('.msg.assistant')].pop().textContent.includes('OpenCode 2 says the page is blank')`, 15000);
@@ -668,7 +675,8 @@ if (args[0] === '--list-models') {
     await b.waitFor(`${ST}.getElementById('ai-pi').classList.contains('on')`);
     await b.eval('app.$.settings.hide()');
     await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input')`);
+    // Send is back once the last answer has ended (Stop is in its place till then).
+    await b.waitFor(`app.$.ask.open && !!${AK}.getElementById('input') && !!${AK}.getElementById('send')`);
     await b.eval(`(() => { const i = ${AK}.getElementById('input'); i.value = 'hello pi'; ${AK}.getElementById('send').click(); })()`);
     await b.waitFor(`[...${AK}.querySelectorAll('.msg.assistant')].pop()?.textContent.includes('Pi (homelab/qwen3.6-35b-a3b) heard: hello pi')`, 15000);
     assert.equal(await b.eval(`${AK}.getElementById('who').textContent`), 'Pi');

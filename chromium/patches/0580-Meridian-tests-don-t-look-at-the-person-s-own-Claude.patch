@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 22 Dec 2026 22:38:19 +0400
+Subject: [PATCH 581/581] Meridian: tests don't look at the person's own Claude
+ Desktop
+
+The AI check at the end of the tour read when the real Claude Desktop was
+started, even under test: with it open, the onboarding tests saw "Claude Desktop
+started but didn't load Meridian". Nothing changes for people.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler.cc | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 4e14a2033bd..53f9e7e6ab6 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -3542,7 +3542,10 @@ void SidebarHandler::CheckAiConnections(CheckAiConnectionsCallback callback) {
+                   const DesktopFacts& f = found.first;
+                   if (f.installed) {
+                     out.push_back(DesktopCheck(
+-                        f, ClaudeDesktopLaunchTime(),
++                        // Under test, never the person's own Claude Desktop.
++                        f,
++                        TestSwitchesAllowed() ? base::Time()
++                                              : ClaudeDesktopLaunchTime(),
+                         HasTestSwitch("meridian-test-claude-needs-restart")));
+                   }
+                   for (const ai::LocalAgents::Status& s : list) {
