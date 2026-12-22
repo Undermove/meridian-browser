@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 22 Dec 2026 20:56:02 +0400
+Subject: [PATCH 576/578] Meridian: an error in an accessibility tree no longer
+ ends the browser
+
+Reading mode's "Listen to this page" on a PDF ended the whole browser: "Nodes
+left pending by the update". Upstream makes accessibility tree errors fatal in
+every build that isn't an official one (AX_FAIL_FAST_BUILD), and what people run
+isn't. Only where DCHECKs are on now, as in Chrome: the error is recorded and
+the tree dropped. Same as the DUMP_WILL_BE_CHECK change in base/check.cc.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ third_party/blink/renderer/modules/accessibility/BUILD.gn | 4 +++-
+ ui/accessibility/ax_common.h                              | 6 +++++-
+ 2 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/third_party/blink/renderer/modules/accessibility/BUILD.gn b/third_party/blink/renderer/modules/accessibility/BUILD.gn
+index 12a864be8e5..ef876fe3e79 100644
+--- a/third_party/blink/renderer/modules/accessibility/BUILD.gn
++++ b/third_party/blink/renderer/modules/accessibility/BUILD.gn
+@@ -66,7 +66,9 @@ blink_modules_sources("accessibility") {
+   # include the core pch for faster Windows compilation times.
+   configs += [ "//third_party/blink/renderer/core:blink_core_pch" ]
+ 
+-  if (is_debug || dcheck_always_on || !is_official_build) {
++  # Meridian: with AX_FAIL_FAST_BUILD (ui/accessibility/ax_common.h), only where
++  # DCHECKs are on.
++  if (is_debug || dcheck_always_on) {
+     sources += [
+       "ax_debug_utils.cc",
+       "ax_debug_utils.h",
+diff --git a/ui/accessibility/ax_common.h b/ui/accessibility/ax_common.h
+index 045da972ecf..14d8084b6b1 100644
+--- a/ui/accessibility/ax_common.h
++++ b/ui/accessibility/ax_common.h
+@@ -8,9 +8,13 @@
+ #include "build/blink_buildflags.h"
+ #include "build/build_config.h"
+ 
+-#if (DCHECK_IS_ON() || !defined(OFFICIAL_BUILD)) && BUILDFLAG(USE_BLINK)
++#if DCHECK_IS_ON() && BUILDFLAG(USE_BLINK)
+ // Enable fast fails on clusterfuzz and other builds used to debug Chrome,
+ // in order to help narrow down illegal states more quickly.
++// Meridian: not in every build that isn't official, as upstream has it. What
++// people run isn't an official build, and one bad accessibility update (Reading
++// mode on a PDF) ended the whole browser. As in Chrome: the error is recorded
++// and that tree is dropped.
+ #define AX_FAIL_FAST_BUILD() (1)
+ #else
+ #define AX_FAIL_FAST_BUILD() (0)
