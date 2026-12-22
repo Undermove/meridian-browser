@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Tue, 15 Dec 2026 01:58:11 +0400
-Subject: [PATCH 537/574] Meridian: sharing the screen goes on to the picker
+Subject: [PATCH 537/575] Meridian: sharing the screen goes on to the picker
  after the sheet (Chromium 160)
 
 Chromium 160 processes a screen-sharing request once
