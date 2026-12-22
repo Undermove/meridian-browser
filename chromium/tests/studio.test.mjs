@@ -1231,6 +1231,11 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     say('point');
     // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.
     const before = await wb.eval(`stTerms().length`);
+    // (The phone goes, then the page comes back beside Studio: its buttons move till then, and a
+    // click at the old place misses.)
+    for (let i = 0; i < 40 && (await b.tabs()).filter((t) => t.url === shop).length > 1; i++) await sleep(250);
+    await b.waitFor(`app.$.contentRegion.hasAttribute('split')`, 10000);
+    await sleep(500);
     await demo('point');
     await wb.waitFor(`ST.pointing === true`, 15000).catch(async (e) => {
       console.log('# not pointing: ' + JSON.stringify(await wb.eval(`(async () => ({ demo: ST.demo && { id: ST.demo.id, lines: ST.demo.lines.map((l) => [l.kind, String(l.text || '').slice(0, 80)]) }, side: ST.side && { site: ST.side.site, opened: ST.side.siteOpened }, current: ST.current, site: await window.workbench.studioPoint('site'), feed: document.querySelector('#st-feed').innerText.slice(0, 300) }))()`).catch((x) => x.message)));
