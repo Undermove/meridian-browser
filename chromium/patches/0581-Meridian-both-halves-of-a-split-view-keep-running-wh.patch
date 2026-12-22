@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 23 Dec 2026 01:08:45 +0400
+Subject: [PATCH 582/582] Meridian: both halves of a split view keep running,
+ whichever has the focus
+
+The window marked the tab that lost the focus as hidden even when it stayed on
+screen as the split's other half: its animations stopped and its timers slowed
+until it was clicked. Studio beside a site showed it too (tools started from
+Studio didn't appear on the page).
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/ui/webui_browser/webui_browser_window.cc  | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/ui/webui_browser/webui_browser_window.cc b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+index 024acdd8b12..29dc75d0867 100644
+--- a/chrome/browser/ui/webui_browser/webui_browser_window.cc
++++ b/chrome/browser/ui/webui_browser/webui_browser_window.cc
+@@ -916,7 +916,16 @@ void WebUIBrowserWindow::OnActiveTabChanged(content::WebContents* old_contents,
+   // visibility here so that the old tab is hidden and the new tab reflects
+   // the window's current visibility state. Features like prerendering rely
+   // on this timing of visibility updates.
+-  if (old_contents) {
++  // Meridian: focus moving to the other half of a split leaves both on screen.
++  // Hidden, the first half froze: no animation, slowed timers.
++  tabs::TabInterface* old_tab =
++      old_contents ? tabs::TabInterface::MaybeGetFromContents(old_contents)
++                   : nullptr;
++  tabs::TabInterface* new_tab =
++      tabs::TabInterface::MaybeGetFromContents(new_contents);
++  const bool same_split = old_tab && new_tab && old_tab->GetSplit() &&
++                          old_tab->GetSplit() == new_tab->GetSplit();
++  if (old_contents && !same_split) {
+     old_contents->UpdateWebContentsVisibility(content::Visibility::HIDDEN);
+   }
+   if (IsVisible()) {

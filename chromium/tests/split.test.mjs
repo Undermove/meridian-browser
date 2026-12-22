@@ -140,3 +140,42 @@ test('a pinned tab split with a Today tab is one row in Pinned; closing the Toda
     assert.ok(await b.eval(`[...app.$.tabstrip.tabs_.values()].some((t) => t.url === ${JSON.stringify(url('Studio'))})`), 'Studio stays open');
   } finally { await b.close(); server.close(); }
 });
+
+// Focus moving from one half to the other left the first one on screen but hidden to itself: its
+// animations, timers and video stopped (Studio beside a site, any split).
+test('both halves of a split stay visible to their pages, whichever has the focus; away from the split, neither', async () => {
+  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<!doctype html><title>${req.url.slice(1)}</title><h1>${req.url.slice(1)}</h1>`); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = (t) => `http://127.0.0.1:${server.address().port}/${t}`;
+  const b = await launch([url('Left'), url('Right'), url('Third')]);
+  const row = (t) => `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === ${JSON.stringify(t)})?.shadowRoot.querySelector('.row')`;
+  const active = `[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.title`;
+  try {
+    await b.waitFor(today(3));
+    await b.waitFor(`!!${row('Left')} && !!${row('Right')} && !!${row('Third')}`);
+    const left = await b.page(url('Left'));
+    const right = await b.page(url('Right'));
+    const seen = async () => [await left.eval('document.visibilityState'), await right.eval('document.visibilityState')];
+    const settle = async (want, why) => {
+      let now;
+      for (let i = 0; i < 20; i++) { now = await seen(); if (now.join() === want.join()) break; await new Promise((r) => setTimeout(r, 200)); }
+      // And stays so.
+      await new Promise((r) => setTimeout(r, 500));
+      assert.deepEqual(await seen(), want, why);
+    };
+    await b.drag(row('Right'), row('Left'), { fy: 0.5 });
+    await b.waitFor(`${CR}.hasAttribute('split')`);
+    await settle(['visible', 'visible'], 'a new split');
+    for (const t of ['Left', 'Right', 'Left']) {
+      await b.click(row(t));
+      await b.waitFor(`${active} === ${JSON.stringify(t)}`);
+      await settle(['visible', 'visible'], `${t} has the focus`);
+    }
+    await b.click(row('Third'));
+    await b.waitFor(`${active} === 'Third'`);
+    await settle(['hidden', 'hidden'], 'another tab in front');
+    await b.click(row('Right'));
+    await b.waitFor(`${active} === 'Right'`);
+    await settle(['visible', 'visible'], 'back to the split');
+  } finally { await b.close(); server.close(); }
+});

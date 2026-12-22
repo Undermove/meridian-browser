@@ -1231,8 +1231,17 @@ test('«Попробуйте»: every demo by a real click — on the page besid
     say('point');
     // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.
     const before = await wb.eval(`stTerms().length`);
+    // (The phone goes, then the page comes back beside Studio: its buttons move till then, and a
+    // click at the old place misses.)
+    for (let i = 0; i < 40 && (await b.tabs()).filter((t) => t.url === shop).length > 1; i++) await sleep(250);
+    await b.waitFor(`app.$.contentRegion.hasAttribute('split')`, 10000);
+    await sleep(500);
     await demo('point');
-    await wb.waitFor(`ST.pointing === true`, 15000);
+    await wb.waitFor(`ST.pointing === true`, 15000).catch(async (e) => {
+      console.log('# not pointing: ' + JSON.stringify(await wb.eval(`(async () => ({ demo: ST.demo && { id: ST.demo.id, lines: ST.demo.lines.map((l) => [l.kind, String(l.text || '').slice(0, 80)]) }, side: ST.side && { site: ST.side.site, opened: ST.side.siteOpened }, current: ST.current, site: await window.workbench.studioPoint('site'), feed: document.querySelector('#st-feed').innerText.slice(0, 300) }))()`).catch((x) => x.message)));
+      console.log('# not pointing, tabs: ' + JSON.stringify((await b.tabs()).map((t) => [t.title, t.url.slice(0, 60), t.isActive])));
+      throw e;
+    });
     assert.equal((await wb.eval(`window.workbench.studioPoint('site')`)).url, shop, 'point and say on the page beside');
     assert.equal(await wb.eval(`stTerms().length`), before, 'no task yet');
     assert.doesNotMatch(await wb.eval(`document.querySelector('#st-feed').innerText`), /Зерно|Заказать|зелёной/);
@@ -1441,7 +1450,7 @@ async function targetClient(wsUrl) {
 // stays a mouse there (no touch cursor leaking onto the window), and the next demo puts the page back.
 for (const W of [1280, 1440, 1728, 2560]) {
   // (The page coming back in sight after the phone needs new frames: not while the screen is locked.)
-  test(`At ${W} px: the switch never moves, the site gets the larger share, the phone shows and goes`, { skip: (process.platform === 'win32' && 'the stand-in is a Python script') || NEEDS_FRAMES }, async () => {
+  test(`At ${W} px: the switch never moves, the site gets the larger share, the phone shows and goes`, { skip: (process.platform === 'win32' && 'the stand-in is a Python script') || NEEDS_FRAMES }, async (t) => {
     const http = await import('node:http');
     const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Other</title><h1>Other site</h1>'); });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -1453,6 +1462,9 @@ for (const W of [1280, 1440, 1728, 2560]) {
     const shots = process.env.MERIDIAN_DEMO_SHOTS;
     const shot = async (name) => { if (!shots) return; const r = await Promise.race([b.cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, `${W}-${name}.png`), Buffer.from(r.data, 'base64')); };
     try {
+      // macOS keeps a window inside the screen: a narrower one than asked measures something else.
+      const wide = await b.eval('innerWidth');
+      if (wide < W - 40) { t.skip(`this screen is too narrow: the window is ${wide} px`); return; }
       wb = await openWorkbench(b);
       await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
       const box = () => wb.eval(`(() => { const r = document.querySelector('#st-switch-dock .st-switch').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((v) => Math.round(v)); })()`);
