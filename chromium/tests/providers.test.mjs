@@ -116,11 +116,13 @@ test('other AIs: Ollama, a cloud key with a model picker, and Codex (sessions, S
   try {
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
     // Nothing picked yet: Codex, signed in on this computer, answers by itself (coding agents are
-    // offered to everyone since 1.5.6, no "Other agents" switch).
-    await b.eval('app.$.tabstrip.runCommand(14, 0)');
-    await b.waitFor(`${AK}.getElementById('who')?.textContent.includes('Codex')`, 15000);
-    assert.equal(await b.eval(`!!${AK}.getElementById('addKey')`), false);
-    await b.eval('app.$.tabstrip.runCommand(14, 0)');
+    // offered to everyone since 1.5.6, no "Other agents" switch). Not on Windows: see NO_CLI.
+    if (!NO_CLI) {
+      await b.eval('app.$.tabstrip.runCommand(14, 0)');
+      await b.waitFor(`${AK}.getElementById('who')?.textContent.includes('Codex')`, 15000);
+      assert.equal(await b.eval(`!!${AK}.getElementById('addKey')`), false);
+      await b.eval('app.$.tabstrip.runCommand(14, 0)');
+    }
 
     // Ollama is running with a model: Ready. Picking it makes it answer.
     await openAi();
