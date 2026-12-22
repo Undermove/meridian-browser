@@ -143,6 +143,27 @@ Claude Code plugin: it teaches Claude when and how to use Meridian, and what to 
 /plugin install meridian --marketplace Undermove/meridian-browser
 ```
 
+### OpenCode
+
+**Settings › AI › Connect** next to OpenCode does it in one click. Meridian adds a `meridian` server to `opencode.json` in OpenCode's config folder (`~/.config/opencode`, or `$XDG_CONFIG_HOME/opencode`), keeps every other key, and saves the old file as `opencode.json.meridian-backup`. It never edits `opencode.jsonc`.
+
+To do it by hand, add this to `opencode.json` and point `command` at your Meridian app (on Windows, at `Meridian.exe`):
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "meridian": {
+      "type": "local",
+      "command": ["/Applications/Meridian.app/Contents/MacOS/Meridian", "--mcp-bridge"],
+      "enabled": true
+    }
+  }
+}
+```
+
+Keep Meridian running, start `opencode`, and ask it to work in your tabs.
+
 Models that can't take images (many OpenAI-compatible endpoints answer HTTP 400 once a screenshot is in the conversation) need nothing from you: OpenCode's **Connect** sets the browser tools up without screenshots when its model is one of those, and Ask asks again without images when a provider refuses one, and remembers it. (Other MCP clients: `--mcp-bridge --text-only`, or `MERIDIAN_MCP_TEXT_ONLY=1`.)
 
 ## Security
