@@ -192,6 +192,16 @@ Scorecard checks that stay low by design:
 | Archive / downloads | `⌥⌘A` / `⇧⌘J` | `Ctrl+Alt+A` / `Ctrl+Shift+J` |
 | Settings / all shortcuts | `⌘,` / `⌘/` | `Ctrl+,` / `Ctrl+/` |
 
+## Roadmap
+
+A new Chrome security update always ships first and can come in between any of these.
+
+- **1.12, agents under your control.** Take over a tab and hand it back, and the agent goes on from there. One inbox shows every agent: what needs you, what runs, what is done. An agent asks before it acts on a new site, and each space sets how much freedom agents get.
+- **1.13, agents that help more.** A proof card after each run with screenshots and the errors it hit. Point at something on a page and leave a note for the agent. Mention tabs in chat, save prompts as one-click skills, and see unread dots on pinned tabs.
+- **1.14, a browser that keeps watch.** Get a ping when a page changes. Live folders with your GitHub pull requests and recent Google Docs. Agents on a schedule, notes next to the page, and a replay of what an agent did.
+
+Want something else? [Open an issue](https://github.com/Undermove/meridian-browser/issues/new) and say what you need. Requests with the most 👍 move up.
+
 ## Known limitations
 
 <details>
