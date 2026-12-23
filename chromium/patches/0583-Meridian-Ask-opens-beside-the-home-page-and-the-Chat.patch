@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 23 Dec 2026 12:31:20 +0400
+Subject: [PATCH 584/584] Meridian: Ask opens beside the home page and the Chat
+ view, not under them
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/app.css | 18 ++++++++++++++----
+ .../webui_browser/meridian/ask.html.ts         | 11 +++++++----
+ .../resources/webui_browser/meridian/ask.ts    |  4 ++++
+ 3 files changed, 25 insertions(+), 8 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 880ac98ba6b..01d96a53e08 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -911,22 +911,32 @@ cr-icon-button[hidden] {
+   display: none;
+ }
+ 
+-/* The home page and the Chat view lie exactly over the page card. */
++/* The home page and the Chat view lie exactly over the page card, and beside
++ * Ask when it's open (its width and the gap before it), never over it. */
++#main:has(> #ask[open]) {
++  --ask-space: calc(380px + var(--meridian-gap));
++}
++
+ #home,
+ #chat {
+-  inset: var(--meridian-gap) var(--meridian-gap) var(--meridian-gap) 0;
++  inset: var(--meridian-gap)
++      calc(var(--meridian-gap) + var(--ask-space, 0px))
++      var(--meridian-gap) 0;
+ }
+ 
+ :host([sidebar-hidden]) #home,
+ :host([sidebar-right][sidebar-hidden]) #home,
+ :host([sidebar-hidden]) #chat,
+ :host([sidebar-right][sidebar-hidden]) #chat {
+-  inset: var(--meridian-gap);
++  inset: var(--meridian-gap)
++      calc(var(--meridian-gap) + var(--ask-space, 0px))
++      var(--meridian-gap) var(--meridian-gap);
+ }
+ 
+ :host([sidebar-right]:not([sidebar-hidden])) #home,
+ :host([sidebar-right]:not([sidebar-hidden])) #chat {
+-  inset: 36px 0 var(--meridian-gap) var(--meridian-gap);
++  inset: 36px calc(var(--ask-space, 0px)) var(--meridian-gap)
++      var(--meridian-gap);
+ }
+ 
+ /* An agent works in the tab on screen: the page card glows. */
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.html.ts b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
+index e6323b3076a..38879a5987e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/ask.html.ts
+@@ -114,12 +114,15 @@ export function getHtml(this: MeridianAskElement) {
+       </div>`)}
+   </div>
+   <div class="compose">
+-    <textarea id="input" rows="2" placeholder="${ko('Ask about this page…', '이 페이지에 관해 질문하기…')}"
++    <textarea id="input" rows="2" placeholder="${this.hasPage_ ?
++        ko('Ask about this page…', '이 페이지에 관해 질문하기…') :
++        ko('Ask anything…', '무엇이든 물어보세요…')}"
+         @keydown="${this.onInputKeydown_}"></textarea>
+     <div class="row">
+-      <label class="check"><input type="checkbox" id="withPage"
+-          .checked="${this.withPage_}" @change="${this.onWithPageChange_}">
+-        ${ko('Use this page', '이 페이지 사용')}</label>
++      ${this.hasPage_ ? html`
++        <label class="check"><input type="checkbox" id="withPage"
++            .checked="${this.withPage_}" @change="${this.onWithPageChange_}">
++          ${ko('Use this page', '이 페이지 사용')}</label>` : ''}
+       <div class="grow"></div>
+       ${this.boosting_ ? html`
+         <button class="btn" disabled>${ko('Working…', '작업 중…')}</button>` : ''}
+diff --git a/chrome/browser/resources/webui_browser/meridian/ask.ts b/chrome/browser/resources/webui_browser/meridian/ask.ts
+index b68caa10fc7..71892120d05 100644
+--- a/chrome/browser/resources/webui_browser/meridian/ask.ts
++++ b/chrome/browser/resources/webui_browser/meridian/ask.ts
+@@ -146,6 +146,7 @@ export class MeridianAskElement extends CrLitElement {
+       rendered_: {state: true, type: Array},
+       busy_: {state: true, type: Boolean},
+       withPage_: {state: true, type: Boolean},
++      hasPage_: {state: true, type: Boolean},
+       hasKey_: {state: true, type: Boolean},
+       who_: {state: true, type: String},
+       host_: {state: true, type: String},
+@@ -162,6 +163,8 @@ export class MeridianAskElement extends CrLitElement {
+   protected accessor rendered_: RenderedMessage[] = [];
+   protected accessor busy_: boolean = false;
+   protected accessor withPage_: boolean = true;
++  // False on the home page and Meridian's own pages: nothing to read there.
++  protected accessor hasPage_: boolean = true;
+   // Something can answer (Settings > AI), and who.
+   protected accessor hasKey_: boolean = true;
+   protected accessor who_: string = '';
+@@ -340,6 +343,7 @@ export class MeridianAskElement extends CrLitElement {
+   // closes; ⌘J there starts a new one about that site.
+   setPage(tab: string, url: string) {
+     const site = chatSite(url);
++    this.hasPage_ = !!site;
+     if (tab !== this.tab_) {
+       if (this.tab_ && (this.messages_.length || this.open)) {
+         this.tabChats_.set(this.tab_, this.saveChat_());
