@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Wed, 23 Dec 2026 13:10:15 +0400
+Subject: [PATCH 585/586] Meridian: dark scrollbars on the home page, Ask and
+ Chat in the dark theme
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/app.css | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 01d96a53e08..2ca7946e02b 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -68,6 +68,13 @@
+         color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a),
+         color-mix(in srgb, var(--meridian-space2) calc(var(--meridian-tint) * 0.8), #16161a));
+   }
++
++  /* Their scrollbars go dark with them (Windows draws a track). */
++  #home,
++  #ask,
++  #chat {
++    color-scheme: dark;
++  }
+ }
+ 
+ /* An inactive window's sidebar fades a little; what floats over the page
