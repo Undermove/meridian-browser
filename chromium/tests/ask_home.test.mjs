@@ -22,6 +22,9 @@ test('Ask opens beside the home page, not under it', async () => {
     assert.equal(await b.eval(`${AK}.querySelector('#input').placeholder`), 'Ask anything…');
     assert.equal(await b.eval(`!!${AK}.querySelector('#withPage')`), false);
 
+    // The scrollbars follow the theme.
+    for (const id of ['home', 'ask', 'chat']) assert.equal(await b.eval(`(getComputedStyle(app.$.${id}).colorScheme === 'dark') === matchMedia('(prefers-color-scheme: dark)').matches`), true, id);
+
     for (const [name, on] of [['sidebar-right', true], ['sidebar-hidden', true], ['sidebar-right', false], ['sidebar-hidden', false]]) {
       await b.eval(`app.toggleAttribute('${name}', ${on})`);
       await b.waitFor(`${seen('home')} === ${JSON.stringify(GOOD)}`);
