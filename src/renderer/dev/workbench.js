@@ -750,8 +750,13 @@ async function setProject(p, { reattach = false } = {}) {
   if (S.termsLoading?.root !== p.root) {
     const loading = { root: p.root };
     loading.done = (async () => {
-      const alive = reattach || !S.terms.length ? await reattachTerminals() : S.terms.length;
+      if (!reattach && S.terms.length) return;
+      // Read before the running ones attach: from then on the list is saved as what's here now.
+      const saved = await wb.claudeSessions().catch(() => null);
+      const alive = await reattachTerminals();
       if (!alive) await restoreClaudeSessions(p.root);
+      // Some still run, others ended while Meridian was away (killed, say): those come back too.
+      else if (alive > 0) await restoreClaudeSessions(p.root, saved || []);
     })().finally(() => { if (S.termsLoading === loading) S.termsLoading = null; });
     S.termsLoading = loading;
   }
@@ -2895,11 +2900,16 @@ async function restoreAsItWas(t) {
   return true;
 }
 
-async function restoreClaudeSessions(root) {
-  let list = [];
-  try { list = (await wb.claudeSessions()) || []; } catch { return; }
+// `saved`: the list as it was, when some of its chats still run. Only the agents' chats missing here
+// open again, each in its place; the chat in front stays there.
+async function restoreClaudeSessions(root, saved = null) {
+  let list = saved;
+  if (!list) try { list = (await wb.claudeSessions()) || []; } catch { return; }
   list = list.filter((s) => s && /^[\w-]{1,80}$/.test(String(s.id)));
-  S.savedSessions = JSON.stringify(list);
+  const order = list.map((s) => String(s.id));
+  const front = saved ? S.activeTerm : null;
+  if (saved) list = list.filter((s) => s.kind !== 'shell' && !S.terms.some((t) => t.sessionId === String(s.id)));
+  else S.savedSessions = JSON.stringify(list);
   if (!list.length) return;
   // Sessions resumed under another account: Meridian learns the accounts first.
   if (list.some((s) => typeof s.account === 'string')) { try { await wb.claudeAccountSessions(); } catch {} }
@@ -2920,8 +2930,16 @@ async function restoreClaudeSessions(root) {
       });
       // Unread and muted, as they were (chat-unread.js).
       if (t) { t.unread = s.unread === true; t.muted = s.muted === true; syncTermMeta(t); }
+      if (t && saved) {
+        // Before the first chat that came after it.
+        const later = new Set(order.slice(order.indexOf(String(s.id)) + 1));
+        S.terms.splice(S.terms.indexOf(t), 1);
+        const at = S.terms.findIndex((x) => later.has(x.sessionId));
+        S.terms.splice(at < 0 ? S.terms.length : at, 0, t);
+      }
     }
   } finally { S.restoringSessions = false; }
+  if (front && S.terms.includes(front)) activateTerm(front);
   saveClaudeSessions();
 }
 
