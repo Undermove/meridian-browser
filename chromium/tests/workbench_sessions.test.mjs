@@ -219,3 +219,64 @@ test('only someone with the token reaches the session host: private folder, sock
     fs.rmSync(project, { recursive: true, force: true });
   }
 });
+
+// Three agents' chats and a fourth closed by hand; Meridian quits, and one of the three is killed
+// meanwhile. Relaunched, the two still running are the same ones, and the killed one is resumed in its
+// place. (Until 1.12.1 it was forgotten without a word: saved chats came back only when none ran.)
+const FAKE_CLAUDE = `#!/usr/bin/python3
+import json, os, subprocess, sys
+args = sys.argv[1:]
+sid = args[args.index('--resume') + 1]
+open('started.log', 'a').write(sid + ' ' + str(os.getpid()) + '\\n')
+settings = json.load(open(args[args.index('--settings') + 1]))
+cwd = os.getcwd()
+s = {'session_id': sid, 'session_name': 'Chat ' + sid, 'transcript_path': os.path.join(cwd, sid + '.jsonl'),
+  'model': {'id': 'claude-sonnet-5', 'display_name': 'Sonnet'}, 'workspace': {'project_dir': cwd, 'current_dir': cwd}}
+subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(s), text=True, capture_output=True)
+print('READY ' + sid, flush=True)
+for line in sys.stdin: pass
+`;
+test('a chat killed while Meridian was away comes back in its place, next to the ones still running', { skip }, async () => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-'));
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-proj-')));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-bin-'));
+  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  const extra = [`--meridian-agents-path=${bin}`];
+  const started = () => fs.readFileSync(path.join(project, 'started.log'), 'utf8').trim().split('\n').map((l) => l.split(' ')).map(([id, pid]) => ({ id, pid: Number(pid) }));
+  const ids = `S.terms.map((t) => t.sessionId).join()`;
+  let { b, wb } = await open(profile, project, extra);
+  try {
+    for (const id of ['s1', 's2', 's3', 's4']) {
+      await wb.eval(`launch('claude', { resumeId: '${id}' }).then((t) => !!t)`);
+      await wb.waitFor(`S.terms.some((t) => t.sessionId === '${id}') && ${TEXT(Number(id[1]) - 1)}.includes('READY ${id}')`, 15000);
+    }
+    await wb.eval(`killTerm(S.terms[3]).then(() => true)`);
+    await wb.waitFor(`${ids} === 's1,s2,s3'`);
+    await sleep(500);
+    const first = started();
+    await b.quit();
+    await sleep(1500);
+    assert.ok(alive(first[1].pid), 'the chats go on after Meridian quit');
+    process.kill(first[1].pid, 'SIGKILL');
+    await sleep(500);
+    await b.close();
+
+    ({ b, wb } = await open(profile, project, extra));
+    await wb.waitFor(`${ids} === 's1,s2,s3'`, 20000);
+    await wb.waitFor(`${TEXT(1)}.includes('READY s2')`, 15000);
+    await sleep(1500);
+    assert.equal(await wb.eval(ids), 's1,s2,s3', 'no second copy, and the one closed by hand stays closed');
+    const again = started().slice(first.length);
+    assert.deepEqual(again.map((x) => x.id), ['s2'], 'only the killed one started again');
+    assert.ok(alive(first[0].pid) && alive(first[2].pid), 'the others are the same programs');
+    // And it is remembered: the next save has all three.
+    assert.equal(await wb.eval(`wb.claudeSessions().then((l) => l.map((s) => s.id).join())`), 's1,s2,s3');
+  } finally {
+    await b.eval(`${T}.handler_.testCommand(${IDC_MERIDIAN_QUIT_END_AGENTS})`).catch(() => {});
+    await sleep(1000);
+    if (fs.existsSync(path.join(project, 'started.log'))) for (const { pid } of started()) if (alive(pid)) process.kill(pid, 'SIGKILL');
+    await b.close();
+    sweep(profile);
+    for (const d of [profile, project, bin]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
