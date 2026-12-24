@@ -40,6 +40,7 @@
   .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
+  .s14{--bg:#2EE6A6;--ink:#03231A;--g1:#A6FFD9;--g2:#0FB58C}
   .s13{--bg:#0B1E3F;--ink:#7DF9E9;--g1:#173A6E;--g2:#050F24}
   .s12{--bg:#C7B8FF;--ink:#1A0B4A;--g1:#E4DBFF;--g2:#8F7BFF}
   .s11{--bg:#2B1240;--ink:#FFB8E0;--g1:#4A1F6B;--g2:#1A0A28}
@@ -119,6 +120,8 @@
     text-shadow: .03em .03em 0 color-mix(in srgb, var(--bg) 55%, var(--ink)), .06em .06em 0 color-mix(in srgb, var(--bg) 78%, var(--ink)); }
   /* the line's releases, built by the script; the one being read is a key pressed up */
   /* above the number: its letters are taller than its box and would take the first row's clicks */
+  /* 1.10 and on: a digit more, still clear of the releases */
+  @media (min-width: 901px) { .line[id^="line-1-1"]:not(#line-1-1) .ln { font-size: clamp(100px, 15vw, 205px); } }
   .rail { position: relative; z-index: 1; margin-top: 30px; display: flex; flex-wrap: wrap; gap: 7px; max-width: 340px; }
   .rail:has(a:only-child) { display: none; }
   .rail a { min-width: 66px; text-align: center; padding: 7px 9px 6px; border-radius: 9px; text-decoration: none; font: 500 12px/1 var(--mono); letter-spacing: .04em;
@@ -250,13 +253,13 @@
     <div>
       <span lang="en"><h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i></span></h1></span><span lang="ru"><h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1></span>
       <ul class="jump">
-        <li style="--i:0"><a class="s13" href="#line-1-11">1.11</a></li><li style="--i:1"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:2"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:3"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:4"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:5"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:6"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:7"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:8"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:9"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:10"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:11"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:12"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s14" href="#line-1-12">1.12</a></li><li style="--i:1"><a class="s13" href="#line-1-11">1.11</a></li><li style="--i:2"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:3"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:4"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:5"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:6"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:7"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:8"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:9"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:10"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:11"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:12"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:13"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
-      <a class="s2" style="--i:0" href="#v1.11.10"><i><span lang="en">Latest</span><span lang="ru">Последняя</span></i><b>1.11.10</b><small><span lang="en">Dec 24</span><span lang="ru">24 дек</span></small><span><span lang="en">Your typing stays put while an agent works.</span><span lang="ru">Агент работает, а вы печатаете дальше.</span></span></a>
-      <a class="s1" style="--i:1" href="#v1.11.9"><b>1.11.9</b><small><span lang="en">Dec 24</span><span lang="ru">24 дек</span></small><span><span lang="en">Ask opens on the home page.</span><span lang="ru">Ask открывается на домашней странице.</span></span></a>
-      <a class="s0" style="--i:2" href="#v1.11.8"><b>1.11.8</b><small><span lang="en">Dec 23</span><span lang="ru">23 дек</span></small><span><span lang="en">Split view keeps both halves running.</span><span lang="ru">В Split view работают обе половины сразу.</span></span></a>
+      <a class="s2" style="--i:0" href="#v1.12.0"><i><span lang="en">Latest</span><span lang="ru">Последняя</span></i><b>1.12.0</b><small><span lang="en">Dec 24</span><span lang="ru">24 дек</span></small><span><span lang="en">You decide where agents may act.</span><span lang="ru">Вы решаете, где агентам можно действовать.</span></span></a>
+      <a class="s1" style="--i:1" href="#v1.11.10"><b>1.11.10</b><small><span lang="en">Dec 24</span><span lang="ru">24 дек</span></small><span><span lang="en">Your typing stays put while an agent works.</span><span lang="ru">Агент работает, а вы печатаете дальше.</span></span></a>
+      <a class="s0" style="--i:2" href="#v1.11.9"><b>1.11.9</b><small><span lang="en">Dec 24</span><span lang="ru">24 дек</span></small><span><span lang="en">Ask opens on the home page.</span><span lang="ru">Ask открывается на домашней странице.</span></span></a>
     </div>
   </div>
 </header>
@@ -264,12 +267,31 @@
 
 <main>
 
+<div class="line s14" id="line-1-12">
+  <div class="side"><p class="ln">1.12</p></div>
+  <div class="rels">
+
+<section class="release" id="v1.12.0">
+  <div class="rhead"><h2><a href="#v1.12.0">1.12.0</a></h2><span class="date"><span lang="en">December 24, 2026</span><span lang="ru">24 декабря 2026</span></span><span class="tag"><span lang="en">Latest</span><span lang="ru">Последняя</span></span></div>
+  <p class="summary"><span lang="en">You decide where agents may act.</span><span lang="ru">Вы решаете, где агентам можно действовать.</span></p>
+  <ul class="items">
+    <li><span lang="en"><b>Agents ask once per site.</b> The first time an agent wants to act on a site, Meridian asks: just this step, in this chat, or always. The question is a small card that leaves your keyboard alone. The sites you said “Always” to are listed in Settings, each with Revoke.</span><span lang="ru"><b>Агенты спрашивают один раз на сайт.</b> Когда агент впервые хочет что-то сделать на сайте, Meridian спрашивает вас: только этот шаг, в этом чате или всегда. Вопрос приходит небольшой карточкой и не мешает печатать. Сайты, где вы ответили «Всегда», перечислены в настройках, и у каждого есть кнопка Revoke.</span></li>
+    <li><span lang="en"><b>Signing in and paying stay with you.</b> An agent never types a password or a card number. It stops at the field, you do it and tell it to go on.</span><span lang="ru"><b>Вход и оплата остаются за вами.</b> Агент не вводит пароли и номера карт. Он останавливается у поля, вы делаете это сами и говорите ему продолжать.</span></li>
+    <li><span lang="en"><b>A level for each space.</b> Right-click a space, then Agents Here: only look, ask about each site, or act on their own. Work can be strict while your own project runs free.</span><span lang="ru"><b>Свой уровень у каждого пространства.</b> Нажмите на пространство правой кнопкой и выберите Agents Here: только смотреть, спрашивать про каждый сайт или действовать самим. В рабочем пространстве можно держать агентов строже, а в своём проекте дать им свободу.</span></li>
+    <li><span lang="en"><b>Everyone who waits, in one place.</b> Mission Control starts with the agents waiting for you, and you answer right there. It is now there for everyone, not only for developers. Close a question’s card, and it waits in Mission Control.</span><span lang="ru"><b>Все, кто вас ждёт, в одном месте.</b> Mission Control начинается с агентов, которые ждут ответа, и отвечаете вы прямо там. Теперь он есть у всех, а не только у разработчиков. Закроете карточку, и вопрос подождёт в Mission Control.</span></li>
+    <li><span lang="en"><b>Agents read less.</b> After a click an agent can ask only for what changed on the page, which saves tokens.</span><span lang="ru"><b>Агенты читают меньше.</b> После клика агент может запросить только то, что изменилось на странице, и это экономит токены.</span></li>
+  </ul>
+</section>
+
+  </div>
+</div>
+
 <div class="line s13" id="line-1-11">
   <div class="side"><p class="ln">1.11</p></div>
   <div class="rels">
 
 <section class="release" id="v1.11.10">
-  <div class="rhead"><h2><a href="#v1.11.10">1.11.10</a></h2><span class="date"><span lang="en">December 24, 2026</span><span lang="ru">24 декабря 2026</span></span><span class="tag"><span lang="en">Latest</span><span lang="ru">Последняя</span></span></div>
+  <div class="rhead"><h2><a href="#v1.11.10">1.11.10</a></h2><span class="date"><span lang="en">December 24, 2026</span><span lang="ru">24 декабря 2026</span></span></div>
   <p class="summary"><span lang="en">Your typing stays put while an agent works.</span><span lang="ru">Агент работает, а вы печатаете дальше.</span></p>
   <ul class="items">
     <li><span lang="en"><b>Agents and your keyboard.</b> When an agent clicked in another tab, the focus jumped to its page, and what you typed next landed there. Now the agent clicks away in its tab, and your typing stays where you are, in a page or in Ask.</span><span lang="ru"><b>Агенты и ваша клавиатура.</b> Когда агент нажимал что-то в другой вкладке, фокус перескакивал на его страницу, и следующие буквы попадали туда. Теперь агент работает у себя, а вы печатаете там, где печатали: на странице или в Ask.</span></li>
