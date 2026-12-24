@@ -670,7 +670,7 @@ test('an agent connected earlier asks once: Allow means it asks before each acti
     const first = mcp.call('list_tabs');
     const second = mcp.call('list_tabs');
     await b.waitFor(`!!${AG}.getElementById('ask')`);
-    assert.match(await b.eval(`${AG}.querySelector('#ask .summary').textContent`), /before each action[\s\S]*signed in[\s\S]*can't verify/);
+    assert.match(await b.eval(`${AG}.querySelector('#ask .summary').textContent`), /before it acts on\s+each new site[\s\S]*signed in[\s\S]*can't verify/);
     await sleep(700);
     await b.click(`${AG}.getElementById('allow')`);
     assert.equal((await first).error, null);
@@ -886,4 +886,44 @@ test('each space has its own level; a site allowed for good is listed, and taken
     await b.click(`${AG}.getElementById('deny')`);
     assert.match((await again).error, /declined/);
   } finally { mcp.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
+});
+
+test('two agents ask: one card, the rest is in Mission Control for a designer too; answered there, both go on', async () => {
+  const s = await site();
+  const profile = profileWith({ agent_access: 'ask' });
+  const b = await launch([s.url('/')], { profile, args: ['--meridian-test-persona=designer', '--host-resolver-rules=MAP shop.test 127.0.0.1'] });
+  const one = bridge(profile), two = bridge(profile);
+  const MC = 'app.$.mission.shadowRoot';
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    for (let i = 0; i < 50 && !fs.existsSync(path.join(profile, 'Meridian Agent.json')); i++) await sleep(100);
+    await one.request('initialize', { clientInfo: { name: 'Claude' } });
+    await two.request('initialize', { clientInfo: { name: 'Codex' } });
+    const first = one.call('open_tab', { url: s.url('/form') });
+    await b.waitFor(`!!${AG}.getElementById('ask')`);
+    const second = two.call('open_tab', { url: s.url('/form').replace('127.0.0.1', 'shop.test') });
+    await b.waitFor(`/1 more waiting/.test(${AG}.getElementById('askMore')?.textContent || '')`);
+    assert.match(await b.eval(`${AG}.getElementById('askTitle').textContent`), /^Let Claude act on/, 'the first question stays');
+    // Closed: the next one shows, and both wait in Mission Control.
+    await b.click(`${AG}.getElementById('askClose')`);
+    await b.waitFor(`/^Let Codex act on http:\\/\\/shop\\.test/.test(${AG}.getElementById('askTitle')?.textContent || '')`);
+    await b.click(`${AG}.getElementById('askClose')`);
+    await b.waitFor(`!${AG}.getElementById('ask')`);
+    await b.waitFor(`${SB}.querySelector('.mission-badge')?.textContent === '2'`);
+    await b.click(`${SB}.getElementById('missionButton')`);
+    await b.waitFor(`${MC}.querySelectorAll('.row .ask-allow').length === 2`);
+    assert.equal(await b.eval(`${MC}.querySelector('.group .g-name').textContent`), 'Waiting for you');
+    if (process.env.MERIDIAN_SHOTS) {
+      const { data } = await b.cdp.send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, 'mission.png'), Buffer.from(data, 'base64'));
+    }
+    await sleep(700);
+    const row = (name) => `[...${MC}.querySelectorAll('.row')].find((r) => r.querySelector('.label').textContent === '${name}')`;
+    await b.click(`${row('Claude')}.querySelector('.ask-allow')`);
+    assert.equal((await first).value.title, 'Form');
+    await b.click(`${row('Codex')}.querySelector('.ask-deny')`);
+    assert.match((await second).error, /declined/);
+    await b.waitFor(`!${SB}.querySelector('.mission-badge')`);
+    assert.equal(await b.eval(`!!${AG}.getElementById('ask')`), false);
+  } finally { one.close(); two.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 });
