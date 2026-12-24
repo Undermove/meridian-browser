@@ -441,7 +441,8 @@ test('translate: the site controls translate a Georgian page to English and back
   const url = `http://127.0.0.1:${server.address().port}/tax`;
   const profile = profileWith({ agent_access: 'read' });
   // Lets Chromium fetch its language detection model, as it does for people.
-  const b = await launch([url], { profile, args: ['--disable-features=OptimizationGuideOnDeviceModel'] });
+  // (The harness turns the on-device model off; a list of its own here would replace the harness's.)
+  const b = await launch([url], { profile });
   const mcp = bridge(profile);
   const SC = 'app.$.siteControl.shadowRoot';
   const info = async () => (await b.eval(`app.$.tabstrip.handler_.getSiteInfo()`)).info;

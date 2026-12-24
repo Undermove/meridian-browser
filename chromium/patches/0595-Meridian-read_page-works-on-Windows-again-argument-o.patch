@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 19:43:24 +0400
+Subject: [PATCH 596/596] Meridian: read_page works on Windows again (argument
+ order)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 20 ++++++++++---------
+ 1 file changed, 11 insertions(+), 9 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index d1a0c867bfb..2a409ce0197 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -2525,16 +2525,18 @@ void AgentService::ReadPage(std::unique_ptr<Call> call) {
+             if (!self || !contents) {
+               return call->Fail("the tab is gone");
+             }
++            // Before `call` moves into the callback below: the order in which
++            // a function's arguments are worked out isn't fixed (Windows does
++            // the last one first).
++            const std::string expr = base::StringPrintf(
++                "__meridianAgent.read(%d, %d, %s, %s)", offset, max,
++                base::WriteJson(base::Value(call->caller.client_id))
++                    .value()
++                    .c_str(),
++                call->input.FindBool("changes_only").value_or(false) ? "true"
++                                                                     : "false");
+             self->RunInPage(
+-                contents.get(),
+-                base::StringPrintf(
+-                    "__meridianAgent.read(%d, %d, %s, %s)", offset, max,
+-                    base::WriteJson(base::Value(call->caller.client_id))
+-                        .value()
+-                        .c_str(),
+-                    call->input.FindBool("changes_only").value_or(false)
+-                        ? "true"
+-                        : "false"),
++                contents.get(), expr,
+                 base::BindOnce(
+                     [](std::unique_ptr<Call> call, base::Value result) {
+                       if (result.is_dict()) {
