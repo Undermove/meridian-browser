@@ -53,6 +53,8 @@ function site() {
         <button onclick="document.title='Hello ' + document.getElementById('name').value">Say hello</button>`);
     } else if (req.url === '/login') {
       res.end(`<title>Login</title><input id=a type=PASSWORD aria-label="Code" value="kept-out-1"><input id=b type=text autocomplete="current-password" aria-label="Shown code" value="kept-out-2">`);
+    } else if (req.url === '/pay') {
+      res.end(`<title>Pay</title><input id=name><input id=card autocomplete="cc-number"><input id=pw type=password>`);
     } else if (req.url === '/filter') {
       // A native dropdown: its list opens outside the page, so clicks and keys can't pick from it.
       res.end(`<title>Filter</title><label for=cat>Category</label>
@@ -350,16 +352,19 @@ test('ask: every action is put to the person; read-only refuses changes; off has
     await b.click(`${AG}.getElementById('allow')`);
     assert.equal((await allowed).value.title, 'Form');
     assert.match((await mcp.call('run_javascript', { code: '1' })).error, /JavaScript is off/);
-    // Always allow: this one is allowed, and the next ones aren't asked (full control, as in Settings).
+    // Always: this site isn't asked about again, by any agent; access stays at "ask".
     const always = mcp.call('open_tab', { url: s.url('/') });
     await b.waitFor(`!!${AG}.getElementById('ask')`);
     await sleep(700);
     await b.click(`${AG}.getElementById('always')`);
     assert.equal((await always).error, null);
-    await b.waitFor(`app.$.tabstrip.handler_.getSettings().then((r) => r.settings.agentAccess === 'full')`);
-    const quiet = mcp.call('open_tab', { url: s.url('/form') });
-    assert.equal((await quiet).error, null);
+    assert.equal((await mcp.call('open_tab', { url: s.url('/form') })).error, null);
     assert.equal(await b.eval(`!!${AG}.getElementById('ask')`), false, 'not asked again');
+    assert.equal(await b.eval(`app.$.tabstrip.handler_.getSettings().then((r) => r.settings.agentAccess)`), 'ask');
+    const elsewhere = mcp.call('open_tab', { url: s.url('/form').replace('127.0.0.1', 'localhost') });
+    await b.waitFor(`!!${AG}.getElementById('ask')`);
+    await b.click(`${AG}.getElementById('deny')`);
+    assert.match((await elsewhere).error, /declined/, 'another site is asked about');
   } finally { mcp.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 
   const off = profileWith({ agent_access: 'off', agent_access_decided: true });
@@ -436,7 +441,8 @@ test('translate: the site controls translate a Georgian page to English and back
   const url = `http://127.0.0.1:${server.address().port}/tax`;
   const profile = profileWith({ agent_access: 'read' });
   // Lets Chromium fetch its language detection model, as it does for people.
-  const b = await launch([url], { profile, args: ['--disable-features=OptimizationGuideOnDeviceModel'] });
+  // (The harness turns the on-device model off; a list of its own here would replace the harness's.)
+  const b = await launch([url], { profile });
   const mcp = bridge(profile);
   const SC = 'app.$.siteControl.shadowRoot';
   const info = async () => (await b.eval(`app.$.tabstrip.handler_.getSiteInfo()`)).info;
@@ -665,7 +671,7 @@ test('an agent connected earlier asks once: Allow means it asks before each acti
     const first = mcp.call('list_tabs');
     const second = mcp.call('list_tabs');
     await b.waitFor(`!!${AG}.getElementById('ask')`);
-    assert.match(await b.eval(`${AG}.querySelector('#ask .summary').textContent`), /before each action[\s\S]*signed in[\s\S]*can't verify/);
+    assert.match(await b.eval(`${AG}.querySelector('#ask .summary').textContent`), /before it acts on\s+each new site[\s\S]*signed in[\s\S]*can't verify/);
     await sleep(700);
     await b.click(`${AG}.getElementById('allow')`);
     assert.equal((await first).error, null);
@@ -752,60 +758,4 @@ test('a long profile path: the socket is short and private, and the bridge conne
     const tabs = await mcp.call('list_tabs');
     assert.equal(tabs.error, null, 'the bridge reached Meridian');
   } finally { mcp.close(); await b.close(); fs.rmSync(base, { recursive: true, force: true }); }
-});
-
-// A moodboard (six links) used to take a dozen "Allow"s. "Allow for this task" covers this agent's
-// connection on every site, signed-in ones too (the card says so), until it disconnects, Stop, or 30 minutes.
-test('ask: Allow for this task stops the questions for this connection only; Stop and a reconnect bring them back', async () => {
-  const s = await site();
-  const profile = profileWith({ agent_access: 'ask' });
-  const b = await launch([s.url('/')], { profile });
-  const mcp = bridge(profile);
-  let other;
-  try {
-    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
-    for (let i = 0; i < 50 && !fs.existsSync(path.join(profile, 'Meridian Agent.json')); i++) await sleep(100);
-    await mcp.request('initialize', { clientInfo: { name: 'Claude' } });
-    const first = mcp.call('open_tab', { url: s.url('/form') });
-    await b.waitFor(`!!${AG}.getElementById('task')`);
-    const card = await b.eval(`${AG}.querySelector('.card').textContent.replace(/\\s+/g, ' ')`);
-    assert.match(card, /Claude wants to/);
-    assert.match(card, /Allow for this task lets Claude act without asking on every site, including ones you’re signed in to, until it disconnects or for 30 minutes/);
-    assert.deepEqual(await b.eval(`[...${AG}.querySelectorAll('.actions button')].map((x) => x.textContent.trim())`), ['Always allow', 'Deny', 'Allow once', 'Allow for this task']);
-    assert.equal(await b.eval(`${AG}.activeElement?.id`), 'deny', 'the keyboard starts on Deny');
-    if (process.env.MERIDIAN_SHOTS) {
-      const { data } = await b.cdp.send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, 'ask-card.png'), Buffer.from(data, 'base64'));
-    }
-    // Too soon: a click meant for the page doesn't answer.
-    await b.click(`${AG}.getElementById('task')`);
-    assert.equal(await b.eval(`!!${AG}.getElementById('task')`), true);
-    await sleep(700);
-    await b.click(`${AG}.getElementById('task')`);
-    assert.equal((await first).value.title, 'Form');
-    // The rest of the task: no questions, on any site.
-    for (const p of ['/', '/filter', '/login']) {
-      const r = await mcp.call('open_tab', { url: s.url(p) });
-      assert.equal(r.error, null, p);
-      assert.equal(await b.eval(`!!${AG}.getElementById('ask')`), false, `not asked for ${p}`);
-    }
-    assert.equal((await b.eval(`app.$.tabstrip.handler_.getSettings().then((r) => r.settings)`)).agentAccess, 'ask', 'access stays at ask');
-
-    // Another connection (the agent restarted, or another app with the same name) is asked.
-    other = bridge(profile);
-    await other.request('initialize', { clientInfo: { name: 'Claude' } });
-    const again = other.call('open_tab', { url: s.url('/form') });
-    await b.waitFor(`!!${AG}.getElementById('ask')`);
-    await sleep(700);
-    await b.click(`${AG}.getElementById('allow')`);
-    assert.equal((await again).error, null);
-
-    // Stop ends the task: the first connection is asked again.
-    await b.eval(`app.$.agent.onStopClick_()`);
-    await b.eval(`app.$.agent.onResumeClick_()`);
-    const after = mcp.call('open_tab', { url: s.url('/') });
-    await b.waitFor(`!!${AG}.getElementById('ask')`);
-    await b.click(`${AG}.getElementById('deny')`);
-    assert.match((await after).error, /declined/);
-  } finally { mcp.close(); other?.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 });

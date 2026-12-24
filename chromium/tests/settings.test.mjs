@@ -281,7 +281,7 @@ test('AI › Connect the other agents: Cursor by its folder, Goose into its YAML
       assert.equal(await b.eval(`!!${row(name)}`), false, name);
     }
     const more = await b.eval(`${ST}.getElementById('agentsMore').textContent.replace(/\\s+/g, ' ')`);
-    assert.match(more, /Also connects Windsurf, GitHub Copilot, Qwen Code, Amp, Factory Droid once you install them/);
+    assert.match(more, /Also connects Windsurf, GitHub Copilot, Qwen Code, Amp, Factory Droid(, Visual Studio)? once you install them/);
     assert.doesNotMatch(more, /Cursor|Goose|VS Code|Gemini/);
     assert.match(await b.eval(`${row('Cursor')}.querySelector('.row-desc.mono').textContent`), /\.cursor[\\/]mcp\.json$/);
 

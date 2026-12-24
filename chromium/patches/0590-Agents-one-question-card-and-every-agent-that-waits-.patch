@@ -1,0 +1,1074 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 17:57:41 +0400
+Subject: [PATCH 591/593] Agents: one question card, and every agent that waits
+ is in Mission Control
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   |  42 ++++--
+ .../meridian/mission/mission_control.cc       | 127 +++++++++++++++-
+ .../meridian/mission/mission_control.h        |  32 ++++-
+ chrome/browser/meridian/sidebar.mojom         |  22 ---
+ chrome/browser/meridian/sidebar_handler.cc    |  28 ++--
+ chrome/browser/meridian/sidebar_handler.h     |   6 -
+ .../resources/webui_browser/app.html.ts       |  10 +-
+ chrome/browser/resources/webui_browser/app.ts |  18 ++-
+ .../webui_browser/meridian/agent.css          |  23 ++-
+ .../webui_browser/meridian/agent.html.ts      |  12 +-
+ .../resources/webui_browser/meridian/agent.ts | 135 +++++++++++++-----
+ .../webui_browser/meridian/agent_asks.css     |   6 +-
+ .../webui_browser/meridian/agent_asks.ts      |   7 +-
+ .../webui_browser/meridian/command_bar.ts     |   2 +-
+ .../webui_browser/meridian/mission.html.ts    |  22 ++-
+ .../webui_browser/meridian/mission.ts         |  47 ++++--
+ .../webui_browser/meridian/sidebar.ts         |   2 +-
+ 17 files changed, 422 insertions(+), 119 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index f69d9f7ad4d..eb161e50e09 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -1238,6 +1238,10 @@ void AgentService::SetPaused(bool paused) {
+   ++pause_seq_;
+   if (paused) {
+     chat_grants_.Clear();
++    if (mission::MissionControl* mission =
++            mission::MissionControlFactory::GetForProfile(profile_)) {
++      mission->CancelSiteAsks();
++    }
+     // Stop stops what runs now; it doesn't lock the agents out for good (they
+     // were, until Resume, and nobody found Resume): they may go on after a
+     // while by themselves.
+@@ -1283,8 +1287,8 @@ void AgentService::AskForAccess(const std::string& client,
+   }
+   SidebarHandler::AskAgent(
+       window, client,
+-      "connect to Meridian. It will ask you here before each action,\n"
+-      "also on sites where you are signed in.\n"
++      "connect to Meridian. It will ask you here before it acts on\n"
++      "each new site, also where you are signed in.\n"
+       "The name is what the app calls itself: Meridian can't verify it.",
+       base::BindOnce(&AgentService::OnAccessAnswer,
+                      weak_factory_.GetWeakPtr()));
+@@ -1980,23 +1984,28 @@ void AgentService::Confirm(
+       every_time || site.empty()
+           ? std::string()
+           : base::StrCat({agent, "\n", site, "\n", space});
+-  auto question = mojom::AgentQuestion::New();
+-  question->client = client;
+-  question->summary = summary;
+-  question->task = task;
+-  question->site = on_web ? site : std::string();
++  mission::MissionControl* mission =
++      mission::MissionControlFactory::GetForProfile(profile_);
++  if (!mission) {
++    return call->Fail("Meridian can't ask the person now.");
++  }
++  mission::MissionControl::SiteAsk ask;
++  ask.summary = summary;
++  ask.task = task;
++  ask.site = on_web ? site : std::string();
+   SidebarService* service = SidebarServiceFactory::GetForProfile(profile_);
+   if (const Space* s = service->FindSpace(space);
+       s && service->spaces().size() > 1) {
+-    question->space = s->name;
++    ask.space = s->name;
+   }
+   if (tabs::TabInterface* tab =
+           call->page ? tabs::TabInterface::MaybeGetFromContents(call->page.get())
+                      : nullptr) {
+-    question->tab_id = TabId(tab);
++    ask.tab_id = TabId(tab);
+   }
+-  SidebarHandler::AskAgentAction(
+-      window, std::move(question),
++  const mission::MissionControl::Caller caller = call->caller;
++  mission->AskAboutSite(
++      caller, std::move(ask),
+       base::BindOnce(
+           [](base::WeakPtr<AgentService> self, std::string agent,
+              std::string site, std::string space, bool on_web, bool every_time,
+@@ -5313,6 +5322,8 @@ void AgentService::WorkControl(const std::string& work_id,
+ 
+ void AgentService::NotifyWorks() {
+   std::vector<mojom::AgentWorkPtr> list;
++  mission::MissionControl* mission =
++      mission::MissionControlFactory::GetForProfile(profile_);
+   for (auto& [id, work] : works_) {
+     // A tab the person pinned (or made a favorite) is theirs.
+     std::erase_if(work->tabs, [](const tabs::TabHandle& handle) {
+@@ -5322,6 +5333,15 @@ void AgentService::NotifyWorks() {
+                                     : nullptr;
+       return !tab || (data && !data->item_id().empty());
+     });
++    if (mission) {
++      mission->HoldClient(
++          work->id,
++          work->mode != "asks"        ? ""
++          : work->reason == "password" ? "Waits for you to sign in"
++          : work->reason == "card"     ? "Waits for you to pay"
++                                       : "The site asks you something",
++          base::NumberToString(work->control_tab));
++    }
+     auto w = mojom::AgentWork::New();
+     w->id = work->id;
+     w->client = work->client;
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index e8c6753eaab..559437cee1d 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -1195,7 +1195,16 @@ void MissionControl::HubCallEnd(int call_id,
+   if (node->kind == "assistant") {
+     SetStatus(*node, node->running ? "thinking" : "done");
+   } else {
+-    SetStatus(*node, "idle", "Connected");
++    // Another of its calls still asks, or it waits for the person.
++    bool asks = false;
++    for (const auto& [id, a] : asks_) {
++      asks |= a.node_id == node->id;
++    }
++    if (!node->hold.empty()) {
++      SetStatus(*node, "waiting", node->hold);
++    } else if (!asks) {
++      SetStatus(*node, "idle", "Connected");
++    }
+   }
+   Changed();
+ }
+@@ -1418,6 +1427,36 @@ bool MissionControl::AnswerPermission(const std::string& id,
+     return false;
+   }
+   const Ask& ask = it->second;
++  if (ask.kind == "site") {
++    if (choice != "once" && choice != "deny" &&
++        !(choice == "task" && !ask.task.empty()) &&
++        !(choice == "always" && !ask.task.empty() && !ask.site.empty())) {
++      return false;
++    }
++    // A "yes" for the site answers its other questions about it.
++    std::vector<std::string> ids = {id};
++    if (choice == "task" || choice == "always") {
++      for (const auto& [other, a] : asks_) {
++        if (other != id && a.kind == "site" && a.task == ask.task) {
++          ids.push_back(other);
++        }
++      }
++    }
++    std::vector<AskDone> answered;
++    for (const std::string& one : ids) {
++      auto found = asks_.find(one);
++      Ask closed = std::move(found->second);
++      asks_.erase(found);
++      std::erase(ask_order_, one);
++      answered.push_back(std::move(closed.done));
++      EndSecretAsk(closed.node_id, closed.prev_status, closed.prev_text);
++    }
++    Changed();
++    for (AskDone& done : answered) {
++      std::move(done).Run(choice);
++    }
++    return true;
++  }
+   // Studio's answer to a question Claude asked: "answers:" + JSON.
+   const bool answers = ask.tool == "AskUserQuestion" &&
+                        base::StartsWith(choice, "answers:") &&
+@@ -1432,7 +1471,7 @@ bool MissionControl::AnswerPermission(const std::string& id,
+   Ask closed = std::move(it->second);
+   asks_.erase(it);
+   std::erase(ask_order_, id);
+-  if (closed.kind == "secret") {
++  if (closed.kind != "permission") {
+     EndSecretAsk(closed.node_id, closed.prev_status, closed.prev_text);
+   }
+   Changed();
+@@ -1472,6 +1511,80 @@ void MissionControl::NoteSecretsLoaded(int owner_tab,
+   Changed();
+ }
+ 
++void MissionControl::AskAboutSite(const Caller& caller,
++                                  SiteAsk what,
++                                  AskDone done) {
++  Node* node = caller.source == "assistant" ? AssistantNode(caller.run_id)
++                                            : McpNode(caller);
++  if (!node) {
++    std::move(done).Run("none");
++    return;
++  }
++  const std::string id = "ask-" + RandomId(6);
++  Ask ask;
++  ask.root_id = node->root_id.empty() ? node->id : node->root_id;
++  ask.node_id = node->id;
++  ask.kind = "site";
++  ask.tool = node->tool ? node->tool->first : std::string();
++  ask.summary = std::move(what.summary);
++  ask.site = std::move(what.site);
++  ask.space = std::move(what.space);
++  ask.task = std::move(what.task);
++  ask.tab_id = std::move(what.tab_id);
++  ask.answerable = true;
++  ask.since = Now();
++  ask.done = std::move(done);
++  ask.prev_status = node->status;
++  ask.prev_text = node->status_text;
++  if (!ask.tab_id.empty()) {
++    node->tab_id = ask.tab_id;
++  }
++  const std::string text = ask.site.empty() ? std::string("Asks to act")
++                                            : "Asks to act on " + ask.site;
++  const std::string node_id = node->id;
++  // The question first: its card shows instead of the notice.
++  asks_.emplace(id, std::move(ask));
++  ask_order_.push_back(id);
++  if (Node* n = Get(node_id); n && n->status != "waiting") {
++    SetStatus(*n, "waiting", text);
++  }
++  Changed();
++}
++
++void MissionControl::CancelSiteAsks() {
++  std::vector<std::string> ids;
++  for (const auto& [id, ask] : asks_) {
++    if (ask.kind == "site") {
++      ids.push_back(id);
++    }
++  }
++  for (const std::string& id : ids) {
++    CancelAsk(id);
++  }
++}
++
++void MissionControl::HoldClient(const std::string& client_id,
++                                const std::string& text,
++                                const std::string& tab_id) {
++  Node* node = Get("mcp-" + client_id);
++  if (!node || node->ended_at || node->hold == text) {
++    return;
++  }
++  node->hold = text;
++  if (!text.empty()) {
++    node->tab_id = tab_id;
++    SetStatus(*node, "waiting", text);
++  } else if (node->status == "waiting") {
++    SetStatus(*node, "idle", "Connected");
++  }
++  Changed();
++}
++
++std::string MissionControl::TabOf(const std::string& node_id) {
++  Node* node = Get(node_id);
++  return node ? node->tab_id : std::string();
++}
++
+ void MissionControl::CancelAsk(const std::string& id) {
+   auto it = asks_.find(id);
+   if (it == asks_.end()) {
+@@ -1481,7 +1594,7 @@ void MissionControl::CancelAsk(const std::string& id) {
+   Ask closed = std::move(it->second);
+   asks_.erase(it);
+   std::erase(ask_order_, id);
+-  if (closed.kind == "secret") {
++  if (closed.kind != "permission") {
+     EndSecretAsk(closed.node_id, closed.prev_status, closed.prev_text);
+   }
+   Changed();
+@@ -1499,7 +1612,7 @@ void MissionControl::EndSecretAsk(const std::string& node_id,
+   }
+   // Still waiting on another of the guard's questions.
+   for (const auto& [id, a] : asks_) {
+-    if (a.kind == "secret" && a.node_id == node_id) {
++    if (a.kind != "permission" && a.node_id == node_id) {
+       return;
+     }
+   }
+@@ -1511,7 +1624,7 @@ void MissionControl::CloseAsks(const std::string& root_id, bool all) {
+   std::vector<AskDone> closed;
+   for (auto it = asks_.begin(); it != asks_.end();) {
+     if (it->second.root_id == root_id &&
+-        (all || it->second.kind != "secret")) {
++        (all || it->second.kind == "permission")) {
+       closed.push_back(std::move(it->second.done));
+       std::erase(ask_order_, it->first);
+       it = asks_.erase(it);
+@@ -1943,6 +2056,10 @@ base::DictValue MissionControl::Snapshot() const {
+                     .Set("alwaysRules", a.always_rules)
+                     .Set("sessionRules", a.session_rules)
+                     .Set("since", a.since)
++                    .Set("site", a.site)
++                    .Set("space", a.space)
++                    .Set("forChat", a.kind == "site" && !a.task.empty())
++                    .Set("tabId", a.tab_id)
+                     .Set("canProject", a.can_project));
+   }
+   return base::DictValue()
+diff --git a/chrome/browser/meridian/mission/mission_control.h b/chrome/browser/meridian/mission/mission_control.h
+index 33d03772167..adaa7d730e2 100644
+--- a/chrome/browser/meridian/mission/mission_control.h
++++ b/chrome/browser/meridian/mission/mission_control.h
+@@ -217,6 +217,28 @@ class MissionControl : public KeyedService,
+                          const std::string& term_id,
+                          const std::string& agent_id,
+                          const std::vector<std::string>& files);
++  // An agent that drives the browser asks to act on a site (kind "site",
++  // agent_service.cc). Choices: "once", "task" (while it is connected) when
++  // `task` isn't empty (the answer covers its other questions with the same
++  // `task`), "always" when there is a `site` too, "deny". `done` gets "none"
++  // when the agent goes away, or CancelSiteAsks().
++  struct SiteAsk {
++    std::string summary;
++    std::string site;
++    std::string space;
++    std::string task;
++    std::string tab_id;
++  };
++  void AskAboutSite(const Caller& caller, SiteAsk what, AskDone done);
++  void CancelSiteAsks();
++  // The agent of connection `client_id` waits for the person in `tab_id`
++  // (to sign in, to pay, to answer the site); "" text: no longer.
++  void HoldClient(const std::string& client_id,
++                  const std::string& text,
++                  const std::string& tab_id);
++  // The browser tab a node's agent waits in, or last did ("" for none).
++  std::string TabOf(const std::string& node_id);
++
+   // Answered elsewhere (the native dialog): `done` gets "none".
+   void CancelAsk(const std::string& id);
+ 
+@@ -301,6 +323,8 @@ class MissionControl : public KeyedService,
+     // or one given by hand); the label when set.
+     std::string display_name;
+     int owner_tab = 0;
++    // What the person has to do for it (HoldClient).
++    std::string hold;
+     std::string tab_id;
+     std::string agent_id;
+     std::string tool_use_id;
+@@ -411,7 +435,13 @@ class MissionControl : public KeyedService,
+     std::string root_id;
+     // The row that waits (a subagent's, or the session's).
+     std::string node_id;
+-    // "permission" or "secret"; for a secret, what the row was doing.
++    // kind "site".
++    std::string site;
++    std::string space;
++    std::string task;
++    std::string tab_id;
++    // "permission", "secret" or "site"; for the last two, what the row was
++    // doing.
+     std::string kind;
+     std::string prev_status;
+     std::string prev_text;
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index d84eaa34d62..99dced530ec 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -32,23 +32,6 @@ struct AgentSiteGrant {
+   string client;
+ };
+ 
+-// An agent asks to act (AskAgentAction).
+-struct AgentQuestion {
+-  string client;
+-  // The action, whole: what it types, the link it clicks, the code it runs.
+-  string summary;
+-  // The agent's connection, site and space a "yes" covers: its other waiting
+-  // questions with the same one are answered too. Empty: this action alone.
+-  string task;
+-  // The site it asks about ("shop.example"); empty for the Workbench and
+-  // Meridian itself, which are never allowed for good.
+-  string site;
+-  // The space it is in, to name it; empty when there is only one.
+-  string space;
+-  // The tab it acts in (the window's id); empty for none yet.
+-  string tab_id;
+-};
+-
+ struct Space {
+   string id;
+   string name;
+@@ -810,11 +793,6 @@ interface SidebarPage {
+   OnLinkPreview(string phase, string url, string title, string summary,
+                 string host, string error);
+ 
+-  // Access level "ask": the person answers for a site: "once" (this action),
+-  // "task" (the agent may act there until it disconnects), "always" (every
+-  // agent may, for good) or "deny".
+-  AskAgentAction(AgentQuestion question) => (string choice);
+-
+   // Passwords (passwords.h): a sign-in to save, shown from the address pill;
+   // it went away (the tab navigated or closed).
+   OfferSavePassword(SavePasswordOffer offer);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 80d6b97fd40..2cec4dba54f 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1166,6 +1166,13 @@ void SidebarHandler::RevealMissionNode(const std::string& id,
+       mission ? mission->TerminalOf(id) : std::nullopt;
+   tabs::TabInterface* tab =
+       where ? tabs::TabHandle(where->first).Get() : nullptr;
++  if (!where && mission) {
++    // An agent that drives the browser: the tab it waits in.
++    int raw = 0;
++    if (base::StringToInt(mission->TabOf(id), &raw)) {
++      tab = tabs::TabHandle(raw).Get();
++    }
++  }
+   if (!tab || tab->GetBrowserWindowInterface() != browser_.get()) {
+     std::move(callback).Run(false);
+     return;
+@@ -1175,8 +1182,10 @@ void SidebarHandler::RevealMissionNode(const std::string& id,
+     service_->SetActiveSpace(data->space_id());
+   }
+   model()->ActivateTabAt(model()->GetIndexOfTab(tab));
+-  workbench::WorkbenchHandler::FocusTerminal(tab->GetContents(), where->second,
+-                                             panel);
++  if (where) {
++    workbench::WorkbenchHandler::FocusTerminal(tab->GetContents(),
++                                               where->second, panel);
++  }
+   std::move(callback).Run(true);
+ }
+ 
+@@ -1817,21 +1826,6 @@ void SidebarHandler::AskAgent(BrowserWindowInterface* browser,
+       mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done), false));
+ }
+ 
+-void SidebarHandler::AskAgentAction(
+-    BrowserWindowInterface* browser,
+-    mojom::AgentQuestionPtr question,
+-    base::OnceCallback<void(const std::string&)> done) {
+-  SidebarHandler* handler = For(browser);
+-  if (!handler || !handler->page_.is_connected()) {
+-    std::move(done).Run("deny");
+-    return;
+-  }
+-  handler->page_->AskAgentAction(
+-      std::move(question),
+-      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done),
+-                                                  std::string("deny")));
+-}
+-
+ namespace {
+ 
+ // The AI features' question goes to the frontmost Meridian window of the
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 0ba97af7a5e..7d20fcd4234 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -515,12 +515,6 @@ class SidebarHandler : public mojom::SidebarHandler,
+                        const std::string& client,
+                        const std::string& summary,
+                        base::OnceCallback<void(bool)> done);
+-  // One action at access level "ask" (AskAgentAction in sidebar.mojom):
+-  // "deny" if the window goes away first.
+-  static void AskAgentAction(BrowserWindowInterface* browser,
+-                             mojom::AgentQuestionPtr question,
+-                             base::OnceCallback<void(const std::string&)> done);
+-
+   // SidebarService::Observer:
+   void OnSidebarChanged() override;
+ 
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 176f6775481..cf9e8290b88 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -230,14 +230,17 @@ export function getHtml(this: WebuiBrowserAppElement) {
+   </meridian-update-sheet>
+   <meridian-theme-editor id="themeEditor"></meridian-theme-editor>
+   <meridian-mission id="mission" .snapshot="${this.missionSnapshot_}"
++      .developer="${this.developer_()}"
+       @meridian-mission-reveal="${this.onMeridianMissionReveal_}"
+       @meridian-mission-workbench="${this.onMeridianMissionWorkbench_}">
+   </meridian-mission>
+   <meridian-agent-asks id="agentAsks" .snapshot="${this.missionSnapshot_}"
++      .quiet="${this.agentQuestion_}"
+       @meridian-ask-answer="${this.onMeridianAskAnswer_}"
+       @meridian-mission-reveal="${this.onMeridianMissionReveal_}">
+   </meridian-agent-asks>
+-  ${this.missionToast_ && !this.askShown_(this.missionToast_.nodeId) ? html`
++  ${this.missionToast_ && !this.askShown_(this.missionToast_.nodeId) &&
++      !(this.agentQuestion_ && this.missionToast_.nodeId) ? html`
+     <div id="missionToast" role="status"
+         class="${this.missionToast_.nodeId ? '' : 'plain'}">
+       <span class="mt-title">${this.missionToast_.title}</span>
+@@ -319,7 +322,10 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-report="${this.onMeridianReport_}"></meridian-ask>
+     <side-panel id="sidePanel" @side-panel-closed="${this.onSidePanelClosed_}">
+     </side-panel>
+-    <meridian-agent id="agent"
++    <meridian-agent id="agent" .snapshot="${this.missionSnapshot_}"
++        @meridian-ask-answer="${this.onMeridianAskAnswer_}"
++        @meridian-mission="${this.onMeridianMission_}"
++        @meridian-agent-question="${this.onMeridianAgentQuestion_}"
+         @meridian-agent-tab="${this.onMeridianAgentTab_}"
+         @meridian-agent-works="${this.onMeridianAgentWorks_}"
+         @meridian-agent-bar="${this.onMeridianAgentBar_}"></meridian-agent>
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 0d0b377590a..2f40b151710 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -214,6 +214,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       preview_: {state: true, type: Object},
+       missionSnapshot_: {state: true, type: Object},
+       missionToast_: {state: true, type: Object},
++      agentQuestion_: {state: true, type: Boolean},
+       persona_: {state: true, type: String},
+       sidebarHidden_: {type: Boolean, reflect: true, attribute: 'sidebar-hidden'},
+       little_: {type: Boolean, reflect: true, attribute: 'little'},
+@@ -274,6 +275,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor missionToast_: {nodeId: string, title: string}|null =
+       null;
+   private missionToastTimer_: number|null = null;
++  // An agent's question about a site shows: no other card or notice.
++  protected accessor agentQuestion_: boolean = false;
+   private previewHide_: number|null = null;
+   // ⌘S hides the sidebar; it slides back over the page from the window edge.
+   protected accessor sidebarHidden_: boolean = readSidebarHidden();
+@@ -1129,7 +1132,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   // A session whose question already shows as a card: no second notice.
+   protected askShown_(nodeId: string): boolean {
+     const asks = this.missionSnapshot_?.asks;
+-    return !!nodeId && !!asks?.some(a => a.nodeId === nodeId);
++    return !!nodeId && !!asks?.some(
++                             a => a.nodeId === nodeId || a.rowId === nodeId);
+   }
+ 
+   protected onMissionToastShowClick_() {
+@@ -1138,6 +1142,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.revealMission_(id, false);
+   }
+ 
++  protected onMeridianAgentQuestion_(e: CustomEvent<boolean>) {
++    this.agentQuestion_ = e.detail;
++  }
++
+   // An agent's permission question answered on its card.
+   protected async onMeridianAskAnswer_(
+       e: CustomEvent<{id: string, choice: string}>) {
+@@ -1157,8 +1165,14 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       }
+       return;
+     }
++    const asks = this.missionSnapshot_?.asks?.some(
++        a => a.kind === 'site' && (a.nodeId === id || a.rowId === id));
++    this.$.agent.showQuestion(id);
+     const {found} = await this.$.tabstrip.revealMissionNode(id, panel);
+-    if (!found) {
++    if (!found && asks) {
++      // Its question is on screen again, without a tab of its own yet.
++      this.$.mission.hide();
++    } else if (!found) {
+       this.$.mission.show(id);
+     }
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
+index 982d5b6c9c5..054aa10537b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.css
++++ b/chrome/browser/resources/webui_browser/meridian/agent.css
+@@ -124,8 +124,29 @@ button:disabled {
+   transform: none;
+ }
+ 
++#askMore {
++  margin-top: 10px;
++  font-size: 12px;
++  color: var(--meridian-text-muted);
++  text-decoration: underline;
++}
++
++#askClose {
++  position: absolute;
++  top: 10px;
++  right: 10px;
++  width: 24px;
++  height: 24px;
++  border-radius: 6px;
++  color: var(--meridian-text-muted);
++}
++
++#askClose:hover {
++  background: color-mix(in srgb, var(--meridian-text) 8%, transparent);
++}
++
+ #ask h3 {
+-  margin: 0;
++  margin: 0 24px 0 0;
+   font-size: 14px;
+   font-weight: 600;
+   overflow-wrap: anywhere;
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+index 7b01fa63b36..192c9075545 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+@@ -33,7 +33,7 @@ ${this.pointerAt_ ? html`
+     <span class="lab">${this.pointer_!.label}</span>
+     ${repeat([this.pointer_!.seq], k => k, () => html`<span class="ring"></span>`)}
+   </div>` : ''}
+-${this.toast_ ? html`
++${this.toast_ && !this.question_ ? html`
+   <div id="agentToast" role="status" style="${this.toastStyle_()}">
+     <span class="text">${this.toast_.text}</span>
+     ${this.toast_.button ? html`
+@@ -74,6 +74,16 @@ ${this.question_ ? html`
+       <button id="deny" class="btn quiet" @click="${this.onDenyClick_}">${
+           tr('Нет', 'No', '거부')}</button>
+     </div>
++    ${this.moreWaiting_() ? html`
++      <button id="askMore" @click="${this.onMoreClick_}">${
++          tr(`Ждут ещё: ${this.moreWaiting_()}`,
++             `${this.moreWaiting_()} more waiting`,
++             `대기 중 ${this.moreWaiting_()}개 더`)}</button>` : ''}
++    ${this.question_.id && !this.askHere_() ? html`
++      <button id="askClose" title="${tr('Закрыть, вопрос останется в Mission Control',
++          'Close, the question stays in Mission Control', '닫기(질문은 미션 컨트롤에 남습니다)')}"
++          aria-label="${tr('Закрыть', 'Close', '닫기')}"
++          @click="${this.onAskCloseClick_}">✕</button>` : ''}
+   </div>` : ''}
+ <!--_html_template_end_-->`;
+ }
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index dc47f44705d..ab4b64a87fa 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -19,9 +19,10 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+-import type {AgentActivity, AgentQuestion, AgentWork, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
++import type {AgentActivity, AgentWork, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
+ 
+ import {tr} from './improve_words.js';
++import type {MissionSnapshot} from './mission.js';
+ 
+ import {getCss} from './agent.css.js';
+ import {getHtml} from './agent.html.js';
+@@ -30,11 +31,13 @@ import {getHtml} from './agent.html.js';
+ export type AgentChoice = 'once'|'task'|'always'|'deny';
+ 
+ interface Question {
++  // Mission Control's id of a question about a site; '' for the question
++  // whether an agent may connect at all.
++  id: string;
+   client: string;
+   summary: string;
+-  // The agent's connection, for an action; '' for the question whether it
+-  // may connect at all.
+-  task: string;
++  // "Yes, in this chat" is offered (and "Always", with a site).
++  task: boolean;
+   // The site it asks about, its space (named when there are several) and the
+   // tab it acts in; '' for none.
+   site: string;
+@@ -161,6 +164,7 @@ export class MeridianAgentElement extends CrLitElement {
+       bar_: {state: true, type: Object},
+       pointerAt_: {state: true, type: String},
+       activeTab: {type: String},
++      snapshot: {type: Object},
+       pointer_: {state: true, type: Object},
+       toast_: {state: true, type: Object},
+     };
+@@ -173,6 +177,11 @@ export class MeridianAgentElement extends CrLitElement {
+   protected accessor host_: string = '';
+   protected accessor tool_: string = '';
+   protected accessor question_: Question|null = null;
++  // Mission Control's picture (app.ts): the agents' questions about sites.
++  accessor snapshot: MissionSnapshot|null = null;
++  // Questions closed with ✕ (they stay in Mission Control), and those just
++  // answered here.
++  private hidden_ = new Set<string>();
+   // Every MCP agent's work (sidebar.mojom AgentWork).
+   protected accessor works_: AgentWork[] = [];
+   // The tab on screen (the window's id), from app.ts.
+@@ -218,25 +227,17 @@ export class MeridianAgentElement extends CrLitElement {
+           (client: string, summary: string) =>
+               new Promise<{allowed: boolean}>(resolve => {
+                 this.queue_.push({
++                  id: '',
+                   client,
+                   summary,
+-                  task: '',
++                  task: false,
+                   site: '',
+                   space: '',
+                   tabId: '',
+                   answer: (choice: AgentChoice) =>
+                       resolve({allowed: choice !== 'deny'}),
+                 });
+-                this.next_();
+-              })),
+-      router.askAgentAction.addListener(
+-          (question: AgentQuestion) =>
+-              new Promise<{choice: string}>(resolve => {
+-                this.queue_.push({
+-                  ...question,
+-                  answer: (choice: AgentChoice) => resolve({choice}),
+-                });
+-                this.next_();
++                this.pickQuestion_();
+               })),
+     ];
+   }
+@@ -308,6 +309,9 @@ export class MeridianAgentElement extends CrLitElement {
+ 
+   override willUpdate(changed: PropertyValues<this>) {
+     super.willUpdate(changed);
++    if (changed.has('snapshot') || changed.has('activeTab')) {
++      this.pickQuestion_();
++    }
+     this.bar_ = this.barWork_();
+     this.pointerAt_ = this.pointerStyle_();
+   }
+@@ -504,29 +508,96 @@ export class MeridianAgentElement extends CrLitElement {
+     return r ? `left:${r.left + r.width / 2}px;top:${r.bottom - 16}px` : '';
+   }
+ 
+-  private next_() {
+-    if (!this.question_) {
+-      this.question_ = this.queue_.shift() || null;
+-      if (this.question_) {
+-        // Allow can't be pressed for a moment: a click meant for the page (or
+-        // a second one meant for the previous question) doesn't approve
+-        // anything. The keyboard stays where the person types.
+-        this.shownAt_ = performance.now();
++  // One question at a time: whether an agent may connect, then one about the
++  // tab on screen, then the oldest. The one showing stays until answered,
++  // unless the tab on screen has its own.
++  private pickQuestion_() {
++    const asks = this.snapshot?.asks || [];
++    for (const id of this.hidden_) {
++      if (!asks.some(a => a.id === id)) {
++        this.hidden_.delete(id);
+       }
+     }
++    const nodes = this.snapshot?.nodes || [];
++    const about: Question[] =
++        asks.filter(a => a.kind === 'site' && !this.hidden_.has(a.id))
++            .map(a => {
++              const node = nodes.find(n => n.id === (a.rowId || a.nodeId));
++              // Its own name, also when a Workbench session started it.
++              const name = node?.parentId ?
++                  (node.sublabel || '').split(' · ')[0]! :
++                  node?.label || '';
++              return {
++                id: a.id,
++                client: name || tr('Агент', 'An agent', '에이전트'),
++                summary: a.summary,
++                task: !!a.forChat,
++                site: a.site || '',
++                space: a.space || '',
++                tabId: a.tabId || '',
++                answer: (choice: AgentChoice) => {
++                  this.fire('meridian-ask-answer', {id: a.id, choice});
++                },
++              };
++            });
++    const tab = handleOf(this.activeTab);
++    const was = this.question_;
++    const next = this.queue_[0] || about.find(q => q.tabId && q.tabId === tab) ||
++        about.find(q => q.id === was?.id) || about[0] || null;
++    if (next?.id !== was?.id || !next !== !was || (next && !next.id && next !== was)) {
++      // Allow can't be pressed for a moment: a click meant for the page (or
++      // a second one meant for the previous question) doesn't approve
++      // anything. The keyboard stays where the person types.
++      this.shownAt_ = performance.now();
++    }
++    this.question_ = next;
++    if (!!next !== this.asking_) {
++      this.asking_ = !!next;
++      this.fire('meridian-agent-question', this.asking_);
++    }
+   }
+ 
++  private asking_ = false;
++
+   protected answer_(choice: AgentChoice) {
+     const q = this.question_;
+-    this.question_ = null;
+-    q?.answer(choice);
+-    if (q && (choice === 'task' || choice === 'always') && q.task) {
+-      // Its other waiting actions on this site are answered too.
+-      const same = this.queue_.filter(o => o.task === q.task);
+-      this.queue_ = this.queue_.filter(o => o.task !== q.task);
+-      same.forEach(o => o.answer(choice));
+-    }
+-    this.next_();
++    if (!q) {
++      return;
++    }
++    if (q.id) {
++      this.hidden_.add(q.id);
++    } else {
++      this.queue_.shift();
++    }
++    q.answer(choice);
++    this.pickQuestion_();
++  }
++
++  // ✕ on a question from another tab: it waits in Mission Control.
++  protected onAskCloseClick_() {
++    if (this.question_?.id) {
++      this.hidden_.add(this.question_.id);
++      this.pickQuestion_();
++    }
++  }
++
++  // Mission Control's "Show": a question closed here comes back.
++  showQuestion(nodeId: string) {
++    for (const a of this.snapshot?.asks || []) {
++      if (a.nodeId === nodeId || a.rowId === nodeId) {
++        this.hidden_.delete(a.id);
++      }
++    }
++    this.pickQuestion_();
++  }
++
++  // Agents that wait for the person besides the one asking here.
++  protected moreWaiting_(): number {
++    return Math.max(0, (this.snapshot?.counts.waiting || 0) - 1);
++  }
++
++  protected onMoreClick_() {
++    this.fire('meridian-mission', '');
+   }
+ 
+   protected onStopClick_() {
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.css b/chrome/browser/resources/webui_browser/meridian/agent_asks.css
+index 68915bc8a74..f820d89a93a 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent_asks.css
++++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.css
+@@ -9,8 +9,8 @@
+ 
+ :host {
+   position: fixed;
+-  top: 12px;
+-  right: 14px;
++  bottom: 24px;
++  right: 24px;
+   z-index: 65;
+   display: flex;
+   flex-direction: column;
+@@ -39,7 +39,7 @@
+ @keyframes card-in {
+   from {
+     opacity: 0;
+-    transform: translateY(-6px);
++    transform: translateY(6px);
+   }
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
+index f1742d0a7d4..57ba9717ec6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent_asks.ts
+@@ -73,12 +73,15 @@ export class MeridianAgentAsksElement extends CrLitElement {
+   static override get properties() {
+     return {
+       snapshot: {type: Object},
++      quiet: {type: Boolean},
+       hidden_: {state: true, type: Object},
+       busy_: {state: true, type: String},
+     };
+   }
+ 
+   accessor snapshot: MissionSnapshot|null = null;
++  // An agent's question about a site shows (agent.ts).
++  accessor quiet: boolean = false;
+   // Cards closed with ×: the question stays in the terminal.
+   protected accessor hidden_: Set<string> = new Set();
+   protected accessor busy_: string = '';
+@@ -88,7 +91,9 @@ export class MeridianAgentAsksElement extends CrLitElement {
+     const asks: MissionAsk[] = s?.asks || [];
+     const nodes = new Map<string, MissionNode>(
+         (s?.nodes || []).map(n => [n.id, n]));
+-    return asks.filter(a => !this.hidden_.has(a.id)).map(ask => {
++    // One card at most: the oldest, and none while another question shows.
++    return asks.filter(a => a.kind !== 'site' && !this.hidden_.has(a.id))
++        .slice(0, this.quiet ? 0 : 1).map(ask => {
+       if (!this.shownAt_.has(ask.id)) {
+         this.shownAt_.set(ask.id, performance.now());
+       }
+diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+index 7f40c27ae07..eb2d7862bde 100644
+--- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+@@ -186,7 +186,7 @@ export const FEATURES: CommandBarFeature[] = [
+ ];
+ 
+ // Shown to developers only.
+-const DEVELOPER_FEATURES = new Set(['workbench', 'mission']);
++const DEVELOPER_FEATURES = new Set(['workbench']);
+ 
+ // Settings' sections, their options and Chromium's settings pages
+ // (settings_index.ts), found the same way and listed after the features.
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+index 7f598e17740..365756db9c2 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-import {ko} from './improve_words.js';
++import {ko, tr} from './improve_words.js';
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
+@@ -123,7 +123,19 @@ export function getHtml(this: MeridianMissionElement) {
+                       <div class="ask-rules">${ko(`Allow for this session adds:`, `이번 세션 동안 허용하면 다음 규칙을 추가합니다.`)}
+ ${r.ask.sessionRules}</div>` : ''}
+                     <div class="ask-actions">
+-                      ${r.ask.answerable ? html`
++                      ${r.ask.kind === 'site' ? html`
++                        <button class="btn sm primary ask-allow"
++                            data-ask="${r.ask.id}"
++                            data-choice="${r.ask.forChat ? 'task' : 'once'}"
++                            ?disabled="${this.askBusy_ === r.ask.id}"
++                            @click="${this.onAskClick_}">${
++                            tr('Пустить', 'Allow', '허용')}</button>
++                        <button class="btn sm ask-deny"
++                            data-ask="${r.ask.id}" data-choice="deny"
++                            ?disabled="${this.askBusy_ === r.ask.id}"
++                            @click="${this.onAskClick_}">${
++                            tr('Нет', 'No', '거부')}</button>` : ''}
++                      ${r.ask.answerable && r.ask.kind !== 'site' ? html`
+                         <button class="btn sm primary ask-allow"
+                             data-ask="${r.ask.id}" data-choice="allow"
+                             ?disabled="${this.askBusy_ === r.ask.id}"
+@@ -146,7 +158,7 @@ ${r.ask.sessionRules}</div>` : ''}
+                             ?disabled="${this.askBusy_ === r.ask.id}"
+                             @click="${this.onAskClick_}">${ko('Block', '차단')}</button>` : ''}
+                       <button class="btn sm quiet ask-show" data-id="${r.id}"
+-                          title="${ko('Bring its terminal (and the question) to the front', '질문이 표시된 터미널을 앞으로 가져오기')}"
++                          title="${r.ask.kind === 'site' ? tr('Открыть вкладку агента', 'Open the agent’s tab', '에이전트 탭 열기') : ko('Bring its terminal (and the question) to the front', '질문이 표시된 터미널을 앞으로 가져오기')}"
+                           @click="${this.onAskShowClick_}">${ko('Show', '보기')}</button>
+                     </div>
+                   </div>` : ''}
+@@ -167,9 +179,9 @@ ${r.ask.sessionRules}</div>` : ''}
+             <span class="orbit">${icon('agents', 26)}</span>
+             <div class="empty-title">${ko('No agents at work', '작업 중인 에이전트가 없습니다')}</div>
+             <div class="empty-sub">${ko(`Start Claude Code or Codex in the Workbench, connect an MCP client, or ask Claude with ${keyText('⌘J')}. They show up here live, with their subagents.`, `워크벤치에서 Claude Code나 Codex를 시작하거나 MCP 클라이언트를 연결하세요. ${keyText('⌘J')}로 Claude에 질문해도 됩니다. 에이전트와 하위 에이전트의 활동이 여기에 실시간으로 표시됩니다.`)}</div>
+-            <button id="openWorkbench" class="btn"
++            ${this.developer ? html`<button id="openWorkbench" class="btn"
+                 @click="${this.onOpenWorkbenchClick_}">
+-              ${icon('code', 13)} ${ko(`Open Workbench`, `워크벤치 열기`)}</button>
++              ${icon('code', 13)} ${ko(`Open Workbench`, `워크벤치 열기`)}</button>` : ''}
+           </div>` : ''}
+         ${this.historyRows_.length ? html`
+           <div id="history">
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index c94f1778ffd..65aaf93b27e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -7,7 +7,7 @@
+ // each is doing, and recent sessions. The browser keeps the state
+ // (mission_control.h); this only draws its snapshots.
+ 
+-import {ko} from './improve_words.js';
++import {ko, tr} from './improve_words.js';
+ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues, TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+@@ -96,8 +96,14 @@ export interface MissionAsk {
+   since: number;
+   // The row that waits (a subagent's, or the session's).
+   rowId?: string;
+-  // 'permission' (Claude Code asks) or 'secret' (the secret-file guard).
++  // 'permission' (Claude Code asks), 'secret' (the secret-file guard) or
++  // 'site' (an agent asks to act on a site).
+   kind?: string;
++  // 'site': where, and whether "Yes, in this chat" is offered.
++  site?: string;
++  space?: string;
++  tabId?: string;
++  forChat?: boolean;
+ }
+ 
+ export interface MissionSnapshot {
+@@ -341,10 +347,13 @@ export class MeridianMissionElement extends CrLitElement {
+       filteredOut_: {state: true, type: Number},
+       askBusy_: {state: true, type: String},
+       unfolded_: {state: true, type: Array},
++      developer: {type: Boolean},
+     };
+   }
+ 
+   accessor open: boolean = false;
++  // Folders, branches and context are for developers; the rest is everyone's.
++  accessor developer: boolean = true;
+   accessor snapshot: MissionSnapshot|null = null;
+   protected accessor selected_: string = '';
+   protected accessor tick_: number = 0;
+@@ -477,11 +486,32 @@ export class MeridianMissionElement extends CrLitElement {
+       return i < 0 ? spaces.length : i;
+     };
+     const grouped = this.spaceFilter_ === 'all' && counts.size > 1;
+-    if (grouped) {
+-      shown.sort((a, b) => order(spaceOf(a)) - order(spaceOf(b)) ||
++    // Those that wait for the person come first, under their own heading.
++    const waits = (n: MissionNode): boolean =>
++        (!n.endedAt && n.status === 'waiting') ||
++        (kids.get(n.id) || []).some(waits);
++    const waiting = new Set(shown.filter(waits).map(n => n.id));
++    if (grouped || waiting.size) {
++      shown.sort((a, b) =>
++                     Number(waiting.has(b.id)) - Number(waiting.has(a.id)) ||
++                     (grouped ? order(spaceOf(a)) - order(spaceOf(b)) : 0) ||
+                      b.startedAt - a.startedAt);
+     }
++    const WAITING = '!waiting';
++    const REST = '!rest';
++    const groupKey = (n: MissionNode) => waiting.has(n.id) ? WAITING :
++        grouped ? spaceOf(n) : REST;
+     const groupOf = (id: string): MissionGroup => {
++      if (id === WAITING || id === REST) {
++        const n = id === WAITING ? waiting.size : shown.length - waiting.size;
++        return {
++          id,
++          label: id === WAITING ? tr('Ждут тебя', 'Waiting for you', '응답 대기 중') :
++                                  tr('Остальные', 'The others', '나머지'),
++          icon: '',
++          count: String(n),
++        };
++      }
+       const s = spaces.find(x => x.id === id);
+       const n = counts.get(id) || 0;
+       return {
+@@ -552,19 +582,20 @@ export class MeridianMissionElement extends CrLitElement {
+       for (const n of list) {
+         const sub = n.kind === 'subagent';
+         let group: MissionGroup|null = null;
+-        if (grouped && depth === 0 && spaceOf(n) !== lastGroup) {
+-          lastGroup = spaceOf(n);
++        if ((grouped || waiting.size) && depth === 0 &&
++            groupKey(n) !== lastGroup) {
++          lastGroup = groupKey(n);
+           group = groupOf(lastGroup);
+         }
+         rows.push({
+           group,
+-          context: sub ? null : context(n),
++          context: sub || !this.developer ? null : context(n),
+           id: n.id,
+           depth,
+           label: n.label,
+           sublabel: n.sublabel && n.sublabel !== n.label ? n.sublabel : '',
+           where: sub ? '' : WHERE[n.where] || '',
+-          project: sub ? '' : n.project || '',
++          project: sub || !this.developer ? '' : n.project || '',
+           status: shownStatus(n),
+           statusText: statusText(n),
+           toolSummary: (n.status === 'tool' || n.status === 'waiting') &&
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 8f61becbcd9..d6bfdad93f6 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -3270,7 +3270,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+   private forPerson_(entries: MenuEntry[]): MenuEntry[] {
+     return this.developer ?
+         entries :
+-        entries.filter(e => e.icon !== 'code' && e.icon !== 'agents');
++        entries.filter(e => e.icon !== 'code');
+   }
+ 
+   protected onMenuContextmenu_(e: Event) {

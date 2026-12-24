@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 18:59:06 +0400
+Subject: [PATCH 594/595] Meridian: sidebar menus stay inside the window to the
+ last pixel, and scroll in a low one
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/sidebar.css | 3 +++
+ chrome/browser/resources/webui_browser/meridian/sidebar.ts  | 5 +++--
+ 2 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index 04321b29c61..b40379ba5d5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -548,6 +548,9 @@ button {
+   min-width: 214px;
+   max-width: 320px;
+   padding: 5px;
++  /* A window lower than the menu: the menu scrolls. */
++  max-height: calc(100vh - 22px);
++  overflow-y: auto;
+   border-radius: 10px;
+   background: color-mix(in srgb, var(--meridian-surface) 95%, transparent);
+   backdrop-filter: blur(24px) saturate(1.6);
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index d6bfdad93f6..49057f47d98 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -3407,8 +3407,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+       return;
+     }
+     const place = (el: HTMLElement, x: number, y: number, flipX?: number) => {
+-      const w = el.offsetWidth;
+-      const h = el.offsetHeight;
++      // (offsetWidth and offsetHeight are rounded: a fraction may be missing.)
++      const w = el.offsetWidth + 1;
++      const h = el.offsetHeight + 1;
+       let left = x;
+       let top = y;
+       if (left + w > window.innerWidth - 6) {

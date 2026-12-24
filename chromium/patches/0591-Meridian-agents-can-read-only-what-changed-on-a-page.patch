@@ -1,0 +1,209 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 18:03:06 +0400
+Subject: [PATCH 592/593] Meridian: agents can read only what changed on a page
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/agent/agent_page.js   | 69 +++++++++++++++++--
+ .../browser/meridian/agent/agent_service.cc   | 16 +++--
+ .../browser/meridian/agent/agent_tools.json   |  8 +++
+ .../webui_browser/meridian/mission.ts         | 18 +++++
+ 4 files changed, 101 insertions(+), 10 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
+index 4b7748bc9e2..94a50f9667c 100644
+--- a/chrome/browser/meridian/agent/agent_page.js
++++ b/chrome/browser/meridian/agent/agent_page.js
+@@ -11,6 +11,9 @@
+   if (window.__meridianAgent) {
+     return;
+   }
++  // What each agent read last (read), and the last list of elements.
++  const seen = new Map();
++  let listed = null;
+   const deepRoots = () => {
+     const roots = [document];
+     for (let i = 0; i < roots.length && roots.length < 2000; i++) {
+@@ -113,12 +116,40 @@
+   const valueOf = (e) => (!isSecret(e) && typeof e?.value === 'string' ? e.value : '');
+ 
+   window.__meridianAgent = {
+-    read(offset, max) {
++    // `who`: which agent reads; `changes`: only the lines that weren't there
++    // the last time it read this page, and those that went.
++    read(offset, max, who, changes) {
+       const text = deepText().replace(/[ \t ]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+-      return {url: location.href, title: document.title, total: text.length, offset, text: text.slice(offset, offset + max)};
++      const before = seen.get(who);
++      seen.delete(who);
++      seen.set(who, text);
++      if (seen.size > 8) seen.delete(seen.keys().next().value);
++      const page = {url: location.href, title: document.title, total: text.length};
++      if (changes && before !== undefined) {
++        const lines = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
++        const less = (list, other) => {
++          const left = new Map();
++          for (const l of other) left.set(l, (left.get(l) || 0) + 1);
++          return list.filter((l) => {
++            const n = left.get(l) || 0;
++            if (n) left.set(l, n - 1);
++            return !n;
++          });
++        };
++        const was = lines(before), now = lines(text);
++        const added = less(now, was).join('\n'), removed = less(was, now).join('\n');
++        const out = {...page, changes_only: true, unchanged: !added && !removed,
++          added: added.slice(0, max), removed: removed.slice(0, max)};
++        if (added.length > max || removed.length > max) out.cut = true;
++        return out;
++      }
++      return {...page, offset, text: text.slice(offset, offset + max)};
+     },
+ 
+-    elements(onlyVisible, query, within) {
++    // `changes`: only what is new or different since this agent's last list
++    // with the same filters. Elements keep their index, new ones go after.
++    elements(onlyVisible, query, within, who, changes) {
++      const asked = JSON.stringify([who, onlyVisible, query, within]);
+       query = String(query || '').toLowerCase();
+       let scope = null;
+       if (within) {
+@@ -138,8 +169,9 @@
+       });
+       const capped = els.length > 400;
+       els.length = Math.min(els.length, 400);
+-      window.__meridianEls = els;
+-      return els.map((el, i) => {
++      const last = listed;
++      const again = changes && last && last.asked === asked && last.els === window.__meridianEls;
++      const describe = (el, i) => {
+         const r = el.getBoundingClientRect();
+         const tag = el.tagName.toLowerCase();
+         const type = el.getAttribute('type') || undefined;
+@@ -166,7 +198,32 @@
+         if (el.disabled) out.disabled = true;
+         if (r.bottom < 0 || r.top > innerHeight) out.offscreen = true;
+         return out;
+-      }).concat(capped ? [{note: 'only the first 400 are listed: narrow it down with query or within'}] : []);
++      };
++      // (Scrolling alone is no change.)
++      const print = (d) => JSON.stringify({...d, i: 0, offscreen: 0});
++      const note = capped ? [{note: 'only the first 400 are listed: narrow it down with query or within'}] : [];
++      if (!again) {
++        const all = els.map(describe);
++        window.__meridianEls = els;
++        listed = {asked, els, prints: all.map(print)};
++        return all.concat(note);
++      }
++      const here = new Set(els);
++      const known = new Map(last.els.map((el, i) => [el, i]));
++      const out = [], gone = [];
++      last.els.forEach((el, i) => {
++        if (!here.has(el) && last.prints[i]) {
++          gone.push(i);
++          last.prints[i] = '';
++        }
++      });
++      for (const el of els) {
++        const i = known.has(el) ? known.get(el) : last.els.push(el) - 1;
++        const d = describe(el, i);
++        if (print(d) !== last.prints[i]) out.push(d);
++        last.prints[i] = print(d);
++      }
++      return {changes_only: true, unchanged: !out.length && !gone.length, elements: out.concat(note), gone};
+     },
+ 
+     // The focused field, for typing without a target.
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index eb161e50e09..d1a0c867bfb 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -2527,8 +2527,14 @@ void AgentService::ReadPage(std::unique_ptr<Call> call) {
+             }
+             self->RunInPage(
+                 contents.get(),
+-                base::StringPrintf("__meridianAgent.read(%d, %d)", offset,
+-                                   max),
++                base::StringPrintf(
++                    "__meridianAgent.read(%d, %d, %s, %s)", offset, max,
++                    base::WriteJson(base::Value(call->caller.client_id))
++                        .value()
++                        .c_str(),
++                    call->input.FindBool("changes_only").value_or(false)
++                        ? "true"
++                        : "false"),
+                 base::BindOnce(
+                     [](std::unique_ptr<Call> call, base::Value result) {
+                       if (result.is_dict()) {
+@@ -2552,10 +2558,12 @@ void AgentService::Elements(std::unique_ptr<Call> call) {
+   }
+   Activity(*call, tab);
+   std::string expr = base::StringPrintf(
+-      "__meridianAgent.elements(%s, %s, %s)",
++      "__meridianAgent.elements(%s, %s, %s, %s, %s)",
+       call->input.FindBool("only_visible").value_or(false) ? "true" : "false",
+       base::WriteJson(base::Value(call->StrOr("query", ""))).value().c_str(),
+-      base::WriteJson(base::Value(call->StrOr("within", ""))).value().c_str());
++      base::WriteJson(base::Value(call->StrOr("within", ""))).value().c_str(),
++      base::WriteJson(base::Value(call->caller.client_id)).value().c_str(),
++      call->input.FindBool("changes_only").value_or(false) ? "true" : "false");
+   RunInPage(tab->GetContents(), expr,
+             base::BindOnce(
+                 [](std::unique_ptr<Call> call, base::Value result) {
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index b82053be21f..b945413c6dc 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -76,6 +76,10 @@
+     "max_chars": {
+      "type": "integer",
+      "description": "Default 20000, max 100000."
++    },
++    "changes_only": {
++     "type": "boolean",
++     "description": "Only what changed since you last read this page: added and removed lines, or unchanged: true. Saves tokens after a click. The first read, and one after the page loads anew, gives the whole text."
+     }
+    }
+   }
+@@ -102,6 +106,10 @@
+     "within": {
+      "type": "string",
+      "description": "CSS selector: only elements inside the first match (shadow DOM included), e.g. a comment."
++    },
++    "changes_only": {
++     "type": "boolean",
++     "description": "Only elements that are new or different since your last list with the same filters, as {elements, gone, unchanged}. The others keep their index; gone lists the indexes that are no longer there. The first list is always whole."
+     }
+    }
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index 65aaf93b27e..6e82edb2a60 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -265,6 +265,24 @@ function statusText(n: MissionNode): string {
+     return n.tool.name === 'Compacting' ? ko('Compacting context', '컨텍스트 압축 중') :
+                                           ko(`Running ${prettyTool(n.tool.name)}`, `${prettyTool(n.tool.name)} 실행 중`);
+   }
++  // An agent that drives the browser waits (mission_control.cc and
++  // agent_service.cc write these in English).
++  if (n.status === 'waiting') {
++    const site = /^Asks to act on (.+)$/.exec(n.statusText || '')?.[1];
++    if (site) {
++      return tr(`Просится на ${site}`, `Asks to act on ${site}`, `${site}에서 작업하려고 합니다`);
++    }
++    switch (n.statusText) {
++      case 'Asks to act':
++        return tr('Просит разрешения', 'Asks to act', '작업 허용을 요청합니다');
++      case 'Waits for you to sign in':
++        return tr('Ждёт, пока ты войдёшь', 'Waits for you to sign in', '로그인을 기다리는 중');
++      case 'Waits for you to pay':
++        return tr('Ждёт, пока ты оплатишь', 'Waits for you to pay', '결제를 기다리는 중');
++      case 'The site asks you something':
++        return tr('Сайт что-то спрашивает', 'The site asks you something', '사이트에서 확인을 요청합니다');
++    }
++  }
+   return n.statusText || STATUS[n.status] || n.status;
+ }
+ 

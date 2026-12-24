@@ -1,0 +1,310 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 19:06:36 +0400
+Subject: [PATCH 595/595] Meridian: no question card over Mission Control;
+ allowed sites listed under what agents may do
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../resources/webui_browser/app.html.ts       |  4 +++-
+ chrome/browser/resources/webui_browser/app.ts |  6 +++++
+ .../webui_browser/meridian/agent.html.ts      |  2 +-
+ .../resources/webui_browser/meridian/agent.ts |  7 ++++--
+ .../webui_browser/meridian/mission.html.ts    |  8 +++----
+ .../webui_browser/meridian/mission.ts         | 23 ++++++++++++-------
+ .../webui_browser/meridian/settings.html.ts   | 20 ++++++++--------
+ .../webui_browser/meridian/settings.ts        | 10 +++-----
+ .../webui_browser/meridian/sidebar.ts         | 14 +++++------
+ 9 files changed, 53 insertions(+), 41 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index cf9e8290b88..e9dff1aae2e 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -231,11 +231,12 @@ export function getHtml(this: WebuiBrowserAppElement) {
+   <meridian-theme-editor id="themeEditor"></meridian-theme-editor>
+   <meridian-mission id="mission" .snapshot="${this.missionSnapshot_}"
+       .developer="${this.developer_()}"
++      @meridian-mission-open="${this.onMeridianMissionOpen_}"
+       @meridian-mission-reveal="${this.onMeridianMissionReveal_}"
+       @meridian-mission-workbench="${this.onMeridianMissionWorkbench_}">
+   </meridian-mission>
+   <meridian-agent-asks id="agentAsks" .snapshot="${this.missionSnapshot_}"
+-      .quiet="${this.agentQuestion_}"
++      .quiet="${this.agentQuestion_ || this.missionOpen_}"
+       @meridian-ask-answer="${this.onMeridianAskAnswer_}"
+       @meridian-mission-reveal="${this.onMeridianMissionReveal_}">
+   </meridian-agent-asks>
+@@ -323,6 +324,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+     <side-panel id="sidePanel" @side-panel-closed="${this.onSidePanelClosed_}">
+     </side-panel>
+     <meridian-agent id="agent" .snapshot="${this.missionSnapshot_}"
++        .missionOpen="${this.missionOpen_}"
+         @meridian-ask-answer="${this.onMeridianAskAnswer_}"
+         @meridian-mission="${this.onMeridianMission_}"
+         @meridian-agent-question="${this.onMeridianAgentQuestion_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 2f40b151710..f805935982e 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -215,6 +215,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       missionSnapshot_: {state: true, type: Object},
+       missionToast_: {state: true, type: Object},
+       agentQuestion_: {state: true, type: Boolean},
++      missionOpen_: {state: true, type: Boolean},
+       persona_: {state: true, type: String},
+       sidebarHidden_: {type: Boolean, reflect: true, attribute: 'sidebar-hidden'},
+       little_: {type: Boolean, reflect: true, attribute: 'little'},
+@@ -277,6 +278,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   private missionToastTimer_: number|null = null;
+   // An agent's question about a site shows: no other card or notice.
+   protected accessor agentQuestion_: boolean = false;
++  protected accessor missionOpen_: boolean = false;
+   private previewHide_: number|null = null;
+   // ⌘S hides the sidebar; it slides back over the page from the window edge.
+   protected accessor sidebarHidden_: boolean = readSidebarHidden();
+@@ -1142,6 +1144,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.revealMission_(id, false);
+   }
+ 
++  protected onMeridianMissionOpen_(e: CustomEvent<boolean>) {
++    this.missionOpen_ = e.detail;
++  }
++
+   protected onMeridianAgentQuestion_(e: CustomEvent<boolean>) {
+     this.agentQuestion_ = e.detail;
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+index 192c9075545..27f7d181347 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+@@ -52,7 +52,7 @@ ${this.pill_ ? html`
+     <button id="stop" class="btn stop" @click="${this.onStopClick_}">
+       ${ko('Stop', '중지')}</button>`}
+ </div>` : ''}
+-${this.question_ ? html`
++${this.question_ && !(this.missionOpen && this.question_.id) ? html`
+   <div id="ask" role="dialog" aria-labelledby="askTitle"
+       class="${this.askHere_() ? '' : 'corner'}" style="${this.askStyle_()}"
+       @keydown="${this.onCardKeydown_}">
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index ab4b64a87fa..acfde148440 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -165,6 +165,7 @@ export class MeridianAgentElement extends CrLitElement {
+       pointerAt_: {state: true, type: String},
+       activeTab: {type: String},
+       snapshot: {type: Object},
++      missionOpen: {type: Boolean},
+       pointer_: {state: true, type: Object},
+       toast_: {state: true, type: Object},
+     };
+@@ -179,6 +180,8 @@ export class MeridianAgentElement extends CrLitElement {
+   protected accessor question_: Question|null = null;
+   // Mission Control's picture (app.ts): the agents' questions about sites.
+   accessor snapshot: MissionSnapshot|null = null;
++  // Mission Control is open: the question is there, not on a card as well.
++  accessor missionOpen: boolean = false;
+   // Questions closed with ✕ (they stay in Mission Control), and those just
+   // answered here.
+   private hidden_ = new Set<string>();
+@@ -379,10 +382,10 @@ export class MeridianAgentElement extends CrLitElement {
+ 
+   protected backText_(w: AgentWork): string {
+     if (w.reason === 'password') {
+-      return tr('Я вошёл, продолжай', 'I’m signed in, go on', '로그인했습니다, 계속');
++      return tr('Вход выполнен, продолжай', 'I’m signed in, go on', '로그인했습니다, 계속');
+     }
+     if (w.reason === 'card') {
+-      return tr('Я оплатил, продолжай', 'I’ve paid, go on', '결제했습니다, 계속');
++      return tr('Оплачено, продолжай', 'I’ve paid, go on', '결제했습니다, 계속');
+     }
+     return tr(`Вернуть ${w.client}`, `Hand back to ${w.client}`, `${w.client}에 제어권 돌려주기`);
+   }
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.html.ts b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+index 365756db9c2..a20d8d7d731 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.html.ts
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-import {ko, tr} from './improve_words.js';
++import {ko} from './improve_words.js';
+ import {html} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {icon} from './icons.js';
+@@ -129,12 +129,12 @@ ${r.ask.sessionRules}</div>` : ''}
+                             data-choice="${r.ask.forChat ? 'task' : 'once'}"
+                             ?disabled="${this.askBusy_ === r.ask.id}"
+                             @click="${this.onAskClick_}">${
+-                            tr('Пустить', 'Allow', '허용')}</button>
++                            ko('Allow', '허용')}</button>
+                         <button class="btn sm ask-deny"
+                             data-ask="${r.ask.id}" data-choice="deny"
+                             ?disabled="${this.askBusy_ === r.ask.id}"
+                             @click="${this.onAskClick_}">${
+-                            tr('Нет', 'No', '거부')}</button>` : ''}
++                            ko('No', '거부')}</button>` : ''}
+                       ${r.ask.answerable && r.ask.kind !== 'site' ? html`
+                         <button class="btn sm primary ask-allow"
+                             data-ask="${r.ask.id}" data-choice="allow"
+@@ -158,7 +158,7 @@ ${r.ask.sessionRules}</div>` : ''}
+                             ?disabled="${this.askBusy_ === r.ask.id}"
+                             @click="${this.onAskClick_}">${ko('Block', '차단')}</button>` : ''}
+                       <button class="btn sm quiet ask-show" data-id="${r.id}"
+-                          title="${r.ask.kind === 'site' ? tr('Открыть вкладку агента', 'Open the agent’s tab', '에이전트 탭 열기') : ko('Bring its terminal (and the question) to the front', '질문이 표시된 터미널을 앞으로 가져오기')}"
++                          title="${r.ask.kind === 'site' ? ko('Open the agent’s tab', '에이전트 탭 열기') : ko('Bring its terminal (and the question) to the front', '질문이 표시된 터미널을 앞으로 가져오기')}"
+                           @click="${this.onAskShowClick_}">${ko('Show', '보기')}</button>
+                     </div>
+                   </div>` : ''}
+diff --git a/chrome/browser/resources/webui_browser/meridian/mission.ts b/chrome/browser/resources/webui_browser/meridian/mission.ts
+index 6e82edb2a60..028e4a7d358 100644
+--- a/chrome/browser/resources/webui_browser/meridian/mission.ts
++++ b/chrome/browser/resources/webui_browser/meridian/mission.ts
+@@ -7,7 +7,7 @@
+ // each is doing, and recent sessions. The browser keeps the state
+ // (mission_control.h); this only draws its snapshots.
+ 
+-import {ko, tr} from './improve_words.js';
++import {ko} from './improve_words.js';
+ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues, TemplateResult} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+@@ -270,17 +270,17 @@ function statusText(n: MissionNode): string {
+   if (n.status === 'waiting') {
+     const site = /^Asks to act on (.+)$/.exec(n.statusText || '')?.[1];
+     if (site) {
+-      return tr(`Просится на ${site}`, `Asks to act on ${site}`, `${site}에서 작업하려고 합니다`);
++      return ko(`Asks to act on ${site}`, `${site}에서 작업하려고 합니다`);
+     }
+     switch (n.statusText) {
+       case 'Asks to act':
+-        return tr('Просит разрешения', 'Asks to act', '작업 허용을 요청합니다');
++        return ko('Asks to act', '작업 허용을 요청합니다');
+       case 'Waits for you to sign in':
+-        return tr('Ждёт, пока ты войдёшь', 'Waits for you to sign in', '로그인을 기다리는 중');
++        return ko('Waits for you to sign in', '로그인을 기다리는 중');
+       case 'Waits for you to pay':
+-        return tr('Ждёт, пока ты оплатишь', 'Waits for you to pay', '결제를 기다리는 중');
++        return ko('Waits for you to pay', '결제를 기다리는 중');
+       case 'The site asks you something':
+-        return tr('Сайт что-то спрашивает', 'The site asks you something', '사이트에서 확인을 요청합니다');
++        return ko('The site asks you something', '사이트에서 확인을 요청합니다');
+     }
+   }
+   return n.statusText || STATUS[n.status] || n.status;
+@@ -437,6 +437,13 @@ export class MeridianMissionElement extends CrLitElement {
+     }
+   }
+ 
++  override updated(changed: PropertyValues<this>) {
++    super.updated(changed);
++    if (changed.has('open') && (this.open || changed.get('open'))) {
++      this.fire('meridian-mission-open', this.open);
++    }
++  }
++
+   override willUpdate(changed: PropertyValues<this>) {
+     super.willUpdate(changed);
+     const snap = this.snapshot;
+@@ -524,8 +531,8 @@ export class MeridianMissionElement extends CrLitElement {
+         const n = id === WAITING ? waiting.size : shown.length - waiting.size;
+         return {
+           id,
+-          label: id === WAITING ? tr('Ждут тебя', 'Waiting for you', '응답 대기 중') :
+-                                  tr('Остальные', 'The others', '나머지'),
++          label: id === WAITING ? ko('Waiting for you', '응답 대기 중') :
++                                  ko('The others', '나머지'),
+           icon: '',
+           count: String(n),
+         };
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index 4f49b2dd4de..e33afa1016e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -862,6 +862,16 @@ export function getHtml(this: MeridianSettingsElement) {
+                       @click="${this.onSegmentClick_}">${settingLabel('Full')}</button>
+                 </div>
+               </div>
++              ${this.settings_.agentSiteGrants.map(g => html`
++                <div class="row agent-site">
++                  <div class="row-text">
++                    <div class="row-label">${g.site}</div>
++                    <div class="row-desc">${this.siteGrantText_(g)}</div>
++                  </div>
++                  <button class="btn" data-site="${g.site}" data-space="${g.spaceId}"
++                      @click="${this.onAgentSiteRevokeClick_}">${
++                      ko('Revoke', '취소')}</button>
++                </div>`)}
+               <div class="row">
+                 <div class="row-text">
+                   <div class="row-label">${settingLabel('Agents can use')}</div>
+@@ -917,16 +927,6 @@ export function getHtml(this: MeridianSettingsElement) {
+                            never: ko('Never', '항상 차단')}[v]}</button>`)}
+                 </div>
+               </div>
+-              ${this.settings_.agentSiteGrants.map(g => html`
+-                <div class="row agent-site">
+-                  <div class="row-text">
+-                    <div class="row-label">${g.site}</div>
+-                    <div class="row-desc">${this.siteGrantText_(g)}</div>
+-                  </div>
+-                  <button class="btn" data-site="${g.site}" data-space="${g.spaceId}"
+-                      @click="${this.onAgentSiteRevokeClick_}">${
+-                      tr('Забрать', 'Revoke', '취소')}</button>
+-                </div>`)}
+               ${this.settings_.agentUploadSites.map(site => html`
+                 <div class="row upload-site">
+                   <div class="row-text">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 490b22cfd23..41bdcaebb12 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -1441,14 +1441,10 @@ export class MeridianSettingsElement extends CrLitElement {
+ 
+   // Where and for how long agents may act on a site.
+   protected siteGrantText_(g: AgentSiteGrant): string {
+-    const where = g.space ? tr(`, в «${g.space}»`, `, in “${g.space}”`, ` · ${g.space}`) : '';
++    const where = g.space ? ko(`, in “${g.space}”`, ` · ${g.space}`) : '';
+     return (g.client ?
+-                tr(`${g.client} работает здесь до конца чата`,
+-                   `${g.client} acts here until its chat ends`,
+-                   `${g.client}: 채팅이 끝날 때까지 허용`) :
+-                tr('Агенты работают здесь без вопросов',
+-                   'Agents act here without asking',
+-                   '에이전트가 묻지 않고 작업')) +
++                ko(`${g.client} acts here until its chat ends`, `${g.client}: 채팅이 끝날 때까지 허용`) :
++                ko('Agents act here without asking', '에이전트가 묻지 않고 작업')) +
+         where;
+   }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 49057f47d98..01ce84ab762 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -732,17 +732,15 @@ export class MeridianSidebarElement extends CrLitElement implements
+       action: () => this.fire('meridian-show-settings', 'ai'),
+     });
+     return {
+-      label: tr('Агенты здесь', 'Agents Here', '이 스페이스의 에이전트'),
++      label: ko('Agents Here', '이 스페이스의 에이전트'),
+       icon: 'agents',
+       submenu: space.agentAccess === 'off' ?
+-          [settings(tr('Агенты выключены…', 'Agents Are Off…', '에이전트 꺼짐…'))] :
++          [settings(ko('Agents Are Off…', '에이전트 꺼짐…'))] :
+           [
+-            level('read', tr('Только смотреть', 'Look Only', '보기만')),
+-            level('ask', tr('Спрашивать про каждый сайт', 'Ask About Each Site',
+-                            '사이트마다 묻기')),
+-            level('full', tr('Действовать самому', 'Act on Their Own',
+-                             '스스로 작업')),
+-            settings(tr('Разрешённые сайты…', 'Allowed Sites…', '허용된 사이트…')),
++            level('read', ko('Look Only', '보기만')),
++            level('ask', ko('Ask About Each Site', '사이트마다 묻기')),
++            level('full', ko('Act on Their Own', '스스로 작업')),
++            settings(ko('Allowed Sites…', '허용된 사이트…')),
+           ],
+     };
+   }
