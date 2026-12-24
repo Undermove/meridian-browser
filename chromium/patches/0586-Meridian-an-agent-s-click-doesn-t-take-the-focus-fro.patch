@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 12:38:23 +0400
+Subject: [PATCH 587/587] Meridian: an agent's click doesn't take the focus
+ from what the person types in
+
+An agent's mouse down went to the page as the person's own, so the browser
+moved its focus to the agent's tab, also one in the background: the person's
+next letters landed in the field the agent had clicked. ForwardAgentMouseEvent
+tells only the page that it has focus.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/agent/agent_service.cc |  6 +++---
+ .../renderer_host/render_widget_host_impl.cc   | 18 ++++++++++++++++++
+ .../renderer_host/render_widget_host_impl.h    |  4 ++++
+ content/public/browser/render_widget_host.h    |  6 ++++++
+ 4 files changed, 31 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index b1567899dc3..a6ec82c8b8c 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -693,7 +693,7 @@ bool SendMouse(content::WebContents* contents,
+   gfx::PointF p(css.x() * zoom, css.y() * zoom);
+   using Type = blink::WebInputEvent::Type;
+   using Button = blink::WebPointerProperties::Button;
+-  widget->ForwardMouseEvent(blink::WebMouseEvent(
++  widget->ForwardAgentMouseEvent(blink::WebMouseEvent(
+       Type::kMouseMove, p, p, Button::kNoButton, 0,
+       blink::WebInputEvent::kNoModifiers, base::TimeTicks::Now()));
+   if (kind == "hover") {
+@@ -710,9 +710,9 @@ bool SendMouse(content::WebContents* contents,
+   }
+   for (int count = 1; count <= (kind == "double" ? 2 : 1); ++count) {
+     NoteAgentDown(contents, p);
+-    widget->ForwardMouseEvent(blink::WebMouseEvent(
++    widget->ForwardAgentMouseEvent(blink::WebMouseEvent(
+         Type::kMouseDown, p, p, button, count, down, base::TimeTicks::Now()));
+-    widget->ForwardMouseEvent(
++    widget->ForwardAgentMouseEvent(
+         blink::WebMouseEvent(Type::kMouseUp, p, p, button, count,
+                              blink::WebInputEvent::kNoModifiers,
+                              base::TimeTicks::Now()));
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+index dffc9294d8e..2cfa64f58b1 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -1716,6 +1716,17 @@ void RenderWidgetHostImpl::SetNewContentRenderingTimeoutForTesting(
+   new_content_rendering_delay_ = timeout;
+ }
+ 
++void RenderWidgetHostImpl::ForwardAgentMouseEvent(
++    const WebMouseEvent& mouse_event) {
++  // Not an AutoReset: `this` may go away while the event is sent.
++  const auto weak_this = weak_factory_.GetWeakPtr();
++  agent_input_ = true;
++  ForwardMouseEvent(mouse_event);
++  if (weak_this) {
++    agent_input_ = false;
++  }
++}
++
+ void RenderWidgetHostImpl::ForwardMouseEvent(const WebMouseEvent& mouse_event) {
+   // Detect delegate possibly destroying `this` in `PreHandleMouseEvent()`.
+   const auto weak_this = weak_factory_.GetWeakPtr();
+@@ -3084,6 +3095,13 @@ void RenderWidgetHostImpl::OnInputEventPreDispatch(
+   if (event.GetType() == WebInputEvent::Type::kMouseDown ||
+       event.GetType() == WebInputEvent::Type::kTouchStart ||
+       event.GetType() == WebInputEvent::Type::kGestureTap) {
++    if (agent_input_) {
++      // The person may be typing elsewhere: only the page hears of focus.
++      if (!is_focused()) {
++        SetPageFocus(true);
++      }
++      return;
++    }
+     delegate_->FocusOwningWebContents(this);
+   }
+ }
+diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
+index 653c18e2ca6..2ff23d4cfaf 100644
+--- a/content/browser/renderer_host/render_widget_host_impl.h
++++ b/content/browser/renderer_host/render_widget_host_impl.h
+@@ -274,6 +274,7 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+   void FlushForTesting() override;
+   void SetActive(bool active) override;
+   void ForwardMouseEvent(const blink::WebMouseEvent& mouse_event) override;
++  void ForwardAgentMouseEvent(const blink::WebMouseEvent& mouse_event) override;
+   void ForwardWheelEvent(const blink::WebMouseWheelEvent& wheel_event) override;
+   void ForwardKeyboardEvent(
+       const input::NativeWebKeyboardEvent& key_event) override;
+@@ -1695,6 +1696,9 @@ class CONTENT_EXPORT RenderWidgetHostImpl
+   // causing HasFocus to return false when is_focused_ is true.
+   bool is_focused_ = false;
+ 
++  // Meridian: true while ForwardAgentMouseEvent() sends its event.
++  bool agent_input_ = false;
++
+   bool focus_emulation_enabled_ = false;
+ 
+   // Indicates whether what the last focus active state that was sent to the
+diff --git a/content/public/browser/render_widget_host.h b/content/public/browser/render_widget_host.h
+index db8ef68abab..1b146d243ee 100644
+--- a/content/public/browser/render_widget_host.h
++++ b/content/public/browser/render_widget_host.h
+@@ -184,6 +184,12 @@ class CONTENT_EXPORT RenderWidgetHost {
+   // the view when it has received a message.
+   virtual void ForwardMouseEvent(
+       const blink::WebMouseEvent& mouse_event) = 0;
++  // Meridian: the same for a mouse event an agent sends, not the person. A
++  // button down doesn't move the browser's focus to this page, so what the
++  // person types goes on where it went; the page itself is told that it has
++  // focus, as after a real click.
++  virtual void ForwardAgentMouseEvent(
++      const blink::WebMouseEvent& mouse_event) = 0;
+   virtual void ForwardWheelEvent(
+       const blink::WebMouseWheelEvent& wheel_event) = 0;
+   virtual void ForwardKeyboardEvent(
