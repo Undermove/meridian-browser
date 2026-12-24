@@ -1,0 +1,1617 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 25 Dec 2026 01:01:05 +0400
+Subject: [PATCH 597/597] =?UTF-8?q?Meridian:=20the=20window's=20look=20cha?=
+ =?UTF-8?q?nges=20on=20request=20=E2=80=94=20get=5Fwindow=5Flook,=20change?=
+ =?UTF-8?q?=5Fwindow=5Flook;=20address=20on=20top=20on=20macOS;=20View=20>?=
+ =?UTF-8?q?=20Back=20to=20Normal=20Look?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/chrome_command_ids.h               |   4 +-
+ chrome/app/meridian_strings.grdp              |   3 +
+ chrome/browser/meridian/BUILD.gn              |  13 +
+ .../browser/meridian/agent/agent_service.cc   | 118 ++++++++-
+ chrome/browser/meridian/agent/agent_service.h |   5 +
+ .../browser/meridian/agent/agent_tools.json   |  42 ++++
+ .../meridian/mission/mission_control.cc       |   2 +-
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   3 +
+ chrome/browser/meridian/sidebar.mojom         |  17 ++
+ chrome/browser/meridian/sidebar_handler.cc    |  77 +++++-
+ chrome/browser/meridian/sidebar_handler.h     |   1 +
+ chrome/browser/meridian/window_look.cc        | 235 ++++++++++++++++++
+ chrome/browser/meridian/window_look.h         |  50 ++++
+ .../browser/meridian/window_look_unittest.cc  | 124 +++++++++
+ .../browser/resources/webui_browser/BUILD.gn  |   1 +
+ .../browser/resources/webui_browser/app.css   |  83 +++++--
+ .../resources/webui_browser/app.html.ts       |   3 +-
+ chrome/browser/resources/webui_browser/app.ts |  95 +++++--
+ .../resources/webui_browser/meridian/rows.css |  10 +-
+ .../webui_browser/meridian/sidebar.css        |   9 +
+ .../webui_browser/meridian/sidebar.ts         |  17 +-
+ .../webui_browser/meridian/window_look.ts     |  74 ++++++
+ .../browser/ui/browser_command_controller.cc  |   3 +-
+ chrome/browser/ui/cocoa/main_menu_builder.mm  |   3 +
+ 25 files changed, 942 insertions(+), 51 deletions(-)
+ create mode 100644 chrome/browser/meridian/window_look.cc
+ create mode 100644 chrome/browser/meridian/window_look.h
+ create mode 100644 chrome/browser/meridian/window_look_unittest.cc
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/window_look.ts
+
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index 94f6594b9dd..e444426e1ad 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -147,6 +147,8 @@
+ #define IDC_MERIDIAN_QUIT_END_AGENTS  39735
+ // ⌥⌘O in a Little window: "Open in" another space (Arc's ⌥⌘O).
+ #define IDC_MERIDIAN_LITTLE_OPEN_IN   39736
++// View menu: every change to the window's look off (window_look.h).
++#define IDC_MERIDIAN_NORMAL_LOOK      39737
+ // Spaces 1-9: IDC_MERIDIAN_SPACE_1 + n.
+ #define IDC_MERIDIAN_SPACE_1          39710
+ #define IDC_MERIDIAN_SPACE_9          39718
+@@ -155,7 +157,7 @@
+ // A new Meridian command after the last one moves IDC_MERIDIAN_LAST to it;
+ // meridian_unittests (MeridianCommandsTest) fails until it does.
+ #define IDC_MERIDIAN_FIRST            IDC_MERIDIAN_TOGGLE_SIDEBAR
+-#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_LITTLE_OPEN_IN
++#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_NORMAL_LOOK
+ 
+ #define IDC_ADD_NEW_TAB_TO_GROUP      34100
+ #define IDC_CREATE_NEW_TAB_GROUP      34101
+diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
+index 33077b096cb..24921bde1a6 100644
+--- a/chrome/app/meridian_strings.grdp
++++ b/chrome/app/meridian_strings.grdp
+@@ -133,6 +133,9 @@
+   <message name="IDS_MERIDIAN_WORKBENCH_MAC" desc="View menu item: open the Workbench, a small code editor with terminals and coding agents, in a tab.">
+     Workbench
+   </message>
++  <message name="IDS_MERIDIAN_NORMAL_LOOK_MAC" desc="View menu item: turn off every change made to how the browser window looks, so it looks as it did when installed.">
++    Back to Normal Look
++  </message>
+   <message name="IDS_MERIDIAN_MISSION_MAC" desc="View menu item: open Mission Control, which shows every AI agent working with the browser.">
+     Mission Control
+   </message>
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 96d27d7fdd4..28ba18382cd 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -111,6 +111,16 @@ source_set("agent_input") {
+   deps = [ ":test_switches" ]
+ }
+ 
++# The changes the person had made to their window (window_look.h): no browser
++# deps.
++source_set("window_look") {
++  sources = [
++    "window_look.cc",
++    "window_look.h",
++  ]
++  public_deps = [ "//base" ]
++}
++
+ # What an agent may do in which space and on which site
+ # (agent/agent_permissions.h): no browser deps.
+ source_set("agent_permissions") {
+@@ -711,6 +721,7 @@ source_set("meridian") {
+     ":agent_input",
+     ":agent_permissions",
+     ":agent_steps",
++    ":window_look",
+     ":arc_staged",
+     "//chrome/browser/autofill",
+     "//chrome/browser/webdata_services",
+@@ -834,6 +845,7 @@ test("meridian_unittests") {
+     "beta_unittest.cc",
+     "agent/agent_input_unittest.cc",
+     "agent/agent_permissions_unittest.cc",
++    "window_look_unittest.cc",
+     "agent/agent_steps_unittest.cc",
+     "agent/agent_server_unittest.cc",
+     "agent/approval_text_unittest.cc",
+@@ -860,6 +872,7 @@ test("meridian_unittests") {
+     ":agent_cli",
+     ":agent_input",
+     ":agent_permissions",
++    ":window_look",
+     ":agent_steps",
+     ":agent_server",
+     ":approval_text",
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 2a409ce0197..5cf39dcb705 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -21,6 +21,7 @@
+ #include "base/files/file_util.h"
+ #include "base/path_service.h"
+ #include "base/task/thread_pool.h"
++#include "chrome/browser/meridian/window_look.h"
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
+ #include "content/public/browser/devtools_agent_host.h"
+ #include "content/public/browser/devtools_agent_host_client.h"
+@@ -242,6 +243,7 @@ std::string Validate(const base::DictValue& tool, const base::DictValue& in) {
+               (*type == "integer" && value.is_int()) ||
+               (*type == "number" && (value.is_int() || value.is_double())) ||
+               (*type == "boolean" && value.is_bool()) ||
++              (*type == "object" && value.is_dict()) ||
+               (*type == "array" && value.is_list() &&
+                std::ranges::all_of(
+                    value.GetList(),
+@@ -1626,6 +1628,8 @@ void AgentService::Run(std::unique_ptr<Call> call) {
+       {"get_boost", &AgentService::GetBoost},
+       {"handle_dialog", &AgentService::HandleDialog},
+       {"set_boost", &AgentService::SetBoost},
++      {"get_window_look", &AgentService::GetWindowLook},
++      {"change_window_look", &AgentService::ChangeWindowLook},
+       {"meridian_guide", &AgentService::Guide},
+       {"finish", &AgentService::Finish},
+       {"list_ai_accounts", &AgentService::ListAiAccounts},
+@@ -1911,7 +1915,8 @@ std::string AgentService::SiteOfCall(const Call& call) {
+     return agent_permissions::SiteOf(ToUrl(profile_, call.StrOr("url", "")));
+   }
+   if (call.tool == "create_space" || call.tool == "split_view" ||
+-      call.tool == "set_space_ai_account") {
++      call.tool == "set_space_ai_account" ||
++      call.tool == "change_window_look") {
+     return kBrowserSite;
+   }
+   content::WebContents* contents = call.page.get();
+@@ -2267,6 +2272,7 @@ SPACES
+ - A space is a separate set of tabs (Work, Personal, a project), each with its own colour. Switch with Ctrl+1 to Ctrl+9, or Option+Cmd+Left/Right.
+ - Make one with the + button at the bottom of the sidebar, then New Space.
+ - Colours: right-click a space, Edit Theme.
++- The window itself changes on request: ask your AI agent (connected over MCP) for the address at the top, tighter rows, square corners or another colour. Each change can be turned off on its own; View > Back to Normal Look turns them all off.
+ 
+ PINNED TABS, FOLDERS, FAVORITES, TODAY
+ - Cmd+D pins a tab: it stays in the space and always returns to its home page.
+@@ -3743,6 +3749,116 @@ void AgentService::GetBoost(std::unique_ptr<Call> call) {
+       "boost", boost ? base::Value(boost->ToValue()) : base::Value())));
+ }
+ 
++void AgentService::GetWindowLook(std::unique_ptr<Call> call) {
++  call->Ok(base::Value(WindowLookState()));
++}
++
++base::DictValue AgentService::WindowLookState() {
++  const base::ListValue& changes =
++      MainProfileFor(profile_)->GetPrefs()->GetList(prefs::kWindowLook);
++  base::ListValue list;
++  for (const base::Value& change : changes) {
++    if (!change.is_dict()) {
++      continue;
++    }
++    base::DictValue shown;
++    for (const char* key : {"id", "name", "by", "on", "parts"}) {
++      if (const base::Value* v = change.GetDict().Find(key)) {
++        shown.Set(key, v->Clone());
++      }
++    }
++    list.Append(std::move(shown));
++  }
++  return base::DictValue()
++      .Set("look", window_look::Effective(changes))
++      .Set("changes", std::move(list));
++}
++
++void AgentService::ChangeWindowLook(std::unique_ptr<Call> call) {
++  const std::string action = call->StrOr("action", "add");
++  const std::string id = call->StrOr("id", "");
++  std::string name = call->StrOr("name", "");
++  base::DictValue parts;
++  std::string summary;
++  const base::ListValue& changes =
++      MainProfileFor(profile_)->GetPrefs()->GetList(prefs::kWindowLook);
++  if (action == "add") {
++    base::TrimWhitespaceASCII(name, base::TRIM_ALL, &name);
++    if (name.empty()) {
++      return call->Fail(
++          "name is needed: what the person asked for, in a few words of "
++          "theirs");
++    }
++    std::string shown;
++    base::TruncateUTF8ToByteSize(name, 120, &shown);
++    name = shown;
++    const base::DictValue* asked = call->input.FindDict("parts");
++    const base::DictValue none;
++    std::string error =
++        window_look::Check(asked ? *asked : none, &parts);
++    if (!error.empty()) {
++      return call->Fail(error);
++    }
++    summary = base::StrCat({"Change how the Meridian window looks: “", name,
++                            "”\n\n", window_look::Describe(parts)});
++  } else if (action == "normal") {
++    summary = "Give the Meridian window its normal look";
++  } else {
++    std::string found;
++    for (const base::Value& change : changes) {
++      const base::DictValue* d = change.GetIfDict();
++      const std::string* own = d ? d->FindString("id") : nullptr;
++      if (own && *own == id) {
++        const std::string* title = d->FindString("name");
++        found = title ? *title : id;
++      }
++    }
++    if (found.empty()) {
++      return call->Fail("no such change: get_window_look lists them");
++    }
++    summary = base::StrCat({action == "on"    ? "Turn on"
++                            : action == "off" ? "Turn off"
++                                              : "Remove",
++                            " the change “", found,
++                            "” of how the Meridian window looks"});
++  }
++  Confirm(std::move(call), summary,
++          base::BindOnce(
++              [](base::WeakPtr<AgentService> self, std::string action,
++                 std::string id, std::string name, base::DictValue parts,
++                 std::unique_ptr<Call> call) {
++                if (!self) {
++                  return call->Fail("Meridian is closing");
++                }
++                bool done = true;
++                {
++                  ScopedListPrefUpdate changes(
++                      MainProfileFor(self->profile_)->GetPrefs(),
++                      prefs::kWindowLook);
++                  if (action == "add") {
++                    id = window_look::Add(*changes, name, call->client,
++                                          std::move(parts), base::Time::Now());
++                  } else if (action == "normal") {
++                    window_look::AllOff(*changes);
++                  } else if (action == "remove") {
++                    done = window_look::Remove(*changes, id);
++                  } else {
++                    done = window_look::SetOn(*changes, id, action == "on");
++                  }
++                }
++                if (!done) {
++                  // Removed while the question was up.
++                  return call->Fail("no such change any more");
++                }
++                base::DictValue state = self->WindowLookState();
++                if (action == "add") {
++                  state.Set("id", id);
++                }
++                call->Ok(base::Value(std::move(state)));
++              },
++              weak_factory_.GetWeakPtr(), action, id, name, std::move(parts)));
++}
++
+ void AgentService::SetBoost(std::unique_ptr<Call> call) {
+   tabs::TabInterface* tab = TabFor(*call);
+   if (!tab) {
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index f9e81508885..bbd9b726ea5 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -255,6 +255,11 @@ class AgentService : public KeyedService {
+   void GetBoost(std::unique_ptr<Call> call);
+   void HandleDialog(std::unique_ptr<Call> call);
+   void SetBoost(std::unique_ptr<Call> call);
++  // How the Meridian window looks (window_look.h): the parts in force and the
++  // list of changes; add one, turn it on or off, remove it, or all off.
++  void GetWindowLook(std::unique_ptr<Call> call);
++  void ChangeWindowLook(std::unique_ptr<Call> call);
++  base::DictValue WindowLookState();
+ 
+   // A connected agent's first call, before the person decided: one question
+   // for all the calls waiting; Allow gives it full access.
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index b945413c6dc..4cc8a39f87d 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -802,6 +802,48 @@
+    }
+   }
+  },
++ {
++  "name": "get_window_look",
++  "access": "read",
++  "description": "How the person's Meridian window (the browser itself, not a web page) looks now: {look: the parts changed from Meridian's own, changes: [{id, name, by, on, parts}]}. Each change is one thing the person asked for; later ones win. Use before change_window_look, or when they ask what was changed.",
++  "input_schema": {
++   "type": "object",
++   "properties": {}
++  }
++ },
++ {
++  "name": "change_window_look",
++  "access": "write",
++  "description": "Change how the Meridian window itself looks, when the person asks for it (\"make it like Chrome\", \"tighter\", \"calmer colour\"). For a website's look use set_boost. It applies at once in every window and is kept as one change in a list, so the person can undo exactly it. Make one change per request, with only the parts it needs. \"Like Chrome\": address top, corners 0 to 8, gap 0 to 4; tabs stay in the sidebar for now, so say that. If they don't like it, use action off or remove with its id. The person can always choose View > Back to Normal Look in the menu bar. Returns the look and all changes.",
++  "input_schema": {
++   "type": "object",
++   "properties": {
++    "action": {
++     "type": "string",
++     "enum": [
++      "add",
++      "on",
++      "off",
++      "remove",
++      "normal"
++     ],
++     "description": "add (default): a new change with name and parts. on, off, remove: the change with this id. normal: every change off, the list stays."
++    },
++    "name": {
++     "type": "string",
++     "description": "For add: what the person asked for, in a few of their words and their language (\"Address on top, like Chrome\"). They see it in the list."
++    },
++    "parts": {
++     "type": "object",
++     "description": "For add. address: \"sidebar\" (Meridian's own, above the tabs) or \"top\" (Back, Forward, Reload and the address in one bar across the top of the window, as in Chrome or Safari; on Windows they are always there). density: \"normal\" or \"compact\" (shorter rows, more tabs in view). sidebar_side: \"left\" or \"right\". corners: 0 to 24, roundness of the page and the rows in pixels (Meridian's own: 10). gap: 0 to 20, the space around the page in pixels (own: 8; 0 puts the page against the edges). text_size: 11 to 18, tab titles in pixels (own: 14). color: \"#rrggbb\", the window's colour in every space instead of each space's own. color_strength: 0 to 100, how much of that colour shows (own: 38 light, 30 dark; Meridian lowers it if text would be hard to read). hide: a list of what not to show, any of back_forward, reload, copy_link, favorites, space_name, today_header, new_tab_button (their shortcuts keep working); it replaces the hide of earlier changes."
++    },
++    "id": {
++     "type": "string",
++     "description": "For on, off, remove: a change's id."
++    }
++   }
++  }
++ },
+  {
+   "name": "meridian_guide",
+   "access": "read",
+diff --git a/chrome/browser/meridian/mission/mission_control.cc b/chrome/browser/meridian/mission/mission_control.cc
+index 559437cee1d..71690dcd971 100644
+--- a/chrome/browser/meridian/mission/mission_control.cc
++++ b/chrome/browser/meridian/mission/mission_control.cc
+@@ -172,7 +172,7 @@ std::string BrowserSummary(const std::string& name, const base::DictValue& i) {
+     std::ranges::replace(a, '_', ' ');
+     return a;
+   }
+-  if (name == "create_space") {
++  if (name == "create_space" || name == "change_window_look") {
+     return str("name", 40);
+   }
+   if (name == "run_javascript") {
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 3b6a9c2c7d8..67866547777 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -19,6 +19,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(kWindowsGathered, false);
+   registry->RegisterStringPref(kMode, "everyday");
+   registry->RegisterBooleanPref(kSidebarRight, false);
++  registry->RegisterListPref(kWindowLook);
+   registry->RegisterIntegerPref(kArchiveAfterHours, 12);
+   registry->RegisterTimePref(kArcDataImportedAt, base::Time());
+   registry->RegisterTimePref(kChromeDataImportedAt, base::Time());
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 4c1c500b14d..39b50f275d7 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -24,6 +24,9 @@ inline constexpr char kWindowsGathered[] = "meridian.windows_gathered";
+ inline constexpr char kMode[] = "meridian.mode";
+ // The sidebar on the right of the window.
+ inline constexpr char kSidebarRight[] = "meridian.sidebar_right";
++// The changes made to how the window looks (window_look.h), a list; in the
++// main profile, so every space's window looks the same.
++inline constexpr char kWindowLook[] = "meridian.window_look";
+ // Hours a Today tab may go unvisited before it is archived; 0 = never.
+ inline constexpr char kArchiveAfterHours[] = "meridian.archive_after_hours";
+ // When Arc's history and form entries were last brought over (arc_data.h);
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 99dced530ec..184dd0a65af 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -167,6 +167,20 @@ struct ArchivedTab {
+   double archived_at;
+ };
+ 
++// The parts of the window's look that a change sets (window_look.h); the
++// others are Meridian's own.
++struct WindowLook {
++  bool address_top;
++  bool compact;
++  int32? corners;
++  int32? gap;
++  int32? text_size;
++  // "#rrggbb", or "" for the space's own colours.
++  string color;
++  int32? color_strength;
++  array<string> hide;
++};
++
+ struct SidebarState {
+   array<Space> spaces;
+   string active_space_id;
+@@ -177,6 +191,7 @@ struct SidebarState {
+   string profile_id;
+   array<TabInfo> tabs;
+   array<Split> splits;
++  WindowLook look;
+   // The welcome tour should open (first start of this profile).
+   bool onboarding;
+   // Settings that change how every window looks.
+@@ -801,6 +816,8 @@ interface SidebarPage {
+ 
+ interface SidebarHandler {
+   GetState() => (SidebarState state);
++  // Turns every change to the window's look off (window_look.h).
++  ShowNormalLook();
+ 
+   // The Downloads popover.
+   GetDownloads() => (array<Download> downloads);
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 2cec4dba54f..7b267017889 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -85,6 +85,7 @@
+ #include "chrome/browser/ui/tabs/tab_muted_utils.h"
+ #include "chrome/browser/meridian/workbench/agents_background.h"
+ #include "chrome/browser/meridian/workbench/studio.h"
++#include "chrome/browser/meridian/window_look.h"
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+ #include "chrome/browser/meridian/ai/ai_service_factory.h"
+@@ -369,6 +370,9 @@ SidebarHandler::SidebarHandler(
+                     base::BindRepeating(&SidebarHandler::OnDesignerToolsChanged,
+                                         base::Unretained(this)));
+   }
++  main_prefs_.Add(prefs::kWindowLook,
++                  base::BindRepeating(&SidebarHandler::ScheduleNotify,
++                                      base::Unretained(this)));
+   prefs_.Add(prefs::kArchiveAfterHours,
+              base::BindRepeating(&SidebarHandler::StartArchiveTimer,
+                                  base::Unretained(this)));
+@@ -1289,6 +1293,20 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+     CopyActiveLink(browser);
+     return true;
+   }
++  // The window as Meridian made it: from the menu bar, so that it works
++  // whatever the window looks like now.
++  if (id == IDC_MERIDIAN_NORMAL_LOOK) {
++    bool changed;
++    {
++      ScopedListPrefUpdate changes(
++          MainProfileFor(browser->GetProfile())->GetPrefs(),
++          prefs::kWindowLook);
++      changed = window_look::AllOff(*changes) > 0;
++    }
++    ShowToast(browser, changed ? "Back to the normal look"
++                               : "This is the normal look already");
++    return true;
++  }
+   // Workbench chats outlive a quit; this one ends them, then quits.
+   if (id == IDC_MERIDIAN_QUIT_END_AGENTS) {
+     workbench::WorkbenchHandler::QuitAndEndAgents();
+@@ -3827,13 +3845,22 @@ base::DictValue AtcFromMojo(const mojom::Atc& atc) {
+   return dict;
+ }
+ 
++// The side the window shows: a change of its look, else Settings.
++bool SidebarOnRight(Profile* profile) {
++  const base::DictValue look = window_look::Effective(
++      MainProfileFor(profile)->GetPrefs()->GetList(prefs::kWindowLook));
++  const std::string* side = look.FindString("sidebar_side");
++  return side ? *side == "right"
++              : profile->GetPrefs()->GetBoolean(prefs::kSidebarRight);
++}
++
+ }  // namespace
+ 
+ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+   PrefService* prefs = browser_->GetProfile()->GetPrefs();
+   auto settings = mojom::Settings::New();
+   settings->mode = prefs->GetString(prefs::kMode);
+-  settings->sidebar_right = prefs->GetBoolean(prefs::kSidebarRight);
++  settings->sidebar_right = SidebarOnRight(browser_->GetProfile());
+   using Scheme = ThemeService::BrowserColorScheme;
+   Scheme scheme = ThemeServiceFactory::GetForProfile(browser_->GetProfile())
+                       ->GetBrowserColorScheme();
+@@ -3928,7 +3955,14 @@ void SidebarHandler::SetSettings(mojom::SettingsPtr settings) {
+       themes->SetBrowserColorScheme(scheme);
+     }
+   }
+-  prefs->SetBoolean(prefs::kSidebarRight, settings->sidebar_right);
++  // The side picked here wins over the one a change of the look had set.
++  if (settings->sidebar_right != SidebarOnRight(browser_->GetProfile())) {
++    prefs->SetBoolean(prefs::kSidebarRight, settings->sidebar_right);
++    ScopedListPrefUpdate changes(
++        MainProfileFor(browser_->GetProfile())->GetPrefs(),
++        prefs::kWindowLook);
++    window_look::Forget(*changes, "sidebar_side");
++  }
+   int hours = settings->archive_after_hours;
+   if (hours == 0 || hours == 12 || hours == 24 || hours == 168 ||
+       hours == 720) {
+@@ -4451,6 +4485,33 @@ void SidebarHandler::OnTabStripModelChanged(
+   ScheduleNotify();
+ }
+ 
++namespace {
++
++mojom::WindowLookPtr LookFor(const base::DictValue& parts) {
++  auto look = mojom::WindowLook::New();
++  auto is = [&](const char* part, std::string_view value) {
++    const std::string* s = parts.FindString(part);
++    return s && *s == value;
++  };
++  look->address_top = is("address", "top");
++  look->compact = is("density", "compact");
++  look->corners = parts.FindInt("corners");
++  look->gap = parts.FindInt("gap");
++  look->text_size = parts.FindInt("text_size");
++  if (const std::string* color = parts.FindString("color")) {
++    look->color = *color;
++  }
++  look->color_strength = parts.FindInt("color_strength");
++  if (const base::ListValue* hide = parts.FindList("hide")) {
++    for (const base::Value& v : *hide) {
++      look->hide.push_back(v.GetString());
++    }
++  }
++  return look;
++}
++
++}  // namespace
++
+ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+   auto state = mojom::SidebarState::New();
+   const PrefService* agent_prefs =
+@@ -4537,8 +4598,12 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+   }
+   state->little = IsLittleWindow(browser_);
+   state->little_space_id = LittleSpaceOf(browser_);
+-  state->sidebar_right =
+-      browser_->GetProfile()->GetPrefs()->GetBoolean(prefs::kSidebarRight);
++  const base::DictValue look = window_look::Effective(
++      MainProfileFor(browser_->GetProfile())
++          ->GetPrefs()
++          ->GetList(prefs::kWindowLook));
++  state->sidebar_right = SidebarOnRight(browser_->GetProfile());
++  state->look = LookFor(look);
+   state->designer_tools = toolkit::Enabled(browser_->GetProfile());
+   state->off_the_record = browser_->GetProfile()->IsOffTheRecord();
+   // Tests open the tour with --meridian-onboarding; --no-first-run (what
+@@ -4555,6 +4620,10 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+   return state;
+ }
+ 
++void SidebarHandler::ShowNormalLook() {
++  chrome::ExecuteCommand(browser_, IDC_MERIDIAN_NORMAL_LOOK);
++}
++
+ void SidebarHandler::ScheduleNotify() {
+   if (notify_pending_) {
+     return;
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 7d20fcd4234..ca6ede2a516 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -108,6 +108,7 @@ class SidebarHandler : public mojom::SidebarHandler,
+ 
+   // mojom::SidebarHandler:
+   void GetState(GetStateCallback callback) override;
++  void ShowNormalLook() override;
+   void CreateSpace(const std::string& name,
+                    const std::string& icon,
+                    const std::string& color,
+diff --git a/chrome/browser/meridian/window_look.cc b/chrome/browser/meridian/window_look.cc
+new file mode 100644
+index 00000000000..db70d4f92ce
+--- /dev/null
++++ b/chrome/browser/meridian/window_look.cc
+@@ -0,0 +1,235 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/window_look.h"
++
++#include <algorithm>
++#include <array>
++#include <optional>
++#include <vector>
++
++#include "base/json/values_util.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "base/uuid.h"
++
++namespace meridian::window_look {
++
++namespace {
++
++// Enough for years of small wishes; the oldest that is off goes first.
++constexpr size_t kMaxChanges = 100;
++
++struct Choice {
++  std::string_view part;
++  std::array<std::string_view, 2> values;
++};
++constexpr Choice kChoices[] = {
++    {"address", {"sidebar", "top"}},
++    {"density", {"normal", "compact"}},
++    {"sidebar_side", {"left", "right"}},
++};
++
++struct Range {
++  std::string_view part;
++  int min;
++  int max;
++};
++constexpr Range kRanges[] = {
++    {"corners", 0, 24},
++    {"gap", 0, 20},
++    {"text_size", 11, 18},
++    {"color_strength", 0, 100},
++};
++
++// Nothing that asks, warns or shows what agents do: those can't be hidden.
++constexpr std::string_view kHideable[] = {
++    "back_forward", "reload",       "copy_link",    "favorites",
++    "space_name",   "today_header", "new_tab_button",
++};
++
++bool IsColor(std::string_view s) {
++  return s.size() == 7 && s[0] == '#' &&
++         std::ranges::all_of(s.substr(1), [](char c) {
++           return base::IsHexDigit(c);
++         });
++}
++
++std::string CheckPart(std::string_view key,
++                      const base::Value& value,
++                      base::DictValue* clean) {
++  for (const Choice& c : kChoices) {
++    if (key == c.part) {
++      if (!value.is_string() || !std::ranges::contains(c.values, value.GetString())) {
++        return base::StrCat({key, " is \"", c.values[0], "\" or \"",
++                             c.values[1], "\""});
++      }
++      clean->Set(key, value.GetString());
++      return std::string();
++    }
++  }
++  for (const Range& r : kRanges) {
++    if (key == r.part) {
++      if (!value.is_int() || value.GetInt() < r.min || value.GetInt() > r.max) {
++        return base::StrCat({key, " is a whole number from ",
++                             base::NumberToString(r.min), " to ",
++                             base::NumberToString(r.max)});
++      }
++      clean->Set(key, value.GetInt());
++      return std::string();
++    }
++  }
++  if (key == "color") {
++    if (!value.is_string() || !IsColor(value.GetString())) {
++      return "color is \"#rrggbb\"";
++    }
++    clean->Set(key, base::ToLowerASCII(value.GetString()));
++    return std::string();
++  }
++  if (key == "hide") {
++    const std::string wrong = base::StrCat(
++        {"hide is a list of: ", base::JoinString(kHideable, ", ")});
++    if (!value.is_list()) {
++      return wrong;
++    }
++    base::ListValue hide;
++    for (const base::Value& v : value.GetList()) {
++      if (!v.is_string() || !std::ranges::contains(kHideable, v.GetString())) {
++        return wrong;
++      }
++      if (!std::ranges::contains(hide, v)) {
++        hide.Append(v.Clone());
++      }
++    }
++    clean->Set(key, std::move(hide));
++    return std::string();
++  }
++  return base::StrCat({"no such part: ", key});
++}
++
++base::DictValue* Find(base::ListValue& changes, std::string_view id) {
++  for (base::Value& v : changes) {
++    base::DictValue* d = v.GetIfDict();
++    const std::string* own = d ? d->FindString("id") : nullptr;
++    if (own && *own == id) {
++      return d;
++    }
++  }
++  return nullptr;
++}
++
++bool IsOn(const base::Value& change) {
++  const base::DictValue* d = change.GetIfDict();
++  return d && d->FindBool("on").value_or(false);
++}
++
++}  // namespace
++
++std::string Check(const base::DictValue& parts, base::DictValue* clean) {
++  clean->clear();
++  for (const auto [key, value] : parts) {
++    std::string error = CheckPart(key, value, clean);
++    if (!error.empty()) {
++      return error;
++    }
++  }
++  return clean->empty() ? "parts is empty: say what to change" : std::string();
++}
++
++std::string Add(base::ListValue& changes,
++                std::string_view name,
++                std::string_view by,
++                base::DictValue parts,
++                base::Time now) {
++  if (changes.size() >= kMaxChanges) {
++    auto oldest = std::ranges::find_if_not(changes, IsOn);
++    changes.erase(oldest == changes.end() ? changes.begin() : oldest);
++  }
++  std::string id = base::Uuid::GenerateRandomV4().AsLowercaseString();
++  changes.Append(base::DictValue()
++                     .Set("id", id)
++                     .Set("name", name)
++                     .Set("by", by)
++                     .Set("at", base::TimeToValue(now))
++                     .Set("on", true)
++                     .Set("parts", std::move(parts)));
++  return id;
++}
++
++bool SetOn(base::ListValue& changes, std::string_view id, bool on) {
++  base::DictValue* change = Find(changes, id);
++  if (change) {
++    change->Set("on", on);
++  }
++  return !!change;
++}
++
++bool Remove(base::ListValue& changes, std::string_view id) {
++  return changes.EraseIf([&](const base::Value& v) {
++    const base::DictValue* d = v.GetIfDict();
++    const std::string* own = d ? d->FindString("id") : nullptr;
++    return own && *own == id;
++  }) > 0;
++}
++
++void Forget(base::ListValue& changes, std::string_view part) {
++  for (base::Value& v : changes) {
++    base::DictValue* parts = IsOn(v) ? v.GetDict().FindDict("parts") : nullptr;
++    if (parts) {
++      parts->Remove(part);
++    }
++  }
++}
++
++int AllOff(base::ListValue& changes) {
++  int were_on = 0;
++  for (base::Value& v : changes) {
++    if (IsOn(v)) {
++      v.GetDict().Set("on", false);
++      ++were_on;
++    }
++  }
++  return were_on;
++}
++
++base::DictValue Effective(const base::ListValue& changes) {
++  base::DictValue look;
++  for (const base::Value& v : changes) {
++    const base::DictValue* parts =
++        IsOn(v) ? v.GetDict().FindDict("parts") : nullptr;
++    if (!parts) {
++      continue;
++    }
++    for (const auto [key, value] : *parts) {
++      CheckPart(key, value, &look);
++    }
++  }
++  return look;
++}
++
++std::string Describe(const base::DictValue& parts) {
++  std::vector<std::string> out;
++  for (const auto [key, value] : parts) {
++    std::string text;
++    if (value.is_string()) {
++      text = value.GetString();
++    } else if (value.is_int()) {
++      text = base::NumberToString(value.GetInt());
++    } else if (value.is_list()) {
++      std::vector<std::string> names;
++      for (const base::Value& v : value.GetList()) {
++        names.push_back(v.is_string() ? v.GetString() : std::string());
++      }
++      text = names.empty() ? "nothing" : base::JoinString(names, ", ");
++    }
++    std::string name = key;
++    std::ranges::replace(name, '_', ' ');
++    std::ranges::replace(text, '_', ' ');
++    out.push_back(base::StrCat({name, ": ", text}));
++  }
++  return base::JoinString(out, "\n");
++}
++
++}  // namespace meridian::window_look
+diff --git a/chrome/browser/meridian/window_look.h b/chrome/browser/meridian/window_look.h
+new file mode 100644
+index 00000000000..7e426f3a7b8
+--- /dev/null
++++ b/chrome/browser/meridian/window_look.h
+@@ -0,0 +1,50 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_WINDOW_LOOK_H_
++#define CHROME_BROWSER_MERIDIAN_WINDOW_LOOK_H_
++
++#include <string>
++#include <string_view>
++
++#include "base/time/time.h"
++#include "base/values.h"
++
++// How the person's Meridian window looks, as a list of changes made for them:
++// [{id, name, by, at, on, parts}]. Each can be turned off or removed on its
++// own; the look is the changes that are on, in order, a later one winning.
++//
++// A change sets named parts to checked values, never CSS or code: the window
++// is a page with the browser's own powers, and questions to the person must
++// stay where they are. No browser deps.
++namespace meridian::window_look {
++
++// Checks `parts` and writes them to `clean`. Returns what is wrong, for the
++// agent to read, or "".
++std::string Check(const base::DictValue& parts, base::DictValue* clean);
++
++// Adds a change that is on; returns its id. `parts` must be checked.
++std::string Add(base::ListValue& changes,
++                std::string_view name,
++                std::string_view by,
++                base::DictValue parts,
++                base::Time now);
++// False when there is no such change.
++bool SetOn(base::ListValue& changes, std::string_view id, bool on);
++bool Remove(base::ListValue& changes, std::string_view id);
++// Takes a part out of every change that is on: the person set it elsewhere.
++void Forget(base::ListValue& changes, std::string_view part);
++// The normal look: every change off, still in the list to turn on again.
++// Returns how many were on.
++int AllOff(base::ListValue& changes);
++
++// The parts in force. Values that no longer pass Check are left out.
++base::DictValue Effective(const base::ListValue& changes);
++
++// "address: top, corners: 4": what the person is asked about.
++std::string Describe(const base::DictValue& parts);
++
++}  // namespace meridian::window_look
++
++#endif  // CHROME_BROWSER_MERIDIAN_WINDOW_LOOK_H_
+diff --git a/chrome/browser/meridian/window_look_unittest.cc b/chrome/browser/meridian/window_look_unittest.cc
+new file mode 100644
+index 00000000000..29acab2bce7
+--- /dev/null
++++ b/chrome/browser/meridian/window_look_unittest.cc
+@@ -0,0 +1,124 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/window_look.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::window_look {
++namespace {
++
++base::DictValue Parts(std::string_view key, base::Value value) {
++  base::DictValue parts;
++  parts.Set(key, std::move(value));
++  return parts;
++}
++
++TEST(MeridianWindowLookTest, ChecksParts) {
++  base::DictValue clean;
++  EXPECT_EQ("", Check(base::DictValue()
++                          .Set("address", "top")
++                          .Set("corners", 0)
++                          .Set("color", "#AABBCC")
++                          .Set("hide", base::ListValue()
++                                           .Append("reload")
++                                           .Append("reload")),
++                      &clean));
++  EXPECT_EQ("#aabbcc", *clean.FindString("color"));
++  EXPECT_EQ(1u, clean.FindList("hide")->size());
++
++  EXPECT_NE("", Check(base::DictValue(), &clean));
++  EXPECT_NE("", Check(Parts("css", base::Value("*{}")), &clean));
++  EXPECT_NE("", Check(Parts("address", base::Value("bottom")), &clean));
++  EXPECT_NE("", Check(Parts("corners", base::Value(25)), &clean));
++  EXPECT_NE("", Check(Parts("corners", base::Value("4")), &clean));
++  for (const char* color :
++       {"red", "#fff", "#12345g", "#123456;x", "url(x)", "#1234567"}) {
++    EXPECT_NE("", Check(Parts("color", base::Value(color)), &clean)) << color;
++  }
++}
++
++// Questions to the person and what agents do always show.
++TEST(MeridianWindowLookTest, CannotHideWhatProtects) {
++  base::DictValue clean;
++  for (const char* what : {"mission_control", "agent", "ask", "site_controls",
++                           "downloads", "address", ""}) {
++    EXPECT_NE("", Check(Parts("hide", base::Value(
++                                          base::ListValue().Append(what))),
++                        &clean))
++        << what;
++  }
++}
++
++TEST(MeridianWindowLookTest, LaterWinsAndEachRollsBack) {
++  base::ListValue changes;
++  const base::Time now = base::Time::Now();
++  std::string first =
++      Add(changes, "Like Chrome", "Claude",
++          base::DictValue().Set("address", "top").Set("corners", 0), now);
++  std::string second = Add(changes, "Rounder", "Claude",
++                           base::DictValue().Set("corners", 16), now);
++  EXPECT_NE(first, second);
++  EXPECT_EQ(base::DictValue().Set("address", "top").Set("corners", 16),
++            Effective(changes));
++
++  EXPECT_TRUE(SetOn(changes, second, false));
++  EXPECT_EQ(0, *Effective(changes).FindInt("corners"));
++  EXPECT_TRUE(SetOn(changes, second, true));
++  EXPECT_TRUE(Remove(changes, first));
++  EXPECT_FALSE(Remove(changes, first));
++  EXPECT_FALSE(SetOn(changes, first, true));
++  EXPECT_EQ(base::DictValue().Set("corners", 16), Effective(changes));
++
++  EXPECT_EQ(1, AllOff(changes));
++  EXPECT_EQ(0, AllOff(changes));
++  EXPECT_TRUE(Effective(changes).empty());
++  EXPECT_EQ(1u, changes.size());
++}
++
++TEST(MeridianWindowLookTest, ForgetsAPart) {
++  base::ListValue changes;
++  Add(changes, "Right", "a",
++      base::DictValue().Set("sidebar_side", "right").Set("gap", 2),
++      base::Time::Now());
++  Forget(changes, "sidebar_side");
++  EXPECT_EQ(base::DictValue().Set("gap", 2), Effective(changes));
++}
++
++// A preference file written by hand, or by a newer Meridian.
++TEST(MeridianWindowLookTest, IgnoresWhatItDoesNotKnow) {
++  base::ListValue changes;
++  changes.Append(7);
++  changes.Append(base::DictValue().Set("on", true));
++  changes.Append(base::DictValue().Set("on", true).Set(
++      "parts", base::DictValue()
++                   .Set("css", "*{display:none}")
++                   .Set("corners", 9999)
++                   .Set("gap", 4)));
++  EXPECT_EQ(base::DictValue().Set("gap", 4), Effective(changes));
++  EXPECT_EQ(1, AllOff(changes) - 1);
++}
++
++TEST(MeridianWindowLookTest, KeepsWhatIsOnWhenFull) {
++  base::ListValue changes;
++  const base::Time now = base::Time::Now();
++  std::string on = Add(changes, "On", "a", base::DictValue().Set("gap", 1), now);
++  for (int i = 0; i < 150; ++i) {
++    SetOn(changes,
++          Add(changes, "Off", "a", base::DictValue().Set("gap", 2), now),
++          false);
++  }
++  EXPECT_EQ(100u, changes.size());
++  EXPECT_EQ(1, *Effective(changes).FindInt("gap"));
++}
++
++TEST(MeridianWindowLookTest, Describes) {
++  EXPECT_EQ("address: top\nhide: back forward, reload",
++            Describe(base::DictValue().Set("address", "top").Set(
++                "hide",
++                base::ListValue().Append("back_forward").Append("reload"))));
++}
++
++}  // namespace
++}  // namespace meridian::window_look
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index 85e3d4de8bf..781c53a9f7b 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -57,6 +57,7 @@ build_webui("build") {
+     "meridian/library.html.ts",
+     "meridian/library.ts",
+     "meridian/library_util.ts",
++    "meridian/window_look.ts",
+     "meridian/ask.html.ts",
+     "meridian/ask.ts",
+     "meridian/tidy.html.ts",
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 2ca7946e02b..73e844d11cd 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -19,6 +19,7 @@
+    * brightness either way, Arc's on a light window. */
+   --meridian-grain: 0.04;
+   --meridian-gap: 8px;
++  --meridian-top-bar: 40px;
+   --meridian-radius: 10px;
+   --meridian-sidebar-w: 276px;
+   --meridian-text: #1d1d22;
+@@ -163,7 +164,7 @@
+ 
+ /* Full screen has no traffic lights: the row starts at the sidebar's edge,
+  * in line with the address field. */
+-:host([fullscreen-mode='browser']:not([os-win])) #sidebarTop {
++:host([fullscreen-mode='browser']:not([top-bar])) #sidebarTop {
+   padding-left: 0;
+   margin-top: 0;
+   margin-bottom: 8px;
+@@ -375,6 +376,10 @@ meridian-sidebar {
+   -webkit-app-region: drag;
+ }
+ 
++:host([os-win]) {
++  --meridian-top-bar: 38px;
++}
++
+ /* Windows (as 1.5.7): no smart part; the gap and the page's top 12px. */
+ :host([os-win]) #main::before {
+   height: calc(var(--meridian-gap) + 12px);
+@@ -395,7 +400,7 @@ meridian-sidebar {
+   -webkit-app-region: drag;
+ }
+ 
+-:host([os-win]) #sidebar::before,
++:host([top-bar]) #sidebar::before,
+ :host([fullscreen-mode='browser']) #sidebar::before,
+ :host([fullscreen-mode='tab']) #sidebar::before {
+   display: none;
+@@ -1062,26 +1067,28 @@ cr-icon-button[hidden] {
+   box-shadow: none;
+ }
+ 
+-/* Windows: one bar across the top of the window (app.html.ts), as Arc has
++/* The top bar: always on Windows, and on macOS when the person had the
++ * address put at the top (window_look.h).
++ * Windows: one bar across the top of the window (app.html.ts), as Arc has
+  * there. The window has no title bar of Windows's own, so this bar is what
+  * it is dragged by, and the caption buttons are its right end. */
+-:host([os-win]) #rootContainer {
++:host([top-bar]) #rootContainer {
+   position: relative;
+   box-sizing: border-box;
+-  padding-top: 38px;
++  padding-top: var(--meridian-top-bar);
+ }
+ 
+ #winTopBar {
+   display: none;
+ }
+ 
+-:host([os-win]) #winTopBar {
++:host([top-bar]) #winTopBar {
+   position: absolute;
+   top: 0;
+   left: 0;
+   right: 0;
+   z-index: 16;
+-  height: 38px;
++  height: var(--meridian-top-bar);
+   display: flex;
+   align-items: center;
+   app-region: drag;
+@@ -1091,11 +1098,11 @@ cr-icon-button[hidden] {
+ /* Tab full screen (a video) on Windows: the page alone, the whole screen.
+  * The bar and the room kept for it go too, or the video stays under the bar,
+  * shorter, with black strips at its sides. */
+-:host([os-win][fullscreen-mode='tab']) #rootContainer {
++:host([top-bar][fullscreen-mode='tab']) #rootContainer {
+   padding-top: 0;
+ }
+ 
+-:host([os-win][fullscreen-mode='tab']) #winTopBar {
++:host([top-bar][fullscreen-mode='tab']) #winTopBar {
+   display: none;
+ }
+ 
+@@ -1161,24 +1168,24 @@ cr-icon-button[hidden] {
+ 
+ /* The sidebar's top row, now in the bar: no room kept for macOS's traffic
+  * lights, and the bar is the drag area. */
+-:host([os-win]) #sidebarTop {
++:host([top-bar]) #sidebarTop {
+   flex: 1;
+   padding-left: 0;
+   margin-top: 0;
+   margin-bottom: 0;
+ }
+ 
+-:host([os-win]) #sidebar {
++:host([top-bar]) #sidebar {
+   padding-top: 2px;
+ }
+ 
+-:host([os-win]) #main {
++:host([top-bar]) #main {
+   padding-top: 0;
+ }
+ 
+ /* A Little Window keeps its own compact layout: only the caption buttons. */
+-:host([os-win][little]) #winTopLeft,
+-:host([os-win][little]) #winTopCenter {
++:host([top-bar][little]) #winTopLeft,
++:host([top-bar][little]) #winTopCenter {
+   visibility: hidden;
+ }
+ 
+@@ -1222,6 +1229,50 @@ cr-icon-button[hidden] {
+ }
+ 
+ /* Windows: under the bar across the top. */
+-:host([os-win]) #library {
+-  top: 38px;
++:host([top-bar]) #library {
++  top: var(--meridian-top-bar);
++}
++
++/* macOS with the top bar: the traffic lights at its left, no caption buttons
++ * (they are macOS's), and the address as wide as the room allows. */
++:host([top-bar]:not([os-win])) #meridianMenuButton,
++:host([top-bar]:not([os-win])) #winTopBar .win-caption {
++  display: none;
++}
++
++:host([top-bar]:not([os-win]):not([fullscreen-mode='browser'])) #sidebarTop {
++  padding-left: 70px;
++}
++
++:host([top-bar]:not([os-win])) #winTopBar #urlPill {
++  width: 100%;
++}
++
++:host([top-bar]:not([os-win])) #winTopCenter {
++  padding-right: 10px;
++}
++
++/* The bar is what the window moves by; the page's top is the page's. */
++:host([top-bar]:not([os-win])) #main::before {
++  display: none;
++}
++
++:host([top-bar][sidebar-right]:not([os-win])) #main {
++  padding-top: 0;
++}
++
++:host([top-bar][sidebar-hidden]:not([os-win])) #main {
++  padding-top: 0;
++}
++
++:host([top-bar][sidebar-hidden]:not([os-win])) #sidebar {
++  top: calc(var(--meridian-top-bar) + 2px);
++}
++
++/* Parts the person had hidden (window_look.h). */
++:host([look-hide~='back_forward']) #backButton,
++:host([look-hide~='back_forward']) #forwardButton,
++:host([look-hide~='reload']) #reloadButton,
++:host([look-hide~='copy_link']) #copyLinkButton {
++  display: none;
+ }
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index e9dff1aae2e..16526491219 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -83,7 +83,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+           @click="${this.onForwardClick_}"
+           @contextmenu="${this.onForwardContextmenu_}">
+       </cr-icon-button>
+-      <cr-icon-button class="${this.reloadOrStopIcon_}"
++      <cr-icon-button id="reloadButton" class="${this.reloadOrStopIcon_}"
+           title="${this.reloadOrStopTooltip_()}"
+           @click="${this.onReloadOrStopClick_}">
+       </cr-icon-button>
+@@ -151,6 +151,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-onboarding="${this.onMeridianOnboarding_}"
+         @meridian-show-settings="${this.onMeridianShowSettings_}"
+         @meridian-sidebar-side="${this.onMeridianSidebarSide_}"
++        @meridian-window-look="${this.onMeridianWindowLook_}"
+         @meridian-designer-tools="${this.onMeridianDesignerTools_}"
+         @meridian-edit-theme="${this.onMeridianEditTheme_}"
+         @meridian-private="${this.onMeridianPrivate_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index f805935982e..bb3b3f6faaa 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -14,6 +14,7 @@ import './meridian/archive.js';
+ import './meridian/passwords.js';
+ import './meridian/library.js';
+ import type {MeridianLibraryElement} from './meridian/library.js';
++import {lookVars} from './meridian/window_look.js';
+ import type {LibrarySection} from './meridian/library_util.js';
+ import type {MeridianPasswordsElement} from './meridian/passwords.js';
+ import './meridian/command_bar.js';
+@@ -81,7 +82,7 @@ import type {ShowcaseRun} from './meridian/showcase.js';
+ import {browserProxyFactory as sidebarProxyFactory} from './sidebar.mojom-webui.js';
+ import type {IconName} from './meridian/icons.js';
+ import {Command} from './sidebar.mojom-webui.js';
+-import type {AgentWork, Space, Split, TidyTab, UpdateState} from './sidebar.mojom-webui.js';
++import type {AgentWork, Space, Split, TidyTab, UpdateState, WindowLook} from './sidebar.mojom-webui.js';
+ import {isWindows} from './meridian/keys.js';
+ 
+ const SIDEBAR_HIDDEN_KEY = 'meridian.sidebarHidden';
+@@ -225,6 +226,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       littlePressed_: {state: true, type: String},
+       peekMenu_: {state: true, type: Object},
+       sidebarRight_: {type: Boolean, reflect: true, attribute: 'sidebar-right'},
++      topBar_: {type: Boolean, reflect: true, attribute: 'top-bar'},
++      lookAddressTop_: {type: Boolean},
+       private_: {type: Boolean, reflect: true, attribute: 'private'},
+       showHome_: {state: true, type: Boolean},
+       agentOnPage_: {type: Boolean, reflect: true, attribute: 'agent-on-page'},
+@@ -297,6 +300,8 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor peekMenu_:
+       {tab: string, x: number, y: number, spaces: Space[]}|null = null;
+   protected accessor sidebarRight_: boolean = false;
++  protected accessor topBar_: boolean = false;
++  protected accessor lookAddressTop_: boolean = false;
+   protected accessor private_: boolean = false;
+   // The active tab is a new tab: the home page shows instead.
+   protected accessor showHome_: boolean = false;
+@@ -330,9 +335,6 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     // Important. Properties are not reactive without calling
+     // super.connectedCallback().
+     super.connectedCallback();
+-    // Windows: the top bar (app.html.ts, app.css). The controls at the top
+-    // of the sidebar and the URL pill move into it, once; they stay the
+-    // elements the rest of this class knows.
+     this.toggleAttribute('os-win', isWindows);
+     this.updateComplete.then(() => {
+       this.$.tryClaude.host = {
+@@ -344,18 +346,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+         ({persona}) => {
+           this.persona_ = persona;
+         });
+-    if (isWindows) {
+-      this.updateComplete.then(() => {
+-        const find = (id: string) => this.shadowRoot.getElementById(id)!;
+-        find('winTopLeft').appendChild(find('sidebarTop'));
+-        find('winTopCenter').appendChild(this.$.urlPill);
+-        // The site controls open from the pill's button, now in the top bar:
+-        // out of the sidebar too, or with the sidebar hidden (see-through,
+-        // slid away, not taking the pointer) they opened unseen behind the
+-        // page, Boost and all.
+-        find('rootContainer').appendChild(this.$.siteControl);
+-      });
+-    }
++    this.darkQuery_.addEventListener('change', this.applyLook_);
+     this.trackedElementManager_.startTracking(
+         this.$.urlPill, 'kLocationBarElementId');
+     this.trackedElementManager_.startTracking(
+@@ -684,13 +675,64 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   // Meridian: the window takes the active space's colours.
+   protected onMeridianSpaceChanged_(
+       e: CustomEvent<{color: string, color2: string, grain?: boolean}>) {
+-    this.style.setProperty('--meridian-space', e.detail.color);
+-    this.style.setProperty('--meridian-space2', e.detail.color2);
++    this.spaceColors_ = [e.detail.color, e.detail.color2];
++    this.applyLook_();
+     if (e.detail.grain !== undefined) {
+       this.toggleAttribute('grain', e.detail.grain);
+     }
+   }
+ 
++  // The window's look as the person had it changed (window_look.h): over the
++  // space's own colours.
++  private look_: WindowLook|null = null;
++  private spaceColors_: [string, string] = ['', ''];
++  private darkQuery_ = window.matchMedia('(prefers-color-scheme: dark)');
++
++  private applyLook_ = () => {
++    const [color, color2] = this.spaceColors_;
++    const own = this.look_?.color;
++    const vars: Array<[string, string|null]> = [
++      ['--meridian-space', own || color || null],
++      ['--meridian-space2', own || color2 || null],
++      ...lookVars(this.look_, color, this.darkQuery_.matches),
++    ];
++    for (const [name, value] of vars) {
++      if (value === null) {
++        this.style.removeProperty(name);
++      } else {
++        this.style.setProperty(name, value);
++      }
++    }
++  };
++
++  protected onMeridianWindowLook_(e: CustomEvent<WindowLook>) {
++    this.look_ = e.detail;
++    this.lookAddressTop_ = e.detail.addressTop;
++    this.setAttribute('look-hide', e.detail.hide.join(' '));
++    this.applyLook_();
++  }
++
++  // The top bar (app.html.ts, app.css): always on Windows; on macOS when the
++  // person had the address put at the top. The controls at the top of the
++  // sidebar and the URL pill move into it and back; they stay the elements
++  // the rest of this class knows.
++  private placeTopBar_() {
++    const find = (id: string) => this.shadowRoot.getElementById(id)!;
++    this.closeSiteControl_();
++    if (this.topBar_) {
++      find('winTopLeft').appendChild(find('sidebarTop'));
++      find('winTopCenter').appendChild(this.$.urlPill);
++      // The site controls open from the pill's button, now in the top bar:
++      // out of the sidebar too, or with the sidebar hidden (see-through,
++      // slid away, not taking the pointer) they opened unseen behind the
++      // page, Boost and all.
++      find('rootContainer').appendChild(this.$.siteControl);
++    } else {
++      find('sidebar').prepend(
++          find('sidebarTop'), this.$.urlPill, this.$.siteControl);
++    }
++  }
++
+   // ⌘L and the like: the command bar, editing the current URL.
+   protected setFocusToLocationBar(isUserInitiated: boolean) {
+     // Arc: ⌘L (or ⌘T) again closes the bar.
+@@ -709,8 +751,18 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.showCommandBar_(/*newTab=*/ false, this.url_);
+   }
+ 
++  override willUpdate(changed: PropertyValues<this>) {
++    super.willUpdate(changed);
++    this.topBar_ = isWindows || (this.lookAddressTop_ && !this.little_);
++  }
++
+   override updated(changed: PropertyValues<this>) {
+     super.updated(changed);
++    if (changed.has('topBar_' as keyof WebuiBrowserAppElement) &&
++        (this.topBar_ || changed.get(
++            'topBar_' as keyof WebuiBrowserAppElement) !== undefined)) {
++      this.placeTopBar_();
++    }
+     // A Little Window opened on an empty page (⌥⌘N) starts in the command
+     // bar, like Little Arc.
+     if (this.little_ && this.showHome_ && !this.littleAsked_) {
+@@ -719,17 +771,20 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     }
+     if (changed.has('sidebarHidden_' as keyof WebuiBrowserAppElement) ||
+         changed.has('sidebarPeek_' as keyof WebuiBrowserAppElement) ||
++        changed.has('topBar_' as keyof WebuiBrowserAppElement) ||
+         changed.has('little_' as keyof WebuiBrowserAppElement) ||
+         changed.has('fullscreenMode_' as keyof WebuiBrowserAppElement)) {
+       // In full screen they are macOS's, in the bar it slides down from the
+       // top of the screen: there whatever the sidebar does, as in Arc.
+       this.$.tabstrip.setWindowControlsVisible(
+-          this.little_ || !this.sidebarHidden_ || this.sidebarPeek_ ||
++          this.little_ || this.topBar_ || !this.sidebarHidden_ ||
++          this.sidebarPeek_ ||
+           this.fullscreenMode_ === 'browser');
+     }
+     if (changed.has('sidebarHidden_' as keyof WebuiBrowserAppElement) ||
+         changed.has('sidebarPeek_' as keyof WebuiBrowserAppElement) ||
+         changed.has('sidebarRight_' as keyof WebuiBrowserAppElement) ||
++        changed.has('topBar_' as keyof WebuiBrowserAppElement) ||
+         changed.has('little_' as keyof WebuiBrowserAppElement) ||
+         changed.has('fullscreenMode_' as keyof WebuiBrowserAppElement)) {
+       this.schedulePageGrab_();
+@@ -773,7 +828,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+ 
+   private sendPageGrab_() {
+     let rect = [0, 0, 0, 0];
+-    if (!this.little_ && !this.fullscreenMode_) {
++    if (!this.little_ && !this.topBar_ && !this.fullscreenMode_) {
+       const page = this.$.contentRegion.getBoundingClientRect();
+       const sidebar =
+           this.shadowRoot.getElementById('sidebar')!.getBoundingClientRect();
+diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
+index 6f872ba4b55..6fda35aa772 100644
+--- a/chrome/browser/resources/webui_browser/meridian/rows.css
++++ b/chrome/browser/resources/webui_browser/meridian/rows.css
+@@ -29,10 +29,10 @@ button {
+   align-items: center;
+   gap: 10px;
+   /* Arc's roomy rows. */
+-  height: 40px;
+-  font-size: 14px;
++  height: var(--meridian-row-h, 40px);
++  font-size: var(--meridian-row-text, 14px);
+   padding: 0 6px 0 calc(10px + var(--depth, 0) * 14px);
+-  border-radius: 8px;
++  border-radius: var(--meridian-row-radius, 8px);
+   width: 100%;
+   box-sizing: border-box;
+   text-align: left;
+@@ -220,8 +220,8 @@ button {
+ }
+ 
+ .fav {
+-  height: 52px;
+-  border-radius: 10px;
++  height: var(--meridian-fav-h, 52px);
++  border-radius: var(--meridian-row-radius, 10px);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index b40379ba5d5..69adf386c63 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -48,6 +48,15 @@ button {
+   margin-bottom: 4px;
+ }
+ 
++/* Parts the person had hidden (window_look.h). A space being named keeps its
++ * name field. */
++:host([look-hide~='favorites']) #favorites,
++:host([look-hide~='space_name']) .space-header:not(:has(.rename)),
++:host([look-hide~='today_header']) .divider,
++:host([look-hide~='new_tab_button']) .row.new-tab {
++  display: none;
++}
++
+ /* ------------------------------------------------------------ space page */
+ 
+ /* The space page, and during a swipe or a switch the neighbour sliding in
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 01ce84ab762..ec5da05cbbf 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -40,7 +40,7 @@ import {ko, tr} from './improve_words.js';
+ import {getCss} from './sidebar.css.js';
+ import {getHtml} from './sidebar.html.js';
+ import {sourceName} from './import_sources.js';
+-import {isMac, keyText} from './keys.js';
++import {isWindows, isMac, keyText} from './keys.js';
+ import {backupFileName, backupOf, parseBackup, pickBackupFile, restoreBackup, saveBackup} from './space_backup.js';
+ import {setWorkbenchChats} from './workbench_badge.js';
+ 
+@@ -532,6 +532,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+                 {spaces: state.spaces, id: state.littleSpaceId});
+     }
+     this.fire('meridian-sidebar-side', state.sidebarRight);
++    this.setAttribute('look-hide', state.look.hide.join(' '));
++    this.fire('meridian-window-look', state.look);
+     this.fire('meridian-designer-tools', state.designerTools);
+     this.fire('meridian-private', state.offTheRecord);
+     // First start of this profile: the welcome tour, once per window.
+@@ -2365,11 +2367,24 @@ export class MeridianSidebarElement extends CrLitElement implements
+           label: ko(`Import from ${sourceName(k)}…`, `${sourceName(k)}에서 가져오기…`), icon: 'layers' as IconName,
+           action: () => this.fire('meridian-onboarding', k)})),
+         {label: ko('Welcome Tour', '시작 가이드'), icon: 'sparkles', action: run(Command.kWelcomeTour)},
++        // What macOS has in the View menu, once something was changed.
++        ...(isWindows && this.lookChanged_() ? [{
++          label: ko('Back to Normal Look', '기본 모양으로 되돌리기'), icon: 'reload' as IconName,
++          action: () => this.handler_.showNormalLook()}] : []),
+         {label: ko('Settings', '설정'), icon: 'settings', keys: keyText('⌘,'), separatorBefore: true, action: run(Command.kShowSettings)},
+       ]),
+     };
+   }
+ 
++  private lookChanged_(): boolean {
++    const look = this.state_?.look;
++    return !!look &&
++        (look.addressTop || look.compact || !!look.color ||
++         look.hide.length > 0 ||
++         [look.corners, look.gap, look.textSize, look.colorStrength].some(
++             v => v !== null));
++  }
++
+   // Arc's +: New Space, New Folder, New Split, New Tab (the + turns into ×).
+   protected onAddSpaceClick_(e: MouseEvent) {
+     if (this.menu_?.plus) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/window_look.ts b/chrome/browser/resources/webui_browser/meridian/window_look.ts
+new file mode 100644
+index 00000000000..00fc20e18b3
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/window_look.ts
+@@ -0,0 +1,74 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// The window's look as the person had it changed (window_look.h): the parts
++// become CSS variables of the window. Only checked values get here.
++
++import type {WindowLook} from '../sidebar.mojom-webui.js';
++
++type Rgb = [number, number, number];
++
++function rgb(hex: string): Rgb {
++  const n = parseInt(hex.slice(1), 16);
++  return [n >> 16, (n >> 8) & 255, n & 255];
++}
++
++function luminance(c: Rgb): number {
++  const [r, g, b] = c.map(v => {
++    const s = v / 255;
++    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
++  }) as Rgb;
++  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
++}
++
++function contrast(a: Rgb, b: Rgb): number {
++  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
++  return (x! + 0.05) / (y! + 0.05);
++}
++
++// How much of `color` the window may take (0-100, at most `wanted`) with its
++// text still easy to read on it. The colours are app.css's.
++export function readableStrength(
++    color: string, wanted: number, dark: boolean): number {
++  const text = rgb(dark ? '#ececf1' : '#1d1d22');
++  const base = rgb(dark ? '#16161a' : '#f3f3f6');
++  const over = rgb(color);
++  for (let strength = wanted; strength > 0; --strength) {
++    const mix = base.map(
++        (v, i) => (over[i]! * strength + v * (100 - strength)) / 100) as Rgb;
++    if (contrast(text, mix) >= 7) {
++      return strength;
++    }
++  }
++  return 0;
++}
++
++// The variables for `look`; null takes one away (Meridian's own value).
++// `spaceColor` is the space's, used when the look has no colour of its own.
++export function lookVars(look: WindowLook|null, spaceColor: string,
++                         dark: boolean): Array<[string, string|null]> {
++  const px = (n: number|null|undefined) =>
++      n === null || n === undefined ? null : `${n}px`;
++  const corners = look?.corners;
++  const row = corners === null || corners === undefined ?
++      null :
++      Math.min(corners, 14);
++  const strength = look?.colorStrength;
++  const color = look?.color || spaceColor;
++  return [
++    ['--meridian-gap', px(look?.gap)],
++    ['--meridian-radius', px(corners)],
++    ['--meridian-row-radius', px(row)],
++    ['--meridian-row-h', look?.compact ? '30px' : null],
++    ['--meridian-fav-h', look?.compact ? '40px' : null],
++    ['--meridian-row-text', px(look?.textSize)],
++    [
++      '--meridian-tint',
++      strength === null || strength === undefined ||
++              !/^#[0-9a-f]{6}$/i.test(color) ?
++          null :
++          `${readableStrength(color, strength, dark)}%`,
++    ],
++  ];
++}
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index ec8a07035cc..63ce53f9079 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -980,7 +980,8 @@ void BrowserCommandController::InitCommandState() {
+         IDC_MERIDIAN_WELCOME_TOUR, IDC_MERIDIAN_IMPORT_ARC,
+         IDC_MERIDIAN_IMPORT_OTHER, IDC_MERIDIAN_ASK, IDC_MERIDIAN_CHAT, IDC_MERIDIAN_WORKBENCH,
+         IDC_MERIDIAN_MISSION, IDC_MERIDIAN_COPY_MARKDOWN,
+-        IDC_MERIDIAN_LITTLE_WINDOW, IDC_MERIDIAN_LITTLE_OPEN_IN}) {
++        IDC_MERIDIAN_LITTLE_WINDOW, IDC_MERIDIAN_LITTLE_OPEN_IN,
++        IDC_MERIDIAN_NORMAL_LOOK}) {
+     command_updater_->UpdateCommandEnabled(meridian_command, supports_tabs);
+   }
+   for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index ad2f1bc95ac..410cbb7fd0a 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -322,6 +322,9 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
+               Item(IDS_MERIDIAN_MISSION_MAC)
+                   .command_id(IDC_MERIDIAN_MISSION)
+                   .remove_if(is_pwa),
++              Item(IDS_MERIDIAN_NORMAL_LOOK_MAC)
++                  .command_id(IDC_MERIDIAN_NORMAL_LOOK)
++                  .remove_if(is_pwa),
+               Item(IDS_BOOKMARK_BAR_ALWAYS_SHOW_MAC)
+                   .command_id(IDC_SHOW_BOOKMARK_BAR)
+                   .remove_if(is_pwa),
