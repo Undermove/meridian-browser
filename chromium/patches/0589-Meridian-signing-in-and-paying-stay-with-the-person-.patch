@@ -1,0 +1,507 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 17:43:53 +0400
+Subject: [PATCH 590/593] Meridian: signing in and paying stay with the person;
+ agent access per space from its menu; the sites agents may act on are listed
+ in Settings
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/agent/agent_page.js   | 10 +++
+ .../browser/meridian/agent/agent_service.cc   | 71 ++++++++++++++++---
+ chrome/browser/meridian/agent/agent_service.h | 15 ++++
+ chrome/browser/meridian/sidebar.mojom         | 19 +++++
+ chrome/browser/meridian/sidebar_handler.cc    | 40 +++++++++++
+ chrome/browser/meridian/sidebar_handler.h     |  5 ++
+ .../webui_browser/meridian/agent.css          |  2 +-
+ .../resources/webui_browser/meridian/agent.ts | 16 +++++
+ .../webui_browser/meridian/settings.html.ts   | 14 +++-
+ .../webui_browser/meridian/settings.ts        | 21 +++++-
+ .../webui_browser/meridian/sidebar.ts         | 31 ++++++++
+ 11 files changed, 232 insertions(+), 12 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_page.js b/chrome/browser/meridian/agent/agent_page.js
+index 86a533f4f5f..4b7748bc9e2 100644
+--- a/chrome/browser/meridian/agent/agent_page.js
++++ b/chrome/browser/meridian/agent/agent_page.js
+@@ -107,6 +107,9 @@
+   // A password field's content never leaves the page, also while "show
+   // password" has turned it into a text field.
+   const isSecret = (e) => e?.type === 'password' || /(^|\s)(current|new)-password(\s|$)/i.test(e?.getAttribute?.('autocomplete') || '');
++  // A bank card's number, date or code.
++  const isCard = (e) => e?.tagName === 'INPUT' && (/(^|\s)cc-(number|csc|exp|exp-month|exp-year)(\s|$)/i.test(e.getAttribute('autocomplete') || '') ||
++      /card.?(number|no\b|num\b)|\bcvv2?\b|\bcvc2?\b/i.test(`${e.name} ${e.id}`));
+   const valueOf = (e) => (!isSecret(e) && typeof e?.value === 'string' ? e.value : '');
+ 
+   window.__meridianAgent = {
+@@ -166,6 +169,12 @@
+       }).concat(capped ? [{note: 'only the first 400 are listed: narrow it down with query or within'}] : []);
+     },
+ 
++    // The focused field, for typing without a target.
++    focused() {
++      const el = window.__meridianTarget = document.activeElement;
++      return {tag: el && el.tagName.toLowerCase(), label: '', password: isSecret(el), card: isCard(el)};
++    },
++
+     // Finds an element and scrolls it into view; its centre in CSS px.
+     locate(spec) {
+       const found = find(spec);
+@@ -181,6 +190,7 @@
+         label: clip(el.tagName === 'SELECT' ? fieldName(el) || 'dropdown' : el.getAttribute('aria-label') || el.innerText || valueOf(el) || el.placeholder || '', 80),
+         visible: clip(el.innerText || valueOf(el), 120),
+         password: isSecret(el),
++        card: isCard(el) || undefined,
+         select: el.tagName === 'SELECT' || undefined,
+         href: el.closest('a')?.href?.slice(0, 200) || undefined,
+         form: el.form?.action?.slice(0, 200) || undefined,
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 0caa3aaca42..f69d9f7ad4d 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -24,6 +24,7 @@
+ #include "chrome/browser/meridian/workbench/native_dialog.h"
+ #include "content/public/browser/devtools_agent_host.h"
+ #include "content/public/browser/devtools_agent_host_client.h"
++#include "net/base/url_util.h"
+ #include "third_party/re2/src/re2/re2.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/function_ref.h"
+@@ -3082,14 +3083,7 @@ void AgentService::TypeText(std::unique_ptr<Call> call) {
+   std::string expr =
+       has_target ? "__meridianAgent.locate(" +
+                        base::WriteJson(spec).value_or("{}") + ")"
+-                 : "(window.__meridianTarget = document.activeElement, "
+-                   "{tag: document.activeElement && "
+-                   "document.activeElement.tagName.toLowerCase(), label: '', "
+-                   "password: !!document.activeElement && "
+-                   "(document.activeElement.type === 'password' || "
+-                   "/(^|\\s)(current|new)-password(\\s|$)/i.test("
+-                   "document.activeElement.getAttribute('autocomplete') || "
+-                   "''))})";
++                 : "__meridianAgent.focused()";
+   tabs::TabHandle handle = tab->GetHandle();
+   RunInPage(
+       contents, expr,
+@@ -3110,6 +3104,14 @@ void AgentService::TypeText(std::unique_ptr<Call> call) {
+                                     : t.FindString("tag") ? *t.FindString("tag")
+                                                           : "the focused field";
+             bool password = t.FindBool("password").value_or(false);
++            // On this computer (a site being built) agents sign in themselves.
++            tabs::TabInterface* field = handle.Get();
++            if ((password || t.FindBool("card").value_or(false)) && field &&
++                !net::IsLocalhost(
++                    field->GetContents()->GetLastCommittedURL())) {
++              return self->HandToPerson(std::move(call), handle,
++                                        password ? "password" : "card");
++            }
+             // The agent's pointer goes to the field (the bar says it types).
+             std::optional<double> x = t.FindDouble("x");
+             std::optional<double> y = t.FindDouble("y");
+@@ -5193,6 +5195,59 @@ void AgentService::HandBack(Work& work) {
+   Unpark(work);
+ }
+ 
++void AgentService::HandToPerson(std::unique_ptr<Call> call,
++                                tabs::TabHandle tab,
++                                const std::string& kind) {
++  if (Work* work = WorkOf(*call, true)) {
++    work->mode = "asks";
++    work->reason = kind;
++    work->control_tab = tab.raw_value();
++    // No timer of its own: it's theirs until they say so, or a minute after
++    // they last clicked there (PersonClicked).
++    ++work->control_seq;
++    Watch(tab.Get());
++    NotifyWorks();
++  }
++  call->Fail(
++      kind == "card"
++          ? "Nothing was typed: card details are the person's to enter. "
++            "Meridian asked them to pay in this tab and hand it back; your "
++            "next action here waits for that. Never ask for the card."
++          : "Nothing was typed: passwords are the person's to enter. Meridian "
++            "asked them to sign in in this tab and hand it back; your next "
++            "action here waits for that. Never ask for the password.");
++}
++
++std::vector<AgentService::SiteGrant> AgentService::SiteGrants() const {
++  std::vector<SiteGrant> out;
++  for (const base::Value& v :
++       profile_->GetPrefs()->GetList(prefs::kAgentSiteGrants)) {
++    const base::DictValue* d = v.GetIfDict();
++    const std::string* site = d ? d->FindString("site") : nullptr;
++    const std::string* space = d ? d->FindString("space") : nullptr;
++    if (site && space) {
++      out.push_back({*site, *space, std::string()});
++    }
++  }
++  for (const auto& [agent, site, space] : chat_grants_.all()) {
++    if (!site.starts_with("meridian:")) {
++      auto work = works_.find(agent);
++      out.push_back(
++          {site, space, work != works_.end() ? work->second->client : "Agent"});
++    }
++  }
++  return out;
++}
++
++void AgentService::RevokeSite(const std::string& site,
++                              const std::string& space_id) {
++  {
++    ScopedListPrefUpdate grants(profile_->GetPrefs(), prefs::kAgentSiteGrants);
++    agent_permissions::Revoke(*grants, site, space_id);
++  }
++  chat_grants_.RevokeSite(site, space_id);
++}
++
+ // Control goes back to the agent by itself a minute after the person last
+ // did something in that tab: nobody has to find a bar to give it back.
+ void AgentService::HandBackLater(Work& work) {
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 01d25f692ff..f9e81508885 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -80,6 +80,16 @@ class AgentService : public KeyedService {
+   // `work_id`.
+   void WorkControl(const std::string& work_id, const std::string& action);
+ 
++  // The sites agents may act on: for good, and in a chat (`client` names the
++  // agent then). Settings lists them; RevokeSite takes one from every agent.
++  struct SiteGrant {
++    std::string site;
++    std::string space_id;
++    std::string client;
++  };
++  std::vector<SiteGrant> SiteGrants() const;
++  void RevokeSite(const std::string& site, const std::string& space_id);
++
+  private:
+   struct Call;
+   // An MCP agent's work (one per connection: the bridge process). Its own
+@@ -119,6 +129,11 @@ class AgentService : public KeyedService {
+   // in the tab they have.
+   void HandBack(Work& work);
+   void HandBackLater(Work& work);
++  // A password or a card's details (`kind`: "password", "card") are the
++  // person's to type: the tab is theirs until they hand it back.
++  void HandToPerson(std::unique_ptr<Call> call,
++                    tabs::TabHandle tab,
++                    const std::string& kind);
+   static int32_t TargetTab(const Work& work, const Call& call);
+   void NotifyWorks();
+   void ShowPointer(const Call& call,
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 106f6beb3ce..d84eaa34d62 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -23,6 +23,15 @@ struct Item {
+   bool keep_awake;
+ };
+ 
++// A site agents may act on: in one space, for good, or (`client`) one agent
++// until its chat ends.
++struct AgentSiteGrant {
++  string site;
++  string space_id;
++  string space;
++  string client;
++};
++
+ // An agent asks to act (AskAgentAction).
+ struct AgentQuestion {
+   string client;
+@@ -53,6 +62,9 @@ struct Space {
+   // The Meridian profile its tabs live in (SpaceProfile.id).
+   string profile_id;
+   array<Item> pinned;
++  // What agents may do in it: "off", "read", "ask" or "full" (its own level,
++  // else the one for all).
++  string agent_access;
+ };
+ 
+ // A download of this session (the Downloads popover).
+@@ -466,6 +478,9 @@ struct Settings {
+   // good (no question there).
+   string agent_uploads;
+   array<string> agent_upload_sites;
++  // Sites agents may act on without asking (read only here: RevokeAgentSite
++  // takes one away).
++  array<AgentSiteGrant> agent_site_grants;
+   Atc atc;
+   bool is_default_browser;
+   // Meridian's version and the Chromium it is built on.
+@@ -1336,6 +1351,10 @@ interface SidebarHandler {
+   RemoveAiAccount(string vendor, string id) => ();
+   // What space `space_id` runs the vendor's CLI as; "" = the main one.
+   SetSpaceAiAccount(string space_id, string vendor, string account_id) => ();
++  // What agents may do in a space: "read", "ask" or "full".
++  SetSpaceAgentAccess(string space_id, string level);
++  // Agents ask again about that site in that space.
++  RevokeAgentSite(string site, string space_id) => ();
+   // The vendor's main subscription ("New spaces", and the spaces that never
+   // chose); "" = the CLI's own default.
+   SetMainAiAccount(string vendor, string account_id) => ();
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index f8f6481fe7e..80d6b97fd40 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -88,6 +88,7 @@
+ #include "chrome/browser/meridian/workbench/workbench_handler.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+ #include "chrome/browser/meridian/ai/ai_service_factory.h"
++#include "chrome/browser/meridian/agent/agent_permissions.h"
+ #include "chrome/browser/meridian/agent/agent_service.h"
+ #include "chrome/browser/meridian/agent/agent_service_factory.h"
+ #include "chrome/browser/meridian/arc_data.h"
+@@ -3863,6 +3864,15 @@ void SidebarHandler::GetSettings(GetSettingsCallback callback) {
+       settings->agent_upload_sites.push_back(site.GetString());
+     }
+   }
++  if (AgentService* agents = AgentServiceFactory::GetForProfile(
++          MainProfileFor(browser_->GetProfile()))) {
++    for (const AgentService::SiteGrant& grant : agents->SiteGrants()) {
++      const Space* space = service_->FindSpace(grant.space_id);
++      settings->agent_site_grants.push_back(mojom::AgentSiteGrant::New(
++          grant.site, grant.space_id, space ? space->name : std::string(),
++          grant.client));
++    }
++  }
+   for (const base::Value& v :
+        main_prefs->GetList(prefs::kWorkbenchSecretOptOuts)) {
+     const base::DictValue* d = v.GetIfDict();
+@@ -4449,6 +4459,8 @@ void SidebarHandler::OnTabStripModelChanged(
+ 
+ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+   auto state = mojom::SidebarState::New();
++  const PrefService* agent_prefs =
++      MainProfileFor(browser_->GetProfile())->GetPrefs();
+   for (const Space& space : service_->spaces()) {
+     auto s = mojom::Space::New();
+     s->id = space.id;
+@@ -4458,6 +4470,9 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+     s->color2 = space.color2;
+     s->grain = space.grain;
+     s->profile_id = space.profile;
++    s->agent_access = agent_permissions::LevelIn(
++        agent_prefs->GetString(prefs::kAgentAccess),
++        agent_prefs->GetDict(prefs::kAgentSpaceLevels), space.id);
+     for (const Item& item : space.pinned) {
+       s->pinned.push_back(ToMojo(item));
+     }
+@@ -6344,6 +6359,31 @@ void SidebarHandler::SetSpaceAiAccount(const std::string& space_id,
+           std::move(callback)));
+ }
+ 
++void SidebarHandler::SetSpaceAgentAccess(const std::string& space_id,
++                                         const std::string& level) {
++  if (!service_->FindSpace(space_id) ||
++      (level != "read" && level != "ask" && level != "full")) {
++    return;
++  }
++  {
++    ScopedDictPrefUpdate levels(
++        MainProfileFor(browser_->GetProfile())->GetPrefs(),
++        prefs::kAgentSpaceLevels);
++    levels->Set(space_id, level);
++  }
++  ScheduleNotify();
++}
++
++void SidebarHandler::RevokeAgentSite(const std::string& site,
++                                     const std::string& space_id,
++                                     RevokeAgentSiteCallback callback) {
++  if (AgentService* agents = AgentServiceFactory::GetForProfile(
++          MainProfileFor(browser_->GetProfile()))) {
++    agents->RevokeSite(site, space_id);
++  }
++  std::move(callback).Run();
++}
++
+ void SidebarHandler::SetMainAiAccount(const std::string& vendor,
+                                       const std::string& account_id,
+                                       SetMainAiAccountCallback callback) {
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 93db5577ee4..0ba97af7a5e 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -423,6 +423,11 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void RemoveAiAccount(const std::string& vendor,
+                        const std::string& id,
+                        RemoveAiAccountCallback callback) override;
++  void SetSpaceAgentAccess(const std::string& space_id,
++                           const std::string& level) override;
++  void RevokeAgentSite(const std::string& site,
++                       const std::string& space_id,
++                       RevokeAgentSiteCallback callback) override;
+   void SetSpaceAiAccount(const std::string& space_id,
+                          const std::string& vendor,
+                          const std::string& account_id,
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
+index c6a7e70eba5..982d5b6c9c5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.css
++++ b/chrome/browser/resources/webui_browser/meridian/agent.css
+@@ -120,7 +120,7 @@ button:disabled {
+ }
+ 
+ #ask.corner {
+-  width: 380px;
++  width: 440px;
+   transform: none;
+ }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index 591a7d21cbb..dc47f44705d 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -345,6 +345,16 @@ export class MeridianAgentElement extends CrLitElement {
+   }
+ 
+   protected doingText_(w: AgentWork): string {
++    if (w.mode === 'asks' && w.reason === 'password') {
++      return tr('Вход за вами. Войдите сами, пароль агент не видит.',
++                'Signing in is yours. The agent never sees the password.',
++                '로그인은 직접 하세요. 에이전트는 비밀번호를 볼 수 없습니다.');
++    }
++    if (w.mode === 'asks' && w.reason === 'card') {
++      return tr('Оплата за вами. Карту агент не видит.',
++                'Paying is yours. The agent never sees the card.',
++                '결제는 직접 하세요. 에이전트는 카드 정보를 볼 수 없습니다.');
++    }
+     if (w.mode === 'asks') {
+       return tr(
+           `Сайт спрашивает ${askedFor(w.reason)}. Агент не отвечает за ` +
+@@ -364,6 +374,12 @@ export class MeridianAgentElement extends CrLitElement {
+   }
+ 
+   protected backText_(w: AgentWork): string {
++    if (w.reason === 'password') {
++      return tr('Я вошёл, продолжай', 'I’m signed in, go on', '로그인했습니다, 계속');
++    }
++    if (w.reason === 'card') {
++      return tr('Я оплатил, продолжай', 'I’ve paid, go on', '결제했습니다, 계속');
++    }
+     return tr(`Вернуть ${w.client}`, `Hand back to ${w.client}`, `${w.client}에 제어권 돌려주기`);
+   }
+ 
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.html.ts b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+index bba5c578cab..4f49b2dd4de 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.html.ts
+@@ -843,8 +843,8 @@ export function getHtml(this: MeridianSettingsElement) {
+               <div class="row">
+                 <div class="row-text">
+                   <div class="row-label">${settingLabel('What agents may do')}</div>
+-                  <div class="row-desc">${ko('Read only: look at tabs and pages. Ask first: you allow each action. Full: they act on their own.',
+-                    '‘읽기 전용’에서는 탭과 페이지만 볼 수 있습니다. ‘먼저 묻기’에서는 작업마다 승인을 요청합니다. ‘전체 권한’에서는 별도 승인 없이 작업합니다.')}</div>
++                  <div class="row-desc">${ko('Read only: look at tabs and pages. Ask first: they ask once about each site. Full: they act on their own.',
++                    '‘읽기 전용’에서는 탭과 페이지만 볼 수 있습니다. ‘먼저 묻기’에서는 사이트마다 한 번 승인을 요청합니다. ‘전체 권한’에서는 별도 승인 없이 작업합니다.')}</div>
+                 </div>
+                 <div class="segmented">
+                   <button class="seg ${this.settings_.agentAccess === 'off' ? 'on' : ''}"
+@@ -917,6 +917,16 @@ export function getHtml(this: MeridianSettingsElement) {
+                            never: ko('Never', '항상 차단')}[v]}</button>`)}
+                 </div>
+               </div>
++              ${this.settings_.agentSiteGrants.map(g => html`
++                <div class="row agent-site">
++                  <div class="row-text">
++                    <div class="row-label">${g.site}</div>
++                    <div class="row-desc">${this.siteGrantText_(g)}</div>
++                  </div>
++                  <button class="btn" data-site="${g.site}" data-space="${g.spaceId}"
++                      @click="${this.onAgentSiteRevokeClick_}">${
++                      tr('Забрать', 'Revoke', '취소')}</button>
++                </div>`)}
+               ${this.settings_.agentUploadSites.map(site => html`
+                 <div class="row upload-site">
+                   <div class="row-text">
+diff --git a/chrome/browser/resources/webui_browser/meridian/settings.ts b/chrome/browser/resources/webui_browser/meridian/settings.ts
+index 2297f1e686b..490b22cfd23 100644
+--- a/chrome/browser/resources/webui_browser/meridian/settings.ts
++++ b/chrome/browser/resources/webui_browser/meridian/settings.ts
+@@ -11,7 +11,7 @@ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {browserProxyFactory, UpdateStatus} from '../sidebar.mojom-webui.js';
+ import {backupFileName, backupOf, parseBackup, pickBackupFile, restoreBackup, saveBackup} from './space_backup.js';
+-import type {AgentCli, AiProvider, AllowedAi, ArcExtension, Atc, SavedPassword, Settings, SidebarHandlerInterface, Space, UpdateState} from '../sidebar.mojom-webui.js';
++import type {AgentCli, AgentSiteGrant, AiProvider, AllowedAi, ArcExtension, Atc, SavedPassword, Settings, SidebarHandlerInterface, Space, UpdateState} from '../sidebar.mojom-webui.js';
+ 
+ import {arcBoostsNote, arcDataSummary} from './arc_summary.js';
+ import './member_card.js';
+@@ -1439,6 +1439,25 @@ export class MeridianSettingsElement extends CrLitElement {
+     }
+   }
+ 
++  // Where and for how long agents may act on a site.
++  protected siteGrantText_(g: AgentSiteGrant): string {
++    const where = g.space ? tr(`, в «${g.space}»`, `, in “${g.space}”`, ` · ${g.space}`) : '';
++    return (g.client ?
++                tr(`${g.client} работает здесь до конца чата`,
++                   `${g.client} acts here until its chat ends`,
++                   `${g.client}: 채팅이 끝날 때까지 허용`) :
++                tr('Агенты работают здесь без вопросов',
++                   'Agents act here without asking',
++                   '에이전트가 묻지 않고 작업')) +
++        where;
++  }
++
++  protected async onAgentSiteRevokeClick_(e: Event) {
++    const {site, space} = (e.currentTarget as HTMLElement).dataset;
++    await this.handler_.revokeAgentSite(site!, space!);
++    this.settings_ = (await this.handler_.getSettings()).settings;
++  }
++
+   protected onUploadSiteRemoveClick_(e: Event) {
+     const site = (e.currentTarget as HTMLElement).dataset['site'];
+     this.save_({
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 174b05810be..8f61becbcd9 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -717,6 +717,36 @@ export class MeridianSidebarElement extends CrLitElement implements
+     };
+   }
+ 
++  // "Agents Here ▸" in a space's menu: how free agents are in it. Off for
++  // all is changed in Settings.
++  private agentAccessEntry_(space: Space): MenuEntry {
++    const level = (value: string, label: string): MenuEntry => ({
++      label,
++      checked: space.agentAccess === value,
++      action: () => this.handler_.setSpaceAgentAccess(space.id, value),
++    });
++    const settings = (label: string): MenuEntry => ({
++      label,
++      icon: 'settings',
++      separatorBefore: true,
++      action: () => this.fire('meridian-show-settings', 'ai'),
++    });
++    return {
++      label: tr('Агенты здесь', 'Agents Here', '이 스페이스의 에이전트'),
++      icon: 'agents',
++      submenu: space.agentAccess === 'off' ?
++          [settings(tr('Агенты выключены…', 'Agents Are Off…', '에이전트 꺼짐…'))] :
++          [
++            level('read', tr('Только смотреть', 'Look Only', '보기만')),
++            level('ask', tr('Спрашивать про каждый сайт', 'Ask About Each Site',
++                            '사이트마다 묻기')),
++            level('full', tr('Действовать самому', 'Act on Their Own',
++                             '스스로 작업')),
++            settings(tr('Разрешённые сайты…', 'Allowed Sites…', '허용된 사이트…')),
++          ],
++    };
++  }
++
+   private onIconsChanged_ = () => {
+     this.iconsRev_++;
+     this.rev_++;
+@@ -3126,6 +3156,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+         ],
+       },
+       ...[this.aiAccountsEntry_(space)].filter((x): x is MenuEntry => !!x),
++      this.agentAccessEntry_(space),
+       {
+         label: ko('New Folder', '새 폴더'),
+         icon: 'folder',

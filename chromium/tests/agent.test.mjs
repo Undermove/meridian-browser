@@ -927,3 +927,45 @@ test('two agents ask: one card, the rest is in Mission Control for a designer to
     assert.equal(await b.eval(`!!${AG}.getElementById('ask')`), false);
   } finally { one.close(); two.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 });
+
+test('changes_only: an agent sees just what changed on the page, and the old indexes still work', async () => {
+  const s = await site();
+  const profile = profileWith({ agent_access: 'full', agent_allow_js: true });
+  const b = await launch([s.url('/')], { profile });
+  const mcp = bridge(profile), other = bridge(profile);
+  try {
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 1`);
+    for (let i = 0; i < 50 && !fs.existsSync(path.join(profile, 'Meridian Agent.json')); i++) await sleep(100);
+    await mcp.request('initialize', { clientInfo: { name: 'Claude' } });
+    await other.request('initialize', { clientInfo: { name: 'Codex' } });
+    const { tab_id } = (await mcp.call('open_tab', { url: s.url('/form') })).value;
+    const js = async (code) => { const r = await mcp.call('run_javascript', { tab_id, code: code + '; return true' }); assert.equal(r.value, true, r.error); };
+    const read = async (m, args = {}) => (await m.call('read_page', { tab_id, ...args })).value;
+    const list = async (args = {}) => (await mcp.call('get_interactive_elements', { tab_id, ...args })).value;
+    // The first time there is nothing to compare with: the whole page.
+    assert.match((await read(mcp, { changes_only: true })).text, /Sign up/);
+    assert.equal((await read(mcp, { changes_only: true })).unchanged, true);
+    const first = await list({ changes_only: true });
+    assert.equal(first.length, 2);
+    const button = first.find((e) => e.tag === 'button').i;
+    const field = first.find((e) => e.tag === 'input').i;
+    assert.equal((await list({ changes_only: true })).unchanged, true);
+
+    await js(`document.querySelector('h1').textContent = 'Welcome'; document.querySelector('#name').remove(); document.body.insertAdjacentHTML('afterbegin', '<button id=new>Brand new</button>')`);
+    const now = await read(mcp, { changes_only: true });
+    assert.match(now.added, /Welcome/);
+    assert.match(now.removed, /Sign up/);
+    assert.equal(now.text, undefined);
+    const diff = await list({ changes_only: true });
+    assert.deepEqual(diff.elements.map((e) => [e.i, e.label]), [[2, 'Brand new']]);
+    assert.deepEqual(diff.gone, [field]);
+    // Each agent compares with what it read itself.
+    assert.match((await read(other, { changes_only: true })).text, /Welcome/);
+    // An element that didn't change keeps its index, and the new one has its own.
+    await js(`document.querySelector('#new').onclick = () => { document.title = 'New one' }; document.querySelector('button:not(#new)').onclick = () => { document.title = 'Old one' }`);
+    await mcp.call('click', { tab_id, element_index: button });
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'Old one')`);
+    await mcp.call('click', { tab_id, element_index: 2 });
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'New one')`);
+  } finally { mcp.close(); other.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
+});

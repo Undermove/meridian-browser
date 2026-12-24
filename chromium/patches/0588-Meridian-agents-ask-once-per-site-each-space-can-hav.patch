@@ -1,0 +1,1126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Thu, 24 Dec 2026 17:37:37 +0400
+Subject: [PATCH 589/593] Meridian: agents ask once per site; each space can
+ have its own agent access; the question is a card that leaves the keyboard
+ alone
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |  17 ++
+ .../meridian/agent/agent_permissions.cc       | 119 ++++++++++++
+ .../meridian/agent/agent_permissions.h        |  76 ++++++++
+ .../agent/agent_permissions_unittest.cc       |  78 ++++++++
+ .../browser/meridian/agent/agent_service.cc   | 177 +++++++++++++++---
+ chrome/browser/meridian/agent/agent_service.h |  21 ++-
+ chrome/browser/meridian/prefs.cc              |   2 +
+ chrome/browser/meridian/prefs.h               |   6 +
+ chrome/browser/meridian/sidebar.mojom         |  27 ++-
+ chrome/browser/meridian/sidebar_handler.cc    |   6 +-
+ chrome/browser/meridian/sidebar_handler.h     |   4 +-
+ .../webui_browser/meridian/agent.css          |  56 +++---
+ .../webui_browser/meridian/agent.html.ts      |  42 ++---
+ .../resources/webui_browser/meridian/agent.ts |  85 ++++++---
+ 14 files changed, 590 insertions(+), 126 deletions(-)
+ create mode 100644 chrome/browser/meridian/agent/agent_permissions.cc
+ create mode 100644 chrome/browser/meridian/agent/agent_permissions.h
+ create mode 100644 chrome/browser/meridian/agent/agent_permissions_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 35472156b5a..96d27d7fdd4 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -111,6 +111,20 @@ source_set("agent_input") {
+   deps = [ ":test_switches" ]
+ }
+ 
++# What an agent may do in which space and on which site
++# (agent/agent_permissions.h): no browser deps.
++source_set("agent_permissions") {
++  sources = [
++    "agent/agent_permissions.cc",
++    "agent/agent_permissions.h",
++  ]
++  public_deps = [ "//base" ]
++  deps = [
++    "//net",
++    "//url",
++  ]
++}
++
+ # run_steps, the action receipt and wait_for's conditions, without the
+ # browser (agent/agent_steps.h, unit-tested).
+ source_set("agent_steps") {
+@@ -695,6 +709,7 @@ source_set("meridian") {
+     ":toolkit_embed",
+     "//components/qr_code_generator",
+     ":agent_input",
++    ":agent_permissions",
+     ":agent_steps",
+     ":arc_staged",
+     "//chrome/browser/autofill",
+@@ -818,6 +833,7 @@ test("meridian_unittests") {
+     "agent/agent_cli_unittest.cc",
+     "beta_unittest.cc",
+     "agent/agent_input_unittest.cc",
++    "agent/agent_permissions_unittest.cc",
+     "agent/agent_steps_unittest.cc",
+     "agent/agent_server_unittest.cc",
+     "agent/approval_text_unittest.cc",
+@@ -843,6 +859,7 @@ test("meridian_unittests") {
+   deps = [
+     ":agent_cli",
+     ":agent_input",
++    ":agent_permissions",
+     ":agent_steps",
+     ":agent_server",
+     ":approval_text",
+diff --git a/chrome/browser/meridian/agent/agent_permissions.cc b/chrome/browser/meridian/agent/agent_permissions.cc
+new file mode 100644
+index 00000000000..d49f61fa25c
+--- /dev/null
++++ b/chrome/browser/meridian/agent/agent_permissions.cc
+@@ -0,0 +1,119 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/agent_permissions.h"
++
++#include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
++#include "net/base/url_util.h"
++#include "url/gurl.h"
++
++namespace meridian::agent_permissions {
++
++namespace {
++
++bool Matches(const base::Value& grant,
++             std::string_view site,
++             std::string_view space_id) {
++  const base::DictValue* d = grant.GetIfDict();
++  const std::string* s = d ? d->FindString("site") : nullptr;
++  const std::string* space = d ? d->FindString("space") : nullptr;
++  return s && space && *s == site && *space == space_id;
++}
++
++}  // namespace
++
++std::string SiteOf(const GURL& url) {
++  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || !url.has_host()) {
++    return std::string();
++  }
++  std::string site(url.host());
++  if (site.starts_with("www.") && site.find('.', 4) != std::string::npos) {
++    site.erase(0, 4);
++  }
++  if (url.has_port()) {
++    site = base::StrCat({site, ":", url.port()});
++  }
++  if (url.SchemeIs("http") && !net::IsLocalhost(url)) {
++    site = base::StrCat({"http://", site});
++  }
++  return site;
++}
++
++std::string LevelIn(std::string_view access,
++                    const base::DictValue& space_levels,
++                    std::string_view space_id) {
++  if (access != "read" && access != "ask" && access != "full") {
++    return "off";
++  }
++  if (!space_id.empty()) {
++    const std::string* own = space_levels.FindString(space_id);
++    if (own && (*own == "read" || *own == "ask" || *own == "full")) {
++      return *own;
++    }
++  }
++  return std::string(access);
++}
++
++bool IsAllowed(const base::ListValue& grants,
++               std::string_view site,
++               std::string_view space_id) {
++  if (site.empty()) {
++    return false;
++  }
++  for (const base::Value& grant : grants) {
++    if (Matches(grant, site, space_id)) {
++      return true;
++    }
++  }
++  return false;
++}
++
++void Allow(base::ListValue& grants,
++           std::string_view site,
++           std::string_view space_id) {
++  if (site.empty() || IsAllowed(grants, site, space_id)) {
++    return;
++  }
++  grants.Append(base::DictValue().Set("site", site).Set("space", space_id));
++}
++
++void Revoke(base::ListValue& grants,
++            std::string_view site,
++            std::string_view space_id) {
++  grants.EraseIf([&](const base::Value& grant) {
++    return Matches(grant, site, space_id);
++  });
++}
++
++ChatGrants::ChatGrants() = default;
++ChatGrants::~ChatGrants() = default;
++
++void ChatGrants::Allow(std::string_view agent,
++                       std::string_view site,
++                       std::string_view space_id) {
++  if (!agent.empty() && !site.empty()) {
++    grants_.emplace(agent, site, space_id);
++  }
++}
++
++bool ChatGrants::IsAllowed(std::string_view agent,
++                           std::string_view site,
++                           std::string_view space_id) const {
++  return grants_.contains(std::tuple(std::string(agent), std::string(site),
++                                     std::string(space_id)));
++}
++
++void ChatGrants::RevokeSite(std::string_view site, std::string_view space_id) {
++  std::erase_if(grants_, [&](const auto& g) {
++    return std::get<1>(g) == site && std::get<2>(g) == space_id;
++  });
++}
++
++void ChatGrants::Forget(std::string_view agent) {
++  std::erase_if(grants_,
++                [&](const auto& g) { return std::get<0>(g) == agent; });
++}
++
++}  // namespace meridian::agent_permissions
+diff --git a/chrome/browser/meridian/agent/agent_permissions.h b/chrome/browser/meridian/agent/agent_permissions.h
+new file mode 100644
+index 00000000000..32da5ccaa4b
+--- /dev/null
++++ b/chrome/browser/meridian/agent/agent_permissions.h
+@@ -0,0 +1,76 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_AGENT_AGENT_PERMISSIONS_H_
++#define CHROME_BROWSER_MERIDIAN_AGENT_AGENT_PERMISSIONS_H_
++
++#include <set>
++#include <string>
++#include <string_view>
++#include <tuple>
++
++#include "base/values.h"
++
++class GURL;
++
++// What an agent may do where: how free agents are in each space, and the
++// sites the person let them act on. No browser deps.
++namespace meridian::agent_permissions {
++
++// The site a permission is for: the host without "www.", with its port when
++// it isn't the scheme's own (localhost:3000 and localhost:8080 are two
++// sites). Plain http is a site of its own ("http://shop.example"), except on
++// this computer. "" for anything but a web page: never allowed for good.
++std::string SiteOf(const GURL& url);
++
++// "off", "read", "ask" or "full" in `space_id`: the space's own level from
++// `space_levels` ({space id: level}), else `access`, the level for all. Off
++// for all is off everywhere.
++std::string LevelIn(std::string_view access,
++                    const base::DictValue& space_levels,
++                    std::string_view space_id);
++
++// Sites allowed for good: a list of {site, space}.
++bool IsAllowed(const base::ListValue& grants,
++               std::string_view site,
++               std::string_view space_id);
++// No-ops: an empty site, one already there.
++void Allow(base::ListValue& grants,
++           std::string_view site,
++           std::string_view space_id);
++void Revoke(base::ListValue& grants,
++            std::string_view site,
++            std::string_view space_id);
++
++// Sites allowed to one agent's connection, until it ends.
++class ChatGrants {
++ public:
++  ChatGrants();
++  ChatGrants(const ChatGrants&) = delete;
++  ChatGrants& operator=(const ChatGrants&) = delete;
++  ~ChatGrants();
++
++  void Allow(std::string_view agent,
++             std::string_view site,
++             std::string_view space_id);
++  bool IsAllowed(std::string_view agent,
++                 std::string_view site,
++                 std::string_view space_id) const;
++  // The site for every agent, or everything of one agent.
++  void RevokeSite(std::string_view site, std::string_view space_id);
++  void Forget(std::string_view agent);
++  void Clear() { grants_.clear(); }
++  // {agent, site, space}, sorted.
++  const std::set<std::tuple<std::string, std::string, std::string>>& all()
++      const {
++    return grants_;
++  }
++
++ private:
++  std::set<std::tuple<std::string, std::string, std::string>> grants_;
++};
++
++}  // namespace meridian::agent_permissions
++
++#endif  // CHROME_BROWSER_MERIDIAN_AGENT_AGENT_PERMISSIONS_H_
+diff --git a/chrome/browser/meridian/agent/agent_permissions_unittest.cc b/chrome/browser/meridian/agent/agent_permissions_unittest.cc
+new file mode 100644
+index 00000000000..cd7cc790d9d
+--- /dev/null
++++ b/chrome/browser/meridian/agent/agent_permissions_unittest.cc
+@@ -0,0 +1,78 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/agent_permissions.h"
++
++#include "testing/gtest/include/gtest/gtest.h"
++#include "url/gurl.h"
++
++namespace meridian::agent_permissions {
++namespace {
++
++TEST(MeridianAgentPermissionsTest, Site) {
++  EXPECT_EQ("shop.example", SiteOf(GURL("https://www.shop.example/cart?a=1")));
++  EXPECT_EQ("shop.example", SiteOf(GURL("https://SHOP.example:443/")));
++  EXPECT_EQ("pay.shop.example", SiteOf(GURL("https://pay.shop.example/")));
++  EXPECT_EQ("http://shop.example", SiteOf(GURL("http://shop.example/")));
++  EXPECT_EQ("shop.example:8443", SiteOf(GURL("https://shop.example:8443/")));
++  EXPECT_EQ("localhost:3000", SiteOf(GURL("http://localhost:3000/a")));
++  EXPECT_NE(SiteOf(GURL("http://localhost:3000")),
++            SiteOf(GURL("http://localhost:8080")));
++  // "www.example" is itself a name, not a prefix.
++  EXPECT_EQ("www.example", SiteOf(GURL("https://www.example/")));
++  EXPECT_EQ("", SiteOf(GURL("chrome://settings")));
++  EXPECT_EQ("", SiteOf(GURL("about:blank")));
++  EXPECT_EQ("", SiteOf(GURL("file:///etc/passwd")));
++}
++
++TEST(MeridianAgentPermissionsTest, LevelOfASpace) {
++  auto levels = base::DictValue()
++                    .Set("work", "full")
++                    .Set("home", "read")
++                    .Set("odd", "everything");
++  EXPECT_EQ("full", LevelIn("ask", levels, "work"));
++  EXPECT_EQ("read", LevelIn("full", levels, "home"));
++  EXPECT_EQ("ask", LevelIn("ask", levels, "new"));
++  EXPECT_EQ("ask", LevelIn("ask", levels, "odd"));
++  EXPECT_EQ("ask", LevelIn("ask", levels, ""));
++  // Off is off, whatever a space says.
++  EXPECT_EQ("off", LevelIn("off", levels, "work"));
++  EXPECT_EQ("off", LevelIn("", levels, "work"));
++}
++
++TEST(MeridianAgentPermissionsTest, AllowedForGood) {
++  base::ListValue grants;
++  Allow(grants, "shop.example", "home");
++  Allow(grants, "shop.example", "home");
++  Allow(grants, "", "home");
++  EXPECT_EQ(1u, grants.size());
++  EXPECT_TRUE(IsAllowed(grants, "shop.example", "home"));
++  EXPECT_FALSE(IsAllowed(grants, "shop.example", "work"));
++  EXPECT_FALSE(IsAllowed(grants, "pay.shop.example", "home"));
++  EXPECT_FALSE(IsAllowed(grants, "", "home"));
++  Revoke(grants, "shop.example", "work");
++  EXPECT_EQ(1u, grants.size());
++  Revoke(grants, "shop.example", "home");
++  EXPECT_TRUE(grants.empty());
++}
++
++TEST(MeridianAgentPermissionsTest, AllowedInAChat) {
++  ChatGrants grants;
++  grants.Allow("claude 1", "shop.example", "home");
++  grants.Allow("claude 1", "maps.example", "home");
++  grants.Allow("codex 2", "shop.example", "home");
++  grants.Allow("codex 2", "", "home");
++  EXPECT_EQ(3u, grants.all().size());
++  EXPECT_TRUE(grants.IsAllowed("claude 1", "shop.example", "home"));
++  EXPECT_FALSE(grants.IsAllowed("claude 1", "shop.example", "work"));
++  EXPECT_FALSE(grants.IsAllowed("claude 3", "shop.example", "home"));
++  grants.RevokeSite("shop.example", "home");
++  EXPECT_FALSE(grants.IsAllowed("codex 2", "shop.example", "home"));
++  EXPECT_TRUE(grants.IsAllowed("claude 1", "maps.example", "home"));
++  grants.Forget("claude 1");
++  EXPECT_TRUE(grants.all().empty());
++}
++
++}  // namespace
++}  // namespace meridian::agent_permissions
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index a6ec82c8b8c..0caa3aaca42 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -151,8 +151,10 @@ namespace {
+ 
+ constexpr int kRead = 1, kAsk = 2, kFull = 3;
+ 
+-// How long "Allow for this task" lasts at most.
+-constexpr base::TimeDelta kTaskGrant = base::Minutes(30);
++// What isn't on a site: the Workbench's terminals, and the browser itself
++// (spaces, split view). Allowed in a chat like a site, never for good.
++constexpr char kWorkbenchSite[] = "meridian:workbench";
++constexpr char kBrowserSite[] = "meridian:browser";
+ 
+ int Rank(const std::string& access) {
+   return access == "full"   ? kFull
+@@ -1209,7 +1211,7 @@ const base::ListValue& AgentService::Tools() {
+ }
+ 
+ void AgentService::OnAccessChanged() {
+-  task_grants_.clear();
++  chat_grants_.Clear();
+   // Off by the person's decision: nothing listens. Not decided yet: the
+   // private socket is there so that a connected agent can ask.
+   bool on = Rank(profile_->GetPrefs()->GetString(prefs::kAgentAccess)) > 0 ||
+@@ -1234,7 +1236,7 @@ void AgentService::SetPaused(bool paused) {
+   paused_ = paused;
+   ++pause_seq_;
+   if (paused) {
+-    task_grants_.clear();
++    chat_grants_.Clear();
+     // Stop stops what runs now; it doesn't lock the agents out for good (they
+     // were, until Resume, and nobody found Resume): they may go on after a
+     // while by themselves.
+@@ -1327,6 +1329,7 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+       tool && *tool == "_gone") {
+     if (const std::string* id = request.FindString("client_id")) {
+       EndWork(*id);
++      chat_grants_.Forget(*id);
+     }
+     std::move(reply).Run(base::DictValue());
+     return;
+@@ -1400,7 +1403,7 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+     ShowPaused();  // the pill with Resume shows again, in every window
+     return call->Fail(kPausedError);
+   }
+-  if ((needs == "write" || needs == "js") && Rank(access) < kAsk) {
++  if ((needs == "write" || needs == "js") && Rank(AccessFor(*call)) < kAsk) {
+     return call->Fail(kReadOnly);
+   }
+   if (needs == "js" &&
+@@ -1818,7 +1821,10 @@ tabs::TabInterface* AgentService::AnyTabInAnySpace(const Call& call) {
+       }
+       const Item* found = service ? service->FindItem(item) : nullptr;
+       if (!found || !(found->url.SchemeIsHTTPOrHTTPS()) ||
+-          profile_->GetPrefs()->GetString(prefs::kAgentAccess) == "read") {
++          Rank(agent_permissions::LevelIn(
++              profile_->GetPrefs()->GetString(prefs::kAgentAccess),
++              profile_->GetPrefs()->GetDict(prefs::kAgentSpaceLevels),
++              SpaceOfItem(item))) < kAsk) {
+         return nullptr;
+       }
+       if (SidebarHandler* handler = SidebarHandler::For(window)) {
+@@ -1865,55 +1871,166 @@ void AgentService::Activity(const Call& call, tabs::TabInterface* tab) {
+   }
+ }
+ 
++namespace {
++// What an agent gave as an address: a web page, or a search (below).
++GURL ToUrl(Profile* profile, const std::string& text);
++}  // namespace
++
++std::string AgentService::SpaceOfCall(const Call& call) {
++  SidebarService* service = SidebarServiceFactory::GetForProfile(profile_);
++  if (call.tool == "open_tab") {
++    const std::string* space = call.Str("space_id");
++    return space && service->FindSpace(*space) ? *space
++                                               : service->active_space_id();
++  }
++  if (const std::string* id = call.Str("tab_id")) {
++    int raw = 0;
++    if (!base::StringToInt(*id, &raw)) {
++      // A pinned tab that isn't open.
++      return SpaceOfItem(*id);
++    }
++    tabs::TabInterface* tab = tabs::TabHandle(raw).Get();
++    return tab ? SpaceOfTab(tab) : service->active_space_id();
++  }
++  auto current = current_tab_.find(call.client);
++  tabs::TabInterface* tab =
++      current != current_tab_.end() ? current->second.Get() : nullptr;
++  return tab ? SpaceOfTab(tab) : service->active_space_id();
++}
++
++std::string AgentService::SiteOfCall(const Call& call) {
++  if (call.tool.starts_with("workbench_")) {
++    return kWorkbenchSite;
++  }
++  if (call.tool == "open_tab" || call.tool == "navigate") {
++    return agent_permissions::SiteOf(ToUrl(profile_, call.StrOr("url", "")));
++  }
++  if (call.tool == "create_space" || call.tool == "split_view" ||
++      call.tool == "set_space_ai_account") {
++    return kBrowserSite;
++  }
++  content::WebContents* contents = call.page.get();
++  if (!contents) {
++    int raw = 0;
++    const std::string* id = call.Str("tab_id");
++    auto current = current_tab_.find(call.client);
++    tabs::TabInterface* tab =
++        id ? (base::StringToInt(*id, &raw) ? tabs::TabHandle(raw).Get()
++                                           : nullptr)
++        : current != current_tab_.end() ? current->second.Get()
++                                        : nullptr;
++    if (!tab && !id) {
++      BrowserWindowInterface* window = Window();
++      tab = window ? window->GetTabStripModel()->GetActiveTab() : nullptr;
++    }
++    contents = tab ? tab->GetContents() : nullptr;
++  }
++  return contents ? agent_permissions::SiteOf(contents->GetLastCommittedURL())
++                  : std::string();
++}
++
++std::string AgentService::AccessFor(const Call& call) {
++  const PrefService* prefs = profile_->GetPrefs();
++  return agent_permissions::LevelIn(prefs->GetString(prefs::kAgentAccess),
++                                    prefs->GetDict(prefs::kAgentSpaceLevels),
++                                    SpaceOfCall(call));
++}
++
+ void AgentService::Confirm(
+     std::unique_ptr<Call> call,
+     std::string summary,
+-    base::OnceCallback<void(std::unique_ptr<Call>)> then) {
+-  if (profile_->GetPrefs()->GetString(prefs::kAgentAccess) != "ask") {
++    base::OnceCallback<void(std::unique_ptr<Call>)> then,
++    bool every_time) {
++  const std::string access = AccessFor(*call);
++  if (access == "full") {
+     std::move(then).Run(std::move(call));
+     return;
+   }
++  // The level may have changed since the call came in.
++  if (access != "ask") {
++    return call->Fail(kReadOnly);
++  }
+   BrowserWindowInterface* window = Window();
+-  std::string client = call->client;
+   if (!window) {
+     return call->Fail("Meridian has no window to ask the person in.");
+   }
+   if (!call->StillOnSameDocument()) {
+     return call->Fail("The page changed, so nothing was done. Look at it again.");
+   }
+-  // The agent's connection: its name and its bridge process (a new one
+-  // when it reconnects).
+-  std::string task = client + " · " + call->caller.client_id;
+-  if (auto it = task_grants_.find(task); it != task_grants_.end()) {
+-    if (base::TimeTicks::Now() < it->second) {
+-      std::move(then).Run(std::move(call));
+-      return;
+-    }
+-    task_grants_.erase(it);
++  // The agent's connection: its bridge process (a new one when it
++  // reconnects), or its name when it has none.
++  const std::string client = call->client;
++  const std::string agent =
++      call->caller.client_id.empty() ? client : call->caller.client_id;
++  const std::string site = SiteOfCall(*call);
++  const std::string space = SpaceOfCall(*call);
++  const bool on_web = !site.empty() && !site.starts_with("meridian:");
++  if (!every_time &&
++      (chat_grants_.IsAllowed(agent, site, space) ||
++       (on_web && agent_permissions::IsAllowed(
++                      profile_->GetPrefs()->GetList(prefs::kAgentSiteGrants),
++                      site, space)))) {
++    std::move(then).Run(std::move(call));
++    return;
++  }
++  // What a "yes" covers, so that the window answers the same agent's other
++  // waiting questions about it too; "" when it covers this action alone.
++  const std::string task =
++      every_time || site.empty()
++          ? std::string()
++          : base::StrCat({agent, "\n", site, "\n", space});
++  auto question = mojom::AgentQuestion::New();
++  question->client = client;
++  question->summary = summary;
++  question->task = task;
++  question->site = on_web ? site : std::string();
++  SidebarService* service = SidebarServiceFactory::GetForProfile(profile_);
++  if (const Space* s = service->FindSpace(space);
++      s && service->spaces().size() > 1) {
++    question->space = s->name;
++  }
++  if (tabs::TabInterface* tab =
++          call->page ? tabs::TabInterface::MaybeGetFromContents(call->page.get())
++                     : nullptr) {
++    question->tab_id = TabId(tab);
+   }
+   SidebarHandler::AskAgentAction(
+-      window, client, summary, task,
++      window, std::move(question),
+       base::BindOnce(
+-          [](base::WeakPtr<AgentService> self, std::string task,
++          [](base::WeakPtr<AgentService> self, std::string agent,
++             std::string site, std::string space, bool on_web, bool every_time,
+              std::unique_ptr<Call> call,
+              base::OnceCallback<void(std::unique_ptr<Call>)> then,
+              const std::string& choice) {
+             if (choice != "once" && choice != "task" && choice != "always") {
+               return call->Fail("The person declined this action.");
+             }
+-            if (choice == "task" && self) {
+-              self->task_grants_[task] =
+-                  base::TimeTicks::Now() + kTaskGrant;
++            if (!self) {
++              return call->Fail("Meridian is closing");
++            }
++            // Stopped, or made read-only, while the question was up.
++            if (self->paused_) {
++              return call->Fail(kPausedError);
++            }
++            if (Rank(self->AccessFor(*call)) < kAsk) {
++              return call->Fail(kReadOnly);
+             }
+             if (!call->StillOnSameDocument()) {
+               return call->Fail(
+                   "The page changed while waiting for approval, so nothing "
+                   "was done. Look at it again.");
+             }
++            if (!every_time && choice == "task") {
++              self->chat_grants_.Allow(agent, site, space);
++            } else if (!every_time && choice == "always" && on_web) {
++              ScopedListPrefUpdate grants(self->profile_->GetPrefs(),
++                                          prefs::kAgentSiteGrants);
++              agent_permissions::Allow(*grants, site, space);
++            }
+             std::move(then).Run(std::move(call));
+           },
+-          weak_factory_.GetWeakPtr(), task, std::move(call),
+-          std::move(then)));
++          weak_factory_.GetWeakPtr(), agent, site, space, on_web, every_time,
++          std::move(call), std::move(then)));
+ }
+ 
+ void AgentService::RunInPageAfterFrame(
+@@ -3107,7 +3224,9 @@ void AgentService::TypeText(std::unique_ptr<Call> call) {
+                               self, contents->GetWeakPtr(), value, submit,
+                               clear, std::move(call)));
+                     },
+-                    self, handle, value, submit));
++                    self, handle, value, submit),
++                // A password: asked about whatever was allowed.
++                /*every_time=*/password);
+           },
+           weak_factory_.GetWeakPtr(), handle, std::move(call)));
+ }
+@@ -3399,7 +3518,7 @@ void AgentService::WaitFor(std::unique_ptr<Call> call) {
+   // Code in the page: what run_javascript needs, and asked about the same
+   // way.
+   PrefService* prefs = profile_->GetPrefs();
+-  if (Rank(prefs->GetString(prefs::kAgentAccess)) < kAsk) {
++  if (Rank(AccessFor(*call)) < kAsk) {
+     return call->Fail(kReadOnly);
+   }
+   if (!prefs->GetBoolean(prefs::kAgentAllowJs)) {
+@@ -3689,7 +3808,9 @@ void AgentService::SetBoost(std::unique_ptr<Call> call) {
+                     "Applied to the site's open tabs; JavaScript runs from "
+                     "each page's next load.")));
+           },
+-          weak_factory_.GetWeakPtr(), host, remove));
++          weak_factory_.GetWeakPtr(), host, remove),
++      // It stays on the site for good: asked about each time.
++      /*every_time=*/true);
+ }
+ 
+ void AgentService::TranslatePage(std::unique_ptr<Call> call) {
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index 32153a80bc6..01d25f692ff 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -21,6 +21,7 @@
+ #include "base/time/time.h"
+ #include "base/timer/timer.h"
+ #include "base/values.h"
++#include "chrome/browser/meridian/agent/agent_permissions.h"
+ #include "components/keyed_service/core/keyed_service.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "components/tabs/public/tab_interface.h"
+@@ -146,10 +147,18 @@ class AgentService : public KeyedService {
+   void Run(std::unique_ptr<Call> call);
+   // workbench_*: the Workbench's terminals (WorkbenchHandler::AgentTool).
+   void Workbench(std::unique_ptr<Call> call);
+-  // Asks the person in the window when the access level is "ask".
++  // The space a call acts in, and the site ("" for none): where it is going
++  // for open_tab and navigate, else its tab's page. Never opens a tab.
++  std::string SpaceOfCall(const Call& call);
++  std::string SiteOfCall(const Call& call);
++  // "off", "read", "ask" or "full" where the call acts (agent_permissions.h).
++  std::string AccessFor(const Call& call);
++  // Asks the person in the window when the level there is "ask" and the site
++  // isn't allowed yet. `every_time`: asks whatever was allowed.
+   void Confirm(std::unique_ptr<Call> call,
+                std::string summary,
+-               base::OnceCallback<void(std::unique_ptr<Call>)> then);
++               base::OnceCallback<void(std::unique_ptr<Call>)> then,
++               bool every_time = false);
+   void Activity(const Call& call, tabs::TabInterface* tab);
+   // Runs Meridian's page script with `expression`; {error} if the page
+   // doesn't answer within `timeout` (busy, or frozen in the background).
+@@ -245,10 +254,10 @@ class AgentService : public KeyedService {
+   bool paused_ = false;
+   int pause_seq_ = 0;
+   std::vector<std::pair<base::DictValue, Reply>> waiting_for_access_;
+-  // "Allow for this task": an agent's connection (client name and bridge
+-  // process) acts without asking until then. Gone with Stop, a change of
+-  // access level, or when the agent reconnects (a new bridge process).
+-  std::map<std::string, base::TimeTicks> task_grants_;
++  // Sites allowed "in this chat": to one agent's connection (client name and
++  // bridge process). Gone with Stop, a change of access level, or when the
++  // agent disconnects.
++  agent_permissions::ChatGrants chat_grants_;
+   // Each client's current tab (the last it opened or used).
+   std::map<std::string, tabs::TabHandle> current_tab_;
+   // Tabs an agent works in stay awake (not frozen or throttled in the
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 6fcd5e475cb..3b6a9c2c7d8 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -25,6 +25,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(kChromeImported, false);
+   registry->RegisterStringPref(kAgentAccess, "off");
+   registry->RegisterBooleanPref(kAgentAccessDecided, false);
++  registry->RegisterDictionaryPref(kAgentSpaceLevels);
++  registry->RegisterListPref(kAgentSiteGrants);
+   registry->RegisterDictionaryPref(kWorkbenchClaudeSessions);
+   registry->RegisterBooleanPref(kAgentAllowJs, false);
+   registry->RegisterStringPref(kAgentUploads, "ask");
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 35f4aa39191..4c1c500b14d 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -37,6 +37,12 @@ inline constexpr char kChromeImported[] = "meridian.chrome_imported";
+ // What AI agents (MCP clients) may do: "off", "read", "ask" (the person
+ // confirms every action) or "full".
+ inline constexpr char kAgentAccess[] = "meridian.agent_access";
++// Spaces with a level of their own: {space id: "read", "ask" or "full"}. The
++// others follow kAgentAccess; "off" there is off everywhere.
++inline constexpr char kAgentSpaceLevels[] = "meridian.agent_space_levels";
++// Sites agents may act on without asking, for good: a list of {site, space}
++// (agent/agent_permissions.h).
++inline constexpr char kAgentSiteGrants[] = "meridian.agent_site_grants";
+ // The person decided about agent access (changed it, or answered when an
+ // agent first asked). Until then a connected agent's first call asks.
+ inline constexpr char kAgentAccessDecided[] = "meridian.agent_access_decided";
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 06f3172eb29..106f6beb3ce 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -23,6 +23,23 @@ struct Item {
+   bool keep_awake;
+ };
+ 
++// An agent asks to act (AskAgentAction).
++struct AgentQuestion {
++  string client;
++  // The action, whole: what it types, the link it clicks, the code it runs.
++  string summary;
++  // The agent's connection, site and space a "yes" covers: its other waiting
++  // questions with the same one are answered too. Empty: this action alone.
++  string task;
++  // The site it asks about ("shop.example"); empty for the Workbench and
++  // Meridian itself, which are never allowed for good.
++  string site;
++  // The space it is in, to name it; empty when there is only one.
++  string space;
++  // The tab it acts in (the window's id); empty for none yet.
++  string tab_id;
++};
++
+ struct Space {
+   string id;
+   string name;
+@@ -778,12 +795,10 @@ interface SidebarPage {
+   OnLinkPreview(string phase, string url, string title, string summary,
+                 string host, string error);
+ 
+-  // Access level "ask": the person answers one action. `task` names the
+-  // agent's connection (an app, until it disconnects): "once", "task" (this
+-  // connection may act without asking for 30 minutes), "always" (agent
+-  // access set to full) or "deny".
+-  AskAgentAction(string client, string summary, string task)
+-      => (string choice);
++  // Access level "ask": the person answers for a site: "once" (this action),
++  // "task" (the agent may act there until it disconnects), "always" (every
++  // agent may, for good) or "deny".
++  AskAgentAction(AgentQuestion question) => (string choice);
+ 
+   // Passwords (passwords.h): a sign-in to save, shown from the address pill;
+   // it went away (the tab navigated or closed).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 53f9e7e6ab6..f8f6481fe7e 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -1818,9 +1818,7 @@ void SidebarHandler::AskAgent(BrowserWindowInterface* browser,
+ 
+ void SidebarHandler::AskAgentAction(
+     BrowserWindowInterface* browser,
+-    const std::string& client,
+-    const std::string& summary,
+-    const std::string& task,
++    mojom::AgentQuestionPtr question,
+     base::OnceCallback<void(const std::string&)> done) {
+   SidebarHandler* handler = For(browser);
+   if (!handler || !handler->page_.is_connected()) {
+@@ -1828,7 +1826,7 @@ void SidebarHandler::AskAgentAction(
+     return;
+   }
+   handler->page_->AskAgentAction(
+-      client, summary, task,
++      std::move(question),
+       mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done),
+                                                   std::string("deny")));
+ }
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 1d4ff698d68..93db5577ee4 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -513,9 +513,7 @@ class SidebarHandler : public mojom::SidebarHandler,
+   // One action at access level "ask" (AskAgentAction in sidebar.mojom):
+   // "deny" if the window goes away first.
+   static void AskAgentAction(BrowserWindowInterface* browser,
+-                             const std::string& client,
+-                             const std::string& summary,
+-                             const std::string& task,
++                             mojom::AgentQuestionPtr question,
+                              base::OnceCallback<void(const std::string&)> done);
+ 
+   // SidebarService::Observer:
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.css b/chrome/browser/resources/webui_browser/meridian/agent.css
+index 9e9911008fd..c6a7e70eba5 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.css
++++ b/chrome/browser/resources/webui_browser/meridian/agent.css
+@@ -102,34 +102,38 @@ button:disabled {
+   color: #fff;
+ }
+ 
++/* An agent's question: a card over the page, at its bottom when it is about
++ * the tab on screen, else in the window's corner. The page stays usable. */
+ #ask {
+   position: fixed;
+-  inset: 0;
+   z-index: 70;
+-  display: grid;
+-  place-items: center;
+-  background: var(--meridian-overlay);
++  box-sizing: border-box;
++  width: 460px;
++  max-width: calc(100vw - 32px);
++  padding: 14px 16px;
++  border-radius: 14px;
++  background: var(--meridian-surface);
++  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28), 0 0 0 0.5px var(--meridian-border);
++  transform: translateX(-50%);
+   app-region: no-drag;
+   -webkit-app-region: no-drag;
+ }
+ 
+-.card {
+-  width: min(480px, 90vw);
+-  padding: 18px 20px 14px;
+-  border-radius: 14px;
+-  background: var(--meridian-surface);
+-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
++#ask.corner {
++  width: 380px;
++  transform: none;
+ }
+ 
+-.card h3 {
+-  margin: 0 0 10px;
++#ask h3 {
++  margin: 0;
+   font-size: 14px;
+-  font-weight: 500;
++  font-weight: 600;
++  overflow-wrap: anywhere;
+ }
+ 
+ .summary {
+-  margin: 0;
+-  max-height: 40vh;
++  margin: 10px 0 0;
++  max-height: min(160px, 30vh);
+   overflow: auto;
+   padding: 10px 12px;
+   border-radius: 8px;
+@@ -140,22 +144,17 @@ button:disabled {
+ }
+ 
+ .task-note {
+-  margin: 10px 0 0;
++  margin: 4px 0 0;
+   font-size: 12px;
+   line-height: 1.45;
+   color: var(--meridian-text-muted);
+ }
+ 
+-.task-note b {
+-  color: var(--meridian-text);
+-  font-weight: 600;
+-}
+-
+ .actions {
+   display: flex;
+-  justify-content: flex-end;
++  flex-wrap: wrap;
+   gap: 8px;
+-  margin-top: 14px;
++  margin-top: 12px;
+ }
+ 
+ .actions .btn {
+@@ -164,20 +163,13 @@ button:disabled {
+   border-radius: 8px;
+ }
+ 
+-.actions .grow {
+-  flex: 1;
+-}
+-
+-.actions .btn.link {
+-  padding-left: 0;
+-  padding-right: 0;
++.actions .btn.quiet {
+   background: none;
+   color: var(--meridian-text-muted);
+ }
+ 
+-.actions .btn.link:hover {
++.actions .btn.quiet:hover {
+   color: var(--meridian-text);
+-  text-decoration: underline;
+ }
+ 
+ /* 1.9: an MCP agent's bar over the page of a tab it works in (the page
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.html.ts b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+index e8244f89a55..7b01fa63b36 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.html.ts
+@@ -53,30 +53,26 @@ ${this.pill_ ? html`
+       ${ko('Stop', '중지')}</button>`}
+ </div>` : ''}
+ ${this.question_ ? html`
+-  <div id="ask" role="dialog" aria-modal="true">
+-    <div class="card" @keydown="${this.onCardKeydown_}">
+-      <h3><b>${this.question_.client}</b>${ko(` wants to`, ` 작업 요청`)}</h3>
+-      <pre class="summary">${this.question_.summary}</pre>
++  <div id="ask" role="dialog" aria-labelledby="askTitle"
++      class="${this.askHere_() ? '' : 'corner'}" style="${this.askStyle_()}"
++      @keydown="${this.onCardKeydown_}">
++    <h3 id="askTitle">${this.askTitle_(this.question_)}</h3>
++    ${this.askNote_(this.question_) ? html`
++      <p class="task-note" id="taskNote">${this.askNote_(this.question_)}</p>` : ''}
++    <pre class="summary" tabindex="0">${this.question_.summary}</pre>
++    <div class="actions">
+       ${this.question_.task ? html`
+-        <p class="task-note" id="taskNote">
+-          <b>${ko('Allow for this task', '이번 작업 동안 허용')}</b>${ko(` lets ${this.question_.client} act without asking on every site, including ones you’re signed in to, until it disconnects or for 30 minutes. Stop ends it at once.`, `을 선택하면 로그인한 사이트를 포함한 모든 사이트에서 ${this.question_.client}의 작업을 추가 승인 없이 허용합니다. 권한은 최대 30분간 유지되며, 연결이 끊기거나 ‘중지’를 누르면 즉시 만료됩니다.`)}</p>` : ''}
+-      <div class="actions">
+-        <button id="always" class="btn link"
+-            title="${ko('Don’t ask again: agents act without asking (Settings › AI › Agent access)', '대기 중인 요청을 모두 허용합니다. 앞으로 모든 에이전트가 별도 승인 없이 브라우저를 조작할 수 있습니다. 다시 묻게 하려면 설정 › AI › 에이전트 권한에서 ‘먼저 묻기’를 선택하세요.')}"
+-            @click="${this.onAlwaysClick_}">${ko('Always allow', '항상 허용')}</button>
+-        <div class="grow"></div>
+-        <button id="deny" class="btn" @click="${this.onDenyClick_}">${ko('Deny', '거부')}
+-        </button>
+-        ${this.question_.task ? html`
+-          <button id="allow" class="btn" @click="${this.onAllowClick_}">
+-            ${ko('Allow once', '한 번만 허용')}</button>
+-          <button id="task" class="btn primary"
+-              aria-describedby="taskNote"
+-              @click="${this.onTaskClick_}">${ko('Allow for this task', '이번 작업 동안 허용')}</button>` :
+-        html`
+-          <button id="allow" class="btn primary"
+-              @click="${this.onAllowClick_}">${ko('Allow', '허용')}</button>`}
+-      </div>
++        <button id="task" class="btn primary" @click="${this.onTaskClick_}">${
++            tr('Да, в этом чате', 'Yes, in this chat', '이 채팅에서 허용')}</button>
++        ${this.question_.site ? html`
++          <button id="always" class="btn" @click="${this.onAlwaysClick_}">${
++              tr('Всегда', 'Always', '항상 허용')}</button>` : ''}
++        <button id="allow" class="btn" @click="${this.onAllowClick_}">${
++            tr('Только этот шаг', 'Just this step', '이번 한 번만')}</button>` : html`
++        <button id="allow" class="btn primary" @click="${this.onAllowClick_}">${
++            ko('Allow', '허용')}</button>`}
++      <button id="deny" class="btn quiet" @click="${this.onDenyClick_}">${
++          tr('Нет', 'No', '거부')}</button>
+     </div>
+   </div>` : ''}
+ <!--_html_template_end_-->`;
+diff --git a/chrome/browser/resources/webui_browser/meridian/agent.ts b/chrome/browser/resources/webui_browser/meridian/agent.ts
+index 9f0709761f8..591a7d21cbb 100644
+--- a/chrome/browser/resources/webui_browser/meridian/agent.ts
++++ b/chrome/browser/resources/webui_browser/meridian/agent.ts
+@@ -19,7 +19,7 @@ import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
+ import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
+ 
+ import {browserProxyFactory} from '../sidebar.mojom-webui.js';
+-import type {AgentActivity, AgentWork, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
++import type {AgentActivity, AgentQuestion, AgentWork, SidebarHandlerInterface} from '../sidebar.mojom-webui.js';
+ 
+ import {tr} from './improve_words.js';
+ 
+@@ -35,6 +35,11 @@ interface Question {
+   // The agent's connection, for an action; '' for the question whether it
+   // may connect at all.
+   task: string;
++  // The site it asks about, its space (named when there are several) and the
++  // tab it acts in; '' for none.
++  site: string;
++  space: string;
++  tabId: string;
+   answer: (choice: AgentChoice) => void;
+ }
+ 
+@@ -216,18 +221,19 @@ export class MeridianAgentElement extends CrLitElement {
+                   client,
+                   summary,
+                   task: '',
++                  site: '',
++                  space: '',
++                  tabId: '',
+                   answer: (choice: AgentChoice) =>
+                       resolve({allowed: choice !== 'deny'}),
+                 });
+                 this.next_();
+               })),
+       router.askAgentAction.addListener(
+-          (client: string, summary: string, task: string) =>
++          (question: AgentQuestion) =>
+               new Promise<{choice: string}>(resolve => {
+                 this.queue_.push({
+-                  client,
+-                  summary,
+-                  task,
++                  ...question,
+                   answer: (choice: AgentChoice) => resolve({choice}),
+                 });
+                 this.next_();
+@@ -486,12 +492,10 @@ export class MeridianAgentElement extends CrLitElement {
+     if (!this.question_) {
+       this.question_ = this.queue_.shift() || null;
+       if (this.question_) {
+-        // Allow can't be pressed for a moment, and the keyboard starts on
+-        // Deny: a key or click meant for the page (or a second click meant
+-        // for the previous question) doesn't approve anything.
++        // Allow can't be pressed for a moment: a click meant for the page (or
++        // a second one meant for the previous question) doesn't approve
++        // anything. The keyboard stays where the person types.
+         this.shownAt_ = performance.now();
+-        this.updateComplete.then(
+-            () => this.shadowRoot.querySelector<HTMLElement>('#deny')?.focus());
+       }
+     }
+   }
+@@ -500,11 +504,11 @@ export class MeridianAgentElement extends CrLitElement {
+     const q = this.question_;
+     this.question_ = null;
+     q?.answer(choice);
+-    if (q && choice === 'task' && q.task) {
+-      // The same agent's other waiting actions are part of the task too.
++    if (q && (choice === 'task' || choice === 'always') && q.task) {
++      // Its other waiting actions on this site are answered too.
+       const same = this.queue_.filter(o => o.task === q.task);
+       this.queue_ = this.queue_.filter(o => o.task !== q.task);
+-      same.forEach(o => o.answer('task'));
++      same.forEach(o => o.answer(choice));
+     }
+     this.next_();
+   }
+@@ -528,9 +532,7 @@ export class MeridianAgentElement extends CrLitElement {
+     this.answer_('once');
+   }
+ 
+-  // This agent's connection acts without asking (on every site, signed-in
+-  // ones too) until it disconnects or for 30 minutes (agent_service.cc); its waiting actions
+-  // are allowed.
++  // This agent acts on this site without asking until it disconnects.
+   protected onTaskClick_() {
+     if (performance.now() - this.shownAt_ < ALLOW_DELAY_MS) {
+       return;
+@@ -542,18 +544,53 @@ export class MeridianAgentElement extends CrLitElement {
+     this.answer_('deny');
+   }
+ 
+-  // Don't ask again: agents get full control (Settings > AI > Agent access
+-  // brings the questions back); this question and the waiting ones are
+-  // allowed.
+-  protected async onAlwaysClick_() {
++  // Agents act on this site without asking, for good (in this space).
++  protected onAlwaysClick_() {
+     if (performance.now() - this.shownAt_ < ALLOW_DELAY_MS) {
+       return;
+     }
+-    const {settings} = await this.handler_.getSettings();
+-    this.handler_.setSettings({...settings, agentAccess: 'full'});
+-    while (this.question_) {
+-      this.answer_(this.question_.task ? 'always' : 'once');
++    this.answer_('always');
++  }
++
++  // The question is about the tab on screen: at the bottom of its page. Else
++  // in the window's corner.
++  protected askHere_(): boolean {
++    return !!this.question_?.tabId &&
++        this.question_.tabId === handleOf(this.activeTab);
++  }
++
++  protected askStyle_(): string {
++    const r = this.cardRect();
++    if (!r) {
++      return '';
++    }
++    const bottom = `bottom:${Math.max(0, window.innerHeight - r.bottom) + 16}px`;
++    return this.askHere_() ?
++        `left:${r.left + r.width / 2}px;max-width:${r.width - 32}px;${bottom}` :
++        `right:${Math.max(0, window.innerWidth - r.right) + 16}px;${bottom}`;
++  }
++
++  protected askTitle_(q: Question): string {
++    if (q.site) {
++      return tr(`Пустить ${q.client} на ${q.site}?`,
++                `Let ${q.client} act on ${q.site}?`,
++                `${q.client}의 ${q.site} 작업을 허용할까요?`);
++    }
++    return tr(`${q.client} спрашивает разрешения`,
++              `${q.client} wants to`, `${q.client} 작업 요청`);
++  }
++
++  protected askNote_(q: Question): string {
++    if (!q.site || !q.task) {
++      return '';
+     }
++    return q.space ?
++        tr(`Он сможет нажимать и писать здесь в пространстве «${q.space}».`,
++           `It will be able to click and type here in the space “${q.space}”.`,
++           `“${q.space}” 스페이스에서 이 사이트를 클릭하고 입력할 수 있습니다.`) :
++        tr('Он сможет нажимать и писать здесь.',
++           'It will be able to click and type here.',
++           '이 사이트를 클릭하고 입력할 수 있습니다.');
+   }
+ 
+   protected onCardKeydown_(e: KeyboardEvent) {
