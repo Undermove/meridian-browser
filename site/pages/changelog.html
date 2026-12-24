@@ -40,6 +40,7 @@
   .s7{--bg:#38BDF8;--ink:#062A3F;--g1:#9BE7FF;--g2:#2B7FFF}
   .s8{--bg:#0E3A24;--ink:#D4F54A;--g1:#17582F;--g2:#072214}
   /* the ticker's, for the bar over it */
+  .s14{--bg:#2EE6A6;--ink:#03231A;--g1:#A6FFD9;--g2:#0FB58C}
   .s13{--bg:#0B1E3F;--ink:#7DF9E9;--g1:#173A6E;--g2:#050F24}
   .s12{--bg:#C7B8FF;--ink:#1A0B4A;--g1:#E4DBFF;--g2:#8F7BFF}
   .s11{--bg:#2B1240;--ink:#FFB8E0;--g1:#4A1F6B;--g2:#1A0A28}
@@ -119,6 +120,8 @@
     text-shadow: .03em .03em 0 color-mix(in srgb, var(--bg) 55%, var(--ink)), .06em .06em 0 color-mix(in srgb, var(--bg) 78%, var(--ink)); }
   /* the line's releases, built by the script; the one being read is a key pressed up */
   /* above the number: its letters are taller than its box and would take the first row's clicks */
+  /* 1.10 and on: a digit more, still clear of the releases */
+  @media (min-width: 901px) { .line[id^="line-1-1"]:not(#line-1-1) .ln { font-size: clamp(100px, 15vw, 205px); } }
   .rail { position: relative; z-index: 1; margin-top: 30px; display: flex; flex-wrap: wrap; gap: 7px; max-width: 340px; }
   .rail:has(a:only-child) { display: none; }
   .rail a { min-width: 66px; text-align: center; padding: 7px 9px 6px; border-radius: 9px; text-decoration: none; font: 500 12px/1 var(--mono); letter-spacing: .04em;
@@ -250,7 +253,7 @@
     <div>
       <span lang="en"><h1 aria-label="What's new"><span class="thin" aria-hidden="true">What's</span> <span class="fat" aria-hidden="true"><i style="--i:0">n</i><i style="--i:1">e</i><i style="--i:2">w</i></span></h1></span><span lang="ru"><h1 aria-label="Что нового"><span class="thin" aria-hidden="true">Что</span> <span class="fat" aria-hidden="true"><i style="--i:0">н</i><i style="--i:1">о</i><i style="--i:2">в</i><i style="--i:3">о</i><i style="--i:4">г</i><i style="--i:5">о</i></span></h1></span>
       <ul class="jump">
-        <li style="--i:0"><a class="s13" href="#line-1-11">1.11</a></li><li style="--i:1"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:2"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:3"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:4"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:5"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:6"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:7"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:8"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:9"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:10"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:11"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:12"><a class="s8" href="#line-0-6">0.6</a></li>
+        <li style="--i:0"><a class="s14" href="#line-1-12">1.12</a></li><li style="--i:1"><a class="s13" href="#line-1-11">1.11</a></li><li style="--i:2"><a class="s12" href="#line-1-10">1.10</a></li><li style="--i:3"><a class="s11" href="#line-1-9">1.9</a></li><li style="--i:4"><a class="s10" href="#line-1-8">1.8</a></li><li style="--i:5"><a class="s7" href="#line-1-7">1.7</a></li><li style="--i:6"><a class="s6" href="#line-1-6">1.6</a></li><li style="--i:7"><a class="s0" href="#line-1-5">1.5</a></li><li style="--i:8"><a class="s3" href="#line-1-4">1.4</a></li><li style="--i:9"><a class="s2" href="#line-1-3">1.3</a></li><li style="--i:10"><a class="s4" href="#line-1-2">1.2</a></li><li style="--i:11"><a class="s5" href="#line-1-1">1.1</a></li><li style="--i:12"><a class="s1" href="#line-1-0">1.0</a></li><li style="--i:13"><a class="s8" href="#line-0-6">0.6</a></li>
       </ul>
     </div>
     <div class="tickets">
@@ -264,8 +267,8 @@
 
 <main>
 
-<div class="line s13" id="line-1-11">
-  <div class="side"><p class="ln">1.11</p></div>
+<div class="line s14" id="line-1-12">
+  <div class="side"><p class="ln">1.12</p></div>
   <div class="rels">
 
 <section class="release" id="v1.12.0">
@@ -279,6 +282,13 @@
     <li><span lang="en"><b>Agents read less.</b> After a click an agent can ask only for what changed on the page, which saves tokens.</span><span lang="ru"><b>Агенты читают меньше.</b> После клика агент может запросить только то, что изменилось на странице, и это экономит токены.</span></li>
   </ul>
 </section>
+
+  </div>
+</div>
+
+<div class="line s13" id="line-1-11">
+  <div class="side"><p class="ln">1.11</p></div>
+  <div class="rels">
 
 <section class="release" id="v1.11.10">
   <div class="rhead"><h2><a href="#v1.11.10">1.11.10</a></h2><span class="date"><span lang="en">December 24, 2026</span><span lang="ru">24 декабря 2026</span></span></div>

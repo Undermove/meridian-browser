@@ -41,8 +41,8 @@ test('the Russian changelog is the same page in Russian, with every release', as
   expect(await page.locator('.release .summary').evaluateAll((ps) => ps.filter((p) => !/[\u0400-\u04FF]/.test(p.textContent)).length)).toBe(0);
   await expect(page.locator('.hero .tickets a').first().locator('i')).toHaveText('Последняя');
   // the rail of a line is named in Russian too
-  await expect(page.locator('.rail').first()).toHaveAttribute('aria-label', 'Релизы 1.11');
-  await expect(en.locator('.rail').first()).toHaveAttribute('aria-label', 'Releases of 1.11');
+  await expect(page.locator('.rail').first()).toHaveAttribute('aria-label', 'Релизы 1.12');
+  await expect(en.locator('.rail').first()).toHaveAttribute('aria-label', 'Releases of 1.12');
   expect(await page.locator('.jump').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Версии"');
   expect(await page.locator('.release').first().locator('.rhead').evaluate((el) => getComputedStyle(el, '::before').content)).toBe('"Что нового в Meridian"');
   // the page's own links stay on it; the shared files and the home page are one folder up
