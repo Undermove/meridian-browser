@@ -269,6 +269,7 @@ test('tabs top: a click switches, × closes, a drag moves a tab along, many tabs
       to.dispatchEvent(new DragEvent('drop', at)); from.dispatchEvent(new DragEvent('dragend', at)); return true; })()`);
     await b.waitFor(`${rowsOf}[0].tab.title === ${JSON.stringify(last)}`);
     await s.shot('t2-tabs');
+    assert.equal(await b.eval(`getComputedStyle(${SB}.querySelector('#newTabButton .ic')).backgroundColor`), 'rgba(0, 0, 0, 0)');
     await b.click(`${rowsOf}[0].shadowRoot.querySelector('.close')`);
     await b.waitFor(`${rowsOf}.length === 3`);
     assert.ok(!(await titles()).includes(last));
@@ -279,6 +280,8 @@ test('tabs top: a click switches, × closes, a drag moves a tab along, many tabs
     const m = await b.eval(`(() => { const p = ${SB}.getElementById('spacePage'); const end = ${SB}.getElementById('bottom').getBoundingClientRect();
       return { narrow: Math.min(...${rowsOf}.map((r) => r.getBoundingClientRect().width)), over: p.scrollWidth - p.clientWidth, end: end.right, win: innerWidth, h: p.scrollHeight - p.clientHeight }; })()`);
     assert.ok(m.narrow >= 43 && m.over > 0 && m.end <= m.win && m.h <= 0, JSON.stringify(m));
+    const plate = () => b.eval(`getComputedStyle(${SB}.querySelector('#newTabButton .ic')).backgroundColor`);
+    assert.notEqual(await plate(), 'rgba(0, 0, 0, 0)', 'no tab shows through New Tab');
     // New Tab stays in sight, and so does the open tab's name.
     const seen = await b.eval(`(() => { const p = ${SB}.getElementById('spacePage').getBoundingClientRect(); const n = ${SB}.getElementById('newTabButton').getBoundingClientRect();
       const on = ${rowsOf}.find((r) => r.tab.isActive); return { plus: n.left >= p.left && n.right <= p.right + 1 && ${SB}.elementFromPoint(n.x + 15, n.y + 15)?.closest('#newTabButton') !== null, open: on.getBoundingClientRect().width }; })()`);
@@ -324,5 +327,41 @@ test('tabs top: pinned tabs are icons, folders open in the strip, menus and the 
     const lib = await b.eval(boxOf(`app.$.library`));
     const page = await b.eval(boxOf(`app.$.contentRegion`));
     assert.ok(lib[1] >= 70 && page[0] >= lib[0] + lib[2] - 2, JSON.stringify({ lib, page }));
+  } finally { await s.close(); }
+});
+
+test('tabs top: spaces, a split, many pinned tabs and a dark window', async () => {
+  const s = await start('full');
+  const { b } = s;
+  const T = 'app.$.tabstrip';
+  try {
+    await goTop(s, 5);
+    for (let i = 0; i < 2; i++) {
+      await b.menu(`${rowsOf}.at(-1)`, 'Pin Tab');
+      await b.waitFor(`${SB}.querySelectorAll('meridian-item').length === ${i + 1}`);
+    }
+    await b.waitFor(`${rowsOf}.length === 3`);
+    await b.eval(`(${T}.handler_.splitTabs(${rowsOf}[0].tab.id, ${rowsOf}[1].tab.id, false), true)`);
+    await b.waitFor(`!!${SB}.querySelector('.split-row')`);
+    await b.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    await sleep(600);
+    await s.shot('t7-dark-split');
+    const split = await b.eval(`(() => { const r = ${SB}.querySelector('.split-row').getBoundingClientRect(); const h = [...${SB}.querySelectorAll('.split-row > *')].map((e) => e.getBoundingClientRect()); return { y: r.y, end: r.bottom, w: r.width, halves: h.map((x) => [x.left - r.left, r.right - x.right, x.width]) }; })()`);
+    assert.ok(split.y >= 0 && split.end <= 40 && split.halves.length === 2 && split.halves.every(([l, r, w]) => l >= -1 && r >= -1 && w >= 44), JSON.stringify(split));
+    // Another space: its own strip, and back to this one by its icon.
+    const spaces = await b.eval(`${T}.state_.spaces.length`);
+    await b.eval(`(${T}.addSpace(), true)`);
+    await b.waitFor(`${T}.state_.spaces.length === ${spaces + 1}`);
+    await sleep(900);
+    await b.key('Escape', 'Escape', 27);
+    await s.shot('t8-new-space');
+    assert.equal(await b.eval(`${SB}.querySelectorAll('meridian-item, .split-row').length`), 0, 'the other space has its own strip');
+    await b.click(`${SB}.querySelector('.space-dot')`);
+    await b.waitFor(`!!${SB}.querySelector('.split-row')`);
+    await sleep(700);
+    await s.shot('t9-back');
+    const line = await b.eval(`[...${SB}.querySelectorAll('#spacePage meridian-item, #spacePage meridian-tab-row, #bottom, .space-dot')].map((e) => { const r = e.getBoundingClientRect(); return [r.y, r.bottom, r.right]; })`);
+    const w = await b.eval('innerWidth');
+    assert.ok(line.every(([y, end, right]) => y >= 0 && end <= 41 && right <= w), JSON.stringify(line));
   } finally { await s.close(); }
 });

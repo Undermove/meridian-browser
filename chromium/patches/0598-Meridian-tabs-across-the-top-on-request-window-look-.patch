@@ -18,14 +18,14 @@ Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
  chrome/browser/meridian/sidebar_handler.cc    |   1 +
  chrome/browser/meridian/window_look.cc        |   1 +
  .../browser/meridian/window_look_unittest.cc  |   1 +
- .../browser/resources/webui_browser/app.css   | 109 ++++++++++
+ .../browser/resources/webui_browser/app.css   | 109 +++++++++
  .../resources/webui_browser/app.html.ts       |   1 +
  chrome/browser/resources/webui_browser/app.ts |  27 ++-
- .../resources/webui_browser/meridian/rows.css |  82 ++++++++
- .../webui_browser/meridian/sidebar.css        | 196 ++++++++++++++++++
+ .../resources/webui_browser/meridian/rows.css |  82 +++++++
+ .../webui_browser/meridian/sidebar.css        | 207 ++++++++++++++++++
  .../webui_browser/meridian/sidebar.ts         |  54 ++++-
  .../webui_browser/meridian/tab_row.ts         |   1 +
- 12 files changed, 466 insertions(+), 13 deletions(-)
+ 12 files changed, 477 insertions(+), 13 deletions(-)
 
 diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
 index 4cc8a39f87d..ccc55b4b80f 100644
@@ -391,10 +391,10 @@ index 6fda35aa772..6ded153686c 100644
 +  right: 0;
 +}
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index 69adf386c63..e8296f7908b 100644
+index 69adf386c63..a63120f8103 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-@@ -710,3 +710,199 @@ button {
+@@ -710,3 +710,210 @@ button {
    margin-left: auto;
    opacity: 0.7;
  }
@@ -497,25 +497,36 @@ index 69adf386c63..e8296f7908b 100644
 +  position: sticky;
 +  right: 0;
 +  z-index: 1;
-+  /* The window's own colour (app.css), so that a tab under it doesn't show. */
-+  --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6);
-+  background: var(--strip);
-+  box-shadow: -6px 0 6px var(--strip);
++  container-type: scroll-state;
 +}
 +
-+@media (prefers-color-scheme: dark) {
-+  :host([horizontal]) .row.new-tab {
-+    --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a);
++:host([horizontal]) .row.new-tab .ic {
++  width: 100%;
++  height: 100%;
++  align-items: center;
++  border-radius: inherit;
++}
++
++/* Over the tabs that scroll under it: the window's own colour (app.css), so
++ * that they don't show through. */
++@container scroll-state(stuck: right) {
++  :host([horizontal]) .row.new-tab .ic {
++    --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6);
++    background: var(--strip);
++    box-shadow: -6px 0 6px var(--strip);
++  }
++
++  :host([horizontal][private]) .row.new-tab .ic {
++    --strip: #26262c;
 +  }
 +}
 +
-+:host([horizontal][private]) .row.new-tab {
-+  --strip: #26262c;
-+}
-+
-+:host([horizontal]) .row.new-tab:hover {
-+  background: linear-gradient(var(--meridian-row-hover), var(--meridian-row-hover)),
-+      var(--strip);
++@media (prefers-color-scheme: dark) {
++  @container scroll-state(stuck: right) {
++    :host([horizontal]:not([private])) .row.new-tab .ic {
++      --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a);
++    }
++  }
 +}
 +
 +:host([horizontal]) .row.new-tab .title {
