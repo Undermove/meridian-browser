@@ -1,8 +1,8 @@
-From 72d471395abeb5bbfd2c5d80f3c87a2776519c90 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Meridian <meridian@localhost>
 Date: Fri, 25 Dec 2026 15:07:39 +0400
-Subject: [PATCH] Meridian: on Windows the window moves by the tab strip again,
- and its caption buttons stay buttons
+Subject: [PATCH 600/600] Meridian: on Windows the window moves by the tab
+ strip again, and its caption buttons stay buttons
 
 Out of full screen the app's fullscreen-mode attribute is there, empty, on
 Windows, so :not([fullscreen-mode]) left the strip without a drag area: the
@@ -19,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 12 insertions(+), 3 deletions(-)
 
 diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
-index c15ee9169650f..a788b57acb45a 100644
+index c15ee916965..a788b57acb4 100644
 --- a/chrome/browser/resources/webui_browser/app.css
 +++ b/chrome/browser/resources/webui_browser/app.css
 @@ -1299,8 +1299,9 @@ cr-icon-button[hidden] {
@@ -48,7 +48,7 @@ index c15ee9169650f..a788b57acb45a 100644
    position: absolute;
    top: 0;
 diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
-index a63120f8103fd..d401716a3d884 100644
+index a63120f8103..d401716a3d8 100644
 --- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
 +++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
 @@ -825,7 +825,9 @@ button {
@@ -62,6 +62,3 @@ index a63120f8103fd..d401716a3d884 100644
    }
  
    :host([horizontal][private]) .row.new-tab .ic {
--- 
-2.52.0.windows.1
-
