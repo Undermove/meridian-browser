@@ -474,6 +474,18 @@ test('own styles: what loads, lies or covers is left out; what the person needs 
     // Taken back whole: neither in the list nor on the screen.
     assert.deepEqual((await mcp.call('get_window_look')).value.changes.map((c) => c.name), ['x']);
     await b.waitFor(`getComputedStyle(app.$.urlPill).display !== 'none' && getComputedStyle(app.$.contentRegion).display !== 'none'`);
+    // Windows: the window's own buttons (minimize, maximize, close) are the person's too.
+    if (process.platform === 'win32') {
+      for (const css of ['#winTopBar { display: none }', '#winTopBar .win-caption { opacity: 0 }', '#winTopBar .win-cap { pointer-events: none }',
+        '#winTopBar .win-caption { transform: translateY(-60px) }', '#winTopBar .win-cap { width: 4px; min-width: 0 }']) {
+        const r = await add(css, 'прятки');
+        assert.match(r.error || `accepted: ${css}`, /the window buttons/);
+        assert.match(r.error, /taken back/);
+      }
+      // Styled, they stay: a colour or a rounder corner is fine.
+      const kept = await add('#winTopBar .win-cap { color: tomato; border-radius: 8px }', 'кнопки');
+      assert.equal(kept.error, null, kept.error);
+    }
   } finally { await s.close(); }
 });
 
