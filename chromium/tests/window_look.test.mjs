@@ -184,6 +184,8 @@ test('an agent can only set known parts, and what protects the person can’t be
     await mcp.call('change_window_look', { name: 'всё', parts: { address: 'top', density: 'compact', text_size: 18, gap: 0, corners: 24, color: '#ffffff', color_strength: 100,
       hide: ['back_forward', 'reload', 'copy_link', 'favorites', 'space_name', 'today_header', 'new_tab_button'] } });
     await b.waitFor(`app.hasAttribute('look-hide') && app.getAttribute('look-hide').includes('favorites')`);
+    // (The sidebar draws its bottom row again for the new density: wait for it.)
+    await b.waitFor(`!!${SB}.getElementById('missionButton')`);
     await s.shot('8-limits');
     const seen = (el) => b.eval(`(() => { const r = ${el}.getBoundingClientRect(); return r.width > 10 && r.height > 10 && r.right <= innerWidth && r.bottom <= innerHeight; })()`);
     assert.ok(await seen(`${SB}.getElementById('missionButton')`), 'Mission Control');
@@ -237,6 +239,30 @@ test('tabs top: a strip, then the address, then the page; and back exactly as it
     assert.ok(now.page[2] >= win[0] - 10 && now.page[1] + now.page[3] >= win[1] - 6, JSON.stringify(now));
     if (MAC) assert.ok(now.top[0] <= 12, 'Back starts at the left edge');
     if (MAC) assert.ok(await b.eval(`${SB}.querySelector('.space-header').getBoundingClientRect().x`) >= 70, 'the traffic lights have their room');
+    // The window moves by the strip's empty part; a tab and the caption buttons stay the page's.
+    // (On Windows the app's fullscreen-mode attribute is there, empty, out of full screen: the
+    // strip had no drag area at all; and the caption buttons, earlier in the page, lost to it.)
+    const hit = (x, y) => b.eval(`app.$.tabstrip.handler_.testWindowHit(${Math.round(x)}, ${Math.round(y)}).then((r) => r.what.split(" ")[0])`);
+    const checkStrip = async () => {
+      const plus = await b.eval(boxOf(`${SB}.getElementById('newTabButton')`));
+      const icon = await b.eval(boxOf(`${SB}.getElementById('downloadsButton')`));
+      const tab = await b.eval(boxOf(`${rowsOf}[0]`));
+      assert.equal(await hit((plus[0] + plus[2] + icon[0]) / 2, 20), 'drag', `empty strip ${plus} ${icon}`);
+      assert.equal(await hit(tab[0] + tab[2] / 2, tab[1] + tab[3] / 2), 'page', 'a tab');
+      for (const cap of await b.eval(`JSON.stringify([...app.shadowRoot.querySelectorAll('.win-cap')].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }))`).then(JSON.parse)) {
+        assert.equal(await hit(cap[0], cap[1]), 'page', `caption button at ${cap}`);
+      }
+    };
+    await checkStrip();
+    if (process.platform === 'win32') {
+      await b.click(`[...app.shadowRoot.querySelectorAll('.win-cap')].find((e) => e.title === 'Maximize')`);
+      await b.waitFor(`innerWidth > ${win[0]}`);
+      await sleep(400);
+      await checkStrip();
+      await b.click(`[...app.shadowRoot.querySelectorAll('.win-cap')].find((e) => /Restore|Maximize/.test(e.title))`);
+      await b.waitFor(`innerWidth === ${win[0]}`);
+      await sleep(400);
+    }
     // Hide Sidebar has nothing to hide.
     await b.eval(`app.onMeridianToggleSidebar_()`);
     assert.equal(await b.eval(`app.hasAttribute('sidebar-hidden')`), false);
