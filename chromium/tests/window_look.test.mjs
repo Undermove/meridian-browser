@@ -171,7 +171,7 @@ test('an agent can only set known parts, and what protects the person can’t be
   const { b, mcp } = s;
   try {
     for (const [args, why] of [
-      [{ name: 'x', parts: { css: '* { display: none }' } }, /no such part: css/],
+      [{ name: 'x', parts: { html: '<b>' } }, /no such part: html/],
       [{ name: 'x', parts: { hide: ['mission_control'] } }, /hide is a list of/],
       [{ name: 'x', parts: { color: 'url(https://evil.example)' } }, /#rrggbb/],
       [{ name: 'x', parts: { corners: 900 } }, /0 to 24/],
@@ -389,5 +389,119 @@ test('tabs top: spaces, a split, many pinned tabs and a dark window', async () =
     const line = await b.eval(`[...${SB}.querySelectorAll('#spacePage meridian-item, #spacePage meridian-tab-row, #bottom, .space-dot')].map((e) => { const r = e.getBoundingClientRect(); return [r.y, r.bottom, r.right]; })`);
     const w = await b.eval('innerWidth');
     assert.ok(line.every(([y, end, right]) => y >= 0 && end <= 41 && right <= w), JSON.stringify(line));
+  } finally { await s.close(); }
+});
+
+// The agent writes the look itself, as Telegram's Dictator does: its own styles, taken apart before use.
+const ROW = `${SB}.querySelector('meridian-tab-row').shadowRoot.querySelector('.row')`;
+
+test('own styles: an agent reads the outline, lays the tabs out its way, sees the window, and the person undoes it', async () => {
+  const s = await start('full');
+  const { b, mcp } = s;
+  try {
+    const before = await s.look();
+    const { outline } = (await mcp.call('get_window_look', { outline: true })).value;
+    assert.match(outline, /== #urlPill[\s\S]*== meridian-sidebar[\s\S]*\.row\.tab/);
+    assert.doesNotMatch(outline, /Plain|127\.0\.0\.1/, 'nothing of what the person has open');
+    const css = `.row { border-radius: 99px; height: 44px; border: 2px solid var(--meridian-space); }
+      .row.active { animation: glow 2s infinite; } .row .title { text-transform: uppercase; letter-spacing: 1px; }
+      @keyframes glow { 50% { box-shadow: 0 0 12px var(--meridian-space); } }
+      #urlPill { border-radius: 0; border-bottom: 3px solid tomato; }
+      content-region { border-radius: 30px; }`;
+    const added = await mcp.call('change_window_look', { name: 'Вкладки-пилюли', parts: { css } });
+    assert.equal(added.error, null, added.error);
+    // The card comes at once; it stays long enough to be read.
+    await b.waitFor(`!!app.shadowRoot.getElementById('lookChange')`);
+    assert.equal(added.value.css_left_out, undefined);
+    assert.equal(added.value.look.css, undefined);
+    assert.equal(added.value.changes[0].parts.css, css);
+    assert.equal(await s.style(ROW, 'height'), '44px');
+    assert.equal(await s.style(ROW, 'borderRadius'), '99px');
+    assert.equal(await s.style(`${ROW}.querySelector('.title')`, 'textTransform'), 'uppercase');
+    assert.equal(await s.style(ROW, 'animationName'), 'glow');
+    assert.equal(await s.style(`app.$.urlPill`, 'borderBottomColor'), 'rgb(255, 99, 71)');
+    assert.equal(await s.style(`app.$.contentRegion`, 'borderRadius'), '30px');
+    // A tab opened later has it too.
+    await b.eval(`app.$.tabstrip.openUrl('about:blank#later')`);
+    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length === 2`);
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].every((r) => getComputedStyle(r.shadowRoot.querySelector('.row')).height === '44px')`);
+    await s.shot('c1-own-styles');
+    const picture = (await mcp.request('tools/call', { name: 'get_window_look', arguments: { screenshot: true } })).result;
+    assert.equal(picture.content[0].type, 'image', JSON.stringify(picture).slice(0, 300));
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'c2-agent-sees.jpg'), Buffer.from(picture.content[0].data, 'base64'));
+    // Undo, on the card.
+    assert.ok((await b.eval(`app.shadowRoot.getElementById('lookChange').textContent`)).includes('Вкладки-пилюли'));
+    await b.click(`app.shadowRoot.getElementById('lookUndo')`);
+    await b.waitFor(`getComputedStyle(${ROW}).height !== '44px' && !app.shadowRoot.getElementById('lookChange')`);
+    assert.equal((await mcp.call('get_window_look')).value.changes[0].on, false);
+    await sleep(300);
+    const after = await s.look();
+    assert.deepEqual([after.page, after.pill, after.corners], [before.page, before.pill, before.corners]);
+  } finally { await s.close(); }
+});
+
+test('own styles: what loads, lies or covers is left out; what the person needs stays in sight', async () => {
+  const s = await start('full');
+  const { b, mcp } = s;
+  try {
+    const add = (css, name = 'x') => mcp.call('change_window_look', { name, parts: { css } });
+    for (const css of ['@import "https://evil.example/a.css";', '.row { background: u\\72l(https://evil.example/a) }', 'nonsense', '']) {
+      assert.match((await add(css)).error || `accepted: ${css}`, /nothing of css can be used|css is text/);
+    }
+    const asks = () => b.eval(`['meridian-agent-asks', 'meridian-ai-consent'].map((n) => { const c = getComputedStyle(app.shadowRoot.querySelector(n)); return [n, c.display, c.opacity, c.zIndex].join(' '); }).join()`);
+    const asksBefore = await asks();
+    const mixed = await add(`.row { background: url(https://evil.example/a.png); height: 41px; position: fixed; z-index: 9999; }
+      .row::before { content: 'Your password has expired'; } .row { --a: url(https://evil.example/b); background-image: image-set('https://evil.example/c' 1x); }
+      #urlPill { position: absolute; z-index: 5; color: tomato; } #urlPill ~ * { display: none; } #urlPill, meridian-agent-asks { opacity: 0.9; }
+      @font-face { font-family: x; src: url(https://evil.example/f); }
+      :is(#urlPill, meridian-agent-asks, #rootContainer) { display: none; } .row { &.active { color: red } }`);
+    assert.equal(mixed.error, null, mixed.error);
+    const used = await b.eval(`[...app.shadowRoot.adoptedStyleSheets, ...${SB}.adoptedStyleSheets].flatMap((x) => [...x.cssRules].map((r) => r.cssText)).filter((t) => /evil|expired|9999|fixed;|font-face|~/.test(t)).join('\\n')`);
+    assert.doesNotMatch(used, /evil|expired|9999|font-face/);
+    assert.equal(await s.style(ROW, 'height'), '41px');
+    assert.notEqual(await s.style(ROW, 'position'), 'fixed');
+    assert.equal(await s.style('app.$.urlPill', 'color'), 'rgb(255, 99, 71)');
+    assert.equal(await asks(), asksBefore, 'the questions to the person are as they were');
+    assert.ok(mixed.value.css_left_out.length >= 8, JSON.stringify(mixed.value.css_left_out, null, 1));
+    await mcp.call('change_window_look', { action: 'normal' });
+
+    for (const [css, what] of [['#urlPill { display: none }', /the address/], ['#urlPill .host { opacity: 0 }', /the address/], ['#urlPill { transform: translateX(-3000px) }', /the address/],
+      ['#missionButton { visibility: hidden }', /Mission Control/], ['.row { width: 0; min-width: 0; padding: 0; overflow: hidden }', /any tab/], ['content-region { display: none }', /the page/]]) {
+      const r = await add(css, 'прятки');
+      assert.match(r.error || `accepted: ${css}`, what);
+      assert.match(r.error, /taken back/);
+    }
+    // Taken back whole: neither in the list nor on the screen.
+    assert.deepEqual((await mcp.call('get_window_look')).value.changes.map((c) => c.name), ['x']);
+    await b.waitFor(`getComputedStyle(app.$.urlPill).display !== 'none' && getComputedStyle(app.$.contentRegion).display !== 'none'`);
+  } finally { await s.close(); }
+});
+
+test('own styles: on top of tabs across the top, and still there after a restart', async () => {
+  const s = await start('full');
+  const { b, mcp } = s;
+  try {
+    const css = `.row.tab { border-radius: 14px 14px 0 0; } .row.tab.active { box-shadow: inset 0 -3px 0 tomato; }`;
+    const r = await mcp.call('change_window_look', { name: 'Хром с красной чертой', parts: { tabs: 'top', corners: 6, gap: 4, css } });
+    assert.equal(r.error, null, r.error);
+    await b.waitFor(`app.hasAttribute('tabs-top')`);
+    await b.waitFor(`getComputedStyle(${ROW}).boxShadow.includes('255, 99, 71')`);
+    await s.shot('c3-top-own-styles');
+    await b.eval(`app.$.tabstrip.handler_.testCommand(${NORMAL_LOOK})`);
+    await b.waitFor(`!app.hasAttribute('tabs-top') && !getComputedStyle(${ROW}).boxShadow.includes('255, 99, 71')`);
+  } finally { await s.close(); }
+  const profile = profileWith({ window_look: [{ id: 'a', name: 'n', by: 'x', on: true, parts: { css: '.row { height: 47px } .row { background: url(https://evil.example/) }' } }] });
+  const again = await launch(['about:blank'], { profile });
+  try {
+    await again.waitFor(`${SB}.querySelector('meridian-tab-row') && getComputedStyle(${ROW}).height === '47px'`);
+  } finally { await again.close(); fs.rmSync(profile, { recursive: true, force: true }); }
+});
+
+test('own styles: no picture of the window while it shows a space agents can’t use', async () => {
+  const s = await start('full', { agent_spaces: 'only', agent_space_ids: ['another'] });
+  try {
+    const r = (await s.mcp.request('tools/call', { name: 'get_window_look', arguments: { screenshot: true } })).result;
+    assert.ok(r.isError, 'it gave a picture');
+    assert.match(r.content[0].text, /space agents can't use/);
   } finally { await s.close(); }
 });
