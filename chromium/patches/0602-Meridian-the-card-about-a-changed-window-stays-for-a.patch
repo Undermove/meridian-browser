@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 25 Dec 2026 15:48:51 +0400
+Subject: [PATCH 603/603] Meridian: the card about a changed window stays for a
+ minute
+
+The person often asks in a terminal and comes back to the window later:
+Undo was gone after 12 seconds.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/app.ts | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index c955b697499..6a753fbf048 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -372,8 +372,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     router.showLookChange.addListener((id: string, name: string) => {
+       this.lookChange_ = {id, name};
+       clearTimeout(this.lookChangeTimer_);
++      // A minute: they asked in a terminal, maybe, and come back to look.
+       this.lookChangeTimer_ =
+-          setTimeout(() => this.lookChange_ = null, 12000);
++          setTimeout(() => this.lookChange_ = null, 60000);
+     });
+     this.trackedElementManager_.startTracking(
+         this.$.urlPill, 'kLocationBarElementId');
