@@ -1,0 +1,740 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 25 Dec 2026 14:26:05 +0400
+Subject: [PATCH 599/599] Meridian: tabs across the top on request (window
+ look, tabs: top)
+
+A strip of tabs, the address in the bar under it, then the page, as in
+Chrome. The strip is the sidebar's own element laid out in a row: pinned
+tabs are icons, folders open inside it, Today's tabs shrink and then
+scroll, New Tab stays in sight. Drags land by where the pointer is along
+the strip. Hide Sidebar and the sidebar's side wait until it is back.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_tools.json   |   4 +-
+ chrome/browser/meridian/sidebar.mojom         |   2 +
+ chrome/browser/meridian/sidebar_handler.cc    |   1 +
+ chrome/browser/meridian/window_look.cc        |   1 +
+ .../browser/meridian/window_look_unittest.cc  |   1 +
+ .../browser/resources/webui_browser/app.css   | 109 ++++++++++
+ .../resources/webui_browser/app.html.ts       |   1 +
+ chrome/browser/resources/webui_browser/app.ts |  27 ++-
+ .../resources/webui_browser/meridian/rows.css |  82 ++++++++
+ .../webui_browser/meridian/sidebar.css        | 196 ++++++++++++++++++
+ .../webui_browser/meridian/sidebar.ts         |  54 ++++-
+ .../webui_browser/meridian/tab_row.ts         |   1 +
+ 12 files changed, 466 insertions(+), 13 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 4cc8a39f87d..ccc55b4b80f 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -814,7 +814,7 @@
+  {
+   "name": "change_window_look",
+   "access": "write",
+-  "description": "Change how the Meridian window itself looks, when the person asks for it (\"make it like Chrome\", \"tighter\", \"calmer colour\"). For a website's look use set_boost. It applies at once in every window and is kept as one change in a list, so the person can undo exactly it. Make one change per request, with only the parts it needs. \"Like Chrome\": address top, corners 0 to 8, gap 0 to 4; tabs stay in the sidebar for now, so say that. If they don't like it, use action off or remove with its id. The person can always choose View > Back to Normal Look in the menu bar. Returns the look and all changes.",
++  "description": "Change how the Meridian window itself looks, when the person asks for it (\"make it like Chrome\", \"tighter\", \"calmer colour\"). For a website's look use set_boost. It applies at once in every window and is kept as one change in a list, so the person can undo exactly it. Make one change per request, with only the parts it needs. \"Like Chrome\": tabs top, corners 0 to 8, gap 0 to 4. If they don't like it, use action off or remove with its id. The person can always choose View > Back to Normal Look in the menu bar. Returns the look and all changes.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
+@@ -835,7 +835,7 @@
+     },
+     "parts": {
+      "type": "object",
+-     "description": "For add. address: \"sidebar\" (Meridian's own, above the tabs) or \"top\" (Back, Forward, Reload and the address in one bar across the top of the window, as in Chrome or Safari; on Windows they are always there). density: \"normal\" or \"compact\" (shorter rows, more tabs in view). sidebar_side: \"left\" or \"right\". corners: 0 to 24, roundness of the page and the rows in pixels (Meridian's own: 10). gap: 0 to 20, the space around the page in pixels (own: 8; 0 puts the page against the edges). text_size: 11 to 18, tab titles in pixels (own: 14). color: \"#rrggbb\", the window's colour in every space instead of each space's own. color_strength: 0 to 100, how much of that colour shows (own: 38 light, 30 dark; Meridian lowers it if text would be hard to read). hide: a list of what not to show, any of back_forward, reload, copy_link, favorites, space_name, today_header, new_tab_button (their shortcuts keep working); it replaces the hide of earlier changes."
++     "description": "For add. address: \"sidebar\" (Meridian's own, above the tabs) or \"top\" (Back, Forward, Reload and the address in one bar across the top of the window, as in Chrome or Safari; on Windows they are always there). tabs: \"sidebar\" (own) or \"top\" (a strip of tabs across the top of the window with the address under it, as in Chrome: pinned tabs show as icons, folders open inside the strip, the spaces are at its right end; the address goes to the top with them, and Hide Sidebar and sidebar_side do nothing meanwhile). density: \"normal\" or \"compact\" (shorter rows, more tabs in view). sidebar_side: \"left\" or \"right\". corners: 0 to 24, roundness of the page and the rows in pixels (Meridian's own: 10). gap: 0 to 20, the space around the page in pixels (own: 8; 0 puts the page against the edges). text_size: 11 to 18, tab titles in pixels (own: 14). color: \"#rrggbb\", the window's colour in every space instead of each space's own. color_strength: 0 to 100, how much of that colour shows (own: 38 light, 30 dark; Meridian lowers it if text would be hard to read). hide: a list of what not to show, any of back_forward, reload, copy_link, favorites, space_name, today_header, new_tab_button (their shortcuts keep working); it replaces the hide of earlier changes."
+     },
+     "id": {
+      "type": "string",
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 184dd0a65af..c8754e2b172 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -171,6 +171,8 @@ struct ArchivedTab {
+ // others are Meridian's own.
+ struct WindowLook {
+   bool address_top;
++  // The tabs in a strip across the top, the address in a bar under it.
++  bool tabs_top;
+   bool compact;
+   int32? corners;
+   int32? gap;
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 7b267017889..e5b12481a00 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -4494,6 +4494,7 @@ mojom::WindowLookPtr LookFor(const base::DictValue& parts) {
+     return s && *s == value;
+   };
+   look->address_top = is("address", "top");
++  look->tabs_top = is("tabs", "top");
+   look->compact = is("density", "compact");
+   look->corners = parts.FindInt("corners");
+   look->gap = parts.FindInt("gap");
+diff --git a/chrome/browser/meridian/window_look.cc b/chrome/browser/meridian/window_look.cc
+index db70d4f92ce..26c3b4e30fd 100644
+--- a/chrome/browser/meridian/window_look.cc
++++ b/chrome/browser/meridian/window_look.cc
+@@ -30,6 +30,7 @@ constexpr Choice kChoices[] = {
+     {"address", {"sidebar", "top"}},
+     {"density", {"normal", "compact"}},
+     {"sidebar_side", {"left", "right"}},
++    {"tabs", {"sidebar", "top"}},
+ };
+ 
+ struct Range {
+diff --git a/chrome/browser/meridian/window_look_unittest.cc b/chrome/browser/meridian/window_look_unittest.cc
+index 29acab2bce7..8264861007e 100644
+--- a/chrome/browser/meridian/window_look_unittest.cc
++++ b/chrome/browser/meridian/window_look_unittest.cc
+@@ -19,6 +19,7 @@ TEST(MeridianWindowLookTest, ChecksParts) {
+   base::DictValue clean;
+   EXPECT_EQ("", Check(base::DictValue()
+                           .Set("address", "top")
++                          .Set("tabs", "top")
+                           .Set("corners", 0)
+                           .Set("color", "#AABBCC")
+                           .Set("hide", base::ListValue()
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 73e844d11cd..c15ee916965 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -1276,3 +1276,112 @@ cr-icon-button[hidden] {
+ :host([look-hide~='copy_link']) #copyLinkButton {
+   display: none;
+ }
++
++/* The tabs in a strip across the top, the address in the bar under it
++ * (window_look.h, tabs: top), as in Chrome. The strip is the sidebar's own
++ * element (sidebar.css, [horizontal]). */
++:host([tabs-top]) #rootContainer {
++  flex-direction: column;
++  padding-top: 0;
++}
++
++:host([tabs-top]) #sidebar {
++  order: 1;
++  width: 100%;
++  height: 40px;
++  flex-direction: row;
++  align-items: center;
++  padding: 0 8px 0 78px;
++}
++
++:host([tabs-top][fullscreen-mode='browser']) #sidebar {
++  padding-left: 8px;
++}
++
++/* The strip is what the window moves by, around the tabs (they are no-drag,
++ * sidebar.css). */
++:host([tabs-top]:not([fullscreen-mode])) #sidebar::before {
++  display: block;
++}
++
++:host([tabs-top]) #sidebarResize,
++:host([tabs-top]) #sidebarToggle {
++  display: none;
++}
++
++/* Not positioned: Windows's caption buttons go to the corner of the window,
++ * at the end of the strip. (A flex item takes its z-index all the same.) */
++:host([tabs-top]) #winTopBar {
++  order: 2;
++  position: static;
++  flex: none;
++}
++
++:host([tabs-top]) #winTopLeft {
++  width: auto;
++}
++
++:host([tabs-top]) #winTopLeft #sidebarTop {
++  padding-left: 0;
++}
++
++:host([tabs-top]) #winTopBar #urlPill {
++  width: 100%;
++}
++
++:host([tabs-top]) #winTopCenter {
++  padding-right: 10px;
++}
++
++:host([tabs-top][os-win]) #sidebar {
++  padding: 0 150px 0 8px;
++}
++
++:host([tabs-top][os-win]) #winTopBar .win-caption {
++  position: absolute;
++  top: 0;
++  right: 0;
++  height: 40px;
++}
++
++:host([tabs-top]) #main {
++  order: 3;
++  min-height: 0;
++}
++
++:host([tabs-top]:not([fullscreen-mode='tab'])) #main {
++  padding: 0 var(--meridian-gap) var(--meridian-gap);
++}
++
++:host([tabs-top]) #main::before {
++  display: none;
++}
++
++:host([tabs-top]) #home,
++:host([tabs-top]) #chat {
++  inset: 0 calc(var(--meridian-gap) + var(--ask-space, 0px))
++      var(--meridian-gap) var(--meridian-gap);
++}
++
++/* The Library at the left, under both bars; the page moves over for it. */
++:host([tabs-top]) #library {
++  top: calc(40px + var(--meridian-top-bar));
++}
++
++:host([tabs-top][library-open]) #sidebar {
++  width: 100%;
++}
++
++:host([tabs-top][library-open]) #sidebar > * {
++  visibility: visible;
++}
++
++:host([tabs-top][library-open]) #main {
++  margin-left: var(--meridian-library-w);
++  padding-left: 0;
++}
++
++:host([tabs-top][library-open]) #home,
++:host([tabs-top][library-open]) #chat {
++  left: 0;
++}
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index 16526491219..e482b948a6b 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -132,6 +132,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+     </meridian-boost-editor>
+     <meridian-boost-magic id="boostMagic"></meridian-boost-magic>
+     <meridian-sidebar id="tabstrip" ?private="${this.private_}"
++        ?horizontal="${this.tabsTop_}"
+         .developer="${this.developer_()}"
+         @tab-added="${this.onTabAdded_}"
+         @tab-closed="${this.onTabClosed_}" @tab-updated="${this.onTabUpdated_}"
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index bb3b3f6faaa..0bf9fd389cb 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -228,6 +228,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       sidebarRight_: {type: Boolean, reflect: true, attribute: 'sidebar-right'},
+       topBar_: {type: Boolean, reflect: true, attribute: 'top-bar'},
+       lookAddressTop_: {type: Boolean},
++      lookTabsTop_: {type: Boolean},
++      sideRight_: {type: Boolean},
++      tabsTop_: {type: Boolean, reflect: true, attribute: 'tabs-top'},
+       private_: {type: Boolean, reflect: true, attribute: 'private'},
+       showHome_: {state: true, type: Boolean},
+       agentOnPage_: {type: Boolean, reflect: true, attribute: 'agent-on-page'},
+@@ -302,6 +305,10 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected accessor sidebarRight_: boolean = false;
+   protected accessor topBar_: boolean = false;
+   protected accessor lookAddressTop_: boolean = false;
++  protected accessor lookTabsTop_: boolean = false;
++  // The side the person chose; sidebarRight_ is where the sidebar is.
++  protected accessor sideRight_: boolean = false;
++  protected accessor tabsTop_: boolean = false;
+   protected accessor private_: boolean = false;
+   // The active tab is a new tab: the home page shows instead.
+   protected accessor showHome_: boolean = false;
+@@ -708,6 +715,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   protected onMeridianWindowLook_(e: CustomEvent<WindowLook>) {
+     this.look_ = e.detail;
+     this.lookAddressTop_ = e.detail.addressTop;
++    this.lookTabsTop_ = e.detail.tabsTop;
+     this.setAttribute('look-hide', e.detail.hide.join(' '));
+     this.applyLook_();
+   }
+@@ -753,7 +761,19 @@ export class WebuiBrowserAppElement extends CrLitElement {
+ 
+   override willUpdate(changed: PropertyValues<this>) {
+     super.willUpdate(changed);
+-    this.topBar_ = isWindows || (this.lookAddressTop_ && !this.little_);
++    const tabsWereTop = this.tabsTop_;
++    this.tabsTop_ = this.lookTabsTop_ && !this.little_;
++    this.topBar_ = isWindows || this.tabsTop_ ||
++        (this.lookAddressTop_ && !this.little_);
++    // A strip across the top has no side and doesn't hide; the person's
++    // choices for the sidebar come back with it.
++    this.sidebarRight_ = this.sideRight_ && !this.tabsTop_;
++    if (this.tabsTop_) {
++      this.sidebarHidden_ = false;
++      this.sidebarPeek_ = false;
++    } else if (tabsWereTop) {
++      this.sidebarHidden_ = readSidebarHidden();
++    }
+   }
+ 
+   override updated(changed: PropertyValues<this>) {
+@@ -862,6 +882,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   }
+ 
+   protected onMeridianToggleSidebar_() {
++    if (this.tabsTop_) {
++      return;
++    }
+     // It is anchored to the URL pill, which moves or hides with the sidebar.
+     this.closeSiteControl_();
+     this.sidebarHidden_ = !this.sidebarHidden_;
+@@ -1360,7 +1383,7 @@ export class WebuiBrowserAppElement extends CrLitElement {
+   }
+ 
+   protected onMeridianSidebarSide_(e: CustomEvent<boolean>) {
+-    this.sidebarRight_ = e.detail;
++    this.sideRight_ = e.detail;
+   }
+ 
+   protected onMeridianDesignerTools_(e: CustomEvent<boolean>) {
+diff --git a/chrome/browser/resources/webui_browser/meridian/rows.css b/chrome/browser/resources/webui_browser/meridian/rows.css
+index 6fda35aa772..6ded153686c 100644
+--- a/chrome/browser/resources/webui_browser/meridian/rows.css
++++ b/chrome/browser/resources/webui_browser/meridian/rows.css
+@@ -478,3 +478,85 @@ input.rename {
+   font-size: 9px;
+   line-height: 1;
+ }
++
++/* The tabs in a strip across the top (sidebar.css, [horizontal]). */
++:host(meridian-tab-row:not([half])):host-context(meridian-sidebar[horizontal]) {
++  flex: 0 1 200px;
++  min-width: 44px;
++}
++
++/* The open tab keeps its name among many. */
++:host(meridian-tab-row[active]:not([half])):host-context(meridian-sidebar[horizontal]) {
++  min-width: 130px;
++}
++
++:host(meridian-item):host-context(meridian-sidebar[horizontal]) {
++  flex: none;
++}
++
++:host-context(meridian-sidebar[horizontal]) .row {
++  height: 30px;
++  gap: 8px;
++}
++
++:host-context(meridian-sidebar[horizontal]) .row.tab {
++  padding: 0 4px 0 10px;
++  overflow: hidden;
++}
++
++:host-context(meridian-sidebar[horizontal]) .fav {
++  width: 38px;
++  height: 30px;
++}
++
++/* A pinned tab is its icon (its name is the tooltip), as in Chrome. */
++:host(:not([half])):host-context(meridian-sidebar[horizontal]) .row.pinned {
++  width: auto;
++  min-width: 34px;
++  padding: 0 8px;
++  gap: 4px;
++  justify-content: center;
++}
++
++:host(:not([half])):host-context(meridian-sidebar[horizontal])
++    .row.pinned > :is(.title, .close, .reset) {
++  display: none;
++}
++
++:host-context(meridian-sidebar[horizontal]) .row.pinned > input.rename {
++  width: 160px;
++}
++
++/* A folder opens inside the strip, its tabs after its name. */
++:host-context(meridian-sidebar[horizontal]) .folder-wrap,
++:host-context(meridian-sidebar[horizontal]) .folder-wrap:not(.collapsed) > .children {
++  display: flex;
++  align-items: center;
++  gap: 2px;
++}
++
++:host-context(meridian-sidebar[horizontal]) .row.folder {
++  width: auto;
++  max-width: 150px;
++  padding: 0 8px;
++  gap: 6px;
++}
++
++/* Where a dropped tab lands: a line between two of them. */
++:host-context(meridian-sidebar[horizontal]) .row.drop-before::before,
++:host-context(meridian-sidebar[horizontal]) .row.drop-after::after {
++  top: 4px;
++  bottom: 4px;
++  width: 2px;
++  height: auto;
++}
++
++:host-context(meridian-sidebar[horizontal]) .row.drop-before::before {
++  left: 0;
++  right: auto;
++}
++
++:host-context(meridian-sidebar[horizontal]) .row.drop-after::after {
++  left: auto;
++  right: 0;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index 69adf386c63..e8296f7908b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -710,3 +710,199 @@ button {
+   margin-left: auto;
+   opacity: 0.7;
+ }
++
++/* ------------------------------------------------------------ on top */
++/* The tabs in a strip across the top (window_look.h, tabs: top): the same
++ * elements in a row. Pinned tabs are icons, Today's tabs share the room and
++ * shrink, then the strip scrolls. The rows' own part is in rows.css. */
++:host([horizontal]) {
++  flex-direction: row;
++  align-items: center;
++  gap: 6px;
++  height: 100%;
++  min-width: 0;
++}
++
++:host([horizontal]) :is(meridian-fav, meridian-item, meridian-tab-row,
++    button, input, .space-header, .player, .split-row, #menu, #submenu,
++    #downloads) {
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++:host([horizontal]) #favorites {
++  display: flex;
++  flex: none;
++  gap: 4px;
++  margin: 0;
++}
++
++:host([horizontal][dragging]) #favorites.empty {
++  min-height: 30px;
++  align-items: center;
++  padding: 0 8px;
++}
++
++:host([horizontal]) #pages {
++  height: 100%;
++  min-width: 0;
++  margin: 0;
++}
++
++:host([horizontal]) :is(#spacePage, #ghostPage) {
++  display: flex;
++  align-items: center;
++  gap: 2px;
++  padding: 0 2px;
++}
++
++:host([horizontal]) #spacePage {
++  overflow-x: auto;
++  overflow-y: hidden;
++}
++
++:host([horizontal]) #spacePage::-webkit-scrollbar {
++  height: 0;
++}
++
++/* Their rows are the strip's own, so that they shrink together. */
++:host([horizontal]) :is(#pinned, #ghostPage .pinned, #today) {
++  display: contents;
++}
++
++:host([horizontal]) .space-header {
++  flex: none;
++  gap: 6px;
++  max-width: 160px;
++  height: 30px;
++  padding: 0 8px;
++}
++
++:host([horizontal]) .space-name {
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++:host([horizontal]) .divider {
++  flex: none;
++  width: 1px;
++  height: 16px;
++  margin: 0 6px;
++  background: var(--meridian-border);
++}
++
++:host([horizontal]) .divider::after,
++:host([horizontal]) .divider > * {
++  display: none;
++}
++
++/* After the last tab. */
++:host([horizontal]) .row.new-tab {
++  order: 1;
++  flex: none;
++  width: 30px;
++  height: 30px;
++  padding: 0;
++  justify-content: center;
++  /* In sight at the end of the strip when it scrolls. */
++  position: sticky;
++  right: 0;
++  z-index: 1;
++  /* The window's own colour (app.css), so that a tab under it doesn't show. */
++  --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6);
++  background: var(--strip);
++  box-shadow: -6px 0 6px var(--strip);
++}
++
++@media (prefers-color-scheme: dark) {
++  :host([horizontal]) .row.new-tab {
++    --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a);
++  }
++}
++
++:host([horizontal][private]) .row.new-tab {
++  --strip: #26262c;
++}
++
++:host([horizontal]) .row.new-tab:hover {
++  background: linear-gradient(var(--meridian-row-hover), var(--meridian-row-hover)),
++      var(--strip);
++}
++
++:host([horizontal]) .row.new-tab .title {
++  display: none;
++}
++
++:host([horizontal]) .split-row {
++  flex: 0 1 300px;
++  min-width: 96px;
++}
++
++:host([horizontal]) .split-row::after {
++  top: 7px;
++  bottom: 7px;
++}
++
++:host([horizontal]) .agent-group {
++  flex: none;
++  display: flex;
++  align-items: center;
++  gap: 2px;
++  margin: 0;
++  padding: 0 2px;
++}
++
++:host([horizontal]) .agent-group-head {
++  max-width: 150px;
++  padding: 0 4px;
++}
++
++:host([horizontal]) .update-banner {
++  flex: none;
++  height: 28px;
++  margin: 0;
++  padding: 0 10px;
++  white-space: nowrap;
++}
++
++:host([horizontal]) .player {
++  flex: none;
++  max-width: 220px;
++  height: 30px;
++  box-sizing: border-box;
++  margin: 0;
++  padding: 0 4px 0 8px;
++  border-radius: 9px;
++}
++
++:host([horizontal]) .player-sub {
++  display: none;
++}
++
++:host([horizontal]) #bottom {
++  flex: none;
++  padding: 0;
++}
++
++:host([horizontal]) #spaceDots {
++  flex: none;
++  max-width: 220px;
++}
++
++/* What opened upward from the sidebar's foot opens downward. */
++:host([horizontal]) #downloads {
++  top: calc(100% + 4px);
++  bottom: auto;
++  left: auto;
++  right: 0;
++  width: 300px;
++}
++
++:host([horizontal]) #spacesHint {
++  top: calc(100% + 6px);
++  bottom: auto;
++  left: auto;
++  right: 0;
++  width: 260px;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index eb6570ee753..77267fce47b 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -801,6 +801,12 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return null;
+   }
+ 
++  // How far along the row the pointer is, 0 to 1, the way the list runs.
++  private along_(e: DragEvent, r: DOMRect): number {
++    return this.horizontal_ ? (e.clientX - r.left) / r.width :
++                              (e.clientY - r.top) / r.height;
++  }
++
+   // Where a drop at the pointer would go.
+   private dropTarget_(e: DragEvent):
+       {el: HTMLElement, pos?: 'before'|'after'|'into', zone?: string,
+@@ -815,7 +821,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       }
+       if (el.dataset['item'] && el.classList.contains('row')) {
+         const r = el.getBoundingClientRect();
+-        const y = (e.clientY - r.top) / r.height;
++        const y = this.along_(e, r);
+         if (el.classList.contains('folder')) {
+           return {el, pos: y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'into'};
+         }
+@@ -823,7 +829,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       }
+       if (el.dataset['tab'] && el.classList.contains('row')) {
+         const r = el.getBoundingClientRect();
+-        const y = (e.clientY - r.top) / r.height;
++        const y = this.along_(e, r);
+         if (y > 0.25 && y < 0.75 && this.canSplitOnto_(el.dataset['tab'])) {
+           // Which half of the split the dropped tab takes (Arc).
+           const side = e.clientX < r.left + r.width / 2 ? 'left' : 'right';
+@@ -1511,7 +1517,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+     }
+     const v = page.getBoundingClientRect();
+     const r = row.getBoundingClientRect();
+-    if (r.top >= v.top - 1 && r.bottom <= v.bottom + 1) {
++    if (r.top >= v.top - 1 && r.bottom <= v.bottom + 1 &&
++        r.left >= v.left - 1 && r.right <= v.right + 1) {
+       this.pickedInView_ = {at: performance.now(), ...picked};
+     }
+   }
+@@ -2065,7 +2072,24 @@ export class MeridianSidebarElement extends CrLitElement implements
+     return this.shadowRoot.getElementById('pages')?.clientWidth || 260;
+   }
+ 
++  // The tabs are a strip across the top (window_look.h, tabs: top).
++  private get horizontal_(): boolean {
++    return this.hasAttribute('horizontal');
++  }
++
+   private onSwipeWheel_ = (e: WheelEvent) => {
++    if (this.horizontal_) {
++      // Either way of the wheel moves the strip along; spaces change by
++      // their icons and keys.
++      const page = this.shadowRoot.getElementById('spacePage');
++      if (page && !this.menu_ && !e.ctrlKey &&
++          e.composedPath().includes(page)) {
++        e.preventDefault();
++        page.scrollLeft +=
++            Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
++      }
++      return;
++    }
+     if ((this.state_?.spaces.length || 0) < 2 || e.ctrlKey ||
+         this.state_?.offTheRecord || this.menu_ || this.slidTo_) {
+       return;
+@@ -2381,7 +2405,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+   private lookChanged_(): boolean {
+     const look = this.state_?.look;
+     return !!look &&
+-        (look.addressTop || look.compact || !!look.color ||
++        (look.addressTop || look.tabsTop || look.compact || !!look.color ||
+          look.hide.length > 0 ||
+          [look.corners, look.gap, look.textSize, look.colorStrength].some(
+              v => v !== null));
+@@ -2584,7 +2608,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       // The neighbour sliding in shows where it was left.
+       const ghost = this.shadowRoot.getElementById('ghostPage');
+       if (ghost && this.ghost_) {
+-        ghost.scrollTop = this.scrollOf_.get(this.ghost_.id) ?? 0;
++        this.scrollTo_(ghost, this.scrollOf_.get(this.ghost_.id) ?? 0);
+       }
+       this.paintSlide_();
+     }
+@@ -2686,19 +2710,30 @@ export class MeridianSidebarElement extends CrLitElement implements
+       return;
+     }
+     const want = this.scrollOf_.get(spaceId) ?? 0;
+-    page.scrollTop = want;
++    this.scrollTo_(page, want);
+     const rows = [...page.querySelectorAll<HTMLElement&{updateComplete: Promise<unknown>}>(
+         'meridian-tab-row, meridian-item')];
+     await Promise.all(rows.map(r => r.updateComplete));
+     if (this.shownSpaceId_ === spaceId) {
+-      page.scrollTop = want;
++      this.scrollTo_(page, want);
+       this.scrollOf_.set(spaceId, want);
+     }
+   }
+ 
++  private scrollTo_(page: HTMLElement, at: number) {
++    if (this.horizontal_) {
++      page.scrollLeft = at;
++    } else {
++      page.scrollTop = at;
++    }
++  }
++
+   protected onPageScroll_(e: Event) {
+     if (this.shownSpaceId_) {
+-      this.scrollOf_.set(this.shownSpaceId_, (e.target as HTMLElement).scrollTop);
++      const page = e.target as HTMLElement;
++      this.scrollOf_.set(
++          this.shownSpaceId_,
++          this.horizontal_ ? page.scrollLeft : page.scrollTop);
+     }
+   }
+ 
+@@ -3438,7 +3473,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+     };
+     if (menu.plus) {
+       place(this.$.menu, menu.x - this.$.menu.offsetWidth,
+-            menu.y - this.$.menu.offsetHeight);
++            this.horizontal_ ? menu.y + 40 :
++                               menu.y - this.$.menu.offsetHeight);
+     } else {
+       place(this.$.menu, menu.x, menu.y);
+     }
+diff --git a/chrome/browser/resources/webui_browser/meridian/tab_row.ts b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
+index a7ce9806d50..ac6f06c2914 100644
+--- a/chrome/browser/resources/webui_browser/meridian/tab_row.ts
++++ b/chrome/browser/resources/webui_browser/meridian/tab_row.ts
+@@ -95,6 +95,7 @@ export class MeridianTabRowElement extends CrLitElement {
+ 
+   override willUpdate(changed: PropertyValues<this>) {
+     super.willUpdate(changed);
++    this.toggleAttribute('active', !!this.tab?.isActive);
+     this.agent = !!this.tab && this.tab.id === this.agentTab;
+     if (this.host) {
+       this.favicon_ = this.host.faviconFor(null, this.tab);

@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Fri, 25 Dec 2026 14:23:23 +0400
+Subject: [PATCH 598/599] Meridian: a pinned tab opened again keeps its name
+ while its page loads
+
+It showed "/ Untitled" for a moment: about:blank, before the page answers,
+was taken for the person leaving the pinned page.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/resources/webui_browser/meridian/sidebar.ts | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index ec5da05cbbf..eb6570ee753 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -605,7 +605,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   // A pinned tab that has wandered away from its home URL shows "/".
+   awayFromHome(item: Item, tab: Tab|null): boolean {
+-    if (!tab || item.isFolder) {
++    // A tab just opened is about:blank until its page answers: that is not
++    // the person leaving the pinned page.
++    if (!tab || item.isFolder || !tab.url || tab.url === 'about:blank') {
+       return false;
+     }
+     try {

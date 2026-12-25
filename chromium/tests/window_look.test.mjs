@@ -207,3 +207,122 @@ test('with “ask”, the person reads what would change and decides', async () 
     assert.deepEqual((await mcp.call('get_window_look')).value.changes, []);
   } finally { await s.close(); }
 });
+
+// Tabs in a strip across the top, the address under it, as in Chrome.
+const TOP = { name: 'Вкладки сверху, как в Chrome', parts: { tabs: 'top', corners: 6, gap: 4 } };
+const rowsOf = `[...${SB}.querySelectorAll('meridian-tab-row')]`;
+const boxOf = (el) => `(() => { const r = ${el}.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })()`;
+async function goTop(s, tabs = 3) {
+  const added = await s.mcp.call('change_window_look', TOP);
+  assert.equal(added.error, null, added.error);
+  await s.b.waitFor(`app.hasAttribute('tabs-top') && app.$.tabstrip.hasAttribute('horizontal')`);
+  for (let i = 1; i < tabs; i++) await s.b.cdp.send('Target.createTarget', { url: `data:text/html,<title>T${i}</title>` });
+  await s.b.waitFor(`${rowsOf}.length === ${tabs}`);
+  await sleep(400);
+  return added.value.id;
+}
+
+test('tabs top: a strip, then the address, then the page; and back exactly as it was', async () => {
+  const s = await start('full');
+  const { b, mcp } = s;
+  try {
+    const before = await s.look();
+    const id = await goTop(s, 1);
+    await s.shot('t1-one-tab');
+    const now = await s.look();
+    const strip = await b.eval(boxOf(`app.shadowRoot.getElementById('sidebar')`));
+    const win = await b.eval('[innerWidth, innerHeight]');
+    assert.deepEqual(strip.slice(0, 3), [0, 0, win[0]], JSON.stringify(strip));
+    assert.ok(now.pill[1] >= strip[3] && now.pill[1] + now.pill[3] <= now.page[1], JSON.stringify(now));
+    assert.ok(now.page[2] >= win[0] - 10 && now.page[1] + now.page[3] >= win[1] - 6, JSON.stringify(now));
+    if (MAC) assert.ok(now.top[0] <= 12, 'Back starts at the left edge');
+    if (MAC) assert.ok(await b.eval(`${SB}.querySelector('.space-header').getBoundingClientRect().x`) >= 70, 'the traffic lights have their room');
+    // Hide Sidebar has nothing to hide.
+    await b.eval(`app.onMeridianToggleSidebar_()`);
+    assert.equal(await b.eval(`app.hasAttribute('sidebar-hidden')`), false);
+    await mcp.call('change_window_look', { action: 'off', id });
+    await b.waitFor(`!app.hasAttribute('tabs-top')`);
+    await sleep(400);
+    assert.deepEqual(await s.look(), before);
+  } finally { await s.close(); }
+});
+
+test('tabs top: a click switches, × closes, a drag moves a tab along, many tabs shrink and scroll', async () => {
+  const s = await start('full');
+  const { b } = s;
+  const titles = () => b.eval(`${rowsOf}.map((r) => r.tab.title)`);
+  try {
+    await goTop(s, 4);
+    const xs = await b.eval(`${rowsOf}.map((r) => Math.round(r.getBoundingClientRect().x))`);
+    assert.deepEqual(xs, [...xs].sort((p, q) => p - q));
+    const ys = await b.eval(`[...new Set(${rowsOf}.map((r) => Math.round(r.getBoundingClientRect().y)))]`);
+    assert.equal(ys.length, 1, 'all in one line');
+    const last = (await titles()).at(-1);
+    await b.click(`${rowsOf}.at(-1).shadowRoot.querySelector('.title')`);
+    await b.waitFor(`${rowsOf}.at(-1).tab.isActive`);
+    // The drop lands by where the pointer is along the row.
+    await b.eval(`(() => {
+      const from = ${rowsOf}.at(-1).shadowRoot.querySelector('.row'), to = ${rowsOf}[0].shadowRoot.querySelector('.row');
+      const r = to.getBoundingClientRect(), dataTransfer = new DataTransfer();
+      const at = { bubbles: true, composed: true, cancelable: true, dataTransfer, clientX: r.x + 5, clientY: r.y + r.height * 0.8 };
+      from.dispatchEvent(new DragEvent('dragstart', at)); to.dispatchEvent(new DragEvent('dragover', at));
+      to.dispatchEvent(new DragEvent('drop', at)); from.dispatchEvent(new DragEvent('dragend', at)); return true; })()`);
+    await b.waitFor(`${rowsOf}[0].tab.title === ${JSON.stringify(last)}`);
+    await s.shot('t2-tabs');
+    await b.click(`${rowsOf}[0].shadowRoot.querySelector('.close')`);
+    await b.waitFor(`${rowsOf}.length === 3`);
+    assert.ok(!(await titles()).includes(last));
+    for (let i = 0; i < 30; i++) await b.cdp.send('Target.createTarget', { url: `data:text/html,<title>M${i}</title>` });
+    await b.waitFor(`${rowsOf}.length === 33`, 20000);
+    await sleep(500);
+    await s.shot('t3-many');
+    const m = await b.eval(`(() => { const p = ${SB}.getElementById('spacePage'); const end = ${SB}.getElementById('bottom').getBoundingClientRect();
+      return { narrow: Math.min(...${rowsOf}.map((r) => r.getBoundingClientRect().width)), over: p.scrollWidth - p.clientWidth, end: end.right, win: innerWidth, h: p.scrollHeight - p.clientHeight }; })()`);
+    assert.ok(m.narrow >= 43 && m.over > 0 && m.end <= m.win && m.h <= 0, JSON.stringify(m));
+    // New Tab stays in sight, and so does the open tab's name.
+    const seen = await b.eval(`(() => { const p = ${SB}.getElementById('spacePage').getBoundingClientRect(); const n = ${SB}.getElementById('newTabButton').getBoundingClientRect();
+      const on = ${rowsOf}.find((r) => r.tab.isActive); return { plus: n.left >= p.left && n.right <= p.right + 1 && ${SB}.elementFromPoint(n.x + 15, n.y + 15)?.closest('#newTabButton') !== null, open: on.getBoundingClientRect().width }; })()`);
+    assert.ok(seen.plus && seen.open >= 129, JSON.stringify(seen));
+    const where = await b.point(`${SB}.getElementById('spacePage')`);
+    const was = await b.eval(`${SB}.getElementById('spacePage').scrollLeft`);
+    await b.cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: where.x, y: where.y, deltaX: 0, deltaY: was > 0 ? -200 : 200 });
+    await b.waitFor(`${SB}.getElementById('spacePage').scrollLeft !== ${was}`);
+  } finally { await s.close(); }
+});
+
+test('tabs top: pinned tabs are icons, folders open in the strip, menus and the Library open under it', async () => {
+  const s = await start('full');
+  const { b } = s;
+  const T = 'app.$.tabstrip';
+  try {
+    await goTop(s, 3);
+    await b.menu(`${rowsOf}.at(-1)`, 'Pin Tab');
+    await b.waitFor(`${SB}.querySelectorAll('meridian-item').length === 1`);
+    await sleep(300);
+    const pin = await b.eval(boxOf(`${SB}.querySelector('meridian-item')`));
+    assert.ok(pin[2] <= 40 && pin[3] <= 32, JSON.stringify(pin));
+    await b.eval(`(${T}.addFolder_(${T}.activeSpace().id, ''), true)`);
+    await b.waitFor(`!!${SB}.querySelector('meridian-item')?.getRootNode().querySelector('meridian-item') && [...${SB}.querySelectorAll('meridian-item')].some((i) => i.item.isFolder)`);
+    await b.key('Escape', 'Escape', 27);
+    await sleep(300);
+    await s.shot('t4-pinned-folder');
+    const tall = await b.eval(`[...${SB}.querySelectorAll('meridian-item, meridian-tab-row, #newTabButton')].map((e) => { const r = e.getBoundingClientRect(); return [r.y, r.bottom]; })`);
+    assert.ok(tall.every(([y, end]) => y >= 0 && end <= 40), JSON.stringify(tall));
+    // The + menu hangs under its button, whole.
+    await b.click(`${SB}.getElementById('addSpace')`);
+    await b.waitFor(`!${SB}.getElementById('menu').hidden`);
+    await sleep(300);
+    const menu = await b.eval(boxOf(`${SB}.getElementById('menu')`));
+    const win = await b.eval('[innerWidth, innerHeight]');
+    await s.shot('t5-menu');
+    assert.ok(menu[1] >= 30 && menu[0] + menu[2] <= win[0] && menu[1] + menu[3] <= win[1], JSON.stringify(menu));
+    await b.key('Escape', 'Escape', 27);
+    await b.click(`${SB}.getElementById('downloadsButton')`);
+    await b.waitFor(`app.hasAttribute('library-open')`);
+    await sleep(500);
+    await s.shot('t6-library');
+    const lib = await b.eval(boxOf(`app.$.library`));
+    const page = await b.eval(boxOf(`app.$.contentRegion`));
+    assert.ok(lib[1] >= 70 && page[0] >= lib[0] + lib[2] - 2, JSON.stringify({ lib, page }));
+  } finally { await s.close(); }
+});
