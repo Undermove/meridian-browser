@@ -174,3 +174,42 @@ test('the name given to a Today tab is still there after a restart', async () =>
     } finally { await b.close(); }
   } finally { fs.rmSync(profile, { recursive: true, force: true }); server.close(); }
 });
+
+test('a closed pinned tab opened again keeps its name while its page loads', async () => {
+  let slow = false;
+  const server = http.createServer((req, res) => {
+    setTimeout(() => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(`<title>${req.url.slice(1)}</title>`); }, slow ? 1500 : 0);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = (p) => `http://127.0.0.1:${server.address().port}/${p}`;
+  const b = await launch([url('other'), url('home')]);
+  const row = (title) => `[...${SB}.querySelectorAll('meridian-tab-row')].find((r) => r.tab.title === ${JSON.stringify(title)})`;
+  const press = async (el) => {
+    const r = await b.point(el);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await b.cdp.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    }
+  };
+  try {
+    await b.waitFor(`!!${row('home')} && !!${row('other')}`);
+    await b.menu(row('home'), 'Pin Tab');
+    await b.waitFor(`!!${itemEl('home')}?.shadowRoot.querySelector('.row-btn.close')`);
+    // Close leaves the pinned row, with no tab behind it.
+    await b.eval(`(${itemEl('home')}.shadowRoot.querySelector('.row-btn.close').click(), true)`);
+    await b.waitFor(`!!${itemEl('home')}?.shadowRoot.querySelector('.row.unloaded')`);
+    slow = true;
+    // Every name and every "back to the pinned page" button the row shows on the way.
+    await b.eval(`(() => {
+      const el = ${itemEl('home')};
+      window.seen_ = [];
+      const note = () => window.seen_.push((el.shadowRoot.querySelector('.reset') ? '/ ' : '') + el.shadowRoot.querySelector('.title').textContent);
+      new MutationObserver(note).observe(el.shadowRoot, {subtree: true, childList: true, characterData: true, attributes: true});
+      return true;
+    })()`);
+    await press(`${itemEl('home')}.shadowRoot.querySelector('.row')`);
+    await b.waitFor(`[...${T}.tabs_.values()].some((t) => t.url.endsWith('/home') && t.title === 'home')`, 10000);
+    const seen = await b.eval('window.seen_');
+    assert.ok(seen.length > 0, 'the row was watched');
+    assert.deepEqual([...new Set(seen)], ['home']);
+  } finally { await b.close(); server.close(); }
+});

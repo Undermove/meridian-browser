@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Fri, 25 Dec 2026 15:07:39 +0400
+Subject: [PATCH 600/600] Meridian: on Windows the window moves by the tab
+ strip again, and its caption buttons stay buttons
+
+Out of full screen the app's fullscreen-mode attribute is there, empty, on
+Windows, so :not([fullscreen-mode]) left the strip without a drag area: the
+window could not be moved by it, maximized or not. Only the attribute's two
+values count now. The strip's drag area comes later in the page than the
+caption buttons and would win over them: on Windows it stops where they
+start. And a tab under New Tab no longer peeks out past its right edge when
+the strip scrolls.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ chrome/browser/resources/webui_browser/app.css        | 11 +++++++++--
+ .../resources/webui_browser/meridian/sidebar.css      |  4 +++-
+ 2 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index c15ee916965..a788b57acb4 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -1299,8 +1299,9 @@ cr-icon-button[hidden] {
+ }
+ 
+ /* The strip is what the window moves by, around the tabs (they are no-drag,
+- * sidebar.css). */
+-:host([tabs-top]:not([fullscreen-mode])) #sidebar::before {
++ * sidebar.css). Out of full screen the attribute can still be there, empty
++ * (Windows sets it to ''), so only its two values count. */
++:host([tabs-top]:not([fullscreen-mode='browser']):not([fullscreen-mode='tab'])) #sidebar::before {
+   display: block;
+ }
+ 
+@@ -1337,6 +1338,12 @@ cr-icon-button[hidden] {
+   padding: 0 150px 0 8px;
+ }
+ 
++/* The caption buttons come earlier in the page than the strip, so its drag
++ * area would win over them: it stops where they start (3 × 46px). */
++:host([tabs-top][os-win]) #sidebar::before {
++  right: 138px;
++}
++
+ :host([tabs-top][os-win]) #winTopBar .win-caption {
+   position: absolute;
+   top: 0;
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index a63120f8103..d401716a3d8 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -825,7 +825,9 @@ button {
+   :host([horizontal]) .row.new-tab .ic {
+     --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6);
+     background: var(--strip);
+-    box-shadow: -6px 0 6px var(--strip);
++    /* And past its right edge, over the strip's padding, where a tab under
++     * it would peek out (the scrollport clips the rest). */
++    box-shadow: -6px 0 6px var(--strip), 6px 0 0 var(--strip);
+   }
+ 
+   :host([horizontal][private]) .row.new-tab .ic {
