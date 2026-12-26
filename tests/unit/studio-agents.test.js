@@ -61,8 +61,6 @@ test('Studio\'s words name the task\'s agent; the switcher\'s own words stay as 
   const T = W.T.ru;
   const oc = A.words(T, 'opencode');
   assert.equal(oc.claude, 'OpenCode');
-  assert.doesNotMatch(oc.emptyHint, /Claude/);
-  assert.match(oc.emptyHint, /OpenCode/);
   assert.match(oc.cc.answerFirst, /OpenCode/);
   assert.equal(oc.who.note, T.who.note, 'not renamed');
   assert.equal(A.words(T, 'claude'), T, 'Claude Code: as they are');

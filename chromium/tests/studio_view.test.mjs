@@ -54,6 +54,7 @@ function turn(prompt) {
     tool('Bash', inp, (id) => {
       const out = run(settings.hooks.PermissionRequest[0].hooks[0].command, ev('PermissionRequest', { tool_name: 'Bash', tool_input: inp }));
       fs.writeFileSync(path.join(cwd, '.answer'), out);
+      say('ANSWER ' + JSON.stringify(out));
     });
     line('assistant', [{ type: 'text', text: 'Pushed.' }]);
   } else {
@@ -219,7 +220,10 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
       await shot(wb, `view-6-${w}`);
     }
   } catch (err) {
-    if (wb) await shot(wb, 'view-failed').catch(() => {});
+    if (wb) {
+      await shot(wb, 'view-failed').catch(() => {});
+      console.log(await wb.eval(`JSON.stringify({ mission: ST.mission, screen: stTerms().map((t) => stScreen(t, 12)) })`).catch(() => ''));
+    }
     throw err;
   } finally {
     wb?.close();

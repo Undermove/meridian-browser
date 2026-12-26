@@ -114,6 +114,7 @@ async function openPanel(browser, { width, scheme = 'light', states }) {
   await p.addScriptTag({ content: STANDINS });
   await p.addScriptTag({ content: read('session-status.js') });
   await p.addScriptTag({ content: read('chat-actions.js') });
+  await p.addScriptTag({ content: read('chat-repos.js') });
   await p.addScriptTag({ content: read('chats.js') });
   await p.evaluate(({ terms, width }) => {
     document.querySelector('#main').hidden = false;
@@ -125,7 +126,7 @@ async function openPanel(browser, { width, scheme = 'light', states }) {
     // Each terminal shows Claude Code's empty prompt under its box rule.
     const line = (text) => ({ length: text.length, translateToString: () => text, getCell: (x, cell) => { cell.ch = text[x]; } });
     const screen = [line(''), line('─'.repeat(20)), line('❯ ')];
-    const xterm = { rows: screen.length, buffer: { active: { viewportY: 0, getLine: (y) => screen[y], getNullCell: () => ({ ch: '', getChars() { return this.ch.trim(); }, isDim: () => false }) } } };
+    const xterm = { focus() {}, rows: screen.length, buffer: { active: { viewportY: 0, getLine: (y) => screen[y], getNullCell: () => ({ ch: '', getChars() { return this.ch.trim(); }, isDim: () => false }) } } };
     S.terms = terms.map((x) => ({ ...x, xterm }));
     S.activeTerm = S.terms[1];
     chatsStart();
@@ -191,7 +192,8 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
   let browser;
   try { browser = chromium && await chromium.launch({ headless: true }); } catch {}
   if (!browser) { t.skip('Playwright Chromium is not installed'); return; }
-  const name = (p, id) => p.evaluate((id) => document.querySelector(`.chat-row[data-term="${id}"] .chat-name`)?.textContent, id);
+  // (The list is drawn once the click is through: a moment after it.)
+  const named = (p, id, text) => p.waitForFunction(([id, text]) => document.querySelector(`.chat-row[data-term="${id}"] .chat-name`)?.textContent === text, [id, text], { timeout: 2000 });
   const writes = (p) => p.evaluate(() => window.__writes.map(([id, d]) => `${id}:${d}`));
   const state = (p, sessions) => p.evaluate((sessions) => window.__host({ type: 'mission', sessions }), sessions);
   try {
@@ -206,7 +208,7 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     await p.keyboard.press('Meta+A');
     await p.keyboard.type('Boost fixes');
     await p.keyboard.press('Enter');
-    assert.equal(await name(p, '2'), 'Boost fixes');
+    await named(p, '2', 'Boost fixes');
     assert.equal(await p.evaluate(() => S.terms[1].custom), 'Boost fixes', 'the name given by hand (tab, Mission Control, Resume)');
     // Working: nothing typed into it yet.
     assert.deepEqual(await writes(p), []);
@@ -224,7 +226,7 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     await p.dblclick('.chat-row[data-term="3"] .chat-name');
     await p.keyboard.type('Nope');
     await p.keyboard.press('Escape');
-    assert.equal(await name(p, '3'), 'TraleBot: push schedule');
+    await named(p, '3', 'TraleBot: push schedule');
     // F2 on the row; an idle session is renamed at once.
     await p.focus('.chat-row[data-term="3"]');
     await p.keyboard.press('F2');
@@ -232,7 +234,7 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     await p.keyboard.press('Meta+A');
     await p.keyboard.type('Push');
     await p.keyboard.press('Enter');
-    assert.equal(await name(p, '3'), 'Push');
+    await named(p, '3', 'Push');
     await p.waitForFunction(() => window.__writes.length === 4, null, { timeout: 3000 });
     assert.deepEqual((await writes(p)).slice(2), ['3:/rename Push', '3:\r']);
     // The row's menu: Rename; a Codex session is renamed here only (no /rename for it).
@@ -242,7 +244,7 @@ test('Chats panel: a session is renamed in place (double click, its menu, F2); C
     await p.keyboard.press('Meta+A');
     await p.keyboard.type('Review');
     await p.keyboard.press('Enter');
-    assert.equal(await name(p, '4'), 'Review');
+    await named(p, '4', 'Review');
     assert.equal((await writes(p)).length, 4);
     assert.deepEqual(p.errors, []);
     await p.close();
