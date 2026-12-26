@@ -23,6 +23,7 @@ function chatsStart() {
   // The list: its own header (with "+"), the sessions, then the ended ones folded away.
   const view = document.createElement('div');
   view.id = 'chats-view';
+  chatsHoldWhilePressed(view);
   const head = document.createElement('div');
   head.className = 'chats-head';
   const label = document.createElement('span');
@@ -144,6 +145,9 @@ function chatsQuietWords(t) {
 
 function chatsRender() {
   if (!CHATS.on || CHATS.renaming) return;
+  // Not under a pressed mouse button (an agent's status comes at any moment): a row replaced between
+  // the press and the release loses the click.
+  if (CHATS.pressed) { CHATS.late = true; return; }
   const count = $('#chats-count');
   const live = S.terms.filter((t) => !t.exited).length;
   count.textContent = live ? String(live) : '';
@@ -164,6 +168,19 @@ function chatsRender() {
   summary.textContent = WB_KO ? `종료됨 · ${over.length}` : `Ended · ${over.length}`;
   if (over.includes(S.activeTerm)) ended.open = true;
   endedList.replaceChildren(...over.map(chatsRow));
+}
+
+// Watches for a press in the list; what came meanwhile is drawn once the click is through.
+function chatsHoldWhilePressed(view) {
+  view.addEventListener('pointerdown', (e) => { if (e.button === 0) CHATS.pressed = true; }, true);
+  if (CHATS.holds) return;
+  CHATS.holds = true;
+  const done = () => {
+    if (!CHATS.pressed) return;
+    setTimeout(() => { CHATS.pressed = false; if (CHATS.late) { CHATS.late = false; chatsRender(); } }, 0);
+  };
+  for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, done, true);
+  window.addEventListener('blur', done); // the window's own, not the terminal losing focus to the press
 }
 
 function chatsRow(t) {

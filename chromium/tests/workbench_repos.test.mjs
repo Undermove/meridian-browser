@@ -34,10 +34,11 @@ for line in sys.stdin:
   print('GOT ' + line.strip(), flush=True)
 `;
 
-async function click(wb, expr) {
+async function click(wb, expr, between = '') {
   const p = await wb.eval(`(() => { const e = ${expr}; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
   await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+  if (between) await wb.eval(between);
   await wb.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
 }
 const head = (root) => `[...document.querySelectorAll('.repo-head')].find((h) => h.dataset.root === ${JSON.stringify(root)})`;
@@ -109,6 +110,12 @@ test('Several repositories: each with its chats in the list, a click goes to bot
     await wb.waitFor(at(beta, 'beta-1'));
     await sleep(500);
     assert.equal(await wb.eval(at(beta, 'beta-1')), true);
+
+    // The list drawn anew between the press and the release (an agent's status came): the click counts.
+    await click(wb, row('beta-2'), '(chatsRender(), true)');
+    await wb.waitFor(at(beta, 'beta-2'));
+    await click(wb, row('beta-1'));
+    await wb.waitFor(at(beta, 'beta-1'));
 
     // Folded: its chats out of the way.
     await click(wb, `${head(beta)}.querySelector('.repo-fold')`);
