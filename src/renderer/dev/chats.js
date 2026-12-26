@@ -152,12 +152,13 @@ function chatsRender() {
   const { list, ended, summary, endedList } = CHATS.dom;
   const running = S.terms.filter((t) => !t.exited);
   const over = S.terms.filter((t) => t.exited);
-  if (!running.length) {
+  if (!running.length && !reposMany()) {
     const empty = document.createElement('div');
     empty.id = 'chats-empty';
     empty.textContent = S.project ? wbLabel('No sessions running. Start one with + or from the toolbar.') : wbLabel('Open a project to start a session.');
     list.replaceChildren(empty);
-  } else list.replaceChildren(...running.map(chatsRow));
+  } else list.replaceChildren(...reposRows(running));
+  if (S.project) list.append(reposAddButton());
   // Ended sessions: at the bottom, folded unless opened (or the one on screen is there).
   ended.hidden = !over.length;
   summary.textContent = WB_KO ? `종료됨 · ${over.length}` : `Ended · ${over.length}`;
@@ -199,7 +200,7 @@ function chatsRow(t) {
   when.textContent = st.state ? chatsWhen(st.since) : '';
   top.appendChild(when);
   // ⌘1…⌘9 (Ctrl off the Mac) switch to the first nine running chats (chat-jump.js).
-  const n = t.exited ? -1 : S.terms.filter((x) => !x.exited).indexOf(t);
+  const n = t.exited ? -1 : reposRunning().indexOf(t);
   if (n >= 0 && n < 9) {
     const key = document.createElement('span');
     key.className = 'chat-key';
@@ -241,7 +242,7 @@ function chatsRow(t) {
     if (e.detail > 1) return;
     if (e.target.closest('.chat-link')) SessionStatus.open(t.id);
     $('#term-area').classList.remove('collapsed');
-    activateTerm(t);
+    reposShow(t);
   });
   // Its ⋯ menu (chat-actions.js), from the button or a right click.
   if (typeof chatMoreButton === 'function') row.appendChild(chatMoreButton(t, 'list'));
@@ -271,7 +272,7 @@ function chatsStepKeys(e) {
 // The chats in the list's order (the ended ones only while their group is open); stops at the ends.
 function chatsStep(dir) {
   if (!CHATS.on) return null;
-  const running = S.terms.filter((x) => !x.exited);
+  const running = reposRunning();
   const ended = CHATS.dom?.ended.open ? S.terms.filter((x) => x.exited) : [];
   const order = [...running, ...ended];
   if (!order.length) return null;
@@ -279,8 +280,7 @@ function chatsStep(dir) {
   const next = order[i < 0 ? (dir > 0 ? 0 : order.length - 1) : Math.max(0, Math.min(order.length - 1, i + dir))];
   if (next !== S.activeTerm) {
     $('#term-area').classList.remove('collapsed');
-    activateTerm(next);
-    chatsRender();
+    reposShow(next).then(chatsRender);
   }
   const row = CHATS.dom?.view.querySelector(`.chat-row[data-term="${CSS.escape(next.id)}"]`);
   row?.scrollIntoView({ block: 'nearest' });

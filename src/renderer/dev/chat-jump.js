@@ -12,7 +12,7 @@ const JUMP = { el: null, q: '', sel: 0, back: null };
 
 const jumpMod = (e) => (wb.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey;
 const jumpKeyText = (k) => `${wb.platform === 'darwin' ? '⌘' : 'Ctrl+'}${k}`;
-const jumpRunning = () => S.terms.filter((t) => !t.exited);
+const jumpRunning = () => reposRunning();
 
 function jumpMatches() {
   const q = JUMP.q.trim().toLowerCase();
@@ -20,7 +20,7 @@ function jumpMatches() {
   if (!q) return all;
   return all.filter((t) => {
     const agent = t.kind === 'shell' && t.sessionId ? 'Claude Code' : AGENT_UI[t.kind]?.label || 'Shell';
-    return termName(t).toLowerCase().includes(q) || agent.toLowerCase().includes(q);
+    return termName(t).toLowerCase().includes(q) || (reposMany() && reposName(reposOf(t)).toLowerCase().includes(q)) || agent.toLowerCase().includes(q);
   });
 }
 
@@ -85,7 +85,7 @@ function jumpDraw() {
     const mark = (k && SessionStatus.icon(k, 11)) || h('span', 'chg-dot');
     const n = running.indexOf(t);
     const st = SessionStatus.get(t.id);
-    r.append(mark, h('span', 'jump-name', termName(t)), n < 9 ? h('kbd', 'jump-key', jumpKeyText(n + 1)) : h('span', ''),
+    r.append(mark, h('span', 'jump-name', reposMany() ? `${termName(t)} · ${reposName(reposOf(t))}` : termName(t)), n < 9 ? h('kbd', 'jump-key', jumpKeyText(n + 1)) : h('span', ''),
       h('span', 'jump-sub', st.state ? SessionStatus.words(t.id) : chatsQuietWords(t)));
     r.addEventListener('click', () => jumpPick(i));
     r.addEventListener('mousemove', () => { if (JUMP.sel !== i) { JUMP.sel = i; jumpDraw(); } });
@@ -134,8 +134,7 @@ function jumpShow(t) {
   if (typeof chatsOpen === 'function' && !CHATS.open) chatsOpen(true);
   if (SCM.open) scmSetOpen(false);
   $('#term-area').classList.remove('collapsed');
-  activateTerm(t);
-  if (typeof chatsRender === 'function') chatsRender();
+  reposShow(t).then(() => { if (typeof chatsRender === 'function') chatsRender(); });
 }
 
 // A new Claude Code chat, its first message typed in and sent once it is ready.

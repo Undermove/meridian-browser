@@ -70,7 +70,7 @@ function chgOpenChat(t) {
   if (typeof chatsOpen === 'function') chatsOpen(true);
   if (SCM.open) scmSetOpen(false);
   $('#term-area').classList.remove('collapsed');
-  activateTerm(t);
+  reposShow(t);
   if (typeof chatsRender === 'function') chatsRender();
 }
 
