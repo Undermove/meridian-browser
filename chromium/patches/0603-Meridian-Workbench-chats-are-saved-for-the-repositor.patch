@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Sat, 26 Dec 2026 13:51:47 +0400
+Subject: [PATCH 604/604] Meridian: Workbench chats are saved for the
+ repository they belong to
+
+---
+ .../browser/meridian/workbench/workbench_handler.cc   | 11 +++++++++++
+ chrome/browser/meridian/workbench/workbench_handler.h |  2 ++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 09be7650d49..7e55e673640 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1904,6 +1904,15 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+       return std::move(reply).Run(
+           base::Value(list ? list->Clone() : base::ListValue()));
+     }
++    // Another repository of this tab (its chats go on in the list): only one
++    // that was opened here.
++    if (params.size() > 1 && params[1].is_string() &&
++        !params[1].GetString().empty()) {
++      if (!opened_roots_.contains(params[1].GetString())) {
++        return std::move(reply).Run(base::unexpected("not opened here"));
++      }
++      root = params[1].GetString();
++    }
+     base::ListValue list;
+     if (params.size() > 0 && params[0].is_list()) {
+       for (const base::Value& v : params[0].GetList()) {
+@@ -3749,6 +3758,7 @@ void WorkbenchHandler::OnProjectOpened(Reply reply,
+   }
+   CloseProject();
+   project_ = std::move(project);
++  opened_roots_.insert(project_->root().AsUTF8Unsafe());
+   // Agents edit files: changes outside the editor refresh the tree.
+   watcher_ = base::SequenceBound<base::FilePathWatcher>(files_);
+   watcher_.AsyncCall(base::IgnoreResult(&base::FilePathWatcher::Watch))
+@@ -4893,6 +4903,7 @@ base::DictValue WorkbenchHandler::TermInfo(const std::string& id,
+       .Set("id", id)
+       .Set("kind", term.kind)
+       .Set("title", term.title)
++      .Set("root", term.root)
+       .Set("exited", term.exited.Clone())
+       .Set("scrollback", term.scrollback)
+       .Set("secrets", [&] {
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index f2900f95f46..143deb043ca 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -352,6 +352,8 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+   // Output and end of terminal `id` to this page, through its sink.
+   void AttachSink(const std::string& id);
+   std::set<std::string> adopted_roots_;
++  // Projects opened in this tab: their chats may be saved.
++  std::set<std::string> opened_roots_;
+   scoped_refptr<ui::SelectFileDialog> dialog_;
+   Reply pick_reply_;
+   // What the folder dialog is for: a project or a hub's parent folder.

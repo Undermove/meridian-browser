@@ -262,7 +262,7 @@ function stShow(view) {
     document.title = S.project?.name || 'Workbench';
     // The same session, in its terminal.
     const t = stCurrent();
-    if (t && typeof activateTerm === 'function') { $('#term-area')?.classList.remove('collapsed'); activateTerm(t); }
+    if (t && typeof activateTerm === 'function') { $('#term-area')?.classList.remove('collapsed'); reposShow(t); }
   }
 }
 
