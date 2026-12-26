@@ -295,7 +295,8 @@ test('tabs top: a click switches, × closes, a drag moves a tab along, many tabs
       to.dispatchEvent(new DragEvent('drop', at)); from.dispatchEvent(new DragEvent('dragend', at)); return true; })()`);
     await b.waitFor(`${rowsOf}[0].tab.title === ${JSON.stringify(last)}`);
     await s.shot('t2-tabs');
-    assert.equal(await b.eval(`getComputedStyle(${SB}.querySelector('#newTabButton .ic')).backgroundColor`), 'rgba(0, 0, 0, 0)');
+    // Not over a tab: no plate (the window's own colour and grain, sidebar.css) under New Tab.
+    assert.equal(await b.eval(`getComputedStyle(${SB}.querySelector('#newTabButton .ic'), '::before').backgroundImage`), 'none');
     await b.click(`${rowsOf}[0].shadowRoot.querySelector('.close')`);
     await b.waitFor(`${rowsOf}.length === 3`);
     assert.ok(!(await titles()).includes(last));
@@ -306,8 +307,8 @@ test('tabs top: a click switches, × closes, a drag moves a tab along, many tabs
     const m = await b.eval(`(() => { const p = ${SB}.getElementById('spacePage'); const end = ${SB}.getElementById('bottom').getBoundingClientRect();
       return { narrow: Math.min(...${rowsOf}.map((r) => r.getBoundingClientRect().width)), over: p.scrollWidth - p.clientWidth, end: end.right, win: innerWidth, h: p.scrollHeight - p.clientHeight }; })()`);
     assert.ok(m.narrow >= 43 && m.over > 0 && m.end <= m.win && m.h <= 0, JSON.stringify(m));
-    const plate = () => b.eval(`getComputedStyle(${SB}.querySelector('#newTabButton .ic')).backgroundColor`);
-    assert.notEqual(await plate(), 'rgba(0, 0, 0, 0)', 'no tab shows through New Tab');
+    const plate = () => b.eval(`getComputedStyle(${SB}.querySelector('#newTabButton .ic'), '::before').backgroundImage`);
+    assert.match(await plate(), /gradient/, 'no tab shows through New Tab');
     // New Tab stays in sight, and so does the open tab's name.
     const seen = await b.eval(`(() => { const p = ${SB}.getElementById('spacePage').getBoundingClientRect(); const n = ${SB}.getElementById('newTabButton').getBoundingClientRect();
       const on = ${rowsOf}.find((r) => r.tab.isActive); return { plus: n.left >= p.left && n.right <= p.right + 1 && ${SB}.elementFromPoint(n.x + 15, n.y + 15)?.closest('#newTabButton') !== null, open: on.getBoundingClientRect().width }; })()`);
