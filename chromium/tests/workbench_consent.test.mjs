@@ -37,12 +37,17 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
   const openWorkbench = async () => {
     wb = await b.page('chrome://workbench');
     // After a reload the page's HTML (its welcome shown) comes before its scripts: wait for them.
-    await wb.waitFor(`typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
+    await wb.waitFor(`!window.leaving && typeof S === 'object' && (!document.querySelector('#welcome').hidden || !!S.project)`, 15000);
     if (!(await wb.eval('!!S.project'))) {
       await wb.eval(`document.querySelector('#open-folder').click()`);
       await wb.waitFor('!!S.project');
     }
     await wb.waitFor(`!!S.info?.agents?.claude?.installed && !!document.getElementById('agent-pick')`, 10000);
+  };
+  // Reloads the page. The old one still answers for a moment: marked, so openWorkbench waits for the new.
+  const leave = async () => {
+    await wb.eval('window.leaving = true, location.reload(), true').catch(() => {});
+    wb.close();
   };
   try {
     await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
@@ -69,24 +74,21 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
     assert.equal(await wb.eval(`window.workbench.aiConsent('codex')`), '', 'another agent is still asked about');
 
     // A yes holds until the browser restarts, in every Workbench and in Ask.
-    await wb.eval('location.reload(), true').catch(() => {});
-    wb.close();
+    await leave();
     await openWorkbench();
     assert.equal(await wb.eval(`window.workbench.aiConsent('claude')`), 'always', 'said yes in this run');
 
     // Taken back in Settings it asks again; Always is remembered for this agent.
     await b.eval(`app.$.tabstrip.handler_.forgetAiConsent('claude-code'), true`);
     await wb.waitFor(`window.workbench.aiConsent('claude').then((s) => s === '')`);
-    await wb.eval('location.reload(), true').catch(() => {});
-    wb.close();
+    await leave();
     await openWorkbench();
     await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${modalText}.includes('Anthropic (Claude)')`);
     await click(wb, `document.querySelector('#modal-overlay [data-a="always"]')`);
     await wb.waitFor(`${claudeTerms} >= 1`);
     await wb.waitFor(`window.workbench.aiConsent('claude').then((s) => s === 'always')`);
-    await wb.eval('location.reload(), true').catch(() => {});
-    wb.close();
+    await leave();
     await openWorkbench();
     const n = await wb.eval(claudeTerms);
     await openMenu(wb); await click(wb, claudeButton);
