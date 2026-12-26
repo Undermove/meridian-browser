@@ -405,6 +405,14 @@ function stBuild() {
     if (rn) { ST.menuFor = ''; stTitleEdit(rn.dataset.rename); return true; }
     const del = e.target.closest('[data-delete]');
     if (del) { ST.menuFor = ''; stTaskDelete(del.dataset.delete); return true; }
+    const own = e.target.closest('[data-bring], [data-phone]');
+    if (own) {
+      const t = stTerms().find((x) => x.id === (own.dataset.bring || own.dataset.phone));
+      ST.menuFor = '';
+      stRender();
+      if (t && own.dataset.bring) copyBring(t); else if (t) chatPhone(t);
+      return true;
+    }
     const rv = e.target.closest('[data-reveal]');
     if (rv) { ST.menuFor = ''; stReveal(stTerms().find((x) => x.id === rv.dataset.reveal)); stRender(); return true; }
     return false;
@@ -435,7 +443,7 @@ function stBuild() {
     stTasksOverlay();
   });
   $('#st-task-list', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-tmenu], [data-reveal], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
+    if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
     if (ST.menuFor) { ST.menuFor = ''; }
     if (stListClick(e)) return;

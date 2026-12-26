@@ -12,7 +12,7 @@ const STL_WORDS = {
     add: 'Добавить репозиторий', fold: 'Свернуть чаты', unfold: 'Показать чаты', newIn: (n) => `Новый чат в ${n}`, home: 'Без репозитория', none: 'Чатов пока нет',
     hello: (n) => `Что делаем в ${n}?`, helloHome: 'Что сделаем?', pickRepo: 'Выбрать репозиторий', copy: 'Своя копия проекта',
     copyOn: 'Чат работает в отдельной копии на своей ветке. Твои файлы не меняются, пока ты не заберёшь правки', copyOff: 'Чат меняет файлы прямо в проекте',
-    limit: (p, at) => `Осталось ${p}% лимита${at ? ` · обновится в ${at}` : ''}`, limitTitle: 'Лимит Claude на 5 часов',
+    limit: (p, at) => `Осталось ${p}% лимита${at ? ` · обновится в ${at}` : ''}`, limitTitle: 'Лимит Claude на 5 часов', phone: 'Открыть на телефоне', bring: 'Забрать правки в проект…',
   },
   en: {
     newChat: 'New chat', repos: 'Repositories', byState: 'By state', toState: 'Group by state', toRepos: 'Group by repository',
@@ -20,7 +20,7 @@ const STL_WORDS = {
     add: 'Add a repository', fold: 'Hide its chats', unfold: 'Show its chats', newIn: (n) => `New chat in ${n}`, home: 'No repository', none: 'No chats yet',
     hello: (n) => `What are we doing in ${n}?`, helloHome: 'What shall we do?', pickRepo: 'Choose a repository', copy: 'Own copy of the project',
     copyOn: 'The chat works in a separate copy on its own branch. Your files stay as they are until you bring its changes in', copyOff: 'The chat changes the project’s files directly',
-    limit: (p, at) => `${p}% of the limit left${at ? ` · resets at ${at}` : ''}`, limitTitle: 'Claude’s 5-hour limit',
+    limit: (p, at) => `${p}% of the limit left${at ? ` · resets at ${at}` : ''}`, limitTitle: 'Claude’s 5-hour limit', phone: 'Open on phone', bring: 'Bring changes into the project…',
   },
   ko: {
     newChat: '새 채팅', repos: '저장소', byState: '상태별', toState: '상태별로 보기', toRepos: '저장소별로 보기',
@@ -28,7 +28,7 @@ const STL_WORDS = {
     add: '저장소 추가', fold: '채팅 숨기기', unfold: '채팅 보기', newIn: (n) => `${n}에서 새 채팅`, home: '저장소 없음', none: '아직 채팅이 없습니다',
     hello: (n) => `${n}에서 무엇을 할까요?`, helloHome: '무엇을 할까요?', pickRepo: '저장소 선택', copy: '프로젝트의 별도 사본',
     copyOn: '이 채팅은 자체 브랜치의 별도 사본에서 작업합니다. 변경 사항을 가져오기 전까지 내 파일은 그대로입니다', copyOff: '이 채팅은 프로젝트 파일을 직접 변경합니다',
-    limit: (p, at) => `한도 ${p}% 남음${at ? ` · ${at}에 초기화` : ''}`, limitTitle: 'Claude 5시간 한도',
+    limit: (p, at) => `한도 ${p}% 남음${at ? ` · ${at}에 초기화` : ''}`, limitTitle: 'Claude 5시간 한도', phone: '휴대전화에서 열기', bring: '변경 사항을 프로젝트로 가져오기…',
   },
 };
 const stlw = () => STL_WORDS[ST.lang] || STL_WORDS.en;
@@ -48,7 +48,7 @@ function stRowHtml(t, withRepo) {
   const s = stStatus(t);
   const name = stTitle(t);
   const menu = ST.menuFor === t.id
-    ? `<div class="st-tmenu" role="menu"><button role="menuitem" data-rename="${esc(t.id)}">${icon('pencil', 13)}<span>${esc(w.rename)}</span></button><button role="menuitem" data-reveal="${esc(t.id)}">${icon('folder', 13)}<span>${esc(w.reveal)}</span></button><button role="menuitem" class="danger" data-delete="${esc(t.id)}">${icon('trash', 13)}<span>${esc(w.deleteTask)}</span></button></div>` : '';
+    ? `<div class="st-tmenu" role="menu"><button role="menuitem" data-rename="${esc(t.id)}">${icon('pencil', 13)}<span>${esc(w.rename)}</span></button>${copyOf(t) ? `<button role="menuitem" data-bring="${esc(t.id)}">${icon('arrowRight', 13)}<span>${esc(stlw().bring)}</span></button>` : ''}${termIsClaude(t) && !t.exited ? `<button role="menuitem" data-phone="${esc(t.id)}">${icon('external', 13)}<span>${esc(stlw().phone)}</span></button>` : ''}<button role="menuitem" data-reveal="${esc(t.id)}">${icon('folder', 13)}<span>${esc(w.reveal)}</span></button><button role="menuitem" class="danger" data-delete="${esc(t.id)}">${icon('trash', 13)}<span>${esc(w.deleteTask)}</span></button></div>` : '';
   const under = [withRepo ? stRepoName(reposOf(t)) : '', copyOf(t) ? stlw().copy : ''].filter(Boolean).join(' · ');
   return `<div class="st-task ${s}${t.id === ST.current ? ' active' : ''}${menu ? ' menu-open' : ''}" role="listitem" data-term="${esc(t.id)}" tabindex="0" title="${esc(name)}">${stDot(s)}<span class="st-task-t"><span class="st-task-name">${esc(name)}</span>${under ? `<small>${esc(under)}</small>` : ''}</span><button class="st-tmore" data-tmenu="${esc(t.id)}" title="${esc(w.more)}" aria-label="${esc(w.more)}" aria-haspopup="menu" aria-expanded="${menu ? 'true' : 'false'}">${icon('more', 14)}</button>${menu}</div>`;
 }

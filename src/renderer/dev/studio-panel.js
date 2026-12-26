@@ -125,7 +125,7 @@ function stChangesCard(t, k) {
   if (!files.length) return '';
   const w = stpw();
   const nums = k.diff ? ` <span class="st-add">+${stDiffSum(k, 'add')}</span> <span class="st-del">−${stDiffSum(k, 'del')}</span>` : '';
-  return `<div class="st-changes" data-key="changes"><span class="grow">${esc(w.changed(files.length))}${nums}</span>${k.site || k.app?.url ? `<button type="button" class="st-btn" data-panel="site">${esc(w.openSite)}</button>` : ''}<button type="button" class="st-btn" data-panel="diff">${esc(w.look)}</button></div>`;
+  return `<div class="st-changes" data-key="changes"><span class="grow">${esc(w.changed(files.length))}${nums}</span>${k.site || k.app?.url ? `<button type="button" class="st-btn" data-panel="site">${esc(w.openSite)}</button>` : ''}${copyOf(t) ? `<button type="button" class="st-btn" data-bring-card>${esc(stlw().bring)}</button>` : ''}<button type="button" class="st-btn" data-panel="diff">${esc(w.look)}</button></div>`;
 }
 
 function stDiffHtml(k) {
@@ -295,6 +295,7 @@ function stWorkTick() {
   }
 }
 function stWorkClick(e) {
+  if (e.target.closest('[data-bring-card]')) { const t = stCurrent(); if (t) copyBring(t); return true; }
   const p = e.target.closest('[data-panel]');
   if (p) { stPanel(p.dataset.panel); return true; }
   const f = e.target.closest('[data-fold]');

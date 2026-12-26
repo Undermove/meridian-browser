@@ -29,7 +29,7 @@
       // The first-run tour (on the person's own site).
 
       dock: {
-        tools: 'Инструменты', toolsTitle: 'Инструменты дизайнера: контраст, система, лупа, телефон · {SX}', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
+        tools: 'Инструменты', toolsTitle: 'Инструменты страницы: контраст, система, лупа, телефон · {SX}', ba: 'Было / Стало', baTitle: 'Показать сайт, каким он был, — и обратно',
         inTab: 'Открыть во вкладке', close: 'Убрать сайт', contrast: 'Контраст', system: 'Система', lens: 'Лупа', phone: 'Телефон', saveBrand: 'Сохранить как бренд',
         toolFailed: 'Инструменты не ответили — обновите страницу сайта и попробуйте ещё раз',
         closeTitle: 'Убрать сайт рядом. Вернуть — кнопкой «Инструменты» над полем ввода или {DK}',
@@ -67,12 +67,6 @@
       // Starters: each one complete, with what it needs asked inline and a result you see.
       // need: 'site' (an open tab or an address) | 'text' (a few words) | '' (runs at once).
 
-      chips: {
-        designer: ['Перекрась сайт под наш бренд', 'Собери референсы в доску', 'Найди несостыковки на странице'],
-        manager: ['Сделай отчёт по задачам за неделю', 'Сравни два документа', 'Подготовь повестку встречи'],
-        developer: ['Найди и почини баг на странице', 'Объясни, как устроен этот проект'],
-        everyday: ['Сделай сайт удобнее для чтения', 'Собери заметки из этих страниц'],
-      },
       allow: 'Разрешить', once: 'Только в этот раз', no: 'Нет', allowed: 'Разрешено', denied: 'Не разрешено',
       answerInWorkbench: 'Ответить можно в Workbench', openWorkbench: 'Открыть Workbench',
       inTab: 'Во вкладке', trustFailed: 'Не получилось ответить на вопрос о папке — ответьте в Workbench',
@@ -142,7 +136,7 @@
       reveal: 'Show in {finder}', more: 'More',
 
       dock: {
-        tools: 'Tools', toolsTitle: 'Designer tools: contrast, system, loupe, phone · {SX}', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
+        tools: 'Tools', toolsTitle: 'Page tools: contrast, system, loupe, phone · {SX}', ba: 'Before / After', baTitle: 'Show the site as it was — and back',
         inTab: 'Open in a tab', close: 'Remove the site', contrast: 'Contrast', system: 'System', lens: 'Loupe', phone: 'Phone', saveBrand: 'Save as brand',
         toolFailed: 'The tools didn’t answer — reload the site and try again',
         closeTitle: 'Remove the site beside Studio. Bring it back with «Tools» above the input or {DK}',
@@ -174,12 +168,6 @@
         attach: (paths) => `Pictures for the task (read them):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `picture: ${n}`, attachNo: 'Not a picture: PNG, JPG, GIF or WebP work.', unattach: 'Remove',
       },
 
-      chips: {
-        designer: ['Restyle our site in our brand', 'Collect references into a board', 'Find inconsistencies on a page'],
-        manager: ['Write a weekly report from our tasks', 'Compare two documents', 'Prepare a meeting agenda'],
-        developer: ['Find and fix a bug on the page', 'Explain how this project works'],
-        everyday: ['Make the site easier to read', 'Collect notes from a page'],
-      },
       allow: 'Allow', once: 'Just this once', no: 'No', allowed: 'Allowed', denied: 'Not allowed',
       answerInWorkbench: 'This one is answered in the Workbench', openWorkbench: 'Open Workbench',
       inTab: 'In a tab', trustFailed: 'Couldn’t answer the folder question here — answer it in the Workbench',

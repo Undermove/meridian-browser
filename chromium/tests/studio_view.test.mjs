@@ -217,6 +217,24 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
     assert.match(fs.readFileSync(path.join(beta, '.answer'), 'utf8'), /allow/);
     assert.equal(await wb.eval(`document.querySelectorAll('.st-changes').length`), 0, 'it changed no file');
 
+    // A chat in its own copy: the project's file stays as it is until its changes are brought in, from Studio.
+    await click(wb, `[data-gnew=${JSON.stringify(alpha)}]`);
+    await wb.waitFor(`${text('.st-hello h2')}.includes('alpha')`, 15000);
+    const before = fs.readFileSync(path.join(alpha, 'game.js'), 'utf8');
+    await click(wb, '[data-copyon]');
+    await say(wb, 'Make the explosion bigger in a copy');
+    await wb.waitFor(`!!document.querySelector('.st-changes [data-bring-card]')`, 30000);
+    assert.equal(fs.readFileSync(path.join(alpha, 'game.js'), 'utf8'), before, 'the project is untouched');
+    await click(wb, '.st-changes [data-bring-card]');
+    await wb.waitFor(`!!document.querySelector('.copy-modal')`);
+    await click(wb, '.copy-modal [data-a="cancel"]');
+    // The chat's menu has it too, and the phone.
+    await click(wb, '.st-task.active .st-tmore');
+    await wb.waitFor(`!!document.querySelector('.st-tmenu [data-bring]') && !!document.querySelector('.st-tmenu [data-phone]')`);
+    await click(wb, '.st-tmenu [data-phone]');
+    await wb.waitFor(`!!document.querySelector('.phone-modal')`);
+    await wb.eval(`(document.querySelector('.phone-modal [data-a="cancel"], .phone-modal [data-a="done"]').click(), true)`);
+
     // Nothing clipped or side by side where it doesn't fit.
     await wb.eval(`(stPanel('diff'), true)`);
     for (const [w, h] of [[1360, 860], [1000, 760], [760, 760], [420, 760]]) {
