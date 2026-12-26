@@ -8,30 +8,32 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
+import { standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A stand-in Claude Code: its session is named after the folder (alpha-1, beta-1…), or the one resumed.
-const FAKE_CLAUDE = `#!/usr/bin/python3
-import json, os, subprocess, sys
-args = sys.argv
-cwd = os.getcwd()
-settings = json.load(open(args[args.index('--settings') + 1]))
-if '--resume' in args:
-  sid = args[args.index('--resume') + 1]
-else:
-  counter = os.path.join(cwd, '.sessions')
-  k = int(open(counter).read()) + 1 if os.path.exists(counter) else 1
-  open(counter, 'w').write(str(k))
-  sid = '%s-%d' % (os.path.basename(cwd), k)
-open(os.path.join(cwd, '.runs'), 'a').write(('resume ' if '--resume' in args else 'new ') + sid + '\\n')
-print('SESSION ' + sid, flush=True)
-status = {'session_id': sid, 'session_name': sid, 'model': {'id': 'claude-opus-5-5', 'display_name': 'Opus 5.5'},
-          'workspace': {'project_dir': cwd, 'current_dir': cwd}, 'context_window': {'context_window_size': 200000, 'used_percentage': 10}}
-env = dict(os.environ, HOME=os.path.join(cwd, 'home'))
-env.pop('CLAUDE_CONFIG_DIR', None)
-subprocess.run(settings['statusLine']['command'], shell=True, input=json.dumps(status), text=True, capture_output=True, env=env)
-for line in sys.stdin:
-  print('GOT ' + line.strip(), flush=True)
+const FAKE_CLAUDE = String.raw`const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
+const args = process.argv.slice(2), cwd = process.cwd();
+const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
+const resumed = args.includes('--resume');
+let sid;
+if (resumed) sid = args[args.indexOf('--resume') + 1];
+else {
+  const counter = path.join(cwd, '.sessions');
+  const k = fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) + 1 : 1;
+  fs.writeFileSync(counter, String(k));
+  sid = path.basename(cwd) + '-' + k;
+}
+fs.appendFileSync(path.join(cwd, '.runs'), (resumed ? 'resume ' : 'new ') + sid + '\n');
+const say = (x) => process.stdout.write(x + '\n');
+say('SESSION ' + sid);
+const status = { session_id: sid, session_name: sid, model: { id: 'claude-opus-5-5', display_name: 'Opus 5.5' },
+  workspace: { project_dir: cwd, current_dir: cwd }, context_window: { context_window_size: 200000, used_percentage: 10 } };
+const home = path.join(cwd, 'home');
+const env = { ...process.env, HOME: home, USERPROFILE: home };
+delete env.CLAUDE_CONFIG_DIR;
+try { execSync(settings.statusLine.command, { input: JSON.stringify(status), env, stdio: ['pipe', 'ignore', 'ignore'] }); } catch {}
+require('readline').createInterface({ input: process.stdin }).on('line', (l) => say('GOT ' + l.trim()));
 `;
 
 async function click(wb, expr, between = '') {
@@ -61,11 +63,11 @@ async function start(wb, session) {
   await wb.eval(`(saveTermName(S.activeTerm, ${JSON.stringify(session)}), renderTermTabs(), true)`);
 }
 
-test('Several repositories: each with its chats in the list, a click goes to both, others keep running, all back after a restart', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
+test('Several repositories: each with its chats in the list, a click goes to both, others keep running, all back after a restart', async () => {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-repos-')));
   const [alpha, beta] = ['alpha', 'beta'].map((n) => { const d = path.join(home, n); fs.mkdirSync(d); fs.writeFileSync(path.join(d, `${n}.txt`), n); return d; });
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  standIn(bin, 'claude', FAKE_CLAUDE);
   // The person used Claude Code in beta: «Add a repository» offers it.
   const log = path.join(home, '.claude', 'projects', '-x-beta', 'b1.jsonl');
   fs.mkdirSync(path.dirname(log), { recursive: true });
