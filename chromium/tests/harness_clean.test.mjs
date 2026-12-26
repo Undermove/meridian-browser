@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cleanAbandoned } from './harness.mjs';
+import { inUse, cleanAbandoned } from './harness.mjs';
 
 test('abandoned meridian-e2e-*/meridian-empty-* folders go; ones in use or recent stay', { skip: process.platform === 'win32' && 'not cleaned on Windows yet' }, async () => {
   const old = (Date.now() - 2 * 3600_000) / 1000;
@@ -66,4 +66,21 @@ test('a test file killed from outside still removes its browsers\' folders', { s
   const left = fs.existsSync(marker);
   fs.rmSync(marker, { recursive: true, force: true });
   assert.ok(!left, 'the folder of a killed run should be gone');
+});
+
+// 26.12: the folder of a listening unix socket looked unused (lsof +D doesn't see sockets), and a test
+// ending took it from the browser of the test beside it.
+test('a folder with a listening unix socket is in use; once nobody listens it is not', { skip: process.platform === 'win32' && 'no lsof' }, async () => {
+  const net = await import('node:net');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mer-sock-'));
+  const server = net.createServer();
+  try {
+    await new Promise((r) => server.listen(path.join(dir, 'guard.sock'), r));
+    assert.equal(inUse(dir), true);
+    await new Promise((r) => server.close(r));
+    assert.equal(inUse(dir), false);
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -91,8 +91,14 @@ async function say(wb, text) {
 async function shot(wb, name) {
   if (!process.env.MERIDIAN_SHOTS) return;
   fs.mkdirSync(process.env.MERIDIAN_SHOTS, { recursive: true });
-  const r = await wb.cdp.send('Page.captureScreenshot', { format: 'png' });
-  fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, `${name}.png`), Buffer.from(r.data, 'base64'));
+  for (const [value, suffix] of [['light', ''], ['dark', '-dark']]) {
+    await wb.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    await sleep(350); // (colours fade over)
+    // (A locked screen draws no new frames: no picture then, and no test hanging on it.)
+    const r = await Promise.race([wb.cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(4000).then(() => null)]);
+    if (r?.data) fs.writeFileSync(path.join(process.env.MERIDIAN_SHOTS, `${name}${suffix}.png`), Buffer.from(r.data, 'base64'));
+  }
+  await wb.cdp.send('Emulation.setEmulatedMedia', { features: [] });
 }
 const lines = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
 const text = (sel) => `(document.querySelector(${JSON.stringify(sel)})?.innerText || '')`;

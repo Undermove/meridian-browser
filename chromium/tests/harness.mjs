@@ -197,12 +197,18 @@ export function cleanAbandoned({ olderThanMs = 3600_000, dryRun = false } = {}) 
 }
 // Whether a running process has something open under `p` (a browser's socket, its app copy's
 // executable): such a folder belongs to a browser still running. Not known (no lsof): in use.
-function inUse(p) {
+export function inUse(p) {
   if (process.platform === 'win32') return false;
   try {
     const r = spawnSync('/usr/sbin/lsof', ['-t', '+D', p], { encoding: 'utf8', timeout: 5000 });
     if (r.error) return true;
-    return r.stdout.trim().length > 0;
+    if (r.stdout.trim()) return true;
+    // A listening unix socket (the guard's, Mission Control's) is not found by its folder: by its name.
+    // Without this one test's cleanup took the sockets of the browser next to it, and its questions
+    // to the person were answered with nothing.
+    const u = spawnSync('/usr/sbin/lsof', ['-nP', '-U', '-Fn'], { encoding: 'utf8', timeout: 5000, maxBuffer: 64 << 20 });
+    if (u.error) return true;
+    return u.stdout.includes(`/${path.basename(p)}/`);
   } catch { return true; }
 }
 // For harness_clean.test.mjs: a folder this process removes on its way out, as launch()'s are.
