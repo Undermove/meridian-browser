@@ -1855,20 +1855,22 @@ async function openFileAt(rel, line, col) {
 // A path as the shell takes it: a backslash before each special on the Mac and Linux; on Windows
 // (PowerShell, cmd) in double quotes when it has a space or a special, its backslashes kept.
 const shellQuote = (p) => (wb.platform !== 'win32' ? p.replace(/([^\w@%+=:,./-])/g, '\\$1') : /[^\w@%+=:,./\\-]/.test(p) ? `"${p}"` : p);
+// The Mac keeps programs out of the Desktop, Documents and Downloads until the person lets them in:
+// an agent handed a path there can't open it. The file was given by hand, so it gets a copy it can read.
+const guardedPath = (p) => wb.platform === 'darwin' && /^\/Users\/[^/]+\/(Desktop|Documents|Downloads)\//.test(p);
+async function savedCopy(f) {
+  if (!f.size || f.size > 50 * 1024 * 1024) return null;
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
+  return wb.saveDrop(name, btoa(bin)).catch(() => null);
+}
 async function pathsOf(t, files, dropped) {
   let paths = dropped ? await wb.droppedPaths(files.map((f) => ({ name: f.name, size: f.size }))).catch(() => []) : [];
-  if (paths.length !== files.length) {
-    paths = [];
-    for (const f of files) {
-      if (!f.size || f.size > 50 * 1024 * 1024) continue;
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-      const saved = await wb.saveDrop(name, btoa(bin)).catch(() => null);
-      if (saved) paths.push(saved);
-    }
-  }
+  if (paths.length !== files.length) paths = (await Promise.all(files.map(savedCopy))).filter(Boolean);
+  // (Pictures only: any other file may be there to be changed, and that is the original.)
+  else if (t.kind !== 'shell') paths = await Promise.all(paths.map(async (p, i) => (guardedPath(p) && files[i].type.startsWith('image/') && await savedCopy(files[i])) || p));
   if (paths.length && !t.exited) t.xterm.paste(paths.map(shellQuote).join(' ') + ' ');
   t.xterm.focus();
 }
@@ -2016,7 +2018,7 @@ function fitTerm(t) {
   syncPtySize(t);
 }
 
-async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '', effort = '', copy = '' } = {}) {
+async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '', effort = '', copy = '', fork = false } = {}) {
   if (!S.project) { toast(wbLabel('Open a project first')); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
@@ -2042,7 +2044,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // A session resumed by id gets its name and (after a restart) "continue" on its command line:
     // nothing is typed into it before its prompt is ready.
     info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, resumeToken,
-      ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}),
+      ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}), ...(resumeId && fork ? { resumeFork: true } : {}),
       ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}) } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(copySlug ? { copy: copySlug } : {}) });
   } catch (err) {
     if (made) wb.chatCopy('remove', { slug: made.slug }).catch(() => {});
@@ -2059,12 +2061,13 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
   // Studio's rules for an agent that gets them only with its first message (agents.cc).
   if (studio && typeof info.studioIntro === 'string') t.studioIntro = info.studioIntro;
   if (resumeId) {
-    t.sessionId = resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
+    // (A branch gets an id of its own, which its hooks say.)
+    t.sessionId = fork ? '' : resumeId; t.permissionMode = resumeMode || ''; t.model = resumeModel || ''; t.remote = !!resumeRemote;
     // Picked up under another account than the space's, where its history is.
     if (accountId) t.accountId = accountId;
     if (accountLabel) { t.resumedWith = accountLabel; t.xterm.writeln(`\x1b[2mResumed with ${accountLabel}\x1b[0m`); toast((WB_KO ? `이 세션의 기록이 저장된 ${esc(acct)} 계정으로 재개했습니다. 스페이스 계정과 다릅니다.` : `Resumed with ${accountLabel}`)); }
     // Started with its state already: nothing to offer to restore.
-    t.restoredFrom = resumeId;
+    if (!fork) t.restoredFrom = resumeId;
     // (Claude Code has it already, or got it with --name: no /rename typed.)
     if (name) saveTermName(t, name, { quiet: true });
     syncTermMeta(t);

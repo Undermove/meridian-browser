@@ -57,7 +57,7 @@
         screenAskTitle: 'Claude ждёт вашего ответа', screenAllow: 'Разрешить', screenDeny: 'Запретить', screenTerm: 'Показать терминал',
         answerFirst: 'Сначала ответьте Claude на вопрос выше — сообщение подождёт в поле.',
         modeTitle: 'Как Claude работает в этой задаче',
-        attach: (paths) => `Картинки к задаче (прочитай их):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `картинка: ${n}`, attachNo: 'Это не картинка: можно положить PNG, JPG, GIF или WebP.', unattach: 'Убрать',
+        attachBtn: 'Добавить файлы', attach: (paths, pics) => `${pics ? 'Картинки' : 'Файлы'} к задаче (прочитай их):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n, pic) => `${pic ? 'картинка' : 'файл'}: ${n}`, attachNo: 'Не все файлы добавились: папка, пустой файл или больше 50 МБ.', unattach: 'Убрать',
       },
       // «Попробуйте»: one-click demos on the empty table. `ai` ones spend the person's AI (said honestly).
 
@@ -159,7 +159,7 @@
         screenAskTitle: 'Claude is waiting for your answer', screenAllow: 'Allow', screenDeny: 'Deny', screenTerm: 'Show the terminal',
         answerFirst: 'Answer Claude’s question above first — your message waits in the box.',
         modeTitle: 'How Claude works in this task',
-        attach: (paths) => `Pictures for the task (read them):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n) => `picture: ${n}`, attachNo: 'Not a picture: PNG, JPG, GIF or WebP work.', unattach: 'Remove',
+        attachBtn: 'Add files', attach: (paths, pics) => `${pics ? 'Pictures' : 'Files'} for the task (read them):\n${paths.map((x) => `- ${x}`).join('\n')}`, attached: (n, pic) => `${pic ? 'picture' : 'file'}: ${n}`, attachNo: 'Some files weren’t added: a folder, an empty file or one over 50 MB.', unattach: 'Remove',
       },
 
       allow: 'Allow', once: 'Just this once', no: 'No', allowed: 'Allowed', denied: 'Not allowed',
@@ -251,8 +251,8 @@
       modeHints: { ask: '변경할 때마다 묻습니다', edits: '이 작업에 속한 파일은 승인 없이 수정하고, 그 밖의 작업은 먼저 승인을 요청합니다.', plan: '계획을 먼저 제안하고 동의하기 전까지 변경하지 않습니다', auto: '무엇을 물어볼지 직접 판단합니다' },
       screenAskTitle: 'Claude가 답변을 기다리고 있습니다', screenAllow: '허용', screenDeny: '거부', screenTerm: '터미널 보기',
       answerFirst: '위의 Claude 질문에 먼저 답하세요. 메시지는 입력란에 보관됩니다.',
-      modeTitle: '이 작업에서 Claude가 작업하는 방식', attached: n => `이미지 ${n}`,
-      attachNo: 'PNG, JPG, GIF 또는 WebP 이미지를 선택하세요.', unattach: '삭제',
+      modeTitle: '이 작업에서 Claude가 작업하는 방식', attachBtn: '파일 추가', attached: (n, pic) => `${pic ? '이미지' : '파일'} ${n}`,
+      attachNo: '일부 파일을 추가하지 못했습니다. 폴더이거나 비어 있거나 50MB를 초과합니다.', unattach: '삭제',
     },
 
     busy: 'Claude가 아직 작업 중입니다. 작업이 끝나면 보냅니다.',

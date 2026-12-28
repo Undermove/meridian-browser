@@ -4,11 +4,11 @@
  * A message sent while the agent works waits under the chat: it can go at once (the agent takes it in
  * at its next step, nothing is stopped), back into the box to be changed, or away.
  */
-/* global ST, STP, $, esc, icon, stTask, stCurrent, stStatus, stRender, stGrow, stKey, stType, stPanel, stEditsOf */
+/* global ST, STP, $, esc, icon, stTask, stCurrent, stStatus, stRender, stGrow, stKey, stType, stPanel, stEditsOf, stShownPath, stQueueSeq:writable */
 const STQ_WORDS = {
-  ru: { queued: 'Отправлю, когда закончит', now: 'Отправить сейчас', nowTitle: 'Агент увидит сообщение на следующем шаге, работа не прервётся', edit: 'Изменить', drop: 'Убрать', files: (n) => `Изменено файлов: ${n}`, review: 'Посмотреть', only: 'Правки одного ответа', all: 'Показать все правки' },
-  en: { queued: 'Goes when the agent finishes', now: 'Send now', nowTitle: 'The agent sees it at its next step; its work isn’t stopped', edit: 'Edit', drop: 'Remove', files: (n) => `Files changed: ${n}`, review: 'Review', only: 'The changes of one answer', all: 'Show all changes' },
-  ko: { queued: '에이전트가 끝나면 전송됩니다', now: '지금 보내기', nowTitle: '작업을 멈추지 않고 다음 단계에서 에이전트에게 전달됩니다', edit: '수정', drop: '삭제', files: (n) => `변경된 파일: ${n}개`, review: '검토', only: '답변 하나의 변경 사항', all: '모든 변경 사항 보기' },
+  ru: { queued: 'Отправлю, когда закончит', now: 'Отправить сейчас', nowTitle: 'Агент увидит сообщение на следующем шаге, работа не прервётся', edit: 'Изменить', drop: 'Убрать', files: (n) => `Изменено файлов: ${n}`, review: 'Посмотреть', only: 'Правки одного ответа', all: 'Показать все правки', noAnd: 'Нет, сделай, как я написал', back: 'Файлы, которые вернутся:', push: (n) => `Отправить коммиты: ${n}` },
+  en: { queued: 'Goes when the agent finishes', now: 'Send now', nowTitle: 'The agent sees it at its next step; its work isn’t stopped', edit: 'Edit', drop: 'Remove', files: (n) => `Files changed: ${n}`, review: 'Review', only: 'The changes of one answer', all: 'Show all changes', noAnd: 'No, do what I wrote', back: 'Files that go back:', push: (n) => `Push commits: ${n}` },
+  ko: { queued: '에이전트가 끝나면 전송됩니다', now: '지금 보내기', nowTitle: '작업을 멈추지 않고 다음 단계에서 에이전트에게 전달됩니다', edit: '수정', drop: '삭제', files: (n) => `변경된 파일: ${n}개`, review: '검토', only: '답변 하나의 변경 사항', all: '모든 변경 사항 보기', noAnd: '아니요, 입력한 대로 해 주세요', back: '되돌릴 파일:', push: (n) => `커밋 ${n}개 푸시` },
 };
 const stqw = () => STQ_WORDS[ST.lang] || STQ_WORDS.en;
 
@@ -21,10 +21,24 @@ function stqHtml(q, k, status) {
 }
 
 // The files one answer changed, as Changes shows them (its own edits, not git's).
-function stTurnFiles(k, turn) {
+function stTurnFiles(k, ...turns) {
   const keys = new Set();
-  for (const it of turn.items) for (const s of it.type === 'steps' ? it.steps : []) if (s.file && s.state === 'ok' && !k.model.files.get(s.file.key)?.image) keys.add(s.file.key);
-  return [...keys].map((key) => stEditsOf(k, key, [turn]));
+  for (const turn of turns) for (const it of turn.items) for (const s of it.type === 'steps' ? it.steps : []) if (s.file && s.state === 'ok' && !k.model.files.get(s.file.key)?.image) keys.add(s.file.key);
+  return [...keys].map((key) => stEditsOf(k, key, turns));
+}
+// Going back to a message: the files it takes with it, before the person says yes. (Added lines go, removed ones return.)
+function stUndoFilesHtml(k, ti) {
+  const files = stTurnFiles(k, ...k.model.turns.slice(ti));
+  if (!files.length) return '';
+  return `<div class="st-undo-files"><span>${esc(stqw().back)}</span>${files.slice(0, 12).map((f) => `<div><b>${esc(stShownPath(f.path))}</b> <span class="st-add">+${f.del}</span> <span class="st-del">−${f.add}</span></div>`).join('')}${files.length > 12 ? `<div>+${files.length - 12}</div>` : ''}</div>`;
+}
+// «No» with something typed in the box: that goes as the next message.
+function stSayInstead(k) {
+  const input = $('#st-input'), text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  stGrow();
+  k.queue.unshift({ id: `q${++stQueueSeq}`, text });
 }
 function stTurnFilesHtml(k, turn, ti) {
   const files = stTurnFiles(k, turn);

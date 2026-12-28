@@ -12,7 +12,7 @@ const STL_WORDS = {
     add: 'Добавить репозиторий', drop: (n) => `Убрать ${n} из списка`, fold: 'Свернуть чаты', unfold: 'Показать чаты', newIn: (n) => `Новый чат в ${n}`, home: 'Без репозитория', none: 'Чатов пока нет',
     hello: (n) => `Что делаем в ${n}?`, helloHome: 'Что сделаем?', pickRepo: 'Выбрать репозиторий', copy: 'Своя копия проекта',
     copyOn: 'Чат работает в отдельной копии на своей ветке. Твои файлы не меняются, пока ты не заберёшь правки', copyOff: 'Чат меняет файлы прямо в проекте',
-    limit: (p, at) => `Осталось ${p}% лимита${at ? ` · обновится в ${at}` : ''}`, limitTitle: 'Лимит Claude на 5 часов', phone: 'Открыть на телефоне', bring: 'Забрать правки в проект…',
+    limit: (p, at) => `Осталось ${p}% лимита${at ? ` · обновится в ${at}` : ''}`, limitTitle: 'Лимит Claude на 5 часов', ctx: (p) => `Контекст заполнен на ${p}%`, ctxTitle: 'Сколько места занял разговор. /compact сожмёт его', phone: 'Открыть на телефоне', bring: 'Забрать правки в проект…',
   },
   en: {
     newChat: 'New chat', repos: 'Repositories', byState: 'By state', toState: 'Group by state', toRepos: 'Group by repository',
@@ -20,7 +20,7 @@ const STL_WORDS = {
     add: 'Add a repository', drop: (n) => `Remove ${n} from the list`, fold: 'Hide its chats', unfold: 'Show its chats', newIn: (n) => `New chat in ${n}`, home: 'No repository', none: 'No chats yet',
     hello: (n) => `What are we doing in ${n}?`, helloHome: 'What shall we do?', pickRepo: 'Choose a repository', copy: 'Own copy of the project',
     copyOn: 'The chat works in a separate copy on its own branch. Your files stay as they are until you bring its changes in', copyOff: 'The chat changes the project’s files directly',
-    limit: (p, at) => `${p}% of the limit left${at ? ` · resets at ${at}` : ''}`, limitTitle: 'Claude’s 5-hour limit', phone: 'Open on phone', bring: 'Bring changes into the project…',
+    limit: (p, at) => `${p}% of the limit left${at ? ` · resets at ${at}` : ''}`, limitTitle: 'Claude’s 5-hour limit', ctx: (p) => `${p}% of the context used`, ctxTitle: 'How full this conversation is. /compact shortens it', phone: 'Open on phone', bring: 'Bring changes into the project…',
   },
   ko: {
     newChat: '새 채팅', repos: '저장소', byState: '상태별', toState: '상태별로 보기', toRepos: '저장소별로 보기',
@@ -28,7 +28,7 @@ const STL_WORDS = {
     add: '저장소 추가', drop: (n) => `목록에서 ${n} 삭제`, fold: '채팅 숨기기', unfold: '채팅 보기', newIn: (n) => `${n}에서 새 채팅`, home: '저장소 없음', none: '아직 채팅이 없습니다',
     hello: (n) => `${n}에서 무엇을 할까요?`, helloHome: '무엇을 할까요?', pickRepo: '저장소 선택', copy: '프로젝트의 별도 사본',
     copyOn: '이 채팅은 자체 브랜치의 별도 사본에서 작업합니다. 변경 사항을 가져오기 전까지 내 파일은 그대로입니다', copyOff: '이 채팅은 프로젝트 파일을 직접 변경합니다',
-    limit: (p, at) => `한도 ${p}% 남음${at ? ` · ${at}에 초기화` : ''}`, limitTitle: 'Claude 5시간 한도', phone: '휴대전화에서 열기', bring: '변경 사항을 프로젝트로 가져오기…',
+    limit: (p, at) => `한도 ${p}% 남음${at ? ` · ${at}에 초기화` : ''}`, limitTitle: 'Claude 5시간 한도', ctx: (p) => `컨텍스트 ${p}% 사용`, ctxTitle: '이 대화가 차지하는 공간입니다. /compact로 압축할 수 있습니다', phone: '휴대전화에서 열기', bring: '변경 사항을 프로젝트로 가져오기…',
   },
 };
 const stlw = () => STL_WORDS[ST.lang] || STL_WORDS.en;
@@ -193,13 +193,17 @@ function stHelloClick(e) {
 function stRenderLimit() {
   const box = $('#st-limit');
   const u = typeof ciLimits === 'function' ? ciLimits() : null;
+  const t = stCurrent();
+  // How full the conversation is (Claude Code shortens it by itself near the end).
+  const full = t && typeof CI !== 'undefined' ? (CI.usage[t.id] || CI.ctx[t.id])?.context_pct : null;
+  const ctx = full != null ? stlw().ctx(Math.round(full)) : '';
   const on = u?.five_hour_pct != null;
-  box.hidden = !on;
-  if (!on) return;
+  box.hidden = !on && !ctx;
+  if (!on) { box.textContent = ctx; box.title = ctx ? stlw().ctxTitle : ''; box.classList.remove('low'); return; }
   const ms = u.five_hour_reset ? u.five_hour_reset * (u.five_hour_reset < 1e12 ? 1000 : 1) : 0;
   const at = ms > Date.now() ? new Date(ms).toLocaleTimeString(ST.lang, { hour: '2-digit', minute: '2-digit' }) : '';
   const left = Math.max(0, 100 - Math.round(u.five_hour_pct));
-  box.textContent = stlw().limit(left, at);
-  box.title = stlw().limitTitle;
+  box.textContent = [ctx, stlw().limit(left, at)].filter(Boolean).join(' · ');
+  box.title = [ctx && stlw().ctxTitle, stlw().limitTitle].filter(Boolean).join('\n');
   box.classList.toggle('low', left <= 15);
 }

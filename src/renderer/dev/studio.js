@@ -374,7 +374,7 @@ function stBuild() {
           <form class="st-input" id="st-form">
             <div class="st-mention" id="st-mention" role="listbox" hidden></div>
             <textarea id="st-input" rows="1" placeholder="${esc(w.placeholder)}" aria-label="${esc(w.placeholder)}"></textarea>
-            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-llm" hidden></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
+            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-attach" title="${esc(w.cc.attachBtn)}" aria-label="${esc(w.cc.attachBtn)}">${icon('plus', 15)}</button><input type="file" id="st-attach-files" multiple hidden><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-llm" hidden></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
           <div class="st-limit" id="st-limit" hidden></div>
@@ -463,7 +463,8 @@ function stBuild() {
     const card = [...document.querySelectorAll('#st-feed .st-ask')].find((c) => !c.classList.contains('answering') && !c.classList.contains('st-allowed') && !c.classList.contains('st-denied'));
     if (!card) return;
     let btn = null;
-    if (card.classList.contains('st-question')) {
+    if (card.classList.contains('st-perm') && /^[1-9]$/.test(e.key)) btn = card.querySelectorAll('[data-answer]')[Number(e.key) - 1] || null;
+    else if (card.classList.contains('st-question')) {
       if (/^[1-9]$/.test(e.key)) btn = card.querySelectorAll('.st-q-opts')[0]?.querySelectorAll('.st-opt')[Number(e.key) - 1] || null;
       else if (e.key === 'Enter') btn = card.querySelector('[data-qsend]:not(:disabled)');
     } else if (e.key === 'Enter') btn = card.querySelector('[data-answer="allow"], [data-trust="yes"]');
@@ -480,6 +481,8 @@ function stBuild() {
   $('#st-form', el).addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('#st-form').classList.add('drop'); });
   $('#st-form', el).addEventListener('dragleave', () => $('#st-form').classList.remove('drop'));
   $('#st-form', el).addEventListener('drop', (e) => { if (!files(e)) return; e.preventDefault(); $('#st-form').classList.remove('drop'); stAttach([...e.dataTransfer.files], true); });
+  $('#st-attach', el).addEventListener('click', () => $('#st-attach-files').click());
+  $('#st-attach-files', el).addEventListener('change', (e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) stAttach(f, false); });
   $('#st-input', el).addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (!f.length) return; e.preventDefault(); stAttach(f, false); });
   $('#st-pick-btn', el).addEventListener('click', () => stPoint(!ST.pointing));
   $('#st-mode', el).addEventListener('click', (e) => {
@@ -855,7 +858,7 @@ function stRenderFeed(t) {
       parts.push(`<div class="st-msg-user${edit ? ' editable' : ''}" data-key="u${ti}">${esc(said || stShownPrompt(stClean(turn.prompt)))}${chip ? stChipHtml(chip) : ''}${edit}</div>`);
       if (k.rewindError?.at === ti) parts.push(`<div class="st-note st-edit-failed" data-key="ef${ti}" role="alert">${icon('info', 12)}<span>${esc(k.rewindError.text)}</span></div>`);
       if (k.editing === ti) {
-        parts.push(`<div class="st-ask st-edit-ask" data-key="e${ti}"><div class="st-ask-q">${stUndoIcon()}<span>${esc(w.cc.editQ)}</span></div><div class="st-ask-d">${esc(w.cc.editWhat)}</div>
+        parts.push(`<div class="st-ask st-edit-ask" data-key="e${ti}"><div class="st-ask-q">${stUndoIcon()}<span>${esc(w.cc.editQ)}</span></div><div class="st-ask-d">${esc(w.cc.editWhat)}</div>${stUndoFilesHtml(k, ti)}
           <div class="st-ask-btns">${k.rewinding ? `<span class="st-shimmer">${esc(w.cc.editBusy)}</span>` : `<button type="button" class="st-btn pri" data-edit-go="${ti}">${esc(w.cc.editGo)}</button><button type="button" class="st-btn ghost" data-edit-cancel>${esc(w.cc.editCancel)}</button>`}</div></div>`);
       }
     }
@@ -1094,7 +1097,7 @@ function stAskHtml(ask, k) {
     ? `<span class="st-ask-note">${esc(w.answerInWorkbench)}</span><button class="st-btn" data-go="workbench">${esc(w.openWorkbench)}</button>`
     : `<button class="st-btn pri" data-answer="allow" data-ask="${esc(ask.id)}" aria-keyshortcuts="Enter">${esc(w.allowOnce)}</button>`
       + (ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}"${ask.sessionRules ? ` title="${esc(w.allowTaskAdds + '\n' + ask.sessionRules)}"` : ''}>${esc(w.allowTask)}</button>` : '')
-      + `<button class="st-btn ghost" data-answer="deny" data-ask="${esc(ask.id)}" aria-keyshortcuts="Escape">${esc(w.no)}</button>`;
+      + `<button class="st-btn ghost" data-answer="deny" data-ask="${esc(ask.id)}" aria-keyshortcuts="Escape">${esc($('#st-input')?.value.trim() ? stqw().noAnd : w.no)}</button>`;
   return `<div class="st-ask st-perm" data-key="ask${esc(ask.id)}" data-kind="${esc(p.kind)}" data-title="${esc(title)}" role="group" aria-label="${esc(p.title)}">
     <div class="st-perm-ill" aria-hidden="true">${icon(p.icon, 18)}</div>
     <div class="st-perm-body">
@@ -1670,6 +1673,7 @@ async function stOnFeedClick(e) {
     const ok = await wb.studioAnswer(btn.dataset.ask, choice);
     if (!ok) throw new Error('gone');
     const k = stTask(t);
+    if (choice === 'deny') stSayInstead(k);
     const what = (card.dataset.title || '').replace(/^(Разрешить|Allow):?\s+/, '').replace(/\?$/, '');
     const ti = Math.max(0, k.model.turns.length - 1);
     k.answered.push({ id: btn.dataset.ask, choice, title: what, turn: ti, after: k.model.turns[ti]?.items.length || 0 });
@@ -1703,8 +1707,8 @@ async function stSubmit() {
   // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
   if (text && ST.attach?.length) {
     const typed = text;
-    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => a.path))}`;
-    ST.attachShown = { full: text, shown: `${typed}\n(${ST.attach.map((a) => STW().cc.attached(a.name)).join(', ')})` };
+    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => (a.from ? `${a.path} (${a.from})` : a.path)), ST.attach.every((a) => a.image))}`;
+    ST.attachShown = { full: text, shown: `${typed}\n(${ST.attach.map((a) => STW().cc.attached(a.name, a.image)).join(', ')})` };
     ST.attach = [];
   }
   let t = stCurrent();
@@ -2584,24 +2588,19 @@ function stRenderWho(t) {
   if (box.dataset.html !== same) { box.innerHTML = html; box.dataset.html = same; }
 }
 
-// Pictures into the box: dropped ones by their path on disk, pasted ones saved first (as the terminal does).
+// Files into the box: dropped ones by their path on disk, pasted or picked ones saved first (as the
+// terminal does). One the agent couldn't open where it is goes as a copy, with where it came from.
 async function stAttach(list, dropped) {
-  const pics = list.filter((f) => /^image\/(png|jpe?g|gif|webp)$/.test(f.type));
-  if (!pics.length) { toast(STW().cc.attachNo); return; }
-  let paths = dropped ? await wb.droppedPaths(pics.map((f) => ({ name: f.name, size: f.size }))).catch(() => []) : [];
-  if (paths.length !== pics.length) {
-    paths = [];
-    for (const f of pics) {
-      if (!f.size || f.size > 20 * 1024 * 1024) continue;
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-      const saved = await wb.saveDrop(name, btoa(bin)).catch(() => null);
-      if (saved) paths.push(saved);
-    }
-  }
-  ST.attach = [...(ST.attach || []), ...paths.map((p) => ({ path: p, name: basename(p) }))].slice(0, 6);
+  const at = dropped ? await wb.droppedPaths(list.map((f) => ({ name: f.name, size: f.size }))).catch(() => []) : [];
+  const got = await Promise.all(list.map(async (f, i) => {
+    const own = at.length === list.length ? at[i] : '';
+    if (own && !guardedPath(own)) return { path: own };
+    const copy = await savedCopy(f);
+    return copy ? { path: copy, from: own } : own ? { path: own } : null;
+  }));
+  const files = got.map((g, i) => g && { ...g, name: basename(g.from || g.path), image: /^image\//.test(list[i].type) }).filter(Boolean);
+  if (files.length < list.length) toast(STW().cc.attachNo);
+  ST.attach = [...(ST.attach || []), ...files].slice(0, 12);
   stRender();
   $('#st-input')?.focus({ preventScroll: true });
 }

@@ -735,3 +735,7 @@ body.st-has-switch .st-head { padding-right: calc(12px + 228px + 12px); }
 .st-r-line-t span { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-r-line .st-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--e1); }
 
+/* The answers of a permission card by their numbers (studio.js: 1, 2, 3). */
+.st-perm .st-ask-btns { counter-reset: st-ans; } .st-perm .st-btn[data-answer] { counter-increment: st-ans; } .st-perm .st-btn[data-answer]::before { content: counter(st-ans); margin-right: 6px; font-size: 11px; opacity: .6; }
+.st-undo-files { margin: 6px 0 0 21px; font-size: 12.5px; color: var(--text-muted); } .st-undo-files > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .st-undo-files b { font-weight: 500; color: var(--text); }
+.st-dpush { display: flex; align-items: center; gap: 10px; padding: 10px 12px; } .st-dpush small { color: var(--text-muted); }

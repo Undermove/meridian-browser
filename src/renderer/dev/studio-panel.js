@@ -195,7 +195,12 @@ function stDiffHtml(k) {
     const folded = folds.has(f.path);
     return `<section class="st-df${folded ? ' folded' : ''}"><header><button type="button" class="st-link st-df-fold" data-dfold="${esc(f.path)}" aria-expanded="${!folded}" title="${esc(w.fold)}" aria-label="${esc(w.fold)}">${icon('chevronRight', 12)}</button><button type="button" class="st-df-n" data-openfile="${esc(f.path)}" title="${esc(f.path)}">${esc(stShownPath(f.path))}</button><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span>${!f.own && stCanWrite() ? `<button type="button" class="st-link" data-dundo="${esc(f.path)}" title="${esc(w.undo)}" aria-label="${esc(w.undo)}">${icon('restore', 13)}</button>` : ''}</header>
     ${folded ? '' : `<p class="st-df-src">${esc(f.binary ? w.binary : f.blank ? w.onlySpaces : f.own ? w.asEdited : w.against)}</p><div class="st-dl${STP.split ? ' split' : ''}">${body(f, fi)}</div>${f.cut ? `<p class="st-p-hint">${esc(w.cut)}</p>` : ''}`}</section>`;
-  }).join('')}${write ? `<form class="st-dcommit" data-dcommit><input type="text" value="${esc(STP.message)}" placeholder="${esc(w.commitPh)}" aria-label="${esc(w.commitPh)}" autocomplete="off"><button type="submit" class="st-btn primary">${esc(w.commit)}</button><small>${esc(w.commitHint)}</small></form>` : ''}`;
+  }).join('')}${write ? `<form class="st-dcommit" data-dcommit><input type="text" value="${esc(STP.message)}" placeholder="${esc(w.commitPh)}" aria-label="${esc(w.commitPh)}" autocomplete="off"><button type="submit" class="st-btn primary">${esc(w.commit)}</button><small>${esc(w.commitHint)}</small></form>` : ''}${stPushHtml(one)}`;
+}
+// Commits that aren't on GitHub (or wherever the branch goes) yet: one button sends them.
+function stPushHtml(one) {
+  if (one || !stCanWrite() || typeof SCM === 'undefined' || !SCM.upstream || !SCM.ahead) return '';
+  return `<div class="st-dpush"><button type="button" class="st-btn" data-dpush${SCM.busy ? ' disabled' : ''}>${icon('arrowUp', 13)}<span>${esc(stqw().push(SCM.ahead))}</span></button><small>${esc(SCM.upstream)}</small></div>`;
 }
 const stDiffAgain = () => { const t = stCurrent(); return t && stDiffLoad(t, stTask(t), true); };
 function stDiffOpt(what) {
@@ -229,6 +234,7 @@ async function stDiffCommit() {
     await stDiffGit(['commit', '-F', '-', '--', ...paths], { stdin: `${message}\n` });
     STP.message = '';
     toast(w.committed);
+    if (typeof scmRefresh === 'function') await scmRefresh();
   } catch (err) { toast(err.message, 5000); } finally { STP.committing = false; }
   await stDiffAgain();
 }
@@ -334,6 +340,7 @@ function stPanelBuild(el) {
     if (e.target.closest('[data-dturn-all]')) { stTask(stCurrent()).diffTurn = undefined; STP.line = null; return stRender(); }
     const opt = e.target.closest('[data-dopt]');
     if (opt) return stDiffOpt(opt.dataset.dopt);
+    if (e.target.closest('[data-dpush]')) return void Promise.resolve(scmPush()).then(stRender);
     const undo = e.target.closest('[data-dundo]');
     if (undo) return stDiffUndo(undo.dataset.dundo);
     const fold = e.target.closest('[data-dfold]'), all = e.target.closest('[data-dall]');

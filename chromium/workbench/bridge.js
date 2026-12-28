@@ -167,6 +167,7 @@
       resumeRemote: opts?.resumeRemote === true,
       // Reopened after a restart: "continue" as its first prompt, and its name, on the command line.
       resumeContinue: opts?.resumeContinue === true,
+      resumeFork: opts?.resumeFork === true,
       resumeName: typeof opts?.resumeName === 'string' ? opts.resumeName.slice(0, 240) : undefined,
       accountId: typeof opts?.accountId === 'string' ? opts.accountId.slice(0, 16) : undefined,
       // A shell's OSC 7577 token (chat-resume.js), in its environment only.

@@ -5,11 +5,11 @@
  * ⌘J is the browser's word for it in the Workbench too (chat-jump.js): the same keys, here with the
  * chats that are closed as well, and they open in Studio.
  */
-/* global ST, S, IS_MAC, $, esc, icon, toast, stTerms, stListed, stTitle, stTask, stStatus, stDot, stRender, stOpenChat, stNewChat, stPastList, stPastOpen, stRead, stRepoName, reposOf, stlw, stAgo, stShownPrompt, stClean, h */
+/* global ST, S, IS_MAC, $, esc, icon, toast, stTerms, stListed, stTitle, stTask, stStatus, stDot, stRender, stOpenChat, stNewChat, stPastList, stPastOpen, stRead, stRepoName, reposOf, stlw, stAgo, stShow, copyOf, launch, reposOpen, stShownPrompt, stClean, h */
 const STJ_WORDS = {
-  ru: { find: 'Найти чат', ph: 'Название или слова из разговора…', open: 'Открытые', past: 'Закрытые в этом репозитории', none: 'Ничего не нашлось', newChat: 'Новый чат', pin: 'Закрепить', unpin: 'Открепить', pinned: 'Закреплённые', unread: 'Отметить непрочитанным', copy: 'Скопировать разговор', copied: 'Разговор скопирован', me: 'Я', it: 'Агент' },
-  en: { find: 'Find a chat', ph: 'A name, or words from the chat…', open: 'Open', past: 'Closed, in this repository', none: 'Nothing found', newChat: 'New chat', pin: 'Pin', unpin: 'Unpin', pinned: 'Pinned', unread: 'Mark as unread', copy: 'Copy the conversation', copied: 'Conversation copied', me: 'Me', it: 'Agent' },
-  ko: { find: '채팅 찾기', ph: '이름 또는 대화 내용…', open: '열린 채팅', past: '이 저장소의 닫힌 채팅', none: '검색 결과가 없습니다', newChat: '새 채팅', pin: '고정', unpin: '고정 해제', pinned: '고정됨', unread: '읽지 않음으로 표시', copy: '대화 복사', copied: '대화를 복사했습니다', me: '나', it: '에이전트' },
+  ru: { find: 'Найти чат', ph: 'Название или слова из разговора…', open: 'Открытые', past: 'Закрытые в этом репозитории', none: 'Ничего не нашлось', newChat: 'Новый чат', pin: 'Закрепить', unpin: 'Открепить', pinned: 'Закреплённые', unread: 'Отметить непрочитанным', copy: 'Скопировать разговор', copied: 'Разговор скопирован', fork: 'Продолжить в новом чате', me: 'Я', it: 'Агент' },
+  en: { find: 'Find a chat', ph: 'A name, or words from the chat…', open: 'Open', past: 'Closed, in this repository', none: 'Nothing found', newChat: 'New chat', pin: 'Pin', unpin: 'Unpin', pinned: 'Pinned', unread: 'Mark as unread', copy: 'Copy the conversation', copied: 'Conversation copied', fork: 'Continue in a new chat', me: 'Me', it: 'Agent' },
+  ko: { find: '채팅 찾기', ph: '이름 또는 대화 내용…', open: '열린 채팅', past: '이 저장소의 닫힌 채팅', none: '검색 결과가 없습니다', newChat: '새 채팅', pin: '고정', unpin: '고정 해제', pinned: '고정됨', unread: '읽지 않음으로 표시', copy: '대화 복사', copied: '대화를 복사했습니다', fork: '새 채팅에서 계속', me: '나', it: '에이전트' },
 };
 const stjw = () => STJ_WORDS[ST.lang] || STJ_WORDS.en;
 
@@ -39,11 +39,25 @@ function stChatText(k, name) {
   }
   return `${out.join('\n\n')}\n`;
 }
+// The same conversation in a session of its own: try another way, the first chat stays. (Not of a chat
+// in its own copy of the project: two would write in one copy.)
+// (Its id: from the status line, or from its record before that says it.)
+const stSession = (t) => t.sessionId || ST.tasks.get(t.id)?.model.sessionId || '';
+const stCanFork = (t) => t.kind === 'claude' && !!stSession(t) && !copyOf(t) && !!ST.tasks.get(t.id)?.model.turns.length;
+async function stFork(t) {
+  const name = stTitle(t);
+  if (t.root && t.root !== S.project?.root && !(await reposOpen(t.root))) return;
+  const f = await launch('claude', { resumeId: stSession(t), fork: true, name: `${name} (2)`, ...(t.studio ? { studio: true, taskDir: t.taskDir || '' } : {}), ...(t.accountId ? { accountId: t.accountId } : {}) });
+  if (!f) return;
+  stTask(f);
+  stShow('studio');
+  await stOpenChat(f.id);
+}
 function stMenuExtra(t) {
   const w = stjw(), id = esc(t.id);
   const row = (act, ic, label) => `<button role="menuitem" data-chat-act="${act}" data-chat="${id}">${icon(ic, 13)}<span>${esc(label)}</span></button>`;
   const k = ST.tasks.get(t.id);
-  return row('pin', 'pin', stPinned(t) ? w.unpin : w.pin) + (stStatus(t) === 'idle' ? row('unread', 'eyeOff', w.unread) : '') + (k?.model.turns.length ? row('copy', 'copy', w.copy) : '');
+  return row('pin', 'pin', stPinned(t) ? w.unpin : w.pin) + (stStatus(t) === 'idle' ? row('unread', 'eyeOff', w.unread) : '') + (k?.model.turns.length ? row('copy', 'copy', w.copy) : '') + (stCanFork(t) ? row('fork', 'branch', w.fork) : '');
 }
 function stChatAct(e) {
   const b = e.target.closest('[data-chat-act]');
@@ -51,6 +65,7 @@ function stChatAct(e) {
   const t = stTerms().find((x) => x.id === b.dataset.chat);
   ST.menuFor = '';
   if (t && b.dataset.chatAct === 'pin') stPin(t);
+  if (t && b.dataset.chatAct === 'fork') stFork(t);
   if (t && b.dataset.chatAct === 'unread') stMarkUnread(t);
   if (t && b.dataset.chatAct === 'copy') navigator.clipboard.writeText(stChatText(stTask(t), stTitle(t))).then(() => toast(stjw().copied), () => {});
   stRender();

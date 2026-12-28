@@ -22,20 +22,21 @@ if (args.includes('--version')) { console.log('2.1.358 (Claude Code)'); process.
 const out = process.env.HOME;
 fs.appendFileSync(path.join(out, 'argv.log'), JSON.stringify({ args, cwd }) + '\n');
 const settings = JSON.parse(fs.readFileSync(args[args.indexOf('--settings') + 1], 'utf8'));
-const sid = 's-' + process.pid;
+const from = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : '';
+const sid = from && !args.includes('--fork-session') ? from : require('crypto').randomUUID();
 const tdir = path.join(out, 'transcripts'); fs.mkdirSync(tdir, { recursive: true });
-const tpath = path.join(tdir, sid + '.jsonl'); fs.writeFileSync(tpath, '');
+const tpath = path.join(tdir, sid + '.jsonl'); if (!fs.existsSync(tpath)) fs.writeFileSync(tpath, from ? fs.readFileSync(path.join(tdir, from + '.jsonl'), 'utf8').replaceAll(from, sid) : '');
 const run = (cmd, input) => { try { return execSync(cmd, { input, encoding: 'utf8' }); } catch (e) { return e.stdout || ''; } };
 function hook(event, f = {}) {
   for (const e of settings.hooks[event] || []) for (const h of e.hooks) if (!h.command.includes('secret-guard --permission')) run(h.command, JSON.stringify({ hook_event_name: event, session_id: sid, transcript_path: tpath, cwd, ...f }));
 }
 let n = 0;
-const line = (kind, content, model) => fs.appendFileSync(tpath, JSON.stringify({ type: kind, uuid: 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString(), message: { role: kind, content, ...(model ? { model } : {}) } }) + '\n');
+const line = (kind, content, model) => fs.appendFileSync(tpath, JSON.stringify({ type: kind, uuid: process.pid + 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString(), message: { role: kind, content, ...(model ? { model } : {}) } }) + '\n');
 function turn(prompt) {
   fs.appendFileSync(path.join(out, 'prompts.log'), JSON.stringify(prompt) + '\n');
   // A command, as Claude Code writes it down: what was typed, then what it answered.
   if (prompt.startsWith('/')) {
-    const sys = (subtype, content) => fs.appendFileSync(tpath, JSON.stringify({ type: 'system', subtype, content, isMeta: false, uuid: 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString() }) + '\n');
+    const sys = (subtype, content) => fs.appendFileSync(tpath, JSON.stringify({ type: 'system', subtype, content, isMeta: false, uuid: process.pid + 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString() }) + '\n');
     sys('local_command', '<command-name>' + prompt.split(' ')[0] + '</command-name>\n<command-message>x</command-message>\n<command-args>' + prompt.split(' ').slice(1).join(' ') + '</command-args>');
     if (prompt === '/remote-control') sys('bridge_status', '/remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_test');
     else sys('local_command', '<local-command-stdout>\x1b[2mDone: ' + prompt + '\x1b[22m</local-command-stdout>');
@@ -43,10 +44,17 @@ function turn(prompt) {
   }
   hook('UserPromptSubmit', { prompt });
   line('user', prompt);
-  const edit = (file, was, now) => { const f = path.join(cwd, file); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(was, now)); const id = 't' + ++n; line('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: f, old_string: was, new_string: now } }]); line('user', [{ type: 'tool_result', tool_use_id: id, content: 'ok' }]); };
+  const edit = (file, was, now) => { const f = path.join(cwd, file); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(was, now)); const id = process.pid + 't' + ++n; line('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: f, old_string: was, new_string: now } }]); line('user', [{ type: 'tool_result', tool_use_id: id, content: 'ok' }]); };
   if (prompt.startsWith('edit')) {
     if (prompt.endsWith('one')) edit('README.md', '# App', '# App one\nmore'); else edit('src/main.js', '42', '43');
     line('assistant', [{ type: 'text', text: 'Edited.' }]);
+    return hook('Stop');
+  }
+  // Asks before it goes on; what was said is written down.
+  if (prompt === 'ask') {
+    const said = run(settings.hooks.PermissionRequest[0].hooks[0].command, JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: sid, transcript_path: tpath, cwd, tool_name: 'Bash', tool_input: { command: 'npm test' } }));
+    fs.appendFileSync(path.join(out, 'answers.log'), JSON.stringify(said) + '\n');
+    line('assistant', [{ type: 'text', text: 'Asked.' }]);
     return hook('Stop');
   }
   // Works until the test says so.
@@ -79,7 +87,10 @@ async function click(wb, sel, count = 1) {
   for (let c = 1; c <= count; c++) for (const type of ['mousePressed', 'mouseReleased']) await wb.cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: c });
 }
 async function key(wb, k, code, vk, modifiers = 0) {
-  for (const type of ['rawKeyDown', 'keyUp']) await wb.cdp.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  // (A form is sent by the character of Enter, as from a real keyboard, not by the bare key.)
+  const text = k === 'Enter' && !modifiers ? { text: '\r' } : {};
+  await wb.cdp.send('Input.dispatchKeyEvent', { type: text.text ? 'keyDown' : 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers, ...text });
+  await wb.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk, modifiers });
 }
 const type = (wb, text) => wb.cdp.send('Input.insertText', { text });
 async function say(wb, text) { await click(wb, '#st-input'); await type(wb, text); await click(wb, '#st-send'); }
@@ -368,5 +379,84 @@ test('A command answers in the chat; what waits can go now, be changed or remove
     await wb.waitFor(`document.querySelector('.st-task[data-term="${firstId}"]').classList.contains('done') && ST.current !== ${JSON.stringify(firstId)}`);
     await click(wb, `.st-task[data-term="${firstId}"] .st-task-name`);
     await wb.waitFor(`!document.querySelector('.st-task[data-term="${firstId}"]').classList.contains('done')`);
+  } finally { await b.close(); }
+});
+
+test('Permission by its number, «no» with words; files into the message; going back names the files; a branch of the chat', async () => {
+  const { b, wb, home, repo } = await start();
+  const prompts = () => lines(path.join(home, 'prompts.log'));
+  const answers = () => lines(path.join(home, 'answers.log'));
+  const until = async (get, n) => { for (let i = 0; i < 150 && get().length < n; i++) await sleep(100); return get(); };
+  try {
+    await say(wb, 'edit one');
+    await wb.waitFor(`${text('#st-feed')}.includes('Edited.')`, 30000);
+    // 1: once.
+    await say(wb, 'ask');
+    await wb.waitFor(`!!document.querySelector('.st-perm [data-answer="allow"]')`, 15000);
+    await shot(wb, 'ask');
+    await wb.eval(`document.activeElement?.blur()`);
+    await key(wb, '1', 'Digit1', 49);
+    assert.match((await until(answers, 1))[0], /allow/);
+    await wb.waitFor(`stStatus(stCurrent()) !== 'work' && stStatus(stCurrent()) !== 'needs'`, 10000);
+    // Something typed: «No» says it goes along, and it does.
+    await say(wb, 'ask');
+    await wb.waitFor(`!!document.querySelector('.st-perm [data-answer="deny"]')`, 15000);
+    await click(wb, '#st-input');
+    await type(wb, 'use yarn');
+    await wb.waitFor(`${text('.st-perm [data-answer="deny"]')}.includes('do what I wrote')`);
+    await shot(wb, 'ask-instead');
+    await click(wb, '.st-perm [data-answer="deny"]');
+    assert.match((await until(answers, 2))[1], /deny/);
+    for (let i = 0; i < 100 && prompts().at(-1) !== 'use yarn'; i++) await sleep(100);
+    assert.equal(prompts().at(-1), 'use yarn');
+    assert.equal(await wb.eval(`document.querySelector('#st-input').value`), '');
+
+    // Any file goes with the message, by a path that opens.
+    await wb.eval(`stAttach([new File(['a,b\\n1,2\\n'], 'data.csv', { type: 'text/csv' })], false)`);
+    await wb.waitFor(`${text('.st-attached')}.includes('data.csv')`);
+    await say(wb, 'read it');
+    for (let i = 0; i < 100 && !prompts().at(-1).startsWith('read it'); i++) await sleep(100);
+    const file = /- (.*data\.csv)$/m.exec(prompts().at(-1))[1];
+    assert.equal(fs.readFileSync(file, 'utf8'), 'a,b\n1,2\n');
+    assert.match(prompts().at(-1), /Files for the task/);
+
+    // Going back to the first message: which file goes back.
+    await wb.waitFor(`stStatus(stCurrent()) !== 'work' && !!document.querySelector('[data-edit="0"]')`, 10000);
+    await click(wb, '[data-edit="0"]');
+    await wb.waitFor(`/README\\.md\\s*\\+1\\s*−2/.test(${text('.st-undo-files')})`);
+    await shot(wb, 'go-back');
+    await click(wb, '[data-edit-cancel]');
+
+    // A branch: the same conversation in a session of its own.
+    const id = await wb.eval('ST.current'), sid = await wb.eval('stSession(stCurrent())');
+    await click(wb, `[data-tmenu="${id}"]`);
+    await shot(wb, 'chat-menu');
+    await click(wb, `[data-chat="${id}"][data-chat-act="fork"]`);
+    await wb.waitFor(`ST.current && ST.current !== ${JSON.stringify(id)} && ${text('#st-feed')}.includes('use yarn')`, 30000);
+    const { args } = lines(path.join(home, 'argv.log')).at(-1);
+    assert.ok(args.includes('--fork-session'), args.join(' '));
+    assert.equal(args[args.indexOf('--resume') + 1], sid);
+    await wb.waitFor(`stSession(stCurrent()) && stSession(stCurrent()) !== ${JSON.stringify(sid)}`, 10000);
+    assert.equal(await wb.eval(text('.st-task.active .st-task-name')), 'edit one (2)');
+    await say(wb, 'edit two');
+    await wb.waitFor(`document.querySelectorAll('#st-feed .st-turn-files').length === 2`, 15000);
+    assert.equal(await wb.eval(`ST.tasks.get(${JSON.stringify(id)}).model.turns.some((x) => x.prompt === 'edit two')`), false);
+
+    // Committed: the commit can be sent.
+    const remote = path.join(home, 'remote.git');
+    execFileSync('git', ['init', '-q', '--bare', remote]);
+    const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd: repo, encoding: 'utf8' });
+    git('remote', 'add', 'origin', remote); git('push', '-qu', 'origin', 'HEAD');
+    git('config', 'user.name', 't'); git('config', 'user.email', 't@example.com'); git('config', 'commit.gpgsign', 'false');
+    await click(wb, '.st-changes [data-panel="diff"]');
+    await wb.waitFor(`!!document.querySelector('[data-dcommit] input')`);
+    await click(wb, '[data-dcommit] input');
+    await type(wb, 'Agent edits');
+    await key(wb, 'Enter', 'Enter', 13);
+    await wb.waitFor(`${text('[data-dpush]')}.includes('1')`, 15000);
+    await shot(wb, 'push');
+    await click(wb, '[data-dpush]');
+    await wb.waitFor(`!document.querySelector('[data-dpush]')`, 15000);
+    assert.equal(execFileSync('git', ['log', '-1', '--format=%s'], { cwd: remote, encoding: 'utf8' }).trim(), 'Agent edits');
   } finally { await b.close(); }
 });
