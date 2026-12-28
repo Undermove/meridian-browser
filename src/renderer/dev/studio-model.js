@@ -96,14 +96,18 @@ function stmSettle(k) {
 
 // The switches asked for in a running chat, one after the other, once Claude is free: typed into it as
 // the person would.
-async function stmApply(t) {
+// `free`: its hooks have just said it is.
+async function stmApply(t, free = false) {
   const k = stTask(t);
-  if (k.llmBusy || t.exited || stStatus(t) === 'work' || stStatus(t) === 'needs') return;
+  if (k.llmBusy || t.exited || (!free && (stStatus(t) === 'work' || stStatus(t) === 'needs'))) return;
+  // (A message just sent: its turn starts in a moment, and the switch waits for its end.)
+  if (!free && Date.now() - (k.sentAt || 0) < 1500) return;
   k.llmBusy = true;
-  try {
+  await stTyping(k, async () => {
+   try {
     for (const [want, cmd] of [['llmWant', '/model'], ['effortWant', '/effort']]) {
       const x = k[want];
-      if (!x) continue;
+      if (!x || t.exited) continue;
       k[want] = '';
       if (want === 'llmWant') k.llmPickAt = k.model.turns.length;
       wb.ptyWrite(t.id, `${cmd} ${x}`);
@@ -111,7 +115,8 @@ async function stmApply(t) {
       wb.ptyWrite(t.id, '\r');
       await stSleep(700);
     }
-  } finally { k.llmBusy = false; }
+   } finally { k.llmBusy = false; }
+  });
 }
 function stmPick(what, value) {
   const t = stCurrent();

@@ -17,7 +17,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 // /effort are only written down.
 const FAKE_CLAUDE = String.raw`const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const args = process.argv.slice(2), cwd = process.cwd();
-if (args.includes('--help')) { console.log('Usage: claude [options]\n  --effort <level>  Effort level\n  --model <model>  Model\n  -n, --name <name>  Name\n'); process.exit(0); }
+if (args.includes('--help')) { console.log('Usage: claude [options]\n  --effort <level>  Effort level\n  --model <model>  Model\n  -n, --name <name>  Name\n  --fork-session  A new session\n'); process.exit(0); }
 if (args.includes('--version')) { console.log('2.1.358 (Claude Code)'); process.exit(0); }
 const out = process.env.HOME;
 fs.appendFileSync(path.join(out, 'argv.log'), JSON.stringify({ args, cwd }) + '\n');
@@ -341,10 +341,12 @@ test('A command answers in the chat; what waits can go now, be changed or remove
     await act(1, 'now');
     await wb.waitFor(`${waiting} === 'first again'`);
     assert.equal((await waitPrompts(sent + 2)).at(-1), 'third');
+    // Another model picked meanwhile: it goes before the message that waits, on a line of its own.
+    await wb.eval(`(stmPick('llm', 'opus'), true)`);
     // Done: what still waits goes by itself.
     fs.writeFileSync(path.join(home, 'go-on'), '');
-    await waitPrompts(sent + 3);
-    assert.deepEqual(prompts().slice(sent), ['work', 'third', 'first again']);
+    await waitPrompts(sent + 4);
+    assert.deepEqual(prompts().slice(sent), ['work', 'third', '/model opus', 'first again']);
     await wb.waitFor(`!document.querySelector('.st-msg-user.queued')`);
 
     // A second chat; the first is pinned: on top, in its own group.
@@ -477,5 +479,44 @@ test('Permission by its number, «no» with words; files into the message; going
     await click(wb, '[data-dpush]');
     await wb.waitFor(`!document.querySelector('[data-dpush]')`, 15000);
     assert.equal(execFileSync('git', ['log', '-1', '--format=%s'], { cwd: remote, encoding: 'utf8' }).trim(), 'Agent edits');
+  } finally { await b.close(); }
+});
+
+test('Small things: «@» where there are no files, a link on code, names in Russian, a file changed while Files is away, pins', async () => {
+  const { b, wb, home, repo } = await start();
+  try {
+    // A link whose text is code: its name, not a number.
+    assert.equal(await wb.eval("(() => { const d = document.createElement('div'); d.innerHTML = stInline('See [`app.js`](src/app.js), [`docs`](https://example.com/a) and `b.js`'); return d.innerText + '|' + d.querySelectorAll('button').length + d.querySelectorAll('a').length; })()"), 'See app.js, docs and b.js|21');
+
+    // A Russian name in a diff is itself.
+    const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: repo });
+    fs.writeFileSync(path.join(repo, 'план.md'), 'one\n');
+    git('add', 'план.md'); git('commit', '-qm', 'plan');
+    fs.writeFileSync(path.join(repo, 'план.md'), 'two\n');
+    assert.deepEqual(await wb.eval(`window.workbench.git(['diff', 'HEAD', '--relative', '--no-color', '--no-ext-diff', '--no-renames', '--', 'план.md']).then((x) => stParseDiff(x.stdout).map((f) => f.path.normalize('NFC')))`), ['план.md']);
+
+    // A file on screen, changed while another tab of the panel is open: new when Files is back.
+    await wb.eval(`(stfGo('README.md'), true)`);
+    await wb.waitFor(`STF.ed?.getModel()?.getValue().includes('# App')`, 20000);
+    await wb.eval(`(stPanel('diff'), true)`);
+    fs.writeFileSync(path.join(repo, 'README.md'), '# Changed meanwhile\n');
+    await wb.waitFor(`stfPlace().stale === true`, 15000);
+    await wb.eval(`(stPanel('files'), true)`);
+    await wb.waitFor(`STF.ed?.getModel()?.getValue().includes('Changed meanwhile')`, 10000);
+
+    // Nothing to offer: asked once, not again and again.
+    await wb.eval(`(() => { window.__asked = 0; const w = window.workbench; w.git = async () => ({ code: 0, stdout: '' }); w.fileNames = async () => { window.__asked++; return { files: [] }; }; stfPlace().names = null; return true; })()`);
+    await click(wb, '#st-input');
+    await type(wb, '@zz');
+    await sleep(1000);
+    assert.ok(await wb.eval('window.__asked') <= 2, `asked ${await wb.eval('window.__asked')} times`);
+    await wb.eval(`(() => { const i = document.querySelector('#st-input'); i.value = ''; i.dispatchEvent(new Event('input')); return true; })()`);
+
+    // A pin is kept by the session, never by the terminal's number.
+    await say(wb, 'edit one');
+    await wb.waitFor(`${text('#st-feed')}.includes('Edited.')`, 30000);
+    await wb.eval(`(stPin(stCurrent()), true)`);
+    assert.equal(await wb.eval('stPinned(stCurrent())'), true);
+    assert.deepEqual(await wb.eval(`[JSON.parse(localStorage.getItem('wb.studioPins')), stSession(stCurrent())]`).then(([pins, sid]) => [pins, !!sid, pins[0] === sid]), [[await wb.eval('stSession(stCurrent())')], true, true]);
   } finally { await b.close(); }
 });

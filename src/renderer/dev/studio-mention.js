@@ -4,7 +4,7 @@
  * (the agents read it so; with spaces, in quotes); or another chat, which goes along as a file. «/» at the start: Claude Code's own commands,
  * and the commands and skills of the repository, the person and their plugins.
  */
-/* global wb, ST, stAgentForNew, S, STF, $, esc, icon, basename, stfFind, stfNames, stfPlace, stfRender, stfCopy, stGrow, stRenderSend, stCurrent, stTerms, stListed, stTitle, stTask, stAttach, stChatText */
+/* global wb, ST, stAgentForNew, S, STF, $, esc, icon, basename, stfFind, stfSync, stfNames, stfPlace, stfRender, stfCopy, stGrow, stRenderSend, stCurrent, stTerms, stListed, stTitle, stTask, stAttach, stChatText */
 const STN = { from: -1, at: 0, hits: [], shut: '', key: '' };
 const STN_LABEL = { ru: 'Файлы и папки', en: 'Files and folders', ko: '파일과 폴더' };
 
@@ -93,11 +93,11 @@ async function stnLook() {
   STN.commands = null;
   // The names are those of Files; asked again at each new «@» (agents add files).
   const key = `${S.project.root}|${stfCopy()}`;
-  if (STF.key !== key) { STF.key = key; STF.note = null; }
+  stfSync();
   const place = stfPlace();
   const fresh = STN.from !== at.from || STN.key !== key;
   STN.key = key;
-  if (fresh) { STN.at = 0; const asked = stfNames(place); if (!place.names?.length) { await asked; return stnLook(); } asked.then(() => STN.from >= 0 && stnLook()); }
+  if (fresh) { STN.at = 0; stfNames(place).then(() => STN.from >= 0 && STN.key === key && stnLook()); }
   if (at.query !== STN.query) STN.at = 0;
   STN.from = at.from;
   STN.query = at.query;

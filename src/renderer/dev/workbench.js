@@ -1860,7 +1860,10 @@ const shellQuote = (p) => (wb.platform !== 'win32' ? p.replace(/([^\w@%+=:,./-])
 const guardedPath = (p) => wb.platform === 'darwin' && /^\/Users\/[^/]+\/(Desktop|Documents|Downloads)\//.test(p);
 async function savedCopy(f) {
   if (!f.size || f.size > 50 * 1024 * 1024) return null;
-  const bytes = new Uint8Array(await f.arrayBuffer());
+  // (A folder can't be read as a file.)
+  const data = await f.arrayBuffer().catch(() => null);
+  if (!data) return null;
+  const bytes = new Uint8Array(data);
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   const name = f.name && f.name !== 'image.png' ? f.name : `pasted-${Date.now()}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;

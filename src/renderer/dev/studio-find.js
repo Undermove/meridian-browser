@@ -17,12 +17,19 @@ const stjw = () => STJ_WORDS[ST.lang] || STJ_WORDS.en;
 
 // (By the session: a chat resumed after a restart is still pinned.)
 const STJ = { pins: new Set(), el: null, at: 0, past: [], rows: [] };
-try { STJ.pins = new Set(JSON.parse(localStorage.getItem('wb.studioPins') || '[]')); } catch {}
-const stjKey = (t) => t.sessionId || t.id;
-const stPinned = (t) => STJ.pins.has(stjKey(t)) || STJ.pins.has(t.id);
+try { STJ.pins = new Set(JSON.parse(localStorage.getItem('wb.studioPins') || '[]').filter((x) => !/^t\d+$/.test(x))); } catch {}
+const stjKey = (t) => stSession(t) || t.id;
+function stjSave() {
+  // (A terminal's number is another chat's after a restart: only for now.)
+  try { localStorage.setItem('wb.studioPins', JSON.stringify([...STJ.pins].filter((x) => !/^t\d+$/.test(x)).slice(-200))); } catch {}
+}
+function stPinned(t) {
+  if (stSession(t) && STJ.pins.delete(t.id)) { STJ.pins.add(stSession(t)); stjSave(); }
+  return STJ.pins.has(stjKey(t));
+}
 function stPin(t) {
-  if (stPinned(t)) { STJ.pins.delete(stjKey(t)); STJ.pins.delete(t.id); } else STJ.pins.add(stjKey(t));
-  try { localStorage.setItem('wb.studioPins', JSON.stringify([...STJ.pins].slice(-200))); } catch {}
+  if (stPinned(t)) STJ.pins.delete(stjKey(t)); else STJ.pins.add(stjKey(t));
+  stjSave();
 }
 // Marked by hand: as if it had just finished. (The one on screen goes back to the list first.)
 function stMarkUnread(t) {

@@ -75,7 +75,12 @@ const stReduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The four dots of the Workbench chats list. That module (when it's there) decides; else Mission
 // Control's state for the terminal: a question → needs you; running → working; finished and not
 // looked at → done; otherwise nothing.
+// (Marked unread by hand: the mark of a finished one, until it's opened.)
 function stStatus(t) {
+  const s = stStatusNow(t);
+  return s === 'idle' && ST.tasks.get(t.id)?.marked ? 'done' : s;
+}
+function stStatusNow(t) {
   // A question on screen is the task waiting for the person, whatever else says otherwise: the row's
   // dot and the card always agree.
   if (!t.exited && ST.mission[t.id]?.asks?.length) return 'needs';
@@ -88,8 +93,7 @@ function stStatus(t) {
   if (typeof SessionStatus !== 'undefined' && SessionStatus?.get) {
     try {
       const s = SessionStatus.get(t.id)?.state;
-      // (Marked unread by hand: the mark of a finished one, until it's opened.)
-      if (s) return s === 'working' ? 'work' : s === 'idle' && ST.tasks.get(t.id)?.marked ? 'done' : s;
+      if (s) return s === 'working' ? 'work' : s;
     } catch {}
   }
   const m = ST.mission[t.id];
@@ -97,7 +101,7 @@ function stStatus(t) {
   if (t.exited) return 'idle';
   if (m?.asks?.length || m?.status === 'waiting') return 'needs';
   if (m && ['thinking', 'tool', 'starting'].includes(m.status)) return m.status === 'starting' && !k?.model.turns.length ? 'idle' : 'work';
-  if (k && (!k.seen || k.marked)) return 'done';
+  if (k && !k.seen) return 'done';
   return 'idle';
 }
 
@@ -1044,7 +1048,7 @@ const stInline = (s) => {
   const kept = [];
   const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
   return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`))
-    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, text, to) => { const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
+    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, said, to) => { const text = said.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i].replace(/<[^>]*>/g, '')); const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
     .replace(/https?:\/\/[^\s<>\u0000]+/gi, (url) => { const end = /(?:&(?:quot|#39|gt|lt);.*|[.,;:!?*)\]'»”]+)$/i.exec(url)?.[0] || ''; return keep(stLink(url.slice(0, url.length - end.length), '')) + end; })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
 };
@@ -1692,6 +1696,14 @@ async function stOnFeedClick(e) {
 }
 
 let stQueueSeq = 0;
+// The files put into the box go with the message as their paths: the agents read them.
+function stWithFiles(text) {
+  if (!text || !ST.attach?.length) return text;
+  const full = `${text}\n\n${STW().cc.attach(ST.attach.map((a) => (a.from ? `${a.path} (${a.from})` : a.path)), ST.attach.every((a) => a.image))}`;
+  ST.attachShown = { full, shown: `${text}\n(${ST.attach.map((a) => STW().cc.attached(a.name, a.image)).join(', ')})` };
+  ST.attach = [];
+  return full;
+}
 async function stSubmit() {
   const input = $('#st-input');
   let text = input.value.trim();
@@ -1706,13 +1718,7 @@ async function stSubmit() {
   }
   const words = text;  // (The chat is named after these, not after the notes.)
   if (!ST.sending) text = stWithNotes(text);
-  // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
-  if (text && ST.attach?.length) {
-    const typed = text;
-    text = `${typed}\n\n${STW().cc.attach(ST.attach.map((a) => (a.from ? `${a.path} (${a.from})` : a.path)), ST.attach.every((a) => a.image))}`;
-    ST.attachShown = { full: text, shown: `${typed}\n(${ST.attach.map((a) => STW().cc.attached(a.name, a.image)).join(', ')})` };
-    ST.attach = [];
-  }
+  text = stWithFiles(text);
   let t = stCurrent();
   if (!text && t && $('#st-send').classList.contains('stop')) { stInterrupt(t); return; }
   if (!text || ST.sending) return;
@@ -1768,7 +1774,7 @@ async function stSubmit() {
       stType(t, first);
       stTask(t).seen = true;
       stTask(t).firstText = first;
-      stEnsureDelivered(t, first);
+      if (!stIsClaude(t) || !stnOpensTerminal(first)) stEnsureDelivered(t, first);
       stRender();
       return;
     }
@@ -1784,7 +1790,6 @@ async function stSubmit() {
     if (ST.pointing && ST.picked?.length) { stSaidAbout(k, ST.picked, text); stEditMark(k); }
   const about = ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
     stSend(t, about);
-    if (stIsClaude(t) && stnOpensTerminal(text)) stShow('workbench');
     // (What was picked was for this message; the next one starts clean.)
     if (ST.picked?.length) ST.picked = [];
     stRender();
@@ -1921,14 +1926,24 @@ function stScreenFeed(t, k) {
 }
 
 // What the person wrote, into the session as if pasted, then Enter.
+// What goes into a chat's terminal goes one thing after another: a message, a switch of the model.
+const stTyping = (k, job) => (k.typing = (k.typing || Promise.resolve()).then(job).catch(() => {}));
 function stType(t, text) {
   if (StudioAgents.AGENTS[t.kind]?.record === '') {
     const prompt = StudioTranscript.promptText({ content: text });
     if (prompt) stTask(t).model.turns.push({ prompt, at: Date.now(), items: [] });
   }
-  wb.ptyWrite(t.id, `\x1b[200~${text.replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
-  setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
   const k = stTask(t);
+  // (A model picked while Claude worked: before the message, not in one line with it.)
+  if (k.llmWant || k.effortWant) stmApply(t);
+  stTyping(k, async () => {
+    wb.ptyWrite(t.id, `\x1b[200~${text.replace(/[\x1b\x80-\x9f]/g, '')}\x1b[201~`);
+    await stSleep(120);
+    wb.ptyWrite(t.id, '\r');
+    await stSleep(60);
+  });
+  // A command with a screen of its own in the terminal: shown now, or when its chat is opened.
+  if (stIsClaude(t) && stnOpensTerminal(text)) { if (ST.current === t.id) stShow('workbench'); else { k.toTerminal = true; k.marked = true; } }
   k.seen = true;
   k.sentAt = Date.now();
   // A new message: the hooks decide again.
@@ -1963,6 +1978,7 @@ async function stEnsureDelivered(t, text) {
 function stFlush(t) {
   const k = stTask(t);
   const q = k.queue.shift();
+  if (q && (k.llmWant || k.effortWant)) stmApply(t, true);
   if (q) stType(t, q.text);
 }
 
@@ -2355,13 +2371,23 @@ async function stReadOlder(t, k) {
     if (!page) return false;
     const older = StudioTranscript.newModel();
     StudioTranscript.feed(older, page.text, { root: t.root || S.project?.root || '', format: k.format || 'claude' });
+    const were = k.model.turns.length;
     StudioTranscript.prepend(k.model, older);
+    // (What is kept by a message's number moves along.)
+    const by = k.model.turns.length - were;
+    for (const a of k.answered) a.turn += by;
+    if (k.llmPickAt !== undefined) k.llmPickAt += by;
     k.start = page.start || 0;
     return true;
   } catch { return false; } finally { k.reading = false; }
 }
 
 function stOnModel(t, k) {
+  // The chat's own copy isn't watched: its files are read again as the agent takes its steps.
+  if (copyOf(t)) {
+    const steps = k.model.turns.reduce((n, x) => n + x.items.reduce((m, it) => m + (it.type === 'steps' ? it.steps.filter((q) => q.state === 'ok').length : 0), 0), 0);
+    if (steps !== k.stepsSeen) { k.stepsSeen = steps; STF.changed?.(); }
+  }
   // The site this task works on: the last one it opened.
   const sites = StudioTranscript.sitesOf(k.model);
   const site = sites[sites.length - 1] || '';

@@ -244,13 +244,21 @@ function stfHtml() {
         <form class="st-f-note" id="st-f-note" hidden></form>
       </div></div>`;
 }
+// The folder of the chat on screen.
+function stfSync() {
+  const key = `${S.project?.root || ''}|${stfCopy()}`;
+  if (STF.key === key) return;
+  stfLeave();
+  Object.assign(STF, { key, note: null, query: '' });
+  $('#st-f-find').value = '';
+}
 function stfRender() {
   const el = $('#st-files');
   if (!el || el.hidden) return;
   const w = stfw();
-  const key = `${S.project?.root || ''}|${stfCopy()}`;
-  if (STF.key !== key) { stfLeave(); STF.key = key; STF.note = null; STF.query = ''; $('#st-f-find').value = ''; }
+  stfSync();
   const place = stfPlace();
+  if (place.stale) stfRefresh();
   if (!place.tree.has('')) { place.tree.set('', []); stfLoad(''); }
   if (STF.query && !place.names) { place.names = []; stfNames(place); }
   const tab = place.tabs.find((x) => x.rel === place.active);
@@ -293,6 +301,7 @@ async function stfGo(path, line = 0) {
   const inside = (c && StudioTranscript.inside(rel, `${root}.chats/${c.slug}`)) || StudioTranscript.inside(rel, root);
   if (inside) rel = inside;
   stPanel('files');
+  stfSync();
   const place = stfPlace();
   if (!/^(\/|[A-Za-z]:|~)/.test(rel)) {
     // Named by its end only («app.js»): the one file that ends so.

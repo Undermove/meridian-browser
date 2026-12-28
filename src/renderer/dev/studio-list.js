@@ -115,6 +115,7 @@ async function stOpenChat(id) {
   stTasksOverlay(false);
   stTask(t).seen = true;
   stTask(t).marked = false;
+  if (stTask(t).toTerminal) { stTask(t).toTerminal = false; stShow('workbench'); }
   if (was !== id) { stTaskSwitched(); stPanelSwitched(t); }
   stRender();
   if (t.root && S.project && (t.root !== S.project.root || REPOS.busy)) {
