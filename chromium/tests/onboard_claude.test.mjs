@@ -146,7 +146,9 @@ test('first run, Claude Desktop open with other servers: Yes keeps them, the end
     const desktop = await checkOf(b, 'claude-desktop');
     assert.match(desktop.text, /needs a restart/);
     assert.equal(desktop.fix, 'Restart Claude');
-    const code = await checkOf(b, 'claude-code');
+    // (Whether it is signed in comes from its own `auth status`, which may answer later.)
+    let code;
+    for (let i = 0; i < 40; i++) { code = await checkOf(b, 'claude-code'); if (/signed in/.test(code.text)) break; await sleep(250); }
     assert.equal(code.state, 'ok');
     assert.match(code.text, /signed in and connected/);
     // An agent is here: no «Get Claude» tile.
