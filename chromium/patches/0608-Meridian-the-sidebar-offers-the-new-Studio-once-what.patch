@@ -1,0 +1,589 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 28 Dec 2026 18:46:24 +0400
+Subject: [PATCH 609/609] Meridian: the sidebar offers the new Studio once;
+ what was shown is kept
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   2 +
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   2 +
+ chrome/browser/meridian/shown_log.cc          |  52 ++++++
+ chrome/browser/meridian/shown_log.h           |  34 ++++
+ chrome/browser/meridian/sidebar.mojom         |   6 +
+ chrome/browser/meridian/sidebar_handler.cc    |   4 +
+ chrome/browser/meridian/sidebar_handler.h     |   3 +
+ .../meridian/sidebar_handler_studio.cc        |  33 ++++
+ chrome/browser/meridian/workbench/studio.cc   |  11 ++
+ .../webui_browser/meridian/sidebar.css        | 174 ++++++++++++++++++
+ .../webui_browser/meridian/sidebar.html.ts    |  24 +++
+ .../webui_browser/meridian/sidebar.ts         |  16 ++
+ 13 files changed, 362 insertions(+)
+ create mode 100644 chrome/browser/meridian/shown_log.cc
+ create mode 100644 chrome/browser/meridian/shown_log.h
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index 28ba18382cd..eff370b0656 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -208,6 +208,8 @@ source_set("model") {
+     "toolkit/toolkit_menu.h",
+     "setup_profile.cc",
+     "setup_profile.h",
++    "shown_log.cc",
++    "shown_log.h",
+     "sidebar_service.cc",
+     "sidebar_service.h",
+     "update_check.cc",
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index 67866547777..3a7039db004 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -77,6 +77,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterStringPref(kStudioPersona, std::string());
+   registry->RegisterBooleanPref(kStudioFigma, false);
+   registry->RegisterBooleanPref(kStudioPersonaOffered, false);
++  registry->RegisterListPref(kShown);
+   registry->RegisterBooleanPref(kHideCookieBanners, true);
+   registry->RegisterDictionaryPref(kToolkitStore);
+   registry->RegisterStringPref(kDesignerTools, std::string());
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index 39b50f275d7..d295c0cdef8 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -157,6 +157,8 @@ inline constexpr char kStudioFigma[] = "meridian.studio.figma";
+ // The one-time «Подстроить Meridian под вас?» card was offered.
+ inline constexpr char kStudioPersonaOffered[] =
+     "meridian.studio.persona_offered";
++// What Meridian showed by itself and what the person did (shown_log.h).
++inline constexpr char kShown[] = "meridian.shown";
+ // Cookie notices hidden (EasyList Cookie List's element hiding rules).
+ inline constexpr char kHideCookieBanners[] = "meridian.hide_cookie_banners";
+ // The toolkit's own store: {brand, prefs} the page keeps (copy format, last
+diff --git a/chrome/browser/meridian/shown_log.cc b/chrome/browser/meridian/shown_log.cc
+new file mode 100644
+index 00000000000..fc244281661
+--- /dev/null
++++ b/chrome/browser/meridian/shown_log.cc
+@@ -0,0 +1,52 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/shown_log.h"
++
++#include <algorithm>
++#include <string>
++
++#include "base/containers/fixed_flat_set.h"
++#include "base/strings/string_util.h"
++#include "base/time/time.h"
++#include "chrome/browser/meridian/prefs.h"
++#include "components/prefs/pref_service.h"
++#include "components/prefs/scoped_user_pref_update.h"
++
++namespace meridian {
++
++bool AddShown(PrefService* prefs, std::string_view id, std::string_view did) {
++  static constexpr auto kDid = base::MakeFixedFlatSet<std::string_view>(
++      {"sidebar", "invited", "later", "skipped", "opened", "done"});
++  if (!kDid.contains(did) || id.empty() || id.size() > 40 ||
++      !std::ranges::all_of(id, [](char c) {
++        return base::IsAsciiAlphaNumeric(c) || c == '-' || c == '.';
++      })) {
++    return false;
++  }
++  ScopedListPrefUpdate update(prefs, prefs::kShown);
++  update->Append(base::DictValue()
++                     .Set("id", std::string(id))
++                     .Set("did", std::string(did))
++                     .Set("at", base::Time::Now().InMillisecondsFSinceUnixEpoch()));
++  while (update->size() > kShownMax) {
++    update->erase(update->begin());
++  }
++  return true;
++}
++
++const base::ListValue& ShownLog(const PrefService* prefs) {
++  return prefs->GetList(prefs::kShown);
++}
++
++bool ShownAndMet(const PrefService* prefs, std::string_view id) {
++  return std::ranges::any_of(ShownLog(prefs), [id](const base::Value& v) {
++    const base::DictValue* entry = v.GetIfDict();
++    const std::string* entry_id = entry ? entry->FindString("id") : nullptr;
++    const std::string* did = entry ? entry->FindString("did") : nullptr;
++    return entry_id && *entry_id == id && did && *did != "sidebar";
++  });
++}
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/shown_log.h b/chrome/browser/meridian/shown_log.h
+new file mode 100644
+index 00000000000..74bf9b50828
+--- /dev/null
++++ b/chrome/browser/meridian/shown_log.h
+@@ -0,0 +1,34 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_SHOWN_LOG_H_
++#define CHROME_BROWSER_MERIDIAN_SHOWN_LOG_H_
++
++#include <string_view>
++
++#include "base/values.h"
++
++class PrefService;
++
++namespace meridian {
++
++// The new Studio's introduction (studio-intro.js; the sidebar's card).
++inline constexpr char kStudioIntroId[] = "studio-1.14";
++
++// What Meridian showed by itself (an invitation, an introduction), when, and
++// what the person did with it: {id, did, at (ms since 1970)}, oldest first.
++// `did`: "sidebar" (the sidebar's card came up), "invited" (Studio's own
++// card did), then "later", "skipped", "opened" or "done".
++inline constexpr size_t kShownMax = 50;
++
++// False (nothing kept) for an unknown `did` or an id that isn't one.
++bool AddShown(PrefService* prefs, std::string_view id, std::string_view did);
++const base::ListValue& ShownLog(const PrefService* prefs);
++
++// The person has met it beyond the sidebar's card: nothing offers it again.
++bool ShownAndMet(const PrefService* prefs, std::string_view id);
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_SHOWN_LOG_H_
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index f3b41547aad..63f9607ca65 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -209,6 +209,8 @@ struct SidebarState {
+   string little_space_id;
+   // Settings › «Designer tools» is on: the lens button shows by the address.
+   bool designer_tools;
++  // The sidebar's one-time card for the new Studio is up.
++  bool studio_intro;
+ };
+ 
+ // Only ids from the preview. No profile paths are accepted from the UI.
+@@ -1112,6 +1114,10 @@ interface SidebarHandler {
+   SetStudioPersona(string persona, bool route);
+   // The one-time card was shown and dismissed.
+   SetStudioPersonaOffered();
++  // The sidebar's card for the new Studio: it came up ("sidebar"), was put
++  // away ("later"), or was clicked ("opened": Studio opens and introduces
++  // itself).
++  StudioIntro(string did);
+   // "Send a report" (report.h): everything in it but the person's own
+   // words, as Markdown, already scrubbed (no addresses, keys, names or home
+   // folder). Runs each found agent CLI's `--version` (a few seconds at most).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index da4d8467123..307b4899c5f 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -370,6 +370,9 @@ SidebarHandler::SidebarHandler(
+                     base::BindRepeating(&SidebarHandler::OnDesignerToolsChanged,
+                                         base::Unretained(this)));
+   }
++  main_prefs_.Add(prefs::kShown,
++                  base::BindRepeating(&SidebarHandler::ScheduleNotify,
++                                      base::Unretained(this)));
+   main_prefs_.Add(prefs::kWindowLook,
+                   base::BindRepeating(&SidebarHandler::ScheduleNotify,
+                                       base::Unretained(this)));
+@@ -4656,6 +4659,7 @@ mojom::SidebarStatePtr SidebarHandler::BuildState() {
+       profile->GetBaseName() == base::FilePath::FromASCII(chrome::kInitialProfile) &&
+       !profile->GetPrefs()->GetBoolean(prefs::kOnboarded) &&
+       (cl->HasSwitch("meridian-onboarding") || !cl->HasSwitch("no-first-run"));
++  state->studio_intro = !state->little && StudioIntroOffered();
+   return state;
+ }
+ 
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index b0a58733aed..8a60ed5c2a8 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -325,6 +325,7 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void GetStudioPersona(GetStudioPersonaCallback callback) override;
+   void SetStudioPersona(const std::string& persona, bool route) override;
+   void SetStudioPersonaOffered() override;
++  void StudioIntro(const std::string& did) override;
+   // "Send a report" (sidebar_handler_report.cc).
+   void GetReport(GetReportCallback callback) override;
+   void ScrubReport(const std::string& text,
+@@ -595,6 +596,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   // JSON for the page.
+   std::string MissionJson(base::DictValue snapshot);
+   void MaybeShowWhatsNew();
++  // The sidebar's one-time card for the new Studio belongs up now.
++  bool StudioIntroOffered();
+   // The first window after a crash asks whether to send its report.
+   void MaybeAskAboutCrash();
+   void AskAboutCrashes(std::vector<std::string> ids);
+diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
+index 074dde42a19..b724cfff3c3 100644
+--- a/chrome/browser/meridian/sidebar_handler_studio.cc
++++ b/chrome/browser/meridian/sidebar_handler_studio.cc
+@@ -12,6 +12,7 @@
+ #include "base/task/thread_pool.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/setup_profile.h"
++#include "chrome/browser/meridian/shown_log.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
+@@ -95,4 +96,36 @@ void SidebarHandler::SetStudioPersonaOffered() {
+       prefs::kStudioPersonaOffered, true);
+ }
+ 
++// For those Studio is for (developer mode, or a designer's or manager's
++// pick), once set up, until they have met it here or in Studio itself.
++bool SidebarHandler::StudioIntroOffered() {
++  Profile* profile = browser_->GetProfile();
++  if (profile->IsOffTheRecord() || HasTestSwitch("meridian-test-no-intro") ||
++      !profile->GetPrefs()->GetBoolean(prefs::kOnboarded)) {
++    return false;
++  }
++  const PrefService* prefs = MainProfileFor(profile)->GetPrefs();
++  const std::string persona = prefs->GetString(prefs::kStudioPersona);
++  return (prefs->GetString(prefs::kMode) == "developer" ||
++          persona == "designer" || persona == "manager") &&
++         !ShownAndMet(prefs, kStudioIntroId);
++}
++
++void SidebarHandler::StudioIntro(const std::string& did) {
++  if (!StudioIntroOffered() ||
++      (did != "sidebar" && did != "later" && did != "opened")) {
++    return;
++  }
++  PrefService* prefs = MainProfileFor(browser_->GetProfile())->GetPrefs();
++  AddShown(prefs, kStudioIntroId, did);
++  if (did != "opened") {
++    return;
++  }
++  NavigateParams params(browser_,
++                        GURL("chrome://workbench/?view=studio&intro=play"),
++                        ui::PAGE_TRANSITION_AUTO_BOOKMARK);
++  params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  Navigate(&params);
++}
++
+ }  // namespace meridian
+diff --git a/chrome/browser/meridian/workbench/studio.cc b/chrome/browser/meridian/workbench/studio.cc
+index 1ef5a28a4bf..74cac28d2b1 100644
+--- a/chrome/browser/meridian/workbench/studio.cc
++++ b/chrome/browser/meridian/workbench/studio.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ #include "chrome/browser/meridian/prefs.h"
+ #include "chrome/browser/meridian/setup_profile.h"
++#include "chrome/browser/meridian/shown_log.h"
+ #include "chrome/browser/meridian/toolkit/toolkit_tab_helper.h"
+ #include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/test_switches.h"
+@@ -153,6 +154,11 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+   if (method == "studioInfo") {
+     base::DictValue info;
+     info.Set("enabled", true);
++    // The one-time card that shows the new Studio (tests of everything else
++    // leave it out: it lies over the page).
++    info.Set("intro", !HasTestSwitch("meridian-test-no-intro"));
++    info.Set("shown",
++             ShownLog(MainProfileFor(profile_)->GetPrefs()).Clone());
+     info.Set("figma", MainProfileFor(profile_)->GetPrefs()->GetBoolean(
+                           prefs::kStudioFigma));
+     // One language with the browser's own UI (never Russian inside English).
+@@ -303,6 +309,11 @@ void WorkbenchHandler::DispatchStudio(const std::string& method,
+                                                      connect);
+     return std::move(reply).Run(base::Value(connect));
+   }
++  if (method == "studioShown") {
++    // What the page showed by itself, and what the person did (shown_log.h).
++    return std::move(reply).Run(base::Value(AddShown(
++        MainProfileFor(profile_)->GetPrefs(), str(0), str(1))));
++  }
+   if (method == "studioSetPersona") {
+     const std::string persona = str(0);
+     if (persona != "developer" && persona != "designer" &&
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index 2fb390822ad..cbe290fdf4d 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -404,6 +404,180 @@ button {
+   background: color-mix(in srgb, var(--meridian-space) 40%, var(--meridian-surface));
+ }
+ 
++/* ------------------------------------------- the new Studio's card */
++
++.studio-intro {
++  position: relative;
++  margin-top: 8px;
++  border-radius: 11px;
++  background: color-mix(in srgb, var(--meridian-space) 16%, var(--meridian-surface));
++  color: var(--meridian-text);
++  overflow: hidden;
++  animation: si-in 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
++}
++
++.studio-intro:hover {
++  background: color-mix(in srgb, var(--meridian-space) 26%, var(--meridian-surface));
++}
++
++.si-go {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  width: 100%;
++  padding: 9px 26px 9px 9px;
++  text-align: left;
++}
++
++.si-stage {
++  position: relative;
++  flex: none;
++  width: 44px;
++  height: 40px;
++  border-radius: 8px;
++  background: #17181d;
++  color: #a5a9ff;
++  overflow: hidden;
++}
++
++.si-stage svg {
++  position: absolute;
++  inset: 7px 9px;
++  animation: si-spark 1500ms 500ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
++}
++
++.si-stage i {
++  position: absolute;
++  left: calc(5px + mod(var(--i), 6) * 6px);
++  top: calc(5px + (var(--i) - mod(var(--i), 6)) / 6 * 10px);
++  color: #a9b0bd;
++  font: normal 8px/10px ui-monospace, Menlo, Consolas, monospace;
++  opacity: 0;
++  animation: si-letter 760ms calc(500ms + var(--i) * 32ms) cubic-bezier(0.55, 0, 0.9, 0.5) backwards;
++}
++
++/* (Again on hover: a second name restarts it.) */
++.si-go:hover .si-stage svg {
++  animation-name: si-spark-again;
++  animation-delay: 0ms;
++}
++
++.si-go:hover .si-stage i {
++  animation-name: si-letter-again;
++  animation-delay: calc(var(--i) * 24ms);
++}
++
++.si-words {
++  display: flex;
++  flex-direction: column;
++  gap: 1px;
++  min-width: 0;
++}
++
++.si-words b {
++  font-weight: 600;
++}
++
++.si-words small {
++  color: var(--meridian-text-muted);
++  font-size: 11px;
++}
++
++.si-close {
++  position: absolute;
++  top: 5px;
++  right: 5px;
++  display: grid;
++  place-items: center;
++  width: 18px;
++  height: 18px;
++  border-radius: 6px;
++  opacity: 0.55;
++}
++
++.si-close:hover {
++  background: var(--meridian-row-hover);
++  opacity: 1;
++}
++
++@keyframes si-in {
++  from {
++    opacity: 0;
++    transform: translateY(10px);
++  }
++}
++
++@keyframes si-letter {
++  from {
++    opacity: 1;
++    transform: none;
++  }
++  80% {
++    opacity: 1;
++  }
++  to {
++    opacity: 0;
++    transform: translateX(calc(14px - mod(var(--i), 6) * 6px)) translateY(calc(11px - (var(--i) - mod(var(--i), 6)) / 6 * 10px)) rotate(200deg) scale(0.3);
++  }
++}
++
++@keyframes si-letter-again {
++  from {
++    opacity: 1;
++    transform: none;
++  }
++  80% {
++    opacity: 1;
++  }
++  to {
++    opacity: 0;
++    transform: translateX(calc(14px - mod(var(--i), 6) * 6px)) translateY(calc(11px - (var(--i) - mod(var(--i), 6)) / 6 * 10px)) rotate(200deg) scale(0.3);
++  }
++}
++
++@keyframes si-spark {
++  0%,
++  25% {
++    transform: scale(0) rotate(-120deg);
++  }
++  70% {
++    transform: scale(0.72) rotate(-20deg);
++  }
++}
++
++@keyframes si-spark-again {
++  0%,
++  25% {
++    transform: scale(0) rotate(-120deg);
++  }
++  70% {
++    transform: scale(0.72) rotate(-20deg);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .studio-intro,
++  .si-stage svg,
++  .si-stage i {
++    animation: none !important;
++  }
++}
++
++:host([horizontal]) .studio-intro {
++  flex: none;
++  margin: 0;
++}
++
++:host([horizontal]) .si-go {
++  height: 28px;
++  padding: 0 26px 0 10px;
++}
++
++:host([horizontal]) .si-stage,
++:host([horizontal]) .si-words small {
++  display: none;
++}
++
+ /* ------------------------------------------------------- downloads */
+ 
+ .icon-btn.downloads {
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+index 358fb44ff96..20e4b782941 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.html.ts
+@@ -11,6 +11,18 @@ import {downloadStatus} from './sidebar.js';
+ import type {MeridianSidebarElement} from './sidebar.js';
+ import {isMac, keyText} from './keys.js';
+ 
++// The new Studio's card: a console's letters gather into Studio's spark (the
++// same thing its introduction does full size, studio-intro.js).
++const STUDIO_LETTERS = [...'●npmtest⎿git{}=>$'];
++
++function introWords() {
++  return {
++    title: tr('Новая Студия', 'Try the new Studio', '새로운 스튜디오를 만나보세요'),
++    text: tr('Ответ вместо консоли', 'An answer, not a console', '콘솔 대신 답변'),
++    later: tr('Не сейчас', 'Not now', '나중에'),
++  };
++}
++
+ export function getHtml(this: MeridianSidebarElement) {
+   return html`<!--_html_template_start_-->
+ <div id="favorites" class="${this.favorites_.length ? '' : 'empty'}">
+@@ -160,6 +172,18 @@ ${this.updateReady_() ? html`
+     <span class="ic">${icon('reload', 14)}</span>
+     <span>${ko(`Restart to update to ${this.update_!.version}`, `${this.update_!.version} 버전으로 업데이트하려면 다시 시작하세요`)}</span>
+   </button>` : ''}
++${this.studioIntro_ ? html`
++  <div id="studioIntro" class="studio-intro">
++    <button class="si-go" @click="${this.onStudioIntroClick_}">
++      <span class="si-stage" aria-hidden="true">
++        ${STUDIO_LETTERS.map((c, i) => html`<i style="--i:${i}">${c}</i>`)}
++        <svg width="26" height="26" viewBox="0 0 32 32" fill="currentColor"><path d="M16 2l4 10 10 4-10 4-4 10-4-10L2 16l10-4z"/></svg>
++      </span>
++      <span class="si-words"><b>${introWords().title}</b><small>${introWords().text}</small></span>
++    </button>
++    <button class="si-close" title="${introWords().later}" aria-label="${introWords().later}"
++        @click="${this.onStudioIntroCloseClick_}">${icon('x', 10)}</button>
++  </div>` : ''}
+ ${this.nowPlaying_ ? html`
+   <div id="player" class="player">
+     <button class="player-close" title="${ko('Close', '닫기')}" aria-label="${ko('Close', '닫기')}"
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index 668c77f9fb4..de50902957e 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -188,6 +188,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+       downloads_: {state: true, type: Array},
+       downloadsOpen_: {state: true, type: Boolean},
+       update_: {state: true, type: Object},
++      studioIntro_: {state: true, type: Boolean},
+       ghost_: {state: true, type: Object},
+       pinnedCollapsed_: {state: true, type: Object},
+       ghostToday_: {state: true, type: Array},
+@@ -235,6 +236,8 @@ export class MeridianSidebarElement extends CrLitElement implements
+   protected accessor downloadsOpen_: boolean = false;
+   // Meridian's updater: a "Restart to update" pill when one is ready.
+   protected accessor update_: UpdateState|null = null;
++  // The one-time card for the new Studio.
++  protected accessor studioIntro_: boolean = false;
+   // The neighbour space sliding in beside the page (a swipe or a switch), and
+   // its Today tabs.
+   protected accessor ghost_: Space|null = null;
+@@ -525,6 +528,10 @@ export class MeridianSidebarElement extends CrLitElement implements
+   // ------------------------------------------------------------- state
+ 
+   private setState_(state: SidebarState) {
++    if (state.studioIntro && !this.studioIntro_) {
++      this.handler_.studioIntro('sidebar');
++    }
++    this.studioIntro_ = state.studioIntro;
+     this.state_ = state;
+     this.rev_++;
+     this.fire('meridian-splits-changed', state.splits);
+@@ -1904,6 +1911,15 @@ export class MeridianSidebarElement extends CrLitElement implements
+     }
+   }
+ 
++  // Studio opens and introduces itself (studio-intro.js).
++  protected onStudioIntroClick_() {
++    this.handler_.studioIntro('opened');
++  }
++
++  protected onStudioIntroCloseClick_() {
++    this.handler_.studioIntro('later');
++  }
++
+   protected onClearDownloadsClick_() {
+     this.handler_.clearDownloads();
+   }

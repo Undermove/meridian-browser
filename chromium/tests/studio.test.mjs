@@ -253,7 +253,7 @@ test('Studio: a task in plain words, a permission card answered with a button, f
     delete info.home;
     delete info.beta;  // (a Beta build says so)
     // Designer tools in ordinary tabs: off until Settings turns them on (a fresh profile).
-    assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer', lang: info.lang, designerTools: false });
+    assert.deepEqual(info, { enabled: true, intro: false, shown: [], figma: false, chosen: false, ask: false, persona: 'designer', lang: info.lang, designerTools: false });
     assert.match(info.lang, /^(en|ru)$/, 'Studio speaks the browser UI\'s language');
     assert.equal(await wb.eval(`document.querySelector('#st-switch-dock .st-switch button.on').dataset.view`), 'studio');
 

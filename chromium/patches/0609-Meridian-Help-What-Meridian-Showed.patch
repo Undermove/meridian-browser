@@ -1,0 +1,1286 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 28 Dec 2026 19:10:39 +0400
+Subject: [PATCH 610/610] Meridian: Help > What Meridian Showed
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/app/chrome_command_ids.h               |   4 +-
+ chrome/app/meridian_strings.grdp              |   3 +
+ chrome/browser/meridian/BUILD.gn              |   2 +
+ .../browser/meridian/agent/agent_service.cc   |  15 +-
+ chrome/browser/meridian/shown_log.cc          |  56 ++++-
+ chrome/browser/meridian/shown_log.h           |  33 ++-
+ chrome/browser/meridian/shown_log_unittest.cc |  63 +++++
+ chrome/browser/meridian/sidebar.mojom         |  16 ++
+ chrome/browser/meridian/sidebar_handler.cc    | 118 +++++++--
+ chrome/browser/meridian/sidebar_handler.h     |   7 +
+ .../meridian/sidebar_handler_studio.cc        |   7 +-
+ .../browser/resources/webui_browser/BUILD.gn  |   3 +
+ .../resources/webui_browser/app.html.ts       |   3 +
+ chrome/browser/resources/webui_browser/app.ts |  21 ++
+ .../webui_browser/meridian/command_bar.ts     |   6 +
+ .../webui_browser/meridian/shown.css          | 194 +++++++++++++++
+ .../webui_browser/meridian/shown.html.ts      |  48 ++++
+ .../resources/webui_browser/meridian/shown.ts | 225 ++++++++++++++++++
+ .../webui_browser/meridian/sidebar.ts         |  11 +
+ .../browser/ui/browser_command_controller.cc  |   2 +-
+ chrome/browser/ui/cocoa/main_menu_builder.mm  |   2 +
+ 21 files changed, 804 insertions(+), 35 deletions(-)
+ create mode 100644 chrome/browser/meridian/shown_log_unittest.cc
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/shown.css
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/shown.html.ts
+ create mode 100644 chrome/browser/resources/webui_browser/meridian/shown.ts
+
+diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
+index e444426e1ad..641a0a316db 100644
+--- a/chrome/app/chrome_command_ids.h
++++ b/chrome/app/chrome_command_ids.h
+@@ -149,6 +149,8 @@
+ #define IDC_MERIDIAN_LITTLE_OPEN_IN   39736
+ // View menu: every change to the window's look off (window_look.h).
+ #define IDC_MERIDIAN_NORMAL_LOOK      39737
++// Help menu: what Meridian showed by itself lately (shown_log.h).
++#define IDC_MERIDIAN_SHOWN            39738
+ // Spaces 1-9: IDC_MERIDIAN_SPACE_1 + n.
+ #define IDC_MERIDIAN_SPACE_1          39710
+ #define IDC_MERIDIAN_SPACE_9          39718
+@@ -157,7 +159,7 @@
+ // A new Meridian command after the last one moves IDC_MERIDIAN_LAST to it;
+ // meridian_unittests (MeridianCommandsTest) fails until it does.
+ #define IDC_MERIDIAN_FIRST            IDC_MERIDIAN_TOGGLE_SIDEBAR
+-#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_NORMAL_LOOK
++#define IDC_MERIDIAN_LAST             IDC_MERIDIAN_SHOWN
+ 
+ #define IDC_ADD_NEW_TAB_TO_GROUP      34100
+ #define IDC_CREATE_NEW_TAB_GROUP      34101
+diff --git a/chrome/app/meridian_strings.grdp b/chrome/app/meridian_strings.grdp
+index 24921bde1a6..8d252856807 100644
+--- a/chrome/app/meridian_strings.grdp
++++ b/chrome/app/meridian_strings.grdp
+@@ -28,6 +28,9 @@
+   <message name="IDS_MERIDIAN_WELCOME_TOUR_MAC" desc="Help menu item: open Meridian's welcome tour again.">
+     Welcome Tour
+   </message>
++  <message name="IDS_MERIDIAN_SHOWN_MAC" desc="Help menu item: a list of what the browser showed the person by itself lately (invitations, questions, news), to look at again.">
++    What Meridian Showed…
++  </message>
+   <message name="IDS_MERIDIAN_IMPORT_ARC_MAC" desc="App menu item: bring spaces, tabs and sign-ins over from the Arc browser.">
+     Import from Arc…
+   </message>
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index eff370b0656..19200f400cd 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -829,6 +829,7 @@ test("meridian_unittests") {
+     "report_unittest.cc",
+     "self_install_unittest.cc",
+     "setup_profile_unittest.cc",
++    "shown_log_unittest.cc",
+     "sidebar_service_unittest.cc",
+     "soft_checks_unittest.cc",
+     "test_links.h",
+@@ -895,6 +896,7 @@ test("meridian_unittests") {
+     ":workbench_core",
+     "//base/test:run_all_unittests",
+     "//components/password_manager/core/browser/password_store:password_store_interface",
++    "//components/prefs:test_support",
+     "//base/test:test_support",
+     "//components/sessions",
+     "//net",
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 887ce8f0ac8..8406e49db6f 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -56,6 +56,7 @@
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "chrome/browser/meridian/private_file.h"
+ #include "chrome/browser/meridian/real_path.h"
++#include "chrome/browser/meridian/shown_log.h"
+ #include "chrome/browser/meridian/sidebar_handler.h"
+ #include "chrome/browser/meridian/site_control.h"
+ #include "chrome/browser/translate/chrome_translate_client.h"
+@@ -2014,10 +2015,17 @@ void AgentService::Confirm(
+       base::BindOnce(
+           [](base::WeakPtr<AgentService> self, std::string agent,
+              std::string site, std::string space, bool on_web, bool every_time,
+-             std::unique_ptr<Call> call,
++             std::string question, std::unique_ptr<Call> call,
+              base::OnceCallback<void(std::unique_ptr<Call>)> then,
+              const std::string& choice) {
+-            if (choice != "once" && choice != "task" && choice != "always") {
++            const bool allowed =
++                choice == "once" || choice == "task" || choice == "always";
++            // ("none": the agent went away before the person answered.)
++            if (self && (allowed || choice == "deny")) {
++              AddShown(MainProfileFor(self->profile_)->GetPrefs(), "agent",
++                       allowed ? "allowed" : "denied", question);
++            }
++            if (!allowed) {
+               return call->Fail("The person declined this action.");
+             }
+             if (!self) {
+@@ -2045,7 +2053,7 @@ void AgentService::Confirm(
+             std::move(then).Run(std::move(call));
+           },
+           weak_factory_.GetWeakPtr(), agent, site, space, on_web, every_time,
+-          std::move(call), std::move(then)));
++          client + "\n" + summary, std::move(call), std::move(then)));
+ }
+ 
+ void AgentService::RunInPageAfterFrame(
+@@ -2302,6 +2310,7 @@ MOVING IN
+ - Import from Arc (in the Meridian menu) brings spaces, pinned tabs, folders and favorites, and can keep you signed in to your sites. Arc stays untouched.
+ - Import from Another Browser (in the Meridian menu): Chrome, Brave, Edge, Vivaldi and Opera bring each profile as a space (bookmarks as pinned tabs, open tabs, history, optionally passwords and sign-ins); Firefox and Safari bring bookmarks and history only. The person starts it there; agents can't.
+ - The Welcome Tour (Help menu) runs the first-run setup again.
++- What Meridian Showed (Help menu) lists the invitations, news and questions Meridian showed lately and what the person answered; introductions can be played again there.
+ 
+ SMALL THINGS
+ - Cmd+S hides the sidebar for a full-width page; move the pointer to the edge to bring it back.
+diff --git a/chrome/browser/meridian/shown_log.cc b/chrome/browser/meridian/shown_log.cc
+index fc244281661..7b0a7cf44bb 100644
+--- a/chrome/browser/meridian/shown_log.cc
++++ b/chrome/browser/meridian/shown_log.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <string>
++#include <utility>
+ 
+ #include "base/containers/fixed_flat_set.h"
+ #include "base/strings/string_util.h"
+@@ -16,9 +17,40 @@
+ 
+ namespace meridian {
+ 
+-bool AddShown(PrefService* prefs, std::string_view id, std::string_view did) {
++std::string ShownText(std::string_view text) {
++  std::string out;
++  bool address = false;
++  bool skip = false;
++  for (size_t i = 0; i < text.size(); ++i) {
++    const char c = text[i];
++    if (text.substr(i).starts_with("://")) {
++      address = true;
++    }
++    if (base::IsAsciiWhitespace(c)) {
++      address = skip = false;
++    } else if (address && (c == '?' || c == '#')) {
++      skip = true;
++    }
++    if (!skip) {
++      out += c;
++    }
++  }
++  if (out.size() <= kShownTextMax) {
++    return out;
++  }
++  std::string cut;
++  base::TruncateUTF8ToByteSize(out, kShownTextMax, &cut);
++  return cut + "…";
++}
++
++bool AddShown(PrefService* prefs,
++              std::string_view id,
++              std::string_view did,
++              std::string_view text) {
+   static constexpr auto kDid = base::MakeFixedFlatSet<std::string_view>(
+-      {"sidebar", "invited", "later", "skipped", "opened", "done"});
++      {"sidebar", "invited", "later", "skipped", "opened", "done", "shown",
++       "read", "allowed", "denied", "send", "always", "other", "off",
++       "cancel", "keep", "stop", "sent", "not-sent"});
+   if (!kDid.contains(did) || id.empty() || id.size() > 40 ||
+       !std::ranges::all_of(id, [](char c) {
+         return base::IsAsciiAlphaNumeric(c) || c == '-' || c == '.';
+@@ -26,12 +58,22 @@ bool AddShown(PrefService* prefs, std::string_view id, std::string_view did) {
+     return false;
+   }
+   ScopedListPrefUpdate update(prefs, prefs::kShown);
+-  update->Append(base::DictValue()
+-                     .Set("id", std::string(id))
+-                     .Set("did", std::string(did))
+-                     .Set("at", base::Time::Now().InMillisecondsFSinceUnixEpoch()));
++  auto entry =
++      base::DictValue()
++          .Set("id", std::string(id))
++          .Set("did", std::string(did))
++          .Set("at", base::Time::Now().InMillisecondsFSinceUnixEpoch());
++  if (!text.empty()) {
++    entry.Set("text", ShownText(text));
++  }
++  update->Append(std::move(entry));
+   while (update->size() > kShownMax) {
+-    update->erase(update->begin());
++    auto oldest = std::ranges::find_if(*update, [](const base::Value& v) {
++      const std::string* entry_id =
++          v.is_dict() ? v.GetDict().FindString("id") : nullptr;
++      return !entry_id || *entry_id != kStudioIntroId;
++    });
++    update->erase(oldest == update->end() ? update->begin() : oldest);
+   }
+   return true;
+ }
+diff --git a/chrome/browser/meridian/shown_log.h b/chrome/browser/meridian/shown_log.h
+index 74bf9b50828..0af763339a8 100644
+--- a/chrome/browser/meridian/shown_log.h
++++ b/chrome/browser/meridian/shown_log.h
+@@ -5,6 +5,7 @@
+ #ifndef CHROME_BROWSER_MERIDIAN_SHOWN_LOG_H_
+ #define CHROME_BROWSER_MERIDIAN_SHOWN_LOG_H_
+ 
++#include <string>
+ #include <string_view>
+ 
+ #include "base/values.h"
+@@ -16,14 +17,32 @@ namespace meridian {
+ // The new Studio's introduction (studio-intro.js; the sidebar's card).
+ inline constexpr char kStudioIntroId[] = "studio-1.14";
+ 
+-// What Meridian showed by itself (an invitation, an introduction), when, and
+-// what the person did with it: {id, did, at (ms since 1970)}, oldest first.
+-// `did`: "sidebar" (the sidebar's card came up), "invited" (Studio's own
+-// card did), then "later", "skipped", "opened" or "done".
++// What Meridian showed by itself, when, and what the person did with it:
++// {id, did, at (ms since 1970), text}, oldest first. Kept on this computer
++// only, for Help > What Meridian Showed (shown.ts). The ids, their `text`
++// and what `did` can be:
++//   kStudioIntroId: "sidebar" (the sidebar's card came up), "invited"
++//     (Studio's own card did), then "later", "skipped", "opened" or "done"
++//   "tour": the welcome tour; "done"
++//   "whats-new": the version; "shown"
++//   "system-ask": what macOS was about to ask for ("camera"); "read"
++//   "agent": the agent, a new line, what it asked for; "allowed", "denied"
++//   "ai-consent": the AI service; "send", "always", "other", "off", "cancel"
++//   "agents-quit": ""; "keep", "stop", "cancel"
++//   "crash": ""; "sent", "not-sent"
++// Past the most, the oldest go first, but never the introduction's own (it
++// would be offered again).
+ inline constexpr size_t kShownMax = 50;
+-
+-// False (nothing kept) for an unknown `did` or an id that isn't one.
+-bool AddShown(PrefService* prefs, std::string_view id, std::string_view did);
++inline constexpr size_t kShownTextMax = 160;
++
++// False (nothing kept) for an unknown `did` or an id that isn't one. `text`
++// is cut to kShownTextMax, and addresses in it lose what follows "?" or "#"
++// (keys and searches).
++bool AddShown(PrefService* prefs,
++              std::string_view id,
++              std::string_view did,
++              std::string_view text = "");
++std::string ShownText(std::string_view text);
+ const base::ListValue& ShownLog(const PrefService* prefs);
+ 
+ // The person has met it beyond the sidebar's card: nothing offers it again.
+diff --git a/chrome/browser/meridian/shown_log_unittest.cc b/chrome/browser/meridian/shown_log_unittest.cc
+new file mode 100644
+index 00000000000..c4df73e1c91
+--- /dev/null
++++ b/chrome/browser/meridian/shown_log_unittest.cc
+@@ -0,0 +1,63 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/shown_log.h"
++
++#include "base/strings/string_number_conversions.h"
++#include "chrome/browser/meridian/prefs.h"
++#include "components/prefs/pref_registry_simple.h"
++#include "components/prefs/testing_pref_service.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian {
++namespace {
++
++class ShownLogTest : public testing::Test {
++ protected:
++  ShownLogTest() { prefs_.registry()->RegisterListPref(prefs::kShown); }
++  TestingPrefServiceSimple prefs_;
++};
++
++TEST_F(ShownLogTest, KeepsWhatWasShownAndDone) {
++  EXPECT_TRUE(AddShown(&prefs_, "agent", "denied", "Claude\nopen a tab"));
++  EXPECT_FALSE(AddShown(&prefs_, "agent", "whatever"));
++  EXPECT_FALSE(AddShown(&prefs_, "<b>", "done"));
++  EXPECT_FALSE(AddShown(&prefs_, "", "done"));
++  ASSERT_EQ(ShownLog(&prefs_).size(), 1u);
++  const base::DictValue& entry = ShownLog(&prefs_)[0].GetDict();
++  EXPECT_EQ(*entry.FindString("text"), "Claude\nopen a tab");
++  EXPECT_GT(*entry.FindDouble("at"), 1.7e12);
++}
++
++TEST_F(ShownLogTest, TheIntroductionIsMetBeyondTheSidebar) {
++  AddShown(&prefs_, kStudioIntroId, "sidebar");
++  EXPECT_FALSE(ShownAndMet(&prefs_, kStudioIntroId));
++  AddShown(&prefs_, kStudioIntroId, "later");
++  EXPECT_TRUE(ShownAndMet(&prefs_, kStudioIntroId));
++}
++
++// However much is shown afterwards, it isn't offered again.
++TEST_F(ShownLogTest, TheOldestGoButNotTheIntroduction) {
++  AddShown(&prefs_, "tour", "done");
++  AddShown(&prefs_, kStudioIntroId, "later");
++  for (size_t i = 0; i < kShownMax + 5; ++i) {
++    AddShown(&prefs_, "agent", "allowed", base::NumberToString(i));
++  }
++  EXPECT_EQ(ShownLog(&prefs_).size(), kShownMax);
++  EXPECT_TRUE(ShownAndMet(&prefs_, kStudioIntroId));
++  EXPECT_FALSE(ShownAndMet(&prefs_, "tour"));
++  EXPECT_EQ(*ShownLog(&prefs_).back().GetDict().FindString("text"),
++            base::NumberToString(kShownMax + 4));
++}
++
++TEST_F(ShownLogTest, AddressesLoseTheirKeys) {
++  EXPECT_EQ(ShownText("open https://a.com/x?key=1#t now? yes"),
++            "open https://a.com/x now? yes");
++  EXPECT_EQ(ShownText("click “Why?” #1"), "click “Why?” #1");
++  const std::string cut = ShownText(std::string(400, 'a'));
++  EXPECT_EQ(cut, std::string(kShownTextMax, 'a') + "…");
++}
++
++}  // namespace
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/sidebar.mojom b/chrome/browser/meridian/sidebar.mojom
+index 63f9607ca65..d88f9c42e66 100644
+--- a/chrome/browser/meridian/sidebar.mojom
++++ b/chrome/browser/meridian/sidebar.mojom
+@@ -213,6 +213,15 @@ struct SidebarState {
+   bool studio_intro;
+ };
+ 
++// Something Meridian showed by itself (shown_log.h).
++struct ShownEntry {
++  string id;
++  string did;
++  string text;
++  // Milliseconds since 1970.
++  double at;
++};
++
+ // Only ids from the preview. No profile paths are accepted from the UI.
+ struct ImportOptions {
+   array<string> profiles;
+@@ -351,6 +360,8 @@ enum Command {
+   // further back. kRecentTabEnd: Ctrl was let go.
+   kRecentTab,
+   kRecentTabEnd,
++  // Help > What Meridian Showed.
++  kShown,
+ };
+ 
+ // The sidebar's mini player: media in a tab other than the active one.
+@@ -1118,6 +1129,11 @@ interface SidebarHandler {
+   // away ("later"), or was clicked ("opened": Studio opens and introduces
+   // itself).
+   StudioIntro(string did);
++  // Help > What Meridian Showed (shown_log.h), newest first.
++  GetShown() => (array<ShownEntry> entries);
++  // One of them again: Studio's introduction, or a version's changelog. (The
++  // window shows the rest itself.)
++  ShowAgain(string id, string text);
+   // "Send a report" (report.h): everything in it but the person's own
+   // words, as Markdown, already scrubbed (no addresses, keys, names or home
+   // folder). Runs each found agent CLI's `--version` (a few seconds at most).
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 307b4899c5f..ff03f1fc24f 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -6,6 +6,7 @@
+ #include "chrome/browser/meridian/space_dive.h"
+ 
+ #include "chrome/browser/meridian/crash_reports.h"
++#include "chrome/browser/meridian/shown_log.h"
+ #include "chrome/browser/meridian/system_asks.h"
+ 
+ #if BUILDFLAG(IS_MAC)
+@@ -1424,6 +1425,9 @@ bool SidebarHandler::HandleCommand(BrowserWindowInterface* browser,
+       case IDC_MERIDIAN_WELCOME_TOUR:
+         command = mojom::Command::kWelcomeTour;
+         break;
++      case IDC_MERIDIAN_SHOWN:
++        command = mojom::Command::kShown;
++        break;
+       case IDC_MERIDIAN_IMPORT_ARC:
+         command = mojom::Command::kImportArc;
+         break;
+@@ -1759,7 +1763,18 @@ void SidebarHandler::AskAgentsQuit(
+     const std::string& texts_json,
+     const std::string& chats_json,
+     base::OnceCallback<void(const std::string&, bool)> done) {
+-  page_->AskAgentsQuit(texts_json, chats_json, std::move(done));
++  page_->AskAgentsQuit(
++      texts_json, chats_json,
++      base::BindOnce(
++          [](base::WeakPtr<SidebarHandler> self,
++             base::OnceCallback<void(const std::string&, bool)> done,
++             const std::string& choice, bool remember) {
++            if (self) {
++              self->LogShown("agents-quit", choice);
++            }
++            std::move(done).Run(choice, remember);
++          },
++          weak_factory_.GetWeakPtr(), std::move(done)));
+ }
+ 
+ void SidebarHandler::SetPageContents(content::WebContents* page) {
+@@ -1844,7 +1859,18 @@ void SidebarHandler::AskAgent(BrowserWindowInterface* browser,
+   // Denied if the window goes away before the person answers.
+   handler->page_->AskAgent(
+       client, summary,
+-      mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done), false));
++      mojo::WrapCallbackWithDefaultInvokeIfNotRun(
++          base::BindOnce(
++              [](base::WeakPtr<SidebarHandler> self, const std::string& what,
++                 base::OnceCallback<void(bool)> done, bool allowed) {
++                if (self) {
++                  self->LogShown("agent", allowed ? "allowed" : "denied", what);
++                }
++                std::move(done).Run(allowed);
++              },
++              handler->weak_factory_.GetWeakPtr(), client + "\n" + summary,
++              std::move(done)),
++          false));
+ }
+ 
+ namespace {
+@@ -1906,6 +1932,7 @@ void SidebarHandler::ExplainSystemAsk(const std::string& kind,
+   base::ListValue updated = explained.Clone();
+   updated.Append(kind);
+   prefs->SetList(prefs::kExplainedSystemAsks, std::move(updated));
++  LogShown("system-ask", "read", kind);
+   page_->ExplainSystemAsk(
+       kind, mojo::WrapCallbackWithDefaultInvokeIfNotRun(std::move(done)));
+ }
+@@ -1977,8 +2004,19 @@ void SidebarHandler::OpenSystemSettingsFor(const std::string& kind) {
+ 
+ void SidebarHandler::AskAiConsent(const std::string& to,
+                                   AiService::ConsentAnswer answer) {
+-  page_->AskAiConsent(to, mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+-                              std::move(answer), std::string("cancel")));
++  page_->AskAiConsent(
++      to, mojo::WrapCallbackWithDefaultInvokeIfNotRun(
++              base::BindOnce(
++                  [](base::WeakPtr<SidebarHandler> self, const std::string& to,
++                     AiService::ConsentAnswer answer,
++                     const std::string& choice) {
++                    if (self) {
++                      self->LogShown("ai-consent", choice, to);
++                    }
++                    std::move(answer).Run(choice);
++                  },
++                  weak_factory_.GetWeakPtr(), to, std::move(answer)),
++              std::string("cancel")));
+ }
+ 
+ void SidebarHandler::CheckLookCss(const std::string& css,
+@@ -4146,6 +4184,7 @@ void SidebarHandler::ClearArchive() {
+ 
+ void SidebarHandler::FinishOnboarding() {
+   browser_->GetProfile()->GetPrefs()->SetBoolean(prefs::kOnboarded, true);
++  LogShown("tour", "done");
+   ScheduleNotify();
+ }
+ 
+@@ -4715,12 +4754,66 @@ void SidebarHandler::AskAboutCrashes(std::vector<std::string> ids) {
+   // One sheet per crash, in turn (the page queues them).
+   for (const std::string& id : ids) {
+     page_->AskCrashReport(base::BindOnce(
+-        [](const std::string& id, bool send) {
++        [](base::WeakPtr<SidebarHandler> self, const std::string& id,
++           bool send) {
+           if (send) {
+             crash_reports::Send(id);
+           }
++          if (self) {
++            self->LogShown("crash", send ? "sent" : "not-sent");
++          }
+         },
+-        id));
++        weak_factory_.GetWeakPtr(), id));
++  }
++}
++
++namespace {
++
++// The changelog at a version's entry; invalid in tests that don't ask for it.
++GURL ChangelogAt(const std::string& version) {
++  const std::string page =
++      TestSwitchesAllowed() ? TestSwitchValue("meridian-test-changelog-url")
++                            : "https://meridianbrowser.app/changelog.html";
++  return page.empty() ? GURL() : GURL(page + "#v" + version);
++}
++
++}  // namespace
++
++void SidebarHandler::LogShown(std::string_view id,
++                              std::string_view did,
++                              std::string_view text) {
++  if (!browser_->GetProfile()->IsOffTheRecord()) {
++    AddShown(MainProfileFor(browser_->GetProfile())->GetPrefs(), id, did, text);
++  }
++}
++
++void SidebarHandler::GetShown(GetShownCallback callback) {
++  std::vector<mojom::ShownEntryPtr> entries;
++  const auto str = [](const base::DictValue& entry, std::string_view key) {
++    const std::string* value = entry.FindString(key);
++    return value ? *value : std::string();
++  };
++  for (const base::Value& v :
++       ShownLog(MainProfileFor(browser_->GetProfile())->GetPrefs())) {
++    if (const base::DictValue* entry = v.GetIfDict()) {
++      entries.push_back(mojom::ShownEntry::New(
++          str(*entry, "id"), str(*entry, "did"), str(*entry, "text"),
++          entry->FindDouble("at").value_or(0)));
++    }
++  }
++  std::ranges::reverse(entries);
++  std::move(callback).Run(std::move(entries));
++}
++
++void SidebarHandler::ShowAgain(const std::string& id, const std::string& text) {
++  if (id == kStudioIntroId) {
++    OpenStudioIntro();
++    return;
++  }
++  const GURL url = ChangelogAt(text);
++  if (id == "whats-new" && base::Version(text).IsValid() && url.is_valid()) {
++    OpenInSpace(browser_.get(), service_->active_space_id(), url,
++                /*active=*/true);
+   }
+ }
+ 
+@@ -4747,16 +4840,13 @@ void SidebarHandler::MaybeShowWhatsNew() {
+     ExplainSystemAsk("safe-storage", base::DoNothing());
+   }
+ #endif
+-  std::string page = "https://meridianbrowser.app/changelog.html";
+-  if (TestSwitchesAllowed()) {
+-    // Tests: only one that asks for it.
+-    page = TestSwitchValue("meridian-test-changelog-url");
+-  }
+-  if (!updated || page.empty()) {
++  const GURL url = ChangelogAt(update::kVersion);
++  if (!updated || !url.is_valid()) {
+     return;
+   }
+-  OpenInSpace(browser_.get(), service_->active_space_id(),
+-              GURL(page + "#v" + update::kVersion), /*active=*/true);
++  LogShown("whats-new", "shown", update::kVersion);
++  OpenInSpace(browser_.get(), service_->active_space_id(), url,
++              /*active=*/true);
+ }
+ 
+ void SidebarHandler::CreateSpace(const std::string& name,
+diff --git a/chrome/browser/meridian/sidebar_handler.h b/chrome/browser/meridian/sidebar_handler.h
+index 8a60ed5c2a8..51bb333be50 100644
+--- a/chrome/browser/meridian/sidebar_handler.h
++++ b/chrome/browser/meridian/sidebar_handler.h
+@@ -326,6 +326,8 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void SetStudioPersona(const std::string& persona, bool route) override;
+   void SetStudioPersonaOffered() override;
+   void StudioIntro(const std::string& did) override;
++  void GetShown(GetShownCallback callback) override;
++  void ShowAgain(const std::string& id, const std::string& text) override;
+   // "Send a report" (sidebar_handler_report.cc).
+   void GetReport(GetReportCallback callback) override;
+   void ScrubReport(const std::string& text,
+@@ -598,6 +600,11 @@ class SidebarHandler : public mojom::SidebarHandler,
+   void MaybeShowWhatsNew();
+   // The sidebar's one-time card for the new Studio belongs up now.
+   bool StudioIntroOffered();
++  void OpenStudioIntro();
++  // Keeps what was shown (shown_log.h); nothing from a private window.
++  void LogShown(std::string_view id,
++                std::string_view did,
++                std::string_view text = "");
+   // The first window after a crash asks whether to send its report.
+   void MaybeAskAboutCrash();
+   void AskAboutCrashes(std::vector<std::string> ids);
+diff --git a/chrome/browser/meridian/sidebar_handler_studio.cc b/chrome/browser/meridian/sidebar_handler_studio.cc
+index b724cfff3c3..61fbfd6be27 100644
+--- a/chrome/browser/meridian/sidebar_handler_studio.cc
++++ b/chrome/browser/meridian/sidebar_handler_studio.cc
+@@ -118,9 +118,12 @@ void SidebarHandler::StudioIntro(const std::string& did) {
+   }
+   PrefService* prefs = MainProfileFor(browser_->GetProfile())->GetPrefs();
+   AddShown(prefs, kStudioIntroId, did);
+-  if (did != "opened") {
+-    return;
++  if (did == "opened") {
++    OpenStudioIntro();
+   }
++}
++
++void SidebarHandler::OpenStudioIntro() {
+   NavigateParams params(browser_,
+                         GURL("chrome://workbench/?view=studio&intro=play"),
+                         ui::PAGE_TRANSITION_AUTO_BOOKMARK);
+diff --git a/chrome/browser/resources/webui_browser/BUILD.gn b/chrome/browser/resources/webui_browser/BUILD.gn
+index a1288d956bf..365553ba97e 100644
+--- a/chrome/browser/resources/webui_browser/BUILD.gn
++++ b/chrome/browser/resources/webui_browser/BUILD.gn
+@@ -82,6 +82,8 @@ build_webui("build") {
+     "meridian/agent_asks.ts",
+     "meridian/ai_consent.html.ts",
+     "meridian/ai_consent.ts",
++    "meridian/shown.html.ts",
++    "meridian/shown.ts",
+     "meridian/update_sheet.html.ts",
+     "meridian/update_sheet.ts",
+     "meridian/archive.ts",
+@@ -177,6 +179,7 @@ build_webui("build") {
+     "meridian/mission.css",
+     "meridian/agent_asks.css",
+     "meridian/ai_consent.css",
++    "meridian/shown.css",
+     "meridian/update_sheet.css",
+     "meridian/command_bar.css",
+     "meridian/home.css",
+diff --git a/chrome/browser/resources/webui_browser/app.html.ts b/chrome/browser/resources/webui_browser/app.html.ts
+index b2527fb6d6d..2a7012ad2f0 100644
+--- a/chrome/browser/resources/webui_browser/app.html.ts
++++ b/chrome/browser/resources/webui_browser/app.html.ts
+@@ -150,6 +150,7 @@ export function getHtml(this: WebuiBrowserAppElement) {
+         @meridian-little-changed="${this.onMeridianLittleChanged_}"
+         @meridian-little-space="${this.onMeridianLittleSpace_}"
+         @meridian-onboarding="${this.onMeridianOnboarding_}"
++        @meridian-shown="${this.onMeridianShown_}"
+         @meridian-show-settings="${this.onMeridianShowSettings_}"
+         @meridian-sidebar-side="${this.onMeridianSidebarSide_}"
+         @meridian-window-look="${this.onMeridianWindowLook_}"
+@@ -227,6 +228,8 @@ export function getHtml(this: WebuiBrowserAppElement) {
+   <meridian-system-ask id="systemAsk"></meridian-system-ask>
+   <meridian-crash-ask id="crashAsk"></meridian-crash-ask>
+   <meridian-agents-quit id="agentsQuit"></meridian-agents-quit>
++  <meridian-shown id="shown"
++      @shown-again="${this.onShownAgain_}"></meridian-shown>
+   <meridian-update-sheet id="updateSheet"
+       @meridian-open-url="${this.onMeridianOpenUrl_}">
+   </meridian-update-sheet>
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index 6a753fbf048..0506c6c9a63 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -32,6 +32,7 @@ import './meridian/chat.js';
+ import './meridian/mission.js';
+ import './meridian/agent_asks.js';
+ import './meridian/ai_consent.js';
++import './meridian/shown.js';
+ import './meridian/update_sheet.js';
+ import './meridian/system_ask.js';
+ import './meridian/crash_ask.js';
+@@ -64,6 +65,7 @@ import type {MeridianArchiveElement} from './meridian/archive.js';
+ import type {MeridianTidyElement, TidyApply} from './meridian/tidy.js';
+ import type {MeridianChatElement} from './meridian/chat.js';
+ import type {MeridianMissionElement, MissionSnapshot} from './meridian/mission.js';
++import type {MeridianShownElement} from './meridian/shown.js';
+ import type {MeridianUpdateSheetElement} from './meridian/update_sheet.js';
+ import type {MeridianSystemAskElement} from './meridian/system_ask.js';
+ import type {MeridianCrashAskElement} from './meridian/crash_ask.js';
+@@ -153,6 +155,7 @@ export interface WebuiBrowserAppElement {
+     tidy: MeridianTidyElement,
+     chat: MeridianChatElement,
+     mission: MeridianMissionElement,
++    shown: MeridianShownElement,
+     updateSheet: MeridianUpdateSheetElement,
+     systemAsk: MeridianSystemAskElement,
+     crashAsk: MeridianCrashAskElement,
+@@ -1229,6 +1232,21 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     this.$.onboarding.show(e.detail);
+   }
+ 
++  // Help > What Meridian Showed.
++  protected onMeridianShown_() {
++    this.closeSiteControl_();
++    this.$.shown.show();
++  }
++
++  // One of them again, for what this window shows itself.
++  protected onShownAgain_(e: CustomEvent<{id: string, text: string}>) {
++    if (e.detail.id === 'tour') {
++      this.$.onboarding.show('tour');
++    } else if (e.detail.id === 'system-ask') {
++      this.$.systemAsk.show(e.detail.text);
++    }
++  }
++
+   // From a space's menu (that space) or Settings (the active one).
+   protected onMeridianLinkPreview_(e: CustomEvent<LinkPreview>) {
+     const p = e.detail;
+@@ -1962,6 +1980,9 @@ export class WebuiBrowserAppElement extends CrLitElement {
+       case 'welcome-tour':
+         run(Command.kWelcomeTour);
+         break;
++      case 'shown':
++        run(Command.kShown);
++        break;
+       case 'reader':
+         this.toggleReader_();
+         break;
+diff --git a/chrome/browser/resources/webui_browser/meridian/command_bar.ts b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+index eb2d7862bde..e880f94ff56 100644
+--- a/chrome/browser/resources/webui_browser/meridian/command_bar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/command_bar.ts
+@@ -172,6 +172,12 @@ export const FEATURES: CommandBarFeature[] = [
+   {id: 'welcome-tour', name: 'Welcome Tour',
+    koName: '시작 가이드', hint: '', keys: '',
+    icon: 'sparkles', words: ['tour', 'onboarding', 'getting started', 'help']},
++  {id: 'shown', name: 'What Meridian Showed',
++   koName: 'Meridian이 보여 준 내용', koHint: '안내, 소식, 질문 다시 보기',
++   hint: 'Invitations, news and questions, again', keys: '', icon: 'history',
++   words: ['log', 'what was that', 'dismissed', 'closed', 'tips', 'notices',
++           'notifications', 'missed', 'introduction', 'show again',
++           'что это было', 'подсказки', 'уведомления']},
+   {id: 'reader', name: 'Reader',
+    koName: '읽기 모드', koHint: '본문만 보기', hint: 'Just the article, clean',
+    keys: '', icon: 'book',
+diff --git a/chrome/browser/resources/webui_browser/meridian/shown.css b/chrome/browser/resources/webui_browser/meridian/shown.css
+new file mode 100644
+index 00000000000..7697aa244bf
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/shown.css
+@@ -0,0 +1,194 @@
++/* Copyright 2026 The Meridian Authors
++ * Use of this source code is governed by a BSD-style license that can be
++ * found in the LICENSE file. */
++
++/* #css_wrapper_metadata_start
++ * #type=style-lit
++ * #scheme=relative
++ * #css_wrapper_metadata_end */
++
++:host {
++  position: fixed;
++  inset: 0;
++  z-index: 60;
++  display: none;
++  color: var(--meridian-text);
++  font-size: 13px;
++}
++
++:host([open]) {
++  display: block;
++}
++
++#overlay {
++  position: absolute;
++  inset: 0;
++  display: flex;
++  justify-content: center;
++  align-items: center;
++  background: var(--meridian-overlay);
++  app-region: no-drag;
++  -webkit-app-region: no-drag;
++}
++
++#card {
++  width: min(480px, 92vw);
++  max-height: min(600px, 84vh);
++  display: flex;
++  flex-direction: column;
++  border-radius: 14px;
++  background: var(--meridian-surface);
++  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35),
++    0 0 0 0.5px var(--meridian-border);
++  overflow: hidden;
++  outline: none;
++  animation: card-in 260ms cubic-bezier(0.23, 1, 0.32, 1);
++}
++
++header {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  padding: 16px 14px 8px 20px;
++}
++
++#title {
++  font-size: 15px;
++  font-weight: 650;
++}
++
++button {
++  border: 0;
++  font: inherit;
++  color: inherit;
++  background: none;
++}
++
++#close {
++  display: grid;
++  place-items: center;
++  width: 26px;
++  height: 26px;
++  padding: 0;
++  border-radius: 7px;
++  color: var(--meridian-text-muted);
++}
++
++#close:hover {
++  background: var(--meridian-row-hover);
++}
++
++#list {
++  flex: 1;
++  min-height: 0;
++  overflow-y: auto;
++  padding: 0 10px 14px;
++}
++
++h3 {
++  margin: 12px 10px 4px;
++  color: var(--meridian-text-muted);
++  font-size: 11.5px;
++  font-weight: 550;
++}
++
++.row {
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  padding: 9px 10px;
++  border-radius: 10px;
++  animation: row-in 360ms calc(var(--i) * 32ms) cubic-bezier(0.23, 1, 0.32, 1)
++    backwards;
++}
++
++.row:hover {
++  background: var(--meridian-row-hover);
++}
++
++.tile {
++  display: grid;
++  place-items: center;
++  flex: none;
++  width: 34px;
++  height: 34px;
++  border-radius: 9px;
++  color: var(--meridian-text-muted);
++  background: color-mix(in srgb, var(--meridian-text) 6%, transparent);
++}
++
++.row[data-id^='studio-'] .tile {
++  color: #a5a9ff;
++  background: #17181d;
++}
++
++.tile svg {
++  transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
++}
++
++.row[data-id^='studio-']:hover .tile svg {
++  transform: rotate(90deg) scale(1.2);
++}
++
++.words {
++  flex: 1;
++  min-width: 0;
++}
++
++.name {
++  font-weight: 550;
++}
++
++.about {
++  overflow-wrap: anywhere;
++}
++
++.about,
++.when {
++  color: var(--meridian-text-muted);
++  font-size: 12px;
++}
++
++.again {
++  flex: none;
++  height: 28px;
++  padding: 0 12px;
++  border-radius: 8px;
++  font-weight: 550;
++  background: color-mix(in srgb, var(--meridian-text) 8%, transparent);
++}
++
++.again:hover {
++  background: color-mix(in srgb, var(--meridian-space) 30%, transparent);
++}
++
++#empty {
++  margin: 4px 20px 22px;
++  color: var(--meridian-text-muted);
++  line-height: 1.5;
++}
++
++@keyframes card-in {
++  from {
++    opacity: 0;
++    transform: translateY(12px) scale(0.98);
++  }
++}
++
++@keyframes row-in {
++  from {
++    opacity: 0;
++    transform: translateY(10px);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  #card,
++  .row {
++    animation: none;
++  }
++
++  .tile svg {
++    transition: none;
++  }
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/shown.html.ts b/chrome/browser/resources/webui_browser/meridian/shown.html.ts
+new file mode 100644
+index 00000000000..7dfbe28e1d6
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/shown.html.ts
+@@ -0,0 +1,48 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++import {html} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {icon} from './icons.js';
++import {tr} from './improve_words.js';
++import type {MeridianShownElement} from './shown.js';
++
++export function getHtml(this: MeridianShownElement) {
++  return html`<!--_html_template_start_-->
++${this.open ? html`
++<div id="overlay" @mousedown="${this.onOverlayMousedown_}"
++    @keydown="${this.onKeydown_}">
++  <div id="card" role="dialog" aria-modal="true" aria-labelledby="title"
++      tabindex="-1">
++    <header>
++      <div id="title">${tr('Что показывал Meridian', 'What Meridian showed', 'Meridian이 보여 준 내용')}</div>
++      <button id="close" title="${tr('Закрыть', 'Close', '닫기')}"
++          aria-label="${tr('Закрыть', 'Close', '닫기')}"
++          @click="${this.onCloseClick_}">${icon('x', 14)}</button>
++    </header>
++    ${this.rows_.length ? html`
++    <div id="list">
++      ${this.rows_.map((row, i) => html`
++        ${this.day_(i) ? html`<h3>${this.day_(i)}</h3>` : ''}
++        <div class="row" data-id="${row.id}" style="--i:${Math.min(i, 9)}">
++          <span class="tile" aria-hidden="true">${icon(row.icon, 16)}</span>
++          <div class="words">
++            <div class="name">${row.title}</div>
++            ${row.about ? html`<div class="about">${row.about}</div>` : ''}
++            <div class="when">${this.time_(row.at)}${
++                row.did ? html` · <span class="did">${row.did}</span>` : ''}</div>
++          </div>
++          ${row.again ? html`
++            <button class="again" data-i="${i}" @click="${this.onAgainClick_}">
++              ${tr('Показать', 'Show again', '다시 보기')}</button>` : ''}
++        </div>`)}
++    </div>` : html`
++    <p id="empty">${tr(
++        'Пока ничего. Здесь появятся знакомства, новости и вопросы, которые Meridian показывает сам.',
++        'Nothing yet. Introductions, news and questions that Meridian shows by itself will be here.',
++        '아직 없습니다. Meridian이 보여 주는 안내, 소식, 질문이 여기에 표시됩니다.')}</p>`}
++  </div>
++</div>` : ''}
++<!--_html_template_end_-->`;
++}
+diff --git a/chrome/browser/resources/webui_browser/meridian/shown.ts b/chrome/browser/resources/webui_browser/meridian/shown.ts
+new file mode 100644
+index 00000000000..98c45aeb589
+--- /dev/null
++++ b/chrome/browser/resources/webui_browser/meridian/shown.ts
+@@ -0,0 +1,225 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Help > What Meridian Showed: what Meridian showed by itself lately and
++// what the person did with it (shown_log.h), for whoever closed something
++// without a look. Introductions, news and explanations can be shown again;
++// a question that was answered can only be read: its moment has passed.
++
++import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
++
++import {browserProxyFactory} from '../sidebar.mojom-webui.js';
++import type {ShownEntry} from '../sidebar.mojom-webui.js';
++
++import type {IconName} from './icons.js';
++import {isKorean, tr} from './improve_words.js';
++import {getCss} from './shown.css.js';
++import {getHtml} from './shown.html.js';
++import {systemAskText} from './system_ask.js';
++
++export interface ShownRow {
++  id: string;
++  text: string;
++  at: number;
++  icon: IconName;
++  title: string;
++  // What it said or asked, in the row's second line.
++  about: string;
++  // What the person did.
++  did: string;
++  again: boolean;
++}
++
++const isIntro = (id: string) => id.startsWith('studio-');
++
++function didWord(did: string): string {
++  switch (did) {
++    case 'sidebar':
++    case 'invited': return tr('Без ответа', 'Not answered', '응답하지 않음');
++    case 'later': return tr('Отложено', 'Put away', '나중으로 미룸');
++    case 'skipped': return tr('Пропущено', 'Skipped', '건너뜀');
++    case 'opened': return tr('Открыто', 'Opened', '열어 봄');
++    case 'done': return tr('Пройдено', 'Finished', '완료');
++    case 'allowed': return tr('Разрешено', 'Allowed', '허용함');
++    case 'denied': return tr('Не разрешено', 'Not allowed', '허용 안 함');
++    case 'send': return tr('Отправлено', 'Sent', '보냄');
++    case 'always': return tr('Всегда отправлять', 'Always send', '항상 보내기');
++    case 'other': return tr('Выбран другой ИИ', 'Another AI chosen', '다른 AI 선택');
++    case 'off': return tr('ИИ выключен', 'AI turned off', 'AI 끔');
++    case 'cancel': return tr('Отменено', 'Cancelled', '취소함');
++    case 'keep': return tr('Агенты продолжили', 'Agents kept working', '에이전트 계속 작업');
++    case 'stop': return tr('Агенты остановлены', 'Agents stopped', '에이전트 중지');
++    case 'sent': return tr('Отчёт отправлен', 'Report sent', '보고서 보냄');
++    case 'not-sent': return tr('Отчёт не отправлен', 'Report not sent', '보고서 보내지 않음');
++  }
++  return '';
++}
++
++// A row for an entry; null for one this version doesn't know.
++export function shownRow(e: ShownEntry): ShownRow|null {
++  const row = (icon: IconName, title: string, about: string, again: boolean) =>
++      ({id: e.id, text: e.text, at: e.at, icon, title, about,
++        did: didWord(e.did), again});
++  if (isIntro(e.id)) {
++    return row('sparkles', tr('Новая Студия', 'The new Studio', '새로운 스튜디오'),
++               tr('Знакомство: ответ вместо консоли',
++                  'Introduction: an answer, not a console',
++                  '소개: 콘솔 대신 답변'), true);
++  }
++  switch (e.id) {
++    case 'tour':
++      return row('home', tr('Знакомство с Meridian', 'Welcome tour', '시작 가이드'),
++                 '', true);
++    case 'whats-new':
++      return row('star', tr(`Что нового в ${e.text}`, `What’s new in ${e.text}`,
++                            `${e.text}의 새로운 기능`), '', true);
++    case 'system-ask': {
++      const text = systemAskText(e.text);
++      return row('shield', text.title, tr('Пояснение перед вопросом системы',
++                                          'Explained before the system asked',
++                                          '시스템 권한 요청 전 안내'), true);
++    }
++    case 'agent': {
++      const [client = '', ...what] = e.text.split('\n');
++      return row('agents', tr(`${client}: просьба разрешить`,
++                              `${client} asked to`, `${client}의 권한 요청`),
++                 what.join(' '), false);
++    }
++    case 'ai-consent':
++      return row('lock', tr('Отправка в сервис ИИ', 'Sending to an AI service',
++                            'AI 서비스로 전송'), e.text, false);
++    case 'agents-quit':
++      return row('agents', tr('Агенты работали, когда вы выходили',
++                              'Agents were working as you quit',
++                              '종료할 때 에이전트가 작업 중이었습니다'), '', false);
++    case 'crash':
++      return row('warn', tr('Meridian неожиданно закрылся',
++                            'Meridian closed unexpectedly',
++                            'Meridian이 예기치 않게 종료되었습니다'), '', false);
++  }
++  return null;
++}
++
++// Newest first; an introduction's steps are one row (its last).
++export function shownRows(entries: ShownEntry[]): ShownRow[] {
++  const met = new Set<string>();
++  const rows: ShownRow[] = [];
++  for (const e of entries) {
++    if (isIntro(e.id)) {
++      if (met.has(e.id)) {
++        continue;
++      }
++      met.add(e.id);
++    }
++    const row = shownRow(e);
++    if (row) {
++      rows.push(row);
++    }
++  }
++  return rows;
++}
++
++export class MeridianShownElement extends CrLitElement {
++  static get is() {
++    return 'meridian-shown';
++  }
++
++  static override get styles() {
++    return getCss();
++  }
++
++  override render() {
++    return getHtml.bind(this)();
++  }
++
++  static override get properties() {
++    return {
++      open: {type: Boolean, reflect: true},
++      rows_: {state: true, type: Array},
++    };
++  }
++
++  accessor open: boolean = false;
++  protected accessor rows_: ShownRow[] = [];
++
++  async show() {
++    const {entries} =
++        await browserProxyFactory.getInstance().handler.getShown();
++    this.rows_ = shownRows(entries);
++    this.open = true;
++    await this.updateComplete;
++    this.shadowRoot.querySelector<HTMLElement>('#card')?.focus();
++  }
++
++  hide() {
++    this.open = false;
++  }
++
++  // "Today", "Yesterday" or the date, over the first row of its day.
++  protected day_(i: number): string {
++    const day = (at: number) => new Date(at).toDateString();
++    const at = this.rows_[i]!.at;
++    if (i > 0 && day(this.rows_[i - 1]!.at) === day(at)) {
++      return '';
++    }
++    const yesterday = new Date();
++    yesterday.setDate(yesterday.getDate() - 1);
++    if (day(at) === new Date().toDateString()) {
++      return tr('Сегодня', 'Today', '오늘');
++    }
++    if (day(at) === yesterday.toDateString()) {
++      return tr('Вчера', 'Yesterday', '어제');
++    }
++    return new Date(at).toLocaleDateString(
++        this.locale_(), {day: 'numeric', month: 'long'});
++  }
++
++  protected time_(at: number): string {
++    return new Date(at).toLocaleTimeString(
++        this.locale_(), {hour: 'numeric', minute: '2-digit'});
++  }
++
++  // The words' language, so that dates match them.
++  private locale_(): string {
++    return isKorean() ? 'ko' : tr('ru', 'en');
++  }
++
++  protected onAgainClick_(e: Event) {
++    const row = this.rows_[Number((e.currentTarget as HTMLElement).dataset['i'])];
++    if (!row) {
++      return;
++    }
++    this.hide();
++    if (isIntro(row.id) || row.id === 'whats-new') {
++      browserProxyFactory.getInstance().handler.showAgain(row.id, row.text);
++    } else {
++      this.fire('shown-again', {id: row.id, text: row.text});
++    }
++  }
++
++  protected onCloseClick_() {
++    this.hide();
++  }
++
++  protected onOverlayMousedown_(e: MouseEvent) {
++    if (e.target === e.currentTarget) {
++      this.hide();
++    }
++  }
++
++  protected onKeydown_(e: KeyboardEvent) {
++    if (e.key === 'Escape') {
++      e.preventDefault();
++      this.hide();
++    }
++  }
++}
++
++declare global {
++  interface HTMLElementTagNameMap {
++    'meridian-shown': MeridianShownElement;
++  }
++}
++
++customElements.define(MeridianShownElement.is, MeridianShownElement);
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.ts b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+index de50902957e..79daa04b4cd 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.ts
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.ts
+@@ -1359,6 +1359,9 @@ export class MeridianSidebarElement extends CrLitElement implements
+       case Command.kWelcomeTour:
+         this.fire('meridian-onboarding', 'tour');
+         break;
++      case Command.kShown:
++        this.fire('meridian-shown');
++        break;
+       case Command.kImportArc:
+         this.fire('meridian-onboarding', 'arc');
+         break;
+@@ -1918,6 +1921,13 @@ export class MeridianSidebarElement extends CrLitElement implements
+ 
+   protected onStudioIntroCloseClick_() {
+     this.handler_.studioIntro('later');
++    // Put away without a look: where it can be found.
++    this.fire('meridian-mission-toast', {
++      nodeId: '',
++      title: tr('Студия ждёт в меню Meridian: What Meridian Showed',
++                'It’s in the Meridian menu: What Meridian Showed',
++                'Meridian 메뉴의 ‘Meridian이 보여 준 내용’에서 다시 볼 수 있습니다'),
++    });
+   }
+ 
+   protected onClearDownloadsClick_() {
+@@ -2411,6 +2421,7 @@ export class MeridianSidebarElement extends CrLitElement implements
+           label: ko(`Import from ${sourceName(k)}…`, `${sourceName(k)}에서 가져오기…`), icon: 'layers' as IconName,
+           action: () => this.fire('meridian-onboarding', k)})),
+         {label: ko('Welcome Tour', '시작 가이드'), icon: 'sparkles', action: run(Command.kWelcomeTour)},
++        {label: ko('What Meridian Showed…', 'Meridian이 보여 준 내용…'), icon: 'history', action: run(Command.kShown)},
+         // What macOS has in the View menu, once something was changed.
+         ...(isWindows && this.lookChanged_() ? [{
+           label: ko('Back to Normal Look', '기본 모양으로 되돌리기'), icon: 'reload' as IconName,
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 63ce53f9079..ad655546cb6 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -981,7 +981,7 @@ void BrowserCommandController::InitCommandState() {
+         IDC_MERIDIAN_IMPORT_OTHER, IDC_MERIDIAN_ASK, IDC_MERIDIAN_CHAT, IDC_MERIDIAN_WORKBENCH,
+         IDC_MERIDIAN_MISSION, IDC_MERIDIAN_COPY_MARKDOWN,
+         IDC_MERIDIAN_LITTLE_WINDOW, IDC_MERIDIAN_LITTLE_OPEN_IN,
+-        IDC_MERIDIAN_NORMAL_LOOK}) {
++        IDC_MERIDIAN_NORMAL_LOOK, IDC_MERIDIAN_SHOWN}) {
+     command_updater_->UpdateCommandEnabled(meridian_command, supports_tabs);
+   }
+   for (int i = IDC_MERIDIAN_SPACE_1; i <= IDC_MERIDIAN_SPACE_9; ++i) {
+diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
+index 410cbb7fd0a..b232286ff87 100644
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -652,6 +652,8 @@ NSMenuItem* BuildHelpMenu(NSApplication* nsapp,
+ #endif
+   items.push_back(Item(IDS_MERIDIAN_WELCOME_TOUR_MAC)
+                       .command_id(IDC_MERIDIAN_WELCOME_TOUR));
++  items.push_back(
++      Item(IDS_MERIDIAN_SHOWN_MAC).command_id(IDC_MERIDIAN_SHOWN));
+   items.push_back(Item(IDS_HELP_MAC)
+                       .string_format_1(product_name)
+                       .command_id(IDC_HELP_PAGE_VIA_MENU));
