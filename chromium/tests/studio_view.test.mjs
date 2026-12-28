@@ -226,6 +226,9 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
     await say(wb, 'Make the explosion bigger in a copy');
     await wb.waitFor(`!!document.querySelector('.st-changes [data-bring-card]')`, 30000);
     assert.equal(fs.readFileSync(path.join(alpha, 'game.js'), 'utf8'), before, 'the project is untouched');
+    await click(wb, '.st-changes [data-panel="diff"]');
+    await wb.waitFor(`!!document.querySelector('.st-df-n')`);
+    assert.equal(await wb.eval(text('.st-df header .st-df-n')), 'game.js', 'named from the copy’s folder');
     await click(wb, '.st-changes [data-bring-card]');
     await wb.waitFor(`!!document.querySelector('.copy-modal')`);
     await click(wb, '.copy-modal [data-a="cancel"]');

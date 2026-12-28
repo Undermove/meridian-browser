@@ -128,11 +128,18 @@ function stChangesCard(t, k) {
   return `<div class="st-changes" data-key="changes"><span class="grow">${esc(w.changed(files.length))}${nums}</span>${k.site || k.app?.url ? `<button type="button" class="st-btn" data-panel="site">${esc(w.openSite)}</button>` : ''}${copyOf(t) ? `<button type="button" class="st-btn" data-bring-card>${esc(stlw().bring)}</button>` : ''}<button type="button" class="st-btn" data-panel="diff">${esc(w.look)}</button></div>`;
 }
 
+// A file's name in Changes. A chat in its own copy: from the copy's folder, not the whole path.
+function stShownPath(path) {
+  const t = stCurrent();
+  const c = t && copyOf(t);
+  return (c && StudioTranscript.inside(path, `${t.root || S.project?.root || ''}.chats/${c.slug}`)) || path;
+}
+
 function stDiffHtml(k) {
   const w = stpw();
   if (!stCodeFiles(k).length) return `<p class="st-p-none">${esc(w.noDiff)}</p>`;
   const mark = { '+': 'A', '-': 'D', ' ': '' };
-  return `<p class="st-p-hint">${esc(w.noteHint)}</p>${(k.diff || []).map((f, fi) => `<section class="st-df"><header><span class="st-df-n" title="${esc(f.path)}">${esc(f.path)}</span><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span></header>
+  return `<p class="st-p-hint">${esc(w.noteHint)}</p>${(k.diff || []).map((f, fi) => `<section class="st-df"><header><span class="st-df-n" title="${esc(f.path)}">${esc(stShownPath(f.path))}</span><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span></header>
     <p class="st-df-src">${esc(f.binary ? w.binary : f.own ? w.asEdited : w.against)}</p><div class="st-dl">${f.lines.map((l, li) => {
       if (l[0] === '@') return '<div class="st-dgap">⋯</div>';
       const at = `${fi}.${li}`;
