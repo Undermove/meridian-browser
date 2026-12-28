@@ -72,7 +72,8 @@ test('Workbench Pro: vault, .env migration, secrets in terminals, the secret-fil
 
     // The guard: a Claude Code session asks to read .env; the person moves the keys into the vault.
     await wb.eval(`launch('claude').then((t) => !!t)`);
-    await wb.waitFor(`(${termText}).includes('HOOK SAID')`, 20000);
+    // The stand-in prints what the hook said, then the secrets it got: two writes, maybe two chunks.
+    await wb.waitFor(`(${termText}).includes('HOOK SAID') && (${termText}).includes('SECRETS ')`, 20000);
     const said = await wb.eval(termText);
     assert.match(said, /"permissionDecision":"allow"/);
     assert.match(said, /moved to the Meridian vault/);

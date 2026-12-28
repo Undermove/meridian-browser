@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Sat, 26 Dec 2026 18:13:22 +0400
+Subject: [PATCH] Meridian: New Tab across the top covers the tabs under it
+ with the window itself
+
+The plate under New Tab, when tabs scroll under it, was one flat colour: the
+first of the window's two, without its grain, so a box showed around it in
+every theme (lighter on a light window, darker on a dark one). It is the
+window's own gradient and grain now, laid where they are in the window
+(background-attachment: fixed), faded in at its left: no seam. app.css
+gives both as variables (--meridian-window-bg, --meridian-grain-image).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../browser/resources/webui_browser/app.css   | 17 ++++++--
+ .../webui_browser/meridian/sidebar.css        | 40 ++++++++++++-------
+ 2 files changed, 38 insertions(+), 19 deletions(-)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 0e2ba6d348e7c..d1813e9b2e66a 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -39,10 +39,13 @@
+   margin: 0;
+   padding: 0;
+   color: var(--meridian-text);
+-  background:
++  /* The window's colour, also for what covers the tabs strip with it
++   * (sidebar.css, New Tab across the top). */
++  --meridian-window-bg:
+     linear-gradient(160deg,
+       color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6),
+       color-mix(in srgb, var(--meridian-space2) calc(var(--meridian-tint) * 0.8), #f3f3f6));
++  background: var(--meridian-window-bg);
+   position: relative;
+   overflow: hidden;
+   user-select: none;
+@@ -64,10 +67,11 @@
+     --meridian-surface: #1f1f24;
+     --meridian-surface-2: #2a2a31;
+     --meridian-overlay: rgba(0, 0, 0, 0.45);
+-    background:
++    --meridian-window-bg:
+       linear-gradient(160deg,
+         color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a),
+         color-mix(in srgb, var(--meridian-space2) calc(var(--meridian-tint) * 0.8), #16161a));
++    background: var(--meridian-window-bg);
+   }
+ 
+   /* Their scrollbars go dark with them (Windows draws a track). */
+@@ -902,7 +906,8 @@ cr-icon-button[hidden] {
+   --meridian-surface-2: #2a2a31;
+   --meridian-overlay: rgba(0, 0, 0, 0.5);
+   color-scheme: dark;
+-  background: linear-gradient(160deg, #26262c, #141417);
++  --meridian-window-bg: linear-gradient(160deg, #26262c, #141417);
++  background: var(--meridian-window-bg);
+ }
+ 
+ .private-badge {
+@@ -1052,6 +1057,10 @@ cr-icon-button[hidden] {
+  * sRGB filter maths, so the grey is the grey written here. The SVG is
+  * drawn at the screen's scale, so a speck is ~1 CSS px on any display:
+  * one pixel at 100%, two on Retina, like Arc's. */
++:host([grain]) {
++  --meridian-grain-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='3 0 0 0 -1 3 0 0 0 -1 3 0 0 0 -1 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
++}
++
+ :host([grain])::before {
+   content: '';
+   position: absolute;
+@@ -1060,7 +1069,7 @@ cr-icon-button[hidden] {
+   pointer-events: none;
+   opacity: var(--meridian-grain);
+   background-size: 160px;
+-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='3 0 0 0 -1 3 0 0 0 -1 3 0 0 0 -1 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
++  background-image: var(--meridian-grain-image);
+ }
+ 
+ /* Tab full screen (a video): only the page, whatever the sidebar's place or
+diff --git a/chrome/browser/resources/webui_browser/meridian/sidebar.css b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+index d401716a3d884..2fb390822ada0 100644
+--- a/chrome/browser/resources/webui_browser/meridian/sidebar.css
++++ b/chrome/browser/resources/webui_browser/meridian/sidebar.css
+@@ -819,27 +819,37 @@ button {
+   border-radius: inherit;
+ }
+ 
+-/* Over the tabs that scroll under it: the window's own colour (app.css), so
+- * that they don't show through. */
++/* Over the tabs that scroll under it: the window itself, its colour and its
++ * grain (app.css), laid where they are in the window so that they meet the
++ * strip without a seam; faded in at the left, and over the strip's padding at
++ * the right, where a tab under it would peek out (the scrollport clips the
++ * rest). The + is drawn above it. */
+ @container scroll-state(stuck: right) {
+   :host([horizontal]) .row.new-tab .ic {
+-    --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #f3f3f6);
+-    background: var(--strip);
+-    /* And past its right edge, over the strip's padding, where a tab under
+-     * it would peek out (the scrollport clips the rest). */
+-    box-shadow: -6px 0 6px var(--strip), 6px 0 0 var(--strip);
++    position: relative;
++    isolation: isolate;
+   }
+ 
+-  :host([horizontal][private]) .row.new-tab .ic {
+-    --strip: #26262c;
++  :host([horizontal]) .row.new-tab .ic::before,
++  :host([horizontal]) .row.new-tab .ic::after {
++    content: '';
++    position: absolute;
++    inset: 0 -6px 0 -12px;
++    z-index: -1;
++    pointer-events: none;
++    background-attachment: fixed;
++    -webkit-mask-image: linear-gradient(to right, transparent, #000 12px);
++    mask-image: linear-gradient(to right, transparent, #000 12px);
++  }
++
++  :host([horizontal]) .row.new-tab .ic::before {
++    background-image: var(--meridian-window-bg);
+   }
+-}
+ 
+-@media (prefers-color-scheme: dark) {
+-  @container scroll-state(stuck: right) {
+-    :host([horizontal]:not([private])) .row.new-tab .ic {
+-      --strip: color-mix(in srgb, var(--meridian-space) var(--meridian-tint), #16161a);
+-    }
++  :host([horizontal]) .row.new-tab .ic::after {
++    background-image: var(--meridian-grain-image, none);
++    background-size: 160px;
++    opacity: var(--meridian-grain);
+   }
+ }
+ 
+-- 
+2.52.0.windows.1
+

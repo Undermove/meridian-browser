@@ -110,7 +110,7 @@ async function twoNamedChats(wb) {
     await wb.eval(`(saveTermName(S.terms[${i}], ${JSON.stringify(name)}), renderTermTabs(), true)`);
   }
   // The names reach Claude Code (/rename, typed once each prompt is up) and the saved list.
-  await wb.waitFor(`(S.savedSessions || '').includes('Видео про кофейни')`, 10000);
+  await wb.waitFor(`(S.savedSessions.get(S.project.root) || '').includes('Видео про кофейни')`, 10000);
 }
 
 test('chats resumed after a restart get "continue" and their names on the command line, nothing typed into them, at xterm\'s size', async () => {

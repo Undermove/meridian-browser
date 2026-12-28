@@ -329,7 +329,7 @@ test('Chats list: a session renamed in the list is renamed everywhere; Claude Co
     const state = () => b.eval('app.$.tabstrip.handler_.getMissionState().then(({snapshotJson}) => JSON.parse(snapshotJson))');
     for (let i = 0; i < 50 && !(await state()).nodes.some((n) => n.label === 'Boost fixes'); i++) await sleep(200);
     assert.ok((await state()).nodes.some((n) => n.label === 'Boost fixes'), 'Mission Control shows the new name');
-    await wb.waitFor(`(S.savedSessions || '').includes('"name":"Boost fixes"')`);
+    await wb.waitFor(`(S.savedSessions.get(S.project.root) || '').includes('"name":"Boost fixes"')`);
     // Working: nothing typed into the session.
     await sleep(1500);
     assert.ok(!typed('Alpha').some((l) => l.startsWith('/rename')), 'not during a turn');

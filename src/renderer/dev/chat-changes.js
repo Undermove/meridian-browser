@@ -70,7 +70,7 @@ function chgOpenChat(t) {
   if (typeof chatsOpen === 'function') chatsOpen(true);
   if (SCM.open) scmSetOpen(false);
   $('#term-area').classList.remove('collapsed');
-  activateTerm(t);
+  reposShow(t);
   if (typeof chatsRender === 'function') chatsRender();
 }
 
@@ -134,12 +134,17 @@ function chatEditorBar() {
   }
   const tab = S.activeTab;
   const c = tab && !tab.special ? CHG.changed?.get(tab.path) : null;
-  if (!c) { bar.hidden = true; bar.replaceChildren(); return; }
+  if (!c) { bar.hidden = true; bar.replaceChildren(); CHG.bar = null; return; }
   bar.hidden = false;
+  // Drawn again only when it says something else: a button replaced between the press and the release
+  // loses the click.
+  const says = [tab.path, c.t.id, termName(c.t), chgWhen(c.at), typeof SessionStatus !== 'undefined' ? SessionStatus.kind(c.t.id) : ''].join('\n');
+  if (CHG.bar === says) return;
+  CHG.bar = says;
   const by = document.createElement('span');
   by.className = 'chg-by';
   by.append(chgMark(c.t), document.createTextNode(`Changed by “${termName(c.t)}” · ${chgWhen(c.at)}`));
-  const show = btn('Show changes', 'small chg-show', () => { const f = c.file; if (f) scmShowDiff(f, !SCM.changes.includes(f)); });
+  const show = btn('Show changes', 'small chg-show', () => { const f = CHG.changed?.get(tab.path)?.file; if (f) scmShowDiff(f, !SCM.changes.includes(f)); });
   const open = btn('Open chat', 'small chg-open', () => chgOpenChat(c.t));
   bar.replaceChildren(by, h('span', 'grow'), show, open);
 }

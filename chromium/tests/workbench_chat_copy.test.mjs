@@ -133,7 +133,7 @@ test('a chat with its own copy of the project: made, its site beside it, its cha
     await wb.waitFor(`document.querySelector('.chat-row .copy-tag')?.textContent === '⎇ own copy'`);
     await wb.waitFor(`document.querySelector('#term-tab-list .ttab.active .copy-tag')?.textContent === '⎇ chat/claude'`);
     // Saved with its copy: it comes back there after a restart.
-    await wb.waitFor(`(JSON.parse(S.savedSessions || '[]')[0] || {}).copy === 'claude'`, 10000);
+    await wb.waitFor(`(JSON.parse(S.savedSessions.get(S.project.root) || '[]')[0] || {}).copy === 'claude'`, 10000);
 
     // The agent edits in its copy; the project's file stays as it was.
     if (WIN) {

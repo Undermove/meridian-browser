@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Sat, 26 Dec 2026 20:14:34 +0400
+Subject: [PATCH 606/606] Meridian: tests don't look at this computer's default
+ browser
+
+The welcome tour skips its default-browser step where Meridian is the default already, so its
+tests failed on a computer where a person had chosen it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/sidebar_handler.cc     | 6 ++++++
+ chrome/browser/meridian/sidebar_handler_mac.mm | 3 ++-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/chrome/browser/meridian/sidebar_handler.cc b/chrome/browser/meridian/sidebar_handler.cc
+index 8c8b49be871..da4d8467123 100644
+--- a/chrome/browser/meridian/sidebar_handler.cc
++++ b/chrome/browser/meridian/sidebar_handler.cc
+@@ -6118,6 +6118,12 @@ void ReplyIsDefault(base::OnceCallback<void(bool)> callback,
+ }  // namespace
+ 
+ void SidebarHandler::IsDefaultBrowser(IsDefaultBrowserCallback callback) {
++  // Under test, never this computer's own choice: the welcome tour skips a step
++  // where Meridian is the default browser already.
++  if (TestSwitchesAllowed()) {
++    std::move(callback).Run(false);
++    return;
++  }
+   base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
+       ->StartCheckIsDefault(
+           base::BindOnce(&ReplyIsDefault, std::move(callback)));
+diff --git a/chrome/browser/meridian/sidebar_handler_mac.mm b/chrome/browser/meridian/sidebar_handler_mac.mm
+index b0a2c0f4b83..2b2a936e971 100644
+--- a/chrome/browser/meridian/sidebar_handler_mac.mm
++++ b/chrome/browser/meridian/sidebar_handler_mac.mm
+@@ -835,7 +835,8 @@ std::string SystemUserFullName() {
+ }
+ 
+ void SidebarHandler::IsDefaultBrowser(IsDefaultBrowserCallback callback) {
+-  std::move(callback).Run(IsDefault());
++  // Under test, never this computer's own choice (as on Windows).
++  std::move(callback).Run(!TestSwitchesAllowed() && IsDefault());
+ }
+ 
+ void SidebarHandler::SetDefaultBrowser(SetDefaultBrowserCallback callback) {

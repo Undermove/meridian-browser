@@ -105,6 +105,9 @@ const WB_LABELS = new Map([
   ['Agent sessions', '에이전트 세션'],
   ['Agents can use this browser', '에이전트가 이 브라우저를 사용할 수 있습니다'],
   ['Chats', '채팅'],
+  ['Add a repository', '저장소 추가'],
+  ['Show its chats', '채팅 보기'],
+  ['Hide its chats', '채팅 숨기기'],
   ['Check again', '다시 확인'],
   ['Checked again', '다시 확인했습니다'],
   ['Claude Code hasn’t shown this chat’s link yet. Type /remote-control in the chat to see it.', 'Claude Code에서 아직 채팅 링크를 표시하지 않았습니다. 채팅에 /remote-control을 입력하면 링크를 확인할 수 있습니다.'],
@@ -549,6 +552,8 @@ const S = {
   selected: null,
   tabs: [],               // editor tabs: { path, model, savedVersion, mtimeMs, viewState, state: 'ok'|'deleted'|'conflict', special }
   activeTab: null,
+  savedSessions: new Map(),   // root → its saved chats, as last written
+  sessionsKnown: new Set(),   // roots whose saved chats were read: only those are written
   terms: [],              // { id, kind, title, xterm, fit, el, exited, browserTools }
   installs: new Map(),    // welcome screen: terminal id -> { kind, xterm, fit, el } of an install running there
   signIns: null,          // { claude: true|false|null, … } as last asked, with signInsAt
@@ -684,11 +689,19 @@ async function refreshInfo() {
 async function pickProject() {
   try {
     const p = await wb.pickProject();
-    if (p) await setProject(p);
+    if (!p) return;
+    const before = S.project?.root;
+    await setProject(p);
+    // «Cancel» over unsaved files: the browser goes back to the folder on screen too.
+    if (before && before !== p.root && S.project.root === before) await wb.openProject(before);
   } catch (err) { toast(err.message); }
 }
 
 async function openRecent(path) {
+  // Asked before the browser changes folders: «Cancel» must leave both sides on the one that's open.
+  if (S.project && S.project.root !== path && !(await leaveProjectFiles())) return false;
+  // Chats still coming back start in the folder the browser has open: not in the next one.
+  await S.termsLoading?.done;
   try { await setProject(await wb.openProject(path)); return S.project?.root === path; } catch (err) { toast(err.message); refreshInfo().then(renderWelcome); return false; }
 }
 
@@ -720,14 +733,17 @@ async function resumeRecent(r) {
   return resumeClaude();
 }
 
+// The open files closed, once the person is fine with losing what isn't saved.
+async function leaveProjectFiles() {
+  if (S.tabs.some(isDirty) && !(await confirmBox(wbLabel('Discard unsaved changes?'), wbLabel('Switching projects closes the open files.'), wbLabel('Discard'), true))) return false;
+  for (const t of [...S.tabs]) closeTab(t, { force: true });
+  return true;
+}
+
 async function setProject(p, { reattach = false } = {}) {
   const switching = S.project && S.project.root !== p.root;
-  if (switching) {
-    if (S.tabs.some(isDirty) && !(await confirmBox(wbLabel('Discard unsaved changes?'), wbLabel('Switching projects closes the open files.'), wbLabel('Discard'), true))) return;
-    for (const t of [...S.tabs]) closeTab(t, { force: true });
-  }
+  if (switching && !(await leaveProjectFiles())) return;
   S.project = p;
-  S.savedSessions = null;
   S.tree.clear();
   S.selected = null;
   document.title = p.name;
@@ -750,25 +766,31 @@ async function setProject(p, { reattach = false } = {}) {
   if (S.termsLoading?.root !== p.root) {
     const loading = { root: p.root };
     loading.done = (async () => {
-      if (!reattach && S.terms.length) return;
+      // Its saved chats were brought back here already. (Another repository's terminals being open says
+      // nothing about this one's: they were never brought back then, and the next save forgot them.)
+      if (!reattach && S.sessionsKnown.has(p.root)) return;
       // Read before the running ones attach: from then on the list is saved as what's here now.
       const saved = await wb.claudeSessions().catch(() => null);
-      const alive = await reattachTerminals();
+      const all = await reattachTerminals();
+      const alive = all < 0 ? all : S.terms.filter((t) => t.root === p.root).length;
       if (!alive) await restoreClaudeSessions(p.root);
       // Some still run, others ended while Meridian was away (killed, say): those come back too.
-      else if (alive > 0) await restoreClaudeSessions(p.root, saved || []);
+      else if (alive > 0 && saved) await restoreClaudeSessions(p.root, saved);
     })().finally(() => { if (S.termsLoading === loading) S.termsLoading = null; });
     S.termsLoading = loading;
   }
   await S.termsLoading?.done;
+  // (Another switch came in the meantime: that one lays the terminals out.)
+  if (S.project !== p) return;
+  if (typeof reposSwitched === 'function') reposSwitched(p.root);
   layoutTerminals();
   emit('project', p);
 }
 
-async function projectMenu() {
+async function projectMenu(anchor = null) {
   await Promise.all([refreshInfo(), loadElsewhere()]);
   const recents = mergedRecents(9).filter((r) => r.path !== S.project?.root).slice(0, 8);
-  const close = popover($('#project-btn'), `
+  const close = popover(anchor?.isConnected ? anchor : anchor ? $('#repo-add') || $('#project-btn') : $('#project-btn'), `
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}
     <div id="pop-recents"></div>
@@ -1875,7 +1897,7 @@ function mountTerm(info) {
   const { xterm, fit } = newXterm();
   xterm.open(el);
   const t = { id: info.id, kind: info.kind, title: info.title, xterm, fit, el, exited: info.exited, browserTools: info.browserTools,
-    secrets: info.secrets || [], guard: !!info.guard, sandbox: !!info.sandbox, then: info.then || null, root: S.project?.root || '',
+    secrets: info.secrets || [], guard: !!info.guard, sandbox: !!info.sandbox, then: info.then || null, root: info.root || S.project?.root || '',
     // The space's AI account it runs as (Settings › AI); '' = the agent's default.
     account: info.account || '' };
   if (typeof proGuardPaste === 'function') proGuardPaste(t); // Workbench Pro: secret paste guard
@@ -2083,8 +2105,8 @@ async function restartWithMode(t, mode) {
 // and restartWithMode use it. Resolves to the new tab, or null.
 async function restartSession(t, { mode = t?.permissionMode || '', model = t?.model || '', remote = !!t?.remote, name = t?.custom || '' } = {}) {
   if (!t || t.closed || !t.sessionId || !RESUMABLE(t)) return null;
-  // (Another project's tab, from a page that switched projects, isn't this one's to start.)
-  if (t.root && S.project?.root && t.root !== S.project.root) return null;
+  // Another repository's chat starts again in its own.
+  if (t.root && S.project?.root && t.root !== S.project.root && !(await reposOpen(t.root))) return null;
   if (t.restarting) return null;
   t.restarting = true;
   const kind = t.kind === 'codex' ? 'codex' : 'claude';
@@ -2118,6 +2140,12 @@ async function restartSession(t, { mode = t?.permissionMode || '', model = t?.mo
   return next;
 }
 
+// The chat shown after `t` (it was at `i`) closed: the next one of the same repository.
+function termBeside(t, i) {
+  const own = (x) => (x.root || '') === (t.root || '');
+  return S.terms.slice(i).find(own) || S.terms.slice(0, i).reverse().find(own) || null;
+}
+
 async function killTerm(t, { quiet = false } = {}) {
   // A chat with its own copy: what about the copy (chat-copy.js)? Deleted: stopped for good.
   if (!quiet && t.copy && typeof copyCloseAsk === 'function' && S.terms.includes(t)) {
@@ -2131,7 +2159,7 @@ async function killTerm(t, { quiet = false } = {}) {
     if (reopenKeep(t, i)) {
       S.terms.splice(i, 1);
       if (S.split && (S.split.a === t.id || S.split.b === t.id)) S.split = null;
-      if (S.activeTerm === t) S.activeTerm = S.terms[Math.min(i, S.terms.length - 1)] || null;
+      if (S.activeTerm === t) S.activeTerm = termBeside(t, i);
       if (S.activeTerm) activateTerm(S.activeTerm); else renderTermTabs();
       saveClaudeSessions();
       return;
@@ -2146,7 +2174,7 @@ async function killTerm(t, { quiet = false } = {}) {
   t.el.remove();
   const i = S.terms.indexOf(t);
   S.terms.splice(i, 1);
-  if (S.activeTerm === t) S.activeTerm = S.terms[Math.min(i, S.terms.length - 1)] || null;
+  if (S.activeTerm === t) S.activeTerm = termBeside(t, i);
   if (S.activeTerm) activateTerm(S.activeTerm); else renderTermTabs();
   if (t.kind === 'claude' || t.kind === 'codex') saveClaudeSessions();
 }
@@ -2154,6 +2182,7 @@ async function killTerm(t, { quiet = false } = {}) {
 function activateTerm(t) {
   const before = S.activeTerm;
   S.activeTerm = t;
+  if (typeof reposNote === 'function') reposNote(t);
   // Two side by side (an agent's workbench_split) while one of them is picked; another one ends it.
   if (S.split && t.id !== S.split.a && t.id !== S.split.b) S.split = null;
   const pair = splitPair();
@@ -2365,7 +2394,7 @@ function renderTermTabs() {
       else if (e.target.closest('.tab-settings')) termSettings(t, e.target.closest('.tab-settings'));
       else if (e.target.closest('.tab-rc')) termSettings(t, e.target.closest('.tab-rc'));
       else if (e.detail === 2 && !e.target.closest('.tab-usage, .tab-rc')) renameTerm(t);
-      else if (e.detail < 2) activateTerm(t);
+      else if (e.detail < 2) reposShow(t);
     });
     el.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); killTerm(t); } });
     el.addEventListener('contextmenu', (e) => {
@@ -2375,7 +2404,7 @@ function renderTermTabs() {
     });
     return el;
   }));
-  $('#term-empty').hidden = S.terms.length > 0;
+  $('#term-empty').hidden = S.terms.length > 0 && !!S.activeTerm;
   renderTermStart();
   sendMissionNames();
   if (typeof chatsAfterTabs === 'function') chatsAfterTabs(); // the Chats list
@@ -2614,7 +2643,8 @@ async function reattachTerminals() {
     if (info.exited) t.xterm.writeln(`\r\n\x1b[2m[process exited — press Enter to restart]\x1b[0m`);
     else redrawTerm(t);
   }
-  if (S.terms.length) activateTerm(S.terms[S.terms.length - 1]);
+  const own = S.terms.filter((t) => t.root === S.project?.root);
+  if (own.length) activateTerm(own[own.length - 1]);
   // Shell chats back from a closed Workbench tab: what they had to bring back, from the saved sessions.
   if (S.terms.some((t) => t.shellKey) && typeof resumeEntry === 'function') {
     const saved = await wb.claudeSessions().catch(() => []);
@@ -2636,10 +2666,15 @@ async function reattachTerminals() {
 // Bypass comes back only for a session the person put in bypass (Meridian's "Restart with bypass",
 // or Claude Code's own mode switch, which its hooks report).
 const RESUMABLE = (t) => (t.kind === 'claude' || t.kind === 'shell' || t.kind === 'codex');
+// Every repository whose chats are open here, not only the one on screen: a chat closed (or /clear'ed)
+// from the list while another repository was open is remembered for its own.
 function saveClaudeSessions() {
-  const root = S.project?.root;
   for (const t of S.terms) syncTermMeta(t);
-  if (!root || S.restoringSessions || typeof wb.saveClaudeSessions !== 'function') return;
+  if (S.restoringSessions || typeof wb.saveClaudeSessions !== 'function') return;
+  for (const root of S.sessionsKnown) saveSessionsOf(root);
+}
+
+function saveSessionsOf(root) {
   // (Claude Code started by hand in a shell tab too, while it runs there.)
   const list = S.terms.filter((t) => RESUMABLE(t) && t.root === root && t.sessionId && !t.closed)
     .map((t) => ({ id: t.sessionId, name: t.custom || '', mode: t.kind === 'codex' ? '' : t.permissionMode || '', kind: t.kind === 'codex' ? 'codex' : 'claude', model: t.model || '', remote: !!t.remote, ...(t.accountId ? { account: t.accountId } : {}), ...(t.studio ? { studio: true, ...(t.taskDir ? { taskDir: t.taskDir } : {}) } : {}),
@@ -2654,9 +2689,9 @@ function saveClaudeSessions() {
   }
   rememberSessions(root);
   const key = JSON.stringify(list);
-  if (S.savedSessions === key) return;
-  S.savedSessions = key;
-  wb.saveClaudeSessions(list).catch(() => { S.savedSessions = null; });
+  if (S.savedSessions.get(root) === key) return;
+  S.savedSessions.set(root, key);
+  wb.saveClaudeSessions(list, root).catch(() => { S.savedSessions.delete(root); });
 }
 
 // What this page knows about a terminal goes with it while the Workbench tab is closed.
@@ -2909,14 +2944,16 @@ async function restoreClaudeSessions(root, saved = null) {
   const order = list.map((s) => String(s.id));
   const front = saved ? S.activeTerm : null;
   if (saved) list = list.filter((s) => s.kind !== 'shell' && !S.terms.some((t) => t.sessionId === String(s.id)));
-  else S.savedSessions = JSON.stringify(list);
-  if (!list.length) return;
+  else S.savedSessions.set(root, JSON.stringify(list));
+  if (!list.length) { S.sessionsKnown.add(root); return; }
   // Sessions resumed under another account: Meridian learns the accounts first.
   if (list.some((s) => typeof s.account === 'string')) { try { await wb.claudeAccountSessions(); } catch {} }
   S.restoringSessions = true;
+  let whole = true;
   try {
     for (const s of list) {
-      if (S.project?.root !== root) break;
+      // Left half way: the saved list stays as it was, and the next visit brings back the rest.
+      if (S.project?.root !== root) { whole = false; break; }
       // A shell chat with a program to bring back (chat-resume.js).
       if (s.kind === 'shell') { if (typeof resumeRestore === 'function') await resumeRestore(s); continue; }
       const kind = s.kind === 'codex' ? 'codex' : 'claude';
@@ -2938,7 +2975,7 @@ async function restoreClaudeSessions(root, saved = null) {
         S.terms.splice(at < 0 ? S.terms.length : at, 0, t);
       }
     }
-  } finally { S.restoringSessions = false; }
+  } finally { S.restoringSessions = false; if (whole) S.sessionsKnown.add(root); }
   if (front && S.terms.includes(front)) activateTerm(front);
   saveClaudeSessions();
 }
@@ -3141,7 +3178,7 @@ function onHostCommand(msg) {
     const t = S.terms.find((x) => x.id === String(msg.id));
     if (t) {
       $('#term-area').classList.remove('collapsed');
-      activateTerm(t);
+      if (typeof reposShow === 'function') reposShow(t); else activateTerm(t);
       // From Mission Control's "Context Insights".
       if (msg.panel === 'insights' && typeof openPanel === 'function') { CI.termId = t.id; openPanel('insights'); }
       // Mission Control's «Сжать»: Claude Code's own /compact, typed into its terminal.
@@ -3189,7 +3226,7 @@ async function boot() {
   $('.welcome-card .logo').innerHTML = icon('code', 28);
   if (!IS_MAC) for (const k of document.querySelectorAll('kbd')) if (k.textContent === '⌘') k.textContent = 'Ctrl';
   $('#open-folder').addEventListener('click', pickProject);
-  $('#project-btn').addEventListener('click', projectMenu);
+  $('#project-btn').addEventListener('click', () => projectMenu());
   initTree();
   initTerminals();
   initGrips();
