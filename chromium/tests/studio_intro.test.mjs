@@ -120,7 +120,7 @@ test('in the sidebar: a card for those Studio is for; a click goes straight into
   const start = async (mode, onboarded = true) => {
     const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
     fs.mkdirSync(path.join(profile, 'Default'));
-    fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { onboarded, mode } }));
+    fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { onboarded, mode, last_version: '99.0.0' } }));
     const args = [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, '--meridian-no-notify', '--meridian-test-intro'];
     const up = async () => { const b = await launch(['about:blank'], { profile, args }); await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000); return b; };
     return { b: await up(), up, end: (b) => b.close().finally(() => fs.rmSync(profile, { recursive: true, force: true })) };

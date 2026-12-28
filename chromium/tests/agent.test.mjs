@@ -365,6 +365,10 @@ test('ask: every action is put to the person; read-only refuses changes; off has
     await b.waitFor(`!!${AG}.getElementById('ask')`);
     await b.click(`${AG}.getElementById('deny')`);
     assert.match((await elsewhere).error, /declined/, 'another site is asked about');
+    // Each question and its answer is kept for Help > What Meridian Showed, newest first; an address loses its query.
+    const kept = await b.eval(`app.$.tabstrip.handler_.getShown().then((r) => r.entries.filter((e) => e.id === 'agent').map((e) => [e.did, e.text]))`);
+    assert.deepEqual(kept.map(([did]) => did), ['denied', 'allowed', 'allowed', 'denied']);
+    assert.match(kept[3][1], /^asker\nopen http:\/\/127\.0\.0\.1:\d+\/form$/);
   } finally { mcp.close(); await b.close(); s.server.close(); fs.rmSync(profile, { recursive: true, force: true }); }
 
   const off = profileWith({ agent_access: 'off', agent_access_decided: true });
