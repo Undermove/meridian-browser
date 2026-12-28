@@ -60,6 +60,25 @@ test('only files the task created or changed count (in the folder or not); read 
   assert.equal(steps.find((s) => s.id === 'e').state, 'denied');
 });
 
+test('on Windows a file in the folder counts as inside: C:\\…, either slash, any case; its name has git\'s /', () => {
+  const R = 'C:\\Users\\d\\alpha';
+  assert.equal(ST.inside('C:\\Users\\d\\alpha\\src\\game.js', R), 'src/game.js');
+  assert.equal(ST.inside('c:/users/d/Alpha/game.js', R), 'game.js');
+  assert.equal(ST.inside('C:\\Users\\d\\alpha\\', R), '');
+  assert.equal(ST.inside('C:\\Users\\d\\alphabet\\x.js', R), '');
+  assert.equal(ST.inside('C:\\Users\\d\\alpha\\..\\x.js', R), '');
+  assert.equal(ST.inside('D:\\alpha\\x.js', R), '');
+  // macOS and Linux names keep their case.
+  assert.equal(ST.inside('/Users/d/brand/x.md', ROOT), '');
+});
+
+test('a Windows path in a step, a question or a permission card shows the file\'s name, not C:\\…', () => {
+  assert.equal(W.stepWords('Read', { file_path: 'C:\\Users\\d\\beta\\game.js' }, 'en')[1], 'Looked at game.js');
+  assert.equal(W.askWords('Edit', 'C:\\Users\\d\\Brand\\colors.css', 'en')[0], 'Allow: change colors.css?');
+  assert.match(W.permWords('Write', 'C:\\Users\\d\\Brand\\compare.html', 'en').title, /compare\.html/);
+  assert.doesNotMatch(W.permWords('Write', 'C:\\Users\\d\\Brand\\compare.html', 'en').title, /Users/);
+});
+
 test('commands, hook notes, meta lines, sidechains, broken and repeated lines are not the person\'s words', () => {
   const m = ST.newModel();
   ST.feed(m, [

@@ -308,7 +308,7 @@
   T.ko = withFallback(T.en, korean);
 
   const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
-  const base = (p) => String(p || '').split('/').filter(Boolean).pop() || String(p || '');
+  const base = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || String(p || '');
   const clip = (s, n = 60) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
   function koreanStep(tool, i, f, site) {
@@ -477,7 +477,7 @@
   function askWords(tool, summary, lang) {
     const ru = lang === 'ru';
     const s = String(summary || '');
-    const parts = s.split('/').filter(Boolean);
+    const parts = s.split(/[\\/]/).filter(Boolean);
     const folder = parts.length > 1 ? parts[parts.length - 2] : '';
     const file = clip(parts[parts.length - 1] || '', 60);
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool || '');
@@ -560,7 +560,7 @@
   function permWords(tool, summary, lang, why) {
     const ru = lang === 'ru';
     const s = String(summary || '');
-    const file = clip(s.split('/').filter(Boolean).pop() || '', 60);
+    const file = clip(s.split(/[\\/]/).filter(Boolean).pop() || '', 60);
     const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(tool || '');
     const reason = clip(String(why || '').replace(/[.!…]+$/, ''), 140);
     const end = /[.!?…]$/.test(reason) ? '' : '.';

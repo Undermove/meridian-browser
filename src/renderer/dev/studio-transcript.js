@@ -37,8 +37,13 @@
 
   function inside(path, rootDir) {
     if (!path || !rootDir) return '';
-    const p = String(path), r = String(rootDir).replace(/\/+$/, '');
-    if (p === r || !p.startsWith(r + '/')) return '';
+    let p = String(path), r = String(rootDir);
+    // Windows: C:\…, either slash, and names that ignore case. The result is git's: with /.
+    const win = /^[A-Za-z]:[\\/]/.test(r);
+    if (win) { p = p.replace(/\\/g, '/'); r = r.replace(/\\/g, '/'); }
+    r = r.replace(/\/+$/, '');
+    const same = (a, b) => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
+    if (same(p, r) || !same(p.slice(0, r.length + 1), r + '/')) return '';
     const rel = p.slice(r.length + 1);
     return rel.split('/').includes('..') ? '' : rel;
   }
@@ -52,7 +57,7 @@
 
   // The name Claude gave a screenshot (its file or title), if any: «before.png», «после правки».
   function shotName(input) {
-    for (const k of ['name', 'filename', 'file_path', 'path', 'savePath', 'title']) if (typeof input?.[k] === 'string' && input[k]) return input[k].split('/').pop().slice(0, 80);
+    for (const k of ['name', 'filename', 'file_path', 'path', 'savePath', 'title']) if (typeof input?.[k] === 'string' && input[k]) return input[k].split(/[\\/]/).pop().slice(0, 80);
     return '';
   }
 

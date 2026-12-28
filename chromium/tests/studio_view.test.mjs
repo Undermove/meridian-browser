@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, SB } from './harness.mjs';
-import { standIn } from './stand_in.mjs';
+import { realGit, standIn } from './stand_in.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Every message: reads game.js, makes the explosion bigger, answers. «push» asks for permission first.
@@ -116,6 +116,7 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
   });
   const bin = path.join(home, 'bin'); fs.mkdirSync(bin);
   standIn(bin, 'claude', FAKE_CLAUDE);
+  realGit(bin); // (on Windows a test's PATH has no git)
   // The person used Claude Code in beta: «Add a repository» offers it.
   const log = path.join(home, '.claude', 'projects', '-x-beta', 'b1.jsonl');
   fs.mkdirSync(path.dirname(log), { recursive: true });
