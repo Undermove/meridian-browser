@@ -2557,7 +2557,10 @@ function stRenderLlm(t) {
     menu = `<div class="st-tmenu st-mode-menu st-who-menu" role="menu" aria-label="${esc(w.who.title)}">${rows.join('')}</div>`;
   }
   const html = `<button type="button" class="st-mode-btn st-who-btn" data-llm-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.llmMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
-  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  // (A logo names its gradients anew each time it is made: that alone isn't a new menu. Drawn again,
+  // an open menu would jump back to its top every tick.)
+  const same = html.replace(/\bal\d+\b/g, 'al');
+  if (box.dataset.html !== same) { box.innerHTML = html; box.dataset.html = same; }
 }
 
 // Pictures into the box: dropped ones by their path on disk, pasted ones saved first (as the terminal does).
