@@ -63,6 +63,14 @@ test('Workbench: Meridian asks before an online agent starts; Cancel, Start, Alw
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(await wb.eval(claudeTerms), 0, 'Cancel starts nothing');
 
+    // News about the agents arriving while the button is pressed (the bar draws again) loses no click.
+    const at = await wb.eval(`(() => { const r = document.getElementById('agent-pick').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const mouse = (type) => wb.cdp.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    await mouse('mousePressed');
+    await wb.eval('renderLauncher(), true');
+    await mouse('mouseReleased');
+    await wb.waitFor(`!document.getElementById('popover').hidden && !!document.querySelector('.am-row')`, 5000);
+
     // Start: it starts; the next one doesn't ask; not remembered past a restart.
     await openMenu(wb); await click(wb, claudeButton);
     await wb.waitFor(`${modalText}.includes('Anthropic (Claude)')`);
