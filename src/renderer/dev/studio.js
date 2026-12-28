@@ -33,7 +33,6 @@ const ST = {
 const STW = () => StudioAgents.words(StudioWords.T[ST.lang], stWhoKind());
 // ⌘/⌥/Finder on a Mac, Ctrl/Alt/«папке» elsewhere (studio-words.js keeps tokens).
 const isMac = typeof wb !== 'undefined' && wb.platform === 'darwin';
-const stDemoList = () => STW().demos.list;
 StudioWords.forPlatform(isMac);
 
 function stTask(t) {
@@ -204,8 +203,6 @@ async function studioBoot() {
   else if (info.lang === 'ru' || info.lang === 'en') ST.lang = info.lang;
   document.documentElement.lang = ST.lang;
   if (['designer', 'manager', 'developer', 'everyday'].includes(info.persona)) ST.persona = info.persona;
-  // One view (the separate «Cards» board is gone).
-  ST.board = false;
   document.body.classList.add('studio-on');
   stBuild();
   stSwitchInTopbar();
@@ -357,22 +354,19 @@ function stBuild() {
       <button class="st-new-h" id="st-new-h" title="${esc(w.newTask)}" aria-label="${esc(w.newTask)}">${icon('plus', 15)}</button>
       <div class="st-titles"><span class="st-ttl" id="st-title"></span><span class="st-sub" id="st-sub"></span></div>
       <div class="grow"></div>
+      <button type="button" class="st-link" id="st-panel-btn" aria-pressed="false">${icon('sidebar', 15)}</button>
     </header>
-    <div class="st-board" id="st-board" hidden></div>
     <div class="st-body">
       <aside class="st-tasks" aria-label="${esc(w.tasks)}">
-        <button class="st-new" id="st-new">${icon('plus', 14)}<span>${esc(w.newTask)}</span></button>
+        <button class="st-new" id="st-new">${icon('plus', 14)}<span>${esc(stlw().newChat)}</span></button>
+        <button class="st-need" id="st-need" title="${esc(stlw().needsTitle)}" hidden></button>
         <button class="st-past" id="st-past" title="${esc(w.pastTasks)}" aria-haspopup="menu" aria-expanded="false">${icon('history', 14)}<span>${esc(w.pastTasks)}</span></button>
+        <div class="st-group"><span id="st-group-t"></span><button type="button" id="st-group">${icon('layers', 13)}</button></div>
         <div class="st-task-list" id="st-task-list" role="list"></div>
+        <button type="button" class="st-add" id="st-add">${icon('plus', 13)}<span>${esc(stlw().add)}</span></button>
       </aside>
       <div class="st-chat">
-        <div class="st-ctabs" role="tablist"><div class="st-seg">
-          <button role="tab" data-pane="chat" class="on">${icon('chat', 14)}<span>${esc(w.chat)}</span></button>
-          <button role="tab" data-pane="brand">${icon('palette', 14)}<span>${esc(w.brand)}</span></button>
-        </div></div>
-        <div class="st-brand" id="st-brand" hidden></div>
         <div class="st-feed" id="st-feed" aria-live="polite"></div>
-        <div class="st-resultbar st-dock" id="st-resultbar" hidden></div>
         <div class="st-composer">
           <div class="st-chips" id="st-chips"></div>
           <form class="st-input" id="st-form">
@@ -380,35 +374,28 @@ function stBuild() {
             <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
-          <div class="st-own" id="st-own" hidden></div>
+          <div class="st-limit" id="st-limit" hidden></div>
         </div>
       </div>
       <div class="st-split" id="st-split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${esc(w.splitter)}" title="${esc(w.splitterHint)}"><i></i></div>
-      <div class="st-stage"><div class="st-result" id="st-result"></div></div>
+      <div class="st-stage">${stPanelHtml()}<div class="st-psite"><div class="st-result" id="st-result"></div><div class="st-resultbar st-dock" id="st-resultbar" hidden></div></div></div>
       <div class="st-tsplit" id="st-tsplit" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${esc(w.tasksSplitter)}" title="${esc(w.splitterHint)}"><i></i></div>
     </div>
     <div class="st-pick" id="st-pick" hidden></div>`;
   document.body.appendChild(el);
   ST.el = el;
-  $('#st-board', el).addEventListener('click', stOnBoardClick);
   stSplitInit(el);
   stTasksSplitInit(el);
   stPills(el);
-  $('.st-ctabs', el).addEventListener('click', (e) => {
-    const p = e.target.closest('[data-pane]')?.dataset.pane;
-    if (!p) return;
-    ST.pane = p;
-    if (p === 'brand') { stLoadBrand(); stCheckFigma(); }
-    stRender();
-  });
-  $('#st-brand', el).addEventListener('click', stOnBrandClick);
-  $('#st-new', el).addEventListener('click', () => { stSideDrop(); ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stTasksOverlay(false); stTaskSwitched(); stRender(); $('#st-input').focus({ preventScroll: true }); });
+  stListBuild(el);
+  stPanelBuild(el);
+  $('#st-new', el).addEventListener('click', () => stNewChat());
   // (The same, from the header, when the window is too narrow for the task list: Studio beside a site.)
   $('#st-list-h', el).addEventListener('click', () => stTasksOverlay());
   $('#st-past', el).addEventListener('click', (e) => { e.stopPropagation(); stPastMenu(); });
   // The task's name at the top renames it in place (a click; the list's «Rename» opens the same).
-  $('#st-title', el).addEventListener('click', () => { if (stCurrent() && !ST.board) stTitleEdit(); });
-  $('#st-new-h', el).addEventListener('click', () => { stSideDrop(); ST.current = ''; ST.chosen = true; ST.preview = null; stDemoStop(); stTasksOverlay(false); stTaskSwitched(); stRender(); $('#st-input').focus({ preventScroll: true }); });
+  $('#st-title', el).addEventListener('click', () => { if (stCurrent()) stTitleEdit(); });
+  $('#st-new-h', el).addEventListener('click', () => stNewChat());
   // The task menu acts on pointer-up (and on a key's click): the list redraws while a task works, and
   // a click whose button was redrawn between press and release never arrives.
   const stTaskMenu = (e) => {
@@ -418,16 +405,16 @@ function stBuild() {
     if (rn) { ST.menuFor = ''; stTitleEdit(rn.dataset.rename); return true; }
     const del = e.target.closest('[data-delete]');
     if (del) { ST.menuFor = ''; stTaskDelete(del.dataset.delete); return true; }
-    const rv = e.target.closest('[data-reveal]');
-    if (rv) { ST.menuFor = ''; stReveal(stTerms().find((x) => x.id === rv.dataset.reveal)); stRender(); return true; }
-    const ho = e.target.closest('[data-handoff-task]');
-    if (ho) {
+    const own = e.target.closest('[data-bring], [data-phone]');
+    if (own) {
+      const t = stTerms().find((x) => x.id === (own.dataset.bring || own.dataset.phone));
       ST.menuFor = '';
-      const t = stTerms().find((x) => x.id === ho.dataset.handoffTask);
-      if (t) { ST.current = t.id; stSend(t, STW().handoffPrompt); }
       stRender();
+      if (t && own.dataset.bring) copyBring(t); else if (t) chatPhone(t);
       return true;
     }
+    const rv = e.target.closest('[data-reveal]');
+    if (rv) { ST.menuFor = ''; stReveal(stTerms().find((x) => x.id === rv.dataset.reveal)); stRender(); return true; }
     return false;
   };
   $('#st-task-list', el).addEventListener('pointerup', (e) => { if (e.button === 0) stTaskMenu(e); });
@@ -456,32 +443,18 @@ function stBuild() {
     stTasksOverlay();
   });
   $('#st-task-list', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-tmenu], [data-reveal], [data-handoff-task], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
+    if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
     if (ST.menuFor) { ST.menuFor = ''; }
-    // The work on a site before any task (the tour): a row of its own.
-    if (e.target.closest('[data-side]')) { const was = ST.current; ST.current = ''; ST.chosen = true; stDemoStop(); stTasksOverlay(false); if (was && ST.side?.site) { if (ST.pointing) stPoint(false); stOpenSite(ST.side); } stRender(); return; }
+    if (stListClick(e)) return;
     const row = e.target.closest('[data-term]');
-    if (!row) return;
-    if (ST.renaming) return;
-    const was = ST.current;
-    ST.current = row.dataset.term;
-    stDemoStop();
-    stTasksOverlay(false);
-    if (was !== ST.current) stTaskSwitched();
-    ST.chosen = true;
-    ST.preview = null;
-    const k = ST.tasks.get(ST.current);
-    if (k) k.seen = true;
-    stRender();
+    if (row && !ST.renaming) stOpenChat(row.dataset.term);
   });
   // The waiting card answers keys (not while typing): ↵ allows, Esc says no; a question's options are
   // 1, 2, 3…, ↵ sends what's picked.
   document.addEventListener('keydown', (e) => {
     if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-    // The tour ends on Esc wherever the focus is.
-    if (ST.tour && e.key === 'Escape') { e.preventDefault(); stTourEnd(); return; }
-    if (ST.menuFor || ST.starter) return;  // (Esc closes those first.)
+    if (ST.menuFor) return;  // (Esc closes those first.)
     if (e.target.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
     const card = [...document.querySelectorAll('#st-feed .st-ask')].find((c) => !c.classList.contains('answering') && !c.classList.contains('st-allowed') && !c.classList.contains('st-denied'));
     if (!card) return;
@@ -498,10 +471,6 @@ function stBuild() {
   // A menu closes on a click anywhere else, and on Escape.
   document.addEventListener('pointerdown', (e) => { if (ST.menuFor && !e.target.closest('.st-tmenu, [data-tmenu]')) { ST.menuFor = ''; stRender(); } });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ST.menuFor) { ST.menuFor = ''; stRender(); } });
-  $('#st-own', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-own]')) stOwnFolder();
-    if (e.target.closest('[data-home]')) stBackHome();
-  });
   $('#st-form', el).addEventListener('submit', (e) => { e.preventDefault(); stSubmit(); });
   const files = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   $('#st-form', el).addEventListener('dragover', (e) => { if (!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; $('#st-form').classList.add('drop'); });
@@ -534,16 +503,15 @@ function stBuild() {
   });
   $('#st-chips', el).addEventListener('click', (e) => {
     if (e.target.closest('[data-unpick]')) { ST.picked = []; stRender(); return; }
-    if (e.target.closest('[data-tour-start]')) { stTourStart(); return; }
+    const drop = e.target.closest('[data-dropnote]');
+    if (drop) { stLineNotes().splice(Number(drop.dataset.dropnote), 1); stRender(); return; }
     const un = e.target.closest('[data-unattach]');
-    if (un) { ST.attach.splice(Number(un.dataset.unattach), 1); stRender(); return; }
-    stOnStarterClick(e);
-  });
-  $('#st-chips', el).addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches('.st-starter-in')) { e.preventDefault(); stStarterGo(); }
-    if (e.key === 'Escape' && ST.starter) { ST.starter = null; stRender(); $('#st-input').focus({ preventScroll: true }); }
+    if (un) { ST.attach.splice(Number(un.dataset.unattach), 1); stRender(); }
   });
   $('#st-feed', el).addEventListener('click', stOnFeedClick);
+  // Not redrawn between the press and the release: the click would be lost.
+  for (const box of [$('#st-feed', el), $('#st-task-list', el), $('#st-pbody', el)]) box.addEventListener('pointerdown', (e) => { if (e.button === 0) ST.pressed = Date.now(); });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, () => { if (ST.pressed) setTimeout(() => { ST.pressed = 0; stRender(); }, 0); });
   // Scrolled up to the top: the earlier part of the session.
   let earlierBusy = false;
   $('#st-feed', el).addEventListener('scroll', async (e) => {
@@ -557,7 +525,6 @@ function stBuild() {
   $('#st-result', el).addEventListener('pointerdown', stWipeDrag);
   $('#st-result', el).addEventListener('dblclick', stWipeDrag);
   $('#st-resultbar', el).addEventListener('click', stOnResultBarClick);
-  $('#st-feed', el).addEventListener('submit', (e) => { stOnNoteAct(e); });
   // Pressed look (scale .97) for every button, by pointer only: keys don't animate.
   el.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b) b.classList.add('st-press'); });
   addEventListener('pointerup', () => { for (const b of el.querySelectorAll('.st-press')) b.classList.remove('st-press'); });
@@ -583,34 +550,27 @@ function stRender() {
   if (!ST.on || !ST.el || ST.view !== 'studio') return;
   const w = STW();
   if (!S.project) return stOpenHome();
+  // (At most 3 s: a release the page never heard of can't stop it for good.)
+  if (ST.pressed && Date.now() - ST.pressed < 3000) return;
   $('#st-pick').hidden = true;
   const terms = stTerms();
-  // The board: every task as a card. It is where Studio starts when there are tasks and none is open.
   $('.st-body', ST.el).hidden = false;
-  $('#st-board').hidden = true;
-  if (ST.board) {
-    $('#st-title').textContent = w.studio;
-    $('#st-sub').textContent = stAtHome() ? w.taskCount(terms.length) : `${S.project.name} · ${w.taskCount(terms.length)}`;
-    document.title = w.studio;
-    stRenderBoard(terms);
-    stReport();
-    return;
-  }
   if (ST.current && !terms.some((t) => t.id === ST.current)) ST.current = '';
   const t = stCurrent();
-  if (!t && !ST.offered) { ST.offered = true; stTourOffer(); }
-  $('#st-title').textContent = t ? stTitle(t) : ST.side?.name || w.newTask;
+  $('#st-title').textContent = t ? stTitle(t) : stlw().newChat;
   $('#st-title').classList.toggle('st-ttl-can', !!t);
   if (t) $('#st-title').title = w.renameHint; else $('#st-title').removeAttribute('title');
   // Only what says something: the person's own folder, when it's that.
-  $('#st-sub').textContent = stAtHome() ? '' : S.project.name;
-  document.title = t ? stTitle(t) : ST.side?.name || w.studio;
+  $('#st-sub').textContent = stRepoName(t ? reposOf(t) : S.project.root);
+  document.title = t ? stTitle(t) : w.studio;
   stRenderTasks(terms);
   const ln = $('#st-list-n');
-  const count = terms.length + (ST.side?.name ? 1 : 0);
+  const count = terms.length;
   if (ln) ln.textContent = count ? String(count) : '';
-  stRenderPane();
   stRenderFeed(t);
+  stPanelRender(t);
+  stRenderLimit();
+  stWorkTick();
   stRenderChips(t);
   stRenderResult(t);
   stRenderResultBar(t);
@@ -624,7 +584,7 @@ function stRender() {
 // While Claude works and nothing is typed, the send button stops it (Esc, as in the terminal).
 function stRenderSend(t) {
   const b = $('#st-send');
-  const stop = !!t && stStatus(t) === 'work' && !$('#st-input').value.trim();
+  const stop = !!t && stStatus(t) === 'work' && !$('#st-input').value.trim() && !stLineNotes().length;
   if (b.classList.contains('stop') === stop) return;
   b.classList.toggle('stop', stop);
   b.innerHTML = icon(stop ? 'stop' : 'arrowUp', 16);
@@ -649,7 +609,6 @@ const stAtHome = () => !!S.project && [ST.info?.home, stHomeRoot()].some((h) => 
 
 async function stOpenHome() {
   $('.st-body', ST.el).hidden = true;
-  $('#st-board').hidden = true;
   const pick = $('#st-pick');
   if (ST.homeError) return stRenderHomeError();
   pick.hidden = true;
@@ -690,63 +649,9 @@ async function stOwnFolder() {
   stRender();
 }
 
-// Back to Studio's own folder from the person's.
-async function stBackHome() {
-  if (stAtHome() || typeof wb.studioHome !== 'function') return;
-  try {
-    const p = await wb.studioHome();
-    stNoteHome(p);
-    await setProject(p);
-    ST.current = '';
-  } catch (err) { toast(err.message); }
-  stRender();
-}
-
 // The task's folder in Finder: its own one in Studio's home, else the folder it works in.
 function stReveal(t) {
   wb.reveal(t?.taskDir || '').catch((err) => toast(err.message));
-}
-
-function stRenderTasks(terms) {
-  const list = $('#st-task-list');
-  const w = STW();
-  // A task without a name of its own and nothing done yet isn't listed (it never shows as «Untitled»).
-  // (Every task of Studio's is listed; a brand-new one that never started is the only one left out.)
-  const named = terms.filter((t) => t.id === ST.current || t.custom || !ST.tasks.get(t.id)?.loaded || ST.tasks.get(t.id)?.model.turns.length || !t.exited);
-  let html = named.map((t) => {
-    const s = stStatus(t);
-    const k = stTask(t);
-    const done = k.model.turns.length > 0;
-    const menu = ST.menuFor === t.id
-      ? `<div class="st-tmenu" role="menu"><button role="menuitem" data-rename="${esc(t.id)}">${icon('pencil', 13)}<span>${esc(w.rename)}</span></button><button role="menuitem" data-reveal="${esc(t.id)}">${icon('folder', 13)}<span>${esc(w.reveal)}</span></button>${done ? `<button role="menuitem" data-handoff-task="${esc(t.id)}">${icon('arrowRight', 13)}<span><b>${esc(w.handoff)}</b><small>${esc(w.handoffHint)}</small></span></button>` : ''}<button role="menuitem" class="danger" data-delete="${esc(t.id)}">${icon('trash', 13)}<span>${esc(w.deleteTask)}</span></button></div>` : '';
-    // Its picture: only a real result of this task (its last screenshot or picture), else none.
-    const pic = stCardPicture(k);
-    // (No picture yet: the name's first letters, shown when the list is a strip of thumbnails.)
-    const thumb = pic ? `<span class="st-tthumb st-th img" aria-hidden="true">${stImg(pic.after)}</span>`
-      : `<span class="st-tthumb st-ph" aria-hidden="true">${esc(stInitials(stTitle(t)))}</span>`;
-    return `<div class="st-task ${s}${t.id === ST.current ? ' active' : ''}${menu ? ' menu-open' : ''}${pic ? ' has-thumb' : ''}" role="listitem" data-term="${esc(t.id)}" tabindex="0" title="${esc(stTitle(t))}">${thumb}${stDot(s)}<span class="st-task-name">${esc(stTitle(t))}</span><button class="st-tmore" data-tmenu="${esc(t.id)}" title="${esc(w.more)}" aria-label="${esc(w.more)}" aria-haspopup="menu" aria-expanded="${menu ? 'true' : 'false'}">${icon('more', 14)}</button>${menu}</div>`;
-  }).join('');
-  // (A site worked on before any task — the tour — is listed too, first.)
-  const side = ST.side?.name ? `<div class="st-task${ST.current ? '' : ' active'}" role="listitem" data-side tabindex="0" title="${esc(ST.side.name)}">${stDot('')}<span class="st-task-name">${esc(ST.side.name)}</span></div>` : '';
-  html = side + html;
-  if (list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; stFillImages(list); }
-  // The open menu floats above everything (the list clips sideways), under its «…», on screen.
-  const menu = list.querySelector('.st-tmenu');
-  const more = menu && menu.parentElement.querySelector('.st-tmore');
-  if (menu && more) {
-    const b = more.getBoundingClientRect();
-    const mw = menu.offsetWidth, mh = menu.offsetHeight;
-    const left = Math.max(8, Math.min(innerWidth - mw - 8, b.left));
-    const top = b.bottom + 4 + mh > innerHeight - 8 ? Math.max(8, b.top - 4 - mh) : b.bottom + 4;
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
-  }
-  $('#st-new').classList.toggle('active', !ST.current);
-}
-
-function stInitials(name) {
-  const words = String(name || '').split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x));
-  return words.slice(0, 2).map((x) => x.match(/[\p{L}\p{N}]/u)[0]).join('').toUpperCase() || '·';
 }
 
 // Rename: the task's name at the top becomes a field, the whole name selected; Enter keeps it, Esc
@@ -914,20 +819,8 @@ function stRenderFeed(t) {
   const w = STW();
   const feed = $('#st-feed');
   if (!t) {
-    // A new task: a welcome (the starters are chips under the box; the demos are on the table), or
-    // the demo that runs now.
-    // (Beside a site the table is hidden: the demos are under the welcome then, as a short list.)
-    const html = ST.demo ? stDemoFeedHtml() : ST.side ? stSideFeedHtml() : `<div class="st-hello"><h2>${w.helloTitle}</h2><p>${esc(w.emptyHint)}</p><p class="st-hello-beside">${esc(w.place.besideHint)}</p>${stShelfMiniHtml()}</div>`;
-    if (feed.dataset.html !== html) {
-      // (Lines already there stay: only new ones come in with their animation.)
-      const old = feed.dataset.demoRun === (ST.demo?.run || (ST.side ? 'side' : '')) ? new Set([...feed.children].map((c) => c.dataset.key)) : null;
-      feed.innerHTML = html;
-      feed.dataset.html = html;
-      feed.dataset.demoRun = ST.demo?.run || (ST.side ? 'side' : '');
-      if (old) for (const c of feed.children) if (!old.has(c.dataset.key)) c.classList.add('st-in');
-      // (A demo's story follows its last line; the welcome starts at its top.)
-      feed.scrollTop = ST.demo || ST.side ? feed.scrollHeight : 0;
-    }
+    const html = stHelloHtml();
+    if (feed.dataset.html !== html) { feed.innerHTML = html; feed.dataset.html = html; feed.dataset.term = ''; feed.scrollTop = 0; }
     return;
   }
   const k = stTask(t);
@@ -936,8 +829,6 @@ function stRenderFeed(t) {
   const status = stStatus(t);
   const progress = StudioTranscript.planProgress(m.plan);
   const parts = [];
-  if (k.demoNote) parts.push(`<div class="st-note st-demo-note" data-key="demo">${stCursorIcon()}<span>${esc(k.demoNote)}</span></div>`);
-  if (!t.studio && m.turns.length) parts.push(`<div class="st-note" data-key="note">${icon('info', 12)}<span>${esc(w.startedInWorkbench)}</span></div>`);
   if (k.format === '' && m.turns.length) parts.push(`<div class="st-note" data-key="screen">${icon('info', 12)}<span>${esc(w.who.screenNote)}</span></div>`);
   // The last turns only (a long session renders fast); earlier ones on scroll-up or a click.
   const shown = k.shownTurns || ST_TURNS;
@@ -945,11 +836,8 @@ function stRenderFeed(t) {
   if (from > 0 || k.start) parts.push(`<button class="st-earlier" data-key="earlier" data-earlier>${esc(w.earlier)}</button>`);
   const cut = (ti) => (k.cuts || []).some((c) => ti >= c.from && ti < c.until);
   const idle = status !== 'work' && status !== 'needs' && !t.exited;
-  const notesAt = (n) => (k.notes || []).filter((x) => Math.min(x.after, m.turns.length) === n);
-  if (from === 0) parts.push(stNotesHtml(notesAt(0)));
   m.turns.forEach((turn, ti) => {
     if (ti < from) return;
-    if (ti > 0) parts.push(stNotesHtml(notesAt(ti)));
     // Turns taken back by «Изменить»: gone, one line says so where they were.
     const c = (k.cuts || []).find((x) => x.from === ti);
     if (c) parts.push(`<div class="st-note st-cut" data-key="cut${ti}">${stUndoIcon()}<span>${esc(w.cc.edited(c.steps))}</span></div>`);
@@ -966,16 +854,14 @@ function stRenderFeed(t) {
           <div class="st-ask-btns">${k.rewinding ? `<span class="st-shimmer">${esc(w.cc.editBusy)}</span>` : `<button type="button" class="st-btn pri" data-edit-go="${ti}">${esc(w.cc.editGo)}</button><button type="button" class="st-btn ghost" data-edit-cancel>${esc(w.cc.editCancel)}</button>`}</div></div>`);
       }
     }
-    if (turn.items.length) {
-      parts.push(`<div class="st-who" data-key="w${ti}"><span class="st-av">${icon('sparkles', 12)}</span>${esc(w.claude)}<span class="st-when">· ${esc(stAgo(turn.items[0].at || turn.at))}</span></div>`);
-    }
     const last = ti === m.turns.length - 1;
     const answeredHere = k.answered.filter((x) => x.turn === ti);
     const answeredHtml = (a) => `<div class="st-answered ${a.choice === 'deny' ? 'no' : 'yes'}" data-key="a${esc(a.id)}">${icon(a.choice === 'deny' ? 'x' : 'check', 13)}<span>${esc(a.choice === 'deny' ? w.denied : a.choice === 'answer' ? w.qAnswered : w.allowed)}: ${esc(a.title)}</span></div>`;
+    const work = [];
     turn.items.forEach((it, ii) => {
       // An answer goes right after what was there when it was given.
-      for (const a of answeredHere.filter((x) => x.after === ii)) parts.push(answeredHtml(a));
-      if (it.type === 'text') parts.push(`<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>`);
+      for (const a of answeredHere.filter((x) => x.after === ii)) work.push({ html: answeredHtml(a) });
+      if (it.type === 'text') work.push({ text: true, html: `<div class="st-say" data-key="t${ti}.${ii}">${stText(it.text)}</div>` });
       else if (it.type === 'steps') {
         // The plan itself isn't a step: it shows as "step i of n" on the step being done.
         const steps = it.steps.filter((s) => s.tool !== 'TodoWrite');
@@ -984,12 +870,13 @@ function stRenderFeed(t) {
         // Steps as a thread: filled up to the last one done.
         const doneN = steps.filter((x) => x.state === 'ok').length;
         const fill = steps.length > 1 ? Math.round((Math.max(0, doneN - 0.5) / (steps.length - 1)) * 100) : 0;
-        if (steps.length) parts.push(`<div class="st-steps st-thread" style="--fill:${Math.min(100, fill)}%" data-key="s${ti}.${ii}">${steps.map((s, si) => stStepHtml(s, last && (status === 'work' || status === 'needs'), progress, status, si === lastOk)).join('')}</div>`);
+        if (steps.length) work.push({ html: `<div class="st-steps st-thread" style="--fill:${Math.min(100, fill)}%" data-key="s${ti}.${ii}">${steps.map((s, si) => stStepHtml(s, last && (status === 'work' || status === 'needs'), progress, status, si === lastOk)).join('')}</div>` });
       }
     });
-    for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) parts.push(answeredHtml(a));
+    // (An answer given to the last step stays with the steps, before Claude's last words.)
+    for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ html: answeredHtml(a) });
+    parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs')));
   });
-  if (m.turns.length) parts.push(stNotesHtml(notesAt(m.turns.length)));
   if (k.handNotes?.length) {
     parts.push(`<div class="st-hand" data-key="hand">${icon('pencil', 14)}<span><b>${esc(w.handTitle)}</b> ${esc(k.handNotes.map((n) => `${n.who} — ${n.what.join(', ')}`).join('; '))}. ${esc(w.handNext)}</span></div>`);
   }
@@ -1019,10 +906,11 @@ function stRenderFeed(t) {
       <div class="st-ask-d">${esc(w.live.stuckText)}</div>
       <div class="st-ask-btns"><button class="st-btn pri" data-stuck="again">${esc(w.live.stuckRetry)}</button><button class="st-btn" data-stuck="term">${esc(w.live.stuckTerm)}</button></div></div>`);
   }
+  if (status !== 'work' && status !== 'needs') parts.push(stChangesCard(t, k));
   parts.push(stPlaceCards(k));
   const files = stFiles(k);
   if (files.length) {
-    const total = k.model.files.size + k.model.shots.length;
+    const total = [...k.model.files.values()].filter(stShowable).length + k.model.shots.length;
     parts.push(`<div class="st-files-l" data-key="fl">${esc(w.filesTitle)}${!k.allFiles && total > files.length ? ` <button class="st-link-btn" data-allfiles>${esc(w.allFiles(total))}</button>` : ''}</div><div class="st-files" data-key="files">${files.map((f, i) => stFileCard(k, f, i)).join('')}</div>`);
   }
   const html = parts.join('');
@@ -1126,9 +1014,13 @@ const stInline = (s) => {
   return out.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '$1');
 };
 
+const stCommandOf = (tool, input) => (/^(Bash|PowerShell)$/.test(tool || '') && typeof input?.command === 'string' ? input.command.replace(/\s+/g, ' ').trim() : '');
 function stStepHtml(s, live, progress, status = 'work', checked = true) {
   const [ic, done, doing] = StudioWords.stepWords(s.tool, s.input, ST.lang);
   let text = s.state === 'running' ? doing : done;
+  // (In a repository a command shows as it is: «Checked the history» says nothing about a `git push`.)
+  const cmd = stCommandOf(s.tool, s.input);
+  if (cmd && !stCurrent()?.studio) text = cmd.length > 140 ? `${cmd.slice(0, 139)}…` : cmd;
   if (s.state === 'running' && progress && live && progress.total > 1) {
     text += ` — ${STW().step(progress.index, progress.total)}`;
   }
@@ -1166,7 +1058,7 @@ function stAskHtml(ask, k) {
       <div class="st-ask-q st-perm-title">${esc(p.title)}</div>
       ${p.why ? `<div class="st-perm-why">${esc(p.why)}</div>` : ''}
       ${p.safe ? `<div class="st-perm-safe">${icon('shield', 12)}<span>${esc(p.safe)}</span></div>` : ''}
-      ${showDetail ? `<details class="st-ask-more"><summary>${esc(w.details)}</summary><pre>${esc(String(ask.summary).slice(0, 1200))}</pre></details>` : ''}
+      ${showDetail ? `<details class="st-ask-more"${stCurrent()?.studio ? '' : ' open'}><summary>${esc(w.details)}</summary><pre>${esc(String(ask.summary).slice(0, 1200))}</pre></details>` : ''}
       <details class="st-perm-whyask"><summary>${esc(w.whyAsk)}</summary><p>${esc(p.whyAsk)}</p></details>
       ${ask.answerable !== false && ask.canAlways && ask.sessionRules ? `<div class="st-perm-rules"><span>${esc(w.allowTaskAdds)}</span><pre>${esc(ask.sessionRules)}</pre></div>` : ''}
       <div class="st-ask-btns">${buttons}</div>
@@ -1181,11 +1073,6 @@ function stQuestions(ask, k) {
   const steps = (k?.model.turns || []).flatMap((t) => t.items).filter((x) => x.type === 'steps').flatMap((x) => x.steps);
   const step = steps.filter((x) => x.tool === 'AskUserQuestion').pop();
   return step ? StudioWords.questionsOf(step.input) : [];
-}
-
-function stAskTitle(ask, k) {
-  if (ask.tool === 'AskUserQuestion') return stQuestions(ask, k)[0]?.question || STW().qAsks;
-  return StudioWords.askWords(ask.tool, ask.summary, ST.lang)[0];
 }
 
 // A question card: the question in Claude's words, its options as buttons.
@@ -1260,9 +1147,11 @@ async function stQuestionSend(t, ask, qs, card) {
 }
 
 // Only files the task created or changed, and its pictures; newest first.
+// (Code is in the changes; here what one looks at: pictures, pages, documents.)
+const stShowable = (f) => f.image || f.page || /\.(md|txt|csv|docx?|xlsx?|pptx?)$/i.test(f.abs);
 function stFiles(k) {
   const out = [];
-  for (const f of [...k.model.files.values()].sort((a, b) => b.at - a.at)) out.push({ kind: 'file', key: f.key, f });
+  for (const f of [...k.model.files.values()].filter(stShowable).sort((a, b) => b.at - a.at)) out.push({ kind: 'file', key: f.key, f });
   k.model.shots.forEach((s, i) => out.push({ kind: 'shot', key: `shot${i}`, s, i }));
   out.sort((a, b) => ((b.f || b.s).at || 0) - ((a.f || a.s).at || 0));
   return k.allFiles ? out.slice(0, 60) : out.slice(0, 8);
@@ -1384,116 +1273,21 @@ async function stLoadThumbs(k) {
   }
 }
 
-// ---------------------------------------------------------------- starters
-// A suggestion is a whole task: what it needs is asked right there («Какой сайт?» with the open tabs as
-// choices, or a few words), then it runs, and its result shows on the right (the site with Before/After,
-// a page it made, pins on the page).
-
-const stStarterDef = (id) => {
-  const w = STW();
-  const role = ST.persona in w.starters ? ST.persona : 'designer';
-  return [...w.starters[role], ...Object.values(w.starters).flat()].find((x) => x.id === id) || null;
-};
-
-function stStarterFormHtml(st) {
-  const w = STW();
-  const tabs = st.need === 'site' ? (ST.starterTabs || []) : [];
-  const choices = tabs.map((x) => `<button type="button" class="st-chip st-choice" data-sv="${esc(x.url)}" title="${esc(x.url)}">${icon('globe', 12)}<span>${esc(StudioWords.host(x.url))}</span>${x.title ? `<i>${esc(x.title.slice(0, 40))}</i>` : ''}</button>`).join('');
-  const field = st.need === 'site'
-    ? `<input class="st-starter-in" type="url" inputmode="url" placeholder="${esc(tabs.length ? w.starterOther : w.starterNoTabs)}" aria-label="${esc(st.ask)}">`
-    : `<input class="st-starter-in" type="text" placeholder="${esc(st.placeholder || '')}" aria-label="${esc(st.ask)}">`;
-  return `<div class="st-starter" data-starter-open="${esc(st.id)}" role="group" aria-label="${esc(st.label)}">
-    <div class="st-starter-q"><b>${esc(st.label)}</b><span>${esc(st.ask)}</span></div>
-    ${choices ? `<div class="st-starter-choices">${choices}</div>` : ''}
-    <div class="st-starter-row">${field}<button type="button" class="st-btn pri" data-sgo>${esc(w.starterGo)}</button><button type="button" class="st-btn ghost" data-scancel>${esc(w.starterCancel)}</button></div>
-  </div>`;
-}
-
-async function stOnStarterClick(e) {
-  const pick = e.target.closest('[data-starter]');
-  if (pick) return stStarterOpen(pick.dataset.starter);
-  if (e.target.closest('[data-scancel]')) { ST.starter = null; stRender(); return; }
-  const choice = e.target.closest('[data-sv]');
-  if (choice) return stStarterGo(choice.dataset.sv);
-  if (e.target.closest('[data-sgo]')) return stStarterGo();
-}
-
-async function stStarterOpen(id) {
-  const st = stStarterDef(id);
-  if (!st) return;
-  if (!st.need) return stStarterRun(st, '');
-  ST.starter = id;
-  ST.starterTabs = [];
-  stRender();
-  if (st.need === 'site' && typeof wb.studioTabs === 'function') {
-    try { ST.starterTabs = (await wb.studioTabs()) || []; } catch { ST.starterTabs = []; }
-    stRender();
-  }
-  $('#st-chips .st-starter-in')?.focus({ preventScroll: true });
-}
-
-function stStarterGo(value) {
-  const st = ST.starter && stStarterDef(ST.starter);
-  if (!st) return;
-  let v = String(value ?? $('#st-chips .st-starter-in')?.value ?? '').trim();
-  if (st.need === 'site') {
-    try { const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`); v = /^https?:$/.test(u.protocol) && u.hostname.includes('.') ? u.href : ''; } catch { v = ''; }
-    if (!v) { toast(STW().siteBad); $('#st-chips .st-starter-in')?.focus({ preventScroll: true }); return; }
-  } else if (!v) { $('#st-chips .st-starter-in')?.focus({ preventScroll: true }); return; }
-  stStarterRun(st, v);
-}
-
-// Runs a starter: its name on the task, its site opened beside Studio first, its full prompt sent.
-function stStarterRun(st, v) {
-  ST.starter = null;
-  ST.nextName = st.need === 'site' ? `${st.label} · ${StudioWords.host(v)}` : v ? `${st.label}: ${v}` : st.label;
-  ST.pendingSite = st.need === 'site' ? v : '';
-  $('#st-input').value = st.prompt(v);
-  stSubmit();
-}
-
+// What goes with the next message, over the box: the place picked on the page, notes on lines, pictures.
 function stRenderChips(t) {
   const w = STW();
   const box = $('#st-chips');
-  // Suggestions start a task; once it runs they'd only get in the way.
-  // (A new task's welcome already lists them: not twice.)
-  const show = t ? !stTask(t).model.turns.length : !ST.demo && !ST.side;
-  const role = ST.persona in w.chips ? ST.persona : 'designer';
-  // A web page in the result (the task's site, or what it made, opened alongside).
+  // A web page in the result (the chat's site, or what it made, opened alongside): it can be pointed at.
   const site = !!t && !!(stTask(t).site || stTask(t).resultOpened);
-  // One way to point at the page: the cursor button in the composer (and the same one in the result bar).
-  const point = '';
-  const picked = ST.pointing && ST.picked?.length ? `<span class="st-picked">${stCursorIcon()}${esc(ST.picked[0].name)}${ST.picked.length > 1 ? ` ${esc(w.andMore(ST.picked.length - 1))}` : ''}<button type="button" class="st-unpick" data-unpick title="${esc(w.unpick)}" aria-label="${esc(w.unpick)}">${icon('x', 11)}</button></span>` : '';
   const pb = $('#st-pick-btn');
-  if (pb) {
-    pb.hidden = !site && !ST.pointing;
-    pb.classList.toggle('on', !!ST.pointing);
-    pb.setAttribute('aria-pressed', ST.pointing ? 'true' : 'false');
-  }
-  const starter = ST.starter && stStarterDef(ST.starter);
+  pb.hidden = !site && !ST.pointing;
+  pb.classList.toggle('on', !!ST.pointing);
+  pb.setAttribute('aria-pressed', ST.pointing ? 'true' : 'false');
+  const picked = ST.pointing && ST.picked?.length ? `<span class="st-picked">${stCursorIcon()}${esc(ST.picked[0].name)}${ST.picked.length > 1 ? ` ${esc(w.andMore(ST.picked.length - 1))}` : ''}<button type="button" class="st-unpick" data-unpick title="${esc(w.unpick)}" aria-label="${esc(w.unpick)}">${icon('x', 11)}</button></span>` : '';
   const pics = (ST.attach || []).map((a, i) => `<span class="st-picked st-attached">${icon('file', 12)}${esc(a.name)}<button type="button" class="st-unpick" data-unattach="${i}" title="${esc(w.cc.unattach)}" aria-label="${esc(w.cc.unattach)}">${icon('x', 11)}</button></span>`).join('');
-  const tourChip = !t && !ST.side && !ST.demo && !starter ? `<button type="button" class="st-chip st-tour-chip" data-tour-start>${icon('sparkles', 12)}${esc(w.tour.start)}</button>` : '';
-  const html = starter ? stStarterFormHtml(starter)
-    : tourChip + (show && !pics ? `${w.starters[role].map((c) => `<button type="button" class="st-chip" data-starter="${esc(c.id)}">${esc(c.label)}</button>`).join('')}` : '') + point + picked + pics;
-  if (box.dataset.html !== html) {
-    // (A value typed into the form survives a redraw.)
-    const typed = box.querySelector('.st-starter-in')?.value;
-    box.innerHTML = html;
-    box.dataset.html = html;
-    const input = box.querySelector('.st-starter-in');
-    if (input && typed) input.value = typed;
-  }
-  box.classList.toggle('starter-open', !!starter);
+  const html = picked + stLineNotesHtml() + pics;
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   box.hidden = !html;
-  // A new task: Studio's own folder, unless the person wants their files (or is in them).
-  const own = $('#st-own');
-  if (own) {
-    const ohtml = t ? '' : stAtHome() || !S.project
-      ? `<button type="button" class="st-link-btn" data-own>${esc(w.ownFiles)}</button>`
-      : `<span>${icon('folder', 12)}${esc(w.inFolder(S.project.name))}</span><button type="button" class="st-link-btn" data-own>${esc(w.ownChange)}</button><button type="button" class="st-link-btn" data-home>${esc(w.backHome)}</button>`;
-    if (own.dataset.html !== ohtml) { own.innerHTML = ohtml; own.dataset.html = ohtml; }
-    own.hidden = !ohtml;
-  }
 }
 
 // ---------------------------------------------------------------- result: site, pictures, documents
@@ -1543,8 +1337,8 @@ function stRenderResult(t) {
     return stPaneSet(pane, stSiteLineHtml(k, null, k.result) + linksHtml);
   }
   // Nothing yet: on a new task, the «Попробуйте» shelf; else nothing (the result appears by itself).
-  const html = !t && !ST.demo ? stShelfHtml() : a ? `<div class="st-ab"><div class="st-ab-label"><b>${esc(a.name)}</b>${a.sub ? `<span>${esc(a.sub)}</span>` : ''}<div class="grow"></div>${a.act}</div>
-    <div class="st-artboard"><div class="st-chrome" aria-hidden="true"><i></i><i></i><i></i><span class="st-addr">${a.lock ? icon('lock', 10) : ''}${esc(a.addr)}</span></div>${a.body}</div>${a.after || ''}</div>` : '';
+  const html = a ? `<div class="st-ab"><div class="st-ab-label"><b>${esc(a.name)}</b>${a.sub ? `<span>${esc(a.sub)}</span>` : ''}<div class="grow"></div>${a.act}</div>
+    <div class="st-artboard"><div class="st-chrome" aria-hidden="true"><i></i><i></i><i></i><span class="st-addr">${a.lock ? icon('lock', 10) : ''}${esc(a.addr)}</span></div>${a.body}</div>${a.after || ''}</div>` : `<p class="st-p-none">${esc(stpw().noSite)}</p>`;
   stPaneSet(pane, html);
 }
 function stPaneSet(pane, html) {
@@ -1707,9 +1501,6 @@ async function stOnResultBarClick(e) {
 }
 
 function stOnResultClick(e) {
-  if (stOnExSiteClick(e)) return;
-  const d = e.target.closest('button[data-demo]');
-  if (d) { stDemo(d.dataset.demo); return; }
   const pl = e.target.closest('[data-place]');
   if (pl) { stOnPlaceClick(pl); return; }
   const r = e.target.closest('[data-r]');
@@ -1728,11 +1519,7 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stOnExSiteClick(e)) return;
-  if (stOnDemoAct(e)) return;
-  if (stOnNoteAct(e)) return;
-  const demo = e.target.closest('button[data-demo]');
-  if (demo) { stDemo(demo.dataset.demo); return; }
+  if (stHelloClick(e) || stWorkClick(e)) return;
   const ed = e.target.closest('[data-edit], [data-edit-go], [data-edit-cancel]');
   if (ed) {
     const t = stCurrent();
@@ -1813,8 +1600,6 @@ async function stOnFeedClick(e) {
     stRender();
     return;
   }
-  const idea = e.target.closest('.st-idea[data-starter]');
-  if (idea) return stStarterOpen(idea.dataset.starter);
   const opt = e.target.closest('[data-qopt]');
   if (opt) return stQuestionPick(opt);
   const qsend = e.target.closest('[data-qsend]');
@@ -1855,14 +1640,16 @@ let stQueueSeq = 0;
 async function stSubmit() {
   const input = $('#st-input');
   let text = input.value.trim();
+  const noted = stLineNotes().length > 0;
   // A question waits: answered first (the message stays in the box), never silently queued behind it.
   const asked = stCurrent();
-  if (text && asked && !asked.exited && stStatus(asked) === 'needs') {
+  if ((text || noted) && asked && !asked.exited && stStatus(asked) === 'needs') {
     stTask(asked).answerFirst = Date.now();
     toast(STW().cc.answerFirst);
     stRender();
     return;
   }
+  if (!ST.sending) text = stWithNotes(text);
   // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
   if (text && ST.attach?.length) {
     const typed = text;
@@ -1873,8 +1660,6 @@ async function stSubmit() {
   let t = stCurrent();
   if (!text && t && $('#st-send').classList.contains('stop')) { stInterrupt(t); return; }
   if (!text || ST.sending) return;
-  // The tour's own question (which site to try on): answered here, never sent to Claude.
-  if (!ST.attachShown && !(t && (stStatus(t) === 'work' || stStatus(t) === 'needs')) && typeof stWords === 'function' && await stWords(text)) { stGrow(); stRender(); return; }
   ST.sending = true;
   try {
     if (!t || t.exited) {
@@ -1883,32 +1668,24 @@ async function stSubmit() {
       const again = t && t.exited && !stTask(t).model.turns.length ? t : null;
       // Its own folder in Studio's home ("" in the person's folder: it works there).
       let taskDir = again?.taskDir || '';
-      // (Named as the task is: a starter's or a demo's name, else the message.)
-      if (!again) { try { taskDir = (await wb.studioTaskFolder(ST.nextName || text)) || ''; } catch {} }
+      if (!again) { try { taskDir = (await wb.studioTaskFolder(text)) || ''; } catch {} }
       if (again && typeof killTerm === 'function') await killTerm(again, { quiet: true });
       // Whoever the switcher says (Claude Code: the model picked before the task began, by its flag).
       const kind = stAgentForNew();
-      const model = kind === 'claude' && ST.nextLlm && ST.nextLlm !== 'sonnet' ? ST.nextLlm : '';
-      t = await launch(kind, { studio: true, taskDir, ...(model ? { model } : {}) });
+      const home = stAtHome();
+      const model = kind === 'claude' && ST.nextLlm && (!home || ST.nextLlm !== 'sonnet') ? ST.nextLlm : '';
+      // In a repository the agent is the person's own, as in the Workbench: Studio's rules (work on
+      // copies, never the originals) are for its own folder only.
+      t = await launch(kind, home ? { studio: true, taskDir, ...(model ? { model } : {}) } : COPY.on && SCM.repo ? { copy: true } : {});
       if (!t) { toast(STW().notStarted); return; }
-      if (model) stTask(t).llmPick = model;
+      if (model) stTask(t).llmPick = home ? model : '';
       // Named after what the person asked, from the start (never «Untitled»).
-      t.custom = StudioWords.taskName(ST.nextName || text);
-      ST.nextName = '';
+      t.custom = StudioWords.taskName(text);
       if (typeof syncTermMeta === 'function') syncTermMeta(t);
       ST.current = t.id;
       stTask(t);
-      stAdoptSide(t);
       // Back to Studio: launch shows the terminal underneath.
       stShow('studio');
-      // A starter's site: beside Studio now, its look kept for Before/After.
-      if (ST.pendingSite) {
-        const k = stTask(t);
-        k.site = ST.pendingSite;
-        ST.pendingSite = '';
-        stBoostSnapshot(k, StudioWords.host(k.site));
-        stOpenSite(k);
-      }
       input.value = '';
       await stWhenReady(t);
       if (taskDir && stTrustAsked(t)) {
@@ -1930,6 +1707,7 @@ async function stSubmit() {
         return;
       }
       if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
+      if (model && !home) { stTask(t).llmPick = model; wb.ptyWrite(t.id, `/model ${model}`); await stSleep(150); wb.ptyWrite(t.id, '\r'); await stSleep(700); }
       ST.nextLlm = '';
       // Studio's rules, for an agent that only gets them with its first message.
       const first = StudioAgents.withIntro(t.studioIntro, text);
@@ -1943,13 +1721,6 @@ async function stSubmit() {
     input.value = '';
     const k = stTask(t);
     if (ST.attachShown) { stSaid(k, ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
-    if (ST.pendingSite) {
-      k.site = ST.pendingSite;
-      ST.pendingSite = '';
-      ST.nextName = '';
-      stBoostSnapshot(k, StudioWords.host(k.site));
-      stOpenSite(k);
-    }
     if (stStatus(t) === 'work' || stStatus(t) === 'needs') {
       k.queue.push({ id: `q${++stQueueSeq}`, text });
       stRender();
@@ -2140,217 +1911,6 @@ function stFlush(t) {
   if (q) stType(t, q.text);
 }
 
-// ---------------------------------------------------------------- the brand (brand.json in the folder)
-
-// The brand Studio keeps to: colours and fonts, from the live site or from Figma (read only), in
-// brand.json in the task folder. «Проверить сайт» finds what on the page isn't in it.
-async function stLoadBrand() {
-  if (ST.brandLoaded || !S.project) return;
-  ST.brandLoaded = true;
-  try {
-    const f = await wb.read('brand.json');
-    const b = JSON.parse(f?.content || 'null');
-    if (b && Array.isArray(b.colors)) ST.brand = { source: String(b.source || ''), name: String(b.name || ''), colors: b.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c?.value || '')).slice(0, 16).map((c) => ({ value: c.value.toUpperCase(), name: String(c.name || '') })), fonts: (Array.isArray(b.fonts) ? b.fonts : []).slice(0, 6).map((x) => ({ family: String(x?.family || ''), use: String(x?.use || '') })) };
-  } catch {}
-  stRender();
-}
-async function stSaveBrand() {
-  if (!ST.brand) return;
-  try { await wb.write('brand.json', JSON.stringify(ST.brand, null, 2) + '\n'); } catch (err) { toast(err.message); }
-}
-const stBrandColors = () => (ST.brand?.colors || []).map((c) => c.value);
-
-function stRenderPane() {
-  const brand = ST.pane === 'brand';
-  for (const b of ST.el.querySelectorAll('.st-ctabs button')) b.classList.toggle('on', (b.dataset.pane === 'brand') === brand);
-  $('#st-brand').hidden = !brand;
-  $('#st-feed').hidden = brand;
-  $('.st-composer', ST.el).hidden = brand;
-  $('#st-resultbar').classList.toggle('in-brand', brand);
-  if (brand) stRenderBrand();
-}
-
-function stRenderBrand() {
-  const w = STW();
-  const box = $('#st-brand');
-  const b = ST.brand;
-  // (The site beside Studio: the task's, or the one opened without a task.)
-  const k = stCtx()?.k;
-  const fs = ST.figma || { on: !!ST.info?.figma, reachable: false };
-  if (!ST.figmaChecked) { ST.figmaChecked = true; stCheckFigma(); }
-  const figmaCard = !fs.on
-    ? `<div class="st-bsrc"><span class="st-fig">${stFigmaIcon()}</span><div><b>Figma</b> <span class="m">· ${esc(w.figmaOff)}</span></div><button class="st-btn" data-b="figma">${esc(w.figmaConnect)}</button></div>`
-    : !fs.reachable
-      ? `<div class="st-bsrc"><span class="st-fig">${stFigmaIcon()}</span><div><b>Figma</b> <span class="m">· ${esc(w.figmaNotRunning)}</span></div><button class="st-btn" data-b="figma-open">${esc(w.figmaOpen)}</button></div>
-         <p class="st-hint">${esc(w.figmaHow)}</p>`
-      : `<div class="st-bsrc"><span class="st-fig">${stFigmaIcon()}</span><div><b>Figma</b> <span class="m">· ${esc(w.figmaOn)}</span></div><span class="ro">${icon('eye', 12)}${esc(w.readOnly)}</span></div>
-         <form class="st-figform" id="st-figform"><input placeholder="${esc(w.figmaLink)}" aria-label="${esc(w.figmaLink)}"><button class="st-btn" type="submit">${esc(w.figmaTake)}</button></form>
-         <p class="st-hint">${esc(w.figmaLinkHint)}</p>`;
-  const siteForm = `<form class="st-figform" id="st-siteform"><input placeholder="${esc(w.siteAddress)}" aria-label="${esc(w.siteAddress)}" value="${esc(k?.site ? StudioWords.host(k.site) : '')}"><button class="st-btn pri" type="submit">${icon('globe', 13)}<span>${esc(w.takeFromSite)}</span></button></form>`;
-  let html;
-  if (!b) {
-    html = `<div class="st-bempty"><div class="st-empty-ic">${icon('palette', 22)}</div><h3>${esc(w.brandNone)}</h3><p>${esc(w.brandNoneHint)}</p></div>
-      ${siteForm}${figmaCard}`;
-  } else {
-    const drift = ST.drift;
-    const groups = drift ? stDriftGroups(drift) : [];
-    const driftHtml = !drift ? ''
-      : !groups.length ? `<div class="st-bok">${icon('check', 14)}<span>${esc(w.brandAllGood)}</span></div>`
-        : `<div class="st-drift st-in"><div class="st-ask-q">${stDot('needs')}<span>${esc(w.driftTitle(groups.length))}</span></div>
-          <div class="st-drows">${groups.slice(0, 6).map((g) => `<div class="st-drow"><i style="background:${g.value}"></i><span class="ar">→</span><i style="background:${g.nearest}"></i><em>${esc(stBrandName(g.nearest))}</em><span>· ${esc(g.names.slice(0, 2).join(', '))}${g.names.length > 2 ? ` ${esc(w.andMore(g.names.length - 2))}` : ''}</span></div>`).join('')}</div>
-          <div class="st-ask-btns"><button class="st-btn pri" data-b="fix">${esc(w.driftFix)}</button><button class="st-btn" data-b="where">${esc(w.driftWhere)}</button><button class="st-btn" data-b="keep">${esc(w.driftKeep)}</button></div></div>`;
-    html = `<div class="st-bsrc"><span class="st-fig">${b.source === 'figma' ? stFigmaIcon() : icon('globe', 14)}</span><div><b>${esc(b.name || w.brand)}</b> <span class="m">· ${esc(b.source === 'figma' ? 'Figma' : w.fromSite)}</span></div><button class="st-btn ghost" data-b="clear" title="${esc(w.brandClear)}">${icon('trash', 13)}<span>${esc(w.brandClear)}</span></button></div>
-      <div class="st-bcheck"><button class="st-btn pri" data-b="check"${k?.site ? '' : ' disabled'}>${icon('search', 14)}<span>${esc(w.brandCheck)}</span></button>${k?.site ? '' : `<span class="m">${esc(w.brandNeedSite)}</span>`}</div>
-      ${driftHtml}
-      <div class="st-bsec"><h4>${esc(w.palette)} <span>· ${b.colors.length}</span></h4><div class="st-sw">${b.colors.map((c, i) => `<div><i style="background:${c.value}"></i><b>${esc(c.name || c.value)}</b>${c.name ? `<span>${esc(c.value)}</span>` : ''}<button class="st-swx" data-b="drop" data-i="${i}" title="${esc(w.remove)}">${icon('x', 11)}</button></div>`).join('')}</div></div>
-      ${b.fonts.length ? `<div class="st-bsec"><h4>${esc(w.fonts)}</h4>${b.fonts.map((f) => `<div class="st-font"><span class="ex" style="font-family:'${esc(f.family.replace(/'/g, ''))}'">Аа ${esc(w.fontSample)}</span><span class="fm">${esc(f.family)} · ${esc(f.use === 'head' ? w.headings : w.bodyText)}</span></div>`).join('')}</div>` : ''}
-      ${figmaCard}
-      <div class="st-bsec"><h4>${esc(w.brandRetake)}</h4>${siteForm}</div>`;
-  }
-  if (box.dataset.html === html) return;
-  box.innerHTML = html;
-  box.dataset.html = html;
-  const form = $('#st-figform', box);
-  if (form) form.onsubmit = (e) => { e.preventDefault(); stFigmaBrand(form.querySelector('input').value.trim()); };
-  const sform = $('#st-siteform', box);
-  if (sform) sform.onsubmit = (e) => { e.preventDefault(); stBrandFromAddress(sform.querySelector('input').value.trim()); };
-}
-
-const stFigmaIcon = () => '<svg width="10" height="15" viewBox="0 0 38 57" aria-hidden="true"><path d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0z" fill="#1abcfe"/><path d="M0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0z" fill="#0acf83"/><path d="M19 0v19h9.5a9.5 9.5 0 1 0 0-19z" fill="#ff7262"/><path d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5z" fill="#f24e1e"/><path d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z" fill="#a259ff"/></svg>';
-const stBrandName = (v) => ST.brand?.colors.find((c) => c.value === v)?.name || v;
-
-// What isn't in the brand, by colour: [{value, nearest, prop, items: [{sel, name}], names}].
-function stDriftGroups(drift) {
-  const by = new Map();
-  for (const d of drift) {
-    const key = `${d.value}>${d.nearest}`;
-    const g = by.get(key) || { value: d.value, nearest: d.nearest, items: [], names: [] };
-    g.items.push({ sel: d.sel, name: d.name, prop: d.prop });
-    if (!g.names.includes(d.name)) g.names.push(d.name);
-    by.set(key, g);
-  }
-  return [...by.values()].sort((a, b) => b.items.length - a.items.length);
-}
-
-async function stCheckFigma() {
-  try { ST.figma = await wb.studioFigmaState(); } catch { ST.figma = { on: !!ST.info?.figma, reachable: false }; }
-  if (ST.pane === 'brand') stRender();
-}
-
-// «Забрать с сайта»: any address, no task needed. The site opens next to Studio and its colours and
-// fonts become the brand.
-async function stBrandFromAddress(text) {
-  const w = STW();
-  let url;
-  try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return toast(w.siteBad); }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return toast(w.siteBad);
-  const t = stCurrent();
-  const k = t ? stTask(t) : { site: '', siteOpened: false };
-  k.site = url.href;
-  wb.toHost({ type: 'studio-site', url: url.href });
-  ST.brandSite = url.href;
-  await new Promise((r) => setTimeout(r, 600));
-  return stBrandFromSite(k, true);
-}
-
-async function stBrandFromSite(k, opened = false, replace = false) {
-  const w = STW();
-  if (!k?.site) { toast(w.brandNeedSite); return false; }
-  const host = StudioWords.host(k.site);
-  if (!replace && ST.brand && ST.brand.name && ST.brand.name !== host) {
-    // Another site's brand is kept: asked in the chat first.
-    stNote(k, { k: 'c', html: esc(w.brandReplaceQ(ST.brand.name, host)), acts: [{ t: w.brandReplace, a: 'brand-replace', pri: true }, { t: w.brandKeep, a: 'brand-keep', ghost: true }] });
-    ST.brandPending = k;
-    return false;
-  }
-  let site = await wb.studioPoint('site').catch(() => null);
-  if (!site?.open) {
-    if (!opened) stOpenSite(k);
-    for (let i = 0; i < 40 && !site?.open; i++) { await new Promise((r) => setTimeout(r, 150)); site = await wb.studioPoint('site').catch(() => null); }
-  }
-  for (let i = 0; i < 30; i++) {
-    const got = await wb.studioPoint('brand', { op: 'read' }).catch(() => null);
-    if (got?.colors?.length) {
-      ST.brand = { source: 'site', name: StudioWords.host(k.site), colors: got.colors.map((c) => ({ value: c.value, name: '' })), fonts: got.fonts || [] };
-      ST.drift = null;
-      await stSaveBrand();
-      stRender();
-      return true;
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  toast(w.brandNoColors);
-  return false;
-}
-
-async function stOnBrandClick(e) {
-  const a = e.target.closest('[data-b]');
-  if (!a || a.disabled) return;
-  const k = stCtx()?.k;
-  const w = STW();
-  const op = a.dataset.b;
-  if (op === 'site') return stBrandFromSite(k);
-  if (op === 'clear') {
-    const old = ST.brand;
-    ST.brand = null;
-    ST.drift = null;
-    try { await wb.write('brand.json', 'null\n'); } catch {}
-    stRender();
-    stUndoToast(w.brandCleared(old?.name || w.brand), w.undoDelete, async () => { ST.brand = old; await stSaveBrand(); stRender(); }, () => {});
-    return;
-  }
-  if (op === 'figma') {
-    try { ST.info.figma = await wb.studioFigma(true); } catch (err) { toast(err.message); }
-    await stCheckFigma();
-    if (!ST.figma?.reachable) toast(w.figmaHow, 7000);
-    return stRender();
-  }
-  if (op === 'figma-open') {
-    wb.studioFigmaOpen().catch(() => {});
-    // Checked again a little later (the app takes a moment to start its server).
-    setTimeout(stCheckFigma, 4000);
-    return;
-  }
-  if (op === 'drop') {
-    ST.brand.colors.splice(Number(a.dataset.i), 1);
-    await stSaveBrand();
-    return stRender();
-  }
-  if (op === 'check') {
-    a.disabled = true;
-    const got = await wb.studioPoint('brand', { op: 'check', arg: stBrandColors() }).catch(() => null);
-    ST.drift = Array.isArray(got) ? got : [];
-    return stRender();
-  }
-  if (op === 'keep') { ST.drift = null; wb.studioPoint('brand', { op: 'show', arg: [] }).catch(() => {}); return stRender(); }
-  if (op === 'where') {
-    const groups = stDriftGroups(ST.drift || []);
-    const marks = groups.flatMap((g) => g.items.slice(0, 3).map((it) => ({ sel: it.sel, text: `${g.value} → ${stBrandName(g.nearest)}`, who: w.brand })));
-    wb.studioPoint('brand', { op: 'show', arg: marks }).catch(() => {});
-    return;
-  }
-  if (op === 'fix' && t) {
-    // Each one to its nearest brand colour, by hand (Studio's Boost): at once, and undoable.
-    for (const g of stDriftGroups(ST.drift || [])) {
-      for (const it of g.items) await stHand(t, k, [{ sel: it.sel, name: it.name }], { [it.prop]: g.nearest });
-    }
-    ST.drift = [];
-    wb.studioPoint('brand', { op: 'show', arg: [] }).catch(() => {});
-    stRender();
-  }
-}
-
-// Brand from Figma: a task of its own (sessions get Figma when they start), read only.
-async function stFigmaBrand(link) {
-  const w = STW();
-  if (!/^https:\/\/(www\.)?figma\.com\//.test(link)) return toast(w.figmaBadLink);
-  ST.current = '';
-  ST.pane = 'chat';
-  $('#st-input').value = w.figmaPrompt(link);
-  stRender();
-  stSubmit();
-}
-
 // ---------------------------------------------------------------- the splitter (chat | result)
 
 // The chat column's width: dragged (8px to grab, a grip on hover), arrows from the keyboard (Shift: by
@@ -2402,7 +1962,7 @@ function stSplitInit(el) {
 // The task list's width: the same gestures as the chat's (drag, keys, double-click back to 210 px),
 // kept per profile.
 // Narrower than ST_TASKS_RAIL the list is a strip: mini-artboards and dots, names on hover.
-const ST_TASKS_DEF = 210, ST_TASKS_MIN = 64, ST_TASKS_MAX = 420, ST_TASKS_RAIL = 120;
+const ST_TASKS_DEF = 264, ST_TASKS_MIN = 64, ST_TASKS_MAX = 420, ST_TASKS_RAIL = 120;
 function stTasksSplitInit(el) {
   const split = $('#st-tsplit', el);
   if (!split) return;
@@ -2491,139 +2051,6 @@ function stUnscroll() {
   }
 }
 
-// ---------------------------------------------------------------- the board (tasks as cards)
-
-function stSetBoard(on) {
-  ST.board = !!on;
-  try { localStorage.setItem('wb.studioBoard', ST.board ? '1' : '0'); } catch {}
-  stRender();
-}
-
-// The picture a task's card shows: its latest snapshot, else its latest picture file.
-function stCardPicture(k) {
-  const shots = k.model.shots;
-  if (shots.length) return { after: stShotKey(shots[shots.length - 1]), before: shots.length > 1 ? stShotKey(shots[0]) : '' };
-  const img = [...k.model.files.values()].filter((f) => f.image).sort((a, b) => b.at - a.at)[0];
-  const th = img && (k.thumbs.get(img.key) || k.thumbs.get(img.rel));
-  if (th?.src) return { after: th.src, before: '' };
-  return null;
-}
-
-function stCardLine(t, k, status) {
-  const w = STW();
-  const ask = ST.mission[t.id]?.asks?.[0];
-  if (status === 'needs' && ask) return `<b>${esc(w.waiting)}:</b> ${esc(stAskTitle(ask, k))}`;
-  if (status === 'work') {
-    const p = StudioTranscript.planProgress(k.model.plan);
-    const turn = k.model.turns[k.model.turns.length - 1];
-    const step = turn?.items.filter((x) => x.type === 'steps').flatMap((x) => x.steps).filter((s) => s.tool !== 'TodoWrite').pop();
-    const words = step ? StudioWords.stepWords(step.tool, step.input, ST.lang)[2] : w.working;
-    return esc(p?.now || words) + (p && p.total > 1 ? ` · ${esc(w.step(p.index, p.total))}` : '');
-  }
-  const text = k.model.turns.flatMap((x) => x.items).filter((x) => x.type === 'text').pop()?.text || '';
-  const first = text.replace(/\[\[pin:[^\]]*\]\]/g, '').split('\n').find((l) => l.trim()) || '';
-  const files = k.model.files.size;
-  return esc(first.length > 110 ? `${first.slice(0, 109)}…` : first) || esc(files ? w.filesCount(files) : '');
-}
-
-function stRenderBoard(terms) {
-  const w = STW();
-  const board = $('#st-board');
-  const counts = { needs: 0, work: 0, done: 0 };
-  const items = terms.map((t) => {
-    const k = stTask(t);
-    if (!k.loaded) stRead(t, k);
-    const status = stStatus(t);
-    if (counts[status] !== undefined) counts[status]++;
-    return { t, k, status };
-  });
-  // Needs you first, then working, then the rest, newest first.
-  const order = { needs: 0, work: 1, done: 2, idle: 3 };
-  items.sort((a, b) => order[a.status] - order[b.status] || (b.k.model.turns.at(-1)?.at || 0) - (a.k.model.turns.at(-1)?.at || 0));
-  const filter = ST.boardFilter || 'all';
-  const shown = items.filter((x) => filter === 'all' || x.status === filter || (filter === 'done' && x.status === 'idle'));
-  const chips = w.starters[ST.persona in w.starters ? ST.persona : 'designer'];
-  const newCard = `<div class="st-card st-newcard" data-key="new"><div class="st-nc-ttl"><span class="st-nc-pl">${icon('plus', 15)}</span>${esc(w.newTask)}</div>
-    ${chips.map((c) => `<button class="st-chip" data-newchip="${esc(c.id)}">${esc(c.label)}</button>`).join('')}
-    <button class="st-nc-blank" data-new>${esc(w.ownWords)}</button></div>`;
-  const cards = shown.map(({ t, k, status }) => {
-    const pic = stCardPicture(k);
-    const ask = ST.mission[t.id]?.asks?.[0];
-    const when = stAgo(k.model.turns.at(-1)?.at);
-    const pv = pic
-      ? `<div class="st-cpv">${stImg(pic.after)}${pic.before ? `<span class="st-cpv-before">${stImg(pic.before)}</span><span class="st-cba"><button data-ba="before">${esc(w.before)}</button><button data-ba="after" class="on">${esc(w.after)}</button></span>` : ''}</div>`
-      : `<div class="st-cpv empty">${k.site ? icon('globe', 22) : icon('file', 22)}${k.site ? `<span>${esc(StudioWords.host(k.site))}</span>` : ''}</div>`;
-    const acts = status === 'needs' && ask && ask.answerable !== false
-      ? `<div class="st-cacts"><button class="st-btn pri" data-answer="allow" data-ask="${esc(ask.id)}">${esc(w.allowOnce)}</button>${ask.canAlways ? `<button class="st-btn" data-answer="session" data-ask="${esc(ask.id)}"${ask.sessionRules ? ` title="${esc(w.allowTaskAdds + '\n' + ask.sessionRules)}"` : ''}>${esc(w.allowTask)}</button>` : ''}<button class="st-btn" data-answer="deny" data-ask="${esc(ask.id)}">${esc(w.no)}</button></div>`
-      : (status === 'done' || status === 'idle') && (k.model.files.size || k.boost?.changed)
-        ? `<div class="st-cacts"><button class="st-btn" data-open>${icon('eye', 13)}<span>${esc(w.look)}</span></button><button class="st-btn" data-handoff>${icon('arrowRight', 13)}<span>${esc(w.handoff)}</span></button></div>`
-        : '';
-    return `<div class="st-card ${status}" data-term="${esc(t.id)}" data-key="c${esc(t.id)}" tabindex="0">${pv}
-      <div class="st-cbody"><div class="st-ct1">${stDot(status)}<span class="st-cttl">${esc(stTitle(t))}</span><span class="st-cwhen">${esc(when)}</span></div>
-      <div class="st-ct2">${stCardLine(t, k, status)}</div>${acts}</div></div>`;
-  });
-  const f = (id, label, n) => `<button class="st-filter${filter === id ? ' on' : ''}" data-filter="${id}">${id !== 'all' ? stDot(id === 'done' ? 'done' : id) : ''}${esc(label)}${n !== undefined ? ` · ${n}` : ''}</button>`;
-  const html = `<div class="st-bhead"><h2>${esc(w.tasks)}</h2>${counts.needs ? `<span class="st-bcount">${esc(w.needsCount(counts.needs))}</span>` : ''}
-    <div class="st-filters">${f('all', w.all)}${counts.needs ? f('needs', w.waiting, counts.needs) : ''}${counts.work ? f('work', w.inWork, counts.work) : ''}${f('done', w.done)}</div></div>
-    <div class="st-grid">${newCard}${cards.join('')}</div>`;
-  if (board.dataset.html === html) return;
-  const first = !board.dataset.html;
-  board.innerHTML = html;
-  board.dataset.html = html;
-  if (first) board.querySelectorAll('.st-card').forEach((c, i) => { c.classList.add('st-in'); c.style.animationDelay = `${Math.min(i, 8) * 30}ms`; });
-  stFillImages(board);
-}
-
-async function stOnBoardClick(e) {
-  const w = STW();
-  const flt = e.target.closest('[data-filter]');
-  if (flt) { ST.boardFilter = flt.dataset.filter; return stRender(); }
-  const chip = e.target.closest('[data-newchip]');
-  if (chip || e.target.closest('[data-new]')) {
-    ST.current = '';
-    ST.preview = null;
-    stSetBoard(false);
-    $('#st-input').value = '';
-    if (chip) return stStarterOpen(chip.dataset.newchip);
-    $('#st-input').focus({ preventScroll: true });
-    return;
-  }
-  const card = e.target.closest('.st-card[data-term]');
-  if (!card) return;
-  const t = stTerms().find((x) => x.id === card.dataset.term);
-  if (!t) return;
-  const ba = e.target.closest('[data-ba]');
-  if (ba) {
-    // До/После on the card: the first snapshot over the latest one, crossfaded.
-    card.classList.toggle('show-before', ba.dataset.ba === 'before');
-    for (const b of card.querySelectorAll('[data-ba]')) b.classList.toggle('on', b === ba);
-    return;
-  }
-  const ans = e.target.closest('[data-answer]');
-  if (ans) {
-    for (const b of card.querySelectorAll('[data-answer]')) b.disabled = true;
-    try {
-      if (await wb.studioAnswer(ans.dataset.ask, ans.dataset.answer)) {
-        const k = stTask(t);
-        const ti = Math.max(0, k.model.turns.length - 1);
-        const ask = ST.mission[t.id]?.asks?.find((x) => x.id === ans.dataset.ask);
-        const what = ask ? StudioWords.askWords(ask.tool, ask.summary, ST.lang)[0].replace(/^(Разрешить|Allow):?\s+/, '').replace(/\?$/, '') : '';
-        k.answered.push({ id: ans.dataset.ask, choice: ans.dataset.answer, title: what, turn: ti, after: k.model.turns[ti]?.items.length || 0 });
-        if (ST.mission[t.id]?.asks) ST.mission[t.id].asks = ST.mission[t.id].asks.filter((x) => x.id !== ans.dataset.ask);
-        card.classList.add('st-answered-card');
-      }
-    } catch {}
-    setTimeout(stRender, stReduced() ? 0 : 200);
-    return;
-  }
-  if (e.target.closest('[data-handoff]')) { stSend(t, w.handoffPrompt); }
-  // Anything else on the card opens the task.
-  ST.current = t.id;
-  ST.preview = null;
-  stTask(t).seen = true;
-  stSetBoard(false);
-}
-
 // ---------------------------------------------------------------- point and say (the site next to Studio)
 
 // On: the overlay in the site's tab (studio_point.js): hover, click (Shift: more), say or change by
@@ -2641,8 +2068,7 @@ async function stPoint(on) {
   }
   if (!site?.open) { toast(STW().pointNoSite); return; }
   await stBoostSnapshot(k, StudioWords.host(k.site));
-  await stLoadBrand();
-  ST.pointing = !!(await wb.studioPoint('start', { lang: ST.lang, colors: stBrandColors() }).catch(() => false));
+  ST.pointing = !!(await wb.studioPoint('start', { lang: ST.lang }).catch(() => false));
   if (t) stSendPins(t, k, true);
   stRender();
 }
@@ -2651,31 +2077,13 @@ async function stPoint(on) {
 async function stOnPoint(msg) {
   if (msg.gone || msg.on === false) ST.pointing = false;
   const t = stCurrent();
-  if (!t && ST.side) {
-    // No task yet: what is said about the page starts one (with this site, its chat and the tour).
-    for (const ev of Array.isArray(msg.events) ? msg.events : []) {
-      const items = (Array.isArray(ev.items) ? ev.items : []).filter((x) => typeof x?.sel === 'string').slice(0, 60);
-      if (ev.type === 'select') ST.picked = items;
-      if (ev.type === 'say' && typeof ev.text === 'string' && ev.text.trim() && items.length) {
-        const k = ST.side;
-        const text = ev.text.trim();
-        const full = STW().sayPrompt(StudioWords.host(k.site), items.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text);
-        ST.sideSaid = { full, shown: `${items[0].name}${items.length > 1 ? ` ${STW().andMore(items.length - 1)}` : ''}: ${text}` };
-        ST.nextName = ST.tour ? STW().tour.name : StudioWords.taskName(ST.sideSaid.shown);
-        $('#st-input').value = full;
-        stTourOn('said');
-        stSubmit();
-      }
-    }
-    return stRender();
-  }
   if (!t) return stRender();
   const k = stTask(t);
   for (const ev of Array.isArray(msg.events) ? msg.events : []) {
     const items = (Array.isArray(ev.items) ? ev.items : []).filter((x) => typeof x?.sel === 'string').slice(0, 60);
     if (ev.type === 'select') ST.picked = items;
     if (ev.type === 'edit' && items.length && ev.props && typeof ev.props === 'object') await stHand(t, k, items, ev.props);
-    if (ev.type === 'say' && typeof ev.text === 'string' && ev.text.trim()) { stSayAbout(t, k, items, ev.text.trim()); stTourOn('said'); }
+    if (ev.type === 'say' && typeof ev.text === 'string' && ev.text.trim()) { stSayAbout(t, k, items, ev.text.trim()); }
     if (ev.type === 'pin' && ev.kind === 'brand') continue;
     if (ev.type === 'pin' && Number.isFinite(+ev.n)) {
       const pin = (k.pins || []).find((p) => p.n === +ev.n);
@@ -2861,7 +2269,7 @@ async function stRead(t, k) {
       const tail = await wb.studioTranscript(t.id, 0, 'tail');
       if (tail) {
         k.format = tail.format ?? 'claude';
-        StudioTranscript.feed(k.model, tail.text, { root: S.project?.root || '', format: k.format });
+        StudioTranscript.feed(k.model, tail.text, { root: t.root || S.project?.root || '', format: k.format });
         k.start = tail.start || 0;
         k.offset = tail.next;
         k.loaded = true;
@@ -2874,7 +2282,7 @@ async function stRead(t, k) {
       k.format = chunk.format ?? k.format ?? 'claude';
       // (OpenCode's record comes whole each time it changed: read again from the start.)
       if (chunk.reset) { k.model = StudioTranscript.newModel(); k.thumbs.clear(); }
-      const changed = StudioTranscript.feed(k.model, chunk.text, { root: S.project?.root || '', format: k.format });
+      const changed = StudioTranscript.feed(k.model, chunk.text, { root: t.root || S.project?.root || '', format: k.format });
 
       k.offset = chunk.next;
       k.loaded = true;
@@ -2891,7 +2299,7 @@ async function stReadOlder(t, k) {
     const page = await wb.studioTranscript(t.id, k.start, 'before');
     if (!page) return false;
     const older = StudioTranscript.newModel();
-    StudioTranscript.feed(older, page.text, { root: S.project?.root || '', format: k.format || 'claude' });
+    StudioTranscript.feed(older, page.text, { root: t.root || S.project?.root || '', format: k.format || 'claude' });
     StudioTranscript.prepend(k.model, older);
     k.start = page.start || 0;
     return true;
@@ -2905,9 +2313,6 @@ function stOnModel(t, k) {
   if (site && site !== k.site && site !== k.placeUrl) stFollow(t, k, site);
   stSendPins(t, k);
   stAutoResult(t, k);
-  // Claude wrote the brand (from Figma): read it again.
-  const bf = k.model.files.get('brand.json');
-  if (bf && bf.times !== k.brandSeen) { k.brandSeen = bf.times; ST.brandLoaded = false; stLoadBrand(); }
   // A restyle that went through: Before/After and Undo for it.
   for (const turn of k.model.turns) for (const it of turn.items) {
     const boosted = it.type === 'steps' && it.steps.find((s) => s.tool === 'mcp__meridian__set_boost' && s.state === 'ok');
@@ -2941,6 +2346,7 @@ function stTick() {
     const k = ST.tasks.get(t.id);
     if (t.studio && t.exited && t.id !== ST.current && k?.loaded && !k.model.turns.length && typeof killTerm === 'function') killTerm(t, { quiet: true });
   }
+  stWorkTick();
   stPastNote();
   for (const t of stTerms()) {
     const k = stTask(t);
@@ -2961,216 +2367,9 @@ function stTick() {
 
 // For tests (node): nothing to export here; the parts are in studio-words.js and studio-transcript.js.
 
-// (The tour «Проведите меня по Студии» and the dock: studio-tour.js.)
+// (The tour «Проведите меня по Студии» and the dock: studio-site.js.)
 
-// ---------------------------------------------------------------- «Попробуйте»: one-click demos
-// On the empty table: a shelf of demos, each one a real feature on a real page in a click. The
-// toolkit ones (no AI) run on the site beside Studio, else on the one picked in «Сайт для примеров»
-// above the cards (never a site of our choosing), opened beside Studio; «Ткни и скажи» is a real task on a copy of it in the task's folder. A demo's story
-// is told in the chat column; «Ещё раз» and «Все примеры» end it.
-
-const ST_DEMO_ART = {
-  point: '<i class="site"></i><i class="btn"></i><i class="ring"></i><svg class="cur" width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1l11 6-5 1.4L5 14z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>',
-  system: `<i class="site"></i><i class="scan"></i>${['#2b2118', '#6b4a2f', '#b08b67', '#f6efe4', '#3f7d4e'].map((c, i) => `<i class="sw" style="--i:${i};background:${c}"></i>`).join('')}<b class="aa">Aa</b>`,
-  lens: '<i class="site"></i><i class="loupe"></i><b class="bad">1.8</b>',
-  shot: '<i class="site"></i><i class="ants"></i><i class="card"></i>',
-  phone: '<i class="site"></i><i class="mini"></i>',
-};
-
-// «Сайт для примеров»: one row above the cards. The site beside Studio is preselected; else the one
-// picked last time (remembered in this browser); a few popular ones in a click, or any address.
-// The pick opens beside Studio. No site picked and none beside: the cards say so (no fallback).
-const ST_EX_POPULAR = ['wiki', 'apple', 'airbnb', 'github'];
-const ST_EX_KEY = 'wb.studioExampleSite';
-function stExSite() {
-  if (ST.exSite === undefined) { try { ST.exSite = localStorage.getItem(ST_EX_KEY) || ''; } catch { ST.exSite = ''; } }
-  return ST.exBeside || ST.exSite;
-}
-// What is beside Studio now (asked of the host, at most once a second while the cards are shown).
-function stExRefresh() {
-  if (Date.now() - (ST.exAt || 0) < 1000) return;
-  ST.exAt = Date.now();
-  Promise.resolve(wb.studioPoint?.('site')).then((s) => {
-    const url = s?.open && /^https?:/i.test(s.url || '') ? s.url : '';
-    if (url !== (ST.exBeside || '')) { ST.exBeside = url; stRender(); }
-  }).catch(() => {});
-}
-function stExSiteHtml() {
-  const d = STW().demos;
-  stExRefresh();
-  const cur = stExSite();
-  const ch = cur ? StudioWords.host(cur) : '';
-  const pop = ST_EX_POPULAR.map((id) => StudioWords.SITES.find((x) => x.id === id)).filter(Boolean).map((x) => ({ url: StudioWords.siteUrl(x, ST.lang), name: StudioWords.siteName(x, ST.lang) }));
-  const chips = [...(cur && !pop.some((x) => StudioWords.host(x.url) === ch) ? [{ url: cur, name: ch }] : []), ...pop];
-  return `<div class="st-exsite" role="group" aria-label="${esc(d.exSite)}"><span class="st-exsite-k">${esc(d.exSite)}</span>${chips.map((x) => `<button type="button" class="st-exchip" data-exsite="${esc(x.url)}" aria-pressed="${StudioWords.host(x.url) === ch}">${esc(x.name)}</button>`).join('')}<input class="st-exsite-in" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="${esc(d.exAddr)}" aria-label="${esc(d.exAddr)}"></div>`;
-}
-function stExChoose(v) {
-  const x = String(v || '').trim();
-  let u;
-  try { u = new URL(/^https?:\/\//i.test(x) ? x : `https://${x}`); } catch { u = null; }
-  if (!u || !/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) { toast(STW().demos.exBad); return false; }
-  ST.exSite = u.href;
-  ST.exBeside = u.href;
-  try { localStorage.setItem(ST_EX_KEY, u.href); } catch {}
-  // (An example site held without a task goes: the cards use the new one.)
-  if (ST.side && !stCurrent()) ST.side.site = u.href;
-  wb.toHost({ type: 'studio-site', url: u.href });
-  stRender();
-  return true;
-}
-function stOnExSiteClick(e) {
-  const b = e.target.closest('[data-exsite]');
-  if (!b) return false;
-  stExChoose(b.dataset.exsite);
-  return true;
-}
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' || !e.target?.classList?.contains('st-exsite-in')) return;
-  e.preventDefault();
-  if (stExChoose(e.target.value)) e.target.value = '';
-});
-
-function stShelfHtml() {
-  const d = STW().demos;
-  const tiles = stDemoList().map((x) => `<button type="button" class="st-demo" data-demo="${esc(x.id)}">
-    <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span>
-    <span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('');
-  return `<div class="st-shelf"><div class="st-shelf-k">${esc(d.kicker)}</div><h3>${esc(d.title)}</h3><p>${esc(d.lead)}</p>${stExSiteHtml()}<div class="st-demos">${tiles}</div></div>`;
-}
-
-function stShelfMiniHtml() {
-  const d = STW().demos;
-  return `<div class="st-shelf-mini"><div class="st-shelf-k">${esc(d.kicker)}</div>${stExSiteHtml()}${stDemoList().map((x) => `<button type="button" class="st-demo-row" data-demo="${esc(x.id)}">
-    <span class="st-demo-pv pv-${esc(x.id)}" aria-hidden="true">${ST_DEMO_ART[x.id] || ''}</span><span class="st-demo-tx"><b>${esc(x.label)}</b><span>${x.ai ? `<em>${esc(d.ai)}</em> · ` : `${esc(d.noAi)} · `}${esc(x.meta)}</span></span></button>`).join('')}</div>`;
-}
-
-function stDemoFeedHtml() {
-  const w = STW();
-  const dm = ST.demo;
-  const def = w.demos.list.find((x) => x.id === dm.id);
-  const who = (tools) => `<div class="st-who"><span class="st-av${tools ? ' st-av-tools' : ''}">${icon(tools ? 'wand' : 'sparkles', 12)}</span>${esc(tools ? w.demos.tools : w.claude)}</div>`;
-  const parts = [`<div class="st-msg-user" data-key="u">${esc(def?.label || '')}</div>`];
-  let said = '';
-  dm.lines.forEach((l, i) => {
-    // (One name over a run of lines from the same speaker.)
-    if (l.kind === 'say') { parts.push(`<div data-key="l${i}">${l.who && l.who !== said ? who(l.who === 'tools') : ''}<div class="st-say"><p>${esc(l.text)}</p></div></div>`); said = l.who || said; }
-    if (l.kind === 'keys') parts.push(`<div class="st-demo-keys" data-key="l${i}">${esc(l.text)}</div>`);
-    if (l.kind === 'cost') parts.push(`<div class="st-demo-cost" data-key="l${i}">${esc(l.text)}</div>`);
-    if (l.kind === 'steps') {
-      const n = l.steps.length;
-      const fill = n > 1 ? Math.round((Math.max(0, l.at - 0.5) / (n - 1)) * 100) : 0;
-      parts.push(`<div class="st-steps st-thread" style="--fill:${Math.min(100, Math.max(0, fill))}%" data-key="l${i}">${l.steps.map((s, si) => {
-        const state = si < l.at ? 'ok' : si === l.at && !l.failed ? 'running' : si === l.at ? 'error' : 'waiting';
-        const knot = state === 'ok' ? icon('check', 12) : state === 'error' ? icon('x', 12) : icon(si ? 'sparkles' : 'globe', 12);
-        return `<div class="st-step ${state}" data-state="${state}"><span class="st-si">${knot}</span><span class="st-st${state === 'running' ? ' st-shimmer' : ''}">${esc(s)}</span></div>`;
-      }).join('')}</div>`);
-    }
-    if (l.kind === 'acts') parts.push(`<div class="st-ask-btns st-demo-acts" data-key="l${i}">${l.acts.map(([id, label, pri]) => `<button type="button" class="st-btn${pri ? ' pri' : ''}" data-demo-act="${esc(id)}">${esc(label)}</button>`).join('')}</div>`);
-  });
-  return parts.join('');
-}
-
-// A demo's chat column changes as it goes; each change redraws it (only new lines animate).
-function stDemoSay(run, line) {
-  if (!ST.demo || ST.demo.run !== run) return null;
-  ST.demo.lines.push(line);
-  stRender();
-  return line;
-}
-const stDemoAlive = (run) => !!ST.demo && ST.demo.run === run;
 const stSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function stDemoStop() { if (ST.demo?.timer) clearTimeout(ST.demo.timer); ST.demo = null; }
-
-function stDemoEnd() {
-  // (Whatever the demo left on the example — the phone, the toolkit's panels — goes with it.)
-  if (ST.demo && ST.demo.id !== 'point') wb.studioDemo?.('tool', 'reset').catch(() => {});
-  if (ST.demo?.timer) clearTimeout(ST.demo.timer);
-  ST.demo = null;
-  stRender();
-}
-
-function stDemoFinish(run, d) {
-  stDemoSay(run, { kind: 'say', who: 'tools', text: d.after });
-  // Designer tools off (managers, everyday browsing): how to have them in ordinary tabs.
-  stDemoSay(run, { kind: 'keys', text: ST.info?.designerTools === false ? `${STW().demos.keysOff} ${d.keys}` : d.keys });
-  stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
-}
-
-async function stDemo(id) {
-  const w = STW();
-  if (!stDemoList().some((x) => x.id === id)) return;
-  if (ST.demo?.timer) clearTimeout(ST.demo.timer);
-  if (ST.side) stSideDrop();
-  ST.current = '';
-  ST.chosen = true;
-  ST.preview = null;
-  ST.starter = null;
-  ST.demo = { id, run: `d${Date.now()}`, lines: [] };
-  stRender();
-  const run = ST.demo.run;
-  try {
-    if (id === 'point') return await stDemoPoint(run);
-    return await stDemoTool(run, id);
-  } catch (err) {
-    stDemoSay(run, { kind: 'say', who: 'tools', text: w.demos.failed });
-    stDemoSay(run, { kind: 'acts', acts: [['again', w.demos.again], ['all', w.demos.all]] });
-    console.warn('Studio demo:', err);
-  }
-}
-
-// A toolkit tool on the site beside Studio (else the picked example site): it waits for the toolkit to be in the page (it comes with the page).
-async function stDemoTool(run, id) {
-  const d = STW().demos[id];
- stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
-  if (!(await stDemoSite(run))) return;
-  // (The snapshot: the toolkit's camera — the person frames any block on the page.)
-  const tool = { system: 'system', lens: 'contrast', shot: 'camera', phone: 'phone' }[id];
-  // (The phone is a tab of its own with the same page: counted before, so «готово» only once it's there.)
-  const site = id === 'phone' ? await wb.studioPoint('site').catch(() => null) : null;
-  const phones = async () => ((await wb.studioTabs?.().catch(() => null)) || []).filter((x) => x.url === site?.url).length;
-  const had = id === 'phone' ? await phones() : 0;
-  let ok = false;
-  for (let i = 0; i < 30 && !ok && stDemoAlive(run); i++) {
-    await stSleep(i ? 200 : 450);
-    ok = await wb.studioDemo('tool', tool).catch(() => false);
-  }
-  if (!stDemoAlive(run)) return;
-  if (!ok) throw new Error('toolkit did not answer');
-  if (id === 'phone') {
-    let shown = false;
-    for (let i = 0; i < 30 && !shown && stDemoAlive(run); i++) { await stSleep(200); shown = (await phones()) > had; }
-    if (!stDemoAlive(run)) return;
-    if (!shown) {
-      stDemoSay(run, { kind: 'say', who: 'tools', text: STW().demos.phoneFailed });
-      stDemoSay(run, { kind: 'acts', acts: [['again', STW().demos.again], ['all', STW().demos.all]] });
-      return;
-    }
-    // (c) What the phone shows: the same page as beside Studio.
-    stDemoSay(run, { kind: 'say', who: 'tools', text: STW().dock.phoneOriginal });
-  }
-  stDemoFinish(run, d);
-}
-
-// «Ткни и скажи»: a real task on a copy of the example in its own folder; pointing is on by itself.
-async function stDemoPoint(run) {
-  const d = STW().demos.point;
-  if (!(await stDemoSite(run))) return;
-  if (!stDemoAlive(run)) return;
-  stDemoSay(run, { kind: 'say', who: 'tools', text: d.says });
-  // Pointing on, on the site beside: what the person says about an element starts a task.
-  await stPoint(true);
-  stDemoSay(run, { kind: 'acts', acts: [['all', STW().demos.all]] });
-}
-
-function stOnDemoAct(e) {
-  const b = e.target.closest('[data-demo-act]');
-  if (!b || !ST.demo) return false;
-  const a = b.dataset.demoAct;
-  if (a === 'all') stDemoEnd();
-  else if (a === 'again') stDemo(ST.demo.id);
-  return true;
-}
 
 // ---------------------------------------------------------------- Claude Code's own controls
 // Studio drives the person's own Claude Code in its terminal, as they would: its keys and its menus
@@ -3292,7 +2491,9 @@ const ST_LLMS = ['opus', 'sonnet', 'haiku'];
 const stLlmOf = (id) => ST_LLMS.find((x) => String(id || '').includes(x)) || '';
 function stLlmNow(t) {
   const k = t && stTask(t);
-  return (k && (k.llmPick || stLlmOf(k.model.llm))) || (!t ? ST.nextLlm || 'sonnet' : '') || 'sonnet';
+  // (In a repository the model is the person's own setting until one is picked or has answered: '').
+  const own = t ? !t.studio : !stAtHome();
+  return (k && (k.llmPick || stLlmOf(k.model.llm))) || (!t && ST.nextLlm) || (own ? '' : 'sonnet');
 }
 async function stSetLlm(t, want) {
   ST.llmMenu = false;
@@ -3333,7 +2534,7 @@ function stRenderLlm(t) {
   const now = stLlmNow(t && !t.exited ? t : null);
   // Another agent's model, as it said (gpt-5.5-codex), when its record says.
   const other = kind !== 'claude' && k?.model.llm ? String(k.model.llm).split('/').pop().slice(0, 28) : '';
-  const name = kind === 'claude' ? `${StudioAgents.shortName(kind)} · ${w.cc.models[now]}` : `${StudioAgents.label(kind)}${other ? ` · ${other}` : ''}`;
+  const name = kind === 'claude' ? [StudioAgents.shortName(kind), w.cc.models[now]].filter(Boolean).join(' · ') : `${StudioAgents.label(kind)}${other ? ` · ${other}` : ''}`;
   // (The task's own agent is always in it, also before the Workbench said what is installed.)
   const found = stAgents();
   const list = found.some((a) => a.id === kind) ? found : [{ id: kind, label: StudioAgents.label(kind), signedIn: null }, ...found];

@@ -60,6 +60,25 @@ test('only files the task created or changed count (in the folder or not); read 
   assert.equal(steps.find((s) => s.id === 'e').state, 'denied');
 });
 
+test('on Windows a file in the folder counts as inside: C:\\…, either slash, any case; its name has git\'s /', () => {
+  const R = 'C:\\Users\\d\\alpha';
+  assert.equal(ST.inside('C:\\Users\\d\\alpha\\src\\game.js', R), 'src/game.js');
+  assert.equal(ST.inside('c:/users/d/Alpha/game.js', R), 'game.js');
+  assert.equal(ST.inside('C:\\Users\\d\\alpha\\', R), '');
+  assert.equal(ST.inside('C:\\Users\\d\\alphabet\\x.js', R), '');
+  assert.equal(ST.inside('C:\\Users\\d\\alpha\\..\\x.js', R), '');
+  assert.equal(ST.inside('D:\\alpha\\x.js', R), '');
+  // macOS and Linux names keep their case.
+  assert.equal(ST.inside('/Users/d/brand/x.md', ROOT), '');
+});
+
+test('a Windows path in a step, a question or a permission card shows the file\'s name, not C:\\…', () => {
+  assert.equal(W.stepWords('Read', { file_path: 'C:\\Users\\d\\beta\\game.js' }, 'en')[1], 'Looked at game.js');
+  assert.equal(W.askWords('Edit', 'C:\\Users\\d\\Brand\\colors.css', 'en')[0], 'Allow: change colors.css?');
+  assert.match(W.permWords('Write', 'C:\\Users\\d\\Brand\\compare.html', 'en').title, /compare\.html/);
+  assert.doesNotMatch(W.permWords('Write', 'C:\\Users\\d\\Brand\\compare.html', 'en').title, /Users/);
+});
+
 test('commands, hook notes, meta lines, sidechains, broken and repeated lines are not the person\'s words', () => {
   const m = ST.newModel();
   ST.feed(m, [
@@ -236,34 +255,6 @@ test('permission cards say what, why, what stays safe and why Studio asks — fo
   assert.ok(W.taskName('x '.repeat(80)).length <= 48);
 });
 
-test('every starter is a whole task: a label, what it needs (and how it asks), and a prompt with the answer in it', () => {
-  for (const lang of ['ru', 'en']) {
-    const t = W.T[lang];
-    for (const [role, list] of Object.entries(t.starters)) {
-      assert.ok(list.length >= 2, `${lang}.${role}`);
-      for (const st of list) {
-        assert.ok(st.id && st.label, `${lang}.${role}`);
-        assert.ok(['site', 'text', ''].includes(st.need), `${lang}.${st.id}.need`);
-        if (st.need) assert.match(st.ask, /\?$/, `${lang}.${st.id}.ask`);
-        const p = st.prompt(st.need === 'site' ? 'https://example.org/' : 'книжные');
-        assert.ok(p.length > 60, `${lang}.${st.id}.prompt`);
-        if (st.need === 'site') {
-          // The addresses in it, parsed (not a substring check: CodeQL js/incomplete-url-substring-sanitization).
-          const hosts = (p.match(/https?:\/\/[^\s"'<>()]+/g) || []).map((u) => { try { return new URL(u).hostname; } catch { return ''; } });
-          assert.ok(hosts.some((h) => h === 'example.org'), `${lang}.${st.id}: the site is in it`);
-        }
-        if (st.need === 'text') assert.ok(p.includes('книжные'), `${lang}.${st.id}: the answer is in it`);
-      }
-    }
-    // The three designer starters say what you'll see: a Boost with before/after, a board page, pins.
-    const d = Object.fromEntries(t.starters.designer.map((x) => [x.id, x.prompt('https://a.b/')]));
-    assert.match(d.restyle, /set_boost/);
-    assert.match(d.board, /board\.html/);
-    assert.match(d.audit, /\[\[pin:/);
-    for (const k of ['starterGo', 'starterOther', 'starterNoTabs', 'starterCancel']) assert.ok(t[k], `${lang}.${k}`);
-  }
-});
-
 test('words for Studio itself: a site to open beside it; the rest is for Claude', () => {
   const it = (t, l = 'ru') => W.intent(t, l);
   assert.equal(it('открой википедию').site.id, 'wiki');
@@ -282,19 +273,8 @@ test('words for Studio itself: a site to open beside it; the rest is for Claude'
   assert.equal(it(`Открой ${'очень длинное описание задачи '.repeat(8)}`), null);
 });
 
-test('the tour and the dock have every word in both languages, and the tour never says «Зерно» or Dodo', () => {
-  for (const part of ['tour', 'dock']) {
-    assert.deepEqual(Object.keys(W.T.en[part]).sort(), Object.keys(W.T.ru[part]).sort(), part);
-  }
-  const all = JSON.stringify([W.T.ru.tour, W.T.en.tour, W.T.ru.dock, W.T.en.dock]);
-  assert.doesNotMatch(all, /Зерно|zerno|Додо|Dodo|кофе|coffee|Ремикс|Remix/i);
-});
-
-test('the tour\'s «Или словами в чат» hints go to Claude (Studio answers only the site to try on)', () => {
-  for (const lang of ['ru', 'en']) {
-    const t = W.T[lang].tour;
-    for (const k of ['wipeW', 'contrastW', 'brandW', 'pointW']) assert.equal(W.intent(t[k], lang), null, `${lang}.${k}`);
-  }
+test('the dock has every word in both languages', () => {
+  assert.deepEqual(Object.keys(W.T.en.dock).sort(), Object.keys(W.T.ru.dock).sort());
 });
 
 test('beside Studio: the places the task works in — Claude\'s tabs, its Figma file, the app it runs; not pages it only read', () => {

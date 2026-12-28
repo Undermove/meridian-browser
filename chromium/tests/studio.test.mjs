@@ -246,7 +246,7 @@ test('Studio: a task in plain words, a permission card answered with a button, f
   let wb;
   try {
     wb = await openWorkbench(b, s.project);
-    // A designer sees Studio first, with the designer's suggestions and the switch.
+    // A designer sees Studio first, with the switch.
     await wb.waitFor(`document.querySelector('#studio') && !document.querySelector('#studio').hidden`);
     const info = await wb.eval('window.workbench.studioInfo()');
     assert.match(info.home, /Meridian Studio$/);
@@ -255,12 +255,9 @@ test('Studio: a task in plain words, a permission card answered with a button, f
     // Designer tools in ordinary tabs: off until Settings turns them on (a fresh profile).
     assert.deepEqual(info, { enabled: true, figma: false, chosen: false, ask: false, persona: 'designer', lang: info.lang, designerTools: false });
     assert.match(info.lang, /^(en|ru)$/, 'Studio speaks the browser UI\'s language');
-    assert.equal(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`), 3);
     assert.equal(await wb.eval(`document.querySelector('#st-switch-dock .st-switch button.on').dataset.view`), 'studio');
-    // Nothing about terminals, tokens or MCP in sight.
-    assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /terminal|token|MCP|\bCLI\b/i);
 
-    // The person writes the task in their own words and sends it (starters have their own test).
+    // The person writes the task in their own words and sends it.
     const prompt = 'Make a palette for our brand';
     await wb.eval(`(() => { document.querySelector('#st-input').value = ${JSON.stringify(prompt)}; return true; })()`);
     await click(wb, '#st-send');
@@ -273,9 +270,9 @@ test('Studio: a task in plain words, a permission card answered with a button, f
     assert.equal(fs.readFileSync(path.join(s.project, '.trusted'), 'utf8'), 'yes');
     for (let i = 0; i < 150 && !fs.existsSync(path.join(s.project, '.prompt')); i++) await sleep(100);
     assert.equal(fs.readFileSync(path.join(s.project, '.prompt'), 'utf8'), prompt);
+    // In a person's own repository Claude works as usual: none of Studio's «work on copies» rules.
     const argv = JSON.parse(fs.readFileSync(path.join(s.project, '.argv'), 'utf8'));
-    const rules = argv[argv.indexOf('--append-system-prompt') + 1] || '';
-    assert.match(rules, /Never overwrite, move or delete the person's original files/);
+    assert.doesNotMatch(argv.join('\n'), /Never overwrite, move or delete the person's original files/);
 
     // Steps in plain words; the read file is a step, not a file card.
     await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000);
@@ -300,7 +297,9 @@ test('Studio: a task in plain words, a permission card answered with a button, f
 
     // Done: Claude's answer, and cards only for what it created or changed.
     await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Done: the palette is in Drafts.')`, 10000);
-    await wb.waitFor(`[...document.querySelectorAll('.st-fc .st-fn')].map((e) => e.textContent).sort().join() === 'colors.css,palette.png'`, 10000);
+    await wb.waitFor(`[...document.querySelectorAll('.st-fc .st-fn')].map((e) => e.textContent).sort().join() === 'palette.png'`, 10000);
+    // Code goes to the changes, not to the cards.
+    await wb.waitFor(`!!document.querySelector('#st-feed .st-changes')`, 10000);
     // The picture's card has its picture (a small copy made from it).
     await wb.waitFor(`document.querySelector('.st-fc[data-file="Drafts/palette.png"] img')?.src.startsWith('data:image/')`, 20000);
     // The original was never touched by Studio itself.
@@ -448,6 +447,17 @@ while True:
 `;
 
 // «New task»: the list's button, or the header's when Studio is narrow (beside a site).
+// The work of an answer is folded into one line once it's done: open every one.
+async function unfold(wb) {
+  await wb.eval(`(() => { document.querySelectorAll('#st-feed .st-work-h[data-open="false"]').forEach((h) => h.click()); return true; })()`);
+  await wb.waitFor(`document.querySelectorAll('#st-feed .st-work-h[data-open="false"]').length === 0`, 5000);
+}
+// The panel on the right, on this tab (changes, site, files, terminal).
+async function panel(wb, tab) {
+  await wb.eval(`(() => { stPanel(${JSON.stringify(tab)}); return true; })()`);
+  await wb.waitFor(`document.querySelector('#studio').classList.contains('st-panel-open') && document.querySelector('.st-ptabs [data-ptab="${tab}"]').getBoundingClientRect().width > 0`, 5000);
+}
+
 async function newTask(wb) {
   const sel = await wb.eval(`document.querySelector('#st-new').getBoundingClientRect().width ? '#st-new' : '#st-new-h'`);
   await click(wb, sel);
@@ -469,11 +479,13 @@ test('The result: a page file the task wrote has its card and its button, and op
     wb = await openWorkbench(b, s.project);
     await startTask(wb, 'Make a test site');
     await wb.waitFor(`[...document.querySelectorAll('.st-fc .st-fn')].some((e) => e.textContent === 'test-site.html')`, 20000);
+    await unfold(wb);
     assert.match(await wb.eval(`document.querySelector('#st-feed').innerText`), /Created test-site\.html/);
     assert.doesNotMatch(await wb.eval(`document.querySelector('#st-feed').innerText`), /Did a step/);
     const file = `file://${path.join(s.project, 'test-site.html')}`;
     await sleep(1500);
     assert.equal((await (await fetch(`${b.base}/json/list`)).json()).some((t) => t.url.startsWith(file)), false, 'not opened by itself');
+    await panel(wb, 'site');
     await click(wb, '#st-result [data-r="file"]');
     site = await b.page(file, 20000);
     await site.waitFor(`document.querySelector('#hello')?.textContent === 'Hello from the task'`);
@@ -611,7 +623,8 @@ test('Opening a chat puts no site beside Studio; «Show the site» does, and fol
     await click(wb, `.st-task[data-term="${id}"]`);
     await wb.waitFor(`ST.current === ${JSON.stringify(id)} && stTask(stCurrent()).site === ${JSON.stringify(urls.shop)}`, 10000);
     await noSplit('the chat was opened');
-    // The button: the site it browsed, beside Studio.
+    // The button (the panel's «Site» tab): the site it browsed, beside Studio.
+    await panel(wb, 'site');
     await wb.waitFor(`document.querySelector('#st-result [data-r="show"]')?.innerText.trim() === 'Show the site'`, 5000);
     await click(wb, '#st-result [data-r="show"]');
     const shop = await b.page(urls.shop, 15000);
@@ -664,6 +677,7 @@ test('The app the task runs on localhost: known with its button, beside Studio o
     await wb.waitFor(`document.querySelector('#st-result [data-pane="app"] [data-place="app"]')?.innerText.trim() === 'Show the site'`, 5000);
     for (let i = 0; i < 6; i++) { assert.deepEqual(await wb.eval('window.__sites'), [], 'the app not opened by itself'); await sleep(250); }
     assert.equal(await wb.eval(`window.workbench.studioPoint('site').then((x) => !!x?.open)`), false);
+    await panel(wb, 'site');
     await click(wb, '#st-result [data-pane="app"] [data-place="app"]');
     page = await b.page(app, 15000);
     await page.waitFor(`document.querySelector('#p')?.textContent === 'the app'`);
@@ -724,6 +738,7 @@ test('Layout: nothing clipped or overlapping at three widths; the splitter drags
     wb = await openWorkbench(b, s.project);
     await startTask(wb, 'Make a test site');
     await wb.waitFor(`document.querySelectorAll('.st-fc').length > 0`, 20000);
+    await panel(wb, 'diff');
     const check = `(() => {
       const W = innerWidth, bad = [];
       const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && getComputedStyle(el).display !== 'none' ? r : null; };
@@ -731,7 +746,7 @@ test('Layout: nothing clipped or overlapping at three widths; the splitter drags
         const r = vis(el); if (!r) continue;
         if (r.left < -0.5 || r.right > W + 0.5) bad.push((el.id || el.className) + ' ' + Math.round(r.left) + '..' + Math.round(r.right));
       }
-      const cols = ['.st-tasks', '.st-chat', '.st-result'].map((q) => document.querySelector('#studio ' + q)).map(vis).filter(Boolean);
+      const cols = (W < 1000 ? ['.st-tasks', '.st-chat'] : ['.st-tasks', '.st-chat', '.st-stage']).map((q) => document.querySelector('#studio ' + q)).map(vis).filter(Boolean);
       for (let i = 1; i < cols.length; i++) if (cols[i].left < cols[i - 1].right - 1) bad.push('columns overlap ' + i);
       for (const el of document.querySelectorAll('#studio .st-body, #studio .st-tasks, #studio .st-head')) if (el.scrollLeft) bad.push('scrolled ' + el.className);
       return bad; })()`;
@@ -812,14 +827,13 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
   try {
     wb = await openWorkbench(b);
     await wb.waitFor(`document.querySelector('#studio') && !document.querySelector('#studio').hidden && !document.querySelector('.st-body').hidden`);
-    // Nobody was asked for a folder: Studio's own one is open, the composer and suggestions are there.
+    // Nobody was asked for a folder: Studio's own one is open, the composer is there.
     assert.equal(await wb.eval('S.project.root'), home);
     assert.ok(fs.statSync(home).isDirectory());
     assert.equal(await wb.eval(`!!document.querySelector('#st-pick') && document.querySelector('#st-pick').hidden`), true);
     assert.doesNotMatch(await wb.eval(`document.querySelector('#studio').innerText`), /Pick a folder|Choose a folder/);
-    assert.ok(await wb.eval(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length`) > 0);
-    // The other way is one small link under the composer.
-    assert.equal(await wb.eval(`document.querySelector('#st-own [data-own]')?.textContent`), 'Work with my files…');
+    // The person's own project is one click away, in the list.
+    await wb.waitFor(`/Add a repository/.test(document.querySelector('.st-tasks').innerText)`, 5000);
 
     await startTask(wb, 'Two pictures side by side');
     const day = new Date();
@@ -832,14 +846,14 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
     assert.equal(fs.readFileSync(path.join(dir, '.trusted'), 'utf8'), 'yes');
     assert.equal(await wb.eval(`!!document.querySelector('.st-ask[data-key="trust"]')`), false);
     assert.equal(await wb.eval(`document.querySelector('.st-task.active .st-task-name').textContent`), 'Two pictures side by side');
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000);
+    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Created palette.png')`, 15000).catch(async (e) => { console.log('# feed: ' + await wb.eval(`JSON.stringify([document.querySelector('#st-feed').innerText, stStatus(stCurrent()), ST.mission?.[stCurrent().id], stTask(stCurrent()).model.turns.length, stScreen(stCurrent(), 14)])`)); throw e; });
     assert.ok(fs.existsSync(path.join(dir, 'Drafts', 'palette.png')));
     assert.equal(await wb.eval('stCurrent().taskDir'), name);
     // The task's menu: «Show in Finder» reveals its folder (recorded here instead of opening Finder).
     await wb.eval(`(() => { window.workbench.reveal = async (rel) => { window.__revealed = rel; return true; }; return true; })()`);
     await click(wb, '.st-task.active .st-tmore');
     await wb.waitFor(`!!document.querySelector('.st-tmenu [data-reveal]')`);
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Show in Finder', 'Hand over to a developer', 'Delete']);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Open on phone', 'Show in Finder', 'Delete']);
     await click(wb, '.st-tmenu [data-reveal]');
     await wb.waitFor(`window.__revealed === ${JSON.stringify(name)}`);
     assert.equal(await wb.eval(`!!document.querySelector('.st-tmenu')`), false);
@@ -914,6 +928,7 @@ test('A question Claude asks: its text and options on a card; the pick reaches C
     assert.equal(d.behavior, 'allow');
     assert.deepEqual(d.updatedInput.answers, { 'Which two pictures?': 'Old and new logo' });
     assert.equal(d.updatedInput.questions[0].question, 'Which two pictures?');
+    await unfold(wb);
     await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Answer: Old and new logo')`);
   } finally {
     wb?.close();
@@ -999,258 +1014,6 @@ test('Folder question: «No» then again is still one task; «Allow» lets Claud
   } finally {
     wb?.close();
     await b.close();
-    cleanup(s.project, s.bin, s.profile);
-  }
-});
-
-// A stand-in that does what each starter asks, the visible part of it: the board page, pins on the
-// page, a reply after a restyle.
-const FAKE_STARTER = `#!/usr/bin/python3
-import json, os, subprocess, sys, time
-args = sys.argv
-cwd = os.getcwd()
-settings = json.load(open(args[args.index('--settings') + 1]))
-tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
-sid = 's%d' % os.getpid()  # each task its own session, as Claude Code's (Studio keeps tasks by session id)
-tpath = os.path.join(tdir, sid + '.jsonl')
-def ev(event, **f):
-    return json.dumps(dict(hook_event_name=event, session_id=sid, transcript_path=tpath, cwd=cwd, **f))
-def hook(event, **f):
-    for e in settings['hooks'].get(event, []):
-        for h in e['hooks']:
-            if 'secret-guard --permission' in h['command']: continue
-            subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
-def line(kind, content):
-    with open(tpath, 'a') as f:
-        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': sid, 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
-open(tpath, 'w').close()
-hook('SessionStart', model='claude-opus-5-5', source='startup')
-print('READY', flush=True)
-buf = ''
-while '\\n' not in buf.replace('\\r', '\\n'):
-    buf += os.read(0, 4096).decode('utf8', 'replace')
-prompt = buf.replace('\\x1b[200~', '').replace('\\x1b[201~', '').strip()
-open(os.path.join(cwd, '.prompt'), 'w').write(prompt)
-hook('UserPromptSubmit', prompt=prompt)
-line('user', prompt)
-if 'board.html' in prompt:
-    os.makedirs(os.path.join(cwd, 'Drafts'), exist_ok=True)
-    page = os.path.join(cwd, 'Drafts', 'board.html')
-    open(page, 'w').write('<!doctype html><title>Board</title><h1 id="board">Reference board</h1>')
-    line('assistant', [{'type': 'tool_use', 'id': 'w1', 'name': 'Write', 'input': {'file_path': page, 'content': '...'}}])
-    line('user', [{'type': 'tool_result', 'tool_use_id': 'w1', 'content': 'ok'}])
-    line('assistant', [{'type': 'text', 'text': 'The board is ready: 9 references.'}])
-elif '[[pin:' in prompt:
-    line('assistant', [{'type': 'text', 'text': 'Found two: [[pin: h1 | The heading uses another font]] [[pin: p | Grey text, a different shade]]'}])
-else:
-    line('assistant', [{'type': 'text', 'text': 'Restyled in your brand.'}])
-hook('Stop')
-while True:
-    time.sleep(1)
-`;
-
-test('Starters: each asks what it needs right there, runs, and its result shows (site beside Studio, the board page, pins)', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
-  const http = await import('node:http');
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>Coffee</title><h1>Coffee</h1><p>Beans</p>'); });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const site = `http://127.0.0.1:${server.address().port}/`;
-  const s = await setup(FAKE_STARTER);
-  const b = await launch(['about:blank', site], { profile: s.profile, args: [...s.args, '--lang=en-US'] });
-  let wb;
-  const pages = [];
-  try {
-    wb = await openWorkbench(b, s.project);
-    await wb.waitFor(`document.querySelectorAll('#st-chips .st-chip[data-starter]').length === 3`);
-    // Restyle: «Which site?» with the open tab as a choice; picking it runs the task.
-    await click(wb, '#st-chips .st-chip[data-starter=\"restyle\"]', { steady: true });
-    await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
-    assert.match(await wb.eval(`document.querySelector('.st-starter-q').innerText`), /Which site\?/);
-    assert.equal(await wb.eval(`document.querySelector('.st-starter [data-sv]').dataset.sv`), site);
-    await click(wb, '.st-starter [data-sv]');
-    for (let i = 0; i < 150 && !fs.existsSync(path.join(s.project, '.prompt')); i++) await sleep(100);
-    const prompt = fs.readFileSync(path.join(s.project, '.prompt'), 'utf8');
-    assert.ok(prompt.includes(site) && /set_boost/.test(prompt), 'the whole task, with the site');
-    assert.equal(await wb.eval(`document.querySelector('.st-task.active .st-task-name').textContent`), `Restyle our site in our brand · 127.0.0.1`);
-    await wb.waitFor(`document.querySelector('#st-feed').innerText.includes('Restyled in your brand.')`, 15000);
-    assert.equal(await wb.eval(`stTask(stCurrent()).site`), site, 'the site is the task’s (Before/After on the right)');
-
-    // The board: «What is the board about?» — a few words, then the page it makes, beside Studio with its button.
-    await newTask(wb);
-    fs.rmSync(path.join(s.project, '.prompt'));
-    await click(wb, '#st-chips .st-chip[data-starter=\"board\"]', { steady: true });
-    await wb.waitFor(`!!document.querySelector('.st-starter-in')`);
-    await wb.eval(`(() => { document.querySelector('.st-starter-in').value = 'Nordic coffee shops'; return true; })()`);
-    await click(wb, '.st-starter [data-sgo]');
-    for (let i = 0; i < 150 && !fs.existsSync(path.join(s.project, '.prompt')); i++) await sleep(100);
-    assert.match(fs.readFileSync(path.join(s.project, '.prompt'), 'utf8'), /Nordic coffee shops[\s\S]*board\.html/);
-    // (Its button, not by itself: owner, 04.12.)
-    await click(wb, '#st-result [data-r="file"]');
-    const board = await b.page(`file://${path.join(s.project, 'Drafts', 'board.html')}`, 20000);
-    pages.push(board);
-    await board.waitFor(`document.querySelector('#board')?.textContent === 'Reference board'`);
-
-    // Inconsistencies: the page, then pins on it.
-    await newTask(wb);
-    fs.rmSync(path.join(s.project, '.prompt'));
-    // (A new task leaves nothing beside Studio, its tab closed too: the site is opened again, as a person would.)
-    if (!(await b.tabs()).some((t) => t.url === site)) {
-      await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(site)} }); return true; })()`);
-      for (let i = 0; i < 40 && !(await b.tabs()).some((t) => t.url === site); i++) await sleep(250);
-    }
-    await click(wb, '#st-chips .st-chip[data-starter=\"audit\"]', { steady: true });
-    await wb.waitFor(`!!document.querySelector('.st-starter [data-sv]')`, 10000);
-    await click(wb, '.st-starter [data-sv]');
-    await wb.waitFor(`(stTask(stCurrent())?.pins || []).length === 2`, 20000);
-    assert.deepEqual(await wb.eval(`stTask(stCurrent()).pins.map((p) => p.sel)`), ['h1', 'p']);
-    // Three tasks, each named after its starter; none «Untitled».
-    assert.doesNotMatch(await wb.eval(`[...document.querySelectorAll('.st-task-name')].map((e) => e.textContent).join('|')`), /Untitled/);
-  } finally {
-    for (const p of pages) p?.close?.();
-    wb?.close();
-    await b.close();
-    server.close();
-    cleanup(s.project, s.bin, s.profile);
-  }
-});
-
-// «Попробуйте»: the demos on the empty table, each clicked as a person would. Toolkit ones open the
-// page beside Studio (a local shop page here) and run their tool there; «Ткни и скажи» turns pointing on
-// there (a task starts only when the person says something). A local page stands in for a shop.
-const FAKE_DEMO_POINT = `#!/usr/bin/python3
-import json, os, subprocess, sys, time
-args = sys.argv
-cwd = os.getcwd()
-settings = json.load(open(args[args.index('--settings') + 1]))
-tdir = os.path.join(cwd, '.transcripts'); os.makedirs(tdir, exist_ok=True)
-tpath = os.path.join(tdir, 's1.jsonl')
-def ev(event, **f):
-    return json.dumps(dict(hook_event_name=event, session_id='s1', transcript_path=tpath, cwd=cwd, **f))
-def hook(event, **f):
-    for e in settings['hooks'].get(event, []):
-        for h in e['hooks']:
-            if 'secret-guard --permission' in h['command']: continue
-            subprocess.run(h['command'], shell=True, input=ev(event, **f), text=True, capture_output=True)
-def line(kind, content):
-    with open(tpath, 'a') as f:
-        f.write(json.dumps({'type': kind, 'uuid': str(time.time()), 'sessionId': 's1', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'message': {'role': kind, 'content': content}}) + '\\n')
-def read_prompt():
-    # A pasted message (bracketed paste, may hold newlines), then Enter.
-    buf = ''
-    while not ('\\x1b[201~' in buf and buf.split('\\x1b[201~')[-1].replace('\\r', '\\n').find('\\n') >= 0):
-        buf += os.read(0, 4096).decode('utf8', 'replace')
-    return buf.replace('\\x1b[200~', '').replace('\\x1b[201~', '').strip()
-open(tpath, 'w').close()
-hook('SessionStart', model='claude-opus-5-5', source='startup')
-print('READY', flush=True)
-p1 = read_prompt()
-open(os.path.join(cwd, '.prompt1'), 'w').write(p1)
-hook('UserPromptSubmit', prompt=p1)
-line('user', p1)
-line('assistant', [{'type': 'text', 'text': 'Готов: ткните в элемент.'}])
-hook('Stop')
-p2 = read_prompt()
-open(os.path.join(cwd, '.prompt2'), 'w').write(p2)
-hook('UserPromptSubmit', prompt=p2)
-line('user', p2)
-page = os.path.join(cwd, 'sample.html')
-html = open(page).read().replace('<button class="cta">', '<button class="cta" style="background:#3f7d4e">')
-open(page, 'w').write(html)
-inp = {'file_path': page, 'old_string': '<button class="cta">', 'new_string': '<button class="cta" style="background:#3f7d4e">'}
-line('assistant', [{'type': 'tool_use', 'id': 'e1', 'name': 'Edit', 'input': inp}])
-hook('PreToolUse', tool_name='Edit', tool_input=inp, tool_use_id='e1')
-line('user', [{'type': 'tool_result', 'tool_use_id': 'e1', 'content': 'ok'}])
-hook('PostToolUse', tool_name='Edit', tool_input=inp, tool_use_id='e1', tool_response={})
-line('assistant', [{'type': 'text', 'text': 'Перекрасил кнопку в зелёный.'}])
-hook('Stop')
-while True:
-    time.sleep(1)
-`;
-
-test('«Попробуйте»: every demo by a real click — on the page beside Studio, point and say on it', { skip: process.platform === 'win32' && 'the stand-in is a Python script' }, async () => {
-  const http = await import('node:http');
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Додо</title><h1>Пиццы</h1><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">'); });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const shop = `http://127.0.0.1:${server.address().port}/batumi`;
-  const s = await setup(FAKE_DEMO_POINT);
-  const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
-  let wb;
-  const pages = [];
-  const shots = process.env.MERIDIAN_DEMO_SHOTS;
-  const say = (m) => console.log(`# demo: ${m}`);
-  try {
-    // Studio in its own folder (a temp one here): the demos' task copies go there.
-    say('open');
-    wb = await openWorkbench(b);
-    say('workbench');
-    // (Russian words, as the owner sees them.)
-    await wb.eval(`(() => { ST.lang = 'ru'; stRender(); return true; })()`);
-    const shot = async (cdp, name) => { if (!shots) return; const r = await Promise.race([cdp.send('Page.captureScreenshot', { format: 'png' }), sleep(5000).then(() => null)]); if (r?.data) fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64')); };
-    // Five examples.
-    await wb.waitFor(`document.querySelectorAll('#st-result .st-demo').length === 5`, 15000);
-    await shot(wb.cdp, 'demo-0-shelf.png');
-    // The demos run on the page beside Studio: a local shop page here (no network in tests).
-    await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(shop)} }); return true; })()`);
-    await wb.waitFor(`window.workbench.studioPoint('site').then((s) => !!s?.open)`, 15000);
-    // The demo's button where it is: the table's tile, or the list under the welcome beside a site.
-    const demo = async (id) => {
-      const sel = await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="${id}"]'); if (t && t.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="${id}"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="${id}"]'); return r && r.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="${id}"]' : null; })()`, 10000);
-      await click(wb, sel);
-    };
-    for (const [id, keys] of [['system', /потом G/], ['lens', /потом C/], ['shot', /потом S/], ['phone', /потом P/]]) {
-      say(id);
-      await demo(id);
-      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
-      const text = await wb.eval(`document.querySelector('#st-feed').innerText`);
-      assert.match(text, keys, `${id}: its gesture is told`);
-      assert.match(text, /Настройках › Designer tools/, `${id}: and where the tools are turned on (off in a fresh profile)`);
-      assert.doesNotMatch(text, /не запустился/, `${id}: ran`);
-      const site = await wb.eval(`window.workbench.studioPoint('site')`);
-      assert.equal(site.url, shop, `${id}: the page beside Studio`);
-      // (The phone is a second tab with the same address: the toolkit is in the page's own one.)
-      let page = null;
-      for (let i = 0; i < 20 && !page; i++) {
-        for (const t of (await (await fetch(`${b.base}/json/list`)).json()).filter((x) => x.type === 'page' && x.url === site.url)) {
-          const p = await targetClient(t.webSocketDebuggerUrl).catch(() => null);
-          if (p && await p.eval(`!!document.querySelector('meridian-toolkit')`).catch(() => false)) { page = p; break; }
-          p?.close();
-        }
-        if (!page) await sleep(250);
-      }
-      assert.ok(page, `${id}: the toolkit is in the page`);
-      pages.push(page);
-      await shot(page.cdp || { send: page.send }, `demo-${id}-page.png`);
-      await click(wb, '#st-feed [data-demo-act="all"]');
-    }
-    // One tab of the page for all of them (the phone demo adds the phone: the same page).
-    const tabs = await b.tabs();
-    assert.ok(tabs.filter((t) => t.url === shop).length <= 2, 'the page once (and its phone)');
-
-    // No Remix and no «app from the site» among the examples.
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('[data-demo]')].map((b) => b.dataset.demo).filter((x) => x === 'remix' || x === 'app')`), []);
-
-    say('point');
-    // «Ткни и скажи»: on the page beside Studio (the shop), pointing goes on; no task until the person says something.
-    const before = await wb.eval(`stTerms().length`);
-    // (The phone goes, then the page comes back beside Studio: its buttons move till then, and a
-    // click at the old place misses.)
-    for (let i = 0; i < 40 && (await b.tabs()).filter((t) => t.url === shop).length > 1; i++) await sleep(250);
-    await b.waitFor(`app.$.contentRegion.hasAttribute('split')`, 10000);
-    await sleep(500);
-    await demo('point');
-    await wb.waitFor(`ST.pointing === true`, 15000).catch(async (e) => {
-      console.log('# not pointing: ' + JSON.stringify(await wb.eval(`(async () => ({ demo: ST.demo && { id: ST.demo.id, lines: ST.demo.lines.map((l) => [l.kind, String(l.text || '').slice(0, 80)]) }, side: ST.side && { site: ST.side.site, opened: ST.side.siteOpened }, current: ST.current, site: await window.workbench.studioPoint('site'), feed: document.querySelector('#st-feed').innerText.slice(0, 300) }))()`).catch((x) => x.message)));
-      console.log('# not pointing, tabs: ' + JSON.stringify((await b.tabs()).map((t) => [t.title, t.url.slice(0, 60), t.isActive])));
-      throw e;
-    });
-    assert.equal((await wb.eval(`window.workbench.studioPoint('site')`)).url, shop, 'point and say on the page beside');
-    assert.equal(await wb.eval(`stTerms().length`), before, 'no task yet');
-    assert.doesNotMatch(await wb.eval(`document.querySelector('#st-feed').innerText`), /Зерно|Заказать|зелёной/);
-    await shot(b.cdp, 'demo-point.png');
-  } finally {
-    for (const p of pages) p?.close?.();
-    wb?.close();
-    await b.close();
-    server.close();
     cleanup(s.project, s.bin, s.profile);
   }
 });
@@ -1455,7 +1218,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
     const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Other</title><h1>Other site</h1>'); });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const other = `http://127.0.0.1:${server.address().port}/`;
-    const s = await setup(FAKE_DEMO_POINT);
+    const s = await setup();
     const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU', `--window-size=${W},900`] });
     let wb;
     const pages = [];
@@ -1484,9 +1247,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
       const beside = `${other}demo`;
       await wb.eval(`(() => { window.workbench.toHost({ type: 'studio-site', url: ${JSON.stringify(beside)} }); return true; })()`);
       await wb.waitFor(`window.workbench.studioPoint('site').then((s) => !!s?.open)`, 15000);
-      await wb.waitFor(`!!document.querySelector('#st-result .st-demo[data-demo="system"], #st-feed .st-demo-row[data-demo="system"]')`, 10000);
-      await click(wb, (await wb.eval(`document.querySelector('#st-result .st-demo[data-demo="system"]')?.getBoundingClientRect().width ? '#st-result .st-demo[data-demo="system"]' : '#st-feed .st-demo-row[data-demo="system"]'`)));
-      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
+      assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'system')`), true);
       const site = await wb.eval(`window.workbench.studioPoint('site')`);
       const example = await b.page(site.url);
       pages.push(example);
@@ -1501,10 +1262,7 @@ for (const W of [1280, 1440, 1728, 2560]) {
       await shot('demo-system');
 
       // «Телефон рядом»: the phone where the page was, a touch screen to the page, a mouse to the mouse.
-      await click(wb, '#st-feed [data-demo-act="all"]');
-      // (Studio at about half the window: the cards are on its table when it's wide, else in the chat.)
-      await click(wb, await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="phone"]'); if (t?.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="phone"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="phone"]'); return r?.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="phone"]' : null; })()`, 5000));
-      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000);
+      assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'phone')`), true);
       const list = async () => (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page' && t.url === beside);
       let phone = null;
       for (let i = 0; i < 60 && !phone; i++) {
@@ -1528,8 +1286,8 @@ for (const W of [1280, 1440, 1728, 2560]) {
       // MERIDIAN_SHOT_DIR: what the phone looks like, kept for a person to look at.
       if (process.env.MERIDIAN_SHOT_DIR) await b.screenshot(path.join(process.env.MERIDIAN_SHOT_DIR, `studio-phone-${await b.eval('innerWidth')}.png`));
       await shot('demo-phone');
-      // The next demo: the phone goes, the page is back; one example tab.
-      await click(wb, '#st-feed [data-demo-act="all"]');
+      // Put away: the phone goes, the page is back; one example tab.
+      assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'reset')`), true);
       // (The phone goes and the page comes back beside Studio a moment later.)
       await example.waitFor(`document.visibilityState === 'visible'`, 8000).catch(async (e) => {
         console.log('# page not back: ' + JSON.stringify({ tabs: (await (await fetch(`${b.base}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url.slice(0, 50)),
@@ -1537,13 +1295,8 @@ for (const W of [1280, 1440, 1728, 2560]) {
           active: await b.eval(`[...app.$.tabstrip.tabs_.values()].find((t) => t.isActive)?.url`).catch((x) => x.message), vis: await example.eval('document.visibilityState + " " + innerWidth') }));
         throw e;
       });
-      const lens = await wb.waitFor(`(() => { const t = document.querySelector('#st-result .st-demo[data-demo="lens"]'); if (t?.getBoundingClientRect().width) return '#st-result .st-demo[data-demo="lens"]'; const r = document.querySelector('#st-feed .st-demo-row[data-demo="lens"]'); return r?.getBoundingClientRect().width ? '#st-feed .st-demo-row[data-demo="lens"]' : null; })()`, 5000);
       await sleep(300);
-      await click(wb, lens);
-      await wb.waitFor(`!!document.querySelector('#st-feed [data-demo-act="all"]')`, 20000).catch(async (e) => {
-        console.log('# lens: ' + JSON.stringify({ feed: await wb.eval(`document.querySelector('#st-feed').innerText.slice(0, 300)`), site: await wb.eval(`window.workbench.studioPoint('site')`), z: (await list()).length, tabs: await b.tabs() }));
-        throw e;
-      });
+      assert.equal(await wb.eval(`window.workbench.studioDemo('tool', 'lens')`), true);
       for (let i = 0; i < 40 && (await list()).length !== 1; i++) await sleep(250);
       assert.equal((await list()).length, 1, 'one example tab');
       await example.waitFor(`document.visibilityState === 'visible'`, 5000).catch(async (e) => {
@@ -1587,7 +1340,7 @@ test('The phone, open and closed four times, then its page closed mid-poll: no c
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Page</title><h1>A page</h1>'); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const beside = `http://127.0.0.1:${server.address().port}/`;
-  const s = await setup(FAKE_DEMO_POINT);
+  const s = await setup();
   const b = await launch(['about:blank'], { profile: s.profile, args: [...s.args, '--lang=ru-RU'] });
   let wb;
   try {

@@ -25,6 +25,12 @@ const LOG = path.join(os.tmpdir(), `meridian-sweep-${process.pid}.log`);
 process.env.MERIDIAN_LOG = LOG;
 // An answer within `ms`, else 'timeout' (a command that left a dialog waiting, say).
 const within = (promise, ms = 5000) => Promise.race([promise, new Promise((r) => setTimeout(() => r('timeout'), ms))]);
+// The same, but no answer fails the test and says where: DevTools calls wait forever by themselves
+// (28.12: twice the whole file stood still right after its first start, with nothing to go by).
+const must = async (what, promise, ms = 40000) => {
+  let timer;
+  try { return await Promise.race([promise, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`no answer in ${ms / 1000} s: ${what}`)), ms); })]); } finally { clearTimeout(timer); }
+};
 // What ran last, for a run that stops (MERIDIAN_SWEEP_PROGRESS=<file>).
 const progress = (line) => { if (process.env.MERIDIAN_SWEEP_PROGRESS) fs.appendFileSync(process.env.MERIDIAN_SWEEP_PROGRESS, line + '\n'); };
 const lastFatal = () => {
@@ -101,19 +107,19 @@ test('every context menu item, on a page, a link, a picture, selected text, a fi
   try {
     for (const [what, p, x, y, before] of PLACES) {
       const url = base + p;
-      b = await launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] });
-      await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
-      let page = await b.page(url);
+      b = await must(`${what}: start`, launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] }));
+      await must('the tab row', b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000));
+      let page = await must('the page', b.page(url));
       const prepare = async () => {
         if (p === '/article') await page.waitFor(`document.getElementById('pic').complete && document.getElementById('v').readyState >= 2`, 15000).catch(() => {});
         else await sleep(2500);
         if (before) await page.eval(before);
       };
-      await prepare();
+      await must(`${what}: prepare`, prepare());
       // The menu's items here.
       fs.writeFileSync(file, 'list');
       fs.rmSync(file + '.ids', { force: true });
-      await rightClick(page, x, y);
+      await must(`${what}: right click`, rightClick(page, x, y));
       for (let i = 0; i < 30 && !fs.existsSync(file + '.ids'); i++) await sleep(100);
       const ids = fs.existsSync(file + '.ids') ? fs.readFileSync(file + '.ids', 'utf8').split('\n').filter(Boolean).map(Number) : [];
       assert.ok(ids.length > 0, `the menu on ${what} has items`);
@@ -121,16 +127,16 @@ test('every context menu item, on a page, a link, a picture, selected text, a fi
         if (SKIP.test(name(id))) continue;
         fs.writeFileSync(file, String(id));
         progress(`${what}: ${name(id)}`);
-        await rightClick(page, x, y).catch(() => {});
+        await within(rightClick(page, x, y).catch(() => {}));
         await sleep(700);
         ran.push(`${what}: ${name(id)}`);
         if (!alive(b) || await b.eval('1 + 1').catch(() => 0) !== 2) {
           if (!alive(b)) crashes.push(`${what}: ${name(id)} (${id}): ${lastFatal()}`);
           await b.close();
-          b = await launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] });
-          await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
-          page = await b.page(url);
-          await prepare();
+          b = await must(`${what}: start`, launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] }));
+          await must('the tab row', b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000));
+          page = await must('the page', b.page(url));
+          await must(`${what}: prepare`, prepare());
           continue;
         }
         // Back to the page, for the next item.
@@ -147,11 +153,11 @@ test('every context menu item, on a page, a link, a picture, selected text, a fi
             // The page is gone for good (its process ended, say): a new start.
             gone.push(`${what}: ${name(id)}`);
             await b.close();
-            b = await launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] });
-            await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
-            page = await b.page(url);
+            b = await must(`${what}: start`, launch([url], { args: [`--meridian-test-context-menu-command=@${file}`] }));
+            await must('the tab row', b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000));
+            page = await must('the page', b.page(url));
           }
-          await prepare();
+          await must(`${what}: prepare`, prepare());
         } else if (before) {
           await page.eval(before).catch(() => {});
         }
@@ -179,8 +185,8 @@ test('every browser command Chromium has, run on a page: Meridian stays up', { s
   const crashes = [];
   let b;
   const start = async () => {
-    b = await launch([url], { args: ['--meridian-test-keys'] });
-    await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000);
+    b = await must('start', launch([url], { args: ['--meridian-test-keys'] }));
+    await must('the tab row', b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000));
   };
   try {
     await start();

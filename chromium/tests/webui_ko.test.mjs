@@ -83,12 +83,9 @@ test('Korean Workbench localizes static controls without changing command IDs', 
     await page.waitFor("!document.querySelector('#welcome').hidden", 15000);
     assert.equal(await page.eval("document.querySelector('#open-folder').textContent.trim()"), '프로젝트 폴더 열기');
     await page.waitFor("document.querySelector('#browser-tools .label')?.textContent.includes('브라우저 도구')");
-    assert.equal(await page.eval("StudioWords.T.ko.personas.manager.name"), '업무 관리자');
     assert.equal(await page.eval("wbLabel('Secrets vault')"), '시크릿 보관소');
     assert.match(await page.eval("StudioWords.T.ko.cc.modeHints.edits"), /이 작업에 속한 파일/);
     assert.equal(await page.eval("StudioWords.T.ko.dock.phone"), '휴대전화');
-    assert.equal(await page.eval("StudioWords.T.ko.demos.list.find(item => item.id === 'phone').label"),
-                 '휴대전화로 보기');
     assert.equal(await page.eval("wbLabel('More')"), '더 보기');
     assert.equal(await page.eval("document.querySelector('#term-new').title"), '새 셸');
     assert.equal(await page.eval("builtinCommands().find(c => c.id === 'shell').displayTitle"),
