@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 01:39:37 +0400
+Subject: [PATCH 612/615] Meridian: agents upload files of any size
+
+upload_file refused anything over 1 GB. The approved copy is now a clone on the Mac's own disk
+(at once, no extra room); elsewhere it is copied only when it fits, with a clear error.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/agent/agent_service.cc   | 70 ++++++++++++++-----
+ .../browser/meridian/agent/agent_tools.json   |  2 +-
+ 2 files changed, 54 insertions(+), 18 deletions(-)
+
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 8406e49db6f..e4729826916 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -14,6 +14,7 @@
+ #include "chrome/browser/meridian/mission/mission_control_factory.h"
+ 
+ #include <algorithm>
++#include <optional>
+ #include <set>
+ #include <utility>
+ 
+@@ -39,6 +40,7 @@
+ #include "base/strings/string_util.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/system/sys_info.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/history/history_service_factory.h"
+@@ -97,6 +99,10 @@
+ #include "ui/compositor/compositor.h"
+ #include "ui/views/widget/widget.h"
+ #include "components/javascript_dialogs/app_modal_dialog_controller.h"
++
++#if BUILDFLAG(IS_MAC)
++#include <sys/clonefile.h>
++#endif
+ #include "components/javascript_dialogs/app_modal_dialog_manager.h"
+ #include "components/javascript_dialogs/app_modal_dialog_queue.h"
+ #include "components/javascript_dialogs/tab_modal_dialog_manager.h"
+@@ -284,9 +290,6 @@ base::expected<std::pair<base::FilePath, int64_t>, std::string> CheckUpload(
+   if (info.is_directory) {
+     return base::unexpected("not a file");
+   }
+-  if (info.size > 1024LL * 1024 * 1024) {
+-    return base::unexpected("file is over 1 GB");
+-  }
+   base::FilePath real = RealFilePath(path);
+   base::FilePath home = base::GetHomeDir();
+   std::vector<base::FilePath> forbidden = {
+@@ -330,20 +333,56 @@ base::expected<std::pair<base::FilePath, int64_t>, std::string> CheckUpload(
+   return std::make_pair(real, info.size);
+ }
+ 
++// "2.7 GB", "3.4 MB", "12 KB".
++std::string UploadSize(int64_t size) {
++  constexpr double kMb = 1024.0 * 1024;
++  if (size >= 1024 * kMb) {
++    return base::StringPrintf("%.1f GB", size / kMb / 1024);
++  }
++  if (size >= kMb) {
++    return base::StringPrintf("%.1f MB", size / kMb);
++  }
++  return base::NumberToString(std::max<int64_t>(1, (size + 512) / 1024)) +
++         " KB";
++}
++
+ // After the person approved `real`: a copy in a private folder of the
+ // profile's parent (cleared at start), so the page gets exactly what was
+-// approved even if the file changes before the form is sent. Blocking.
+-base::FilePath SnapshotUpload(const base::FilePath& real,
+-                              const base::FilePath& user_data) {
++// approved even if the file changes before the form is sent. No size limit:
++// on the Mac's own disk the copy is a clone, made at once and taking no more
++// room; elsewhere it is a real copy, made only when it fits. Blocking.
++base::expected<base::FilePath, std::string> SnapshotUpload(
++    const base::FilePath& real,
++    const base::FilePath& user_data) {
++  constexpr char kUnreadable[] = "couldn't read the file";
+   base::FilePath root = user_data.AppendASCII("Meridian Agent Uploads");
+   base::FilePath dir;
+   if (!base::CreateDirectory(root) ||
+       !MakePrivate(root, 0700) ||
+       !base::CreateTemporaryDirInDir(root, FILE_PATH_LITERAL("upload-"), &dir)) {
+-    return base::FilePath();
++    return base::unexpected(kUnreadable);
+   }
+   base::FilePath copy = dir.Append(real.BaseName());
+-  return base::CopyFile(real, copy) ? copy : base::FilePath();
++#if BUILDFLAG(IS_MAC)
++  if (clonefile(real.value().c_str(), copy.value().c_str(), 0) == 0) {
++    return copy;
++  }
++#endif
++  const std::optional<int64_t> size = base::GetFileSize(real);
++  const std::optional<int64_t> room =
++      base::SysInfo::AmountOfFreeDiskSpace(dir);
++  if (size && room && *size > *room) {
++    base::DeletePathRecursively(dir);
++    return base::unexpected(
++        "not enough free disk space: Meridian gives the site a copy of the "
++        "approved file, which needs " +
++        UploadSize(*size) + ", and " + UploadSize(*room) + " is free");
++  }
++  if (!base::CopyFile(real, copy)) {
++    base::DeletePathRecursively(dir);
++    return base::unexpected(kUnreadable);
++  }
++  return copy;
+ }
+ 
+ // Puts a file into the marked <input type=file> through DevTools
+@@ -4444,12 +4483,7 @@ void AgentService::UploadChecked(
+                                     : offer     ? "the site's upload button"
+                                     : chooser   ? "button"
+                                                 : "file field";
+-            std::string mb =
+-                size >= 1024 * 1024
+-                    ? base::StringPrintf("%.1f MB", size / 1024.0 / 1024.0)
+-                    : base::NumberToString(
+-                          std::max<int64_t>(1, (size + 512) / 1024)) +
+-                          " KB";
++            std::string mb = UploadSize(size);
+             content::WebContents* contents = tab->GetContents();
+             std::string host(contents->GetLastCommittedURL().host());
+             // Read before the call below moves `call` away: the order a
+@@ -4494,14 +4528,16 @@ void AgentService::UploadChecked(
+                                  std::unique_ptr<Call> call, std::string mark,
+                                  bool offer, base::FilePath real,
+                                  std::string mb, std::string label,
+-                                 base::FilePath copy) {
++                                 base::expected<base::FilePath, std::string>
++                                     copied) {
+                                 tabs::TabInterface* tab = handle.Get();
+                                 if (!self || !tab) {
+                                   return call->Fail("the tab is gone");
+                                 }
+-                                if (copy.empty()) {
+-                                  return call->Fail("couldn't read the file");
++                                if (!copied.has_value()) {
++                                  return call->Fail(copied.error());
+                                 }
++                                const base::FilePath& copy = *copied;
+                                 if (offer) {
+                                   return self->OfferUpload(
+                                       handle, std::move(call), real, copy, mb);
+diff --git a/chrome/browser/meridian/agent/agent_tools.json b/chrome/browser/meridian/agent/agent_tools.json
+index 888f7e1c0d2..bc9e399a9c2 100644
+--- a/chrome/browser/meridian/agent/agent_tools.json
++++ b/chrome/browser/meridian/agent/agent_tools.json
+@@ -632,7 +632,7 @@
+  {
+   "name": "upload_file",
+   "access": "write",
+-  "description": "Attach a local file (e.g. an image or video for a post) to a file field on the page: an <input type=file> by element_index or selector; with neither, the only file field on the page. A button that opens the site's file chooser works too (element_index or selector). On a page with no file field and nothing given, the approved file is offered to the next file chooser this tab opens within 30 seconds: then click the site's own upload button. The user always confirms the exact file in a native dialog; files with keys or credentials are refused.",
++  "description": "Attach a local file of any size (e.g. an image or video for a post) to a file field on the page: an <input type=file> by element_index or selector; with neither, the only file field on the page. A button that opens the site's file chooser works too (element_index or selector). On a page with no file field and nothing given, the approved file is offered to the next file chooser this tab opens within 30 seconds: then click the site's own upload button. The user always confirms the exact file in a native dialog; files with keys or credentials are refused.",
+   "input_schema": {
+    "type": "object",
+    "properties": {
