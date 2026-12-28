@@ -119,6 +119,8 @@
   document.documentElement.append(style);
 
   const str = (v) => String(v ?? '');
+  // A chat's own copy of the project, by its slug (chat_copies.h).
+  const copyArg = (o) => (typeof o?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(o.copy) ? { copy: o.copy } : {});
   window.workbench = {
     // The system the page runs on, as Node names it: Ctrl or ⌘, Finder or a folder, how paths are quoted.
     platform: /^Win/.test(navigator.platform) ? 'win32' : /^Mac/.test(navigator.platform) ? 'darwin' : 'linux',
@@ -137,8 +139,11 @@
     recentProjects: () => invoke('recentProjects'),
     setPreviewUrl: (url) => invoke('setPreviewUrl', str(url)),
 
-    list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden }),
-    read: (rel) => invoke('read', str(rel)),
+    // `copy`: a chat's own copy of the project (its slug) instead of the project itself.
+    list: (rel, opts) => invoke('list', str(rel), { showHidden: !!opts?.showHidden, ...copyArg(opts) }),
+    read: (rel, opts) => invoke('read', str(rel), copyArg(opts)),
+    readImage: (rel, opts) => invoke('readImage', str(rel), copyArg(opts)),
+    fileNames: (opts) => invoke('fileNames', '', copyArg(opts)),
     stat: (rel) => invoke('stat', str(rel)),
     write: (rel, content) => invoke('write', str(rel), str(content)),
     create: (rel, kind) => invoke('create', str(rel), kind === 'dir' ? 'dir' : 'file'),
@@ -171,7 +176,8 @@
       ...(typeof opts?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(opts.copy) ? { copy: opts.copy } : {}),
       ...(opts?.studio === true && typeof opts?.taskDir === 'string' && opts.taskDir && !/[\/\\]|^\./.test(opts.taskDir) ? { taskDir: opts.taskDir.slice(0, 255) } : {}),
       // Studio's switcher: the model the agent starts with (checked again in C++: IsAgentModelName).
-      ...(opts?.studio === true && typeof opts?.model === 'string' && /^[A-Za-z0-9._:\/@\[\]-]{1,100}$/.test(opts.model) && !opts.model.startsWith('-') ? { model: opts.model } : {}),
+      ...(typeof opts?.model === 'string' && /^[A-Za-z0-9._:\/@\[\]-]{1,100}$/.test(opts.model) && !opts.model.startsWith('-') ? { model: opts.model } : {}),
+      ...(/^(low|medium|high|xhigh|max)$/.test(opts?.effort) ? { effort: opts.effort } : {}),
     }),
     ptyList: () => invoke('ptyList'),
     // Whether the installed agents that can tell are signed in: { claude: true|false|null, … }.
@@ -252,7 +258,7 @@
     hubCreate: (opts) => invoke('hubCreate', { name: str(opts?.name), template: str(opts?.template), git: opts?.git !== false, skills: opts?.skills !== false }),
     hubInfo: () => invoke('hubInfo'),
     // Source Control: git and gh in the project (only the commands the panel uses).
-    git: (args, opts) => invoke('git', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
+    git: (args, opts) => invoke('git', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined, ...copyArg(opts) }),
     gh: (args, opts) => invoke('gh', (Array.isArray(args) ? args : []).slice(0, 200).map(str), { stdin: opts?.stdin === undefined ? undefined : str(opts.stdin), repo: opts?.repo ? str(opts.repo) : undefined }),
     gitInfo: () => invoke('gitInfo'),
     // A chat's own copy of the project (git worktree next to it): 'create' {name}, 'install', 'changes',

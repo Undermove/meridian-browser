@@ -14,7 +14,7 @@
   // `stop`: the key that stops a turn.
   const BUSY = /esc to (interrupt|cancel|stop)|esc interrupt|press esc to stop|ctrl\+c to (stop|cancel|interrupt)/i;
   const AGENTS = {
-    claude: { label: 'Claude Code', short: 'Claude', hooks: true, record: 'claude', models: ['opus', 'sonnet', 'haiku'], stop: '\x1b' },
+    claude: { label: 'Claude Code', short: 'Claude', hooks: true, record: 'claude', stop: '\x1b' },
     codex: { label: 'Codex', record: 'codex', stop: '\x1b' },
     gemini: { label: 'Gemini', record: 'gemini', stop: '\x1b' },
     copilot: { label: 'Copilot', record: 'copilot', stop: '\x1b' },

@@ -1,0 +1,434 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Mon, 28 Dec 2026 22:54:50 +0400
+Subject: [PATCH 612/612] Meridian: files of a chat's own copy, pictures and
+ file names for Studio; a chat's model and effort
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/workbench/agents.cc   |  20 +++
+ chrome/browser/meridian/workbench/agents.h    |  10 +-
+ .../meridian/workbench/agents_unittest.cc     |   4 +
+ .../browser/meridian/workbench/project_fs.cc  |  38 +++++
+ .../browser/meridian/workbench/project_fs.h   |   3 +
+ .../meridian/workbench/project_fs_unittest.cc |  19 +++
+ .../meridian/workbench/workbench_handler.cc   | 138 ++++++++++++++++--
+ 7 files changed, 217 insertions(+), 15 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/agents.cc b/chrome/browser/meridian/workbench/agents.cc
+index 4f23375b96f..c04274d21f4 100644
+--- a/chrome/browser/meridian/workbench/agents.cc
++++ b/chrome/browser/meridian/workbench/agents.cc
+@@ -265,6 +265,11 @@ bool IsAgentModelName(std::string_view model) {
+   });
+ }
+ 
++bool IsAgentEffort(std::string_view effort) {
++  return effort == "low" || effort == "medium" || effort == "high" ||
++         effort == "xhigh" || effort == "max";
++}
++
+ std::string FindExecutable(const std::string& name,
+                            const std::string& search_path) {
+   return ai::FindProgram(name, search_path);
+@@ -485,6 +490,21 @@ base::expected<LaunchSpec, std::string> MakeLaunchSpec(
+     spec.argv.push_back("--model");
+     spec.argv.push_back(bridge.model);
+   }
++  // How hard it thinks. (Claude Code: only one that knows the option, an
++  // older one wouldn't start. Codex has no "max".)
++  if (IsAgentEffort(bridge.effort)) {
++    if (kind == "claude" &&
++        ai::CliHasOption(spec.argv[0], "--effort", search_path)) {
++      spec.argv.push_back("--effort");
++      spec.argv.push_back(bridge.effort);
++    } else if (kind == "codex") {
++      spec.argv.push_back("-c");
++      spec.argv.push_back(
++          "model_reasoning_effort=\"" +
++          (bridge.effort == "max" ? std::string("xhigh") : bridge.effort) +
++          "\"");
++    }
++  }
+   // Studio's rules, by the agent's own means (the others: in the first
+   // message, StudioIntroInMessage).
+   const std::string& rules = bridge.studio_rules;
+diff --git a/chrome/browser/meridian/workbench/agents.h b/chrome/browser/meridian/workbench/agents.h
+index 5733917ca27..15c376243ce 100644
+--- a/chrome/browser/meridian/workbench/agents.h
++++ b/chrome/browser/meridian/workbench/agents.h
+@@ -59,9 +59,12 @@ struct McpBridge {
+   // file for OpenCode and Copilot. The others get it with their first message
+   // (StudioIntroInMessage). "": not a Studio session.
+   std::string studio_rules;
+-  // Studio: the model picked in Studio's switcher (IsAgentModelName), "" =
+-  // the agent's own.
++  // The model picked in Studio's switcher (IsAgentModelName), "" = the
++  // agent's own.
+   std::string model;
++  // How hard it thinks, picked there too (IsAgentEffort), "" = the agent's
++  // own. Claude Code and Codex.
++  std::string effort;
+   // Studio: the task's own folder in Studio's home (empty: the person's own
+   // folder). Cursor reads MCP servers only from a project's
+   // .cursor/mcp.json, so Studio writes one there, in its own folders only.
+@@ -77,6 +80,9 @@ bool StudioIntroInMessage(const std::string& kind);
+ // [ ], at most 100 characters ("sonnet", "gpt-5.5-codex",
+ // "anthropic/claude-sonnet-4-5").
+ bool IsAgentModelName(std::string_view model);
++// Whether `effort` is one of Claude Code's levels: low, medium, high, xhigh,
++// max.
++bool IsAgentEffort(std::string_view effort);
+ 
+ // A terminal kind that runs agent <id>'s install command ("install:gemini").
+ inline constexpr char kInstallPrefix[] = "install:";
+diff --git a/chrome/browser/meridian/workbench/agents_unittest.cc b/chrome/browser/meridian/workbench/agents_unittest.cc
+index 68d678a051d..d6d7d2a6e8a 100644
+--- a/chrome/browser/meridian/workbench/agents_unittest.cc
++++ b/chrome/browser/meridian/workbench/agents_unittest.cc
+@@ -321,6 +321,7 @@ TEST(WorkbenchAgentsTest, StudioRulesAndToolsReachEveryAgent) {
+   McpBridge bridge{"/M/Meridian", {"--mcp-bridge", "--user-data-dir=/u"}};
+   bridge.studio_rules = "STUDIO RULES";
+   bridge.model = "gpt-5.5";
++  bridge.effort = "max";
+   bridge.studio_task_dir = task;
+   auto spec = [&](const char* kind) {
+     base::expected<LaunchSpec, std::string> s =
+@@ -351,6 +352,8 @@ TEST(WorkbenchAgentsTest, StudioRulesAndToolsReachEveryAgent) {
+   LaunchSpec claude = spec("claude");
+   bridge.secret_names.clear();
+   EXPECT_TRUE(has(claude, "--model", "gpt-5.5"));
++  // (A Claude Code whose --help doesn't list --effort isn't given it.)
++  EXPECT_EQ(std::ranges::count(claude.argv, "--effort"), 0);
+   EXPECT_EQ(std::ranges::count(claude.argv, "--append-system-prompt"), 1);
+   auto append = std::ranges::find(claude.argv, "--append-system-prompt");
+   ASSERT_NE(append, claude.argv.end());
+@@ -363,6 +366,7 @@ TEST(WorkbenchAgentsTest, StudioRulesAndToolsReachEveryAgent) {
+   LaunchSpec codex = spec("codex");
+   EXPECT_TRUE(has(codex, "-c", "developer_instructions=\"STUDIO RULES\""));
+   EXPECT_TRUE(has(codex, "--model", "gpt-5.5"));
++  EXPECT_TRUE(has(codex, "-c", "model_reasoning_effort=\"xhigh\""));
+   EXPECT_TRUE(has(codex, "-c", "mcp_servers.meridian.command=\"/M/Meridian\""));
+ 
+   // OpenCode: an instructions file in its private config.
+diff --git a/chrome/browser/meridian/workbench/project_fs.cc b/chrome/browser/meridian/workbench/project_fs.cc
+index 043bf072c03..145b7d8154a 100644
+--- a/chrome/browser/meridian/workbench/project_fs.cc
++++ b/chrome/browser/meridian/workbench/project_fs.cc
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <deque>
+ #include <set>
+ 
+ #include "base/containers/span.h"
+@@ -49,6 +50,7 @@ namespace {
+ constexpr int64_t kMaxOpenBytes = 5 * 1024 * 1024;
+ constexpr size_t kMaxWriteBytes = 20 * 1024 * 1024;
+ constexpr size_t kMaxEntries = 5000;
++constexpr size_t kMaxNames = 50000;
+ 
+ const std::set<std::string>& HiddenByDefault() {
+   static const base::NoDestructor<std::set<std::string>> hidden(
+@@ -304,6 +306,42 @@ base::expected<base::DictValue, std::string> ProjectFs::List(
+       .Set("truncated", seen > kMaxEntries);
+ }
+ 
++base::DictValue ProjectFs::Names() const {
++  base::ListValue files;
++  bool truncated = false;
++  // Folder by folder, the nearest first: a huge project is cut at its depths.
++  std::deque<base::FilePath> folders = {root_};
++  while (!folders.empty() && !truncated) {
++    const base::FilePath dir = folders.front();
++    folders.pop_front();
++    base::FileEnumerator e(
++        dir, false,
++        base::FileEnumerator::FILES | base::FileEnumerator::DIRECTORIES |
++            kShowSymLinks);
++    for (base::FilePath path = e.Next(); !path.empty(); path = e.Next()) {
++      if (HiddenByDefault().contains(path.BaseName().AsUTF8Unsafe())) {
++        continue;
++      }
++      struct stat lst;
++      if (lstat(path.AsUTF8Unsafe().c_str(), &lst) != 0) {
++        continue;
++      }
++      if (S_ISDIR(lst.st_mode)) {
++        folders.push_back(path);
++      } else if (S_ISREG(lst.st_mode)) {
++        if (files.size() >= kMaxNames) {
++          truncated = true;
++          break;
++        }
++        files.Append(Rel(path));
++      }
++    }
++  }
++  return base::DictValue()
++      .Set("files", std::move(files))
++      .Set("truncated", truncated);
++}
++
+ base::expected<base::DictValue, std::string> ProjectFs::Read(
+     const std::string& rel) const {
+   ASSIGN_OR_RETURN(base::FilePath abs, Resolve(rel, true));
+diff --git a/chrome/browser/meridian/workbench/project_fs.h b/chrome/browser/meridian/workbench/project_fs.h
+index 0de4b46bfd6..b1c9fb10d97 100644
+--- a/chrome/browser/meridian/workbench/project_fs.h
++++ b/chrome/browser/meridian/workbench/project_fs.h
+@@ -48,6 +48,9 @@ class ProjectFs {
+   // error if it is larger than `max_bytes`.
+   base::expected<std::string, std::string> ReadBytes(const std::string& rel,
+                                                      int64_t max_bytes) const;
++  // The paths of every file, for going to one by its name: {files,
++  // truncated}. Not in the folders List() hides, nor through links.
++  base::DictValue Names() const;
+   // {exists, mtimeMs?, size?, dir?}
+   base::DictValue Stat(const std::string& rel) const;
+   // {path, mtimeMs, size}
+diff --git a/chrome/browser/meridian/workbench/project_fs_unittest.cc b/chrome/browser/meridian/workbench/project_fs_unittest.cc
+index f9e74c86475..17e70f7b2ab 100644
+--- a/chrome/browser/meridian/workbench/project_fs_unittest.cc
++++ b/chrome/browser/meridian/workbench/project_fs_unittest.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "chrome/browser/meridian/workbench/project_fs.h"
+ 
++#include <set>
++#include <string>
++
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "chrome/browser/meridian/real_path.h"
+@@ -58,6 +61,22 @@ TEST_F(ProjectFsTest, ListsFoldersFirstAndHidesNoise) {
+             expected.size() + 1);
+ }
+ 
++TEST_F(ProjectFsTest, NamesEveryFileButNotNoiseOrLinks) {
++  ASSERT_TRUE(base::WriteFile(root_.AppendASCII("node_modules/dep.js"), "x"));
++  ASSERT_TRUE(base::WriteFile(root_.AppendASCII(".env"), "x"));
++  ASSERT_TRUE(base::CreateDirectory(root_.AppendASCII("src/deep")));
++  ASSERT_TRUE(base::WriteFile(root_.AppendASCII("src/deep/b.js"), "x"));
++  base::DictValue names = fs_->Names();
++  std::set<std::string> files;
++  for (const base::Value& f : *names.FindList("files")) {
++    files.insert(f.GetString());
++  }
++  // "up" leads out of the project, "link.txt" too: neither is followed.
++  EXPECT_EQ(files,
++            (std::set<std::string>{".env", "src/app.js", "src/deep/b.js"}));
++  EXPECT_FALSE(names.FindBool("truncated").value_or(true));
++}
++
+ TEST_F(ProjectFsTest, RefusesEverythingOutside) {
+   EXPECT_FALSE(fs_->Read("../secret.txt").has_value());
+   EXPECT_FALSE(fs_->Read(base_.AppendASCII("secret.txt").AsUTF8Unsafe()).has_value());
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index 7e55e673640..5229278e2e8 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -13,6 +13,7 @@
+ 
+ #include "base/process/process_iterator.h"
+ #include "base/base64.h"
++#include "base/containers/fixed_flat_map.h"
+ #include "base/command_line.h"
+ #include "base/files/file_util.h"
+ #include "base/json/json_reader.h"
+@@ -229,6 +230,44 @@ WorkbenchHandler::Result Wrap(base::expected<T, std::string> r) {
+   return base::Value(std::move(*r));
+ }
+ 
++constexpr char kNoCopy[] = "This chat’s copy of the project is gone.";
++
++// The project, or the chat's own copy of it named by `slug`. Only a real
++// worktree of this project counts, never another folder of that name. Blocks.
++std::optional<ProjectFs> CopyOrProject(const ProjectFs& project,
++                                       const std::string& slug) {
++  if (slug.empty()) {
++    return project;
++  }
++  if (!IsChatCopySlug(slug)) {
++    return std::nullopt;
++  }
++  const base::FilePath dir = ChatCopyPath(project.root(), slug);
++  if (!IsChatCopyOf(project.root(), dir)) {
++    return std::nullopt;
++  }
++  return ProjectFs::Open(dir);
++}
++
++// The type of a picture the Files panel shows, by its name; "" for others.
++// (SVG goes into an <img>, where it runs no scripts.)
++std::string_view ImageTypeOf(const std::string& rel) {
++  const std::string name = base::ToLowerASCII(rel);
++  constexpr auto kTypes = base::MakeFixedFlatMap<std::string_view, std::string_view>({
++      {".avif", "image/avif"}, {".bmp", "image/bmp"},
++      {".gif", "image/gif"},   {".ico", "image/x-icon"},
++      {".jpeg", "image/jpeg"}, {".jpg", "image/jpeg"},
++      {".png", "image/png"},   {".svg", "image/svg+xml"},
++      {".webp", "image/webp"},
++  });
++  const size_t dot = name.rfind('.');
++  if (dot == std::string::npos) {
++    return std::string_view();
++  }
++  auto it = kTypes.find(std::string_view(name).substr(dot));
++  return it == kTypes.end() ? std::string_view() : it->second;
++}
++
+ // Claude Code --settings with the secret-file guard: one blocking
+ // PreToolUse hook (`Meridian --secret-guard`). --settings outranks the
+ // project's .claude/settings*.json, so a repository can't switch it off.
+@@ -1448,20 +1487,70 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+   }
+   bool hidden = params.size() > 1 && params[1].is_dict() &&
+                 params[1].GetDict().FindBool("showHidden").value_or(false);
++  // A chat with its own copy of the project: its files are in the copy.
++  std::string copy_slug;
++  if (params.size() > 1 && params[1].is_dict()) {
++    if (const std::string* slug = params[1].GetDict().FindString("copy")) {
++      copy_slug = *slug;
++    }
++  }
+   if (method == "list") {
+     return OnProject(base::BindOnce(
+-                         [](std::string rel, bool hidden, const ProjectFs& p) {
+-                           return Wrap(p.List(rel, hidden));
++                         [](std::string rel, bool hidden, std::string copy_slug,
++                            const ProjectFs& p) -> Result {
++                           std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
++                           return fs ? Wrap(fs->List(rel, hidden))
++                                     : base::unexpected(kNoCopy);
+                          },
+-                         a, hidden),
++                         a, hidden, copy_slug),
+                      std::move(reply));
+   }
+   if (method == "read") {
+     return OnProject(base::BindOnce(
+-                         [](std::string rel, const ProjectFs& p) {
+-                           return Wrap(p.Read(rel));
++                         [](std::string rel, std::string copy_slug,
++                            const ProjectFs& p) -> Result {
++                           std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
++                           return fs ? Wrap(fs->Read(rel))
++                                     : base::unexpected(kNoCopy);
+                          },
+-                         a),
++                         a, copy_slug),
++                     std::move(reply));
++  }
++  if (method == "readImage") {
++    // A picture of the project, to look at: {type, base64}.
++    return OnProject(
++        base::BindOnce(
++            [](std::string rel, std::string copy_slug,
++               const ProjectFs& p) -> Result {
++              const std::string_view type = ImageTypeOf(rel);
++              if (type.empty()) {
++                return base::unexpected("not a picture");
++              }
++              std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
++              if (!fs) {
++                return base::unexpected(kNoCopy);
++              }
++              base::expected<std::string, std::string> bytes =
++                  fs->ReadBytes(rel, 16 << 20);
++              if (!bytes.has_value()) {
++                return base::unexpected(bytes.error());
++              }
++              return base::Value(base::DictValue()
++                                     .Set("type", type)
++                                     .Set("base64", base::Base64Encode(*bytes)));
++            },
++            a, copy_slug),
++        std::move(reply));
++  }
++  if (method == "fileNames") {
++    // Every file's path, for going to one by its name: {files, truncated}.
++    return OnProject(base::BindOnce(
++                         [](std::string copy_slug, const ProjectFs& p) -> Result {
++                           std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
++                           return fs ? Result(base::Value(fs->Names()))
++                                     : base::unexpected(kNoCopy);
++                         },
++                         copy_slug),
+                      std::move(reply));
+   }
+   if (method == "droppedPaths") {
+@@ -2827,6 +2916,19 @@ void WorkbenchHandler::HubCall(const std::string& method,
+         other_repo = true;
+       }
+     }
++    // A chat's own copy of the project: for viewing too.
++    bool in_copy = false;
++    if (params.size() > 1 && params[1].is_dict()) {
++      if (const std::string* copy = params[1].GetDict().FindString("copy");
++          copy && !copy->empty()) {
++        if (!IsChatCopySlug(*copy)) {
++          return std::move(reply).Run(base::unexpected(kNoCopy));
++        }
++        git_root = ChatCopyPath(project_->root(), *copy);
++        other_repo = true;
++        in_copy = true;
++      }
++    }
+     const bool is_git = method != "gh";
+     if (method != "gitInfo") {
+       std::string why =
+@@ -2842,8 +2944,12 @@ void WorkbenchHandler::HubCall(const std::string& method,
+          base::TaskPriority::USER_VISIBLE},
+         base::BindOnce(
+             [](std::string method, base::FilePath root,
++               std::optional<base::FilePath> copy_of,
+                std::vector<std::string> args,
+                std::optional<std::string> stdin_text) -> Result {
++              if (copy_of && !IsChatCopyOf(*copy_of, root)) {
++                return base::unexpected(kNoCopy);
++              }
+               std::map<std::string, std::string> env = TerminalEnv();
+               std::string git = GitPath(env["PATH"]);
+               std::string gh = FindExecutable("gh", env["PATH"]);
+@@ -2863,7 +2969,9 @@ void WorkbenchHandler::HubCall(const std::string& method,
+                                                args, stdin_text,
+                                                std::move(env)));
+             },
+-            method, git_root, std::move(args), std::move(stdin_text)),
++            method, git_root,
++            in_copy ? std::make_optional(project_->root()) : std::nullopt,
++            std::move(args), std::move(stdin_text)),
+         base::BindOnce([](Reply reply, Result r) { std::move(reply).Run(std::move(r)); },
+                        std::move(reply)));
+     return;
+@@ -4438,17 +4546,21 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+   }
+   if (studio) {
+     bridge.studio_rules = StudioRules();
+-    // The model picked in Studio's switcher (else the agent's own; Claude
+-    // Code on Pro: StudioDefaultModel below).
+-    if (const std::string* model = opts.FindString("model");
+-        model && IsAgentModelName(*model)) {
+-      bridge.model = *model;
+-    }
+     if (!task_dir.empty()) {
+       bridge.studio_task_dir =
+           project_->root().Append(base::FilePath::FromUTF8Unsafe(task_dir));
+     }
+   }
++  // The model and how hard it thinks, picked in Studio's switcher (else the
++  // agent's own; Studio's own tasks on Pro: StudioDefaultModel below).
++  if (const std::string* model = opts.FindString("model");
++      model && IsAgentModelName(*model)) {
++    bridge.model = *model;
++  }
++  if (const std::string* effort = opts.FindString("effort");
++      effort && IsAgentEffort(*effort)) {
++    bridge.effort = *effort;
++  }
+   bridge.command = base::CommandLine::ForCurrentProcess()->GetProgram().AsUTF8Unsafe();
+   bridge.args = {"--mcp-bridge",
+                  "--user-data-dir=" + profile_->GetPath().DirName().AsUTF8Unsafe()};

@@ -371,8 +371,9 @@ function stBuild() {
         <div class="st-composer">
           <div class="st-chips" id="st-chips"></div>
           <form class="st-input" id="st-form">
+            <div class="st-mention" id="st-mention" role="listbox" hidden></div>
             <textarea id="st-input" rows="1" placeholder="${esc(w.placeholder)}" aria-label="${esc(w.placeholder)}"></textarea>
-            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
+            <div class="st-input-row"><button type="button" class="st-pick-btn" id="st-pick-btn" hidden title="${esc(w.pickTitle)}" aria-label="${esc(w.pickTitle)}" aria-pressed="false">${stCursorIcon()}</button><div class="st-mode" id="st-model"></div><div class="st-mode" id="st-llm" hidden></div><div class="st-mode" id="st-mode" hidden></div><div class="grow"></div>
               <button type="submit" class="st-send" id="st-send" title="${esc(w.send)}" aria-label="${esc(w.send)}">${icon('arrowUp', 16)}</button></div>
           </form>
           <div class="st-limit" id="st-limit" hidden></div>
@@ -488,16 +489,16 @@ function stBuild() {
   });
   document.addEventListener('pointerdown', (e) => { if (ST.modeMenu && !e.target.closest('#st-mode')) { ST.modeMenu = false; stRender(); } });
   $('#st-model', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-llm-open]')) { ST.llmMenu = !ST.llmMenu; ST.whoMore = false; stRender(); return; }
+    if (e.target.closest('[data-who-open]')) { ST.whoMenu = !ST.whoMenu; ST.whoMore = false; stRender(); return; }
     if (e.target.closest('[data-who-more]')) { ST.whoMore = !ST.whoMore; stRender(); return; }
     const install = e.target.closest('[data-who-install]');
-    if (install) { ST.llmMenu = false; stShow('workbench'); if (typeof installAgent === 'function') installAgent(install.dataset.whoInstall); return; }
+    if (install) { ST.whoMenu = false; stShow('workbench'); if (typeof installAgent === 'function') installAgent(install.dataset.whoInstall); return; }
     const agent = e.target.closest('[data-agent]');
-    if (agent) { stSetAgent(agent.dataset.agent); return; }
-    const pick = e.target.closest('[data-llm]');
-    if (pick) stSetLlm(stCurrent(), pick.dataset.llm);
+    if (agent) stSetAgent(agent.dataset.agent);
   });
-  document.addEventListener('pointerdown', (e) => { if (ST.llmMenu && !e.target.closest('#st-model')) { ST.llmMenu = false; stRender(); } });
+  stmBuild(el);
+  stnBuild(el, ST.lang);
+  document.addEventListener('pointerdown', (e) => { if (ST.whoMenu && !e.target.closest('#st-model')) { ST.whoMenu = false; stRender(); } });
   $('#st-input', el).addEventListener('input', () => { stGrow(); stRenderSend(stCurrent()); });
   $('#st-input', el).addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); stSubmit(); }
@@ -577,7 +578,8 @@ function stRender() {
   stRenderResultBar(t);
   stRenderSend(t);
   stRenderMode(t);
-  stRenderLlm(t);
+  stRenderWho(t);
+  stmRender(t);
   stReport();
   stUnscroll();
 }
@@ -992,12 +994,31 @@ function stHasRunningStep(m) {
   return !!turn?.items.some((it) => it.type === 'steps' && it.steps.some((s) => s.state === 'running'));
 }
 
-// Light formatting of Claude's text: paragraphs, **bold**, `code` shown plain, lists.
+// Light formatting of Claude's text: paragraphs, **bold**, lists, tables, blocks of code, `code`; a
+// file's name in `…` or in a link opens it in Files (studio-files.js).
 function stText(text) {
   const lines = String(text).split('\n');
   let out = '', list = false;
-  for (const raw of lines) {
-    const line = raw.trimEnd();
+  const cells = (row) => row.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => stInline(c.trim().replace(/\\\|/g, '|')));
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (list) { out += '</ul>'; list = false; }
+      const code = [];
+      // (No end yet: the answer is still being written.)
+      while (++i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i]);
+      out += `<div class="st-pre"><button type="button" data-copycode title="${esc(stfw().copyCode)}" aria-label="${esc(stfw().copyCode)}">${icon('copy', 13)}</button><pre>${esc(code.join('\n'))}</pre></div>`;
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$/.test(lines[i + 1] || '')) {
+      if (list) { out += '</ul>'; list = false; }
+      const rows = [];
+      for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(cells(lines[i]));
+      i--;
+      out += `<div class="st-tbl"><table><tr>${cells(line).map((c) => `<th>${c}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
+      continue;
+    }
     const li = /^\s*(?:[-*•]|\d+\.)\s+(.*)$/.exec(line);
     if (li) { if (!list) { out += '<ul>'; list = true; } out += `<li>${stInline(li[1])}</li>`; continue; }
     if (list) { out += '</ul>'; list = false; }
@@ -1012,8 +1033,22 @@ const stInline = (s) => {
   // [[pin: selector | text]] reads as a numbered pin with its text.
   let n = 0;
   const out = esc(s).replace(/\[\[pin:\s*[^|\]]{1,300}\|\s*([^\]]{1,400})\]\]/g, (_, text) => `<span class="st-pin">${++n}</span> ${text}`);
-  return out.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '$1');
+  // `code` and [text](file) are set aside first: a ** inside them is not bold.
+  const kept = [];
+  const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+  return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`))
+    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, text, to) => { const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : all; })
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
 };
+// A path of a file, maybe with a line («src/app.js:12», «app.js#L12»), as a button; '' for anything
+// else. (Both are escaped already.)
+function stFileRef(path, text) {
+  const m = /^((?:[A-Za-z]:[\\/]|~?\/)?[\w@.()[\]+ -]*(?:[\\/][\w@.()[\]+ -]+)*\.[A-Za-z][A-Za-z0-9]{0,9}|(?:[\w@.-]+\/)+[\w@.-]+)(?:(?::|#L)(\d{1,7})(?:[-:]L?\d+)?)?$/.exec(path);
+  if (!m || /\s{2}|^\s|^\.+$/.test(m[1]) || (!/[\\/]/.test(m[1]) && !ST_FILE_EXT.test(m[1]))) return '';
+  return `<button type="button" class="st-code" data-openfile="${m[1]}"${m[2] ? ` data-line="${m[2]}"` : ''}>${text}</button>`;
+}
+// (A name without a folder is a file only with an ending files have: `app.js`, not `Math.max`.)
+const ST_FILE_EXT = /\.(?:[cm]?[jt]sx?|json[c5]?|md|mdx|txt|html?|css|s[ac]ss|less|vue|svelte|astro|py|rb|go|rs|java|kts?|cs|csproj|sln|fs|cpp|cc|cxx|c|h|hpp|mm?|swift|php|sh|bash|zsh|ps1|bat|sql|ya?ml|toml|ini|cfg|conf|env|xml|svg|png|jpe?g|gif|webp|lock|gradle|proto|graphql|tf|dart|lua|ex|exs|scala|r|ipynb|csv)$/i;
 
 const stCommandOf = (tool, input) => (/^(Bash|PowerShell)$/.test(tool || '') && typeof input?.command === 'string' ? input.command.replace(/\s+/g, ' ').trim() : '');
 function stStepHtml(s, live, progress, status = 'work', checked = true) {
@@ -1521,6 +1556,10 @@ function stOnResultClick(e) {
 
 async function stOnFeedClick(e) {
   if (stHelloClick(e) || stWorkClick(e)) return;
+  const file = e.target.closest('[data-openfile]');
+  if (file) { stfGo(file.dataset.openfile, Number(file.dataset.line) || 0); return; }
+  const code = e.target.closest('[data-copycode]');
+  if (code) { navigator.clipboard.writeText(code.parentElement.querySelector('pre').textContent).then(() => toast(stfw().copied), () => {}); return; }
   const ed = e.target.closest('[data-edit], [data-edit-go], [data-edit-cancel]');
   if (ed) {
     const t = stCurrent();
@@ -1650,6 +1689,7 @@ async function stSubmit() {
     stRender();
     return;
   }
+  const words = text;  // (The chat is named after these, not after the notes.)
   if (!ST.sending) text = stWithNotes(text);
   // Pictures put into the box (dropped or pasted) go with the message as their paths: Claude Code reads them.
   if (text && ST.attach?.length) {
@@ -1669,19 +1709,19 @@ async function stSubmit() {
       const again = t && t.exited && !stTask(t).model.turns.length ? t : null;
       // Its own folder in Studio's home ("" in the person's folder: it works there).
       let taskDir = again?.taskDir || '';
-      if (!again) { try { taskDir = (await wb.studioTaskFolder(text)) || ''; } catch {} }
+      if (!again) { try { taskDir = (await wb.studioTaskFolder(words || text)) || ''; } catch {} }
       if (again && typeof killTerm === 'function') await killTerm(again, { quiet: true });
       // Whoever the switcher says (Claude Code: the model picked before the task began, by its flag).
       const kind = stAgentForNew();
       const home = stAtHome();
-      const model = kind === 'claude' && ST.nextLlm && (!home || ST.nextLlm !== 'sonnet') ? ST.nextLlm : '';
+      const asked = stmForNew(kind, home);
       // In a repository the agent is the person's own, as in the Workbench: Studio's rules (work on
       // copies, never the originals) are for its own folder only.
-      t = await launch(kind, home ? { studio: true, taskDir, ...(model ? { model } : {}) } : COPY.on && SCM.repo ? { copy: true } : {});
+      t = await launch(kind, { ...(home ? { studio: true, taskDir } : COPY.on && SCM.repo ? { copy: true } : {}), ...asked });
       if (!t) { toast(STW().notStarted); return; }
-      if (model) stTask(t).llmPick = home ? model : '';
+      stmStarted(t, asked);
       // Named after what the person asked, from the start (never «Untitled»).
-      t.custom = StudioWords.taskName(text);
+      t.custom = StudioWords.taskName(words || text);
       if (typeof syncTermMeta === 'function') syncTermMeta(t);
       ST.current = t.id;
       stTask(t);
@@ -1708,8 +1748,6 @@ async function stSubmit() {
         return;
       }
       if (ST.attachShown) { stSaid(stTask(t), ST.attachShown.full, ST.attachShown.shown); ST.attachShown = null; }
-      if (model && !home) { stTask(t).llmPick = model; wb.ptyWrite(t.id, `/model ${model}`); await stSleep(150); wb.ptyWrite(t.id, '\r'); await stSleep(700); }
-      ST.nextLlm = '';
       // Studio's rules, for an agent that only gets them with its first message.
       const first = StudioAgents.withIntro(t.studioIntro, text);
       stType(t, first);
@@ -2484,34 +2522,14 @@ function stRenderMode(t) {
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 
-// Who works: the agent and, for Claude Code, its model (Opus / Sonnet / Haiku, as in Claude Desktop)
-// — one button under the box. The current model is the one that answered last; a new task shows the
-// picked one (Sonnet: Studio's default). Another agent in a running task starts a new task with it
-// (a conversation doesn't move between agents). The agents to install are under «Ещё…».
-const ST_LLMS = ['opus', 'sonnet', 'haiku'];
-const stLlmOf = (id) => ST_LLMS.find((x) => String(id || '').includes(x)) || '';
-function stLlmNow(t) {
-  const k = t && stTask(t);
-  // (In a repository the model is the person's own setting until one is picked or has answered: '').
-  const own = t ? !t.studio : !stAtHome();
-  return (k && (k.llmPick || stLlmOf(k.model.llm))) || (!t && ST.nextLlm) || (own ? '' : 'sonnet');
-}
-async function stSetLlm(t, want) {
-  ST.llmMenu = false;
-  if (!ST_LLMS.includes(want)) return stRender();
-  if (!t || t.exited) { ST.nextLlm = want; return stRender(); }
-  if (!stIsClaude(t)) return stRender();
-  const k = stTask(t);
-  if (stStatus(t) === 'work' || stStatus(t) === 'needs') { toast(STW().cc.modelLater); k.llmWant = want; return stRender(); }
-  k.llmPick = want;
-  wb.ptyWrite(t.id, `/model ${want}`);
-  setTimeout(() => wb.ptyWrite(t.id, '\r'), 120);
-  stRender();
-}
+// Who works: the agent, one button under the box (its model is the button beside it, studio-model.js).
+// Another agent in a running task starts a new task with it (a conversation doesn't move between
+// agents). The agents to install are under «Ещё…».
 function stSetAgent(kind) {
-  ST.llmMenu = false;
+  ST.whoMenu = false;
   ST.whoMore = false;
   if (!StudioAgents.isAgent(kind)) return stRender();
+  if (kind !== stmKind(stCurrent())) ST.nextLlm = '';  // (Another agent's model.)
   ST.agent = kind;
   try { localStorage.setItem(ST_AGENT_KEY, kind); } catch {}
   const t = stCurrent();
@@ -2524,29 +2542,22 @@ function stSetAgent(kind) {
   stRender();
 }
 const stMarkHtml = (kind) => `<span class="st-who-mark">${typeof agentLogoSvg === 'function' ? agentLogoSvg(kind, 14) : ''}</span>`;
-function stRenderLlm(t) {
+function stRenderWho(t) {
   const w = STW();
   const box = $('#st-model');
   if (!box) return;
-  const k = t && stTask(t);
-  // A switch asked for while Claude worked: now that it's done.
-  if (k?.llmWant && stStatus(t) !== 'work' && stStatus(t) !== 'needs') { const x = k.llmWant; k.llmWant = ''; stSetLlm(t, x); }
   const kind = t && !t.exited ? t.kind : stAgentForNew();
-  const now = stLlmNow(t && !t.exited ? t : null);
-  // Another agent's model, as it said (gpt-5.5-codex), when its record says.
-  const other = kind !== 'claude' && k?.model.llm ? String(k.model.llm).split('/').pop().slice(0, 28) : '';
-  const name = kind === 'claude' ? [StudioAgents.shortName(kind), w.cc.models[now]].filter(Boolean).join(' · ') : `${StudioAgents.label(kind)}${other ? ` · ${other}` : ''}`;
+  const name = kind === 'claude' ? StudioAgents.shortName(kind) : StudioAgents.label(kind);
   // (The task's own agent is always in it, also before the Workbench said what is installed.)
   const found = stAgents();
   const list = found.some((a) => a.id === kind) ? found : [{ id: kind, label: StudioAgents.label(kind), signedIn: null }, ...found];
   let menu = '';
-  if (ST.llmMenu) {
+  if (ST.whoMenu) {
     const rows = [];
     for (const a of list) {
       const on = a.id === kind;
       const hint = t && !t.exited && a.id !== t.kind ? w.who.newTaskHint : a.signedIn === false ? w.who.signIn : a.id !== 'claude' ? w.who.own : '';
       rows.push(`<button role="menuitemradio" aria-checked="${on}" data-agent="${esc(a.id)}">${on ? icon('check', 13) : '<i class="st-mode-sp"></i>'}${stMarkHtml(a.id)}<span><b>${esc(a.label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`);
-      if (on && a.id === 'claude') for (const x of ST_LLMS) rows.push(`<button class="st-who-sub" role="menuitemradio" aria-checked="${x === now}" data-llm="${x}">${x === now ? icon('check', 13) : '<i class="st-mode-sp"></i>'}<span><b>${esc(w.cc.models[x])}</b><small>${esc(w.cc.modelHints[x])}</small></span></button>`);
     }
     rows.push(`<button data-who-more aria-expanded="${!!ST.whoMore}"><i class="st-mode-sp"></i><span><b>${esc(w.who.more)}</b></span></button>`);
     if (ST.whoMore) {
@@ -2556,7 +2567,7 @@ function stRenderLlm(t) {
     }
     menu = `<div class="st-tmenu st-mode-menu st-who-menu" role="menu" aria-label="${esc(w.who.title)}">${rows.join('')}</div>`;
   }
-  const html = `<button type="button" class="st-mode-btn st-who-btn" data-llm-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.llmMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
+  const html = `<button type="button" class="st-mode-btn st-who-btn" data-who-open title="${esc(w.who.title)}" aria-haspopup="menu" aria-expanded="${!!ST.whoMenu}">${stMarkHtml(kind)}${esc(name)}${icon('chevronDown', 11)}</button>${menu}`;
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 

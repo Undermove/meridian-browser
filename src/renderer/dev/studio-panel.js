@@ -3,15 +3,15 @@
  *
  * Changes: the files this chat wrote, against the last commit (git), or as the chat's own edits where
  * there is no git or the edit is committed already. A click on a line leaves a note; the notes go
- * with the next message. Site is studio.js's result (#st-result) and its tools. Files: the
- * repository's, to read. Terminal: what the agent's terminal shows, as it is.
+ * with the next message. Site is studio.js's result (#st-result) and its tools. Files: the chat's
+ * folder, to read (studio-files.js). Terminal: what the agent's terminal shows, as it is.
  */
 const STP_WORDS = {
   ru: {
     tabs: { diff: 'Правки', site: 'Сайт', files: 'Файлы', term: 'Терминал' }, open: 'Открыть панель', close: 'Закрыть панель',
     changed: (n) => `Изменено файлов: ${n}`, look: 'Посмотреть', openSite: 'Открыть сайт', noDiff: 'Этот чат пока не менял файлы.', noSite: 'Сайта у этого чата пока нет. Попроси агента запустить проект или открыть страницу.',
     against: 'По сравнению с последним коммитом', asEdited: 'Правки этого чата', noteHint: 'Нажми на строку, чтобы оставить замечание', notePh: 'Что здесь поправить?', noteAdd: 'Добавить к сообщению', cancel: 'Отмена',
-    noteDrop: 'Убрать замечание', cut: 'Показаны не все строки', back: 'К списку файлов', noText: 'Этот файл нельзя показать как текст', openWb: 'Открыть в Workbench', noTerm: 'Выбери чат, чтобы увидеть его терминал.',
+    noteDrop: 'Убрать замечание', cut: 'Показаны не все строки', openWb: 'Открыть в Workbench', noTerm: 'Выбери чат, чтобы увидеть его терминал.',
     worked: (d) => `Работал ${d}`, working: 'Работает', steps: (n) => `Шагов: ${n}`, showTerm: 'Показать терминал', dur: (s) => (s < 60 ? `${s} с` : s < 3600 ? `${Math.floor(s / 60)} мин${s % 60 ? ` ${s % 60} с` : ''}` : `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`),
     notes: 'Замечания к коду:', binary: 'Двоичный файл',
   },
@@ -19,7 +19,7 @@ const STP_WORDS = {
     tabs: { diff: 'Changes', site: 'Site', files: 'Files', term: 'Terminal' }, open: 'Open the panel', close: 'Close the panel',
     changed: (n) => `Files changed: ${n}`, look: 'Review', openSite: 'Open the site', noDiff: 'This chat hasn’t changed any files yet.', noSite: 'This chat has no site yet. Ask the agent to run the project or open a page.',
     against: 'Compared with the last commit', asEdited: 'This chat’s edits', noteHint: 'Click a line to leave a note', notePh: 'What should change here?', noteAdd: 'Add to the message', cancel: 'Cancel',
-    noteDrop: 'Remove the note', cut: 'Not all lines are shown', back: 'Back to the files', noText: 'This file can’t be shown as text', openWb: 'Open in Workbench', noTerm: 'Pick a chat to see its terminal.',
+    noteDrop: 'Remove the note', cut: 'Not all lines are shown', openWb: 'Open in Workbench', noTerm: 'Pick a chat to see its terminal.',
     worked: (d) => `Worked for ${d}`, working: 'Working', steps: (n) => `Steps: ${n}`, showTerm: 'Show the terminal', dur: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
     notes: 'Notes on the code:', binary: 'Binary file',
   },
@@ -27,13 +27,13 @@ const STP_WORDS = {
     tabs: { diff: '변경 사항', site: '사이트', files: '파일', term: '터미널' }, open: '패널 열기', close: '패널 닫기',
     changed: (n) => `변경된 파일: ${n}개`, look: '검토', openSite: '사이트 열기', noDiff: '이 채팅에서 변경한 파일이 아직 없습니다.', noSite: '이 채팅에는 아직 사이트가 없습니다. 에이전트에게 프로젝트를 실행하거나 페이지를 열어 달라고 하세요.',
     against: '마지막 커밋과 비교', asEdited: '이 채팅의 변경 사항', noteHint: '줄을 클릭해 메모를 남기세요', notePh: '무엇을 고칠까요?', noteAdd: '메시지에 추가', cancel: '취소',
-    noteDrop: '메모 삭제', cut: '일부 줄만 표시됩니다', back: '파일 목록으로', noText: '텍스트로 표시할 수 없는 파일입니다', openWb: '워크벤치에서 열기', noTerm: '터미널을 보려면 채팅을 선택하세요.',
+    noteDrop: '메모 삭제', cut: '일부 줄만 표시됩니다', openWb: '워크벤치에서 열기', noTerm: '터미널을 보려면 채팅을 선택하세요.',
     worked: (d) => `${d} 동안 작업함`, working: '작업 중', steps: (n) => `단계: ${n}개`, showTerm: '터미널 보기', dur: (s) => (s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`),
     notes: '코드 메모:', binary: '바이너리 파일',
   },
 };
 const stpw = () => STP_WORDS[ST.lang] || STP_WORDS.en;
-const STP = { tab: '', tree: new Map(), root: '', file: null, line: null };
+const STP = { tab: '', line: null };
 const STP_TABS = ['diff', 'site', 'files', 'term'];
 const STP_LINES = 1500;
 
@@ -106,13 +106,17 @@ async function stDiffLoad(t, k, force = false) {
   try {
     let git = [];
     const rel = files.filter((f) => f.rel).map((f) => f.rel);
-    // (Only the open repository's git answers; a chat in its own copy has its files elsewhere.)
-    if (rel.length && !copyOf(t) && (!t.root || t.root === S.project?.root)) {
-      const r = await wb.git(['diff', 'HEAD', '--relative', '--no-color', '--no-ext-diff', '--no-renames', '--', ...rel.slice(0, 200)]).catch(() => null);
+    // (Only the open repository's git answers, and that of the chat's own copy of it. A chat's edits
+    // in its copy are named by their whole path: git gets them from the copy's folder.)
+    const copy = copyOf(t);
+    const inCopy = (key) => copy && StudioTranscript.inside(key, `${t.root || S.project?.root || ''}.chats/${copy.slug}`);
+    if (copy) rel.push(...files.map((f) => inCopy(f.key)).filter((x) => x && !rel.includes(x)));
+    if (rel.length && (!t.root || t.root === S.project?.root)) {
+      const r = await wb.git(['diff', 'HEAD', '--relative', '--no-color', '--no-ext-diff', '--no-renames', '--', ...rel.slice(0, 200)], copy ? { copy: copy.slug } : {}).catch(() => null);
       if (r?.code === 0) git = stParseDiff(r.stdout);
     }
     const by = new Map(git.map((f) => [f.path, f]));
-    k.diff = files.map((f) => by.get(f.rel) || stEditsOf(k, f.key));
+    k.diff = files.map((f) => by.get(inCopy(f.key) || f.rel) || stEditsOf(k, f.key));
     k.diffSig = sig;
   } finally { k.diffBusy = false; }
   stRender();
@@ -139,7 +143,7 @@ function stDiffHtml(k) {
   const w = stpw();
   if (!stCodeFiles(k).length) return `<p class="st-p-none">${esc(w.noDiff)}</p>`;
   const mark = { '+': 'A', '-': 'D', ' ': '' };
-  return `<p class="st-p-hint">${esc(w.noteHint)}</p>${(k.diff || []).map((f, fi) => `<section class="st-df"><header><span class="st-df-n" title="${esc(f.path)}">${esc(stShownPath(f.path))}</span><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span></header>
+  return `<p class="st-p-hint">${esc(w.noteHint)}</p>${(k.diff || []).map((f, fi) => `<section class="st-df"><header><button type="button" class="st-df-n" data-openfile="${esc(f.path)}" title="${esc(f.path)}">${esc(stShownPath(f.path))}</button><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span></header>
     <p class="st-df-src">${esc(f.binary ? w.binary : f.own ? w.asEdited : w.against)}</p><div class="st-dl">${f.lines.map((l, li) => {
       if (l[0] === '@') return '<div class="st-dgap">⋯</div>';
       const at = `${fi}.${li}`;
@@ -154,51 +158,25 @@ function stNoteAdd(form) {
   const f = k?.diff?.[fi];
   const text = form.querySelector('textarea').value.trim();
   if (!f?.lines[li] || !text) return;
-  k.lineNotes = [...(k.lineNotes || []), { path: f.path, line: f.lines[li][1], code: f.lines[li][2].trim().slice(0, 160), text }];
+  stNotePut({ path: f.path, line: f.lines[li][1], code: f.lines[li][2].trim().slice(0, 160), text });
   STP.line = null;
   stRender();
   $('#st-input').focus({ preventScroll: true });
 }
-const stLineNotes = () => { const t = stCurrent(); return (t && stTask(t).lineNotes) || []; };
+// (A chat that isn't started yet has its notes too: STP.fresh.)
+const stNotesOf = () => { const t = stCurrent(); return t ? stTask(t) : (STP.fresh ||= {}); };
+const stLineNotes = () => stNotesOf().lineNotes || [];
+function stNotePut(note) { const k = stNotesOf(); k.lineNotes = [...(k.lineNotes || []), note]; }
 const stNoteAt = (n) => `${n.path}${n.line ? `:${n.line}` : ''}`;
 function stLineNotesHtml() {
   return stLineNotes().map((n, i) => `<span class="st-picked st-linenote" title="${esc(n.text)}">${icon('chat', 12)}<b>${esc(basename(n.path))}${n.line ? `:${n.line}` : ''}</b>${esc(n.text.length > 40 ? `${n.text.slice(0, 39)}…` : n.text)}<button type="button" class="st-unpick" data-dropnote="${i}" title="${esc(stpw().noteDrop)}" aria-label="${esc(stpw().noteDrop)}">${icon('x', 11)}</button></span>`).join('');
 }
 // The message with the notes in front; the notes are used up.
 function stWithNotes(text) {
-  const t = stCurrent();
   const notes = stLineNotes();
   if (!notes.length) return text;
-  stTask(t).lineNotes = [];
+  stNotesOf().lineNotes = [];
   return [`${stpw().notes}\n${notes.map((n) => `- ${stNoteAt(n)}${n.code ? ` (\`${n.code.replace(/`/g, '')}\`)` : ''}: ${n.text}`).join('\n')}`, text].filter(Boolean).join('\n\n');
-}
-
-// ---------------------------------------------------------------- files
-
-async function stTreeLoad(rel) {
-  try { const r = await wb.list(rel, { showHidden: false }); STP.tree.set(rel, r.entries || []); } catch { STP.tree.set(rel, []); }
-  stRender();
-}
-function stFilesHtml() {
-  const w = stpw();
-  if (STP.root !== S.project?.root) { STP.root = S.project?.root || ''; STP.tree.clear(); STP.file = null; STP.open = new Set(); }
-  if (STP.file) return `<button type="button" class="st-p-back" data-fback>${icon('chevronRight', 13)}<span>${esc(w.back)}</span></button><div class="st-df-n st-p-path">${esc(STP.file.rel)}</div>${STP.file.text == null ? `<p class="st-p-none">${esc(w.noText)}</p>` : `<pre class="st-p-code">${esc(STP.file.text)}</pre>`}`;
-  if (!STP.tree.has('')) { STP.tree.set('', []); stTreeLoad(''); }
-  const rows = (rel, depth) => (STP.tree.get(rel) || []).map((e) => {
-    const path = rel ? `${rel}/${e.name}` : e.name;
-    const dir = e.type === 'dir' && !e.outside;
-    const open = dir && STP.open.has(path);
-    return `<button type="button" class="st-fl" style="--d:${depth}" ${dir ? `data-fdir="${esc(path)}" aria-expanded="${open}"` : `data-ffile="${esc(path)}"`}>${icon(dir ? 'folder' : 'file', 14)}<span>${esc(e.name)}</span></button>${open ? rows(path, depth + 1) : ''}`;
-  }).join('');
-  return `<div class="st-files-tree">${rows('', 0)}</div>`;
-}
-async function stFileOpen(rel) {
-  const root = S.project?.root;
-  let text = null;
-  try { const f = await wb.read(rel); const x = f?.text ?? f?.content; if (typeof x === 'string' && !f.binary) text = x.slice(0, 400_000); } catch {}
-  if (S.project?.root !== root) return;
-  STP.file = { rel, text };
-  stRender();
 }
 
 // ---------------------------------------------------------------- the panel itself
@@ -218,13 +196,15 @@ function stPanelRender(t) {
     b.setAttribute('aria-selected', String(on));
   }
   const site = STP.tab === 'site';
+  const own = site || STP.tab === 'files';
+  $('#st-files').hidden = STP.tab !== 'files';
   $('.st-psite', ST.el).hidden = !site;
   const body = $('#st-pbody');
-  body.hidden = site;
-  if (site) return;
+  body.hidden = own;
+  if (STP.tab === 'files') return stfRender();
+  if (own) return;
   const html = STP.tab === 'diff' ? (k ? stDiffHtml(k) : `<p class="st-p-none">${esc(w.noDiff)}</p>`)
-    : STP.tab === 'files' ? stFilesHtml()
-      : t ? `<div class="st-p-term"><button type="button" class="st-btn" data-go="workbench">${icon('code', 13)}<span>${esc(w.openWb)}</span></button><pre>${esc(stScreen(t, 400))}</pre></div>` : `<p class="st-p-none">${esc(w.noTerm)}</p>`;
+    : t ? `<div class="st-p-term"><button type="button" class="st-btn" data-go="workbench">${icon('code', 13)}<span>${esc(w.openWb)}</span></button><pre>${esc(stScreen(t, 400))}</pre></div>` : `<p class="st-p-none">${esc(w.noTerm)}</p>`;
   if (body.dataset.html === html) return;
   const same = body.dataset.tab === `${STP.tab}|${t?.id || ''}`;
   const top = body.scrollTop, end = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
@@ -241,9 +221,10 @@ function stPanelRender(t) {
 function stPanelHtml() {
   const w = stpw();
   return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<div class="grow"></div><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
-    <div class="st-pbody" id="st-pbody"></div>`;
+    <div class="st-pbody" id="st-pbody"></div>${stfHtml()}`;
 }
 function stPanelBuild(el) {
+  stfBuild(el);
   $('#st-panel-btn', el).addEventListener('click', () => {
     if (STP.tab) return stPanel('');
     const t = stCurrent();
@@ -259,13 +240,8 @@ function stPanelBuild(el) {
     if (e.target.closest('[data-dcancel]')) { STP.line = null; return stRender(); }
     const line = e.target.closest('[data-dline]');
     if (line) { STP.line = STP.line === line.dataset.dline ? null : line.dataset.dline; return stRender(); }
-    if (e.target.closest('[data-fback]')) { STP.file = null; return stRender(); }
-    const file = e.target.closest('[data-ffile]');
-    if (file) return stFileOpen(file.dataset.ffile);
-    const dir = e.target.closest('[data-fdir]')?.dataset.fdir;
-    if (!dir) return;
-    if (!STP.open.delete(dir)) { STP.open.add(dir); if (!STP.tree.has(dir)) return stTreeLoad(dir); }
-    stRender();
+    const open = e.target.closest('[data-openfile]');
+    if (open) stfGo(open.dataset.openfile);
   });
   stage.addEventListener('submit', (e) => { const f = e.target.closest('[data-dnote]'); if (f) { e.preventDefault(); stNoteAdd(f); } });
   stage.addEventListener('keydown', (e) => {

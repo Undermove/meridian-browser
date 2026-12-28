@@ -2013,7 +2013,7 @@ function fitTerm(t) {
   syncPtySize(t);
 }
 
-async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '', copy = '' } = {}) {
+async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel, resumeRemote = false, name, restored = false, accountId, accountLabel, studio = false, taskDir = '', model = '', effort = '', copy = '' } = {}) {
   if (!S.project) { toast(wbLabel('Open a project first')); return null; }
   if (S.info?.terminals === false) { toast(`Terminals are unavailable: ${S.info.terminalError || ''}`, 5000); return null; }
   // Where it sends what you type, said first (not for a session reopened after a restart).
@@ -2040,7 +2040,7 @@ async function launch(kind, { resume = false, resumeId, resumeMode, resumeModel,
     // nothing is typed into it before its prompt is ready.
     info = await wb.ptyCreate({ kind, cols: dims.cols, rows: dims.rows, secrets, resume, resumeId, resumeMode, resumeModel, resumeRemote, accountId, resumeToken,
       ...(resumeId && name ? { resumeName: name } : {}), ...(resumeId && restored ? { resumeContinue: true } : {}),
-      ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}), ...(model ? { model } : {}) } : {}), ...(copySlug ? { copy: copySlug } : {}) });
+      ...(studio ? { studio: true, ...(taskDir ? { taskDir } : {}) } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(copySlug ? { copy: copySlug } : {}) });
   } catch (err) {
     if (made) wb.chatCopy('remove', { slug: made.slug }).catch(() => {});
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 5000);

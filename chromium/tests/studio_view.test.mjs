@@ -177,7 +177,7 @@ test('Studio: chats by repository, the work folded, changes with a note on a lin
     // The other tabs: the files to read, the terminal as it is.
     await click(wb, '[data-ptab="files"]');
     await click(wb, '[data-ffile="game.js"]');
-    await wb.waitFor(`${text('.st-p-code')}.includes('spawn(1200)')`);
+    await wb.waitFor(`STF.ed?.getModel()?.getValue().includes('spawn(1200)') && ${text('#st-f-editor .view-lines')}.includes('1200')`, 20000);
     await click(wb, '[data-ptab="term"]');
     await wb.waitFor(`${text('.st-p-term pre')}.includes('DONE')`);
     await click(wb, '[data-ptab="site"]');
