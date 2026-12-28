@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { inUse, cleanAbandoned } from './harness.mjs';
+import { inUse, cleanAbandoned, launch } from './harness.mjs';
 
 test('abandoned meridian-e2e-*/meridian-empty-* folders go; ones in use or recent stay', { skip: process.platform === 'win32' && 'not cleaned on Windows yet' }, async () => {
   const old = (Date.now() - 2 * 3600_000) / 1000;
@@ -32,7 +32,9 @@ test('abandoned meridian-e2e-*/meridian-empty-* folders go; ones in use or recen
   const named = make('meridian-e2e-');
   const recent = make('meridian-e2e-', { 'Default/Preferences': '{}' });
   const other = make('meridian-guardx-');
-  for (const d of [abandoned, empty, locked, deadLock, named, other]) age(d);
+  const oldHome = make('dev.meridian.browser.meridian-home-.');
+  const freshHome = make('dev.meridian.browser.meridian-home-.');
+  for (const d of [abandoned, empty, locked, deadLock, named, other, oldHome]) age(d);
   // Only its deepest file written lately: still in use.
   age(recent); fs.writeFileSync(path.join(recent, 'Default/Preferences'), '{"x":1}');
   // A process that names it (as a stand-in CLI's --cwd or a browser's --user-data-dir would).
@@ -40,14 +42,14 @@ test('abandoned meridian-e2e-*/meridian-empty-* folders go; ones in use or recen
   try {
     await new Promise((r) => setTimeout(r, 200));
     const gone = cleanAbandoned();
-    for (const d of [abandoned, empty, deadLock]) {
+    for (const d of [abandoned, empty, deadLock, oldHome]) {
       assert.ok(!fs.existsSync(d), `${path.basename(d)} should go`);
       assert.ok(gone.includes(d));
     }
-    for (const d of [locked, named, recent, other]) assert.ok(fs.existsSync(d), `${path.basename(d)} should stay`);
+    for (const d of [locked, named, recent, other, freshHome]) assert.ok(fs.existsSync(d), `${path.basename(d)} should stay`);
   } finally {
     holder.kill();
-    for (const d of [locked, named, recent, other]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [locked, named, recent, other, freshHome]) fs.rmSync(d, { recursive: true, force: true });
   }
 });
 
@@ -83,4 +85,17 @@ test('a folder with a listening unix socket is in use; once nobody listens it is
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// One browser closing took the test home of the browser next to it, which then could start no program
+// at all (its working folder was gone): «Claude Code is connected» instead of «signed in and connected».
+test('a browser that closes leaves the test home of the browser next to it', { skip: process.platform === 'win32' && 'POSIX temp folder' }, async () => {
+  const b = await launch(['about:blank']);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dev.meridian.browser.meridian-home-.'));
+  const download = fs.mkdtempSync(path.join(os.tmpdir(), 'dev.meridian.browser.'));
+  try {
+    await b.close();
+    assert.ok(fs.existsSync(home), 'the neighbour\u2019s test home stays');
+    assert.ok(!fs.existsSync(download), 'its own leftovers go');
+  } finally { for (const d of [home, download]) fs.rmSync(d, { recursive: true, force: true }); }
 });

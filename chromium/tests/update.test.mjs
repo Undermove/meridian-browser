@@ -24,6 +24,8 @@ const ZIP = 'Meridian-9.9.9-mac-arm64.zip';
 const KEY = crypto.generateKeyPairSync('ed25519');
 const PUB = KEY.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
 
+// The swap moves the old app away, then the new one in: between the two there is no file to read.
+const versionOf = (app) => { try { return fs.readFileSync(path.join(app, 'Contents', 'version'), 'utf8'); } catch { return ''; } };
 // A Meridian.app with the real bundle id, the version package.sh writes into it, and a marker saying
 // which one it is.
 function fakeApp(dir, version, appVersion = '0.5.0') {
@@ -125,7 +127,7 @@ test('Updates: a newer release is checked and unpacked; Restart to update swaps 
     await b.click(`${US}.getElementById('restart')`);
     for (let i = 0; i < 100 && b.proc.exitCode === null && b.proc.signalCode === null; i++) await sleep(150);
     assert.ok(b.proc.exitCode !== null || b.proc.signalCode !== null, 'Meridian quit');
-    for (let i = 0; i < 50 && fs.readFileSync(path.join(installed, 'Contents', 'version'), 'utf8') !== 'new'; i++) await sleep(100);
+    for (let i = 0; i < 50 && versionOf(installed) !== 'new'; i++) await sleep(100);
     assert.equal(fs.readFileSync(path.join(installed, 'Contents', 'version'), 'utf8'), 'new');
     // The old copy goes a moment after the new one is in place.
     for (let i = 0; i < 50 && fs.existsSync(installed + '.previous'); i++) await sleep(100);
