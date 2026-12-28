@@ -277,6 +277,8 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     ...(firstRun ? [] : ['--no-first-run']), '--no-default-browser-check', '--window-size=1280,860',
     // «Кто вы?» in the first-run tour only for the tests that ask for it (--meridian-test-who).
     ...(args.includes('--meridian-test-who') ? [] : ['--meridian-test-no-who']),
+    // The one-time «Try the new Studio» card likewise (--meridian-test-intro).
+    ...(args.includes('--meridian-test-intro') ? [] : ['--meridian-test-no-intro']),
     // Keep drawing when the window is covered or the display sleeps (input waits for frames).
     ...(realFrames ? [] : ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']),
     // Frames on a timer, not the display's: with the screen locked macOS stops the display link, and

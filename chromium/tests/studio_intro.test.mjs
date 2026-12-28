@@ -115,3 +115,52 @@ test('reduced motion: no flight, nothing goes on by itself; Esc ends it; it fits
     assert.deepEqual(await did(wb), ['invited', 'skipped']);
   });
 });
+
+test('in the sidebar: a card for those Studio is for; a click goes straight into the introduction; put away, it stays away', async () => {
+  const start = async (mode, onboarded = true) => {
+    const profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'meridian-e2e-')));
+    fs.mkdirSync(path.join(profile, 'Default'));
+    fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ meridian: { onboarded, mode } }));
+    const args = [`--meridian-test-studio-home=${path.join(profile, 'Meridian Studio')}`, '--meridian-no-notify', '--meridian-test-intro'];
+    const up = async () => { const b = await launch(['about:blank'], { profile, args }); await b.waitFor(`${SB}.querySelectorAll('meridian-tab-row').length >= 1`, 15000); return b; };
+    return { b: await up(), up, end: (b) => b.close().finally(() => fs.rmSync(profile, { recursive: true, force: true })) };
+  };
+  const CARD = `${SB}.querySelector('#studioIntro')`;
+  await Promise.all([
+    (async () => {
+      const s = await start('developer');
+      let wb;
+      try {
+        await s.b.waitFor(`!!${CARD}`, 10000);
+        assert.equal(await s.b.eval(`(() => { const r = ${CARD}.getBoundingClientRect(), w = ${CARD}.querySelector('.si-words b'); return r.width > 120 && r.height < 70 && w.scrollWidth <= w.clientWidth + 1; })()`), true, 'small, its words whole');
+        await s.b.eval(`${CARD}.querySelector('.si-go').click()`);
+        wb = await s.b.page('chrome://workbench');
+        // (Its first beats go on by themselves: a busy computer may show the second already.)
+        await wb.waitFor(`Number(document.querySelector('#st-intro')?.dataset.beat ?? -1) >= 0`, 45000);
+        assert.equal(await wb.eval(`new URL(location.href).searchParams.get('intro')`), null, 'a reload would not play it again');
+        await s.b.waitFor(`!${CARD}`, 5000);
+        assert.deepEqual(await did(wb), ['sidebar', 'opened']);
+        assert.equal(await wb.eval(`document.querySelector('.sti-card')`), null, 'no second invitation');
+        // The browser keeps it, for the list of what was shown.
+        await key(wb, 'Escape', 27);
+        await wb.waitFor(`wb.studioInfo().then((i) => i.shown.map((x) => x.did).join() === 'sidebar,opened,skipped' && i.shown.every((x) => x.at > 1.7e12))`, 5000);
+      } finally { wb?.close(); await s.end(s.b); }
+    })(),
+    (async () => {
+      const s = await start('developer');
+      let b = s.b;
+      try {
+        await b.waitFor(`!!${CARD}`, 10000);
+        await b.eval(`${CARD}.querySelector('.si-close').click()`);
+        await b.waitFor(`!${CARD}`, 5000);
+        await b.quit();
+        b = await s.up();
+        await sleep(1500);
+        assert.equal(await b.eval(`!!${CARD}`), false, 'not after a restart either');
+      } finally { await s.end(b); }
+    })(),
+  ]);
+  // Everyday browsing: Studio isn't for them.
+  const s = await start('everyday');
+  try { await sleep(1500); assert.equal(await s.b.eval(`!!${CARD}`), false); } finally { await s.end(s.b); }
+});

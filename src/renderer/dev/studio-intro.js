@@ -5,7 +5,7 @@
  * chats, the answer instead of the console and the changes; the last one the person does: a note on
  * a line. Esc or «Skip» ends it anywhere. With reduced motion the parts are just there.
  *
- * What was shown, when, and what the person did is kept (stShown): `meridian.shown`.
+ * What was shown, when, and what the person did is kept (stShown).
  * Loads after studio.js; uses its globals.
  */
 const STI_ID = 'studio-1.14';
@@ -29,10 +29,11 @@ const STI_CONSOLE = ['● Read(src/game.js)', '  ⎿  Read 214 lines', '● Bash
 
 // ---------------------------------------------------------------- what was shown
 
-const STI_KEY = 'meridian.shown';
-function stShownAll() { try { const a = JSON.parse(localStorage.getItem(STI_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+// (Kept by the browser, shown_log.h: the sidebar's own card counts the same introduction.)
+function stShownAll() { return Array.isArray(ST.info?.shown) ? ST.info.shown : []; }
 function stShown(id, did) {
-  try { localStorage.setItem(STI_KEY, JSON.stringify([...stShownAll(), { id, did, at: Date.now() }].slice(-50))); } catch {}
+  if (ST.info) ST.info.shown = [...stShownAll(), { id, did, at: Date.now() }];
+  wb.studioShown(id, did).catch(() => {});
 }
 
 // ---------------------------------------------------------------- motion
@@ -263,7 +264,16 @@ function stiEnd(did, open = false) {
 
 // Once, when the page has settled and nothing else is asking.
 function stiSoon() {
-  if (!ST.on || ST.info?.intro === false || stShownAll().some((x) => x.id === STI_ID)) return;
+  if (!ST.on) return;
+  // From the sidebar's card: straight in.
+  const url = new URL(location.href);
+  if (url.searchParams.get('intro') === 'play') {
+    url.searchParams.delete('intro');
+    history.replaceState(null, '', url);
+    stiPlay();
+    return;
+  }
+  if (ST.info?.intro === false || stShownAll().some((x) => x.id === STI_ID && x.did !== 'sidebar')) return;
   const quiet = () => !document.hidden && !document.querySelector('#modal-overlay:not([hidden]), #popover:not([hidden]), .st-viewer');
   const wait = setInterval(() => { if (quiet()) { clearInterval(wait); stiInvite(); } }, 1500);
 }
