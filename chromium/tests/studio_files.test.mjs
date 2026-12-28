@@ -224,6 +224,9 @@ test('Files of a chat in its own copy are the copy\'s; model and effort: a chat 
 
     // In the running chat: a version typed by hand, and another effort.
     await click(wb, '#st-llm [data-llm-open]');
+    // (Claude Code saves /model as the default: said before the pick.)
+    assert.match(await wb.eval(text('.st-m-keeps')), /new chats too/);
+    await shot(wb, 'model-2-running');
     await click(wb, '#st-llm [data-llmother]');
     await wb.waitFor(`document.activeElement?.matches('.st-m-other input')`);
     await type(wb, 'claude-sonnet-5-6');

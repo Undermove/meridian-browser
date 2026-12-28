@@ -610,6 +610,7 @@ body.st-resizing, body.st-resizing * { cursor: col-resize !important; user-selec
 #studio .st-who-btn { gap: 6px; max-width: 260px; }
 .st-m-menu { min-width: 312px !important; max-width: 330px !important; } #studio .st-m-menu { max-height: min(70vh, 480px); overflow: auto; }
 #studio .st-m-said { cursor: default; } #studio .st-m-said:hover { background: none; color: var(--text-muted); }
+.st-m-keeps { margin: 2px 8px 4px 29px; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); }
 .st-m-other { display: flex; gap: 6px; padding: 4px 6px 6px 29px; } .st-m-other input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font: 12px var(--mono, ui-monospace, monospace); }
 #studio .st-m-other button { width: auto; height: 28px; flex: none; }
 .st-m-eff { margin-top: 4px; padding: 9px 8px 6px; border-top: 1px solid var(--border); font-size: 12.5px; display: grid; gap: 6px; } .st-m-eff small { font-size: 11.5px; color: var(--text-muted); }
