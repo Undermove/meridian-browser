@@ -1,0 +1,345 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 03:30:10 +0400
+Subject: [PATCH 616/618] Meridian: bounded walks for commands and file names,
+ copies of a linked worktree, branching checked
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ .../browser/meridian/workbench/chat_copies.cc | 21 +++++-
+ .../workbench/chat_copies_unittest.cc         | 14 ++++
+ .../meridian/workbench/claude_commands.cc     | 69 ++++++++++++++-----
+ .../workbench/claude_commands_unittest.cc     | 30 ++++++++
+ .../browser/meridian/workbench/project_fs.cc  |  7 ++
+ .../meridian/workbench/workbench_handler.cc   | 43 +++++++++---
+ 6 files changed, 155 insertions(+), 29 deletions(-)
+
+diff --git a/chrome/browser/meridian/workbench/chat_copies.cc b/chrome/browser/meridian/workbench/chat_copies.cc
+index 5c3318d9700..d6227b12a7c 100644
+--- a/chrome/browser/meridian/workbench/chat_copies.cc
++++ b/chrome/browser/meridian/workbench/chat_copies.cc
+@@ -180,7 +180,26 @@ bool IsChatCopyOf(const base::FilePath& project, const base::FilePath& dir) {
+     return false;
+   }
+   const base::FilePath gitdir = Real(base::FilePath::FromUTF8Unsafe(text.substr(8)));
+-  const base::FilePath worktrees = Real(project).AppendASCII(".git").AppendASCII("worktrees");
++  // A project that is itself a linked worktree (or a submodule) has a file
++  // there too: its copies are listed in the repository it belongs to.
++  const base::FilePath own = Real(project).AppendASCII(".git");
++  base::FilePath worktrees = own.AppendASCII("worktrees");
++  std::string link;
++  if (!base::DirectoryExists(own) &&
++      base::ReadFileToStringWithMaxSize(own, &link, 4096)) {
++    link = std::string(base::TrimWhitespaceASCII(link, base::TRIM_ALL));
++    if (!link.starts_with("gitdir: ")) {
++      return false;
++    }
++    base::FilePath at = base::FilePath::FromUTF8Unsafe(link.substr(8));
++    if (!at.IsAbsolute()) {
++      at = Real(project).Append(at);
++    }
++    at = Real(at);
++    worktrees = at.DirName().BaseName().MaybeAsASCII() == "worktrees"
++                    ? at.DirName()
++                    : at.AppendASCII("worktrees");
++  }
+   return worktrees.IsParent(gitdir);
+ }
+ 
+diff --git a/chrome/browser/meridian/workbench/chat_copies_unittest.cc b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
+index b5d9cb4e2e8..c3df5869f7c 100644
+--- a/chrome/browser/meridian/workbench/chat_copies_unittest.cc
++++ b/chrome/browser/meridian/workbench/chat_copies_unittest.cc
+@@ -75,6 +75,20 @@ TEST(ChatCopiesTest, CopyOfTheProjectOnly) {
+   EXPECT_TRUE(IsChatCopyOf(project, copy));
+   ASSERT_TRUE(base::WriteFile(copy.AppendASCII(".git"), "gitdir: " + dir.GetPath().AsUTF8Unsafe() + "/other/.git/worktrees/fix\n"));
+   EXPECT_FALSE(IsChatCopyOf(project, copy));
++
++  // The project is a linked worktree itself: the repository it belongs to
++  // lists its copies.
++  const base::FilePath linked = dir.GetPath().AppendASCII("shop-two");
++  const base::FilePath all = project.AppendASCII(".git").AppendASCII("worktrees");
++  ASSERT_TRUE(base::CreateDirectory(all.AppendASCII("shop-two")));
++  ASSERT_TRUE(base::CreateDirectory(linked));
++  ASSERT_TRUE(base::WriteFile(linked.AppendASCII(".git"), "gitdir: " + all.AppendASCII("shop-two").AsUTF8Unsafe() + "\n"));
++  const base::FilePath of_linked = ChatCopyPath(linked, "fix");
++  ASSERT_TRUE(base::CreateDirectory(of_linked));
++  ASSERT_TRUE(base::WriteFile(of_linked.AppendASCII(".git"), "gitdir: " + wt.AsUTF8Unsafe() + "\n"));
++  EXPECT_TRUE(IsChatCopyOf(linked, of_linked));
++  ASSERT_TRUE(base::WriteFile(of_linked.AppendASCII(".git"), "gitdir: " + dir.GetPath().AsUTF8Unsafe() + "/other/.git/worktrees/fix\n"));
++  EXPECT_FALSE(IsChatCopyOf(linked, of_linked));
+ }
+ 
+ }  // namespace
+diff --git a/chrome/browser/meridian/workbench/claude_commands.cc b/chrome/browser/meridian/workbench/claude_commands.cc
+index 903fd96ff2c..b128cb7a237 100644
+--- a/chrome/browser/meridian/workbench/claude_commands.cc
++++ b/chrome/browser/meridian/workbench/claude_commands.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/meridian/workbench/claude_commands.h"
+ 
++#include <deque>
+ #include <map>
+ #include <optional>
+ #include <string_view>
+@@ -22,6 +23,8 @@ namespace {
+ constexpr size_t kMaxFile = 256 * 1024;
+ constexpr size_t kMaxAbout = 160;
+ constexpr size_t kMaxCommands = 500;
++constexpr size_t kMaxEntries = 5000;
++constexpr int kMaxDepth = 5;
+ 
+ struct Head {
+   std::string about;
+@@ -100,32 +103,61 @@ class Found {
+     }
+   }
+ 
+-  // <dir>/commands/**.md and <dir>/skills/*/SKILL.md.
++  // <dir>/commands/**.md and <dir>/skills/*/SKILL.md. `within`: the commands'
++  // folders really are inside it (empty: anywhere).
+   void AddFolder(const base::FilePath& dir,
+                  const std::string& prefix,
+-                 const char* source) {
++                 const char* source,
++                 const base::FilePath& within = {}) {
+     const base::FilePath skills = dir.AppendASCII("skills");
+     base::FileEnumerator s(skills, false, base::FileEnumerator::DIRECTORIES);
+-    for (base::FilePath p = s.Next(); !p.empty(); p = s.Next()) {
++    size_t folders_seen = 0;
++    for (base::FilePath p = s.Next();
++         !p.empty() && ++folders_seen <= kMaxEntries; p = s.Next()) {
+       if (std::optional<Head> head = ReadHead(p.AppendASCII("SKILL.md"))) {
+         Add(prefix + p.BaseName().AsUTF8Unsafe(), *head, source);
+       }
+     }
+     const base::FilePath commands = dir.AppendASCII("commands");
+-    base::FileEnumerator c(commands, true, base::FileEnumerator::FILES,
+-                           FILE_PATH_LITERAL("*.md"),
+-                           base::FileEnumerator::FolderSearchPolicy::ALL);
+-    for (base::FilePath p = c.Next(); !p.empty(); p = c.Next()) {
+-      base::FilePath rel;
+-      if (!commands.AppendRelativePath(p, &rel)) {
+-        continue;
++    // Folder by folder, so many entries at most: a link in a cloned repository
++    // may point at the whole disk.
++    size_t seen = 0;
++    std::deque<std::pair<base::FilePath, int>> folders = {{commands, 0}};
++    while (!folders.empty()) {
++      const auto [folder, depth] = folders.front();
++      folders.pop_front();
++      if (!within.empty()) {
++        const base::FilePath real = base::MakeAbsoluteFilePath(folder);
++        if (real.empty() || !within.IsParent(real)) {
++          continue;
++        }
+       }
+-      if (std::optional<Head> head = ReadHead(p)) {
+-        // A folder is a namespace: git/commit.md is /git:commit.
+-        std::string name =
+-            rel.RemoveExtension().NormalizePathSeparatorsTo('/').AsUTF8Unsafe();
+-        base::ReplaceChars(name, "/", ":", &name);
+-        Add(prefix + name, *head, source);
++      base::FileEnumerator c(folder, false,
++                             base::FileEnumerator::FILES |
++                                 base::FileEnumerator::DIRECTORIES);
++      for (base::FilePath p = c.Next(); !p.empty(); p = c.Next()) {
++        if (++seen > kMaxEntries) {
++          return;
++        }
++        if (c.GetInfo().IsDirectory()) {
++          if (depth < kMaxDepth) {
++            folders.emplace_back(p, depth + 1);
++          }
++          continue;
++        }
++        base::FilePath rel;
++        if (!p.MatchesExtension(FILE_PATH_LITERAL(".md")) ||
++            !commands.AppendRelativePath(p, &rel)) {
++          continue;
++        }
++        if (std::optional<Head> head = ReadHead(p)) {
++          // A folder is a namespace: git/commit.md is /git:commit.
++          std::string name = rel.RemoveExtension()
++                                 .NormalizePathSeparatorsTo('/')
++                                 .AsUTF8Unsafe();
++          base::ReplaceChars(name, "/", ":", &name);
++          Add(prefix + name, *head, source);
++        }
+       }
+     }
+   }
+@@ -155,7 +187,10 @@ std::optional<base::DictValue> ReadDict(const base::FilePath& file) {
+ std::vector<ClaudeCommand> FindClaudeCommands(const base::FilePath& config,
+                                               const base::FilePath& root) {
+   Found found;
+-  found.AddFolder(root.AppendASCII(".claude"), "", "repo");
++  if (const base::FilePath real = base::MakeAbsoluteFilePath(root);
++      !real.empty()) {
++    found.AddFolder(root.AppendASCII(".claude"), "", "repo", real);
++  }
+   if (config.empty()) {
+     return found.Take();
+   }
+diff --git a/chrome/browser/meridian/workbench/claude_commands_unittest.cc b/chrome/browser/meridian/workbench/claude_commands_unittest.cc
+index 579bcafb20c..598ccd8b4b2 100644
+--- a/chrome/browser/meridian/workbench/claude_commands_unittest.cc
++++ b/chrome/browser/meridian/workbench/claude_commands_unittest.cc
+@@ -7,11 +7,15 @@
+ 
+ #include "chrome/browser/meridian/workbench/claude_commands.h"
+ 
++#include <algorithm>
++#include <string_view>
++
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/json/json_writer.h"
+ #include "base/strings/string_util.h"
+ #include "base/values.h"
++#include "build/build_config.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ namespace meridian::workbench {
+@@ -80,6 +84,32 @@ TEST_F(ClaudeCommandsTest, LongTextIsCutOnAWholeLetter) {
+   EXPECT_TRUE(base::IsStringUTF8(all[0].about));
+ }
+ 
++#if BUILDFLAG(IS_POSIX)
++TEST_F(ClaudeCommandsTest, RepositoryLinksOutsideAreNotWalked) {
++  const base::FilePath away = tmp_.GetPath().AppendASCII("away");
++  Write(away.AppendASCII("deep/secret.md"), "x");
++  Write(root_.AppendASCII(".claude/commands/own.md"), "x");
++  Write(config_.AppendASCII("commands/mine.md"), "x");
++  ASSERT_TRUE(base::CreateSymbolicLink(
++      away, root_.AppendASCII(".claude/commands/out")));
++  // The person's own link is theirs to make.
++  ASSERT_TRUE(
++      base::CreateSymbolicLink(away, config_.AppendASCII("commands/notes")));
++  const std::vector<std::string> names = Names();
++  const auto has = [&](std::string_view start) {
++    return std::ranges::any_of(
++        names, [&](const std::string& n) { return n.starts_with(start); });
++  };
++  EXPECT_TRUE(has("own|"));
++  EXPECT_TRUE(has("mine|"));
++  EXPECT_TRUE(has("notes:deep:secret|"));
++  EXPECT_FALSE(has("out:"));
++  ASSERT_TRUE(base::CreateSymbolicLink(
++      config_.AppendASCII("commands"), config_.AppendASCII("commands/loop")));
++  EXPECT_LT(Names().size(), 100u);
++}
++#endif
++
+ TEST_F(ClaudeCommandsTest, PluginsThatAreOnAndForThisProject) {
+   const auto plugin = [&](const char* name) {
+     const base::FilePath dir = tmp_.GetPath().AppendASCII(name);
+diff --git a/chrome/browser/meridian/workbench/project_fs.cc b/chrome/browser/meridian/workbench/project_fs.cc
+index 145b7d8154a..d60bde2c142 100644
+--- a/chrome/browser/meridian/workbench/project_fs.cc
++++ b/chrome/browser/meridian/workbench/project_fs.cc
+@@ -51,6 +51,8 @@ constexpr int64_t kMaxOpenBytes = 5 * 1024 * 1024;
+ constexpr size_t kMaxWriteBytes = 20 * 1024 * 1024;
+ constexpr size_t kMaxEntries = 5000;
+ constexpr size_t kMaxNames = 50000;
++// (Folders and links count too: a walk ends whatever the folder holds.)
++constexpr size_t kMaxNamesSeen = 200000;
+ 
+ const std::set<std::string>& HiddenByDefault() {
+   static const base::NoDestructor<std::set<std::string>> hidden(
+@@ -309,6 +311,7 @@ base::expected<base::DictValue, std::string> ProjectFs::List(
+ base::DictValue ProjectFs::Names() const {
+   base::ListValue files;
+   bool truncated = false;
++  size_t seen = 0;
+   // Folder by folder, the nearest first: a huge project is cut at its depths.
+   std::deque<base::FilePath> folders = {root_};
+   while (!folders.empty() && !truncated) {
+@@ -319,6 +322,10 @@ base::DictValue ProjectFs::Names() const {
+         base::FileEnumerator::FILES | base::FileEnumerator::DIRECTORIES |
+             kShowSymLinks);
+     for (base::FilePath path = e.Next(); !path.empty(); path = e.Next()) {
++      if (++seen > kMaxNamesSeen) {
++        truncated = true;
++        break;
++      }
+       if (HiddenByDefault().contains(path.BaseName().AsUTF8Unsafe())) {
+         continue;
+       }
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.cc b/chrome/browser/meridian/workbench/workbench_handler.cc
+index cd1980a7248..1ea5ea70bed 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.cc
++++ b/chrome/browser/meridian/workbench/workbench_handler.cc
+@@ -1545,14 +1545,23 @@ void WorkbenchHandler::Dispatch(const std::string& method,
+   }
+   if (method == "fileNames") {
+     // Every file's path, for going to one by its name: {files, truncated}.
+-    return OnProject(base::BindOnce(
+-                         [](std::string copy_slug, const ProjectFs& p) -> Result {
+-                           std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
+-                           return fs ? Result(base::Value(fs->Names()))
+-                                     : base::unexpected(kNoCopy);
+-                         },
+-                         copy_slug),
+-                     std::move(reply));
++    // (Not on `files_`: a long walk would hold up saving and opening files.)
++    if (!project_) {
++      return std::move(reply).Run(base::unexpected("no project is open"));
++    }
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE,
++        {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
++         base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++        base::BindOnce(
++            [](std::string copy_slug, ProjectFs p) -> Result {
++              std::optional<ProjectFs> fs = CopyOrProject(p, copy_slug);
++              return fs ? Result(base::Value(fs->Names()))
++                        : base::unexpected(kNoCopy);
++            },
++            copy_slug, *project_),
++        std::move(reply));
++    return;
+   }
+   if (method == "droppedPaths") {
+     // The paths of the files just dropped on the page, which it names (and
+@@ -3969,7 +3978,9 @@ void WorkbenchHandler::ClaudeCommands(Reply reply) {
+               }
+             }
+             base::ThreadPool::PostTaskAndReplyWithResult(
+-                FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++                FROM_HERE,
++                {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
++                 base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+                 base::BindOnce(
+                     [](base::FilePath config, base::FilePath root) -> Result {
+                       base::ListValue out;
+@@ -4670,8 +4681,11 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+       it != account_env.end()) {
+     studio_config_dir = it->second;
+   }
+-  const bool fork = !resume_id.empty() && kind == "claude" &&
+-                    opts.FindBool("resumeFork").value_or(false);
++  const bool fork = opts.FindBool("resumeFork").value_or(false);
++  if (fork && (resume_id.empty() || kind != "claude")) {
++    return std::move(reply).Run(
++        base::unexpected("Only a Claude Code chat can be branched."));
++  }
+   files_->PostTaskAndReplyWithResult(
+       FROM_HERE,
+       base::BindOnce(
+@@ -4758,6 +4772,13 @@ void WorkbenchHandler::ContinueTerminal(base::DictValue opts,
+               // «Branch the chat»: the same conversation goes on in a session
+               // of its own, the first one stays as it is.
+               if (fork) {
++                // (Without the option two chats would write one record.)
++                if (!ai::CliHasOption(spec->argv[0], "--fork-session",
++                                      env["PATH"])) {
++                  return {base::unexpected(std::string(
++                              "Update Claude Code to branch a chat.")),
++                          env};
++                }
+                 spec->argv.insert(spec->argv.begin() + 1, "--fork-session");
+               }
+               // An older Claude Code has no --name and wouldn't start.
