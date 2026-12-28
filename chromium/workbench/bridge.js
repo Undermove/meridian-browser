@@ -184,7 +184,8 @@
     claudeSessions: () => invoke('claudeSessions'),
     // Claude Code's sessions of this project under each of the person's Claude accounts.
     claudeAccountSessions: () => invoke('claudeAccountSessions'),
-    saveClaudeSessions: (list) => invoke('saveClaudeSessions', Array.isArray(list) ? list.slice(0, 20).map((s) => ({ id: str(s?.id), name: str(s?.name), mode: str(s?.mode),
+    // `root`: a project opened in this tab before (the open one when left out).
+    saveClaudeSessions: (list, root) => invoke('saveClaudeSessions', Array.isArray(list) ? list.slice(0, 20).map((s) => ({ id: str(s?.id), name: str(s?.name), mode: str(s?.mode),
       kind: s?.kind === 'codex' ? 'codex' : s?.kind === 'shell' ? 'shell' : 'claude', model: str(s?.model).slice(0, 80), remote: s?.remote === true,
       // A shell chat's program to bring back (chat-resume.js).
       ...(s?.kind === 'shell' && Array.isArray(s?.argv) ? { argv: s.argv.slice(0, 64).map((a) => str(a).slice(0, 1024)) } : {}),
@@ -192,7 +193,7 @@
       ...(s?.kind === 'shell' && typeof s?.last === 'string' ? { last: s.last.slice(0, 240) } : {}),
       ...(typeof s?.account === 'string' ? { account: s.account.slice(0, 16) } : {}),
       ...(s?.unread === true ? { unread: true } : {}), ...(s?.muted === true ? { muted: true } : {}),
-      ...(typeof s?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(s.copy) ? { copy: s.copy } : {}) })) : []),
+      ...(typeof s?.copy === 'string' && /^[a-z0-9][a-z0-9-]{0,43}$/.test(s.copy) ? { copy: s.copy } : {}) })) : [], str(root)),
     // Before an agent that works with an online AI starts: "", "always" or "off".
     aiConsent: (agent) => invoke('aiConsent', String(agent || '')),
     setAiConsent: (agent, value) => invoke('setAiConsent', String(agent || ''), value === 'always' ? 'always' : 'once'),

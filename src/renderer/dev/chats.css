@@ -283,3 +283,20 @@ body[data-editor-tabs="left"] #editor-host { grid-row: 3; }
 .chat-top .copy-tag { flex: 0 1 auto; min-width: 1.6em; overflow: hidden; text-overflow: ellipsis; }
 .chat-top:has(.copy-tag) .chat-when { margin-left: auto; }
 .ttab .copy-tag { flex: 0 1 auto; min-width: 1.6em; overflow: hidden; text-overflow: ellipsis; }
+
+/* Several repositories (chat-repos.js): each one's name over its chats. */
+.repo-head { display: flex; align-items: center; gap: 2px; height: 28px; margin-top: 8px; padding-right: 2px; border-radius: var(--r-sm, 6px); min-width: 0; }
+.repo-head:first-child { margin-top: 0; }
+.repo-head:hover { background: var(--row-hover); }
+.repo-head button { font: inherit; color: inherit; background: none; border: 0; cursor: default; }
+.repo-fold { flex: none; width: 20px; height: 24px; display: grid; place-items: center; color: var(--text-muted) !important; }
+.repo-fold::before { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.repo-head.folded .repo-fold::before { transform: rotate(-45deg); }
+.repo-fold:disabled { opacity: 0.35; }
+.repo-name { flex: 1; min-width: 0; height: 100%; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px !important; font-weight: 600 !important; color: var(--text-muted) !important; }
+.repo-head.here .repo-name { color: var(--text) !important; }
+.repo-new, .repo-forget { flex: none; opacity: 0; }
+.repo-head:hover .repo-new, .repo-head:hover .repo-forget, .repo-head.here .repo-new, .repo-new:focus-visible, .repo-forget:focus-visible { opacity: 1; }
+#repo-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; margin-top: 8px; padding: 0 8px; border: 0; border-radius: var(--r-sm, 6px); background: none; font: inherit; font-size: 12px; color: var(--text-muted); cursor: default; }
+#repo-add:hover { background: var(--row-hover); color: var(--text); }
+#repo-add .ic-slot { display: inline-flex; }

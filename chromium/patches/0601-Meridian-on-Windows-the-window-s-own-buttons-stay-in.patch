@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Meridian <meridian@localhost>
+Date: Fri, 25 Dec 2026 15:45:05 +0400
+Subject: [PATCH] Meridian: on Windows the window's own buttons stay in sight,
+ by styles and by Meridian's own notes
+
+An agent's styles may reach #winTopBar, where Windows has the buttons that
+minimize, maximize and close the window: a change that hides, covers or
+shrinks them, or lets the pointer through them, is taken back like one that
+hides the address. And Meridian's short note at the top right (Back to
+Normal Look) sat over those buttons on Windows while it showed: it goes
+under the top bar there.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../browser/resources/webui_browser/app.css   | 10 ++++++++++
+ chrome/browser/resources/webui_browser/app.ts | 19 +++++++++++++++++++
+ 2 files changed, 29 insertions(+)
+
+diff --git a/chrome/browser/resources/webui_browser/app.css b/chrome/browser/resources/webui_browser/app.css
+index 762baa2de67a2..0e2ba6d348e7c 100644
+--- a/chrome/browser/resources/webui_browser/app.css
++++ b/chrome/browser/resources/webui_browser/app.css
+@@ -1001,6 +1001,16 @@ cr-icon-button[hidden] {
+   animation: toast-in 180ms ease-out;
+ }
+ 
++/* Windows: that corner has the window's own buttons; under the top bar (and
++ * under both bars with tabs across the top), not over them. */
++:host([os-win]) #missionToast.plain {
++  top: calc(var(--meridian-top-bar) + 10px);
++}
++
++:host([os-win][tabs-top]) #missionToast.plain {
++  top: calc(40px + var(--meridian-top-bar) + 10px);
++}
++
+ @keyframes toast-in {
+   from {
+     opacity: 0;
+diff --git a/chrome/browser/resources/webui_browser/app.ts b/chrome/browser/resources/webui_browser/app.ts
+index db070638a717c..c955b6974990f 100644
+--- a/chrome/browser/resources/webui_browser/app.ts
++++ b/chrome/browser/resources/webui_browser/app.ts
+@@ -780,6 +780,25 @@ export class WebuiBrowserAppElement extends CrLitElement {
+     if (!inSight(this.$.contentRegion, 200, 150)) {
+       missing.push('the page');
+     }
++    // Windows: the window's own buttons, the person's way to close it, put it
++    // aside or make it big. In sight, and the first thing under the pointer at
++    // their middle (not covered, not let through).
++    if (isWindows && !this.fullscreenMode_) {
++      const caps = [...this.shadowRoot!.querySelectorAll<HTMLElement>(
++          '#winTopBar .win-cap')];
++      const ok = caps.length === 3 && caps.every(cap => {
++        if (!inSight(cap, 30, 20)) {
++          return false;
++        }
++        const r = cap.getBoundingClientRect();
++        const top = this.shadowRoot!.elementFromPoint(
++            r.left + r.width / 2, r.top + r.height / 2);
++        return !!top && (top === cap || cap.contains(top));
++      });
++      if (!ok) {
++        missing.push('the window buttons (minimize, maximize, close)');
++      }
++    }
+     return missing;
+   }
+ 
+-- 
+2.52.0.windows.1
+
