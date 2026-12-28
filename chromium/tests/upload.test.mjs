@@ -61,6 +61,13 @@ test('upload_file: a confirmed file lands in the file field; key files are refus
     assert.deepEqual(done.value, { uploaded: 'photo.png', size: '1 KB', into: 'Photo' });
     await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'Got photo.png 1234')`);
 
+    // Any size: a file over the 1 GB Meridian once refused (sparse, so it takes no room here).
+    const film = path.join(files, 'film.mp4');
+    fs.writeFileSync(film, '');
+    fs.truncateSync(film, 1.5 * 1024 ** 3);
+    assert.deepEqual((await mcp.call('upload_file', { path: film })), { value: { uploaded: 'film.mp4', size: '1.5 GB', into: 'Photo' } });
+    await b.waitFor(`[...${SB}.querySelectorAll('meridian-tab-row')].some((r) => r.tab.title === 'Got film.mp4 1610612736')`);
+
     assert.match((await mcp.call('upload_file', { path: 'photo.png' })).error, /absolute path/);
     assert.match((await mcp.call('upload_file', { path: path.join(files, '.env') })).error, /keys or credentials/);
     assert.match((await mcp.call('upload_file', { path: path.join(profile, 'Default', 'Preferences') })).error, /keys or credentials/);
