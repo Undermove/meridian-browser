@@ -13,7 +13,7 @@ const STP_WORDS = {
     against: 'По сравнению с последним коммитом', asEdited: 'Правки этого чата', noteHint: 'Нажми на строку, чтобы оставить замечание', notePh: 'Что здесь поправить?', noteAdd: 'Добавить к сообщению', cancel: 'Отмена',
     noteDrop: 'Убрать замечание', cut: 'Показаны не все строки', openWb: 'Открыть в Workbench', noTerm: 'Выбери чат, чтобы увидеть его терминал.',
     worked: (d) => `Работал ${d}`, working: 'Работает', steps: (n) => `Шагов: ${n}`, showTerm: 'Показать терминал', dur: (s) => (s < 60 ? `${s} с` : s < 3600 ? `${Math.floor(s / 60)} мин${s % 60 ? ` ${s % 60} с` : ''}` : `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`),
-    notes: 'Замечания к коду:', binary: 'Двоичный файл',
+    notes: 'Замечания к коду:', binary: 'Двоичный файл', wide: 'На всю ширину и обратно', split: 'В две колонки', spaces: 'Без пробелов', foldAll: 'Свернуть все', unfoldAll: 'Развернуть все', fold: 'Свернуть или развернуть', undo: 'Отменить правки в файле', undoAsk: (f) => `Отменить правки в ${f}?`, undoText: 'Файл станет таким, как в последнем коммите. Пропадут все незакоммиченные правки в нём, и твои тоже. Вернуть их нельзя.', undoOk: 'Отменить правки', undone: 'Правки отменены', commitPh: 'Что сделано? Одной строкой', commit: 'Закоммитить', committed: 'Готово, закоммичено', commitHint: 'В коммит войдут только эти файлы', onlySpaces: 'Поменялись только пробелы',
   },
   en: {
     tabs: { diff: 'Changes', site: 'Site', files: 'Files', term: 'Terminal' }, open: 'Open the panel', close: 'Close the panel',
@@ -21,7 +21,7 @@ const STP_WORDS = {
     against: 'Compared with the last commit', asEdited: 'This chat’s edits', noteHint: 'Click a line to leave a note', notePh: 'What should change here?', noteAdd: 'Add to the message', cancel: 'Cancel',
     noteDrop: 'Remove the note', cut: 'Not all lines are shown', openWb: 'Open in Workbench', noTerm: 'Pick a chat to see its terminal.',
     worked: (d) => `Worked for ${d}`, working: 'Working', steps: (n) => `Steps: ${n}`, showTerm: 'Show the terminal', dur: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
-    notes: 'Notes on the code:', binary: 'Binary file',
+    notes: 'Notes on the code:', binary: 'Binary file', wide: 'Full width and back', split: 'Side by side', spaces: 'Hide whitespace', foldAll: 'Collapse all', unfoldAll: 'Expand all', fold: 'Collapse or expand', undo: 'Undo the changes in this file', undoAsk: (f) => `Undo the changes in ${f}?`, undoText: 'The file goes back to the last commit. Every uncommitted change in it is lost, yours too. This can’t be undone.', undoOk: 'Undo the changes', undone: 'Changes undone', commitPh: 'What was done? In one line', commit: 'Commit', committed: 'Committed', commitHint: 'Only these files go into the commit', onlySpaces: 'Only whitespace changed',
   },
   ko: {
     tabs: { diff: '변경 사항', site: '사이트', files: '파일', term: '터미널' }, open: '패널 열기', close: '패널 닫기',
@@ -29,20 +29,24 @@ const STP_WORDS = {
     against: '마지막 커밋과 비교', asEdited: '이 채팅의 변경 사항', noteHint: '줄을 클릭해 메모를 남기세요', notePh: '무엇을 고칠까요?', noteAdd: '메시지에 추가', cancel: '취소',
     noteDrop: '메모 삭제', cut: '일부 줄만 표시됩니다', openWb: '워크벤치에서 열기', noTerm: '터미널을 보려면 채팅을 선택하세요.',
     worked: (d) => `${d} 동안 작업함`, working: '작업 중', steps: (n) => `단계: ${n}개`, showTerm: '터미널 보기', dur: (s) => (s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분${s % 60 ? ` ${s % 60}초` : ''}` : `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`),
-    notes: '코드 메모:', binary: '바이너리 파일',
+    notes: '코드 메모:', binary: '바이너리 파일', wide: '전체 너비로 보기 및 되돌리기', split: '나란히 보기', spaces: '공백 숨기기', foldAll: '모두 접기', unfoldAll: '모두 펼치기', fold: '접기 또는 펼치기', undo: '이 파일의 변경 취소', undoAsk: (f) => `${f}의 변경을 취소할까요?`, undoText: '파일이 마지막 커밋 상태로 돌아갑니다. 내가 수정한 내용을 포함해 커밋하지 않은 모든 변경이 사라지며 되돌릴 수 없습니다.', undoOk: '변경 취소', undone: '변경을 취소했습니다', commitPh: '무엇을 했나요? 한 줄로', commit: '커밋', committed: '커밋했습니다', commitHint: '이 파일들만 커밋됩니다', onlySpaces: '공백만 변경됨',
   },
 };
 const stpw = () => STP_WORDS[ST.lang] || STP_WORDS.en;
-const STP = { tab: '', line: null };
+const STP = { tab: '', line: null, split: false, spaces: false, message: '' };
+try { Object.assign(STP, JSON.parse(localStorage.getItem('meridian.studio.diff') || '{}')); } catch {}
 const STP_TABS = ['diff', 'site', 'files', 'term'];
 const STP_LINES = 1500;
 
 function stPanel(tab) {
   STP.tab = tab;
   STP.line = null;
-  if (ST.el) { ST.el.classList.toggle('st-panel-open', !!tab); stColumnsFit(); }
+  if (!tab) STP.wide = false;
+  if (ST.el) { ST.el.classList.toggle('st-panel-open', !!tab); ST.el.classList.toggle('st-panel-wide', !!STP.wide); stColumnsFit(); }
   stRender();
 }
+// Over the whole Studio but the list of chats, and back.
+function stPanelWide() { STP.wide = !STP.wide; stPanel(STP.tab); }
 // Another chat: the panel stays as it is, a note being written goes.
 function stPanelSwitched() { STP.line = null; }
 
@@ -99,7 +103,7 @@ const stCodeFiles = (k) => [...(k?.model.files.values() || [])].filter((f) => !f
 // Reads the changes again once the chat wrote something (or on opening the panel).
 async function stDiffLoad(t, k, force = false) {
   const files = stCodeFiles(k);
-  const sig = `${t.root || ''}|${files.map((f) => `${f.key}:${f.times}`).join('|')}`;
+  const sig = `${STP.spaces}|${t.root || ''}|${files.map((f) => `${f.key}:${f.times}`).join('|')}`;
   if (!files.length) { k.diff = null; k.diffSig = ''; return; }
   if (k.diffBusy || (k.diffSig === sig && !force)) return;
   k.diffBusy = true;
@@ -112,11 +116,26 @@ async function stDiffLoad(t, k, force = false) {
     const inCopy = (key) => copy && StudioTranscript.inside(key, `${t.root || S.project?.root || ''}.chats/${copy.slug}`);
     if (copy) rel.push(...files.map((f) => inCopy(f.key)).filter((x) => x && !rel.includes(x)));
     if (rel.length && (!t.root || t.root === S.project?.root)) {
-      const r = await wb.git(['diff', 'HEAD', '--relative', '--no-color', '--no-ext-diff', '--no-renames', '--', ...rel.slice(0, 200)], copy ? { copy: copy.slug } : {}).catch(() => null);
+      const r = await wb.git(['diff', 'HEAD', '--relative', '--no-color', '--no-ext-diff', '--no-renames', ...(STP.spaces ? ['-w'] : []), '--', ...rel.slice(0, 200)], copy ? { copy: copy.slug } : {}).catch(() => null);
       if (r?.code === 0) git = stParseDiff(r.stdout);
     }
     const by = new Map(git.map((f) => [f.path, f]));
-    k.diff = files.map((f) => by.get(inCopy(f.key) || f.rel) || stEditsOf(k, f.key));
+    // (With whitespace hidden git leaves out a file where nothing else changed: said so, not shown whole.)
+    const blank = new Set();
+    if (STP.spaces && rel.length) {
+      const r = await wb.git(['diff', 'HEAD', '--relative', '--name-only', '--no-renames', '-z', '--', ...rel.slice(0, 200)], copy ? { copy: copy.slug } : {}).catch(() => null);
+      if (r?.code === 0) for (const x of r.stdout.split('\0')) if (x && !by.has(x)) blank.add(x);
+    }
+    k.diff = files.map((f) => {
+      const at = inCopy(f.key) || f.rel;
+      return by.get(at) || (blank.has(at) ? { path: at, add: 0, del: 0, lines: [], blank: true } : stEditsOf(k, f.key));
+    });
+    // A new file git doesn't know yet: shown as the chat wrote it, and it can be committed.
+    if (!copy && k.diff.some((f) => f.own)) {
+      const r = await wb.git(['ls-files', '--others', '--exclude-standard', '-z', '--', ...rel.slice(0, 200)]).catch(() => null);
+      const fresh = new Set(r?.code === 0 ? r.stdout.split('\0') : []);
+      files.forEach((f, i) => { if (k.diff[i].own && f.rel && fresh.has(f.rel)) Object.assign(k.diff[i], { fresh: true, path: f.rel }); });
+    }
     k.diffSig = sig;
   } finally { k.diffBusy = false; }
   stRender();
@@ -139,22 +158,85 @@ function stShownPath(path) {
   return (c && StudioTranscript.inside(path, `${t.root || S.project?.root || ''}.chats/${c.slug}`)) || path;
 }
 
+const stCanWrite = () => { const t = stCurrent(); return !!t && !copyOf(t) && (!t.root || t.root === S.project?.root); };
+const stFolded = (k) => (k.diffFolds ||= new Set());
+
+// One file's lines as rows of two: the old beside the new. [[li | -1, li | -1], …]
+function stPairs(lines) {
+  const out = [];
+  let del = [], add = [];
+  const flush = () => { for (let i = 0; i < Math.max(del.length, add.length); i++) out.push([del[i] ?? -1, add[i] ?? -1]); del = []; add = []; };
+  lines.forEach((l, li) => {
+    if (l[0] === '-') { if (add.length) flush(); del.push(li); } else if (l[0] === '+') add.push(li); else { flush(); out.push([li, li]); }
+  });
+  flush();
+  return out;
+}
 function stDiffHtml(k) {
   const w = stpw();
   if (!stCodeFiles(k).length) return `<p class="st-p-none">${esc(w.noDiff)}</p>`;
   const mark = { '+': 'A', '-': 'D', ' ': '' };
-  return `<p class="st-p-hint">${esc(w.noteHint)}</p>${(k.diff || []).map((f, fi) => `<section class="st-df"><header><button type="button" class="st-df-n" data-openfile="${esc(f.path)}" title="${esc(f.path)}">${esc(stShownPath(f.path))}</button><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span></header>
-    <p class="st-df-src">${esc(f.binary ? w.binary : f.own ? w.asEdited : w.against)}</p><div class="st-dl">${f.lines.map((l, li) => {
-      if (l[0] === '@') return '<div class="st-dgap">⋯</div>';
-      const at = `${fi}.${li}`;
-      return `<button type="button" class="${mark[l[0]]}" data-dline="${at}"><span>${l[1] || ''}</span><span>${esc(l[2]) || ' '}</span></button>${STP.line === at ? `<form class="st-dnote" data-dnote="${at}"><textarea placeholder="${esc(w.notePh)}" aria-label="${esc(w.notePh)}"></textarea><div><button type="submit" class="st-btn pri">${esc(w.noteAdd)}</button><button type="button" class="st-btn ghost" data-dcancel>${esc(w.cancel)}</button></div></form>` : ''}`;
-    }).join('')}</div>${f.cut ? `<p class="st-p-hint">${esc(w.cut)}</p>` : ''}</section>`).join('')}`;
+  const files = k.diff || [];
+  const folds = stFolded(k);
+  const all = files.length > 0 && files.every((f) => folds.has(f.path));
+  const toggle = (what, on, label) => `<button type="button" class="st-dopt" data-dopt="${what}" aria-pressed="${on}">${esc(label)}</button>`;
+  const cell = (f, fi, li, side) => {
+    if (li < 0) return '<i class="st-dvoid"></i>';
+    const l = f.lines[li];
+    return `<button type="button" class="${mark[l[0]]}" data-dline="${fi}.${li}${side}"><span>${l[1] || ''}</span><span>${esc(l[2]) || ' '}</span></button>`;
+  };
+  const note = (at) => (STP.line === at ? `<form class="st-dnote" data-dnote="${at}"><textarea placeholder="${esc(w.notePh)}" aria-label="${esc(w.notePh)}" rows="2"></textarea><div><button type="button" class="st-btn" data-dcancel>${esc(w.cancel)}</button><button type="submit" class="st-btn primary">${esc(w.noteAdd)}</button></div></form>` : '');
+  const body = (f, fi) => (STP.split
+    ? stPairs(f.lines).map(([a, b]) => (f.lines[Math.max(a, b)][0] === '@' ? '<div class="st-dgap">⋯</div>' : `<div class="st-drow">${cell(f, fi, a, 'l')}${cell(f, fi, b, 'r')}</div>${note(`${fi}.${a}l`)}${note(`${fi}.${b}r`)}`))
+    : f.lines.map((l, li) => (l[0] === '@' ? '<div class="st-dgap">⋯</div>' : cell(f, fi, li, '') + note(`${fi}.${li}`)))).join('');
+  const write = stCanWrite() && files.some((f) => !f.own || f.fresh);
+  return `<div class="st-dbar">${toggle('split', STP.split, w.split)}${toggle('spaces', STP.spaces, w.spaces)}<div class="grow"></div><button type="button" class="st-dopt" data-dall="${all ? '' : '1'}">${esc(all ? w.unfoldAll : w.foldAll)}</button></div>
+    <p class="st-p-hint">${esc(w.noteHint)}</p>${files.map((f, fi) => {
+    const folded = folds.has(f.path);
+    return `<section class="st-df${folded ? ' folded' : ''}"><header><button type="button" class="st-link st-df-fold" data-dfold="${esc(f.path)}" aria-expanded="${!folded}" title="${esc(w.fold)}" aria-label="${esc(w.fold)}">${icon('chevronRight', 12)}</button><button type="button" class="st-df-n" data-openfile="${esc(f.path)}" title="${esc(f.path)}">${esc(stShownPath(f.path))}</button><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span>${!f.own && stCanWrite() ? `<button type="button" class="st-link" data-dundo="${esc(f.path)}" title="${esc(w.undo)}" aria-label="${esc(w.undo)}">${icon('restore', 13)}</button>` : ''}</header>
+    ${folded ? '' : `<p class="st-df-src">${esc(f.binary ? w.binary : f.blank ? w.onlySpaces : f.own ? w.asEdited : w.against)}</p><div class="st-dl${STP.split ? ' split' : ''}">${body(f, fi)}</div>${f.cut ? `<p class="st-p-hint">${esc(w.cut)}</p>` : ''}`}</section>`;
+  }).join('')}${write ? `<form class="st-dcommit" data-dcommit><input type="text" value="${esc(STP.message)}" placeholder="${esc(w.commitPh)}" aria-label="${esc(w.commitPh)}" autocomplete="off"><button type="submit" class="st-btn primary">${esc(w.commit)}</button><small>${esc(w.commitHint)}</small></form>` : ''}`;
+}
+const stDiffAgain = () => { const t = stCurrent(); return t && stDiffLoad(t, stTask(t), true); };
+function stDiffOpt(what) {
+  STP[what] = !STP[what];
+  STP.line = null;
+  try { localStorage.setItem('meridian.studio.diff', JSON.stringify({ split: STP.split, spaces: STP.spaces })); } catch {}
+  if (what === 'spaces') stDiffAgain();
+  stRender();
+}
+async function stDiffGit(args, opts) {
+  const r = await wb.git(args, opts);
+  if (r.code !== 0) throw new Error((r.stderr || r.stdout || `git ${args[0]}`).trim().split('\n').slice(-3).join('\n'));
+}
+async function stDiffUndo(path) {
+  const w = stpw();
+  if (!stCanWrite() || !await confirmBox(w.undoAsk(path), w.undoText, w.undoOk, true)) return;
+  try { await stDiffGit(['restore', '--source=HEAD', '--staged', '--worktree', '--', path]); toast(w.undone); } catch (err) { toast(err.message, 5000); }
+  await stDiffAgain();
+}
+// Only the chat's files go in, whatever else is staged.
+async function stDiffCommit() {
+  const w = stpw();
+  const t = stCurrent(), k = t && stTask(t);
+  const message = STP.message.trim();
+  if (!k || !stCanWrite() || STP.committing) return;
+  if (!message) { $('#st-pbody [data-dcommit] input')?.focus(); return; }
+  STP.committing = true;
+  try {
+    const paths = (k.diff || []).filter((f) => !f.own || f.fresh).map((f) => f.path);
+    await stDiffGit(['add', '--', ...paths]);
+    await stDiffGit(['commit', '-F', '-', '--', ...paths], { stdin: `${message}\n` });
+    STP.message = '';
+    toast(w.committed);
+  } catch (err) { toast(err.message, 5000); } finally { STP.committing = false; }
+  await stDiffAgain();
 }
 
 function stNoteAdd(form) {
   const t = stCurrent();
   const k = t && stTask(t);
-  const [fi, li] = form.dataset.dnote.split('.').map(Number);
+  const [fi, li] = form.dataset.dnote.split('.').map((x) => parseInt(x, 10));
   const f = k?.diff?.[fi];
   const text = form.querySelector('textarea').value.trim();
   if (!f?.lines[li] || !text) return;
@@ -209,6 +291,7 @@ function stPanelRender(t) {
   const same = body.dataset.tab === `${STP.tab}|${t?.id || ''}`;
   const top = body.scrollTop, end = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
   const typed = body.querySelector('.st-dnote textarea')?.value;
+  const committing = document.activeElement?.closest?.('[data-dcommit]') ? document.activeElement.selectionStart ?? -1 : -1;
   body.innerHTML = html;
   body.dataset.html = html;
   body.dataset.tab = `${STP.tab}|${t?.id || ''}`;
@@ -216,15 +299,22 @@ function stPanelRender(t) {
   body.scrollTop = STP.tab === 'term' && (end || !same) ? body.scrollHeight : same ? top : 0;
   const note = body.querySelector('.st-dnote textarea');
   if (note) { if (typed) note.value = typed; note.focus({ preventScroll: true }); }
+  const commit = committing >= 0 && !note && body.querySelector('[data-dcommit] input');
+  if (commit) { commit.focus({ preventScroll: true }); commit.setSelectionRange(committing, committing); }
 }
 
 function stPanelHtml() {
   const w = stpw();
-  return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<div class="grow"></div><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
+  return `<div class="st-ptabs" role="tablist">${STP_TABS.map((x) => `<button type="button" role="tab" data-ptab="${x}">${esc(w.tabs[x])}</button>`).join('')}<div class="grow"></div><button type="button" class="st-link" data-pwide title="${esc(w.wide)} (${IS_MAC ? '⇧⌘M' : 'Ctrl+Shift+M'})" aria-label="${esc(w.wide)}">${icon('expand', 13)}</button><button type="button" class="st-link" data-pclose title="${esc(w.close)}" aria-label="${esc(w.close)}">${icon('x', 14)}</button></div>
     <div class="st-pbody" id="st-pbody"></div>${stfHtml()}`;
 }
 function stPanelBuild(el) {
   stfBuild(el);
+  // ⇧⌘B (Ctrl+Shift+B): the panel; ⇧⌘M: the panel over the whole Studio and back.
+  document.addEventListener('keydown', (e) => {
+    if (!ST.on || ST.view !== 'studio' || ST.el?.hidden || !S.project || !e.shiftKey || e.altKey || !(IS_MAC ? e.metaKey : e.ctrlKey)) return;
+    if (e.code === 'KeyB') { e.preventDefault(); $('#st-panel-btn').click(); } else if (e.code === 'KeyM' && STP.tab) { e.preventDefault(); stPanelWide(); }
+  });
   $('#st-panel-btn', el).addEventListener('click', () => {
     if (STP.tab) return stPanel('');
     const t = stCurrent();
@@ -236,14 +326,27 @@ function stPanelBuild(el) {
     const tab = e.target.closest('[data-ptab]');
     if (tab) return stPanel(tab.dataset.ptab);
     if (e.target.closest('[data-pclose]')) return stPanel('');
+    if (e.target.closest('[data-pwide]')) return stPanelWide();
     if (e.target.closest('[data-go="workbench"]')) return stShow('workbench');
     if (e.target.closest('[data-dcancel]')) { STP.line = null; return stRender(); }
     const line = e.target.closest('[data-dline]');
     if (line) { STP.line = STP.line === line.dataset.dline ? null : line.dataset.dline; return stRender(); }
+    const opt = e.target.closest('[data-dopt]');
+    if (opt) return stDiffOpt(opt.dataset.dopt);
+    const undo = e.target.closest('[data-dundo]');
+    if (undo) return stDiffUndo(undo.dataset.dundo);
+    const fold = e.target.closest('[data-dfold]'), all = e.target.closest('[data-dall]');
+    if (fold || all) {
+      const k = stTask(stCurrent()), set = stFolded(k);
+      if (fold) { if (!set.delete(fold.dataset.dfold)) set.add(fold.dataset.dfold); } else if (all.dataset.dall) for (const f of k.diff || []) set.add(f.path); else set.clear();
+      STP.line = null;
+      return stRender();
+    }
     const open = e.target.closest('[data-openfile]');
     if (open) stfGo(open.dataset.openfile);
   });
-  stage.addEventListener('submit', (e) => { const f = e.target.closest('[data-dnote]'); if (f) { e.preventDefault(); stNoteAdd(f); } });
+  stage.addEventListener('input', (e) => { if (e.target.matches('[data-dcommit] input')) STP.message = e.target.value; });
+  stage.addEventListener('submit', (e) => { if (e.target.matches('[data-dcommit]')) { e.preventDefault(); stDiffCommit(); return; } const f = e.target.closest('[data-dnote]'); if (f) { e.preventDefault(); stNoteAdd(f); } });
   stage.addEventListener('keydown', (e) => {
     if (!e.target.matches('.st-dnote textarea')) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); stNoteAdd(e.target.closest('form')); }

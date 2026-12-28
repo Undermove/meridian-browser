@@ -92,6 +92,8 @@ async function start() {
   fs.writeFileSync(path.join(repo, 'src', 'main.js'), 'export function main() {\n  const answer = 42;\n  return answer;\n}\n');
   fs.writeFileSync(path.join(repo, 'src', 'deep', 'util.js'), '// one\n// two\nexport const three = 3;\n// four\n');
   fs.writeFileSync(path.join(repo, '.github', 'ci.yml'), 'on: push\n');
+  fs.mkdirSync(path.join(repo, '.claude', 'commands'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'commands', 'ship-it.md'), 'Ship it\n');
   fs.writeFileSync(path.join(repo, 'dot.png'), Buffer.from(PNG, 'base64'));
   fs.writeFileSync(path.join(repo, 'README.md'), '# App\n');
   fs.writeFileSync(path.join(repo, '.gitignore'), 'ignored.log\n');
@@ -133,7 +135,7 @@ test('Files: the tree beside the file, ⌘P, passing and kept tabs, pictures, a 
     assert.deepEqual(await wb.eval(TABS), ['util.js*']);
     // The tree shows where it lies; hidden folders are there, .git is not.
     assert.equal(await wb.eval(`document.querySelector('[data-fdir="src/deep"]').getAttribute('aria-expanded')`), 'true');
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#st-f-tree > [style="--d:0"]')].map((e) => e.innerText.trim())`), ['.github', 'src', '.gitignore', 'dot.png', 'ignored.log', 'README.md']);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('#st-f-tree > [style="--d:0"]')].map((e) => e.innerText.trim())`), ['.claude', '.github', 'src', '.gitignore', 'dot.png', 'ignored.log', 'README.md']);
 
     // One click: the passing tab, one for all; two clicks keep it.
     await click(wb, '[data-ffile="README.md"]');
@@ -196,6 +198,17 @@ test('Files of a chat in its own copy are the copy\'s; model and effort: a chat 
     await wb.waitFor(`${text('#st-llm')}.trim() === 'Opus · Extra high'`);
     if (await wb.eval(`document.querySelector('[data-copyon]')?.getAttribute('aria-checked') !== 'true' && !COPY.on`)) await click(wb, '[data-copyon]');
     await wb.waitFor('COPY.on');
+    // «/»: the repository's own commands and Claude Code's.
+    await click(wb, '#st-input');
+    await type(wb, '/');
+    await wb.waitFor(`[...document.querySelectorAll('#st-mention [data-mention]')].map((e) => e.dataset.mention).sort().join() === '/compact,/init,/review,/security-review,/ship-it'`, 10000);
+    await shot(wb, 'slash');
+    await type(wb, 'sh');
+    await wb.waitFor(`document.querySelector('#st-mention .on')?.dataset.mention === '/ship-it'`);
+    await key(wb, 'Tab', 'Tab', 9);
+    await wb.waitFor(`document.querySelector('#st-input').value === '/ship-it '`);
+    await wb.eval(`document.querySelector('#st-input').select()`);
+    await key(wb, 'Backspace', 'Backspace', 8);
     // «@» finds a file or a folder by its name; the list's Enter doesn't send.
     await click(wb, '#st-input');
     await type(wb, 'Hello @');

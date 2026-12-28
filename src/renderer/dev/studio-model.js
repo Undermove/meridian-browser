@@ -15,19 +15,19 @@ const STM_WORDS = {
   ru: {
     title: 'Модель и сила размышления', model: 'Модель', newest: 'последняя версия', other: 'Другая версия…', otherOf: 'Другая модель…', ph: 'claude-opus-5-6', set: 'Выбрать',
     effort: 'Сила размышления', effortHint: 'Чем выше, тем дольше думает и быстрее тратит лимит', bad: 'Напиши имя модели без пробелов',
-    levels: { low: 'Низкая', medium: 'Средняя', high: 'Высокая', xhigh: 'Очень высокая', max: 'Максимум' }, later: 'Переключу, когда Claude закончит', own: 'как настроено в самом агенте', keeps: 'Claude Code запомнит модель и для новых чатов',
+    levels: { low: 'Низкая', medium: 'Средняя', high: 'Высокая', xhigh: 'Очень высокая', max: 'Максимум' }, later: 'Переключу, когда Claude закончит', own: 'как настроено в самом агенте', keeps: 'Claude Code запомнит выбор и для новых чатов',
     hints: { fable: 'самая умная, для самых трудных задач', opus: 'сильная, расходует лимит быстрее', sonnet: 'быстрая и умная, на каждый день', haiku: 'самая быстрая, для простых правок' },
   },
   en: {
     title: 'Model and effort', model: 'Model', newest: 'the newest version', other: 'Another version…', otherOf: 'Another model…', ph: 'claude-opus-5-6', set: 'Use it',
     effort: 'Effort', effortHint: 'The higher, the longer it thinks and the faster the limit goes', bad: 'Type the model’s name, without spaces',
-    levels: { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }, later: 'I’ll switch when Claude is done', own: 'as set up in the agent itself', keeps: 'Claude Code will keep the model for new chats too',
+    levels: { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }, later: 'I’ll switch when Claude is done', own: 'as set up in the agent itself', keeps: 'Claude Code will keep your pick for new chats too',
     hints: { fable: 'the smartest, for the hardest tasks', opus: 'strong, uses the limit faster', sonnet: 'fast and smart, for every day', haiku: 'the fastest, for simple edits' },
   },
   ko: {
     title: '모델과 사고 수준', model: '모델', newest: '최신 버전', other: '다른 버전…', otherOf: '다른 모델…', ph: 'claude-opus-5-6', set: '사용',
     effort: '사고 수준', effortHint: '높을수록 더 오래 생각하고 한도를 더 빨리 씁니다', bad: '공백 없이 모델 이름을 입력하세요',
-    levels: { low: '낮음', medium: '보통', high: '높음', xhigh: '매우 높음', max: '최대' }, later: 'Claude의 작업이 끝나면 전환합니다', own: '에이전트 설정을 따름', keeps: 'Claude Code가 새 채팅에도 이 모델을 사용합니다',
+    levels: { low: '낮음', medium: '보통', high: '높음', xhigh: '매우 높음', max: '최대' }, later: 'Claude의 작업이 끝나면 전환합니다', own: '에이전트 설정을 따름', keeps: 'Claude Code가 새 채팅에도 이 선택을 사용합니다',
     hints: { fable: '가장 똑똑함, 가장 어려운 작업용', opus: '강력함, 한도를 더 빨리 씁니다', sonnet: '빠르고 똑똑함, 일상 작업용', haiku: '가장 빠름, 간단한 수정용' },
   },
 };
@@ -83,6 +83,8 @@ const stmEffort = (t) => (t && !t.exited ? stTask(t).effortPick || '' : ST.nextE
 // A pick stands until the agent answers with another model than before it.
 function stmSettle(k) {
   if (!k?.model.llm) return;
+  // Claude Code can turn a name down (it checks a full one online): the next answer says who works.
+  if (k.llmPick && !k.llmWant && k.llmPickAt !== undefined && k.model.turns.length > k.llmPickAt && k.model.turns.at(-1).items.some((x) => x.type === 'text')) { k.llmPick = ''; k.llmPickAt = undefined; }
   if (k.llmSeen === k.model.llm) return;
   k.llmSeen = k.model.llm;
   stmSaw(k.model.llm);
@@ -103,6 +105,7 @@ async function stmApply(t) {
       const x = k[want];
       if (!x) continue;
       k[want] = '';
+      if (want === 'llmWant') k.llmPickAt = k.model.turns.length;
       wb.ptyWrite(t.id, `${cmd} ${x}`);
       await stSleep(150);
       wb.ptyWrite(t.id, '\r');
@@ -184,7 +187,7 @@ function stmRender(t) {
     for (const id of typed) rows.push(row(id, !ticked && id === now, stmName(id), id));
     rows.push(ST.llmOther ? `<div class="st-m-other"><input type="text" spellcheck="false" autocomplete="off" placeholder="${kind === 'claude' ? esc(w.ph) : esc(w.model)}" aria-label="${esc(kind === 'claude' ? w.other : w.otherOf)}"><button type="button" class="st-btn" data-llmset>${esc(w.set)}</button></div>`
       : `<button type="button" data-llmother><i class="st-mode-sp"></i><span><b>${esc(kind === 'claude' ? w.other : w.otherOf)}</b></span></button>`);
-    // (/model in a running chat is saved by Claude Code as the person's default; its flag isn't.)
+    // (/model and /effort in a running chat are saved by Claude Code as the person's default; the flags aren't.)
     if (running) rows.push(`<p class="st-m-keeps">${esc(w.keeps)}</p>`);
     const levels = kind === 'claude' || kind === 'codex' ? `<div class="st-m-eff"><b>${esc(w.effort)}</b><div role="radiogroup" aria-label="${esc(w.effort)}">${STM_EFFORTS.map((x) => `<button type="button" role="radio" aria-checked="${x === effort}" data-effort="${x}">${esc(w.levels[x])}</button>`).join('')}</div><small>${esc(w.effortHint)}</small></div>` : '';
     menu = `<div class="st-tmenu st-mode-menu st-m-menu" role="menu" aria-label="${esc(w.title)}">${rows.join('')}${levels}</div>`;

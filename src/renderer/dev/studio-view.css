@@ -96,17 +96,25 @@ span.st-add:hover { background: none; }
 .st-df header { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: 9px 14px 2px; font-size: 13px; background: var(--surface); }
 .st-df { border-top: 1px solid var(--border); padding-bottom: 10px; }
 .st-df-n { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; text-align: left; } #studio button.st-df-n:hover { text-decoration: underline; }
+.st-dbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; } .st-dbar .grow { flex: 1; }
+#studio .st-dopt { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; color: var(--text-muted); background: var(--surface-2); } #studio .st-dopt[aria-pressed="true"] { background: var(--st-acc-t); color: var(--text); font-weight: 600; }
+.st-df-fold .ic { transition: transform 120ms; } .st-df-fold[aria-expanded="true"] .ic { transform: rotate(90deg); } .st-df.folded header { padding-bottom: 0; }
+#studio .st-df header .st-link { width: 20px; height: 20px; border-radius: 5px; flex: none; }
+.st-drow { display: grid; grid-template-columns: 1fr 1fr; } .st-dvoid { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); } .st-drow > :first-child { border-right: 1px solid var(--border); }
+.st-dcommit { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface); } .st-dcommit input { flex: 1; min-width: 120px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; } .st-dcommit input:focus { outline: 0; border-color: var(--st-acc); } .st-dcommit small { flex-basis: 100%; font-size: 11.5px; color: var(--text-muted); }
 .st-df-src { margin: 0; padding: 0 14px 7px; font-size: 11.5px; color: var(--text-muted); }
 .st-dl { font: 12px/1.7 var(--mono, ui-monospace, Menlo, Consolas, monospace); }
-#studio .st-dl > button { display: grid; grid-template-columns: 44px minmax(0, 1fr); width: 100%; font: inherit; text-align: left; padding-right: 12px; }
-.st-dl > button span:first-child { text-align: right; padding-right: 10px; color: var(--text-muted); }
-.st-dl > button span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
-.st-dl > button.A { background: rgba(48, 164, 108, 0.14); } .st-dl > button.D { background: rgba(229, 72, 77, 0.13); }
-.st-dl > button:hover { box-shadow: inset 3px 0 0 var(--st-acc); }
+#studio .st-dl button[data-dline] { display: grid; grid-template-columns: 44px minmax(0, 1fr); width: 100%; font: inherit; text-align: left; padding-right: 12px; }
+.st-dl button[data-dline] span:first-child { text-align: right; padding-right: 10px; color: var(--text-muted); }
+.st-dl button[data-dline] span:last-child { white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-dl button[data-dline].A { background: rgba(48, 164, 108, 0.14); } .st-dl button[data-dline].D { background: rgba(229, 72, 77, 0.13); }
+.st-dl button[data-dline]:hover { box-shadow: inset 3px 0 0 var(--st-acc); }
 .st-dgap { padding: 2px 0 2px 28px; color: var(--text-muted); background: var(--surface-2); }
 .st-dnote { padding: 10px 14px; background: var(--st-acc-t); font: 13.5px/1.45 var(--font); }
 .st-dnote textarea { width: 100%; height: 58px; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; }
 .st-dnote > div { display: flex; gap: 6px; margin-top: 7px; }
+/* The panel over the chat (⇧⌘M). */
+#studio.st-panel-wide .st-body, #studio.st-panel-wide.st-chat-sized .st-body { grid-template-columns: var(--st-tasks-w, 264px) minmax(0, 1fr); } #studio.st-panel-wide .st-body > .st-chat, #studio.st-panel-wide .st-body > .st-split { display: none; } #studio.st-panel-wide .st-body > .st-stage { position: static; width: auto; }
 /* Files (studio-files.js): the tree beside the file; in a narrow panel the tree lies over it. */
 .st-fp { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); position: relative; container-type: inline-size; }
 .st-fp[hidden], .st-fp [hidden] { display: none; }
