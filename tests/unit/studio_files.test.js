@@ -60,5 +60,6 @@ test('an answer: files\' names open them, code is code, nothing gets out of its 
   assert.match(html('```html\n<img src=x onerror=alert(1)> **no**\n```'), /<pre>&lt;img src=x onerror=alert\(1\)&gt; \*\*no\*\*<\/pre>/);
   assert.match(html('```\nstill being written'), /<pre>still being written<\/pre>/);
   assert.match(html('| a | b |\n|---|---|\n| `x.js` | **y** |'), /<tr><td><button[^>]*data-openfile="x\.js".*<td><b>y<\/b><\/td><\/tr>/);
-  assert.doesNotMatch(html('`"><script>.js`'), /<script>/);
+  // (No tag of the answer's own is left, whatever its case.)
+  for (const bad of ['`"><script>.js`', '`"><SCRIPT>.js`', '["><svg onload=x>](a/b.js)']) { const out = html(bad); assert.ok(!out.includes('"><s') && !out.includes('"><S') && out.includes('&lt;'), out); }
 });
