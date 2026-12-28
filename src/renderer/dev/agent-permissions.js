@@ -143,8 +143,11 @@ function apermCustomizeSection() {
     if (!st?.available) { list.replaceChildren(h('p', 'muted small', wbLabel('Not available in this build.'))); return; }
     list.replaceChildren(...AGENT_PERMS.map((p) => apermRow(p, st, '')));
   };
-  if (APERM.state) fill(APERM.state);
-  apermRefresh().then((st) => { if (sec.isConnected) fill(st); });
+  // What was known shows at once; drawn again only when macOS says something else (rows built anew
+  // under a press lose the click).
+  const known = APERM.state && JSON.stringify(APERM.state);
+  if (known) fill(APERM.state);
+  apermRefresh().then((st) => { if (sec.isConnected && (!known || JSON.stringify(st) !== known)) fill(st); });
   return sec;
 }
 
