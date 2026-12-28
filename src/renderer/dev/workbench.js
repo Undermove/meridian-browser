@@ -911,7 +911,14 @@ function renderLauncher() {
   if (!bar) return;
   const kind = pickedAgent();
   const installed = kind === 'shell' || !!S.info?.agents?.[kind]?.installed;
+  // The same button stays while it says the same: one built anew under a press loses the click.
+  const says = `${kind}|${installed}|${AGENT_UI[kind].label}`;
+  if ($('#agent-pick')?.dataset.says === says) {
+    if (S.agentMenu && !$('#popover').hidden) S.agentMenu.redraw();
+    return;
+  }
   const b = document.createElement('button');
+  b.dataset.says = says;
   b.id = 'agent-pick';
   b.className = 'launch agent-pick' + (installed ? '' : ' missing');
   b.setAttribute('aria-haspopup', 'menu');
