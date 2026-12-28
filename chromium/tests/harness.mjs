@@ -159,7 +159,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
 
 // What runs killed before they could clean up left in the temp folder: test profiles
 // (meridian-e2e-*: ~100 MB each, 123 of them filled 15 GB on 26.11) and the empty "other browser"
-// folders (meridian-empty-*). Each goes when it is older than an hour and nothing uses it: no
+// folders (meridian-empty-*), and the browser's own (dev.meridian.browser.meridian-home-*). Each goes when it is older than an hour and nothing uses it: no
 // browser holds its SingletonLock, no running process names it, nothing in it changed for an hour.
 // Another run going on beside this one (another checkout, an agent) keeps its folders.
 export function cleanAbandoned({ olderThanMs = 3600_000, dryRun = false } = {}) {
@@ -183,7 +183,7 @@ export function cleanAbandoned({ olderThanMs = 3600_000, dryRun = false } = {}) 
   const removed = [];
   let names = []; try { names = fs.readdirSync(tmp); } catch {}
   for (const name of names) {
-    if (!/^meridian-(e2e|empty)-/.test(name)) continue;
+    if (!/^(meridian-(e2e|empty)|dev\.meridian\.browser\.meridian-[a-z]+)-/.test(name)) continue;
     const dir = path.join(tmp, name);
     let lock = null; try { lock = fs.readlinkSync(path.join(dir, 'SingletonLock')); } catch {}
     const pid = lock && Number(lock.split('-').pop());
@@ -277,6 +277,8 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
     ...(firstRun ? [] : ['--no-first-run']), '--no-default-browser-check', '--window-size=1280,860',
     // «Кто вы?» in the first-run tour only for the tests that ask for it (--meridian-test-who).
     ...(args.includes('--meridian-test-who') ? [] : ['--meridian-test-no-who']),
+    // The one-time «Try the new Studio» card likewise (--meridian-test-intro).
+    ...(args.includes('--meridian-test-intro') ? [] : ['--meridian-test-no-intro']),
     // Keep drawing when the window is covered or the display sleeps (input waits for frames).
     ...(realFrames ? [] : ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']),
     // Frames on a timer, not the display's: with the screen locked macOS stops the display link, and
@@ -537,6 +539,10 @@ export async function launch(urls = [], { profile: keep, args = [], firstRun = f
       // since its start were also the sockets and app copy of the browser next to it.
       for (const name of fs.readdirSync(os.tmpdir())) {
         if (!name.startsWith('dev.meridian.browser.')) continue;
+        // Nor a folder Meridian made for itself (the test home, `meridian-home-*`): between two programs
+        // nothing has it open, and without it the browser next to this one could start no program at
+        // all. cleanAbandoned takes it later.
+        if (name.startsWith('dev.meridian.browser.meridian-')) continue;
         const p = path.join(os.tmpdir(), name);
         try { if (fs.statSync(p).mtimeMs >= started - 1000 && !inUse(p)) fs.rmSync(p, { recursive: true, force: true }); } catch {}
       }

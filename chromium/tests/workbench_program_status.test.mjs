@@ -13,7 +13,8 @@ import { oscReport, oscProbe } from './stand_in.mjs';
 const T = 'app.$.tabstrip';
 const MC = 'app.$.mission.shadowRoot';
 const b64 = (s) => Buffer.from(s).toString('base64').replace(/=+$/, '');  // padding is optional
-const TEXT = (i = 0) => `(() => { const t = S.terms[${i}]; if (!t) return ''; const b = t.xterm.buffer.active; return Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString(true) || '').join('\\n'); })()`;
+// (A long line goes on in the next row of the terminal: joined back, or what it says is cut in two.)
+const TEXT = (i = 0) => `(() => { const t = S.terms[${i}]; if (!t) return ''; const b = t.xterm.buffer.active; let out = ''; for (let i = 0; i < b.length; i++) { const l = b.getLine(i); out += (i && !l.isWrapped ? '\\n' : '') + l.translateToString(true); } return out; })()`;
 const row = (id) => `document.querySelector('.chat-row[data-term="${id}"]')?.dataset.state`;
 
 test('a program reporting OSC 7501 in a shell tab gets the chat status dots (Chats list and Mission Control)', async () => {
@@ -34,8 +35,12 @@ test('a program reporting OSC 7501 in a shell tab gets the chat status dots (Cha
     const type = (i, text) => wb.eval(`(() => { S.terms[${i}].xterm.input(${JSON.stringify(text)}); return true; })()`);
     // Ctrl+C, then the shell's prompt back before typing on (Windows' console drops what was typed ahead).
     const interrupt = async (i) => {
-      await type(i, '\x03');
-      await wb.waitFor(`/[>$%#]$/.test(${TEXT(i)}.trimEnd())`, 10000);
+      // Pressed between the report and the `sleep` after it, Ctrl+C reaches the shell, not the program
+      // (not started yet), which then runs on: pressed again, as a person would.
+      for (let tries = 1; ; tries++) {
+        await type(i, '\x03');
+        try { await wb.waitFor(`/[>$%#]$/.test(${TEXT(i)}.trimEnd())`, 2500); return; } catch (e) { if (tries === 4) throw e; }
+      }
     };
 
     // What a program prints, typed into the shell as a command (printf; a Node script on Windows).

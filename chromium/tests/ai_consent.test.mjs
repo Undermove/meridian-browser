@@ -68,6 +68,7 @@ test('online AI: Meridian asks before anything is sent; Send, Cancel, Always, an
     assert.equal(api.streamed(), before, 'nothing sent before the answer');
     // Cancel: still nothing, and Ask says why.
     await b.click(`${AC}.getElementById('cancel')`);
+    await b.waitFor(`app.$.tabstrip.handler_.getShown().then((r) => r.entries.some((e) => e.id === 'ai-consent' && e.did === 'cancel' && !!e.text))`, 5000);
     await b.waitFor(`!(${sheetOpen})`);
     await b.waitFor(`${askText}.includes('Not sent: you didn’t allow it.')`);
     assert.equal(api.streamed(), before);
