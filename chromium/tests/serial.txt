@@ -22,3 +22,5 @@ haptics.test.mjs            taps timed to 80 ms
 image_search.test.mjs       a context menu and a new tab under load
 providers.test.mjs          a stand-in CLI's answer timing under load
 workbench_customize_panel.test.mjs  the panel's animations under load
+isolation.test.mjs          starts a stand-in Arc.app on purpose: the Space guard of a file beside it fails on it (28.12, journey)
+sweep.test.mjs              every menu item and command: 93 s alone, 240 s beside two others, over the 180 s limit (28.12)
