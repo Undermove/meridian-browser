@@ -215,6 +215,7 @@ async function studioBoot() {
   document.addEventListener('visibilitychange', stReport);
   ST.timer = setInterval(stTick, 700);
   stTick();
+  if (typeof stiSoon === 'function') stiSoon();
 }
 
 function studioHostCommand(msg) {
