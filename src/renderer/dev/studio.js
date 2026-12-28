@@ -1674,6 +1674,8 @@ async function stOnFeedClick(e) {
     if (!ok) throw new Error('gone');
     const k = stTask(t);
     if (choice === 'deny') stSayInstead(k);
+    // (Answered at once: the message it is about may not be read from the record yet.)
+    await stRead(t, k);
     const what = (card.dataset.title || '').replace(/^(Разрешить|Allow):?\s+/, '').replace(/\?$/, '');
     const ti = Math.max(0, k.model.turns.length - 1);
     k.answered.push({ id: btn.dataset.ask, choice, title: what, turn: ti, after: k.model.turns[ti]?.items.length || 0 });

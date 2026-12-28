@@ -407,6 +407,9 @@ test('Permission by its number, «no» with words; files into the message; going
     await shot(wb, 'ask-instead');
     await click(wb, '.st-perm [data-answer="deny"]');
     assert.match((await until(answers, 2))[1], /deny/);
+    // Each answer stands under the message it was about.
+    assert.deepEqual(await wb.eval(`stTask(stCurrent()).answered.map((a) => [a.choice, stTask(stCurrent()).model.turns[a.turn].prompt])`), [['allow', 'ask'], ['deny', 'ask']]);
+    assert.deepEqual(await wb.eval(`stTask(stCurrent()).answered.map((a) => a.turn)`), [1, 2]);
     for (let i = 0; i < 100 && prompts().at(-1) !== 'use yarn'; i++) await sleep(100);
     assert.equal(prompts().at(-1), 'use yarn');
     assert.equal(await wb.eval(`document.querySelector('#st-input').value`), '');
@@ -424,6 +427,8 @@ test('Permission by its number, «no» with words; files into the message; going
     await wb.waitFor(`stStatus(stCurrent()) !== 'work' && !!document.querySelector('[data-edit="0"]')`, 10000);
     await click(wb, '[data-edit="0"]');
     await wb.waitFor(`/README\\.md\\s*\\+1\\s*−2/.test(${text('.st-undo-files')})`);
+    // One answer changed files: said once.
+    assert.equal(await wb.eval(`document.querySelectorAll('.st-turn-files, .st-changes').length`), 1);
     await shot(wb, 'go-back');
     await click(wb, '[data-edit-cancel]');
 
@@ -441,6 +446,20 @@ test('Permission by its number, «no» with words; files into the message; going
     await say(wb, 'edit two');
     await wb.waitFor(`document.querySelectorAll('#st-feed .st-turn-files').length === 2`, 15000);
     assert.equal(await wb.eval(`ST.tasks.get(${JSON.stringify(id)}).model.turns.some((x) => x.prompt === 'edit two')`), false);
+
+    // «@» and another chat's name: what was said there goes along as a file.
+    await wb.waitFor(`stStatus(stCurrent()) !== 'work'`, 10000);
+    await click(wb, '#st-input');
+    await type(wb, 'compare @edit');
+    await wb.waitFor(`!!document.querySelector('[data-mention^="chat:"]')`);
+    await shot(wb, 'mention-chat');
+    await click(wb, '[data-mention^="chat:"]');
+    await wb.waitFor(`${text('.st-attached')}.includes('edit one.md')`);
+    assert.equal(await wb.eval(`document.querySelector('#st-input').value`), 'compare ');
+    await click(wb, '#st-send');
+    for (let i = 0; i < 100 && !prompts().at(-1).startsWith('compare'); i++) await sleep(100);
+    const chat = fs.readFileSync(/- (.*edit one\.md)$/m.exec(prompts().at(-1))[1], 'utf8');
+    assert.ok(chat.includes('use yarn') && !chat.includes('edit two'), chat);
 
     // Committed: the commit can be sent.
     const remote = path.join(home, 'remote.git');

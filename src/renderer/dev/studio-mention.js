@@ -1,10 +1,10 @@
 /* Meridian Studio — the lists that open while the person types a message.
  *
  * «@»: a file or a folder of the chat's own folder, found by its name, put into the message as «@path»
- * (the agents read it so; with spaces, in quotes). «/» at the start: Claude Code's own commands,
+ * (the agents read it so; with spaces, in quotes); or another chat, which goes along as a file. «/» at the start: Claude Code's own commands,
  * and the commands and skills of the repository, the person and their plugins.
  */
-/* global wb, ST, stAgentForNew, S, STF, $, esc, icon, basename, stfFind, stfNames, stfPlace, stfRender, stfCopy, stGrow, stRenderSend, stCurrent */
+/* global wb, ST, stAgentForNew, S, STF, $, esc, icon, basename, stfFind, stfNames, stfPlace, stfRender, stfCopy, stGrow, stRenderSend, stCurrent, stTerms, stListed, stTitle, stTask, stAttach, stChatText */
 const STN = { from: -1, at: 0, hits: [], shut: '', key: '' };
 const STN_LABEL = { ru: 'Файлы и папки', en: 'Files and folders', ko: '파일과 폴더' };
 
@@ -54,6 +54,20 @@ async function stnCommands() {
 // A command that opens a screen in the terminal: the person has to see it.
 const stnOpensTerminal = (text) => { const m = /^\/([\w-]+)\s*$/.exec(text); return !!m && STN_BUILT_IN.some(([name, , term]) => term && name === m[1]); };
 
+// Other chats by their name (the ones that said something): up to three below the files.
+const STN_CHAT = { ru: 'чат', en: 'chat', ko: '채팅' };
+function stnChats(query) {
+  const q = query.toLowerCase();
+  return stListed(stTerms()).filter((t) => t.id !== ST.current && ST.tasks.get(t.id)?.model.turns.length && stTitle(t).toLowerCase().includes(q)).slice(0, 3);
+}
+// What was said in another chat, as a file with the message: any agent can read it.
+async function stnAddChat(id) {
+  const t = stTerms().find((x) => x.id === id);
+  if (!t) return;
+  const name = stTitle(t);
+  await stAttach([new File([stChatText(stTask(t), name)], `${name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim() || 'chat'}.md`, { type: 'text/markdown' })], false);
+}
+
 // Files and the folders above them (a folder ends with «/»).
 function stnNames(names) {
   const dirs = new Set();
@@ -87,8 +101,9 @@ async function stnLook() {
   if (at.query !== STN.query) STN.at = 0;
   STN.from = at.from;
   STN.query = at.query;
-  STN.hits = stfFind(stnNames(place.names || []), at.query, 8);
-  stnShow(box, STN.hits.map((p) => { const dir = p.endsWith('/'), path = dir ? p.slice(0, -1) : p; return [p, dir ? 'folder' : 'file', basename(path), path.slice(0, Math.max(0, path.lastIndexOf('/')))]; }));
+  const chats = stnChats(at.query);
+  STN.hits = [...stfFind(stnNames(place.names || []), at.query, 8), ...chats.map((t) => `chat:${t.id}`)];
+  stnShow(box, STN.hits.map((p, i) => { const chat = chats[i - STN.hits.length + chats.length]; if (chat) return [p, 'bolt', stTitle(chat), STN_CHAT[ST.lang] || STN_CHAT.en]; const dir = p.endsWith('/'), path = dir ? p.slice(0, -1) : p; return [p, dir ? 'folder' : 'file', basename(path), path.slice(0, Math.max(0, path.lastIndexOf('/')))]; }));
 }
 // rows: [what is put in, icon, name, small words]
 function stnShow(box, rows) {
@@ -101,14 +116,16 @@ function stnShow(box, rows) {
 }
 function stnPut(path) {
   const input = $('#st-input');
-  const text = STN.key === '/' ? `${path} ` : /\s/.test(path) ? `@"${path}" ` : `@${path} `;
+  const chat = STN.key !== '/' && path.startsWith('chat:') ? path.slice(5) : '';
+  const text = chat ? '' : STN.key === '/' ? `${path} ` : /\s/.test(path) ? `@"${path}" ` : `@${path} `;
   input.focus({ preventScroll: true });
   input.setSelectionRange(STN.from, input.selectionStart);
   // (Typed in, so ⌘Z takes it back.)
-  if (!document.execCommand('insertText', false, text)) input.setRangeText(text, STN.from, input.selectionEnd, 'end');
+  if (!document.execCommand(chat ? 'delete' : 'insertText', false, text)) input.setRangeText(text, STN.from, input.selectionEnd, 'end');
   stnShut();
   stGrow();
   stRenderSend(stCurrent());
+  if (chat) stnAddChat(chat);
 }
 // The keys of the open list; true when it took the key.
 function stnKey(e) {
