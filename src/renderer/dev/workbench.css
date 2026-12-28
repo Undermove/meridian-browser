@@ -116,7 +116,7 @@ kbd { font: 11px var(--font); padding: 1px 5px; border-radius: 4px; background: 
 .recent .ic-slot { color: var(--space); }
 .recent .name { font-weight: 600; }
 .recent .path { color: var(--text-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; flex: 1; min-width: 0; }
-.recent .name { white-space: nowrap; }
+.recent .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent .branch { display: inline-flex; align-items: center; gap: 3px; color: var(--text-muted); font-size: 11px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; flex: none; }
 .recent .branch .ic-slot { color: inherit; }
 .recent .branch-name { overflow: hidden; text-overflow: ellipsis; }
@@ -126,7 +126,17 @@ kbd { font: 11px var(--font); padding: 1px 5px; border-radius: 4px; background: 
 .recent:hover .acts, .recent:focus-visible .acts { display: inline-flex; }
 .recent:hover .meta:has(+ .acts:not(:empty)), .recent:focus-visible .meta:has(+ .acts:not(:empty)) { display: none; }
 /* The project menu is narrow: the path is in the row's tooltip there. */
-#pop-recents .recent .path { visibility: hidden; }
+/* In the menu a row has two lines: the name, then its branch and when it was used. Long ones are cut
+   inside the menu; the row's title has the whole path. */
+#pop-recents .recent { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; padding: 6px 8px; }
+#pop-recents .recent > .ic-slot { grid-row: 1 / 3; align-self: start; margin-top: 2px; }
+#pop-recents .recent .name { grid-area: 1 / 2 / 2 / 4; }
+#pop-recents .recent .path { display: none; }
+#pop-recents .recent .branch { grid-area: 2 / 2; max-width: 120px; }
+#pop-recents .recent .meta { grid-area: 2 / 3; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#pop-recents .recent .meta:nth-child(4) { grid-column: 2 / 4; }
+#pop-recents .recent .acts { grid-area: 1 / 4 / 3 / 5; }
+#pop-recents .recent:hover .meta, #pop-recents .recent:focus-visible .meta { display: block; }
 .recent .resume { height: 22px; line-height: 20px; padding: 0 8px; font-size: 11.5px; border-radius: 6px; }
 #welcome-agents { margin-top: 34px; text-align: left; }
 .agent-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px; font-size: 13px; background: var(--surface); }

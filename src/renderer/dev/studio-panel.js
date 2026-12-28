@@ -79,7 +79,7 @@ function stParseDiff(text) {
 }
 
 // The chat's own edits of a file, from its record (no line numbers there: 0).
-function stEditsOf(k, key) {
+function stEditsOf(k, key, turns = k.model.turns) {
   const f = { path: key, add: 0, del: 0, lines: [], cut: false, own: true };
   const put = (m, text) => {
     const lines = String(text ?? '').replace(/\n$/, '').split('\n');
@@ -87,7 +87,7 @@ function stEditsOf(k, key) {
     if (m === '+') f.add += lines.length; else f.del += lines.length;
     for (const x of lines) { if (f.lines.length < STP_LINES) f.lines.push([m, 0, x]); else f.cut = true; }
   };
-  for (const turn of k.model.turns) for (const it of turn.items) for (const s of it.type === 'steps' ? it.steps : []) {
+  for (const turn of turns) for (const it of turn.items) for (const s of it.type === 'steps' ? it.steps : []) {
     if (s.file?.key !== key || s.state !== 'ok') continue;
     if (f.lines.length) f.lines.push(['@', 0, '']);
     for (const e of Array.isArray(s.input.edits) ? s.input.edits : [s.input]) {
@@ -176,7 +176,7 @@ function stDiffHtml(k) {
   const w = stpw();
   if (!stCodeFiles(k).length) return `<p class="st-p-none">${esc(w.noDiff)}</p>`;
   const mark = { '+': 'A', '-': 'D', ' ': '' };
-  const files = k.diff || [];
+  const files = stDiffFiles(k), one = !!stDiffTurn(k);
   const folds = stFolded(k);
   const all = files.length > 0 && files.every((f) => folds.has(f.path));
   const toggle = (what, on, label) => `<button type="button" class="st-dopt" data-dopt="${what}" aria-pressed="${on}">${esc(label)}</button>`;
@@ -189,8 +189,8 @@ function stDiffHtml(k) {
   const body = (f, fi) => (STP.split
     ? stPairs(f.lines).map(([a, b]) => (f.lines[Math.max(a, b)][0] === '@' ? '<div class="st-dgap">⋯</div>' : `<div class="st-drow">${cell(f, fi, a, 'l')}${cell(f, fi, b, 'r')}</div>${note(`${fi}.${a}l`)}${note(`${fi}.${b}r`)}`))
     : f.lines.map((l, li) => (l[0] === '@' ? '<div class="st-dgap">⋯</div>' : cell(f, fi, li, '') + note(`${fi}.${li}`)))).join('');
-  const write = stCanWrite() && files.some((f) => !f.own || f.fresh);
-  return `<div class="st-dbar">${toggle('split', STP.split, w.split)}${toggle('spaces', STP.spaces, w.spaces)}<div class="grow"></div><button type="button" class="st-dopt" data-dall="${all ? '' : '1'}">${esc(all ? w.unfoldAll : w.foldAll)}</button></div>
+  const write = !one && stCanWrite() && files.some((f) => !f.own || f.fresh);
+  return `${stDiffTurnHtml(k)}<div class="st-dbar">${toggle('split', STP.split, w.split)}${one ? '' : toggle('spaces', STP.spaces, w.spaces)}<div class="grow"></div><button type="button" class="st-dopt" data-dall="${all ? '' : '1'}">${esc(all ? w.unfoldAll : w.foldAll)}</button></div>
     <p class="st-p-hint">${esc(w.noteHint)}</p>${files.map((f, fi) => {
     const folded = folds.has(f.path);
     return `<section class="st-df${folded ? ' folded' : ''}"><header><button type="button" class="st-link st-df-fold" data-dfold="${esc(f.path)}" aria-expanded="${!folded}" title="${esc(w.fold)}" aria-label="${esc(w.fold)}">${icon('chevronRight', 12)}</button><button type="button" class="st-df-n" data-openfile="${esc(f.path)}" title="${esc(f.path)}">${esc(stShownPath(f.path))}</button><span class="st-add">+${f.add}</span><span class="st-del">−${f.del}</span>${!f.own && stCanWrite() ? `<button type="button" class="st-link" data-dundo="${esc(f.path)}" title="${esc(w.undo)}" aria-label="${esc(w.undo)}">${icon('restore', 13)}</button>` : ''}</header>
@@ -237,7 +237,7 @@ function stNoteAdd(form) {
   const t = stCurrent();
   const k = t && stTask(t);
   const [fi, li] = form.dataset.dnote.split('.').map((x) => parseInt(x, 10));
-  const f = k?.diff?.[fi];
+  const f = k && stDiffFiles(k)[fi];
   const text = form.querySelector('textarea').value.trim();
   if (!f?.lines[li] || !text) return;
   stNotePut({ path: f.path, line: f.lines[li][1], code: f.lines[li][2].trim().slice(0, 160), text });
@@ -331,6 +331,7 @@ function stPanelBuild(el) {
     if (e.target.closest('[data-dcancel]')) { STP.line = null; return stRender(); }
     const line = e.target.closest('[data-dline]');
     if (line) { STP.line = STP.line === line.dataset.dline ? null : line.dataset.dline; return stRender(); }
+    if (e.target.closest('[data-dturn-all]')) { stTask(stCurrent()).diffTurn = undefined; STP.line = null; return stRender(); }
     const opt = e.target.closest('[data-dopt]');
     if (opt) return stDiffOpt(opt.dataset.dopt);
     const undo = e.target.closest('[data-dundo]');
@@ -338,7 +339,7 @@ function stPanelBuild(el) {
     const fold = e.target.closest('[data-dfold]'), all = e.target.closest('[data-dall]');
     if (fold || all) {
       const k = stTask(stCurrent()), set = stFolded(k);
-      if (fold) { if (!set.delete(fold.dataset.dfold)) set.add(fold.dataset.dfold); } else if (all.dataset.dall) for (const f of k.diff || []) set.add(f.path); else set.clear();
+      if (fold) { if (!set.delete(fold.dataset.dfold)) set.add(fold.dataset.dfold); } else if (all.dataset.dall) for (const f of stDiffFiles(k)) set.add(f.path); else set.clear();
       STP.line = null;
       return stRender();
     }
@@ -383,7 +384,8 @@ function stWorkTick() {
 function stWorkClick(e) {
   if (e.target.closest('[data-bring-card]')) { const t = stCurrent(); if (t) copyBring(t); return true; }
   const p = e.target.closest('[data-panel]');
-  if (p) { stPanel(p.dataset.panel); return true; }
+  // (The card at the end is about all of the chat's changes.)
+  if (p) { const cur = stCurrent(); if (cur) stTask(cur).diffTurn = undefined; stPanel(p.dataset.panel); return true; }
   const f = e.target.closest('[data-fold]');
   const t = stCurrent();
   if (!f || !t) return false;

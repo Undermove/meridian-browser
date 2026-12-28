@@ -1,8 +1,8 @@
 /* Meridian Studio — the lists that open while the person types a message.
  *
  * «@»: a file or a folder of the chat's own folder, found by its name, put into the message as «@path»
- * (the agents read it so; with spaces, in quotes). «/» at the start: Claude Code's commands that make
- * sense in a chat, and the repository's own commands and skills (.claude/commands, .claude/skills).
+ * (the agents read it so; with spaces, in quotes). «/» at the start: Claude Code's own commands,
+ * and the commands and skills of the repository, the person and their plugins.
  */
 /* global wb, ST, stAgentForNew, S, STF, $, esc, icon, basename, stfFind, stfNames, stfPlace, stfRender, stfCopy, stGrow, stRenderSend, stCurrent */
 const STN = { from: -1, at: 0, hits: [], shut: '', key: '' };
@@ -15,21 +15,44 @@ function stnAt(value, caret) {
 }
 // «/» and a command's name being typed, alone in the message.
 const stnSlash = (value, caret) => { const m = /^\/([\w:.-]*)$/.exec(value.slice(0, caret)); return m && !value.slice(caret).trim() ? { from: 0, query: m[1], slash: true } : null; };
-const STN_COMMANDS = {
-  ru: { compact: 'сжать разговор, чтобы освободить место', init: 'описать проект в CLAUDE.md', review: 'проверить изменения', 'security-review': 'поискать уязвимости в изменениях', own: 'команда репозитория', skill: 'скилл репозитория' },
-  en: { compact: 'shorten the conversation to free up room', init: 'describe the project in CLAUDE.md', review: 'review the changes', 'security-review': 'look for vulnerabilities in the changes', own: 'the repository’s command', skill: 'the repository’s skill' },
-  ko: { compact: '대화를 압축해 공간 확보', init: 'CLAUDE.md에 프로젝트 설명 작성', review: '변경 사항 검토', 'security-review': '변경 사항의 취약점 찾기', own: '저장소 명령', skill: '저장소 스킬' },
+// Claude Code's own commands. `term`: it answers with a screen of its own to choose from, so the
+// terminal opens with it. (Not here: what Studio does itself — a new chat, going back, the model.)
+const STN_BUILT_IN = [
+  ['compact', { ru: 'сжать разговор, чтобы освободить место', en: 'shorten the conversation to free up room', ko: '대화를 압축해 공간 확보' }],
+  ['remote-control', { ru: 'продолжить этот чат на телефоне: ссылка придёт сюда', en: 'continue this chat on your phone: the link comes here', ko: '휴대폰에서 이 채팅 계속하기: 링크가 여기에 표시됩니다' }],
+  ['context', { ru: 'чем занято место в разговоре', en: 'what fills the conversation', ko: '대화 공간을 차지하는 항목' }],
+  ['usage', { ru: 'сколько осталось от лимита', en: 'how much of the limit is left', ko: '남은 한도' }, 'term'],
+  ['init', { ru: 'описать проект в CLAUDE.md', en: 'describe the project in CLAUDE.md', ko: 'CLAUDE.md에 프로젝트 설명 작성' }],
+  ['review', { ru: 'проверить изменения', en: 'review the changes', ko: '변경 사항 검토' }],
+  ['security-review', { ru: 'поискать уязвимости в изменениях', en: 'look for vulnerabilities in the changes', ko: '변경 사항의 취약점 찾기' }],
+  ['rename', { ru: 'назвать разговор', en: 'name the conversation', ko: '대화 이름 지정' }],
+  ['memory', { ru: 'что Claude помнит о проекте', en: 'what Claude remembers about the project', ko: 'Claude가 프로젝트에 대해 기억하는 내용' }, 'term'],
+  ['mcp', { ru: 'подключённые серверы MCP', en: 'connected MCP servers', ko: '연결된 MCP 서버' }, 'term'],
+  ['agents', { ru: 'помощники Claude', en: 'Claude’s helpers', ko: 'Claude 보조 에이전트' }, 'term'],
+  ['permissions', { ru: 'что разрешено без вопросов', en: 'what is allowed without asking', ko: '묻지 않고 허용되는 항목' }, 'term'],
+  ['plugin', { ru: 'плагины Claude Code', en: 'Claude Code’s plugins', ko: 'Claude Code 플러그인' }, 'term'],
+  ['hooks', { ru: 'что запускается само', en: 'what runs by itself', ko: '자동으로 실행되는 항목' }, 'term'],
+  ['config', { ru: 'настройки Claude Code', en: 'Claude Code’s settings', ko: 'Claude Code 설정' }, 'term'],
+  ['status', { ru: 'версия, аккаунт и подключение', en: 'version, account and connection', ko: '버전, 계정 및 연결 상태' }, 'term'],
+  ['doctor', { ru: 'проверить установку Claude Code', en: 'check how Claude Code is installed', ko: 'Claude Code 설치 상태 확인' }, 'term'],
+];
+const STN_SOURCE = {
+  ru: { repo: 'команда репозитория', you: 'твоя команда', plugin: 'команда плагина' },
+  en: { repo: 'the repository’s command', you: 'your command', plugin: 'a plugin’s command' },
+  ko: { repo: '저장소 명령', you: '내 명령', plugin: '플러그인 명령' },
 };
+// Name → its small words: Claude Code's own first, then the repository's, the person's, the plugins'.
 async function stnCommands() {
-  const w = STN_COMMANDS[ST.lang] || STN_COMMANDS.en;
-  const list = (dir) => wb.list(dir, { showHidden: false }).then((r) => r.entries || [], () => []);
-  const [own, skills] = await Promise.all([list('.claude/commands'), list('.claude/skills')]);
-  const out = new Map();
-  for (const e of skills) if (e.type === 'dir') out.set(e.name, w.skill);
-  for (const e of own) if (e.type !== 'dir' && e.name.endsWith('.md')) out.set(e.name.slice(0, -3), w.own);
-  for (const c of ['compact', 'init', 'review', 'security-review']) if (!out.has(c)) out.set(c, w[c]);
+  const w = STN_SOURCE[ST.lang] || STN_SOURCE.en;
+  const inTerm = { ru: 'откроется терминал', en: 'opens the terminal', ko: '터미널이 열립니다' };
+  const out = new Map(STN_BUILT_IN.map(([name, about, term]) => [name, `${about[ST.lang] || about.en}${term ? ` · ${inTerm[ST.lang] || inTerm.en}` : ''}`]));
+  const found = typeof wb.claudeCommands === 'function' ? await Promise.resolve(wb.claudeCommands()).catch(() => []) : [];
+  const order = ['repo', 'you', 'plugin'];
+  for (const c of (Array.isArray(found) ? found : []).sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source))) out.set(c.name, c.about || w[c.source] || '');
   return out;
 }
+// A command that opens a screen in the terminal: the person has to see it.
+const stnOpensTerminal = (text) => { const m = /^\/([\w-]+)\s*$/.exec(text); return !!m && STN_BUILT_IN.some(([name, , term]) => term && name === m[1]); };
 
 // Files and the folders above them (a folder ends with «/»).
 function stnNames(names) {
@@ -49,7 +72,8 @@ async function stnLook() {
     if (STN.from !== 0 || !STN.commands) { STN.at = 0; STN.commands = await stnCommands(); }
     if (at.query !== STN.query) STN.at = 0;
     Object.assign(STN, { from: 0, query: at.query, key: '/' });
-    STN.hits = stfFind([...STN.commands.keys()], at.query, 12).map((c) => `/${c}`);
+    const names = [...STN.commands.keys()];
+    STN.hits = (at.query ? stfFind(names, at.query, 60) : names).map((c) => `/${c}`);
     return stnShow(box, STN.hits.map((c) => [c, 'bolt', c, STN.commands.get(c.slice(1))]));
   }
   STN.commands = null;
@@ -73,6 +97,7 @@ function stnShow(box, rows) {
   const html = rows.map(([put, ic, name, small], i) => `<button type="button" role="option" aria-selected="${i === STN.at}" class="st-fl${i === STN.at ? ' on' : ''}" data-mention="${esc(put)}">${icon(ic, 14)}<span>${esc(name)}<small>${esc(small)}</small></span></button>`).join('');
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
   box.hidden = false;
+  box.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
 }
 function stnPut(path) {
   const input = $('#st-input');

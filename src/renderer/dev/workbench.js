@@ -163,6 +163,8 @@ const WB_LABELS = new Map([
   ['Reading the session…', '세션 읽는 중…'],
   ['Recent', '최근 항목'],
   ['Remove from list', '목록에서 삭제'],
+  ['Its running chats will be closed. The folder and its files stay as they are.', '실행 중인 채팅이 닫힙니다. 폴더와 파일은 그대로 유지됩니다.'],
+  ['Remove', '삭제'],
   ['Remove this comment', '댓글 삭제'],
   ['Restart session', '세션 다시 시작'],
   ['Restart this session in another permission mode', '다른 권한 모드로 이 세션 다시 시작'],
@@ -789,7 +791,8 @@ async function setProject(p, { reattach = false } = {}) {
 
 async function projectMenu(anchor = null) {
   await Promise.all([refreshInfo(), loadElsewhere()]);
-  const recents = mergedRecents(9).filter((r) => r.path !== S.project?.root).slice(0, 8);
+  // (Not the folders Studio once made for its own tasks: they aren't the person's repositories.)
+  const recents = mergedRecents(60).filter((r) => r.path !== S.project?.root && !reposStudios(r.path)).slice(0, 8);
   const close = popover(anchor?.isConnected ? anchor : anchor ? $('#repo-add') || $('#project-btn') : $('#project-btn'), `
     <h3>${esc(S.project?.name || 'Projects')}</h3>
     ${S.project ? `<p>${esc(S.project.root)}</p>` : ''}

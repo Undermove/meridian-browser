@@ -33,9 +33,27 @@ let n = 0;
 const line = (kind, content, model) => fs.appendFileSync(tpath, JSON.stringify({ type: kind, uuid: 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString(), message: { role: kind, content, ...(model ? { model } : {}) } }) + '\n');
 function turn(prompt) {
   fs.appendFileSync(path.join(out, 'prompts.log'), JSON.stringify(prompt) + '\n');
-  if (prompt.startsWith('/')) return;
+  // A command, as Claude Code writes it down: what was typed, then what it answered.
+  if (prompt.startsWith('/')) {
+    const sys = (subtype, content) => fs.appendFileSync(tpath, JSON.stringify({ type: 'system', subtype, content, isMeta: false, uuid: 'l' + ++n, sessionId: sid, timestamp: new Date().toISOString() }) + '\n');
+    sys('local_command', '<command-name>' + prompt.split(' ')[0] + '</command-name>\n<command-message>x</command-message>\n<command-args>' + prompt.split(' ').slice(1).join(' ') + '</command-args>');
+    if (prompt === '/remote-control') sys('bridge_status', '/remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_test');
+    else sys('local_command', '<local-command-stdout>\x1b[2mDone: ' + prompt + '\x1b[22m</local-command-stdout>');
+    return;
+  }
   hook('UserPromptSubmit', { prompt });
   line('user', prompt);
+  const edit = (file, was, now) => { const f = path.join(cwd, file); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(was, now)); const id = 't' + ++n; line('assistant', [{ type: 'tool_use', id, name: 'Edit', input: { file_path: f, old_string: was, new_string: now } }]); line('user', [{ type: 'tool_result', tool_use_id: id, content: 'ok' }]); };
+  if (prompt.startsWith('edit')) {
+    if (prompt.endsWith('one')) edit('README.md', '# App', '# App one\nmore'); else edit('src/main.js', '42', '43');
+    line('assistant', [{ type: 'text', text: 'Edited.' }]);
+    return hook('Stop');
+  }
+  // Works until the test says so.
+  if (prompt === 'work') {
+    const wait = setInterval(() => { if (!fs.existsSync(path.join(out, 'go-on'))) return; clearInterval(wait); line('assistant', [{ type: 'text', text: 'Worked.' }]); hook('Stop'); }, 100);
+    return;
+  }
   fs.writeFileSync(path.join(cwd, 'agent.txt'), 'written by the agent\n');
   line('assistant', [{ type: 'text', text: 'See \x60src/deep/util.js:3\x60 and \x60Math.max\x60.\n\n| Part | State |\n| --- | --- |\n| Menu | **ready** |\n\n\x60\x60\x60js\nconst a = 1;\n\x60\x60\x60' }], 'claude-opus-5-6');
   hook('Stop');
@@ -94,6 +112,12 @@ async function start() {
   fs.writeFileSync(path.join(repo, '.github', 'ci.yml'), 'on: push\n');
   fs.mkdirSync(path.join(repo, '.claude', 'commands'), { recursive: true });
   fs.writeFileSync(path.join(repo, '.claude', 'commands', 'ship-it.md'), 'Ship it\n');
+  // The person's own command and skill.
+  fs.mkdirSync(path.join(home, '.claude', 'commands'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.claude', 'skills', 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), '{}');
+  fs.writeFileSync(path.join(home, '.claude', 'commands', 'mine.md'), '---\ndescription: What I do every day\n---\nDo it\n');
+  fs.writeFileSync(path.join(home, '.claude', 'skills', 'notes', 'SKILL.md'), '---\nname: notes\n---\nNotes\n');
   fs.writeFileSync(path.join(repo, 'dot.png'), Buffer.from(PNG, 'base64'));
   fs.writeFileSync(path.join(repo, 'README.md'), '# App\n');
   fs.writeFileSync(path.join(repo, '.gitignore'), 'ignored.log\n');
@@ -201,7 +225,12 @@ test('Files of a chat in its own copy are the copy\'s; model and effort: a chat 
     // «/»: the repository's own commands and Claude Code's.
     await click(wb, '#st-input');
     await type(wb, '/');
-    await wb.waitFor(`[...document.querySelectorAll('#st-mention [data-mention]')].map((e) => e.dataset.mention).sort().join() === '/compact,/init,/review,/security-review,/ship-it'`, 10000);
+    await wb.waitFor(`[...document.querySelectorAll('#st-mention [data-mention]')].map((e) => e.dataset.mention).sort().join() .startsWith('/agents,/compact,/config,/context,')`, 10000);
+    const listed = await wb.eval(`Object.fromEntries([...document.querySelectorAll('#st-mention [data-mention]')].map((e) => [e.dataset.mention, e.querySelector('small')?.innerText || '']))`);
+    for (const c of ['/remote-control', '/review', '/security-review', '/ship-it', '/mine', '/notes']) assert.ok(c in listed, `${c} is in the list: ${Object.keys(listed)}`);
+    assert.equal(listed['/mine'], 'What I do every day');
+    assert.equal(listed['/notes'], 'your command');
+    assert.equal(listed['/ship-it'], 'the repository’s command');
     await shot(wb, 'slash');
     await type(wb, 'sh');
     await wb.waitFor(`document.querySelector('#st-mention .on')?.dataset.mention === '/ship-it'`);
@@ -249,5 +278,95 @@ test('Files of a chat in its own copy are the copy\'s; model and effort: a chat 
     await click(wb, '#st-llm [data-effort="low"]');
     for (let i = 0; i < 100 && lines(path.join(home, 'prompts.log')).length < 3; i++) await sleep(100);
     assert.deepEqual(lines(path.join(home, 'prompts.log')).slice(1), ['/model claude-sonnet-5-6', '/effort low']);
+  } finally { await b.close(); }
+});
+
+test('A command answers in the chat; what waits can go now, be changed or removed; under an answer, the files it changed', async () => {
+  const { b, wb, home } = await start();
+  const prompts = () => lines(path.join(home, 'prompts.log'));
+  const waitPrompts = async (n) => { for (let i = 0; i < 100 && prompts().length < n; i++) await sleep(100); return prompts(); };
+  try {
+    await say(wb, 'edit one');
+    await wb.waitFor(`${text('#st-feed')}.includes('Edited.')`, 30000);
+    await say(wb, 'edit two');
+    await wb.waitFor(`document.querySelectorAll('#st-feed .st-turn-files').length === 2`, 15000);
+    assert.match(await wb.eval(text('.st-turn-files')), /Files changed: 1\s+\+2\s+−1\s*Review/);
+    await shot(wb, 'answer-files');
+    // «Review» of the first answer: its file alone, then everything.
+    const files = `[...document.querySelectorAll('#st-pbody .st-df-n')].map((e) => e.innerText.trim()).sort().join()`;
+    await click(wb, '.st-turn-files');
+    await wb.waitFor(`${files} === 'README.md' && ${text('.st-dturn')}.includes('edit one')`);
+    await shot(wb, 'answer-review');
+    await click(wb, '[data-dturn-all]');
+    await wb.waitFor(`${files} === 'README.md,src/main.js' && !document.querySelector('.st-dturn')`);
+
+    // The command and its answer, with the link to press.
+    await say(wb, '/remote-control');
+    await wb.waitFor(`[...document.querySelectorAll('#st-feed .st-msg-user')].at(-1)?.innerText.trim() === '/remote-control'`, 15000);
+    await wb.waitFor(`!!document.querySelector('#st-feed a[href="https://claude.ai/code/session_test"]')`);
+    await say(wb, '/context');
+    await wb.waitFor(`${text('#st-feed')}.includes('Done: /context')`, 15000);
+    assert.doesNotMatch(await wb.eval(text('#st-feed')), /\[2m/);
+    assert.equal(await wb.eval(`document.querySelectorAll('#st-feed .st-work.running').length`), 0);
+    await shot(wb, 'command-answer');
+
+    // Three messages while it works: one is changed, one removed, one goes at once.
+    const sent = (await waitPrompts(4)).length;
+    await say(wb, 'work');
+    await waitPrompts(sent + 1);
+    await wb.waitFor(`stStatus(stCurrent()) === 'work'`, 10000);
+    for (const m of ['first', 'second', 'third']) await say(wb, m);
+    const waiting = `[...document.querySelectorAll('.st-msg-user.queued .st-q-text')].map((e) => e.innerText).join()`;
+    await wb.waitFor(`${waiting} === 'first,second,third'`);
+    await shot(wb, 'queue');
+    const act = (i, what) => click(wb, `.st-msg-user.queued:nth-child(${i} of .queued) [data-q-act="${what}"]`);
+    await act(2, 'drop');
+    await wb.waitFor(`${waiting} === 'first,third'`);
+    await act(1, 'edit');
+    await wb.waitFor(`${waiting} === 'third' && document.querySelector('#st-input').value === 'first'`);
+    await type(wb, ' again');
+    await click(wb, '#st-send');
+    await wb.waitFor(`${waiting} === 'third,first again'`);
+    await act(1, 'now');
+    await wb.waitFor(`${waiting} === 'first again'`);
+    assert.equal((await waitPrompts(sent + 2)).at(-1), 'third');
+    // Done: what still waits goes by itself.
+    fs.writeFileSync(path.join(home, 'go-on'), '');
+    await waitPrompts(sent + 3);
+    assert.deepEqual(prompts().slice(sent), ['work', 'third', 'first again']);
+    await wb.waitFor(`!document.querySelector('.st-msg-user.queued')`);
+
+    // A second chat; the first is pinned: on top, in its own group.
+    await click(wb, '#st-new');
+    await say(wb, 'edit once more');
+    await wb.waitFor(`document.querySelectorAll('#st-task-list [data-term]').length === 2 && ${text('#st-feed')}.includes('Edited.')`, 30000);
+    const rows = `[...document.querySelectorAll('#st-task-list [data-term] .st-task-name')].map((e) => e.innerText)`;
+    const firstId = await wb.eval(`stTerms().find((t) => stTitle(t) === 'edit one').id`);
+    const menu = async (id, what) => { await click(wb, `[data-tmenu="${id}"]`); await click(wb, `[data-chat="${id}"][data-chat-act="${what}"]`); };
+    await menu(firstId, 'pin');
+    await wb.waitFor(`document.querySelector('#st-task-list > :first-child')?.dataset.state === 'pinned' && ${rows}[0] === 'edit one'`);
+    await shot(wb, 'pinned');
+    // ⌘J: by words said in the chat; ⌘1: the first of the list.
+    await key(wb, 'j', 'KeyJ', 74, MOD);
+    await wb.waitFor(`document.activeElement?.matches('#st-jump input') && document.querySelectorAll('[data-j]').length >= 2`);
+    await shot(wb, 'jump');
+    await type(wb, 'first again');
+    await wb.waitFor(`document.querySelectorAll('[data-j]').length === 1 && ${text('.st-j-row.on')}.includes('edit one')`);
+    await key(wb, 'Enter', 'Enter', 13);
+    await wb.waitFor(`!document.querySelector('#st-jump') && ST.current === ${JSON.stringify(firstId)}`);
+    await key(wb, '2', 'Digit2', 50, MOD);
+    await wb.waitFor(`ST.current !== ${JSON.stringify(firstId)}`);
+    // Back in the long one: to the previous message and the next.
+    await key(wb, '1', 'Digit1', 49, MOD);
+    await wb.waitFor(`ST.current === ${JSON.stringify(firstId)} && document.querySelectorAll('#st-feed .st-msg-user').length > 4`);
+    await wb.eval(`document.querySelector('#st-feed').scrollTop = 1e6`);
+    const at = await wb.eval(`document.querySelector('#st-feed').scrollTop`);
+    await key(wb, 'ArrowUp', 'ArrowUp', 38, MOD | 1);
+    await wb.waitFor(`document.querySelector('#st-feed').scrollTop < ${at} || ${at} === 0`);
+    // Unread: a mark until it's opened.
+    await menu(firstId, 'unread');
+    await wb.waitFor(`document.querySelector('.st-task[data-term="${firstId}"]').classList.contains('done') && ST.current !== ${JSON.stringify(firstId)}`);
+    await click(wb, `.st-task[data-term="${firstId}"] .st-task-name`);
+    await wb.waitFor(`!document.querySelector('.st-task[data-term="${firstId}"]').classList.contains('done')`);
   } finally { await b.close(); }
 });

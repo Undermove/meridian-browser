@@ -623,6 +623,14 @@ test('Opening a chat puts no site beside Studio; «Show the site» does, and fol
     await click(wb, `.st-task[data-term="${id}"]`);
     await wb.waitFor(`ST.current === ${JSON.stringify(id)} && stTask(stCurrent()).site === ${JSON.stringify(urls.shop)}`, 10000);
     await noSplit('the chat was opened');
+    // From chat to chat and back, its site known by now: still nothing (owner, 29.12).
+    for (const time of ['once', 'twice']) {
+      await newTask(wb);
+      await wb.waitFor(`ST.current !== ${JSON.stringify(id)}`);
+      await click(wb, `.st-task[data-term="${id}"]`);
+      await wb.waitFor(`ST.current === ${JSON.stringify(id)} && stTask(stCurrent()).site === ${JSON.stringify(urls.shop)}`, 10000);
+      await noSplit(`back in the chat, ${time}`);
+    }
     // The button (the panel's «Site» tab): the site it browsed, beside Studio.
     await panel(wb, 'site');
     await wb.waitFor(`document.querySelector('#st-result [data-r="show"]')?.innerText.trim() === 'Show the site'`, 5000);
@@ -853,7 +861,7 @@ test('No folder question: Studio opens its own folder, a new task gets a folder 
     await wb.eval(`(() => { window.workbench.reveal = async (rel) => { window.__revealed = rel; return true; }; return true; })()`);
     await click(wb, '.st-task.active .st-tmore');
     await wb.waitFor(`!!document.querySelector('.st-tmenu [data-reveal]')`);
-    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Open on phone', 'Show in Finder', 'Delete']);
+    assert.deepEqual(await wb.eval(`[...document.querySelectorAll('.st-tmenu [role=menuitem]')].map((b) => b.querySelector('b')?.innerText || b.innerText.trim())`), ['Rename', 'Pin', 'Copy the conversation', 'Open on phone', 'Show in Finder', 'Delete']);
     await click(wb, '.st-tmenu [data-reveal]');
     await wb.waitFor(`window.__revealed === ${JSON.stringify(name)}`);
     assert.equal(await wb.eval(`!!document.querySelector('.st-tmenu')`), false);

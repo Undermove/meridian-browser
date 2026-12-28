@@ -35,6 +35,24 @@
     return text;
   }
 
+  // A «/» command of Claude Code as its record keeps it: what was typed (`run`) or what it answered
+  // (`out`), as plain text; null for anything else. («/clear» opens every session that follows one,
+  // and «/exit» ends it; the model and the effort are on their button: nothing to show, `hide`.)
+  function commandOf(ev) {
+    const c = ev.type === 'user' ? ev.message?.content : ev.type === 'system' ? ev.content : '';
+    if (typeof c !== 'string') return null;
+    if (ev.subtype === 'bridge_status') return { out: c.trim() };
+    const name = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(c)?.[1];
+    if (name) {
+      if (/^(clear|exit|quit|model|effort)$/.test(name)) return { hide: true };
+      const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(c)?.[1].trim();
+      return { run: `/${name}${args ? ` ${args}` : ''}` };
+    }
+    const out = /^\s*<local-command-(?:stdout|stderr)>([\s\S]*?)<\/local-command-/.exec(c)?.[1];
+    // eslint-disable-next-line no-control-regex
+    return out === undefined ? null : { out: out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').trim() };
+  }
+
   function inside(path, rootDir) {
     if (!path || !rootDir) return '';
     let p = String(path), r = String(rootDir);
@@ -111,6 +129,22 @@
       if (ev.type === 'meridian-llm' && typeof ev.model === 'string') { const was = m.llm; m.llm = ev.model; return was !== m.llm; }
       const at = Date.parse(ev.timestamp || '') || 0;
       const msg = ev.message;
+      const command = ev.isMeta ? null : commandOf(ev);
+      if (command?.hide || command?.run) m.commandHidden = !!command.hide;
+      if (command?.hide) return false;
+      if (command?.run) {
+        m.turns.push({ prompt: command.run, at, items: [], uuid: ev.uuid || '', command: true });
+        return true;
+      }
+      if (command) {
+        // Its answer goes under it. (Claude Code says «/remote-control is active» at every start too:
+        // only the one that was asked for.)
+        const turn = m.turns[m.turns.length - 1];
+        const asked = turn?.command && !m.commandHidden && (ev.subtype !== 'bridge_status' || /^\/(remote-control|rc)\b/.test(turn.prompt));
+        if (!asked || !command.out || turn.items.some((x) => x.text === command.out)) return false;
+        turn.items.push({ type: 'text', text: command.out, at });
+        return true;
+      }
       if (ev.type === 'user' && msg) {
         if (ev.isMeta) return false;
         const prompt = promptText(msg);

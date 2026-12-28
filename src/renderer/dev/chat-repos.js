@@ -89,12 +89,35 @@ function reposSwitched(root) {
   for (const o of S.terms) o.el.classList.add('hidden');
 }
 
-function reposForget(root) {
-  if (S.project?.root === root || S.terms.some((t) => t.root === root)) return;
+// Studio's own folder (~/Documents/Meridian Studio) or one it made in it: never the person's repository.
+function reposStudios(path) {
+  const homes = typeof ST === 'object' ? [ST.info?.home, stHomeRoot()] : [];
+  return homes.some((h) => h && (stNorm(path) === stNorm(h) || String(path).startsWith(`${stNorm(h)}/`) || String(path).startsWith(`${h}\\`)));
+}
+// In the Workbench's list Studio's own folder is a group only while it's open or has chats.
+const reposShown = (root) => S.project?.root === root || !reposStudios(root) || S.terms.some((t) => t.root === root);
+
+// Out of the list, and only that: the folder stays as it is. The open one: another is opened first.
+// Its running chats are closed, once the person said so. True when it's gone.
+async function reposForget(root) {
+  const own = S.terms.filter((t) => reposOf(t) === root);
+  if (own.some((t) => !t.exited) && !(await confirmBox(`${wbLabel('Remove from list')}: ${reposName(root)}`, wbLabel('Its running chats will be closed. The folder and its files stay as they are.'), wbLabel('Remove'), true))) return false;
+  if (S.project?.root === root) {
+    const others = REPOS.roots.filter((r) => r !== root);
+    const next = others.find((r) => !reposStudios(r)) || others[0];
+    if (!next || !(await reposOpen(next))) return false;
+  }
+  for (const t of own) {
+    // (A chat with its own copy of the project asks what to do with the copy: its work may be only there.)
+    if (S.terms.includes(t)) await killTerm(t, { quiet: !t.copy });
+    if (S.terms.includes(t)) { chatsRender(); return false; }
+  }
   REPOS.roots = REPOS.roots.filter((r) => r !== root);
   REPOS.last.delete(root);
+  REPOS.folded.delete(root);
   reposToAddress();
   chatsRender();
+  return true;
 }
 
 // What a folded repository's chats want most: its mark beside the name.
@@ -127,7 +150,7 @@ function reposHead(root) {
   head.append(fold, name);
   const mark = folded ? reposMark(root) : null;
   if (mark) head.appendChild(mark);
-  if (!chats && !here) {
+  if (REPOS.roots.length > 1) {
     const x = document.createElement('button');
     x.className = 'icon-btn small repo-forget';
     x.title = wbLabel('Remove from list');
@@ -152,7 +175,7 @@ function reposHead(root) {
 // The list's rows: as they were with one repository, in groups with several.
 function reposRows(running) {
   if (!reposMany()) return running.map(chatsRow);
-  return REPOS.roots.flatMap((root) => [reposHead(root), ...(REPOS.folded.has(root) ? [] : running.filter((t) => reposOf(t) === root).map(chatsRow))]);
+  return REPOS.roots.filter(reposShown).flatMap((root) => [reposHead(root), ...(REPOS.folded.has(root) ? [] : running.filter((t) => reposOf(t) === root).map(chatsRow))]);
 }
 
 function reposAddButton() {

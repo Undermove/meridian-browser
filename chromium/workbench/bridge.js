@@ -209,6 +209,8 @@
     // The MCP servers Claude Code loads in this project, per Claude account ({ current, accounts: { id: [names] } }),
     // and the same again whenever they change.
     claudeMcp: () => invoke('claudeMcp'),
+    // The «/» commands and skills of the project, the person and their plugins: [{ name, about, source }].
+    claudeCommands: () => invoke('claudeCommands'),
     onMcpChange: listen('wb:mcp-change'),
     // A terminal's Remote Control link, from its session's transcript ('' when none), and a QR code of
     // such a link ({ size, bits }), made in the browser; anything but a claude.ai/code link is refused.

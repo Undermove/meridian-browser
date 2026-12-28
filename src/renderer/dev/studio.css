@@ -70,8 +70,12 @@
 .st-chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--border); }
 .st-feed { flex: 1; overflow: auto; padding: 20px 22px 8px; display: flex; flex-direction: column; gap: 12px; }
 .st-msg-user { align-self: flex-end; max-width: 86%; background: var(--st-acc-t); padding: 10px 14px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.st-msg-user.queued { opacity: 0.6; }
+.st-msg-user.queued { opacity: 1; background: transparent; border: 1px dashed var(--border); }
 .st-queued { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.st-q-acts { display: flex; gap: 12px; margin-top: 6px; white-space: normal; }
+.st-turn-files { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--text-muted); }
+.st-turn-files:hover { background: var(--row-hover, rgba(127, 127, 127, 0.1)); } .st-turn-files b { margin-left: 4px; font-weight: 600; color: var(--text); }
+.st-dturn { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; font-size: 12px; } .st-dturn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .st-say p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .st-say p.h { font-weight: 600; }

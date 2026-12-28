@@ -88,7 +88,8 @@ function stStatus(t) {
   if (typeof SessionStatus !== 'undefined' && SessionStatus?.get) {
     try {
       const s = SessionStatus.get(t.id)?.state;
-      if (s) return s === 'working' ? 'work' : s;
+      // (Marked unread by hand: the mark of a finished one, until it's opened.)
+      if (s) return s === 'working' ? 'work' : s === 'idle' && ST.tasks.get(t.id)?.marked ? 'done' : s;
     } catch {}
   }
   const m = ST.mission[t.id];
@@ -96,7 +97,7 @@ function stStatus(t) {
   if (t.exited) return 'idle';
   if (m?.asks?.length || m?.status === 'waiting') return 'needs';
   if (m && ['thinking', 'tool', 'starting'].includes(m.status)) return m.status === 'starting' && !k?.model.turns.length ? 'idle' : 'work';
-  if (k && !k.seen) return 'done';
+  if (k && (!k.seen || k.marked)) return 'done';
   return 'idle';
 }
 
@@ -407,6 +408,7 @@ function stBuild() {
     if (rn) { ST.menuFor = ''; stTitleEdit(rn.dataset.rename); return true; }
     const del = e.target.closest('[data-delete]');
     if (del) { ST.menuFor = ''; stTaskDelete(del.dataset.delete); return true; }
+    if (stChatAct(e)) return true;
     const own = e.target.closest('[data-bring], [data-phone]');
     if (own) {
       const t = stTerms().find((x) => x.id === (own.dataset.bring || own.dataset.phone));
@@ -445,7 +447,7 @@ function stBuild() {
     stTasksOverlay();
   });
   $('#st-task-list', el).addEventListener('click', (e) => {
-    if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete]')) { if (e.detail === 0) stTaskMenu(e); return; }
+    if (e.target.closest('[data-tmenu], [data-reveal], [data-bring], [data-phone], [data-rename], [data-delete], [data-chat-act]')) { if (e.detail === 0) stTaskMenu(e); return; }
     if (e.target.closest('.st-rename')) return;
     if (ST.menuFor) { ST.menuFor = ''; }
     if (stListClick(e)) return;
@@ -849,7 +851,7 @@ function stRenderFeed(t) {
     const said = turn.prompt && k.said?.get(stKey(stClean(turn.prompt)));
     const chip = turn.prompt && k.saidChip?.get(stKey(stClean(turn.prompt)));
     if (turn.prompt && said !== '') {
-      const edit = idle && !said && stIsClaude(t) ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
+      const edit = idle && !said && !turn.command && stIsClaude(t) ? `<button type="button" class="st-edit" data-edit="${ti}" title="${esc(w.cc.editTitle)}" aria-label="${esc(w.cc.editTitle)}">${icon('pencil', 12)}<span>${esc(w.cc.edit)}</span></button>` : '';
       parts.push(`<div class="st-msg-user${edit ? ' editable' : ''}" data-key="u${ti}">${esc(said || stShownPrompt(stClean(turn.prompt)))}${chip ? stChipHtml(chip) : ''}${edit}</div>`);
       if (k.rewindError?.at === ti) parts.push(`<div class="st-note st-edit-failed" data-key="ef${ti}" role="alert">${icon('info', 12)}<span>${esc(k.rewindError.text)}</span></div>`);
       if (k.editing === ti) {
@@ -879,11 +881,13 @@ function stRenderFeed(t) {
     // (An answer given to the last step stays with the steps, before Claude's last words.)
     for (const a of answeredHere.filter((x) => x.after >= turn.items.length)) work.push({ html: answeredHtml(a) });
     parts.push(stWorkHtml(k, turn, ti, work, last && (status === 'work' || status === 'needs')));
+    // (The last answer's card is the chat's own, below: the same files twice would be noise.)
+    if (!last || (m.files.size && m.turns.length > 1 && idle)) parts.push(stTurnFilesHtml(k, turn, ti));
   });
   if (k.handNotes?.length) {
     parts.push(`<div class="st-hand" data-key="hand">${icon('pencil', 14)}<span><b>${esc(w.handTitle)}</b> ${esc(k.handNotes.map((n) => `${n.who} — ${n.what.join(', ')}`).join('; '))}. ${esc(w.handNext)}</span></div>`);
   }
-  for (const q of k.queue) parts.push(`<div class="st-msg-user queued" data-key="q${esc(q.id)}">${esc(k.said?.get(stKey(q.text)) || q.text)}<span class="st-queued">${esc(w.queued)}</span></div>`);
+  for (const q of k.queue) parts.push(stqHtml(q, k, status));
   if (k.trust) {
     parts.push(`<div class="st-ask" data-key="trust" data-title="${esc(w.trustTitle)}">
       <div class="st-ask-q">${stDot('needs')}<span>${esc(w.trustTitle)}</span></div>
@@ -1037,9 +1041,12 @@ const stInline = (s) => {
   const kept = [];
   const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
   return out.replace(/\u0000/g, '').replace(/`([^`]+)`/g, (_, c) => keep(stFileRef(c, c) || `<code class="st-code">${c}</code>`))
-    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, text, to) => { const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : all; })
+    .replace(/\[([^\]]{1,300})\]\(([^()\s]{1,600})\)/g, (all, text, to) => { const f = /^[a-z][a-z0-9+.-]+:/i.test(to) && !/^[a-z]:[\\/]/i.test(to) ? '' : stFileRef(to, text); return f ? keep(f) : /^https?:/i.test(to) ? keep(stLink(to, text)) : all; })
+    .replace(/https?:\/\/[^\s<>\u0000]+/gi, (url) => { const end = /(?:&(?:quot|#39|gt|lt);.*|[.,;:!?*)\]'»”]+)$/i.exec(url)?.[0] || ''; return keep(stLink(url.slice(0, url.length - end.length), '')) + end; })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
 };
+// A page an answer names: opens in a tab. (Both are escaped already.)
+const stLink = (url, text) => `<a class="st-a" href="${url}" title="${url}">${text || url}</a>`;
 // A path of a file, maybe with a line («src/app.js:12», «app.js#L12»), as a button; '' for anything
 // else. (Both are escaped already.)
 function stFileRef(path, text) {
@@ -1555,7 +1562,9 @@ function stOnResultClick(e) {
 // ---------------------------------------------------------------- chat actions
 
 async function stOnFeedClick(e) {
-  if (stHelloClick(e) || stWorkClick(e)) return;
+  if (stHelloClick(e) || stWorkClick(e) || stqClick(e)) return;
+  const link = e.target.closest('a.st-a');
+  if (link) { e.preventDefault(); wb.toHost({ type: 'link', url: link.href }); return; }
   const file = e.target.closest('[data-openfile]');
   if (file) { stfGo(file.dataset.openfile, Number(file.dataset.line) || 0); return; }
   const code = e.target.closest('[data-copycode]');
@@ -1769,6 +1778,7 @@ async function stSubmit() {
     if (ST.pointing && ST.picked?.length) { stSaidAbout(k, ST.picked, text); stEditMark(k); }
   const about = ST.pointing && ST.picked?.length ? STW().sayPrompt(StudioWords.host(k.site), ST.picked.map((x) => `${x.name} — \`${x.sel}\``).join('\n'), text) : text;
     stSend(t, about);
+    if (stIsClaude(t) && stnOpensTerminal(text)) stShow('workbench');
     // (What was picked was for this message; the next one starts clean.)
     if (ST.picked?.length) ST.picked = [];
     stRender();
