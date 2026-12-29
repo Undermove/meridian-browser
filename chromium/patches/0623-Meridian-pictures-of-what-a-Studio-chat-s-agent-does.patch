@@ -1,0 +1,996 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dmitry Afonchenko <undermove@yandex.ru>
+Date: Tue, 29 Dec 2026 17:45:45 +0400
+Subject: [PATCH 623/625] Meridian: pictures of what a Studio chat's agent does
+ in its own tabs (off until the person says yes)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SwxrQ2eLfJ2bv8cCoG2va1
+---
+ chrome/browser/meridian/BUILD.gn              |   3 +
+ .../browser/meridian/agent/agent_service.cc   |  66 +++
+ chrome/browser/meridian/agent/agent_service.h |   9 +
+ chrome/browser/meridian/agent/mcp_bridge.cc   |  10 +
+ chrome/browser/meridian/agent/step_frames.cc  | 397 ++++++++++++++++++
+ chrome/browser/meridian/agent/step_frames.h   | 127 ++++++
+ .../meridian/agent/step_frames_unittest.cc    |  94 +++++
+ chrome/browser/meridian/prefs.cc              |   1 +
+ chrome/browser/meridian/prefs.h               |   3 +
+ .../browser/meridian/workbench/studio_more.cc |  60 +++
+ .../meridian/workbench/workbench_handler.h    |   5 +
+ 11 files changed, 775 insertions(+)
+ create mode 100644 chrome/browser/meridian/agent/step_frames.cc
+ create mode 100644 chrome/browser/meridian/agent/step_frames.h
+ create mode 100644 chrome/browser/meridian/agent/step_frames_unittest.cc
+
+diff --git a/chrome/browser/meridian/BUILD.gn b/chrome/browser/meridian/BUILD.gn
+index ba357b02a81..12eb378cd19 100644
+--- a/chrome/browser/meridian/BUILD.gn
++++ b/chrome/browser/meridian/BUILD.gn
+@@ -600,6 +600,8 @@ source_set("meridian") {
+     "agent/agent_service_factory.cc",
+     "agent/agent_service_factory.h",
+     "agent/space_dive_input.h",
++    "agent/step_frames.cc",
++    "agent/step_frames.h",
+     "agent/tab_frame_capture.cc",
+     "agent/tab_frame_capture.h",
+     "arc_data.cc",
+@@ -854,6 +856,7 @@ test("meridian_unittests") {
+     "agent/agent_permissions_unittest.cc",
+     "window_look_unittest.cc",
+     "agent/agent_steps_unittest.cc",
++    "agent/step_frames_unittest.cc",
+     "agent/agent_server_unittest.cc",
+     "agent/approval_text_unittest.cc",
+     "agent/mcp_result_unittest.cc",
+diff --git a/chrome/browser/meridian/agent/agent_service.cc b/chrome/browser/meridian/agent/agent_service.cc
+index 83ba65df779..47d1acc6eac 100644
+--- a/chrome/browser/meridian/agent/agent_service.cc
++++ b/chrome/browser/meridian/agent/agent_service.cc
+@@ -35,6 +35,7 @@
+ #include "base/no_destructor.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "chrome/browser/meridian/agent/space_dive_input.h"
++#include "chrome/browser/meridian/agent/step_frames.h"
+ #include "chrome/browser/meridian/agent/tab_frame_capture.h"
+ #include "chrome/browser/meridian/test_switches.h"
+ #include "base/strings/string_util.h"
+@@ -1070,6 +1071,8 @@ struct AgentService::Work {
+   int control_seq = 0;
+   std::string tool;
+   std::string target;
++  // Where it last clicked or typed, as a share of the page.
++  std::optional<gfx::PointF> point;
+   std::string host;
+   // Actions waiting while the person is in control.
+   std::map<int, std::unique_ptr<Call>> parked;
+@@ -1370,6 +1373,15 @@ void AgentService::OnAccessAnswer(bool allowed) {
+   }
+ }
+ 
++namespace {
++
++// Actions that change what a page shows.
++constexpr auto kPicturedTools = std::to_array<std::string_view>(
++    {"open_tab", "navigate", "history_nav", "click", "hover", "type_text",
++     "press_key", "scroll", "upload_file"});
++
++}  // namespace
++
+ void AgentService::Handle(base::DictValue request, Reply reply) {
+   // A bridge's MCP client went away (agent_server.cc): its work is done.
+   if (const std::string* tool = request.FindString("tool");
+@@ -1487,6 +1499,21 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+         },
+         mission->GetWeakPtr(), id, std::move(call->reply));
+   }
++  if (const std::string chat = str("chat_id"), step = str("step_id");
++      !chat.empty() && !step.empty() && !call->caller.session.empty() &&
++      std::ranges::contains(kPicturedTools, call->tool)) {
++    call->reply = base::BindOnce(
++        [](base::WeakPtr<AgentService> self, std::string work_id,
++           std::string tool, std::string chat, std::string step, Reply reply,
++           base::DictValue response) {
++          if (self) {
++            self->RecordStep(work_id, tool, chat, step, response);
++          }
++          std::move(reply).Run(std::move(response));
++        },
++        weak_factory_.GetWeakPtr(), call->caller.client_id, call->tool, chat,
++        step, std::move(call->reply));
++  }
+   // An MCP agent's work: what it does now (the bar), and its actions wait
+   // while the person is in control.
+   const bool acts = needs == "write" || needs == "js";
+@@ -1494,6 +1521,7 @@ void AgentService::Handle(base::DictValue request, Reply reply) {
+     if (call->tool != "finish" && call->tool != "run_steps") {
+       work->tool = call->tool;
+       work->target.clear();
++      work->point.reset();
+     }
+     // Only what it does in the tab the person has: its other tabs go on, and
+     // so do new ones.
+@@ -5721,6 +5749,12 @@ void AgentService::ShowPointer(const Call& call,
+   content::WebContents* contents = tab->GetContents();
+   const double zoom = blink::ZoomLevelToZoomFactor(
+       zoom::ZoomController::GetZoomLevelForWebContents(contents));
++  if (const gfx::Size page = contents->GetContainerBounds().size();
++      !page.IsEmpty()) {
++    work->point = gfx::PointF(
++        std::clamp<float>(css.x() * zoom / page.width(), 0, 1),
++        std::clamp<float>(css.y() * zoom / page.height(), 0, 1));
++  }
+   ForEachWindow(profile_, [&](BrowserWindowInterface* window) {
+     SidebarHandler::AgentPointer(window, TabId(tab), css.x() * zoom,
+                                  css.y() * zoom, kind, work->target);
+@@ -5728,6 +5762,38 @@ void AgentService::ShowPointer(const Call& call,
+   NotifyWorks();
+ }
+ 
++void AgentService::RecordStep(const std::string& work_id,
++                              const std::string& tool,
++                              const std::string& chat,
++                              const std::string& step,
++                              const base::DictValue& response) {
++  auto it = works_.find(work_id);
++  if (response.Find("error") || it == works_.end() ||
++      it->second->mode != "run" || profile_->IsOffTheRecord() ||
++      profile_->GetPrefs()->GetString(prefs::kStudioStepFrames) != "on") {
++    return;
++  }
++  Work& work = *it->second;
++  // Only a tab the agent opened and the person hasn't taken: never one of
++  // their own.
++  tabs::TabInterface* tab = work.current.Get();
++  if (!tab || !tab->GetContents() ||
++      !work.Owns(work.current.raw_value()) ||
++      work.touched.contains(work.current.raw_value())) {
++    return;
++  }
++  if (!step_frames_) {
++    step_frames_ = std::make_unique<StepFrameRecorder>(profile_->GetPath());
++  }
++  StepFrameRecorder::Step about;
++  about.chat = chat;
++  about.frame = step + "." + base::NumberToString(call_seq_);
++  about.tool = tool;
++  about.label = work.target;
++  about.at = work.point;
++  step_frames_->Record(tab->GetContents(), std::move(about));
++}
++
+ void AgentService::Finish(std::unique_ptr<Call> call) {
+   auto [closed, kept] = EndWork(call->caller.client_id);
+   call->Ok(base::Value(
+diff --git a/chrome/browser/meridian/agent/agent_service.h b/chrome/browser/meridian/agent/agent_service.h
+index c55ead6601d..99f7fdd72ef 100644
+--- a/chrome/browser/meridian/agent/agent_service.h
++++ b/chrome/browser/meridian/agent/agent_service.h
+@@ -38,6 +38,7 @@ class WebContents;
+ namespace meridian {
+ 
+ class AgentServer;
++class StepFrameRecorder;
+ 
+ // The one place where AI agents (MCP clients through `Meridian --mcp-bridge`)
+ // touch the browser.
+@@ -142,6 +143,14 @@ class AgentService : public KeyedService {
+                    const std::string& kind,
+                    const std::string& label);
+   void Finish(std::unique_ptr<Call> call);
++  // After an action of a Workbench chat's agent, in a tab of its own: a
++  // picture for the chat, when the person wants them (kStudioStepFrames).
++  void RecordStep(const std::string& work_id,
++                  const std::string& tool,
++                  const std::string& chat,
++                  const std::string& step,
++                  const base::DictValue& response);
++  std::unique_ptr<StepFrameRecorder> step_frames_;
+   static void FinishScreenshot(std::unique_ptr<Call> call, SkBitmap bitmap);
+   int call_seq_ = 0;
+ 
+diff --git a/chrome/browser/meridian/agent/mcp_bridge.cc b/chrome/browser/meridian/agent/mcp_bridge.cc
+index a6ba5cf251f..df5bcd638c8 100644
+--- a/chrome/browser/meridian/agent/mcp_bridge.cc
++++ b/chrome/browser/meridian/agent/mcp_bridge.cc
+@@ -406,6 +406,16 @@ base::DictValue CallTool(const base::FilePath& user_data_dir,
+                 base::HexEncodeLower(crypto::hash::Sha256(std::string_view(token)))
+                     .substr(0, 32));
+   }
++  // Which chat and which of its steps this is, where the client says so
++  // (Claude Code does): Studio shows what the step did beside it.
++  if (const char* chat = getenv("CLAUDE_CODE_SESSION_ID")) {
++    request.Set("chat_id", std::string(chat).substr(0, 100));
++  }
++  if (const base::DictValue* about = params.FindDict("_meta")) {
++    if (const std::string* step = about->FindString("claudecode/toolUseId")) {
++      request.Set("step_id", step->substr(0, 100));
++    }
++  }
+   request.Set("tool", *name);
+   const base::DictValue* args = params.FindDict("arguments");
+   request.Set("input", args ? args->Clone() : base::DictValue());
+diff --git a/chrome/browser/meridian/agent/step_frames.cc b/chrome/browser/meridian/agent/step_frames.cc
+new file mode 100644
+index 00000000000..71eaeb0119b
+--- /dev/null
++++ b/chrome/browser/meridian/agent/step_frames.cc
+@@ -0,0 +1,397 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/step_frames.h"
++
++#include <algorithm>
++#include <memory>
++#include <utility>
++
++#include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/functional/bind.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
++#include "base/strings/string_util.h"
++#include "base/task/lazy_thread_pool_task_runner.h"
++#include "base/task/sequenced_task_runner.h"
++#include "chrome/browser/meridian/agent/tab_frame_capture.h"
++#include "chrome/common/chrome_isolated_world_ids.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_widget_host_view.h"
++#include "content/public/browser/web_contents.h"
++#include "crypto/hash.h"
++#include "skia/ext/image_operations.h"
++#include "ui/gfx/codec/jpeg_codec.h"
++#include "ui/gfx/geometry/size.h"
++#include "ui/gfx/image/image_skia.h"
++#include "ui/gfx/image/image_skia_operations.h"
++#include "url/gurl.h"
++
++namespace meridian {
++
++namespace step_frames {
++
++namespace {
++
++base::LazyThreadPoolSequencedTaskRunner g_runner =
++    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
++        base::TaskTraits(base::MayBlock(),
++                         base::TaskPriority::BEST_EFFORT,
++                         base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN));
++
++struct Kept {
++  base::FilePath jpg;
++  int64_t size;
++  base::Time at;
++};
++
++// The pictures of a chat (or of all of them), oldest first.
++std::vector<Kept> Pictures(const base::FilePath& dir, bool recursive) {
++  std::vector<Kept> out;
++  base::FileEnumerator files(dir, recursive, base::FileEnumerator::FILES,
++                             FILE_PATH_LITERAL("*.jpg"));
++  for (base::FilePath p = files.Next(); !p.empty(); p = files.Next()) {
++    out.push_back({p, files.GetInfo().GetSize(),
++                   files.GetInfo().GetLastModifiedTime()});
++  }
++  std::ranges::sort(out, [](const Kept& a, const Kept& b) {
++    return a.at != b.at ? a.at < b.at : a.jpg < b.jpg;
++  });
++  return out;
++}
++
++void Drop(const base::FilePath& jpg) {
++  base::DeleteFile(jpg);
++  base::DeleteFile(jpg.ReplaceExtension(FILE_PATH_LITERAL("json")));
++}
++
++void DropOver(std::vector<Kept> kept, size_t count, int64_t bytes) {
++  int64_t total = 0;
++  for (const Kept& k : kept) {
++    total += k.size;
++  }
++  size_t left = kept.size();
++  for (const Kept& k : kept) {
++    if (left <= count && total <= bytes) {
++      return;
++    }
++    Drop(k.jpg);
++    total -= k.size;
++    --left;
++  }
++}
++
++}  // namespace
++
++base::FilePath Folder(const base::FilePath& profile) {
++  return profile.AppendASCII("StudioFrames");
++}
++
++scoped_refptr<base::SequencedTaskRunner> Runner() {
++  return g_runner.Get();
++}
++
++bool IsId(std::string_view id) {
++  return !id.empty() && id.size() <= 100 &&
++         std::ranges::all_of(id, [](char c) {
++           return base::IsAsciiAlphaNumeric(c) || c == '_' || c == '-';
++         });
++}
++
++bool IsFrameName(std::string_view name) {
++  const size_t dot = name.find('.');
++  return dot != std::string_view::npos && IsId(name.substr(0, dot)) &&
++         name.size() - dot > 1 && name.size() - dot <= 12 &&
++         std::ranges::all_of(name.substr(dot + 1),
++                             base::IsAsciiDigit<char>);
++}
++
++bool Add(const base::FilePath& folder,
++         const std::string& chat,
++         const std::string& frame,
++         const base::DictValue& about,
++         base::span<const uint8_t> jpeg,
++         const Limits& limits) {
++  if (!IsId(chat) || !IsFrameName(frame) || jpeg.empty()) {
++    return false;
++  }
++  const base::FilePath dir = folder.AppendASCII(chat);
++  const base::FilePath jpg = dir.AppendASCII(frame + ".jpg");
++  if (!base::CreateDirectory(dir) || !base::WriteFile(jpg, jpeg) ||
++      !base::WriteFile(dir.AppendASCII(frame + ".json"),
++                       base::WriteJson(about).value_or("{}"))) {
++    Drop(jpg);
++    return false;
++  }
++  DropOver(Pictures(dir, false), limits.per_chat, limits.chat_bytes);
++  return true;
++}
++
++base::ListValue List(const base::FilePath& folder, const std::string& chat) {
++  base::ListValue out;
++  if (!IsId(chat)) {
++    return out;
++  }
++  for (const Kept& k : Pictures(folder.AppendASCII(chat), false)) {
++    std::string text;
++    base::ReadFileToStringWithMaxSize(
++        k.jpg.ReplaceExtension(FILE_PATH_LITERAL("json")), &text, 16 * 1024);
++    std::optional<base::Value> about = base::JSONReader::Read(text, 0);
++    if (about && about->is_dict()) {
++      out.Append(std::move(about->GetDict())
++                     .Set("name", k.jpg.BaseName().RemoveExtension()
++                                      .AsUTF8Unsafe()));
++    }
++  }
++  return out;
++}
++
++std::optional<std::vector<uint8_t>> Read(const base::FilePath& folder,
++                                         const std::string& chat,
++                                         const std::string& frame) {
++  if (!IsId(chat) || !IsFrameName(frame)) {
++    return std::nullopt;
++  }
++  return base::ReadFileToBytes(
++      folder.AppendASCII(chat).AppendASCII(frame + ".jpg"));
++}
++
++void Forget(const base::FilePath& folder, const std::string& chat) {
++  if (IsId(chat)) {
++    base::DeletePathRecursively(folder.AppendASCII(chat));
++  }
++}
++
++void ForgetAll(const base::FilePath& folder) {
++  base::DeletePathRecursively(folder);
++}
++
++void Prune(const base::FilePath& folder, base::Time now, const Limits& limits) {
++  std::vector<Kept> kept;
++  for (Kept& k : Pictures(folder, true)) {
++    if (now - k.at > limits.age) {
++      Drop(k.jpg);
++    } else {
++      kept.push_back(std::move(k));
++    }
++  }
++  DropOver(std::move(kept), kept.max_size(), limits.all_bytes);
++  // Chats with nothing left.
++  base::FileEnumerator chats(folder, false, base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath p = chats.Next(); !p.empty(); p = chats.Next()) {
++    if (base::IsDirectoryEmpty(p)) {
++      base::DeleteFile(p);
++    }
++  }
++}
++
++}  // namespace step_frames
++
++namespace {
++
++// In every frame of the page, its own world. Shadow roots too.
++constexpr char16_t kSecretsJs[] = uR"JS((() => {
++  const secret = (e) => {
++    const a = (e.getAttribute('autocomplete') || '').toLowerCase();
++    return e.type === 'password' ||
++        /(^|\s)((current|new)-password|one-time-code|cc-[a-z-]+)(\s|$)/.test(a) ||
++        /passw|card.?(number|no\b|num\b)|\bcvv2?\b|\bcvc2?\b|\botp\b/i.test(
++            `${e.name} ${e.id}`);
++  };
++  let left = 20000;
++  const look = (root) => {
++    for (const e of root.querySelectorAll('*')) {
++      if (--left < 0) return true;
++      if ((e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && e.value &&
++          e.type !== 'hidden' && secret(e)) return true;
++      if (e.shadowRoot && look(e.shadowRoot)) return true;
++    }
++    return false;
++  };
++  return look(document);
++})())JS";
++
++constexpr int kFrameWidth = 1280;
++
++std::optional<std::vector<uint8_t>> Encode(const SkBitmap& bitmap) {
++  SkBitmap small = bitmap;
++  if (small.width() > kFrameWidth) {
++    small = skia::ImageOperations::Resize(
++        small, skia::ImageOperations::RESIZE_GOOD, kFrameWidth,
++        std::max(1, small.height() * kFrameWidth / small.width()));
++  }
++  return gfx::JPEGCodec::Encode(small, 75);
++}
++
++}  // namespace
++
++void PageHoldsSecrets(content::WebContents* contents,
++                      base::OnceCallback<void(bool)> done) {
++  struct Asked {
++    int waiting = 0;
++    base::OnceCallback<void(bool)> done;
++  };
++  auto asked = std::make_shared<Asked>();
++  asked->done = std::move(done);
++  std::vector<content::RenderFrameHost*> frames;
++  contents->GetPrimaryMainFrame()->ForEachRenderFrameHost(
++      [&](content::RenderFrameHost* frame) {
++        if (frame->IsRenderFrameLive()) {
++          frames.push_back(frame);
++        }
++      });
++  if (frames.empty() || frames.size() > 40) {
++    return std::move(asked->done).Run(true);
++  }
++  asked->waiting = static_cast<int>(frames.size());
++  for (content::RenderFrameHost* frame : frames) {
++    frame->ExecuteJavaScriptInIsolatedWorld(
++        kSecretsJs,
++        base::BindOnce(
++            [](std::shared_ptr<Asked> asked, base::Value value) {
++              if (!asked->done) {
++                return;
++              }
++              // Anything but a plain "no" is a yes.
++              if (!value.is_bool() || value.GetBool()) {
++                return std::move(asked->done).Run(true);
++              }
++              if (--asked->waiting == 0) {
++                std::move(asked->done).Run(false);
++              }
++            },
++            asked),
++        ISOLATED_WORLD_ID_CHROME_INTERNAL);
++  }
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](std::shared_ptr<Asked> asked) {
++            if (asked->done) {
++              std::move(asked->done).Run(true);
++            }
++          },
++          asked),
++      base::Seconds(2));
++}
++
++StepFrameRecorder::Step::Step() = default;
++StepFrameRecorder::Step::Step(const Step&) = default;
++StepFrameRecorder::Step& StepFrameRecorder::Step::operator=(const Step&) =
++    default;
++StepFrameRecorder::Step::~Step() = default;
++
++StepFrameRecorder::StepFrameRecorder(const base::FilePath& profile)
++    : folder_(step_frames::Folder(profile)) {
++  step_frames::Runner()->PostTask(
++      FROM_HERE, base::BindOnce(&step_frames::Prune, folder_,
++                                base::Time::Now(), step_frames::Limits()));
++}
++
++StepFrameRecorder::~StepFrameRecorder() = default;
++
++void StepFrameRecorder::Record(content::WebContents* contents, Step step) {
++  if (!step_frames::IsId(step.chat) || !step_frames::IsFrameName(step.frame)) {
++    return;
++  }
++  const base::TimeTicks now = base::TimeTicks::Now();
++  base::TimeTicks& last = last_[step.chat];
++  if (!last.is_null() && now - last < base::Seconds(1)) {
++    return;
++  }
++  last = now;
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&StepFrameRecorder::Shoot, weak_factory_.GetWeakPtr(),
++                     contents->GetWeakPtr(), std::move(step)),
++      base::Milliseconds(300));
++}
++
++void StepFrameRecorder::Shoot(base::WeakPtr<content::WebContents> contents,
++                              Step step) {
++  if (contents) {
++    PageHoldsSecrets(contents.get(),
++                     base::BindOnce(&StepFrameRecorder::Capture,
++                                    weak_factory_.GetWeakPtr(), contents,
++                                    std::move(step)));
++  }
++}
++
++void StepFrameRecorder::Capture(base::WeakPtr<content::WebContents> contents,
++                                Step step,
++                                bool secrets) {
++  content::RenderWidgetHostView* view =
++      contents && !secrets ? contents->GetRenderWidgetHostView() : nullptr;
++  if (!view || !contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
++    return;
++  }
++  const gfx::Size size = view->GetViewBounds().size();
++  if (size.IsEmpty()) {
++    return;
++  }
++  const int width = std::min(size.width(), kFrameWidth);
++  CaptureTabFrame(
++      view, gfx::Size(width, std::max(1, size.height() * width / size.width())),
++      base::Seconds(5),
++      base::BindOnce(&StepFrameRecorder::Captured, weak_factory_.GetWeakPtr(),
++                     contents, std::move(step)));
++}
++
++void StepFrameRecorder::Captured(base::WeakPtr<content::WebContents> contents,
++                                 Step step,
++                                 SkBitmap bitmap) {
++  if (!contents || bitmap.drawsNothing()) {
++    return;
++  }
++  // Asked again: the picture may have been taken after the page changed.
++  const std::string site(contents->GetLastCommittedURL().host());
++  PageHoldsSecrets(
++      contents.get(),
++      base::BindOnce(&StepFrameRecorder::Keep, weak_factory_.GetWeakPtr(),
++                     std::move(step), site, std::move(bitmap)));
++}
++
++void StepFrameRecorder::Keep(Step step,
++                             std::string site,
++                             SkBitmap bitmap,
++                             bool secrets) {
++  if (secrets) {
++    return;
++  }
++  std::optional<std::vector<uint8_t>> jpeg = Encode(bitmap);
++  if (!jpeg) {
++    return;
++  }
++  const auto digest = crypto::hash::Sha256(*jpeg);
++  std::string hash(digest.begin(), digest.end());
++  std::string& last = last_hash_[step.chat];
++  if (last == hash) {
++    return;
++  }
++  last = std::move(hash);
++  base::DictValue about = base::DictValue()
++                              .Set("step", step.frame.substr(
++                                               0, step.frame.find('.')))
++                              .Set("tool", step.tool)
++                              .Set("label", step.label)
++                              .Set("site", site)
++                              .Set("at", base::Time::Now()
++                                             .InMillisecondsFSinceUnixEpoch());
++  if (step.at) {
++    about.Set("x", step.at->x());
++    about.Set("y", step.at->y());
++  }
++  step_frames::Runner()->PostTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](base::FilePath folder, std::string chat, std::string frame,
++             base::DictValue about, std::vector<uint8_t> jpeg) {
++            step_frames::Add(folder, chat, frame, about, jpeg);
++          },
++          folder_, step.chat, step.frame, std::move(about), std::move(*jpeg)));
++}
++
++}  // namespace meridian
+diff --git a/chrome/browser/meridian/agent/step_frames.h b/chrome/browser/meridian/agent/step_frames.h
+new file mode 100644
+index 00000000000..c9612a51ea0
+--- /dev/null
++++ b/chrome/browser/meridian/agent/step_frames.h
+@@ -0,0 +1,127 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_MERIDIAN_AGENT_STEP_FRAMES_H_
++#define CHROME_BROWSER_MERIDIAN_AGENT_STEP_FRAMES_H_
++
++#include <map>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++#include "base/functional/callback_forward.h"
++#include "base/memory/scoped_refptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/time/time.h"
++#include "base/values.h"
++#include "third_party/skia/include/core/SkBitmap.h"
++#include "ui/gfx/geometry/point_f.h"
++
++namespace base {
++class SequencedTaskRunner;
++}
++namespace content {
++class WebContents;
++}
++
++namespace meridian {
++
++// What an agent of a Studio chat did in its own browser tabs, one picture
++// after each action, for the chat's «Agent in the browser» card. The pictures
++// stay on this computer, in the profile's folder; the agent never gets them.
++//
++// <profile>/StudioFrames/<chat>/<frame>.jpg, and <frame>.json beside it
++// ({step, tool, label, site, x, y, at}). <chat> is Claude Code's session id,
++// <frame> the tool call's id, a dot and a number.
++namespace step_frames {
++
++struct Limits {
++  size_t per_chat = 60;
++  int64_t chat_bytes = 15 * 1024 * 1024;
++  int64_t all_bytes = 300 * 1024 * 1024;
++  base::TimeDelta age = base::Days(30);
++};
++
++base::FilePath Folder(const base::FilePath& profile);
++// Where all of it is read and written, in order.
++scoped_refptr<base::SequencedTaskRunner> Runner();
++
++// Letters, digits, "_" and "-" (a frame's name also one "." and its number):
++// ids come from an agent's process and become file names.
++bool IsId(std::string_view id);
++bool IsFrameName(std::string_view name);
++
++// Blocking (Runner()).
++bool Add(const base::FilePath& folder,
++         const std::string& chat,
++         const std::string& frame,
++         const base::DictValue& about,
++         base::span<const uint8_t> jpeg,
++         const Limits& limits = Limits());
++// Oldest first: the .json of each, with "name".
++base::ListValue List(const base::FilePath& folder, const std::string& chat);
++std::optional<std::vector<uint8_t>> Read(const base::FilePath& folder,
++                                         const std::string& chat,
++                                         const std::string& frame);
++void Forget(const base::FilePath& folder, const std::string& chat);
++void ForgetAll(const base::FilePath& folder);
++void Prune(const base::FilePath& folder, base::Time now, const Limits& limits);
++
++}  // namespace step_frames
++
++// Takes them.
++class StepFrameRecorder {
++ public:
++  struct Step {
++    Step();
++    Step(const Step&);
++    Step& operator=(const Step&);
++    ~Step();
++    std::string chat;
++    std::string frame;
++    std::string tool;
++    // The element acted on, as the agent's bar says it; never what was typed.
++    std::string label;
++    // Where, as a share of the page's width and height.
++    std::optional<gfx::PointF> at;
++  };
++
++  explicit StepFrameRecorder(const base::FilePath& profile);
++  StepFrameRecorder(const StepFrameRecorder&) = delete;
++  StepFrameRecorder& operator=(const StepFrameRecorder&) = delete;
++  ~StepFrameRecorder();
++
++  // A moment after the action, unless the page holds a filled password, code
++  // or card field, in any of its frames, or can't say so in time. At most one
++  // a second in a chat; the same picture twice in a row is kept once.
++  void Record(content::WebContents* contents, Step step);
++
++ private:
++  void Shoot(base::WeakPtr<content::WebContents> contents, Step step);
++  void Capture(base::WeakPtr<content::WebContents> contents,
++               Step step,
++               bool secrets);
++  void Captured(base::WeakPtr<content::WebContents> contents,
++                Step step,
++                SkBitmap bitmap);
++  void Keep(Step step, std::string site, SkBitmap bitmap, bool secrets);
++
++  const base::FilePath folder_;
++  std::map<std::string, base::TimeTicks> last_;
++  std::map<std::string, std::string> last_hash_;
++  base::WeakPtrFactory<StepFrameRecorder> weak_factory_{this};
++};
++
++// Whether the page holds something only the person may see: a filled
++// password, one-time code or card field in any frame. No answer in time, or
++// too many frames to ask: true.
++void PageHoldsSecrets(content::WebContents* contents,
++                      base::OnceCallback<void(bool)> done);
++
++}  // namespace meridian
++
++#endif  // CHROME_BROWSER_MERIDIAN_AGENT_STEP_FRAMES_H_
+diff --git a/chrome/browser/meridian/agent/step_frames_unittest.cc b/chrome/browser/meridian/agent/step_frames_unittest.cc
+new file mode 100644
+index 00000000000..e473e543b30
+--- /dev/null
++++ b/chrome/browser/meridian/agent/step_frames_unittest.cc
+@@ -0,0 +1,94 @@
++// Copyright 2026 The Meridian Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/meridian/agent/step_frames.h"
++
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/strings/string_number_conversions.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace meridian::step_frames {
++namespace {
++
++base::DictValue About(const std::string& step) {
++  return base::DictValue().Set("step", step).Set("tool", "click");
++}
++
++void Age(const base::FilePath& f, base::TimeDelta by) {
++  const base::Time t = base::Time::Now() - by;
++  ASSERT_TRUE(base::TouchFile(f, t, t));
++}
++
++TEST(MeridianStepFrames, NamesNeverLeaveTheFolder) {
++  EXPECT_TRUE(IsId("0199a1b2-c3d4_X"));
++  for (const char* bad : {"", "..", "a/b", "a.b", "a b", "a\\b"}) {
++    EXPECT_FALSE(IsId(bad)) << bad;
++  }
++  EXPECT_FALSE(IsId(std::string(101, 'a')));
++  EXPECT_TRUE(IsFrameName("toolu_01.7"));
++  for (const char* bad : {"toolu_01", ".1", "a.", "a.b", "../a.1", "a.1.2"}) {
++    EXPECT_FALSE(IsFrameName(bad)) << bad;
++  }
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const std::vector<uint8_t> jpeg(10, 1);
++  EXPECT_FALSE(Add(dir.GetPath(), "..", "a.1", About("a"), jpeg));
++  EXPECT_FALSE(Add(dir.GetPath(), "chat", "../a.1", About("a"), jpeg));
++  EXPECT_FALSE(Read(dir.GetPath(), "chat", "../../etc.1"));
++}
++
++TEST(MeridianStepFrames, KeepsTheNewestWithinItsLimits) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath folder = Folder(dir.GetPath());
++  const std::vector<uint8_t> jpeg(100, 1);
++  Limits limits;
++  limits.per_chat = 3;
++  for (int i = 1; i <= 5; ++i) {
++    const std::string name = "step." + base::NumberToString(i);
++    ASSERT_TRUE(Add(folder, "chat", name, About("step"), jpeg, limits));
++    if (base::PathExists(folder.AppendASCII("chat").AppendASCII(name + ".jpg"))) {
++      Age(folder.AppendASCII("chat").AppendASCII(name + ".jpg"),
++          base::Minutes(10 - i));
++    }
++  }
++  base::ListValue list = List(folder, "chat");
++  ASSERT_EQ(list.size(), 3u);
++  EXPECT_EQ(*list.front().GetDict().FindString("name"), "step.3");
++  EXPECT_EQ(*list.back().GetDict().FindString("name"), "step.5");
++  EXPECT_EQ(Read(folder, "chat", "step.5"), jpeg);
++  EXPECT_FALSE(Read(folder, "chat", "step.1"));
++
++  // By size in one chat, then over all of them, then by age.
++  limits.chat_bytes = 150;
++  ASSERT_TRUE(Add(folder, "chat", "step.6", About("step"), jpeg, limits));
++  EXPECT_EQ(List(folder, "chat").size(), 1u);
++  ASSERT_TRUE(Add(folder, "old", "a.1", About("a"), jpeg));
++  Age(folder.AppendASCII("old").AppendASCII("a.1.jpg"), base::Days(1));
++  limits.all_bytes = 150;
++  Prune(folder, base::Time::Now(), limits);
++  EXPECT_EQ(List(folder, "chat").size(), 1u);
++  EXPECT_FALSE(base::PathExists(folder.AppendASCII("old")));
++  Prune(folder, base::Time::Now() + base::Days(31), limits);
++  EXPECT_FALSE(base::PathExists(folder.AppendASCII("chat")));
++}
++
++TEST(MeridianStepFrames, ForgetsAChat) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath folder = Folder(dir.GetPath());
++  const std::vector<uint8_t> jpeg(100, 1);
++  ASSERT_TRUE(Add(folder, "one", "a.1", About("a"), jpeg));
++  ASSERT_TRUE(Add(folder, "two", "b.1", About("b"), jpeg));
++  Forget(folder, "..");
++  Forget(folder, "one");
++  EXPECT_TRUE(List(folder, "one").empty());
++  EXPECT_EQ(List(folder, "two").size(), 1u);
++  ForgetAll(folder);
++  EXPECT_FALSE(base::PathExists(folder));
++}
++
++}  // namespace
++}  // namespace meridian::step_frames
+diff --git a/chrome/browser/meridian/prefs.cc b/chrome/browser/meridian/prefs.cc
+index bd735ac9299..ef3ca8ca0ed 100644
+--- a/chrome/browser/meridian/prefs.cc
++++ b/chrome/browser/meridian/prefs.cc
+@@ -30,6 +30,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterListPref(kAgentSiteGrants);
+   registry->RegisterDictionaryPref(kWorkbenchClaudeSessions);
+   registry->RegisterDictionaryPref(kWorkbenchSessionAllows);
++  registry->RegisterStringPref(kStudioStepFrames, "");
+   registry->RegisterBooleanPref(kAgentAllowJs, false);
+   registry->RegisterStringPref(kAgentUploads, "ask");
+   registry->RegisterListPref(kAgentUploadSites);
+diff --git a/chrome/browser/meridian/prefs.h b/chrome/browser/meridian/prefs.h
+index eec8562b629..0a082dfe6e3 100644
+--- a/chrome/browser/meridian/prefs.h
++++ b/chrome/browser/meridian/prefs.h
+@@ -53,6 +53,9 @@ inline constexpr char kAgentAccessDecided[] = "meridian.agent_access_decided";
+ // {id, name}, reopened with `claude --resume` after the browser restarts.
+ inline constexpr char kWorkbenchClaudeSessions[] =
+     "meridian.workbench.claude_sessions";
++// Studio keeps pictures of what a chat's agent does in its own browser tabs
++// (agent/step_frames.h): "" (not asked yet: none are taken), "on" or "off".
++inline constexpr char kStudioStepFrames[] = "meridian.studio.step_frames";
+ // What the person allowed «for this chat», by Claude Code's session id:
+ // {at, rules}. The same chat resumed gets them back.
+ inline constexpr char kWorkbenchSessionAllows[] =
+diff --git a/chrome/browser/meridian/workbench/studio_more.cc b/chrome/browser/meridian/workbench/studio_more.cc
+index 84ab9fcd31f..54d0902891e 100644
+--- a/chrome/browser/meridian/workbench/studio_more.cc
++++ b/chrome/browser/meridian/workbench/studio_more.cc
+@@ -12,12 +12,14 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "base/base64.h"
+ #include "base/functional/bind.h"
+ #include "base/json/json_reader.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/string_util.h"
+ #include "base/task/thread_pool.h"
+ #include "base/time/time.h"
++#include "chrome/browser/meridian/agent/step_frames.h"
+ #include "chrome/browser/meridian/ai/account_prefs.h"
+ #include "chrome/browser/meridian/ai/accounts.h"
+ #include "chrome/browser/meridian/ai/ai_service.h"
+@@ -26,6 +28,7 @@
+ #include "chrome/browser/meridian/ai/process_runner.h"
+ #include "chrome/browser/meridian/ai/providers.h"
+ #include "chrome/browser/meridian/prefs.h"
++#include "chrome/browser/meridian/space_profiles.h"
+ #include "chrome/browser/meridian/workbench/agent_insights.h"
+ #include "chrome/browser/meridian/workbench/agents.h"
+ #include "chrome/browser/meridian/workbench/project_fs.h"
+@@ -176,6 +179,9 @@ bool WorkbenchHandler::DispatchStudioMore(const std::string& method,
+     std::move(reply).Run(base::Value(true));
+   } else if (method == "studioForget") {
+     StudioForget(Str(params, 0), std::move(reply));
++  } else if (method == "studioFrames") {
++    StudioFrames(Str(params, 0), Str(params, 1), Str(params, 2),
++                 std::move(reply));
+   } else {
+     return false;
+   }
+@@ -313,6 +319,55 @@ void WorkbenchHandler::StudioAwake(bool on) {
+   studio_awake_->RequestWakeLock();
+ }
+ 
++// "keep": whether they are taken ("" not asked yet, "on", "off"), set when
++// `what` says so. "list" of a chat, one picture ("read"), "clear" all of them.
++void WorkbenchHandler::StudioFrames(const std::string& op,
++                                    const std::string& chat,
++                                    const std::string& what,
++                                    Reply reply) {
++  Profile* profile = MainProfileFor(profile_);
++  if (op == "keep") {
++    if (what == "on" || what == "off") {
++      profile->GetPrefs()->SetString(prefs::kStudioStepFrames, what);
++    }
++    return std::move(reply).Run(
++        base::Value(profile->GetPrefs()->GetString(prefs::kStudioStepFrames)));
++  }
++  base::OnceCallback<Result()> work;
++  const base::FilePath folder = step_frames::Folder(profile->GetPath());
++  if (op == "list") {
++    work = base::BindOnce(
++        [](base::FilePath folder, std::string chat) -> Result {
++          return base::Value(step_frames::List(folder, chat));
++        },
++        folder, chat);
++  } else if (op == "read") {
++    work = base::BindOnce(
++        [](base::FilePath folder, std::string chat,
++           std::string name) -> Result {
++          std::optional<std::vector<uint8_t>> jpeg =
++              step_frames::Read(folder, chat, name);
++          if (!jpeg) {
++            return base::unexpected("That picture is gone.");
++          }
++          return base::Value("data:image/jpeg;base64," +
++                             base::Base64Encode(*jpeg));
++        },
++        folder, chat, what);
++  } else if (op == "clear") {
++    work = base::BindOnce(
++        [](base::FilePath folder) -> Result {
++          step_frames::ForgetAll(folder);
++          return base::Value(true);
++        },
++        folder);
++  } else {
++    return std::move(reply).Run(base::unexpected("Unknown."));
++  }
++  step_frames::Runner()->PostTaskAndReplyWithResult(FROM_HERE, std::move(work),
++                                                    std::move(reply));
++}
++
+ // A past chat of this project: Claude Code's record of it goes to the Trash.
+ // The page offers it only for chats that are closed.
+ void WorkbenchHandler::StudioForget(const std::string& session_id,
+@@ -322,6 +377,11 @@ void WorkbenchHandler::StudioForget(const std::string& session_id,
+   }
+   ScopedDictPrefUpdate(profile_->GetPrefs(), prefs::kWorkbenchSessionAllows)
+       ->Remove(session_id);
++  step_frames::Runner()->PostTask(
++      FROM_HERE,
++      base::BindOnce(&step_frames::Forget,
++                     step_frames::Folder(MainProfileFor(profile_)->GetPath()),
++                     session_id));
+   std::optional<ai::SpaceAccount> chosen =
+       ai::SpaceAccountFor(profile_, SpaceForTerminals(), "claude");
+   ai::ListAccountsAsync(
+diff --git a/chrome/browser/meridian/workbench/workbench_handler.h b/chrome/browser/meridian/workbench/workbench_handler.h
+index c6959afc44e..ba19b63eecf 100644
+--- a/chrome/browser/meridian/workbench/workbench_handler.h
++++ b/chrome/browser/meridian/workbench/workbench_handler.h
+@@ -407,6 +407,11 @@ class WorkbenchHandler : public content::WebUIMessageHandler,
+                      Reply reply);
+   void StudioAwake(bool on);
+   void StudioForget(const std::string& session_id, Reply reply);
++  // The pictures of what a chat's agent did in the browser (step_frames.h).
++  void StudioFrames(const std::string& op,
++                    const std::string& chat,
++                    const std::string& what,
++                    Reply reply);
+   // The tab handle this page's chats list reported under (0: not listing).
+   int chats_owner_ = 0;
+   base::CallbackListSubscription custom_subscription_;
